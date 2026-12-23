@@ -214,6 +214,24 @@ def gum(jaw, arch, teeth_of, columns):
     return points, quads, uv, np.repeat(shade, m), zone.ravel()
 
 
+def gums(ctx, arch):
+    """The sheets of both jaws and their points, with the fold ending under the lining of the lips."""
+    parts = [gum(j, arch[j], None, (5, 5, 5, 4, 4, 5, 4)) for j in (1, -1)]
+    parts[1][0][:, 1] += OVERJET
+    parts[1][0][:, 2] += OVERBITE-.6*smooth(6, 24, parts[1][0][:, 1])
+    points = np.concatenate([p[0] for p in parts])
+    folds = np.concatenate([p[4] for p in parts]) < .15
+    limit = lips.cover(ctx, points[:, 0], points[:, 2])+4.4
+    points[:, 1] = np.where(folds & (abs(points[:, 0]) < 28), np.maximum(points[:, 1], limit), points[:, 1])
+    return parts, points
+
+
+def behind(ctx):
+    """Points of the gums that face the lips."""
+    parts, points = gums(ctx, arches(ctx, False))
+    return ctx.oral.frame(points[np.concatenate([p[4] for p in parts]) < .45])
+
+
 def throat(scale):
     """Soft palate with its uvula, the arches beside it and the wall behind."""
     points, quads, colour, down = [], [], [], []
@@ -345,15 +363,8 @@ def build(ctx, quality):
         mat = oral_maps.material('teeth', maps, .24)
         objects.append(surface(ctx, 'LOD0_teeth', points, faces, mat, uv, tint, {'head': upper, 'jaw': 1-upper}))
 
-        parts = [gum(j, arch[j], None, (5, 5, 5, 4, 4, 5, 4)) for j in (1, -1)]
-        parts[1][0][:, 1] += OVERJET
-        parts[1][0][:, 2] += OVERBITE-.6*smooth(6, 24, parts[1][0][:, 1])
+        parts, points = gums(ctx, arch)
         shift = len(parts[0][0])
-        points = np.concatenate([p[0] for p in parts])
-        # The fold ends under the lining of the lips.
-        folds = np.concatenate([p[4] for p in parts]) < .15
-        limit = lips.cover(ctx, points[:, 0], points[:, 2])+4.4
-        points[:, 1] = np.where(folds & (abs(points[:, 0]) < 28), np.maximum(points[:, 1], limit), points[:, 1])
         faces = parts[0][1]+[[i+shift for i in f] for f in parts[1][1]]
         upper = (np.arange(len(points)) < shift).astype(float)
         shade = np.concatenate([p[3] for p in parts])
