@@ -1,6 +1,7 @@
 // Poles, rails and straps in a vehicle: where they are for a person, and how a
 // hand takes hold of them. Metres, radians.
 import { Vector3 } from 'three';
+import { expectOptions } from '../shared/options.mjs';
 import { degree } from './footstep-plan.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
 import { measureArms } from './push-plan.mjs';
@@ -14,7 +15,9 @@ export const RADIUS = { pole: .0175, rail: .016, strap: .014 };
 // `at` is where the hand is, in the frame of the person, who faces +Z. A strap
 // hangs `length` below its rail. `aside` keeps the hold at least so far from the
 // middle, to pass a pram.
-export function standHold({ skeleton }, type = 'pole', { hand = 'right', height, aside = 0, ...own } = {}) {
+export function standHold({ skeleton }, type = 'pole', options = {}) {
+  const { hand = 'right', height, aside = 0, ...own } = options;
+  expectOptions(options, ['hand', 'height', 'aside', 'at', 'axis', 'radius', 'length'], 'option for a hold');
   if (!RADIUS[type]) throw RangeError('Expected a pole, a rail or a strap');
   if (!sides.includes(hand)) throw RangeError('Expected hand left or right');
   const rig = rigFor(skeleton), arms = measureArms(skeleton, rig), k = sign(hand), tall = shoulderHeight(rig, arms), arm = arms.upper + arms.fore;

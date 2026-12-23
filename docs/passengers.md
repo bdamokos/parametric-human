@@ -17,7 +17,7 @@ function draw(seconds) {
 }
 ```
 
-Lengths are in metres, forces in newtons, times in seconds and angles in radians.
+Lengths are in metres, forces in newtons, times in seconds and angles in degrees. An option with a name that is not on this page raises an error that lists the right ones.
 
 ## The ride
 
@@ -44,7 +44,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in radians
 - `human`: the assembled figure. `motion`: the ride.
 - `hold`: `'pole'`, `'rail'` or `'strap'` in a good place for this person, or `null` for none. `standHold(human, 'rail', { height: 1.9 })` returns the hold for you to change. `at` is the place of the hand as `[x, y, z]` in front of the person.
 - `hand`: the hand that holds on, `'right'` by default.
-- `place`: `{ x, z, yaw }` in the vehicle. With a `yaw` of 0 the person faces ahead, with `Math.PI / 2` to the right.
+- `place`: `{ x, z, yaw }` in the vehicle. With a `yaw` of 0 the person faces ahead, with 90 to the left of the vehicle and with 180 to the rear.
 - `stance`: `width` between the feet, `stagger`, how far the left foot is ahead, and `out`, the turn of the toes.
 - `person`: `{ mass, strength }`.
 - `steps`: `false` keeps the feet where they are.
@@ -53,10 +53,12 @@ A ride that would throw this person over or tear the hand off its hold raises a 
 
 `evaluatePassenger(human, plan, t, options)` poses the figure and returns:
 
-- `hands`, with elbow and wrist angles, and `feet`
+- `hands`, with elbow and wrist angles in radians
 - `force`: what each hand pulls with, `{ left: { x, z }, right: { x, z } }`, to the left and ahead
 - `margin`: how far inside the shoes the body would come to rest. Negative means it needs a step.
-- `lean` of the trunk, `pressure`, the point under the shoes that carries the body, and `step`, the side of the foot in the air
+- `lean` of the trunk, `{ x, z }` to the left and ahead
+- `pressure`, the point under the shoes that carries the body
+- `planted`, `{ left, right }`, and `step`, the side of the foot in the air
 - `hold` for `moveHold` and `thing` for `moveAid`
 
 A seated person has `hands`, `force`, `lean`, `hold` and `thing`.
@@ -87,7 +89,7 @@ Without a `hold` both hands are on the handles. `hands: 'left'` or `'right'` lea
 A `seat` is an aid to sit in: `'wheelchair'`, `'power_chair'`, `'scooter'`, `'scooter_3w'` or your own record. `place` is where it stands.
 
 ```js
-const plan = planPassenger({ human, motion, seat: 'wheelchair', board: true, place: { x: -0.6, z: 1.7, yaw: Math.PI }, hold: 'rail', hand: 'left' });
+const plan = planPassenger({ human, motion, seat: 'wheelchair', board: true, place: { x: -0.6, z: 1.7, yaw: 180 }, hold: 'rail', hand: 'left' });
 ```
 
 - `board: true`: the back of the chair is against a board, as in the wheelchair space of many buses, where people face the rear.
