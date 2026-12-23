@@ -100,8 +100,8 @@ Someone sure of foot lets a loose hand run along the rail, a little ahead of the
 - `grip` is `'slide'` or `'hold'`. By default the walker of the route decides: a weaker leg, `strength` below 1.1 or `balance` below 0.7 holds on.
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
 - `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.
-- Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. Higher up the forearm meets the rail on the way up, lower down the hand may not reach it.
-- `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `from` and `until` in seconds. A sliding hand has one. It is empty when the rail is out of reach.
+- Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. A rail beside the body that is too high or too low for it throws a `RangeError` that says by how much. The highest is about 1 m on the way up, 1.1 m on the way down and 1.2 m on the level.
+- `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `from` and `until` in seconds. A sliding hand has one. It is empty when the rail is too far to the side.
 - `evaluateHandrail` returns `hold`, the number of the current hold or `null` while the hand moves, and `miss`, the distance in metres between wrist and target.
 
 The rail does not change the steps, and `assessRoute` takes no weight off the legs for it.

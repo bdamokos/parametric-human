@@ -12,6 +12,9 @@ const Y = new Vector3(0, 1, 0), STEP = 1 / 30;
 const DEG = 180 / Math.PI, AHEAD = .3, PART = .14, CURL = 8, SLANTS = [30, 45, 60, 80].map(a => a / DEG), WINGS = [0, .5, 1], ROLLS = [-50, -25, 0, 25, 50].map(a => a / DEG);
 // Joints to skin, as shares of the length of the palm.
 const PALM = .275, THUMB = .15;
+// The least drop from the shoulder to the rail, in arm lengths: beside the body
+// and half an arm further on.
+const DROP = { beside: .33, ahead: .12 };
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 
 // A rail as straight pieces, measured along its length.
@@ -232,7 +235,33 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   }
   for (const [b, p, q] of saved) { b.position.copy(p); b.quaternion.copy(q); }
   skeleton.bones[0].updateWorldMatrix(true, true);
+  const wrong = misfit(plan, path);
+  if (wrong) throw new RangeError(wrong);
   return plan;
+}
+
+// Says so when a rail beside the body is at the wrong height for it. `shoulder`
+// is the path of its shoulder in steps of STEP.
+function misfit({ rail, holds, length, forward }, shoulder) {
+  const at = shoulder.map(p => nearest(rail, p)), metres = x => x.toFixed(2) + ' m';
+  if (!holds.length) {
+    // Close enough sideways, but no arm hangs down or reaches up that far.
+    const drops = shoulder.map((p, j) => p.y - pointAt(rail, at[j].s).y).filter((_, j) => at[j].gap < .6 * length);
+    const low = Math.max(...drops), high = -Math.min(...drops);
+    if (low > .95 * length) return `Expected a rail this hand can reach. It is up to ${metres(low)} below the shoulder and the arm is ${metres(length)} long. Raise it or bring it closer`;
+    return high > .5 * length ? `Expected a lower rail. It is up to ${metres(high)} above the shoulder` : null;
+  }
+  // An arm that has to reach up for the rail puts its elbow through it.
+  const room = at.map(({ s }, j) => Math.min(...Object.entries(DROP).map(([where, least]) =>
+    shoulder[j].y - pointAt(rail, clamp(s + (where === 'ahead' ? forward * .5 * length : 0), 0, rail.length)).y - least * length)));
+  let over = -Infinity;
+  for (const { from, until } of holds) for (let j = Math.round(from / STEP); j < shoulder.length && j * STEP <= until; j++) {
+    // The shoulder rises and falls with every step: take a mean over two.
+    let sum = 0;
+    for (let k = -16; k <= 16; k++) sum += room[clamp(j + k, 0, room.length - 1)];
+    over = Math.max(over, -sum / 33);
+  }
+  return over > 0 ? `Expected a lower rail. For this body and route it is ${metres(Math.max(.01, over))} too high and the forearm would pass through it` : null;
 }
 
 // Where the wrist and palm go to hold the rail at s, for a body at `from`.

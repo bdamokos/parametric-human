@@ -89,6 +89,10 @@ for (const base of ['female', 'male']) {
       }
       const far = line.map(p => p.clone().setX(3 * p.x));
       assert.equal(planHandrail({ skeleton, route, points: far }).holds.length, 0);
+      // A rail at the wrong height is refused and not held with an arm through it.
+      const raised = by => planHandrail({ skeleton, route, points: line.map(p => p.clone().setY(p.y + by)) });
+      assert.throws(() => raised(rise > 0 ? .25 : .6), /lower rail/);
+      assert.throws(() => raised(-.4), /can reach/);
       // The far hand does not reach across the body.
       assert.equal(planHandrail({ skeleton, route, points: line, side: x > 0 ? 'right' : 'left' }).holds.length, 0);
     }
