@@ -887,6 +887,7 @@
       "sampleGait",
       "createIdleLife",
       "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",

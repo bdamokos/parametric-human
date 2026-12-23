@@ -133,6 +133,14 @@ export const HAND_USES = {
     over: (body, arm) => body.manner[1] === 'hold' ? grasp(body.elbows[0], body.shoulders[0], 1, body.k) : nearCrook(body, arm),
     grip: .055,
   },
+  // Leaning forward on a seat, the forearms on the thighs, one hand holds the
+  // other between the knees.
+  between: {
+    elbows: [[.35, -.85, .4], [.35, -.85, .4]],
+    under: ({ knee, k }) => lie([.05 * k, knee.y + .06 * k, knee.z - .1 * k], [-.8, -.5, -.3], [-.45, -.45, .8]),
+    over: ({ k }, { hand, fingers }) => ({ on: 'hand', ...round(hand.clone().addScaledVector(fingers, .075 * k), fingers, v(-.35, 1, 0), v(1, -.3, 0), { thick: .035 * k, reach: .085 * k }) }),
+    grip: .032,
+  },
   // The fingers in the front pocket of a pair of trousers, the thumb outside.
   pocket: {
     over: ({ hip, k }) => lie([-.185 * k, hip.y + .03 * k, hip.z + .045 * k], [.75, 0, -.65], [.12, -1, .12]),
@@ -241,7 +249,7 @@ export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1
   const start = () => posed(0, 1);
   const sign = side === 'left' ? -1 : 1, point = name => { const p = worldPoint(bone(name)); return p.setX(sign * p.x); };
   start();
-  const body = { chest: point('spine_03'), hip: point('thigh_l').lerp(point('thigh_r'), .5), k: scale, manner: plan.manners?.[manner ?? manners[0]] };
+  const body = { chest: point('spine_03'), hip: point('thigh_l').lerp(point('thigh_r'), .5), knee: point('calf_l').lerp(point('calf_r'), .5), k: scale, manner: plan.manners?.[manner ?? manners[0]] };
   // Elbows stay at the sides, each a little ahead of its shoulder.
   if (plan.elbows) {
     const long = point('upperarm_' + s).distanceTo(point('lowerarm_' + s));

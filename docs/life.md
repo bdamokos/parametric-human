@@ -86,6 +86,39 @@ human.setPose(idle.sample(seconds, { pose: mark }).pose);
 
 Planning takes 1 to 3 seconds for each use, so do it while the figure loads. `uses: 0` plans only the stance, in under a millisecond, and works on any figure. A new outfit, bag or place on uneven ground needs a new plan.
 
+## Ordinary ways to sit
+
+`planSitting` sits a figure down on a chair, a stool or a bench, each in a way of its own.
+
+```js
+import { createIdleLife, planSitting } from 'parametric-human/solvers';
+
+const { pose } = planSitting(human, { seed: 12, seat: .45 });
+const idle = createIdleLife({ seed: 12 });
+
+human.setPose(idle.sample(seconds, { pose }).pose);
+```
+
+`seat` is the height of the seat in metres. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
+
+| `hands` | | Picked |
+| --- | --- | --- |
+| `thighs` | One on each thigh | Often |
+| `lap` | One on the back of the other, in the lap | Often |
+| `between` | The figure leans forward, the forearms on the thighs, and one hand holds the other between the knees | Without a backrest or a skirt |
+| `crossed` | The arms are folded | Seldom |
+| `armrests` | On one armrest or both | Mostly, on a chair that has them |
+
+Name one of them as `hands` to choose it. `legs` takes `even`, `forward` (one foot ahead), `tucked` (the feet under the seat) or `wide`.
+
+Without a backrest nobody leans back: the shoulders stay over the hips or a little in front of them. For a chair, pass how far its back leans in degrees, and the front end of the top of each armrest in the world:
+
+```js
+planSitting(human, { seed: 12, backrest: 10, armrests: { left: [.27, .67, .2], right: [-.27, .67, .2] } });
+```
+
+To place the hands yourself, set [`handRest`](../CONTRACT.md#pose-entries) in the pose.
+
 ## Share the figure between layers
 
 Speech, gestures, sign language and tasks each need some of the body while idle motion keeps the rest alive. `createChannelMixer` records who owns which channel and when. Idle motion and [emotions](facial-expression.md) fill whatever nobody owns.
@@ -230,6 +263,7 @@ function steadyTarget(seconds, [x, y, z]) {
 | Memory of the stride (DFA exponent, 0.5 is none) | 0.86–0.97 | 0.95 |
 
 - **Stance.** The place of the feet follows [McIlroy and Maki (1997)](https://doi.org/10.1016/S0268-0033%2896%2900040-X): 17 cm between the heels and 14° between the feet on average over 262 people, with wide differences from one to the next. That the weight mostly rests on one leg, and which, varies as much: in 15 minutes of relaxed standing it was shared unevenly by 33 % on average in women and 17 % in men ([Prado-Rico and Duarte 2019](https://pubmed.ncbi.nlm.nih.gov/31088256/), [Prado-Rico 2015](https://teses.usp.br/teses/disponiveis/39/39132/tde-11052015-103821/en.php)). How arms hang and what hands do are drawn from looking at people. No measurements were found.
+- **Sitting.** The pelvis rolls back and the lower back loses most of its hollow, as in [50 adults measured standing and sitting](https://doi.org/10.1007/s00776-012-0281-1). How far knees are apart, where feet go and what hands do are drawn from looking at people.
 - **Standing.** Standard deviations and quartiles from 47 healthy adults under 40 with eyes open, one minute each, in the [Human Balance Evaluation Database](https://physionet.org/content/hbedb/1.0.0/) ([Santos and Duarte 2016](https://doi.org/10.7287/peerj.preprints.2162v1)). The octaves of the noise are fitted to their mean spectrum. That people shift, fidget and drift follows [Duarte and Zatsiorsky (1999)](https://pubmed.ncbi.nlm.nih.gov/9924098/). How often is an animation choice.
 - **Breathing.** Means and standard deviations of 15 seated men ([PMC5300799](https://pmc.ncbi.nlm.nih.gov/articles/PMC5300799), Table 3). The chest moves within one standard deviation above the mean, so that a breath shows through a shirt.
 - **Walking.** `planFootsteps` over 4.3 km against ten one-hour walks in the [Long-term Recordings of Gait Dynamics](https://physionet.org/content/umwdb/1.0.0/) ([Hausdorff et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8727526/)). Step length varies by about 2 % and step width by about 15 % ([Collins and Kuo 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3756042/)).

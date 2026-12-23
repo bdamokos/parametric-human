@@ -888,6 +888,7 @@ export default {
       "sampleGait",
       "createIdleLife",
       "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",

@@ -59,19 +59,25 @@ export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, feet 
   const [a, b] = parts, gap = a.top - b.top;
   const y = measured ? (a.top + b.top - Math.sqrt(gap * gap + 4 * ease * ease)) / 2 : a.top;
   const joints = {};
-  for (const { name, sign, thigh, shank, reach, dx: aside, dz: ahead, dy, turn, across, along } of parts) {
-    // From the ankle to its hip, as the foot sees it on its slope.
-    const [dx, down, dz] = across || along ? lay(-across, -along, [aside, reach + y + dy, ahead]) : [aside, reach + y + dy, ahead];
-    const plane = length(dx, down), span = dx * dx + dz * dz + down * down;
-    const half = Math.sqrt(Math.max(0, measured ? (reach * reach - span) / (4 * thigh * shank) : 0));
-    const bend = 2 * atan2(half, Math.sqrt(1 - half * half));
-    const swing = atan2(-dz, plane) + atan2(shank * sin(bend), thigh + shank * cos(bend));
-    const open = atan2(-dx, down) * degrees * sign;
-    joints['hip_' + name] = turn || across || along ? turned(open / degrees * sign, swing, turn, across, along, sign) : { abduct: open, raise: swing * degrees };
-    joints['knee_' + name] = { flex: bend * degrees };
-    joints['ankle_' + name] = { flex: (swing - bend) * degrees, invert: open };
-  }
+  for (const part of parts) Object.assign(joints, bendLeg(part, part.reach + y + part.dy, measured));
   return { y, joints };
+}
+
+// Bend a leg between its hip and its foot. The hip is `down` above the ankle
+// and dx and dz from it, as the foot sees it.
+export function bendLeg({ name, sign, thigh, shank, dx: aside, dz: ahead, turn = 0, across = 0, along = 0 }, down, measured = true) {
+  // From the ankle to its hip, on the slope of the foot.
+  const [dx, up, dz] = across || along ? lay(-across, -along, [aside, down, ahead]) : [aside, down, ahead];
+  const reach = thigh + shank, plane = length(dx, up), span = dx * dx + dz * dz + up * up;
+  const half = Math.sqrt(Math.max(0, measured ? (reach * reach - span) / (4 * thigh * shank) : 0));
+  const bend = 2 * atan2(half, Math.sqrt(1 - half * half));
+  const swing = atan2(-dz, plane) + atan2(shank * sin(bend), thigh + shank * cos(bend));
+  const open = atan2(-dx, up) * degrees * sign;
+  return {
+    ['hip_' + name]: turn || across || along ? turned(open / degrees * sign, swing, turn, across, along, sign) : { abduct: open, raise: swing * degrees },
+    ['knee_' + name]: { flex: bend * degrees },
+    ['ankle_' + name]: { flex: (swing - bend) * degrees, invert: open },
+  };
 }
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));

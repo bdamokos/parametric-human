@@ -233,7 +233,7 @@ export function createPoseBridge(figure, options = {}) {
     driveHelpers();
     hanging = null;
     if (free.left || free.right) {
-      hanging = { free, seated: Boolean(entry.seat), offset: entry.armOffset ?? {}, chest, arms: armBones.map(b => b.quaternion.clone()) };
+      hanging = { free, seated: Boolean(entry.seat), rest: entry.handRest, offset: entry.armOffset ?? {}, chest, arms: armBones.map(b => b.quaternion.clone()) };
       sampleClothes(figure.skeleton);
       restArms();
     }
@@ -279,8 +279,8 @@ export function createPoseBridge(figure, options = {}) {
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
     driveHelpers();
-    const { free, seated, offset } = hanging;
-    const lap = seated && findLap(figure.skeleton, ['left', 'right'].filter(side => free[side]));
+    const { free, seated, rest, offset } = hanging;
+    const lap = seated && findLap(figure.skeleton, ['left', 'right'].filter(side => free[side]), rest);
     if (lap) for (const side of ['left', 'right']) free[side] &&= lap.share[side] < 1;
     restArms();
     if (lap && (lap.share.left || lap.share.right)) {

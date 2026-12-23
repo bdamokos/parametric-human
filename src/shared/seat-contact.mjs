@@ -65,7 +65,7 @@ function regions(skeleton, level = 0) {
 }
 
 function sort(skeleton, meshes, cut) {
-  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] } };
+  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
   const arm = bones.map(b => armBone.test(b.name));
@@ -105,6 +105,11 @@ function sort(skeleton, meshes, cut) {
     for (const { gives, map, faces } of pieces) if (faces.length) {
       const array = cut?.get(mesh) ?? position.array, pattern = Float32Array.from([...map.keys()].flatMap(id => [array[3 * id], array[3 * id + 1], array[3 * id + 2]]));
       result.body.push({ ...skinner(mesh, [...map.keys()]), faces: Uint32Array.from(faces), pattern, gives });
+    }
+    for (const s of ['l', 'r']) if (sleeves[s].length) {
+      const map = new Map(sleeves[s].map((id, i) => [id, i])), faces = [];
+      for (let i = 0; i < corners.length; i += 3) if ([0, 1, 2].every(k => map.has(corners[i + k]))) for (let k = 0; k < 3; k++) faces.push(map.get(corners[i + k]));
+      result.hands[s].push({ ...skinner(mesh, sleeves[s]), faces: Uint32Array.from(faces) });
     }
     for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...skinner(mesh, sleeves[s]), cloth: name?.startsWith('Garment_') });
     for (const [key, ids] of own) {
@@ -236,8 +241,9 @@ export function clothedBody(skeleton, level) {
   return {
     // Orthographically project the nearby triangles into a grid in the
     // thigh plane. Each fingertip query needs only a 2D barycentric lookup.
-    // Whatever faces up from the thigh counts, up to where the trunk begins.
-    thigh(center, normal, length) {
+    // Whatever faces up from the thigh counts, up to where the trunk begins,
+    // and so does the hand that lies there, 'left' or 'right'.
+    thigh(center, normal, length, hand) {
       const grid = new Map(), pitch = .014 * length, wide = (.285 * length) ** 2, reach = .34 * length;
       const x = new Vector3(0, 0, 1).cross(normal);
       if (x.lengthSq() < .01) x.set(1, 0, 0).projectOnPlane(normal);
@@ -245,14 +251,16 @@ export function clothedBody(skeleton, level) {
       const y = x.clone().cross(normal), p = new Vector3();
       const cell = u => Math.floor(u / pitch);
       const cx = center.dot(x), cy = center.dot(y), cz = center.dot(normal);
-      for (const { points, faces } of body) {
+      const lying = hand ? region.hands[hand[0]] : [];
+      for (const part of lying) part.pose();
+      for (const { points, faces } of [...body, ...lying]) {
         const near = new Array(points.length / 3);
         const project = i => {
           if (near[i] !== undefined) return near[i];
           if (Math.abs(points[3 * i + 1] - center.y) > reach) return near[i] = null;
           p.fromArray(points, 3 * i);
           const h = p.dot(normal) - cz;
-          const q = h < 0 || h > .17 * length || p.distanceToSquared(center) > wide ? null : { u: p.dot(x) - cx, v: p.dot(y) - cy, h };
+          const q = h < 0 || h > (hand ? .24 : .17) * length || p.distanceToSquared(center) > wide ? null : { u: p.dot(x) - cx, v: p.dot(y) - cy, h };
           return near[i] = q;
         };
         for (let t = 0; t < faces.length; t += 3) {
