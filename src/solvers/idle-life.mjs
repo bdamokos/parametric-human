@@ -114,7 +114,10 @@ function heldArm(joints, side, vary, share) {
   add('wrist_', { flex: drift(4, 1.4, .2, 2), abduct: drift(5, .8, .2, 2) });
 }
 
-export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = standing ? 1.2 : 1.8, habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
+// Whoever stands in a way of their own changes legs less often.
+export const restlessnessOf = standing => standing ? 1.2 : 1.8;
+
+export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = restlessnessOf(standing), habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
   const length = typeof legs === 'object' ? legs.thigh + legs.shank : legs;
   if (finite(length) <= 0) throw RangeError('Expected positive leg length in metres');
   if (!(finite(unsteadiness) >= 0)) throw RangeError('Expected unsteadiness of 0 or more');
@@ -268,7 +271,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
         for (const key in turn) sum[key] = (below[key] ?? 0) + turn[key];
       }
     }
-    return { pose: out, breath, shift, sway, attention: view };
+    return { pose: out, breath, shift, sway, attention: view, ...busy && { handUse: { use: busy.use, share: busy.armShare } } };
   }
   return { sample, setViewer: attention.setViewer, noteInteraction, reset };
 }

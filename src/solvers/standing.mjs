@@ -96,10 +96,10 @@ function through(keys, u) {
 
 // The arms on their way, from 0, hanging, to 1. `load` is the weight from the
 // right leg (-1) to the left one.
-export function sampleHandUse({ sides, keys, shifts }, u, load = 0) {
+export function sampleHandUse({ use, sides, keys, shifts }, u, load = 0) {
   const step = (a, b) => { const x = clamp((u - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
   const { joints, fingers } = through(keys, u);
-  return { joints: blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]), fingers, armShare: Object.fromEntries(sides.map(side => [side, step(0, .2)])) };
+  return { use, joints: blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]), fingers, armShare: Object.fromEntries(sides.map(side => [side, step(0, .2)])) };
 }
 
 // What the hands do at this moment. The figure goes from one way to the next,

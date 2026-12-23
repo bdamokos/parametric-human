@@ -5,6 +5,7 @@ import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 import { sampleConversation } from './conversation.mjs';
 import { shifted } from './group-attention.mjs';
+import { restlessnessOf } from './idle-life.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { sampleStance } from './motor-variability.mjs';
 import { trackAt } from './track.mjs';
@@ -38,11 +39,41 @@ function talk(human, track, { plan, id }) {
   return { place, claims: mixer => claimConversation(mixer, mine, id, { rig }), lean: t => sampleConversation(mine, id, t).balance };
 }
 
+// Hands that lie on the hips stay there while the shoulders turn above them.
+// Call it before the turn, and what it returns after.
+const onChest = ['crossed', 'strap'], place = bone => bone.getWorldPosition(new Vector3());
+function holdHands({ bones }, handUse) {
+  if (!handUse || onChest.includes(handUse.use)) return null;
+  const held = Object.entries(handUse.share).filter(([, share]) => share > 0).map(([side, share]) => {
+    const [upper, lower, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones[name + side[0]]);
+    return { upper, lower, hand, share, elbow: place(lower), at: place(hand), way: hand.getWorldQuaternion(new Quaternion()) };
+  });
+  return () => {
+    for (const { upper, lower, hand, share, elbow, at, way } of held) {
+      const shoulder = place(upper), bend = place(lower), now = place(hand), goal = now.clone().lerp(at, share), a = bend.distanceTo(shoulder), b = now.distanceTo(bend);
+      const line = goal.clone().sub(shoulder), d = Math.min(line.length(), .999 * (a + b)), along = (d * d + a * a - b * b) / (2 * d);
+      line.normalize();
+      const out = bend.clone().lerp(elbow, share).sub(shoulder).projectOnPlane(line).normalize(), joint = shoulder.clone().addScaledVector(line, along).addScaledVector(out, Math.sqrt(Math.max(0, a * a - along * along)));
+      swing(upper, bend.sub(shoulder), joint.clone().sub(shoulder));
+      swing(lower, place(hand).sub(place(lower)), shoulder.addScaledVector(line, d).sub(joint));
+      hand.getWorldQuaternion(own).slerp(way, share);
+      hand.quaternion.copy(hand.parent.getWorldQuaternion(parent).invert()).multiply(own).normalize();
+      hand.updateWorldMatrix(false, true);
+    }
+  };
+}
+const axis = new Vector3();
+function swing(bone, from, to) {
+  axis.crossVectors(from, to);
+  const l = axis.length();
+  if (l > 1e-9) turn(bone, axis.divideScalar(l), Math.atan2(l, from.dot(to)) / DEG);
+}
+
 const busy = ({ moves }, from, to) => moves.some(({ at, until }) => at - .7 < to && from < until + .3);
 
 // The weight on the other leg for as long as each shift lasts.
 function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habit = standing?.habit ?? 0 }) {
-  const own = { seed, restlessness: track.person.restlessness, habit };
+  const own = { seed, restlessness: track.person.restlessness ?? restlessnessOf(standing), habit };
   const list = shifts.filter(({ at, until }) => !busy(track, at, at + 3) && !busy(track, until, until + 3)).map(shift => {
     const { load } = sampleStance(shift.at, own);
     return { ...shift, load: -(Math.sign(load) || 1) * .75 - load };
@@ -55,8 +86,8 @@ function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habi
  * follow the talk, while they stand and through every small step. The options
  * are those of `createMeetingActor`. Pass `standing` from `planStanding` for a
  * way to stand of their own, and `conversation: { plan, id }` for the gestures
- * and nods of one participant of `planConversation`. What `draw(t, state)` returns also says who
- * `speaks` and whom they look at.
+ * and nods of one participant of `planConversation`. What `draw(t, state)`
+ * returns also says who `speaks` and whom they look at.
  */
 export function createGroupActor(human, plan, i, { conversation, ...options } = {}) {
   // The driver has to see the eyes at rest.
@@ -74,7 +105,9 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
     const { head, trunk, free, ahead, eyes: look, looksAt } = turned, { yaw } = at;
     // Hands on wheels keep the shoulders where they are.
     const round = outline.rides || track.person.support || outline.grips ? 0 : trunk;
+    const hold = round && holdHands(human, frame.handUse);
     for (const name of spine) turn(bones[name], up, round / spine.length);
+    hold?.();
     // What the walk has the face do gives way to whoever is looked at.
     const face = head[0] - round + (frame.walking ? free * (ahead - yaw) / DEG : 0);
     side.set(cos(yaw - head[0] * DEG), 0, sin(yaw - head[0] * DEG));

@@ -123,6 +123,21 @@ test('figures in a group keep their feet still and their eyes on whom they look 
   human.dispose();
 });
 
+test('hands on the hips stay there while the shoulders turn', () => {
+  const human = assembleHuman(syntheticHuman());
+  human.setPose({ surfaceY: 0 });
+  const person = describeWalker(human, measureOutline(human)), people = [1, 2, 3].map(seed => ({ ...person, seed })), plan = planGroup({ people, duration: 30, seed: 4 });
+  const standing = { ...planStanding(human, { seed: 3, uses: ['hip'] }), first: 1 }, draw = createGroupActor(human, plan, 0, { standing });
+  const at = [];
+  for (let t = 4; t < 11; t += .1) {
+    const { trunk, handUse } = draw(t), wrist = human.bones.pelvis.worldToLocal(human.bones[handUse?.share.left ? 'hand_l' : 'hand_r'].getWorldPosition(new Vector3()));
+    if (handUse?.share && Object.values(handUse.share)[0] === 1) at.push({ trunk, wrist });
+  }
+  const far = Math.max(...at.map(({ trunk }) => Math.abs(trunk)));
+  assert.ok(at.length > 20 && far > 5, `${at.length} moments with a hand there, turned by up to ${far} degrees`);
+  for (const { trunk, wrist } of at) assert.ok(wrist.distanceTo(at[0].wrist) < .02, `the hand is ${wrist.distanceTo(at[0].wrist).toFixed(3)} m away with the shoulders ${trunk.toFixed(0)} degrees round`);
+});
+
 test('a member of a crowd turns head and shoulders like the figure in its place', () => {
   const human = assembleHuman(syntheticHuman()), double = bakePerson(human, { levels: [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }], clips: { walk: walkClip, stand: standClip } });
   human.setPose({ surfaceY: 0 });
