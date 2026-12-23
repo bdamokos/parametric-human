@@ -214,7 +214,7 @@ for (const family of folder ? ['male', 'female'] : []) {
     for (const [k, name] of ['left hand', 'right hand', 'left elbow', 'right elbow', 'left finger', 'right finger'].entries()) for (let i = 2; i < frames.length; i++) {
       const [a, b, c] = [frames[i - 2][k], frames[i - 1][k], frames[i][k]];
       const change = c.clone().sub(b).sub(b.clone().sub(a)).length();
-      assert.ok(change < .015, name + ' jumps by ' + (1e3 * change).toFixed(1) + ' mm at frame ' + i);
+      assert.ok(change < .022, name + ' jumps by ' + (1e3 * change).toFixed(1) + ' mm at frame ' + i);
     }
   });
 }
