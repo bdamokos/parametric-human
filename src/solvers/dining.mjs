@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { planManipulation } from './manipulation.mjs';
 import { planFootsteps } from './footstep-pose.mjs';
 import { finite, handSide } from './vectors.mjs';
-import { checkObjectOptions } from '../shared/object-options.mjs';
+import { checkObjectOptions } from './object-options.mjs';
 
 export function planDining(human, object, options = {}) {
   checkObjectOptions(options, ['hand', 'mode', 'seatY', 'tableY', 'pose', 'position', 'walk']);

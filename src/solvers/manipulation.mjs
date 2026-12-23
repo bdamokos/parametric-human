@@ -8,7 +8,7 @@ import { fitWriting, restOnTable } from './writing.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { DEG, finite, handSide, triple } from './vectors.mjs';
-import { checkObjectOptions } from '../shared/object-options.mjs';
+import { checkObjectOptions } from './object-options.mjs';
 
 const point = b => b.getWorldPosition(new Vector3());
 const opposite = side => side === 'right' ? 'left' : 'right';
