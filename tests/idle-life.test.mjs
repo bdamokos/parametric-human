@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from '../src/assemble.mjs';
 import { parseGLB } from '../src/node/index.mjs';
 import { planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
-import { measureLegLength } from '../src/solvers/footstep-pose.mjs';
+import { measureLegLength, measureLegs } from '../src/solvers/footstep-pose.mjs';
 import { createIdleLife } from '../src/solvers/idle-life.mjs';
 import { createTissueMotion, solveSoftTissue } from '../src/solvers/soft-tissue.mjs';
 import { sight } from './support/sight.mjs';
@@ -111,6 +111,15 @@ test('the ankle anchors stay planted and pupils track the viewer on a scaled, ro
   const human = assembleHuman(syntheticHuman(), { heightScale: 1.15, morphs: { height_delta: .6 } });
   t.after(() => human.dispose());
   exercise(human);
+  // Weight that the caller moves goes through the legs too, not over the floor.
+  const options = { seed: 4, legs: measureLegs(human.skeleton) }, lean = t => ({ x: .03 * Math.min(1, t), z: .02 * Math.min(1, t) });
+  const { pelvis, foot_l, foot_r } = human.bones, stand = settings => {
+    human.setPose(createIdleLife(settings).sample(3).pose);
+    return [pelvis, foot_l, foot_r].map(at);
+  };
+  const [before, after] = [options, { ...options, lean }].map(stand), moved = after[0].sub(before[0]);
+  assert.ok(moved.x > .01 && moved.z > .015, 'the hips stay behind: ' + moved.toArray());
+  for (const k of [1, 2]) assert.ok(after[k].distanceTo(before[k]) < 1e-5, 'a foot slides');
 });
 
 const folder = process.env.HUMAN_BASES;

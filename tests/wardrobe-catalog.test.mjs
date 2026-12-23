@@ -102,7 +102,8 @@ const poses = {
   seated: { surfaceY: .45, seat: true, joints: {
     ...arms, ...both('hip', { raise: 100, abduct: 8 }), ...both('knee', { flex: 110 }),
   } },
-  overhead: { surfaceY: 0, joints: both('shoulder', { raise: 170 }) },
+  // The shoulders close in on the neck overhead. Arms kept parallel press the sleeves against it.
+  overhead: { surfaceY: 0, joints: both('shoulder', { raise: 170, abduct: -8 }) },
 };
 const skin = meshes => meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
 const xyz = point => point.toArray().map(n => n.toFixed(5)).join(',');

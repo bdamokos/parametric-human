@@ -3,6 +3,7 @@
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
 import { unwrap } from './charts.mjs';
+import { createFlow } from './flow.mjs';
 import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
 import { tipsify } from './order.mjs';
 import { createRays } from './rays.mjs';
@@ -43,7 +44,7 @@ function reduceJoints(bones, things, soup, least) {
 
 // Joint weights for every vertex of the shell, from the surface beneath it.
 function carry(mesh, soup, rays, stand, joints) {
-  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint8Array(n).fill(255), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].soft;
+  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint16Array(n).fill(65535), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].soft;
   const missed = [];
   for (let i = 0; i < n; i++) {
     const [x, y, z] = [mesh.position[3 * i], mesh.position[3 * i + 1], mesh.position[3 * i + 2]], [dx, dy, dz] = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]];
@@ -90,6 +91,20 @@ function spread(weights, joints, { position, index }, lid, passes = 40) {
     for (const u of near.get(v)) for (let j = 0; j < joints; j++) { const w = weights[u * joints + j]; row[j] += w; sum += w; }
     if (sum) for (let j = 0; j < joints; j++) weights[v * joints + j] = row[j] / sum;
   }
+}
+
+// Cloth swings, so a leg counts as covered a little way out from under a hem
+// too, and less and less over as much again.
+function reachOut(covered, { position, index }, free, by = .04) {
+  const way = Float32Array.from(covered, v => (v ? 0 : 2 * by));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let k = 0; k < index.length; k++) {
+      const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1], to = way[a] + Math.hypot(position[3 * a] - position[3 * b], position[3 * a + 1] - position[3 * b + 1], position[3 * a + 2] - position[3 * b + 2]);
+      if (to < way[b] - 1e-6 && free(b)) { way[b] = to; changed = true; }
+    }
+  }
+  return way.map(v => Math.min(1, 2 - v / by));
 }
 
 // Weights of a lighter mesh: the mean over the vertices each one stands for.
@@ -140,7 +155,8 @@ function setAside(human, things) {
 
 // Bake any assembled figure. `clips` maps names to { duration, frames, pose },
 // where pose(human, seconds) puts the figure into the pose of that moment,
-// with setPose or any solver, or to functions that make one for a figure.
+// with setPose or any solver, or to functions that make one for a figure. A
+// clip with `settle` seconds of run-up gets swinging cloth and hair.
 // Travel over the floor is taken out and kept as a speed. `size` is the cell in
 // metres that the surface is found with. `things` are objects that the person
 // carries, pushes or leans on: `pose` moves them too, and each keeps a joint.
@@ -164,22 +180,27 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
     return hands.some(h => h && point.distanceTo(h) < .2 * scale) ? 1.5 : 1;
   };
 
-  // Each level is cut down from the one before.
-  let source = dense, { wall, lid } = dense, { weights, label } = carry(dense, soup, rays, stand, limit);
+  // Each level is cut down from the one before. What a garment hangs over is
+  // drawn a little farther away. Hands and heads don't move under their cuffs
+  // and collars, and shoes would sink into the ground.
+  const { position: D } = dense;
+  let source = dense, { wall } = dense, under = reachOut(dense.under, dense, v => D[3 * v + 1] > .15 * scale && matters(D[3 * v], D[3 * v + 1], D[3 * v + 2]) === 1), { weights, label } = carry(dense, soup, rays, stand, limit);
   function reduce(triangles) {
     const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
       importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2,
       apart: (a, b) => (leads[a] === leads[b] ? 0 : 2), label,
     });
-    const labels = new Uint8Array(light.position.length / 3), walls = new Uint8Array(labels.length), lids = new Uint8Array(labels.length).fill(1);
+    const labels = new Uint16Array(light.position.length / 3), walls = new Uint8Array(labels.length), unders = new Float32Array(labels.length), n = new Uint32Array(labels.length);
     light.into.forEach((to, v) => {
       if (to < 0) return;
       labels[to] = label[v];
       walls[to] |= wall[v];
-      lids[to] &= lid[v];
+      unders[to] += under[v];
+      n[to]++;
     });
+    unders.forEach((sum, v) => { unders[v] = sum / n[v]; });
     weights = collect(weights, light.into, limit, labels.length);
-    [label, wall, lid] = [labels, walls, lids];
+    [label, wall, under] = [labels, walls, unders];
     return source = light;
   }
   const lights = [reduce(levels[0].triangles)];
@@ -224,7 +245,7 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
       const corners = [mesh.index[k + 2], mesh.index[k + 1], mesh.index[k]];
       if (corners.some(v => wall[mesh.source[v]])) for (const v of corners) index.push(twins.get(v) ?? twins.set(v, n + twins.size).get(v));
     }
-    const look = [...atlas.surface, Array.from(mesh.source, v => lid[v])], from = Uint32Array.from([...mesh.source.keys(), ...twins.keys()]), pick = (list, size) => Float32Array.from({ length: size * from.length }, (_, i) => list[size * from[Math.floor(i / size)] + i % size]);
+    const look = [...atlas.surface, Array.from(mesh.source, v => under[v])], from = Uint32Array.from([...mesh.source.keys(), ...twins.keys()]), pick = (list, size) => Float32Array.from({ length: size * from.length }, (_, i) => list[size * from[Math.floor(i / size)] + i % size]);
     return {
       texels, position: pick(mesh.position, 3), normal: Int8Array.from(pick(normal, 3), (v, i) => Math.round((i < 3 * n ? 127 : -127) * v)), uv: Uint16Array.from(pick(mesh.uv, 2), v => Math.round(65535 * v)),
       index: Uint16Array.from(tipsify(index, from.length)), ...pinch(weights, from.map(v => mesh.source[v]), limit), surface: Uint8Array.from({ length: 4 * from.length }, (_, i) => Math.round(255 * look[i & 3][from[i >> 2]])),
@@ -253,7 +274,7 @@ function settle({ root }, things) {
 
 function meshesOf(thing) {
   const list = [];
-  thing.traverse(o => { if (o.isMesh) list.push(o); });
+  thing.traverseVisible(o => { if (o.isMesh) list.push(o); });
   return list;
 }
 
@@ -275,12 +296,13 @@ function jointsOf(worlds, inverse, back) {
 }
 
 function watch(human, source, things, bones, inverse, track) {
-  const { duration, frames = Math.max(2, Math.round(duration * 24)), pose, loop = true, dispose } = typeof source === 'function' ? source(human) : source;
+  const clip = typeof source === 'function' ? source(human) : source, { duration, frames = Math.max(2, Math.round(duration * 24)), loop = true } = clip;
+  const flow = clip.settle ? createFlow(human, t => { clip.pose(human, t); human.root.updateMatrixWorld(true); }) : null, pose = t => (flow ? flow.reach(t, clip.settle, clip.steps) : clip.pose(human, t));
   const hips = human.bones.pelvis ?? human.root, back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
   // A loop runs on a little and fades that into its start, so cloth that
   // isn't quite back where it was doesn't jump.
   const seam = loop ? Math.min(4, frames >> 2) : 0, step = duration / (loop ? frames : frames - 1), list = Array.from({ length: frames + seam }, (_, f) => {
-    pose(human, step * f);
+    pose(step * f);
     settle(human, things);
     return { at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track() };
   });
@@ -299,7 +321,8 @@ function watch(human, source, things, bones, inverse, track) {
     for (let i = 0; i < frame.target.length; i += 3) point.fromArray(frame.target, i).applyMatrix4(back).toArray(frame.target, i);
   });
   for (let f = 0; f < seam; f++) for (const key of ['joints', 'target']) list[f][key].forEach((v, i, to) => { to[i] = v + (list[frames + f][key][i] - v) * (1 - (f + 1) / (seam + 1)); });
-  dispose?.();
+  flow?.dispose();
+  clip.dispose?.();
   // Where the figure stood at the start, how it moved and which way it faced.
   const place = { origin: [origin.x, origin.z], drift: [drift.x, drift.z], turn: travels ? -Math.atan2(drift.x, drift.z) : 0 };
   return { duration, loop, speed: travels ? speed : 0, place, frames: list.slice(0, frames) };

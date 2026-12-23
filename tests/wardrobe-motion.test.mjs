@@ -26,6 +26,19 @@ function unchanged(arrays, reference) {
   }
 }
 
+// Under a raised arm the pattern is doubled up and says nothing about how the
+// posed cloth faces. Motion that leaves the shoulder alone must not relight it.
+test('cloth that motion leaves alone keeps its shading under a raised arm', t => {
+  const figure = outfit(t, ['oxford_shirt', 'chinos']), arm = { raise: 150, abduct: -8 };
+  figure.setPose({ joints: { shoulder_l: arm, shoulder_r: arm } });
+  const [mesh] = figure.lod[0].filter(m => m.material.name === 'Garment_top'), { position, normal } = mesh.geometry.attributes;
+  const points = position.array.slice(), light = normal.array.slice(), index = mesh.geometry.index.array, near = new Uint8Array(position.count);
+  createGarmentMotion(figure).settle();
+  const stays = i => [0, 1, 2].every(c => position.array[3 * i + c] === points[3 * i + c]);
+  for (let k = 0; k < index.length; k += 3) if (![0, 1, 2].every(j => stays(index[k + j]))) for (let j = 0; j < 3; j++) near[index[k + j]] = 1;
+  for (let i = 0; i < position.count; i++) if (!near[i]) for (let c = 0; c < 3; c++) assert.equal(normal.array[3 * i + c], light[3 * i + c], 'vertex ' + i);
+});
+
 // A frame of motion must not be baked into the next static pose or
 // into the next controller when a figure is reused by an editor.
 test('garment motion is reversible, including reselection, pausing and disposal', () => {

@@ -6,19 +6,20 @@ import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
-import { anglesOf, handModel } from './shared/hand-model.mjs';
-import { HANDSHAPES } from './shared/hand-library.mjs';
+import { handModel } from './shared/hand-model.mjs';
+import { restingAngles } from './shared/hand-library.mjs';
+import { restingHand } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces, motionStates } from './shared/cloth.mjs';
 import { findLap, restHands } from './shared/lap-hands.mjs';
-import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
+import { shoulderGirdle } from './shared/shoulder-girdle.mjs';
 import { groundPose } from './support-fit.mjs';
 
-const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim, clavicle } = contract.pose;
+const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim } = contract.pose;
 const { articulators } = contract.skeleton;
 const required = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head',
-  ...['clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot'].flatMap(n => [n + '_l', n + '_r'])];
+  ...['clavicle', 'scapula', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot'].flatMap(n => [n + '_l', n + '_r'])];
 // The rest angle of a head at the end of the range of `asymmetry.head`, in degrees.
 const HEAD_TILT = 3;
 const limbs = [['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['hand', 'middle_01'], ['thigh', 'calf'], ['calf', 'foot']];
@@ -32,6 +33,7 @@ const blend = (a, b, t) => a.clone().slerp(b, t);
 
 // Joint controls to rotations in the figure's own frame.
 const ball = ({ raise = 0, abduct = 0, twist = 0 } = {}, sign) => chain(rz(abduct * sign), rx(-raise), ry(twist * sign));
+const wristTurn = ({ flex = 0, abduct = 0, twist = 0 } = {}, sign) => chain(rz(abduct * sign), rx(-flex), ry(twist * sign));
 const trunk = ({ lean, twist, side = 0 } = {}) => chain(rx(lean), ry(twist), rz(-side));
 function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
   const both = key => (head[key] ?? 0) + (neck[key] ?? 0);
@@ -39,7 +41,6 @@ function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
   const frames = { chest, head: chain(chest, rx(both('pitch')), ry(both('yaw')), rz(-both('tilt'))) };
   for (const [s, sign] of sides) {
     const flex = name => joints[name + '_' + s]?.flex ?? 0;
-    const { flex: bend = 0, abduct = 0, twist = 0 } = joints['wrist_' + s] ?? {};
     const upperarm = chain(chest, ball(joints['shoulder_' + s], sign));
     const lowerarm = chain(upperarm, rx(-flex('elbow')));
     const thigh = ball(joints['hip_' + s], sign);
@@ -47,7 +48,7 @@ function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
     Object.assign(frames, {
       ['upperarm_' + s]: upperarm,
       ['lowerarm_' + s]: lowerarm,
-      ['hand_' + s]: chain(lowerarm, rz(abduct * sign), rx(-bend), ry(twist * sign)),
+      ['hand_' + s]: chain(lowerarm, wristTurn(joints['wrist_' + s], sign)),
       ['thigh_' + s]: thigh,
       ['calf_' + s]: calf,
       ['foot_' + s]: chain(calf, rx(flex('ankle')), rz(-(joints['ankle_' + s]?.invert ?? 0) * sign)),
@@ -60,42 +61,22 @@ function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
 // way and turns it with the trunk.
 function hangingArm(chest, s, sign, offset = {}) {
   const plumb = new Quaternion(0, chest.y, 0, chest.w).normalize();
-  const { ['shoulder_' + s]: shoulder = {}, ['elbow_' + s]: elbow = {}, ['wrist_' + s]: wrist = {} } = offset;
+  const { ['shoulder_' + s]: shoulder = {}, ['elbow_' + s]: elbow = {}, ['wrist_' + s]: wrist } = offset;
   const upperarm = chain(blend(chest, plumb, .8), ball(shoulder, sign), turn(Z, sign * hang.abduct), turn(X, hang.back), turn(Y, -sign * hang.roll));
   const lowerarm = chain(upperarm, turn(X, -hang.flex), rx(-(elbow.flex ?? 0)), turn(Y, sign * hang.supinate));
-  const hand = chain(lowerarm, rz((wrist.abduct ?? 0) * sign), rx(-(wrist.flex ?? 0)), ry((wrist.twist ?? 0) * sign), turn(X, hang.wrist), turn(Y, sign * hang.hand));
+  const hand = chain(lowerarm, wristTurn(wrist, sign), turn(X, hang.wrist), turn(Y, sign * hang.hand));
   return { ['upperarm_' + s]: upperarm, ['lowerarm_' + s]: lowerarm, ['hand_' + s]: hand };
 }
 
 // Constant local rotations of the digits of a hanging hand.
-function hangingHand(skeleton, side) {
+function hangingHand(skeleton, side, near) {
   const model = skeleton && handModel(skeleton, side);
   if (!model?.complete) return [];
   if (!model.find['ring.cup'] || !model.find['pinky.cup']) {
     throw new Error('This base has no palm joints (ring_metacarpal, pinky_metacarpal). Build the bases again with this version.');
   }
-  model.solve(anglesOf(model, HANDSHAPES.relaxed.angles));
+  model.solve(near ? restingHand(model) : restingAngles(model));
   return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
-}
-
-// Shoulder-girdle rhythm. The lift fades for an arm swung behind the chest,
-// except when it is raised high.
-export function clavicleLift(chest, upperarm) {
-  const arm = DOWN.clone().applyQuaternion(upperarm).applyQuaternion(chest.clone().invert());
-  const elevation = Math.acos(MathUtils.clamp(-arm.y, -1, 1)) / DEG;
-  const behind = MathUtils.smoothstep(-arm.z, ...clavicle.behind) * (1 - MathUtils.smoothstep(elevation, ...clavicle.high));
-  return MathUtils.clamp((elevation - clavicle.start) * clavicle.share, 0, clavicle.max) * (1 - behind);
-}
-
-// How the clavicle turns against the chest under a posed upper arm. axis is
-// its resting direction. It carries the upper blade in this rig, so ease into
-// the blade's upward rotation and posterior roll as the arm passes the head.
-export function collarTurn(chest, upperarm, side, sign, axis) {
-  const direction = DOWN.clone().applyQuaternion(upperarm).applyQuaternion(chest.clone().invert());
-  const overhead = MathUtils.smoothstep(direction.y, .50, .98), rhythm = rhythmFromDirection(direction, side);
-  const roll = rhythm.clavicle.posteriorRoll * .28 * overhead;
-  const upward = MathUtils.lerp(clavicleLift(chest, upperarm), rhythm.scapula.upwardRotation / DEG, .12 * overhead);
-  return chain(rz(sign * upward), turn(axis, -sign * roll));
 }
 
 export function createPoseBridge(figure, options = {}) {
@@ -119,11 +100,9 @@ export function createPoseBridge(figure, options = {}) {
     const axis = bind[to + '_' + s].p.clone().sub(start.p).normalize();
     start.q.premultiply(new Quaternion().setFromUnitVectors(axis, DOWN));
   }
-  const hands = sides.map(([s]) => hangingHand(figure.skeleton, s));
-  const collars = sides.map(([s, sign]) => ({
-    side: s, sign, axis: bind['upperarm_' + s].p.clone().sub(bind['clavicle_' + s].p).normalize(),
-  }));
-  const armBones = sides.flatMap(([s]) => ['upperarm_', 'upperarm_half_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
+  const hands = sides.map(([s]) => hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
+  const girdle = shoulderGirdle(figure.skeleton ?? figure.lod[0].find(mesh => mesh.skeleton).skeleton);
+  const armBones = sides.flatMap(([s]) => ['clavicle_', 'scapula_', 'upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
   let world = new Quaternion(), hanging = null;
 
   function place(name, frame) {
@@ -222,9 +201,14 @@ export function createPoseBridge(figure, options = {}) {
     // `bend` leans the lower spine to one side while the chest stays as it is.
     const { bend = 0 } = joints.spine ?? {};
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share).premultiply(rz(-1.5 * bend * (1 - share))));
-    for (const { side, sign, axis } of collars) {
-      const shrug = joints['clavicle_' + side]?.lift ?? 0;
-      place('clavicle_' + side, chain(chest, rz(sign * shrug), collarTurn(chest, frames['upperarm_' + side], side, sign, axis)));
+    const toChest = chest.clone().invert();
+    for (const [s] of sides) {
+      const { lift, protract } = joints['clavicle_' + s] ?? {}, side = s === 'l' ? 'left' : 'right', push = entry.handForce?.[side];
+      const controls = girdle.controls[s] = {
+        lift, protract, dominant: entry.dominantHand === side,
+        force: push && new Vector3().fromArray(push).applyQuaternion(chain(world, chest).invert()),
+      };
+      girdle.pose(s, toChest.clone().multiply(frames['upperarm_' + s]), controls);
     }
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);
@@ -239,16 +223,26 @@ export function createPoseBridge(figure, options = {}) {
     return { height };
   }
 
-  // A beat of the hands starts from where they rest.
+  // A beat of the hands starts from where they rest on the lap. What would
+  // press a hand into it fades out.
   function liftArm(s, { ['shoulder_' + s]: shoulder, ['elbow_' + s]: elbow, ['wrist_' + s]: wrist = {} }) {
-    const { chest } = hanging, sign = s === 'l' ? 1 : -1, facing = world.clone().invert();
-    const [upperarm, lowerarm, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map(name =>
-      facing.clone().multiply(worldRotation(bones[name + s])).multiply(bind[name + s].q.clone().invert()));
-    const up = chain(chest, ball(shoulder, sign), chest.clone().invert(), upperarm);
-    const low = chain(up, rx(-(elbow?.flex ?? 0)), upperarm.clone().invert(), lowerarm);
-    place('upperarm_' + s, up);
-    place('lowerarm_' + s, low);
-    place('hand_' + s, chain(low, rz((wrist.abduct ?? 0) * sign), rx(-(wrist.flex ?? 0)), ry((wrist.twist ?? 0) * sign), lowerarm.clone().invert(), hand));
+    const { chest } = hanging, sign = s === 'l' ? 1 : -1, facing = world.clone().invert(), names = ['upperarm_', 'lowerarm_', 'hand_'].map(name => name + s);
+    const [upperarm, lowerarm, hand] = names.map(name => facing.clone().multiply(worldRotation(bones[name])).multiply(bind[name].q.clone().invert()));
+    const turned = share => {
+      const up = chain(chest, new Quaternion().slerp(ball(shoulder, sign), share), chest.clone().invert(), upperarm);
+      return [up, chain(up, rx(-share * (elbow?.flex ?? 0)), upperarm.clone().invert(), lowerarm)];
+    };
+    const [from, joint, to] = names.map(name => worldPoint(bones[name])), [up, low] = turned(1);
+    const swung = (start, end, before, after) => end.clone().sub(start).applyQuaternion(chain(world, after, before.clone().invert(), facing));
+    const rise = swung(from, joint, upperarm, up).add(swung(joint, to, lowerarm, low)).add(from).sub(to);
+    const thigh = worldPoint(bones['calf_' + s]).sub(worldPoint(bones['thigh_' + s]));
+    const share = MathUtils.smoothstep(rise.dot(Y.clone().projectOnPlane(thigh).normalize()), 0, .04 * thigh.length());
+    if (!share) return;
+    const [arm, forearm] = share < 1 ? turned(share) : [up, low], ease = angle => share * (angle ?? 0);
+    girdle.pose(s, chest.clone().invert().multiply(arm), girdle.controls[s]);
+    place(names[0], arm);
+    place(names[1], forearm);
+    place(names[2], chain(forearm, rz(ease(wrist.abduct) * sign), rx(-ease(wrist.flex)), ry(ease(wrist.twist) * sign), lowerarm.clone().invert(), hand));
   }
 
   // Sample the skinned armhole, then follow the corrected swing.
@@ -291,5 +285,5 @@ export function createPoseBridge(figure, options = {}) {
     if (worn) worn.sit(false);
     return { ...state, ...look(entry), ...controls };
   }
-  return Object.assign(setPose, { settleArms: shared.settleArms });
+  return Object.assign(setPose, { settleArms: shared.settleArms, look });
 }

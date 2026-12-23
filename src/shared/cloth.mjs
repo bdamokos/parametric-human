@@ -140,8 +140,12 @@ export const motionStates = new WeakMap();
 // Skeleton-only solvers can measure the worn surfaces on an assembled
 // character. Keep the LOD0 list by reference as patterns are installed.
 export const contactSurfaces = new WeakMap();
+// The simple meshes, by skeleton.
+export const simpleSurfaces = new WeakMap();
 // All levels with the clothes as they were cut, by skeleton.
 export const wornLevels = new WeakMap();
+// The points of a worn mesh as it was cut, before a pose folds it.
+export const asCut = mesh => wornLevels.get(mesh.skeleton)?.cut.get(mesh);
 // A solver that moves the bones can lay the clothes over them as they stand, by
 // skeleton: sit() before it measures the seat, lay() before it places the arms
 // and sleeves() when they are in place.
@@ -149,13 +153,19 @@ export const drapes = new WeakMap();
 
 // The level of detail on display.
 const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].includes(mesh));
-const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|upperarm|lowerarm|hand)/;
+const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
+
+// Clothes that have nothing to settle between them.
+const fitted = { cut: new Map(), prepare() {}, settle() {}, settled: () => true, stands: () => false, hold() {}, resume() {}, restore() {}, * ahead() {}, again: () => fitted };
 
 export function registerMotion(figure, clothes) {
-  const panels = [], { skeleton } = figure, layers = layerContact(figure, panels);
+  const panels = [], { skeleton } = figure;
+  // The outfits of a child come in one piece and are already fitted to each other.
+  const layers = figure.meta.kind === 'child' ? fitted : layerContact(figure, panels);
   const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, quietly };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
+  simpleSurfaces.set(skeleton, figure.lod[1]);
   wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut, quietly });
 
   // The built-in clothes fold on the level that is read or displayed. The other
@@ -316,7 +326,7 @@ export function registerMotion(figure, clothes) {
       state.owner?.dispose();
       panels.length = 0;
       motionStates.delete(figure);
-      for (const map of [contactSurfaces, wornLevels, drapes]) map.delete(skeleton);
+      for (const map of [contactSurfaces, simpleSurfaces, wornLevels, drapes]) map.delete(skeleton);
     },
   };
 }

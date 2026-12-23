@@ -57,8 +57,8 @@ function skinning({ skinIndex, skinWeight }) {
 // blend between the two. Let the helper that takes half of the turn carry
 // what they share. For a small turn it is the same as their average.
 function ease({ skinIndex, skinWeight }, joints) {
-  const near = joints.map(b => /^(spine|clavicle)_/.test(b.name)), sides = ['l', 'r'].map(side =>
-    ['upperarm_', 'upperarm_half_'].map(name => joints.findIndex(b => b.name === name + side)));
+  const near = joints.map(b => /^(spine|clavicle|scapula)_/.test(b.name)), sides = ['l', 'r'].flatMap(side =>
+    ['upperarm_twist_01_', 'upperarm_twist_02_', 'upperarm_'].map(arm => [arm, 'upperarm_half_'].map(name => joints.findIndex(b => b.name === name + side))));
   for (let i = 0; i < skinIndex.count; i++) for (const [arm, half] of sides) {
     const id = [0, 1, 2, 3].map(j => skinIndex.getComponent(i, j)), w = [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j));
     const a = id.findIndex((b, j) => b === arm && w[j]);

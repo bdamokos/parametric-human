@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
-import { cutGarment, skinBlender } from '../garment.mjs';
+import { cutGarment, nearestSkin, skinBlender } from '../garment.mjs';
 import { foundation, jersey } from './foundation.mjs';
 import { relaxJersey } from './cloth-settle.mjs';
 import { sleevePattern } from './sleeve-pattern.mjs';
@@ -176,6 +176,7 @@ export function bodice(ctx, cover) {
   // Carry the canvas as far as the sleeve head. With a soft shoulder
   // the cloth begins to roll onto the deltoid slightly before the seam.
   const fitted = tailored && figure.meta.family === 'female';
+  const skinBelow = nearestSkin(ctx.body, .06);
   const radius = shoulder.x + (fitted ? .046 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);
   const top = span + (fitted ? .071 : tailored ? .062 : .050 + .006 * heavy);
   const last = section(pit);
@@ -221,11 +222,14 @@ export function bodice(ctx, cover) {
         p.y += .014 * stand;
         if (face < 0) p.z -= .016 * stand * (1 - smoothstep(v, .83, 1));
         if (i === 0 || i === across) { p.x = sign * sideX; p.z = sideZ; }
-        const side = sides[s], clavicle = [[joint('clavicle_' + side), 1]];
-        const sleeve = [[joint('upperarm_' + side), 1]];
+        const side = sides[s], blade = [[joint('scapula_' + side), 1]];
+        const sleeve = [[joint('upperarm_twist_01_' + side), 1]];
         const shoulderTurn = tailored ? .17 - .098 * smoothstep(t, .53, 1) : .17;
-        const edgeSkin = mix(clavicle, sleeve, shoulderTurn + .29 * (1 - t));
+        const edgeSkin = mix(blade, sleeve, shoulderTurn + .29 * (1 - t));
         let skin = mix(spine[2], edgeSkin, smoothstep(amount, .42, 1) * smoothstep(v, 0, .36));
+        // On top of the shoulder the cloth lies on the body and moves with it.
+        const lying = smoothstep(v, .45, .85) * (1 - smoothstep(amount, .8, 1)), under = lying && skinBelow(p);
+        if (under) skin = mix(skin, under, lying);
         const distance = hypot((1 - v) * .19, max(0, amount - split) * .224);
         if (amount <= split && v > .68) {
           const a = u / split * PI / 2;

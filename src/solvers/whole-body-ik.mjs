@@ -2,6 +2,7 @@
 // Compose a shared torso correction, analytical legs and the wrist solver.
 // See docs/solvers.md for the contact and segment mass model.
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
+import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 
 const { clamp, smoothstep } = MathUtils;
@@ -40,16 +41,15 @@ function rig(skeleton) {
       ['thigh', 'calf', 'foot', 'ball', 'upperarm', 'lowerarm', 'hand'].map(name => need(name + suffix));
     if (thigh.parent !== pelvis || calf.parent !== thigh || foot.parent !== calf || ball.parent !== foot)
       throw new Error('Expected direct pelvis → thigh → calf → foot → ball chain');
-    for (const full of [thigh, calf, upper]) {
+    for (const full of [thigh, calf]) {
       const half = bones[full.name.replace(suffix, '_half' + suffix)];
       if (!half) continue;
-      helpers.push({ half, full, arm: full === upper ? side : null,
-        rest: bind(half.parent).invert().multiply(bind(half)) });
+      helpers.push({ half, full, rest: bind(half.parent).invert().multiply(bind(half)) });
     }
     return { side, thigh, calf, foot, ball, upper, lower, hand };
   });
   const layers = skeleton.bones.map(b => ({ b, initial: b.quaternion.clone(), last: q() }));
-  const r = { pelvis, spine, neck, head, legs, helpers, layers, initial: pelvis.position.clone(), last: v() };
+  const r = { girdle: shoulderGirdle(skeleton), pelvis, spine, neck, head, legs, helpers, layers, initial: pelvis.position.clone(), last: v() };
   cache.set(skeleton, r);
   return r;
 }
@@ -67,8 +67,8 @@ function restore(r) {
 }
 
 function save(r, targets, engaged) {
-  for (const { half, full, arm, rest } of r.helpers) {
-    if (arm ? !targets[arm] : !engaged) continue;
+  for (const side of sides) if (targets[side]) r.girdle.drive(side);
+  for (const { half, full, rest } of engaged ? r.helpers : []) {
     const swing = q().setFromUnitVectors(up.clone().applyQuaternion(rest), up.clone().applyQuaternion(full.quaternion));
     half.quaternion.identity().slerp(swing, .5).multiply(rest);
     half.updateWorldMatrix(false, false);

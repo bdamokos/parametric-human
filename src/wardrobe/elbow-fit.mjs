@@ -13,7 +13,7 @@ function unroll(mesh, cut, { side, elbow, frame }, least = .5) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const { bones } = mesh.skeleton;
   // The helper that takes half the turn of the shoulder belongs half to the chest.
-  const limb = bones.map(b => !b.name.endsWith('_' + side) || !/^(clavicle|upperarm|lowerarm)_/.test(b.name) ? 0 : b.name.includes('_half_') ? .5 : 1);
+  const limb = bones.map(b => !b.name.endsWith('_' + side) || !/^(clavicle|scapula|upperarm|lowerarm)_/.test(b.name) ? 0 : b.name.includes('_half_') ? .5 : 1);
   const lower = bones.findIndex(b => b.name === 'lowerarm_' + side);
   const p = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
   const out = [];

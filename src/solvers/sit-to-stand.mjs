@@ -3,10 +3,10 @@
 import { Matrix4, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { drapes } from '../shared/cloth.mjs';
-import { armChain, freeHand, freeWrist, letGo, relaxFingers, restHand, roundThigh } from '../shared/lap-hands.mjs';
+import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, letGo, nearRail, nearThigh, relaxFingers, restHand, roundThigh } from '../shared/lap-hands.mjs';
 import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
-import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
+import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
 
 const at = b => b.getWorldPosition(new Vector3());
 const down = new Vector3(0, -1, 0);
@@ -120,9 +120,12 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   const excursion = settling ? .32 : assistance === 'unassisted' ? .67 : .24;
   const sweep = settling ? ramp(t, .18, .52) * (1 - ramp(t, .53, .88))
     : ramp(t, .06, .36) * (1 - ramp(t, .42, .88));
-  const chain = armChain(rig, side, body, sweep, excursion), { across, free, forearm } = chain;
+  const chain = armChain(skeleton, side, body, sweep, excursion), { across, forearm } = chain;
+  // A hand on a support holds the arm back, so the shoulder joins the swing
+  // as the hand lets go.
+  const near = nearThigh(chain, body.feet[side], L);
+  carryShoulder(chain, rest ? near.lerp(nearRail(chain, plan.armrests[side], L), rest) : near, release);
   if (release === 1) {
-    setWorld(arm.arm, free);
     setWorld(arm.forearm, forearm);
     setWorld(arm.hand, freeHand(chain));
     relaxFingers(skeleton, side);
@@ -139,13 +142,11 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     return { position: start.position, contact: start.contact, gap: start.gap };
 
   if (rest > 0 && rest < 1) {
-    const joints = [];
-    arm.hand.b.traverse(b => { if (b.isBone && b !== arm.hand.b) joints.push(b); });
-    const held = joints.map(b => b.quaternion.clone()), end = support(true);
+    const blend = heldFingers(skeleton, side), end = support(true);
     start.position.lerp(end.position, rest);
     start.palm.slerp(end.palm, rest);
     start.swing = mix(start.swing, end.swing, rest);
-    joints.forEach((b, i) => b.quaternion.slerp(held[i], 1 - rest));
+    blend(rest);
   }
   const target = freeWrist(chain);
   if (settling) {
@@ -174,8 +175,8 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   // The hands meet the clothes as they lie at this moment, round hanging arms.
   // Where the arms were before has no say in it.
   for (const side of sides) {
-    const { free, forearm } = armChain(rig, side, body);
-    setWorld(rig[side].arm, free);
+    const { free, forearm } = armChain(skeleton, side, body);
+    carryArm(skeleton, side, rig[side].arm, free);
     setWorld(rig[side].forearm, forearm);
     rig[side].arm.b.updateWorldMatrix(true, true);
   }

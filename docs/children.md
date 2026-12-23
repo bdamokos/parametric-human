@@ -1,0 +1,172 @@
+# Children
+
+Dressed child figures of about 2, 4, 7, 10 and 13 years for street scenes, crowds, and studies of reach and sightlines: can a seven-year-old press this button, see over this counter, keep up at this crossing?
+
+![Children on a pavement: a toddler in a pushchair, a boy of seven and a girl of four each holding an adult’s hand, a boy of thirteen waiting and a girl of ten pressing the button of a crossing](media/children.webp)
+
+They are off by default. Nothing in the package makes a child unless you load a child base and call `assembleChild`.
+
+```js
+import { assembleChild } from 'parametric-human/children';
+import { loadChild } from 'parametric-human/node';
+
+const base = await loadChild('build/child_07.glb');
+const child = assembleChild(base, {
+  outfit: 'hoodie', colors: { top: '#c7843f' }, hair: { id: 'ponytail', color: '#3f2d20' }, skinHex: '#b8835e',
+});
+scene.add(child.root);
+child.setPose({ surfaceY: 0 });
+```
+
+In a browser, load the GLB with `GLTFLoader` and pass its result to `assembleChild`.
+
+Each age has a base of its own, with the head, limbs and trunk of that age. A base is a head, two hands and a set of complete outfits from collar to shoe. The clothes are the figure: there is no body under them, and one outfit is always worn. The [wardrobe](wardrobe.md), the build and face morphs and plugins belong to the adult figures.
+
+## Options
+
+| Option | Values |
+| --- | --- |
+| `outfit` | `sweatshirt` with joggers, `hoodie` with jeans, `dress` with leggings, `jacket` with trousers and boots |
+| `colors` | `{ top, trim, bottom, feet, sole }` as `#rrggbb` |
+| `hair` | A name from `childHair`, or `{ id, color }` |
+| `skinHex`, `irisHex` | Any colour |
+| `stature` | Metres. Defaults to today’s mean for the age and scales the whole figure, up to 25% either way |
+| `pose` | As for [adults](../CONTRACT.md#pose-entries) |
+| `level` | `live` or any other [level](levels.md) |
+
+`childOutfits` lists the outfits with their labels and default colours. The result has the same `root`, `skeleton`, `bones`, `lod`, `setPose`, `setLOD` and `dispose` as an adult figure and the same [joint names](../CONTRACT.md#rig), so the solvers work on both.
+
+`childStature(age, { sex, region })` gives the mean stature for ages 2.5 to 13.5. `region` is one of `statureRegions` and defaults to `'western'`, the high-income western countries:
+
+| Age | `western` | `east_asia` | `south_asia` | `world` |
+| --- | --- | --- | --- | --- |
+| 2.5 | 0.97 | 0.95 | 0.91 | 0.93 |
+| 4 | 1.07 | 1.05 | 1.01 | 1.03 |
+| 7 | 1.26 | 1.23 | 1.18 | 1.21 |
+| 10 | 1.44 | 1.39 | 1.33 | 1.37 |
+| 13 | 1.61 | 1.56 | 1.48 | 1.53 |
+
+## A mixed crowd
+
+`children` in `samplePeople` is the share of children in a group. It is 0 unless you set it.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { assembleChild, childRecipe } from 'parametric-human/children';
+import { samplePeople } from 'parametric-human/population';
+import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
+
+const people = samplePeople({ population: 'europe', count: 40, children: .15 }); // or { share: .15, ages: [6, 12] }
+const figures = people.map(person => person.child
+  ? assembleChild(bases[person.child.base], childRecipe(person))
+  : assembleHuman(bases[person.sex], fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe));
+```
+
+`bases` holds the loaded bases under their sex or age. The children take the statures and colouring of the population.
+
+`drawChild(random, options)` returns a child as plain data: sex, age, stature, clothes, hair and colouring. `random` is any function that gives numbers from 0 to 1.
+
+```js
+import { drawChild } from 'parametric-human/children';
+
+const person = drawChild(random, { ages: [6, 12], region: 'FRA' });
+```
+
+Without `ages` it draws children from 3.5 years up. `region` accepts a stature region or an ISO country code. Statures spread around the mean as widely as in the survey. `parametric-human/children/sample` has the same functions without Three.js, for a worker.
+
+For hundreds of people, [bake](crowd.md) the children like everybody else, with a stride of their age:
+
+```js
+import { bakePerson, standClip, walkClip } from 'parametric-human/crowd';
+
+const double = bakePerson(child, { clips: { walk: figure => walkClip(figure, childGait(person.age)), stand: standClip } });
+```
+
+## Reach and sightlines
+
+```js
+import { measureChild, pressButton } from 'parametric-human/children';
+
+const { reached, gap } = pressButton(child, { target, normal }); // the index finger on a point
+const { measured, survey, residual } = measureChild(child);
+```
+
+`pressButton` stands the figure where `pose.root` puts it and brings a fingertip to `target`, bending the trunk and knees if the arm falls short. `lean: false` moves the arm alone. When the button is out of reach, `gap` is what is missing in metres. `normal` points out of the wall. The nearer hand is used unless you name a `side`.
+
+The eyes are at `child.bones.eye_l` and `eye_r`, for a camera or a ray.
+
+`measureChild` stands, seats and stretches the figure as in the survey and compares. In metres, at today’s stature, with the youngest measured as a child of 2.5 years:
+
+| | 2 | 4 | 7 | 10 | 13 | Difference from the survey |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stature | 0.97 | 1.07 | 1.26 | 1.43 | 1.61 | 0 mm |
+| Eye level, standing | 0.86 | 0.96 | 1.15 | 1.32 | 1.49 | +3 mm |
+| Reach upwards | 1.15 | 1.26 | 1.52 | 1.75 | 1.97 | −7 to +35 mm |
+| Reach forwards | 0.42 | 0.45 | 0.54 | 0.61 | 0.69 | −2 to +16 mm |
+| Reach sideways | 0.56 | 0.61 | 0.72 | 0.81 | 0.91 | +11 to +21 mm |
+| Sitting height | 0.57 | 0.62 | 0.69 | 0.76 | 0.84 | +5 to +10 mm |
+| Eye level above the seat | 0.46 | 0.50 | 0.58 | 0.64 | 0.72 | +9 to +13 mm |
+
+The survey is [Snyder et al. (1977)](https://math.nist.gov/~SRessler/anthrokids/), 3,900 children in the United States, with girls and boys together. The figures are built to its mean widths, lengths and girths, and its values are scaled to the stature of the figure for the comparison. Reach is to the far side of a handle 25 mm across. For the frontal reach the shoulders touch a wall behind. For the lateral reach the other shoulder touched a wall beside the child. The figure stands free and reaches 1 to 2 cm further.
+
+## Movement
+
+| Age | Speed | Steps a minute | Step length |
+| --- | --- | --- | --- |
+| 4 | 1.03 m/s | 142 | 0.44 m |
+| 7 | 1.17 m/s | 129 | 0.54 m |
+| 10 | 1.27 m/s | 123 | 0.62 m |
+| 13 | 1.34 m/s | 121 | 0.66 m |
+
+```js
+import { childGait } from 'parametric-human/children';
+import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+
+const walk = planFootsteps({ skeleton: child.skeleton, targetPos: { x: 0, z: 6 }, ...childGait(child.age), seed: 3 });
+```
+
+`childGait` selects the `'child'` walking profile, with longer steps for the legs and a quicker pace than an adult, and a stride that varies more from one to the next. Speeds, steps and variability follow [Voss et al. (2020)](https://doi.org/10.1016/j.gaitpost.2020.05.010) for ages 5 to 13. Younger children continue their trend.
+
+### Hand in hand
+
+Two figures of any height can walk hand in hand, a child with a parent or two adults.
+
+```js
+import { createHelperDriver } from 'parametric-human';
+import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+
+const plan = planHandInHand({ left: parent, right: child, points: [{ x: 0, z: 0 }, { x: 0, z: 6 }] });
+const helpers = [parent, child].map(createHelperDriver);
+function draw(seconds) {
+  evaluateHandInHand(plan, seconds);
+  helpers.forEach(run => run());
+}
+```
+
+`left` and `right` are named as the pair sees itself. The longer legs shorten their step and the shorter ones hurry a little, so both keep the same pace. The held hands swing between the two natural arm swings. The taller one keeps a nearly straight arm and the smaller one bends or lifts theirs. The smaller hand lies below the thumb of the larger one, and the fingers of both close around the other hand until they touch it. Making the plan takes up to a second, so do it before the walk starts. `apart` sets the distance between the two and `speed` the pace. `variability: { left: 1, right: 2.5 }` gives each their own unevenness. A pose for both takes about 7 ms.
+
+### Sitting
+
+A pose with `seat: true` sits the child down and flattens the clothes on the seat at the surveyed sitting height. For motion that sits down by itself, set `child.seated` from 0 to 1.
+
+## Detail
+
+| [Level](levels.md) | Triangles with cropped hair | With braids | Lighter meshes, `setLOD(1)` |
+| --- | ---: | ---: | ---: |
+| `crowd` | 67,000 | 109,000 | 16,000 to 27,000 |
+| `live` | 186,000 | 233,000 | 18,000 to 25,000 |
+| `preview`, `still`, `film` | 331,000 | 342,000 | 18,000 to 25,000 |
+| [Baked double](crowd.md) | 3,500, 900 and 300 | the same | |
+
+## Build the bases
+
+```bash
+for age in 2 4 7 10 13; do
+  blender --background --python-exit-code 1 --python blender/build_child.py -- --out build --age $age
+done
+npm run test:changed -- --bases build children
+```
+
+[Set up Blender](building.md) as for the adult bases. Each GLB takes about a minute and 30 MB. [`survey-data.mjs`](../src/children/survey-data.mjs) feeds both the builder and the runtime. [`skeleton.py`](../blender/human/child/skeleton.py) places the joints, [`face.py`](../blender/human/child/face.py) shapes the head and [`outfits.py`](../blender/human/child/outfits.py) cuts the clothes to the surveyed girths plus the ease of each garment.
+
+Mean statures of 2019 come from the [NCD Risk Factor Collaboration (2020)](https://doi.org/10.1016/S0140-6736(20)31859-6), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

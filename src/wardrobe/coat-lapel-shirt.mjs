@@ -28,7 +28,7 @@ function line(ctx, insert, weave) {
 export function fitStand({ figure, neck }, { geometry }) {
   const { position, skinIndex, skinWeight } = geometry.attributes;
   const bones = figure.skeleton.bones, joint = bones.indexOf(figure.bones.neck_01);
-  const free = bones.map(b => b.name.startsWith('upperarm_') ? 1 : b.name.startsWith('clavicle_') ? .54 : 0);
+  const free = bones.map(b => b.name.startsWith('upperarm_') ? 1 : /^(clavicle|scapula)_/.test(b.name) ? .54 : 0);
   for (let i = 0; i < position.count; i++) {
     const rise = smoothstep(position.getY(i) - neck.y, -.012, .015);
     if (!rise) continue;

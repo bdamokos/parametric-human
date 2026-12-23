@@ -12,7 +12,7 @@ SPINE = np.array([(62, -9), (47, -1.5), (30, -.5), (16.5, -3.2), (8.6, -3.6)], f
 STATIONS = np.array([0, .30, .58, .82, 1.])
 # Along the centre line: half width, height of the back above it, depth below.
 SHARE = np.array([-.12, 0, .15, .30, .45, .58, .70, .82, .91, .97, 1.])
-HALF = np.array([17, 19, 20.5, 20, 18.6, 17, 15.4, 12.8, 10.2, 7.2, 3.4])
+HALF = np.array([17, 19, 20.5, 20, 18.2, 16, 14, 11.6, 9.5, 6.9, 3.4])
 ABOVE = np.array([8, 10, 11.5, 11.2, 9.8, 7.6, 5.4, 3.6, 2.7, 1.9, .9])
 BELOW = np.array([12, 12, 12, 11, 10, 8.4, 5.6, 3.6, 2.7, 1.9, .9])
 

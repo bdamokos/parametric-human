@@ -1,7 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { contract } from '../contract.mjs';
 import { DOWN, Y } from '../math.mjs';
-import { collarTurn } from '../pose-bridge.mjs';
+import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 
 const { atan2, acos, sin, cos, min, max, hypot, round, PI } = Math;
 const DEG = PI / 180;
@@ -11,18 +10,16 @@ const middle = sign => new Vector3(.62 * sign, .10, .78).normalize();
 
 // The turn of an upper arm against the chest as three coordinates in degrees:
 // two for its direction and one about its own axis. frames gives the skinning
-// transform of each shoulder joint for such a turn, as the pose bridge sets it.
+// transform of each shoulder joint for such a turn, as the girdle sets it.
 export function shoulderPose({ bones, skeleton }, side) {
   const sign = side === 'l' ? 1 : -1, id = name => skeleton.bones.indexOf(bones[name]);
   const bind = name => skeleton.boneInverses[id(name)].clone().invert();
   const at = name => new Vector3().setFromMatrixPosition(bind(name));
-  const joint = at('upperarm_' + side), collar = at('clavicle_' + side);
-  const along = at('lowerarm_' + side).sub(joint).normalize(), axis = joint.clone().sub(collar).normalize();
+  const joint = at('upperarm_' + side), along = at('lowerarm_' + side).sub(joint).normalize();
   const centre = middle(sign), right = new Vector3().crossVectors(Y, centre).normalize(), over = centre.clone().cross(right);
   const base = new Quaternion().setFromUnitVectors(along, centre), hang = new Quaternion().setFromUnitVectors(along, DOWN);
-  const helper = contract.skeleton.helpers['upperarm_half_' + side], half = helper && bones['upperarm_half_' + side];
-  const clavicle = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(bind('clavicle_' + side)));
-  const lean = Y.clone().applyQuaternion(clavicle);
+  const girdle = shoulderGirdle(skeleton), joints = skeleton.bones.filter(({ name }) => name.endsWith('_' + side) && /^(clavicle|scapula|upperarm)_/.test(name));
+  const rigid = skeleton.bones.filter(({ name }) => name.endsWith('_' + side) && /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name));
   const chest = id('spine_03'), arm = id('upperarm_' + side);
   const m = new Matrix4(), n = new Matrix4(), turn = new Quaternion(), swing = new Quaternion(), d = new Vector3();
   const deform = (b, out) => out.multiplyMatrices(skeleton.bones[b].matrixWorld, skeleton.boneInverses[b]);
@@ -48,21 +45,18 @@ export function shoulderPose({ bones, skeleton }, side) {
       const direction = centre.clone().multiplyScalar(cos(away)).addScaledVector(right, sin(away) * x / l).addScaledVector(over, sin(away) * y / l);
       const turn = new Quaternion().setFromUnitVectors(centre, direction).multiply(base)
         .multiply(new Quaternion().setFromAxisAngle(along, twist * DEG));
-      const collared = collarTurn(new Quaternion(), turn.clone().multiply(hang.clone().invert()), side, sign, axis);
-      const out = new Map(), at = joint.clone().sub(collar).applyQuaternion(collared).add(collar);
-      const set = (name, q, pivot, to) => {
-        const b = id(name);
-        if (b < 0) return;
-        const e = new Matrix4().makeRotationFromQuaternion(q).elements, p = pivot.clone().applyQuaternion(q);
-        out.set(b, [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10], to.x - p.x, to.y - p.y, to.z - p.z]);
-      };
-      set('clavicle_' + side, collared, collar, collar);
-      for (const name of skeleton.bones.map(b => b.name)) if (name.endsWith('_' + side) && /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name)) set(name, turn, joint, at);
-      if (half) {
-        const part = collared.clone().invert().multiply(turn), share = part.w - sign * (part.x * lean.x + part.y * lean.y + part.z * lean.z) < 0 ? -1 : 1;
-        part.w += share;
-        set(half.name, collared.clone().multiply(part.normalize()), joint, at);
+      const held = joints.map(b => b.quaternion.clone()), out = new Map();
+      girdle.pose(side, turn.multiply(hang.clone().invert()), {});
+      girdle.drive(side);
+      deform(chest, n).invert();
+      for (const b of joints) {
+        const { elements: e } = deform(skeleton.bones.indexOf(b), m).premultiply(n);
+        out.set(skeleton.bones.indexOf(b), [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10], e[12], e[13], e[14]]);
       }
+      // The arm stays straight.
+      for (const b of rigid) out.set(skeleton.bones.indexOf(b), out.get(arm));
+      joints.forEach((b, i) => b.quaternion.copy(held[i]));
+      girdle.sides[side].clavicle.updateMatrixWorld(true);
       return out;
     },
   };

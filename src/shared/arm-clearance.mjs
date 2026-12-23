@@ -29,7 +29,7 @@ const contact = { stiffness: 1100, onset: .016, gap: -.007, fold: .005, pinch: 3
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
 const round = { y: .06, still: .20, swinging: .90 }, soft = .003;
-const strip = .012, ring = .02, passes = 4, steps = 30, relax = .8;
+const armhole = .6, strip = .012, ring = .02, passes = 4, steps = 30, relax = .8;
 
 const segments = [['upperarm_'], ['upperarm_half_'], ['lowerarm_'], ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_']];
 function segmentOf(name) {
@@ -104,13 +104,15 @@ function calibrate(skeleton, surfaces) {
         const { x, y, z } = axes[main] ?? {};
         if (!y) return;
         q.copy(p).sub(bind[main]);
+        // Down to here arm and trunk meet in the armpit. That fold closes, it never holds the arm off.
+        if (segment[main] < 2 && q.dot(y) < armhole * length) return;
         const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / ring);
         const fine = segment[main] < 3 ? 1 : 2; // a hand is slim
         const sector = fine * Math.round(Math.atan2(b, a) * 10 / Math.PI / fine), angle = sector * Math.PI / 10;
         keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle), joints);
       } else {
         q.copy(p).sub(shoulder);
-        if (-q.y < .2 * length || -q.y > 4 * length) return;
+        if (-q.y < armhole * length || -q.y > 4 * length) return;
         const column = Math.round(q.z / .02);
         keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 64 + column, Math.abs(q.x), joints, { mesh, i, end, t });
       }
@@ -119,10 +121,10 @@ function calibrate(skeleton, surfaces) {
       at(i, p);
       landmark(i);
     }
-    // A refined mesh keeps the triangles it was made from.
-    const { array = [] } = userData.sourceIndex ?? index ?? {}, edges = Array.from(array, (i, k) => [i, array[k % 3 === 2 ? k - 2 : k + 1]]);
-    for (const [a, b] of edges) {
-      const i = Math.min(a, b), end = Math.max(a, b);
+    // A refined mesh remembers the triangles it divided.
+    const faces = (userData.sourceIndex ?? index)?.array ?? [];
+    for (let k = 0; k < faces.length; k++) {
+      const a = faces[k], b = faces[k % 3 === 2 ? k - 2 : k + 1], i = Math.min(a, b), end = Math.max(a, b);
       const pieces = Math.ceil(at(i, from).distanceTo(at(end, to)) / strip);
       for (let n = 1; n < pieces; n++) {
         p.lerpVectors(from, to, n / pieces);

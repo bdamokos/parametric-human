@@ -3,7 +3,8 @@
 // find for each frame the joint matrices that carry the light mesh closest to
 // where the full figure's surface went, and share its vertices among them to
 // suit (the two steps of skinning decomposition, Le and Deng 2012).
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
+import { placeOf } from './soup.mjs';
 
 // Follow the points of the full figure that lie under these vertices.
 export function follow(soup, { position }, normals, rays) {
@@ -19,7 +20,7 @@ export function follow(soup, { position }, normals, rays) {
   // Where those points are now, moved by `back`. NaN marks no surface.
   return (back, out = new Float32Array(3 * n)) => {
     seen.clear();
-    for (const { mesh } of soup.parts) mesh.updateWorldMatrix(true, false);
+    const places = soup.parts.map(part => { part.mesh.updateWorldMatrix(true, false); return placeOf(part, new Matrix4()); });
     for (let i = 0; i < n; i++) {
       if (corner[3 * i] < 0) { out[3 * i] = NaN; continue; }
       let x = 0, y = 0, z = 0;
@@ -27,8 +28,8 @@ export function follow(soup, { position }, normals, rays) {
         const v = corner[3 * i + k], w = share[3 * i + k];
         let at = seen.get(v);
         if (!at) {
-          const { mesh, start } = soup.parts[owners[3 * i + k]];
-          mesh.getVertexPosition(v - start, point).applyMatrix4(mesh.matrixWorld);
+          const own = owners[3 * i + k], { mesh, start } = soup.parts[own];
+          mesh.getVertexPosition(v - start, point).applyMatrix4(places[own]);
           if (back) point.applyMatrix4(back);
           seen.set(v, at = [point.x, point.y, point.z]);
         }

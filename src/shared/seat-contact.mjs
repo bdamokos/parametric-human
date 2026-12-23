@@ -4,8 +4,8 @@ import { Box3, Matrix4, Mesh, Vector3 } from 'three';
 import { wornLevels } from './cloth.mjs';
 
 const cache = new WeakMap(), morphed = new Vector3(), blend = new Matrix4();
-const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0[123]_[lr]$/;
-const armBone = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
+const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0([123]|2_half|1_pad)_[lr]$/;
+const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 
 // Skin a fixed list of vertices to world space through the bones they use.
 function skinner(mesh, ids) {
@@ -67,9 +67,9 @@ function regions(skeleton, level = 0) {
 function sort(skeleton, meshes, cut) {
   const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), sleeves: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
-    : digitBone.test(name) ? name : null);
+    : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
   const arm = bones.map(b => armBone.test(b.name));
-  const fore = bones.map(b => /^(upperarm_half|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) ? b.name.at(-1) : null);
+  const fore = bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) ? b.name.at(-1) : null);
   let skin, every, skirt = false;
   for (const mesh of meshes) {
     const name = mesh.material.name, tails = mesh.userData.contact === false;
