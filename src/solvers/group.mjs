@@ -315,8 +315,9 @@ export function planGroup(plan) {
       Object.assign(track, { walks, free, moves, placed: new Map() });
       delete track.left;
       if (tries < 4) {
-        // At a table the way is round it, so those next to them give way.
-        if (!fixed) m.gate = gate(rest, m, to, .1 + .1 * tries);
+        // Those next to them give way. With a wall behind them, or if that
+        // didn't help, the ring opens, unless a table stands in the middle.
+        if (!fixed && (tries > 1 || obstacles.some(thing => outOf(thing, onRing(centre, hypot(m.x - centre.x, m.z - centre.z) + .5, out), m.half)))) m.gate = gate(rest, m, to, .1 + .1 * tries);
         shift(rest, m.gate?.places ?? rest.map(o => {
           const angle = atan2(o.x - centre.x, o.z - centre.z), off = wrap(angle - out);
           return { ...onRing(centre, hypot(o.x - centre.x, o.z - centre.z), angle + (abs(off) < 2 && !o.wheels ? .16 * Math.sign(off) : 0)), yaw: o.yaw };
