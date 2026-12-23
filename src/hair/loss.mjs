@@ -6,7 +6,7 @@ import { MathUtils, Vector3 } from 'three';
 import { generator } from '../strands.mjs';
 import { finite } from '../math.mjs';
 
-const { abs, acos, atan2, cos, exp, floor, max, min, PI, sin } = Math, { clamp, smoothstep } = MathUtils;
+const { abs, acos, atan2, cos, exp, floor, hypot, max, min, PI, sin } = Math, { clamp, smoothstep } = MathUtils;
 
 // What is gone of the scalp, brows, lashes, beard and down when `strength` is 1.
 const KINDS = {
@@ -68,11 +68,16 @@ export function scalpLoss(loss, hairline) {
     // Before all of it is gone, hair thins out unevenly.
     return all > .01 ? d => all >= .97 ? 1 : clamp(all * (1 + .35 * (1 - all) * sin(7 * d.x + 3 * d.z) * sin(6 * d.y - 4 * d.z)), 0, 1) : null;
   }
-  if (kind.line) return d => {
-    const side = abs(atan2(d.x, d.z)), inside = d.y - hairline(side), wide = (.06 + .3 * strength) * (.55 + .75 * smoothstep(side, .45, 1.1)) * (1 - smoothstep(side, 1.5, 1.95));
+  if (kind.line) return Object.assign(d => {
+    const side = abs(atan2(d.x, d.z)), above = d.y - hairline(side);
+    // The hairline is steep at the temple, so take the nearest point of it.
+    let inside = abs(above);
+    for (let k = -8; k <= 8; k++) inside = min(inside, hypot(.06 * k, d.y - hairline(abs(side + .06 * k))));
+    if (above < 0) inside = -inside;
+    const wide = (.06 + .3 * strength) * (.8 + .5 * smoothstep(side, .45, 1.1)) * (1 - smoothstep(side, 1.5, 1.95));
     if (wide < .01) return 0;
-    return min(.98, .5 + .7 * strength) * smoothstep(inside, .012, .04) * (1 - smoothstep(inside, .55 * wide, wide + .05));
-  };
+    return min(.98, .55 + .9 * strength) * smoothstep(inside, .012, .04) * (1 - smoothstep(inside, .6 * wide, wide + .04));
+  }, { edge: 2.5 });
   // Patches of one to five centimetres that keep apart, some running together.
   const random = generator(9011 + 31 * loss.seed), many = 1 + floor(7 * strength), spots = [];
   for (let tries = 0; spots.length < many && tries < 200; tries++) {
@@ -88,5 +93,5 @@ export function scalpLoss(loss, hairline) {
       if (angle < 1.4 * size) lost = max(lost, 1 - smoothstep(angle / size + .08 * sin(3 * atan2(d.x - at.x, d.z - at.z) + phase), .84, 1.06));
     }
     return lost;
-  }, { roots: true });
+  }, { roots: true, edge: 1 });
 }

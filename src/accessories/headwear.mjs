@@ -656,7 +656,7 @@ const headscarf = hat('headscarf', a => -.035 + .305 * cos(a) - .06 * cos(2 * a)
     return over(turn, polar, distance + outside * (hem + pleats(turn, polar) * (1 - .3 * smoothstep(t, .86, 1))), target);
   }, { tiles: 48, pitch: 12 });
   // The knot, a pull of cloth round two ends that hang down behind the neck.
-  const middle = over(PI, back + .02, 6), c = v();
+  const middle = over(PI, back + .02, 9.5), c = v();
   const tied = sheet(28, 14, (s, k, target) => {
     const down = PI * k / 14, angle = tau * s, crease = 1 + .09 * sin(5 * down + 2.2 * sin(angle)) * sin(down);
     return target.set(15 * crease * sin(down) * sin(angle), 10.5 * cos(down), 8.5 * crease * sin(down) * cos(angle)).add(middle);

@@ -85,7 +85,10 @@ function cutAlong(part, lost) {
  * Bleach and thin the parts of a style. `tint` is the colour of its material,
  * `cover` its roots in the skin. `gone(d)` is the share lost for another reason
  * than age. With `gone.roots` a lock goes or stays by the place of its root, and
- * hair from beside a bare patch falls over it. Returns the cover that is left.
+ * hair from beside a bare patch falls over it. In a `tied` style each hair is
+ * missing only where the patch is, because hair from behind it lies beside.
+ * With `gone.edge` the backing is cut where the share times this number is a
+ * half. Returns the cover that is left.
  */
 export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null }, { fit, hairline, tint, skin }) {
   const bare = thinning > .01 || gone, lostOn = (d, roots = false) => gone && !roots ? max(lostAt(d, thinning, male, hairline), gone(d)) : lostAt(d, thinning, male, hairline);
@@ -93,11 +96,11 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
   const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
   const p = new Vector3(), d = new Vector3(), beside = new Vector3();
-  function apply(part, long = false) {
+  function apply(part, long = false, tied = false) {
     const solid = !part.uv && !part.guides?.length;
-    const cut = solid && gone?.roots;
+    const cut = solid && gone?.edge;
     // Long hair is combed over the patches further in, so its backing stays there.
-    if (cut) cutAlong(part, q => gone(at(q, d)) * (long ? 1 - smoothstep(d.y - hairline(atan2(d.x, d.z)), .12, .3) : 1));
+    if (cut) cutAlong(part, q => gone.edge * gone(at(q, d)) * (long && !tied ? 1 - smoothstep(d.y - hairline(atan2(d.x, d.z)), .12, .3) : 1));
     const { positions, triangles, colors, uv, strand } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
     const count = positions.length / 3, lost = new Float32Array(count), whole = cut ? new Float32Array(count) : lost, thin = new Float32Array(count), aged = part.aged = new Float32Array(3 * count);
     for (let i = 0; i < count; i++) {
@@ -110,8 +113,8 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       const share = seen(whiteAt(d));
       let piece = own.get(group[i]);
       if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0, gone: byRoot ? gone(d) : 0 });
-      if (byRoot) lost[i] = max(lost[i], piece.gone > .5 ? 1 : .6 * piece.gone);
-      piece.root = max(piece.root, piece.gone);
+      if (byRoot) lost[i] = max(lost[i], tied ? min(piece.gone, gone(d)) : piece.gone > .5 ? 1 : .6 * piece.gone);
+      if (!tied) piece.root = max(piece.root, piece.gone);
       piece.most = max(piece.most, lost[i]);
       // Locks differ a little. The material picks the hairs of a card that are white.
       const w = aged[3 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1);
@@ -146,12 +149,14 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     // Hairs go one by one. The material leaves out this share of each card. A
     // hair that still grows also covers some of the bare skin beside it. Cards lie
     // over each other, so each one misses more than the hair as a whole.
-    if (uv) for (let i = 0; i < count; i++) aged[3 * i + 1] = max(own.get(group[i]).root, .8 * lost[i]) ** .6;
+    if (uv) for (let i = 0; i < count; i++) aged[3 * i + 1] = max(own.get(group[i]).root, (tied ? 1 : .8) * lost[i]) ** .6;
     // The shadow map draws whole cards, too much for the few hairs that are left.
     part.sparse = uv && aged.reduce((sum, share, i) => sum + (i % 3 === 1 ? share : 0), 0) > .7 * count;
     const keep = k => {
       // Sparse hair shows the scalp instead of a backing.
       if (solid) return max(whole[triangles[k]], whole[triangles[k + 1]], whole[triangles[k + 2]]) < .1;
+      // Next to nothing left, but the shadow map would draw it whole.
+      if (tied && uv && min(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) > .85) return false;
       const { root, stay } = own.get(group[triangles[k]]);
       // The solid body of a lock would show as a ribbon among sparse hairs.
       if (!uv && root > .25) return false;
