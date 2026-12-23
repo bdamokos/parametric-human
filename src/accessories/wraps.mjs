@@ -624,7 +624,7 @@ function knitScarf(context) {
   cloth.add('knit', outer.shape, cloth.anchors(outer.anchors), outer.locate);
 
   const depth = frontRelief(surfaces, [-160, 160, -470, 10]);
-  for (const { side, drop, centre, slant } of [{ side: 1, drop: 244, centre: 50, slant: 1 }, { side: -1, drop: 172, centre: 57, slant: 13 }]) {
+  for (const { side, drop, centre, slant } of [{ side: 1, drop: 244, centre: 50, slant: 1 }, { side: -1, drop: 172, centre: 56, slant: 6 }]) {
     const around = outer.profiles[mod(Math.round(side * 36 / 360 * count), count)].centre;
     const top = around[1], rows = Math.round(drop / 7.4), across = 24, half = 3;
     const line = t => side * (centre - 12 * (1 - smoothstep(t, 0, .4)) + slant * t + 4 * sin(3.4 * t + 2 * side) * t), width = t => lerp(27, 49, smoothstep(t, 0, .55)) + 1.6 * sin(9 * t + side);
@@ -638,7 +638,7 @@ function knitScarf(context) {
       const creased = folds.reduce((sum, [place, width, height, slope, wave]) =>
         sum + height * lerp(.25, 1, smoothstep(t, 0, .16)) * lerp(1, .3, smoothstep(t, .16, .95)) * Math.exp(-(((u - place - slope * t * 2 - .05 * sin(5 * t + wave)) / (width * (1 + .9 * t))) ** 2)), 0);
       const curl = 4.5 * smoothstep(abs(u), .72, 1) * smoothstep(t, .35, 1) * (u * side > 0 ? 1 : .35);
-      return lerp(row[j], row[j + 1], x - j) + (bareSkin(surfaces) ? 12 : stiff(surfaces) ? 11 : 7) + half + creased + curl;
+      return lerp(row[j], row[j + 1], x - j) + (bareSkin(surfaces) ? 12 : 7) + half + creased + curl;
     };
     const at = (i, j) => {
       const t = i / (rows - 1), front = j <= across, u = front ? 2 * j / across - 1 : 3 - 2 * j / across;
@@ -646,7 +646,7 @@ function knitScarf(context) {
       return point(spread(t, u), y(t) + skew(u) * t, middle(i, u) + (front ? half : -half) * edge);
     };
     const shape = sheet(rows, ring, at, (i, j) => [(j + .5) / ribs, i / (rows - 1) * drop / (stitches * stitch)], { closeColumns: true });
-    const anchors = cloth.anchors({ rows: 12, columns: 7, at: (t, u) => at(Math.round(t * (rows - 1)), Math.round(u * across)) });
+    const anchors = cloth.anchors({ rows: 9, columns: 4, at: (t, u) => at(Math.round(t * (rows - 1)), Math.round(u * across)) });
     cloth.add('knit', shape, anchors, k => [Math.floor(k / (ring + 1)) / (rows - 1), min(k % (ring + 1), ring - k % (ring + 1)) / across]);
 
     // Knotted bundles of yarn along the cast-off edge.

@@ -158,12 +158,15 @@ for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from th
     assert.ok(gap[11] - gap[4] > .012, 'flat forearm at ' + flex + ' ' + gap.map(g => g.toFixed(4)));
     for (let i = 5; i < 12; i++) assert.ok(gap[i] > gap[i - 1] - .006, 'lens between the limbs at ' + flex);
   }
-  // Cloth below the axis of a raised arm, by distance from the shoulder.
+  // Cloth below the axis of a raised arm, by distance from where the shoulder
+  // rests. The joint itself moves towards the neck as the arm goes up.
+  bend(20, {});
+  const seat = worldPoint(figure.bones.upperarm_r);
   bend(20, { abduct: 90 });
   const names = mesh.skeleton.bones.map(b => b.name), { position, skinIndex, skinWeight } = mesh.geometry.attributes;
-  const joint = worldPoint(figure.bones.upperarm_r), along = worldPoint(figure.bones.lowerarm_r).sub(joint).normalize();
+  const joint = worldPoint(figure.bones.upperarm_r), along = worldPoint(figure.bones.lowerarm_r).sub(joint).normalize(), moved = seat.sub(joint).dot(along);
   const down = new Vector3(0, -1, 0).addScaledVector(along, along.y).normalize(), p = new Vector3();
-  const depth = [.05, .14].map(at => {
+  const depth = [moved + .05, moved + .14].map(at => {
     let low = 0;
     for (let i = 0; i < position.count; i++) {
       let share = 0;

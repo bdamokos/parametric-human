@@ -7,9 +7,7 @@
 // ribcage, as Ludewig et al. (2009) report them.
 //
 // Sources, all described in docs/shoulder.md: bone pins up to 120° (Ludewig et al.
-// 2009, J Bone Joint Surg Am 91:378), a regression over the whole reach
-// including the space behind the body (Gonçalves, Instituto Superior Técnico),
-// and reach surveys for the voluntary share.
+// 2009, J Bone Joint Surg Am 91:378) and a reach survey for the voluntary share.
 
 const RAD = Math.PI / 180;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
