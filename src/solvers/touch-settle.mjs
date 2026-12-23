@@ -52,8 +52,9 @@ export function meet(skin, parts, at, reach, visit) {
       free.at[3 * i] = x; free.at[3 * i + 1] = y; free.at[3 * i + 2] = z;
       if (!hit) continue;
       if (found.gap >= reach) continue;
-      if (found.gap < -.002) {
-        // The far side of a thin part, or the side of a sheet that ends here.
+      if (found.gap < -.0014) {
+        // The far side of a thin part, or behind a sheet that ends here, such as
+        // a fingertip in an open collar. Less than this is flesh that gives way.
         if (part.kind === 'hard' && found.gap < -.005) continue;
         const { gap, nx, ny, nz } = found;
         if (parts.out && !covered(part, x, y, z, parts.out)) continue;
