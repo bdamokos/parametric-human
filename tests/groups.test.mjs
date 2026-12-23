@@ -126,16 +126,22 @@ test('figures in a group keep their feet still and their eyes on whom they look 
 test('hands on the hips stay there while the shoulders turn', () => {
   const human = assembleHuman(syntheticHuman());
   human.setPose({ surfaceY: 0 });
-  const person = describeWalker(human, measureOutline(human)), people = [1, 2, 3].map(seed => ({ ...person, seed })), plan = planGroup({ people, duration: 30, seed: 4 });
+  const person = describeWalker(human, measureOutline(human)), people = [1, 2].map(seed => ({ ...person, seed })), plan = planGroup({ people, shape: 'side', duration: 12, seed: 4 });
   const standing = { ...planStanding(human, { seed: 3, uses: ['hip'] }), first: 1 }, draw = createGroupActor(human, plan, 0, { standing });
-  const at = [];
-  for (let t = 4; t < 11; t += .1) {
-    const { trunk, handUse } = draw(t), wrist = human.bones.pelvis.worldToLocal(human.bones[handUse?.share.left ? 'hand_l' : 'hand_r'].getWorldPosition(new Vector3()));
-    if (handUse?.share && Object.values(handUse.share)[0] === 1) at.push({ trunk, wrist });
+  const { turned } = plan.people[0], wrist = side => human.bones.pelvis.worldToLocal(human.bones['hand_' + side[0]].getWorldPosition(new Vector3()));
+  let far = 0;
+  for (let t = 4; t < 11; t += .2) {
+    const { trunk, handUse } = draw(t), [side, share] = Object.entries(handUse?.share ?? {})[0] ?? [];
+    if (share !== 1) continue;
+    const at = wrist(side);
+    // The same moment with shoulders that stay.
+    plan.people[0].turned = (...args) => ({ ...turned(...args), trunk: 0 });
+    draw(t);
+    plan.people[0].turned = turned;
+    assert.ok(at.distanceTo(wrist(side)) < .005, `${Math.abs(trunk).toFixed(0)} degrees take the hand ${at.distanceTo(wrist(side)).toFixed(3)} m along`);
+    far = Math.max(far, Math.abs(trunk));
   }
-  const far = Math.max(...at.map(({ trunk }) => Math.abs(trunk)));
-  assert.ok(at.length > 20 && far > 5, `${at.length} moments with a hand there, turned by up to ${far} degrees`);
-  for (const { trunk, wrist } of at) assert.ok(wrist.distanceTo(at[0].wrist) < .02, `the hand is ${wrist.distanceTo(at[0].wrist).toFixed(3)} m away with the shoulders ${trunk.toFixed(0)} degrees round`);
+  assert.ok(far > 5, `the shoulders turn by no more than ${far} degrees`);
 });
 
 test('a member of a crowd turns head and shoulders like the figure in its place', () => {

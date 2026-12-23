@@ -48,14 +48,19 @@ test('soles stay flat and still where they were put, whichever leg carries', () 
 
 test('each sole lies on its own ground, on a ramp, across a slope and on a kerb', () => {
   const slope = (pitch, roll) => (x, z) => Math.tan(pitch / 57.29578) * z + Math.tan(roll / 57.29578) * x, kerb = (x, z) => z > .3 ? .15 : 0;
-  show(human, { surfaceY: 0 });
-  const up = side => turned(human, 'foot_' + side).invert(), flat = { l: up('l'), r: up('r') }, ankle = at(human, 'foot_l').y;
+  // The feet of the stand-in are not flat below, so on a slope they rest askew.
+  const rests = ground => {
+    const mark = { surfaceY: 0 }, standing = planStanding(human, { seed: 4, uses: 0, ground, mark });
+    show(human, createIdleLife({ seed: 4, standing }).sample(0, { pose: mark }).pose);
+    return { flat: { l: turned(human, 'foot_l').invert(), r: turned(human, 'foot_r').invert() }, ankle: at(human, 'foot_l').y };
+  };
+  const level = rests(() => 0), tilted = rests(slope(.001, 0));
   for (const [ground, normal, options] of [
     [slope(9, 0), [0, 1, -Math.tan(9 / 57.29578)]], [slope(-6, 7), [-Math.tan(7 / 57.29578), 1, Math.tan(6 / 57.29578)]],
     [kerb, [0, 1, 0], { leftFoot: { position: { x: .4, z: .45 }, yaw: 0 } }],
   ]) {
     const mark = { root: { x: .3, z: 0, yaw: options ? 0 : .5 }, surfaceY: ground(.3, 0) }, standing = planStanding(human, { seed: 4, uses: 0, ground, mark, ...options }), idle = createIdleLife({ seed: 4, standing });
-    const first = {};
+    const first = {}, { flat, ankle } = options ? level : tilted;
     for (let t = 0; t < 40; t += 4) {
       show(human, idle.sample(t, { pose: mark }).pose);
       for (const side of ['l', 'r']) {
