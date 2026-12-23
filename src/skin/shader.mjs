@@ -124,6 +124,20 @@ float skinHand(vec2 at) {
 }
 `;
 
+// Folds that run round the throat, from ear to ear and lowest in front. Each is
+// a soft valley with a line at its bottom, deep here and faint there. Height in
+// millimetres.
+const throat = `
+float skinRing(vec2 at, float level, float phase) {
+  float d = (at.y - level + 0.11 * at.x * at.x - 0.016 * sin(2.7 * at.x + phase) - 0.005 * sin(8.0 * at.x + 2.3 * phase)) / 0.014;
+  return (0.62 + 0.38 * sin(1.9 * at.x + 1.7 * phase)) * (0.5 * exp(-d * d) + 0.5 * exp(-0.09 * d * d));
+}
+float skinThroat(vec2 at) {
+  float phase = 6.0 * skinSeed.x;
+  return -skinRing(at, 0.02, phase) - 0.7 * skinRing(at, 0.13, phase + 2.0) - skinRing(at, 0.27, phase + 4.0) - 0.6 * skinRing(at, 0.41, phase + 1.0);
+}
+`;
+
 const pigment = `
 {
   float blood = skinBlood.x * vSkinFlow.x + skinBlood.y * vSkinFlow.y - skinBlood.z * (0.55 + 0.45 * vSkinFlow.y);
@@ -172,6 +186,12 @@ const relief = `
     vec2 at = vSkinBack.xy;
     float here = skinHand(at);
     rise += 0.001 * skinAge.y * vSkinBack.z * vec2(skinHand(at + dFdx(at)) - here, skinHand(at + dFdy(at)) - here);
+  }
+  if (vSkinBack.z < -0.01) {
+    vec2 at = vSkinBack.xy;
+    float here = skinThroat(at), much = 0.0010 * vSkinBack.z;
+    rise -= much * vec2(skinThroat(at + dFdx(at)) - here, skinThroat(at + dFdy(at)) - here);
+    skinCavity = max(skinCavity, 0.3 * vSkinBack.z * here);
   }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
@@ -258,7 +278,7 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);

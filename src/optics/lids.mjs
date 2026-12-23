@@ -162,11 +162,11 @@ function surface(mesh) {
   return { anchor, refresh };
 }
 
-function fitBrows(card, body, tint, dense, bald, { add }, grey = 0, lost = 0) {
+function fitBrows(card, body, family, tint, dense, bald, { add }, grey = 0, lost = 0) {
   const skin = surface(body), brow = surface(card), random = randomSource(3301), fallen = randomSource(4519);
   const root = rootOnSkin(card, body, skin.anchor);
   card.renderOrder = -4;
-  let hairs = [1, -1].flatMap(sign => brows(card, sign, brow.anchor, root, random, dense ? 360 : 150)), fresh = false;
+  let hairs = [1, -1].flatMap(sign => brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280)), fresh = false;
   if (bald || lost) for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
   if (lost) hairs = hairs.filter(() => fallen() >= lost);
   if (bald) {
@@ -235,25 +235,27 @@ export function fitLids(figure, shape, uniforms, tools) {
       });
     }
     if (find('brows')) {
-      arch = fitBrows(find('brows'), body, shade(0x39251d, .36), dense, figure.skin?.bald, tools, grey, bare);
+      arch = fitBrows(find('brows'), body, meta.family, shade(0x39251d, .36), dense, figure.skin?.bald, tools, grey, bare);
       // Far away the card is the brow. The coarser skin may rise through it.
       lod[1].push(find('brows'));
       Object.assign(find('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
     }
     // Close up the hairs carry the brow and the card is the down between them.
     // Smaller copies of the card's map thin out the tail, so lift it far away.
-    const down = find('brows')?.material, curve = { value: 1 };
+    const down = find('brows')?.material, curve = { value: 1 }, ink = { value: 0 };
     card = level => {
       if (!down) return;
-      down.opacity = (level ? .6 : .36) * (1 - bare);
-      curve.value = level ? .55 : 1;
+      down.opacity = (level ? .6 : .17) * (1 - bare);
+      curve.value = level ? .55 : 1.5;
+      ink.value = level ? 0 : .8;
     };
     if (down) {
       down.onBeforeCompile = shader => {
-        shader.uniforms.browCurve = curve;
-        shader.uniforms.browGrey = { value: .85 * grey };
-        shader.fragmentShader = 'uniform float browCurve, browGrey;\n' + shader.fragmentShader
-          .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.a = opacity * pow( diffuseColor.a / opacity, browCurve );\n  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .46, .44, .41 ), browGrey );');
+        Object.assign(shader.uniforms, { browCurve: curve, browInk: ink, browTint: { value: shade(0x39251d, .36) }, browGrey: { value: .85 * grey } });
+        shader.fragmentShader = 'uniform float browCurve, browInk, browGrey;\nuniform vec3 browTint;\n' + shader.fragmentShader
+          .replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.a = opacity * pow( diffuseColor.a / opacity, browCurve );
+  diffuseColor.rgb = mix( mix( diffuseColor.rgb, browTint, browInk ), vec3( .46, .44, .41 ), browGrey );`);
       };
       down.customProgramCacheKey = () => 'human-brow';
     }

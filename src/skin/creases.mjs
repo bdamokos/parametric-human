@@ -115,7 +115,7 @@ function anatomy() {
     }
   }
   // The throat: rings that cross it, and the edges of its flat muscle.
-  for (const [y, depth, reach] of [[.748, .5, .1], [.782, .8, .15], [.81, .45, .12], [.836, .85, .18]]) line(across, depth, 1.9, [[-reach, y - .012], [-.05, y + .002], [0, y + .006], [.05, y + .002], [reach, y - .012]], { both: false, ends: [.3, .3], wander: 1.4, broken: .2, soft: .5, swell: .55 });
+  for (const [y, depth, reach] of [[.748, .4, .1], [.782, 1.1, .15], [.81, .65, .12], [.836, 1.15, .18]]) line(across, depth, 1.9, [[-reach, y - .012], [-.05, y + .002], [0, y + .006], [.05, y + .002], [reach, y - .012]], { both: false, ends: [.3, .3], wander: 1.4, broken: .2, soft: .5, swell: .55 });
   line(down, .7, 2.6, [[.034, .735], [.04, .78], [.05, .85]], { ends: [.3, .2] });
   // Chin: the bow under the lower lip and the cobbles of a tensed chin.
   line(across, .5, 2.1, [[-.055, .634], [-.03, .6445], [0, .648], [.03, .6445], [.055, .634]], { both: false, ends: [.3, .3], wander: .5 });

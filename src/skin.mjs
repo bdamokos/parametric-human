@@ -153,7 +153,7 @@ export function installSkin(figure, { traits: given, identity, years }) {
   let bald = null;
   for (const mesh of bodies) {
     const { position, uv } = mesh.geometry.attributes;
-    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, uneven: years?.uneven });
+    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, uneven: years?.uneven, folds: years?.lines.neck });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && visibleFar(traits)) stain(mesh, fields.tone);
     const geometry = recolour(mesh, fields.tone);

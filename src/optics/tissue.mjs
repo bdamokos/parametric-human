@@ -10,6 +10,7 @@ const { acos, exp, log, sqrt, min, max, sin } = Math;
 // mirror each other about the middle.
 const ROWS = [0, .02, .05, .09, .15, .24, .36, .5, .64, .76, .85, .91, .95, .98, 1];
 const UNDER = .00025;               // how far the sheet dips below the eye
+const HEM = .00056, RIM = .00034;   // how wide the lining rolls onto the eye along the lower and the upper lid
 const TEAR = 5;                     // points across the tear film
 const BLEND = ROWS.map(v => smoothstep(v, .3, .7)), THIN = Array.from({ length: TEAR }, (_, j) => (1 - j / (TEAR - 1)) ** 2.2);
 
@@ -77,7 +78,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   // tears lives on additive blending, which files don't have.
   const buried = i => {
     const u = Math.floor(i / rows) % columns / (columns - 1), v = ROWS[i % rows - 1];
-    return u >= .21 && u <= .9 && v >= .09 && v <= .91;
+    return u >= .32 && u <= .82 && v >= .09 && v <= .91;
   };
   const { array: whole } = sheet.index, rolled = whole.filter((_, k) => ![0, 1, 2].every(j => buried(whole[k - k % 3 + j])));
   // Before the lashes, and before glass that may stand in front.
@@ -142,9 +143,9 @@ export function fitTissue(lids, shape, tone, { add, own }) {
     out.setIndex(kept);
     for (const [name, size, values] of data) out.setAttribute(name, new Float32BufferAttribute(values, size));
   }
-  const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), flesh = new Color(.5, .2, .165).lerp(skin, .18), pale = new Color(.54, .37, .33), plump = new Color(.57, .235, .19);
+  const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), flesh = new Color(.5, .2, .165).lerp(skin, .18), pale = new Color(.54, .37, .33), plump = new Color(.57, .235, .19), white = new Color(.54, .44, .385);
   const p = new Vector3();
-  const { position, color } = sheet.attributes, [flesh3, pale3, plump3, skin3, crease3] = [flesh, pale, plump, skin, crease].map(c => c.toArray());
+  const { position, color } = sheet.attributes, [flesh3, pale3, plump3, white3, skin3, crease3] = [flesh, pale, plump, white, skin, crease].map(c => c.toArray());
   // Outline of the opening: the ledges at both lids, then the rims.
   const outline = contact.track(eyes.flatMap((_, e) => [ledges[e].upper, ledges[e].lower, rims[e].upper, rims[e].lower]));
   // The parts of the relief that depend on the place alone.
@@ -173,12 +174,14 @@ export function fitTissue(lids, shape, tone, { add, own }) {
       lx /= rl; ly /= rl; lz /= rl;
       const fu = ux * fx + uy * fy + uz * fz, fl = lx * fx + ly * fy + lz * fz, hu = ru - reach(fu), hl = rl - reach(fl);
       const u = i / (columns - 1), first = e * columns * rows + i * rows;
-      const inner = 1 - smoothstep(u, .05, .21), outer = smoothstep(u, .90, .99), roll = lerp(.00034, .0021, max(inner, .25 * outer));
+      const inner = 1 - smoothstep(u, .03, .32), outer = smoothstep(u, .82, .98), rolls = [HEM, RIM].map(least => lerp(least, .0021, max(inner, .7 * outer)));
+      // Between the caruncle and the white the lining lies over the eye and is nearly as pale.
+      const veil = .8 * smoothstep(u, .13, .22) * (1 - smoothstep(u, .90, .98));
       const total = acos(clamp(ux * lx + uy * ly + uz * lz, -1, 1)), s = sin(total), flat = s < 1e-5, wide = smoothstep(gap, .0008, .0032), lit = .62 + .38 * smoothstep(gap, 0, .006);
       const corner = max(inner, outer), least = .8 * min(hl, hu), under = lerp(-UNDER, min(-UNDER, least), sunk);
       for (let j = 0; j < ROWS.length; j++) arc[j] = flat ? ROWS[j] : sine(ROWS[j] * total) / s;
       for (let j = 0; j < ROWS.length; j++) {
-        const v = ROWS[j], d = min(v, 1 - v) * gap, k = first + 1 + j, a = arc[ROWS.length - 1 - j], b = arc[j], m = i * ROWS.length + j;
+        const v = ROWS[j], d = min(v, 1 - v) * gap, roll = rolls[v < .5 ? 0 : 1], k = first + 1 + j, a = arc[ROWS.length - 1 - j], b = arc[j], m = i * ROWS.length + j;
         const over = reach(a * fl + b * fu);
         if (d > 4 * roll && mounds[m] < 1e-6) {
           // The middle of the sheet lies under the eye.
@@ -204,12 +207,13 @@ export function fitTissue(lids, shape, tone, { add, own }) {
         at[3 * k + 2] = cz + r * (a * lz + b * uz);
         const near = .45 * (1 - smoothstep(d, 0, .0011)), low = .75 * (1 - smoothstep(height, -.0001, .0011)) * (1 - mound), fleshy = .8 * mound;
         // Light reaches the bottom of the corner less well.
-        const dim = lerp(1, lit, corner * (1 - mound));
+        const away = smoothstep(d, .0007, .0018), dim = lerp(1, lit, corner * (1 - mound));
         for (let q = 0; q < 3; q++) {
           let c = flesh3[q];
           c += low * (pale3[q] - c);
           c += fleshy * (plump3[q] - c);
           c += near * (skin3[q] - c);
+          c += veil * away * (white3[q] - c);
           c += sunk * (crease3[q] - c);
           tint[4 * k + q] = c * dim;
         }
@@ -229,8 +233,8 @@ export function fitTissue(lids, shape, tone, { add, own }) {
       // The film climbs both the lining and the eye, and pools at the nose.
       const lake = 1 + .9 * inner, taper = smoothstep(gap, .0012, .008) * (1 - closed), sink = taper < .02 ? .0002 : 0;
       for (let side = 0; side < 2; side++) {
-        const h = side ? hu : hl, deep = min(max(h, 0), (side ? .00013 : .00024) * lake), width = (side ? .00016 : .00034) * lake;
-        const from = roll * sqrt(max(0, log((max(h, 1e-6) + UNDER) / (deep + UNDER)))), base = 2 * columns * TEAR * side + e * columns * TEAR + i * TEAR;
+        const h = side ? hu : hl, deep = min(max(h, 0), (side ? .00013 : .00030) * lake), width = (side ? .00016 : .00044) * lake;
+        const from = rolls[side] * sqrt(max(0, log((max(h, 1e-6) + UNDER) / (deep + UNDER)))), base = 2 * columns * TEAR * side + e * columns * TEAR + i * TEAR;
         for (let j = 0; j < TEAR; j++) {
           const d = min(.45 * gap, from + (j / (TEAR - 1) - .12) * width * taper), t = clamp(d / max(gap, 1e-6), 0, .5), v = side ? 1 - t : t;
           const a = flat ? 1 - v : sine((1 - v) * total) / s, b = flat ? v : sine(v * total) / s, r = reach(a * fl + b * fu) + .00002 + deep * THIN[j] * taper - sink, k = 3 * (base + j);

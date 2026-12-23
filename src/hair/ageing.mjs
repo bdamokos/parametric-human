@@ -122,11 +122,18 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     // What is left lies flatter, all layers alike, or they would cut through
     // each other. The edge of the backing lies just above the skin. Locks that
     // hang keep their shape.
+    const span = new Float32Array(count);
+    // Long edges need more room over the curve of the head than short ones.
+    for (let k = 0; k < triangles.length; k++) {
+      const a = triangles[k], b = triangles[k % 3 === 2 ? k - 2 : k + 1], far = p.fromArray(positions, 3 * a).distanceTo(d.fromArray(positions, 3 * b));
+      span[a] = max(span[a], far);
+      span[b] = max(span[b], far);
+    }
     if (uv || solid) for (let i = 0; i < count; i++) {
       p.fromArray(positions, 3 * i).sub(fit.centre);
       const r = d.copy(p).divide(fit.radii).length();
       if (r > 1.4) continue;
-      const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length();
+      const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length() * (1 + span[i] ** 2 / 600);
       // Hair that hangs beside the face stays where it hangs.
       d.normalize();
       const hangs = uv ? smoothstep(r, 1.25, 1.4) + smoothstep(hairline(atan2(d.x, d.z)) - d.y, .02, .3) : 0;

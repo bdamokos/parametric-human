@@ -51,10 +51,10 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     dy -= 2.6 * k;
 
     // The corner of the mouth turns down, and a fold runs from it to the jaw:
-    // the cheek hangs over it, the chin lies behind.
+    // the cheek hangs over it, the chin lies behind. It opens into a soft dip.
     dy -= 1.5 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
     const drop = (mouthY - 3 - y) / 30, beside = w - 25 - 6 * drop;
-    k = smoothstep(drop, -.05, .3) * (1 - smoothstep(drop, .8, 1.25)) * across(beside, 5) * bell(beside, 13) * front * min(sag, 1.4);
+    k = smoothstep(drop, -.05, .3) * (1 - smoothstep(drop, .45, 1.25)) * across(beside, 5 + 5 * smoothstep(drop, .1, .8)) * bell(beside, 13) * front * min(sag, 1.4);
     dz += (beside > 0 ? 2.6 : 1.5 * smoothstep(w, 10, 20)) * k;
     dx += (beside > 0 ? 1.4 : .6) * k;
     // The jowl breaks the line of the jaw.
@@ -75,7 +75,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += .9 * red * share * inside * k;
     // Only the front of the lips, not what lies on the teeth.
-    dz += 6.5 * share / (1 - .9 * share) * bell(t - .75, .7) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
+    dz += 7.5 * share / (1 - .9 * share) * bell(t - .75, .7) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.
