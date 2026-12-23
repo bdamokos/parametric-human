@@ -32,22 +32,40 @@ export function pigments(rgb) {
   return { rgb, melanin, blood, filter: MELANIN.map((_, i) => max(.3, (y[i] - blood * BLOOD[i]) / melanin)) };
 }
 
-// Faces measured in daylight reach an L* of 60 with a deviation of 5.5 in the
-// lightest group, and stay red and yellow (Xiao et al. 2017, Skin Res Technol
-// 23:21). Swatches are often lighter, because a photograph was exposed that way.
-const LIGHT = 66, LIGHTEST = 75, VEIL = [.7, 1, 1.15];
-const lightness = c => 116 * Math.cbrt(.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) - 16;
-/** The nearest colour that living skin has: what is too light gets the pigment it lacks. */
+// Mean faces, a* and b* for steps of L* under D65, without the 2.8 % that the
+// surface reflects. From 42 to 64 they follow the averages of forehead and cheek
+// in Coetzee and Perrett 2014 (J Biomed Opt 19:025004) for African, Xiao et al.
+// 2017 (Skin Res Technol 23:21) for European, Chinese, Kurdish and Thai and Jung
+// et al. 2017 (Biomed Dermatol 1:2) for Korean faces. Lighter ones fade like the
+// 100 forearms in NIST's reference spectra (Cooksey et al. 2017, J Res NIST
+// 122:26). Darker ones lose yellow as fast as African faces do (Coetzee et al.
+// 2012, PLoS ONE 7:e48116).
+const FACES = [[15, 11, 9], [22, 12.5, 12.2], [28, 13, 15.6], [34, 13.4, 19], [39, 13.7, 21.8], [45, 13, 23], [50, 12.8, 20.8], [55, 12.5, 18.5], [60, 12, 17.5], [64, 10.8, 16], [69, 9.3, 13.8]];
+const RGB = [[.4124, .3576, .1805], [.2126, .7152, .0722], [.0193, .1192, .9505]], XYZ = [[3.2406, -1.5372, -.4986], [-.9689, 1.8758, .0415], [.0557, -.204, 1.057]], WHITE = [.9505, 1, 1.089];
+
+/** Linear sRGB to CIELAB under D65, and back. */
+export function labOf(rgb) {
+  const [x, y, z] = RGB.map((row, i) => dot(row, rgb) / WHITE[i]).map(t => t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+export function rgbOf([l, a, b]) {
+  const y = (l + 16) / 116, at = [y + a / 500, y, y - b / 200].map((t, i) => WHITE[i] * (t > .2069 ? t ** 3 : (t - 16 / 116) / 7.787));
+  return XYZ.map(row => max(0, dot(row, at)));
+}
+
+// Leaves `x` as it is up to `from`. Beyond it comes ever closer to `limit`.
+const ease = (x, from, limit) => (x - from) / (limit - from) <= 0 ? x : limit - (limit - from) * exp(-(x - from) / (limit - from));
+/**
+ * The nearest colour that living skin has. Swatches are often lighter, darker or
+ * more orange than anybody, because a photograph was exposed or graded that way.
+ */
 export function living(rgb) {
-  const l = lightness(rgb);
-  if (l <= LIGHT) return rgb;
-  const goal = LIGHT + (LIGHTEST - LIGHT) * (1 - exp(-(l - LIGHT) / (LIGHTEST - LIGHT)));
-  let veil = 0, out = rgb;
-  for (let i = 0; i < 5; i++) {
-    veil += 3 * log((lightness(out) + 16) / (goal + 16));
-    out = rgb.map((c, k) => c * exp(-veil * VEIL[k]));
-  }
-  return out;
+  const lab = labOf(rgb), l = ease(ease(lab[0], 62, 69), 18, 15), k = max(1, FACES.findIndex(([step]) => step > l)), [low, high] = [FACES[k - 1], FACES[k]], t = max(0, (l - low[0]) / (high[0] - low[0]));
+  const [a, b] = [1, 2].map(i => {
+    const mean = low[i] + t * (high[i] - low[i]);
+    return mean + ease(ease(lab[i] - mean, 1, 3), -1, -3);
+  });
+  return a === lab[1] && b === lab[2] && l === lab[0] ? rgb : rgbOf([l, a, b]);
 }
 
 /** Factor on the skin colour for more or less of either pigment. */
