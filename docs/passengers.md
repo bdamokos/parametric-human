@@ -42,7 +42,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in degrees
 `planPassenger` options:
 
 - `human`: the assembled figure. `motion`: the ride.
-- `hold`: `'pole'`, `'rail'` or `'strap'` in a good place for this person, or `null` for none. `standHold(human, 'rail', { height: 1.9 })` returns the hold for you to change. `at` is the place of the hand as `[x, y, z]` in front of the person.
+- `hold`: `'pole'`, `'rail'` or `'strap'` in a good place for this person, or `null` for none. [`standHold`](#the-hold) places one of your own.
 - `hand`: the hand that holds on, `'right'` by default.
 - `place`: `{ x, z, yaw }` in the vehicle. With a `yaw` of 0 the person faces ahead, with 90 to the left of the vehicle and with 180 to the rear.
 - `stance`: `width` between the feet, `stagger`, how far the left foot is ahead, and `out`, the turn of the toes.
@@ -66,6 +66,20 @@ A seated person has `hands`, `force`, `lean`, `hold` and `thing`.
 Its options are `pose`, for the free arm, the head and the face, `life` from `createIdleLife({ seekable: true })` for breathing and blinking, and `vehicle`, `{ position, quaternion }` of a vehicle that drives through your scene.
 
 After it, run the [helper driver](../CONTRACT.md#rig), and then a [garment controller](drape.md#animate-fitted-clothing) if skirts and coats should hang and swing.
+
+## The hold
+
+`standHold(human, type, options)` returns a hold in the frame of the person, who faces +Z, as `{ type, hand, at, axis, radius, length }`. Pass it to `planPassenger` as `hold`.
+
+- `hand`: `'right'` by default. `height` of the hand, and `aside`, how far the hold is from the middle at least.
+- `at`: `[x, y, z]` of the hand, in place of `height` and `aside`. `axis`: the direction of a rail, across the person by default.
+- `radius` of the bar, and `length` of a strap below its rail.
+
+`createHold(plan.hold, options)` builds it.
+
+- `level`: `'live'` by default, one of the [levels](levels.md).
+- `ceiling`: how high the vehicle is inside, 2.15 by default. `span`: how much of the rail you see, 1.2 by default.
+- `colors`: `{ grip, strap, metal }`.
 
 ## With wheels
 
