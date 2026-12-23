@@ -1,7 +1,7 @@
 // Fit a handshape to a figure's own hand. The skin decides where digits meet.
 import { HANDSHAPES, LETTERS, makeRoom, nearestHand, preparedHandshape } from '../shared/hand-library.mjs';
 import { handModel, anglesOf, namedAngles, DIGITS, FINGERS } from '../shared/hand-model.mjs';
-import { handSkin, overlap, patch, patchNormal, patchPoint, poseSkin, relax } from './hand-contact.mjs';
+import { handSkin, overlap, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 
 const DEG = Math.PI / 180;
 // Hands whose bones differ less than this share the stored angles.

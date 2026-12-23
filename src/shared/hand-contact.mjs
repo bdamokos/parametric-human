@@ -2,10 +2,10 @@
 // own skin. The solver bends the joints within their limits until the asked
 // patches meet and nothing else overlaps. Lengths are in metres at bind scale.
 import { Matrix4, Vector3 } from 'three';
-import { contactSurfaces } from '../shared/cloth.mjs';
-import { onFingertip, split } from '../shared/fingertips.mjs';
-import { nearestHand, restingAngles } from '../shared/hand-library.mjs';
-import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise } from '../shared/hand-model.mjs';
+import { contactSurfaces } from './cloth.mjs';
+import { onFingertip, split } from './fingertips.mjs';
+import { nearestHand, restingAngles } from './hand-library.mjs';
+import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise } from './hand-model.mjs';
 
 const PALM = DIGITS.length;
 const cache = new WeakMap();
@@ -160,9 +160,11 @@ function build(model, mesh) {
       split(part.slice(part.length >> 1));
     };
     if (list.length) split([...list]);
-    return { list, chunks, boxes: new Float64Array(6 * chunks.length) };
+    return { list, chunks, boxes: new Float64Array(6 * chunks.length), whole: new Float64Array(6), pose: -1 };
   });
-  const skin = { model, mesh, count, rest, slot: Uint8Array.from(slot), weight: Float64Array.from(weight), region, link, faces, fans, rings, members, outer, surfaces,
+  const chunk = new Uint16Array(count);
+  for (const { chunks } of surfaces) chunks.forEach((list, c) => { for (const i of list) chunk[i] = c; });
+  const skin = { model, mesh, count, rest, slot: Uint8Array.from(slot), weight: Float64Array.from(weight), region, link, faces, fans, rings, members, outer, surfaces, chunk, pose: 0,
     kin, sources, ids, posed: new Float64Array(3 * count), matrices: Array.from({ length: 1 + 3 * n }, () => new Float64Array(12)),
     inverse: [], size: model.bind.middle_01.p.length() };
   const m = new Matrix4(), one = new Vector3(1, 1, 1);
@@ -234,6 +236,7 @@ const identity = new Matrix4(), knuckle = new Vector3(), dorsal = new Vector3();
 export function poseSkin(skin, values) {
   const { model, matrices, inverse, posed, rest, slot, weight, count } = skin, n = model.hinges.length;
   model.solve(values);
+  skin.pose++;
   store(matrices[0], identity);
   model.hinges.forEach((h, i) => {
     store(matrices[1 + i], work.compose(h.p, h.q, one).multiply(inverse[i]));
@@ -362,7 +365,16 @@ function box(P, list, target) {
   }
   return target;
 }
-const boxA = new Float64Array(6), boxB = new Float64Array(6);
+const boxA = new Float64Array(6);
+
+// Measured once for every pose of the hand.
+function bounds(skin, surface) {
+  if (surface.pose === skin.pose) return surface.boxes;
+  surface.pose = skin.pose;
+  box(skin.posed, surface.list, surface.whole);
+  surface.chunks.forEach((chunk, c) => surface.boxes.set(box(skin.posed, chunk, boxA), 6 * c));
+  return surface.boxes;
+}
 
 function cornerAngle(P, face, k) {
   const a = 3 * face[k], b = 3 * face[(k + 1) % 3], c = 3 * face[(k + 2) % 3];
@@ -374,16 +386,25 @@ function cornerAngle(P, face, k) {
 // the signed gap (negative inside), the normal and the triangle it belongs to.
 function probe(skin, samples, surface, reach, visit) {
   const P = skin.posed, { rings, fans, faces, region, kin, count } = skin;
-  const { chunks, boxes } = surface, own = region[surface.list[0]];
+  const { chunks, whole } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
   // The nearest corner is at most .58 of an edge from the nearest point.
   const limit = Math.max(reach, .004) ** 2 + .0062 ** 2;
-  box(P, surface.list, boxB);
-  chunks.forEach((chunk, c) => boxes.set(box(P, chunk, boxA), 6 * c));
+  // Only a few groups of the surface lie near a group of samples.
+  const theirs = samples.length ? bounds(skin, skin.surfaces[region[samples[0]]]) : null, beside = [];
+  const nearby = at => {
+    const list = [];
+    for (let c = 0; c < chunks.length; c++) {
+      let d = 0;
+      for (let k = 0; k < 3; k++) d += Math.max(boxes[6 * c + k] - theirs[6 * at + 3 + k], theirs[6 * at + k] - boxes[6 * c + 3 + k], 0) ** 2;
+      if (d < limit) list.push(c);
+    }
+    return list;
+  };
   for (const i of samples) {
     const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
-    if (x < boxB[0] - reach || y < boxB[1] - reach || z < boxB[2] - reach || x > boxB[3] + reach || y > boxB[4] + reach || z > boxB[5] + reach) continue;
+    if (x < whole[0] - reach || y < whole[1] - reach || z < whole[2] - reach || x > whole[3] + reach || y > whole[4] + reach || z > whole[5] + reach) continue;
     let best = limit, near = -1;
-    for (let c = 0; c < chunks.length; c++) {
+    for (const c of beside[skin.chunk[i]] ??= nearby(skin.chunk[i])) {
       const k = 6 * c, ex = Math.max(boxes[k] - x, x - boxes[k + 3], 0), ey = Math.max(boxes[k + 1] - y, y - boxes[k + 4], 0), ez = Math.max(boxes[k + 2] - z, z - boxes[k + 5], 0);
       if (ex * ex + ey * ey + ez * ez >= best) continue;
       for (const v of chunks[c]) {

@@ -1,6 +1,6 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { handModel } from '../shared/hand-model.mjs';
-import { handSkin, patch, patchPoint, poseSkin } from './hand-contact.mjs';
+import { handSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { planHandshape } from './handshapes.mjs';
 

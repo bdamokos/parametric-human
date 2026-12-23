@@ -2,7 +2,7 @@
 // skin of this particular hand into that frame, including stature scale.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { DIGITS, anglesOf } from '../shared/hand-model.mjs';
-import { handSkin, onObject, patch, patchNormal, patchPoint, poseSkin, relax, restingHand } from './hand-contact.mjs';
+import { handSkin, onObject, patch, patchNormal, patchPoint, poseSkin, relax, restingHand } from '../shared/hand-contact.mjs';
 import { solveGrip } from './grip.mjs';
 import { planHandshape, readHandshape } from './handshapes.mjs';
 import { gripTarget, solveFingerGrasp } from './hand-ik.mjs';

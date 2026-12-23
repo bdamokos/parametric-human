@@ -4,7 +4,7 @@
 // two fingers, which folds together.
 import { Vector3 } from 'three';
 import { DIGITS } from '../../src/shared/hand-model.mjs';
-import { handSkin, poseSkin } from '../../src/solvers/hand-contact.mjs';
+import { handSkin, poseSkin } from '../../src/shared/hand-contact.mjs';
 
 const a = new Vector3(), b = new Vector3(), c = new Vector3(), ab = new Vector3(), ac = new Vector3(), ap = new Vector3(), q = new Vector3();
 

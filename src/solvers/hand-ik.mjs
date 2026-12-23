@@ -4,7 +4,7 @@ import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 
 import { HANDSHAPES, known, makeRoom, preparedHandshape } from '../shared/hand-library.mjs';
 import { DIGITS, anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
-import { fitDigits, handSkin, relax, restingHand } from './hand-contact.mjs';
+import { fitDigits, handSkin, relax, restingHand } from '../shared/hand-contact.mjs';
 import { preparedWrap } from './handshapes.mjs';
 import { partDistance } from './part-distance.mjs';
 import { directionAt, pointAt } from './rigid-motion.mjs';

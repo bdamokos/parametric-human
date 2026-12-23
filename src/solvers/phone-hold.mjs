@@ -4,7 +4,7 @@
 // so that both hands share one description.
 import { MathUtils, Vector3 } from 'three';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
-import { handSkin, onObject, poseSkin, relax } from './hand-contact.mjs';
+import { handSkin, onObject, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { partDistance } from './part-distance.mjs';
 
 const { clamp } = MathUtils;
@@ -122,6 +122,10 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
     }
     wrist.copy(to);
     relax(skin, values, wish, [], { stiff, steps: round ? 16 : 40, stride: .08, loose: 1.5, object });
+    // The phone stands on the little finger. A hand that lies too low comes up.
+    let below = Infinity;
+    onObject(skin, (P, at) => outside(place(P, at)), ({ gap, normal }, i) => { if (skin.region[i] === 4 && normal[1] < -.99) below = Math.min(below, gap); });
+    if (round === 1 || round === 2) wrist.y += clamp(below - seated, 0, below < .01 ? .002 : 0);
   }
   return { model, values, wrist: wrist.toArray(), dir: dir.toArray(), palm: palm.toArray() };
 }

@@ -8,7 +8,7 @@ import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { handModel } from './shared/hand-model.mjs';
 import { restingAngles } from './shared/hand-library.mjs';
-import { restingHand } from './solvers/hand-contact.mjs';
+import { restingHand } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';

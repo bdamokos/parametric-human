@@ -2,7 +2,7 @@
 // contact estimates cached by the planner. Include the palm and free fingers.
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../../src/shared/hand-model.mjs';
-import { handSkin } from '../../src/solvers/hand-contact.mjs';
+import { handSkin } from '../../src/shared/hand-contact.mjs';
 import { partDistance } from '../../src/solvers/part-distance.mjs';
 
 export function objectContact(human, side, parts, frame) {
