@@ -4,7 +4,7 @@
 // answered from the plan, in any order.
 import { randomOf } from './conversation.mjs';
 import { EYES, follow, HEAD, HEAD_SHARE, LAG, planGlances, planShifts, planTurns, trunkFor } from './group-attention.mjs';
-import { gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
+import { faceToFace, gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
 import { depth, halfWidth } from './outline.mjs';
 import { append, closest, createTrack, placeAt, planOnward, TICK, trackAt, walkAt } from './track.mjs';
 import { clamp, DEG, known, smoothstep } from './vectors.mjs';
@@ -61,7 +61,7 @@ export function planGroup(plan) {
     // wheels come close, so those who would touch get a little more of it.
     for (let round = 0; round < 6; round++) {
       const radius = wider * ring(given);
-      found = settle(given.map(anchored), { middle: centre, radius, arc: list.length > 1 ? arc : 2 * PI, open, fixed, obstacles, clear });
+      found = settle(given.map(anchored), { middle: centre, radius, arc: list.length > 1 ? arc : 2 * PI, open, fixed, obstacles, clear, pair: faceToFace({ relation, noise }) });
       // Feet turn the short way round.
       found.places.forEach((p, k) => (p.yaw = (list[k].yaw ?? 0) + wrap(p.yaw + list[k].off - (list[k].yaw ?? 0))));
       const still = found.places.map((p, k) => createTrack(list[k].person, p));
