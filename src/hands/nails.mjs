@@ -204,13 +204,14 @@ function picture(width, height, paint, colour) {
   return texture;
 }
 
-// The living nail shows the bed through a clear plate: pale moon, pink body, a
-// deeper band where the plate lets go, and an ivory free edge. The moon is a
-// lighter shade of the bed under it, so it stays quiet on dark skin.
+// The living nail shows the blood of its bed through a clear plate, so it is a
+// cooler pink than the skin round it: pale moon, pink body, a deeper band where
+// the plate lets go, and an ivory free edge. The moon is a lighter shade of the
+// bed under it, so it stays quiet on dark skin.
 function tones(skin, paint) {
-  const bed = skin.clone().multiply(new Color(1.13, .87, .86)).lerp(new Color(.72, .36, .3), .14);
-  const light = min(1, (.3 * bed.r + .6 * bed.g + .1 * bed.b) / .35);
-  const moon = bed.clone().lerp(new Color(.86, .72, .66), .04 + .26 * light), band = bed.clone().multiply(new Color(1.02, .86, .84));
+  const light = min(1, (.3 * skin.r + .6 * skin.g + .1 * skin.b) / .35);
+  const bed = skin.clone().multiply(new Color(1.1, .9, 1)).lerp(new Color(.66, .34, .32), .2 + .4 * light);
+  const moon = bed.clone().lerp(new Color(.82, .68, .66), .04 + .24 * light), band = bed.clone().multiply(new Color(1.02, .86, .84));
   const free = skin.clone().lerp(new Color(.8, .7, .57), .5), fold = skin.clone().multiply(new Color(.62, .43, .4));
   return { bed, moon, band, free, fold, paint: paint && new Color(paint) };
 }
@@ -224,7 +225,9 @@ function colourMap(tone, beds, length) {
     const d = min(beds.length - 1, Math.floor(a * beds.length)), { half, base, edge } = beds[d], { end, rim } = forms[d];
     const u = 2 * (a * beds.length - d) - 1, y = b * (end - base), body = edge - base;
     c.copy(tone.bed);
-    c.lerp(tone.moon, MOON[d] * (1 - smooth(.55, 1.25, Math.hypot(u / .62, y / (.25 * body)))));
+    // Its front is a clear arc.
+    const far = Math.hypot(u / .8, y / (MOON[d] * .3 * body + .01));
+    c.lerp(tone.moon, min(1, 1.6 * MOON[d]) * (1 - smooth(.8, 1.1, far + .03 * sin(4 * u + d))));
     // The plate lets go of the bed in an uneven line.
     const line = rim(u) - base - .75 - length - GROWN[d] + .12 * sin(5 * u + 2 * d) + .07 * sin(13 * u + d);
     c.lerp(tone.band, .55 * exp(-(((y - line + .9) / .8) ** 2)));

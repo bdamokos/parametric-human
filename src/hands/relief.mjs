@@ -28,6 +28,20 @@ function noise(x, y) {
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
 }
 
+// The furrows between the small cells of the skin: 1 along their edges, 0 inside.
+function cells(x, y) {
+  const i = floor(x), j = floor(y);
+  let first = 9, second = 9;
+  for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+    const h = hash(a, b), d = hypot(a + .15 + .7 * h - x, b + .15 + .7 * (61.7 * h % 1) - y);
+    if (d < first) {
+      second = first;
+      first = d;
+    } else if (d < second) second = d;
+  }
+  return smooth(.42, 0, second - first);
+}
+
 // Distance to a smooth curve through the given points, and the way along it.
 function curve(knots) {
   const points = [], at = i => knots[max(0, min(knots.length - 1, i))];
@@ -55,7 +69,7 @@ function curve(knots) {
 }
 
 // A furrow with slightly raised lips.
-const furrow = (d, width) => exp(-((d / width) ** 2)) - .22 * exp(-((d / (2.6 * width)) ** 2));
+const furrow = (d, width) => exp(-((d / width) ** 2)) - .12 * exp(-((d / (2.6 * width)) ** 2));
 
 // The lines of the palm as [across, along] from the wrist joint, tied to the
 // knuckles. Each fades towards its ends, over the given shares of its length.
@@ -143,8 +157,10 @@ function sampler(surface) {
         const short = 1 - smooth(.6, 1.2, abs(c - off) / half);
         const f = k === 1 && digit ? part(.5 + .12 * h(5), 1 + h(6), .7, 0) + part(.14 + .34 * h(7), -.8 - 1.5 * h(8), .6, 1) * (h(9) > .5 ? short : 1) + part(.14, 3.6 + h(10), .5, 2) * short
           : part(.44 + .12 * h(5), .2 + .8 * h(6), .65, 0) + part(.08 + .2 * h(7), -2 - 1.2 * h(8), .5, 1) * short + part(.13, 3 + h(10), .5, 2) * short;
-        fold -= f * inside;
-        dark += .75 * f * inside;
+        // At the base of the thumb they run out where the cushion of the palm begins.
+        const g = digit || k > 1 ? inside : .6 * inside * (1 - smooth(5, 10, abs(c)));
+        fold -= .85 * f * g;
+        dark += .8 * f * g;
       }
       if (outside > 0) {
         // Loose skin over the back of the joint gathers in ovals round the
@@ -173,16 +189,16 @@ function sampler(surface) {
       const hit = near(r + 1.1 * (noise(.14 * a, 3.7 + i) - .5) + .5 * (noise(.5 * a, 1.9 + i) - .5), a + 1.4 * (noise(.16 * r, 8.1 + i) - .5) + .5 * (noise(.55 * r, 5.3 + i) - .5));
       if (!hit) return;
       // Deep and narrow in places, shallow and wide in others.
-      const way = .5 * (r + a) + 9 * i, press = .35 + 1.1 * noise(.13 * way, i + .5), w = width * (.65 + .8 * noise(.17 * way + 7, i + 2.5));
+      const way = .5 * (r + a) + 9 * i, press = .6 + .7 * noise(.13 * way, i + .5), w = width * (.65 + .8 * noise(.17 * way + 7, i + 2.5));
       const f = depth * press * (.72 * furrow(hit[0], w) + .28 * exp(-((hit[0] / (3 * w)) ** 2))) * smooth(0, ends[0], hit[1]) * smooth(0, ends[1], 1 - hit[1]) * palmar;
       fold -= f;
-      dark += .7 * f;
+      dark += .85 * f;
     });
 
     if (dorsal > 0) for (const [i, cord] of cords.entries()) {
       // Each cord runs up onto its knuckle and widens there.
-      const hit = cord(r, a), wide = hit && 1.4 + 1.2 * smooth(.6, 1, hit[1]) + .3 * noise(3 * hit[1], i);
-      if (hit) steady += (.42 + .16 * hash(i, 2)) * exp(-((hit[0] / wide) ** 2)) * smooth(0, .3, hit[1]) * smooth(0, .22, 1 - hit[1]) * dorsal;
+      const hit = cord(r, a), wide = hit && 2 + 1.1 * smooth(.6, 1, hit[1]) + .5 * noise(4 * hit[1], i);
+      if (hit) steady += (.4 + .16 * hash(i, 2)) * (.75 + .5 * noise(5 * hit[1], i + 4)) * exp(-((hit[0] / wide) ** 2)) * smooth(0, .5, hit[1]) * smooth(0, .3, 1 - hit[1]) * dorsal;
     }
     const back = dorsal * (1 - reach);
     if (back > 0) {
@@ -192,10 +208,14 @@ function sampler(surface) {
       }
       for (const chainOf of chains.slice(1)) red += .4 * back * exp(-(q.copy(p).sub(chainOf[0].p).addScaledVector(normal, -q.dot(normal)).lengthSq() / 60));
     }
-    // The net of fine lines on the back, and short lines across the palm.
-    const net = abs(noise(.62 * r + .4 * a, .62 * a) - .5) + abs(noise(.7 * r - .5 * a + 40, .55 * a) - .5);
-    steady += .05 * dorsal * (min(net, .3) - .2) * 4;
-    steady += .05 * palmar * (min(abs(noise(.9 * r + 11, .28 * a) - .5), .16) - .1) * 5;
+    // The back is divided into small cells, drawn out across the fingers, and
+    // the palm has fine slits along the hand.
+    if (dorsal > 0) {
+      const j = chain[bone], c = q.copy(p).sub(j.p).dot(j.across), wave = .8 * noise(.3 * r, .3 * a);
+      const net = (reach < 1 ? (1 - reach) * cells(.72 * r + wave, .95 * a) : 0) + (reach > 0 ? reach * cells(.36 * c + wave, 1.05 * t) : 0);
+      steady -= .028 * dorsal * smooth(-4, 24, a) * (.4 + 1.2 * noise(.2 * r + 5, .2 * a)) * net;
+    }
+    if (palmar > 0) steady -= .03 * palmar * smooth(.07, 0, abs(noise(.9 * r + 11, .13 * a) - .5)) * noise(.3 * r, .2 * a + 7);
 
     // Pads, and the ridges on them.
     const last = chain[2];
@@ -353,7 +373,10 @@ if (vHandSkin.z > 0.0) {
   vec2 slope = vec2(dot(texture2D(handRelief, vHandSkin.xy + dx).rg, part), dot(texture2D(handRelief, vHandSkin.xy + dy).rg, part)) - here;
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
   float det = dot(sx, r1) * faceDirection;
-  normal = normalize(abs(det) * normal - handHeight * sign(det) * (slope.x * r1 + slope.y * r2));
+  // Where the skin is squeezed into a fold, its lines get no steeper than this.
+  vec3 tilt = handHeight * sign(det) * (slope.x * r1 + slope.y * r2);
+  tilt *= min(1.0, 0.7 * abs(det) / max(length(tilt), 1e-12));
+  normal = normalize(abs(det) * normal - tilt);
 }
 #endif
 `;
