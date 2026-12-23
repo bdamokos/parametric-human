@@ -146,7 +146,7 @@ Lips change from matte skin at the outer border to a wet inner edge, with fine v
 | Version | Used for | Smallest feature |
 | --- | --- | --- |
 | Merged mouth, 978 triangles, one draw, colour per vertex | LOD1 and `plain` skin | Single teeth, 5 mm |
-| Separate teeth, gums, tongue and throat with 512 px maps, 15,900 triangles | Bases of 2048 px, LOD0 | Gum margins and papillae, 0.3 mm |
+| Separate teeth, gums, tongue and throat with 512 px maps, 16,800 triangles | Bases of 2048 px, LOD0 | Gum margins and papillae, 0.3 mm |
 | Same parts with finer meshes and 1024 px maps | Bases of 4096 px, LOD0 | Enamel lines and stippled gums, 0.15 mm |
 | Light scattering in enamel and mucosa under a film of saliva, as OpenPBR parameters in `mesh.userData.film` | Offline rendering | |
 

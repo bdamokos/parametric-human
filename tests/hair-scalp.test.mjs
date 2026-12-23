@@ -4,9 +4,8 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AddEquation, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Vector3, ZeroFactor } from 'three';
-import { assembleHuman, contract } from 'parametric-human';
+import { assembleHuman, contract, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { scalp } from '../src/hair/kit.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -15,16 +14,15 @@ const layerOf = (human, level = 0) => human.lod[level].find(m => m.material.name
 const skinOf = (human, level = 0) => human.lod[level].find(m => m.material.name === contract.asset.materials.skin);
 
 // The share of the skin that the layer hides at each of its vertices, with
-// the direction of the vertex from the centre of the scalp fit.
+// the direction of the vertex from the centre of the scalp the hair was fitted
+// to. Both in the bind pose: a stance moves the head.
 function shares(human) {
-  const layer = layerOf(human), { uv, color } = layer.geometry.attributes, fit = scalp(human), head = human.socket('head');
-  const { image: { data, width } } = layer.material.userData.follicles.cover, p = new Vector3();
-  human.root.updateMatrixWorld(true);
+  const layer = layerOf(human), { uv, color } = layer.geometry.attributes, points = fittedPositions(layer);
+  const { centre, radii } = human.lod[0].find(m => m.userData.groom).userData.groom;
+  const { image: { data, width } } = layer.material.userData.follicles.cover;
   return Array.from(new Set(layer.geometry.index.array), i => {
     const at = [uv.getX(i), uv.getY(i)].map(x => Math.min(width - 1, Math.max(0, Math.floor(x * width))));
-    layer.getVertexPosition(i, p).applyMatrix4(layer.matrixWorld);
-    const d = head.worldToLocal(p).multiplyScalar(1000).sub(fit.centre);
-    const height = d.y, unit = d.clone().divide(fit.radii);
+    const d = new Vector3().fromArray(points, 3 * i).sub(centre), height = 1000 * d.y, unit = d.divide(radii);
     return { share: data[4 * (at[1] * width + at[0]) + 3] / 255 * color.getW(i), height, reach: unit.length(), d: unit.normalize() };
   });
 }
@@ -111,7 +109,8 @@ for (const file of bases) {
     const bare = crown.filter(({ share }) => share < .6);
     assert.equal(bare.length, 0, bare.length + ' of ' + crown.length + ' bare');
     const ears = all.filter(({ d, reach }) => reach > 1.12 && Math.abs(d.x) > .8 && d.y < .2);
-    assert.ok(ears.every(({ share }) => share < .05));
+    const hairy = ears.filter(({ share }) => share > .05);
+    assert.equal(hairy.length, 0, hairy.length + ' of ' + ears.length + ' with hair');
     human.dispose();
   });
 

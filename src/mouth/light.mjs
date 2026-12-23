@@ -24,7 +24,8 @@ export function lightMouth(figure, toMouth, levels) {
   const opening = { value: new Vector4(0, 0, 20, 2) }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
-    const before = material.onBeforeCompile, key = (lining ? 'lining:' : 'mouth:') + material.customProgramCacheKey();
+    const teeth = material.name === 'Human_teeth';
+    const before = material.onBeforeCompile, key = (lining ? 'lining:' : teeth ? 'teeth:' : 'mouth:') + material.customProgramCacheKey();
     material.userData.mouth = { opening: opening.value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
@@ -50,8 +51,9 @@ export function lightMouth(figure, toMouth, levels) {
             float seen = mouthLight();
             ${lining ? 'seen = mix(1.0, sqrt(seen), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
             float direct = pow(seen, 0.8);
-            // What the walls throw back is red.
-            vec3 around = vec3(seen) + (1.0 - seen) * (seen * vec3(0.55, 0.12, 0.09) + vec3(0.32, 0.09, 0.075));
+            // What the walls throw back is red. Teeth also light each other, or the
+            // last ones would pass for gums.
+            vec3 around = vec3(seen) + (1.0 - seen) * (${teeth ? 'seen * vec3(0.44, 0.18, 0.12) + vec3(0.26, 0.12, 0.08)' : 'seen * vec3(0.55, 0.12, 0.09) + vec3(0.32, 0.09, 0.075)'});
             reflectedLight.directDiffuse *= direct;
             reflectedLight.directSpecular *= direct * ${lining ? 'mix(1.0, 0.1, smoothstep(5.0, -1.0, vMouth.w))' : 'seen'};
             reflectedLight.indirectDiffuse *= around;
