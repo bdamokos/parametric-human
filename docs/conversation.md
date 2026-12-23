@@ -16,7 +16,7 @@ Each turn names a `speaker`, a scene offset `at` in seconds and one of these tim
 
 `addressee` selects who the speaker looks at. In a pair it defaults to the other person. A listener looks at the speaker, gives brief feedback in the gaps and occasionally glances aside. Set `reactions: { sam: 'disagree' }` to direct Sam's response at the end of the turn, or use `'agree'`, `'neutral'` or `'none'`. Unannotated pauses invite ordinary acknowledgments. Timings alone do not convey the listener's beliefs.
 
-`cues` gives specific gestures a time in the line. Without cues the score selects beats and occasional open-palm presentations. A physical referent or the meaning of an enumeration comes from the scene.
+`cues` gives specific gestures a time in the line. Without cues the score selects beats and occasional open-palm presentations. When nearby accents compete for one arm movement, the stronger one can take the hand stroke while the weaker one keeps its head and brow beat. A physical referent or the meaning of an enumeration comes from the scene.
 
 | Cue | Fields besides `t` |
 | --- | --- |

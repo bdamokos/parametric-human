@@ -91,6 +91,20 @@ test('a phrase marked with zero stress has no fallback stroke', () => {
   assert.equal(sampleConversation(plan, 'a', .63).speaking, true);
 });
 
+test('a prominent accent takes the hand stroke when an earlier weak accent competes with it', () => {
+  const plan = planConversation({
+    participants: [{ ...participants[0], rate: 22 }],
+    turns: [{ speaker: 'a', words: [
+      { word: 'Maybe', start: 0, end: .52, accent: .30, stress: .46 },
+      { word: 'just', start: .55, end: .81, stress: 0 },
+      { word: 'wait.', start: .84, end: 1.26, accent: 1.06, stress: 1 },
+    ] }],
+    seed: 33,
+  });
+  assert.deepEqual(plan.participants.a.gestures.map(g => g.accent), [1.06]);
+  assert.ok(sampleConversation(plan, 'a', .285).brows.expr_brow_raise > .05);
+});
+
 test('a listener answers in a gap and the same frame can be reconstructed after a seek', () => {
   const plan = planConversation({ participants, turns: script, seed: 33 });
   const { gestures: [point], looks } = plan.participants.a;

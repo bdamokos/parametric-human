@@ -123,18 +123,20 @@ function shapeGesture(person, cue, random) {
 }
 
 function gesturesFor(person, turn, seed) {
-  let next = turn.from + .15, last = person.gestures.at(-1);
+  let next = turn.from, last = person.gestures.at(-1);
   const intensity = turn.accents.reduce((high, accent) => Math.max(high, accent.strength), 0);
   const handsQuiet = intensity < .71 && randomOf(seed, person.id, turn.from, 'still hands')() < .58;
+  const cadence = 60 / Math.max(1, person.rate);
+  const freeAccents = handsQuiet || !person.rate || !person.size ? [] : turn.accents.filter(({ t }) =>
+    !turn.cues.some(intent => intent.t >= t - .68 && intent.t <= t + .26));
   const candidates = [
-    ...turn.accents.map(accent => ({ ...accent, automatic: true })),
+    ...freeAccents.map(accent => ({ ...accent, automatic: true })),
     ...turn.cues,
   ].sort((a, b) => a.t - b.t || Number(!!a.automatic) - Number(!!b.automatic));
   for (const cue of candidates) {
     const random = randomOf(seed, person.id, cue.t, cue.automatic ? 'accent' : cue.kind);
     const { automatic, t, strength } = cue;
-    if (automatic && (handsQuiet || !person.rate || !person.size || t < next ||
-        turn.cues.some(intent => intent.t >= t - .68 && intent.t <= t + .26))) continue;
+    if (automatic && (t < next || t < turn.from + .15 && strength < .65)) continue;
     if (automatic && strength < .4 && random() > .36) continue;
 
     const type = automatic ? { ...cue, kind: cue.nuclear && random() < .41 ? 'present' : 'beat',
@@ -174,9 +176,17 @@ function gesturesFor(person, turn, seed) {
     if (automatic && broad && !person.occupied.length && gesture.size > .83 && random() < .53) {
       gesture.support = { hand: other(gesture.hand), size: gesture.size * (.36 + .20 * random()) };
     }
+    const gap = cadence * (.44 + .90 * random());
+    if (automatic) {
+      // Save this arm movement for a much stronger accent that would compete
+      // for its preparation or recovery. Both still receive head and brow beats.
+      const competingUntil = Math.max(t + gap, t + .7 * cadence, gesture.to + .58);
+      const first = lastAt(freeAccents, t, 't') + 1, end = lastAt(freeAccents, competingUntil, 't') + 1;
+      if (freeAccents.slice(first, end).some(accent => accent.strength >= .68 && accent.strength > strength + .18)) continue;
+    }
     person.gestures.push(gesture);
     last = gesture;
-    next = t + 60 / Math.max(1, person.rate) * (.44 + .90 * random());
+    next = t + gap;
   }
 }
 
