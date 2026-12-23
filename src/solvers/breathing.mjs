@@ -28,9 +28,11 @@ function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1) {
   }
   const intake = Math.max(unit(cue.gasp), unit(cue.yawn));
   const outflow = (1 - .72 * unit(cue.laughPulse)) * (1 - unit(cue.sigh));
-  const expand = p => (intake + (1 - intake) * volume(p)) * outflow;
-  const inflation = expand(phase), depth = Math.max(0, finite(size)) * (1 + .68 * effort);
-  const upper = .34 + .36 * effort;
+  // A laugh spends one deep breath after the other, in jolts.
+  const laugh = unit(cue.laugh), air = Math.min(laugh, unit(cue.laughAir));
+  const expand = p => (intake + (1 - intake) * volume(p)) * outflow * (1 - laugh) + air;
+  const inflation = expand(phase), depth = Math.max(0, finite(size)) * (1 + .68 * effort + (1.1 - .68 * effort) * laugh);
+  const upper = .34 + .36 * Math.max(effort, .8 * laugh);
   // The ribcage follows the abdomen with a small delay. Excursions in metres.
   const ribs = expand(wrap(phase - .035));
   const pulse = ease(pulsePhase / .09) * (1 - ease((pulsePhase - .09) / .23));
@@ -39,6 +41,7 @@ function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1) {
     abdomen: .008 * depth * (1 - upper) * inflation,
     chest: .0085 * depth * upper * ribs,
     lift: .0085 * depth * upper * ribs,
+    jolt: .006 * unit(cue.laughPulse),
   };
 }
 

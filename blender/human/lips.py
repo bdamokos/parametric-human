@@ -14,6 +14,15 @@ from .source import smooth
 
 SPAN = 60.  # Millimetres of skin per unit of radius in the exported chart.
 BEHIND = 1.8  # Millimetres from the front of the lower lip back to where the lips meet.
+# A smile, in millimetres: how far the middle and the corners of the mouth rise
+# beside what the source shape does, how far the middle of each lip goes back
+# against the teeth, how much of their height and thickness the lips lose, and by
+# what share of its width the mouth grows beside the source shape.
+LIFT = (3., 4.)
+LEAN = (3.6, 3.2)
+THIN = (.4, .3)
+FLAT = (.35, .25)
+WIDE = {'smile': .28, 'expr_smile_duchenne': .36, 'expr_smile_social_l': .2, 'expr_smile_social_r': .2}
 # Order matters: contract.json appends these to the expression targets.
 TARGETS = ('expr_lip_seal', 'expr_lip_tuck', 'expr_lip_roll', 'expr_lip_funnel', 'expr_lower_lip_depress',
            'expr_cheek_puff_l', 'expr_cheek_puff_r', 'expr_cheek_suck')
@@ -297,25 +306,31 @@ def targets(ctx):
     near = lip.near(14, 30)
     # Beside the front teeth the arch curves back, and tight lips follow it.
     side = smooth(.2, .75, abs(c.across))
-    lean = lip.near(30, 30)*(-.6*lip.top-.6*lip.low-(5.8*lip.top+5.6*lip.low)*side)
+    lean = lip.near(30, 30)*(-(LEAN[0]+(6.4-LEAN[0])*side)*lip.top-(LEAN[1]+(5.6-LEAN[1])*side)*lip.low)
+    for s, part, flat in ((1, lip.top, FLAT[0]), (-1, lip.low, FLAT[1])):
+        ahead = ((p-lip.column(p, s))*lip.out).sum(axis=1)/k
+        lean = lean-flat*part*lip.near(14, 24)*soft*np.clip(ahead, -5, 8)
     # At full strength they also slide a good four millimetres out along the arch.
     # The cheek beside them gives way far out, the nose and the chin hold still.
     seam = p[lip.ring[-1]].mean(axis=0)
     beyond = (abs(p[:, 0])-abs(p[lip.ring[1], 0]).max()).clip(0)
     slide = lip.near(16, 90)*smooth(1, .2, np.hypot(beyond/(42*k), (p[:, 2]-seam[2])/(26*k)))
     # The whole line of the mouth bends up, not its ends alone.
-    # Both lips rise in the middle too, so a laugh bares the upper teeth.
-    along = 1.2*(1-.7*smooth(.6, 1, abs(c.across)))
+    along = LIFT[0]+(LIFT[1]-LIFT[0])*smooth(.5, 1, abs(c.across))
+    # Pulled wide, the lips lose height. The skin around them stretches flat.
+    border = smooth(28, 10, c.d)*smooth(0, 2, c.d)*soft
+    tall = [(p[:, 2]-lip.column(p, s)[:, 2])/k for s in (1, -1)]
+    thin = -border*(THIN[0]*lip.top*np.clip(tall[0], 0, 11)+THIN[1]*lip.low*np.clip(tall[1], -11, 0))
     # The corner stays ahead of the arch, together with the skin and the lining beside it.
     ease = lip.near(30, 30)*smooth(.75, .97, abs(c.across))
     # Skin gathers softly in the corner instead of folding over itself.
     pinch = smooth(.8, .97, abs(c.across))*smooth(-14, -6, c.d)*smooth(26, 10, c.d)
-    for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .31), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
-                              ('expr_smile_social_r', smooth(.3, -.5, c.across), .17)):
+    for name, wide in WIDE.items():
+        share = {'l': smooth(-.3, .5, c.across), 'r': smooth(.3, -.5, c.across)}.get(name[-1] if name[-2] == '_' else '', 1)
         move = lip.roll(zero, 14, 1, lip.near(14, 15)*soft*share)
         move = lip.roll(move, 8, -1, lip.near(14, 18)*soft*share)
         move = lip.meet(move)
-        move += lip.push(slide*share, wide=wide)+lip.push(near*along*share, up=2.6)
+        move += lip.push(slide*share, wide=wide)+lip.push(near*share, up=along)+lip.push(share, up=thin)
         move += lip.push(share, forward=lean)
         ctx.expression[name] += lip.full(move)
         ctx.expression[name][c.ids, 1] -= 1.3*k*ease*share

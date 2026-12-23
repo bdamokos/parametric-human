@@ -103,9 +103,9 @@ The eyes are at `child.bones.eye_l` and `eye_r`, for a camera or a ray.
 | --- | --- | --- | --- | --- | --- | --- |
 | Stature | 0.97 | 1.07 | 1.26 | 1.43 | 1.61 | 0 mm |
 | Eye level, standing | 0.86 | 0.96 | 1.15 | 1.32 | 1.49 | +3 mm |
-| Reach upwards | 1.15 | 1.26 | 1.52 | 1.75 | 1.97 | −7 to +35 mm |
-| Reach forwards | 0.42 | 0.45 | 0.54 | 0.61 | 0.69 | −2 to +16 mm |
-| Reach sideways | 0.56 | 0.61 | 0.72 | 0.81 | 0.91 | +11 to +21 mm |
+| Reach upwards | 1.13 | 1.25 | 1.51 | 1.74 | 1.96 | −20 to +20 mm |
+| Reach forwards | 0.41 | 0.45 | 0.53 | 0.61 | 0.69 | −8 to +14 mm |
+| Reach sideways | 0.55 | 0.60 | 0.71 | 0.81 | 0.91 | +2 to +18 mm |
 | Sitting height | 0.57 | 0.62 | 0.69 | 0.76 | 0.84 | +5 to +10 mm |
 | Eye level above the seat | 0.46 | 0.50 | 0.58 | 0.64 | 0.72 | +9 to +13 mm |
 
