@@ -269,7 +269,7 @@ export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1
         const p = elbow.clone().lerp(wrist, j / 6), into = .03 * scale - across(p).gap;
         if (into > 0) cost += (into / .016) ** 2;
         if (past) {
-          const along = past[1].clone().sub(past[0]), q = past[0].clone().addScaledVector(along, clamp(p.clone().sub(past[0]).dot(along) / along.lengthSq(), 0, 1)), close = .08 * scale - p.distanceTo(q) * (p.z < q.z ? -1 : 1);
+          const along = past[1].clone().sub(past[0]), q = past[0].clone().addScaledVector(along, clamp(p.clone().sub(past[0]).dot(along) / along.lengthSq(), 0, 1)), close = .08 * scale - p.distanceTo(q) * (p.z + p.y < q.z + q.y ? -1 : 1);
           if (close > 0) cost += (close / .02) ** 2 / 2;
         }
       }
