@@ -85,11 +85,13 @@ function sort(skeleton, meshes, cut) {
       for (let k = 0; k < 4; k++) if (on(skinIndex.getComponent(id, k))) sum += skinWeight.getComponent(id, k);
       return sum;
     };
+    const { yields = [] } = mesh.userData;
     const corners = index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i);
     const kind = new Map(), map = new Map(), faces = [], own = new Map(), sleeves = { l: [], r: [] };
     for (const id of new Set(corners)) {
       const part = major(id);
       kind.set(id, part);
+      if (yields.some(([from, to]) => id >= from && id < to)) continue;
       if (share(id, b => arm[b]) < .2) map.set(id, map.size);
       else for (const s of ['l', 'r']) if (share(id, b => fore[b] === s) > .85) sleeves[s].push(id);
       if (!part || part === 'lap' || tails) continue;

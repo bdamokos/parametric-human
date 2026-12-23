@@ -275,6 +275,8 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, material, { lod: level });
   garmentGrain(figure, mesh, 'skirt');
+  // The hanging ends of a sash give way to an arm.
+  mesh.userData.yields = tails.map(({ start, cols, rows }) => [start, start + (cols + 1) * (rows + 1)]);
   // The sash turns back on itself. Unroll the knot and its ends along
   // their own cutting lines so the grain follows the folds.
   for (const grid of ties) panelGrain(positions, geometry.attributes.uv.array, ...grid);
