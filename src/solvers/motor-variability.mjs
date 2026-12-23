@@ -11,13 +11,13 @@ function finite(x) {
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // Integer hashing and + − × ÷ only: the same bits in every engine.
-function keyOf(seed, channel = 0) {
+export function keyOf(seed, channel = 0) {
   let key = 2166136261;
   for (const c of String(seed)) key = Math.imul(key ^ c.codePointAt(0), 16777619);
   return Math.imul(key ^ Math.imul(channel + 1, 0x85ebca77), 0x9e3779b1);
 }
 // Uniform in 0–1, addressed by slot.
-function draw(key, slot, octave = 0) {
+export function draw(key, slot, octave = 0) {
   let a = key ^ Math.imul(slot, 0x9e3779b1) ^ Math.imul(octave + 1, 0xc2b2ae35);
   a = Math.imul(a ^ a >>> 16, 0x7feb352d);
   a = Math.imul(a ^ a >>> 15, 0x846ca68b);
