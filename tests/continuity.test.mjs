@@ -162,7 +162,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'mixes or cuts movements, channel-mixer.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimSpeech composeChannels createChannelMixer',
     'a relation between two quantities, or a measurement': `armPlane articulate assessLoad breathingRate childGait clavicleDelta compressSoftTissue directionAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue walkDuration`,
-    'reads or writes data, builds a figure or draws a picture': `assembleChild bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createHairSurface createPhone createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
+    'reads or writes data, builds a figure or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createHairSurface createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
       extractWornColliders hearSpeech packPeople poseSound readSpeech rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');

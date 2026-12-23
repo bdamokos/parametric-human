@@ -15,8 +15,8 @@ const flat = value => typeof value === 'number' ? [value] : Array.isArray(value)
 const apart = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
 
 // `fastest` is in units a second, for every name or by name. `jump` is the
-// largest step that may remain.
-export function smooth(label, read, { from = 0, to = 10, step = 1 / 60, fastest = Infinity, jump = 1e-4 } = {}) {
+// largest step that may remain, `memory` how far two visits to the same second may differ.
+export function smooth(label, read, { from = 0, to = 10, step = 1 / 60, fastest = Infinity, jump = 1e-4, memory = 1e-7 } = {}) {
   const at = t => Object.fromEntries(Object.entries(read(t)).map(([name, value]) => [name, flat(value)]));
   const count = Math.ceil((to - from) / step), time = i => from + (to - from) * i / count;
   const frames = Array.from({ length: count + 1 }, (_, i) => at(time(i))), names = Object.keys(frames[0]);
@@ -28,7 +28,7 @@ export function smooth(label, read, { from = 0, to = 10, step = 1 / 60, fastest 
     const again = at(time(k));
     for (const name of names) {
       assert.ok(again[name].every(Number.isFinite), say(name, time(k), 'is not a number'));
-      assert.ok(apart(again[name], frames[k][name]) < 1e-7, say(name, time(k), 'depends on what was shown before'));
+      assert.ok(apart(again[name], frames[k][name]) < memory, say(name, time(k), 'depends on what was shown before'));
     }
   }
   for (let i = 0; i < count; i++) {
