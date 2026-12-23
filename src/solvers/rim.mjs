@@ -1,0 +1,75 @@
+// The origin of the chart is in the mouth. The seam of the lips is the
+// unit circle. Use the centre of each lip, after jaw motion and expression.
+import { Quaternion, Vector3 } from 'three';
+import { clamp, DEG, finite, positive } from './vectors.mjs';
+
+export function lipReader(human) {
+  const mesh = human.lod[0].find(m => m.material.name === 'Human_skin');
+  const chart = mesh?.geometry.attributes.uv1;
+  if (!chart) throw TypeError('This action requires a fitted lip chart');
+  const ids = [[], []];
+  for (let i = 0; i < chart.count; i++) {
+    const x = (chart.getX(i) - .5) * 4, y = (.5 - chart.getY(i)) * 4;
+    const r = Math.hypot(x, y);
+    if (r >= .985 && r <= 1.15 && Math.abs(x) < .32) ids[Number(y < 0)].push(i);
+  }
+  if (ids.some(a => !a.length)) throw RangeError('Missing lip samples');
+  const point = new Vector3();
+  return () => {
+    const [upper, lower] = ids.map(row => {
+      const centre = new Vector3();
+      for (const i of row) centre.add(mesh.getVertexPosition(i, point));
+      return centre.divideScalar(row.length).applyMatrix4(mesh.matrixWorld);
+    });
+    return { upper, lower };
+  };
+}
+
+const X = new Vector3(1, 0, 0);
+export function sipPath(motion, parts, weight, ease) {
+  const rim = parts.find(p => p.id === motion.rim);
+  if (!rim || rim.type !== 'cylinder' || rim.horizontal || rim.fixed)
+    throw RangeError('Expected an upright moving rim');
+  const fill = rim.liquid?.fill ?? .78;
+  const after = finite(motion.after ?? fill - .11, 'after');
+  if (after < 0 || fill > 1 || after >= fill) throw RangeError('Expected a falling fill level');
+  const lift = .89 + .22 * weight, drink = positive(motion.seconds ?? 1.34, 'seconds');
+  const duration = 2 * lift + drink;
+  const tilt = DEG * finite(motion.tiltDeg ?? 53, 'tiltDeg');
+  if (tilt <= 0 || tilt >= Math.PI / 2) throw RangeError('Expected a tilt between 0 and 90 degrees');
+  const edge = new Vector3().fromArray(rim.center ?? [0, 0, 0]);
+  edge.y += rim.height / 2;
+  edge.z -= rim.radius;
+  return {
+    duration, checkpoints: [0, lift * .5, lift, lift + .5 * drink, lift + drink, duration],
+    at(t) {
+      const approach = ease(t / lift) * ease((duration - t) / lift);
+      const u = clamp((t - lift) / drink, 0, 1);
+      const tip = ease(u / .42) * ease((1 - u) / .32);
+      const ready = ease(t / (lift * .82)) * ease((duration - t) / (lift * .82));
+      const pitch = -tilt * (.44 * approach + .56 * tip);
+      const rotation = new Quaternion().setFromAxisAngle(X, pitch);
+      return {
+        approach, ready, tip, rotation, edge,
+        fill: fill + (after - fill) * ease((u - .23) / .44),
+        offset: new Vector3(0, .068 * 4 * approach * (1 - approach), 0),
+      };
+    },
+  };
+}
+
+export function sipping(entry, move) {
+  const { ready, tip } = move;
+  entry.gaze.headWeight *= 1 - ready;
+  entry.gaze.weight *= 1 - .86 * ready;
+  entry.joints.head = { ...entry.joints.head, pitch: ready * (4 - tip * 17) };
+  entry.joints.spine.lean -= 5 * tip;
+  entry.morphs = { ...entry.morphs, jaw_open: .16 * ready, expr_lip_funnel: .36 * ready, expr_lip_pucker: .22 * ready };
+}
+
+// Pivot about the low edge throughout the sip, even while the head moves.
+export function meetRim(p, move, lips) {
+  const { lower } = lips();
+  const centre = lower.sub(move.edge.clone().applyQuaternion(move.rotation));
+  p.sub(move.offset).lerp(centre, move.approach).add(move.offset);
+}

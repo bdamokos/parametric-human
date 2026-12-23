@@ -2,6 +2,7 @@
 // Distances in metres, angles in the input in degrees. No accumulated state.
 import { Quaternion, Vector3 } from 'three';
 import { partVertices } from './rigid-motion.mjs';
+import { sipPath } from './rim.mjs';
 import { clamp, DEG, finite, positive, triple, unit } from './vectors.mjs';
 
 export const vec = a => new Vector3().fromArray(a);
@@ -27,7 +28,9 @@ export function readObject({ massKg, parts, handles, motion }, hand = 'right') {
   });
   if (grips[0].part.fixed) throw RangeError('First handle must move');
   const weight = clamp(massKg / 2, 0, 1);
-  const path = motion.type === 'turn' ? turns(motion, grips) : route(motion, weight, hand, parts.find(p => p.liquid)?.liquid.fill);
+  const path = motion.type === 'turn' ? turns(motion, grips)
+    : motion.type === 'sip' ? sipPath(motion, parts, weight, ease)
+    : route(motion, weight, hand, parts.find(p => p.liquid)?.liquid.fill);
   const carry = vec(triple(motion.carry ?? zero, 'carry'));
   return { grips, weight, carry, ...path };
 }

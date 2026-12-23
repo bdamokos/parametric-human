@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { OBJECTS } from '../src/props/objects.mjs';
+import { Quaternion, Vector3 } from 'three';
+import { OBJECTS, createObjectProp } from '../src/props/objects.mjs';
 import { planManipulation } from '../src/solvers/manipulation.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
 import { objectContact } from './support/object-contact.mjs';
+import { cover } from './support/cover.mjs';
 
 test('a return stroke frees the hand without winding the cap backwards', () => {
   const path = readObject(OBJECTS.jar);
@@ -25,6 +27,54 @@ test('a return stroke frees the hand without winding the cap backwards', () => {
 test('rejects a missing handle and a return stroke about the wrong axis', () => {
   assert.throws(() => readObject({ ...OBJECTS.jar, handles: [{ part: 'rim' }] }), /Unknown handle/);
   assert.throws(() => readObject({ ...OBJECTS.jar, motion: { ...OBJECTS.jar.motion, axis: [1, 0, 0] } }), /coaxial/);
+});
+
+test('a spring returns its lever to rest before the hand lets go', () => {
+  const path = readObject(OBJECTS.lever);
+  assert.ok(path.at(path.duration / 2).angle < -.1);
+  assert.equal(path.at(path.duration).angle, 0);
+});
+
+test('the free surface stays level on both pours and never rises above the low rim', t => {
+  const vessel = OBJECTS.glass, prop = createObjectProp(vessel);
+  t.after(() => prop.dispose());
+  const { radius, height, thickness } = vessel.parts[0];
+  const liquid = prop.root.getObjectByName('glass_liquid'), v = new Vector3();
+  for (const hand of ['left', 'right']) {
+    const path = readObject(vessel, hand);
+    for (const time of [path.duration, 1.35, 1.65, 0]) {
+      const { rotation, fill } = path.at(time);
+      const moving = { position: [0, 0, 0], rotation: rotation.toArray() };
+      prop.apply({ moving, fixed: moving, fill });
+      prop.root.updateMatrixWorld(true);
+      const p = liquid.geometry.attributes.position;
+      const top = v.fromBufferAttribute(p, 1).applyMatrix4(liquid.matrixWorld).y;
+      for (let i = 1; i < p.count; i += 2) {
+        assert.ok(p.getY(i) <= height / 2 + 1e-6);
+        assert.ok(Math.hypot(p.getX(i), p.getZ(i)) <= radius - thickness);
+        assert.ok(Math.abs(v.fromBufferAttribute(p, i).applyMatrix4(liquid.matrixWorld).y - top) < 1e-6);
+      }
+      if (time === 0 || time === path.duration) {
+        const depth = top + height / 2 - thickness;
+        assert.ok(Math.abs(depth / (height - thickness) - fill) < 1e-6);
+      }
+    }
+  }
+});
+
+test('seeking before the pen touches paper removes the entire stroke', t => {
+  const path = readObject(OBJECTS.pen), prop = createObjectProp(OBJECTS.pen);
+  t.after(() => prop.dispose());
+  const pose = { position: [0, 0, 0], rotation: [0, 0, 0, 1] };
+  const visible = time => {
+    prop.apply({ ...path.at(time), moving: pose, fixed: pose });
+    return prop.fixed.children.filter(mesh => mesh.visible).length;
+  };
+  const done = visible(path.duration);
+  assert.ok(done > 1);
+  assert.equal(visible(0), 0);
+  assert.ok(visible(path.duration / 2) < done);
+  assert.equal(visible(path.duration), done);
 });
 
 const folder = process.env.HUMAN_BASES;
@@ -55,5 +105,63 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
     check((plan.contact + plan.release) / 2);
     check(plan.contact - .22);
     assert.ok(check(plan.contact).equals(contact));
+  });
+}
+
+const actions = cover({
+  name: ['key', 'lever', 'switch', 'jam', 'pen', 'glass', 'tumbler'],
+  build: ['soft', 'lean', 'athletic', 'muscular', 'broad'],
+  family: ['male', 'female'], hand: ['left', 'right'], size: [.93, 1.08],
+}, { fixed: [{ name: 'jam', family: 'female', hand: 'left', size: .93, build: 'soft' }] });
+
+if (folder) for (const { name, family, hand, build, size } of actions) {
+  test(name + ' holds its load on the posed skin without piercing adjacent parts', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
+      build, proportions: { hand: size }, wardrobe: ['long_sleeve', 'trousers'],
+    });
+    t.after(() => human.dispose());
+    const object = OBJECTS[name];
+    const plan = planManipulation(human, object, { hand });
+    const check = time => {
+      const frame = plan.sample(time);
+      for (const [side, { part, open }] of Object.entries(frame.hands)) {
+        const gaps = objectContact(human, side, object.parts, frame);
+        for (const [id, digits] of Object.entries(gaps)) {
+          for (const [digit, gap] of Object.entries(digits))
+            assert.ok(gap > -.001, `${side} ${digit} in ${id} by ${-gap} at ${time}`);
+        }
+        if (!open) {
+          const loaded = name === 'switch' ? ['index'] : name === 'key' ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
+          for (const d of loaded) assert.ok(gaps[part][d] < .001, `${d} off ${part} by ${gaps[part][d]}`);
+        }
+      }
+      return frame;
+    };
+    const middle = (plan.contact + plan.release) / 2;
+    const frame = check(middle);
+    check(plan.release);
+    check(plan.contact * .73);
+    check(plan.contact);
+    assert.deepEqual(check(middle).moving, frame.moving);
+    if (name === 'tumbler') {
+      const { moving, fill } = frame;
+      const rim = new Vector3(0, .062, -.033).applyQuaternion(new Quaternion().fromArray(moving.rotation))
+        .add(new Vector3().fromArray(moving.position));
+      const skin = human.lod[0].find(m => m.material.name === 'Human_skin');
+      const chart = skin.geometry.attributes.uv1, p = new Vector3();
+      let nearest = Infinity;
+      for (let i = 0; i < chart.count; i++) {
+        if (chart.getY(i) < .7 || Math.abs(chart.getX(i) - .5) > .08) continue;
+        nearest = Math.min(nearest, skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld).distanceTo(rim));
+      }
+      assert.ok(nearest < .002, 'rim clear of the lower lip by ' + nearest);
+      assert.ok(fill < object.parts[0].liquid.fill && fill > object.motion.after);
+    }
+    if (name === 'key') {
+      assert.throws(() => planManipulation(human, object, { position: [0, 1, 4] }), /No reachable/);
+      const wide = structuredClone(OBJECTS.glass);
+      wide.parts[0].radius = .14;
+      assert.throws(() => planManipulation(human, wide), /too wide/);
+    }
   });
 }

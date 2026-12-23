@@ -209,7 +209,8 @@ export function fitHandle(human, side, spec, solids) {
     relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object: { distance, held, spots } });
   }
   const contact = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
-  const fingers = opening(ctx, fit, parts);
+  const clearance = spec.style === 'wrap' && spec.part.fixed ? solids : parts;
+  const fingers = opening(ctx, fit, clearance);
   const rest = restingHand(model);
   return { ...fit, side, spec, model, contact, rest, fingers };
 }

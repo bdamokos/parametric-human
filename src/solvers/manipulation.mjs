@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { fitHandle } from './object-grasp.mjs';
+import { lipReader, meetRim, sipping } from './rim.mjs';
 import { ease, readObject, vec } from './object-motion.mjs';
 import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { finite, handSide, triple } from './vectors.mjs';
@@ -72,6 +73,7 @@ export function planManipulation(human, object, { hand = 'right', position, pose
   const start = position ? vec(triple(position, 'position')) : place(human, hand, grips);
   const identity = new Quaternion();
   const lift = path.carry.length() ? .46 + .25 * weight : 0;
+  const lips = object.motion.type === 'sip' ? lipReader(human) : null;
   const held = object.motion.held === true;
   const reach = held ? 0 : 1 + .14 * weight, work = reach + lift;
   const end = work + path.duration + lift, duration = end + (held ? .25 : .95);
@@ -92,7 +94,9 @@ export function planManipulation(human, object, { hand = 'right', position, pose
     const lean = (spine.lean ?? 0) + on * (4 + 5 * weight + 6 * (move.effort ?? 0) - 3 * carry);
     const twist = (spine.twist ?? 0) - sign * on * (3 + 6 * ((move.stroke ?? 0) * effort - (move.effort ?? 0)));
     const entry = { ...pose, gaze, joints: { ...pose.joints, spine: { ...spine, lean, twist } } };
+    if (lips) sipping(entry, move);
     human.setPose(entry);
+    if (lips && move.approach) meetRim(p, move, lips);
     return { origin, move, p, entry, t };
   }
   choosePurchase(human, fits, [reach, ...path.checkpoints.map(t => t + work), end], prepare);
@@ -125,7 +129,7 @@ export function planManipulation(human, object, { hand = 'right', position, pose
     }
     const arms = solveArms(human, targets);
     for (const { side, model } of fits) model.apply(hands[side].values);
-    return { pose: entry, hands, arms, fixed: rigid(origin, identity), moving: rigid(p, move.rotation), angle: move.angle,
+    return { pose: entry, hands, arms, fixed: rigid(origin, identity), moving: rigid(p, move.rotation), angle: move.angle, approach: move.approach,
       fill: move.fill, stream: move.stream, segment: move.segment, progress: move.progress };
   }
   return { sample, duration, contact: reach, release: end, fits };

@@ -4,6 +4,15 @@ import { BoxGeometry, CircleGeometry, CylinderGeometry, LatheGeometry, RingGeome
 import { vesselLiquid } from './liquid.mjs';
 
 export const OBJECTS = {
+  tumbler: {
+    massKg: .32,
+    parts: [
+      { id: 'glass', type: 'cylinder', radius: .033, height: .124, thickness: .002,
+        color: '#b3deda', opacity: .31, liquid: { color: '#e78421', fill: .79 } },
+    ],
+    handles: [{ part: 'glass', style: 'wrap', offset: -.007 }],
+    motion: { type: 'sip', rim: 'glass', after: .67 },
+  },
   jam: {
     massKg: .43,
     parts: [

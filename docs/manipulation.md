@@ -71,3 +71,7 @@ Use a `cap` handle for a short round lid gripped from above. The finger pads aim
 Set `motion.held` to start and end with the hand on the tool. A path can begin at a `start` translation. For a pen with its tip at the origin, set `ink` to a colour. Each path segment with both endpoints on Y = 0 leaves a line. To mirror a pouring path for the left hand set `mirror: true`.
 
 A cylindrical vessel can have a wall `thickness` and `liquid: { color, fill }` with a volume fraction between zero and one. Supply a lower `fill` on a path destination and `pour: true` to drain near the end of the tilt. The liquid mesh keeps a horizontal surface, limited by the low rim. The caller chooses how much leaves the vessel and draws the stream and receiver using `frame.stream` (0 to 1) and `frame.fill`. The built-in glass shows the dimensions and tilt. Set `segments` on `createObjectProp` for the tessellation of the round parts.
+
+## Drink from a glass
+
+Use `OBJECTS.tumbler` or set the motion to `{ type: 'sip', rim: 'glass', after: .67 }`. The rim names a round part. The lift ends at the posed lower lip and the rim stays there as the wrist turns and the head tips back. Set `seconds` for the time at the lips, `tiltDeg` for the steepest angle away from upright and `after` for the remaining volume fraction. The glass returns to its starting point. Use a base with a lip chart.
