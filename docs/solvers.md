@@ -8,6 +8,8 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | --- | --- |
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [22 facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
+| `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from speech engines, aligners, text and recordings, in any language written in IPA |
+| `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
 | `createIdleLife`, `createPortraitAttention`, `sampleEyeLife` | [Shifts in stance, blinks, gaze and viewer response](life.md) |
 | `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait`, `sampleMotorNoise` | [Seeded human variability](life.md#natural-variability) |
 | `planGazeShifts`, `planReading`, `planInspection`, `sampleOcularGaze`, `createOcularGaze`, `pupilDiameter` | [Saccades with eye–head coordination, causal smooth pursuit with catch-up saccades, VOR across walking and non-upright frames, reading/inspection scans, gaze-evoked blinks and the pupil light response](ocular-gaze.md) |

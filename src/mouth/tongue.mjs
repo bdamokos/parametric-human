@@ -11,10 +11,10 @@ const YIELD = 2.6, SLIDE = 1.2; // mm
 const CHAIN = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
 
 // Joints from the root to the tip as [backwards from the upper incisors, up from
-// their edge] in mm. `touch` places the back of the tongue at one point of the
-// curve that far below the roof of the mouth. A `free` posture rides on the jaw by
-// that share, the others are held to the skull. Articulation places follow Ladefoged and
-// Johnson, A Course in Phonetics.
+// their edge] in mm. `touch` places the back of the tongue at one or more
+// points of the curve that far below the roof of the mouth. A `free` posture
+// rides on the jaw by that share, the others are held to the skull.
+// Articulation places follow Ladefoged and Johnson, A Course in Phonetics.
 export const postures = {
   dental: { path: [[60, -9], [42, -1], [25, -1.6], [8, -4.6], [-5, -3.4]], touch: [4, 1.8, 1.5] },
   alveolar: { path: [[61, -9], [45, -2], [29, -2], [15, -1], [8, 5.6]], touch: [4, 0] },
@@ -23,6 +23,8 @@ export const postures = {
   palatal: { path: [[60, -8], [45, 4.4], [29.5, 9.6], [16.8, 3.4], [9, -1.8]], touch: [2, 2] },
   velar: { path: [[63, -5], [47, 8], [31.5, 3], [19, -2.6], [11.4, -4.6]], touch: [1, 0] },
   retroflex: { path: [[62, -9], [47.5, -1.5], [32, -1.6], [19.4, 4.2], [22.4, 14.4]], touch: [4, 0] },
+  click: { path: [[63, -5], [47, 8], [32, 3], [18, 2], [10.8, 9]], touch: [[1, 0], [4, 0]] },
+  click_dental: { path: [[63, -5], [47, 8], [31, 4], [15, 0], [3, .5]], touch: [1, -1.2] },
   low: { path: [[63, -11], [48.5, -6.4], [31, -6.8], [17.2, -6.6], [9.4, -5.4]], free: 1 },
   back: { path: [[65, -6], [51.5, 4.4], [35, .4], [21, -4.6], [13.2, -5.4]], free: .6 },
   out: { path: [[54, -8], [33, -1.6], [11, -1.4], [-8, -3.4], [-18.5, -8.6]], free: .25 },
@@ -45,8 +47,8 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
   const roof = a => maps.upper.edge.at(0, a);
   const shapes = Object.fromEntries(Object.entries(postures).map(([name, { path, touch, free = 0 }]) => {
     const own = path.map(p => p.slice());
-    if (touch) {
-      const [k, gap, a = own[k][0]] = touch, height = roof(a);
+    for (const [k, gap, a = own[k][0]] of touch ? [touch].flat(+Array.isArray(touch[0])) : []) {
+      const height = roof(a);
       if (height === height) own[k][1] = height - above[k] - gap;
       else own[k][1] = -above[k] - gap;
     }
@@ -93,12 +95,12 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       // The wall starts where the roof or floor has come most of the way.
       while (x < 32 && !(abs(maps[jaw].edge.at(x, a)) < min(3, .3 * abs(middle)))) x += .5;
       // The crowns bulge inwards below their edges.
-      list.push(max(0, x - (jaw === 'lower' ? 2 : 1.2)));
+      list.push(max(0, x - (jaw === 'lower' ? 3.4 : 1.2)));
     }
     return [jaw, list];
   }));
 
-  const ridges = { upper: maps.upper.edge.widened(2, 3.5), lower: maps.lower.edge.widened(2, 3.5) };
+  const ridges = { upper: maps.upper.edge.widened(2, 3.5), lower: maps.lower.edge.widened(4, 3.5) };
 
   function solve(asked, jaw) {
     const e = jaw.elements, c = e[5], s = e[6], ty = e[13], tz = e[14];
@@ -178,7 +180,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
         }
         const [oy, oz] = own(y, nz), low = wall(walls.lower, oy);
         let bed = oy < 52 ? ridges.lower.at(nx, oy) : NaN;
-        const inwards = smooth(3, 6, oy) * smooth(low - 3, low, abs(nx)) * smooth(YIELD - SLIDE, YIELD + SLIDE, bed - oz);
+        const inwards = smooth(3, 6, oy) * smooth(low - 3, low, abs(nx)) * smooth(YIELD - SLIDE / 2, YIELD + SLIDE / 2, bed - oz);
         if (inwards) {
           const free = side * min(abs(nx), low), floor = maps.lower.edge.at(free, oy);
           nx += inwards * (free - nx);

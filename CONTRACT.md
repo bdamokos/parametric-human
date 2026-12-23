@@ -28,6 +28,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/emotion-timeline` | `createEmotionTimeline` |
 | `parametric-human/solvers/portrait-attention` | `createPortraitAttention`, `sampleEyeLife` |
 | `parametric-human/solvers/ocular-gaze` | `createOcularGaze`, `planGazeShifts`, `planReading`, `planInspection`, `appendReading`, `appendInspection`, `sampleOcularGaze`, `samplePupil`, `pupilDiameter`, `pupilSizeFor`, `saccadeDuration`, `saccadeMainSequence`, `gazeAnatomyOf`, `ocularLimits` |
+| `parametric-human/solvers/speech`, `speech-input`, `speech-audio`, `spelling` | Lip-sync from timings, text and sound. See [lip-sync](docs/speech.md) |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`. See [Crowds](docs/crowd.md) |
@@ -100,7 +101,7 @@ Call `createPoseBridge(figure, options)` in the bind pose, before moving `root`.
 | `lod` | `lod[0]` lists the skinned meshes measured for contact |
 | `nativeHeight` | Unscaled stature in metres |
 | `updateControls(entry, level)` | Optional hook before contact measurement. Its return value extends the pose state. |
-| `updateOptics(entry, binocular)` | Updates lids, lashes, the tear film and pupils in place from `{ morphs, pupilSize }` and a `createGazeDriver(figure).lookAt()` result without re-running `setPose`. |
+| `updateOptics(entry, binocular)` | Updates lids, lashes, the tear film and pupils in place from `{ morphs, pupilSize }` and a `createGazeDriver(figure).lookAt()` result without re-running `setPose`. Leave `binocular` out and the eyes turn as the entry says. |
 
 Options include `heightScale`, `fitSupports`, `floorY` and `seatBox`. For seated figures, `fitSupports` adjusts hip flexion by up to 24° to bring the heels to `floorY`.
 
@@ -149,7 +150,7 @@ Pass `library` or `registry` in the options to override the default parts or fam
 | `build`, `age`, `stature` | Optional names from [the preset tables](#families). Omission preserves the base defaults. |
 | `heightScale` | Positive uniform multiplier applied after the stature preset. Without a preset, use `metres / nativeHeight` for a nominal height in metres. |
 | `morphs` | Identity and resting expression weights |
-| `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and `figure.skinHex` tells which |
+| `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and a lighter swatch always gives a lighter person. `figure.skinHex` tells which colour is drawn. Pass your own `skinHex`, not that one, to make the same person again |
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |

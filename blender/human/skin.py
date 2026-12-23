@@ -319,6 +319,7 @@ def _material(material, maps):
 
 def apply(source, body, material, assets, quality, chart):
     """Assign the skin before decimating so both meshes retain the same UVs."""
+    uv, vertices = _copy_uv(source, body.data)
     if quality == 'low':
         return dict(quality=quality, resolution=0, assetIds=[], albedoReference=1)
     size = {'standard': 2048, 'studio': 4096}[quality]
@@ -326,7 +327,6 @@ def apply(source, body, material, assets, quality, chart):
         raise ValueError('Textured skin requires the MakeHuman system assets or --quality low')
     family = 'female' if source.macro['gender'] < .5 else 'male'
     asset = 'middleage_caucasian_'+family
-    uv, vertices = _copy_uv(source, body.data)
     values = _regions(source, chart)[vertices]
     regions = _raster(body.data, uv, values, 2048)
     sheet = np.zeros((*regions.shape[:2], 3), np.float32)

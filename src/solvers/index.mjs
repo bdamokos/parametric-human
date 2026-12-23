@@ -12,6 +12,10 @@ export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
 } from './facial-expression.mjs';
 export { articulate, VISEMES } from './articulation.mjs';
+export { claimSpeech, planSpeech, poseSound, sampleEmphasis, sampleViseme, SPEECH_EFFORTS } from './speech.mjs';
+export { readSpeech, SPEECH_FORMATS } from './speech-input.mjs';
+export { hearSpeech } from './speech-audio.mjs';
+export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
 export { sampleBreathing, stepBreathing } from './breathing.mjs';
 export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export {
