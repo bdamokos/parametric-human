@@ -586,15 +586,16 @@ export function temple(cards, fit, path, guide, side, width, seed) {
     const lift = 1.6 - (p.distanceTo(centre) - surface.reach * base.length());
     return lift > 0 ? p.addScaledVector(base.normalize(), lift) : p;
   }
-  const start = cards.positions.length / 3;
+  // A broad card shows several hairs as one cord from a step away.
+  const start = cards.positions.length / 3, thin = cards.studio ? 1 : .5;
   for (let i = 0; i < 8; i++) {
     const sweep = width * (.64 + .44 * random()) + 4 + 9 * random();
     const phase = tau * random(), drift = 3 + 5 * random(), lift = 1 + 4 * random();
     const end = lerp(eye, jaw, random());
-    for (let j = 0; j < (cards.studio ? 4 : 2); j++) {
+    for (let j = 0; j < (cards.studio ? 4 : 3); j++) {
       const a = top * (.04 + .54 * random()), b = Math.min(1, lerp(top, end, .62 + .5 * random()));
-      const run = t => lerp(a, b, t), half = .58 + .63 * random(), fan = 4 * (random() - .5);
-      cards.ribbon(16, i % 3 === 0 && !j ? 2 : 3, t => {
+      const run = t => lerp(a, b, t), half = thin * (.58 + .63 * random()), fan = 4 * (random() - .5);
+      cards.ribbon(24, i % 3 === 0 && !j ? 2 : 3, t => {
         const f = run(t), p = path(f), spread = smoothstep(t, 0, .28);
         const radial = p.clone().sub(centre).setY(0).normalize();
         const forward = v(-side * radial.z, 0, side * radial.x);
@@ -615,8 +616,8 @@ export function temple(cards, fit, path, guide, side, width, seed) {
     // and peel back at the cheek. Spread individual ends within it.
     const curl = smoothstep(room, .65, .95) * (i % 4 === 0 ? 1 : 0);
     const reach = width * (.64 + .68 * random()) + 6 * random(), lift = 2 + 6 * random();
-    const phase = tau * random(), half = .65 + .6 * random(), run = t => lerp(a, b, t);
-    cards.ribbon(curl ? 24 : 16, i % 3 && !curl ? 2 : 1, t => {
+    const phase = tau * random(), half = thin * (.65 + .6 * random()), run = t => lerp(a, b, t);
+    cards.ribbon(24, i % 3 && !curl ? 2 : 1, t => {
       const f = run(t), p = path(f), radial = p.clone().sub(centre).setY(0).normalize();
       const direction = v(-side * radial.z, 0, side * radial.x);
       const fan = smoothstep(t, 0, .27) * (1 - smoothstep(t, .5, 1));
