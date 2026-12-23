@@ -99,6 +99,8 @@ export function placeSetting(course, bite, segments) {
         if (!bowl) pose.multiply(flat);
       }
       point.applyQuaternion(holder.quaternion).add(holder.position).sub(table.position);
+      // Once the lips hold the bite only the empty fork moves back out.
+      if (pin) point.z -= meal.withdrawal;
       lifted.position.set(x + shift, .016, 0).lerp(point, take);
       lifted.quaternion.identity().slerp(pose, take);
       const amount = (bowl ? take : 1) * (1 - eaten);

@@ -41,10 +41,8 @@ test('a meal empties its dish and a backwards seek restores the cut and soup lev
       assert.ok(cut.bite && cut.x > full.x && cut.remaining === full.remaining);
       // The points curve down into the portion, clear of the plate.
       const tine = prop.fixed.getObjectByName('pin_tine1');
-      const vertices = tine.geometry.attributes.position;
-      tine.updateMatrix();
-      const tip = new Vector3().fromBufferAttribute(vertices, 0).applyMatrix4(tine.matrix);
-      const height = prop.fixed.localToWorld(tip).y;
+      const tip = new Vector3().fromBufferAttribute(tine.geometry.attributes.position, 0);
+      const height = tine.localToWorld(tip).y;
       assert.ok(height < prop.fixed.position.y, 'tines curl away from the food');
       assert.ok(height > .007, 'fork pierces the plate');
       // Cutting leaves the grill marks flat. From the moment the fork
@@ -120,17 +118,33 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
       const raised = sample(arrival + .03);
       assert.ok(piece.visible && human.mouth.opening > 8);
+      // The centre of a roll is well outside the mouth. The bite itself
+      // should be between the lips before it disappears.
+      const lips = lipReader(human);
+      const { upper, lower } = lips();
+      const bite = piece.getWorldPosition(new Vector3());
+      assert.ok(upper.lerp(lower, .5).distanceTo(bite) < .015, 'food misses the mouth');
       if (name === 'cut') {
         const side = hand === 'left' ? 'right' : 'left';
         const { position, elbow, quaternion } = raised.arms[side];
         const palm = handSkin(human.skeleton, side).model.palm.along.clone().applyQuaternion(quaternion);
         assert.ok(position.clone().sub(elbow).angleTo(palm) < Math.PI / 3, 'wrist folded back at the mouth');
+        sample(arrival + .43);
+        const closing = lips();
+        assert.ok(piece.visible && piece.getWorldPosition(bite).distanceTo(closing.upper.lerp(closing.lower, .5)) < .015,
+          'retreating fork takes the bite away from the mouth');
+        // Check the outer tines too, as the fork comes in obliquely.
+        const points = prop.fixed.children.filter(p => p.name.startsWith('pin_tine'));
+        assert.ok(points.length);
+        for (const t of [arrival - .32, arrival + .48, arrival + .61, arrival + .80]) {
+          sample(t);
+          const { lower } = lips();
+          for (const tine of points) {
+            const tip = new Vector3().fromBufferAttribute(tine.geometry.attributes.position, 0);
+            assert.ok(tine.localToWorld(tip).z > lower.z, 'tines cross the chin at ' + t);
+          }
+        }
       }
-      // The centre of a roll is well outside the mouth. The bite itself
-      // should be between the lips before it disappears.
-      const { upper, lower } = lipReader(human)();
-      const bite = piece.getWorldPosition(new Vector3());
-      assert.ok(upper.lerp(lower, .5).distanceTo(bite) < .015, 'food misses the mouth');
       if (name === 'spoon') {
         const nearest = coarseThumbGap(human, hand, object.parts.find(p => p.id === 'shaft'), raised.moving);
         assert.ok(Math.abs(nearest) < .001, 'coarse thumb to spoon gap ' + nearest);
