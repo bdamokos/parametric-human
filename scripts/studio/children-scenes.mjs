@@ -2,8 +2,9 @@
 import { BoxGeometry, CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { createHelperDriver } from '../../src/index.mjs';
 import { pressButton } from '../../src/children/reach.mjs';
+import { measureLegs } from '../../src/solvers/footstep-pose.mjs';
 import { evaluateHandInHand, planHandInHand } from '../../src/solvers/hand-holding.mjs';
-import { eyesOf, lookTo, shapeHand, sitOnBench, wait } from './children-poses.mjs';
+import { eyesOf, lookTo, restOn, shapeHand, sitOnBench, wait } from './children-poses.mjs';
 import { evaluateQueue, planQueue } from './children-queue.mjs';
 
 // A person has a face of their own, with one side unlike the other.
@@ -71,7 +72,7 @@ export const scenes = {
   ]) },
 };
 const moments = [
-  { morphs: smiling, look: new Vector3(-.5, 1.0, 1.6) },
+  { morphs: smiling, look: new Vector3(.75, 1.05, 1.6) },
   { morphs: asking, look: new Vector3(.5, 1.35, 1.6) },
   { morphs: { expr_smile_duchenne: .8, expr_lip_part: .3 }, look: new Vector3(.55, 1.32, 1.8) },
   { morphs: thinking, look: new Vector3(-.2, 1.35, 2) },
@@ -84,17 +85,15 @@ const part = (geometry, hex, at, roughness = .6, metalness = 0) => {
   return mesh;
 };
 
-// One foot a step ahead of the other, with the weight on it.
-const reaching = (on, ahead) => ({ joints: on === 'left' ? { hip_l: { raise: 9 }, knee_l: { flex: 5 }, ankle_l: { flex: -4 }, hip_r: { raise: -12 }, knee_r: { flex: 12 }, ankle_r: { flex: 26 } } : {},
-  armOffset: { left: on === 'left' ? arm('l', -14, 18, 10) : arm('l', 6 + 100 * ahead, 34) } });
-
 // A lift panel with its lowest button at 0.90 m and its highest at 1.20 m.
-scenes.button = { people: [child(1), child(2)], az: 128, centre: [0, .78, .1], height: 1.75, width: 1500, pixels: 1200,
+scenes.button = { people: [child(1), child(2)], az: 128, centre: [0, .72, .1], height: 1.9, width: 1500, pixels: 1200,
   prepare([seven, ten], props) {
     const face = .42;
     props.push(part(new BoxGeometry(1.9, 1.7, .04), '#c9c4ba', [0, .85, face + .034], .8));
     // The boy stretches for the top button on his way, the girl turns to him while she presses hers.
-    const ways = [{ morphs: { expr_lip_part: .3, expr_brow_raise: .3 }, ...reaching('left', .12) }, { morphs: smiling, ...reaching('right', .04) }];
+    const legs = [seven, ten].map(f => measureLegs(f.skeleton));
+    const ways = [{ morphs: { expr_lip_part: .3, expr_brow_raise: .3 }, joints: restOn(legs[0], { on: 'left', shift: .015, foot: [0, -.17], turn: 14, drop: 1 }), armOffset: { left: arm('l', -14, 18, 10) } },
+      { morphs: smiling, joints: restOn(legs[1], { on: 'right', shift: .04, foot: [.05, .05], turn: 20 }), armOffset: { left: arm('l', 10, 34) } }];
     for (const [x, figure, height, way] of [[-.42, seven, 1.2, ways[0]], [.42, ten, 1.1, ways[1]]]) {
       props.push(part(new BoxGeometry(.11, .46, .012), '#8d9296', [x, 1.05, face + .010], .35, .9));
       for (const y of [.9, 1.0, 1.1, 1.2]) {
@@ -112,7 +111,7 @@ scenes.button = { people: [child(1), child(2)], az: 128, centre: [0, .78, .1], h
   } };
 
 // Four friends on a bench of 45 cm, too high for the feet of two of them.
-scenes.bench = { people: [0, 1, 2, 3].map(child), az: 24, centre: [0, .62, .1], height: 1.5, width: 1700, pixels: 1200,
+scenes.bench = { people: [child(0), child(1), child(2), { ...child(3), options: { fitSupports: true, floorY: 0 } }], az: 24, centre: [.05, .66, .1], height: 1.55, width: 1800, pixels: 1200,
   prepare(figures, props) {
     for (const z of [-.10, .02, .14]) props.push(part(new BoxGeometry(2.3, .035, .105), '#b98a5a', [0, .4325, z]));
     for (const x of [-.95, .95]) props.push(part(new BoxGeometry(.05, .415, .34), '#3b4146', [x, .2075, .02], .5, .6));

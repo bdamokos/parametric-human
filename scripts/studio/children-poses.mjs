@@ -45,7 +45,7 @@ export function lookTo(figure, target, share = .8) {
 // The controls of legs that carry the weight on one side. `shift` is how far
 // the hips lie over that leg, `foot` how far out and ahead the other foot
 // stands, in metres, and `turn` how far it points outwards.
-function restOn(legs, { on, shift = .035, foot = [.03, .08], turn = 14, drop = 4 }) {
+export function restOn(legs, { on, shift = .035, foot = [.03, .08], turn = 14, drop = 4 }) {
   const lead = on === 'left' ? 1 : -1, joints = { pelvis: { side: -lead * drop } }, tilt = drop * Math.PI / 180, long = legs.thigh + legs.shank;
   const top = Math.sqrt((.998 * long) ** 2 - shift ** 2);
   for (const [s, sign] of [['l', 1], ['r', -1]]) {
