@@ -77,12 +77,18 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     // What is left lies flatter, all layers alike, or they would cut through
     // each other. The edge of the backing lies just above the skin. Locks that
     // hang keep their shape.
-    const backing = !uv && !guides?.length;
+    const backing = !uv && !guides?.length, span = new Float32Array(count);
+    // Long edges need more room over the curve of the head than short ones.
+    for (let k = 0; k < triangles.length; k++) {
+      const a = triangles[k], b = triangles[k % 3 === 2 ? k - 2 : k + 1], far = p.fromArray(positions, 3 * a).distanceTo(d.fromArray(positions, 3 * b));
+      span[a] = max(span[a], far);
+      span[b] = max(span[b], far);
+    }
     if (uv || backing) for (let i = 0; i < count; i++) {
       p.fromArray(positions, 3 * i).sub(fit.centre);
       const r = d.copy(p).divide(fit.radii).length();
       if (r > 1.4) continue;
-      const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length();
+      const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length() * (1 + span[i] ** 2 / 600);
       const down = uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) * max(0, above - mm) : smoothstep(lost[i], 0, .1) * max(0, above - .5 * mm);
       if (down > 0) p.multiplyScalar(1 - down / r).add(fit.centre).toArray(positions, 3 * i);
     }

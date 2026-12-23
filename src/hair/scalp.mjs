@@ -109,7 +109,7 @@ export function coverAt({ geometry: { attributes: { uv, color } }, material }, .
 // look, 1 for a millimetre at most. Returns the hook that keeps the layer on
 // the final body.
 export function follicleLayer({ figure, own }, fit, { color, cover }) {
-  const { origin, centre, radii } = fit, { stroke = 2.4 } = cover, d = new Vector3();
+  const { origin, centre, radii, offset } = fit, { stroke = 2.4 } = cover, d = new Vector3(), out = new Vector3();
   const size = figure.detail.hair === 'solid' ? 128 : 512, data = new Uint8Array(4 * size * size).fill(255);
   let any = false;
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
@@ -171,10 +171,10 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
         const reach = p.length();
         grows[4 * i + 3] = 0;
         if (!(reach < 1.6)) continue;
-        const [x, z] = chart(p.divideScalar(reach));
+        const [x, z] = chart(p.divideScalar(reach)), envelope = offset(out.copy(p).multiply(radii), 0).sub(centre).divide(radii).length();
         // An ear stands off the head. Nothing grows on it.
         at.set([(x / rim + 1) / 2, (z / rim + 1) / 2], 2 * i);
-        grows[4 * i + 3] = 255 * (1 - smoothstep(reach, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4)));
+        grows[4 * i + 3] = 255 * (1 - smoothstep(reach / envelope, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4)));
       }
       // A hair's breadth off the skin. Renderers without a depth offset would
       // otherwise find two surfaces in one place.
