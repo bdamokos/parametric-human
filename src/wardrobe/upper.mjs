@@ -98,7 +98,8 @@ export function upper(spec) {
           // Again in the same pose, they start from the cloth as cut.
           sleeves.release(level);
           web.hang(level);
-          for (const arm of arms[level]) arm.hang();
+          for (const arm of arms[level]) arm.hang(web.raised(level, arm.side));
+          web.clear(level, side => arms[level].find(arm => arm.side === side)?.divide());
           for (const cuff of cuffs[level]) cuff.hang();
         },
         release(level) {
