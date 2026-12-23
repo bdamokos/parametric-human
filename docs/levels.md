@@ -46,11 +46,11 @@ A bob, a T-shirt, jeans, sneakers and a watch get this:
 | Budget | On screen | `body` | `skin` | `eyes` | `hair` | `cloth` | `trim` | `motion` | Estimate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 ms | 100 px | coarse | plain | painted | solid | plain | simple | joints | 1.1 ms |
-| 2 ms | 300 px | full | mapped | layered | solid | plain | simple | joints | 1.8 ms |
-| 4 ms | 600 px | full | layered | layered | cards | plain | fitted | joints | 3.3 ms |
-| 8 ms | 1080 px | full | layered | layered | cards | woven | fitted | joints | 7.8 ms |
-| 16 ms | 1080 px | round | layered | layered | dense | draped | fitted | joints | 9.8 ms |
-| 33 ms | 1080 px | round | layered | layered | dense | draped | fitted | settled | 28.9 ms |
+| 2 ms | 300 px | full | mapped | layered | solid | plain | simple | joints | 1.6 ms |
+| 4 ms | 600 px | full | layered | layered | cards | draped | fitted | joints | 3.9 ms |
+| 8 ms | 1080 px | full | layered | layered | dense | draped | fitted | joints | 7.5 ms |
+| 16 ms | 1080 px | full | layered | layered | dense | woven | fitted | settled | 15.6 ms |
+| 33 ms | 1080 px | round | layered | layered | dense | draped | fitted | settled | 27.1 ms |
 
 The estimate of the first row is the least a full figure takes with these clothes. For less, [bake people into a crowd](crowd.md).
 
