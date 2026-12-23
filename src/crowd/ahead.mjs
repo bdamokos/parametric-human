@@ -7,8 +7,9 @@ const plain = o => o.isMesh || o.isLine || o.isPoints || o.isSprite;
 const budget = 3;
 
 // A body with all its shapes is one buffer of tens of megabytes, which can't be
-// sent in parts. Send it at once, while the figure is being loaded.
-function sendShapes(list, { renderer, camera }) {
+// sent in parts, and a large texture takes longer than a picture has. Send
+// both at once, while the figure is being loaded.
+function sendLarge(list, textures, { renderer, camera }) {
   const target = new WebGLRenderTarget(1, 1), cheap = new MeshBasicMaterial(), before = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
   renderer.setRenderTarget(target);
   renderer.shadowMap.autoUpdate = false;
@@ -21,6 +22,7 @@ function sendShapes(list, { renderer, camera }) {
     object.layers.mask = 0;
     Object.assign(object, { material, frustumCulled });
   }
+  for (const texture of textures) renderer.initTexture(texture);
   renderer.shadowMap.autoUpdate = shadows;
   renderer.setRenderTarget(before);
   target.dispose();
@@ -60,7 +62,7 @@ export function sendAhead(roots, stage) {
     }
   });
   for (const { object } of list) object.layers.mask = 0;
-  if (stage) sendShapes(list, stage);
+  if (stage) sendLarge(list, textures, stage);
   // The driver compiles on the side. Ask for everything first.
   const asked = new Set();
   for (const { object } of list) jobs.push(({ renderer, scene, camera, target }) => {
@@ -69,7 +71,7 @@ export function sendAhead(roots, stage) {
     for (const material of renderer.compile(object, camera, scene)) asked.add(material);
     renderer.setRenderTarget(before);
   });
-  for (const texture of textures) jobs.push(({ renderer }) => renderer.initTexture(texture));
+  if (!stage) for (const texture of textures) jobs.push(({ renderer }) => renderer.initTexture(texture));
   let shown = 0, over = false;
   return {
     // Do a share of the work. True once everything is there.
