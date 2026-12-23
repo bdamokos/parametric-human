@@ -388,7 +388,7 @@ function aim({ people }, i, { to, away }, t, own = placeAt(people[i], t)) {
 // Shoulders turn less where an elbow would meet somebody. `room` is the share
 // that is left to each person, for every tick.
 function makeRoom(tracks, ticks) {
-  const shares = tracks.map(() => new Float32Array(ticks + 1).fill(1)), gaps = () => tracks.flatMap((a, i) => tracks.slice(0, i).map((b, j) => [i, j, Float32Array.from({ length: ticks + 1 }, (_, k) => closest(a, [b], k, k, 1.3).gap)]));
+  const shares = tracks.map(() => new Float32Array(ticks + 1).fill(1)), gaps = () => tracks.flatMap((a, i) => tracks.slice(0, i).map((b, j) => [i, j, Float32Array.from({ length: ticks + 1 }, (_, k) => closest(a, [b], k, k).gap)]));
   const turns = tracks.map(({ turned }) => turned), place = turn => tracks.forEach((track, i) => Object.assign(track, { placed: new Map(), turned: turn && turns[i] }));
   place(false);
   const before = gaps();
