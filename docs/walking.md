@@ -138,7 +138,10 @@ Means and standard deviations between people. The figures are the two built-in b
 | Stop: hips pass the mark by | 0.65 ± 0.45 cm | 0.3 cm |
 | Stairs, risers of 11 to 18 cm: time for two steps, up and down | 1.20, 1.11 s | 1.20 to 1.22, 1.12 to 1.14 s |
 | Peak knee extension moment up, risers 11 and 18 cm | 0.85 ± 0.23, 1.18 ± 0.27 N·m/kg | 0.6 to 1.0, 1.1 to 1.3 |
-| Peak knee extension moment down, risers 11 and 18 cm | 1.13 ± 0.25, 1.32 ± 0.24 N·m/kg | **0.7 to 0.9**, 1.2 to 1.4 |
+| Peak knee extension moment down, risers 11 and 18 cm | 1.13 ± 0.25, 1.32 ± 0.24 N·m/kg | 0.9 to 1.3, 1.3 to 1.6 |
+| The same on the first step down from a landing | 1.14 ± 0.29, 1.42 ± 0.29 N·m/kg | **1.9 to 2.1**, **1.7 to 1.8** |
+| Furthest the ankle bends, up, risers 11 and 18 cm | 14 ± 3°, 17 ± 3° | 13 to 18°, **28 to 29°** |
+| Furthest the ankle bends, down, risers 11 and 18 cm | 27 ± 2°, 29 ± 3° | 27 to 30°, **33 to 35°** |
 | Toe over the edge it lands on, going up | 4.1 ± 0.8 cm | 4.9 cm |
 | Toe over the edge it passes, going up | 11 ± 3 cm | 8.3 cm |
 | Toe over a 12 cm kerb | 11.8 ± 3.0 cm | **8.5 cm** |
@@ -146,7 +149,7 @@ Means and standard deviations between people. The figures are the two built-in b
 | Ramp of 18° up and down: speed | 0.95 ± 0.22, 0.97 ± 0.23 m/s | 1.02, 1.00 m/s |
 | Ramp of 18° up: trunk lean | 20 ± 5° | 15° |
 
-Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure rises and falls less than people do on the level, comes to rest sooner and works its knees less on the way down low steps. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
+Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure rises and falls less than people do on the level and comes to rest sooner. On stairs its shin leans further over the foot, and it drops onto the first step down harder than people do. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
 
 ## Cost
 

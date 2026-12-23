@@ -277,8 +277,11 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
       const down = smooth(-step.ledge / (.17 * legLength)), up = smooth(step.ledge / (.17 * legLength));
       const steep = clamp(step.grade, -.4, .4);
       step.strike = step.strike * (1 - (steep > 0 ? 1.6 : .4) * Math.abs(steep)) * (1 - up) * (1 - down) + 2 * up - 17 * down;
-      const ahead = next?.ledge ?? 0, leave = smooth(Math.abs(ahead) / (.17 * legLength));
-      step.push = step.push * (1 - leave) + (ahead > 0 ? 34 : 40) * leave;
+      const leave = smooth(Math.max(0, next?.ledge ?? 0) / (.17 * legLength));
+      step.push += (34 - step.push) * leave;
+      step.push += (46 - step.push) * down;
+      // While the body goes down its heel leaves early, or the ankle folds.
+      if (down > 0) step.gait = { ...step.gait, pushExponent: step.gait.pushExponent * (1 - .55 * down) };
       // Uphill the heel leaves early and high.
       const uphill = clamp((step.rise - Math.max(0, step.ledge)) / (.12 * legLength)) * step.roll;
       step.push *= 1 + .22 * uphill;
