@@ -14,7 +14,7 @@ import numpy as np
 from .source import smooth
 
 MM = .001
-RISE = 8.5       # travel of the cheek above the smile fold
+RISE = 9.3       # travel of the cheek above the smile fold
 ROUND = 5      # how far it comes forward under the eye
 LID = 4.4      # lift of the middle of the lower lid
 ROLL = 2.4     # fullness of the strip of muscle under the lashes
