@@ -158,11 +158,19 @@ export function sink(skin, parts, at) {
   return worst;
 }
 
+// The turn from one orientation to another: its axis, as long as its angle.
+const spin = new Quaternion();
+export function turnTo(to, from, out) {
+  spin.copy(from).conjugate().premultiply(to);
+  const sign = spin.w < 0 ? -1 : 1, angle = 2 * Math.acos(Math.min(1, sign * spin.w));
+  return out.set(spin.x, spin.y, spin.z).multiplyScalar(sign * (angle > 1e-6 ? angle / Math.sin(angle / 2) : 2));
+}
+
 // goals: { patch, point, normal, gap, weight, slide, face } bring a patch of
 //   the hand to a point. `slide` near 0 lets it wander along the surface.
 // lie: patches that settle on whatever is under them, with a weight each.
-// within: planes { normal, least } that the wrist stays on the far side of,
-//   because the arm bends no further.
+// within: planes { normal, least } that the wrist stays on the far side of, and
+//   turns { axis, q } that it takes no less of, because the arm bends no further.
 // allow(vertex, part): how far a point of the hand may sink in, in metres.
 export function settle(skin, parts, state, wish, goals, { lie = [], within = [], allow = () => .0003, steps = 14, loose = 1, wrist = { shift: .012, turn: 9 }, stride = .06, reach = .006 } = {}) {
   const { model } = skin, { angles, hinges } = model, chains = chainsOf(skin), m = lead + angles.length;
@@ -215,10 +223,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       B[k] += w * (wish.values[i] - values[i]);
     });
     e.copy(wish.p).sub(at.p);
-    turn.copy(at.q).conjugate().premultiply(wish.q);
-    if (turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
-    const angle = 2 * Math.acos(Math.min(1, turn.w)), s = angle > 1e-6 ? angle / Math.sin(angle / 2) : 2;
-    const off = [e.x / SHIFT, e.y / SHIFT, e.z / SHIFT, s * turn.x, s * turn.y, s * turn.z];
+    const off = [e.x / SHIFT, e.y / SHIFT, e.z / SHIFT, ...turnTo(wish.q, at.q, e).toArray()];
     off.forEach((error, k) => {
       const w = k < 3 ? (SHIFT / wrist.shift) ** 2 : 1 / (wrist.turn * DEG) ** 2;
       A[k * m + k] += w;
@@ -268,21 +273,35 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       });
     };
     gather(reach);
-    for (const { normal, least } of within) {
+    for (const { normal, least, axis, q } of within) {
       const line = new Float64Array(m);
+      if (axis) {
+        line[3] = axis.x; line[4] = axis.y; line[5] = axis.z;
+        near.push({ line, need: turnTo(q, at.q, e).dot(axis) });
+        continue;
+      }
       line[0] = SHIFT * normal.x; line[1] = SHIFT * normal.y; line[2] = SHIFT * normal.z;
       near.push({ line, need: least - at.p.dot(normal) });
     }
-    contacts(skin, .004, (i, face, u, v, w, nx, ny, nz, gap) => {
-      J.fill(0);
-      motion(skin, chains, i, 1, J);
-      const [f, g, h] = skin.faces[face], line = new Float64Array(m);
-      motion(skin, chains, f, -u, J);
-      motion(skin, chains, g, -v, J);
-      motion(skin, chains, h, -w, J);
-      for (let j = 0; j < angles.length; j++) line[lead + j] = J[3 * j] * nx + J[3 * j + 1] * ny + J[3 * j + 2] * nz;
-      near.push({ line, need: Math.min(-.0002 - gap, .003) });
-    }, { palm: false });
+    // Digits against each other, here or where the step `from` here ends.
+    const apart = (found, from) => {
+      for (const [i, face, u, v, w, nx, ny, nz, gap] of found) {
+        J.fill(0);
+        motion(skin, chains, i, 1, J);
+        const [f, g, h] = skin.faces[face], line = new Float64Array(m);
+        motion(skin, chains, f, -u, J);
+        motion(skin, chains, g, -v, J);
+        motion(skin, chains, h, -w, J);
+        let travelled = 0;
+        for (let j = 0; j < angles.length; j++) {
+          line[lead + j] = J[3 * j] * nx + J[3 * j + 1] * ny + J[3 * j + 2] * nz;
+          if (from) travelled += line[lead + j] * from[lead + j];
+        }
+        near.push({ line, need: Math.min(-.0002 - gap, .003) + travelled });
+      }
+    };
+    const touching = reach => { const list = []; contacts(skin, reach, (...found) => list.push(found), { palm: false }); return list; };
+    apart(touching(.004));
     crossCores(skin, .008, (i, s, j, t, normal, gap) => {
       const line = new Float64Array(m);
       for (const [end, point, sense] of [[i, s, 1], [j, t, -1]]) for (const h of chains[end]) {
@@ -317,6 +336,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
         const end = { p: at.p.clone(), q: at.q.clone() }, far = Float64Array.from(x);
         const seen = [];
         meet(skin, parts, end, .0005, (part, gap, normal, point, hand) => seen.push([part, gap, normal.clone(), hand]));
+        const fingers = touching(.0002);
         at.p.copy(old.p);
         at.q.copy(old.q);
         poseSkin(skin, values);
@@ -326,6 +346,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
           for (let j = 0; j < m; j++) travelled += line[j] * far[j];
           near.push({ line, need: Math.min(-allow(hand[0][0], part) - gap, .004) + travelled });
         }
+        apart(fingers, far);
       }
     }
     if (!fine(reached, depth)) {

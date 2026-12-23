@@ -9,9 +9,9 @@ const link = (digit, at = 2) => model => new Vector3(0, 1, 0).applyQuaternion(mo
 const pads = (weight, ...digits) => digits.flatMap(digit => [{ patch: digit + '.distal.pad', weight }, ...(digit === 'thumb' ? [] : [{ patch: digit + '.middle.pad', weight: .6 * weight }])]);
 
 export const GRIPS = {
-  // One fingertip, the others half closed behind it.
+  // One fingertip, the others closed further so that they stay off the surface.
   index: { patch: 'index.tip', axis: link('index'), along: [0, .5, -1], room: .0095, press: .0012,
-    angles: { index: finger(38, 28, 14, 0), middle: finger(48, 52, 28, 0), ring: finger(52, 58, 32, -3), pinky: finger(52, 56, 30, -8), thumb: { abduct: 10, flex: 6, roll: 8, mcp: 14, ip: 18 } } },
+    angles: { index: finger(34, 26, 13, 0), middle: finger(54, 64, 32, 0), ring: finger(62, 76, 38, -3), pinky: finger(64, 78, 38, -7), thumb: { abduct: 10, flex: 6, roll: 8, mcp: 14, ip: 18 } } },
   // The pads of index and middle finger side by side.
   fingers: { patch: 'middle.tip', axis: link('middle'), along: [0, .6, -.8], room: .009, press: .0012, lie: [{ patch: 'index.tip', weight: 1.5 }, { patch: 'ring.tip', weight: .4 }],
     angles: { index: finger(34, 30, 14, 1), middle: finger(38, 32, 15, 0), ring: finger(42, 38, 20, -2), pinky: finger(42, 42, 24, -8), thumb: { abduct: 6, flex: 4, roll: 6, mcp: 8, ip: 14 } } },
