@@ -125,7 +125,7 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   float inward = head.x * eyeA.x - eyeSpan[ eyeSide ].x;
   vec2 depth = max( vec2( 0.0 ), vec2( inward, eyeSpan[ eyeSide ].y - inward ) );
   float corner = exp( - min( depth.x, depth.y ) / 0.0034 );
-  eyeShade = ( 1.0 - 0.56 * exp( - s.x / 0.0019 ) ) * ( 1.0 - 0.22 * exp( - s.y / 0.0008 ) ) * ( 1.0 - 0.34 * corner );
+  eyeShade = ( 1.0 - 0.64 * exp( - s.x / 0.0026 ) ) * ( 1.0 - 0.22 * exp( - s.y / 0.0008 ) ) * ( 1.0 - 0.34 * corner );
   eyeSky *= eyeShade;
 
   // Bend the view ray at the cornea and walk it to the iris.
@@ -160,10 +160,11 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   flat2.y *= eyeSide == 0 ? 1.0 : - 1.0;
   vec4 white = texture2D( eyeWhite, 0.5 + 0.5 * flat2 );
   float limbus = smoothstep( eyeRim.z + 0.16, eyeRim.z, angle );
-  vec3 blood = exp( - white.r * vec3( 0.10, 0.85, 0.75 ) - white.g * vec3( 0.05, 0.30, 0.30 ) );
+  vec3 blood = exp( - white.r * vec3( 0.13, 1.15, 1.02 ) - white.g * vec3( 0.06, 0.36, 0.38 ) );
   // The lining over the white is fuller of blood towards the corners.
-  blood *= mix( vec3( 1.0 ), vec3( 0.98, 0.76, 0.70 ), corner ) * mix( vec3( 1.0 ), vec3( 0.95, 0.88, 0.73 ), eyeAge.y );
-  eyeWhiteColor = mix( vec3( 0.57, 0.507, 0.45 ), vec3( 0.45, 0.436, 0.42 ), 0.55 * limbus ) * blood;
+  float lining = exp( - min( depth.x, depth.y ) / 0.0052 );
+  blood *= mix( vec3( 1.0 ), vec3( 0.97, 0.72, 0.65 ), lining ) * mix( vec3( 1.0 ), vec3( 0.95, 0.88, 0.73 ), eyeAge.y );
+  eyeWhiteColor = mix( vec3( 0.54, 0.477, 0.418 ), vec3( 0.43, 0.414, 0.395 ), 0.55 * limbus ) * blood;
   eyeWhiteColor *= mix( vec3( ${COOL} ), vec3( 1.0 ), smoothstep( eyeRim.z, eyeRim.z + ${HAZE.toFixed(3)}, angle ) );
   eyeIrisColor *= 1.0 - ${RIM[1].toFixed(3)} * smoothstep( ${RIM[0].toFixed(3)}, 1.0, angle / eyeRim.z );
   vec2 swell = ( white.ba * 2.0 - 1.0 ) * 0.07 * ( 1.0 - limbus );
