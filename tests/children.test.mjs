@@ -99,6 +99,14 @@ test('a child and an adult walk hand in hand', { skip: !(ages.includes(7)) }, as
     for (const p of d[0]) for (const q of d[1]) nearest = Math.min(nearest, p.distanceTo(q) - a.r - b.r);
   }
   close(nearest, 0, .006, 'depth of the grip');
+  // The adult's thumb and fingers reach round to the back of the child's hand.
+  const palm = links => links.filter(link => link.digit === 'palm'), bars = palm(small);
+  const middle = links => links.reduce((sum, link) => sum.add(link.a).add(link.b), new Vector3()).divideScalar(2 * links.length);
+  const back = bars[0].b.clone().sub(bars[0].a).cross(bars.at(-1).a.clone().sub(bars[0].a)).normalize();
+  if (back.dot(middle(palm(big)).sub(middle(bars))) > 0) back.negate();
+  for (const digit of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
+    assert.ok(big.findLast(link => link.digit === digit).b.clone().sub(middle(bars)).dot(back) > 0, digit + ' does not hold');
+  }
   for (let i = 0; i <= 12; i++) {
     const { error, time } = evaluateHandInHand(plan, i / 12 * plan.duration);
     assert.ok(error.left.position < .008 && error.right.position < .008, 'hands apart at ' + i);
