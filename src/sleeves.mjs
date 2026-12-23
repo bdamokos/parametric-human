@@ -43,7 +43,51 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
         current.neighbours.add(points.get(id)?.p ?? border.get(id));
       }
     }
-    return { points: [...points.values()], border, light: [0, 1].map(shading) };
+    return { points: [...points.values()], border, light: [0, 1].map(shading), hems: [0, 1].map(hem) };
+  }
+  // A sleeve cut off near the shoulder ends where the skin divides between
+  // chest, blade and arm, and each point of its hem takes its own share.
+  // Give every point there the place its neighbours would carry it to.
+  function hem(side) {
+    const { x, y, z } = anchors[side], ids = [], amount = [], starts = [0], to = [], share = [];
+    const at = i => original.subarray(3 * i, 3 * i + 3), near = [];
+    for (let i = 0; i < position.count; i++) {
+      const [a, b, c] = at(i), distance = Math.hypot(a - x, b - y, c - z);
+      if (distance < .24 && a * Math.sign(x) > .6 * Math.abs(x) && depth[i] < .09) near.push(i);
+      const weight = (1 - MathUtils.smoothstep(distance, .17, .2)) * (1 - MathUtils.smoothstep(depth[i], .02, .06))
+        * MathUtils.smoothstep(a * Math.sign(x), .6 * Math.abs(x), .8 * Math.abs(x));
+      if (weight) { ids.push(i); amount.push(weight); }
+    }
+    for (const i of ids) {
+      const [a, b, c] = at(i), first = share.length;
+      let sum = 0;
+      for (const j of near) {
+        const [d, e, f] = at(j), w = 1 - ((a - d) ** 2 + (b - e) ** 2 + (c - f) ** 2) / .022 ** 2;
+        if (w > 0) { to.push(j); sum += share[share.push(w * w) - 1]; }
+      }
+      for (let k = first; k < share.length; k++) share[k] /= sum;
+      starts.push(share.length);
+    }
+    return ids.length ? { ids, amount, starts, to, share, points: new Set([...to]), P: new Float64Array(3 * position.count), next: new Float64Array(3 * ids.length) } : null;
+  }
+  function evenHem({ ids, amount, starts, to, share, points, P, next }, open) {
+    const o = new Float64Array(3);
+    for (const i of points) surface.read(i, P, 3 * i);
+    for (let pass = 0; pass < 3; pass++) {
+      for (let n = 0; n < ids.length; n++) {
+        const i = ids[n], w = amount[n] * open;
+        o.fill(0);
+        let x = 0, y = 0, z = 0;
+        for (let k = starts[n]; k < starts[n + 1]; k++) {
+          const j = to[k];
+          surface.rotate(j, original[3 * i] - original[3 * j], original[3 * i + 1] - original[3 * j + 1], original[3 * i + 2] - original[3 * j + 2], o, 0);
+          x += share[k] * (P[3 * j] + o[0]); y += share[k] * (P[3 * j + 1] + o[1]); z += share[k] * (P[3 * j + 2] + o[2]);
+        }
+        next[3 * n] = MathUtils.lerp(P[3 * i], x, w); next[3 * n + 1] = MathUtils.lerp(P[3 * i + 1], y, w); next[3 * n + 2] = MathUtils.lerp(P[3 * i + 2], z, w);
+      }
+      for (let n = 0; n < ids.length; n++) for (let c = 0; c < 3; c++) P[3 * ids[n] + c] = next[3 * n + c];
+    }
+    for (const i of ids) surface.write(i, P[3 * i], P[3 * i + 1], P[3 * i + 2]);
   }
   const axis = new Vector3();
   return {
@@ -56,14 +100,17 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
     },
     afterPose() {
       const up = worldPoint(bones.neck_01).sub(worldPoint(bones.spine_01)).normalize();
-      const lift = ['l', 'r'].map(s => {
+      const rise = ['l', 'r'].map(s => {
         axis.copy(worldPoint(bones['lowerarm_' + s])).sub(worldPoint(bones['upperarm_' + s])).normalize();
-        return MathUtils.smoothstep(up.dot(axis), .32, .94);
+        return up.dot(axis);
       });
-      if (!lift[0] && !lift[1]) return;
-      active = true;
+      const lift = rise.map(r => MathUtils.smoothstep(r, .32, .94)), open = rise.map(r => MathUtils.smoothstep(r, -.8, -.3));
+      if (!open[0] && !open[1]) return;
       patch ??= prepare();
-      const { points, border, light } = patch;
+      const { points, border, light, hems } = patch;
+      const cut = side => open[side] && hems[side];
+      if (!lift[0] && !lift[1] && !cut(0) && !cut(1)) return;
+      active = true;
       for (const [i, p] of border) mesh.getVertexPosition(i, p);
       for (const { i, p } of points) mesh.getVertexPosition(i, p);
       // A stretched panel bridges the crease between the deltoid and
@@ -79,8 +126,9 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
       }
       const write = posedWriter(mesh);
       for (const { i, p, side } of points) if (lift[side]) write(i, p, .04);
-      position.needsUpdate = true;
       surface.refresh();
+      for (const side of [0, 1]) if (cut(side)) evenHem(hems[side], open[side]);
+      position.needsUpdate = true;
       for (const side of [0, 1]) if (lift[side]) surface.shade(light[side], lift[side]);
     },
   };

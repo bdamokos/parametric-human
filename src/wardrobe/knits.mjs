@@ -93,7 +93,7 @@ function sportPanels({ geometry, inset, shoulder, main }, sleeve, rib, stripe, w
     const d = inset[i], seam = Math.abs(position.getX(i)) - raglan(shoulder, position.getY(i));
     let dye;
     if (d < width - .001) dye = d > width - .003 ? stripe : rib;
-    else if (seam > .0009) dye = sleeve;
+    else if (seam > 0) dye = sleeve;
     else if (d < width + .0005) dye = main;
     if (dye) color.setXYZ(i, dye.r, dye.g, dye.b);
   }

@@ -2,8 +2,9 @@
 // tuft of fine fibres. Every root keeps the same barycentric coordinates on
 // its skin triangle through every expression.
 import {
-  BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter,
-  LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, Triangle, Vector3,
+  BufferGeometry, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter,
+  LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor,
+  Triangle, Vector3, ZeroFactor,
 } from 'three';
 import { contract } from './contract.mjs';
 
@@ -328,7 +329,10 @@ function install(id, context) {
   const fine = profiles[id].lods[0].shape === 'card';
   const material = own(new MeshStandardMaterial({
     name: 'Facial_hair', color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
-    ...(fine ? { map: own(fibres()), alphaTest: .35, alphaToCoverage: true } : {}),
+    // Coverage picks the samples a fibre fills. Those are opaque: keep the
+    // alpha of the canvas, or the page shines through every edge.
+    ...(fine ? { map: own(fibres()), alphaTest: .35, alphaToCoverage: true,
+      blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor } : {}),
   }));
   const meshes = [0, 1].map(lod => attach(context, material, profiles[id], lod));
   return { afterPose() { for (const update of meshes) update(); } };

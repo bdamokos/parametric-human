@@ -10,7 +10,7 @@ import { describeFigure } from 'parametric-human/export';
 import { loadHuman, writeFigure } from 'parametric-human/node';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-const pose = { joints: { shoulder_l: { abduct: 50 }, elbow_l: { flex: 70 }, hip_r: { flex: 40 }, knee_r: { flex: 60 } } };
+const pose = { joints: { shoulder_l: { abduct: 50 }, elbow_l: { flex: 70 }, hip_r: { raise: 40 }, knee_r: { flex: 60 } } };
 // A mesh with several materials comes in parts that share its vertices.
 const find = (description, name) => description.meshes.find(m => m.name === name || m.name === name + '/0');
 
