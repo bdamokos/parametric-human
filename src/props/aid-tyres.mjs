@@ -26,13 +26,15 @@ function prepare(part, meshes) {
     position.needsUpdate = true;
     return { mesh, geometry, slices, p: position.array.slice(), n: normal.array.slice(), pressed: [] };
   });
-  return { rubber, radius: radius + sink, rim, wide, sink };
+  return { rubber, radius: radius + sink, rim, wide, last: { down: new Vector3() } };
 }
 // From 0 at the rim to 1 on the running surface.
 const height = (r, rim, radius) => Math.min(1, Math.max(0, (r - rim) / (radius - rim)));
 
-function press({ rubber, radius, rim, wide }, down, floor) {
-  if (floor >= radius) return;
+function press(tyre, down, floor) {
+  const { rubber, radius, rim, wide, last } = tyre;
+  if (floor >= radius || last.floor === floor && last.down.distanceToSquared(down) < 1e-12) return;
+  tyre.last = { floor, down: down.clone() };
   const reach = Math.acos(floor / radius), angle = Math.atan2(down.z, down.y), first = Math.floor(-reach / (2 * Math.PI) * SLICES) - 1;
   const at = new Vector3(), moved = new Vector3(), a = new Vector3(), b = new Vector3(), n = new Vector3();
   const move = (from, to) => {

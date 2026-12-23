@@ -111,6 +111,9 @@ function loaded(root, least) {
 
 test('a tyre is flat where it stands, also after it has turned', () => {
   const pram = createAid('pram', { level: 'preview' });
+  // Blocks that are wound inside out vanish in WebGL.
+  const [tyre] = meshes(wheelsOf(pram)[0]).filter(m => m.material.name === 'Thing_tyre'), { position: p, normal: n } = tyre.geometry.attributes;
+  for (let i = 0; i < p.count; i++) if (Math.hypot(p.getY(i), p.getZ(i)) > aids.pram.wheels.fixed.r - .0005) assert.ok(p.getY(i) * n.getY(i) + p.getZ(i) * n.getZ(i) > -.02, 'the tread faces inwards');
   loaded(pram, [.03, .02]);
   pram.userData.dispose();
 });

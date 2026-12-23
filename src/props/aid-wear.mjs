@@ -60,9 +60,9 @@ function images(wear, seed) {
 function onWheel(kind, x, r, shape, spots) {
   const s = (r - shape.rim) / (shape.radius - shape.rim);
   if (!rubber.test(kind)) return .02 + .16 * spots * spots;
-  if (r > shape.radius - .0012 - .10 * x * x / shape.wide) return [.22 + .30 * spots, rubbed];
+  if (r > shape.radius - .0012 - .10 * x * x / shape.wide) return [.35 + .30 * spots, rubbed];
   if (s > .80) return .22 + .55 * spots;
-  return .02 + .20 * spots * spots + .12 * smoothstep(s, .5, .9);
+  return .12 + .30 * spots + .12 * smoothstep(s, .5, .9);
 }
 function onFrame(kind, y, up, spots) {
   const low = Math.exp(-Math.max(0, y) / .16);

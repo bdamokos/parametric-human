@@ -1,11 +1,11 @@
-"""Colours and surfaces: sRGB, metalness, roughness, clear coat, glow, grain and opacity."""
+"""Colours and surfaces: sRGB, metalness, roughness, clear coat, glow, grain, opacity and strength of the highlight."""
 from collections import namedtuple
 from math import tau
 
 import bpy
 import numpy as np
 
-Finish = namedtuple('Finish', 'color metal rough coat glow grain opacity', defaults=(0, .5, 0, 0, None, 1))
+Finish = namedtuple('Finish', 'color metal rough coat glow grain opacity shine', defaults=(0, .5, 0, 0, None, 1, .5))
 
 FINISHES = {name: Finish(*recipe) for name, recipe in {
     # Bare and anodised metal.
@@ -28,9 +28,9 @@ FINISHES = {name: Finish(*recipe) for name, recipe in {
     'white': ('#E9E9E5', 0, .40, .08),
     'warning': ('#F6BD12', 0, .48),
     'rubber': ('#262524', 0, .74, 0, 0, 'moulded'),
-    'tyre': ('#262625', 0, .68),
-    'tread': ('#2C2B2A', 0, .90),
-    'caster_tyre': ('#4C4E4E', 0, .48),
+    'tyre': ('#262625', 0, .82, 0, 0, None, 1, .25),
+    'tread': ('#2C2B2A', 0, .95, 0, 0, None, 1, .2),
+    'caster_tyre': ('#4C4E4E', 0, .60, 0, 0, None, 1, .35),
     'reflective_band': ('#B4BEC1', .41, .37, .22),
     # Upholstery.
     'vinyl': ('#23262A', 0, .52, 0, 0, 'vinyl'),
@@ -43,10 +43,10 @@ FINISHES = {name: Finish(*recipe) for name, recipe in {
     'sling_edge': ('#191F26', 0, .73, 0, 0, 'weave'),
     'seat_mesh': ('#29313A', 0, .83, 0, 0, 'mesh'),
     'airknit': ('#35414A', 0, .78, 0, 0, 'mesh'),
-    # Paint with metal flakes under a clear coat.
-    'red': ('#BE0F19', .30, .48, 1),
-    'burgundy': ('#86122A', .35, .48, 1),
-    'slate': ('#1E4E68', .50, .40, 1),
+    # Paint under a clear coat.
+    'red': ('#AE0E17', 0, .50, 1),
+    'burgundy': ('#7A1027', 0, .50, 1),
+    'slate': ('#1E4C64', 0, .50, 1),
     # Coloured anodising.
     'azure': ('#1370B4', 1, .32),
     'teal': ('#2B8590', 1, .32),
@@ -164,6 +164,7 @@ def material(name, grain=True):
     pins['Base Color'].default_value = color
     pins['Metallic'].default_value = finish.metal
     pins['Roughness'].default_value = finish.rough
+    pins['Specular IOR Level'].default_value = finish.shine
     pins['Coat Weight'].default_value = finish.coat
     pins['Coat Roughness'].default_value = .05
     pins['Alpha'].default_value = finish.opacity

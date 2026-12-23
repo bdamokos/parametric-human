@@ -29,7 +29,7 @@ function tyre(b, r, width, line) {
       const u = x + (k === 0 || k === 3 ? inset : -inset) / w, angle = (i + late + a + (s > 0 ? .5 : 0)) * step + (k < 2 ? inset : -inset) / r, q = r - top(u) - sunk;
       return [s * u * w, q * Math.cos(angle), q * Math.sin(angle)];
     });
-    const rings = [ring(0, cut * 1.6), ring(0, .0004), ring(.0004, 0)], quad = (...c) => { for (const k of s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) points.push(...c[k]); };
+    const rings = [ring(0, cut * 1.6), ring(0, .0004), ring(.0004, 0)], quad = (...c) => { for (const k of s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) points.push(...c[k]); };
     for (let n = 1; n < 3; n++) for (let k = 0; k < 4; k++) quad(rings[n - 1][k], rings[n - 1][(k + 1) % 4], rings[n][(k + 1) % 4], rings[n][k]);
     quad(...rings[2]);
   }
