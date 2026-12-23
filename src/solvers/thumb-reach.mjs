@@ -10,7 +10,7 @@ const STIFFNESS = [1, 1, 1.6, 1.5, 0.7];
 // surface, against a joint's 1. The same patch of skin then touches wherever
 // the thumb goes, so the joints move smoothly.
 const HOLD = 14,
-  DIP = 0.65,
+  DIP = 0.86,
   // Lets a target out of reach go rather than strain every joint.
   SLACK = 1e-6;
 
