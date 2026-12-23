@@ -61,7 +61,10 @@ export function sipPath(motion, parts, weight, ease) {
 export function sipping(entry, move) {
   const { ready, tip } = move;
   entry.gaze.headWeight *= 1 - ready;
-  entry.gaze.weight *= 1 - .86 * ready;
+  // Follow the vessel during pickup. Near the mouth look down over
+  // the rim without converging on a target just below the eyes.
+  entry.gaze.weight *= 1 - ready;
+  entry.eyes = { yaw: 0, pitch: ready * (19 + 6 * tip) };
   entry.joints.head = { ...entry.joints.head, pitch: ready * (4 - tip * 17) };
   entry.joints.spine.lean -= 5 * tip;
   entry.morphs = { ...entry.morphs, jaw_open: .075 * ready, expr_lip_funnel: .14 * ready, expr_lip_pucker: .34 * ready };
