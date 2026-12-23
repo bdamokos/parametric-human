@@ -8,7 +8,6 @@ import { Color, Vector3 } from 'three';
 import { assembleHuman, contract, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { tattoo } from 'parametric-human/examples/tattoo';
-import { facialHair } from 'parametric-human/examples/facial-hair';
 import { jewellery } from 'parametric-human/examples/jewellery';
 import { solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
 import { eachSurface } from './surfaces.mjs';
@@ -231,8 +230,8 @@ const pluginPose = { ...standing, joints: { ...relaxed, head: { yaw: -6, pitch: 
 const pluginHead = { width: 1030, pixels: 1060, target: h => eyes(h).add(new Vector3(0, -.014, -.038)),
   height: .36, pose: pluginPose, az: 24, el: 0 };
 capture('clean', 'male', example, pluginHead);
-capture('trim', 'male', example, { ...pluginHead, plugins: [facialHair()] });
-capture('ink', 'male', { ...example, accessories: ['watch'] }, { plugins: [tattoo(), facialHair()], pose: pluginPose,
+capture('trim', 'male', { ...example, facialHair: { id: 'trim', color: '#482f25' } }, pluginHead);
+capture('ink', 'male', { ...example, facialHair: { id: 'trim', color: '#482f25' }, accessories: ['watch'] }, { plugins: [tattoo()], pose: pluginPose,
   az: 57, el: 23, height: .258, width: 824, pixels: 1060,
   target: h => at(h, 'lowerarm_l').lerp(at(h, 'hand_l'), .52) });
 

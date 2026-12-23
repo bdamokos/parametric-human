@@ -395,6 +395,7 @@ export function samplePeople({
 
   // Columns of the even sequence: who, the tone of the skin, then the first dimensions.
   const [who, tone, first] = [0, 1, 2], shares = look ? checkLook({ ...table.look, ...look }) : table.look;
+  const dealt = { female: 0, male: 0 };
   return Array.from({ length: count }, (_, id) => {
     // Gait, aids and looks draw their own numbers, so they never change who is drawn.
     const [random, steps, needs, paint] = [0, 1, 2, 3].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
@@ -420,14 +421,17 @@ export function samplePeople({
       held.forEach((k, r) => {
         if (x[k] < limit[r][0] - 1e-6 || x[k] > limit[r][1] + 1e-6) throw nobody([k]);
       });
-      const drawn = person(s, years, x, { id }), pace = [steps(), steps()];
+      const drawn = person(s, years, x, { id, nth: dealt[s] }), pace = [steps(), steps()];
       drawn.walker = walkerOf(table.structure, drawn, ...pace);
       const aid = drawAid(aidShares({ population: table, sex: s, age: years, aids }), pace[0], needs);
       if (aid) drawn.aid = aid;
       // The survey of walkers left out people who cannot walk alone.
       if (/chair/.test(aid?.type)) drawn.walker = { age: years };
       drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint());
-      if (!accept || accept(drawn)) return drawn;
+      if (!accept || accept(drawn)) {
+        dealt[s]++;
+        return drawn;
+      }
       if (attempt === 2000) throw new RangeError('Nobody met `accept` in 2000 draws');
     }
   });

@@ -5,7 +5,7 @@ import {
   BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter,
   LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, Triangle, Vector3,
 } from 'three';
-import { contract, definePlugin } from 'parametric-human';
+import { contract } from './contract.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -165,8 +165,8 @@ const profiles = {
   },
 };
 
-// Facial hair styles in display order, each with a natural colour for it.
-export const styles = [
+// One entry per style for galleries and pickers, each with a natural colour for it.
+export const facialHairCatalog = [
   { id: 'trim', label: 'Trimmed beard', color: '#482f25' },
   { id: 'stubble', label: 'Stubble', color: '#33241e' },
   { id: 'moustache', label: 'Moustache', color: '#4a3226' },
@@ -321,21 +321,17 @@ function attach({ figure, meta, own, addMesh }, material, profile, lod) {
   };
 }
 
-export function facialHair(options = {}) {
-  const { style = 'trim', color = '#482f25' } = options;
-  if (!Object.hasOwn(profiles, style)) throw new TypeError('Unknown facial hair style: ' + style);
+function install(id, context) {
+  const { options: { color = context.recipe.hair?.color ?? '#482f25', ...rest }, own } = context, [extra] = Object.keys(rest);
+  if (extra) throw new RangeError('Unknown facial hair option ' + extra + '. Expected color');
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new TypeError('Expected facial hair color as #rrggbb');
-  return definePlugin({
-    id: 'facial-hair',
-    families: ['male', 'female'],
-    install(context) {
-      const fine = profiles[style].lods[0].shape === 'card';
-      const material = context.own(new MeshStandardMaterial({
-        name: 'Facial_hair', color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
-        ...(fine ? { map: context.own(fibres()), alphaTest: .35, alphaToCoverage: true } : {}),
-      }));
-      const meshes = [0, 1].map(lod => attach(context, material, profiles[style], lod));
-      return { afterPose() { for (const update of meshes) update(); } };
-    },
-  });
+  const fine = profiles[id].lods[0].shape === 'card';
+  const material = own(new MeshStandardMaterial({
+    name: 'Facial_hair', color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
+    ...(fine ? { map: own(fibres()), alphaTest: .35, alphaToCoverage: true } : {}),
+  }));
+  const meshes = [0, 1].map(lod => attach(context, material, profiles[id], lod));
+  return { afterPose() { for (const update of meshes) update(); } };
 }
+
+export const facialHair = Object.fromEntries(Object.keys(profiles).map(id => [id, { families: ['male', 'female'], install: context => install(id, context) }]));

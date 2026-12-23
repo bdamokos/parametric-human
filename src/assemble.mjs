@@ -1,6 +1,7 @@
 import { Color, Vector3 } from 'three';
 import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
+import { paintBrows, readBrows } from './brows.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { FACE, applyFace } from './face-shape.mjs';
@@ -92,6 +93,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   const traits = skinTraits(r.skin, person);
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
+  const brows = readBrows(r.brows);
 
   let drawn;
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
@@ -120,6 +122,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       material.map = material.normalMap = material.roughnessMap = material.metalnessMap = null;
       if (body) material.roughness = .65;
     }
+    if (object.name === 'LOD0_brows') paintBrows(material, brows);
     if (body) {
       const reference = meta.appearance?.albedoReference ?? 1;
       if (skin) material.color.copy(skin).multiplyScalar(material.map ? 1 / reference : 1);
