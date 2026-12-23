@@ -3,7 +3,7 @@
 // Method: docs/driving.md. Metres, radians.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { anglesOf } from '../shared/hand-model.mjs';
-import { motion, patch, patchNormal, patchPoint, poseSkin, relax } from './hand-contact.mjs';
+import { motion, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), degree = Math.PI / 180;
 const vector = p => p.isVector3 ? p : new Vector3(...p);

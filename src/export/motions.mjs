@@ -12,10 +12,10 @@ import { evaluateSitToStandPose, planSitToStand } from '../solvers/sit-to-stand.
  * origin, and `extras.speed` says how fast the floor passes. With `travel` the
  * root joint carries it forward from the origin.
  */
-export function walking(human, { name = 'walk', speed, profile, travel = false } = {}) {
+export function walking(human, { name = 'walk', speed, walker, travel = false } = {}) {
   human.setPose({ surfaceY: 0 });
   const at = new Vector3(), { skeleton, root } = human, helpers = createHelperDriver(human), carrier = skeleton.bones.find(bone => !bone.parent?.isBone);
-  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, ...speed && { speed }, ...profile && { profile } });
+  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, variability: 0, ...speed && { speed }, ...walker && { walker } });
   const sample = t => { evaluateLocomotionPose(skeleton, plan, t); helpers(); root.updateMatrixWorld(true); };
   const put = (joint, place) => {
     joint.position.copy(joint.parent.worldToLocal(place));

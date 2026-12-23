@@ -2,7 +2,7 @@
 from math import cos, dist, pi, radians, sin, tan, tau
 
 from .wheels import roadwheel
-from .workshop import SIDES, add, basis, between, circle, fillets, mul, sub, transform
+from .workshop import SIDES, add, basis, between, circle, fillets, mul, smooth_stations, sub, transform
 
 SEAT = 460, 450, 525  # width, depth, height
 BACK_HEIGHT = 560  # height above the seat
@@ -25,25 +25,6 @@ def _gland(p, centre, direction):
             [(-6, 0), (-6, 9), (-1, 13), (2, 13), (4, 11), (4.5, 8),
              (8, 8), (9, 6), (11, 6), (12, 7.5), (15, 7.5), (16, 5.5),
              (18, 5.5), (19, 7), (22, 7), (25, 5.5), (25, 0)], n=20)
-
-
-def _smooth_stations(stations, steps=3):
-    """Hermite interpolation, keeping extrema and the specified contacts."""
-    def tangents(axis):
-        speeds = [(b[axis]-a[axis]) / (b[0]-a[0]) for a, b in zip(stations, stations[1:])]
-        # Average in the interval of monotonicity only, flatten at local extrema.
-        return [speeds[0], *(2*u*v/(u+v) if u*v > 0 else 0
-                            for u, v in zip(speeds, speeds[1:])), speeds[-1]]
-
-    slopes = list(zip(*(tangents(i) for i in range(len(stations[0])))))
-    for i, (a, b) in enumerate(zip(stations, stations[1:])):
-        span = b[0]-a[0]
-        for j in range(steps):
-            t = j / steps
-            u = 1-t
-            yield tuple(u*u*(1+2*t)*v + t*t*(1+2*u)*w + span*t*u*(u*m-t*n)
-                        for v, w, m, n in zip(a, b, slopes[i], slopes[i+1]))
-    yield stations[-1]
 
 
 def _tuck(p, rings, rows, joins, normal):
@@ -80,7 +61,7 @@ def _padding(p, stations, orient, *, centre='weave', spread=15, crown=0, joins=(
     # The change of direction at either selvage is a true rolled edge.
     resolution = 32
     us = [sin(i*pi/(2*resolution)) for i in range(-resolution, resolution+1)]
-    stations = list(_smooth_stations(stations))
+    stations = list(smooth_stations(stations))
     outward = sub(orient(0, 0, 1), orient(0, 0, 0))
     for j, (q, width, under, top, lift) in enumerate(stations):
         upper, lower = [], []
@@ -129,7 +110,7 @@ def _seat(g):
     ], lambda x, y, z: (x, y, z), crown=5, joins=((-150, -8), (98, 9)))
     # Poured foam rests in a low-profile pan, with a folded return on the edge.
     p.loft('black', [(0, 4, 461, w-15, d-11), (0, 4, 465, w-6, d-6),
-                     (0, 4, 471, w-4, d-4), (0, 4, 475, w-6, d-5)], power=10)
+                     (0, 4, 471, w-4, d-4), (0, 4, 475, w-6, d-5)], power=10, flat=False)
 
     _, contact, height = BACK_CONTACT
     slope = tan(radians(SLOPE))
@@ -163,7 +144,7 @@ def _seat(g):
     # hinge loads and the head restraint attaches to the central spine.
     def back_plate(finish, rows):
         p.loft(finish, [(*back(0, z, -shift), rw, rd) for z, rw, rd, shift in rows],
-               power=4.5, n=48)
+               power=4.5, n=48, flat=False)
 
     back_plate('plastic', [(536, 121, 12, 55), (551, 163, 18, 60), (587, 182, 18, 65),
                            (800, 186, 16, 70), (900, 181, 17, 67), (986, 164, 17, 62),
@@ -263,7 +244,7 @@ def _caster(g, side, label, front, arm):
                (21.5, 54.5), (21.1, 55), (21.7, 55.5), (22, 56), (23, 62),
                (22, 68), (19, 73), (16, 75), (9, 75.8), (8, 74),
                (7.5, 72.8), (6.2, 72.8), (5.5, 75.9), (0, 76)]
-    p.lathe('tread', centre, axis, profile + [(-x, r) for x, r in profile[-2:0:-1]], n=64)
+    p.lathe('caster_tyre', centre, axis, profile + [(-x, r) for x, r in profile[-2:0:-1]], n=64)
     p.lathe('plastic', centre, axis, [
         (-21, 0), (-21, 18), (-14, 21), (-14, 39), (-18, 46), (-18, 51),
         (18, 51), (20, 50), (20, 46), (15, 42), (14, 38), (14, 20),
@@ -385,8 +366,8 @@ def _wing(p, s):
         edge = 191 - 3*cos(pi*t)
         # Crown and rolled side returns are radiused in transverse section.
         shell.append([point(ang, x, r) for x, r in [
-            (223, edge-6), (225, edge+1), (238, edge+4), (267, edge+5),
-            (294, edge+5), (outer-9, edge+3), (outer-3, edge+1),
+            (223, edge-6), (225, edge+1), (238, edge+4), (252, edge+4.7), (267, edge+5),
+            (281, edge+5.1), (294, edge+5), (outer-19, edge+4.3), (outer-9, edge+3), (outer-3, edge+1),
             (outer, edge-2), (outer, edge-7), (outer-3, edge-9),
             (outer-8, edge-6), (298, edge-2.65), (252, edge-2),
             (233, edge-3), (227, edge-7)]])
@@ -399,7 +380,7 @@ def _wing(p, s):
     p.tube('dark_metal', bead, 1, n=6)
     for y, z in ((-31, 347), (84, 357)):
         p.rod('black', (s*169, y, z), (s*234, y, z), 9, n=16, bevel=1)
-    p.loft('slate', [(s*x, y, z, w, h) for y, x, z, w, h in _smooth_stations([
+    p.loft('slate', [(s*x, y, z, w, h) for y, x, z, w, h in smooth_stations([
         (113, 226, 355, 30, 10), (142, 230, 350, 47, 19), (187, 234, 339, 66, 27),
         (243, 224, 340, 70, 32), (292, 210, 341, 69, 26), (320, 204, 338, 58, 18),
         (331, 205, 334, 51, 11)])], axis='y', power=3.0, n=32)
@@ -443,10 +424,10 @@ def _chassis(g):
     # Battery drawer, undertray, clip-on cover, grille reveals, upper cowl.
     p.loft('black', [(0, 47, 68, 124, 208), (0, 45, 70, 138, 225),
                      (0, 42, 87, 155, 243), (0, 33, 112, 166, 257),
-                     (0, 32, 268, 166, 265), (0, 33, 296, 153, 262)], power=5)
+                     (0, 32, 268, 166, 265), (0, 33, 296, 153, 262)], power=5, flat=False)
     p.loft('plastic', [(0, 43, 107, 145, 260), (0, 44, 128, 154, 274),
                        (0, 47, 242, 154, 284), (0, 47, 300, 160, 292),
-                       (0, 45, 313, 166, 299)], power=5)
+                       (0, 45, 313, 166, 299)], power=5, flat=False)
     # Relief in the leading edge for the central actuator and calf yoke.
     # Retain the full shoulder of each outer lamp nacelle.
     def cover(material, shape, stations):
@@ -456,7 +437,7 @@ def _chassis(g):
                 relief = cut*(1-t*t*(3-2*t)) if v < 0 else 0
                 yield u*width, y+v*depth+relief, z
 
-        p._skin(material, [list(rim(*station)) for station in stations])
+        p._skin(material, [list(rim(*station)) for station in stations], flat=False)
 
     cover('rubber', 5, [(44, 304, 153, 299, 4), (44, 310, 183, 306, 9),
                         (44, 323, 183, 306, 13), (44, 328, 175, 301, 14)])
@@ -474,7 +455,7 @@ def _chassis(g):
     for s, _ in SIDES:
         p.bolt((s*82, -241, 169), FORWARD, 5, 'black')
     p.loft('plastic', [(0, 216, 108, 79, 96), (0, 227, 133, 87, 96),
-                       (0, 228, 287, 107, 120), (0, 227, 321, 128, 122)], power=5)
+                       (0, 228, 287, 107, 120), (0, 227, 321, 128, 122)], power=5, flat=False)
     for i in range(5):
         p.box('seam', (0, 337+i*1.6, 212+i*11), (111, 6, 6), 2, 2,
               rot=(-9, 0, 0))
@@ -554,11 +535,11 @@ def _armrest(g, s, label):
               (-68, 468, 608), (16, 468, 634), (83, 468, 636),
               (136, 470, 625), (156, 479, 606), (161, 494, 581)]
     p.loft('plastic', [(s*241, q, (a+b)/2, 7, (b-a)/2)
-                       for q, a, b in _smooth_stations(guards)], axis='y', n=24)
+                       for q, a, b in smooth_stations(guards)], axis='y', n=24)
     for i in range(3):
         curve = [(-151+31*i, 493), (-132+30*i, 524), (-101+28*i, 556-13*i),
                  (-60+18*i, 584-21*i), (-12, 601-24*i)]
-        p.tube('black', [(s*247.5, q, z) for q, z in _smooth_stations(curve)], 4, n=9)
+        p.tube('black', [(s*247.5, q, z) for q, z in smooth_stations(curve)], 4, n=9)
     p.box('black', (s*249, 94, 524), (11, 86, 56), 5, 3)
     p.box('amber', (s*256, 94, 524), (8, 64, 38), 3, 3)
     for i in range(7):
@@ -568,7 +549,7 @@ def _armrest(g, s, label):
     p.box('dark_metal', (x, 17, h-56), (43, 62, 33), 5, 3)
     p.bolt((x+s*21, 17, h-56), (s, 0, 0), 8)
     # A thin hard substrate and a separately rolled top pad form the arm cap.
-    rows = list(_smooth_stations([
+    rows = list(smooth_stations([
         (-188, 13, -12,  7), (-179, 28, -5, 13),
         (-162, 36,  -1, 16), (y,    38,  0, 18),
         (-45,  38,   0, 17), (41,   34,  0, 16),
@@ -640,7 +621,7 @@ def _leg_support(g):
             def end(d, w, h):
                 return [cup(d, w*j/6, h*j/6) for j in range(5, 0, -1)]+[[to_world(0, d, 0)]]
 
-            rows = [cup(*layer) for layer in layers]
+            rows = [cup(*layer) for layer in (*smooth_stations(layers), layers[-1])]
             if mat == 'vinyl':
                 rows = end(*layers[0])[::-1]+rows
             q._skin(mat, rows+end(*layers[-1]))
@@ -664,7 +645,7 @@ def _footboard(g, s, label):
     # Rounded herringbone lands. The central land fixes the support datum.
     for i in range(-9, 9):
         w = 61 - 7*max(0, abs(i)-7)
-        p.loft('tread', [(x+u*w, y+12*i + (abs(u)*6 if i else 0), top-2, r, 2)
+        p.loft('rubber', [(x+u*w, y+12*i + (abs(u)*6 if i else 0), top-2, r, 2)
                          for u, r in ((-1, 2), (-.94, 3.5), (-.11, 3.5), (0, 3.5),
                                       (.11, 3.5), (.94, 3.5), (1, 2))],
                axis='x', n=12)
@@ -681,9 +662,7 @@ def _footboard(g, s, label):
             p.bolt((x+sign*50, y+dy, top-17), (0, 0, -1), 4, 'black')
     for dy in (-89, 84):
         p.box('dark_metal', (x, y+dy, top-18), (102, 5, 4.5), 1.7, 2)
-    p.bend('rubber', [(x-49, -369, 107), (x-47, -351, 131),
-                      (x, -339, 134), (x+47, -351, 131), (x+49, -369, 107)],
-           5, fillet=13, n=10)
+    p.tube('rubber', [(x-49*cos(pi*j/24), -369+31*sin(pi*j/24), 106+30*sin(pi*j/24)) for j in range(25)], 5, n=10)
 
 
 def _dashboard(p, centre):

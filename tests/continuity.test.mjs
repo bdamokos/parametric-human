@@ -11,16 +11,18 @@ import { createPhone } from 'parametric-human/props/phones';
 import * as solvers from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { smooth } from './support/continuity.mjs';
+import { random, twister, utter } from './support/speech.mjs';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 // Taking a solver from here counts as checking it.
 const covered = new Set();
 const {
-  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateAided, evaluateDrive, evaluateLocomotionPose,
-  evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitDriver, fitRider, planAided, planDrive,
-  planFacialExpression, planFootsteps, planGazeShifts, planPassenger, planPropel, planPush, planSitToStand, rideAlong, sampleBreathing, sampleDrive,
-  sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePropelled, samplePupil, samplePushedThing, sampleStance, vehicleMotion,
+  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateAided, evaluateDrive, evaluateHandrail,
+  evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitDriver, fitRider,
+  planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planPassenger, planPropel,
+  planPush, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive, sampleEmphasis, sampleEyeLife, sampleFacialExpression,
+  sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil,
+  samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
 const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
@@ -42,12 +44,27 @@ const posed = place => t => (place(t), human.root.updateMatrixWorld(true), benda
 // rounds, which leaves steps of up to two millimetres, less than it moves in a frame.
 const walking = { fastest: 6 }, daily = { fastest: 3 }, touching = { ...daily, jump: 2e-3 }, holding = { ...walking, jump: 2e-3 };
 
+const stairs = rise => solvers.groundStairs({ rise, run: .29, count: 3, start: 1 });
+
 for (const [name, options] of Object.entries({
   'a walk': { targetPos: { x: 1, z: 3 }, targetYaw: 1.4 }, 'a side step': { targetPos: { x: .2, z: .08 } },
   'a turn on the spot': { targetPos: { x: 0, z: 0 }, targetYaw: Math.PI }, 'a brisk walk': { targetPos: { x: 0, z: 4 }, speed: 1.65 },
 })) test(name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, ...options });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, ...walking });
+});
+
+for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with a hand on the rail: ' + grip, () => {
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground: stairs(.17) });
+  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.41, 1.58], [-.36, 1.41, 2]], grip });
+  assert.equal(plan.holds.length > 1, grip === 'hold');
+  smooth('rail', posed(t => (evaluateLocomotionPose(skeleton, route, t), evaluateHandrail(skeleton, plan, t))), { to: route.duration, step: 1 / 30, ...walking });
+});
+
+for (const [name, ground] of Object.entries({ 'down stairs': stairs(-.17), 'over cobbles': solvers.groundCobbles({ seed: 3 }),
+  'onto ice': { height: () => 0, friction: (x, z) => z > 1.5 ? .1 : .8 }, 'up a kerb': solvers.groundStairs({ rise: .14, run: 5, count: 1, start: 1 }) })) test('a walk ' + name + ' is continuous', () => {
+  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground });
+  smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...walking });
 });
 
 for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuous with every support', () => {
@@ -77,6 +94,14 @@ test('drivers are continuous', { skip: !process.env.HUMAN_BASES }, async () => {
       Object.fromEntries(joints.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: .35, ...touching });
   }
   figure.dispose();
+});
+
+test('arms that fold are continuous', () => {
+  human.setPose({});
+  const { x, y, z } = body().hand_l, weight = (t, late) => Math.sin(Math.PI * Math.min(1, Math.max(0, (t - late) / 1.4))) ** 2;
+  const fold = (side, high, far) => ({ position: new Vector3(side * .1, y + .3 + high, z + far), palmNormal: new Vector3(0, 0, -1), fingerDir: new Vector3(side, .2, -.2) });
+  const plan = planArmMotion(skeleton, t => ({ left: { ...fold(-Math.sign(x), .03, .3), weight: weight(t, 0) }, right: { ...fold(Math.sign(x), 0, .23), weight: weight(t, .1) } }), { to: 1.6, pose: () => human.setPose({}) });
+  smooth('folding', posed(t => (human.setPose({}), plan.solve(t))), { to: 1.6, ...daily });
 });
 
 const moved = ({ position, quaternion }) => ({ thing: position, turn: quaternion.toArray() });
@@ -159,6 +184,13 @@ test('faces and gaze are continuous', () => {
   smooth('blinks', t => { const { blink, eyes } = sampleEyeLife(t, { seed: 2 }); return { blink, eyes: [eyes.yaw, eyes.pitch] }; }, { to: 12, fastest: { blink: 40, eyes: 900 } });
 });
 
+test('speech is continuous at three times the tempo', () => {
+  const plan = planSpeech(utter(twister, { tempo: 3, next: random(3) }));
+  const none = { alveolar: 0, sibilant: 0, velar: 0, retroflex: 0, palatal: 0, low: 0, back: 0 };
+  smooth('mouth', t => { const { morphs, tongue } = sampleViseme(plan, t); return { ...morphs, ...none, ...tongue }; }, { from: -.4, to: plan.end + .4, fastest: 60 });
+  smooth('emphasis', t => ({ stress: sampleEmphasis(plan, t).stress }), { from: -.4, to: plan.end + .4, fastest: 40 });
+});
+
 test('breath, sway and tremor are continuous', () => {
   smooth('breath', t => { const { chest, lift, abdomen } = sampleBreathing(t); return { chest, lift, abdomen }; }, { to: 12, fastest: .05 });
   smooth('sway', t => { const { x, z, pressure } = samplePosturalSway(t, { seed: 3 }); return { centre: [x, z], pressure: [pressure.x, pressure.z] }; }, { to: 30, fastest: { centre: .1 } });
@@ -183,6 +215,11 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
     return bones.map(bone => bone.matrixWorld.elements.slice());
   };
   const first = names.map(show);
+  // Free arms rest on the clothes, they are not held away from them.
+  const hand = ({ bones }) => 1000 * Math.abs(bones.hand_l.getWorldPosition(new Vector3()).x);
+  figure.setPose({});
+  human.setPose({});
+  assert.ok(hand(figure) - hand(human) < 30, 'over a hoodie the hand hangs ' + (hand(figure) - hand(human)).toFixed(0) + ' mm further out');
   // Whatever a solver left on the bones is gone. The jaw and tongue belong to the face.
   for (const [i, name] of [...names.entries()].reverse()) {
     for (const bone of bones) if (!/jaw|tongue/.test(bone.name)) bone.rotateX(.3);
@@ -196,8 +233,8 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
 
 test('every solver that samples time is in this file', () => {
   // Those that build on the frame before have their own tests, and the others are not functions of time.
-  const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
-  const timeless = ['sampleBloodFlow', 'sampleGait', 'samplePath', 'sampleSoftTissue', 'createChannelMixer'];
+  const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createArmMotion', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
+  const timeless = ['createHairSurface', 'sampleBloodFlow', 'sampleGait', 'samplePath', 'sampleSoftTissue', 'createChannelMixer'];
   for (const name of Object.keys(solvers).filter(name => /^(sample|evaluate|create)[A-Z]/.test(name))) {
     assert.ok(covered.has(name) || stepped.includes(name) || timeless.includes(name), name + ' needs a line in this file');
   }

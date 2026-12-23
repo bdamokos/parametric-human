@@ -7,7 +7,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { bodyCapsules, checkDriver, evaluateDrive, findWay, fitDriver, planDrive, poseDriver, readVehicle, sampleDrive, samplePath } from 'parametric-human/solvers';
 import { createAid, moveAid, readAid } from 'parametric-human/props/aids';
-import { handSkin, patch, patchPoint, poseSkin } from '../src/solvers/hand-contact.mjs';
+import { handSkin, patch, patchPoint, poseSkin } from '../src/shared/hand-contact.mjs';
 
 const { PI } = Math, degree = PI / 180, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 // A straight corridor along z with walls at x = ±half, for a box from z0 to z1

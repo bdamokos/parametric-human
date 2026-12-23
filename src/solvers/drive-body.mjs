@@ -6,7 +6,7 @@ import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { SWIVEL, gripBar, gripStick, handTurn } from './control-grip.mjs';
 import { readVehicle, sampleDrive } from './drive.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
-import { handSkin, patch, patchPoint, poseSkin } from './hand-contact.mjs';
+import { handSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mjs';
 import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
 import { X, Y, Z, rotation } from './locomotion-rig.mjs';
 import { blur } from './push-plan.mjs';

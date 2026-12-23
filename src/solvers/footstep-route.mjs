@@ -58,12 +58,40 @@ export const slopeStep = slope => 1 / (1 + (slope > 0 ? 1.2 : 2.4) * slope * slo
 
 // The last step before the feet come together hardly shortens in a slow walk
 // and gives up a sixth of its length in a fast one.
-export const lastStep = pace => clamp(.89 - .24 * (pace - 1), .8, .97);
+export const lastStep = pace => clamp(.86 - .22 * (pace - 1), .78, .95);
 const FIRST = .79;
+
+// How badly a sole rests: 0 for a whole one.
+function poor(sole, rest) {
+  const steep = Math.max(0, Math.abs(rest.along) - .3) + 1.5 * Math.max(0, Math.abs(rest.across) - .15);
+  // A heel over the edge is common going up and costs less than toes in the air.
+  const miss = (1 - rest.support) * (rest.support < 1 && Math.abs(rest.along) < .1 && rest.back - sole.back > sole.front - rest.front ? .6 : 1);
+  // Nobody stands on the slant between two treads.
+  return 10 * miss * miss + 40 * miss * Math.abs(rest.along) + (rest.held ? 0 : 6) + 30 * steep * steep;
+}
+
+// How far to move a place to stand along `yaw`, in metres, so that both feet
+// have ground under them. People asked to stop in the middle of a tread stop
+// where their shoes fit. 0 where the place is good, or nothing near is better.
+export function standingShift({ ground, soles, feet, yaw, legLength }) {
+  const drafts = { left: draftSole(soles.left), right: draftSole(soles.right) }, scale = legLength / .82;
+  const cost = shift => Math.max(...['left', 'right'].map(side => {
+    const { position: { x, z }, yaw: toes } = feet[side], sole = drafts[side];
+    return poor(sole, restSole(sole, ground, x - Math.sin(yaw) * shift, z + Math.cos(yaw) * shift, toes));
+  }));
+  const here = cost(0);
+  if (here < .3) return 0;
+  let best = here, found = 0;
+  for (let k = 1; k <= 18; k++) for (const shift of [-.01 * k * scale, .01 * k * scale]) {
+    const c = cost(shift) + 20 * shift * shift;
+    if (c < best) { best = c; found = shift; }
+  }
+  return best < .6 * here ? found : 0;
+}
 
 export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0, maxStep = null }) {
   const from = { height: start, along: survey.slope(0) }, soles = { left: draftSole(full.left), right: draftSole(full.right) };
-  const ds = Math.max(.0125 * legLength / .82, distance / 900), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
+  const ds = clamp(distance / 900, .0125 * legLength / .82, .05 * legLength / .82), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
   const grow = .012 * legLength / .82, unit = .33 * legLength, final = lastStep(pace);
   const wish = s => (maxStep ? Math.min(preferred, maxStep(s)) : preferred) * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
   // Leave the toes some way to rise in front of a riser.
@@ -80,13 +108,10 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
     if (key !== null && memo.has(key)) return memo.get(key);
     let best;
     // Step aside a little when the ground straight ahead is poor.
-    for (const aside of [0, .022, -.022, .044, -.044]) {
+    // The walk ends on its mark.
+    for (const aside of s >= distance - 1e-9 ? [0] : [0, .022, -.022, .044, -.044]) {
       const p = foot(s, which, aside * legLength / .82), rest = restSole(soles[which], ground, p.x, p.z, p.yaw, { grow });
-      const steep = Math.max(0, Math.abs(rest.along) - .3) + 1.5 * Math.max(0, Math.abs(rest.across) - .15);
-      // A heel over the edge is common going up and costs less than toes in the air.
-      const miss = (1 - rest.support) * (rest.support < 1 && Math.abs(rest.along) < .1 && rest.back - soles[which].back > soles[which].front - rest.front ? .6 : 1);
-      // Nobody stands on the slant between two treads.
-      const cost = 10 * miss * miss + 40 * miss * Math.abs(rest.along) + crowding(soles[which], p, rest) + (rest.held ? 0 : 6) + .3 * slipperiness(rest.friction, rest.steep) + 30 * steep * steep + 60 * aside * aside;
+      const cost = poor(soles[which], rest) + crowding(soles[which], p, rest) + .3 * slipperiness(rest.friction, rest.steep) + 60 * aside * aside;
       if (!best || cost < best.cost - 1e-9) best = { cost, rest, aside, s, side: which };
       if (best.cost < .02 + 60 * aside * aside) break;
     }

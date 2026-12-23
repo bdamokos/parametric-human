@@ -91,7 +91,7 @@ _SECTION = [
 
 
 def _wing(p, s, rows, compact=False, front=False):
-    sections = _smooth(rows, 5)
+    sections = _smooth(rows, 4)
     def at(row, q, v):
         y, inner, outer, low, crown = row
         x = inner+(outer-inner)*q
@@ -110,8 +110,8 @@ def _wing(p, s, rows, compact=False, front=False):
                        [(.956, .12), (.989, .08), (.988, -.01),
                         (.968, -.07), (.906, -.08), (.887, .12), (.853, .35)]]
                        for row in sections[1:-1]])
-    bead = [at(row, .998, .25) for row in sections[5:-5]]
-    p.tube('alloy' if compact else 'chrome', bead, 1.65 if compact else 2.15, 8)
+    bead = [at(row, .998, .25) for row in sections[4:-4]]
+    p.tube('alloy' if compact else 'chrome', bead, 1.65 if compact else 2.15, 6)
     if compact:
         # A flush retroreflector follows the top of each trailing mudguard.
         def reflector(x, y, depth):
@@ -154,7 +154,7 @@ def _wing(p, s, rows, compact=False, front=False):
         _insert(p, cover, patch, (cx, 0), (w*1.03, d*1.035), 6.1, 10.6, 2.85, 40, curved=True)
 
 
-def _shell(p, mat, stations, side, *, steps=4, n=80):
+def _shell(p, mat, stations, side, *, steps=3, n=80):
     """Z sections with a surface evaluator for fittings on the leading/trailing face."""
     sections = _smooth(stations, steps)
     p.loft(mat, [(0, y, z, w, d, power) for z, y, w, d, power in sections], n=n)

@@ -47,7 +47,7 @@ function lay(moves, who) {
   };
 }
 
-export function planSupports({ rig, arms, aid, pattern, weaker, bearing, route, pace, height, sloping }) {
+export function planSupports({ rig, arms, aid, pattern, weaker, bearing, weight, route, pace, height, sloping }) {
   const type = PATTERNS[pattern], L = rig.legLength, tempo = Math.sqrt(L / .82) / pace, D = route.length;
   const weak = weaker.side, strong = other(weak), names = { W: weak + 'Foot', S: strong + 'Foot', w: weak + 'Tip', s: strong + 'Tip', F: 'frame' };
   const held = type.held || bearing === 0, frame = aid.support.hands === 2, ahead = aid.support.beside.ahead;
@@ -84,7 +84,7 @@ export function planSupports({ rig, arms, aid, pattern, weaker, bearing, route, 
   const plan = { pattern, moves, movers, duration, count, stride, rest, held, weak, strong, frame, route, height, sloping, aid, arms, tempo, begin, beat: type.beat * tempo };
   plan.out = held ? { [strong]: .45, [weak]: 1 } : { left: 1, right: 1 };
   plan.half = clamp(.105 * L, .075, .1);
-  bodyOf(plan, rig, type, bearing);
+  bodyOf(plan, rig, type, bearing, weight);
   return plan;
 }
 
@@ -210,7 +210,7 @@ function loadOf({ last, next }, t, ramp, early = 0) {
 // the right one, in radians.
 export const sideways = (more, arms) => 5 * degree * Math.tanh(1.1 * more / arms.half / (5 * degree));
 
-function bodyOf(plan, rig, type, bearing) {
+function bodyOf(plan, rig, type, bearing, weight) {
   const { movers, duration, sloping, aid, arms, weak, frame, held } = plan, n = Math.ceil(duration * HZ) + 1, at = i => i / HZ, L = rig.legLength, ramp = .17 * plan.tempo;
   const list = f => Array.from({ length: n }, (_, i) => f(at(i), i)), width = Math.round(.26 * HZ * plan.tempo);
   // What each support carries of the weight. The weaker leg takes its `bearing`
@@ -267,12 +267,14 @@ function bodyOf(plan, rig, type, bearing) {
   const slope = blur(list((t, i) => { const { p } = hipsAt(t, i); return sloping ? Math.atan2(plan.height(p.x - .2 * Math.sin(p.yaw), p.z + .2 * Math.cos(p.yaw)) - plan.height(p.x + .2 * Math.sin(p.yaw), p.z - .2 * Math.cos(p.yaw)), .4) : 0; }), 12);
   const wish = list((t, i) => type.lean * degree + .6 * slope[i] + clamp(.3 * (grips.reduce((sum, who) => sum + movers[who](t).s, 0) / grips.length - s[i] - aid.support.beside.ahead * .6), -9 * degree, 12 * degree));
   let lean = blur(wish, 9), y = beneath(tall, 4);
-  const sidesOf = who => who === 'frame' ? sides : [who.slice(0, -3)], lift = arms.collar * Math.sin(3 * degree);
+  const sidesOf = who => who === 'frame' ? sides : [who.slice(0, -3)];
+  // The weight on the hands pushes the shoulders up.
+  const lift = Object.fromEntries(grips.map(who => [who, blur(carried.map(l => arms.shift(undefined, weight * l[who] / sidesOf(who).length).y), 4)]));
   // Shoulders of a trunk that may lean a little more than it wants to.
   if (!frame) placeTips(plan, rig, (t, side) => { const i = Math.min(n - 1, Math.round(t * HZ)), { p } = hipsAt(t, i), at = shoulders(p, y[i], lean[i] + 3 * degree, side, facing[i]); at.y -= .01; return { at, yaw: p.yaw }; }, t => { const { p } = hipsAt(t, Math.min(n - 1, Math.round(t * HZ))); return hipsOf(arms, aid, p, p.yaw); });
   // Where the arms do not reach, the trunk goes down to the hands, and the hips
   // with it when that is not enough.
-  const lacks = (who, side, t, i, y, lean, bow) => { const { p } = hipsAt(t, i), at = shoulders(p, y, lean, side, facing[i], bow); at.y += lift; return shortOf(aid, side, arms, at, hold(who, side, t), p.yaw) + .003; };
+  const lacks = (who, side, t, i, y, lean, bow) => { const { p } = hipsAt(t, i), at = shoulders(p, y, lean, side, facing[i], bow); at.y += lift[who][i]; return shortOf(aid, side, arms, at, hold(who, side, t), p.yaw) + .003; };
   // First it bows to the side of the hand that lacks more.
   const bow = blur(list((t, i) => {
     const [left, right] = sides.map(side => { const who = frame ? 'frame' : side + 'Tip'; return movers[who](t).swing === null ? Math.max(0, lacks(who, side, t, i, y[i], lean[i], 0)) : 0; });

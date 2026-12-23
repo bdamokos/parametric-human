@@ -8,7 +8,7 @@ import { readAid } from '../shared/aids.mjs';
 import { planBalance } from './balance.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { solveHandChain } from './hand-ik.mjs';
-import { X, Z, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
+import { X, Z, carryArm, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
 import { RADIUS, holdTarget, shoulderHeight, standHold } from './hand-holds.mjs';
 import { parkThing } from './parked.mjs';
 import { evaluateSeated, planSeated } from './passenger-seat.mjs';
@@ -145,7 +145,7 @@ export function evaluatePassenger(human, plan, t, { pose = {}, life, vehicle } =
   // the person sways or steps.
   for (const side of sides) if (!plan.holds.some(h => h.side === side) && !pose.joints?.['shoulder_' + side[0]]) {
     const out = sign(side) * (16 * degree * now.busy + .8 * Math.abs(body.lean.x));
-    setWorld(rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * body.lean.z)).multiply(aim(rig[side].arm)));
+    carryArm(skeleton, side, rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * body.lean.z)).multiply(aim(rig[side].arm)));
   }
   // The head stays level, a little late.
   if (neck && head) { setWorld(neck, tip({ x: body.lean.x - .5 * lag.x, z: body.lean.z - .5 * lag.z }, 1).multiply(before[3])); setWorld(head, tip({ x: body.lean.x - .88 * lag.x, z: body.lean.z - .88 * lag.z }, 1).multiply(before[4])); }

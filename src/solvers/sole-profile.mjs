@@ -7,14 +7,14 @@ import { degree } from './footstep-plan.mjs';
 // How far the toes bend back under a lifting heel. Up to about twenty degrees
 // they stay flat. Then they give less and less, and the foot rolls on over
 // their tips, which raises the ankle further before it leaves the floor.
-const FLAT = 22 * degree, GIVE = 15 * degree;
+const FLAT = 18 * degree, GIVE = 8 * degree;
 export function toesUnder(lift) {
   const x = Math.max(0, lift - FLAT);
-  return lift - .6 * x * x / (x + GIVE);
+  return lift - .85 * x * x / (x + GIVE);
 }
 const toeRate = lift => {
   const x = Math.max(0, lift - FLAT);
-  return .6 * x * (x + 2 * GIVE) / (x + GIVE) ** 2;
+  return .85 * x * (x + 2 * GIVE) / (x + GIVE) ** 2;
 };
 
 export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
@@ -60,7 +60,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   // velocity of whichever vertex touches the ground, once at calibration.
   // This lets the contact migrate along a rounded heel without skating.
   const increment = degree / 2;
-  const zero = 150, travel = new Float64Array(zero + 61);
+  const zero = 180, travel = new Float64Array(zero + 61);
   function tabulate(dir, count) {
     for (let i = 1; i <= count; i++) {
       const t = dir * (i - .5) * increment, c = Math.cos(t), s = Math.sin(t);
@@ -77,7 +77,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
       travel[zero + dir * i] = travel[zero + dir * (i - 1)] + dir * increment * velocity;
     }
   }
-  tabulate(-1, 150);
+  tabulate(-1, zero);
   tabulate(1, 60);
   function profile(pitch, bend) {
     const c = Math.cos(pitch), s = Math.sin(pitch);
@@ -91,19 +91,21 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   return Object.assign(profile, solePoints(vertices, ball.z));
 }
 
-// The lowest vertex in each cell of a 1 cm grid. `r` is its height above a
-// level floor. Enough to lay the sole on uneven ground.
+// The lowest vertex in each cell of a 1 cm grid, and across the toe cap those
+// the foot rolls over as it leaves. `r` is the height above a level floor.
+// Enough to lay the sole on uneven ground.
 export function solePoints(vertices, ball) {
   let floor = Infinity, back = Infinity, front = -Infinity;
   for (const v of vertices) floor = Math.min(floor, v.y + v.toeY);
-  const cells = new Map();
+  const cells = new Map(), tips = [45, 60, 75].map(lift => lift * degree);
   for (const v of vertices) {
-    const r = v.y + v.toeY - floor, z = v.z + v.toeZ;
-    if (r > .035) continue;
-    const key = Math.round(v.x / .010) + ',' + Math.round(z / .010), old = cells.get(key);
-    if (!old || r < old.r) cells.set(key, { x: v.x, z, r, y: v.y, along: v.z, toeY: v.toeY, toeZ: v.toeZ });
+    const r = v.y + v.toeY - floor, z = v.z + v.toeZ, across = Math.round(v.x / .010);
+    const q = { x: v.x, z, r, y: v.y, along: v.z, toeY: v.toeY, toeZ: v.toeZ };
+    const keep = (key, low) => { if (!(cells.get(key)?.low <= low)) cells.set(key, { q, low }); };
+    if (r <= .035) keep(across + ',' + Math.round(z / .010), r);
+    for (const lift of tips) keep(across + ' tip ' + lift, rollPoint(q, -lift, toesUnder(lift))[1]);
   }
-  const points = [...cells.values()];
+  const points = [...new Set([...cells.values()].map(cell => cell.q))];
   for (const { z } of points) { back = Math.min(back, z); front = Math.max(front, z); }
   return { points, back, front, ball };
 }

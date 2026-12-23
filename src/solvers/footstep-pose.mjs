@@ -2,14 +2,17 @@
 // contract's joint names. Axes and layering: docs/solvers.md.
 import { Matrix4, Vector3 } from 'three';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
+import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
 import { toesUnder } from './sole-profile.mjs';
-import { groundFeet, trend } from './footstep-ground.mjs';
+import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
-import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
+import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
 
 const blend = (a, b, t) => a + (b - a) * t;
+// When in its swing a foot points down the most, and a knee bends the most.
+const KICK = .08, BENT = .32;
 const minimumJerk = value => {
   const t = clamp(value);
   return t * t * t * (10 + t * (6 * t - 15));
@@ -26,7 +29,12 @@ export function measureLegs(skeleton) {
     hips: { l: left.offset.toArray(), r: right.offset.toArray() } };
 }
 
-export function planFootsteps(options) {
+const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'variability', 'seed', 'ground', 'load', 'profile'];
+export function planFootsteps(options = {}) {
+  const other = Object.keys(options).find(key => !OPTIONS.includes(key));
+  if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
+  if (!options.targetPos) throw new TypeError('Expected targetPos, the place to walk to');
   const rig = options.skeleton && rigFor(options.skeleton);
   return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
     legLength: rig ? rig.legLength : options.legLength, soles: rig ? { left: rig.left.under, right: rig.right.under } : undefined });
@@ -81,7 +89,7 @@ function turning({ knots }, time) {
 function phase(plan, time, rig) {
   const { steps, knots, weightBias, apa, legLength: L } = plan;
   const { gait } = knots[0];
-  const rest = { center: knots[0].center.clone(), yaw: knots[0].yaw, gait,
+  const rest = { time, center: knots[0].center.clone(), yaw: knots[0].yaw, gait,
     sway: weightBias * .039 * L, drop: weightBias * .043, twist: 0, drive: 0, swing: 0 };
   if (!steps.length) return rest;
   let i = 0;
@@ -123,7 +131,7 @@ function phase(plan, time, rig) {
   const list = t ** 2 * (1 - t) ** 5 / ((2 / 7) ** 2 * (5 / 7) ** 5);
   p.drop = stance * list * blend(.043, amplitude, drive);
   // The shoulders lead the hips over the leg that carries.
-  p.over = p.drive * stance * Math.sin(Math.PI * clamp(t * 1.12 + .02 * (1 - t))) ;
+  p.over = p.drive * stance * Math.sin(Math.PI * (1 - (1 - t) ** 1.22));
   p.sway = L * blend(plan.arrival && time > plan.arrival.start ? .031 : .041, (.0215 + .003 * breadth) * p.gait.pace ** -.7, drive) * shift;
   if (!i) {
     const load = apa ? minimumJerk(time / apa.end) : 0;
@@ -206,7 +214,7 @@ const heelDuration = (landing, next) => next.start + .105 * next.duration - land
 function footAt(rig, plan, phase, side) {
   const { step, prev, next, time } = phase, leg = rig[side];
   let plant = plan.feet[side], pitch = 0, swing = null;
-  let lift = 0, toeBend = 0, progress = 0;
+  let lift = 0, toeBend = 0, progress = 0, fall = 0;
   if (step) {
     const impact = (a, b) => {
       if (!a?.strike) return 0;
@@ -234,24 +242,26 @@ function footAt(rig, plan, phase, side) {
       pitch = impact(step, next);
     } else {
       swing = (time - step.lift) / (step.land - step.lift);
-      const s = smooth(swing ** (contact(rig, step).delay ?? 1));
-      progress = s;
+      const { s, fall: h } = travel(step, swing, contact(rig, step).delay);
+      progress = s; fall = h;
       const start = push(prev, step), end = impact(step, next);
       const heel = prev?.roll ?? 0;
-      const peak = start - 6 * degree * heel;
+      // On the way up the toes go on pointing down until the foot is over the edge.
+      const { up: climb = 0 } = step, kick = blend(KICK, .3, climb), soon = blend(.8, 1, climb);
+      const peak = start - (2 + 10 * climb) * degree * heel;
       const duration = step.land - step.lift;
       const rate = heel ? prev.gait.pushExponent * start * duration / (step.lift - prev.start - .55 * prev.duration) : 0;
       // A foot that will land on its ball is ready for it by mid-swing.
       const early = end < 0;
-      pitch = swing < .17 ? hermite(swing / .17, start, peak, rate * .17, 0)
-        : early ? blend(peak, end, smooth((swing - .17) / .45))
-        : hermite((swing - .17) / .83, peak, end, 0, -2.5 * end);
+      pitch = swing < kick ? hermite(swing / kick, start, peak, rate * kick, 0)
+        : early ? blend(peak, end, smooth((swing - kick) / .5))
+        : hermite(((swing - kick) / (1 - kick)) ** soon, peak, end, 0, -2.5 * end);
       // Match the heel's incoming angular velocity within terminal
       // swing, without changing toe clearance through the pass.
       const finalRate = end && ratesOf(rig, leg, step).impactRate * end * duration / heelDuration(step, next);
-      pitch += (finalRate - (early ? 0 : 2.5 * end / .83)) * (1 - swing) * swing ** 18;
+      pitch += (finalRate - (early ? 0 : 2.5 * end * soon / (1 - kick))) * (1 - swing) * swing ** 18;
       plant = { position: step.arc(s), yaw: blend(step.from.yaw, step.to.yaw, s) };
-      lift = plan.legLength * (.05 - .035 * heel) * Math.sin(Math.PI * swing) ** 2;
+      lift = plan.legLength * (.05 - .035 * heel) * Math.sin(Math.PI * swing ** 1.5) ** 2;
     }
   }
   if (pitch < 0) toeBend = toesUnder(-pitch) * (swing === null ? 1 : 1 - smooth(swing / .62) + (step.strike < 0 ? smooth((swing - .7) / .3) : 0));
@@ -266,7 +276,7 @@ function footAt(rig, plan, phase, side) {
     height = leg.height + offset.y;
   }
   const ankle = new Vector3(0, height + lift, forward).applyQuaternion(face(plant.yaw)).add(plant.position);
-  return { side, plant, yaw: plant.yaw, pitch, ankle, toeBend, swing, progress, base: height, planted: swing === null,
+  return { side, plant, yaw: plant.yaw, pitch, ankle, toeBend, swing, progress, fall, base: height, planted: swing === null,
     patch: swing !== null ? null : pitch < 0 ? 'ball' : pitch > 0 ? 'heel' : 'flat' };
 }
 
@@ -296,7 +306,7 @@ function supportFlex(t, gait) {
   if (t < .67) return blend(peak, low, smooth((t - .17) / .42));
   // The heel rises first. Most pre-swing flexion occurs after the
   // opposite heel touches down (t=.89).
-  return low + (gait.preSwing - low) * clamp((t - .67) / (.33 + gait.transfer)) ** 2.2;
+  return low + (gait.preSwing - low) * clamp((t - .67) / (.33 + gait.transfer)) ** 1.9;
 }
 
 function frameAt(rig, plan, time) {
@@ -393,8 +403,6 @@ function balance(rig, plan, frame) {
   const L = rig.legLength;
   wantedHeight(rig, plan, frame);
   center.y = smoothHeight(rig, plan, p.time);
-  // On real ground the reach of both legs is settled once for the whole route.
-  if (plan.ground) return frame;
   for (const side of sides) {
     const leg = rig[side], foot = feet[side];
     // A swinging foot follows the hips and does not pull them down, except in
@@ -425,19 +433,22 @@ function body(rig, plan, frame) {
     const leg = rig[side], foot = feet[side];
     if (!foot.planted) {
       const t = foot.swing;
-      const fullStep = p.step.kind === 'walk' && p.prev?.roll;
-      const peak = p.gait.swing * (fullStep ? 1 : .71);
-      const angle = t < .38 ? hermite(t / .38, flexAt(rig, plan, p.step, 'lift'), peak, 36, 0)
-        : hermite((t - .38) / .62, peak, flexAt(rig, plan, p.step, 'land'), 0, 30);
+      // A knee swings high after a push from behind, not out of a short step.
+      const pushed = p.step.kind === 'walk' && p.prev?.roll ? clamp(1.1 * p.prev.push / p.prev.gait.toeOff) : 0;
+      const peak = p.gait.swing * blend(.71, 1, pushed);
+      const angle = t < BENT ? hermite(t / BENT, flexAt(rig, plan, p.step, 'lift'), peak, 45, 0)
+        : hermite((t - BENT) / (1 - BENT), peak, flexAt(rig, plan, p.step, 'land'), 0, 30);
       const extra = center.y - heightAt(leg, foot, center, angle);
       const width = .011 * smooth(t / .2) * smooth((1 - t) / .19);
       foot.ankle.y -= cap(0, -extra, width) * smooth(p.drive / .6);
-      foot.ankle.y += Math.max(0, center.y - heightAt(leg, foot, center, 1.5));
+      // On real ground the hips come down for a foot that is about to land.
+      const own = plan.ground ? smooth(Math.min(t, 1 - t) / .25) : 1;
+      foot.ankle.y += own * Math.max(0, center.y - heightAt(leg, foot, center, 1.5));
     }
   }
 }
 
-function poseUpper(rig, plan, p, orient) {
+function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
   const lean = -.30 * p.drop - (.015 + p.gait.limp) * (p.over ?? 0);
   const chestYaw = p.facing.chest + p.gait.thorax * degree * (p.chest ?? p.twist);
@@ -461,7 +472,7 @@ function poseUpper(rig, plan, p, orient) {
     const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + 1.8 * carry;
     const frame = chest.clone().multiply(rotation(Z, dir * (hang.abduct + .17 * p.gait.guard))).multiply(rotation(X, hang.back - angle))
       .multiply(rotation(Y, -dir * hang.roll));
-    setWorld(arm.arm, frame);
+    carryArm(skeleton, side, arm.arm, frame);
     // The elbow gives a little more on the forward swing. The hand trails.
     frame.multiply(rotation(X, -hang.flex - .35 * p.gait.guard - (13 * p.drive + 11 * dir * p.swing) * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
@@ -471,38 +482,47 @@ function poseUpper(rig, plan, p, orient) {
   return chestYaw;
 }
 
-// The body over its feet, on the ground that the plan walks on.
-function settle(rig, plan, frame) {
+// The body over its feet at one moment.
+function frameOf(rig, plan, time) {
+  const frame = frameAt(rig, plan, time);
   body(rig, plan, frame);
-  if (plan.ground) groundFeet(rig, plan, frame, at => {
-    const f = frameAt(rig, plan, at);
-    body(rig, plan, f);
-    return f;
-  });
+  return frame;
 }
 
-// Where the hips travel, without posing anything. `settled` also takes them to
+// The same, on the ground that the plan walks on.
+function settled(rig, plan, time) {
+  // The swings of the whole route come first: they shape every frame.
+  if (plan.ground) readyGround(rig, plan, at => frameOf(rig, plan, at));
+  const frame = frameOf(rig, plan, time);
+  if (plan.ground) groundFeet(rig, plan, frame);
+  return frame;
+}
+
+// Where the hips travel, without posing anything. `grounded` also takes them to
 // the height that uneven or sloping ground asks for.
-export function sampleHips(skeleton, plan, t, settled = false) {
-  const rig = walkingRig(skeleton, plan), time = clamp(t, 0, plan.duration), frame = frameAt(rig, plan, time);
-  (settled ? settle : body)(rig, plan, frame);
+export function sampleHips(skeleton, plan, t, grounded = false) {
+  const rig = walkingRig(skeleton, plan), frame = (grounded ? settled : frameOf)(rig, plan, clamp(t, 0, plan.duration));
   return { position: frame.center, yaw: frame.p.yaw };
 }
 
-export function evaluateLocomotionPose(skeleton, plan, t) {
+export const evaluateLocomotionPose = (skeleton, plan, t) => poseWalk(skeleton, plan, t);
+
+// `arms: false` leaves the swinging arms where they are and does not rest them
+// against the clothes. That is most of the cost of a pose.
+export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
+  giveBack(skeleton);
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);
-  const frame = frameAt(rig, plan, time);
+  const frame = settled(rig, plan, time);
   const { p, center, orient, pelvisYaw, feet } = frame;
-  settle(rig, plan, frame);
   for (const side of sides) feet[side].hip.add(center);
   const pelvis = rig.pelvis.b;
   pelvis.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.parent.matrixWorld).invert());
   setWorld(rig.pelvis, orient);
   for (const side of sides) poseLeg(rig[side], feet[side], p.yaw);
-  const chestYaw = poseUpper(rig, plan, p, orient);
-  if (plan.armSwing !== false) solveArmClearance(skeleton, { ...plan.armSwing, swing: smooth(p.drive) });
+  const chestYaw = poseUpper(skeleton, rig, plan, p, orient);
+  if (arms && plan.armSwing !== false) solveArmClearance(skeleton, { ...plan.armSwing, swing: smooth(p.drive) });
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,
     headYaw: plan.headLead === false ? chestYaw : p.facing.head, gazeYaw: p.facing.gaze,

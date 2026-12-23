@@ -5,7 +5,7 @@
 // It reports demand. It does not say that a stair is safe.
 import { Vector3 } from 'three';
 import { degree, other } from './footstep-plan.mjs';
-import { evaluateLocomotionPose } from './footstep-pose.mjs';
+import { poseWalk } from './footstep-pose.mjs';
 import { legOf } from './walker.mjs';
 
 // Segment masses as shares of the body and where along each their centre lies
@@ -27,7 +27,7 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
   const saved = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
   const root = skeleton.bones[0], v = new Vector3(), w = new Vector3(), dt = .02, n = Math.ceil(plan.duration / dt) + 1;
   const frames = Array.from({ length: n }, (_, i) => {
-    const time = Math.min(plan.duration, i * dt), pose = evaluateLocomotionPose(skeleton, plan, time), centre = new Vector3();
+    const time = Math.min(plan.duration, i * dt), pose = poseWalk(skeleton, plan, time, { arms: false }), centre = new Vector3();
     for (const [a, b, share, along] of SEGMENTS) {
       if (!bones[a] || !bones[b]) continue;
       bones[a].getWorldPosition(v).lerp(bones[b].getWorldPosition(w), along);
@@ -49,7 +49,7 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
   const { steps, ground, walker } = plan;
   const report = steps.map((step, i) => {
     const { side } = step, next = steps[i + 1], rest = step.to.rest, own = legOf(walker, side);
-    const upTo = next ? steps[i + 2]?.lift ?? plan.duration : plan.duration;
+    const upTo = steps.slice(i + 1).find(s => s.side === side)?.lift ?? plan.duration;
     const recent = [];
     let moment = 0, bend = 0, lean = 0, slide = 0, clearance = null;
     for (let k = 1; k < n - 1; k++) {
@@ -103,7 +103,10 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
     if (ground && rest.friction - slide < limit.friction) flag('friction', rest.friction - slide, limit.friction, 'The ' + side + ' shoe has little grip to spare.');
     return entry;
   });
-  const worst = (key, pick) => pick(...report.map(r => r[key]).filter(x => x !== null));
+  const worst = (key, pick) => {
+    const values = report.map(r => r[key]).filter(x => x !== null);
+    return values.length ? pick(...values) : null;
+  };
   return { steps: report, duration: plan.duration, effort: worst('effort', Math.max), kneeMoment: worst('kneeMoment', Math.max), support: worst('support', Math.min),
     clearance: worst('clearance', Math.min), high: report.flatMap((r, step) => r.high.map(h => ({ step, side: r.side, ...h }))) };
 }

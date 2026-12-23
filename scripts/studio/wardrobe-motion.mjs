@@ -175,7 +175,7 @@ function lap({ skeleton, bones }, t) {
   const rest = ease(t, 1.26, 2.19) - ease(t, 3.08, 4.03);
   if (!rest) return 0;
   const joints = sides.flatMap(([s]) =>
-    ['clavicle', 'upperarm', 'lowerarm', 'hand'].map(name => bones[name + '_' + s]));
+    ['clavicle', 'scapula', 'upperarm', 'lowerarm', 'hand'].map(name => bones[name + '_' + s]));
   const before = joints.map(b => b.quaternion.clone());
   const targets = sides.map(([s, sign]) => {
     const knee = at(bones['calf_' + s]);

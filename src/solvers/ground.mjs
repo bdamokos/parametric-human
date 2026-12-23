@@ -5,7 +5,7 @@ const smooth = x => {
   const t = clamp(x, 0, 1);
   return t * t * (3 - 2 * t);
 };
-const read = (value, x, z) => typeof value === 'function' ? value(x, z) : value;
+const read = (from, key, x, z) => typeof from?.[key] === 'function' ? from[key](x, z) : from?.[key];
 
 // `ground` is a height callback (x, z) => metres, or { height, normal, sink,
 // friction } with a callback or a constant for each. `height` may also return
@@ -22,10 +22,10 @@ export function readGround(ground) {
     return y;
   };
   return { isGround: true, height, at(x, z) {
-    const h = source.height(x, z), all = typeof h === 'object' && h ? { ...source, ...h } : { ...source, height: h };
-    const sink = read(all.sink, x, z) ?? 0, friction = read(all.friction, x, z) ?? .8;
-    if (!(sink >= 0 && sink <= .4) || !(friction > 0)) throw RangeError('Expected sink from 0 to 0.4 m and positive friction');
-    let n = read(all.normal, x, z);
+    const h = source.height(x, z), of = key => read(typeof h === 'object' ? h : null, key, x, z) ?? read(source, key, x, z);
+    const sink = of('sink') ?? 0, friction = of('friction') ?? .8;
+    if (!(sink >= 0 && sink <= .2) || !(friction > 0)) throw RangeError('Expected sink from 0 to 0.2 m and positive friction');
+    let n = of('normal');
     const given = !!n;
     if (n) n = Array.isArray(n) ? n : [n.x, n.y, n.z];
     else {

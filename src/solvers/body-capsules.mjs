@@ -1,7 +1,7 @@
 // The body of a posed figure as capsules round its skin, to measure clearance.
 import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
-import { fittedPoints } from './hand-contact.mjs';
+import { fittedPoints } from '../shared/hand-contact.mjs';
 
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 // Each part with the joint it follows and the one it points to. Trunk and

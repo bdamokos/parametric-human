@@ -9,6 +9,7 @@ export function readTexture(map) {
   const { image, name } = map;
   let { data, width, height } = image ?? {};
   if (!data) {
+    if (!image) throw new TypeError(`Texture ${name || map.uuid} has no image yet`);
     // A browser holds decoded images rather than arrays. A canvas reads them.
     width ??= image?.naturalWidth;
     height ??= image?.naturalHeight;

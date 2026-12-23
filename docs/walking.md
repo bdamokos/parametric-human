@@ -30,7 +30,7 @@ On an assembled figure the solver reads the sole of the shoe or bare foot the fi
 | --- | --- | --- | --- |
 | `height(x, z)` | m | required | Height of the surface. It may return all four fields in one object. |
 | `normal` | direction | from the heights | Upward normal, `[x, y, z]` or `{ x, y, z }`. The feet are placed on the heights. `normal` only sets the slope that grip must hold, for heights too coarse to show it. |
-| `sink` | m | 0 | How far a loaded sole presses in, at most 0.4 m |
+| `sink` | m | 0 | How far a loaded sole presses in, at most 0.2 m |
 | `friction` | – | 0.8 | Dry floor 0.8, wet tiles about 0.3, wet ice about 0.1 |
 
 Four functions return a height callback. They face +Z, and a walk from the origin meets them after `start` metres.
@@ -49,7 +49,9 @@ const flight = groundStairs({ rise: .17, run: .29, count: 5, start: 0 });
 const ground = (x, z) => flight(5 - z, x - 2);
 ```
 
-The figure looks for footholds along the whole route before the first step. It shortens or stretches its steps on the way to a kerb, comes up close to a flight of stairs, takes it one tread at a time, steps aside a few centimetres for a better stone and leads with the stronger leg going up and the weaker one going down. A rigid sole rests on the highest points under it, so it bridges the joints between stones and hangs over a narrow tread. In swing the foot rises first and travels after, high enough to clear what lies in its way.
+The figure looks for footholds along the whole route before the first step. It shortens or stretches its steps on the way to a kerb, comes up close to a flight of stairs, takes it one tread at a time, steps aside a few centimetres for a better stone and leads with the stronger leg going up and the weaker one going down. A rigid sole rests on the highest points under it, so it bridges the joints between stones and hangs over a narrow tread. Going up, the foot rises first and travels after. Going down, it passes over the edge and is then lowered. It clears what lies in its way.
+
+A stop or a start where the shoes do not fit, such as the middle of a tread, moves along the walk to the nearest place where they do, at most 18 cm for a leg of 0.82 m. `route.startPos` and `route.targetPos` are the places after that, and `route.moved.start` and `route.moved.stop` say how far they moved, in metres. Feet you give with `leftFoot` and `rightFoot` stay where they are.
 
 - **Slippery ground** asks for shorter steps, a flatter foot at landing and more time on both feet, only where the slippery part lies.
 - **Soft ground** gives way under the weight and stays down. `footprintsAt(route, seconds)` lists the prints made so far. `pressFootprints(route, seconds, rest, out)` presses them into the vertices of a ground mesh.
@@ -67,8 +69,8 @@ The figure looks for footholds along the whole route before the first step. It s
 | `ankle` | degrees | 42 | Furthest the shin leans forward over a flat foot, knee bent |
 | `knee` | degrees | 110 | Furthest the knee bends under load in comfort |
 | `balance` | 0 to 1 | 1 | 1 is steady. Less gives shorter, flatter steps with more time on both feet. |
-| `weaker` | – | none | `{ side, strength, ankle, knee }`. Here `strength` is a share of the other leg, from 0 to 1. The figure limps, and takes stairs with both feet on each tread when one leg needs it. |
-| `spread`, `seed` | – | 0 | `spread: 1` draws a person from the range found at that age. The same seed gives the same person. |
+| `weaker` | – | none | `{ side, strength, ankle, knee }`. Here `strength` is a share of the other leg, from 0 to 1. The figure limps, and takes stairs with both feet on each tread, slowly, when one leg needs it. |
+| `spread`, `seed` | – | 0, the seed of the walk | `spread: 1` draws a person from the range found at that age. The same seed gives the same person. |
 
 `typicalWalker(options)` returns the completed record, which is also on `route.walker`. A sporty 80-year-old is `{ age: 80, speed: 1.35, strength: 1.6 }`.
 
@@ -76,7 +78,33 @@ Every walk varies a little from step to step. `seed` picks the variation, `varia
 
 ## Stopping
 
-The last steps shorten a little at higher speeds, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. [Hand over to idle motion](life.md#arrive-and-stand) at `route.duration`.
+The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. [Hand over to idle motion](life.md#arrive-and-stand) at `route.duration`.
+
+## A hand on the rail
+
+```js
+import { planHandrail, evaluateHandrail } from 'parametric-human/solvers';
+
+// Rail beside the stairs above: centre line from start to end, in metres.
+const rail = planHandrail({
+  skeleton: human.skeleton, route, radius: .02,
+  points: [[.36, .9, .65], [.36, 1.07, 1], [.36, 1.75, 2.16], [.36, 1.75, 2.56]],
+});
+
+// In your render loop, straight after evaluateLocomotionPose:
+evaluateHandrail(human.skeleton, rail, seconds);
+```
+
+Someone sure of foot lets a loose hand run along the rail, a little ahead of the body. Someone who needs the rail holds on: the hand stays fixed while the body passes, lets go beside the hip and takes the next hold. It moves on while both feet are down, never over one leg. The fingers close until they touch the rail. To let go they open, the wrist goes slack and the hand comes in beside the rail and drops back to its swing. The feet, trunk and other arm are untouched.
+
+- `grip` is `'slide'` or `'hold'`. By default the walker of the route decides: a weaker leg, `strength` below 1.1 or `balance` below 0.7 holds on.
+- `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
+- `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.
+- Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. A rail beside the body that is too high or too low for it throws a `RangeError` that says by how much. The highest is about 1 m on the way up, 1.1 m on the way down and 1.2 m on the level.
+- `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `from` and `until` in seconds. A sliding hand has one. It is empty when the rail is too far to the side.
+- `evaluateHandrail` returns `hold`, the number of the current hold or `null` while the hand moves, and `miss`, the distance in metres between wrist and target.
+
+The rail does not change the steps, and `assessRoute` takes no weight off the legs for it.
 
 ## What a route asks
 
@@ -102,30 +130,47 @@ Means and standard deviations between people. The figures are the two built-in b
 
 | Measure | People | Figure |
 | --- | --- | --- |
-| Level, comfortable: side-to-side travel of pelvis, shoulders, head | 4.2 ± 0.9, 4.8 ± 1.5, 4.7 ± 1.8 cm | 4.0, 4.4, 5.0 cm |
+| Level, comfortable: side-to-side travel of pelvis, shoulders, head | 4.2 ± 0.9, 4.8 ± 1.5, 4.7 ± 1.8 cm | 3.8 to 4.0, 4.2 to 4.4, 4.8 to 5.0 cm |
 | Pelvis turn, twist between shoulders and pelvis | 9.9 ± 3.7°, 15.8 ± 4.4° | 10.0°, 16.5° |
-| Pelvis rise and fall | 3.9 ± 0.8 cm | **2.6 to 2.7 cm** |
-| Stop: length and time of the step before the last, against a steady one | 0.89 ± 0.08, 1.04 ± 0.04 | 0.89 to 0.94, 1.04 to 1.06 |
-| Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.71**, 0.32 |
-| Stop: peak braking | 3.4 ± 0.7 m/s² | 3.6 m/s² |
-| Stop: hips sink while braking, against standing | 5.0 ± 0.8 cm | 5.2 to 5.6 cm |
+| Knee bend as the toe leaves the ground | 45 ± 5° | **30 to 40°** |
+| Way the foot has gone halfway through its swing | 56 % | 58 % |
+| Pelvis rise and fall | 3.9 ± 0.8 cm | **2.1 to 2.2 cm** |
+| Stop: length and time of the step before the last, against a steady one | 0.89 ± 0.08, 1.04 ± 0.04 | 0.86 to 0.90, 1.02 to 1.04 |
+| Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.70**, 0.32 |
+| Stop: peak braking | 3.4 ± 0.7 m/s² | 4.1 m/s² |
+| Stop: hips sink while braking, against standing | 5.0 ± 0.8 cm | 5.2 to 5.5 cm |
 | Stop: time from the last footfall to rest | 1.2 ± 0.4 s | **0.6 s** |
 | Stop: hips pass the mark by | 0.65 ± 0.45 cm | 0.3 cm |
 | Stairs, risers of 11 to 18 cm: time for two steps, up and down | 1.20, 1.11 s | 1.20 to 1.22, 1.12 to 1.14 s |
-| Peak knee extension moment up, risers 11 and 18 cm | 0.85 ± 0.23, 1.18 ± 0.27 N·m/kg | 0.6 to 1.0, 1.1 to 1.3 |
-| Peak knee extension moment down, risers 11 and 18 cm | 1.13 ± 0.25, 1.32 ± 0.24 N·m/kg | **0.7 to 0.9**, 1.2 to 1.4 |
-| Toe over the edge it lands on, going up | 4.1 ± 0.8 cm | 4.9 cm |
-| Toe over the edge it passes, going up | 11 ± 3 cm | 8.3 cm |
-| Toe over a 12 cm kerb | 11.8 ± 3.0 cm | **8.5 cm** |
-| Peak knee bend over a 12 cm kerb | 96° | 93 to 94° |
+| Peak knee extension moment up, risers 11 and 18 cm | 0.85 ± 0.23, 1.18 ± 0.27 N·m/kg | 0.5 to 0.9, 1.0 to 1.3 |
+| Peak knee extension moment down, risers 11 and 18 cm | 1.13 ± 0.25, 1.32 ± 0.24 N·m/kg | 0.8 to 1.0, 1.2 to 1.4 |
+| The same on the first step down from a landing | 1.14 ± 0.29, 1.42 ± 0.29 N·m/kg | **1.4 to 1.9**, 1.3 to 1.7 |
+| Furthest the ankle bends, up, risers 11 and 18 cm | 14 ± 3°, 17 ± 3° | 13 to 18°, **28 to 29°** |
+| Furthest the ankle bends, down, risers 11 and 18 cm | 27 ± 2°, 29 ± 3° | 27 to 30°, **32 to 35°** |
+| Toe over the edge it lands on, going up | 4.1 ± 0.8 cm | 4.9 to 5.1 cm |
+| Toe over the edge it passes, going up | 11 ± 3 cm | 8.3 to 8.5 cm |
+| Toe over a 12 cm kerb | 11.8 ± 3.0 cm | 10 to 11 cm |
+| Peak knee bend over a 12 cm kerb | 96° | 102 to 106° |
 | Ramp of 18° up and down: speed | 0.95 ± 0.22, 0.97 ± 0.23 m/s | 1.02, 1.00 m/s |
 | Ramp of 18° up: trunk lean | 20 ± 5° | 15° |
 
-Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure rises and falls less than people do on the level, comes to rest sooner and works its knees less on the way down low steps. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
+Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure rises and falls less than people do on the level and comes to rest sooner. On stairs its shin leans further over the foot, and on low stairs it drops onto the first step down harder than people do. Its knee is less bent as the toe leaves the ground. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
 
 ## Cost
 
-Measured on an Intel Core Ultra 9 185H. A 5 m level walk plans in under 1 ms, a slope in about 50 ms, stairs in 130 ms and cobbles in 190 ms. The first pose on uneven ground adds about 100 ms, once per route. After that a pose takes 0.2 ms at any second of the walk. Plan ahead of time, or in a worker, where `planFootsteps` takes `legLength` in place of `skeleton`. The solver moves the skeleton, so every level of detail and every garment follows the same steps.
+Processor time for a dressed figure on an Intel Core Ultra 9 185H, routes of 4 to 5 m:
+
+| Call | Time |
+| --- | --- |
+| `planFootsteps`, level | 3 to 5 ms |
+| `planFootsteps`, slope, stairs, cobbles | 90 to 190 ms |
+| `evaluateLocomotionPose`, first call on a route | 40 to 330 ms |
+| `evaluateLocomotionPose`, any later call | 5 to 10 ms, nearly all to keep the arms clear of the clothes. 0.2 to 0.4 ms with `armSwing: false`. |
+| `evaluateHandrail` | 2 ms |
+| `planHandrail` | 200 to 450 ms |
+| `assessRoute` | 80 to 280 ms |
+
+Plan and assess before the walk starts, not between two frames. A plan holds functions and belongs to one skeleton, so pose it in the thread that made it. The solver moves the skeleton, so every level of detail and every garment follows the same steps.
 
 ## Sources
 

@@ -425,6 +425,7 @@ export function solveGrip(
     side,
     style,
     kind: style === 'pinch' ? 'tipN' : round ? 'gripN' : 'palmarN',
+    solids: [part, ...trim],
     wrist,
     frame,
     links,

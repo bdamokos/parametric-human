@@ -1,7 +1,7 @@
 """Tiller, grips, thumb levers, dash, basket and mirrors of the scooters."""
 from math import atan, cos, sin, sqrt, tau
 
-from .workshop import SIDES, add, circle, fillets, mul, sub, transform, unit
+from .workshop import SIDES, add, circle, fillets, mul, smooth_stations, sub, transform, unit
 
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 GLASS_SAG_RADIUS = 550
@@ -63,7 +63,7 @@ def _column(p, tour, base=None):
         # Flush forward fairing. The edge bead and inset stripe follow the
         # taper even where the steering column flares into the dash.
         p._skin('red', [[surface(z, w*.86*x, d*(.36*y-.71)) for x, y in circle(40, 2.5)]
-                        for z, w, d, _ in sections[1:]])
+                        for z, w, d, _ in smooth_stations(sections[1:], 2)])
         for s, _ in SIDES:
             p.tube('alloy', [surface(z, s*w*.86, -d*.71) for z, w, d, _ in sections[2:]], 1.8, 8)
             for z in (474, 642, 752):
@@ -278,7 +278,7 @@ def _delta_bars(g, p, spec, tour):
                    axis='x', n=16)
         for i in range(4):
             q = local(43+9*i, 1-3.5*i, -12.30-1.8*i)
-            lever.rod('tread', add(q, (0, -7*k, 0)), add(q, (0, 7*k, 0)), 1.02*k, 8)
+            lever.rod('rubber', add(q, (0, -7*k, 0)), add(q, (0, 7*k, 0)), 1.02*k, 8)
     if tour:
         point = (-116, y-109, z+57)
         brake = g.part('parking_brake', parent='tiller')

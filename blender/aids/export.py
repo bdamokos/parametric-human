@@ -5,7 +5,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from .finishes import FINISHES, TILE, material
+from .finishes import TILE, material, sort
 
 
 def _object(name, data=None, parent=None):
@@ -17,7 +17,7 @@ def _object(name, data=None, parent=None):
 
 def _mesh(name, batches, place):
     mesh = bpy.data.meshes.new(name)
-    verts, faces, slots, smooth = [], [], [], []
+    verts, faces, slots, smooth, flat = [], [], [], [], []
     for slot, (finish, batch) in enumerate(batches.items()):
         mesh.materials.append(material(finish))
         start = len(verts)
@@ -25,13 +25,35 @@ def _mesh(name, batches, place):
         faces.extend(tuple(start+i for i in f) for f in batch.faces)
         slots.extend([slot]*len(batch.faces))
         smooth.extend(batch.smooth)
+        flat.extend(batch.flat)
     mesh.from_pydata(verts, [], faces)
     if mesh.validate():
         raise ValueError(f'Invalid mesh {name}')
     mesh.polygons.foreach_set('material_index', slots)
     mesh.polygons.foreach_set('use_smooth', smooth)
     mesh.set_sharp_from_angle(angle=radians(43))
-    return mesh
+    return mesh, flat
+
+
+def _flatten(obj, flat):
+    """Let the normals of the `flat` faces follow the larger ones among them."""
+    def normals(mesh):
+        found = np.empty(3*len(mesh.loops), np.float32)
+        mesh.corner_normals.foreach_get('vector', found)
+        return found.reshape(-1, 3)
+
+    curved = normals(obj.data)
+    weigh = obj.modifiers.new('normals', 'WEIGHTED_NORMAL')
+    weigh.keep_sharp = True
+    seen = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    rough, obj.data = obj.data, bpy.data.meshes.new_from_object(seen)
+    obj.modifiers.clear()
+    name = rough.name
+    bpy.data.meshes.remove(rough)
+    obj.data.name = name
+    corners = np.empty(len(flat), np.int32)
+    obj.data.polygons.foreach_get('loop_total', corners)
+    obj.data.normals_split_custom_set(np.where(np.repeat(flat, corners)[:, None], normals(obj.data), curved))
 
 
 def _project(mesh):
@@ -55,8 +77,7 @@ def nodes(name, model):
     for part in model.parts.values():
         carrier = model.carrier(part)
         for finish, batch in part.batches.items():
-            # Cloth has UVs, so it gets a mesh of its own.
-            batches = content.setdefault((carrier.name, FINISHES[finish].grain is not None), {})
+            batches = content.setdefault((carrier.name, sort(finish)), {})
             if finish in batches:
                 batches[finish].extend(batch)
             else:
@@ -68,12 +89,14 @@ def nodes(name, model):
         places[part.name] = Matrix.Translation(Vector(part.pivot or (0, 0, 0))*.001) @ Matrix.Rotation(-atan(part.rake), 4, 'X')
         made[part.name] = _object(part.name, parent=made[up])
         made[part.name].matrix_local = places[up].inverted() @ places[part.name]
-    for (carrier, cloth), batches in content.items():
-        label = carrier+('_cloth' if cloth else '_mesh')
-        mesh = _mesh(label, batches, places[carrier].inverted() @ Matrix.Scale(.001, 4))
-        if cloth:
+    for (carrier, kind), batches in content.items():
+        label = f'{carrier}_{kind}'
+        mesh, flat = _mesh(label, batches, places[carrier].inverted() @ Matrix.Scale(.001, 4))
+        if kind in ('grained', 'cloth'):
             _project(mesh)
-        _object(label, mesh, made[carrier])
+        made_of = _object(label, mesh, made[carrier])
+        if any(flat):
+            _flatten(made_of, flat)
     return root
 
 

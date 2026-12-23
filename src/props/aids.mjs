@@ -2,24 +2,33 @@
 // use and for crowds.
 import { Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
+import { addGrain } from './aid-grain.mjs';
+import { loadTyres } from './aid-tyres.mjs';
+import { wearAid } from './aid-wear.mjs';
 import { createWalkingAid } from './aids-walking.mjs';
 import { createWheeledAid } from './aids-wheeled.mjs';
 import { DETAIL } from './parts.mjs';
 
 export { aids, readAid } from '../shared/aids.mjs';
+export { wearAid };
 
 const builders = { stick: createWalkingAid, crutches: createWalkingAid, axillary_crutches: createWalkingAid, walker: createWalkingAid,
   rollator: createWheeledAid, pram: createWheeledAid, pushchair: createWheeledAid, wheelchair: createWheeledAid, power_chair: createWheeledAid, scooter: createWheeledAid };
 
 // `aid` is a name or a record: `plan.aid` or `plan.thing` has the size that a
 // plan found for its person. `side` is the hand that holds a stick or a crutch.
-export function createAid(aid, { side = 'left', level = 'live', colors = {} } = {}) {
+// From the `preview` level up the model shows some `wear`, by `seed`.
+export function createAid(aid, { side = 'left', level = 'live', colors = {}, wear, seed } = {}) {
   const record = readAid(aid), detail = DETAIL[level], build = builders[record.model];
   if (!detail) throw RangeError('Unknown level ' + level);
   if (!build) throw RangeError(record.label + ' has no light model');
   const root = build(record, { side, detail, colors });
+  root.userData.rigid = !detail.close;
+  const grain = detail.close ? addGrain(root.userData.materials) : [];
+  if (detail.close) wearAid(root, { wear, seed });
   root.userData.dispose = () => {
     root.traverse(o => o.geometry?.dispose());
+    for (const o of [...grain, ...root.userData.worn ?? []]) o.dispose();
     Object.values(root.userData.materials).forEach(m => m.dispose());
   };
   return root;
@@ -70,6 +79,7 @@ export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, s
     if (lift !== undefined) liftWheel(root, name, lift);
   }
   for (const [name, { axis, angle }] of Object.entries(parts)) turnPart(root, name, line.fromArray(axis), angle);
+  if (!root.userData.rigid) loadTyres(root, wheels);
   if (squeeze !== undefined) for (const side of ['left', 'right']) turnPart(root, 'brake_' + side, X, .13 * squeeze);
   if (armrests !== undefined) for (const side of ['left', 'right']) { const part = root.getObjectByName('armrest_' + side); if (part) raise(part, armrests); }
 }

@@ -4,29 +4,41 @@ import { naturalSpeed } from './walker.mjs';
 
 export { naturalSpeed };
 
+// Children walk a little faster than adults for their legs, with longer steps.
+// Leg length stands for age: [leg, step / leg] at comfortable pace for ages
+// 5-6, 7-8, 9-10 and 11-13, from Voss et al. (2020), table 2.
+const childSteps = [[.503, .984], [.583, .943], [.663, .905], [.752, .878]];
+function childStep(length) {
+  const k = Math.max(1, childSteps.findIndex(([leg], i) => leg >= length || i === childSteps.length - 1));
+  const [[a, low], [b, high]] = [childSteps[k - 1], childSteps[k]];
+  return low + (high - low) * Math.min(1, Math.max(0, (length - a) / (b - a)));
+}
+
 // `caution` from 0 to 1 is the careful walk of ice, darkness or poor balance:
 // shorter steps, a flatter foot, longer on both feet.
-export function walkingProfile(length, speed, { caution = 0 } = {}) {
-  const ratio = speed / naturalSpeed(length);
+export function walkingProfile(length, speed, { caution = 0, profile = 'adult' } = {}) {
+  if (profile !== 'adult' && profile !== 'child') throw RangeError("Expected the profile 'adult' or 'child'");
+  const ratio = speed / naturalSpeed(length, profile);
   const pace = Math.min(1.4, Math.max(.35, ratio));
   const stepScale = Math.min(1.14, Math.max(.52, Math.sqrt(ratio)));
-  const pushScale = Math.min(1, stepScale);
+  const pushScale = Math.min(1, stepScale) ** .4;
   return {
-    // Share of a step on each side of the double-support midpoint.
-    transfer: .11 + .04 * caution,
-    stepLength: .78 * length * stepScale,
+    // Share of a step on each side of the double-support midpoint: longer
+    // on both feet the slower the walk.
+    transfer: .13 + .08 * (1 - pace) + .04 * caution,
+    stepLength: (profile === 'child' ? childStep(length) : .78) * length * stepScale,
     stepScale,
     // Short steps delay heel rise and need less push at toe-off.
-    pushExponent: 3.1 / stepScale ** 1.65 * (1 - .25 * caution),
+    pushExponent: 2.4 / stepScale ** .8 * (1 - .25 * caution),
     pace,
     // Peak angles in degrees. The ankle value is the absolute foot
     // inclination to the floor, not the angle relative to the tibia.
     heelStrike: (13 + 6 * pace) * (1 - .7 * caution),
-    toeOff: (36 + 18 * pace) * pushScale * (1 - .2 * caution),
+    toeOff: (42 + 19 * pace) * pushScale * (1 - .2 * caution),
     loading: 16.5 + 11 * (pace - 1) + 4 * caution,
-    preSwing: 32.5 + 9 * (pace - 1) - 4 * caution,
+    preSwing: 37 + 9 * (pace - 1) - 4 * caution,
     swing: 60 + 9 * (pace - 1) + 3 * caution,
-    obliquity: (3.4 + 1.8 * (pace - 1)) * (1 - .7 * caution),
+    obliquity: (3.6 + 1.8 * (pace - 1)) * (1 - .7 * caution),
     pelvis: (2 + 3 * pace) * (1 - .7 * caution),
     thorax: (2 + 2 * pace) * (1 - .5 * caution),
     shoulder: (5 + 10 * pace) * (1 - .4 * caution),
