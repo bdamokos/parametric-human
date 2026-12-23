@@ -135,15 +135,15 @@ function carrycot(b) {
   const body = [];
   for (const [y, k] of [[0, .02], [0, .6], [.004, .8], [.02, .92], [.07, .97], [.15, 1], [.215, 1.02], [.225, 1], [.215, .965]])
     body.push(outline(n, w * k, l * (1 - .55 * (1 - k)), 3.2, (x, z) => v(x, y0 + y, z + mid)));
-  b.loft('fabric', body, { slack: .0022 });
+  b.loft('fabric', body, { slack: .0008 });
   // Apron: domed over the foot end, buttoned under the hood.
   const apron = [];
   for (const [t, up] of [[1.022, .165], [1.026, .19], [1.02, .215], [.99, .234], [.9, .252], [.7, .272], [.4, .286], [.02, .29]])
     apron.push(outline(n, w * t, l * t, 3, (x, z) => v(x, y0 + up, z + mid)));
-  b.loft('fabric', apron, { slack: .003 });
+  b.loft('fabric', apron, { slack: .0012 });
   if (b.detail.close) {
     b.cord('lining', apron[0], .0032, { closed: true, slack: .003 });
-    b.cord('fabric', body[4], .0024, { closed: true, slack: .0022 });
+    b.cord('fabric', body[4], .0024, { closed: true, slack: .0008 });
     for (const i of [23, 25, 27, 33, 35, 37]) b.ball('metal', apron[1][i], .0055);
   }
   // Hood over the far half: ribs that the cloth sinks between.
@@ -155,8 +155,8 @@ function carrycot(b) {
       return v((w + .006) * Math.cos(u) * (1 - .10 * Math.abs(Math.cos(a - .7)) * Math.sin(u)), pivot.y + r * Math.cos(a), pivot.z + r * Math.sin(a) * 1.12);
     }));
   }
-  b.loft('fabric', hood, { close: false, both: true, slack: .003 });
-  if (b.detail.close) for (let i = 0; i < ribs; i++) b.cord(i % 2 ? 'fabric' : 'lining', hood[i * steps], .0035, { slack: .003 });
+  b.loft('fabric', hood, { close: false, both: true, slack: .0012 });
+  if (b.detail.close) for (let i = 0; i < ribs; i++) b.cord(i % 2 ? 'fabric' : 'lining', hood[i * steps], .0035, { slack: .0012 });
   else for (const i of [0, 2, 4]) b.tube('lining', hood[i * steps].map(p => p.clone()), .004);
   for (const k of [-1, 1]) b.ball('plastic', v(k * (w + .008), pivot.y, pivot.z), .02, [.5, 1, 1]);
 }
@@ -203,8 +203,8 @@ function childSeat(b, thing) {
       return v(joint.x * Math.sign(c) * Math.abs(c) ** .6, joint.y + up * Math.cos(a), joint.z + up * Math.sin(a));
     }));
   }
-  b.loft('fabric', hood, { close: false, both: true, slack: .003 });
-  if (close) for (const i of [0, 1, 2, 3]) b.cord('fabric', hood[i * steps], .0035, { slack: .003 });
+  b.loft('fabric', hood, { close: false, both: true, slack: .0012 });
+  if (close) for (const i of [0, 1, 2, 3]) b.cord('fabric', hood[i * steps], .0035, { slack: .0012 });
   for (const k of [-1, 1]) b.ball('plastic', v(k * joint.x, joint.y, joint.z), .02, [.5, 1, 1]);
 }
 
