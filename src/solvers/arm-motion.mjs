@@ -959,6 +959,7 @@ function chase(x, vel, goal, rate, dt) {
 function createGuard(crew) {
   const detour = new Float64Array(8), speed = new Float64Array(8), aim = new Float64Array(8);
   let seen = null, held = null, path = null, waited = [0, 0];
+  let level = null; // where a hand would be without coming down from above
 
   // One detour round the body that does for all these moments, starting from the
   // last one.
@@ -1020,14 +1021,15 @@ function createGuard(crew) {
     seen = present;
     // A hand comes down on the other arm from the side it will lie on, so that
     // it does not get caught behind it.
-    const { axes } = present;
+    const { axes } = present, kept = (x, i) => present.arms[i >> 2].free * clamp(x, i % 4 ? -.2 : -1.2, i % 4 ? .2 : 1.2);
+    level = goal.map(kept);
     present.arms.forEach(({ lands, wrist, weight }, i) => {
       if (!lands) return;
       const to = v().subVectors(wrist, lands.on), height = to.dot(lands.away), beside = to.addScaledVector(lands.away, -height).length();
       const lift = lands.share * smoothstep(weight, 0, .2) * Math.max(0, Math.min(beside, approach) - height);
       ['x', 'y', 'z'].forEach((axis, k) => { goal[4 * i + 1 + k] += lift * lands.away.dot(axes[axis]); });
     });
-    return goal.map((x, i) => present.arms[i >> 2].free * clamp(x, i % 4 ? -.2 : -1.2, i % 4 ? .2 : 1.2));
+    return goal.map(kept);
   }
 
   // From where the arms are towards where they would be, in small steps, each
@@ -1040,7 +1042,7 @@ function createGuard(crew) {
     // A hand that lies on the other arm gives way to it, not the other way round.
     const rides = moment.arms.some(pose => pose.carried), mass = to.map((_, i) => i % 4 ? 1 + 20 * (rides ? Number(!moment.arms[i >> 2].carried) : moment.arms[i >> 2].contact) : .15 ** 2);
     // As deep into the body as they were or would like to be, but no deeper.
-    for (const [detour, back] of [[goal, 0], [from, dt]]) crew.contacts(moment, detour, undecided(), (depth, slopes, free, kind, id) => {
+    for (const [detour, back] of [[level, 0], [from, dt]]) crew.contacts(moment, detour, undecided(), (depth, slopes, free, kind, id) => {
       if (kind === 'body') floor.set(id, Math.max(floor.get(id) ?? .005, depth - back));
     }, 0);
     const owner = id => Math.floor(id / feelers.length);
@@ -1074,8 +1076,8 @@ function createGuard(crew) {
     const there = crew.bent(moment, goal), here = crew.bent(moment, x), was = crew.bent(moment, from), met = rows.some(row => row.load && row.by < 0);
     waited = waited.map((t, i) => {
       const left = here[i][1].distanceTo(there[i][1]), headway = was[i][1].distanceTo(there[i][1]) - left;
-      if (met || left < .03) return 0;
-      return rows.some(row => row.load && row.by === i) && headway < .1 * dt ? Math.min(patience + .15, t + Math.min(dt, .1)) : t;
+      if (left < .03) return 0;
+      return !met && rows.some(row => row.load && row.by === i) && headway < .1 * dt ? Math.min(patience + .15, t + Math.min(dt, .1)) : t;
     });
     return x;
   }
