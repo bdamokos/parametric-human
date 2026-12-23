@@ -60,7 +60,8 @@ export const OBJECTS = {
     parts: [
       { id: 'barrel', type: 'cylinder', radius: .0056, height: .136, center: [0, .076, 0],
         color: '#28313c', bands: [[-.044, .003, '#b19149'], [.064, .003, '#b19149']] },
-      { id: 'nib', type: 'cylinder', radius: .0018, height: .008, center: [0, .004, 0], color: '#b19149', metalness: .8 },
+      { id: 'nib', type: 'cylinder', radius: .0018, height: .008, center: [0, .004, 0], color: '#b19149', metalness: .8,
+        roundness: 1, sections: [[-.004, .00015, .00015], [-.003, .0005, .0005], [.003, .0018, .0018], [.004, .0018, .0018]] },
     ],
     handles: [{ part: 'barrel', offset: -.036, style: 'tripod' }],
     motion: { type: 'path', held: true, ink: '#173c6b', start: [0, .009, .003], poses: greeting() },

@@ -164,6 +164,16 @@ if (folder) for (const { name, family, hand, build, size } of actions) {
     if (name === 'pen') {
       const axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion().fromArray(frame.moving.rotation));
       assert.ok(axis.z < 0 && axis.y > Math.sin(Math.PI / 4) && axis.y < Math.sin(Math.PI / 3), 'pen misses the thumb web');
+      const prop = createObjectProp(object);
+      t.after(() => prop.dispose());
+      prop.apply(frame);
+      prop.root.updateMatrixWorld(true);
+      const nib = prop.root.getObjectByName('nib'), points = nib.geometry.attributes.position;
+      const point = new Vector3();
+      let tip = Infinity;
+      for (let i = 0; i < points.count; i++)
+        tip = Math.min(tip, point.fromBufferAttribute(points, i).applyMatrix4(nib.matrixWorld).y);
+      assert.ok(Math.abs(tip - frame.fixed.position[1]) < .001, 'nib misses the sheet while drawing ink');
       for (const side of ['left', 'right']) {
         const { mesh, sources, region } = handSkin(human.skeleton, side);
         const p = new Vector3();

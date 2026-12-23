@@ -29,9 +29,9 @@ export function restOnTable(human, side, at) {
   const direction = new Vector3(-model.sign * .33, 0, 1).normalize();
   const turn = handFrame(model, direction, new Vector3(0, -1, 0));
   const values = anglesOf(model, {
-    thumb: { abduct: -28, flex: -6, mcp: 1, ip: 2 },
-    index: { mcp: 13, pip: 9, dip: 3, spread: 5 }, middle: { mcp: 12, pip: 8, dip: 3 },
-    ring: { mcp: 14, pip: 9, dip: 4, spread: -5 }, pinky: { mcp: 17, pip: 10, dip: 5, spread: -10 },
+    thumb: { abduct: -13, flex: 1, mcp: 9, ip: 7 },
+    index: { mcp: 11, pip: 20, dip: 8, spread: 2 }, middle: { mcp: 12, pip: 21, dip: 9 },
+    ring: { mcp: 14, pip: 24, dip: 10, spread: -2 }, pinky: { mcp: 16, pip: 29, dip: 11, spread: -4 },
   });
   poseSkin(skin, values);
   const wrist = at.clone().addScaledVector(direction, -.8 * scale * skin.size);
