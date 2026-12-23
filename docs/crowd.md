@@ -122,10 +122,10 @@ What a member shows depends on the camera and the time only, so any frame can be
 
 | | 100 people | 300 people |
 | --- | --- | --- |
-| Graphics time per frame | 3 to 5 ms | 3 to 5 ms |
-| `crowd.update` | 1 ms | 2 to 2.5 ms |
+| Graphics time per frame | 2 ms | 4 to 5 ms |
+| `crowd.update` | 0.5 ms | 2 ms |
 | Draw calls, shadows included | 6 to 8 | 6 to 8 |
-| Triangles on screen | 0.3 million | 0.6 million |
+| Triangles on screen | 0.2 million | 0.6 million |
 | Graphics memory for 300 different people | 84 MB | 84 MB |
 
 Time depends more on how much of the picture people fill than on how many there are. A person takes 0.6 MB in the file and needs 5 to 25 seconds to bake on one processor core.
