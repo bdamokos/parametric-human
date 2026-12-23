@@ -169,7 +169,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   const MOVE = Math.round(.55 / STEP), REACH = Math.round(.8 / STEP);
   // A hand moves on while both feet carry the body, and holds while one does.
   const both = route.steps.map((step, i) => [i ? route.steps[i - 1].land : 0, step.lift]);
-  const spans = both.map(([a, b]) => { const half = clamp(b - a + .15, .5, .65) / 2; return [(a + b) / 2 - half, (a + b) / 2 + half].map(t => Math.round(t / STEP)); });
+  const spans = both.map(([a, b]) => { const half = clamp(b - a + .1, .4, .6) / 2; return [(a + b) / 2 - half, (a + b) / 2 + half].map(t => Math.round(t / STEP)); });
   const onwards = (i, end) => spans.findLast(([out]) => out >= i + 4 && out <= end);
   // The last hold ends in the same way.
   const leaving = (i, end, s) => {
@@ -419,13 +419,13 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   // The fingers loosen before the hand moves and close as the weight comes on
   // it, after they have touched.
   const next = holds[i + 1], loosen = (at, over) => smooth((time - at) / over + .5), tighten = smooth((time - now.from + .1) / .4);
-  const open = Math.max(now.line ? LOOSE : 0, i ? GIVE * loosen(before.until, .3) * (1 - tighten) : 1 - smooth((time - now.from + .1) / .45),
-    next ? GIVE * loosen(next.from - next.move, .3) : loosen(now.until - .05, .4));
+  const open = Math.max(now.line ? LOOSE : 0, i ? GIVE * loosen(before.until, .3) * (1 - tighten) : 1 - smooth((time - now.from + .15) / .55),
+    next ? GIVE * loosen(next.from - next.move, .3) : loosen(now.until - .05, .5));
   const mix = (a, b) => a + (b - a) * smooth(u);
   const way = now.way ? now.way(clamp(time, now.from, now.until)) : before ? { slant: mix(before.slant, now.slant), roll: mix(before.roll, now.roll), wing: mix(before.wing, now.wing) } : now;
   const target = grip(plan, s, from, way);
   const above = p => p.y - pointAt(rail, nearest(rail, p).s).y, start = above(target.wrist);
-  target.wrist.addScaledVector(target.up, .008 * risen);
+  target.wrist.addScaledVector(target.up, .012 * risen);
   if (enter < 1 && !now.line) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulder), 1 - ((time - now.from) / now.move + 1) ** 3);
   // A hand that has let go keeps up with the body.
   if (leave > 0) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulderAfter), smooth((time - now.until) / (now.line ? .2 : .35)));

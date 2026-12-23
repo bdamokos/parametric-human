@@ -40,7 +40,7 @@ for (const base of ['female', 'male']) {
         const d = b.clone().sub(line[i]), u = Math.min(1, Math.max(0, p.clone().sub(line[i]).dot(d) / d.lengthSq()));
         return p.distanceTo(line[i].clone().addScaledVector(d, u));
       }));
-      let before, speed = 0;
+      let before, speed = 0, bent, snap = 0;
       const bones = ['thumb', 'index', 'middle', 'ring', 'pinky'].map(f => [f + '_02_' + k, f + '_03_' + k]);
       for (let s = 0; s < route.duration; s += 1 / 30) {
         evaluateLocomotionPose(skeleton, route, s);
@@ -50,10 +50,12 @@ for (const base of ['female', 'male']) {
           const first = holds.get(r.hold) ?? hand;
           holds.set(r.hold, first);
           assert.ok(hand.distanceTo(first) < .001 && r.miss < .001, `the hand slides ${hand.distanceTo(first)} and misses ${r.miss} at ${s}`);
-          // Joints lie outside the rail, a finger's thickness from its surface.
+          // Joints lie outside the rail, a finger's thickness from its surface. The
+          // grip closes in the first moments of a hold and loosens in the last.
+          const { from, until } = rail.holds[r.hold], closed = s > from + .35 && s < until - .15;
           for (const f of ['index_02_', 'index_03_', 'middle_02_', 'middle_03_']) {
             const gap = fromRail(place(f + k)) - rail.radius;
-            assert.ok(gap > .005 && gap < .03, f + k + ' is ' + gap + ' m off the rail at ' + s);
+            assert.ok(gap > .005 && gap < (closed ? .03 : .065), f + k + ' is ' + gap + ' m off the rail at ' + s);
           }
         }
         // Reaching, moving on and letting go, no finger passes through the rail.
@@ -63,7 +65,11 @@ for (const base of ['female', 'male']) {
         }
         if (before) speed = Math.max(speed, hand.distanceTo(before) * 30);
         before = hand;
+        const curl = bone('middle_02_' + k).quaternion.clone();
+        if (bent) snap = Math.max(snap, bent.angleTo(curl) * 30 * 180 / Math.PI);
+        bent = curl;
       }
+      assert.ok(snap < 400, 'the fingers snap at ' + snap + ' degrees a second');
       assert.equal(holds.size, rail.holds.length);
       // The hand moves on while both feet are down, and over one leg only for a
       // moment at either end of that.
