@@ -205,12 +205,29 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
   const past = () => {
     let into = 0, self = 0;
     meet(skin, parts, at, 0, (part, gap, _n, _p, hand) => { into = Math.max(into, -gap - allow(hand[0][0], part)); });
-    contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { self = Math.max(self, -gap - .0006); }, { palm: false });
+    contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { if (!folded(i, face, gap)) self = Math.max(self, -gap - .0006); }, { palm: false });
     return { into, self };
+  };
+  // In the web between two fingers, points that belong together can count as an
+  // overlap from one step to the next. No point got in deeper than it moved.
+  const web = new Set(), inside = new Set();
+  let rested;
+  const rest = () => {
+    rested = Float64Array.from(skin.posed);
+    inside.clear();
+    contacts(skin, 0, i => inside.add(i), { palm: false });
+  };
+  const moved = i => Math.hypot(skin.posed[3 * i] - rested[3 * i], skin.posed[3 * i + 1] - rested[3 * i + 1], skin.posed[3 * i + 2] - rested[3 * i + 2]);
+  const folded = (i, face, gap) => {
+    if (web.has(i)) return true;
+    if (gap > -.0006 || !rested || inside.has(i) || -gap < .0004 + moved(i) + Math.max(...skin.faces[face].map(moved))) return false;
+    web.add(i);
+    return true;
   };
   poseSkin(skin, values);
   // The full fingers of a fist press on each other from the start.
   let depth = past(), pull = 0;
+  rest();
   const packed = depth.self > .0002 ? depth.self + .001 : 0;
   const fine = (now, before) => now.into <= Math.max(before.into, .0002) && now.self <= Math.max(before.self, packed, .0002);
   for (let step = 0; step < steps; step++) {
@@ -286,6 +303,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
     // Digits against each other, here or where the step `from` here ends.
     const apart = (found, from) => {
       for (const [i, face, u, v, w, nx, ny, nz, gap] of found) {
+        if (web.has(i)) continue;
         J.fill(0);
         motion(skin, chains, i, 1, J);
         const [f, g, h] = skin.faces[face], line = new Float64Array(m);
@@ -355,6 +373,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       break;
     }
     depth = reached;
+    rest();
     pull = 0;
     for (let i = 0; i < m; i++) pull = Math.max(pull, Math.abs(x[i]));
     values.set(next);
