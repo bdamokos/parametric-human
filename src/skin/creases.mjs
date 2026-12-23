@@ -10,20 +10,46 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBA
 import { bell, chartAt, random, smooth, UNIT, uvAt, WINDOW } from './chart.mjs';
 
 const { abs, cos, exp, floor, hypot, max, min, PI, sin } = Math;
-export const DEEP = 1.2;   // millimetres that a full scale height stands for
+export const DEEP = 2;    // millimetres that a full scale height stands for
 const SLOPE = 2;           // steepest slope the map can hold
 const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
+const SMILE = [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]];
+
+// Some folds are drawn in by the muscles that end in them, although the skin on
+// both sides moves together: the smile fold by those that lift the lip and its
+// corner, the frown by the corrugators.
+const PULLS = [
+  { path: SMILE, from: .6, to: .54, by: { smile: .14, expr_smile_duchenne: .2, expr_smile_social: .15, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 } },
+  { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } },
+];
+
+/** Pressure across the lines that run down the face which a target adds to what the surface shows. */
+export function foldPull(name, s, y) {
+  const [, whole, side] = /^(.+?)(_[lr])?$/.exec(name);
+  if (side && (side === '_l') !== s > 0) return 0;
+  let sum = 0;
+  for (const { path, from, to, by } of PULLS) if (by[whole]) {
+    let near = Infinity;
+    for (let i = 0; i + 1 < path.length; i++) {
+      const [[a, b], [c, d]] = [path[i], path[i + 1]], t = max(0, min(1, ((abs(s) - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
+      near = min(near, hypot(abs(s) - a - t * (c - a), y - b - t * (d - b)));
+    }
+    sum += by[whole] * smooth(.05, .02, near) * smooth(from, to, y);
+  }
+  return sum;
+}
 
 function anatomy() {
   const lines = [];
   // `ends` thins a line towards its ends, `wander` lets it stray from the curve,
   // `swell` is how far the skin rounds up beside it, and `soft` is the share of
   // the depth that lies in a wide valley instead of the line at its bottom.
-  const line = (layer, depth, width, points, { both = true, wander = 1, ends = [.25, .3], broken = 0, swell = .42, soft = 0 } = {}) => {
-    lines.push({ layer, depth, width, points, wander, ends, broken, swell, soft });
-    if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell, soft });
+  // `inner` is how far the skin rounds up on the side of the midline.
+  const line = (layer, depth, width, points, { both = true, wander = 1, ends = [.25, .3], broken = 0, swell = .42, inner = swell, soft = 0 } = {}) => {
+    lines.push({ layer, depth, width, points, wander, ends, broken, swell, inner, soft });
+    if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell, inner, soft });
   };
   // Forehead. Shallow wings over the brows, some across the whole forehead and
   // some over one brow only.
@@ -35,12 +61,12 @@ function anatomy() {
   wing(.45, [[-.05, .124], [-.005, .131], [.045, .124], [.085, .128]], .5);
   line(across, .14, .8, [[.02, .222], [.06, .217], [.11, .222]], { broken: .8, wander: 1.6, soft: .4 });
   line(across, .12, .8, [[-.1, .14], [-.06, .142], [-.03, .147]], { both: false, broken: .8, wander: 1.6, soft: .4 });
-  // Frown: two upright lines at the heads of the brows, never quite alike, and
-  // finer ones beside them.
-  line(down, 1.15, 1.5, [[.0225, .325], [.021, .295], [.0235, .262], [.031, .226]], { both: false, ends: [.3, .55], swell: .4, wander: 1.3, soft: .65 });
-  line(down, .9, 1.5, [[-.0245, .322], [-.022, .297], [-.021, .27], [-.0235, .248]], { both: false, ends: [.35, .5], swell: .4, wander: 1.4, soft: .7 });
-  line(down, .32, .8, [[.036, .3], [.039, .275], [.046, .25]]);
-  line(down, .22, .7, [[.006, .31], [.007, .28], [.005, .25]], { both: false });
+  // Frown: two upright lines between the heads of the brows, never quite alike,
+  // and finer ones beside them.
+  line(down, 1.15, 1.5, [[.0225, .336], [.021, .31], [.0225, .278], [.029, .243]], { both: false, ends: [.3, .55], swell: .4, wander: 1.3, soft: .65 });
+  line(down, .9, 1.5, [[-.0245, .334], [-.022, .311], [-.021, .286], [-.0235, .262]], { both: false, ends: [.35, .5], swell: .4, wander: 1.4, soft: .7 });
+  line(down, .32, .8, [[.036, .312], [.039, .29], [.046, .265]]);
+  line(down, .22, .7, [[.006, .322], [.007, .295], [.005, .268]], { both: false });
   // Root of the nose, and the slanting lines on its sides.
   for (const [y, d] of [[.317, .4], [.335, .42], [.352, .22]]) line(across, d, 1, [[-.03, y - .006], [0, y], [.03, y - .006]], { both: false, soft: .5 });
   line(across, .34, .8, [[.022, .347], [.038, .36], [.052, .381]]);
@@ -63,9 +89,9 @@ function anatomy() {
   line(across, .2, .9, [[.072, .392], [.09, .409], [.115, .415]], { ends: [.25, .4], broken: .4 });
   line(across, .12, .5, [[.125, .387], [.142, .383], [.157, .372]], { wander: 1.5 });
   // Smile: the fold from the wing of the nose past the corner of the mouth. The
-  // cheek itself bulges over it, so the line adds only the bottom of the fold.
-  // One soft bracket gathers outside it.
-  line(down, .85, 2.6, [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]], { ends: [.12, .5], wander: .5, swell: .1 });
+  // cheek rounds up over it and the lip runs flat into it. One soft bracket
+  // gathers outside it.
+  line(down, 1.5, 2.9, SMILE, { ends: [.12, .5], wander: .5, swell: .34, inner: 0, soft: .7 });
   line(down, .15, 2.4, [[.118, .515], [.131, .55], [.133, .592], [.125, .625]], { ends: [.4, .45], swell: .15 });
   line(down, .24, 1.4, [[.078, .604], [.082, .628], [.08, .66]], { ends: [.2, .5], swell: .2 });
   // Fine lines standing round the lips.
@@ -94,7 +120,7 @@ function anatomy() {
 }
 
 // Smooth curve through the points, sampled about every third of a millimetre.
-function trace({ points, wander, broken, ends }, next) {
+function trace({ points, wander, broken, ends, width }, next) {
   const out = [], n = points.length;
   const phases = Array.from({ length: 6 }, () => 2 * PI * next());
   const at = i => points[max(0, min(n - 1, i))];
@@ -110,13 +136,14 @@ function trace({ points, wander, broken, ends }, next) {
       out.push([p[0], p[1], along]);
     }
   }
-  const total = along;
+  // A fine line deepens and fades as it goes. A wide fold runs evenly.
+  const total = along, uneven = smooth(3, 1.5, width);
   return out.map(([x, y, l], i) => {
     const [px, py] = out[max(0, i - 1)], [qx, qy] = out[min(out.length - 1, i + 1)], length = hypot(qx - px, qy - py) || 1;
     const stray = wander * (.34 * sin(l / 3.1 + phases[0]) + .11 * sin(l / 1.3 + phases[1]) + .03 * sin(l / .5 + phases[2]));
     const t = l / total, end = smooth(0, ends[0], t) * smooth(1, 1 - ends[1], t);
     const wave = .5 + .5 * sin(l / 4.1 + phases[3]) * sin(l / 9.7 + phases[4]);
-    return [x - stray * (qy - py) / length, y + stray * (qx - px) / length, end * (1 - broken * wave) * (.76 + .16 * sin(l / 2.7 + phases[5]) + .08 * sin(l / 1.1 + phases[2])),
+    return [x - stray * (qy - py) / length, y + stray * (qx - px) / length, end * (1 - broken * wave) * (.76 + uneven * (.16 * sin(l / 2.7 + phases[5]) + .08 * sin(l / 1.1 + phases[2]))),
       (qx - px) / length, (qy - py) / length];
   });
 }
@@ -134,24 +161,25 @@ const traced = () => drawn ??= (() => {
 export function creaseHeights(size) {
   const layers = [new Float32Array(size * size), new Float32Array(size * size)];
   const texel = METRES * 1000 * WINDOW.size / size; // millimetres
-  const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size);
-  for (const { layer, depth, width, swell, soft, path } of traced()) {
+  const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size), rise = new Float32Array(size * size);
+  for (const { layer, depth, width, swell, inner, soft, path } of traced()) {
     const reach = (4.6 + 2.6 * soft) * width, touched = [];
     // Samples closer than a third of the half width add nothing. Each stands
     // for a short straight piece, so the floor of the crease stays even.
     const step = max(1, floor(width / 3 / .35)), half = .5 * step * .4;
     for (let k = 0; k < path.length; k += step) {
-      const [x, y, strength, tx, ty] = path[k];
+      const [x, y, strength, tx, ty] = path[k], before = (path[k - step] ?? path[k])[2], after = (path[k + step] ?? path[k])[2];
       const [u, v] = uvAt(x / UNIT, y / UNIT), px = (u - WINDOW.u) / WINDOW.size * size - .5, py = (v - WINDOW.v) / WINDOW.size * size - .5;
       const r = reach / texel;
       for (let j = max(0, Math.ceil(py - r)); j <= min(size - 1, floor(py + r)); j++) {
         for (let i = max(0, Math.ceil(px - r)); i <= min(size - 1, floor(px + r)); i++) {
-          const o = j * size + i, a = (i - px) * texel, b = (j - py) * texel, along = max(0, abs(a * ty - b * tx) - half), beside = a * tx + b * ty;
+          const o = j * size + i, a = (i - px) * texel, b = (j - py) * texel, on = a * ty - b * tx, along = max(0, abs(on) - half), beside = a * tx + b * ty;
           const d = Math.sqrt(along * along + beside * beside);
           if (d >= reach || d >= nearest[o]) continue;
           if (nearest[o] === Infinity) touched.push(o);
           nearest[o] = d;
-          share[o] = strength;
+          share[o] = strength + (on < 0 ? before - strength : after - strength) * min(1, abs(on) / (.35 * step));
+          rise[o] = swell + (inner - swell) * smooth(-width, width, x < 0 ? -beside : beside);
         }
       }
     }
@@ -160,7 +188,7 @@ export function creaseHeights(size) {
       const x = nearest[o] / width;
       // A narrow floor in a soft valley, and skin that rounds up on both sides.
       const wall = (1 - soft) * exp(-1.5 * x * x / (.35 + x)) + soft * exp(-x * x / 3.2);
-      const shoulder = swell * exp(-(((x - 2.1 - 1.4 * soft) / (1.05 + .6 * soft)) ** 2)) * (1 - x * width / reach);
+      const shoulder = rise[o] * exp(-(((x - 2.1 - 1.4 * soft) / (1.05 + .6 * soft)) ** 2)) * (1 - x * width / reach);
       const h = depth * share[o] * (shoulder - wall);
       out[o] = h < 0 ? min(out[o] > 0 ? h : out[o] + .35 * h, h) : out[o] < 0 ? out[o] + .5 * h : max(out[o], h);
       nearest[o] = Infinity;

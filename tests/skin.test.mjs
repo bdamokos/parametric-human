@@ -103,7 +103,7 @@ if (folder) test('living skin on a real base', async t => {
   await t.test('folds open where an expression presses the skin, and only there', async () => {
     // A layer of lines, across the face (0) or down it (1), and a box of the face map.
     const places = { forehead: [0, [0, .15], [.1, .25]], frown: [1, [0, .035], [.24, .32]], eye: [0, [.165, .22], [.3, .4]], fold: [1, [.07, .14], [.46, .56]], lips: [1, [0, .05], [.5, .62]] };
-    const own = { expr_brow_raise: ['forehead'], expr_brow_furrow: ['frown'], expr_lip_pucker: ['lips', 'fold'], expr_nose_wrinkle: ['fold'] };
+    const own = { expr_brow_raise: ['forehead'], expr_brow_furrow: ['frown'], expr_lip_pucker: ['lips', 'fold'], expr_nose_wrinkle: ['fold'], expr_smile_duchenne: ['fold', 'eye'], expr_upper_lip_raise_l: ['fold'] };
     for (const source of [base, await loadHuman(join(folder, 'male_base.glb'))]) {
       const h = assembleHuman(source, { level: 'live', wardrobe: ['basic_top', 'trousers'] }), { uv } = bodyOf(h).geometry.attributes;
       // The pressure that one vertex in twenty exceeds.
@@ -112,7 +112,8 @@ if (folder) test('living skin on a real base', async t => {
         const [strain] = h.skin.strain();
         return Object.fromEntries(Object.entries(places).map(([name, [layer, [s0, s1], [y0, y1]]]) => {
           const found = [];
-          for (let i = 0; i < uv.count; i++) {
+          // Corners that subdivision adds come last and have no strain of their own.
+          for (let i = 0; 3 * i < strain.length; i++) {
             if (!onHead(uv.getX(i), uv.getY(i))) continue;
             const [s, y] = chartAt(uv.getX(i), uv.getY(i));
             if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) found.push(strain[3 * i + layer]);
