@@ -165,7 +165,7 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
 test('every solver that samples time is in this file', () => {
   // Those that build on the frame before have their own tests, and the others are not functions of time.
   const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createArmMotion', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
-  const timeless = ['sampleBloodFlow', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
+  const timeless = ['createHairSurface', 'sampleBloodFlow', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
   for (const name of Object.keys(solvers).filter(name => /^(sample|evaluate|create)[A-Z]/.test(name))) {
     assert.ok(covered.has(name) || stepped.includes(name) || timeless.includes(name), name + ' needs a line in this file');
   }

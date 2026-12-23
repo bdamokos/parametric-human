@@ -20,26 +20,6 @@ def asset_ids(ctx):
     return [name for _, _, name, _, _ in parts(ctx)]
 
 
-def hair_sample(assets):
-    """Keep the pigment variation along one lock, independent of hair colour."""
-    catalog = json.loads((assets/'packs/makehuman_system_assets.json').read_text(encoding='utf-8'))
-    info = catalog['long01']
-    if (info['license'], info['author'], info['type']) != ('CC0', 'makehuman_system', 'hair'):
-        raise ValueError('Expected the CC0 MakeHuman system hair long01')
-    image = bpy.data.images.load(str(assets/'hair/long01/long01_diffuse.png'), check_existing=False)
-    try:
-        image.scale(512, 512)
-        pixels = np.empty((512, 512, 4), np.float32)
-        image.pixels.foreach_get(pixels.ravel())
-        # A vertical section through the left lock, away from the specular
-        # band and ends. Remove the baked light, but retain the fine streaks.
-        swatch = pixels[112:368, 40:136, 0].reshape(64, 4, 96).mean(axis=1)
-        gain = swatch/np.maximum(.001, swatch.mean(axis=1, keepdims=True))
-        return np.rint(np.clip(128*gain, 48, 225)).astype(int).ravel().tolist()
-    finally:
-        bpy.data.images.remove(image)
-
-
 def topology(path):
     """Use the OBJ faces and per-corner UVs. The fitting map supplies positions."""
     faces, uv, loops = [], [], []

@@ -3,11 +3,13 @@
 blender -b --factory-startup --python scripts/studio/style-render.py -- <frames> [pattern]
 
 Extends render.py with finishes for jewellery, eyewear and other accessories.
-The renderer combs hair and beard cards into curves according to the strand
-density in their atlas. Posed brow and lash meshes guide the fibres around
-the eyes. The Principled Hair BSDF shades all three grooms.
+Hair arrives as the individual strands of the figure's groom. Beard cards are
+combed into curves according to the strand density in their atlas, and posed
+brow and lash meshes guide the fibres around the eyes. The Principled Hair
+BSDF shades all of them.
 
-PLATE_FIBRES caps the fibres of one hairstyle (default 140000, 0 keeps cards).
+PLATE_FIBRES caps the fibres of one beard (default 140000). 0 keeps the cards
+of the hair and the beard.
 """
 import json
 import os
@@ -364,6 +366,46 @@ def face_groom(frame):
     }
 
 
+def strand_material(name, roughness):
+    """Hair in the colour of each strand. Path tracing adds the shadows."""
+    m = bpy.data.materials.new(name+'_strands')
+    m.use_nodes = True
+    nodes, link = m.node_tree.nodes, m.node_tree.links.new
+    nodes.clear()
+    info, tint = nodes.new('ShaderNodeHairInfo'), nodes.new('ShaderNodeAttribute')
+    tint.attribute_name = 'tint'
+    hair = nodes.new('ShaderNodeBsdfHairPrincipled')
+    hair.model, hair.parametrization = 'CHIANG', 'COLOR'
+    hair.inputs['Roughness'].default_value = .62*roughness
+    hair.inputs['Radial Roughness'].default_value = roughness
+    hair.inputs['Coat'].default_value = 0
+    hair.inputs['IOR'].default_value = 1.55
+    hair.inputs['Random Roughness'].default_value = .2
+    link(info.outputs['Random'], hair.inputs['Random'])
+    # The colour of a strand is that of the lock seen from outside. Light
+    # crosses many strands on its way out, which the node allows for.
+    link(tint.outputs['Color'], hair.inputs['Color'])
+    link(hair.outputs['BSDF'], nodes.new('ShaderNodeOutputMaterial').inputs['Surface'])
+    return m
+
+
+def plant(name, strands):
+    """The strands that style-capture.mjs stored, in metres and Y-up."""
+    n, m = strands['points'], strands['strands']
+    data = np.fromfile(folder/strands['file'], dtype=np.float32, count=4*n+3*m)
+    counts = np.fromfile(folder/strands['file'], dtype=np.uint32, offset=data.nbytes)
+    xyz = data[:3*n].reshape(-1, 3)[:, (0, 2, 1)]*(1, -1, 1)
+    curves = bpy.data.hair_curves.new(name+'_strands')
+    curves.add_curves(counts.tolist())
+    curves.attributes['position'].data.foreach_set('vector', xyz.astype(np.float32).ravel())
+    (curves.attributes.get('radius') or curves.attributes.new('radius', 'FLOAT', 'POINT')).data.foreach_set('value', data[3*n:4*n])
+    curves.attributes.new('tint', 'FLOAT_COLOR', 'CURVE').data.foreach_set(
+        'color', np.c_[data[4*n:].reshape(-1, 3).clip(0, .95), np.ones(m, dtype=np.float32)].ravel())
+    curves.materials.append(strand_material(name, strands['roughness']))
+    soften(studio['add'](curves))
+    print('Strands', name, m, flush=True)
+
+
 def fibre_material(name, rgb):
     m = bpy.data.materials.new(name+'_fibres')
     m.use_nodes = True
@@ -438,6 +480,8 @@ def soften(fibres):
 
 def feather(obj, xyz, faces):
     """Dissolve the solid underlayer towards its open edges, where hair thins to skin."""
+    if not len(faces):
+        return
     xyz, faces = np.asarray(xyz, dtype=np.float64), np.asarray(faces)
     _, weld = np.unique(np.round(xyz, 5), axis=0, return_inverse=True)
     weld = weld.ravel()
@@ -477,6 +521,12 @@ def mesh(name, xyz, faces, mat):
     if part.get('finish') == 'lens' and part.get('opacity', 1) < .3:
         obj.visible_shadow = False
     cards = part['cards'].pop(0) if part.get('cards') and budget else None
+    if name == 'Human_scalp' or cards and 'strands' in cards:
+        # The layer of follicles is a picture of stubble, not a surface.
+        obj.hide_render = True
+        if cards and 'strands' in cards:
+            plant(name, cards['strands'])
+        return obj
     if face and name in ('Human_brows', 'Human_lashes'):
         obj.hide_render = True
     groom = face.get(name) or (cards and comb(cards))
@@ -634,7 +684,7 @@ for path in sorted(folder.glob('*.json')):
              for part in frame['meshes']}
     for part in frame['meshes']:
         name = part['material']
-        if (name.startswith('Hair_') and name.endswith('_cards') or name == 'Facial_hair') and part.get('maps'):
+        if 'strands' in part or (name.startswith('Hair_') and name.endswith('_cards') or name == 'Facial_hair') and part.get('maps'):
             parts[name].setdefault('cards', []).append(part)
     footprint = frame['height']/(frame['pixels']*studio['scale'])
     # The frame is Y-up, the cards are already in Blender's Z-up.

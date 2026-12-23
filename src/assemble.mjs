@@ -282,6 +282,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       if (shown) show(0);
       try {
         figure.state = pose(entry);
+        figure.entry = entry;
         if (still) {
           pose.settleArms(() => {});
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
