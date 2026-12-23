@@ -99,8 +99,8 @@ function patches(next) {
     const up = 2 * next() - 1, turn = 2 * Math.PI * next(), out = Math.sqrt(1 - up * up), rate = 2 * Math.PI / (.035 + .055 * next());
     return [out * Math.cos(turn) * rate, up * rate, out * Math.sin(turn) * rate, 2 * Math.PI * next()];
   });
-  // About a normal distribution.
-  return p => waves.reduce((sum, [x, y, z, phase]) => sum + Math.sin(x * p.x + y * p.y + z * p.z + phase), 0) / 1.87;
+  // About a normal distribution, without its rare extremes: those read as stains.
+  return p => 1.5 * Math.tanh(waves.reduce((sum, [x, y, z, phase]) => sum + Math.sin(x * p.x + y * p.y + z * p.z + phase), 0) / 2.8);
 }
 
 /**
@@ -220,7 +220,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
         r.lines = min(1, r.lines + .4 * point);
       }
     }
-    r.melanin += (.025 + .04 * melanin) * tan(p) * (1 - r.palm);
+    r.melanin += (.022 + .02 * melanin) * tan(p) * (1 - r.palm);
     r.blood += .014 * flush(p) * (1 - .5 * r.palm);
     if (uv && hand + finger > .5 && onNail(u, v)) {
       // A smooth plate over a bed that has as little pigment as the palm.
