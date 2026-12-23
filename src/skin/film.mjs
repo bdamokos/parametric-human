@@ -125,7 +125,8 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * (whole ? own[c] * q[10 + c] : 1));
   });
   const tint = veinTint(tone.melanin);
-  layers?.scan({ u: 0, v: 0, size: 1 }, width, (at, [melanin, red, vein]) => {
+  layers?.scan({ u: 0, v: 0, size: 1 }, width, (at, [melanin, red, vein], bare) => {
+    if (bare) return;
     for (let c = 0; c < 3; c++) data[4 * at + c] = encode(linear[data[4 * at + c]] * exp(-melanin * tone.filter[c] - red * BLOOD[c] - vein * tint[c]));
   });
   const map = image(data, width, RGBAFormat, UnsignedByteType);

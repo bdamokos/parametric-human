@@ -85,6 +85,7 @@ export function skinLayers(surface, items) {
       if (cell.get(k).at(-1) !== spot) cell.get(k).push(spot);
     }
   }));
+  for (const [key, found] of grid) grid.set(key, [...found].map(([k, spots]) => ({ paint: items[k].paint, spots })));
   const at = (x, y, z) => grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell)));
   // Triangles with something on them, joined where they share a vertex.
   const faces = [], parent = new Map(), root = i => {
@@ -121,16 +122,15 @@ export function skinLayers(surface, items) {
     return { u: .5 * (a + c - size), v: .5 * (b + d - size), size };
   });
   const p = new Float64Array(3), n = new Float64Array(3), out = new Float64Array(6);
-  /** Call `visit(texel, out)` for each texel of a window that carries something. */
+  /** Call `visit(texel, out, bare)` for each texel of a window. `bare` ones carry nothing. */
   const scan = (window, width, visit) => raster(uv, faces, window, width, (texel, t, w) => {
-    for (let k = 0; k < 3; k++) {
-      p[k] = w[0] * points[3 * t[0] + k] + w[1] * points[3 * t[1] + k] + w[2] * points[3 * t[2] + k];
-      n[k] = w[0] * normals[3 * t[0] + k] + w[1] * normals[3 * t[1] + k] + w[2] * normals[3 * t[2] + k];
-    }
+    for (let k = 0; k < 3; k++) p[k] = w[0] * points[3 * t[0] + k] + w[1] * points[3 * t[1] + k] + w[2] * points[3 * t[2] + k];
     out.fill(0);
     const near = at(p[0], p[1], p[2]);
-    if (near) for (const [item, spots] of near) items[item].paint(p, n, out, spots);
-    visit(texel, out);
+    if (!near) return visit(texel, out, true);
+    for (let k = 0; k < 3; k++) n[k] = w[0] * normals[3 * t[0] + k] + w[1] * normals[3 * t[1] + k] + w[2] * normals[3 * t[2] + k];
+    for (const { paint, spots } of near) paint(p, n, out, spots);
+    visit(texel, out, false);
   });
   return { windows, scan };
 }
@@ -153,24 +153,29 @@ export function layerTexture({ windows, scan }, width) {
   const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), seen = new Uint8Array(texels);
   windows.forEach((window, part) => {
     const first = 8 * texels * part, second = first + 4 * texels, span = 2 * window.size / width * SLOPE;
-    for (let i = 0; i < texels; i++) {
-      data.set([128, 128, 0, 128], first + 4 * i);
-      data.set([128, 128, 0, 0], second + 4 * i);
-    }
+    for (let i = 0; i < 4 * texels; i++) data[first + i] = i % 4 === 2 ? 0 : 128;
+    for (let i = 0; i < 4 * texels; i++) data[second + i] = i % 4 < 2 ? 128 : 0;
     height.fill(0);
     seen.fill(0);
-    scan(window, width, (i, [melanin, blood, vein, rise, gloss, smooth]) => {
-      data.set([code(melanin, PIGMENT), code(blood, 1), round(255 * max(0, min(1, vein))), code(gloss, 1)], first + 4 * i);
-      data[second + 4 * i + 2] = round(255 * max(0, min(1, smooth)));
-      height[i] = rise;
+    scan(window, width, (i, out, bare) => {
       seen[i] = 1;
+      height[i] = 0;
+      if (bare) return;
+      const o = first + 4 * i;
+      data[o] = code(out[0], PIGMENT);
+      data[o + 1] = code(out[1], 1);
+      data[o + 2] = round(255 * max(0, min(1, out[2])));
+      data[o + 3] = code(out[4], 1);
+      data[second + 4 * i + 2] = round(255 * max(0, min(1, out[5])));
+      height[i] = out[3];
     });
     for (let j = 0; j < width; j++) for (let i = 0; i < width; i++) {
       const o = j * width + i;
       if (!seen[o]) continue;
-      const read = to => seen[to] ? height[to] : height[o];
-      data[second + 4 * o] = code(read(i < width - 1 ? o + 1 : o) - read(i ? o - 1 : o), span);
-      data[second + 4 * o + 1] = code(read(j < width - 1 ? o + width : o) - read(j ? o - width : o), span);
+      const own = height[o], right = i < width - 1 && seen[o + 1] ? height[o + 1] : own, left = i && seen[o - 1] ? height[o - 1] : own;
+      const above = j < width - 1 && seen[o + width] ? height[o + width] : own, below = j && seen[o - width] ? height[o - width] : own;
+      if (right !== left) data[second + 4 * o] = code(right - left, span);
+      if (above !== below) data[second + 4 * o + 1] = code(above - below, span);
     }
   });
   const texture = new DataArrayTexture(data, width, width, 2 * windows.length);
