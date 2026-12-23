@@ -4,6 +4,7 @@ import { MAGNIFIED } from './anatomy.mjs';
 import { causticMap } from './caustic.mjs';
 import { filmEye } from './film.mjs';
 import { eyeMaterial } from './material.mjs';
+import { paintedEye } from './painted.mjs';
 import { holdTexture, irisMap, irisTone, scleraMap } from './pigment.mjs';
 
 const FRONT = new Vector3(0, 0, 1);
@@ -135,13 +136,16 @@ export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) 
   // A path tracer takes the layers of the eye in place of this mesh.
   const film = own(filmEye(figure, mesh, shape, live));
   mesh.userData.film = { hidden: true, meshes: film.meshes };
-  // The shader paints the iris. A crowd bake asks for its colour per vertex,
-  // which includes the mean shade of the lids and lashes.
+  // Other programs can't run the shader, so files hold a picture of the eye.
+  mesh.userData.plain = own(paintedEye(mesh, shape, live, figure.atLeast('eyes', 'fine') ? 1024 : 512)).plain;
+  // A crowd bake asks for the colour per vertex, which includes the mean shade
+  // of the lids and lashes.
   const { eyeSpace } = mesh.geometry.attributes, colours = flatColours(shape, tone, .8), at = new Vector3();
   mesh.userData.colorAt = i => colours(at.fromBufferAttribute(eyeSpace, i).angleTo(FRONT), live.userData.pupil.value * MAGNIFIED * shape.iris.radius / shape.limbus * shape.irisAngle);
   release(() => {
     delete mesh.userData.film;
     delete mesh.userData.colorAt;
+    delete mesh.userData.plain;
   });
   return {
     material: live,
