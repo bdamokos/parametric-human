@@ -268,7 +268,7 @@ function cradle(ctx, side, goal) {
     target,
     normal: axis(0, 0, 1),
     home: hold.thumb,
-    support: normal => support('thumb_03' + suffix, normal),
+    support: (normal, rise) => support('thumb_03' + suffix, normal, rise),
   });
   return { arm, pad };
 }

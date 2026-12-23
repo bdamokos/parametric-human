@@ -71,6 +71,8 @@ Each thing keeps a joint of its own, so it stays where `pose` puts it. The bake 
 
 A double has the folds of the pose it was baked in, `reference`, which is standing with arms and legs a little apart. A long skirt on somebody who sits therefore bends without new folds.
 
+Hair keeps a surface of its own where it lies on a collar, a scarf or the back, so it swings away from them. Its materials are those whose name starts with `Hair_`; name others that hang loose with `loose: material => …`.
+
 The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result: per vertex with `mesh.userData.colorAt = index => color`, or as a texture for the mesh's `uv` with `mesh.userData.wholeColour = width => texture`.
 
 The coarsest of the three levels is meant for people of 60 pixels and less, the finest for up to 420. For people who fill the picture, put a closer level in front:
@@ -114,7 +116,7 @@ renderer.setAnimationLoop(ms => {
 | `switches` | `[200, 60]`, or `[420, 200, 60]` with `closeLevel` | Heights on screen in pixels at which a person moves to the next lighter level |
 | `overlap` | `.16` | Share of that height over which both levels blend |
 | `slots` | `[64, 192]`, or `[16, 64, 192]` | Different people held at each level but the last. The smallest on screen wait when there are more |
-| `loads` | `4` | People uploaded per frame. Without `crowd.preload()`, those who come into view at once show a lighter level until it is their turn |
+| `loads` | `4` | People uploaded per frame. Without `crowd.preload()`, somebody who comes into view shows a lighter level until it is their turn, and appears only then if none has been uploaded |
 | `shadows` | `true` | Cast and receive shadows |
 | `blocks` | what the device reads | Compressed textures (S3TC and RGTC). Most phones lack them: there the textures are unpacked and take nearly seven times the memory |
 
@@ -142,23 +144,24 @@ const human = assembleHuman(base, { ...recipe, level: 'live' });
 const release = crowd.promote(member, human, { clips: { walk: walkClip, stand: standClip } });
 ```
 
-Once the member stands taller than `at` pixels (420, or 900 with `closeLevel`), the full figure is drawn behind the double, and the double fades out over it. `clips` are those the member was baked with. Both then share the same pose at every moment, and the figure follows when you set `member.clip`.
+Once the member stands taller than `at` pixels (420, or 700 with `closeLevel`), the full figure takes over from the double. For a second each pixel shows one or the other, more and more of them the figure. `clips` are those the member was baked with. Both share the same pose at every moment, and the figure follows when you set `member.clip`.
 
 Pass `things: [trolley]` as well when the person was baked with them. They then travel with the figure, and go back to where they stood in your scene on `release()`.
 
-The figure gets ready while the member still walks up, from three quarters of that height on. Behind the double its shaders, textures and buffers go to the graphics card a little per frame, and cloth and hair swing in for a second at the cost of one step per frame. Out of view a full figure costs nothing.
+The figure gets ready while the member is still far away. As soon as the crowd is drawn, its large buffers and textures go to the graphics card in one picture, and shaders and the rest a little per frame. That one picture takes longer, so promote people behind your loading screen and draw a few frames there. From three quarters of that height on, cloth and hair swing in behind the double for a second, at the cost of one step per frame, or two below 40 frames a second. Out of view a full figure costs nothing.
 
 Once a clip has gone round, the figure shows the cloth of that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings the cloth anew. Hair is worked out all the time.
 
-You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`.
+You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures.
 
 On the laptop above, one full figure among 300 people keeps 60 frames a second, through the hand-over and every change of clip. Five add 14 ms of graphics time and 7 ms of processor time, so some frames take two turns of the screen.
 
-To drive the figure yourself, keep `read` from the bake. The member then copies the pose of the figure, whatever moved it:
+To drive the figure yourself, bake with `live: true` and keep `read`. The member then copies the pose of the figure, whatever moved it. Move it in the function that you hand over: while that runs the figure stands on its own, as `setPose` and the solvers expect, and then the crowd puts it in the place of its member. `read` holds on to the figure and to what the bake found out about it, about 100 MB, so ask for it only for people you drive:
 
 ```js
-const { read } = bakePerson(human);
-crowd.promote(member, human, { read });
+const ada = bakePerson(human, { live: true });
+const crowd = createCrowd([ada]), member = crowd.add(ada);
+crowd.promote(member, human, { read: () => { human.setPose(pose); return ada.read(); } });
 ```
 
 `release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds and `promote` one or two more, to solve the poses of the clips. The page waits for both, so do it before the walk begins.

@@ -3,6 +3,7 @@
 //   node scripts/test.mjs fast|changed|all [words in file names...]
 //     --bases <folder>   built bases (default: HUMAN_BASES); `fast` never uses them
 //     --minutes <n>      changed: start nothing that would end later (default 5)
+//     --since <ref>      changed, looks: compare with this branch or commit (default main)
 //     --fresh            forget earlier passes
 //     --shards <n> --via <command>   all: split over up to n runs of `<command> <folder>`, one for
 //                        every 40 minutes of work, which must call `node scripts/test.mjs run <folder>`
@@ -24,7 +25,7 @@ import { Code, cut, digest } from './test/parts.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)), here = file => join(root, file);
 const { values: flags, positionals: [mode, ...words] } = parseArgs({ allowPositionals: true, options: {
-  bases: { type: 'string' }, minutes: { type: 'string', default: '5' }, fresh: { type: 'boolean' }, jobs: { type: 'string' },
+  bases: { type: 'string' }, since: { type: 'string', default: 'main' }, minutes: { type: 'string', default: '5' }, fresh: { type: 'boolean' }, jobs: { type: 'string' },
   shards: { type: 'string', default: '1' }, via: { type: 'string' }, record: { type: 'boolean' } } });
 const bases = mode === 'fast' ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES ?? '') === resolve('') ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES);
 const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'parametric-human-tests');
@@ -180,7 +181,7 @@ function byRisk(units, found) {
 
 const git = (...args) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 2 ** 28 }); } catch { return ''; } };
 let since;
-const base = () => since ??= git('merge-base', 'HEAD', 'main').trim() || 'HEAD';
+const base = () => since ??= git('merge-base', 'HEAD', flags.since).trim() || 'HEAD';
 const isNew = file => (isNew.list ??= new Set((git('diff', '--name-only', '--diff-filter=A', base()) + git('ls-files', '--others', '--exclude-standard')).split('\n'))).has(file);
 // Functions that differ from main and that none of these runs entered.
 function untested(uses) {
@@ -191,7 +192,7 @@ function untested(uses) {
   });
 }
 
-// Everything the library draws, here and at the commit this branch left main.
+// Everything the library draws, here and at the commit this branch left `--since`.
 async function compareLooks() {
   const from = base(), changed = git('diff', '--name-only', from, '--', 'src', 'examples', 'contract.json') + git('ls-files', '--others', '--exclude-standard', 'src');
   if (!changed) return null;
@@ -209,7 +210,9 @@ async function compareLooks() {
     symlinkSync(realpathSync(here('node_modules')), join(folder, 'node_modules'), 'junction');
     mkdirSync(join(folder, 'scripts/test'), { recursive: true });
     copyFileSync(here(script), join(folder, script));
-    const before = await draw(folder);
+    let before;
+    try { before = await draw(folder); }
+    catch { return console.log(`\nThe library is not compared: ${flags.since} does not work with these bases. Name a branch that does with --since.`); }
     mkdirSync(join(store, 'looks'), { recursive: true });
     writeFileSync(kept, gzipSync(JSON.stringify(before)));
   }
@@ -217,11 +220,11 @@ async function compareLooks() {
 }
 function tellLooks(list) {
   if (!list) return;
-  if (!list.length) return console.log('\nEverything in the library looks as it does on main.');
+  if (!list.length) return console.log(`\nEverything in the library looks as it does on ${flags.since}.`);
   const alike = new Map();
   for (const [item, what] of list) alike.set(what, [...alike.get(what) ?? [], item]);
   const lines = [...alike].sort((a, b) => b[1].length - a[1].length).map(([what, all]) => `${all.slice(0, 8).join(', ')}${all.length > 8 ? ` and ${all.length - 8} more` : ''}: ${what}`);
-  console.log(`\n${plural(list.length, 'item')} of the library ${list.length === 1 ? 'differs' : 'differ'} from main. Is that what you meant?\n  ${lines.slice(0, 25).join('\n  ')}${lines.length > 25 ? `\n  and ${lines.length - 25} more kinds of change` : ''}`);
+  console.log(`\n${plural(list.length, 'item')} of the library ${list.length === 1 ? 'differs' : 'differ'} from ${flags.since}. Is that what you meant?\n  ${lines.slice(0, 25).join('\n  ')}${lines.length > 25 ? `\n  and ${lines.length - 25} more kinds of change` : ''}`);
 }
 
 // Every module must at least load: a broken one can break a user before any test meets it.
