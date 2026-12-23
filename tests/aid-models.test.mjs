@@ -113,7 +113,12 @@ function loaded(root, least) {
 test('close light models show the outside of every surface', () => {
   for (const id of ['pram', 'pushchair', 'wheelchair']) {
     const aid = createAid(id, { level: 'preview' }), list = meshes(aid), ray = new Raycaster(), inside = new Set();
-    for (const m of list) { m.material = m.material.clone(); m.material.side = DoubleSide; }
+    for (const m of list) {
+      // Triangles without an area leave black specks and files that viewers refuse.
+      const { normal } = m.geometry.attributes, n = new Vector3();
+      for (let i = 0; i < normal.count; i++) assert.ok(n.fromBufferAttribute(normal, i).length() > .99, `${m.name} has a normal without a length`);
+      m.material = m.material.clone(); m.material.side = DoubleSide;
+    }
     aid.updateMatrixWorld(true);
     for (let i = 0; i < 240; i++) {
       // Golden angles around it, at points low down in turn.

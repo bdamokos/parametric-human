@@ -58,8 +58,11 @@ export function builder(detail) {
       const rings = detail.close ? finer(rows, close) : rows, p = [], n = rings[0].length, last = close ? n : n - 1;
       for (let i = 1; i < rings.length; i++) for (let j = 0; j < last; j++) {
         const k = (j + 1) % n, quad = [rings[i - 1][j], rings[i - 1][k], rings[i][k], rings[i][j]];
-        for (const m of [0, 1, 2, 0, 2, 3]) p.push(quad[m].x, quad[m].y, quad[m].z);
-        if (both && !detail.close) for (const m of [0, 2, 1, 0, 3, 2]) p.push(quad[m].x, quad[m].y, quad[m].z);
+        for (const [a, b, c] of [[0, 1, 2], [0, 2, 3]].map(face => face.map(m => quad[m]))) {
+          // Where rings shrink to a point, half of each quad has no area.
+          if ([[a, b], [b, c], [c, a]].some(([m, o]) => m.distanceToSquared(o) < 1e-14)) continue;
+          for (const m of both && !detail.close ? [a, b, c, a, c, b] : [a, b, c]) p.push(m.x, m.y, m.z);
+        }
       }
       const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(p, 3));
       smoothNormals(g);
@@ -96,6 +99,12 @@ function finer(rows, close) {
     const line = new CatmullRomCurve3(points, closed), last = 3 * (closed ? points.length : points.length - 1);
     return Array.from({ length: closed ? last : last + 1 }, (_, i) => line.getPoint(i / last));
   };
+  // A round shape that ends in a small ring closes there.
+  const ends = [rows[0], rows.at(-1)].map(row => {
+    const middle = row.reduce((sum, p) => sum.add(p), v()).divideScalar(row.length);
+    return close && row[0].distanceTo(middle) < .02 && row[0].distanceTo(middle) > 1e-5 ? [row.map(p => p.clone().lerp(middle, .98))] : [];
+  });
+  rows = [...ends[0], ...rows, ...ends[1]];
   const columns = rows[0].map((_, j) => curve(rows.map(row => row[j]), false));
   return columns[0].map((_, i) => curve(columns.map(column => column[i]), close));
 }
