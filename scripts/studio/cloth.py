@@ -151,19 +151,54 @@ def clear(xyz, normal, solids, gap):
     return xyz
 
 
-def tuck(points, over, faces, gap=.0015, reach=.015):
-    """Push back what comes out through the cloth that covers it. What only
-    passes the edge of that cloth, such as a cuff, stays."""
-    points, tree = points.astype(np.float64), BVHTree.FromPolygons(over.tolist(), faces.tolist())
-    for i, p in enumerate(points):
-        near, out, _, far = tree.find_nearest(p.tolist(), reach)
+def height(points, xyz, faces, reach):
+    """How far points lie outside a sheet, and where on it and which way is out.
+    Not a number for what is out of reach or only passes its edge."""
+    tree, up, at, way = BVHTree.FromPolygons(xyz.tolist(), faces.tolist()), np.full(len(points), np.nan), np.zeros((len(points), 3)), np.zeros((len(points), 3))
+    for i, p in enumerate(points.astype(np.float64)):
+        near, out, _, _ = tree.find_nearest(p.tolist(), reach)
         if near is None:
             continue
-        out, off = np.array(out), p-np.array(near)
-        height = off @ out
-        if height > -gap and np.linalg.norm(off-height*out) < .0005:
-            points[i] -= (height+gap)*out
-    return points.astype(np.float32)
+        at[i], way[i] = near, out
+        off = p-at[i]
+        if np.linalg.norm(off-off @ way[i]*way[i]) < .0005:
+            up[i] = off @ way[i]
+    return up, at, way
+
+
+def keep(part, worn, before, after, faces, loose, gap=.0015):
+    """Keep another garment on its side of a sheet that moved. What lay under
+    it stays under it, and what is `loose` and lay on it, such as a tie or a
+    pocket square, rides along. `worn` is where the garment was before."""
+    first, place = welded(worn)
+    root = islands(len(first), place[part['faces']])[place]
+    was, now = height(worn, before, faces, .03)[0], part['position'].astype(np.float64)
+    up, at, way = height(now, after, faces, .015)
+    for piece in np.unique(root):
+        piece = root == piece
+        near = was[piece]
+        if np.isfinite(near).mean() < .1:
+            continue
+        if np.nanmedian(near) < 0:
+            out = piece & (up > -gap)
+            now[out] = at[out]-gap*way[out]
+        elif loose:
+            now[piece] = follow(now[piece], before, after, faces)
+    part['position'] = now.astype(np.float32)
+
+
+def evened(moves, faces, rounds):
+    """Movement of vertices without what differs from one to the next: a solver
+    leaves ripples as small as its triangles, and no cloth folds that sharp."""
+    edges = np.unique(np.sort(np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]])), 1), axis=0)
+    count = np.bincount(edges.ravel(), minlength=len(moves))[:, None].clip(1)
+    # A step towards the neighbours and a slightly longer one back keep the size of real folds.
+    for step in (.5, -.53)*rounds:
+        near = np.zeros_like(moves)
+        np.add.at(near, edges[:, 0], moves[edges[:, 1]])
+        np.add.at(near, edges[:, 1], moves[edges[:, 0]])
+        moves = moves+step*(near/count-moves)
+    return moves
 
 
 def simulate(sheet, hold, ties, fabric, steps, options):
@@ -211,24 +246,27 @@ def hang(parts, body, solids=(), floor=None, steps=40, **options):
     shoes or a chair. Positions change in place."""
     scene, before = bpy.context.scene, set(bpy.data.objects)
     scene.frame_start, scene.frame_end = 1, steps+1
-    beneath, done = [body], []
+    beneath, worn = [body], [part['position'] for part in parts]
     for xyz, faces in (body, *solids):
         solid(object_of('Solid', xyz, faces))
     if floor is not None:
         solid(object_of('Floor', np.array([(-4., -4, floor), (4, -4, floor), (4, 4, floor), (-4, 4, floor)]), np.array([(0, 1, 2), (0, 2, 3)])), .001)
     garments = {name: garment([part for part in parts if part['garment'] == name], body, options) for name in dict.fromkeys(part['garment'] for part in parts)}
     garments = {name: made for name, made in garments.items() if made}
-    for name in outwards({name: made['sheet'] for name, made in garments.items()}):
+    order = outwards({name: made['sheet'] for name, made in garments.items()})
+    waiting = list(order)
+    for name in order:
         begun, made = time.time(), garments[name]
         xyz, normal, faces = made['sheet']
         fabric = {**fabrics.get(made['textile'], fabrics['cotton']), **options.get('fabric', {}).get(name, {})}
         start = clear(xyz, normal, beneath, options.get('gap', .003)+.0015)
         hung = simulate((start, made['cut'], faces), made['hold'], made['ties'], fabric, steps, options)
+        hung = xyz+evened(hung-xyz, faces, options.get('even', 4))
         made['lay'](hung)
-        for part in parts:
-            if part['garment'] in done:
-                part['position'] = tuck(part['position'], hung, faces)
-        done.append(name)
+        waiting.remove(name)
+        for part, at in zip(parts, worn):
+            if part['garment'] != name and part['garment'] not in waiting:
+                keep(part, at, xyz, hung, faces, part['garment'] not in garments)
         solid(object_of(name, hung, faces))
         beneath.append((hung, faces))
         step = np.linalg.norm(hung-xyz, axis=1)*1000

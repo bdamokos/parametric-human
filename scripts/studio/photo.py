@@ -22,6 +22,7 @@ places = {
     'field': dict(file='sunrise.exr', turn=15),
 }
 luma = np.array([.2126, .7152, .0722])
+bright = -.4  # stops from the light meter: keeps a white shirt in the sun
 
 
 class Panorama:
@@ -111,7 +112,8 @@ def surround(scene, name, focus, ground=0, turn=None):
     world.cycles.sampling_method, world.cycles.sample_map_resolution = 'MANUAL', 2048
     floor(scene, seen, eye, ground, spin, white)
 
-    scene.cycles.film_exposure = math.pi/level
+    # As bright as the meter says, whatever exposure the view adds.
+    scene.cycles.film_exposure = math.pi/level*2**(bright-scene.view_settings.exposure)
     lens = camera.data.dof
     lens.use_dof, lens.focus_distance = True, ahead.length
     print('Place', name, 'turn', round(math.degrees(look)), 'light', round(level, 2), 'white', *white.round(2), flush=True)
@@ -196,9 +198,12 @@ def respond(light, seed=0, grain=1):
     noise /= noise.std()
     # Mostly shared by the three layers of the film, and strongest in the shadows.
     noise = .75*noise[..., 3:]+.66*noise[..., :3]
-    level = np.maximum(light, 0) @ luma
+    light = np.maximum(light, 0)
+    level = light @ luma
+    # Deep shadows lose their colour before their light.
+    light = level[..., None]+(light-level[..., None])*(level/(level+.01))[..., None]
     amount = .042*grain*(1+.9*np.exp(-level/.10))/(1+.7*np.maximum(level-.3, 0))
-    return (np.maximum(light, 0)*2**(noise*amount[..., None])+.0003*grain*noise).astype(np.float32)
+    return (light*2**(noise*amount[..., None])+.0003*grain*noise).astype(np.float32)
 
 
 def read(path):
@@ -214,8 +219,8 @@ def read(path):
 def develop(scene, light, out, seed=0, grain=1):
     """Write light as the picture that film makes of it."""
     h, w = light.shape[:2]
-    pixels = np.ones((h, w, 4), np.float32)
-    pixels[..., :3] = respond(light[..., :3], seed, grain)
+    pixels, stops = np.ones((h, w, 4), np.float32), 2**scene.view_settings.exposure
+    pixels[..., :3] = respond(light[..., :3]*stops, seed, grain)/stops
     image = bpy.data.images.new('Developed', w, h, float_buffer=True)
     image.pixels.foreach_set(pixels.ravel())
     image.save_render(str(out), scene=scene)
