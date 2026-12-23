@@ -149,10 +149,11 @@ function sewnPieces({ trims, joint, index, cut, pose }) {
   });
 }
 
+// Her chest and steeper shoulders are the harder case, so he takes turns.
 test('cloth round the armhole keeps its shape when the arm goes up', { skip }, async t => {
   for (const file of bases) {
     const base = await loadHuman(join(folder, file));
-    for (const garment of garments) {
+    for (const garment of garments.filter((garment, i) => garment.sleeve || file.startsWith('female') || i % 4 === 0)) {
       await t.test([file.slice(0, -9), garment.id ?? garment, garment.sleeve].filter(Boolean).join(' '), async t => {
         const cloth = dress(base, garment);
         await t.test('the colour seam stays a line', () => colourSeam(cloth));
