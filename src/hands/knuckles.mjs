@@ -24,12 +24,12 @@ export function knucklesOf({ bones, boneInverses }, bindMatrix, side, points) {
     m.extractBasis(x, along, pad);
     for (const axis of [x, along, pad]) axis.normalize();
     const half = .5 * min(...[f - 1, f + 1].filter(o => heads[o]).map(o => heads[o].distanceTo(centre)));
-    const reach = .5 * new Vector3().setFromMatrixPosition(place(next)).distanceTo(centre), own = [];
+    const reach = .58 * new Vector3().setFromMatrixPosition(place(next)).distanceTo(centre), own = [];
     for (const { id, at } of points) {
       p.subVectors(at, centre);
       const out = p.dot(x), y = p.dot(along), back = -p.dot(pad);
-      const share = (1 - smooth(.5, 1.15, Math.abs(out) / half)) * (1 - smooth(.65, 1, Math.abs(y) / reach)) * smooth(.05, .5, back / half);
-      if (share > .002) own.push({ id, out, y, back, share, top: exp(-((out / (.55 * half)) ** 2)) });
+      const share = (1 - smooth(.3, 1.3, Math.abs(out) / half)) * (1 - smooth(.45, 1, Math.abs(y) / reach)) * smooth(.05, .5, back / half);
+      if (share > .002) own.push({ id, out, y, back, share, crown: exp(-((out / (.55 * half)) ** 2)) });
     }
     return { bone: k, parent: bones.indexOf(bones[k].parent), centre, x, along, pad, reach, points: own };
   });
@@ -59,8 +59,8 @@ export function bendKnuckle(knuckle, frames, bone, parent, visit) {
     const size = Math.abs(point.y), arc = min(.5 * point.back * bend, .45 * reach), t = max(0, min(1, .5 + .5 * point.y / arc));
     const straight = size <= arc ? 0 : Math.sign(point.y) * reach * (size - arc) / (reach - arc);
     between.copy(from).slerp(to, t);
-    const back = point.back + lift * strength * point.top * sin(PI * t);
+    const back = point.back + lift * strength * point.crown * sin(PI * t);
     at.copy(along).multiplyScalar(straight).addScaledVector(pad, -back).addScaledVector(x, point.out).applyQuaternion(between).add(centre);
-    visit(point.id, at, strength * point.share);
+    visit(point, at, strength * point.share);
   }
 }

@@ -80,6 +80,11 @@ function palmLines(model, joints) {
     line(.1, .5, [.4, .4], [P[0] - 12, P[1] - 19], [P[0] - 4, P[1] - 18], [R[0] - 3, R[1] - 15]),
     line(.09, .5, [.4, .4], [I[0] + 9, 44], [I[0] - 1, 41], [M[0] + 8, 43]),
     line(.09, .5, [.4, .4], [I[0] + 11, 34], [I[0] + 1, 30], [M[0] + 9, 31]),
+    // Short lines over the outer cushion, where the hand folds towards the little finger.
+    line(.15, .55, [.3, .5], [P[0] - 13, P[1] - 27], [P[0] - 5, P[1] - 30], [P[0] + 5, P[1] - 37]),
+    line(.12, .5, [.3, .5], [P[0] - 12, P[1] - 36], [P[0] - 3, P[1] - 41], [P[0] + 4, P[1] - 50]),
+    line(.11, .5, [.4, .4], [P[0] - 9, P[1] - 46], [P[0] - 2, P[1] - 52], [P[0] + 2, P[1] - 60]),
+    line(.13, .6, [.4, .5], [R[0] - 2, R[1] - 40], [P[0] + 6, P[1] - 44], [P[0] - 2, P[1] - 58]),
     line(.34, .8, [.25, .25], [-27, 1], [-10, -1.5], [8, -1.5], [27, 2]),
     line(.2, .7, [.3, .3], [-26, -7], [-8, -8.5], [10, -8], [25, -6]),
   ];
@@ -92,7 +97,7 @@ function sampler(surface) {
   const chains = DIGITS.map(d => joints[d]);
   const cords = DIGITS.slice(1).map(d => {
     const k = joints[d][0].p, r = k.dot(radial), a = k.dot(along);
-    return curve([[r * .34 + 1, 14], [r * .62, .55 * a], [r, a - 3]]);
+    return curve([[r * .34 + 1, 14], [r * .62, .55 * a], [r, a - 3], [r, a + 7]]);
   });
   const veins = [curve([[-20, 12], [-17, 30], [-23, 48], [-15, 68]]), curve([[-17, 30], [-6, 47], [-9, 66]]), curve([[12, 16], [15, 36], [8, 50], [12, 68]])];
   return (px, py, pz, nx, ny, nz, fine, out) => {
@@ -121,7 +126,8 @@ function sampler(surface) {
         // The fold where the finger leaves the palm.
         const at = .5 * j.length + .012 * c * c + .9 * (noise(.35 * c, seed) - .5), g = smooth(-.15, .5, up);
         if (abs(s - at) < 9) {
-          const f = .5 * furrow(s - at + 1.3, .7) + .32 * furrow(s - at - 1.5, .6);
+          const h = j => hash(seed, 5.7 * j), lean = .1 * (h(1) - .5) * c;
+          const f = (.34 + .2 * h(2)) * furrow(s - at + 1.3 + lean, .7) + (.08 + .3 * h(3)) * furrow(s - at - 1 - h(4) + 2 * lean, .6);
           fold -= f * g;
           dark += .75 * f * g;
         }
@@ -130,8 +136,13 @@ function sampler(surface) {
       if (abs(s) > 14) continue;
       const inside = smooth(-.2, .45, up), outside = smooth(.05, .55, -up), wave = 1.1 * (noise(.4 * c, seed) - .5);
       if (inside > 0) {
-        const f = k === 1 && digit ? .55 * furrow(s + 1.5 + wave - .015 * c * c, .7) + .42 * furrow(s - 1.4 + .7 * wave - .01 * c * c, .6)
-          : .5 * furrow(s + .6 + wave - .012 * c * c, .65) + .16 * furrow(s - 2.6 + wave, .5) + .12 * furrow(s + 3.4 - wave, .5);
+        // Every finger folds in its own way: one line or two, wide or close,
+        // that slant, run together or stop short of the side.
+        const h = j => hash(seed + 1.9, 3.3 * j), lean = .16 * (h(1) - .5) * c, half = 5 + 4 * h(2), off = 5 * (h(3) - .5);
+        const part = (depth, at, width, i) => depth * (.55 + .8 * noise(.35 * c + 13 * i, seed + i)) * furrow(s + at + wave * (1 - .5 * i) + lean * (1 - 1.4 * i) - (.008 + .01 * h(4)) * c * c, width);
+        const short = 1 - smooth(.6, 1.2, abs(c - off) / half);
+        const f = k === 1 && digit ? part(.5 + .12 * h(5), 1 + h(6), .7, 0) + part(.14 + .34 * h(7), -.8 - 1.5 * h(8), .6, 1) * (h(9) > .5 ? short : 1) + part(.14, 3.6 + h(10), .5, 2) * short
+          : part(.44 + .12 * h(5), .2 + .8 * h(6), .65, 0) + part(.08 + .2 * h(7), -2 - 1.2 * h(8), .5, 1) * short + part(.13, 3 + h(10), .5, 2) * short;
         fold -= f * inside;
         dark += .75 * f * inside;
       }
@@ -168,12 +179,13 @@ function sampler(surface) {
       dark += .7 * f;
     });
 
+    if (dorsal > 0) for (const [i, cord] of cords.entries()) {
+      // Each cord runs up onto its knuckle and widens there.
+      const hit = cord(r, a), wide = hit && 1.4 + 1.2 * smooth(.6, 1, hit[1]) + .3 * noise(3 * hit[1], i);
+      if (hit) steady += (.42 + .16 * hash(i, 2)) * exp(-((hit[0] / wide) ** 2)) * smooth(0, .3, hit[1]) * smooth(0, .22, 1 - hit[1]) * dorsal;
+    }
     const back = dorsal * (1 - reach);
     if (back > 0) {
-      for (const cord of cords) {
-        const hit = cord(r, a);
-        if (hit) steady += .5 * exp(-((hit[0] / 1.7) ** 2)) * smooth(0, .3, hit[1]) * smooth(0, .12, 1 - hit[1]) * back;
-      }
       for (const vein of veins) {
         const hit = vein(r + 1.5 * (noise(.1 * a, 1.3) - .5), a);
         if (hit) steady += .22 * exp(-((hit[0] / 1.3) ** 2)) * smooth(0, .2, hit[1]) * smooth(0, .2, 1 - hit[1]) * back;
@@ -353,7 +365,9 @@ if (vHandSkin.z > 0.0) {
   if (!gl_FrontFacing) discard;
   vec2 stain = texture2D(handRelief, vHandSkin.xy).ba * vHandSkin.z;
   stain.x *= clamp(vHandSkin.w, 0.0, 1.3);
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.5, 0.45), stain.x) * mix(vec3(1.0), vec3(1.05, 0.84, 0.82), stain.y);
+  // Tight skin over a bent knuckle presses the blood away and looks paler.
+  float tight = smoothstep(0.55, 0.15, vHandSkin.w);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.5, 0.45), stain.x) * mix(vec3(1.0), mix(vec3(1.05, 0.84, 0.82), vec3(1.16, 1.12, 1.06), tight), stain.y);
 }
 `;
 

@@ -391,7 +391,8 @@ function cornerAngle(P, face, k) {
 
 // Every sample of one surface that lies closer than `reach` to the other, with
 // the signed gap (negative inside), the normal and the triangle it belongs to.
-export function probe(skin, samples, surface, reach, visit) {
+// `far` hears of the samples with nothing in reach, and how far that is.
+export function probe(skin, samples, surface, reach, visit, far) {
   const P = skin.posed, { rings, fans, faces, region, kin, count } = skin;
   const { chunks, whole, last } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
   // The nearest corner is at most .58 of an edge from the nearest point.
@@ -409,7 +410,10 @@ export function probe(skin, samples, surface, reach, visit) {
   };
   for (const i of samples) {
     const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
-    if (x < whole[0] - reach || y < whole[1] - reach || z < whole[2] - reach || x > whole[3] + reach || y > whole[4] + reach || z > whole[5] + reach) continue;
+    if (x < whole[0] - reach || y < whole[1] - reach || z < whole[2] - reach || x > whole[3] + reach || y > whole[4] + reach || z > whole[5] + reach) {
+      far?.(i, reach);
+      continue;
+    }
     let best = limit, near = -1;
     // Start from the corner that was nearest before: most groups drop out at once.
     const before = last[i];
@@ -431,7 +435,10 @@ export function probe(skin, samples, surface, reach, visit) {
         }
       }
     }
-    if (near < 0) continue;
+    if (near < 0) {
+      far?.(i, .004);
+      continue;
+    }
     last[i] = near;
     if (kin[i * count + near]) continue;
     let least = Infinity, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
@@ -478,6 +485,7 @@ export function probe(skin, samples, surface, reach, visit) {
     // than one step can reach.
     if (gap < -.004 || gap < -.0004 && outward(skin, i, nx, ny, nz) > 0) continue;
     if (gap < reach) visit(i, face, u, v, w, nx, ny, nz, gap);
+    else far?.(i, reach);
   }
 }
 

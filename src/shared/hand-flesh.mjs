@@ -57,7 +57,7 @@ export function handFlesh(skeleton, side) {
     let still = true;
     bones.forEach(([, { quaternion: q, position: p }], b) => {
       const now = [q.x, q.y, q.z, q.w, 10 * p.x, 10 * p.y, 10 * p.z];
-      for (let k = 0; k < 7; k++) if (!(Math.abs(now[k] - before[7 * b + k]) < 2e-5)) still = false;
+      for (let k = 0; k < 7; k++) if (!(Math.abs(now[k] - before[7 * b + k]) < .0015)) still = false;
     });
     if (still) return null;
     bones.forEach(([at, bone], b) => {
@@ -181,6 +181,41 @@ function gather(skin, way) {
   return way;
 }
 
+// How deep the hand presses into itself. Most hands don't, and most of their
+// points are further from the next digit than they moved since the last look,
+// so only the others are looked at.
+const least = [.0002, .0007];
+function deepest(skin) {
+  const { members, surfaces, posed, count, outer, region, root, faces } = skin;
+  const seen = skin.seen ??= { posed: new Float64Array(3 * count).fill(NaN), room: new Map() }, travelled = new Float64Array(PALM + 1);
+  for (let i = 0; i < count; i++) {
+    const o = 3 * i, x = posed[o] - seen.posed[o], y = posed[o + 1] - seen.posed[o + 1], z = posed[o + 2] - seen.posed[o + 2], d = x * x + y * y + z * z;
+    if (!(d <= travelled[region[i]])) travelled[region[i]] = d >= 0 ? d : Infinity;
+  }
+  for (let r = 0; r <= PALM; r++) travelled[r] = Math.sqrt(travelled[r]);
+  seen.posed.set(posed);
+  let most = 0;
+  const look = (a, b) => {
+    const key = 8 * a + b, samples = a === PALM || b !== PALM ? members[a] : outer[a], by = travelled[a] + travelled[b];
+    if (!seen.room.has(key)) seen.room.set(key, new Float32Array(count));
+    const room = seen.room.get(key), list = [];
+    for (const i of samples) if (!((room[i] -= by) > 0)) {
+      // What can't be told apart from its own skin is looked at again soon.
+      room[i] = .0003;
+      list.push(i);
+    }
+    if (list.length) probe(skin, list, surfaces[b], reach, (i, face, u, v, w, nx, ny, nz, gap) => {
+      room[i] = Math.max(0, gap);
+      if (-gap > most && !(region[i] === PALM && faces[face].some(k => root[k]))) most = -gap;
+    }, (i, free) => { room[i] = free; });
+  };
+  for (const [a, b] of [...pairs, ...DIGITS.map((_, d) => [d, PALM])]) {
+    look(a, b);
+    look(b, a);
+  }
+  return most;
+}
+
 // Moves the posed points of the skin out of each other and returns how far, or
 // null when nothing presses. `skin.posed` then holds the squeezed hand.
 const reach = .003;
@@ -191,13 +226,15 @@ export function squeeze(skin, eased = null, passes = 4) {
   const moved = skin.moved ??= new Float64Array(3 * count), push = skin.push ??= new Float64Array(3 * count), deep = skin.deep ??= new Float64Array(count);
   if (eased) moved.set(eased);
   else moved.fill(0);
+  const strength = smooth(...least, deepest(skin));
+  if (!strength) return eased;
   const press = (i, face, u, v, w, nx, ny, nz, gap) => {
     if (gap >= 0) return;
     const [a, b, c] = faces[face];
     // The root of a finger folds onto the palm, that is one skin.
     if (region[i] === PALM && [a, b, c].some(k => root[k])) return;
     const other = u * soft[a] + v * soft[b] + w * soft[c], own = soft[i];
-    const by = -gap * own / (own + other || 1);
+    const by = -strength * gap * own / (own + other || 1);
     // A point between two others gives way to the deeper one.
     if (by <= deep[i]) return;
     deep[i] = by;
@@ -206,7 +243,10 @@ export function squeeze(skin, eased = null, passes = 4) {
     push[3 * i + 2] = by * nz;
   };
   // The first look finds the points that lie close, the next ones go by those.
-  const close = new Map();
+  const close = new Map(), both = (a, b) => {
+    look(a, b);
+    look(b, a);
+  };
   const look = (a, b) => {
     const key = 8 * a + b, known = close.get(key);
     if (known) {
@@ -219,10 +259,6 @@ export function squeeze(skin, eased = null, passes = 4) {
       list.push(i);
       press(i, ...rest);
     });
-  };
-  const both = (a, b) => {
-    look(a, b);
-    look(b, a);
   };
   let any = false;
   const round = () => {
