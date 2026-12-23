@@ -1,7 +1,7 @@
 import { Color, Matrix3, MeshPhysicalMaterial, ShaderChunk, Vector2, Vector4 } from 'three';
 import { eyeGLSL, eyeUniforms, IOR } from './anatomy.mjs';
 import { HEIGHT, LOWEST, TILES, WIDTH } from './caustic.mjs';
-import { pigmentTone, SPAN } from './pigment.mjs';
+import { COOL, HAZE, pigmentTone, RIM, SPAN } from './pigment.mjs';
 
 export const COLUMNS = 24;
 
@@ -163,6 +163,8 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   // The lining over the white is fuller of blood towards the corners.
   blood *= mix( vec3( 1.0 ), vec3( 0.98, 0.76, 0.70 ), corner ) * mix( vec3( 1.0 ), vec3( 0.95, 0.88, 0.73 ), eyeAge.y );
   eyeWhiteColor = mix( vec3( 0.57, 0.507, 0.45 ), vec3( 0.45, 0.436, 0.42 ), 0.55 * limbus ) * blood;
+  eyeWhiteColor *= mix( vec3( ${COOL} ), vec3( 1.0 ), smoothstep( eyeRim.z, eyeRim.z + ${HAZE.toFixed(3)}, angle ) );
+  eyeIrisColor *= 1.0 - ${RIM[1].toFixed(3)} * smoothstep( ${RIM[0].toFixed(3)}, 1.0, angle / eyeRim.z );
   vec2 swell = ( white.ba * 2.0 - 1.0 ) * 0.07 * ( 1.0 - limbus );
   eyeWhiteNormal = normalize( vEyeFrame * normalize( n + vec3( swell, 0.0 ) ) );
   eyeInside = smoothstep( eyeRim.z + eyeRim.w, eyeRim.z - eyeRim.w, angle );

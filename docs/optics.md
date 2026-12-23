@@ -18,7 +18,7 @@ figure.setPose({ eyes: { pitch: 16 } }); // returns to 0.38
 
 Both eyes share `pupilSize` but aim independently. Dilation compresses the pigment inside a fixed iris boundary. For a light response, supply the ratio each frame.
 
-`irisHex` sets the hue. Its lightness and purity are brought into the range of living irises, so a vivid swatch still gives a believable eye. Dark irises keep their fibres, and light ones get a brown ring round the pupil.
+`irisHex` sets the hue. Its lightness and purity are brought into the range of living irises, so a vivid swatch still gives a believable eye. Dark irises keep their fibres, and light ones get a brown ring round the pupil. An iris is palest near the pupil and ends in a soft dark ring where the white slides over it.
 
 ## What an eye looks at
 
