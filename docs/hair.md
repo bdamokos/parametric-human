@@ -202,7 +202,7 @@ assembleHuman(base, { hair: 'bob', hairLoss: { id: 'chemotherapy', months: 2 } }
 
 `months` counts from the last chemotherapy. Brows and lashes return within three months. Hair starts after a month and grows a centimetre each month. Up to the fourth the figure wears that length, stubble and then a buzz cut, in the colour of the style it names. From then on choose a style that is short enough.
 
-`hair: { id: 'bob', wig: true }` wears the style as a wig, which no loss or age touches. Hats and headbands sit on bare skin as they do on hair.
+`hair: { id: 'bob', wig: true }` wears the style as a wig, which no loss or age touches. Hats, headbands and the [`headscarf`](accessories.md#catalog) sit on bare skin as they do on hair.
 
 ## Cycles portraits
 
