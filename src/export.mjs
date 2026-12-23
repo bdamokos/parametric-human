@@ -324,6 +324,20 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     return out;
   }
 
+  // Whether no joint moves a mesh: a chair, a table, anything a figure uses.
+  function standsAlone(mesh) {
+    let at = mesh;
+    while (at && at !== root && !at.isBone && !at.isSkinnedMesh) at = at.parent;
+    return at === root;
+  }
+
+  // How far each vertex follows an arm or a leg, from 0 on the trunk to 1.
+  function alongLimbs({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton }) {
+    const limb = skeleton.bones.map(({ name }) => /^(upperarm|lowerarm|hand|thigh|calf|foot)_/.test(name) ? 1 : 0);
+    return Float32Array.from({ length: skinIndex.count }, (_, i) =>
+      [0, 1, 2, 3].reduce((sum, k) => sum + limb[skinIndex.getComponent(i, k)] * skinWeight.getComponent(i, k), 0));
+  }
+
   // The faces that clothes cover. They are not drawn, but cloth can rest on them.
   function coveredFaces({ array }, index) {
     const key = (list, k) => list[k] + ' ' + list[k + 1] + ' ' + list[k + 2], drawn = new Set(), out = [];
@@ -351,7 +365,11 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     // placed by it stays on the skin while the figure moves.
     part.rest = floats(attributes.position);
     if (covered?.length) part.covered = covered;
-    if (mesh.userData.garment) part.garment = mesh.userData.garment;
+    if (standsAlone(mesh)) part.stands = true;
+    if (mesh.userData.garment) {
+      part.garment = mesh.userData.garment;
+      if (detailed && mesh.isSkinnedMesh) part.limb = alongLimbs(mesh);
+    }
     part.uv = {};
     part.attributes = {};
     for (const [key, attribute] of Object.entries(attributes)) {

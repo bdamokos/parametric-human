@@ -15,7 +15,9 @@ import bpy
 import numpy as np
 from mathutils.bvhtree import BVHTree
 
-# Weight in kg/m2 and stiffness against bending, in Blender's units.
+# Weight in kg/m2 and stiffness against bending, in Blender's units. What is
+# `cut` to a shape, with a canvas or padding inside, keeps it on the trunk and
+# hangs only along the arms and legs.
 fabrics = {
     'cotton': dict(mass=.15, bend=.8),
     'oxford': dict(mass=.14, bend=.7),
@@ -29,12 +31,12 @@ fabrics = {
     'cashmere': dict(mass=.3, bend=1.2),
     'crepe': dict(mass=.16, bend=.5),
     'satin': dict(mass=.12, bend=.4),
-    'nylon': dict(mass=.1, bend=1.5),
-    'wool': dict(mass=.32, bend=4),
-    'hopsack': dict(mass=.38, bend=6),
-    'melton': dict(mass=.6, bend=12),
-    'leather': dict(mass=.8, bend=15),
-    'suede': dict(mass=.7, bend=12),
+    'nylon': dict(mass=.1, bend=1.5, cut=True),
+    'wool': dict(mass=.32, bend=4, cut=True),
+    'hopsack': dict(mass=.38, bend=6, cut=True),
+    'melton': dict(mass=.6, bend=12, cut=True),
+    'leather': dict(mass=.8, bend=15, cut=True),
+    'suede': dict(mass=.7, bend=12, cut=True),
 }
 least = .15  # m2, the smallest sheet that hangs by itself
 
@@ -149,6 +151,21 @@ def clear(xyz, normal, solids, gap):
     return xyz
 
 
+def tuck(points, over, faces, gap=.0015, reach=.015):
+    """Push back what comes out through the cloth that covers it. What only
+    passes the edge of that cloth, such as a cuff, stays."""
+    points, tree = points.astype(np.float64), BVHTree.FromPolygons(over.tolist(), faces.tolist())
+    for i, p in enumerate(points):
+        near, out, _, far = tree.find_nearest(p.tolist(), reach)
+        if near is None:
+            continue
+        out, off = np.array(out), p-np.array(near)
+        height = off @ out
+        if height > -gap and np.linalg.norm(off-height*out) < .0005:
+            points[i] -= (height+gap)*out
+    return points.astype(np.float32)
+
+
 def simulate(sheet, hold, ties, fabric, steps, options):
     """One garment's sheets as a Blender cloth. Returns where it comes to rest."""
     xyz, cut, faces = sheet
@@ -188,13 +205,13 @@ def hang(parts, body, solids=(), floor=None, steps=40, **options):
     """Move the clothes in `parts` to where they hang.
 
     Each part has a `garment` it belongs to, a `textile`, `position`, `normal`,
-    `faces` and `cut`, the same vertices on the figure before any joint
-    turned. `body` is the skin under the clothes as (positions, faces) and
-    `solids` more of the same, such as shoes or a chair. Positions change in
-    place."""
+    `faces`, `cut`, the same vertices on the figure before any joint turned,
+    and `limb`, how far each follows an arm or a leg. `body` is the skin under
+    the clothes as (positions, faces) and `solids` more of the same, such as
+    shoes or a chair. Positions change in place."""
     scene, before = bpy.context.scene, set(bpy.data.objects)
     scene.frame_start, scene.frame_end = 1, steps+1
-    beneath = [body]
+    beneath, done = [body], []
     for xyz, faces in (body, *solids):
         solid(object_of('Solid', xyz, faces))
     if floor is not None:
@@ -208,6 +225,10 @@ def hang(parts, body, solids=(), floor=None, steps=40, **options):
         start = clear(xyz, normal, beneath, options.get('gap', .003)+.0015)
         hung = simulate((start, made['cut'], faces), made['hold'], made['ties'], fabric, steps, options)
         made['lay'](hung)
+        for part in parts:
+            if part['garment'] in done:
+                part['position'] = tuck(part['position'], hung, faces)
+        done.append(name)
         solid(object_of(name, hung, faces))
         beneath.append((hung, faces))
         step = np.linalg.norm(hung-xyz, axis=1)*1000
@@ -220,7 +241,8 @@ def garment(parts, body, options):
     """The sheets of one garment that hang by themselves, and a way to lay
     everything that is sewn to them along."""
     sizes = np.cumsum([0]+[len(part['position']) for part in parts])
-    xyz, normal, cut = (np.concatenate([part[key] for part in parts]).astype(np.float64) for key in ('position', 'normal', 'cut'))
+    xyz, normal, cut, limb = (np.concatenate([part[key] for part in parts]).astype(np.float64) for key in ('position', 'normal', 'cut', 'limb'))
+    textile = parts[0].get('textile')
     faces = np.concatenate([part['faces']+start for part, start in zip(parts, sizes)])
     # A seam between two pieces of one mesh is closed, one between meshes is tied.
     first, place = welded(xyz)
@@ -247,6 +269,8 @@ def garment(parts, body, options):
     twice = doubled(x[ids], n[ids], used, (x, f))
     if twice.any():
         hold = np.maximum(hold, options.get('double', 1)*np.clip(1.4-distance(x[ids], x[ids][twice])/options.get('fade', .05), 0, 1))
+    if fabrics.get(textile, {}).get('cut'):
+        hold = np.maximum(hold, np.clip(1.3-1.6*limb[first][ids], 0, 1))
 
     def lay(hung):
         moved = follow(x, x[ids], hung, used)
@@ -255,7 +279,7 @@ def garment(parts, body, options):
         for part, start, end in zip(parts, sizes, sizes[1:]):
             part['position'] = moved[start:end].astype(np.float32)
 
-    return dict(sheet=(x[ids], n[ids], used), cut=c[ids], hold=hold, ties=tied(x[ids], root[ids]), lay=lay, textile=parts[0].get('textile'))
+    return dict(sheet=(x[ids], n[ids], used), cut=c[ids], hold=hold, ties=tied(x[ids], root[ids]), lay=lay, textile=textile)
 
 
 def outwards(sheets, reach=.05):

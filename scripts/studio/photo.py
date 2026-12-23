@@ -14,12 +14,12 @@ import numpy as np
 # Panoramas that come with Blender, by Greg Zaal of Poly Haven, CC0. `turn` is
 # what lies behind the figure, in degrees from the left edge of the panorama.
 places = {
-    'city': dict(file='city.exr'),
-    'courtyard': dict(file='courtyard.exr'),
-    'park': dict(file='forest.exr'),
-    'room': dict(file='interior.exr'),
-    'dusk': dict(file='sunset.exr'),
-    'field': dict(file='sunrise.exr'),
+    'city': dict(file='city.exr', turn=355),
+    'courtyard': dict(file='courtyard.exr', turn=40),
+    'park': dict(file='forest.exr', turn=190),
+    'room': dict(file='interior.exr', turn=72),
+    'dusk': dict(file='sunset.exr', turn=315),
+    'field': dict(file='sunrise.exr', turn=15),
 }
 luma = np.array([.2126, .7152, .0722])
 
@@ -53,21 +53,22 @@ class Panorama:
         """An incident light meter, per colour: a white dome held out towards the camera."""
         return (self.light*((1+self.cosine(around))/2*self.solid)[..., None]).sum((0, 1))/2
 
-    def behind(self, around, wide=.16, low=-.06, high=.22):
-        """Brightness of the background round the head."""
+    def behind(self, around, low, high, wide=.16):
+        """Brightness of what lies behind the figure, between two angles from the horizon."""
         side = np.abs((self.around-around+math.pi) % (2*math.pi)-math.pi) < wide
         return (self.light @ luma)[(self.up > low) & (self.up < high)][:, side]
 
     def aim(self):
-        """Where to look for a flattering picture: the main light from the
-        side of the camera and a background that is no brighter than the face."""
+        """Where to look for a flattering picture: the main light from the side
+        of the camera, a background that is no brighter than the face and
+        clear ground to stand on."""
         best = None
         for look in np.linspace(0, 2*math.pi, 72, endpoint=False):
             face = look+math.pi
             left, right = (float(self.falls(face+turn) @ luma) for turn in (-.9, .9))
-            back = self.behind(look)
+            back, below = self.behind(look, -.06, .22), self.behind(look, -.3, -.1)
             glare = math.log2(max(back.mean()*math.pi/float(self.meter(face) @ luma), 1e-3)/.3)
-            score = abs(abs(math.log2(left/right))-1.3)+max(0, glare)+.3*max(0, -glare-2)-.4*min(1, back.std()/back.mean())
+            score = abs(abs(math.log2(left/right))-1.3)+max(0, glare)+.3*max(0, -glare-2)-.4*min(1, back.std()/back.mean())+2*min(1, below.std()/below.mean())
             if best is None or score < best[0]:
                 best = score, look
         return best[1]
@@ -83,7 +84,7 @@ def surround(scene, name, focus, ground=0, turn=None):
         raise ValueError('Unknown place '+name+'. Use a panorama file or one of: '+', '.join(places))
     path = Path(bpy.utils.system_resource('DATAFILES'))/'studiolights'/'world'/known['file'] if known else Path(name).resolve()
     seen, camera = Panorama(path), scene.camera
-    turn = known.get('turn') if turn is None and known else turn
+    turn = known['turn'] if turn is None and known else turn
     look = seen.aim() if turn is None else math.radians(turn)
     # Grey comes out as grey, with a trace of the colour of the hour.
     light = seen.meter(look+math.pi)

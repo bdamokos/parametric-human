@@ -806,11 +806,12 @@ def combed(name, part, spec, tools, limit, width, sight):
 
 def hang(parts, folder):
     """Let the clothes find their folds, cut as they were before any joint
-    turned and resting on the body, the shoes and each other. The folder keeps
-    the result for the next picture."""
-    worn, solids, body, seen = [], [], None, hashlib.sha256(repr(cloth.fabrics).encode())
+    turned and resting on the body, the shoes, each other and what stands by
+    itself, such as a chair. The folder keeps the result for the next picture."""
+    worn, solids, body, seen = [], [], None, hashlib.sha256(Path(cloth.__file__).read_bytes())
     for mesh, spec, shape, _ in parts:
-        if spec['name'] == 'Garment_feet':
+        if spec['name'] == 'Garment_feet' or mesh.get('stands'):
+            seen.update(shape['position'].tobytes())
             solids.append((shape['position'], shape['faces']))
         elif mesh.get('garment'):
             seen.update(shape['position'].tobytes())
@@ -818,7 +819,7 @@ def hang(parts, folder):
             # One pattern can bring two garments, such as a blazer with its shirt.
             textile = spec.get('extras', {}).get('textile')
             worn.append(dict(garment=mesh['garment']+' '+str(textile), textile=textile, shape=shape,
-                             position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=shape['layers']['rest']))
+                             position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=shape['layers']['rest'], limb=shape['layers']['limb'][:, 0]))
         elif 'covered' in mesh:
             body = shape['position'], np.concatenate((shape['faces'], shape['covered']))
     if not worn or body is None:
@@ -874,6 +875,8 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
                 values = folder.array(ref['data'], ref['size'])
                 layers[name] = np.c_[values, np.ones(len(values), np.float32)] if name == 'paint' and ref['size'] == 3 else values
         layers['rest'] = upright(folder.array(mesh['rest'], 3))
+        if 'limb' in mesh:
+            layers['limb'] = folder.array(mesh['limb'])[:, None]
         if 'covered' in mesh:
             shape['covered'] = folder.array(mesh['covered'], 3).astype(np.int64)
         parts.append((mesh, spec, shape, entry))
