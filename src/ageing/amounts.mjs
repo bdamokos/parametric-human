@@ -45,7 +45,7 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
   const own = readAgeing(ageing), male = sex === 'male', clock = faceClock(age, sex);
   // A trait of one is as far as ten to fifteen years ahead of the others.
   const more = (name, by = .45) => 1 + by * own[name], years = (name, by) => age + by * own[name];
-  const loss = clock * more('volume'), sag = clock ** 1.25 * more('sag');
+  const loss = clock * more('volume'), sag = clock ** 1.1 * more('sag');
   const lines = years('lines', 14), sun = years('sun', 14), grey = years('grey', 12);
   // Hair loss runs in families. A few men have lost most of it at 30.
   const thin = years('thinning', 14) + 40 * max(0, own.thinning) ** 3;
@@ -58,17 +58,19 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     earLength: .2 * max(0, age - 27),
     // Van den Bosch et al. 1999, 320 people: a tenth of the opening from 45 on.
     eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: .8 * ramp(age, 45, 88) * more('sag'),
-    hood: 1.4 * ramp(age, 32, 86) ** 1.15 * more('sag'), bags: 1.25 * ramp(age, 30, 75) * more('sag', .8),
+    hood: 1.9 * ramp(age, 32, 84) * more('sag'), bags: 1.5 * ramp(age, 30, 75) * more('sag', .8),
     hollow: loss, sag,
     // Winn et al. 1994: at one light level, pupils lose about .03 mm of 5 each
     // year. The cornea gets a pale ring and the white turns yellow.
     eyes: { pupil: .35 * ramp(age, 25, 85), arcus: .75 * from25(age, 68, 8), yellow: from25(age, 62, 11) },
     // Onset and pace of each group of lines. Women: beside the eyes first. Men: across the forehead.
     lines: {
-      front: from25(lines, male ? 43 : 50, 10), outer: from25(lines, male ? 46 : 42, 10), frown: .45 * from25(lines, 54, 9),
+      front: from25(lines, male ? 43 : 50, 10), outer: from25(lines, male ? 46 : 42, 10), frown: .6 * from25(lines, 54, 9),
       smile: from25(lines, 46, 11), mouth: from25(lines, 55, 9), lips: from25(lines, male ? 70 : 56, 8), under: from25(lines, 46, 10), neck: from25(lines, 50, 10), hands: from25(lines, 56, 10),
     },
-    dry: from25(age, 56, 11), spots: from25(sun, 60, 9),
+    dry: from25(age, 56, 11), spots: from25(sun, 58, 9),
+    // Redness and pigment lie in patches, most on the nose and the cheeks.
+    uneven: from25(sun, 54, 10),
     hands: from25(age + 10 * own.hands, 52, 9),
     // Zappala et al. 2021: 26 degrees before 40, 33 after 60. Head: 1.6 degrees a decade.
     stoop: (1.5 * ramp(age, 25, 45) + 5.5 * ramp(age, 45, 72) + 3 * ramp(age, 72, 90)) * (1 + (own.stoop > 0 ? 1.4 : 1) * own.stoop), headForward: .16 * max(0, age - 25) * (1 + own.stoop),

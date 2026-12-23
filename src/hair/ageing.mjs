@@ -21,10 +21,10 @@ export function lostAt(d, thinning, male, hairline) {
     return min(.8, 1.5 * thinning) * behind * bell(d.angleTo(top), .5);
   }
   // How far the front has gone back, at the corners more than in the middle.
-  const back = thinning * (.1 + .5 * bell(side - .72, .3) + .3 * smoothstep(thinning, .45, .9)) * (1 - smoothstep(side, 1.05, 1.45));
+  const back = thinning * (.1 + .5 * bell(side - .72, .3) + .45 * smoothstep(thinning, .42, .8)) * (1 - smoothstep(side, 1.05, 1.45));
   const front = back > .02 ? 1 - smoothstep(d.y - hairline(angle), .55 * back, 1.15 * back + .04) : 0;
   const spot = (.35 + .62 * smoothstep(thinning, .3, .68)) * smoothstep(thinning, .12, .4) * (1 - smoothstep(d.angleTo(whorl), .35 * thinning, .28 + .75 * thinning));
-  const crown = .5 * thinning * bell(d.angleTo(top), .6);
+  const crown = (.5 + .22 * smoothstep(thinning, .6, 1)) * thinning * bell(d.angleTo(top), .6);
   // In the end a ring round the sides and the back is left.
   const line = -.3 + .84 * smoothstep(side, .7, 1.2) - .2 * smoothstep(side, 1.8, 2.9);
   const above = smoothstep(thinning, .55, .74) * smoothstep(d.y, line, line + .22);
@@ -86,7 +86,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       const r = d.copy(p).divide(fit.radii).length();
       if (r > 1.4) continue;
       const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length();
-      const down = uv ? .75 * smoothstep(thin[i], .05, .6) * max(0, above - mm) : smoothstep(lost[i], 0, .1) * max(0, above - .5 * mm);
+      const down = uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) * max(0, above - mm) : smoothstep(lost[i], 0, .1) * max(0, above - .5 * mm);
       if (down > 0) p.multiplyScalar(1 - down / r).add(fit.centre).toArray(positions, 3 * i);
     }
     // Light reaches further into thin hair.

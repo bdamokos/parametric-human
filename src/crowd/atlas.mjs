@@ -7,30 +7,34 @@ const jitter = Array.from({ length: 16 }, (_, i) => (i ? [(i * .7548776662 + .5)
 // Can a ray stop here? Cut-outs let it through where they are clear. Soft
 // edges such as brows, and clear frames, let it through as often as they show
 // what lies behind. A page blends them in display values, where dark ones cover
-// more than light ones. `met` tells that a ray came past one of them.
+// more than light ones. `met` tells that a ray came past one of them. With a
+// `layer` it passes everything else.
 export function stopper(soup) {
   const rgba = [0, 0, 0, 0];
   let seed = 1;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   function stop(t, u, v) {
     const look = soup.parts[soup.part[t]];
+    if (stop.layer !== null && look.layer !== stop.layer) return false;
     if (!look.cutoff && !look.soft) return true;
     stop.met = true;
     rgba.fill(1);
+    const a = soup.index[3 * t], b = soup.index[3 * t + 1], c = soup.index[3 * t + 2], w = 1 - u - v, { uv, alpha } = soup;
     if (look.map) {
-      const a = soup.index[3 * t], b = soup.index[3 * t + 1], c = soup.index[3 * t + 2], w = 1 - u - v, { uv } = soup;
       sample(look.map, w * uv[2 * a] + u * uv[2 * b] + v * uv[2 * c], w * uv[2 * a + 1] + u * uv[2 * b + 1] + v * uv[2 * c + 1], 0, rgba);
     }
     if (!look.soft) return rgba[3] >= look.cutoff;
     const light = Math.max(...look.color.map((v, k) => v * rgba[k])) ** (1 / 2.2);
-    return 1 - (1 - rgba[3] * look.opacity) ** (2.2 - 1.2 * Math.min(1, light)) > random();
+    return 1 - (1 - rgba[3] * look.opacity * (w * alpha[a] + u * alpha[b] + v * alpha[c])) ** (2.2 - 1.2 * Math.min(1, light)) > random();
   }
+  stop.layer = null;
   return stop;
 }
 
 // Colour, tangent-space normal and coverage for each texel, from `samples`
-// pairs of rays, or `fine` where strands make neighbours differ.
-export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .03, samples = 1, fine = 16 } = {}) {
+// pairs of rays, or `fine` where strands make neighbours differ. `layerOf` tells
+// which layer the corners of a triangle show, or null for all of them.
+export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .03, samples = 1, fine = 16, layerOf = () => null } = {}) {
   const { position, uv, index } = mesh, count = texels * texels;
   const color = new Float32Array(3 * count), bump = new Float32Array(2 * count), hit = new Uint8Array(count);
   const rough = new Float32Array(position.length / 3), metal = new Float32Array(rough.length), gloss = new Float32Array(rough.length), seen = new Float32Array(rough.length);
@@ -46,7 +50,9 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
     return best;
   }
   for (let k = 0; k < index.length; k += 3) {
-    const [a, b, c] = [index[k], index[k + 1], index[k + 2]], P = i => [position[3 * i], position[3 * i + 1], position[3 * i + 2]];
+    const [a, b, c] = [index[k], index[k + 1], index[k + 2]];
+    accept.layer = layerOf(a, b, c);
+    const P = i => [position[3 * i], position[3 * i + 1], position[3 * i + 2]];
     const [pa, pb, pc] = [P(a), P(b), P(c)], ua = uv[2 * a] * texels, va = uv[2 * a + 1] * texels, ub = uv[2 * b] * texels, vb = uv[2 * b + 1] * texels, uc = uv[2 * c] * texels, vc = uv[2 * c + 1] * texels;
     const det = (ub - ua) * (vc - va) - (uc - ua) * (vb - va);
     if (Math.abs(det) < 1e-9) continue;
@@ -107,6 +113,7 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
       }
     }
   }
+  accept.layer = null;
   for (let i = 0; i < rough.length; i++) {
     rough[i] = seen[i] ? rough[i] / seen[i] : .8;
     metal[i] = seen[i] ? metal[i] / seen[i] : 0;

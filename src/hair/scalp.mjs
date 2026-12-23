@@ -71,10 +71,12 @@ float strokesOf( float way, float share, vec2 chart, vec2 dx, vec2 dy ) {
   dy = turn * dy * patches;
   float rank = textureGrad( follicles, place, .5 * dx, .5 * dy ).r;
   float step = 14.0 * max( length( vec2( dx.x, dy.x ) ), .4 * length( vec2( dx.y, dy.y ) ) );
-  float hairs = smoothstep( rank - .12, rank + .02, share ) * smoothstep( .0, .05, share );
-  // From further off the hairs run together, first into small tufts.
+  // From further off the hairs run together, first into small tufts. A hair
+  // is a tenth of a millimetre wide, so wider pixels blur its edge as well.
+  float far = smoothstep( .08, .30, step ), soft = mix( .07, .6, far );
+  float hairs = smoothstep( rank - soft - .05, rank + soft - .05, share ) * smoothstep( .0, .05, share );
   float tufts = ( .5 - textureGrad( follicles, .25 * place, .125 * dx, .125 * dy ).r ) * ( 1.0 - smoothstep( .8, 2.4, step ) );
-  return mix( hairs, share + 1.5 * tufts * share * ( 1.0 - share ), smoothstep( .14, .55, step ) );
+  return mix( hairs, share + 1.5 * tufts * share * ( 1.0 - share ), far );
 }
 `;
 

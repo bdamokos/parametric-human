@@ -91,7 +91,11 @@ function compile(shader) {
         float blend = smoothstep( 1.0, 4.0, max( texel.x, .1 * texel.y ) );
         float white = mix( smoothstep( rank - .12, rank + .12, vAged.x * 1.24 - .12 ), vAged.x, blend );
         diffuseColor.rgb *= mix( vec3( 1.0 ), hairWhite, white ) / mix( vec3( 1.0 ), hairWhite, vAged.x );
-        diffuseColor.a *= 1.0 - mix( smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ), vAged.y, blend );
+        // From further off thin hair hangs together in wisps with skin between them.
+        vec4 lock = texture2D( map, vMapUv * vec2( .23, .06 ) + .37 );
+        float wisp = ( lock.r / max( lock.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
+        float gone = mix( smoothstep( -.25, .25, wisp - 1.25 + 1.5 * vAged.y ), vAged.y, smoothstep( 8.0, 24.0, max( texel.x, .1 * texel.y ) ) );
+        diffuseColor.a *= 1.0 - mix( smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ), gone, blend );
       }`);
   }
   if (motion) {
