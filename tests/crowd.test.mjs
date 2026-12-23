@@ -449,14 +449,20 @@ test('changing the rate or the clip an hour in does not make anybody jump', () =
   human.dispose();
 });
 
-test('while a figure takes over it is hidden in the pixels that its double keeps, and nowhere else', () => {
+test('while a figure takes over it is hidden in the part of a pixel that its double keeps, and nowhere else', () => {
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, { ...options, slots: [3, 3] }), member = crowd.add(people[0], { position: [0, 0, -3], heading: 1 }), groups = [];
   const release = crowd.promote(member, human, { clips: { nod }, at: 420 }), { seat } = member.hero, veil = seat.children.find(({ name }) => name === 'Crowd_veil'), { uniforms, fragmentShader } = veil.material;
   human.root.traverse(o => { if (o.isGroup) groups.push([o, o.renderOrder]); });
-  const image = crowd.root.children.find(({ name }) => name === 'Crowd_0_fading').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <clipping_planes_fragment>' };
+  const image = crowd.root.children.find(({ name }) => name === 'Crowd_0_fading').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <clipping_planes_pars_fragment>\n#include <opaque_fragment>' };
   image.onBeforeCompile(shader);
-  const order = /fract.*(?= >= )/, share = () => Math.abs(shader.uniforms.crowdMembers.value.image.data[4 * member.id + 2]);
+  const order = /float partOfPixel[^}]*}/, share = () => Math.abs(shader.uniforms.crowdMembers.value.image.data[4 * member.id + 2]);
   assert.equal(shader.fragmentShader.match(order)[0], fragmentShader.match(order)[0], 'both go by the same order of pixels');
+  // The GPU makes the same coverage only of the same alpha.
+  assert.ok(image.alphaToCoverage && veil.material.alphaToCoverage && /gl_FragColor\.a = crowdPart;/.test(shader.fragmentShader));
+  for (const [antialias, samples, target] of [[true, 4, null], [false, 1, null], [true, 1, { samples: 0 }], [false, 8, { samples: 8 }]]) {
+    veil.onBeforeRender({ getRenderTarget: () => target, getContextAttributes: () => ({ antialias }) }, null, camera);
+    assert.equal(uniforms.samplesOfPixel.value, samples);
+  }
   // It stops as soon as the figure is a little larger than it has to be.
   member.position.set(0, 0, -member.person.height * camera.projectionMatrix.elements[5] * 540 / 425);
   const shares = [], point = new Vector3();

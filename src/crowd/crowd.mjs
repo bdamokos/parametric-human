@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { decodeBlocks } from './atlas.mjs';
 import { createHero } from './hero.mjs';
-import { turnOfPixel } from './veil.mjs';
+import { partly, partOfPixel, samplesOf } from './veil.mjs';
 
 // A row of the joint texture holds 341 matrices of three texels.
 const jointTexels = 1023;
@@ -41,7 +41,8 @@ if (crowdPull != 0.) {
 }
 `;
 const fade = /* glsl */`
-if (vCrowd.y < 1. && ${turnOfPixel} >= vCrowd.y) discard;
+float crowdPart = vCrowd.y < 1. ? partOfPixel(vCrowd.y) : 1.;
+if (crowdPart <= 0.) discard;
 `;
 
 function patch(material, uniforms, { shadow, fades } = {}) {
@@ -54,7 +55,11 @@ function patch(material, uniforms, { shadow, fades } = {}) {
     swap('vertexShader', 'skinning_vertex', 'transformed = (crowdSkin * vec4(transformed, 1.)).xyz;');
     swap('vertexShader', 'project_vertex', `#include <project_vertex>\n${pull.replace('NEARER', shadow ? '0.' : '.03')}\nvCrowdUv = crowdUv;\nvCrowd = vec2(crowdMember.y, abs(crowdMember.z));\nvCrowdSurface = crowdSurface.xyz;`);
     if (shadow) return;
-    if (fades) swap('fragmentShader', 'clipping_planes_fragment', `#include <clipping_planes_fragment>\n${fade}`);
+    if (fades) {
+      swap('fragmentShader', 'clipping_planes_pars_fragment', `#include <clipping_planes_pars_fragment>\n${partOfPixel}`);
+      swap('fragmentShader', 'clipping_planes_fragment', `#include <clipping_planes_fragment>\n${fade}`);
+      swap('fragmentShader', 'opaque_fragment', '#include <opaque_fragment>\ngl_FragColor.a = crowdPart;');
+    }
     swap('fragmentShader', 'map_pars_fragment', 'uniform mediump sampler2DArray crowdColor;\nuniform mediump sampler2DArray crowdBump;\nvarying vec2 vCrowd;\nvarying vec2 vCrowdUv;\nvarying vec3 vCrowdSurface;');
     swap('fragmentShader', 'map_fragment', 'diffuseColor.rgb *= texture(crowdColor, vec3(vCrowdUv, vCrowd.x)).rgb;');
     swap('fragmentShader', 'roughnessmap_fragment', 'float roughnessFactor = vCrowdSurface.x;');
@@ -183,14 +188,19 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     // Pixels that may be left out are slow to draw, because the GPU can't
     // discard what they hide early. So only people who are between two levels
     // go through the second mesh, which shares its buffers with the first.
-    const [mesh, fading] = [false, true].map(fades => {
-      const mesh = new BatchedMesh(limit, places * vertices, places * indices, patch(new MeshStandardMaterial({ name: 'Crowd_' + l }), uniforms, { fades }));
+    const samples = { value: 1 }, [mesh, fading] = [false, true].map(fades => {
+      const mesh = new BatchedMesh(limit, places * vertices, places * indices, patch(new MeshStandardMaterial({ name: 'Crowd_' + l, ...fades && partly }), { ...uniforms, samplesOfPixel: samples }, { fades }));
       mesh.name = 'Crowd_' + l + (fades ? '_fading' : '');
       mesh.frustumCulled = false;
       mesh.receiveShadow = shadows;
       root.add(mesh);
       return mesh;
     });
+    const draw = fading.onBeforeRender.bind(fading);
+    fading.onBeforeRender = (renderer, ...rest) => {
+      samples.value = samplesOf(renderer);
+      draw(renderer, ...rest);
+    };
     const { load, has } = shelf(places, (person, slot, fresh) => {
       const level = person.levels[l], geometry = compact(level, person);
       for (const each of [mesh, fading]) {
@@ -437,7 +447,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       if (t > 0) wanted.push([l - 1, Math.min(1, 2 * t), 1]);
       for (const mesh of meshes) mesh.setVisibleAt(id, false);
       member.level = l - t;
-      // A full figure is drawn in the pixels that its double leaves out.
+      // A full figure is drawn where its double leaves part of a pixel out.
       const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: free || turn.has(hero), room: wait || seen.has(hero) }) ?? 0;
       if (hero && !hero.sent && member.inView) send = false;
       if (hero?.solved === seconds) free = false;

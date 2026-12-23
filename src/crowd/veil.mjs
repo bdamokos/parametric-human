@@ -1,11 +1,26 @@
-// Shares the pixels of the picture between a figure and its double while one
-// takes over from the other. The double leaves its pixels out on its own. A
+// Shares the picture between a figure and its double while one takes over from
+// the other. The double leaves part of each pixel out on its own. A
 // figure has dozens of materials, so a sheet that nobody sees stands before it
 // instead, and hides it wherever the double is drawn.
-import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { AddEquation, BufferAttribute, BufferGeometry, CustomBlending, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3, ZeroFactor } from 'three';
 
-// Interleaved gradient noise (Jimenez 2014): from which share on a pixel is drawn.
-export const turnOfPixel = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))';
+// A pixel has several samples to smooth edges with. The coverage that the GPU
+// makes of an alpha value is the same for everything drawn with it, so the
+// double and the sheet agree on every sample. Interleaved gradient noise
+// (Jimenez 2014) says which pixels are one sample ahead of the others.
+export const partOfPixel = /* glsl */`
+uniform float samplesOfPixel;
+float partOfPixel(float share) {
+  return floor(share * samplesOfPixel + fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) / samplesOfPixel;
+}
+`;
+// What a material needs to draw part of a pixel. The picture stays as opaque as
+// it was.
+export const partly = { alphaToCoverage: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor };
+export function samplesOf(renderer) {
+  const target = renderer.getRenderTarget();
+  return Math.max(1, target ? target.samples : renderer.getContextAttributes().antialias ? 4 : 1);
+}
 
 // Metres that skin, clothes and hair may reach beyond the joints.
 const reach = .5;
@@ -39,10 +54,11 @@ const fragmentShader = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 uniform float share;
+${partOfPixel}
 void main() {
-  if (${turnOfPixel} >= share) discard;
+  gl_FragColor = vec4(partOfPixel(share));
+  if (gl_FragColor.a <= 0.) discard;
   #include <logdepthbuf_fragment>
-  gl_FragColor = vec4(1.);
 }`;
 
 export function createVeil() {
@@ -51,16 +67,19 @@ export function createVeil() {
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(12), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
-  const uniforms = { low: { value: low }, high: { value: high }, closest: { value: 0 }, share: { value: 0 } };
-  const mesh = new Mesh(geometry, new ShaderMaterial({ name: 'Crowd_veil', uniforms, vertexShader, fragmentShader, colorWrite: false })), orders = new Map();
+  const uniforms = { low: { value: low }, high: { value: high }, closest: { value: 0 }, share: { value: 0 }, samplesOfPixel: { value: 1 } };
+  const mesh = new Mesh(geometry, new ShaderMaterial({ name: 'Crowd_veil', uniforms, vertexShader, fragmentShader, ...partly, colorWrite: false })), orders = new Map();
   mesh.name = 'Crowd_veil';
   mesh.frustumCulled = false;
   mesh.renderOrder = -1e6;
   mesh.raycast = () => {};
-  mesh.onBeforeRender = (renderer, scene, camera) => { uniforms.closest.value = 1.01 * camera.near; };
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    uniforms.closest.value = 1.01 * camera.near;
+    uniforms.samplesOfPixel.value = samplesOf(renderer);
+  };
   return {
     mesh,
-    // Leave `share` of the pixels to the double. Whatever stands before a veil
+    // Leave `share` of the picture to the double. Whatever stands before a veil
     // has to be drawn already, so the figure comes last, and the nearest of
     // several last of all: `order` grows towards the camera.
     draw(share, group, { bones }, order) {
