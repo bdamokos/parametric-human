@@ -56,13 +56,12 @@ export function tightness(weights) {
  * the lining of the lips at rest, in a full smile or in a laugh. A child has
  * little there.
  */
-export function slackOf({ d, plain }, rest, deltas) {
-  const lining = [], out = new Float32Array(d.length).fill(Infinity);
-  d.forEach((away, v) => plain[v] && away < -2 && away > -40 && lining.push(3 * v));
+export function slackOf({ d, lining }, rest, deltas) {
+  const out = new Float32Array(d.length).fill(Infinity);
   const [felt, ...raise] = [FELT, 'expr_upper_lip_raise_l', 'expr_upper_lip_raise_r'].map(name => deltas.get(name));
   for (const [smiles, laughs] of [[0, 0], [1, 0], [1, .5]]) {
     const at = i => rest[i] + smiles * (felt?.[i] ?? 0) + laughs * ((raise[0]?.[i] ?? 0) + (raise[1]?.[i] ?? 0));
-    const sheet = lining.map(q => [at(q), at(q + 1), at(q + 2)]);
+    const sheet = lining.map(([v, w]) => [0, 1, 2].map(c => (at(3 * v + c) + at(3 * w + c)) / 2));
     d.forEach((away, v) => {
       if (away < 2 || away > 36) return;
       const x = at(3 * v), h = at(3 * v + 2);
