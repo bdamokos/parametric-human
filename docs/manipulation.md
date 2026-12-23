@@ -60,6 +60,8 @@ The planner copies `pose` when you call it. For a low work surface it leans the 
 
 The fingers can point down towards a low button or key. A hand around a cylinder can turn to another side or take a diagonal grip. If the motion would carry the wrist past a joint limit, the error names the hand, part and a change to try. Include neighbouring solids such as a drawer front in `parts` so their clearance counts when choosing a grip. If a part blocks the hand, increase the space between it and the handle.
 
+For a standing figure facing forward, a reach error can include `error.suggestedRoot`. Pass this as `pose.root` to try the same object position from the usual working distance for that arm. Its `x` and `z` are world coordinates in metres. The object stays at the requested height, so a high or low handle may still require a different grip.
+
 ## Place the prop in a scene
 
 ```js

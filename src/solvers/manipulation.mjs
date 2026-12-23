@@ -182,7 +182,7 @@ function choosePurchase(human, fits, checkpoints, prepare, parts) {
     if (!best) {
       const nearest = candidates[i].reduce((a, b) => a.residual < b.residual ? a : b);
       const reason = blocked ? blocked + ' is in the way. Leave more room around the handle.' : nearest.limit;
-      return { failed: fit, reason };
+      return { failed: fit, reason, blocked };
     }
     // The fingers stay on the post. Rotate the whole vessel about its
     // centre line, preserving the position of its round rim at the lip.
@@ -210,7 +210,8 @@ export function planManipulation(human, object, options = {}) {
   if (feedsWithFork) grips[1].liftToFace = true;
   human.setPose(initial);
   const chest = point(human.bones.spine_03);
-  const start = position ? vec(triple(position, 'position')) : place(human, hand, path);
+  const preferred = place(human, hand, path);
+  const start = position ? vec(triple(position, 'position')) : preferred;
   const identity = new Quaternion();
   const lift = path.carry.length() ? .46 + .25 * weight : 0;
   const sip = object.motion.type === 'sip';
@@ -305,10 +306,22 @@ export function planManipulation(human, object, options = {}) {
     const all = fits.flatMap(f => f.loose ? [f, f.loose] : [f]);
     const result = choosePurchase(human, all, checks, prepare, path.parts);
     if (!result.failed) { facing = result.facing; break; }
-    const { failed, reason } = result;
+    const { failed, reason, blocked } = result;
     const i = fits.findIndex(f => f.side === failed.side);
     const next = choices[i].next();
-    if (next.done) throw RangeError('No reachable grip for ' + failed.side + ' hand on ' + failed.spec.part.id + '. ' + reason);
+    if (next.done) {
+      const error = RangeError('No reachable grip for ' + failed.side + ' hand on ' + failed.spec.part.id + '. ' + reason);
+      // Move the standing figure to reproduce the default horizontal
+      // reach. The caller keeps the fitting and the floor where they are.
+      if (position && !blocked && !route && !held && !initial.seat && !initial.base &&
+          !initial.root?.yaw && start.z > chest.z && Math.abs(start.y - preferred.y) < .20) {
+        const x = (initial.root?.x ?? 0) + start.x - preferred.x;
+        const z = (initial.root?.z ?? 0) + start.z - preferred.z;
+        error.suggestedRoot = { ...initial.root, x, z };
+        error.message += ' Try standing at x = ' + x.toFixed(3) + ' m, z = ' + z.toFixed(3) + ' m.';
+      }
+      throw error;
+    }
     fits[i] = next.value;
   }
   const capSpread = .48;

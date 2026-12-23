@@ -427,6 +427,20 @@ if (folder) for (const { name, family, hand, build, size, grip, live } of action
       assert.ok(frame.pose.morphs.blink > .5, 'lids stay raised during the sip');
       assert.ok(fill < object.parts[0].liquid.fill && fill > object.motion.after);
     }
+    if (name === 'lever') {
+      // The door stays put. A suggestion measured from the wrong
+      // shoulder or from world zero leaves the lever out of reach.
+      const position = [.8, 1.05, .93];
+      let root;
+      assert.throws(() => planManipulation(human, object, { position, hand, pose: { root: { x: -.4, z: .2 } } }), error => {
+        root = error.suggestedRoot;
+        return error instanceof RangeError && Number.isFinite(root?.x) && Number.isFinite(root?.z);
+      });
+      const retry = planManipulation(human, object, { position, hand, pose: { root } });
+      const held = retry.sample(retry.contact);
+      const { rail } = objectContact(human, hand, object.parts, held);
+      assert.ok(Math.abs(rail.thumb) < .001 && Math.abs(rail.index) < .001, 'standing suggestion missed the handle');
+    }
     if (name === 'key') {
       assert.throws(() => planManipulation(human, object, { position: [0, 1, 4] }), /too far.*closer/);
       assert.throws(() => planManipulation(human, object, { position: [0, 1, -2] }), /behind.*face it/);
