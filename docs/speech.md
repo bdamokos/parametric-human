@@ -114,8 +114,8 @@ Sounds overlap in two ways.
 | Contact | At 1× | At 2× | At 3× |
 | --- | --- | --- | --- |
 | *p*, *b*, *m* that close in at least one frame | 130 of 130 | 146 of 146 | 102 of 102 |
-| Gap of lip and teeth in 95 % of *f*, *v* | up to 0.14 mm | up to 0.13 mm | up to 0.27 mm |
-| Widest gap in *f*, *v* | 0.51 mm | 0.75 mm | 0.48 mm |
+| Gap of lip and teeth in 95 % of *f*, *v* | up to 0.28 mm | up to 0.15 mm | up to 0.30 mm |
+| Widest gap in *f*, *v* | 0.54 mm | 0.78 mm | 0.50 mm |
 
 The lips usually enter the teeth by 0.2 mm, and by 0.4 mm at most.
 
