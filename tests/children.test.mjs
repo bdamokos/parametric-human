@@ -2,7 +2,7 @@
 // HUMAN_BASES, a folder with child_07.glb and the others beside the adult bases.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
@@ -15,7 +15,7 @@ import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/han
 
 const folder = process.env.HUMAN_BASES;
 const file = age => join(folder, 'child_' + String(age).padStart(2, '0') + '.glb');
-const ages = folder ? childAges.filter(age => existsSync(file(age))) : [];
+const without = age => !folder ? 'set HUMAN_BASES to the folder with the GLB files' : !existsSync(file(age)) && 'no ' + basename(file(age));
 const at = bone => new Vector3().setFromMatrixPosition(bone.matrixWorld);
 const close = (a, b, limit, what) => assert.ok(Math.abs(a - b) <= limit, what + ': ' + a + ' against ' + b);
 
@@ -44,7 +44,7 @@ test('a drawn child repeats, always wears an outfit and has the stature of its r
   for (const bad of [{ ages: [2, 9] }, { ages: [4, 18] }, { sex: 'boy' }]) assert.throws(() => drawChild(random, bad), RangeError);
 });
 
-for (const age of ages) test('at ' + age + ' a child is dressed, true to the survey and reaches a button', async () => {
+for (const age of childAges) test('at ' + age + ' a child is dressed, true to the survey and reaches a button', { skip: without(age) }, async () => {
   const base = await loadChild(file(age));
   // Nothing exists beneath the clothes, and nobody can ask for it.
   for (const recipe of [{ outfit: 'none' }, { wardrobe: [] }, { morphs: {} }, { build: 1 }, { colors: { skin: '#ffffff' } }]) {
@@ -95,7 +95,7 @@ for (const age of ages) test('at ' + age + ' a child is dressed, true to the sur
   figure.dispose();
 });
 
-test('a child and an adult walk hand in hand', { skip: !(ages.includes(7)) }, async () => {
+test('a child and an adult walk hand in hand', { skip: without(7) || without(10) }, async () => {
   const left = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pose: { surfaceY: 0 } });
   const right = assembleChild(await loadChild(file(7)), { pose: { surfaceY: 0 } });
   const plan = planHandInHand({ left, right, points: [{ x: 0, z: 0 }, { x: 0, z: 3 }, { x: 2, z: 5 }], variability: { left: 1, right: 2.5 } });
@@ -128,7 +128,7 @@ test('a child and an adult walk hand in hand', { skip: !(ages.includes(7)) }, as
   close(hand(1.3).distanceTo(first), 0, 1e-6, 'seek');
 
   // The hold keeps its attitude through a stride, also where a wrist is near its limit.
-  if (ages.includes(10)) {
+  {
     const ten = assembleChild(await loadChild(file(10)), { pose: { surfaceY: 0 } });
     const walk = planHandInHand({ left, right: ten, points: [{ x: 0, z: 0 }, { x: 0, z: 3 }] });
     let before;
