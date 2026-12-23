@@ -203,6 +203,39 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
   };
 }
 
+// The coarse mesh may have lost the vertex that touched a thin shaft.
+// Compare candidates on the actual reduced fingertips, in the wrist
+// frame. This runs during fitting only, before the arm starts to move.
+function coarsePads(mesh, model, held) {
+  if (!mesh) return () => 0;
+  const { skinIndex, skinWeight } = mesh.geometry.attributes;
+  const digit = model.skeleton.bones.map(b => b.name.endsWith('_' + model.side)
+    ? DIGITS.indexOf(b.name.split('_')[0]) : -1);
+  const samples = [];
+  for (let i = 0; i < skinIndex.count; i++) {
+    let best = 0, d;
+    for (let j = 0; j < 4; j++) {
+      const w = skinWeight.getComponent(i, j);
+      if (w > best) {
+        d = digit[skinIndex.getComponent(i, j)];
+        best = w;
+      }
+    }
+    if (held.includes(d)) samples.push([i, d]);
+  }
+  const toHand = model.hand.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+  const p = new Vector3(), xyz = [];
+  return (values, distance, scale) => {
+    model.apply(values);
+    const near = Array(DIGITS.length).fill(Infinity);
+    for (const [i, d] of samples) {
+      mesh.getVertexPosition(i, p).applyMatrix4(toHand);
+      near[d] = Math.min(near[d], distance(p.toArray(xyz), 0).gap * scale);
+    }
+    return Math.max(...held.map(d => Math.abs(near[d])));
+  };
+}
+
 // A pad may stop against a neighbouring digit before it reaches a thin
 // shaft. Move the shaft within the grip, then refit all three digits. For
 // a wrap only slide along the hand, preserving palm depth.
@@ -211,21 +244,25 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   const { wrist, turn, held, values } = fit;
   const along = skin.model.palm.along.clone().applyQuaternion(turn);
   const across = skin.model.palm.normal.clone().applyQuaternion(turn);
-  const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]));
+  const shaft = spec.style === 'tripod';
+  const reduced = shaft ? coarsePads(ctx.coarse, skin.model, held) : null;
+  const check = () => surface([spec.part], wrist, turn, scale);
+  const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]), shaft ? reduced(values, check(), scale) : 0);
   const original = wrist.clone();
-  let best = { contact, wrist: original, values: values.slice() };
+  let best = { contact, score: score(contact), wrist: original, values: values.slice() };
   // A low-resolution thumb can lose its single closest vertex. Check
   // the pad on a large wrap as well as the tip.
   const broad = spec.style === 'wrap' && spec.part.radius > .035 && contact[0] > -.0001;
   const offsets = spec.style === 'tripod' ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
     : [[.003, 0], [-.003, 0]];
   for (const [a, b] of offsets) {
-    if (score(best.contact) <= .0006 && (!broad || best.contact[0] < -.0001)) break;
+    if (best.score <= (shaft ? .001 : .0006) && (!broad || best.contact[0] < -.0001)) break;
     wrist.copy(original).addScaledVector(along, a).addScaledVector(across, b);
     values.set(wish);
     relax(skin, values, wish, [], { steps: 24, loose: 2, stride: .08, object: { distance, held } });
-    const next = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
-    if (score(next) < score(best.contact) || broad && score(next) <= .0006 && next[0] < best.contact[0]) best = { contact: next, wrist: wrist.clone(), values: values.slice() };
+    const next = gaps(skin, check(), scale), rank = score(next);
+    if (rank < best.score || broad && rank <= .0006 && next[0] < best.contact[0])
+      best = { contact: next, score: rank, wrist: wrist.clone(), values: values.slice() };
   }
   wrist.copy(best.wrist);
   values.set(best.values);
@@ -245,7 +282,8 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     center.y -= .05;
     parts[parts.indexOf(part)] = { ...part, center: center.toArray(), height: part.height + .10 };
   }
-  const ctx = { skin, scale, size: skin.size * scale, spec, side, parts };
+  const coarse = human.lod[1]?.find(m => m.material.name === 'Human_skin');
+  const ctx = { skin, scale, size: skin.size * scale, spec, side, parts, coarse };
   const make = { __proto__: null, cap, wrap, loop, lateral, tripod, press, grip: opposed, pinch: opposed }[spec.style];
   if (!make) throw RangeError('Unknown handle style ' + spec.style);
   const fit = make(ctx, fitted);

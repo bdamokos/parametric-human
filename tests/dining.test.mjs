@@ -69,9 +69,21 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       assert.equal(frame.approach, 1);
       const part = object.parts.find(p => p.id === object.motion.rim);
       const inverse = new Quaternion().fromArray(frame.moving.rotation).invert();
-      const lip = lipReader(human)().lower.sub(new Vector3().fromArray(frame.moving.position))
-        .applyQuaternion(inverse).sub(new Vector3().fromArray(part.center));
-      assert.ok(Math.hypot(Math.hypot(lip.x, lip.z) - part.radius, lip.y - part.height / 2) < .001);
+      const centre = new Vector3().fromArray(frame.moving.position);
+      const offset = new Vector3().fromArray(part.center);
+      const face = human.lod[0].find(m => m.material.name === 'Human_skin');
+      const chart = face.geometry.attributes.uv1, p = new Vector3();
+      let lip = Infinity, clearance = Infinity;
+      for (let i = 0; i < chart.count; i++) {
+        const x = 4 * (chart.getX(i) - .5), y = 4 * (chart.getY(i) - .5), r = Math.hypot(x, y);
+        if (r < .95 || r > 2.3) continue;
+        face.getVertexPosition(i, p).applyMatrix4(face.matrixWorld).sub(centre).applyQuaternion(inverse).sub(offset);
+        const radial = Math.hypot(p.x, p.z) - part.radius;
+        if (r < 1.15 && y > 0) lip = Math.min(lip, Math.hypot(radial, p.y - part.height / 2));
+        if (r > 1.2) clearance = Math.min(clearance, Math.max(radial, Math.abs(p.y) - part.height / 2));
+      }
+      assert.ok(lip < .001, 'rim misses lower lip');
+      assert.ok(clearance > 0, 'vessel meets face beyond the lips');
       const start = sample(plan.contact), finish = sample(plan.release);
       assert.ok(finish.fill < start.fill);
       if (mode === 'walking') {

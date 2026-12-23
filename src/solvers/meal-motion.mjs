@@ -17,7 +17,9 @@ export function mealPath(motion, hand, ease) {
     const duration = positive(motion.seconds ?? 2.4, 'seconds');
     const knife = utensil(s * .53, .59, -.64), fork = utensil(-s * .58, .74, -.33);
     return {
-      duration, checkpoints: [0, duration / 2, duration],
+      // Include both ends of each stroke. At the middle of the action
+      // the knife crosses its starting point, well inside the reach limit.
+      duration, checkpoints: [0, ...[1, 3, 5, 6, 7, 9, 11].map(i => duration * i / 12), duration],
       at(t) {
         const u = clamp(t / duration, 0, 1);
         const load = ease(u / .18) * ease((1 - u) / .16);
