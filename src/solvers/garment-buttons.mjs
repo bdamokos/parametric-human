@@ -162,7 +162,7 @@ function hands(figure, helpers) {
       const shapes = names.map(name => {
         const values = Float64Array.from(planHandshape(skeleton, side, name).values);
         // The folded fingers hold nothing here and lie loosely side by side.
-        for (const [digit, loose] of [['ring', .02], ['pinky', .03]]) values[model.find[digit + '.spread'].index] -= loose;
+        for (const [digit, loose] of [['ring', .02], ['pinky', .05]]) values[model.find[digit + '.spread'].index] -= loose;
         return values;
       });
       return { shapes, gap: shapes.map(values => { const [a, b] = pads(values); return a.distanceTo(b); }) };

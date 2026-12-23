@@ -48,7 +48,8 @@ function plate(bed, length, across, along) {
       const u = sin(Math.PI * (c / (across - 1) - .5)), y = root(u) + (rim(u) - root(u)) * t;
       // The root and the sides are tucked into the skin.
       const tucked = .7 * (1 - smooth(0, .08, t)) + .45 * u ** 8 * (1 - smooth(.8, 1, t));
-      points.push([centre + wide(y) * u, y - (under === 2 ? .9 : under ? .1 : 0), over(u, y) - tucked - under * .2]);
+      // Towards the free edge the plate narrows to what the side folds show of it.
+      points.push([centre + wide(y) * u * (1 - .06 * smooth(.7, .95, t)), y - (under === 2 ? .9 : under ? .1 : 0), over(u, y) - tucked - under * .2]);
       uv.push(.5 + .5 * u, (y - bed.base) / (end - bed.base));
     }
   }
@@ -79,7 +80,7 @@ export function seatNails(mesh, nails) {
       // Level below the plate, then a wall that rolls over its edge.
       const wall = level + .38 * exp(-(((out - .7) / .9) ** 2)) - .5 * max(0, out - .7) - .3;
       const target = (level - .35) + (wall - level + .35) * smooth(-.6, .5, out);
-      const amount = (1 - smooth(1.8, 4.5, out)) * (1 - smooth(-.6, .8, past));
+      const amount = (1 - smooth(1.8, 4.5, out)) * (1 - smooth(.5, 1.5, past));
       const move = max(-1.2, min(1.2, (target - z) * amount));
       if (abs(move) < 1e-3) continue;
       p.copy(bed.z).transformDirection(back).multiplyScalar(move * unit);
