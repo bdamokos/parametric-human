@@ -9,7 +9,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 
 test('named identity fits once, accepts explicit overrides and survives reassembly', () => {
   const base = syntheticHuman();
-  const recipe = { build: 'muscular', age: 75, stature: 'tall', heightScale: .98,
+  const recipe = { build: 'muscular', stature: 'tall', heightScale: .98,
     morphs: { weight: -.42, height_delta: 1, muscle: 0 } };
   const h = assembleHuman(base, recipe);
   const target = contract.presets.stature.tall * recipe.heightScale;
