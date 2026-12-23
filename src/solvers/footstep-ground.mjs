@@ -54,14 +54,28 @@ function depth(foot, step, prev, time) {
 // riser beside the shoe and not something it stands on.
 function touch(points, rest, foot, ground, height, ankle) {
   let gap = Infinity;
+  const at = points.map(q => {
+    const p = lay(rest, foot.yaw, rollPoint(q, foot.pitch, foot.toeBend), ankle, ankle.y, new Vector3()), h = ground.height(p.x, p.z);
+    if (h - height <= .07) gap = Math.min(gap, p.y - h);
+    return { p, h };
+  });
+  // Once the heel is well up, toes that roll off over an edge lie on it with the
+  // skin between two points: find it. It is up to half a millimetre rounder than
+  // a straight line.
+  if (foot.pitch > -.3) return gap === Infinity ? 0 : clamp(-gap, -.05, .05);
   const p = new Vector3();
-  for (const q of points) {
-    const local = rollPoint(q, foot.pitch, foot.toeBend);
-    lay(rest, foot.yaw, local, ankle, ankle.y, p);
-    const h = ground.height(p.x, p.z);
-    if (h - height > .07) continue;
-    gap = Math.min(gap, p.y - h);
-  }
+  points.forEach((q, i) => {
+    const a = at[i], b = at[q.behind];
+    if (!b || Math.abs(a.h - b.h) < .03) return;
+    const [upper, lower] = a.h > b.h ? [a, b] : [b, a];
+    if (upper.h - height > .07) return;
+    let on = 0, off = 1;
+    for (let k = 0; k < 6; k++) {
+      const u = (on + off) / 2, h = ground.height(p.lerpVectors(upper.p, lower.p, u).x, p.z);
+      if (upper.h - h < .03) on = u; else off = u;
+    }
+    gap = Math.min(gap, p.lerpVectors(upper.p, lower.p, on).y - upper.h + .0005);
+  });
   return gap === Infinity ? 0 : clamp(-gap, -.05, .05);
 }
 

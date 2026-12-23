@@ -105,7 +105,13 @@ export function solePoints(vertices, ball) {
     if (r <= .035) keep(across + ',' + Math.round(z / .010), r);
     for (const lift of tips) keep(across + ' tip ' + lift, rollPoint(q, -lift, toesUnder(lift))[1]);
   }
-  const points = [...new Set([...cells.values()].map(cell => cell.q))];
+  const points = [...new Set([...cells.values()].map(cell => cell.q))], rows = new Map();
+  // `behind` is the number of the next point towards the heel, if one is near.
+  for (const i of [...points.keys()].sort((a, b) => points[a].z - points[b].z)) {
+    const q = points[i], across = Math.round(q.x / .010), last = rows.get(across);
+    if (q.z - points[last]?.z < .025) q.behind = last;
+    rows.set(across, i);
+  }
   for (const { z } of points) { back = Math.min(back, z); front = Math.max(front, z); }
   return { points, back, front, ball };
 }
