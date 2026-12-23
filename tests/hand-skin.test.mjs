@@ -71,7 +71,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         const along = mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(point).dot(axis);
         gaps[name] = Math.min(gaps[name] ?? 1, p.addScaledVector(axis, -along).length() - plan.hold.radius);
       });
-      for (const [name, gap] of Object.entries(gaps)) assert.ok(gap > -.002 && gap < (/_03/.test(name) ? .003 : .012), `${hold}: ${name} is ${(gap * 1e3).toFixed(1)} mm from it`);
+      for (const [name, gap] of Object.entries(gaps)) assert.ok(gap > -.002 && gap < (/_03/.test(name) ? .002 : .008), `${hold}: ${name} is ${(gap * 1e3).toFixed(1)} mm from it`);
     }
   });
 
