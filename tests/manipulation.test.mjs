@@ -105,7 +105,7 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
     });
     t.after(() => human.dispose());
     const plan = planManipulation(human, OBJECTS.jar, { hand });
-    checkGripTransitions(plan);
+    checkGripTransitions(human, plan);
     const rest = plan.sample(0);
     const body = OBJECTS.jar.parts.find(p => p.id === 'body');
     const table = rest.fixed.position[1] + body.center[1] - body.height / 2;
@@ -164,7 +164,7 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
     const object = structuredClone(OBJECTS[name]);
     if (grip) object.handles[0].style = grip;
     const plan = planManipulation(human, object, { hand });
-    checkGripTransitions(plan);
+    checkGripTransitions(human, plan);
     if (['lever', 'key', 'switch', 'glass'].includes(name)) {
       // A completed reach followed by a separate closure strands the
       // wrist just short of the handle for a frame.

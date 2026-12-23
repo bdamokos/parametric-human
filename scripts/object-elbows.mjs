@@ -27,7 +27,7 @@ for (const { name, mode } of examples) {
     t.after(() => human.dispose());
     const plan = mode ? planDining(human, diningObject(name, hand), { mode, hand })
       : planManipulation(human, OBJECTS[name], { hand });
-    const { speed, acceleration } = checkElbows(plan);
+    const { speed, acceleration } = checkElbows(human, plan);
     t.diagnostic(`Peak ${speed.toFixed(2)} m/s and ${acceleration.toFixed(2)} m/s²`);
   });
 }

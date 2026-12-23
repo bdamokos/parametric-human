@@ -91,7 +91,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     // A mug described handle first still stands on its base.
     if (name === 'mug') object.parts.reverse();
     const plan = planDining(human, object, { hand, mode });
-    checkGripTransitions(plan);
+    checkGripTransitions(human, plan);
     const prop = createObjectProp(object);
     t.after(() => prop.dispose());
     const sample = time => {
