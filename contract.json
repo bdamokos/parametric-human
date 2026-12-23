@@ -743,6 +743,7 @@
     "./solvers": [
       "solveArmClearance",
       "planArmMotion",
+      "prepareArmMotion",
       "createArmMotion",
       "solveHandChain",
       "solveTwoHandTargets",
@@ -972,6 +973,7 @@
     ],
     "./solvers/arm-motion": [
       "planArmMotion",
+      "prepareArmMotion",
       "createArmMotion"
     ],
     "./solvers/emotion-timeline": [

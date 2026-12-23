@@ -107,12 +107,21 @@ function heldArm(joints, side, vary, share) {
   add('wrist_', { flex: drift(4, 1.4, .2, 2), abduct: drift(5, .8, .2, 2) });
 }
 
-export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, restlessness = 1.8, habit = 0, unsteadiness = 1, fastest = Infinity, seekable = false } = {}) {
+export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, restlessness = 1.8, habit = 0, unsteadiness = 1, fastest = Infinity, lean: asked, seekable = false } = {}) {
   const length = typeof legs === 'object' ? legs.thigh + legs.shank : legs;
   if (finite(length) <= 0) throw RangeError('Expected positive leg length in metres');
   if (!(finite(unsteadiness) >= 0)) throw RangeError('Expected unsteadiness of 0 or more');
   // Weight moves with the feet's distance. A bare length gets a small shift.
   const stride = typeof legs === 'object' ? .25 * (legs.hips.l[0] - legs.hips.r[0]) : .031 * length;
+  if (asked != null && typeof asked !== 'function') throw new TypeError('Expected lean as a function of seconds');
+  // The weight at a moment, from one leg (-1) to the other, with what the caller
+  // adds. Hips go little further than over one foot.
+  function stanceAt(t) {
+    const stance = sampleStance(t, { seed, restlessness, habit });
+    if (!asked) return { ...stance, ahead: 0 };
+    const { x = 0, z = 0 } = asked(t) ?? {}, load = stance.load + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
+    return { ...stance, load: load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)), ahead: .05 * Math.tanh(finite(z) / .05) };
+  }
   const attention = createPortraitAttention({ seed, seekable });
   const calm = { interaction: -Infinity };
   let past = [calm];
@@ -168,17 +177,17 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
     if (stance && standing(pose)) {
       // The hips only move over legs that nobody else is using.
       const free = still * (1 - Math.max(...['root', ...swayed].map(name => owned(name))));
-      const { load, moving } = sampleStance(t, { seed, restlessness, habit }), drift = samplePosturalSway(t, { seed, fastest });
+      const { load, moving, ahead } = stanceAt(t), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
       lean.x = stride * weight + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
-      lean.z = free * (drift.z - .9 * hips.z - .006 * moving);
+      lean.z = free * (ahead + drift.z - .9 * hips.z - .006 * moving);
       if (free && typeof legs === 'object') {
         // The hips lead. The one over the free leg drops and comes forward.
         // The spine curves back the other way, so the head stays over the
         // feet and the shoulders slope against the hips.
         const list = -5.5 * weight - free * 40 * hips.x, round = 2.6 * weight + free * 2 * hips.turn;
         hipped = { lean: free * (.3 * vary(93, .05, .8) + .5 * moving), side: list, twist: round };
-        const earlier = k => sampleStance(t - k * LATE, { seed, restlessness, habit }).load;
+        const earlier = k => stanceAt(t - k * LATE).load;
         const after = free * earlier(1), push = free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * 9.81);
         const chestLags = CHEST * (load - earlier(1)), headLags = HEAD * (load - earlier(2)), way = free * stride / length;
         const aside = way * (chestLags - headLags) / SIDE;

@@ -744,6 +744,7 @@ export default {
     "./solvers": [
       "solveArmClearance",
       "planArmMotion",
+      "prepareArmMotion",
       "createArmMotion",
       "solveHandChain",
       "solveTwoHandTargets",
@@ -973,6 +974,7 @@ export default {
     ],
     "./solvers/arm-motion": [
       "planArmMotion",
+      "prepareArmMotion",
       "createArmMotion"
     ],
     "./solvers/emotion-timeline": [

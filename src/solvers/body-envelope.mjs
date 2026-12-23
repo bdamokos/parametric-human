@@ -2,10 +2,10 @@
 // with a table of radii around the spine and around each leg, measured from the
 // worn surfaces. A query gives the distance to the nearest one and the way out.
 import { Mesh, Quaternion, Vector3 } from 'three';
-import { contactSurfaces } from '../shared/cloth.mjs';
+import { contactSurfaces, simpleSurfaces } from '../shared/cloth.mjs';
 
 const nodes = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'];
-const sectors = 36, spacing = .02;
+const sectors = 36, spacing = .02, fine = .012;
 const segments = { upper: ['upperarm_'], lower: ['lowerarm_'], hand: ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_'] };
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
 const profiles = new WeakMap();
@@ -114,34 +114,47 @@ function measure(skeleton, surfaces) {
   }
   for (const mesh of surfaces ?? []) {
     if (mesh.skeleton !== skeleton || !/^(Human_skin|Garment_)/.test(mesh.material.name)) continue;
-    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, body = mesh.material.name.startsWith('Human_skin'), used = new Uint8Array(position.count);
-    if (index) for (const i of index.array) used[i] = 1;
-    // Film detail adds vertices after the original ones. Without them the arms
-    // move the same at every level of detail.
-    const count = mesh.geometry.userData.sourceVertexCount ?? position.count;
-    for (let i = 0; i < count; i++) {
-      // The skin counts below clothes too, where it tells how much they give.
-      if (index && !used[i] && !body) continue;
+    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, body = mesh.material.name.startsWith('Human_skin');
+    const vertices = Array.from({ length: position.count }, (_, i) => {
       let arm = 0, leg = 0, most = 0, main = null, side = null;
       for (let j = 0; j < 4; j++) {
         const b = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j), k = part[b];
         if (k === 'leg' || k === 'foot') leg += w; else if (k) arm += w;
         if (w > most) [most, main, side] = [w, k, names[b].at(-1)];
       }
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix);
-      if (arm > .6 && limbs[side]?.ends[main]) {
-        const [a, b] = limbs[side].ends[main], d = b.clone().sub(a), t = p.clone().sub(a).dot(d) / d.lengthSq();
-        if (t >= 0 && t < 1) {
-          limbs[side][body ? 'skin' : 'sleeve'][main][Math.floor(5 * t)].push(p.distanceTo(d.multiplyScalar(t).add(a)));
-        }
+      return { p: Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3()).applyMatrix4(mesh.bindMatrix), arm, leg, main, side };
+    });
+    // The skin counts below clothes too, where it tells how much they give.
+    const used = new Uint8Array(position.count).fill(index && !body ? 0 : 1);
+    if (index) for (const i of index.array) used[i] = 1;
+    vertices.forEach((v, i) => { if (used[i]) mark(v, body); });
+    // Large triangles reach over more than one entry of the table.
+    for (let i = 0; i < (index?.count ?? 0); i += 3) {
+      const corners = [0, 1, 2].map(k => vertices[index.getX(i + k)]), [a, b, c] = corners;
+      const n = Math.ceil(Math.sqrt(Math.max(a.p.distanceToSquared(b.p), b.p.distanceToSquared(c.p), c.p.distanceToSquared(a.p))) / fine);
+      for (let x = 0; x <= n; x++) for (let y = 0; x + y <= n; y++) {
+        const share = [x / n, y / n, (n - x - y) / n], most = Math.max(...share);
+        if (most === 1 || !n) continue;
+        const { main, side } = corners[share.indexOf(most)], mix = key => share.reduce((sum, w, k) => sum + w * corners[k][key], 0);
+        p.set(0, 0, 0);
+        share.forEach((w, k) => p.addScaledVector(corners[k].p, w));
+        mark({ p, arm: mix('arm'), leg: mix('leg'), main, side }, body);
       }
-      const round = leg <= .5 ? trunk : main === 'leg' ? legs[side] : null;
-      if (arm > .3 || !round) continue;
-      const { row, angle, r } = locate(round, p, found), k = Math.min(round.rows - 1, Math.round(row)) * sectors
-        + ((Math.round(angle * sectors / (2 * Math.PI)) % sectors) + sectors) % sectors;
-      round.worn[k] = Math.max(round.worn[k], r);
-      if (body) round.skin[k] = Math.max(round.skin[k], r);
     }
+  }
+
+  // One point of a surface: the thickness of an arm or a radius of a tube.
+  function mark({ p, arm, leg, main, side }, body) {
+    if (arm > .6 && limbs[side]?.ends[main]) {
+      const [a, b] = limbs[side].ends[main], d = b.clone().sub(a), t = p.clone().sub(a).dot(d) / d.lengthSq();
+      if (t >= 0 && t < 1) limbs[side][body ? 'skin' : 'sleeve'][main][Math.floor(5 * t)].push(p.distanceTo(d.multiplyScalar(t).add(a)));
+    }
+    const round = leg <= .5 ? trunk : main === 'leg' ? legs[side] : null;
+    if (arm > .3 || !round) return;
+    const { row, angle, r } = locate(round, p, found), k = Math.min(round.rows - 1, Math.round(row)) * sectors
+      + ((Math.round(angle * sectors / (2 * Math.PI)) % sectors) + sectors) % sectors;
+    round.worn[k] = Math.max(round.worn[k], r);
+    if (body) round.skin[k] = Math.max(round.skin[k], r);
   }
   const tubes = [];
   for (const { points: rest, owner, starts, rows, worn, skin } of [trunk, ...Object.values(legs)]) {
@@ -175,7 +188,7 @@ export function thickness(list, t) {
 
 // Fit once per figure. Build again after its proportions or clothes change.
 export function createBodyEnvelope(skeleton) {
-  const surfaces = contactSurfaces.get(skeleton);
+  const simple = simpleSurfaces.get(skeleton), surfaces = simple?.length ? simple : contactSurfaces.get(skeleton);
   let profile = profiles.get(skeleton);
   if (profile?.surfaces !== surfaces) profiles.set(skeleton, profile = Object.assign(measure(skeleton, surfaces), { surfaces }));
   const { tubes, pelvis, inverse } = profile, tables = new Map(), measured = tubes.some(t => t.trunk);

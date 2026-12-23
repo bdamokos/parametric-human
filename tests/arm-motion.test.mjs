@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from '../src/assemble.mjs';
 import { parseGLB } from '../src/node/index.mjs';
-import { createArmMotion, planArmMotion } from '../src/solvers/arm-motion.mjs';
+import { createArmMotion, planArmMotion, prepareArmMotion } from '../src/solvers/arm-motion.mjs';
 import { createChannelMixer } from '../src/solvers/channel-mixer.mjs';
 import { solveHandChain } from '../src/solvers/hand-ik.mjs';
 import { createIdleLife } from '../src/solvers/idle-life.mjs';
@@ -211,6 +211,71 @@ test('the arms can follow a whole-body reach', t => {
     return most;
   };
   assert.ok(walk(120) < .3 * walk(30) + 1e-4);
+});
+
+// Hands that hold a mug, clap or lie in each other were taken for arms in each
+// other's way and pushed apart by up to 9 cm.
+test('hands that are meant to meet do', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  human.setPose({});
+  const { skeleton, bones } = human, c = at(bones.spine_03), pose = () => human.setPose({});
+  const both = (position, palmNormal, fingerDir) => { const left = { position, palmNormal, fingerDir }; return { left, right: mirror(left) }; };
+  const mug = both(v(.055, c.y - .06, c.z + .27), v(-1, 0, .1), v(-.1, .2, 1));
+  const clap = s => both(v(.02 + .1 * (1 - Math.cos(8 * s)), c.y - .02, c.z + .27), v(-1, 0, 0), v(0, .5, 1));
+  const start = s => ease(s / .8);
+  for (const [name, targets] of [['mug', () => mug], ['clap', clap]]) {
+    const faded = s => Object.fromEntries(Object.entries(targets(s)).map(([side, g]) => [side, { ...g, weight: start(s) }]));
+    const plan = planArmMotion(skeleton, faded, { to: 1.6, pose }), arm = createArmMotion(skeleton);
+    for (let i = 0; i <= 48; i++) for (const [how, solve] of [['planned', x => plan.solve(x)], ['live', x => arm.solve(faded(x), i && 1 / 30)]]) {
+      pose();
+      const { left, right } = solve(i / 30);
+      if (i > 40) assert.ok(Math.max(left.positionError, right.positionError) < .02, how + ' ' + name + ' misses by ' + [left.positionError, right.positionError]);
+    }
+  }
+  // The right hand lies on the left one, wherever that one is.
+  const { left } = both(v(.02, c.y - .2, c.z + .3), v(0, 0, -1), v(-1, 0, 0));
+  const on = { frame: 'hand_l', position: v(.02, .01, .05), quaternion: new Quaternion().setFromAxisAngle(v(0, 0, 1), Math.PI), contact: 1 };
+  const plan = planArmMotion(skeleton, s => ({ left: { ...left, weight: start(s) }, right: { ...on, weight: start(s - .1) } }), { to: 1.2, pose });
+  pose();
+  plan.solve(1.2);
+  human.root.updateMatrixWorld(true);
+  assert.ok(at(bones.hand_r).distanceTo(bones.hand_l.localToWorld(on.position.clone())) < .003, 'a hand leaves the one it lies on');
+  assert.throws(() => planArmMotion(skeleton, () => ({ left: { ...on, frame: 'hand_r' }, right: on }), { to: 1, pose }), /follow/);
+});
+
+// Arms that hang beside a chair start inside the thighs. They were thrown out
+// of them in one frame, however short that was.
+test('arms rise from beside a chair without a jump, planned in one go or in slices', async t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const { fold } = goalsOf(human), { skeleton } = human, seat = { seat: true, joints: { hip_l: { raise: 88 }, hip_r: { raise: 88 }, knee_l: { flex: 88 }, knee_r: { flex: 88 } } };
+  const pose = () => human.setPose(seat), before = goalsOf(human).rest.position.y;
+  pose();
+  const down = before - at(human.bones.hand_l).y, low = g => ({ ...g, position: g.position.clone().add(v(0, -down, 0)) });
+  const targets = s => ({ left: { ...low(fold), weight: ease(s / .5) }, right: { ...low(mirror(fold)), weight: ease((s - .1) / .5) } });
+  const plan = planArmMotion(skeleton, targets, { to: .6, pose });
+  const most = (fps, solve) => {
+    let last = null, step = 0;
+    for (let i = 0; i <= .6 * fps; i++) {
+      pose();
+      solve(i / fps, i && 1 / fps);
+      const now = [at(human.bones.lowerarm_l), at(human.bones.lowerarm_r)];
+      if (last) step = Math.max(step, ...now.map((p, k) => p.distanceTo(last[k])));
+      last = now;
+    }
+    return step;
+  };
+  const live = fps => { const arm = createArmMotion(skeleton); return most(fps, (s, dt) => arm.solve(targets(s), dt)); };
+  for (const [name, coarse, fine] of [['planned', most(30, plan.solve), most(120, plan.solve)], ['live', live(30), live(120)]]) {
+    assert.ok(fine < .4 * coarse, name + ' elbows jump ' + fine + ' of ' + coarse);
+  }
+  // Somebody else poses the figure in between the slices.
+  let slices = 0;
+  const same = await prepareArmMotion(skeleton, targets, { to: .6, pose, budget: 1, wait: () => { slices++; human.setPose({ joints: { shoulder_l: { raise: slices % 90 } } }); } });
+  const elbow = p => { pose(); return p.solve(.5).left.elbow; };
+  assert.ok(slices > 10 && elbow(plan).distanceTo(elbow(same)) < 1e-9);
+  assert.equal(await prepareArmMotion(skeleton, targets, { to: 1, pose, signal: AbortSignal.abort() }), null);
 });
 
 test('nonsense is refused', t => {
