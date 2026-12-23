@@ -93,7 +93,8 @@ export function planGroup(plan) {
   for (const m of members) tracks.push(Object.assign(createTrack(m.person, here.has(m.i) ? m : { ...m.person.from ?? { x: 0, z: 0 }, yaw: 0 }), { free: 0, moves: [] }));
   const middles = [{ at: -Infinity, ...centre }], notes = people.map(() => []), late = [];
   const present = t => members.filter(({ i, person }) => (tracks[i].joined ?? (person.arrive === undefined ? -Infinity : Infinity)) <= t && (tracks[i].left ?? Infinity) > t).map(({ i }) => i);
-  const others = track => tracks.filter(t => t !== track);
+  // Walls and tables are in the way like people who never move.
+  const solid = obstacles.flatMap(standing), others = track => [...tracks.filter(t => t !== track), ...solid];
 
   // The second when everybody stands again.
   const settled = () => max(...tracks.map(({ free }) => free));
@@ -186,7 +187,7 @@ export function planGroup(plan) {
       }
       for (const w of list) if (!w.trial) Object.assign(w, { trial: { ...w.track, walks: [...w.track.walks, ...w.walks], placed: new Map() }, gaps: new Map() });
       let worst = null;
-      for (const w of list) for (const track of tracks) if (track !== w.track) {
+      for (const w of list) for (const track of others(w.track)) {
         const other = list.find(o => o.track === track), over = w.air - between(w, other ?? { trial: track, at: w.at, end: 0 });
         if (over > 1e-6 && over > (worst?.over ?? 0)) worst = { w, over, other };
       }
@@ -334,7 +335,7 @@ export function planGroup(plan) {
 
   function pass(list, { person, from, to }, at) {
     const track = Object.assign(createTrack(person, { ...from, yaw: atan2(from.x - to.x, to.z - from.z) }), { free: 0, moves: [], passes: true });
-    go(track, at, { targetPos: to, waypoints: around(from, to, centre, rim(list, { half: .38 }), true) }, { why: 'pass', latest: at + 10, near: tracks.slice() });
+    go(track, at, { targetPos: to, waypoints: around(from, to, centre, rim(list, { half: .38 }), true) }, { why: 'pass', latest: at + 10, near: others() });
     track.from = at;
     const { start, plan } = track.walks.at(-1);
     track.until = start + (plan.arrival?.start ?? plan.duration);
@@ -407,16 +408,31 @@ function eased(list) {
   const least = list.map((_, k) => min(...span.map(d => at(k + d)))), near = k => least[clamp(k, 0, least.length - 1)];
   return least.map((_, k) => span.reduce((sum, d) => sum + near(k + d), 0) / span.length);
 }
+// A wall or a table as outlines that stay, in pieces of at most a metre.
+const LOW = 0, HIGH = 2.5, TOP = [.68, .76];
+function standing({ from, to, x, z, radius, size, yaw = 0 }) {
+  const still = bar => ({ from: -Infinity, until: Infinity, placed: { has: () => true, get: () => Object.assign([bar], { x: (bar[0] + bar[2]) / 2, z: (bar[1] + bar[3]) / 2 }) } });
+  if (from) {
+    const n = Math.ceil(hypot(to.x - from.x, to.z - from.z)), at = u => [from.x + (to.x - from.x) * u, from.z + (to.z - from.z) * u];
+    return Array.from({ length: n }, (_, k) => still([...at(k / n), ...at((k + 1) / n), .005, LOW, HIGH]));
+  }
+  if (radius) return [still([x, z, x, z, radius, ...TOP])];
+  // As thick as its short side, along the long one.
+  const [w, l] = size, thick = min(w, l) / 2, long = max(w, l) / 2 - thick, along = w > l ? yaw : yaw + PI / 2, n = Math.ceil(long) || 1;
+  return Array.from({ length: n }, (_, k) => still([-1, 1].flatMap(s => { const u = -long + 2 * long * (k + (s + 1) / 2) / n; return [x + u * cos(along), z + u * sin(along)]; }).concat(thick, ...TOP)));
+}
 const roomAt = ({ room }, t) => {
   if (!room) return 1;
   const x = clamp(t / TICK, 0, room.length - 1), k = Math.floor(x), next = room[min(k + 1, room.length - 1)];
   return room[k] + (next - room[k]) * smoothstep(x - k);
 };
 
-// How far eyes, head and trunk of person `i` turn against the feet.
+const ELSEWHERE = { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0 };
+// How far eyes, head and trunk of person `i` turn against the feet. `ahead` is
+// where the way alone would have the face, in radians to the right.
 function attend(plan, i, t, own) {
   const track = plan.people[i], list = plan.glances[i];
-  if (!list?.length) return { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0 };
+  if (!list?.length) return { ...ELSEWHERE, ahead: own.head ?? own.yaw };
   // On the way in or out the face belongs to the way.
   const { start, plan: way } = walkAt(track, t), move = track.moves.findLast(({ at }) => at === start), far = move && (move.why === 'join' && track.joined !== undefined && move === track.moves[0] || move.why === 'leave' && t >= track.left);
   const free = far ? move.why === 'join' ? smoothstep((t - start - way.duration + 2.2) / 1.2) : 1 - smoothstep((t - start) / .9) : 1;
@@ -425,7 +441,7 @@ function attend(plan, i, t, own) {
   const head = follow(list, t, { lag: LAG.head, long: g => HEAD(g.angle), value: g => value(g).map(x => x * (g.away ? .55 * HEAD_SHARE : HEAD_SHARE)) });
   const trunk = follow(list, t, { lag: LAG.trunk, long: g => .5 + HEAD(g.angle), value: g => [g.away ? 0 : trunkFor(value(g)[0])] });
   const now = list.findLast(({ at }) => at <= t) ?? list[0];
-  return { looksAt: free > .5 ? now.to ?? null : null, free, eyes: eyes.map(x => x * free), head: head.map(x => x * free), trunk: trunk[0] * free * roomAt(track, t) };
+  return { looksAt: free > .5 ? now.to ?? null : null, free, ahead: own.head ?? own.yaw, eyes: eyes.map(x => x * free), head: head.map(x => x * free), trunk: trunk[0] * free * roomAt(track, t) };
 }
 
 /**
@@ -436,6 +452,6 @@ function attend(plan, i, t, own) {
 export function sampleGroup(plan, i, t) {
   const own = trackAt(plan.people[i], t);
   if (!own) return null;
-  const { speaker, addressee } = plan.turns.findLast(({ at, until }) => at <= t && t < until) ?? {}, { turned = { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0 }, ...feet } = own;
+  const { speaker, addressee } = plan.turns.findLast(({ at, until }) => at <= t && t < until) ?? {}, { turned = ELSEWHERE, ...feet } = own;
   return { ...feet, speaks: speaker === i, addressed: speaker !== undefined && speaker !== i && (addressee ?? i) === i, ...turned };
 }

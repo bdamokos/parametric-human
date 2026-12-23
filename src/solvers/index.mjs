@@ -37,6 +37,8 @@ export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, createHairSurfac
 export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
 export { createEmotionTimeline } from './emotion-timeline.mjs';
 export { planStanding } from './ways-to-stand.mjs';
+export { planGroup, sampleGroup } from './group.mjs';
+export { createGroupActor } from './group-pose.mjs';
 export { sampleMotorNoise, samplePosturalSway, sampleStance, sampleHandTremor, sampleGait } from './motor-variability.mjs';
 export { createIdleLife } from './idle-life.mjs';
 export { planArmMotion, prepareArmMotion, createArmMotion } from './arm-motion.mjs';
