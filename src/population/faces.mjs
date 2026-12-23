@@ -47,7 +47,9 @@ function meansOf(own, { folded, coiled }, weight) {
 }
 
 export function faceOf(sex, random, bmi = 25, look = {}) {
-  const normal = normalOf(random), mean = meansOf(SEX[sex], look, { cheeks: .5 * (bmi - 25) / 10 });
+  // Weight fills the cheeks and widens the jaw. Heavy people hardly ever have hollow cheeks.
+  const normal = normalOf(random), heavy = (bmi - 25) / 10, mean = meansOf(SEX[sex], look, { cheeks: heavy, jaw_width: .3 * heavy });
+  const spread = { ...SPREAD, cheeks: SPREAD.usual * (1 - .5 * Math.min(Math.max(heavy, 0), 1)) };
   const sum = Object.fromEntries(OWN.map(name => [name, 0])), known = { ...sum };
   for (const traits of Object.values(SHARED)) {
     const factor = normal();
@@ -56,11 +58,11 @@ export function faceOf(sex, random, bmi = 25, look = {}) {
   const face = {};
   const set = (name, value) => { face[name] = +levelled(value).toFixed(2); };
   for (const name in sum) {
-    set(name, (mean[name] ?? 0) + (SPREAD[name] ?? SPREAD.usual) * (sum[name] + Math.sqrt(1 - known[name]) * normal()));
+    set(name, (mean[name] ?? 0) + (spread[name] ?? spread.usual) * (sum[name] + Math.sqrt(1 - known[name]) * normal()));
   }
   for (const name of UNEVEN) set(name, .4 * normal());
-  const [narrow, slope, spread] = NARROW[sex];
-  return { morphs: { face_narrow: +Math.min(Math.max(narrow + slope * (bmi - 25) + spread * normal(), 0), 1).toFixed(2), face_soft: +Math.min(Math.max(.03 * (bmi - 25), 0), .5).toFixed(2) }, face };
+  const [narrow, slope, range] = NARROW[sex];
+  return { morphs: { face_narrow: +Math.min(Math.max(narrow + slope * (bmi - 25) + range * normal(), 0), 1).toFixed(2), face_soft: +Math.min(Math.max(.03 * (bmi - 25), 0), .5).toFixed(2) }, face };
 }
 
 // The kind of each feature varies as much as its size. Again a little of it goes
