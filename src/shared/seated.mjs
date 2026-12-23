@@ -591,7 +591,8 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       return { o, axis, side, front: new Vector3().crossVectors(axis, side), length };
     };
     const place = (frame, faces, open) => ({ ...frame, reach: frame.length + past, roof: roofOf(frame, { points, faces }, { ...pressed, ...open }) });
-    const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5), hips = middle.clone().setY(rest.spine_01.y + .05);
+    // Right on the middle, where a roof has no other side to leave out.
+    const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5).setX(0), hips = middle.clone().setY(rest.spine_01.y + .05);
     const [left, right] = sides.map((s, i) => {
       if (one !== undefined && one !== i) return;
       const thigh = frame(...['thigh_', 'calf_'].map(name => rest[name + s].clone().applyMatrix4(set['thigh_' + s])));
