@@ -7,6 +7,7 @@
 - Hands have adult proportions, a thumb that opposes from its base, a palm that folds and natural resting curls. Grips and typing press on the surface without sinking in
 - Fists, grips and seated hands keep their fingers apart on every build, with rings on. Knuckles, creases and tendons follow each finger, and nails have a moon, a bed and a free edge
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
+- Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
 - Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
 - Brows sit level at rest, stay at LOD1 and move the forehead. The Duchenne smile lifts the cheeks and narrows the eyes

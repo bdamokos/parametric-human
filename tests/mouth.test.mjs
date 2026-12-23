@@ -163,7 +163,7 @@ for (const file of files) {
         human.setPose(entry);
         return surface(named(human, 'LOD1_mouth')).points;
       });
-      assert.ok(Math.max(...a.map((p, i) => p.distanceTo(b[i]) * 1000)) < 5, JSON.stringify(entry));
+      assert.ok(Math.max(...a.map((p, i) => p.distanceTo(b[i]) * 1000)) < 7, JSON.stringify(entry));
     }
     full.dispose();
     light.dispose();

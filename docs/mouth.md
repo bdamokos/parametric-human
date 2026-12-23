@@ -44,6 +44,7 @@ Weights run from 0 to 1 and add up. [Facial expression](facial-expression.md) dr
 | `palatal` | Middle close to the hard palate, as in *ee* |
 | `velar` | Back on the soft palate, as in *k* and *g*, and to start a swallow |
 | `retroflex` | Tip curled up and back towards the palate, as in some kinds of *r* |
+| `click`, `click_dental` | Held at the back and at the tip, on the ridge or the teeth, with a hollow between, as in [clicks](speech.md#clicks) |
 | `low` | Flat behind the lower teeth, as in *ah* and a yawn |
 | `back` | Drawn back and bunched, as in *oo* |
 | `out` | Resting over the lower lip, beyond the teeth |
@@ -86,7 +87,9 @@ const emotion = { morphs: sampleFacialExpression(plan, seconds).expressions };
 figure.setPose(mixer.mix(seconds, emotion, { speech: articulate({ TH: 1 }) }));
 ```
 
-The weights are in [`articulation.mjs`](../src/solvers/articulation.mjs). For tools that send face-capture weights instead, these names correspond.
+The weights are in [`articulation.mjs`](../src/solvers/articulation.mjs). For whole sentences, [lip-sync](speech.md) plans the mouth from timed sounds in any language.
+
+For tools that send face-capture weights instead, these names correspond.
 
 | Face capture | Here |
 | --- | --- |

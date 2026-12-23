@@ -11,14 +11,15 @@ import { createPhone } from 'parametric-human/props/phones';
 import * as solvers from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { smooth } from './support/continuity.mjs';
+import { random, twister, utter } from './support/speech.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 // Taking a solver from here counts as checking it.
 const covered = new Set();
 const {
   createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateLocomotionPose,
-  evaluateSitToStandPose, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, sampleBreathing, sampleEyeLife,
-  sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance,
+  evaluateSitToStandPose, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, planSpeech, sampleBreathing, sampleEmphasis, sampleEyeLife,
+  sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance, sampleViseme,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
 const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
@@ -104,6 +105,13 @@ test('faces and gaze are continuous', () => {
     { to: 2, fastest: { gaze: 900, eyes: 900, head: 300 } });
   smooth('pupil', t => ({ diameter: samplePupil(plan, t, 1).diameter }), { to: 2, fastest: 10 });
   smooth('blinks', t => { const { blink, eyes } = sampleEyeLife(t, { seed: 2 }); return { blink, eyes: [eyes.yaw, eyes.pitch] }; }, { to: 12, fastest: { blink: 40, eyes: 900 } });
+});
+
+test('speech is continuous at three times the tempo', () => {
+  const plan = planSpeech(utter(twister, { tempo: 3, next: random(3) }));
+  const none = { alveolar: 0, sibilant: 0, velar: 0, retroflex: 0, palatal: 0, low: 0, back: 0 };
+  smooth('mouth', t => { const { morphs, tongue } = sampleViseme(plan, t); return { ...morphs, ...none, ...tongue }; }, { from: -.4, to: plan.end + .4, fastest: 60 });
+  smooth('emphasis', t => ({ stress: sampleEmphasis(plan, t).stress }), { from: -.4, to: plan.end + .4, fastest: 40 });
 });
 
 test('breath, sway and tremor are continuous', () => {

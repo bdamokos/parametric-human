@@ -828,6 +828,17 @@ export default {
       "articulate",
       "VISEMES",
       "sampleBloodFlow",
+      "planSpeech",
+      "sampleViseme",
+      "poseSound",
+      "sampleEmphasis",
+      "claimSpeech",
+      "SPEECH_EFFORTS",
+      "readSpeech",
+      "SPEECH_FORMATS",
+      "hearSpeech",
+      "spell",
+      "SPELLED_LANGUAGES",
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
@@ -1046,6 +1057,25 @@ export default {
     "./solvers/blood-flow": [
       "sampleBloodFlow",
       "stepBloodFlow"
+    ],
+    "./solvers/speech": [
+      "planSpeech",
+      "sampleViseme",
+      "poseSound",
+      "sampleEmphasis",
+      "claimSpeech",
+      "SPEECH_EFFORTS"
+    ],
+    "./solvers/speech-input": [
+      "readSpeech",
+      "SPEECH_FORMATS"
+    ],
+    "./solvers/speech-audio": [
+      "hearSpeech"
+    ],
+    "./solvers/spelling": [
+      "spell",
+      "SPELLED_LANGUAGES"
     ]
   },
   "presets": {

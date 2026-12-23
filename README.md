@@ -190,7 +190,7 @@ const frame = idle.sample(seconds, { face, pose: {
 human.setPose({ ...frame.pose, pupilSize: .45 });
 ```
 
-[Mouth and tongue](docs/mouth.md) shape 15 speech sounds that blend with emotion, and lips close on the real teeth of each face. [Ocular gaze](docs/ocular-gaze.md) coordinates eye and head movement, tracks moving targets, holds gaze steady while walking or reclining, and adds reading scans, gaze-evoked blinks and light-reactive pupils. [Idle life](docs/life.md) layers breathing, spontaneous blinks, weight shifts and soft-tissue motion.
+[Mouth and tongue](docs/mouth.md) shape 15 speech sounds that blend with emotion, and lips close on the real teeth of each face. [Lip-sync](docs/speech.md) plays speech from common voices, aligners, text and recordings. [Ocular gaze](docs/ocular-gaze.md) coordinates eye and head movement, tracks moving targets, holds gaze steady while walking or reclining, and adds reading scans, gaze-evoked blinks and light-reactive pupils. [Idle life](docs/life.md) layers breathing, spontaneous blinks, weight shifts and soft-tissue motion.
 
 ![The same eye with the pupil at 22, 45 and 72 percent of the visible iris](docs/media/optics.webp)
 
