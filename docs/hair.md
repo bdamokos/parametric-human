@@ -79,14 +79,14 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `ponytail` | High ponytail | `tail` | 28,000 | 136,600 | 7,000 | 30,500 | 13,100 |
-| `braid` | Low braid | `braid` | 30,400 | 99,900 | 6,300 | 27,800 | 11,100 |
-| `bun` | High bun | – | 29,200 | 131,900 | 7,000 | 31,100 | 13,300 |
-| `low_ponytail` | Low ponytail | `tail` | 28,400 | 135,900 | 7,000 | 30,500 | 13,100 |
-| `chignon` | Chignon | – | 28,700 | 130,900 | 7,000 | 31,100 | 13,300 |
-| `pigtails` | Pigtails | `tail` | 33,300 | 178,700 | 9,200 | 35,500 | 15,200 |
-| `twin_braids` | Twin braids | `braid` | 40,000 | 153,600 | 11,200 | 35,800 | 13,300 |
-| `side_braid` | Side braid | `braid` | 30,200 | 99,700 | 6,300 | 27,800 | 11,100 |
+| `ponytail` | High ponytail | `tail` | 28,100 | 136,800 | 6,900 | 30,500 | 13,100 |
+| `braid` | Low braid | `braid` | 30,100 | 99,700 | 6,300 | 27,800 | 11,100 |
+| `bun` | High bun | – | 29,000 | 131,800 | 7,000 | 31,100 | 13,300 |
+| `low_ponytail` | Low ponytail | `tail` | 28,300 | 135,400 | 7,000 | 30,500 | 13,100 |
+| `chignon` | Chignon | – | 28,400 | 130,700 | 7,000 | 31,100 | 13,300 |
+| `pigtails` | Pigtails | `tail` | 31,900 | 176,900 | 9,300 | 35,500 | 15,200 |
+| `twin_braids` | Twin braids | `braid` | 38,600 | 150,100 | 11,100 | 35,800 | 13,300 |
+| `side_braid` | Side braid | `braid` | 29,700 | 99,100 | 6,300 | 27,800 | 11,100 |
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 
@@ -172,7 +172,7 @@ With cards at LOD0, a style has short, fine hairs along its exposed hairline. On
 
 - Clipped and gathered hair follows the fitted outline of the ears, a few millimetres off the rim. Baby hairs stay within the local clipper length.
 - Medium and long cuts split the front locks into groups of wisps with different bends and lengths. They follow the same motion guides as their locks. A tucked side leaves the ear exposed.
-- Tied styles sweep the hair towards the tie and let a few fine hairs escape.
+- Tied styles sweep the hair towards the tie and let a few fine hairs escape. Between two ties a narrow parting shows the scalp from the forehead to the nape, with the hair combed away from it on both sides.
 - Curls and coils have coiled edge hairs. On an afro, short coils follow the top of each ear. Where the temple arms of glasses cross the hairline, only the affected curls lift over the frames. On locs, the scalp shows through irregular partings between groups of roots that twist together into each loc.
 
 Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 when `dense`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.
