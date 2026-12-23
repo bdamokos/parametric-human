@@ -85,7 +85,8 @@ export function posedPatch(mesh) {
     },
     // Light the posed surface. The renderer turns normals by the skinning
     // blend, so store the direction that this blend carries to the true one.
-    shade({ ids, share, faces, points }) {
+    // amount scales every share.
+    shade({ ids, share, faces, points }, amount = 1) {
       for (const i of points) {
         read(i);
         sums[3 * i] = sums[3 * i + 1] = sums[3 * i + 2] = 0;
@@ -102,7 +103,7 @@ export function posedPatch(mesh) {
       }
       const n = normal.array, to = new Float64Array(3);
       for (let j = 0; j < ids.length; j++) {
-        const i = ids[j], k = 3 * i, w = share ? share[j] : 1;
+        const i = ids[j], k = 3 * i, w = amount * (share ? share[j] : 1);
         invert(blend(i));
         const s = 1 / (Math.sqrt(S[k] * S[k] + S[k + 1] * S[k + 1] + S[k + 2] * S[k + 2]) || 1);
         apply(inverse, 0, s * S[k], s * S[k + 1], s * S[k + 2], to, 0);

@@ -563,7 +563,7 @@ function gathers(random, depths) {
 // shoulders, which lift with the arms, and on bare skin, which stretches.
 const bareSkin = surfaces => surfaces.every(({ material }) => material === skin);
 const stiff = surfaces => surfaces.some(({ material }) => material === 'Garment_outerwear');
-const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 9 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
+const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 13 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
 
 // The height where the throat turns into the underside of the chin.
 function chinHeight(surfaces) {
@@ -624,7 +624,7 @@ function knitScarf(context) {
   cloth.add('knit', outer.shape, cloth.anchors(outer.anchors), outer.locate);
 
   const depth = frontRelief(surfaces, [-160, 160, -470, 10]);
-  for (const { side, drop, centre, slant } of [{ side: 1, drop: 244, centre: 50, slant: 1 }, { side: -1, drop: 172, centre: 57, slant: 13 }]) {
+  for (const { side, drop, centre, slant } of [{ side: 1, drop: 244, centre: 50, slant: 1 }, { side: -1, drop: 172, centre: 56, slant: 6 }]) {
     const around = outer.profiles[mod(Math.round(side * 36 / 360 * count), count)].centre;
     const top = around[1], rows = Math.round(drop / 7.4), across = 24, half = 3;
     const line = t => side * (centre - 12 * (1 - smoothstep(t, 0, .4)) + slant * t + 4 * sin(3.4 * t + 2 * side) * t), width = t => lerp(27, 49, smoothstep(t, 0, .55)) + 1.6 * sin(9 * t + side);

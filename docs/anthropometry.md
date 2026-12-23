@@ -142,34 +142,34 @@ The yardstick is the difference that ANSUR II allowed between two trained observ
 | Dimension | Survey tolerance | Mean difference | Median distance | 95% within |
 | --- | ---: | ---: | ---: | ---: |
 | stature | 6 | -1 | 2 | 7 |
-| sittingHeight | 6 | 3 | 3 | 12 |
-| eyeHeightSitting | 8 | -1 | 4 | 12 |
-| elbowRestHeight | 10 | -10 | 11 | 25 |
+| sittingHeight | 6 | 3 | 3 | 11 |
+| eyeHeightSitting | 8 | -1 | 4 | 11 |
+| elbowRestHeight | 10 | -16 | 16 | 29 |
 | thighClearance | 3 | 6 | 5 | 19 |
-| poplitealHeight | 6 | 5 | 6 | 15 |
-| kneeHeightSitting | 2 | -4 | 4 | 13 |
-| buttockKneeLength | 6 | -3 | 5 | 16 |
-| buttockPoplitealLength | 7 | 5 | 7 | 23 |
-| hipBreadthSitting | 6 | -7 | 11 | 28 |
-| hipBreadth | 6 | 22 | 22 | 44 |
-| bideltoidBreadth | 8 | -1 | 8 | 22 |
-| biacromialBreadth | 8 | 5 | 8 | 28 |
-| elbowToElbowBreadth | 17 | -8 | 18 | 50 |
-| abdominalDepthSitting | 10 | 0 | 8 | 24 |
-| thumbTipReach | 20 | -17 | 18 | 51 |
-| overheadReachSitting | 20 | -37 | 35 | 89 |
-| forearmHandLength | 4 | 6 | 6 | 12 |
-| shoulderElbowLength | 6 | 6 | 7 | 19 |
-| span | 10 | 10 | 12 | 33 |
-| acromialHeight | 7 | -2 | 6 | 16 |
-| crotchHeight | 10 | -12 | 13 | 33 |
-| chestCircumference | 14 | -7 | 8 | 19 |
-| waistCircumference | 12 | -4 | 4 | 15 |
-| hipCircumference | 12 | -2 | 8 | 26 |
-| thighCircumference | 6 | -5 | 7 | 25 |
+| poplitealHeight | 6 | 6 | 6 | 15 |
+| kneeHeightSitting | 2 | -4 | 4 | 14 |
+| buttockKneeLength | 6 | -4 | 4 | 16 |
+| buttockPoplitealLength | 7 | 5 | 7 | 22 |
+| hipBreadthSitting | 6 | -9 | 10 | 27 |
+| hipBreadth | 6 | 23 | 23 | 47 |
+| bideltoidBreadth | 8 | -4 | 9 | 24 |
+| biacromialBreadth | 8 | 10 | 10 | 34 |
+| elbowToElbowBreadth | 17 | -7 | 18 | 49 |
+| abdominalDepthSitting | 10 | 0 | 8 | 21 |
+| thumbTipReach | 20 | -26 | 28 | 58 |
+| overheadReachSitting | 20 | 2 | 20 | 54 |
+| forearmHandLength | 4 | 10 | 10 | 16 |
+| shoulderElbowLength | 6 | 12 | 12 | 25 |
+| span | 10 | -6 | 9 | 26 |
+| acromialHeight | 7 | -1 | 5 | 14 |
+| crotchHeight | 10 | -11 | 12 | 34 |
+| chestCircumference | 14 | -1 | 5 | 15 |
+| waistCircumference | 12 | -4 | 4 | 13 |
+| hipCircumference | 12 | -4 | 7 | 22 |
+| thighCircumference | 6 | -5 | 7 | 23 |
 | footLength | 3 | 0 | 0 | 1 |
 | handLength | 3 | -4 | 4 | 7 |
-| headCircumference | 3 | -3 | 3 | 9 |
+| headCircumference | 3 | -3 | 3 | 8 |
 
 Half of the people are within 0.5 of their body mass index and 95% within 1.3.
 
@@ -177,9 +177,8 @@ Reproduce it, with all dimensions, with `HUMAN_BASES=build node scripts/anthropo
 
 What stays out of reach:
 
-- **Hip width** is 22 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
-- **Overhead reach** is about 4 cm short, because the shoulder girdle of the rig rises less than that of a person stretching as far as they can.
-- **Thumb-tip reach** runs 17 mm short, inside the survey’s 20 mm, and up to 30 mm short for the longest reaches. Put it in `first` when it matters.
+- **Hip width** is 23 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
+- **Thumb-tip reach** runs 26 mm short, a little beyond the survey’s 20 mm, and more for the longest reaches. Put it in `first` when it matters.
 - **The head keeps its shape.** Its circumference fits, but it is 14 mm longer and 9 mm narrower than the average head.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
 - **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
@@ -381,5 +380,5 @@ The pupils stand 61.7 mm apart on the female base and 63.6 mm on the male. The s
 
 ### Known differences
 
-- The male base’s span exceeds the survey mean by 2.9% of stature. The rig omits shoulder blade retraction during arm extension.
+- The male base’s span exceeds the survey mean by 2.9% of stature.
 - The female thigh is closer to the survey mean than to de Leva’s 368.5 mm. The male lower leg measures 439 mm, close to de Leva’s 441 mm at this stature and 1.9 standard deviations above the survey mean.

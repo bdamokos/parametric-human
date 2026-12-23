@@ -126,7 +126,7 @@ human.setPose({
 solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ```
 
-[Hands](docs/hands.md) fold and spread like measured adult hands. For [moving objects](docs/solvers.md#grips-and-loads), `solveGrip` fits opposing fingers to panels, rails and corners, while `assessLoad` checks required force and torque against adult grip strength. `planFootsteps` and `evaluateLocomotionPose` drive biomechanical walking; `planSitToStand` handles chair transfers; `solveWholeBodyReach` recruits the spine and legs when arms fall short.
+[Shoulders](docs/shoulder.md) move as collarbone, blade and arm together, with shrugs, loads and long reaches. [Hands](docs/hands.md) fold and spread like measured adult hands. For [moving objects](docs/solvers.md#grips-and-loads), `solveGrip` fits opposing fingers to panels, rails and corners, while `assessLoad` checks required force and torque against adult grip strength. `planFootsteps` and `evaluateLocomotionPose` drive biomechanical walking; `planSitToStand` handles chair transfers; `solveWholeBodyReach` recruits the spine and legs when arms fall short.
 
 When posing a dressed figure, free arms automatically clear the body and layered outerwear (explicit arm controls take precedence), trousers break over footwear, and bent sleeves crease at the elbow. For secondary motion each frame, step [hair physics](docs/hair-physics.md) (`createHairPhysics`, including body and worn-item collision) and [garment motion](docs/drape.md) (`createGarmentMotion`). After custom limb solvers, call `createHelperDriver(human)()`.
 
@@ -204,7 +204,7 @@ human.setPose({ ...frame.pose, pupilSize: .45 });
 
 - Seated jackets and skirts can still clip or bunch, and stepping multiple garment layers is slow ([#52](https://github.com/bdamokos/parametric-human/issues/52)).
 - Hair can crease on sharp turns or move as a stiff sheet over backpacks, and short-cut hairlines can look abrupt ([#50](https://github.com/bdamokos/parametric-human/issues/50), [#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
-- Hands can touch clothing during chair transfers, and deep armpit folds or strong overhead arm twists can deform poorly ([#63](https://github.com/bdamokos/parametric-human/issues/63), [#64](https://github.com/bdamokos/parametric-human/issues/64), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
+- Hands can touch clothing during chair transfers ([#63](https://github.com/bdamokos/parametric-human/issues/63), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
 
 ## Extending the library
 
