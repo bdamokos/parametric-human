@@ -24,10 +24,12 @@ function bounds(soup, size) {
 
 // Mark every cell the surfaces pass through. Strand cards and lashes fill a
 // cell only where enough of their area lies in it, so stray hairs stay out.
-function voxelise(soup, size) {
+// `picks(t)` tells which triangles count.
+function voxelise(soup, size, picks) {
   const { lo, dims: [nx, ny, nz] } = bounds(soup, size), solid = new Uint8Array(nx * ny * nz), density = new Float32Array(nx * ny * nz);
   const { position, index, part, parts, uv } = soup, texel = [0, 0, 0, 0], step = size * .34;
   for (let t = 0; t < part.length; t++) {
+    if (!picks(t)) continue;
     const look = parts[part[t]], [a, b, c] = [index[3 * t], index[3 * t + 1], index[3 * t + 2]];
     const ax = position[3 * a], ay = position[3 * a + 1], az = position[3 * a + 2];
     const ux = position[3 * b] - ax, uy = position[3 * b + 1] - ay, uz = position[3 * b + 2] - az;
@@ -204,7 +206,7 @@ function wallOf({ inside, solid, cave }, [sx, sy, sz], thick) {
 // Naive surface nets over the solid cells: a vertex per mixed corner block and
 // a quad per exposed face, wound outwards.
 function net({ inside, solid, cave, wide, lo, dims: [nx, ny, nz], size }) {
-  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sy = nx, sz = nx * ny, kindOf = wallOf({ inside, solid, cave }, [1, sy, sz], wide);
+  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sides = [], sy = nx, sz = nx * ny, kindOf = wallOf({ inside, solid, cave }, [1, sy, sz], wide);
   const vertex = at => {
     if (id[at] >= 0) return id[at];
     let x = 0, y = 0, z = 0, n = 0;
@@ -226,6 +228,8 @@ function net({ inside, solid, cave, wide, lo, dims: [nx, ny, nz], size }) {
     if (flip) faces.push(a, c, b, a, d, c);
     else faces.push(a, b, c, a, c, d);
     kinds.push(kind, kind);
+    const between = flip ? [at, next] : [next, at];
+    sides.push(...between, ...between);
   };
   for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
     const at = (z * ny + y) * nx + x, here = inside[at];
@@ -233,7 +237,7 @@ function net({ inside, solid, cave, wide, lo, dims: [nx, ny, nz], size }) {
     if (here !== inside[at + sy]) quad(vertex(at - 1 - sz), vertex(at - 1), vertex(at), vertex(at - sz), at, at + sy);
     if (here !== inside[at + sz]) quad(vertex(at - 1 - sy), vertex(at - sy), vertex(at), vertex(at - 1), at, at + sz);
   }
-  return { position: Float32Array.from(points), index: Uint32Array.from(faces), kinds };
+  return { position: Float32Array.from(points), index: Uint32Array.from(faces), kinds, sides };
 }
 
 // The number of faces in the piece that each of the listed faces hangs on.
@@ -248,16 +252,18 @@ function pieces(faces, index, n) {
 // opening, with the crumbs that come off them. `wall` marks the vertices of
 // the outer faces, which are seen from both sides, and `under` those of nothing
 // but a lid.
-function openUp({ position, index, kinds }, size) {
+function openUp({ position, index, kinds, veiled, shows }, size) {
   const n = position.length / 3, inner = kinds.flatMap((kind, t) => (kind === 2 ? t : [])), sizes = pieces(inner, index, n);
   inner.forEach((t, i) => { if (sizes[i] * size * size / 2 < .0032) kinds[t] = 0; });
-  const kept = kinds.flatMap((kind, t) => (kind === 2 ? [] : t)), whole = pieces(kept, index, n), map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [], under = [];
+  const kept = kinds.flatMap((kind, t) => (kind === 2 || kind === 4 ? [] : t)), whole = pieces(kept, index, n), map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [], under = [], hidden = [], lies = [];
   kept.forEach((t, i) => {
     if (whole[i] < .004 * kept.length) return;
     for (const v of index.subarray(3 * t, 3 * t + 3)) {
       if (map[v] < 0) {
         map[v] = wall.push(0) - 1;
         under.push(1);
+        hidden.push(veiled ? veiled[v] : 0);
+        lies.push(shows[v]);
         points.push(position[3 * v], position[3 * v + 1], position[3 * v + 2]);
       }
       if (kinds[t] === 1) wall[map[v]] = 1;
@@ -265,7 +271,25 @@ function openUp({ position, index, kinds }, size) {
       faces.push(map[v]);
     }
   });
-  return { position: Float32Array.from(points), index: Uint32Array.from(faces), wall: Uint8Array.from(wall), under: Float32Array.from(under) };
+  return { position: Float32Array.from(points), index: Uint32Array.from(faces), wall: Uint8Array.from(wall), under: Float32Array.from(under), veiled: Uint8Array.from(hidden), shows: Uint8Array.from(lies) };
+}
+
+// What another layer hides stays only `reach` metres along the surface from
+// what is seen, enough for the other layer to swing. `hides(front, back, t)`
+// tells it by the cells on both sides of a face. Marks the faces that go (4) and
+// the vertices that are hidden and stay.
+function veil(mesh, hides, reach) {
+  const { position, index, kinds, sides } = mesh, way = new Float32Array(position.length / 3).fill(Infinity), dark = kinds.map((_, t) => hides(sides[2 * t], sides[2 * t + 1], t));
+  dark.forEach((yes, t) => { if (!yes) for (const v of index.subarray(3 * t, 3 * t + 3)) way[v] = 0; });
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let k = 0; k < index.length; k++) {
+      const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1], to = way[a] + Math.hypot(position[3 * a] - position[3 * b], position[3 * a + 1] - position[3 * b + 1], position[3 * a + 2] - position[3 * b + 2]);
+      if (to < way[b] - 1e-6 && to < 2 * reach) { way[b] = to; changed = true; }
+    }
+  }
+  dark.forEach((yes, t) => { if (yes && index.subarray(3 * t, 3 * t + 3).some(v => way[v] > reach)) kinds[t] = 4; });
+  mesh.veiled = Uint8Array.from(way, v => +(v > 0));
 }
 
 export function vertexNormals({ position, index }) {
@@ -318,30 +342,98 @@ function cover(mesh, soup, rays, accept, { reach = .09, thin = .02 } = {}) {
   }
 }
 
-// A dense mesh lying on the outermost surface of the soup, open at the hems.
-export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } = {}) {
-  const grid = voxelise(soup, size), exposure = even(expose(grid, lines), grid.solid, grid.dims), inside = new Uint8Array(grid.solid.length);
-  const [nx, ny, nz] = grid.dims;
-  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
-    const at = (z * ny + y) * nx + x;
-    inside[at] = grid.solid[at] || y > 2 && exposure[at] < seen ? 1 : 0;
+// Steps from cell to cell to the nearest solid one, up to `most`.
+function stepsTo(solid, [nx, ny], most) {
+  const out = new Uint8Array(solid.length).fill(255), near = [1, -1, nx, -nx, nx * ny, -nx * ny];
+  let front = [];
+  for (let i = 0; i < solid.length; i++) if (solid[i]) { out[i] = 0; front.push(i); }
+  for (let d = 1; d <= most; d++) {
+    const next = [];
+    for (const at of front) for (const s of near) if (out[at + s] === 255) { out[at + s] = d; next.push(at + s); }
+    front = next;
   }
-  const cave = hollow(inside, grid.solid, grid.dims, Math.round(.07 / size)), wide = Math.round(.024 / size);
-  largest(inside, grid.dims);
-  tidy(inside, grid.dims);
-  lower(inside, cave, grid.dims, wide);
-  const mesh = net({ ...grid, inside, cave, wide });
-  smooth(mesh, 2, .5);
-  const normal = vertexNormals(mesh), { position } = mesh;
-  // The grid stands about half a cell proud. Pull it back onto the surface.
-  for (let i = 0; i < position.length; i += 3) {
-    const [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]], out = 1.2 * size;
-    const hit = rays.cast(position[i] + out * x, position[i + 1] + out * y, position[i + 2] + out * z, -x, -y, -z, 3 * size, accept);
-    const move = hit ? out - hit.t : -.3 * size;
-    position[i] += move * x; position[i + 1] += move * y; position[i + 2] += move * z;
+  return out;
+}
+
+// Dense meshes lying on the outermost surface of the soup, open at the hems.
+// What is loose has a mesh of its own where it comes near other things, so that
+// hair that lies on a shoulder can swing away from it. Farther off it is one
+// surface with what it grows from, marked by `soup.base` per triangle, so the
+// hairline is painted.
+// They come as one list of triangles. Every vertex has its `layer`, `veiled`
+// where the other layer covers it, and `shows`: the layer it lies on, or 2 for
+// both.
+export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, reach = .05 } = {}) {
+  const layerOf = t => soup.parts[soup.part[t]].layer ?? 0, grids = [voxelise(soup, size, t => !layerOf(t))], { dims } = grids[0];
+  let solid = grids[0].solid, zone = null;
+  if (soup.parts.some(({ layer }) => layer)) {
+    const loose = voxelise(soup, size, layerOf);
+    zone = stepsTo(voxelise(soup, size, t => !layerOf(t) && !soup.base?.[t]).solid, dims, Math.round(.04 / size)).map(steps => +(steps === 255));
+    solid = solid.map((v, i) => v | loose.solid[i]);
+    grids[0].solid = grids[0].solid.map((v, i) => v | loose.solid[i] & zone[i]);
+    grids.push(loose);
   }
-  smooth(mesh, 1, .35);
-  const open = openUp(mesh, size);
-  cover(open, soup, rays, accept);
-  return open;
+  const volumes = grids.map(grid => {
+    const exposure = even(expose(grid, lines), grid.solid, dims), inside = new Uint8Array(solid.length), [nx, ny, nz] = dims;
+    for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+      const at = (z * ny + y) * nx + x;
+      inside[at] = grid.solid[at] || y > 2 && exposure[at] < seen ? 1 : 0;
+    }
+    const cave = hollow(inside, grid.solid, dims, Math.round(.07 / size)), wide = Math.round(.024 / size);
+    largest(inside, dims);
+    tidy(inside, dims);
+    lower(inside, cave, dims, wide);
+    return { ...grid, inside, cave, wide };
+  });
+  const all = zone && even(expose({ solid, dims }, lines), solid, dims);
+  const meshes = volumes.map((volume, layer) => {
+    const mesh = net(volume), other = volumes[1 - layer];
+    // Where a cell holds both, the one that a line inwards meets first hides the
+    // other. Near what the loose layer grows from, only the first mesh shows.
+    const first = t => {
+      const P = mesh.position, [a, b, c] = mesh.index.subarray(3 * t, 3 * t + 3).map(v => 3 * v), at = [0, 1, 2].map(k => (P[a + k] + P[b + k] + P[c + k]) / 3), u = [0, 1, 2].map(k => P[b + k] - P[a + k]), v = [0, 1, 2].map(k => P[c + k] - P[a + k]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, hit = rays.cast(...at.map((x, k) => x + 1.2 * size * n[k] / l), ...n.map(x => -x / l), 3 * size, accept);
+      return hit ? layerOf(hit.triangle) : layer;
+    };
+    if (zone) veil(mesh, (front, back, t) => {
+      if (zone[back]) return layer === 1;
+      return other.inside[front] || !volume.cave[front] && all[front] < seen || other.solid[back] && volume.solid[back] && +!!first(t) !== layer;
+    }, reach);
+    mesh.shows = new Uint8Array(mesh.position.length / 3).fill(layer);
+    if (!layer) mesh.kinds.forEach((_, t) => { if (!zone || zone[mesh.sides[2 * t + 1]]) for (const v of mesh.index.subarray(3 * t, 3 * t + 3)) if (!mesh.veiled?.[v]) mesh.shows[v] = 2; });
+    smooth(mesh, 2, .5);
+    const normal = vertexNormals(mesh), { position } = mesh;
+    // The grid stands about half a cell proud. Pull it back onto the surface.
+    for (let i = 0; i < position.length; i += 3) {
+      const [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]], out = 1.2 * size;
+      accept.layer = mesh.shows[i / 3] === 2 ? null : mesh.shows[i / 3];
+      const hit = rays.cast(position[i] + out * x, position[i + 1] + out * y, position[i + 2] + out * z, -x, -y, -z, 3 * size, accept);
+      const move = hit ? out - hit.t : -.3 * size;
+      position[i] += move * x; position[i + 1] += move * y; position[i + 2] += move * z;
+    }
+    smooth(mesh, 1, .35);
+    const open = openUp(mesh, size);
+    if (!layer) {
+      cover(open, soup, rays, accept);
+      open.veiled.forEach((yes, v) => { if (yes) open.under[v] = 1; });
+    }
+    return open;
+  });
+  accept.layer = null;
+  return join(meshes);
+}
+
+function join(meshes) {
+  const total = key => meshes.reduce((sum, mesh) => sum + mesh[key].length, 0), n = total('wall'), each = ['wall', 'under', 'veiled', 'shows'];
+  const out = { position: new Float32Array(3 * n), index: new Uint32Array(total('index')), layer: new Uint8Array(n), ...Object.fromEntries(each.map(key => [key, new meshes[0][key].constructor(n)])) };
+  let v = 0, k = 0;
+  meshes.forEach((mesh, layer) => {
+    out.position.set(mesh.position, 3 * v);
+    for (const key of each) out[key].set(mesh[key], v);
+    out.layer.fill(layer, v, v + mesh.wall.length);
+    out.index.set(mesh.index.map(i => i + v), k);
+    v += mesh.wall.length;
+    k += mesh.index.length;
+  });
+  return out;
 }

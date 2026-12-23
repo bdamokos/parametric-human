@@ -202,6 +202,30 @@ test('hair finer than a texel comes out as its average, so it never glitters', (
   assert.ok(reds.length > 1000 && light - dark < 40, `${reds.length} texels from ${dark} to ${light}`);
 });
 
+test('hair that lies on the back comes away from it when the head bows', () => {
+  // A curtain of hair a few millimetres behind the back.
+  const curtain = definePlugin({
+    id: 'curtain',
+    install({ addMesh, own }) {
+      addMesh(new Mesh(own(new BoxGeometry(.12, .4, .01, 6, 20, 1).translate(0, 1.48, -.138)), own(new MeshStandardMaterial({ name: 'Hair_curtain', color: '#ff2000' }))), { bone: 'head', space: 'template' });
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [curtain] }), bow = { duration: 1, frames: 2, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { head: { pitch: t ? 40 : 0 } } }) };
+  const { levels: [{ position, index, joints, weights }], clips } = bakePerson(human, { levels: small, clips: { bow } }), size = clips.bow.data.length / 2;
+  const at = (frame, v) => [0, 1, 2].map(row => [0, 1, 2, 3].reduce((sum, k) => sum + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((all, c) => all + clips.bow.data[frame * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0), 0));
+  const long = (frame, a, b) => Math.hypot(...at(frame, a).map((x, k) => x - at(frame, b)[k]));
+  let most = 0, swung = 0;
+  for (let k = 0; k < index.length; k++) {
+    const [a, b] = [index[k], index[k % 3 === 2 ? k - 2 : k + 1]];
+    // The neck does stretch.
+    if (Math.max(position[3 * a + 1], position[3 * b + 1]) < 1.42) most = Math.max(most, long(1, a, b) - long(0, a, b));
+  }
+  for (let v = 0; v < position.length / 3; v++) if (position[3 * v + 2] < -.13) swung = Math.max(swung, Math.hypot(...at(1, v).map((x, k) => x - at(0, v)[k])));
+  assert.ok(swung > .1, `the hair swings ${swung} m`);
+  assert.ok(most < .01, `and stretches what it lay on by ${most} m`);
+  human.dispose();
+});
+
 test('dark colours keep their tone in the atlas', () => {
   const size = 16, count = size * size, linear = v => (v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4);
   for (const tone of [[35, 39, 46], [22, 26, 24], [58, 40, 36], [124, 138, 74]]) {
