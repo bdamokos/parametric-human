@@ -59,7 +59,7 @@ The same seed always stands the same way: how far apart the feet are, how much t
 
 The arms hang, take up the first use for about half a minute, hang again, and so on. Seeds start at different points, so a row of people does different things. `createIdleLife({ standing, way: 1 })` stays with the first use, `way: 0` lets the arms hang.
 
-For a phone in the hand, pass the pose of `idle.sample` with `way: 0` to [`createPhoneInteraction`](phones.md).
+For a phone in the hand, give the plan to the phone: [`createPhoneInteraction(human, phone, { seed: 12, standing })`](phones.md). It holds the phone, looks at it and stands the same way.
 
 The hands hold on while the figure breathes and shifts its weight. Once the pose or a mixer needs an arm, or the feet, they let go by themselves. Fingers come along in the pose as `fingers`.
 
