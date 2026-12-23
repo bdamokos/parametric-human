@@ -241,7 +241,8 @@ export function rootOnSkin(card, body, anchor) {
 }
 
 // Interpolate on the fitted brow surface in the direction of growth.
-// The chart is built from the card itself, independent of atlas layout.
+// The chart is built from the card itself, independent of atlas layout. A
+// height below 0 or above 1 lies on the skin beyond the edge of the card.
 function browChart(mesh, sign, anchor, root) {
   const { index, attributes: { position, normal } } = mesh.geometry;
   const edges = [], xs = [], v = new Vector3();
@@ -254,32 +255,38 @@ function browChart(mesh, sign, anchor, root) {
     }
   }
   const start = Math.min(...xs), end = Math.max(...xs);
-  return (u, height, lift) => {
+  const across = u => {
     const x = lerp(start, end, u), hits = [];
     for (const e of edges) {
       const t = (x - e.x) / (e.end - e.x);
       if (t >= 0 && t <= 1) hits.push({ ...e, t, y: lerp(position.getY(e.i), position.getY(e.b), t) });
     }
-    hits.sort((a, b) => a.y - b.y);
-    const y = lerp(hits[0].y, hits.at(-1).y, height);
-    const j = hits.findIndex(hit => hit.y >= y), a = hits[j - 1] ?? hits[0], b = hits[j];
+    return hits.sort((a, b) => a.y - b.y);
+  };
+  const sample = (u, height, lift) => {
+    const hits = across(u), y = lerp(hits[0].y, hits.at(-1).y, height), j = hits.findIndex(hit => hit.y >= y);
+    const [a, b] = j > 0 ? [hits[j - 1], hits[j]] : [hits[0], hits.at(-1)];
     const t = b.y === a.y ? 0 : (y - a.y) / (b.y - a.y);
     const weights = [[a.i, (1 - a.t) * (1 - t)], [a.b, a.t * (1 - t)], [b.i, (1 - b.t) * t], [b.b, b.t * t]];
     const result = new Vector3();
     for (const [i, weight] of weights) result.addScaledVector(v.fromBufferAttribute(lift ? normal : position, i), weight);
     return lift ? anchor(weights, result.setLength(lift)) : root(result) ?? anchor(weights);
   };
+  // The height of the card in metres.
+  sample.height = u => across(u).at(-1).y - across(u)[0].y;
+  return sample;
 }
 
 export function brows(mesh, sign, anchor, root, random, count) {
   // Fewer hairs are thicker, so that the brow keeps its weight.
   const sample = browChart(mesh, sign, anchor, root), thick = Math.sqrt(360 / count);
   return Array.from({ length: count }, (_, i) => {
-    const u = .04 + .87 * (i + random()) / count, arch = smoothstep(u, .12, .53);
-    const width = .56 - .24 * smoothstep(u, .5, .96);
-    const v = .40 + width * (random() - .5);
+    // The tail narrows to a few millimetres and gets sparser, never to a single line.
+    const t = (i + random()) / count, u = .04 + .87 * (.78 * t + .22 * t ** 5), arch = smoothstep(u, .12, .53);
+    const width = max(.56 - .24 * smoothstep(u, .5, .96), lerp(.0055, .0036, smoothstep(u, .55, .95)) / sample.height(u));
+    const v = .40 + width * (random() - .5), room = .5 * width;
     const end = Math.min(.98, u + (.035 + .098 * arch) * (.65 + .52 * random()));
-    const height = clamp(v + .13 * (1 - arch) + .21 * (random() - .5) + (.5 - v) * .52 * arch, .08, .82);
+    const height = clamp(v + .13 * (1 - arch) + .21 * (random() - .5) + (.5 - v) * .52 * arch, min(.08, .4 - room), max(.82, .4 + room));
     const a = sample(u, v, 0);
     const b = sample((u + end) / 2, (v + height) / 2 + .045, .0009 + .00082 * random());
     const c = sample(end, height, .00028 + .00033 * random());
