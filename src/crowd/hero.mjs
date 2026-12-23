@@ -42,6 +42,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
     return { holder, thing, parent };
   });
   for (const o of [human.root, ...things]) o.traverse(object => { if (object.castShadow) casters.push(object); });
+  // The skin of a hand seen from afar can wait until its fingers have turned a
+  // little further: this many radians for a figure one pixel tall.
+  const bends = 70, hands = human.lod.flat().filter(({ geometry }) => geometry?.userData.rounded);
   const cast = on => { for (const mesh of casters) mesh.castShadow = on; };
   cast(false);
 
@@ -272,6 +275,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (cover < 0) cover = 0;
       seat.visible = cover > 0;
       detail.fit(member.person.height / pixels);
+      for (const { userData } of hands) userData.stillness = bends / pixels;
       cast(cover >= .5);
       veil.draw(1 - cover, seat, human.skeleton, pixels / member.person.height);
       return cover;
@@ -279,6 +283,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     release() {
       sender.finish();
       detail.dispose();
+      for (const { userData } of hands) delete userData.stillness;
       wardrobe?.restore();
       flow?.dispose();
       for (const clip of Object.values(clips)) clip.dispose?.();

@@ -1086,6 +1086,13 @@ for (const file of folder ? await readdir(folder) : []) {
       show(f, f + 1);
     }
     assert.ok(member.hero.waits, 'a turn swings the skirt');
+    // Fingers may bend a little before the skin of the hands follows: less than
+    // half a pixel, and nothing once the figure is on its own again.
+    const hands = human.lod[0].filter(({ geometry }) => geometry.userData.rounded), rests = () => hands.map(({ userData }) => userData.stillness);
+    assert.ok(hands.length && rests().every(angle => angle > .02 && angle < .12), `${rests()}`);
+    member.hero.release();
+    assert.ok(rests().every(angle => angle === undefined));
+    member.hero = null;
     crowd.dispose();
     human.dispose();
   });
