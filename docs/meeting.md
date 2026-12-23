@@ -74,7 +74,27 @@ planPassing({ people, path, width: s => Math.abs(s - 5) < .15 ? .9 : 2.4 });
 
 `from` is `'start'` or `'end'` of the path and `enter` the second at which someone comes in. `side: 'left'` is for countries that keep left. `plan.people[i].meets` lists whom they meet, when, and how far each turns. `delay` is how long someone waited before coming in.
 
-### Steering people yourself
+## Draw hundreds of them
+
+People far away can be members of a [crowd](crowd.md) on the same plan. `followTrack` moves a member along its track, in step with the feet of the plan, and turns its shoulders in narrow places. Short steps and stands blend the walking clip with the standing one, so bake both:
+
+```js
+import { bakePerson, createCrowd, followTrack, standClip, walkClip } from 'parametric-human/crowd';
+
+const doubles = humans.map(human => bakePerson(human, { clips: { walk: walkClip, stand: standClip } }));
+const crowd = createCrowd(doubles, { members: plan.people.length });
+scene.add(crowd.root);
+const steps = plan.people.map((track, i) => followTrack(crowd.add(doubles[i % doubles.length]), track));
+
+function draw(seconds) {
+  steps.forEach(step => step(seconds));
+  crowd.update(camera, seconds, { height: renderer.domElement.height });
+}
+```
+
+Give everybody in the plan the outline of the double they wear.
+
+## Steer people yourself
 
 `yieldTo({ self, neighbours, corridor })` answers the same question for one moment, for people who follow a player or your own path finding. `self` and each neighbour are `{ outline, x, z, yaw, speed }`. It returns how far to move over, how far to turn the shoulders, how much of the arm swing and speed to keep, whom to look at, and `wait: true` where the two don't fit past each other. It looks only at people who come towards you. Check for contact with `outlineGap`.
 
