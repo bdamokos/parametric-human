@@ -35,7 +35,7 @@ Choose `hand: 'l'` or `'r'` on a cue or as the participant's preference. `occupi
 ```js
 import {
   claimConversation, createChannelMixer, createIdleLife,
-  measureConversationRig, planConversation,
+  measureConversationRig, measureLegs, planConversation, sampleConversation,
 } from 'parametric-human/solvers';
 
 const rest = { surfaceY: 0 };
@@ -55,7 +55,10 @@ const plan = planConversation({
 });
 
 const mixer = createChannelMixer();
-const idle = createIdleLife({ seed: 14, seekable: true });
+const idle = createIdleLife({
+  seed: 14, seekable: true, legs: measureLegs(human.skeleton),
+  lean: t => sampleConversation(plan, 'mira', t).balance,
+});
 const layers = claimConversation(mixer, plan, 'mira', { rig });
 const frame = t => idle.sample(t, { pose: rest, mixer, layers }).pose;
 ```
