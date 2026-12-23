@@ -14,11 +14,11 @@ const { abs, atan2, cos, hypot, max, min, PI, sin } = Math;
 const SHAPES = { circle: {}, facing: {}, corner: { arc: 90, wider: 1.4 }, side: { arc: 34, wider: 2.7 }, half: { arc: 180, wider: 1.15 } };
 // Nobody makes a step for less than this many metres or turns their feet for
 // less than this many radians.
-const STEP = .1, TURN = 28 * DEG;
+const STEP = .1, TURN = 30 * DEG;
 // Air that has to stay between two people while they move, and as they stand.
 const AIR = .006, SPARE = .05;
-// Somebody who comes within this many metres of the middle is noticed.
-const NOTICE = 1.5;
+// Somebody who comes within this many metres of the ring is noticed.
+const NOTICE = 1.2;
 const PERSON = ['arrive', 'from', 'leave', 'to'];
 
 /**
@@ -43,30 +43,31 @@ export function planGroup(plan) {
   const bell = () => (random() + random() + random() - 1.5) / 1.5;
   const members = people.map((person, i) => {
     const { outline } = person, { front, behind } = depth(outline);
-    return { i, person, half: (outline.rides ? 1 : .92) * halfWidth(outline), front, behind, eyes: .935 * outline.head.high, loose: 1 + .28 * bell(), wide: 1 + .5 * bell(), off: 26 * DEG * bell(), slow: .5 + .5 * random(), wheels: !!outline.rides };
+    return { i, person, half: (outline.rides ? 1 : .92) * halfWidth(outline), front, behind, eyes: .935 * outline.head.high, loose: 1 + .28 * bell(), wide: 1 + .5 * bell(), off: 25 * DEG * bell(), slow: .5 + .5 * random(), wheels: !!outline.rides };
   });
   // Some groups stand closer than others.
   const close = 1 + .22 * bell();
-  const loose = (m, radius) => ({ ...m, loose: m.loose + max(0, m.front - .22) / radius, stays: m.wheels && !!m.home && !m.arrives });
+  const eased = m => ({ ...m, stays: m.wheels && !!m.home && !m.arrives });
   // Wide enough for everybody's shoulders, with a hand's breadth between them.
   const ring = list => {
-    const n = list.length, room = list.reduce((sum, { half }) => sum + 2 * half + .08, 0);
-    return max(close * ringRadius(n, { relation, noise }) * (n < 5 || part < 360 ? wider : 1), room / (arc < 2 * PI ? 2 * arc : 2 * PI), fixed && table.radius ? table.radius + .3 : 0);
+    // What reaches ahead of somebody must fit as well: footrests, a pram.
+    const n = list.length, ahead = max(...list.map(({ front }) => front)), room = list.reduce((sum, { half }) => sum + 2 * half + .08, 0);
+    return max(close * ringRadius(n, { relation, noise }) * (n < 5 || part < 360 ? wider : 1), room / (arc < 2 * PI ? 2 * arc : 2 * PI), ahead > .3 ? (ahead + .32) / 2 : 0, fixed && table.radius ? table.radius + .3 : 0);
   };
-  const shaped = list => {
+  const shaped = (list, wider = 1) => {
     const given = list.map(m => ({ ...m }));
     let found;
     // Whole bodies need more room than their shoulders where hands, knees or
     // wheels come close, so those who would touch get a little more of it.
     for (let round = 0; round < 6; round++) {
-      const radius = ring(given);
-      found = settle(given.map(m => loose(m, radius)), { middle: centre, radius, arc: list.length > 1 ? arc : 2 * PI, open, fixed, obstacles, clear });
+      const radius = wider * ring(given);
+      found = settle(given.map(eased), { middle: centre, radius, arc: list.length > 1 ? arc : 2 * PI, open, fixed, obstacles, clear });
       // Feet turn the short way round.
       found.places.forEach((p, k) => (p.yaw = (list[k].yaw ?? 0) + wrap(p.yaw + list[k].off - (list[k].yaw ?? 0))));
       const still = found.places.map((p, k) => createTrack(list[k].person, p));
       let tight = false;
       still.forEach((a, i) => still.slice(0, i).forEach((b, j) => {
-        const short = SPARE - closest(a, [b], 0, 0, 3).gap;
+        const short = SPARE * (list[i].wheels || list[j].wheels ? 1.8 : 1) - closest(a, [b], 0, 0, 3).gap;
         if (short <= .004) return;
         tight = true;
         for (const m of [given[i], given[j]]) m.half += .55 * short;
@@ -94,6 +95,8 @@ export function planGroup(plan) {
   const present = t => members.filter(({ i, person }) => (tracks[i].joined ?? (person.arrive === undefined ? -Infinity : Infinity)) <= t && (tracks[i].left ?? Infinity) > t).map(({ i }) => i);
   const others = track => tracks.filter(t => t !== track);
 
+  // The second when everybody stands again.
+  const settled = () => max(...tracks.map(({ free }) => free));
   // Let somebody walk at the first moment from `earliest` on when nobody is in
   // the way. Returns when they arrive, or null.
   const go = (track, earliest, options, { why, latest = earliest + 5, air = AIR, near = others(track) } = {}) => {
@@ -102,7 +105,7 @@ export function planGroup(plan) {
       const walk = { start: at, plan }, trial = { ...track, walks: [...track.walks, walk], placed: new Map() };
       // Two who already stand closer than that may stay as close.
       const from = Math.floor(at / TICK), now = closest(track, near, from, from).gap;
-      if (closest(trial, near, from, Math.ceil((at + plan.duration) / TICK) + 2).gap < min(air, max(0, now - .004))) continue;
+      if (closest(trial, near, from, Math.ceil(max(at + plan.duration, settled()) / TICK) + 2).gap < min(air, max(0, now - .004))) continue;
       append(track, walk);
       track.free = at + plan.duration + .1;
       track.moves.push({ at, until: at + plan.duration, why });
@@ -110,50 +113,102 @@ export function planGroup(plan) {
     }
     return null;
   };
+  // Ways to take a few steps to a place: straight there, back from the ring and
+  // in again, first the feet across and then the turn, or in two halves.
+  const waysTo = (m, track, to) => {
+    const known = [], out = atan2(m.x - centre.x, m.z - centre.z), { yaw } = m;
+    return k => known[k] ??= [
+      [to],
+      [{ ...onRing({ x: (m.x + to.x) / 2, z: (m.z + to.z) / 2 }, .16, out), yaw }, to],
+      [{ x: to.x, z: to.z, yaw }, to],
+      [{ x: (m.x + to.x) / 2, z: (m.z + to.z) / 2, yaw: (yaw + to.yaw) / 2 }, to],
+    ][m.wheels ? 0 : k].reduce((plans, { x, z, yaw }) => {
+      const from = plans.length ? { ...track, walks: [...track.walks, { start: 0, plan: plans.at(-1) }] } : track;
+      return [...plans, planOnward(from, 0, { targetPos: { x, z }, targetYaw: yaw, speed: .8 }).plan];
+    }, []);
+  };
   // Those whose place has shifted go there, nearest to `from` first.
   const shift = (standing, places, at, from, why, strict = false) => {
-    const waiting = standing.map((m, k) => ({ m, to: places[k] })).filter(({ m, to }) => {
-      const far = hypot(to.x - m.x, to.z - m.z), turned = abs(wrap(to.yaw - m.yaw));
-      return far > (m.wheels ? 2 : 1) * STEP || turned > (m.wheels ? 1.4 : 1) * TURN;
-    }).sort((a, b) => hypot(a.m.x - from.x, a.m.z - from.z) - hypot(b.m.x - from.x, b.m.z - from.z));
+    const all = standing.map((m, k) => ({ m, to: places[k], still: createTrack(m.person, m), there: createTrack(m.person, places[k]) }));
+    // A wheelchair doesn't shuffle, it only moves for something that matters.
+    for (const o of all) if (o.m.wheels && hypot(o.to.x - o.m.x, o.to.z - o.m.z) < .25 && abs(wrap(o.to.yaw - o.m.yaw)) < 45 * DEG) o.to = { x: o.m.x, z: o.m.z, yaw: o.m.yaw };
+    const waiting = all.filter(({ m, to }) => hypot(to.x - m.x, to.z - m.z) > STEP || abs(wrap(to.yaw - m.yaw)) > TURN);
+    // Somebody who would hardly move does so where another needs the room.
+    for (const w of waiting) for (const o of all) if (!waiting.includes(o) && !o.m.wheels && closest(w.there, [o.still], 0, 0).gap < .7 * SPARE) waiting.push(o);
+    waiting.sort((a, b) => hypot(a.m.x - from.x, a.m.z - from.z) - hypot(b.m.x - from.x, b.m.z - from.z));
     if (!waiting.length) return true;
     // Everybody sets off a moment after the one before. Where two would touch,
     // one of them waits a little longer. Whoever finds no way stays.
     const first = Math.floor(at / TICK), list = waiting.map(({ m, to }) => {
-      const track = tracks[m.i], { plan } = planOnward(track, 0, { targetPos: { x: to.x, z: to.z }, targetYaw: to.yaw, speed: .8 });
-      return { m, to, track, plan, air: min(AIR, max(0, closest(track, others(track), first, first).gap - .004)) };
+      const track = tracks[m.i];
+      return { m, to, track, ways: waysTo(m, track, to), air: min(AIR, max(0, closest(track, others(track), first, first).gap - .004)) };
     });
-    const begin = () => list.forEach((w, k) => {
-      w.at = max(at + .3 * w.m.slow + (.2 + .4 * random()) * k, w.track.free);
+    const place = (w, at) => {
+      w.at = at;
       w.trial = null;
-    });
+      let start = at;
+      w.walks = w.plans.map(plan => {
+        const walk = { start, plan };
+        start += plan.duration + .15;
+        return walk;
+      });
+      w.end = start - .05;
+    };
+    // Smallest gap between two while either moves, kept for as long as both keep
+    // their way.
+    const end = settled(), between = (a, b) => {
+      let gap = a.gaps.get(b.trial);
+      if (gap === undefined) {
+        gap = closest(a.trial, [b.trial], Math.floor(min(a.at, b.at) / TICK), Math.ceil(max(a.end, b.end, end) / TICK) + 2).gap;
+        a.gaps.set(b.trial, gap);
+        b.gaps?.set(a.trial, gap);
+      }
+      return gap;
+    };
+    // The nearest first, then the other way round, then in any order.
+    const begin = round => {
+      const order = list.map((w, k) => [round > 1 ? random() : round ? -k : k, w]).sort((a, b) => a[0] - b[0]);
+      order.forEach(([, w], k) => {
+        w.way = round > 1 && random() < .5 ? Math.floor(4 * random()) : w.way ?? (hypot(w.to.x - w.m.x, w.to.z - w.m.z) > .4 ? 3 : 0);
+        w.plans = w.ways(w.way);
+        place(w, max(at + .3 * w.m.slow + (round ? .5 + .5 * random() : .2 + .4 * random()) * k, w.track.free));
+      });
+    };
     for (let tries = 0; list.length; tries++) {
-      if (!(tries % 25)) begin();
-      if (tries === 100) {
+      if (!(tries % 16)) begin(tries / 16);
+      if (tries === 160) {
         // Leave out whoever is most in the way.
         if (strict) return false;
         const [out] = list.splice(list.reduce((most, w, k) => (w.blocked ?? 0) > (list[most].blocked ?? 0) ? k : most, 0), 1);
-        late.push({ person: out.m.i, at, why });
+        if (why === 'join') late.push({ person: out.m.i, at, why: 'room' });
         tries = -1;
         continue;
       }
-      for (const w of list) w.trial ??= { ...w.track, walks: [...w.track.walks, { start: w.at, plan: w.plan }], placed: new Map() };
-      const now = tracks.map(track => list.find(w => w.track === track)?.trial ?? track), last = Math.ceil(max(...list.map(w => w.at + w.plan.duration)) / TICK) + 2;
+      for (const w of list) if (!w.trial) Object.assign(w, { trial: { ...w.track, walks: [...w.track.walks, ...w.walks], placed: new Map() }, gaps: new Map() });
       let worst = null;
-      for (const w of list) {
-        const { gap, who } = closest(w.trial, now.filter(o => o !== w.trial), Math.floor(w.at / TICK), last), over = w.air - gap;
-        if (over > 1e-6 && over > (worst?.over ?? 0)) worst = { w, over, other: list.find(({ trial }) => trial === who) };
+      for (const w of list) for (const track of tracks) if (track !== w.track) {
+        const other = list.find(o => o.track === track), over = w.air - between(w, other ?? { trial: track, at: w.at, end: 0 });
+        if (over > 1e-6 && over > (worst?.over ?? 0)) worst = { w, over, other };
       }
       if (!worst) break;
-      const wait = worst.other && random() < .5 ? worst.other : worst.w;
       worst.w.blocked = (worst.w.blocked ?? 0) + 1;
-      wait.at += .2 + .3 * random();
-      wait.trial = null;
+      if (worst.other) {
+        const wait = random() < .5 ? worst.other : worst.w;
+        place(wait, wait.at + .2 + .3 * random());
+      } else {
+        // Waiting is no use beside somebody who stays.
+        const { w } = worst;
+        w.way = (w.way + 1) % 4;
+        w.plans = w.ways(w.way);
+        place(w, w.at);
+      }
     }
-    for (const { m, track, at, plan, to } of list) {
-      append(track, { start: at, plan });
-      track.free = at + plan.duration + .1;
-      track.moves.push({ at, until: at + plan.duration, why });
+    for (const { m, track, walks, to } of list) {
+      for (const walk of walks) {
+        append(track, walk);
+        track.free = walk.start + walk.plan.duration + .1;
+        track.moves.push({ at: walk.start, until: walk.start + walk.plan.duration, why });
+      }
       Object.assign(m, to, { home: to });
     }
     return true;
@@ -174,28 +229,34 @@ export function planGroup(plan) {
 
   const events = members.flatMap(m => [...m.person.arrive === undefined ? [] : [{ at: m.person.arrive, m, joins: true }], ...m.person.leave === undefined ? [] : [{ at: m.person.leave, m }]])
     .concat(passers.map(passer => ({ at: passer.at, passer }))).sort((a, b) => a.at - b.at);
-  for (const { at, m, joins, passer } of events) {
+  // Whoever finds no way in or out tries again a little later.
+  const later = event => {
+    const k = events.findIndex(({ at }) => at > event.at);
+    events.splice(k < 0 ? events.length : k, 0, event);
+  };
+  while (events.length) {
+    const { at, m, joins, passer, tries = 0 } = events.shift();
     shuffle(at - 3);
     // Whoever is about to move for this has no other step to finish first.
     for (const o of members) o.next = max(o.next, at + 9 + 6 * random());
-    const list = members.filter(({ i }) => here.has(i));
-    if (joins) join(list, m, at);
-    else if (m) goes(list, m, at);
+    const list = members.filter(o => here.has(o.i) && !(joins && o === m));
+    if (joins) join(list, m, at, tries);
+    else if (m) goes(list, m, at, tries);
     else pass(list, passer, at);
   }
   shuffle(duration - 3);
 
-  function join(list, m, at) {
-    const track = tracks[m.i], { from } = m.person, radius = ring([...list, m]), angle = gapFor(list, centre, { from, arc, open });
+  function join(list, m, at, tries) {
+    const track = tracks[m.i], from = tries ? { x: m.x, z: m.z } : m.person.from, radius = ring([...list, m]), angle = tries > 1 ? atan2(m.x - centre.x, m.z - centre.z) : gapFor(list, centre, { from, arc, open });
     Object.assign(m, onRing(centre, radius * 1.1, angle), { arrives: true });
-    const found = shaped([...list, m]), place = found.places.at(-1);
+    const found = shaped([...list, m], 1 + .06 * tries), place = found.places.at(-1);
     // They come from outside the ring, not along the backs of the others.
     const out = atan2(place.x - found.middle.x, place.z - found.middle.z), waypoints = around(from, onRing(found.middle, radius + .75, out), found.middle, rim(list, m));
     const first = waypoints[0] ?? place;
-    Object.assign(track, createTrack(m.person, { x: from.x, z: from.z, yaw: atan2(from.x - first.x, first.z - from.z) }), { moves: [], free: 0 });
+    if (!tries) Object.assign(track, createTrack(m.person, { x: from.x, z: from.z, yaw: atan2(from.x - first.x, first.z - from.z) }), { moves: [], free: 0 });
     const options = { targetPos: { x: place.x, z: place.z }, targetYaw: place.yaw, waypoints, speed: min(m.person.speed ?? 1.2, 1.15) }, trial = { ...track, walks: [...track.walks, planOnward(track, at, options)], placed: new Map() };
     let seen = at;
-    while (seen < at + 30 && (p => hypot(p.x - found.middle.x, p.z - found.middle.z))(trackAt(trial, seen)) > NOTICE + max(0, radius - .6)) seen += TICK;
+    while (seen < at + 30 && (p => hypot(p.x - found.middle.x, p.z - found.middle.z))(trackAt(trial, seen)) > NOTICE + radius) seen += TICK;
     // Where the ring is full, everybody steps back before they move along it.
     if (!shift(list, found.places, seen, place, 'join', true)) {
       const wider = list.map(o => {
@@ -207,25 +268,32 @@ export function planGroup(plan) {
     }
     let there = go(track, at, options, { why: 'join', latest: at + 20 });
     if (there === null) {
-      // No way in: they stop behind the others and listen from there.
-      const edge = onRing(found.middle, rim(list, m), out);
-      Object.assign(place, edge);
-      there = go(track, at, { ...options, targetPos: edge, waypoints: waypoints.slice(0, -1) }, { why: 'join', latest: at + 20 });
-      late.push({ person: m.i, at, why: 'join' });
+      // No way in yet: they stop behind the others, listen from there and step
+      // in once there is room.
+      if (tries) Object.assign(place, { x: m.edge.x, z: m.edge.z, yaw: m.edge.yaw });
+      else {
+        const edge = onRing(found.middle, rim(list, m), out);
+        there = go(track, at, { ...options, targetPos: edge, waypoints: waypoints.slice(0, -1) }, { why: 'join', latest: at + 20 });
+        m.edge = Object.assign(place, there === null ? { x: from.x, z: from.z } : edge);
+      }
+      if (tries < 4) later({ at: max(track.free, ...list.map(o => tracks[o.i].free)) + 1.5, m, joins: true, tries: tries + 1 });
+      else late.push({ person: m.i, at, why: 'join' });
     }
     Object.assign(m, place, { home: place, arrives: false });
-    track.from = at;
-    track.joined = (there ?? at) - 1.2;
+    if (!tries) {
+      track.from = at;
+      track.joined = (there ?? at) - 1.2;
+    }
     here.add(m.i);
     centre = found.middle;
-    middles.push({ at: track.joined, ...centre });
+    middles.push({ at: max(at, track.joined), ...centre });
+    if (tries) return;
     // Half of them look up at whoever comes.
-    for (const { i, slow } of list) if (random() < .55) notes[i].push({ at: seen - .2 + .8 * slow * random(), until: seen + 1.6 + random(), to: m.i });
+    for (const { i, slow } of list) if (random() < .6) notes[i].push({ at: seen - .2 + .8 * slow * random(), until: seen + 1.6 + random(), to: m.i });
   }
 
-  function goes(list, m, at) {
+  function goes(list, m, at, tries) {
     const track = tracks[m.i], { to } = m.person, rest = list.filter(o => o !== m), out = atan2(m.x - centre.x, m.z - centre.z);
-    track.left = at;
     // The body says it first: a small step back and a turn away from the ring,
     // while the face still belongs to the others.
     const side = Math.sign(wrap(atan2(to.x - m.x, to.z - m.z) - out)) || 1, { walks, free, moves } = track;
@@ -238,12 +306,26 @@ export function planGroup(plan) {
       gone = go(track, max(at, stepped ?? 0), { targetPos: to, waypoints: around(back, to, centre, rim(rest, m), true) }, { why: 'leave', latest: at + 8 });
       if (gone !== null) break;
     }
-    if (gone === null) late.push({ person: m.i, at, why: 'leave' });
+    if (gone === null) {
+      // They are still in talk, and go once those beside them have moved.
+      Object.assign(track, { walks, free, moves, placed: new Map() });
+      delete track.left;
+      if (tries < 4) {
+        const wider = rest.map(o => {
+          const angle = atan2(o.x - centre.x, o.z - centre.z), way = Math.sign(wrap(angle - out)), near = hypot(o.x - m.x, o.z - m.z) < 1.1 && !o.wheels;
+          return { ...onRing(centre, hypot(o.x - centre.x, o.z - centre.z), angle + (near ? .14 * way : 0)), yaw: o.yaw };
+        });
+        shift(rest, wider, at, m, 'leave');
+        later({ at: max(...rest.map(o => tracks[o.i].free), at) + 3, m, tries: tries + 1 });
+      } else late.push({ person: m.i, at, why: 'leave' });
+      return;
+    }
+    track.left = max(at, track.walks.at(-1).start - .3);
     const { start, plan } = track.walks.at(-1);
     track.until = start + (plan.arrival?.start ?? plan.duration);
     here.delete(m.i);
-    for (const { i } of rest) notes[i].push({ at: at - 1.4 + .8 * random(), until: max(at, gone === null ? at : start) + .8 + 1.4 * random(), to: m.i });
-    if (!rest.length || gone === null) return;
+    for (const { i } of rest) notes[i].push({ at: at - 1.4 + .8 * random(), until: start + .8 + 1.4 * random(), to: m.i });
+    if (!rest.length) return;
     const found = shaped(rest);
     shift(rest, found.places, start + 1.8 + random(), m, 'close');
     centre = found.middle;

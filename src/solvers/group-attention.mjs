@@ -93,21 +93,18 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
 }
 const to = (list, random) => list[Math.floor(random() * list.length)];
 
-// A turn of the head by `angle` degrees takes this long, and the eyes arrive
-// long before it.
-export const HEAD = angle => .3 + .009 * Math.abs(angle);
+// A calm turn of the head by `angle` degrees takes this many seconds, and the
+// eyes arrive long before it.
+export const HEAD = angle => .25 + .008 * Math.abs(angle);
 export const EYES = angle => .03 + .0022 * Math.abs(angle);
 // The head starts a little after the eyes, the trunk after the head.
-export const LAG = { eyes: 0, head: .06, trunk: .3 };
+export const LAG = { eyes: 0, head: .055, trunk: .25 };
 // The part of a look aside that the head takes. The eyes do the rest.
 export const HEAD_SHARE = .69;
 
-// How far the trunk turns with a look at `angle` degrees. Up to some 30 degrees
-// it stays where the feet put it.
-export const trunkFor = angle => {
-  const beyond = Math.max(0, Math.abs(angle) - 28);
-  return Math.sign(angle) * (.03 * Math.min(28, Math.abs(angle)) + .34 * beyond);
-};
+// How far the trunk turns with a look at `angle` degrees. Up to 30 degrees the
+// head does it alone.
+export const trunkFor = angle => Math.sign(angle) * .35 * Math.max(0, Math.abs(angle) - 30);
 
 /**
  * Follow a list of goals: each takes over from the last from `goal.at + lag` on,

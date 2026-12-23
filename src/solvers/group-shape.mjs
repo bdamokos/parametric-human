@@ -7,7 +7,7 @@ const { atan2, cos, hypot, max, min, PI, sin, tan } = Math;
 export const wrap = a => atan2(sin(a), cos(a));
 
 // From the middle of the ring to the hips, by the number of people.
-const RING = [0, .44, .44, .58, .62, .68, .74, .86, .97];
+const RING = [0, .44, .44, .54, .61, .66, .67, .93, 1];
 // How much further apart than friends other people stand.
 export const RELATIONS = { close: .85, friends: 1, acquaintances: 1.12, strangers: 1.25 };
 // Every decibel of noise brings two who stand 2 cm closer, from the level of a
