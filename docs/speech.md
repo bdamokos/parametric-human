@@ -132,7 +132,7 @@ function draw(seconds) {
 }
 ```
 
-With `undertone: .6`, more than half of a smile stays in the corners of the mouth during speech. In pauses longer than `pause` (default 0.8 s) the mouth goes back to the mood. `speech.release(seconds)` ends it early.
+With `undertone: .6`, a smile fades over the first words, and more than half of it stays in the corners of the mouth. In pauses longer than `pause` (default 0.8 s) the mouth goes back to the mood. `speech.release(seconds)` ends it early.
 
 For nods and gestures of your own, `plan.beats` lists the stressed syllables as `{ t, strength, word, phrase }` and `plan.phrases` the phrases as `{ start, end, final }`. The last full stress of each phrase has strength 1. `sampleEmphasis(plan, seconds)` returns `{ stress, phrase, progress }`: `stress` peaks on the stressed vowel, `progress` runs from 0 to 1 through a phrase, and `phrase` is −1 in a pause.
 

@@ -77,7 +77,7 @@ test('compound scores and normalized custom blends preserve mixed signals', () =
   const b = frame('bittersweet').expressions;
   assert.ok(b.expr_smile_duchenne > .4 && b.expr_inner_brow_raise > .5);
   const n = frame('nervous_laughter');
-  assert.ok(n.expressions.expr_lip_stretch > .1 && n.breathCue.laughPulse > 0);
+  assert.ok(n.expressions.expr_lip_stretch > .1 && n.breathCue.laugh === 1);
   const a = frame('fond_exasperation');
   assert.ok(a.gazePitchDeg > 8 && a.expressions.expr_brow_furrow > .15);
   const mixed = frame({ blend: { contentment: 3, disgust_cringe: 1 } }, .75);
@@ -117,18 +117,41 @@ test('the seed mirrors the leading corner, brow and head motion, with a delayed 
   assert.equal(sides.size, 2);
 });
 
-test('laugh bursts move the jaw, cheeks, bridge and head together', () => {
-  const p = plan('belly_laugh', 7);
-  const burst = Array.from({ length: 301 }, (_, i) => sample(p, .5 + i / 100));
-  const pulses = burst.map(f => f.breathCue.laughPulse);
-  between(pulses.filter((x, i) => x > pulses[i - 1] && x > pulses[i + 1]).length, 9, 13);
-  const loud = burst[pulses.indexOf(Math.max(...pulses))];
-  const soft = burst[pulses.indexOf(Math.min(...pulses))];
-  assert.ok(loud.expressions.expr_jaw_drop > .4 && soft.expressions.expr_jaw_drop < .2);
-  for (const k of ['expr_smile_duchenne', 'expr_nose_wrinkle', 'expr_lip_part']) {
-    assert.ok(loud.expressions[k] > soft.expressions[k]);
+// A laugh that beats on without a breath, or beats in the jaw alone, looks like
+// a machine.
+test('a laugh comes in groups of bursts, each on one breath, and every burst carries the whole face', () => {
+  for (const name of ['belly_laugh', 'nervous_laughter']) for (const seed of [2, 7]) {
+    const p = plan(name, seed), laugh = Array.from({ length: 1201 }, (_, i) => sample(p, i / 100));
+    const pulse = laugh.map(f => f.breathCue.laughPulse), air = laugh.map(f => f.breathCue.laughAir);
+    const peaks = pulse.flatMap((x, i) => i > 40 && x > .02 && x > pulse[i - 1] && x >= pulse[i + 1] ? [i] : []);
+    const gaps = peaks.slice(1).map((i, n) => i - peaks[n]), breaths = gaps.filter(gap => gap > 40);
+    for (const gap of gaps) assert.ok(gap >= 16 && gap <= 27 || gap > 40, gap + ' ms / 10 between bursts');
+    between(breaths.length, 4, 6);
+    peaks.slice(1).forEach((i, n) => {
+      if (gaps[n] > 40) return assert.ok(air[i] > air[peaks[n]] + .4, 'a new breath');
+      assert.ok(air[i] < air[peaks[n]], 'the air runs out');
+      const trough = pulse.indexOf(Math.min(...pulse.slice(peaks[n], i)), peaks[n]), loud = laugh[i], soft = laugh[trough];
+      for (const key of ['jaw_drop', 'smile_duchenne', 'lip_part']) assert.ok(loud.expressions['expr_' + key] > soft.expressions['expr_' + key], key);
+      if (name === 'belly_laugh') for (const key of ['lid_tighten', 'nose_wrinkle']) assert.ok(loud.expressions['expr_' + key] > 1.1 * soft.expressions['expr_' + key], key);
+      assert.ok(loud.headNodDeg > soft.headNodDeg);
+    });
   }
-  assert.ok(loud.headNodDeg > soft.headNodDeg);
+});
+
+test('a smile stays on the face for a while after a laugh, but not through a fright', () => {
+  const after = (mood, t) => {
+    const e = create('belly_laugh', 3);
+    e.step(1.5);
+    e.setState(mood);
+    return e.step(t).expressions;
+  };
+  for (const mood of ['neutral', 'amused_smirk', 'quiet_melancholy']) {
+    const { expr_smile_duchenne: smile, expr_smile_social_l: l, expr_smile_social_r: r, expr_jaw_drop: jaw } = after(mood, .6);
+    assert.ok(smile + Math.min(l, r) > .5 && smile + Math.max(l, r) < 1.15, mood);
+    assert.ok(jaw < .02, mood);
+  }
+  assert.ok(after('startled_shock', .4).expr_smile_duchenne < .1);
+  assert.equal(after('neutral', 2).expr_smile_duchenne, 0);
 });
 
 test('a single 4.5 second yawn inhales, holds, sighs and closes', () => {
