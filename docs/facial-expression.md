@@ -60,7 +60,17 @@ Exasperation fills the cheeks with air and lets it go with a sigh. Holding back 
 
 Two [morph blends](../blender/human/shapes.py) combine several actions. `expr_lip_pout_bite` adds protrusion, eversion and compression. `expr_jaw_clench` adds compression, retraction, neck tension and chin definition.
 
-For a still picture of a laugh, set the pose directly. A quieter laugh opens the jaw to .15 and lowers the three lip weights to .3:
+## Smiles and laughs
+
+| Target | Smile |
+| --- | --- |
+| `expr_smile_duchenne` | Felt, with the eyes: the cheeks push the lower lids up, and from about .4 the lips part over the upper teeth |
+| `smile` | Posed, with the mouth only: the lips stay closed and the eyes calm |
+| `expr_smile_social_l`, `_r` | One side of a small polite smile |
+
+To keep the lips of a felt smile together, add `expr_lip_seal: 1`. In a recipe, [`asymmetry.smile`](anthropometry.md) pulls every smile a little to one side.
+
+While somebody smiles, an open jaw leaves the corners of the mouth up in the cheeks. A still laugh is therefore a felt smile with an open jaw. A quieter one opens the jaw to .15 and lowers the three lip weights to .3:
 
 ```js
 figure.setPose({ morphs: {
