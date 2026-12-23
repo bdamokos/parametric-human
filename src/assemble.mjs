@@ -11,7 +11,7 @@ import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { installOptics } from './optics.mjs';
-import { installNails, seatNails } from './hands/nails.mjs';
+import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
@@ -235,7 +235,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       finished = true;
       installed.push(installHandRelief(figure));
       optics.restore();
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(skin) }));
+      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(skin), also: nails.seats && nailEdges(nails.seats) }));
       else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
       refineHandRelief(skin.geometry);
       seatNails(skin, nails.seats);

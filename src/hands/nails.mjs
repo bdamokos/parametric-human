@@ -39,18 +39,17 @@ function shape(bed, length = 0) {
   return { centre, end, root, rim, wide, over };
 }
 
-// One plate as rows of points from the root to the free edge, in the frame of the bed.
+// One plate as rows of points from the root to the free edge, in the frame of
+// the bed. The root and the sides run on under the skin.
 function plate(bed, length, across, along) {
   const { centre, end, root, rim, wide, over } = shape(bed, length), points = [], uv = [], index = [], rows = along + 2;
   for (let r = 0; r < rows; r++) {
     const t = min(1, r / (along - 1)), under = r >= along ? r - along + 1 : 0;
     for (let c = 0; c < across; c++) {
-      const u = sin(Math.PI * (c / (across - 1) - .5)), y = root(u) + (rim(u) - root(u)) * t;
-      // The root and the sides are tucked into the skin.
-      const tucked = .7 * (1 - smooth(0, .08, t)) + .45 * u ** 8 * (1 - smooth(.8, 1, t));
-      // Towards the free edge the plate narrows to what the side folds show of it.
-      points.push([centre + wide(y) * u * (1 - .06 * smooth(.7, .95, t)), y - (under === 2 ? .9 : under ? .1 : 0), over(u, y) - tucked - under * .2]);
-      uv.push(.5 + .5 * u, (y - bed.base) / (end - bed.base));
+      const u = sin(Math.PI * (c / (across - 1) - .5)), start = root(u) - ROOT, y = start + (rim(u) - start) * t;
+      const hidden = SIDE * u ** 8 * (1 - smooth(.55, .75, (y - bed.base) / (bed.edge - bed.base))), sunk = .5 * (1 - smooth(0, ROOT, y - start)) + .7 * hidden;
+      points.push([centre + (wide(y) + hidden) * u, y - (under === 2 ? .9 : under ? .1 : 0), over(u, y) - sunk - under * .2]);
+      uv.push(.5 + .5 * u, max(0, (y - bed.base) / (end - bed.base)));
     }
   }
   for (let r = 0; r + 1 < rows; r++) for (let c = 0; c + 1 < across; c++) {
@@ -60,30 +59,88 @@ function plate(bed, length, across, along) {
   return { points, uv, index };
 }
 
-// Shape the skin as it is drawn to its nails: level under the plate, and
-// folded up round the sides and the cuticle.
+// How far the plate runs on under the skin, in millimetres.
+const ROOT = 1.1, SIDE = .4;
+
+// Distance outside the outline of the plate, negative on the plate.
+export function outline(bed) {
+  const { centre, root, wide } = shape(bed);
+  return (x, y) => {
+    const u = (x - centre) / wide(y), c = max(-1, min(1, u)), side = (abs(u) - 1) * wide(y);
+    const behind = (root(c) - y) / Math.hypot(1, .52 * c + 2.4 * c ** 5);
+    return side > 0 && behind > 0 ? Math.hypot(side, behind) : max(side, behind);
+  };
+}
+
+// Picks the edges of the skin along the outlines of the nails that are still
+// too long to follow them.
+export function nailEdges(nails) {
+  const own = new Map(nails.map(nail => [nail.bed.joint.hinge.index, { ...nail, outside: outline(nail.bed) }])), p = [new Vector3(), new Vector3()];
+  return ({ position, skinIndex, skinWeight }) => (...ends) => {
+    let nail;
+    for (const i of ends) for (let k = 0; k < 4 && !nail; k++) if (skinWeight.getComponent(i, k) > .5) nail = own.get(skinIndex.getComponent(i, k));
+    if (!nail) return false;
+    const { bed, unit, toHand, outside } = nail;
+    ends.forEach((i, k) => p[k].fromBufferAttribute(position, i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p));
+    if (p[0].distanceTo(p[1]) < .55 || p.some(q => q.dot(bed.z) < bed.height(0, .5) - 6)) return false;
+    const [a, b] = p.map(q => outside(q.dot(bed.x), q.dot(bed.y)));
+    return min(a, b) < 1.4 && max(a, b) > -.8 && min(p[0].dot(bed.y), p[1].dot(bed.y)) < bed.edge + 1;
+  };
+}
+
+// Shape the skin as it is drawn to its nails: level under the plate, and a soft
+// round lip that lies on the plate, highest at the cuticle and gone at the
+// corners of the free edge.
 export function seatNails(mesh, nails) {
   if (!nails) return;
-  const { position, skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
+  const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
   const moved = new Set(), p = new Vector3(), q = new Vector3();
+  const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
   for (const { bed, unit, toHand, back } of nails) {
-    const { centre, root, rim, wide, over } = shape(bed), own = bed.joint.hinge.index;
+    const { centre, end, root, rim, wide, over } = shape(bed), outside = outline(bed), own = bed.joint.hinge.index, near = new Map();
     for (let i = 0; i < position.count; i++) {
       let share = 0;
       for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === own) share += skinWeight.getComponent(i, k);
       if (share < .5) continue;
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
-      const x = p.dot(bed.x), y = p.dot(bed.y), z = p.dot(bed.z), u = (x - centre) / wide(y), c = max(-1, min(1, u));
-      const side = (abs(u) - 1) * wide(y), before = root(c) - y, past = y - rim(c), out = max(side, before);
-      const level = over(c, max(root(c), min(rim(c), y)));
-      if (z < level - 4 || out > 4.5 || past > 2) continue;
-      // Level below the plate, then a wall that rolls over its edge.
-      const wall = level + .38 * exp(-(((out - .7) / .9) ** 2)) - .5 * max(0, out - .7) - .3;
-      const target = (level - .35) + (wall - level + .35) * smooth(-.6, .5, out);
-      const amount = (1 - smooth(1.8, 4.5, out)) * (1 - smooth(.5, 1.5, past));
-      const move = max(-1.2, min(1.2, (target - z) * amount));
-      if (abs(move) < 1e-3) continue;
-      p.copy(bed.z).transformDirection(back).multiplyScalar(move * unit);
+      const x = p.dot(bed.x), y = p.dot(bed.y), z = p.dot(bed.z), out = outside(x, y);
+      if (out < 5 && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 4) near.set(i, { x, y, z, out, dx: 0, dy: 0 });
+    }
+    // Lay the vertices nearest to the outline on it, so that the lip ends in
+    // one clean line. Vertices along a seam of the texture move together.
+    const snap = new Set();
+    for (let k = 0; k < index.count; k += 3) for (let j = 0; j < 3; j++) {
+      const a = index.getX(k + j), b = index.getX(k + (j + 1) % 3), s = near.get(a), t = near.get(b);
+      if (s && t && s.out * t.out < 0) snap.add(place(abs(s.out) < abs(t.out) ? a : b));
+    }
+    // The fold beside the plate ends before the free edge, where the skin dives under it.
+    const lip = y => {
+      const v = (y - bed.base) / (bed.edge - bed.base);
+      return .32 - .04 * smooth(0, .45, v) - .9 * smooth(.68, 1, v);
+    };
+    for (const [i, at] of near) if (snap.has(place(i)) && lip(at.y) > .05) {
+      const { x, y } = at, e = .05, gx = (outside(x + e, y) - outside(x - e, y)) / (2 * e), gy = (outside(x, y + e) - outside(x, y - e)) / (2 * e), g = max(.5, gx * gx + gy * gy);
+      at.dx = max(-.8, min(.8, -at.out * gx / g));
+      at.dy = max(-.8, min(.8, -at.out * gy / g));
+      at.out = 0;
+    }
+    for (const [i, { x, y, z, out, dx, dy }] of near) {
+      const X = x + dx, Y = y + dy, u = (X - centre) / wide(Y), c = max(-1, min(1, u)), past = Y - rim(c), v = (Y - bed.base) / (bed.edge - bed.base), beyond = Y - end;
+      if (beyond > 1.5) continue;
+      // Beside the root the skin goes on round the finger, further out the folds stand up at the edge of the plate.
+      const level = over(c + max(-.6, min(.6, u - c)) * (1 - .8 * smooth(.1, .5, v)), max(root(c), Y)), rise = lip(Y), round = min(1, max(0, out) / 1.1);
+      let target = level + .03;
+      if (out < 0) target -= .4 * smooth(0, .6, -out) + .03;
+      else target += rise * Math.sqrt(1 - (1 - round) ** 2);
+      if (rise < 0 || past > 0) target = min(z, out < 0 ? target : level + min(0, rise));
+      // The steep side of the finger stays as it is.
+      const flank = smooth(.9, 1.2, abs(u)), deep = level - z, reach = rise < 0 ? 2 : 5 - 2.4 * flank;
+      const amount = (1 - smooth(.8, reach, out)) * (1 - smooth(0, 1.5, beyond)) * (1 - flank * smooth(.4, 1.8, deep)) * (1 - smooth(1.5, 3.5, deep));
+      const move = max(-1.4, min(1.4, target - z)) * amount;
+      if (abs(move) + abs(dx) + abs(dy) < 1e-3) continue;
+      p.set(0, 0, 0).addScaledVector(bed.x, dx).addScaledVector(bed.y, dy).addScaledVector(bed.z, move);
+      const far = p.length() * unit;
+      p.transformDirection(back).multiplyScalar(far);
       for (const attribute of full ? [position, full] : [position]) {
         q.fromBufferAttribute(attribute, i).add(p);
         attribute.setXYZ(i, q.x, q.y, q.z);
@@ -158,7 +215,7 @@ function colourMap(tone, beds, length) {
     const line = rim(u) - base - .75 - length - GROWN[d] + .12 * sin(5 * u + 2 * d) + .07 * sin(13 * u + d);
     c.lerp(tone.band, .55 * exp(-(((y - line + .9) / .8) ** 2)));
     c.lerp(tone.free, smooth(line - .35, line + .45, y));
-    if (tone.paint) c.lerp(tone.paint, smooth(.02, .05, b));
+    if (tone.paint) c.lerp(tone.paint, smooth(.01, .025, b));
     c.lerp(tone.fold, (tone.paint ? .35 : .6) * max(1 - smooth(0, .05, b), smooth(.9, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
     c.convertLinearToSRGB().toArray(out);
   }, true);
