@@ -65,7 +65,7 @@ const segments = readSpeech(response.alignment, { format: 'elevenlabs', language
 planSpeech(hearSpeech(samples, { sampleRate, segments }));
 ```
 
-It returns the same segments, with a `burst` in seconds for each *p*, *b* and *m* whose release it can hear. You can also set `burst` yourself. Without one, the lips part at 72% of a *p* or *b* and at 90% of an *m*. A recording fitted to its text gets its bursts by itself.
+It returns the same segments, with a `burst` in seconds for each *p*, *b* and *m* whose release it can hear. You can also set `burst` yourself. Without one, the lips part at 72% of a *p* or *b* and at 90% of an *m*. Both shares are estimates set by hand, not measurements. A recording fitted to its text gets its bursts by itself.
 
 `spell(text, language)` gives the IPA of a text by spelling rules. Write numbers and signs such as `&` and `%` as words. A word that the rules can't read, such as one in another script, throws an error that names it. In a list of timed words it gets plain syllables instead, so that one number doesn't stop a whole transcript. Hungarian and Vietnamese follow their spelling closely. English and French have many exceptions, so prefer the phonemes of your voice, or a tool such as [espeak-ng](https://github.com/espeak-ng/espeak-ng), which writes IPA for over a hundred languages.
 
