@@ -36,19 +36,36 @@ Only the level of detail on display is folded. `figure.setLOD` folds the other o
 
 ### Solve folds before they are needed
 
-Each fold is solved the first time a movement comes near it. That takes a few hundred milliseconds for a first bend of the trunk and up to a few seconds for the first time in a chair. `prepareClothes` solves them in short slices in between frames. Name the poses you need first:
+Each fold is solved the first time a movement comes near it, and that frame is late: by a few tenths of a second for a first bend of the trunk, about a second in the first strides and two or more on the way into a chair. `prepareClothes` solves folds in short slices in between frames. Name the movements you need first:
 
 ```js
+import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers';
 import { prepareClothes } from 'parametric-human/solvers/garment-ahead';
 
 const controller = new AbortController();
 const { signal } = controller;
 
-await prepareClothes(figure, { poses: [chair, reach], signal }); // a few seconds
+const chair = planSitToStand({ skeleton: figure.skeleton, direction: 'sit' });
+const sit = Array.from({ length: 1 + Math.ceil(20 * chair.duration) }, (_, i) =>
+  () => evaluateSitToStandPose(figure.skeleton, chair, Math.min(i / 20, chair.duration)));
+
+await prepareClothes(figure, { poses: [reach, ...sit], signal });
 await prepareClothes(figure, { signal }); // every other fold
 ```
 
-`poses` takes what `setPose` takes, or functions that pose the figure. For a movement, pass about ten samples a second. Without `poses` every fold is solved, sleeves first and then the slightest bends of the trunk and the lap. `budget` is the time to spend in each slice in milliseconds. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation. Solved folds belong to one figure and are released with it.
+`poses` takes what `setPose` takes, or functions that pose the figure. For a movement, pass about twenty samples a second. Without `poses` every fold is solved, sleeves first and then the slightest bends of the trunk and the lap. `budget` is the time to spend in each slice, 5 milliseconds by default. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation.
+
+Computing time on a laptop, by outfit:
+
+| Folds | Hoodie and jeans | Suit | Peacoat over pleats |
+| --- | --- | --- | --- |
+| A walk | 7 s in 470 slices | 7 s in 470 | 12 s in 900 |
+| Sitting down | 14 s in 940 | 18 s in 1,100 | 35 s in 1,800 |
+| Everything | 20 s in 2,400 | 22 s in 2,500 | 80 s in 7,400 |
+
+At one slice per frame a walk is ready after 8 to 15 seconds and a chair after 16 to 30. Behind a loading screen, pass a `budget` of 50 or more. Some steps cannot be divided: cutting out the pattern when a joint first bends takes up to half a second. Do the preparation while a hitch does not matter.
+
+Only the level on display is prepared, so call it again after `setLOD`. Solved folds take up to 60 MB, belong to one figure and are released with it.
 
 ## Animate fitted clothing
 

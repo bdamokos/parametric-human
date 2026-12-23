@@ -89,7 +89,9 @@ function column(u, v, turns, hung) {
 const past = .10;
 // How far below the hips a coat may hang, and how the room opens beside it.
 const skirts = .45, hanging = { edge: .004, along: 12, around: 12 };
-function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, edge = .03, along = 3, around = .5, hung }) {
+// A skirt pressed under a coat stays under it a little past its edge.
+const pressed = { turns: 192, step: .004, edge: .05 };
+function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, edge = 0, along = 3, around = 2, hung }) {
   const rows = Math.ceil((length + past) / step) + 1, room = new Float32Array(rows * turns).fill(Infinity), p = [0, 1, 2].map(() => new Float64Array(3));
   for (let k = 0; k < faces.length; k += 3) {
     let near = Infinity, low = Infinity, high = -Infinity, wide = 0;
@@ -588,7 +590,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       side.addScaledVector(axis, -axis.x).normalize();
       return { o, axis, side, front: new Vector3().crossVectors(axis, side), length };
     };
-    const place = (frame, faces, open) => ({ ...frame, reach: frame.length + past, roof: roofOf(frame, { points, faces }, { turns: 192, step: .004, ...open }) });
+    const place = (frame, faces, open) => ({ ...frame, reach: frame.length + past, roof: roofOf(frame, { points, faces }, { ...pressed, ...open }) });
     const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5), hips = middle.clone().setY(rest.spine_01.y + .05);
     const [left, right] = sides.map((s, i) => {
       if (one !== undefined && one !== i) return;

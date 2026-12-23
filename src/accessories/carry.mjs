@@ -367,9 +367,10 @@ const limbs = [/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/, /^(thi
 const [TRUNK, ARM, LEG, REST] = [0, 1, 2, 3];
 const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, dome = .17;
 
-// Every visible vertex of the skin and clothes at the detailed level, in the
-// space of the figure's root (metres). A bag keeps its place when the level
-// changes. Call pose() after the clothes have settled. The parts below are
+// Every visible vertex of the skin at both levels of detail and of the clothes
+// at the detailed one, in the space of the figure's root (metres). A bag keeps
+// its place when the level changes, and only one level of the clothes has to
+// fold for it. Call pose() after the clothes have settled. The parts below are
 // fitted to these points again for each pose.
 function wearer(figure) {
   const { bones, skeleton, root } = figure;
@@ -378,7 +379,7 @@ function wearer(figure) {
     return i < 0 ? TRUNK : [ARM, LEG, REST][i];
   });
   const shin = names.map(name => /^calf/.test(name)), knees = ['calf_l', 'calf_r'].map(name => bones[name]);
-  const layers = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && dressedSurfaces('', mesh.material.name)).map(mesh => {
+  const layerOf = mesh => {
     const { geometry } = mesh, { index, attributes: { skinIndex, skinWeight } } = geometry, used = new Map(), upper = [], lower = [];
     const part = i => {
       const share = [0, 0, 0, 0];
@@ -403,7 +404,10 @@ function wearer(figure) {
       joints: Uint16Array.from([...ids].flatMap(i => [0, 1, 2, 3].map(j => skinIndex.getComponent(i, j)))),
       weights: Float32Array.from([...ids].flatMap(i => [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j)))),
     };
-  });
+  };
+  const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && dressedSurfaces('', mesh.material.name)));
+  const folds = mesh => mesh.material.name.startsWith('Garment_') && !near.includes(mesh);
+  const layers = [...new Set([...near, ...far.filter(mesh => !folds(mesh))])].map(layerOf);
   const palette = skeleton.bones.map(() => new Matrix4()), inverse = new Matrix4();
   const body = {
     layers, palette,
@@ -421,7 +425,7 @@ function wearer(figure) {
       body.raised = Object.fromEntries(['l', 'r'].map(s => [s, body.joint('lowerarm_' + s).sub(body.joint('upperarm_' + s)).dot(body.up) > 0]));
       // Shins only matter when a knee is drawn up near the bag.
       const deep = +knees.some(knee => worldPoint(knee).applyMatrix4(inverse).sub(body.centre).dot(body.up) > -.7);
-      for (const layer of layers) {
+      for (const layer of body.layers) {
         const { ids, joints, weights, points, source, counts } = layer, from = source();
         layer.count = counts.points[deep];
         layer.corners = counts.corners[deep];
@@ -444,6 +448,13 @@ function wearer(figure) {
       return body;
     },
   };
+  // The coarse clothes stand out further in places. Find out where, while all
+  // of them lie as they were cut, and leave room for either level from then on.
+  const own = contour(body.pose()).map;
+  body.layers = [...layers, ...far.filter(folds).map(layerOf)];
+  const both = contour(body.pose()).map;
+  body.layers = layers;
+  body.spare = both.map((r, cell) => Math.min(.006, Math.max(0, r - own[cell])));
   return body;
 }
 
@@ -524,6 +535,7 @@ function contour(body) {
     for (const [cell, r] of fills) map[cell] = r;
     empty = rest;
   }
+  body.spare?.forEach((r, cell) => { map[cell] += r; });
   const read = (u, v) => {
     const i = Math.floor(u), j = Math.min(rows - 2, Math.max(0, Math.floor(v))), s = u - i, t = Math.min(1, Math.max(0, v - j));
     const a = j * columns + i % columns, b = j * columns + (i + 1) % columns;
@@ -535,7 +547,7 @@ function contour(body) {
     return out.set(0, 0, 0).addScaledVector(left, Math.sin(a) * Math.cos(e)).addScaledVector(front, Math.cos(a) * Math.cos(e)).addScaledVector(up, Math.sin(e));
   }
   return {
-    locate, read, ray,
+    map, locate, read, ray,
     point(u, v, r = read(u, v)) {
       return ray(u, v, point()).multiplyScalar(r).add(centre).addScaledVector(up, Math.min(0, v - depth) * step);
     },

@@ -1136,25 +1136,28 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     const seams = Int32Array.from([...pairs.values()].flat());
     return ({ at }) => {
       const left = lap.beneathRoof(at);
-      for (let i = 0; i < count; i++) {
-        room[i] = left(placed[3 * i], placed[3 * i + 1], placed[3 * i + 2], way) - spare;
-        out.set(way, 3 * i);
-      }
-      for (let e = 0; e < seams.length; e += 2) {
-        const a = seams[e], b = seams[e + 1], i = 3 * a, j = 3 * b;
-        if (Math.min(room[a], room[b]) > .03) continue;
-        for (let n = 1, steps = Math.ceil(span(placed, i, j) / .004); n < steps; n++) {
-          const t = n / steps, slack = left(lerp(placed[i], placed[j], t), lerp(placed[i + 1], placed[j + 1], t), lerp(placed[i + 2], placed[j + 2], t), way) - spare;
-          if (slack < room[a]) room[a] = slack;
-          if (slack < room[b]) room[b] = slack;
+      // A seam that was cleared at its ends may still cross the coat between them.
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < count; i++) {
+          room[i] = left(placed[3 * i], placed[3 * i + 1], placed[3 * i + 2], way) - spare;
+          out.set(way, 3 * i);
         }
-      }
-      for (let i = 0; i < count; i++) {
-        const over = thin - room[i];
-        if (!(over > 0 && lapped[i])) continue;
-        // Cloth far outside the coat goes past it and not under it.
-        const shift = (over - thin * (1 - Math.exp(-over / thin))) * (1 - MathUtils.smoothstep(over, .08, .14));
-        for (let a = 0; a < 3; a++) placed[3 * i + a] -= shift * out[3 * i + a];
+        for (let e = 0; e < seams.length; e += 2) {
+          const a = seams[e], b = seams[e + 1], i = 3 * a, j = 3 * b;
+          if (Math.min(room[a], room[b]) > .03) continue;
+          for (let n = 1, steps = Math.ceil(span(placed, i, j) / .004); n < steps; n++) {
+            const t = n / steps, slack = left(lerp(placed[i], placed[j], t), lerp(placed[i + 1], placed[j + 1], t), lerp(placed[i + 2], placed[j + 2], t), way) - spare;
+            if (slack < room[a]) room[a] = slack;
+            if (slack < room[b]) room[b] = slack;
+          }
+        }
+        for (let i = 0; i < count; i++) {
+          const over = thin - room[i];
+          if (!(over > 0 && lapped[i])) continue;
+          // Cloth far outside the coat goes past it and not under it.
+          const shift = (over - thin * (1 - Math.exp(-over / thin))) * (1 - MathUtils.smoothstep(over, .08, .14));
+          for (let a = 0; a < 3; a++) placed[3 * i + a] -= shift * out[3 * i + a];
+        }
       }
     };
   }
@@ -1460,10 +1463,9 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   }, { over, lap, ahead: baked.ahead });
 }
 
-// Only the level on display is settled, once in each pose.
+// A level is settled once in each pose, when it is shown or read.
 export function layerContact(figure, panels, nets = {}, cut = new Map(), swinging = false) {
   const states = {}, settled = [];
-  let first;
   const skirtOn = level => panels.find(p => p.kind === 'skirt' && figure.lod[level].includes(p.mesh));
   function cast(level) {
     if (level in nets) return;
@@ -1486,15 +1488,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
     // An open front hangs from two free edges, so it has a net of its own,
     // cut from the pattern with the fronts parted.
     settle(level, moving, part = null) {
-      // A level shown for a moment in the same pose leaves nothing behind.
-      settled.forEach((shown, other) => {
-        if (!shown || other === level || other === first) return;
-        states[other]?.restore();
-        states[other + '-lap']?.restore();
-        settled[other] = false;
-      });
       if (settled[level]) return;
-      if (!settled.includes(true)) first = level;
       settled[level] = true;
       const key = level + (part ? '-parted' + (part.key ?? '') : '');
       cast(level);
