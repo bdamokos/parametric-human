@@ -16,8 +16,8 @@ const down = new Vector3(0, -1, 0);
 const opening = ({ bones }, s) => at(bones['lowerarm_' + s]).sub(at(bones['upperarm_' + s])).angleTo(down);
 
 // Check the actual posed triangles including coat tails, cuffs and fingers.
-// Exclude the armpit, where arm and chest rest against each other: the
-// continuous transition and the first part of the arm below the shoulder.
+// Exclude the upper arm and the transition above it, which rest against the
+// side of the chest and sink in a little.
 function surfaces(human, level = 0) {
   const shells = human.lod[level].filter(m => m.skeleton === human.skeleton &&
     (m.material.name === 'Human_skin' || m.material.name.startsWith('Garment_')));
@@ -43,7 +43,7 @@ function surfaces(human, level = 0) {
     free.set(mesh, Array.from({ length: skinIndex.count }, (_, i) => {
       p.fromArray(rest, 3 * i);
       p.x = Math.abs(p.x);
-      return p.distanceTo(shoulder) > .6 * length;
+      return p.distanceTo(shoulder) > .95 * length;
     }));
   }
   return () => firstCrossing(shells, shells, {
