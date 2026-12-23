@@ -326,9 +326,9 @@ def targets(ctx):
     # Drawn together and forward, like the neck of a pouch. The jaw opens it.
     # At rest the corners lie higher than the middle. They come down level with
     # it, or the opening would be a half moon, and the upper lip covers the teeth.
-    # The nose stands on bone and gristle, so the skin slides past below it.
-    nose = smooth(8, 19, (p[:, 2]-seam[2])/k)*smooth(38, 23, abs(p[:, 0])/k)
-    near, wide = lip.near(12, 34), lip.near(13, 42)*(1-.95*nose)
+    # The pull inwards dies out below the nose, which stands on bone and gristle.
+    below = smooth(25, 3, (p[:, 2]-seam[2])/k)
+    near, wide = lip.near(12, 34), lip.near(13, 42)*below
     line = .5*(lip.column(p, 1)+lip.column(p, -1))[:, 2]/k
     level = line[np.argmin(abs(c.across)+abs(c.d)/9)]-line
     move = lip.push(near, forward=6.4*(.45+.55*soft))
@@ -366,7 +366,7 @@ def targets(ctx):
     out['expr_lip_roll'] = lip.full(lip.meet(move))
 
     # Forward, open and flared, with the corners drawn in.
-    near, wide, broad = lip.near(12, 38), lip.near(13, 44)*(1-.95*nose), lip.body(4)
+    near, wide, broad = lip.near(12, 38), lip.near(13, 44)*below, lip.body(4)
     move = lip.push(near, forward=7.4*(.5+.5*soft))
     move += lip.push(wide, wide=-.40)
     move = lip.roll(move, -24, 1, near*soft)

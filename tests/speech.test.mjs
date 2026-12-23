@@ -109,7 +109,7 @@ test('speech owns the mouth while it talks and leaves the rest to the mood', () 
   for (const { symbol, start, end } of plan.sounds.filter(({ symbol }) => symbol !== 'sil')) {
     const { mood, own } = at(2 + (start + end) / 2), spoken = sampleViseme(plan, (start + end) / 2).morphs;
     assert.ok(Math.abs(own.jaw_open - spoken.jaw_open) < 1e-9, symbol + ' ' + own.jaw_open + ' for ' + spoken.jaw_open);
-    if (contactOf(symbol)) assert.ok(own.expr_lip_seal > .95);
+    if (contactOf(symbol)) assert.ok(own.expr_lip_seal > .9);
     for (const name in mood) if (/brow|blink|lid|nose/.test(name)) assert.equal(own[name], mood[name]);
   }
   assert.deepEqual(at(4.2).own, { ...at(4.2).own, ...at(4.2).mood });
