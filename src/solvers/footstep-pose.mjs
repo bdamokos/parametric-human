@@ -84,6 +84,10 @@ function turning({ knots }, time) {
   return blend(a.twist, b.twist, b === a ? 1 : smooth((time - a.time) / (b.time - a.time)));
 }
 
+// How far the pelvis hangs towards the swinging leg. It starts to drop as the
+// other heel lands, is lowest soon after toe-off and level by mid-stance.
+const list = t => t < .11 ? smooth((t + .22) / .33) : smooth((.49 - t) / .38);
+
 // Knots lie in the middle of double support. Use one cycle of lateral
 // motion per stride, but a loading and extension wave on *each* support.
 function phase(plan, time, rig) {
@@ -127,9 +131,9 @@ function phase(plan, time, rig) {
   p.chest = turning(plan, time + .10 * plan.beat);
   const shift = stance * Math.sin(Math.PI * t);
   const breadth = clamp((rig.breadth - .57) / .06);
-  const amplitude = (p.gait.obliquity + breadth) * degree;
-  const list = t ** 2 * (1 - t) ** 5 / ((2 / 7) ** 2 * (5 / 7) ** 5);
-  p.drop = stance * list * blend(.043, amplitude, drive);
+  const tilt = (s, from, to, x) => s ? -sign(s.side) * list(x) * blend(.043, ((s.gait ?? gait).obliquity + breadth) * degree, (Math.abs(from.twist) + Math.abs(to.twist)) / 2) : 0;
+  const after = steps[i + 1];
+  p.drop = tilt(step, knots[i], knots[i + 1], t) * (i ? 1 : smooth(t / .11)) + (after ? tilt(after, knots[i + 1], knots[i + 2], (time - after.start) / after.duration) : 0);
   // The shoulders lead the hips over the leg that carries.
   p.over = p.drive * stance * Math.sin(Math.PI * (1 - (1 - t) ** 1.22));
   p.sway = L * blend(plan.arrival && time > plan.arrival.start ? .031 : .041, (.0215 + .003 * breadth) * p.gait.pace ** -.7, drive) * shift;
@@ -301,9 +305,9 @@ function heightAt(leg, foot, center, degrees) {
 
 function supportFlex(t, gait) {
   const peak = gait.loading;
-  const low = 3.5 + gait.soft;
-  if (t < .17) return hermite(clamp((t + gait.transfer) / (.17 + gait.transfer)), low + 3.5, peak, 13, 0);
-  if (t < .67) return blend(peak, low, smooth((t - .17) / .42));
+  const low = 3 + gait.soft;
+  if (t < .13) return hermite(clamp((t + gait.transfer) / (.13 + gait.transfer)), low + 5.5, peak, 8, 0);
+  if (t < .67) return blend(peak, low, smooth((t - .13) / .5));
   // The heel rises first. Most pre-swing flexion occurs after the
   // opposite heel touches down (t=.89).
   return low + (gait.preSwing - low) * clamp((t - .67) / (.33 + gait.transfer)) ** 1.9;
