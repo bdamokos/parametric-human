@@ -16,11 +16,13 @@ SPAN = 60.  # Millimetres of skin per unit of radius in the exported chart.
 BEHIND = 1.8  # Millimetres from the front of the lower lip back to where the lips meet.
 # A smile, in millimetres: how far the middle and the corners of the mouth rise
 # beside what the source shape does, how far the middle of each lip goes back
-# against the teeth, and how much of their height and thickness the lips lose.
+# against the teeth, how much of their height and thickness the lips lose, and by
+# what share of its width the mouth grows beside the source shape.
 LIFT = (3., 4.)
 LEAN = (2.4, 2.4)
 THIN = (.4, .3)
 FLAT = (.35, .25)
+WIDE = {'smile': .28, 'expr_smile_duchenne': .36, 'expr_smile_social_l': .2, 'expr_smile_social_r': .2}
 # Order matters: contract.json appends these to the expression targets.
 TARGETS = ('expr_lip_seal', 'expr_lip_tuck', 'expr_lip_roll', 'expr_lip_funnel', 'expr_lower_lip_depress',
            'expr_cheek_puff_l', 'expr_cheek_puff_r', 'expr_cheek_suck')
@@ -314,7 +316,7 @@ def targets(ctx):
     beyond = (abs(p[:, 0])-abs(p[lip.ring[1], 0]).max()).clip(0)
     slide = lip.near(16, 90)*smooth(1, .2, np.hypot(beyond/(42*k), (p[:, 2]-seam[2])/(26*k)))
     # The whole line of the mouth bends up, not its ends alone.
-    along = LIFT[0]+(LIFT[1]-LIFT[0])*smooth(.2, .95, abs(c.across))
+    along = LIFT[0]+(LIFT[1]-LIFT[0])*smooth(.5, 1, abs(c.across))
     # Pulled wide, the lips lose height. The skin around them stretches flat.
     border = smooth(28, 10, c.d)*smooth(0, 2, c.d)*soft
     tall = [(p[:, 2]-lip.column(p, s)[:, 2])/k for s in (1, -1)]
@@ -323,13 +325,16 @@ def targets(ctx):
     ease = lip.near(30, 30)*smooth(.75, .97, abs(c.across))
     # Skin gathers softly in the corner instead of folding over itself.
     pinch = smooth(.8, .97, abs(c.across))*smooth(-14, -6, c.d)*smooth(26, 10, c.d)
-    for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .31), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
-                              ('expr_smile_social_r', smooth(.3, -.5, c.across), .17)):
+    for name, wide in WIDE.items():
+        share = {'l': smooth(-.3, .5, c.across), 'r': smooth(.3, -.5, c.across)}.get(name[-1] if name[-2] == '_' else '', 1)
         move = lip.roll(zero, 14, 1, lip.near(14, 15)*soft*share)
         move = lip.roll(move, 8, -1, lip.near(14, 18)*soft*share)
         move = lip.meet(move)
         move += lip.push(slide*share, wide=wide)+lip.push(near*share, up=along)+lip.push(share, up=thin)
         move += lip.push(share, forward=lean)
+        # The two lips close together over the whole width.
+        start = ctx.expression[name][c.ids]
+        move = lip.meet(start+move)-start
         ctx.expression[name] += lip.full(move)
         ctx.expression[name][c.ids, 1] -= 1.3*k*ease*share
         ctx.expression[name][c.ids] = c.even(ctx.expression[name][c.ids], pinch)

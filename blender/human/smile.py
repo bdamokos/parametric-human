@@ -20,11 +20,11 @@ ROUND = 6      # how far it comes forward under the eye
 APPLE = 5.5    # how far the cheek stands out beside the smile fold
 DENT = 1.4     # and how deep the skin of the lip lies along it
 DIMPLE = 1.3   # depth of the pit beside the corner of the mouth
-TAUT = 1.5     # how far the skin over the upper lip flattens
+TAUT = 3       # how far the skin over the upper lip flattens
 WING = .8      # the wings of the nose spread, as a share of the flare
-LID = 3.4      # lift of the middle of the lower lid
+LID = 4        # lift of the middle of the lower lid
 HOOD = .3      # and how far the upper one comes down
-ROLL = 1.9     # fullness of the strip of muscle under the lashes
+ROLL = 2.1     # fullness of the strip of muscle under the lashes
 FOLLOW = 32    # how far from the corner of the mouth the skin still goes along with it
 TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
 CALM = .3      # share of a polite smile in the face at rest
@@ -111,9 +111,9 @@ def lift(source, rest, eyes, chart, expression):
     slide *= smooth(eye-20, eye-3, d)*smooth(eye+40, eye+14, d)
     full = bump(np.hypot((d-eye-7)/30, (z+29+.25*(d-eye))/24))
     full *= smooth(15, 26, d)
-    lid = bump((d-eye)/17)*smooth(-14, -6, z)*under
+    lid = bump((d-eye-1.5)/17)*smooth(-14, -6, z)*under
     hood = bump((d-eye-2)/18)*smooth(1, 4, z)*smooth(17, 7, z)
-    roll = bump((d-eye)/18)*bump((z+8.5)/5.5)
+    roll = bump((d-eye-3)/17)*bump((z+8.5)/5.5)
     foot = bump(np.hypot((d-eye-19)/13, (z+4)/15))
     # A tendon holds the outer corner of the eye. The skin beyond gathers towards it.
     tendon = smooth(eye+21, eye+14, d)*smooth(eye+4, eye+9, d)*smooth(13, 5, abs(z))
