@@ -550,7 +550,7 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       V(
         both || pointing ? 0 : -signOf(holder) * 0.115,
         plan.filming ? -0.02 : camera ? 0.155 : -0.28,
-        camera ? 0.815 : 0.755
+        camera ? 0.815 : (options.distance ?? 0.755)
       ).applyQuaternion(root.getWorldQuaternion(new Quaternion())),
       reach
     );

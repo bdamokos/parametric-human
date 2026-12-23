@@ -17,12 +17,12 @@ import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 // Taking a solver from here counts as checking it.
 const covered = new Set();
 const {
-  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateAided, evaluateDrive, evaluateHandrail,
-  evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitDriver, fitRider,
-  planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planPassenger, planPropel,
-  planPush, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive, sampleEmphasis, sampleEyeLife, sampleFacialExpression,
-  sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil,
-  samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
+  createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPortraitAttention, createRiderActor, describeRider, describeWalker,
+  evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
+  evaluateSitToStandPose, fitDriver, fitRider, measureOutline, planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts,
+  planHandrail, planPassenger, planPropel, planPush, planQueue, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive, sampleEmphasis,
+  sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled,
+  samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
 const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
@@ -117,6 +117,15 @@ test('a push round a corner and the ride in front of it are continuous', () => {
   smooth('thing', t => moved(samplePushedThing(plan, t)), { to: plan.duration, fastest: 3 });
   const fit = fitRider(human, plan.thing), ride = rideAlong(plan);
   smooth('ride', posed(t => evaluateRide(human, fit, ride, t, { thing: samplePushedThing(plan, t) })), { to: plan.duration, ...touching });
+});
+
+test('people in a queue move without jumps', () => {
+  const person = describeWalker(human, measureOutline(human), { waits: ['clasp'] }), line = [{ x: 0, z: 0 }, { x: 0, z: -3 }];
+  const plan = planQueue({ people: [{ ...person, seed: 1 }, { ...person, seed: 2 }], path: line, exit: [{ x: 4, z: 0 }], service: 3, duration: 15 });
+  const draw = createMeetingActor(human, plan.people[1], { people: plan.people });
+  smooth('queue', posed(draw), { to: 15, step: 1 / 30, ...holding });
+  const drive = createRiderActor(human, planQueue({ people: [describeRider(human, lowChair, { seed: 3 })], path: line, exit: [{ x: 2, z: 0 }], service: 1, duration: 6 }).people[0]);
+  smooth('driver', posed(drive), { to: 6, step: 1 / 30, ...holding });
 });
 
 test('people who drive their own wheelchair move without jumps', () => {
