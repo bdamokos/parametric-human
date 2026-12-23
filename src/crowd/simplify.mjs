@@ -147,16 +147,22 @@ export function simplify({ position, index }, target, { importance, apart, label
       tri[3 * t + ids.indexOf(b)] = a;
       around[a].push(t);
     }
-    // Where a hole or a handle closed, two faces lie back to back. Both go.
+    // Where a hole or a handle closed, two faces lie back to back, and both go.
+    // Two that face the same way, such as a flap on what it hung over, leave one.
     if (closes) {
       const lying = new Map();
       for (const t of around[a]) {
         if (!alive[t]) continue;
-        const id = [tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]].sort((u, v) => u - v).join(), other = lying.get(id);
-        if (other === undefined) { lying.set(id, t); continue; }
-        lying.delete(id);
-        alive[t] = alive[other] = 0;
-        left -= 2;
+        const ids = [tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]], least = ids.indexOf(Math.min(...ids)), [u, v, w] = [ids[least], ids[(least + 1) % 3], ids[(least + 2) % 3]];
+        const same = [u, v, w].join(), turned = [u, w, v].join();
+        if (lying.has(same)) {
+          alive[t] = 0;
+          left--;
+        } else if (lying.has(turned)) {
+          alive[t] = alive[lying.get(turned)] = 0;
+          lying.delete(turned);
+          left -= 2;
+        } else lying.set(same, t);
       }
     }
     around[a] = around[a].filter(t => alive[t]);

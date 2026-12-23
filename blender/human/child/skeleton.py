@@ -30,7 +30,7 @@ def heights(d):
     return dict(
         top=stature, chin=chin, notch=notch,
         neck=notch+.53*(chin-notch), head=chin+.30*d['headHeight'],
-        shoulder=notch-.013*stature, armpit=d['axillaHeight'], waist=d['waistHeight'],
+        shoulder=notch-.020*stature, tip=notch-.013*stature, armpit=d['axillaHeight'], waist=d['waistHeight'],
         hip=.99*d['trochantericHeight'], crotch=.905*d['trochantericHeight'],
         knee=.5*(1.025*d['tibialeHeight']+.888*d['kneeHeightSitting']), ankle=1.08*d['sphyrionHeight'])
 
@@ -59,16 +59,16 @@ def body(d):
     # The upper arm reaches from the joint to the widest point of the shoulders.
     wide = .5*d['shoulderBreadth']-1.05*d['upperArmCircumference']/(2*np.pi)
     # The survey measures from the acromion and from behind the bent elbow. The
-    # joints lie inside, by the shares of the adult segments of de Leva (1996)
-    # less 2%, with which the reach agrees with the survey.
-    upper, lower = .85*d['acromionRadialeLength'], .93*(d['elbowHandLength']-d['handLength'])
+    # joints lie inside, by the shares of the adult segments of de Leva
+    # (1996).
+    upper, lower = .867*d['acromionRadialeLength'], .949*(d['elbowHandLength']-d['handLength'])
     broad = .304*d['hipBreadth']
     for side, s in (('l', 1), ('r', -1)):
         flip = np.array([s, 1, 1])
         shoulder = np.array([wide, -.0227*deep, h['shoulder']])
         elbow = shoulder+upper*unit(UPPER_ARM)
         wrist = elbow+lower*unit(FOREARM)
-        add('clavicle_'+side, np.array([.148*wide, -.024*deep, h['shoulder']+.004])*flip, shoulder*flip, 1.6565*s, 'spine_03')
+        add('clavicle_'+side, np.array([.148*wide, -.024*deep, h['tip']+.004])*flip, shoulder*flip, 1.6565*s, 'spine_03')
         add('upperarm_'+side, shoulder*flip, elbow*flip, 2.368*s, 'clavicle_'+side)
         add('lowerarm_'+side, elbow*flip, wrist*flip, 2.3047*s, 'upperarm_'+side)
         add('hand_'+side, wrist*flip, (wrist+.4*d['handLength']*unit([.336, -.563, -.418]))*flip, -2.8013*s, 'lowerarm_'+side)
