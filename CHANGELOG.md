@@ -34,12 +34,15 @@
 - Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck. On existing figures knit scarves move by up to 50 mm and neckerchiefs by up to 12 mm
 - Skin no longer shadows itself in rings under shadow-casting lights
+- [Skin](docs/skin.md) folds with the expression, blushes and pales, and has pores, oil, down, freckles and moles through `recipe.skin`
+- Exported figures keep their iris and pupil at every level, and GLB, VRM and USDZ files carry skin tone, freckles and moles in one colour map
 
 Breaking:
 
 - The rig has 86 joints: metacarpals and half-rotation helpers in the hands, a jaw and four tongue joints
 - `gaze` and `eyes` aim the line of sight instead of the pupil’s axis, which stands 4.5° further towards the temple. Figures no longer seem slightly cross-eyed when they look into the camera
 - `pupilSize` is the pupil’s share of the iris as seen through the cornea. For the earlier look multiply by 1.12
+- `skinHex` is the colour of the skin itself. Values lighter than L* 66 are toned down, and none passes L* 75
 - [`level`](docs/levels.md) replaces `quality` and `detail`. The builder's `--quality` only sizes the maps of a base
 
 ## 0.1.0
