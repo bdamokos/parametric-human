@@ -45,8 +45,8 @@ function armLine({ bones }, side, spec) {
   const upper = elbow.clone().sub(worldPoint(bones['upperarm_' + side]));
   const upperLength = upper.length(), cuff = length * (spec.sleeve ?? .74);
   const sign = side === 'l' ? 1 : -1;
-  // How far a raised arm draws the cuff back, in metres. A knit stretches.
-  const climb = jersey(spec) ? .012 : .028;
+  // How far the cuff slides back on an arm held up, in metres. A knit stretches.
+  const climb = jersey(spec) ? .006 : .030;
   upper.normalize();
   const out = Z.clone().cross(upper).normalize().multiplyScalar(sign);
   axis.normalize();

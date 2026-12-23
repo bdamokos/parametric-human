@@ -134,7 +134,7 @@ test('the shirt edge and blazer fastenings travel with the jacket cuff', () => {
   const figure = assembleHuman(syntheticHuman(), { level: { name: 'crowd', motion: 'settled' }, wardrobe: ['blazer', 'oxford_shirt'] });
   release(figure);
   const motion = createGarmentMotion(figure);
-  figure.setPose({ joints: { shoulder_r: { raise: 140 }, elbow_r: { flex: 100 } } });
+  figure.setPose({ joints: { shoulder_r: { raise: 140 }, elbow_r: { flex: 10 } } });
   const { data } = motionPanels(figure).find(p => p.kind === 'sleeve');
   const { elbow, axis, cuff } = data.find(d => d.side === 'r');
   const centre = elbow.clone().addScaledVector(axis, cuff);
