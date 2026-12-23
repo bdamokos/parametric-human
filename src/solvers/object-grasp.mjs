@@ -8,7 +8,7 @@ import { planHandshape, readHandshape } from './handshapes.mjs';
 import { gripTarget, solveFingerGrasp } from './hand-ik.mjs';
 import { partDistance } from './part-distance.mjs';
 import { clamp, DEG, finite, triple } from './vectors.mjs';
-import { vec } from './object-motion.mjs';
+import { ease, vec } from './object-motion.mjs';
 
 const basis = (a, b) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(a, b, a.clone().cross(b)));
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
@@ -398,6 +398,12 @@ function seatPalm(skin, distance, scale, wrist, normal) {
   }
 }
 
+// A pinch must separate on both sides of the key before it can slide
+// off the bow. Use the same wrist path when fitting and playing it.
+export function withdrawal(style, open) {
+  return style === 'lateral' ? ease((open - .32) / .68) : open * open;
+}
+
 // Opening is planned backwards. Uncurl before drawing the wrist away,
 // so that hooked fingertips leave on the same side as they arrived.
 function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: custom, braced }, parts) {
@@ -406,10 +412,10 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
     ring: { mcp: 9, pip: 17, dip: 8, spread: -4 }, pinky: { mcp: 11, pip: 23, dip: 12, spread: -12 } });
   const from = wrist.clone(), distance = surface(parts, from, turn, scale);
   const path = [values], current = values.slice();
-  const steps = braced || spec.thumbRest || (spec.part.fixed && spec.style === 'wrap') ? 16 : 8;
+  const steps = braced || spec.thumbRest || spec.style === 'lateral' || spec.style === 'wrap' ? 16 : 8;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
-    from.copy(wrist).addScaledVector(retreat, u * u);
+    from.copy(wrist).addScaledVector(retreat, withdrawal(spec.style, u));
     const wish = mix(values, open, Math.min(1, u * 1.65));
     relax(skin, current, wish, [], { steps: 6, stride: .09, object: { distance } });
     path.push(current.slice());

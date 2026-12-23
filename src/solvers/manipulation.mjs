@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { changePinch, fitHandle, GripError, obstruction } from './object-grasp.mjs';
+import { changePinch, fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { lipReader, meetRim, sipping } from './rim.mjs';
@@ -340,8 +340,7 @@ export function planManipulation(human, object, options = {}) {
       // stays curled around the lid, ready for the next purchase.
       const open = 1 - closed * (1 - reset * (keep || spec.style === 'cap' ? capSpread : 1));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
-      // Separate the two sides of the pinch before backing off the key.
-      const withdraw = spec.style === 'lateral' && leaving ? ease((open - .32) / .68) : open * open;
+      const withdraw = withdrawal(spec.style, open);
       const { position, quaternion, digits } = u > 0 && u < 1 ? fit.transition(u, open) : {
         position: (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw),
         quaternion: turn.clone(), digits: stroke?.values ?? fingers(open),
@@ -366,7 +365,8 @@ export function planManipulation(human, object, options = {}) {
       const values = stroke?.values ?? digits.map((v, i) => startValues[i] + shape * (v - startValues[i]));
       // Arm clearance uses the actual fingertips, including a curled grip.
       model.apply(values);
-      targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress };
+      targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress,
+        holdOrientation: !held && (wall || sip || spec.pour) };
       hands[side] = { open, values, part: spec.part.id };
     }
     if (support) {
