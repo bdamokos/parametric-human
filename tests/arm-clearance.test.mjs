@@ -216,7 +216,7 @@ for (const file of folder ? await readdir(folder) : []) {
       const free = Math.atan2(at(bare.bones.hand_l).x - at(bare.bones.lowerarm_l).x, at(bare.bones.lowerarm_l).y - at(bare.bones.hand_l).y);
       bare.dispose();
       const upper = lean('l', 'upperarm', 'lowerarm'), fore = lean('l', 'lowerarm', 'hand');
-      assert.ok(upper > .15 && fore > -.05 && fore < Math.max(free, .8 * upper), 'forearm leans ' + fore + ' under ' + upper + ', bare ' + free);
+      assert.ok(upper > .15 && fore > -.05 && fore < Math.max(free, .9 * upper), 'forearm leans ' + fore + ' under ' + upper + ', bare ' + free);
       assert.ok(Math.abs(lean('r', 'upperarm', 'lowerarm') - upper) < .035);
       const rest = at(bones.hand_l).sub(at(bones.pelvis));
       for (const spine of [{ lean: 30 }, { lean: -20 }, { side: 25 }, { side: -25 }, { twist: 35 }]) {

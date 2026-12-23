@@ -24,7 +24,7 @@ const share = .5;
 // Down to the elbow the arm sinks into the side, where flesh and cloth give
 // way and nobody can look in. Both are less for a padded jacket.
 // Bare hands touch lightly and keep more air than a sleeve.
-const contact = { stiffness: 800, onset: .016, palm: .014 }, thin = { gap: -.011, sink: .018 }, padded = { gap: -.007, sink: .010 };
+const contact = { stiffness: 800, onset: .016, palm: .014 }, thin = { gap: -.009, sink: .018 }, padded = { gap: -.007, sink: .010 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
