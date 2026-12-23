@@ -51,6 +51,9 @@ A bake needs no list of parts. It reads the finished meshes, including those add
 Somebody with a stick, a pram or a trolley becomes one double together with it. Pass the objects as `things` and let `pose` move them too, wherever they are in your scene:
 
 ```js
+import { Group, Vector3 } from 'three';
+
+const trolley = new Group(); // your model goes in here
 const pull = human => {
   const clip = walkClip(human);
   return {
@@ -62,7 +65,7 @@ const pull = human => {
     },
   };
 };
-const ada = bakePerson(human, { things: [trolley], clips: { walk: pull } });
+const eve = bakePerson(human, { things: [trolley], clips: { walk: pull } });
 ```
 
 Each thing keeps a joint of its own, so it stays where `pose` puts it. The bake leaves the figure and the things as they were.
@@ -78,7 +81,7 @@ The coarsest of the three levels is meant for people of 60 pixels and less, the 
 ```js
 import { closeLevel, crowdLevels } from 'parametric-human/crowd';
 
-const ada = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip } });
+const close = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip } });
 ```
 
 It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.5 MB per person to the file. Add `close` to the command above to bake a whole list with it. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
@@ -92,9 +95,8 @@ const people = unpackPeople(await (await fetch('people.bin')).arrayBuffer());
 const crowd = createCrowd(people, { members: 300 });
 scene.add(crowd.root);
 
-for (let i = 0; i < 300; i++) {
-  crowd.add(people[i % people.length], { position: [3 * (i % 20) - 30, 0, -3 * Math.floor(i / 20)], heading: i, clip: 'walk', phase: i / 300 });
-}
+const members = Array.from({ length: 300 }, (_, i) =>
+  crowd.add(people[i % people.length], { position: [3 * (i % 20) - 30, 0, -3 * Math.floor(i / 20)], heading: i, clip: 'walk', phase: i / 300 }));
 crowd.preload();
 await renderer.compileAsync(scene, camera);
 
@@ -146,8 +148,8 @@ Time depends more on how much of the picture people fill than on how many there 
 ```js
 import { assembleHuman } from 'parametric-human';
 
-const human = assembleHuman(base, { ...recipe, level: 'live' });
-const release = crowd.promote(member, human);
+const human = assembleHuman(base, { ...recipe, level: 'live' }); // the recipe the double was baked from
+const release = crowd.promote(members[0], human);
 ```
 
 Once the member stands taller than `at` pixels (420, or 700 with `closeLevel`), the full figure takes over from the double. For a second each pixel shows one or the other, more and more of them the figure. Both share the same pose at every moment, and the figure follows when you set `member.clip`.
@@ -173,7 +175,7 @@ To drive the figure yourself, bake with `live: true` and keep `read`. The member
 ```js
 const ada = bakePerson(human, { live: true });
 const crowd = createCrowd([ada]), member = crowd.add(ada);
-crowd.promote(member, human, { read: () => { human.setPose(pose); return ada.read(); } });
+crowd.promote(member, human, { read: () => { human.setPose({ surfaceY: 0 }); return ada.read(); } });
 ```
 
 `release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds and `promote` one or two more, to solve the poses of the clips. The page waits for both, so do it before the walk begins.

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DIMENSIONS, definePopulation, percentile, percentileOf, populations, samplePeople, typicalPerson } from 'parametric-human/population';
+import { appearanceOf } from 'parametric-human/population/bodies';
 import { countries } from 'parametric-human/population/countries';
 
 const column = (people, name) => people.map(p => p.dimensions[name]);
@@ -168,7 +169,8 @@ test('a survey of your own replaces what it measured', () => {
   assert.ok(mean(column(people, 'eyeHeightSitting')) > mean(column(plain, 'eyeHeightSitting')) + .01, 'eye height follows');
 });
 
-test('unknown names and impossible limits are refused', () => {
+test('unknown names, impossible limits and seeds that are no numbers are refused', () => {
+  for (const seed of ['anna', 1.5]) for (const call of [() => samplePeople({ seed }), () => appearanceOf(typicalPerson({ sex: 'female', age: 40 }), { seed })]) assert.throws(call, /seed as a whole number/);
   assert.throws(() => samplePeople({ population: 'atlantis' }), /Unknown population/);
   assert.throws(() => samplePeople({ limits: { tail: [0, 1] } }), /tail/);
   assert.throws(() => samplePeople({ given: { weight: 70 } }), /weight/);
