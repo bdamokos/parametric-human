@@ -18,7 +18,7 @@ const registered = new WeakMap();
 // an upright line inside the body that the pocket is seen from; mouth, points along the opening of a left
 // pocket with the hand coming in from the left; heading, how far the hand
 // points towards the front from straight down, in radians; cloth, see below;
-// bag, how deep a hand can go; give, how far the cloth behind it gives way in a wide pocket; low, a height the finer piece stays above;
+// bag, how deep a hand can go; give, how far the cloth behind it gives way in a wide pocket; low, a height the finer piece stays above; ahead, how far it reaches past the mouth towards the front;
 // grain, points down the cloth between two folds, where the finer piece ends and which its threads follow;
 // lined, whether the bag shows from below;
 // inner, the first and last stitches of what is sewn on the piece behind the hand;
@@ -396,7 +396,7 @@ export function pocketCloth(figure, pocket, cut) {
   const sewn = pocket.sewn ? max(...mouth.map(m => m[1])) : Infinity;
   const right = max(tip[0], ...mouth.map(m => m[0])) + wide;
   const box = {
-    left: both ? -right : min(tip[0], ...mouth.map(m => m[0])) - wide, right,
+    left: both ? -right : min(tip[0], ...mouth.map(m => m[0])) - (pocket.ahead ?? wide), right,
     low: max(tip[1] - .05, pocket.low ?? -Infinity), top: min(max(...mouth.map(m => m[1])) + (pocket.sewn ? .032 : .05), pocket.top ?? Infinity),
   };
   const grain = pocket.grain?.map(p => [...chart.to(...p, turn)].slice(0, 2)).sort((a, b) => a[1] - b[1]);

@@ -2,7 +2,7 @@ import { garmentGrain } from './grain.mjs';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
 import { bindGarment } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { shade } from './coat-details.mjs';
+import { overlapSide, shade } from './coat-details.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
 import { coatPocket, finish } from './coat-tails-trim.mjs';
 import { hangOver } from '../shared/pocket-aside.mjs';
@@ -365,13 +365,20 @@ function panel(ctx, style, extras) {
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
   garmentGrain(figure, cloth, 'tails');
   const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
+  // Which front a stitch belongs to where the two overlap.
+  const fronts = new Map();
+  for (let k = 0; k < quarters.length; k += 4) if (quarters[k + 1]) fronts.set(quarters[k], Math.sign(quarters[k + 1]));
   if (pocket) for (const sign of pocket.shared ? [1] : [1, -1]) {
+    const beyond = i => !pocket.shared && fronts.get(i) === -sign;
     const place = ([x, d]) => {
       const { width, middle, depth } = section(fit, d), a = Math.asin(min(.995, x / width));
       return [sign * x, belt - d, middle + depth * facing(a)];
     };
     declarePocket(figure, {
-      ...pocket, side: pocket.shared ? 'both' : sign > 0 ? 'l' : 'r', slot: ctx.spec.slot ?? 'top', level, shells: [{ mesh: cloth, faces: shellFaces }, { mesh, faces: upper.index.count, apart: sleeved }], tucked: fit.flaps, inner: fit.shades,
+      ...pocket, side: pocket.shared ? 'both' : sign > 0 ? 'l' : 'r', slot: ctx.spec.slot ?? 'top', level, shells: [{ mesh: cloth, faces: shellFaces, apart: beyond },
+        { mesh, faces: upper.index.count, apart: sleeved }], tucked: fit.flaps, inner: fit.shades,
+      // The upper front moves up to its edge, the one beneath stays under it.
+      ahead: pocket.shared ? undefined : sign === overlapSide(ctx) ? .115 : pocket.ahead,
       lining: shade(main, .5), bag: pocket.bag ?? (length - pocket.mouth[4][1]) / cos(pocket.heading) - .022, axis: { x: pocket.shared ? 0 : sign * .03, z: fit.hip.z }, low: pocket.pouch && belt - length + pocket.pouch,
       mouth: pocket.mouth.map(place),
     });

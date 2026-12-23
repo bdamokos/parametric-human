@@ -40,7 +40,7 @@ export function coatPocket(style, { shoulder, neck, belt, spec, figure }) {
     cloth: { thickness: .005, spread: .12, edge: 3, round: .018 },
   };
   if (style === 'blazer' && !spec.dinner) return {
-    name: 'side', shared: true, lined: true, give: .016, mouth: along(...fitted ? [[.058, .0101], [.166, .0327]] : [[.063, .0198], [.166, .0296]]), heading: fitted ? -.1 : .16, entry: fitted ? .76 : .56, sink: fitted ? .028 : .026,
+    name: 'side', lined: true, ahead: fitted ? .046 : .052, give: .016, mouth: along(...fitted ? [[.058, .0101], [.166, .0327]] : [[.063, .0198], [.166, .0296]]), heading: fitted ? -.1 : .16, entry: fitted ? .76 : .56, sink: fitted ? .028 : .026,
     // The front of a short jacket has room for a curled hand.
     ...fitted && { hand: 'curled', bag: sy * .084 },
     cloth: { thickness: .0035, spread: .09, edge: 4, round: .012 },
