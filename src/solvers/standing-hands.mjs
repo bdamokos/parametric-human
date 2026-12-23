@@ -214,11 +214,10 @@ function settle(from, flat, { position, palmNormal, fingerDir, ...rest }, k) {
 // Plan a use. `pose(load, body)` poses the figure as it stands without it, with
 // its weight from the right leg (-1) to the left (1) and what `body` adds to
 // its joints. `side` is the hand that acts, `manner` one of several ways to do
-// it and `pace` how much time it takes, against the usual. Some uses are only for
-// somebody `seated`.
+// it and `pace` how much time it takes, against the usual.
 // Returns arm controls and finger angles from 0, hanging, to 1, the same for
 // the way back, and what the arms do so that the hands stay in place while the
-// weight moves.
+// weight moves. For somebody `seated` it returns the end alone.
 export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1, scale = 1, seated = false } = {}) {
   const plan = HAND_USES[use], legal = Object.keys(HAND_USES).filter(name => seated || !HAND_USES[name].seated);
   if (!legal.includes(use)) throw new RangeError(`Unknown use of the hands ${use}. Expected ${legal.join(', ')}`);
@@ -320,9 +319,10 @@ export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1
   const model = handModel(skeleton, side), loose = restingHand(model), held = plan.grip ? preparedWrap(model, plan.grip * scale) ?? planWrap(skeleton, side, plan.grip * scale) : loose;
   const grips = body.manner ? [body.manner[1], body.manner[0]] : ['hold'];
   const fingers = u => Object.fromEntries((under ? [side, other] : [side]).map((name, i) => [name, grips[i] === 'hold' ? namedAngles(model, loose.map((x, j) => x + u * (held[j] - x))) : {}]));
-  const load = t => -Math.sin(Math.PI / 2 * clamp((t - seconds) / .3, 0, 1)) + 2 * clamp(t - there, 0, 1) - Math.sin(Math.PI / 2 * clamp((t - there - 1) / .4, 0, 1));
+  const about = { use, strain: Math.max(...strain) / scale, manner: manner ?? manners[0], sides: under ? [side, other] : [side], body: plan.body };
+  const load = t => seated ? 0 : -Math.sin(Math.PI / 2 * clamp((t - seconds) / .3, 0, 1)) + 2 * clamp(t - there, 0, 1) - Math.sin(Math.PI / 2 * clamp((t - there - 1) / .4, 0, 1));
   const bent = t => t > away ? 1 - ease((t - away) / leaves / .8) : ease((t / seconds - .3) / .7);
-  const motion = planArmMotion(skeleton, targets, { to: end, step: 1 / 20, spine: false, pose: t => posed(load(t), bent(t)) });
+  const motion = planArmMotion(skeleton, targets, { to: seated ? seconds : end, step: 1 / 20, spine: false, pose: t => posed(load(t), bent(t)) });
   let result;
   const at = t => {
     posed(load(t), bent(t));
@@ -332,12 +332,14 @@ export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1
   };
   const track = (from, long) => { const n = Math.round(long * 20); return Array.from({ length: n + 1 }, (_, i) => at(from + long * i / n)); };
   const path = smooth(unwind(track(0, seconds))), rest = path.at(-1), { bodyClearance, armClearance } = result;
+  // Whoever sits does not shift weight, and takes the end alone.
+  if (seated) return { ...about, joints: rest, fingers: fingers(1) };
   const sweep = unwind([rest, ...track(there, 1).filter((_, i) => i % 2 === 0)]).slice(1), home = smooth(unwind([rest, ...track(away, leaves)]).slice(1));
   // The way back starts where the way there ended.
   const off = blend([rest, home[0]], [1, -1]), back = home.map((joints, i) => blend([joints, off], [1, 1 - i / (home.length - 1)]));
   const keyed = (list, shut) => list.map((joints, i) => ({ joints, fingers: fingers(shut(i / (list.length - 1))), bent: shut === closing ? ease((i / (list.length - 1) - .3) / .7) : 1 - ease(i / (list.length - 1) / .8) }));
   const closing = u => ease((u - .45) / .5), opening = u => 1 - ease(u / .4);
-  return { use, strain: Math.max(...strain) / scale, manner: manner ?? manners[0], sides: under ? [side, other] : [side], seconds, leaves, stir: plan.stir ?? 0, body: plan.body, keys: keyed(path, closing), back: keyed(back, opening), shifts: sweep.map(joints => blend([joints, rest], [1, -1])),
+  return { ...about, seconds, leaves, stir: plan.stir ?? 0, keys: keyed(path, closing), back: keyed(back, opening), shifts: sweep.map(joints => blend([joints, rest], [1, -1])),
     clearance: { body: bodyClearance, arms: armClearance } };
 }
 
