@@ -4,7 +4,8 @@ import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { createChannelMixer } from './channel-mixer.mjs';
 import { evaluateLocomotionPose, measureLegs } from './footstep-pose.mjs';
 import { createIdleLife } from './idle-life.mjs';
-import { createRiderActor, holdOn, pushing } from './meeting-aids.mjs';
+import { evaluateAided, standAided } from './aided.mjs';
+import { createRiderActor, holdOn, leaning, pushing, supportsOf } from './meeting-aids.mjs';
 import { timeInto, trackAt, walkAt } from './track.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
@@ -29,10 +30,11 @@ function turn(bone, angle, axis = up) {
 
 // Who somebody is for a planner: their outline and legs, as they stand. With
 // `pushes`, the name or the record of a pram, a rollator or a chair, they have
-// it before them, and with `rider: true` somebody sits in it.
-export function describeWalker(human, outline, { pushes, rider, ...person } = {}) {
+// it before them, and with `rider: true` somebody sits in it. `uses: 'stick'`
+// has them walk with a stick, in `hand`.
+export function describeWalker(human, outline, { pushes, rider, uses, hand, ...person } = {}) {
   const { length, hips } = measureLegs(human.skeleton);
-  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15, .4), stepWidth: .12, ...pushes && pushing(human, outline, pushes, { rider }), ...person };
+  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15, .4), stepWidth: .12, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...person };
 }
 
 // The look two people give each other as they come closer, some two seconds
@@ -51,11 +53,11 @@ function glance(track, people, t) {
 /**
  * Draw `human` as the person `track` of a plan. `people`, all tracks of the
  * plan, lets them look at whom they meet. What they ride or push comes back as
- * `thing`, for `moveAid`.
+ * `thing` and a stick as `aids.left` or `aids.right`, for `moveAid`.
  */
 export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [] } = {}) {
   const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, ...habit !== undefined && { habit } });
-  const { aid, outline } = track.person;
+  const { aid, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle });
   const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
   for (const { start, plan, late } of track.walks) if (start > -Infinity) {
@@ -78,8 +80,11 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     }
     const frame = idle.sample(t, { ...state, pose: { surfaceY, ...pose, ...look, ...state.pose, root }, mixer, layers: { walk: { root, joints: upright } } });
     human.setPose(frame.pose);
+    let aided;
+    if (held && !walking) aided = standAided(human, held[track.walks.indexOf(walk)], plan.targetYaw);
     if (walking) {
-      evaluateLocomotionPose(human.skeleton, plan, time);
+      if (held) aided = evaluateAided(human, held[track.walks.indexOf(walk)], time);
+      else evaluateLocomotionPose(human.skeleton, plan, time);
       const angle = twist?.(time) ?? 0, back = ahead?.(time) ?? 0;
       if (Math.abs(angle) + Math.abs(back) > 1e-4) {
         for (const name of spine) turn(human.bones[name], angle / spine.length);
@@ -93,6 +98,6 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
         turn(human.bones.head, -.14 * seen.nod, new Vector3(Math.cos(yaw), 0, Math.sin(yaw)));
       }
     }
-    return { ...frame, walking, ...aid && holdOn(human, track, t) };
+    return { ...frame, walking, ...aid && holdOn(human, track, t), ...aided && { aids: aided.aids, hands: aided.hands } };
   };
 }

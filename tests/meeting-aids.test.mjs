@@ -1,0 +1,84 @@
+// People in the plans of queues and corridors who ride, push or lean on something.
+import assert from 'node:assert/strict';
+import test, { after } from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { closestPair, createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline, planPassing, planQueue, thingAt } from 'parametric-human/solvers';
+import { lowChair, syntheticHuman } from './support/synthetic.mjs';
+
+const HZ = 30, human = assembleHuman(syntheticHuman());
+after(() => human.dispose());
+const stand = () => human.setPose({ surfaceY: 0, root: { x: 0, z: 0, yaw: 0 } });
+const walker = person => (stand(), describeWalker(human, measureOutline(human), person));
+// The middle finger's knuckle in the frame of a thing.
+const knuckle = (side, { position, quaternion }) => human.bones[`middle_01_${side[0]}`].getWorldPosition(new Vector3()).sub(position).applyQuaternion(quaternion.clone().invert());
+const sides = [['left', 1], ['right', -1]];
+
+const plan = planPassing({ people: [walker({ pushes: 'pram', seed: 3 }), describeRider(human, lowChair, { from: 'end', enter: .3, seed: 4 }), walker({ pushes: 'wheelchair', rider: true, enter: 3, seed: 5 })],
+  path: [{ x: 0, z: 0 }, { x: 0, z: 6 }], width: 1.8, duration: 12 }), [pram, driver, pair] = plan.people;
+
+test('what people ride and push rolls on its wheels, at any second in any order', () => {
+  assert.ok(closestPair(plan).gap > .02);
+  for (const track of plan.people) {
+    const { wheels: { fixed } } = track.person.aid, times = Array.from({ length: Math.floor((Math.min(track.until, 11) - track.from) * HZ) }, (_, i) => track.from + i / HZ);
+    const kept = times.map(t => thingAt(track, t));
+    for (const i of [90, 7, 41]) assert.deepEqual(thingAt(track, times[i]), kept[i]);
+    // Where a wheel meets the floor, moving along with the thing.
+    const contact = ({ position, quaternion }, k) => new Vector3(k * fixed.x, 0, fixed.z).applyQuaternion(quaternion).add(position);
+    for (let i = 1; i < kept.length; i++) for (const [side, k] of sides) {
+      const [a, b] = [kept[i - 1], kept[i]], ahead = new Vector3(0, 0, 1).applyQuaternion(b.quaternion), way = contact(b, k).sub(contact(a, k)).dot(ahead), name = 'fixed_' + side;
+      assert.ok(Math.abs((b.wheels[name].spin - a.wheels[name].spin) * fixed.r - way) < 1e-3, `the ${side} wheel slips by ${way} m at ${times[i].toFixed(2)} s`);
+      assert.ok(Math.abs(b.wheels['caster_' + side].steer) < .9, 'casters trail');
+    }
+  }
+});
+
+test('hands stay on the handles and turn with the rims', () => {
+  for (const track of [pram, pair]) {
+    const act = createMeetingActor(human, track, { people: plan.people }), held = {};
+    for (let t = track.from; t < track.from + 5; t += 1 / HZ) {
+      const { thing } = act(t);
+      for (const [side] of sides) {
+        // Along the handle, and away from its middle. The hand may turn round it.
+        const { x, y, z } = knuckle(side, thing), { handles: h } = track.person.aid, now = h.type === 'bar' ? [x, Math.hypot(y - h.y, z - h.z)] : [z, Math.hypot(Math.abs(x) - h.x, y - h.y)];
+        const slid = now.map((v, i) => Math.abs(v - (held[side] ??= now)[i]));
+        assert.ok(Math.max(...slid) < .004, `the ${side} hand slides on the handle by ${slid.map(v => v.toFixed(3))} m at ${t.toFixed(2)} s`);
+      }
+    }
+  }
+  const act = createMeetingActor(human, driver), { fixed } = driver.person.aid.wheels, last = {};
+  let on = 0, off = 0;
+  for (let t = driver.from; t < driver.from + 5; t += 1 / HZ) {
+    const { thing } = act(t);
+    for (const [side] of sides) {
+      const { y, z } = knuckle(side, thing).sub(new Vector3(0, fixed.r, fixed.z)), now = { angle: Math.atan2(z, y), spin: thing.wheels['fixed_' + side].spin };
+      if (last[side]) {
+        const [hand, wheel] = [now.angle - last[side].angle, now.spin - last[side].spin];
+        assert.ok(Math.abs(hand) < .5, 'no hand jumps along the rim');
+        if (hand > 0) { on++; if (Math.abs(hand - wheel) > .35 * wheel) off++; }
+      }
+      last[side] = now;
+    }
+  }
+  assert.ok(on > 60 && off < .3 * on, `${off} of ${on} pushing moments out of step with the wheel`);
+});
+
+test('someone who is pushed sits in the chair, and a stick stands still while they queue', () => {
+  const act = createRiderActor(human, pair), at = [4, 6, 5].map(t => {
+    const { thing } = act(t);
+    return human.bones.pelvis.getWorldPosition(new Vector3()).sub(thing.position).applyQuaternion(thing.quaternion.clone().invert());
+  });
+  assert.ok(at.every(p => p.distanceTo(at[0]) < .05 && p.y > .4 && Math.abs(p.x) < .05), 'they stay on the seat');
+
+  const line = planQueue({ people: [walker({ seed: 1 }), walker({ uses: 'stick', hand: 'left', seed: 2 })], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], exit: [{ x: -1.2, z: .2 }, { x: -4, z: -2 }], service: 3, duration: 14 });
+  const draw = createMeetingActor(human, line.people[1]);
+  let last, first;
+  for (let t = 0; t < 12; t += 1 / HZ) {
+    const { aids: { left } } = draw(t), hand = human.bones.hand_l.getWorldPosition(new Vector3());
+    if (last?.planted && left.planted) assert.ok(left.position.distanceTo(last.position) < .004, `the stick slides at ${t.toFixed(2)} s`);
+    if (last) assert.ok(hand.distanceTo(last.hand) < 3 / HZ, `the hand jumps at ${t.toFixed(2)} s`);
+    first ??= left.position.clone();
+    last = { planted: left.planted, position: left.position.clone(), hand };
+  }
+  assert.ok(last.position.distanceTo(first) > .3, 'it comes along to the counter');
+});
