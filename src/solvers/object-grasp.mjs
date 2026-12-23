@@ -207,7 +207,6 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
 // Compare candidates on the actual reduced fingertips, in the wrist
 // frame. This runs during fitting only, before the arm starts to move.
 function coarsePads(mesh, model, held) {
-  if (!mesh) return () => 0;
   const { skinIndex, skinWeight } = mesh.geometry.attributes;
   const digit = model.skeleton.bones.map(b => b.name.endsWith('_' + model.side)
     ? DIGITS.indexOf(b.name.split('_')[0]) : -1);
@@ -227,12 +226,14 @@ function coarsePads(mesh, model, held) {
   const p = new Vector3(), xyz = [];
   return (values, distance, scale) => {
     model.apply(values);
-    const near = Array(DIGITS.length).fill(Infinity);
+    const near = Array.from(DIGITS, () => ({ gap: Infinity }));
     for (const [i, d] of samples) {
       mesh.getVertexPosition(i, p).applyMatrix4(toHand);
-      near[d] = Math.min(near[d], distance(p.toArray(xyz), 0).gap * scale);
+      const sample = distance(p.toArray(xyz), 0);
+      sample.gap *= scale;
+      if (sample.gap < near[d].gap) near[d] = sample;
     }
-    return Math.max(...held.map(d => Math.abs(near[d])));
+    return held.map(d => near[d]).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0];
   };
 }
 
@@ -245,9 +246,10 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   const along = skin.model.palm.along.clone().applyQuaternion(turn);
   const across = skin.model.palm.normal.clone().applyQuaternion(turn);
   const shaft = spec.style === 'tripod';
-  const reduced = shaft ? coarsePads(ctx.coarse, skin.model, held) : null;
+  const reduced = shaft && ctx.coarse ? coarsePads(ctx.coarse, skin.model, held) : null;
   const check = () => surface([spec.part], wrist, turn, scale);
-  const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]), shaft ? reduced(values, check(), scale) : 0);
+  const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]),
+    reduced ? Math.abs(reduced(values, check(), scale).gap) : 0);
   const original = wrist.clone();
   let best = { contact, score: score(contact), wrist: original, values: values.slice() };
   // A low-resolution thumb can lose its single closest vertex. Check
@@ -266,6 +268,19 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   }
   wrist.copy(best.wrist);
   values.set(best.values);
+  if (reduced && best.score > .001) {
+    // A vertex removed in simplification can leave a pad short even
+    // after refitting. Share the gap between the two meshes. Accept
+    // the translation only if the worst contact actually improves.
+    const { gap, normal } = reduced(values, check(), scale);
+    if (normal) {
+      wrist.addScaledVector(vec(normal).applyQuaternion(turn), clamp(-gap / 2, -.0005, .0005));
+      poseSkin(skin, values);
+      const shifted = gaps(skin, check(), scale);
+      if (score(shifted) < best.score) return shifted;
+      wrist.copy(best.wrist);
+    }
+  }
   return best.contact;
 }
 

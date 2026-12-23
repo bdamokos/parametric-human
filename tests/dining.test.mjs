@@ -9,6 +9,7 @@ import { diningObject } from 'parametric-human/props/dining';
 import { createObjectProp } from 'parametric-human/props/objects';
 import { handSkin } from '../src/shared/hand-contact.mjs';
 import { lipReader } from '../src/solvers/rim.mjs';
+import { partDistance } from '../src/solvers/part-distance.mjs';
 import { objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
@@ -18,14 +19,17 @@ const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'b
   fixed: [
     { name: 'cut', mode: 'seated', family: 'female', hand: 'left' },
     { name: 'mug', mode: 'seated', family: 'male', hand: 'right' },
+    { name: 'spoon', mode: 'seated', family: 'male', hand: 'right' },
     { name: 'takeaway', mode: 'walking' }, { name: 'bottle', mode: 'walking' },
   ],
 });
 
 if (folder) for (const { name, family, hand, mode } of cases) {
   test(mode + ' with ' + name + ' keeps the working end and its holder together', async t => {
+    const figure = name === 'spoon' ? { level: 'live', build: 'broad', proportions: { hand: 1.08 } }
+      : { level: { name: 'crowd', body: 'full' } };
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-      level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+      ...figure, wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
     const object = diningObject(name, hand);
@@ -63,6 +67,24 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       const { upper, lower } = lipReader(human)();
       const bite = piece.getWorldPosition(new Vector3());
       assert.ok(upper.lerp(lower, .5).distanceTo(bite) < .015, 'food misses the mouth');
+      if (name === 'spoon') {
+        // The large thumb can lose its one point of support when the
+        // mesh switches. Measure the drawn shaft and the second skin.
+        const mesh = human.lod[1].find(m => m.material.name === 'Human_skin');
+        const { skinIndex, skinWeight } = mesh.geometry.attributes;
+        const inverse = prop.moving.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+        const shaft = partDistance([object.parts.find(p => p.id === 'shaft')]), p = new Vector3();
+        let nearest = Infinity;
+        for (let i = 0; i < skinIndex.count; i++) {
+          let thumb = 0;
+          for (let j = 0; j < 4; j++) {
+            const bone = human.skeleton.bones[skinIndex.getComponent(i, j)];
+            if (bone.name.startsWith('thumb_') && bone.name.endsWith('_' + hand[0])) thumb += skinWeight.getComponent(i, j);
+          }
+          if (thumb > .5) nearest = Math.min(nearest, shaft(mesh.getVertexPosition(i, p).applyMatrix4(inverse).toArray()).gap);
+        }
+        assert.ok(Math.abs(nearest) < .001, 'coarse thumb to spoon gap ' + nearest);
+      }
       const chewing = sample(2.16);
       assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
     } else {
