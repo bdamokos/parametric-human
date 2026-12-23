@@ -18,8 +18,8 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 // How likely each use of the hands is on what this figure wears and carries.
 function choices({ recipe }) {
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
-  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/);
-  return { crossed: 3, clasp: 2, wrist: 2, hip: 1, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/);
+  return { crossed: 3, clasp: front ? 0 : 2, wrist: front ? 0 : 2, hip: 1, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
 }
 
 // One of the ways to do it. Half of all people take the first.
