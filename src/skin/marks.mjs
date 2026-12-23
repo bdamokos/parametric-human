@@ -267,9 +267,9 @@ const SPREAD = {
       list.push([at, 3.2 * size + 1, (x, z, out) => {
         const r = hypot(x, z) / size;
         if (kind === 0) {
-          put(out, smooth(1.1, .3, r), { ...flush(.55, skin), height: .42 * size * tall, gloss: .16, plain: .8 });
+          put(out, smooth(1.25, .15, r), { ...flush(.55, skin), height: .3 * size * tall, gloss: .1, plain: .8 });
           put(out, smooth(3, .8, r), flush(.36, skin));
-          if (white) put(out, smooth(.5, .3, r), { blood: -.75, melanin: -.12 - .6 * melanin, gloss: .2, height: .12 });
+          if (white) put(out, smooth(.5, .3, r), { blood: -.75, melanin: -.12 - .6 * melanin, gloss: .2, height: .08 });
         } else if (kind === 1) put(out, smooth(1.5, .5, r), { blood: .38 * (1 - .7 * dark), melanin: .5 * dark });
         else put(out, smooth(1.1, .6, r), { melanin: .9, height: -.06 });
       }]);
