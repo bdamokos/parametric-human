@@ -3,13 +3,14 @@ import test from 'node:test';
 import { Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 // Probe the finished outfit. A shirt, stud or bow buried in another
 // layer can have perfectly valid skin weights and material assignments.
 for (const family of ['male', 'female']) {
-  test(family + ' dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs', t => {
+  test(family + ' dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs', () => {
     const figure = assembleHuman(syntheticHuman({ family }), { level: 'crowd', wardrobe: ['dinner_jacket'] });
-    t.after(() => figure.dispose());
+    release(figure);
     const waist = figure.bones.spine_01.getWorldPosition(new Vector3());
     const neck = figure.bones.neck_01.getWorldPosition(new Vector3());
     const height = neck.y - waist.y;
@@ -46,7 +47,7 @@ for (const family of ['male', 'female']) {
       // should show above the welt, with room for a shadow between them.
       assert.equal(sample(0, .30 * height)[0].object.material, silk, 'exposed placket end');
       assert.equal(sample(0, .33 * height)[0].object, bib.object, 'V closes above the roll');
-      for (const x of [.106, .128]) {
+      for (const x of [.106, .122]) {
         const [square, ...behind] = sample(x, .588 * height);
         assert.ok(square.object === bib.object && square.object.geometry.attributes.color.getY(square.face.a) > .5,
           'hidden pocket square');

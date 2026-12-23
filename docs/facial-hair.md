@@ -6,7 +6,7 @@ The [facial hair plugin](../examples/plugins/facial-hair.mjs) grows stubble, mou
 import { assembleHuman } from 'parametric-human';
 import { facialHair } from 'parametric-human/examples/facial-hair';
 
-const human = assembleHuman(gltf, {
+const human = assembleHuman(base, {
   skinHex: '#c28e72',
   hair: { id: 'short', color: '#382321' },
   wardrobe: ['long_sleeve', 'trousers'],
