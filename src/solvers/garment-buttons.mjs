@@ -81,7 +81,7 @@ function jacket(panel, tail, surface) {
     const push = smoothstep(t, .39, .55);
     // The side with the buttons comes forward first.
     const spread = smoothstep(t, .55, .65);
-    const pass = smoothstep(push, .08, .4) * (1 - smoothstep(push, .84, 1)), shut = smoothstep(push, .84, 1);
+    const shut = smoothstep(t, .53, .565), pass = smoothstep(push, .08, .4) * (1 - shut);
     const p = front.position;
     for (let j = 0; j < wool.length; j += 4) {
       const id = wool[j];

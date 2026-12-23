@@ -7,7 +7,7 @@ const { smoothstep, lerp } = MathUtils;
 const { abs, sin, PI } = Math;
 
 // How far a buttonhole gives at `x` from its middle when a button goes through.
-const lens = x => Math.sqrt(Math.max(0, 1 - (x / .0112) ** 2));
+const lens = x => Math.sqrt(Math.max(0, 1 - (x / .0112) ** 4));
 
 // The free edges taper back into the fixed roll above the sternum.
 // Express every station in the same paper pattern as the closed chest.
