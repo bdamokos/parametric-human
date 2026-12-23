@@ -91,8 +91,8 @@ const human = assembleHuman(base, {
   skin: {
     vitiligo: .6,
     marks: [
-      { id: 'port_wine_stain', at: 'cheek_l', size: 55 },
-      { id: 'surgical_scar', at: 'knee_r', size: 90, months: 6 },
+      { id: 'port_wine_stain', at: 'cheek', side: 'left', size: 55 },
+      { id: 'surgical_scar', at: 'knee', side: 'right', size: 90, months: 6 },
       { id: 'raised_mole', at: 'chin', shift: [8, 4] },
     ],
   },
@@ -116,6 +116,7 @@ const human = assembleHuman(base, {
 | Field | Meaning |
 | --- | --- |
 | `at` | One of the [places](#places). Without it the mark sits where it is common |
+| `side` | `'left'` or `'right'` of the person, for a place that has two sides. Without it `seed` chooses |
 | `shift` | `[right, up]` in millimetres from there, as somebody facing that spot sees it |
 | `turn` | Degrees anticlockwise |
 | `size` | Longest side in millimetres |
@@ -126,7 +127,7 @@ const human = assembleHuman(base, {
 
 ### Places
 
-In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `upper_back`, `lower_back`. With `_l` or `_r` for the side of the person:
+In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `upper_back`, `lower_back`. On both sides, so with a `side`:
 
 - Head and neck: `temple`, `brow`, `cheek`, `upper_lip`, `jaw`, `neck`
 - Trunk: `chest`, `shoulder_blade`, `flank`, `hip`

@@ -4,7 +4,7 @@
 // the two pigments of the skin (blood, melanin), so the same redness turns
 // brown or purple on dark skin, and it can have height, shine and lost pores.
 import { random, smooth } from './chart.mjs';
-import { face, frameAt, skinPlaces } from './places.mjs';
+import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
 
 const { abs, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -48,21 +48,21 @@ const redness = months => exp(-months / 9), paleness = months => smooth(3, 24, m
  */
 const KINDS = {
   // Widened capillaries, flat, with a border like a coastline (StatPearls 2023, Nevus flammeus, NBK563254).
-  port_wine_stain: { size: 60, at: ['cheek_l', 'cheek_r', 'temple_l', 'neck_r', 'forearm_l', 'shoulder_r'], make: ({ size, strength, seed, skin }) => ({
+  port_wine_stain: { size: 60, at: ['cheek', 'temple', 'neck', 'forearm', 'shoulder'], make: ({ size, strength, seed, skin }) => ({
     reach: .85 * size,
     paint(x, y, out) {
       const r = hypot(x, y * 1.2) / (.5 * size) + .75 * rough(x / (.34 * size), y / (.34 * size), seed) + .16 * noise(x / 3.5, y / 3.5, seed + 5);
       put(out, strength * smooth(1.05, .93, r) * (.86 + .28 * rough(x / 9, y / 9, seed + 9)), { blood: .85, vein: .35, melanin: .06 + .12 * skin.melanin });
     },
   }) },
-  cafe_au_lait: { size: 28, at: ['flank_l', 'thigh_r', 'upper_arm_l', 'shoulder_blade_r', 'forearm_r', 'neck_l'], make: ({ size, strength, seed, skin }) => ({
+  cafe_au_lait: { size: 28, at: ['flank', 'thigh', 'upper_arm', 'shoulder_blade', 'forearm', 'neck'], make: ({ size, strength, seed, skin }) => ({
     reach: .75 * size,
     paint(x, y, out) {
       const r = hypot(x / 1.18, y) / (.46 * size) + .3 * rough(x / (.4 * size), y / (.4 * size), seed) + .05 * noise(x / 2, y / 2, seed + 5);
       put(out, strength * smooth(1.05, .96, r), { melanin: .34 + .2 * skin.melanin });
     },
   }) },
-  raised_mole: { size: 5, at: ['cheek_r', 'jaw_l', 'neck_l', 'upper_back', 'chin', 'chest_r'], make: ({ size, strength, seed, skin }) => ({
+  raised_mole: { size: 5, at: ['cheek', 'jaw', 'neck', 'upper_back', 'chin', 'chest'], make: ({ size, strength, seed, skin }) => ({
     reach: .8 * size,
     paint(x, y, out) {
       const r = hypot(x, 1.12 * y) / (.5 * size) + .1 * noise(x / (.4 * size), y / (.4 * size), seed), in_ = smooth(1.12, .82, r);
@@ -70,7 +70,7 @@ const KINDS = {
     },
   }) },
   // A closed cut: a thin line, sometimes with the dots of its stitches.
-  surgical_scar: { size: 70, at: ['forearm_l', 'knee_r', 'belly', 'shin_l', 'wrist_r', 'neck_r'], make: ({ size, strength, seed, skin, months }) => {
+  surgical_scar: { size: 70, at: ['forearm', 'knee', 'belly', 'shin', 'wrist', 'neck'], make: ({ size, strength, seed, skin, months }) => {
     const wide = 1.1 + .012 * size, red = redness(months), pale = paleness(months), stitches = hash(1, 2, seed) > 0;
     return {
       reach: .5 * size + 8,
@@ -87,7 +87,7 @@ const KINDS = {
     };
   } },
   // A wound that healed open: broad, thin and shiny, with fine wrinkles.
-  wide_scar: { size: 34, at: ['knee_l', 'shin_r', 'elbow_r', 'forearm_r', 'chin'], make: ({ size, strength, seed, skin, months }) => {
+  wide_scar: { size: 34, at: ['knee', 'shin', 'elbow', 'forearm', 'chin'], make: ({ size, strength, seed, skin, months }) => {
     const red = redness(months), pale = paleness(months);
     return { reach: .75 * size, paint(x, y, out) {
       const r = hypot(x * 1.9, y) / (.5 * size) + .36 * rough(x / (.3 * size), y / (.3 * size), seed), core = strength * smooth(1.04, .86, r), rim = strength * smooth(1.4, 1, r) * (1 - core);
@@ -96,7 +96,7 @@ const KINDS = {
     } };
   } },
   // Mottled, tight and ridged skin.
-  burn_scar: { size: 80, at: ['forearm_r', 'back_of_hand_l', 'neck_l', 'shoulder_l', 'calf_l'], make: ({ size, strength, seed, skin, months }) => {
+  burn_scar: { size: 80, at: ['forearm', 'back_of_hand', 'neck', 'shoulder', 'calf'], make: ({ size, strength, seed, skin, months }) => {
     const red = redness(.6 * months), pale = paleness(months);
     return { reach: .85 * size, paint(x, y, out) {
       const r = hypot(x * 1.25, y) / (.5 * size) + .7 * rough(x / (.36 * size), y / (.36 * size), seed), core = strength * smooth(1.04, .9, r), patch = rough(x / 11, y / 11, seed + 6);
@@ -106,7 +106,7 @@ const KINDS = {
     } };
   } },
   // Scar tissue that grows past the wound (Andrews et al. 2016, Matrix Biol 51:37).
-  keloid: { size: 24, at: ['shoulder_l', 'breastbone', 'shoulder_r', 'upper_back', 'jaw_l'], make: ({ size, strength, seed, skin }) => ({
+  keloid: { size: 24, at: ['shoulder', 'breastbone', 'upper_back', 'jaw'], make: ({ size, strength, seed, skin }) => ({
     reach: .8 * size,
     paint(x, y, out) {
       const r = hypot(x * 1.5, y) / (.5 * size) + .3 * rough(x / (.4 * size), y / (.4 * size), seed), core = smooth(1.03, .8, r), dome = (1 - min(1, r) ** 2) ** 1.4;
@@ -114,14 +114,14 @@ const KINDS = {
     },
   }) },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
-  bruise: { size: 46, at: ['shin_l', 'thigh_r', 'forearm_l', 'upper_arm_r', 'knee_r'], days: 3, make: ({ size, strength, seed, days }) => {
+  bruise: { size: 46, at: ['shin', 'thigh', 'forearm', 'upper_arm', 'knee'], days: 3, make: ({ size, strength, seed, days }) => {
     const blue = smooth(0, 1.5, days) * smooth(10, 4, days), yellow = smooth(3, 7, days), fade = smooth(18, 9, days), fresh = smooth(3, 0, days);
     return { reach: .95 * size, paint(x, y, out) {
       const r = hypot(x, y * 1.15) / (.5 * size) + .4 * rough(x / (.4 * size), y / (.4 * size), seed), all = strength * fade * smooth(1.35, .35, r), rim = smooth(.35, .95, r), dots = .85 + .3 * noise(x / 4, y / 4, seed + 4);
       put(out, all * dots, { blood: .8 * fresh + .75 * blue * (1 - .7 * rim) + .06, vein: blue * (1 - .4 * rim), melanin: .3 * blue + .42 * yellow * (.4 + .6 * rim) });
     } };
   } },
-  scrape: { size: 26, at: ['knee_l', 'elbow_l', 'forearm_r', 'shin_r', 'palm_r'], make: ({ size, strength, seed }) => ({
+  scrape: { size: 26, at: ['knee', 'elbow', 'forearm', 'shin', 'palm'], make: ({ size, strength, seed }) => ({
     reach: .8 * size,
     paint(x, y, out) {
       const r = hypot(x * 1.3, y) / (.5 * size) + .45 * rough(x / (.4 * size), y / (.4 * size), seed), streak = smooth(-.1, .5, noise(x / 1.1, y / 14, seed + 3) + .4 * noise(x / 3, y / 5, seed + 4)), all = strength * smooth(1.05, .75, r);
@@ -130,9 +130,9 @@ const KINDS = {
     },
   }) },
   // Cloth on the skin, made by plaster.mjs.
-  plaster: { size: 72, at: ['forearm_l', 'knee_r', 'wrist_l', 'shin_l'] },
+  plaster: { size: 72, at: ['forearm', 'knee', 'wrist', 'shin'] },
   // Old lines that have long healed: pale, thin and flat. Only a recipe that names them gets them.
-  healed_self_harm_scars: { size: 50, at: ['inner_forearm_l'], make: ({ size, strength, seed, skin }) => {
+  healed_self_harm_scars: { size: 50, at: ['inner_forearm'], make: ({ size, strength, seed, skin }) => {
     const next = random(seed), lines = Array.from({ length: 7 }, (_, i) => ({ y: (i - 3) * size / 8 + 3 * (next() - .5), long: size * (.28 + .2 * next()), x: 8 * (next() - .5), tilt: .16 * (next() - .5), wide: .55 + .4 * next(), clear: .5 + .4 * next() }));
     return { reach: .75 * size, paint(x, y, out) {
       for (const line of lines) {
@@ -150,21 +150,24 @@ const RANGE = { size: [1, 200], strength: [0, 1], turn: [-360, 360], months: [0,
 export function skinMark(given, number) {
   const name = 'skin.marks[' + number + ']';
   if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected ' + name + ' as an object');
-  if (!Object.hasOwn(KINDS, given.id)) throw new RangeError('Unknown skin mark ' + given.id);
-  const kind = KINDS[given.id], mark = { id: given.id, at: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: 3 };
+  if (!Object.hasOwn(KINDS, given.id)) throw new RangeError(name + '.id is ' + given.id + ', not one of ' + skinMarkIds.join(', '));
+  const kind = KINDS[given.id], mark = { id: given.id, at: null, side: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: 3 };
   if (mark.id === 'plaster') mark.color = '#c99a76';
   for (const [key, value] of Object.entries(given)) {
     if (key === 'id') continue;
     if (key === 'at') {
-      if (!skinPlaces.includes(value)) throw new RangeError('Unknown place on the skin ' + value);
+      if (![...middlePlaces, ...pairedPlaces].includes(value)) throw new RangeError(name + '.at is ' + value + ', not one of ' + [...middlePlaces, ...pairedPlaces].join(', '));
+    } else if (key === 'side') {
+      if (value !== 'left' && value !== 'right') throw new RangeError(name + '.side is ' + value + ', not one of left, right');
     } else if (key === 'shift') {
       if (!Array.isArray(value) || value.length !== 2 || !value.every(x => Number.isFinite(x) && abs(x) <= 200)) throw new RangeError('Expected ' + name + '.shift as two distances in millimetres');
     } else if (key === 'color' && mark.id === 'plaster') {
       if (!/^#[0-9a-f]{6}$/i.test(value)) throw new TypeError('Expected ' + name + '.color as #rrggbb');
-    } else if (!Object.hasOwn(RANGE, key)) throw new RangeError('Unknown field ' + key + ' in ' + name);
+    } else if (!Object.hasOwn(RANGE, key)) throw new RangeError('Unknown field ' + key + ' in ' + name + ', which takes ' + ['id', 'at', 'side', 'shift', ...Object.keys(RANGE), ...mark.color ? ['color'] : []].join(', '));
     else if (!Number.isFinite(value) || value < RANGE[key][0] || value > RANGE[key][1]) throw new RangeError('Expected ' + name + '.' + key + ' from ' + RANGE[key].join(' to '));
     mark[key] = value;
   }
+  if (mark.side && middlePlaces.includes(mark.at)) throw new RangeError(name + '.side has no meaning at ' + mark.at + ', which lies in the middle');
   return mark;
 }
 
@@ -216,8 +219,9 @@ export function baldness({ points }, items, position) {
 
 // The seed of a mark and the frame that it lies in.
 function settle(surface, mark, i, seed) {
-  const { at } = KINDS[mark.id], own = (mark.seed ?? seed + 7919 * (i + 1)) >>> 0;
-  return { own, frame: frameAt(surface, mark.at ?? at[floor(random(own)() * at.length)], mark) };
+  const own = (mark.seed ?? seed + 7919 * (i + 1)) >>> 0, next = random(own), common = KINDS[mark.id].at.filter(name => !mark.side || pairedPlaces.includes(name));
+  const at = mark.at ?? common[floor(next() * common.length)], side = mark.side ?? (next() < .5 ? 'left' : 'right');
+  return { own, frame: frameAt(surface, pairedPlaces.includes(at) ? at + '_' + side[0] : at, mark) };
 }
 
 /** Plasters with the frame that each one lies in. */

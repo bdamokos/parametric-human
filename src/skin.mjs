@@ -45,7 +45,7 @@ export function skinTraits(given = {}, person = '') {
   const traits = { ...skinDefaults, seed: 0 };
   for (const letter of JSON.stringify(person)) traits.seed = Math.imul(traits.seed ^ letter.charCodeAt(0), 16777619) >>> 0;
   for (const [name, value] of Object.entries(given)) {
-    if (!Object.hasOwn(traits, name)) throw new RangeError('Unknown skin trait ' + name);
+    if (!Object.hasOwn(traits, name)) throw new RangeError('Unknown skin trait ' + name + ', not one of ' + Object.keys(traits).join(', '));
     if (name === 'marks') {
       if (!Array.isArray(value)) throw new TypeError('Expected skin.marks as a list');
       traits.marks = value.map(skinMark);
@@ -63,7 +63,7 @@ export function bloodFlow(given = {}) {
   if (given === null || typeof given !== 'object') throw new TypeError('Expected blood as an object');
   const flow = { blush: 0, heat: 0, pallor: 0 };
   for (const [name, value] of Object.entries(given)) {
-    if (!bloodKeys.includes(name)) throw new RangeError('Unknown blood flow ' + name);
+    if (!bloodKeys.includes(name)) throw new RangeError('Unknown blood flow ' + name + ', not one of ' + bloodKeys.join(', '));
     if (finite(value, 'blood.' + name) < 0 || value > 1) throw new RangeError('Expected blood.' + name + ' from 0 to 1');
     flow[name] = value;
   }

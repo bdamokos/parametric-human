@@ -10,7 +10,7 @@ import { skinDefaults, skinTraits } from '../src/skin.mjs';
 import { skinLayers, skinSurface } from '../src/skin/layers.mjs';
 import { paintedSkin } from '../src/skin/film.mjs';
 import { paintConditions, paintMarks, skinConditions, skinMarkIds } from '../src/skin/marks.mjs';
-import { frameAt, skinPlaces } from '../src/skin/places.mjs';
+import { frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
 import { pigments } from '../src/skin/tone.mjs';
 import { veinLines } from '../src/skin/veins.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -19,8 +19,10 @@ const named = 'healed_self_harm_scars';
 
 test('marks reject what they cannot place or draw', () => {
   const mark = (fields, error) => assert.throws(() => skinTraits({ marks: [fields] }), error);
-  mark({ id: 'tattoo' }, /Unknown skin mark/);
-  mark({ id: 'keloid', at: 'nowhere' }, /Unknown place/);
+  mark({ id: 'tattoo' }, /not one of port_wine_stain/);
+  mark({ id: 'keloid', at: 'nowhere' }, /not one of forehead/);
+  mark({ id: 'keloid', at: 'jaw', side: 'l' }, /left, right/);
+  mark({ id: 'keloid', at: 'chin', side: 'left' }, /middle/);
   mark({ id: 'keloid', wide: 3 }, /Unknown field/);
   mark({ id: 'keloid', size: 0 }, RangeError);
   mark({ id: 'keloid', shift: [1] }, RangeError);
@@ -61,7 +63,7 @@ if (folder) test('veins and marks on a real base', async t => {
   const base = await loadHuman(join(folder, 'male_base.glb')), human = assembleHuman(base, { level: 'live' });
   const mesh = human.lod[0].find(m => m.material.name === 'Human_skin'), surface = skinSurface(mesh, mesh.skeleton);
   await t.test('every place lies on the skin, on the side that its name says', () => {
-    for (const name of skinPlaces) {
+    for (const name of [...middlePlaces, ...pairedPlaces.flatMap(name => [name + '_l', name + '_r'])]) {
       const { point, n, x, y } = frameAt(surface, name);
       if (/_l$/.test(name)) assert.ok(point.x > .01, name);
       if (/_r$/.test(name)) assert.ok(point.x < -.01, name);
@@ -93,7 +95,7 @@ if (folder) test('veins and marks on a real base', async t => {
     assert.ok(low[0] > -3 && low[3] > -.002 && high[3] < .006, low + ' / ' + high);
   });
   await t.test('plain skin pays nothing, and a scar keeps the brow away', () => {
-    const key = figure => figure.lod[0].find(m => m.material.name === 'Human_skin').material.customProgramCacheKey(), scar = assembleHuman(base, { level: 'live', skin: { marks: [{ id: 'wide_scar', at: 'brow_l', size: 25 }] } });
+    const key = figure => figure.lod[0].find(m => m.material.name === 'Human_skin').material.customProgramCacheKey(), scar = assembleHuman(base, { level: 'live', skin: { marks: [{ id: 'wide_scar', at: 'brow', side: 'left', size: 25 }] } });
     // Shaders that differ need keys that differ, or one figure draws with the program of another.
     assert.match(key(human), /skin$/);
     assert.notEqual(key(scar), key(human));

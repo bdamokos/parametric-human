@@ -40,7 +40,7 @@ export function markRates({ sex, age, tone }) {
 /** The `skin` of a recipe for a sampled person. `hash` makes it repeatable. */
 export function marksOf({ sex, age, tone }, hash) {
   const next = createRandom(hash), rates = markRates({ sex, age, tone }), skin = {}, marks = [], has = name => next() < rates[name];
-  const pick = list => list[floor(next() * list.length)], side = name => name + (next() < .5 ? '_l' : '_r'), two = x => round(100 * x) / 100;
+  const pick = list => list[floor(next() * list.length)], side = at => ({ at, side: next() < .5 ? 'left' : 'right' }), two = x => round(100 * x) / 100;
   // Hardly any visible veins to prominent ones. They show more with age.
   const veins = two(min(1, 1.05 * next() ** 1.3 * (.8 + .3 * min(1, age / 70))));
   if (veins > .08) skin.veins = veins;
@@ -51,12 +51,12 @@ export function marksOf({ sex, age, tone }, hash) {
   if (has('scar')) for (let i = 0, n = min(5, 1 + floor(-3.1 * Math.log(1 - next()))); i < n; i++) {
     // Surgery left 44 % of them, accidents the rest.
     const cut = next() < .44, months = round(12 * max(.5, (age - 6) * next())), where = next();
-    const at = where < .17 ? pick(['forehead', 'chin', side('cheek'), side('jaw')]) : where < .33 && cut ? 'belly' : where < .45 ? side(pick(['back_of_hand', 'wrist'])) : side(pick(['forearm', 'knee', 'shin', 'elbow', 'shoulder', 'thigh']));
-    const small = /forehead|chin|cheek|jaw|hand|wrist/.test(at);
-    marks.push({ id: cut ? 'surgical_scar' : 'wide_scar', at, size: round(cut ? (small ? 14 : 30) + (small ? 18 : 70) * next() : (small ? 6 : 10) + (small ? 10 : 24) * next()), turn: round(180 * next()), shift: [round(24 * next() - 12), round(24 * next() - 12)], months });
+    const place = where < .17 ? pick([{ at: 'forehead' }, { at: 'chin' }, side('cheek'), side('jaw')]) : where < .33 && cut ? { at: 'belly' } : where < .45 ? side(pick(['back_of_hand', 'wrist'])) : side(pick(['forearm', 'knee', 'shin', 'elbow', 'shoulder', 'thigh']));
+    const small = /forehead|chin|cheek|jaw|hand|wrist/.test(place.at);
+    marks.push({ id: cut ? 'surgical_scar' : 'wide_scar', ...place, size: round(cut ? (small ? 14 : 30) + (small ? 18 : 70) * next() : (small ? 6 : 10) + (small ? 10 : 24) * next()), turn: round(180 * next()), shift: [round(24 * next() - 12), round(24 * next() - 12)], months });
   }
-  if (has('keloid')) marks.push({ id: 'keloid', at: pick([side('shoulder'), 'breastbone', side('jaw'), 'upper_back']), size: round(10 + 22 * next()) });
-  if (has('cafe_au_lait')) marks.push({ id: 'cafe_au_lait', at: side(pick(['flank', 'thigh', 'upper_arm', 'shoulder_blade', 'forearm', 'calf', 'neck'])), size: round(15 + 40 * next() ** 2), turn: round(360 * next()) });
-  if (has('port_wine_stain')) marks.push({ id: 'port_wine_stain', at: side(pick(['cheek', 'temple', 'neck', 'forearm', 'shoulder', 'calf'])), size: round(25 + 60 * next()) });
+  if (has('keloid')) marks.push({ id: 'keloid', ...pick([side('shoulder'), { at: 'breastbone' }, side('jaw'), { at: 'upper_back' }]), size: round(10 + 22 * next()) });
+  if (has('cafe_au_lait')) marks.push({ id: 'cafe_au_lait', ...side(pick(['flank', 'thigh', 'upper_arm', 'shoulder_blade', 'forearm', 'calf', 'neck'])), size: round(15 + 40 * next() ** 2), turn: round(360 * next()) });
+  if (has('port_wine_stain')) marks.push({ id: 'port_wine_stain', ...side(pick(['cheek', 'temple', 'neck', 'forearm', 'shoulder', 'calf'])), size: round(25 + 60 * next()) });
   return marks.length ? { ...skin, marks } : skin;
 }

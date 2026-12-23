@@ -70,7 +70,7 @@ export function face(surface) {
   };
 }
 
-// Named places. Those with a side take `_l` or `_r` for the figure's left and right.
+// Named places: in the middle, or one on the left and one on the right of the figure.
 const ONE = { forehead: [0, .2], nose: [0, .43], chin: [0, .69] }, PAIR = { temple: [.27, .24], brow: [.12, .29], cheek: [.135, .455], upper_lip: [.045, .522], jaw: [.2, .64] };
 const TRUNK = { breastbone: [3.45, 0], belly: [1.4, 0], upper_back: [3.4, 180], lower_back: [1, 180] }, SIDES = { chest: [3.3, 28], shoulder_blade: [3.4, 145], flank: [1.4, 85], neck: [4.4, 45], hip: [.1, 70] };
 const LIMB = {
@@ -87,10 +87,13 @@ for (const [side, way] of [['l', 1], ['r', -1]]) {
   for (const [name, [t, angle]] of Object.entries(SIDES)) PLACES[name + '_' + side] = surface => limb(surface, 'trunk', '')?.([t, way * angle]);
   for (const [chain, list] of Object.entries(LIMB)) for (const [name, at] of Object.entries(list)) PLACES[name + '_' + side] = surface => limb(surface, chain, side)?.(at);
 }
-export const skinPlaces = Object.freeze(Object.keys(PLACES));
+/** Names of the places in the middle of the body, and of those with one on each side. */
+export const middlePlaces = Object.freeze(Object.keys({ ...ONE, ...TRUNK }));
+export const pairedPlaces = Object.freeze(Object.keys({ ...PAIR, ...SIDES, ...Object.assign({}, ...Object.values(LIMB)) }));
 
 /**
- * A flat frame on the skin at a named place, in metres. `shift` moves it in
+ * A flat frame on the skin at a named place, in metres. A place on one side
+ * ends in `_l` or `_r`, like a joint. `shift` moves it in
  * millimetres to the right and up as an onlooker sees it, and `turn` rotates it in degrees.
  */
 export function frameAt(surface, name, { shift = [0, 0], turn = 0 } = {}) {
