@@ -107,6 +107,7 @@ test('the eye shader finds every part of the physical shader it replaces', () =>
   material.onBeforeCompile(shader);
   for (const part of ['vEyeFrame =', 'vDirectionalShadowCoord[ i ].z +=']) assert.ok(shader.vertexShader.includes(part), part);
   for (const part of ['vec2 lidsAt(', '#define RE_Direct RE_Direct_Eye', 'eyeSurface( normal,']) assert.ok(shader.fragmentShader.includes(part), part);
+  assert.ok(!shader.fragmentShader.includes('gl_FragCoord'), 'shadows are dithered over the white of the eye');
   assert.equal(shader.uniforms.eyePupil, material.userData.pupil);
   h.dispose();
 });
