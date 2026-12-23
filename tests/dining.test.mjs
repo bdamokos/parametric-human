@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planDining } from 'parametric-human/solvers';
 import { diningObject } from 'parametric-human/props/dining';
 import { createObjectProp } from 'parametric-human/props/objects';
+import { handSkin } from '../src/shared/hand-contact.mjs';
+import { lipReader } from '../src/solvers/rim.mjs';
 import { objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
@@ -54,14 +56,22 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     } else if (object.motion.type === 'bite') {
       const piece = prop.root.getObjectByName('bite');
       assert.equal(piece.visible, false);
-      const bite = sample(1.2);
+      sample(1.2);
       assert.ok(piece.visible && human.mouth.opening > 8);
-      const head = human.bones.head.getWorldPosition(new Vector3());
-      assert.ok(head.distanceTo(new Vector3().fromArray(bite.moving.position)) < .20);
+      // The centre of a roll is well outside the mouth. The bite itself
+      // should be between the lips before it disappears.
+      const { upper, lower } = lipReader(human)();
+      const bite = piece.getWorldPosition(new Vector3());
+      assert.ok(upper.lerp(lower, .5).distanceTo(bite) < .015, 'food misses the mouth');
       const chewing = sample(2.16);
       assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
     } else {
       assert.equal(frame.approach, 1);
+      const part = object.parts.find(p => p.id === object.motion.rim);
+      const inverse = new Quaternion().fromArray(frame.moving.rotation).invert();
+      const lip = lipReader(human)().lower.sub(new Vector3().fromArray(frame.moving.position))
+        .applyQuaternion(inverse).sub(new Vector3().fromArray(part.center));
+      assert.ok(Math.hypot(Math.hypot(lip.x, lip.z) - part.radius, lip.y - part.height / 2) < .001);
       const start = sample(plan.contact), finish = sample(plan.release);
       assert.ok(finish.fill < start.fill);
       if (mode === 'walking') {
@@ -70,6 +80,11 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       } else {
         assert.deepEqual(finish.moving.position, start.moving.position);
         assert.equal(finish.moving.position[1], plan.tableY);
+        const { mesh, sources } = handSkin(human.skeleton, hand), p = new Vector3();
+        for (const i of sources) {
+          mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+          assert.ok(p.y >= plan.tableY - .001, 'hand through the tabletop');
+        }
       }
     }
     assert.deepEqual(sample(middle).moving, frame.moving);
