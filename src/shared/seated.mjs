@@ -89,7 +89,7 @@ function column(u, v, turns, hung) {
 const past = .10;
 // How far below the hips a coat may hang, and how the room opens beside it.
 const skirts = .45, hanging = { edge: .004, along: 12, around: 12 };
-function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, edge = .02, along = 3, around = 2, hung }) {
+function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, edge = .03, along = 3, around = .5, hung }) {
   const rows = Math.ceil((length + past) / step) + 1, room = new Float32Array(rows * turns).fill(Infinity), p = [0, 1, 2].map(() => new Float64Array(3));
   for (let k = 0; k < faces.length; k += 3) {
     let near = Infinity, low = Infinity, high = -Infinity, wide = 0;
