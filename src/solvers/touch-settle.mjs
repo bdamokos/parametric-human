@@ -5,7 +5,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { bary, closest, covered, found, nearest } from '../shared/worn-surface.mjs';
-import { contacts, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press } from '../shared/hand-contact.mjs';
+import { contacts, cornerAngle, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press } from '../shared/hand-contact.mjs';
 
 const DEG = Math.PI / 180;
 // Standard deviations: joints in degrees, the wrist in metres and degrees.
@@ -92,6 +92,8 @@ function handCells(skin, W) {
   return cells;
 }
 
+const spot = new Vector3();
+const on = (W, [i, j, k], s, t, r) => spot.set(s * W[3 * i] + t * W[3 * j] + r * W[3 * k], s * W[3 * i + 1] + t * W[3 * j + 1] + r * W[3 * k + 1], s * W[3 * i + 2] + t * W[3 * j + 2] + r * W[3 * k + 2]);
 function surfaceInHand(skin, W, part, box, reach, visit) {
   const { points } = part, { fans, faces } = skin;
   let cells = null;
@@ -111,19 +113,30 @@ function surfaceInHand(skin, W, part, box, reach, visit) {
     if (near < 0) continue;
     let least = Infinity, own = -1, s = 0, t = 0, r = 0;
     n.set(0, 0, 0);
-    for (const f of skin.rings[near] ?? fans[near]) {
+    const search = list => { for (const f of list) {
       const [i, j, k] = faces[f];
       closest(W, i, j, k, x, y, z);
       const [bs, bt, br] = bary;
       const d = (bs * W[3 * i] + bt * W[3 * j] + br * W[3 * k] - x) ** 2 + (bs * W[3 * i + 1] + bt * W[3 * j + 1] + br * W[3 * k + 1] - y) ** 2 + (bs * W[3 * i + 2] + bt * W[3 * j + 2] + br * W[3 * k + 2] - z) ** 2;
       if (d > least + 1e-13) continue;
+      // Around a corner, each triangle counts by its angle there.
+      const corner = bs > 1 - 1e-9 ? 0 : bt > 1 - 1e-9 ? 1 : br > 1 - 1e-9 ? 2 : -1;
       a.fromArray(W, 3 * i);
-      b.fromArray(W, 3 * j).sub(a).cross(c.fromArray(W, 3 * k).sub(a)).normalize();
+      b.fromArray(W, 3 * j).sub(a).cross(c.fromArray(W, 3 * k).sub(a)).normalize().multiplyScalar(corner < 0 ? 1 : cornerAngle(W, faces[f], corner));
       if (d < least - 1e-13) { least = d; own = f; s = bs; t = bt; r = br; n.copy(b); } else n.add(b);
-    }
+    } };
+    search(skin.rings[near] ?? fans[near]);
     if (own < 0) continue;
+    // In a crease the nearest triangle can belong to another corner than the
+    // nearest one, and face the other way.
+    if (least > 1e-6 && n.dot(c.set(x, y, z).sub(on(W, faces[own], s, t, r))) < 0) {
+      const wide = Math.sqrt(least) + .004, from = w => Math.floor((w - wide) / CELL) + 512, to = w => Math.floor((w + wide) / CELL) + 512, around = new Set();
+      for (let i = from(x); i <= to(x); i++) for (let j = from(y); j <= to(y); j++) for (let k = from(z); k <= to(z); k++) for (const v of cells.get((i * 1024 + j) * 1024 + k) ?? []) for (const f of fans[v]) around.add(f);
+      least = Infinity;
+      search(around);
+    }
     const [i, j, k] = faces[own];
-    c.set(s * W[3 * i] + t * W[3 * j] + r * W[3 * k], s * W[3 * i + 1] + t * W[3 * j + 1] + r * W[3 * k + 1], s * W[3 * i + 2] + t * W[3 * j + 2] + r * W[3 * k + 2]);
+    c.copy(on(W, faces[own], s, t, r));
     n.normalize();
     const height = (x - c.x) * n.x + (y - c.y) * n.y + (z - c.z) * n.z, gap = height < 0 ? -Math.sqrt(least) : Math.sqrt(least);
     if (gap >= reach) continue;

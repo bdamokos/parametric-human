@@ -377,7 +377,7 @@ function bounds(skin, surface) {
   return surface.boxes;
 }
 
-function cornerAngle(P, face, k) {
+export function cornerAngle(P, face, k) {
   const a = 3 * face[k], b = 3 * face[(k + 1) % 3], c = 3 * face[(k + 2) % 3];
   const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
   return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1))));
