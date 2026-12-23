@@ -145,32 +145,32 @@ The yardstick is the difference that ANSUR II allowed between two trained observ
 | stature | 6 | 0 | 2 | 8 |
 | sittingHeight | 6 | 3 | 3 | 13 |
 | eyeHeightSitting | 8 | -1 | 4 | 11 |
-| elbowRestHeight | 10 | -17 | 17 | 32 |
+| elbowRestHeight | 10 | -20 | 21 | 37 |
 | thighClearance | 3 | 6 | 5 | 19 |
 | poplitealHeight | 6 | 6 | 6 | 15 |
-| kneeHeightSitting | 2 | -4 | 4 | 13 |
+| kneeHeightSitting | 2 | -3 | 4 | 13 |
 | buttockKneeLength | 6 | -3 | 4 | 15 |
-| buttockPoplitealLength | 7 | 6 | 7 | 22 |
-| hipBreadthSitting | 6 | -10 | 10 | 26 |
-| hipBreadth | 6 | 23 | 23 | 46 |
-| bideltoidBreadth | 8 | -3 | 4 | 11 |
-| biacromialBreadth | 8 | 11 | 12 | 44 |
-| elbowToElbowBreadth | 17 | -9 | 20 | 53 |
-| abdominalDepthSitting | 10 | 0 | 8 | 22 |
-| thumbTipReach | 20 | -18 | 20 | 41 |
-| overheadReachSitting | 20 | 7 | 21 | 54 |
-| forearmHandLength | 4 | 11 | 11 | 19 |
-| shoulderElbowLength | 6 | 14 | 14 | 28 |
-| span | 10 | 3 | 13 | 36 |
-| acromialHeight | 7 | 0 | 6 | 14 |
+| buttockPoplitealLength | 7 | 6 | 8 | 22 |
+| hipBreadthSitting | 6 | -10 | 10 | 27 |
+| hipBreadth | 6 | 23 | 22 | 46 |
+| bideltoidBreadth | 8 | -2 | 4 | 10 |
+| biacromialBreadth | 8 | 12 | 13 | 44 |
+| elbowToElbowBreadth | 17 | -8 | 18 | 53 |
+| abdominalDepthSitting | 10 | 1 | 8 | 26 |
+| thumbTipReach | 20 | -19 | 20 | 41 |
+| overheadReachSitting | 20 | 3 | 22 | 55 |
+| forearmHandLength | 4 | 11 | 12 | 19 |
+| shoulderElbowLength | 6 | 13 | 14 | 28 |
+| span | 10 | 3 | 12 | 36 |
+| acromialHeight | 7 | -3 | 8 | 20 |
 | crotchHeight | 10 | -11 | 13 | 34 |
 | chestCircumference | 14 | 1 | 5 | 16 |
-| waistCircumference | 12 | -4 | 4 | 13 |
-| hipCircumference | 12 | -3 | 7 | 22 |
-| thighCircumference | 6 | -5 | 7 | 24 |
+| waistCircumference | 12 | -3 | 4 | 17 |
+| hipCircumference | 12 | -3 | 8 | 23 |
+| thighCircumference | 6 | -5 | 7 | 26 |
 | footLength | 3 | 0 | 0 | 1 |
 | handLength | 3 | -6 | 6 | 11 |
-| headCircumference | 3 | -3 | 3 | 8 |
+| headCircumference | 3 | -3 | 4 | 10 |
 
 Half of the people are within 0.5 of their body mass index and 95% within 1.4.
 
@@ -179,8 +179,8 @@ Reproduce it, with all dimensions, with `HUMAN_BASES=build node scripts/anthropo
 What stays out of reach:
 
 - **Hip width** is 23 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
-- **Thumb-tip reach** runs 18 mm short on average, and more for the longest reaches. Put it in `first` when it matters.
-- **The head keeps its shape.** Its circumference fits, but it is 12 mm longer and 7 mm narrower than the average head.
+- **Thumb-tip reach** runs 19 mm short on average, and more for the longest reaches. Put it in `first` when it matters.
+- **The head keeps its shape.** Its circumference fits, but it is 12 mm longer and 8 mm narrower than the average head.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
 - **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
 - **Posture.** Figures stand and sit erect. The stoop of old age changes heights in life and is not modelled.
