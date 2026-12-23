@@ -50,7 +50,7 @@ function face(s, y, light, melanin, out) {
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
     palm: 0,
     // Small vessels widen with the years, on the wings of the nose first. The lips pale.
-    vessels: .8 * tip + wing + .5 * medial + .3 * cheek + .25 * chin + .5 * under - 1.3 * lips, shade: under + .6 * corner,
+    vessels: .8 * tip + wing + .5 * medial + .3 * cheek + .25 * chin + .5 * under - 2.1 * lips, shade: under + .6 * corner,
   });
 }
 
@@ -245,7 +245,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, uneven = 0 }
         r.lines = min(1, r.lines + .4 * point);
       }
     }
-    r.melanin += (.025 + .04 * melanin) * (1 + .7 * uneven) * tan(p) * (1 - r.palm);
+    r.melanin += (.025 + .04 * melanin) * (1 + .35 * uneven) * tan(p) * (1 - r.palm);
     r.blood += .014 * (1 + 2 * uneven) * flush(p) * (1 - .5 * r.palm);
     r.blood += uneven * (.1 * r.vessels * (1 + .35 * flush(p)) + .05 * r.shade);
     r.melanin += uneven * .05 * r.shade;

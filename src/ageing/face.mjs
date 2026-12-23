@@ -75,7 +75,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += .9 * red * share * inside * k;
     // Only the front of the lips, not what lies on the teeth.
-    dz += 5 * share / (1 - .9 * share) * bell(t - .75, .7) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
+    dz += 6.5 * share / (1 - .9 * share) * bell(t - .75, .7) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.

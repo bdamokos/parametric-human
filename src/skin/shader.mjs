@@ -146,7 +146,7 @@ const relief = `
     vec2 low = (textureGrad(skinHeights, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}).xy * 2.0 - 1.004) * vSkinCrease.xy;
     // Light still reaches a shallow valley. Only the line at the bottom is dark.
     float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));
-    skinCavity = min(1.0, 0.35 * deep + 0.55 * deep * deep);
+    skinCavity = min(1.0, 0.26 * deep + 0.42 * deep * deep);
   }
   if (skinAge.y * vSkinBack.z > 0.01) {
     vec2 at = vSkinBack.xy;

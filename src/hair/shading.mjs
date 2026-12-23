@@ -83,19 +83,26 @@ function compile(shader) {
     // pigment. Up close each hair is one or the other: its warmth, the same
     // along its length, ranks it. The other end of the ranks falls out first.
     shader.uniforms.hairWhite = { value: white };
-    shader.vertexShader = 'attribute vec2 aged;\nvarying vec2 vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
-    shader.fragmentShader = 'varying vec2 vAged;\nuniform vec3 hairWhite;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    shader.vertexShader = 'attribute vec3 aged;\nvarying vec3 vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
+    shader.fragmentShader = `varying vec3 vAged;
+      uniform vec3 hairWhite;
+      float hairHash( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
+    ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
         vec2 texel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
         float blend = smoothstep( 1.0, 4.0, max( texel.x, .1 * texel.y ) );
-        float white = mix( smoothstep( rank - .12, rank + .12, vAged.x * 1.24 - .12 ), vAged.x, blend );
+        // From further off the hairs of the texture run together. Strands of one
+        // to three pixels take their place, or thin hair would be a grey veil.
+        float lanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
+        vec2 lane = vec2( floor( lanes ), floor( 997.0 * vAged.z + .5 ) );
+        float turn = hairHash( lane ), pale = hairHash( lane + 31.0 );
+        float white = mix( smoothstep( rank - .12, rank + .12, vAged.x * 1.24 - .12 ), mix( vAged.x, smoothstep( pale - .1, pale + .1, vAged.x * 1.2 - .1 ), .5 ), blend );
         diffuseColor.rgb *= mix( vec3( 1.0 ), hairWhite, white ) / mix( vec3( 1.0 ), hairWhite, vAged.x );
-        // From further off thin hair hangs together in wisps with skin between them.
-        vec4 lock = texture2D( map, vMapUv * vec2( .23, .06 ) + .37 );
-        float wisp = ( lock.r / max( lock.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
-        float gone = mix( smoothstep( -.25, .25, wisp - 1.25 + 1.5 * vAged.y ), vAged.y, smoothstep( 8.0, 24.0, max( texel.x, .1 * texel.y ) ) );
-        diffuseColor.a *= 1.0 - mix( smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ), gone, blend );
+        // A strand that stays gets finer as its neighbours go.
+        float left = diffuseColor.a * ( 1.0 - vAged.y ), beside = 2.0 * abs( fract( lanes ) - .5 ), wide = mix( .65, 1.35, left );
+        float strands = smoothstep( turn - .05, turn + .05, left ) * ( 1.0 - smoothstep( wide - .3, wide + .1, beside ) );
+        diffuseColor.a = mix( diffuseColor.a * ( 1.0 - smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ) ), mix( left, strands, smoothstep( .03, .15, vAged.y ) ), blend );
       }`);
   }
   if (motion) {

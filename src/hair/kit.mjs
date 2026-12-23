@@ -267,7 +267,7 @@ export function geometry({ positions, triangles, colors, uv, bind, normals = new
     g.setAttribute('skinWeight', new BufferAttribute(weights, 4));
   }
   if (uv) g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  if (uv && aged) g.setAttribute('aged', new BufferAttribute(aged, 2));
+  if (uv && aged) g.setAttribute('aged', new BufferAttribute(aged, 3));
   // Not a vertex attribute. A motion solver reads which guide each vertex of
   // the free lengths follows, and how far along it.
   if (weight && bind) {
