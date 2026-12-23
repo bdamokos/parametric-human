@@ -7,11 +7,11 @@
 // vellus hairs. Values run from 0 to 1.
 //
 // Colour by region: Xiao et al. 2017 (Skin Res Technol 23:21) measured 960
-// people. Forehead and cheek are equally red, the forehead is 2 to 3 L* darker.
+// people. Forehead and cheek are equally red. The forehead is 0 to 4 L* darker.
 // The back of the hand has an a* about 3 lower, the inner arm 5 lower. On African
 // skin (Coetzee and Perrett 2014, J Biomed Opt 19:025004) the forehead is 5 L*
-// darker, the outer arm 1 lower in a* and the inner arm 3. Lips, nose, ears, lids
-// and chin are set by eye.
+// darker, the outer arm 1 lower in a* and the inner arm 3. Lips, nose, ears,
+// lids, chin, jaw and neck are set by eye.
 import { Vector3 } from 'three';
 import { bell, chartAt, onHead, random, smooth } from './chart.mjs';
 import { lining, palmar, shift } from './tone.mjs';
@@ -44,8 +44,8 @@ function face(s, y, light, melanin, out) {
     mole: open * (1 - .8 * nose) * smooth(1.15, 1.6, hypot(d / .066, (y - .582) / .04)),
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
-    melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek + (.045 + .03 * melanin) * forehead,
-    blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead + (.24 + .14 * light) * lips + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids - (.03 + .06 * light) * below,
+    melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek + .04 * melanin * forehead,
+    blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead + (.24 + .14 * light) * lips + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
     palm: 0,
   });
 }
@@ -163,7 +163,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
       r.inside = far < Infinity ? smooth(0, .004, far) : 0;
       Object.assign(r, { pores: 0, lines: 0, oil: 0, fuzz: 0, freckle: 0, mole: 0 });
     } else {
-      r.blood = -.03 - .06 * light;
+      r.blood = -.03 - .05 * light;
       r.lines = .4 + .25 * neck;
       r.fuzz = .25 + .45 * fore + .3 * neck + .15 * upper;
       r.freckle = .12 + .4 * fore + .45 * upper + .3 * chest + .1 * neck;
@@ -221,7 +221,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
       }
     }
     r.melanin += (.025 + .04 * melanin) * tan(p) * (1 - r.palm);
-    r.blood += .028 * flush(p) * (1 - .5 * r.palm);
+    r.blood += .014 * flush(p) * (1 - .5 * r.palm);
     if (uv && hand + finger > .5 && onNail(u, v)) {
       // A smooth plate over a bed that has as little pigment as the palm.
       Object.assign(r, { pores: 0, lines: 0, oil: .5, fuzz: 0, freckle: 0, mole: 0, melanin: 0, blood: .06, palm: 0 });
