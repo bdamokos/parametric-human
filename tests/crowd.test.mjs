@@ -47,9 +47,8 @@ test('a bake takes whatever the figure wears and survives packing', () => {
     assert.ok(clips.nod.miss[1] <= clips.nod.miss[0] + 1e-6 && clips.nod.data.length === 12 * joints.length * 4);
     assert.ok(clips.nod.data.every(Number.isFinite) && Math.max(...fine.joints) < joints.length);
   }
-  const [again] = unpackPeople(packPeople([b])), { read, ...stored } = b;
-  assert.equal(typeof read, 'function');
-  assert.deepEqual(again, stored);
+  // Data alone: a function in there would keep the whole figure in memory.
+  assert.deepEqual(unpackPeople(packPeople([b])), [b]);
   assert.throws(() => unpackPeople(new Uint8Array(40)), /packPeople/);
   plain.dispose();
   hatted.dispose();
@@ -89,6 +88,21 @@ test('things that move on their own keep up with the clip and come away unharmed
   release();
   assert.ok(cart.parent === scene && bag.parent === human.bones.hand_l);
   crowd.dispose();
+  human.dispose();
+});
+
+test('a clip that throws leaves the figure and its things where they were', () => {
+  const human = assembleHuman(syntheticHuman()), cart = new Group().add(new Mesh(new BoxGeometry(.5, .6, .4), new MeshStandardMaterial()));
+  cart.position.set(.5, .1, .4);
+  human.setPose({ surfaceY: 0, joints: { elbow_l: { flex: 40 } } });
+  human.root.updateMatrixWorld(true);
+  const hand = human.bones.hand_l.getWorldPosition(new Vector3());
+  let over = 0;
+  const falls = { duration: 1, frames: 4, dispose: () => over++, pose(h, t) { nod.pose(h, t); cart.position.x = t; if (t > .4) throw new Error('fell over'); } };
+  assert.throws(() => bakePerson(human, { levels: small, clips: { falls }, things: [cart] }), /fell over/);
+  human.root.updateMatrixWorld(true);
+  assert.deepEqual([...cart.position.toArray(), over], [.5, .1, .4, 1]);
+  assert.ok(human.bones.hand_l.getWorldPosition(new Vector3()).distanceTo(hand) < 1e-6);
   human.dispose();
 });
 
