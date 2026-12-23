@@ -502,7 +502,12 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   // Height of the hairline at an angle: the kit's, receding at the temples,
   // more on one side than on the other, never quite even, and lowered
   // around the ears.
+  // Beside a tie at the nape the corners of the hairline are swept up with it.
   const line = angle => {
+    const own = low || ties.length < 2 ? undefined : ties.reduce((best, tie) => Math.min(best, abs(MathUtils.euclideanModulo(angle - Math.atan2(tie.x, tie.z) + PI, tau) - PI)), PI);
+    return own < 1.2 && cos(angle) < 0 ? Math.max(edgeAt(angle), ties[0].y - .1 - .1 * own) : edgeAt(angle);
+  };
+  const edgeAt = angle => {
     const a = MathUtils.euclideanModulo(angle + PI, tau) - PI, kit = hairlineHeight(a);
     const temple = .05 * Math.exp(-(((abs(a) - .72) / .17) ** 2)) * (a > 0 ? 1 : .65);
     const high = kit + temple + .016 * sin(7 * a + 1) + .012 * sin(17 * a + 2.3) + .009 * sin(31 * a + 4);
