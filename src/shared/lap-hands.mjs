@@ -270,12 +270,13 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   settle();
   if (!rail) {
     // A belly on the lap sends the hands on towards the knees. Look at how far it
-    // comes out where the cuff will be, and further back where the sleeve rises.
-    const inner = [0, -.0125, -.025, -.0375, -.05], rises = [0, .006, .012, .018, .024], places = [[.06, .018], [.09, .048]];
+    // comes out where the cuff will be, and at two places further back where the
+    // sleeve rises. Up to the last distance it may stay there.
+    const inner = [0, -.0125, -.025, -.0375, -.05], rises = [0, .006, .012, .018, .024], places = [[.06, .018, 0], [.09, .048, .03], [.15, .085, .04]];
     const ways = clothes.leave(places.flatMap(([back, up]) => inner.flatMap(inward => rises.map(rise =>
       target.clone().addScaledVector(normal, (up + rise) * L).addScaledVector(tangent, -back * L).addScaledVector(across, inward * L)))), tangent);
-    const [cuff, sleeve] = places.map(([back], k) => inner.map((_, i) => rises.reduce((sum, _, j) => sum + Math.max(0, ways[rises.length * (inner.length * k + i) + j] - (back - .06) * L), 0) / rises.length));
-    const deep = cuff.map((d, i) => Math.max(d, sleeve[i]));
+    const depths = places.map(([, , stays], k) => inner.map((_, i) => rises.reduce((sum, _, j) => sum + Math.max(0, ways[rises.length * (inner.length * k + i) + j] - stays * L), 0) / rises.length));
+    const deep = inner.map((_, i) => Math.max(...depths.map(d => d[i])));
     target.addScaledVector(tangent, Math.min(.12 * L, Math.max(...deep.slice(1).map((d, i) => .5 * (d + deep[i])))));
     settle();
   }
@@ -304,7 +305,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-  }, rail ? 1 : 0, 1, { most: (rail ? .03 : .04) * L, settled });
+  }, rail ? 1 : 0, 1, { most: (rail ? .03 : .05) * L, settled });
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
   const tip = rail ? 0 : target.distanceTo(landed) / span;

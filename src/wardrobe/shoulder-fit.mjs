@@ -24,23 +24,31 @@ function reachable([x, y, twist], left) {
 
 // Cloth shared by the chest and an arm turned right round vanishes in the
 // blend between the two. Let the helper that takes half of the turn carry
-// what they share. For a small turn it is the same as their average.
+// what they share. For a small turn it is the same as their average. Where four
+// joints hold a stitch, the least of them makes room: its share goes to the
+// largest of its own kind.
 function ease({ skinIndex, skinWeight }, joints) {
-  const near = joints.map(b => /^(spine|clavicle|scapula)_/.test(b.name)), sides = ['l', 'r'].flatMap(side =>
-    ['upperarm_twist_01_', 'upperarm_twist_02_', 'upperarm_'].map(arm => [arm, 'upperarm_half_'].map(name => joints.findIndex(b => b.name === name + side))));
-  for (let i = 0; i < skinIndex.count; i++) for (const [arm, half] of sides) {
-    const id = [0, 1, 2, 3].map(j => skinIndex.getComponent(i, j)), w = [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j));
-    const a = id.findIndex((b, j) => b === arm && w[j]);
-    let h = id.findIndex((b, j) => b === half && w[j]);
-    if (h < 0) h = w.indexOf(0);
-    if (half < 0 || a < 0 || h < 0) continue;
-    const held = w.reduce((sum, v, j) => sum + (near[id[j]] ? v : 0), 0), share = min(held, w[a]), given = share - share / (1 + share / .2);
-    if (!given) continue;
-    for (let j = 0; j < 4; j++) if (near[id[j]]) w[j] *= 1 - given / held;
-    w[a] -= given;
-    w[h] += 2 * given;
-    skinIndex.setComponent(i, h, half);
-    skinWeight.setXYZW(i, ...w);
+  const near = joints.map(b => /^(spine|clavicle|scapula)_/.test(b.name)), slots = [0, 1, 2, 3];
+  for (const side of ['l', 'r']) {
+    const arm = joints.map(b => b.name === 'upperarm_' + side || /^upperarm_twist/.test(b.name) && b.name.endsWith('_' + side)), half = joints.findIndex(b => b.name === 'upperarm_half_' + side);
+    if (half >= 0) for (let i = 0; i < skinIndex.count; i++) {
+      const id = slots.map(j => skinIndex.getComponent(i, j)), w = slots.map(j => skinWeight.getComponent(i, j));
+      const of = kind => w.reduce((sum, v, j) => sum + (kind[id[j]] ? v : 0), 0), held = of(near), own = of(arm);
+      const share = min(held, own), given = share - share / (1 + share / .2);
+      if (!given) continue;
+      let free = id.findIndex((b, j) => b === half && w[j]);
+      if (free < 0) free = w.indexOf(0);
+      if (free < 0) {
+        const kin = j => slots.filter(k => k !== j && [near, arm].some(kind => kind[id[j]] && kind[id[k]]));
+        free = slots.filter(j => kin(j).length).reduce((least, j) => w[j] < w[least] ? j : least);
+        w[kin(free).reduce((most, j) => w[j] > w[most] ? j : most)] += w[free];
+        w[free] = 0;
+      }
+      for (const j of slots) w[j] *= 1 - (near[id[j]] ? given / held : arm[id[j]] ? given / own : 0);
+      w[free] += 2 * given;
+      skinIndex.setComponent(i, free, half);
+      skinWeight.setXYZW(i, ...w);
+    }
   }
   skinIndex.needsUpdate = skinWeight.needsUpdate = true;
 }
@@ -468,13 +476,13 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
           for (const corner of unsolved(() => grid.around(turn, () => {}))) yield* corner;
         }
       },
-      hang(level, lift, closed) {
+      hang(level, lift) {
         wanted = level;
-        parts[level] ??= tied[level].map(({ mesh, ids, slips, points }) => part(mesh, ids, true, source, slips, points));
+        parts[level] ??= tied[level].map(({ mesh, ids, slips, points }) => part(mesh, ids, true, slips, points));
         const near = [];
         grid.around(source.read(at), (shape, weight) => near.push([shape(level), lift * weight]));
         const plain = source.frames(source.turn(at));
-        parts[level].forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), plain, closed));
+        parts[level].forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), plain));
       },
       release(level) { for (const part of parts[level] ?? []) part.release(); },
     };
@@ -495,9 +503,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   // Hold a set of vertices, and store displacements against the chest in the
   // pattern by undoing the blend that will skin them. A shape lists for each
   // vertex how far it goes and, on a shaded part, how its normal changes.
-  // On an arm closed at the elbow the forearm presses the side of the upper
-  // sleeve that it lies on, and the cloth there gives way to it by half.
-  function part(mesh, ids, shaded, { joint, along }, slips, points) {
+  function part(mesh, ids, shaded, slips, points) {
     const { geometry } = mesh;
     const { position, normal, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
     const saved = new Float32Array(3 * ids.length), light = shaded && new Float32Array(saved.length), row = shaded ? 6 : 3;
@@ -508,11 +514,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       starts[n + 1] = links.length;
     });
     const link = Uint16Array.from(links), share = Float64Array.from(shares), used = [...new Set(links)].map(b => b / 12);
-    const D = new Float64Array(row * ids.length), at = new Vector3();
-    const pressed = Float64Array.from(ids, i => {
-      const down = at.fromArray(cuts.get(geometry).cut, 3 * i).sub(joint).dot(along);
-      return smoothstep(down, .04, .12) * smoothstep(at.addScaledVector(along, -down).z, -.05, -.02);
-    });
+    const D = new Float64Array(row * ids.length);
     function copy(from, to, back) {
       for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
         const i = 3 * ids[n];
@@ -521,7 +523,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       }
     }
     return {
-      hang(near, plain, closed) {
+      hang(near, plain) {
         const a = position.array, b = normal.array;
         copy(a, saved);
         if (shaded) copy(b, light);
@@ -531,8 +533,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         for (const b of used) spin(b);
         for (let n = 0, k = 0; n < ids.length; n++, k += row) {
           let x = D[k], y = D[k + 1], z = D[k + 2];
-          const keep = 1 - closed * pressed[n];
-          if (!keep || !x && !y && !z) continue;
+          if (!x && !y && !z) continue;
           const slip = all * slips[n], q = 3 * n;
           let c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0, c6 = 0, c7 = 0, c8 = 0;
           for (let j = starts[n]; j < starts[n + 1]; j++) {
@@ -549,7 +550,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
             z -= g * (e[2] * X + e[5] * Y + e[8] * Z + e[11]);
           }
           const A = c4 * c8 - c5 * c7, B = c5 * c6 - c3 * c8, C = c3 * c7 - c4 * c6;
-          const det = c0 * A + c1 * B + c2 * C, s = keep / (abs(det) < .004 ? .004 * (sign(det) || 1) : det);
+          const det = c0 * A + c1 * B + c2 * C, s = 1 / (abs(det) < .004 ? .004 * (sign(det) || 1) : det);
           const E = c2 * c7 - c1 * c8, F = c0 * c8 - c2 * c6, G = c1 * c6 - c0 * c7;
           const H = c1 * c5 - c2 * c4, I = c2 * c3 - c0 * c5, J = c0 * c4 - c1 * c3, o = 3 * ids[n];
           a[o] += s * (A * x + B * y + C * z);
@@ -584,7 +585,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     yield* arm.prepare(level, raised[i][level]);
     return arm;
   }));
-  const up = new Vector3(), along = new Vector3(), fore = new Vector3(), origin = new Vector3();
+  const up = new Vector3(), along = new Vector3(), origin = new Vector3();
   const point = (out, name) => out.setFromMatrixPosition(bones[name].matrixWorld);
   const active = [[], []];
   return {
@@ -616,8 +617,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         // Somebody only asks what is missing.
         if (!arm) continue;
         raised[i][level].length = 0;
-        point(fore, 'hand_' + side).sub(point(origin, 'lowerarm_' + side)).normalize();
-        arm.hang(level, lift, .5 * smoothstep(-fore.dot(along), .5, .85));
+        arm.hang(level, lift);
         active[level].push(arm);
       }
     },

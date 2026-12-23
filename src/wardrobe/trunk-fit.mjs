@@ -102,7 +102,10 @@ function tube(meshes, { top, bottom, axis, rows, outer = true }) {
       reach[r * cols + c] = pick(reach[r * cols + c], old[clamp(r + u, 0, rows) * cols + wrap(c + v)]);
     }
   }
+  const sharp = reach.slice();
   blur(reach, 1, rows, outer ? 1 : 2);
+  // Belt loops and pockets stand out from what cloth is laid over, so they stay.
+  if (!outer) for (let j = 0; j < size; j++) reach[j] = max(reach[j], sharp[j]);
   // Neighbours share their carriers, or the tube would bend at a corner.
   blur(skin, groups.length, rows, 10);
   // How far the lining and the pockets lie behind the outer face.

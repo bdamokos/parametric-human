@@ -278,7 +278,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
       arm.frame(angle, along, across, front);
       // The deltoid rolls off earlier at the front of the upper arm.
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;
-      const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .126, .722));
+      const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .06, .36));
       const flex = long ? angle : smoothstep(t + .012 * x + .008 * z, -.089, .063);
       // The sleeve takes up the roll of the arm just below the cap. It has all of
       // it where a bent forearm folds the cloth.
@@ -337,7 +337,8 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
         : fold((v - .61 - .21 * x) / .16);
       const strain = smoothstep(z, -.65, .73) * bell((x + .34) / .59);
       p.z += strain * 16 * u * u * v * v * relief * .0070 * drag;
-      return vertex(p, blendSkin(a.skin, b.skin, w), end - start + u * span);
+      // In the armpit the turn is spread evenly, or a hanging arm folds the cloth through itself.
+      return vertex(p, blendSkin(a.skin, b.skin, lerp(w, v, smoothstep(-x, -.2, .4))), end - start + u * span);
     });
   }
   function sew(t, turn) {
