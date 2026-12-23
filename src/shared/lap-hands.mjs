@@ -207,9 +207,10 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
     }
     if (done) break;
   }
-  // Past the round of the thigh the last joint curls on to it. Over an edge, where
-  // a pad is either clear or deep, it stays straight.
-  const clear = DIGITS.map(() => 0), deep = DIGITS.map(() => .8), below = DIGITS.map(() => 0);
+  // Past the round of the thigh, where the middle joint lies, the last one curls
+  // on to it. Over an edge, where a pad is either clear or deep, it stays straight.
+  const clear = DIGITS.map(() => 0), below = DIGITS.map(() => 0);
+  const deep = keys.map(([, middle]) => patchGap(skeleton, middle, surface) < .002 ? .8 : 0);
   for (let k = 0; k <= 6; k++) {
     let done = true;
     DIGITS.forEach((_, i) => {
