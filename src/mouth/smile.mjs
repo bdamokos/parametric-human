@@ -40,12 +40,20 @@ export function smileOf({ d, across, up }) {
   return { hold, spread, rise, stay, left };
 }
 
+const freeOf = weights => 1 - min(1, max(...BUSY.map(name => weights[name] ?? 0)));
+
+/** How tightly a smile stretches the lips over the teeth, from 0 to 1. */
+export function tightness(weights) {
+  const w = name => weights[name] ?? 0;
+  return freeOf(weights) * min(1, w('smile') + w(FELT) + .5 * (w('expr_smile_social_l') + w('expr_smile_social_r')));
+}
+
 /** Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none. */
 export function smile({ deltas, smiling, n }, weights, out) {
   const w = name => weights[name] ?? 0, both = w('smile') + w(FELT);
   out.fill(0);
   if (!both && !w('expr_smile_social_l') && !w('expr_smile_social_r')) return false;
-  const free = 1 - min(1, max(...BUSY.map(w))), [l, r] = ['l', 'r'].map(side => free * min(1, both + w('expr_smile_social_' + side)));
+  const free = freeOf(weights), [l, r] = ['l', 'r'].map(side => free * min(1, both + w('expr_smile_social_' + side)));
   const jaws = JAWS.filter(([name]) => w(name) && deltas.has(name)).map(([name]) => [w(name), deltas.get(name)]);
   const open = smooth(0, WIDE, JAWS.reduce((sum, [name, share]) => sum + share * w(name), 0)), felt = free * smooth(...PART, w(FELT));
   if (!open && !felt) return false;
