@@ -5,6 +5,7 @@
 import {
   Bone, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Skeleton, Uint16BufferAttribute, Vector3,
 } from 'three';
+import { hang as hung } from '../shared/arm-clearance.mjs';
 import { hairMotion } from '../shared/hair-motion.mjs';
 import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
 import { createHairSurface } from './hair-surface.mjs';
@@ -94,9 +95,10 @@ export function extractHairColliders(figure, meshes) {
   for (const s of ['l', 'r']) {
     const shoulder = at('upperarm_' + s), elbow = at('lowerarm_' + s);
     add('upperarm_' + s, 'upperarm_' + s, shoulder, elbow, around(points['arm_' + s], shoulder, elbow, .5));
-    // The body is bound with its arms out. Hair is styled with them down.
-    const down = new Vector3(.14 * Math.sign(shoulder.x), -1, 0).setLength(shoulder.distanceTo(elbow)).add(shoulder);
-    if (colliders.at(-1)?.name === 'upperarm_' + s) colliders.at(-1).hanging = down.toArray();
+    // The body is bound with its arms out. Hair is styled with them down: a
+    // little back and against the body, however broad that is.
+    const down = out => new Vector3(out * Math.sign(shoulder.x), -1, -hung.back).setLength(shoulder.distanceTo(elbow)).add(shoulder).toArray();
+    if (colliders.at(-1)?.name === 'upperarm_' + s) colliders.at(-1).hanging = [.1, .15].map(down);
   }
   return [...colliders, ...extractWornColliders(figure)];
 }

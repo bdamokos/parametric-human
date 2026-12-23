@@ -96,9 +96,13 @@ test('hair physics takes over the free lengths and hands them back', () => {
     assert.ok(physics.particles >= 9 && physics.particles <= 144 && physics.chains <= 16, id);
     assert.ok(meshes.every((mesh, i) => mesh.skeleton !== human.skeleton && mesh.geometry !== sources[i]));
     assert.equal(new Set(meshes.map(mesh => mesh.skeleton)).size, 1, 'backing and cards share the chain bones');
+    // Hair takes its place where it was styled. The collarbones, which move by a
+    // hundredth of a millimetre from the bind pose to this one, take what lies on them along.
+    const placed = meshes.map(world);
+    placed.forEach((points, i) => assert.ok(furthest(points, still[i]) < 2e-5, id));
     // Nothing moves until the figure does.
     for (let i = 0; i < 90; i++) physics.step(1 / 60);
-    meshes.forEach((mesh, i) => assert.ok(furthest(world(mesh), still[i]) < 1e-6, id));
+    meshes.forEach((mesh, i) => assert.ok(furthest(world(mesh), placed[i]) < 1e-6, id));
 
     // A twin without physics shows where the static skin puts the hair.
     const twin = assembleHuman(base, { hair: id, pose: head(50, 10) }), posed = lengths(twin).map(world);
