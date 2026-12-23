@@ -94,6 +94,51 @@ test('things that move on their own keep up with the clip and come away unharmed
   human.dispose();
 });
 
+test('a full figure goes through a baked clip again with its things, without solving a pose', () => {
+  const human = assembleHuman(syntheticHuman()), scene = new Group(), solid = () => new Mesh(new BoxGeometry(.2, .3, .2), new MeshStandardMaterial()), cart = new Group().add(solid()), bag = new Group().add(solid());
+  scene.position.x = .3;
+  scene.add(cart);
+  human.bones.hand_l.add(bag);
+  let solved = 0;
+  // Somebody who walks off to one side and pulls a cart along.
+  const pull = {
+    duration: 1, frames: 12, settle: .1,
+    pose(h, t) {
+      solved++;
+      const s = Math.sin(2 * Math.PI * t);
+      h.setPose({ surfaceY: 0, root: { x: .9 * t, z: 1.2 * t, yaw: 37 }, joints: { elbow_l: { flex: 40 + 30 * s }, shoulder_r: { raise: 20 * s } } });
+      cart.position.set(.9 * t - .8, .05 * s, 1.2 * t - .4);
+      bag.rotation.z = .6 * s;
+    },
+  };
+  const [baked] = unpackPeople(packPeople([bakePerson(human, { levels: small, clips: { pull }, things: [cart, bag] })])), crowd = createCrowd([baked], options), member = crowd.add(baked, { position: [.4, 0, -2.5], heading: .8 });
+  assert.throws(() => crowd.promote(member, human), /baked with 2 `things`/);
+  const stranger = { ...baked, bones: [...baked.bones.slice(1), 'tail'] }, zoo = createCrowd([stranger], options);
+  assert.throws(() => zoo.promote(zoo.add(stranger), human, { things: [cart, bag] }), /no joint tail/);
+  zoo.dispose();
+  const { origin, drift, turn } = baked.clips.pull.place, spots = [human.bones.hand_r, human.bones.foot_l, cart, bag], from = new Matrix4(), to = new Matrix4();
+  const wanted = [0, .25, .5, 11 / 12].map(t => {
+    pull.pose(human, t);
+    human.root.updateMatrixWorld(true);
+    scene.updateMatrixWorld(true);
+    from.makeTranslation(-origin[0] - drift[0] * t, 0, -origin[1] - drift[1] * t);
+    to.makeRotationY(member.heading + turn).setPosition(member.position).multiply(from);
+    return [t, spots.map(o => o.getWorldPosition(new Vector3()).applyMatrix4(to))];
+  });
+  const release = crowd.promote(member, human, { things: [cart, bag] });
+  solved = 0;
+  for (const [t, places] of wanted) {
+    look(crowd, 1 + t);
+    assert.ok(member.hero.seat.visible);
+    spots.forEach((o, i) => { const off = o.getWorldPosition(new Vector3()).distanceTo(places[i]); assert.ok(off < .001, `${o.name || 'thing'} is ${off} m off at ${t} s`); });
+  }
+  assert.equal(solved, 0);
+  release();
+  assert.ok(cart.parent === scene && bag.parent === human.bones.hand_l);
+  crowd.dispose();
+  human.dispose();
+});
+
 test('a clip that throws leaves the figure and its things where they were', () => {
   const human = assembleHuman(syntheticHuman()), cart = new Group().add(new Mesh(new BoxGeometry(.5, .6, .4), new MeshStandardMaterial()));
   cart.position.set(.5, .1, .4);
@@ -858,7 +903,7 @@ test('a crowd says what is wrong', () => {
   for (const full of [-1, NaN, 'many']) assert.throws(() => createCrowd(people, { ...options, full }), /full/);
   assert.throws(() => crowd.add(person, { clip: 'run' }), /has no clip named run/);
   assert.throws(() => crowd.update(camera, 0), /height/);
-  assert.throws(() => crowd.promote(member, human, {}), /clips/);
+  assert.throws(() => crowd.promote(member, human), /No clip of a was baked with `settle`/);
   assert.throws(() => crowd.promote(member, human, { clips: { run: nod } }), /has no clip named run/);
   const release = crowd.promote(member, human, { clips: { nod } });
   assert.throws(() => crowd.promote(member, human, { clips: { nod } }), /Release it first/);
@@ -1006,7 +1051,7 @@ for (const file of folder ? await readdir(folder) : []) {
     // Cloth is solved until the clip has gone round once more, and then shown
     // again, as long as nothing jolts it.
     const member = crowd.add(person, { position: [0, 0, -2.5], clip: 'walk' }), skirt = human.lod[0].find(mesh => mesh.material.name === 'Garment_bottom').geometry.attributes.position;
-    crowd.promote(member, human, { clips: { walk: walkClip } });
+    crowd.promote(member, human);
     const show = (from, to, wait) => { for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080, wait }); return skirt.array.slice(); };
     show(0, 60);
     assert.ok(member.hero.waits);

@@ -47,6 +47,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
 
   // From where a clip leaves the figure to the member's own place.
   const home = ({ clip, at }, to) => {
+    if (clips[clip].home) return to.identity();
     const { place: { origin, drift, turn } } = member.person.clips[clip];
     return to.makeRotationY(turn).multiply(inner.makeTranslation(-origin[0] - drift[0] * at, 0, -origin[1] - drift[1] * at));
   };

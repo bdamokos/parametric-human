@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { decodeBlocks } from './atlas.mjs';
 import { createHero } from './hero.mjs';
+import { bakedClips } from './keys.mjs';
 import { turnDouble } from './look.mjs';
 import { partly, partOfPixel, samplesOf } from './veil.mjs';
 
@@ -333,15 +334,15 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   }
 
   // Let a full figure take over from a member who stands taller on screen than
-  // `at` pixels. `clips` are those the person was baked with. Without them, pose
-  // the figure yourself: `read` from bakePerson then keeps the member in the
-  // same pose.
+  // `at` pixels. It goes through the clips with `settle` as they were baked, and
+  // through others that you pass as `clips`. Or pose the figure yourself: `read`
+  // from bakePerson then keeps the member in the same pose.
   function promote(member, human, { clips = {}, read, things = [], at: height = depth > 3 ? 700 : 420, overlap: band = overlap } = {}) {
     if (!members.includes(member)) throw new TypeError('Expected a member of this crowd');
     if (member.hero) throw new Error(`${member.person.name} already has a full figure. Release it first`);
-    if (!read && !Object.keys(clips).length) throw new TypeError('Expected `clips` that the person was baked with, or `read` from the bake');
     for (const name in clips) clipOf(member.person, name);
-    const own = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, typeof clip === 'function' ? clip(human) : clip]));
+    const own = { ...!read && bakedClips(member.person, human, things), ...Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, typeof clip === 'function' ? clip(human) : clip])) };
+    if (!read && !Object.keys(own).length) throw new TypeError(`No clip of ${member.person.name} was baked with \`settle\`. Pass its \`clips\` again, or \`read\` from the bake`);
     const hero = member.hero = createHero(root, member, human, { clips: own, read, things, height, band, stage, moments: seconds => moments(member, seconds) });
     return function release() {
       if (member.hero !== hero) return;

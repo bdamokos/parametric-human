@@ -5,23 +5,18 @@
 import { createHelperDriver } from '../helpers.mjs';
 import { evaluateLocomotionPose, planFootsteps } from '../solvers/footstep-pose.mjs';
 import { createIdleLife } from '../solvers/idle-life.mjs';
+import { mix, snap } from './keys.mjs';
 
-// Solving a pose takes longer than a picture should. So solve one for every
-// frame ahead, and turn each joint part of the way in between. A figure that
-// travels goes on from where the round before left it.
+// Solve a pose for every frame ahead. A figure that travels goes on from where
+// the round before left it.
 function record({ root, bones: { pelvis }, skeleton }, { duration, frames }, solve) {
-  const joints = [root, ...skeleton.bones], keys = Array.from({ length: frames + 1 }, (_, f) => {
+  const joints = [root, ...skeleton.bones], hips = joints.indexOf(pelvis), keys = Array.from({ length: frames + 1 }, (_, f) => {
     solve(duration * f / frames);
-    return joints.map(({ position, quaternion }) => ({ at: position.clone(), turn: quaternion.clone() }));
-  });
-  const hips = joints.indexOf(pelvis), stride = keys[frames][hips].at.clone().sub(keys[0][hips].at);
+    return snap(joints);
+  }), stride = keys[frames][hips].at.clone().sub(keys[0][hips].at);
   return t => {
     const round = Math.floor(t / duration), f = (t / duration - round) * frames, i = Math.min(frames - 1, Math.floor(f));
-    joints.forEach(({ position, quaternion }, j) => {
-      const a = keys[i][j], b = keys[i + 1][j];
-      position.lerpVectors(a.at, b.at, f - i);
-      quaternion.slerpQuaternions(a.turn, b.turn, f - i);
-    });
+    mix(joints, keys[i], keys[i + 1], f - i);
     pelvis.position.addScaledVector(stride, round);
   };
 }
