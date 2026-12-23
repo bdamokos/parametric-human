@@ -227,7 +227,7 @@ export function installSkin(figure, { traits: given, identity, years }) {
 function veins(surface, amount, seed, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0 }, old = 0) {
   if (amount <= .02) return [];
   const lean = Math.max(.15, Math.min(1.5, 1 - .8 * weight - .5 * body_fat_soft + .35 * Math.max(muscle, muscle_upper) + .35 * old));
-  return paintVeins(surface, { amount, seed, raise: .95 * amount * lean });
+  return paintVeins(surface, { amount, seed, raise: 1.2 * amount * lean });
 }
 
 // What only a path tracer can use, made when an exporter asks for it.
