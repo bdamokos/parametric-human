@@ -220,10 +220,12 @@ function coat(hair, field, low, studio, {
       station.side = along.cross(station.d).normalize().divideScalar(field.scale(station.d));
       station.inset = field.inside(station.d);
     }
-    const full = strands(l), members = low ? 1 : studio ? full : ceil(.6 * full), half = .5 * width(l) * (low ? 2.3 : studio ? 1 : full > 1 ? 2 : 1.6), tone = 1 + (1 - calm) * .5 * (random() - .5);
+    const full = strands(l), members = low ? 1 : studio ? full : ceil(.6 * full), wide = low ? 2.3 : studio ? 1 : full > 1 ? 2 : 1.6, half = .5 * width(l) * wide, tone = 1 + (1 - calm) * .5 * (random() - .5);
+    // A broad card lies as close to its neighbours as the narrow ones it replaces.
+    const stand = low ? 1 : 1 / wide;
     for (let m = 0; m < members; m++) {
       const across = members > 1 ? .8 * members * half * (2 * (m + random()) / members - 1) : 0;
-      const rise = members > 1 ? .8 * random() : 0, roll = (members > 1 ? 1 : .15) * (random() - .5), cup = members > 1 ? .45 : .1;
+      const rise = members > 1 ? .8 * random() : 0, roll = stand * (members > 1 ? 1 : .15) * (random() - .5), cup = stand * (members > 1 ? .45 : .1);
       const end = max(1, last - (m && last > 3 ? Math.floor(2.4 * random()) : 0)), spread = half * (.8 + .4 * random());
       const start = cards.colors.length;
       cards.ribbon(end, lane(root, rim, i + m, studio), t => {
