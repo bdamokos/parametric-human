@@ -29,7 +29,9 @@ export function measureConversationRig(figure) {
     return [side, { shoulder: shoulder.toArray(), length }];
   }));
   const eye = worldPoint(bones.eye_l).lerp(worldPoint(bones.eye_r), .5).toArray();
-  return { eye, arms, forward: forward.toArray(), left: left.toArray() };
+  const pose = figure.state?.pose;
+  const seated = Boolean(pose?.seat || pose?.base === 'floor_sit');
+  return { eye, arms, forward: forward.toArray(), left: left.toArray(), seated };
 }
 
 function shapeBetween(a, b, weightOf) {
@@ -102,6 +104,18 @@ function wrist(g, person, rig) {
     fingerDir = forward.clone().addScaledVector(outward, .15 + g.sweep * .45);
     fingerDir.y = .14 - .44 * extension;
     palmNormal = outward.clone().negate().addScaledVector(Y, .22 + g.swivel * .80);
+  }
+  if (rig.seated && g.kind !== 'point') {
+    // Transport the wrist above the lap before turning an upturned or
+    // sideways palm. Rotate it back while the wrist is still above the lap.
+    reach.y += length * (.16 - .09 * extension);
+    const turn = conversationEase((g.active - .31) / .62);
+    if (turn < 1) {
+      const palmDown = Y.clone().negate();
+      const rotation = new Quaternion().setFromUnitVectors(palmDown, palmNormal.normalize());
+      palmNormal.copy(palmDown).applyQuaternion(new Quaternion().slerp(rotation, turn));
+      fingerDir.lerp(forward.clone().addScaledVector(outward, .24), 1 - turn);
+    }
   }
   return {
     position: reach.toArray(), palmNormal: palmNormal.normalize().toArray(), fingerDir: fingerDir.normalize().toArray(),

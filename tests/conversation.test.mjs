@@ -157,10 +157,10 @@ test('a clasp opens before the reach and stays open when a hand holds a prop', (
     turns: [{ speaker: 'a', words, cues: [{ kind: 'present', t: .43 }] }],
   });
   const plan = make([]), [gesture] = plan.participants.a.gestures;
-  assert.equal(sampleConversation(plan, 'a', gesture.from - .29).rest, 1);
-  assert.ok(sampleConversation(plan, 'a', gesture.from - .14).rest < .6);
+  assert.equal(sampleConversation(plan, 'a', gesture.from - .66).rest, 1);
+  assert.ok(sampleConversation(plan, 'a', gesture.from - .325).rest < .6);
   assert.equal(sampleConversation(plan, 'a', gesture.from).rest, 0);
-  assert.equal(sampleConversation(plan, 'a', gesture.to + .46).rest, 1);
+  assert.equal(sampleConversation(plan, 'a', gesture.to + .75).rest, 1);
   assert.equal(sampleConversation(make(['r']), 'a', -.5).rest, 0);
 });
 
@@ -181,6 +181,7 @@ test('conversation layers preserve the seated support, mouth and reserved hand o
   const pose = { seat: true, joints: { hip_l: { raise: 70 }, hip_r: { raise: 70 } }, morphs: { jaw_open: .38 } };
   human.setPose(pose);
   const rig = measureConversationRig(human);
+  assert.equal(rig.seated, true);
   const plan = planConversation({ participants, turns: script, seed: 33 });
   const mixer = createChannelMixer({ layers: { prop: { priority: 3 } } }), idle = createIdleLife({ seed: 5 });
   mixer.claim('prop', { channels: ['hand_r'], at: 0, until: 7, fadeIn: 0, fadeOut: 0 });
@@ -237,6 +238,25 @@ test('a shrug lifts both shoulders while both hands stay with their props', () =
   assert.equal(gesture.hand, null);
   assert.deepEqual(peak.hands.hand_l.position, pose.hands.hand_l.position);
   assert.deepEqual(peak.hands.hand_r.position, pose.hands.hand_r.position);
+});
+
+test('a seated presentation lifts before rolling the palm up', () => {
+  const plan = planConversation({
+    participants: [{ ...participants[0], rate: 0 }],
+    turns: [{ speaker: 'a', words, cues: [{ kind: 'present', t: .43 }] }],
+  });
+  const [gesture] = plan.participants.a.gestures;
+  const rig = { eye: participants[0].eye, arms: { l: { length: .55, shoulder: [-.4, 1.05, 0] } }, left: [1, 0, 0], forward: [0, 0, 1] };
+  const pose = (t, seated) => {
+    const mixer = createChannelMixer();
+    const layers = claimConversation(mixer, plan, 'a', { rig: { ...rig, seated } });
+    return mixer.mix(t, {}, layers).hands.hand_l;
+  };
+  const lifting = gesture.from + .28 * (gesture.stroke - gesture.from);
+  const prepared = pose(lifting, true);
+  assert.ok(prepared.position[1] > pose(lifting, false).position[1] + .06);
+  assert.ok(prepared.palmNormal[1] < -.8);
+  assert.ok(pose(gesture.apex, true).palmNormal[1] > .8);
 });
 
 test('a minute of phrased speech leaves visible rest between varied strokes', () => {

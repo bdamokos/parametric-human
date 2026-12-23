@@ -7,9 +7,8 @@ const SIDES = ['l', 'r'];
 const other = side => side === 'l' ? 'r' : 'l';
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const order = (a, b) => a.from - b.from;
-const claspLead = .28, claspReturn = .45;
-const claspLeadFor = gesture => gesture.kind === 'point' ? .07 : claspLead;
-export const conversationLookahead = .92;
+const claspLead = .65, claspReturn = .74;
+export const conversationLookahead = 1.42;
 
 function randomOf(...keys) {
   let state = 2166136261;
@@ -323,9 +322,15 @@ export function planConversation({ participants, turns, seed = 0, opening = 110,
   for (const person of members.values()) {
     planRests(person, floor, seed);
     for (const g of person.gestures) {
-      if (g.kind === 'point') person.looks.push({ from: g.lookFrom, to: g.release + .17, target: g.target, priority: 4 });
+      if (g.kind === 'point') {
+        if (restTarget(person, g.from - claspLead) || restTarget(person, g.from)) {
+          g.lookFrom = g.from - claspLead - .12;
+          g.bodyFrom = g.from - claspLead - .05;
+        }
+        person.looks.push({ from: g.lookFrom, to: g.release + .17, target: g.target, priority: 4 });
+      }
       if (g.hand && !person.occupied.length) {
-        from = Math.min(from, g.from - claspLeadFor(g));
+        from = Math.min(from, g.from - claspLead);
         to = Math.max(to, g.to + claspReturn);
       }
     }
@@ -360,20 +365,24 @@ function sampleGesture(person, t) {
   return { ...g, active, extension: stroke * (1 - rise(t, g.release, g.to)), count };
 }
 
-function sampleRest(person, t) {
+function restTarget(person, t) {
   const change = person.rests[lastAt(person.rests, t)];
-  const clasp = change ? change.before + (change.after - change.before) * rise(t, change.from, change.to) : person.clasped;
+  return change ? change.before + (change.after - change.before) * rise(t, change.from, change.to) : person.clasped;
+}
+
+function sampleRest(person, t) {
+  const clasp = restTarget(person, t);
   if (!clasp) return 0;
   let release = 0;
   for (let i = lastAt(person.gestures, t + claspLead); i >= 0; i--) {
     const gesture = person.gestures[i];
     if (t >= gesture.to + claspReturn) break;
     if (!gesture.hand) continue;
-    const before = rise(t, gesture.from - claspLeadFor(gesture), gesture.from);
+    const before = rise(t, gesture.from - claspLead, gesture.from);
     const after = 1 - rise(t, gesture.to + .09, gesture.to + claspReturn);
     release = Math.max(release, before * after);
   }
-  return clasp * (1 - release);
+  return Math.min(clasp, 1 - release);
 }
 
 function sampleConversationTrack(person, t) {
