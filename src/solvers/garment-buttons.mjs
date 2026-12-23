@@ -288,7 +288,7 @@ function hands(figure, helpers) {
       FREE.forEach((digit, f) => {
         const at = control => model.find[digit + '.' + control].index;
         for (const control of ['mcp', 'pip', 'dip']) shape[at(control)] *= bent[f];
-        shape[at('spread')] -= .09 * f * (1 - bent[f]);
+        shape[at('spread')] -= .02 + .09 * f * (1 - bent[f]);
       });
       // One finger after another takes its place, and relaxes again.
       model.apply(idle.map((value, i) => {
