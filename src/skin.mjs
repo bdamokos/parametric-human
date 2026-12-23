@@ -137,7 +137,7 @@ export function installSkin(figure, { traits: given, identity, years }) {
     skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.66 + .34 * age) * traits.creases, 0) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
-    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .14 * dry, .07 + .16 * dry) },
+    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .1 * dry, .07 + .16 * dry) },
     // Sun spots, then tendons on the back of the hands.
     skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
     skinSeed: { value: new Vector3(next(), next(), next()) },

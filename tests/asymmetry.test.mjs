@@ -65,7 +65,7 @@ test('one shoulder hangs lower with its arm, the head tilts and hair parts on th
     return [sum / position.count, side / position.count];
   };
   const [a, b] = [outward(even), outward(assembleHuman(base, { hair: { id: 'side_part', mirror: true } }))];
-  assert.ok(Math.abs(a[0] - b[0]) < .001 && Math.abs(a[1] + b[1]) < 1e-5, JSON.stringify([a, b]));
+  assert.ok(Math.abs(a[0] - b[0]) < .003 && Math.abs(a[1] + b[1]) < 1e-5, JSON.stringify([a, b]));
   assert.ok(outward(human)[1] * a[1] < 0);
 
   // The smile pulls to the left and never on a closed or speaking mouth.

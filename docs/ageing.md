@@ -19,9 +19,9 @@ Two people of 70 do not age alike. `ageing` says how somebody differs from other
 | Trait | More of it means |
 | --- | --- |
 | `volume` | Emptier temples and cheeks, thinner lips |
-| `sag` | Deeper smile folds, jowls, heavier lids and bags |
-| `lines` | Lines in the face, neck and hands, as if up to 14 years older |
-| `sun` | More sun spots, most on fair skin |
+| `sag` | Deeper folds beside the mouth, jowls, a fuller throat with two bands, hooded lids and bags |
+| `lines` | Lines in the face, neck and hands, as if up to 14 years older. The cheeks get theirs last |
+| `sun` | More sun spots, most on fair skin, and more uneven colour, with redness round the nose |
 | `grey` | Hair that turned white up to 12 years earlier |
 | `thinning` | Less hair: from the temples and crown in men, along the parting in women. At 1 a man of 30 has lost as much as others at 80, and one of 75 keeps a ring round the sides and back |
 | `stoop` | A rounder upper back, a head further forward, less height |
@@ -49,7 +49,7 @@ The place of lines and spots follows from the person, as [moles and freckles](sk
 
 A typical person of 80 stands almost upright. A strong stoop is a trait of some people, set with `stoop`.
 
-Temples, cheeks, jowls, folds and spots are shaped by eye within the timing of these studies.
+Temples, cheeks, jowls, folds, spots and redness are shaped by eye within the timing of these studies.
 
 `ageAmounts({ age, sex, ageing })` returns all amounts as numbers. `figure.years` holds those of an assembled figure:
 

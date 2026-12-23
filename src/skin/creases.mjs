@@ -93,7 +93,7 @@ function anatomy() {
   // gathers outside it.
   line(down, 1.5, 2.9, SMILE, { ends: [.12, .5], wander: .5, swell: .34, inner: 0, soft: .7 });
   line(down, .15, 2.4, [[.118, .515], [.131, .55], [.133, .592], [.125, .625]], { ends: [.4, .45], swell: .15 });
-  line(down, .95, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .12, wander: .3, soft: .45 });
+  line(down, .6, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .16, wander: .3, soft: .78 });
   // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
   for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
     line(down, depth, 1.6, [[s + .012, top], [s + .004, (2 * top + bottom) / 3], [s - .006, (top + 2 * bottom) / 3], [s - .022, bottom]], { ends: [.35, .4], broken: .35, wander: 1.2, soft: .6 });
@@ -102,8 +102,8 @@ function anatomy() {
   const next = random(47);
   for (let i = 0; i < 9; i++) {
     const s = -.05 + .0125 * i + .004 * (next() - .5), lean = .16 * s;
-    line(down, .2 + .1 * next(), .5, [[s, .541], [s + lean, .526], [s + 1.8 * lean, .508 + .008 * next()]], { both: false, ends: [.05, .6] });
-    line(down, .13 + .08 * next(), .5, [[.85 * s, .621], [.85 * s + .8 * lean, .633], [.85 * s + 1.4 * lean, .643]], { both: false, ends: [.05, .6] });
+    line(down, .27 + .13 * next(), .6, [[s, .55], [s + lean, .526], [s + 1.8 * lean, .508 + .008 * next()]], { both: false, ends: [.05, .6] });
+    line(down, .17 + .1 * next(), .55, [[.85 * s, .612], [.85 * s + .8 * lean, .633], [.85 * s + 1.4 * lean, .643]], { both: false, ends: [.05, .6] });
   }
   // The red of the lips is pleated from the moist inner edge to the border.
   for (const [top, bottom, reach] of [[.5445, .582, .058], [.584, .6175, .052]]) {
@@ -115,8 +115,8 @@ function anatomy() {
     }
   }
   // The throat: rings that cross it, and the edges of its flat muscle.
-  for (const [y, depth, reach] of [[.782, .45, .13], [.836, .5, .16]]) line(across, depth, 1.6, [[-reach, y - .012], [-.05, y + .002], [0, y + .006], [.05, y + .002], [reach, y - .012]], { both: false, ends: [.3, .3], wander: 1.4, broken: .2 });
-  line(down, .42, 2.6, [[.034, .735], [.04, .78], [.05, .85]], { ends: [.3, .2] });
+  for (const [y, depth, reach] of [[.748, .5, .1], [.782, .8, .15], [.81, .45, .12], [.836, .85, .18]]) line(across, depth, 1.9, [[-reach, y - .012], [-.05, y + .002], [0, y + .006], [.05, y + .002], [reach, y - .012]], { both: false, ends: [.3, .3], wander: 1.4, broken: .2, soft: .5, swell: .55 });
+  line(down, .7, 2.6, [[.034, .735], [.04, .78], [.05, .85]], { ends: [.3, .2] });
   // Chin: the bow under the lower lip and the cobbles of a tensed chin.
   line(across, .5, 2.1, [[-.055, .634], [-.03, .6445], [0, .648], [.03, .6445], [.055, .634]], { both: false, ends: [.3, .3], wander: .5 });
   for (let i = 0; i < 26; i++) {
