@@ -96,10 +96,10 @@ export function facedPanel(cut, side, cols, rows, at) {
 // The outer side of every piece faces away from the garment it is sewn to, or
 // from its own middle where it closes like a button or a cord. The lining of
 // a turned piece is laid with `under` and faces the other way.
-function faceOut(positions, indices, pieces, outward) {
+export function faceOut(positions, indices, pieces, outward) {
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), centre = new Vector3(), n = new Vector3(), away = new Vector3();
   const corner = (v, k) => v.fromArray(positions, 3 * indices[k]);
-  for (const { from, to, under } of pieces) {
+  for (const { from, to, under = false } of pieces) {
     centre.set(0, 0, 0);
     for (let k = from; k < to; k++) centre.add(corner(a, k));
     centre.divideScalar(to - from);

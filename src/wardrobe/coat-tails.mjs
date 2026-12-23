@@ -8,8 +8,9 @@ import { coatPocket, finish } from './coat-tails-trim.mjs';
 import { hangOver } from '../shared/pocket-aside.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
+import { faceOut } from './notions.mjs';
 
-const { abs, sin, cos, PI, max, min } = Math;
+const { abs, sin, cos, hypot, PI, max, min } = Math;
 const { lerp, smoothstep } = MathUtils;
 const tau = 2 * PI;
 const bell = x => Math.exp(-x * x);
@@ -325,8 +326,8 @@ function panel(ctx, style, extras) {
       * (1 - smoothstep(abs(a), -.20, 1.12))
       * (1 - .86 * smoothstep(abs(a), .02, .52) * (1 - smoothstep(d, .004, .076)));
   }
-  function grid(cols, rows, at, dye, { metalness = 0, mirrored = false } = {}) {
-    const start = points.length / 3;
+  function grid(cols, rows, at, dye, { metalness = 0 } = {}) {
+    const start = points.length / 3, from = indices.length;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
       const point = at(u, v);
@@ -334,12 +335,13 @@ function panel(ctx, style, extras) {
       if (opens && point.atX != null) laid.push(id);
       else if (opens && abs(point.a) < 1.12) quarters.push(id, spreadFront(point.a, point.d), 0, 0);
       const a = id - cols - 2;
-      if (i && j) indices.push(...mirrored ? [a, id, id - 1, a, a + 1, id] : [a, id - 1, id, a, id, a + 1]);
+      if (i && j) indices.push(a, id - 1, id, a, id, a + 1);
     }
+    pieces.push({ from, to: indices.length });
     if (metalness) metals.push([start, points.length / 3, metalness]);
     return { first: start, cols, rows };
   }
-  const shellFaces = indices.length;
+  const shellFaces = indices.length, pieces = [];
   const forepart = finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
@@ -358,6 +360,9 @@ function panel(ctx, style, extras) {
       if (x > 0) quarters.push(i, 0, .0045 * (1 - smoothstep(x, .095, .125)), 0);
     }
   }
+  // Away from the middle of the hips.
+  const outward = Float32Array.from(points, (v, i) => i % 3 === 1 ? 0 : (i % 3 ? v - fit.hip.z : v) / hypot(points[i - i % 3], points[i - i % 3 + 2] - fit.hip.z));
+  faceOut(points, indices, pieces, outward);
   const geometry = own(new BufferGeometry());
   geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));

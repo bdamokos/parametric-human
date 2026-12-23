@@ -57,14 +57,12 @@ function backs(figure) {
 // lapel or a pocket is sewn on inside out.
 test('collars, lapels, bands and pockets show their outer side', { skip: !folder }, async () => {
   const source = await loadHuman(join(folder, 'female_base.glb'));
-  for (const id of ['blazer', 'dinner_jacket', 'denim_jacket', 'oxford_shirt', 'henley', 'shift_dress']) {
+  for (const id of ['blazer', 'dinner_jacket', 'denim_jacket', 'field_jacket', 'oxford_shirt', 'henley', 'shift_dress']) {
     const figure = assembleHuman(source, { wardrobe: [id], level: 'crowd' });
     figure.setLOD(1);
     figure.root.updateMatrixWorld(true);
-    for (const { share, seen } of backs(figure)) if (seen > 150) {
-      if (process.env.SAY) console.log(id, seen, (100 * share).toFixed(1));
-      assert.ok(share < .12, `${id}: ${(100 * share).toFixed(1)} % of a piece shows its back`);
-    }
+    for (const { share, seen } of backs(figure)) if (seen > 150)
+      assert.ok(share < .06, `${id}: ${(100 * share).toFixed(1)} % of a piece shows its back`);
     figure.dispose();
   }
 });
