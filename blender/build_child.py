@@ -97,6 +97,7 @@ def shrink(ctx, factor):
 
 FACE_DROP = .062   # from the eye to the corner of the mouth of the adult bases
 CALM_LIDS = .09    # share of a blink in the open eye
+LIP_RED = .55, .9  # of an adult's, at 2 and at 13 years
 
 
 def scaled(value, factor):
@@ -128,10 +129,13 @@ def build(age, out, *, assets, quality, outfits):
     # The folds of a smile and a frown are measured on an adult's longer face.
     drop = ctx.eyes['l'][0][2]-ctx.rest[ctx.lips.ring][np.argmax(ctx.rest[ctx.lips.ring, 0]), 2]
     frown.MM = smile.MM = .001*drop/FACE_DROP
+    smile.CALM = .45
     print('face scale', round(drop/FACE_DROP, 3))
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression)
     ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
+    print('lining moved back', round(lips.clear(ctx), 2), 'mm')
+    skin.LIPS = float(np.interp(float(age), (2, 13), LIP_RED))
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)
     for side in 'lr':

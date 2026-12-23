@@ -43,10 +43,7 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
       }
     },
     decorate(ctx) { decorate(details(ctx), ctx); },
-    finishDetails(mesh, ctx) {
-      mesh.userData.padding = padding;
-      easeCollar(ctx, mesh);
-    },
+    finishDetails(mesh, ctx) { easeCollar(ctx, mesh); },
   });
 }
 

@@ -48,10 +48,10 @@ class Tailor:
         line = h['tip']+.017*self.size
         rows = [(h['crotch'], hips[0]*.99, hips[1]*.96, -.004),
                 (h['hip'], *hips, .000),
-                (h['waist'], *waist, -.010),
-                (chest_z, *chest, -.004),
-                (lerp(chest_z, line, .55), .97*chest[0], .95*chest[1], .000),
-                (line-.010*self.size, .90*shoulder[0], .74*chest[1], .004)]
+                (h['waist'], *waist, -.014),
+                (chest_z, *chest, -.016),
+                (lerp(chest_z, line, .55), .97*chest[0], .95*chest[1], -.011),
+                (line-.010*self.size, .90*shoulder[0], .74*chest[1], -.004)]
         rows = [(z, a+(e if np.isscalar(e) else e[0]), b+(e if np.isscalar(e) else e[1]), y*self.size)
                 for (z, a, b, y), e in zip(rows, ease)]
         top, (y, wide, deep) = self.collar_height(), self.neck_section(self.collar_height())
@@ -82,11 +82,10 @@ class Tailor:
         def ring(angle):
             front = (.5+.5*np.cos(angle))**1.4
             z = top+rise*(1-front)-drop*front
-            out = np.empty((len(angle), 3))
-            for i, (t, height) in enumerate(zip(angle, z)):
-                y, wide, deep = self.neck_section(height)
-                out[i] = np.sin(t)*(wide+gap), y-np.cos(t)*(deep+gap), height
-            return out
+            # A few sections with even steps between them, so the seam has no kinks.
+            levels = np.linspace(top-drop, top+rise, 4)
+            y, wide, deep = (np.interp(z, levels, v) for v in np.transpose([self.neck_section(level) for level in levels]))
+            return np.column_stack((np.sin(angle)*(wide+gap), y-np.cos(angle)*(deep+gap), z))
         return ring
 
     def yoke(self, side, ease):
