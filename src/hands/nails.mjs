@@ -250,3 +250,29 @@ export function installNails(figure, options) {
     },
   };
 }
+
+// The nails of a figure laid flat, for artwork drawn one to one: the size of
+// each in millimetres, its outline as [across, along] from the lower left
+// corner, and an SVG sheet of all ten with the outlines to draw in.
+export function nailTemplate(figure, { length = 0 } = {}) {
+  nailOptions({ length });
+  const body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  if (!body || !figure.bones.thumb_03_l) throw new TypeError('Expected a figure with modelled hands');
+  const nails = {}, fitted = fittedPositions(body);
+  for (const side of ['left', 'right']) {
+    const surface = handSurface(body, side, fitted), millimetre = 1e3 * surface.unit;
+    nailBeds(surface).forEach((bed, d) => {
+      const form = shape(bed, length / millimetre), flat = plateLengths(form, millimetre), at = (u, y) => [flat.arc(y)(u) - flat.left, flat.down(y)].map(x => +x.toFixed(3));
+      const us = Array.from({ length: 41 }, (_, i) => sin(Math.PI * (i / 40 - .5)));
+      const name = NAILS[(side === 'left' ? 0 : 5) + d];
+      nails[name] = { width: +flat.width.toFixed(3), length: +flat.length.toFixed(3), outline: [...us.map(u => at(u, form.root(u))), ...us.toReversed().map(u => at(u, form.rim(u)))] };
+    });
+  }
+  let x = 5;
+  const tall = max(...Object.values(nails).map(nail => nail.length)), shapes = Object.entries(nails).map(([name, { width, length, outline }]) => {
+    const text = `<g id="${name}" transform="translate(${x.toFixed(2)} 5)"><rect width="${width}" height="${length}" fill="none" stroke="#bbb" stroke-width=".1"/><path d="M${outline.map(([a, b]) => `${a} ${(length - b).toFixed(3)}`).join('L')}Z" fill="none" stroke="#000" stroke-width=".1"/></g>`;
+    x += width + 5;
+    return text;
+  });
+  return { nails, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${x.toFixed(2)}mm" height="${(tall + 10).toFixed(2)}mm" viewBox="0 0 ${x.toFixed(2)} ${(tall + 10).toFixed(2)}">${shapes.join('')}</svg>` };
+}

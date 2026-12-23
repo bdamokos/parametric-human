@@ -125,10 +125,35 @@ assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `length` | `0` | Free edge past the fingertip in millimetres, 0 to 12 |
-| `gloss` | `0.4`, or `1` with a colour | 0 is matt, 0.4 a bare nail, 1 polish |
+| `gloss` | `0.4`, or `1` with a colour or a picture | 0 is matt, 0.4 a bare nail, 1 polish |
 | `color` | none | Polish as `#rrggbb` |
+| `pictures` | none | [Your own pictures](#pictures-on-nails) |
 
 The mesh is `LOD0_nails` with the material `Human_nails`.
+
+### Pictures on nails
+
+Hand over any three.js texture. It is laid on the plate like a sticker, measured in millimetres along the curve, so circles stay round on every nail and at every length.
+
+```js
+const flowers = await new TextureLoader().loadAsync('flowers.png');
+
+assembleHuman(base, { nails: { pictures: flowers } });                                   // the same on every nail
+assembleHuman(base, { nails: { length: 5, pictures: { image: sunset, across: 'hand' } } }); // one picture over five nails
+assembleHuman(base, { nails: { color: '#a3173b', pictures: { ring: { image: heart, fit: 'contain', scale: .8 }, thumb_l: initials } } });
+```
+
+Name nails as `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. Where a picture is transparent the polish shows, or the bare nail.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `image` | | A three.js texture |
+| `fit` | `'cover'` | `cover` fills the nail and may cut the picture. `contain` shows all of it. `plate` stretches it over the nail, for artwork drawn on the template |
+| `at` | `[0, 0]` | Millimetres to the right and towards the tip |
+| `scale`, `turn` | `1`, `0` | Size, and degrees anticlockwise |
+| `across` | `'nail'` | `hand` lays one picture over the five nails side by side, as they lie on a table |
+
+For artwork drawn one to one, `nailTemplate(human, { length: 5 })` returns the `width`, `length` and `outline` of each nail in millimetres and an `svg` sheet with all ten. Draw on that sheet, cut out each rectangle and use `fit: 'plate'`.
 
 ## Sources
 

@@ -782,6 +782,7 @@ export default {
       "createStudioLights",
       "definePart",
       "measureDevice",
+      "nailTemplate",
       "planLevel"
     ],
     "./solvers": [
