@@ -151,8 +151,6 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     const miss = rows.reduce((sum, { name }) => sum + ((want[name] - measured[name]) / tolerance(name)) ** 2, 0) / Math.max(rows.length, 1);
     if (!best || miss < best.miss) best = { recipe, measured, miss };
     if (round === steps || last && miss > .97 * last.miss && miss <= last.miss) break;
-    skull = Object.fromEntries(free.map(([name, trait]) => [trait,
-      +Math.min(Math.max((skull[trait] ?? 0) + (want[name] - measured[name]) / (recipe.heightScale * SKULLS[trait]), -1), 1).toFixed(2)]));
     // Learn from the last step how this body answers (Broyden).
     if (last) {
       const step = theta.map((v, k) => v - last.theta[k]), size = step.reduce((sum, v) => sum + v * v, 0);
@@ -179,6 +177,8 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     add(unit(CURVY), 0, 1 / .5 ** 2);
     for (const [p, q, sd] of TIES) add(unit(p, q), 0, 1 / sd ** 2);
     theta = solve(a, b).map((v, k) => Math.min(Math.max(v, bounds[k][0]), bounds[k][1]));
+    skull = Object.fromEntries(free.map(([name, trait]) => [trait, +Math.min(Math.max(
+      (skull[trait] ?? 0) + (want[name] / Math.exp(theta[0]) - measured[name] / recipe.heightScale) / SKULLS[trait], -1), 1).toFixed(2)]));
   }
   const residuals = {}, beyond = [];
   for (const [name, value] of Object.entries(want)) {
