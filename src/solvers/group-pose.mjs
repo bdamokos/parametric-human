@@ -4,11 +4,12 @@ import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 import { sampleConversation } from './conversation.mjs';
 import { shifted } from './group-attention.mjs';
+import { createTableHands } from './group-table.mjs';
 import { restlessnessOf } from './idle-life.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { sampleStance } from './motor-variability.mjs';
 import { trackAt } from './track.mjs';
-import { DEG } from './vectors.mjs';
+import { DEG, smoothstep } from './vectors.mjs';
 
 const { abs, cos, sin, tan } = Math;
 const up = new Vector3(0, 1, 0), spine = ['spine_01', 'spine_02', 'spine_03'], neck = { neck_01: .45, head: .55 };
@@ -35,7 +36,9 @@ function talk(human, track, { plan, id }) {
     Object.assign(rig, { eye: to(rest.eye), forward: round(rest.forward), left: round(rest.left) });
     for (const side in rest.arms) rig.arms[side].shoulder = to(rest.arms[side].shoulder);
   };
-  return { place, claims: mixer => claimConversation(mixer, mine, id, { rig }), lean: t => sampleConversation(mine, id, t).balance };
+  // How far a gesture has an arm of theirs.
+  const arm = (side, t) => mine.participants[id].gestures.reduce((most, { hand, support, from, to }) => hand && hand !== side[0] && support?.hand !== side[0] ? most : Math.max(most, Math.min(smoothstep((t - from + .7) / .7), 1 - smoothstep((t - to) / .8))), 0);
+  return { place, arm, claims: mixer => claimConversation(mixer, mine, id, { rig }), lean: t => sampleConversation(mine, id, t).balance };
 }
 
 // Hands that lie on the hips stay there while the shoulders turn above them.
@@ -91,7 +94,7 @@ function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habi
 export function createGroupActor(human, plan, i, { conversation, ...options } = {}) {
   const track = plan.people[i], said = conversation && talk(human, track, conversation);
   const load = otherLeg(track, plan.shifts[i], options), lean = t => ({ ...said?.lean(t), load: load(t) });
-  const draw = createMeetingActor(human, track, { people: plan.people, ...said && { claims: said.claims }, lean, ...options }), { bones } = human;
+  const draw = createMeetingActor(human, track, { people: plan.people, ...said && { claims: said.claims }, lean, ...options }), { bones } = human, laid = plan.rests[i]?.length ? createTableHands(human, plan.rests[i]) : null;
   const { outline } = track.person, middle = new Vector3(), side = new Vector3();
   return function drawAt(t, state) {
     const at = trackAt(track, t);
@@ -113,6 +116,7 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
       turn(bones[name], side, share * head[1]);
     }
     if (round && frame.walking) solveArmClearance(human.skeleton, { swing: 1 });
+    laid?.(t, side => Math.max(frame.handUse?.share[side] ?? 0, said?.arm(side, t) ?? 0));
     if (human.look && free > 0) {
       const there = looksAt !== null && trackAt(plan.people[looksAt], t);
       bones.eye_l.getWorldPosition(middle).add(bones.eye_r.getWorldPosition(new Vector3())).multiplyScalar(.5);

@@ -1,7 +1,7 @@
 // Who talks, and where everybody looks meanwhile. Planned once from a seed as a
 // list of glances for each person, so any second can be asked for in any order.
 // The shares and delays come from measurements: docs/groups.md.
-import { randomOf } from './conversation.mjs';
+import { randomOf } from './conversation-timing.mjs';
 import { smoothstep } from './vectors.mjs';
 
 /**

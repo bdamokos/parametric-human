@@ -5,7 +5,9 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { bakePerson, createCrowd, followTrack, standClip, walkClip } from 'parametric-human/crowd';
 import { createGroupActor, describeWalker, measureOutline, planGroup, planStanding, sampleGroup, trackAt } from 'parametric-human/solvers';
+import { pads } from '../src/solvers/hand-pads.mjs';
 import { closest, outlineAt, TICK } from '../src/solvers/track.mjs';
+import { loadHuman } from 'parametric-human/node';
 import { passersby } from './support/passersby.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -14,6 +16,7 @@ const smaller = (o, k) => JSON.parse(JSON.stringify(o), (key, v) => typeof v ===
 const child = { ...woman, outline: smaller(woman.outline, .72), legLength: .72 * woman.legLength, speed: 1.1 };
 const cast = list => list.map((person, i) => ({ ...person, seed: i + 1 }));
 const comes = (person, at, x, z) => ({ ...person, arrive: at, from: { x, z } }), goes = (person, at, x, z) => ({ ...person, leave: at, to: { x, z } });
+const up = new Vector3(0, 1, 0);
 const wall = z => ({ from: { x: 4, z }, to: { x: -4, z } });
 const places = {
   'on open ground': { people: [goes(man, 30, 5, -2), woman, child, comes(chair, 10, -4, 2)] },
@@ -142,6 +145,21 @@ test('hands on the hips stay there while the shoulders turn', () => {
     far = Math.max(far, Math.abs(trunk));
   }
   assert.ok(far > 5, `the shoulders turn by no more than ${far} degrees`);
+});
+
+for (const sex of ['female', 'male']) test(`hands come over the edge of a table and lie on its top, ${sex}`, { skip: !process.env.HUMAN_BASES && 'needs HUMAN_BASES' }, async () => {
+  const human = assembleHuman(await loadHuman(`${process.env.HUMAN_BASES}/${sex}_base.glb`)), touch = pads(human);
+  human.setPose({ surfaceY: 0 });
+  const table = { x: 0, z: 0, radius: .35, table: true, height: 1.1 }, person = describeWalker(human, measureOutline(human));
+  const plan = planGroup({ people: [1, 2, 3].map(seed => ({ ...person, seed })), obstacles: [table], duration: 60, seed: 1 }), i = plan.rests.findIndex(list => list.some(({ at }) => at > 0));
+  const draw = createGroupActor(human, plan, i, { standing: planStanding(human, { seed: 1, uses: 0 }) }), { at, side } = plan.rests[i].find(({ at }) => at > 0);
+  for (let t = at; t < at + 2; t += .1) {
+    draw(t);
+    const s = side[0], heights = ['root_', 'thumb_03_', 'index_03_', 'middle_03_', 'ring_03_', 'pinky_03_'].map(name => touch(name + s, up)).filter(p => Math.hypot(p.x, p.z) < table.radius).map(p => 1000 * (p.y - table.height));
+    assert.ok(Math.min(...heights) > -4, `${(t - at).toFixed(1)} s on the way the hand is ${Math.min(...heights).toFixed(0)} mm in the table`);
+    if (t > at + 1.6) assert.ok(heights.length > 4 && Math.max(...heights) < 9, `the hand hovers: ${heights.map(Math.round)}`);
+  }
+  human.dispose();
 });
 
 test('a member of a crowd turns head and shoulders like the figure in its place', () => {

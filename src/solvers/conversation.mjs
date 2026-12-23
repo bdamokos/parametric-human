@@ -1,4 +1,4 @@
-import { conversationEase, finiteTime, lastAt, turnTiming, unit } from './conversation-timing.mjs';
+import { conversationEase, finiteTime, lastAt, randomOf, turnTiming, unit } from './conversation-timing.mjs';
 import { planFacialExpression, sampleFacialExpression } from './facial-expression.mjs';
 
 const KINDS = new Set(['beat', 'present', 'point', 'count', 'shrug']);
@@ -9,18 +9,6 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const order = (a, b) => a.from - b.from;
 const claspLead = .65, claspReturn = .74;
 export const conversationLookahead = 1.42;
-
-// Numbers from 0 to 1 that only the keys decide.
-export function randomOf(...keys) {
-  let state = 2166136261;
-  for (const char of JSON.stringify(keys)) state = Math.imul(state ^ char.charCodeAt(0), 16777619);
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let n = Math.imul(state ^ state >>> 15, 1 | state);
-    n ^= n + Math.imul(n ^ n >>> 7, 61 | n);
-    return ((n ^ n >>> 14) >>> 0) / 4294967296;
-  };
-}
 
 const rise = (t, from, peak) => conversationEase((t - from) / (peak - from));
 const pulse = (t, from, peak, to) => t < peak ? rise(t, from, peak) : 1 - rise(t, peak, to);

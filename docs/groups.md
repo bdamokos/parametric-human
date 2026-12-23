@@ -35,7 +35,7 @@ Plan once, then ask for any second in any order. The same people and seed give t
 | `middle` | The middle of the space they share, `{ x, z }` |
 | `relation` | `'close'`, `'friends'`, `'acquaintances'` or `'strangers'`, from near to far |
 | `noise` | Level around them in decibels. Above 60 they stand closer. |
-| `obstacles` | Walls `{ from, to }` with the room on their left, and tables `{ x, z, radius }` or `{ x, z, size: [w, d], yaw }`. Add `table: true` where people stand close to it. A table at the `middle` stays there and the group stands around it. |
+| `obstacles` | Walls `{ from, to }` with the room on their left, and tables `{ x, z, radius }` or `{ x, z, size: [w, d], yaw }`. Add `table: true` where people stand close to it. A table at the `middle` stays there and the group stands around it. With its `height` in metres, for instance 1.1, hands come to rest on a high table now and then. |
 | `clear` | Ways that stay free, `{ from, to, wide }`, such as the way through a door |
 | `passers` | People who walk past, `{ person, at, from, to }`. They go round the group. |
 | `turns` | Who speaks when: `{ speaker, at, until, addressee }`. A turn without an `addressee` is for everybody. Leave `turns` out and the seed decides. |
@@ -66,7 +66,7 @@ Whoever leaves says so with the body first: half a step back and a turn away, th
 
 Eyes go first, then the head, then, for a look far to the side, the shoulders. The feet stay until somebody has to move anyway. Heads and shoulders keep following the talk during small steps.
 
-Whoever takes the floor sometimes moves their weight to the other leg, and sometimes a few of the others do the same a little later, never all of them. `plan.shifts[i]` lists these as `{ at, until }`.
+Whoever takes the floor sometimes moves their weight to the other leg, and sometimes a few of the others do the same a little later, never all of them. `plan.shifts[i]` lists these as `{ at, until }`. `plan.rests[i]` lists the hands on a table, `{ at, until, side }`. A hand leaves it for a gesture and before a step.
 
 ## Words and gestures
 

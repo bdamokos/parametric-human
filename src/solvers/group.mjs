@@ -2,9 +2,10 @@
 // somebody joins, closes the ring when somebody goes, and looks at whom.
 // Planned once from the outlines and a seed. Every question about a second is
 // answered from the plan, in any order.
-import { randomOf } from './conversation.mjs';
+import { randomOf } from './conversation-timing.mjs';
 import { EYES, follow, HEAD, HEAD_SHARE, LAG, planGlances, planShifts, planTurns, trunkFor } from './group-attention.mjs';
 import { faceToFace, gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
+import { planRests } from './group-table.mjs';
 import { depth, halfWidth } from './outline.mjs';
 import { append, closest, createTrack, placeAt, planOnward, TICK, trackAt, walkAt } from './track.mjs';
 import { clamp, DEG, known, smoothstep } from './vectors.mjs';
@@ -28,7 +29,8 @@ const PERSON = ['arrive', 'from', 'leave', 'to'];
  * 'facing', 'corner', 'side' or 'half', and `facing` the side to which a shape
  * is open, in degrees to the left. `obstacles` are walls { from, to } with the
  * room on their left, and tables { x, z, radius } or { x, z, size, yaw } with
- * `table: true` where people may stand close. `clear` are ways { from, to, wide }
+ * `table: true` where people may stand close. Give a high table its `height` and
+ * hands come to rest on it. `clear` are ways { from, to, wide }
  * that stay free. `passers` walk past: { person, at, from, to }. `turns` say who
  * speaks: { speaker, at, until, addressee }. Without them a seed decides.
  */
@@ -416,6 +418,8 @@ export function planGroup(plan) {
     const to = aim(result, i, g, g.at), was = k ? aim(result, i, list[k - 1], g.at) : to;
     g.angle = hypot(to[0] - was[0], to[1] - was[1]);
   }));
+  const tables = obstacles.filter(({ table, height }) => table && height);
+  result.rests = people.map((_, i) => tables.length ? planRests(tracks[i], i, tables, { from: tracks[i].from ?? 0, duration, seed }) : []);
   // From here on whoever asks a track sees heads and shoulders turned, too.
   tracks.forEach((track, i) => i < people.length && (track.turned = (t, own) => attend(result, i, t, own)));
   makeRoom(tracks, Math.ceil(duration / TICK));
