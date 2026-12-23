@@ -2,9 +2,11 @@ import { garmentGrain } from './grain.mjs';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
 import { bindGarment } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { shade } from './coat-details.mjs';
+import { overlapSide, shade } from './coat-details.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
-import { finish } from './coat-tails-trim.mjs';
+import { coatPocket, finish } from './coat-tails-trim.mjs';
+import { hangOver } from '../shared/pocket-aside.mjs';
+import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
 
 const { abs, sin, cos, PI, max, min } = Math;
@@ -337,6 +339,7 @@ function panel(ctx, style, extras) {
     if (metalness) metals.push([start, points.length / 3, metalness]);
     return { first: start, cols, rows };
   }
+  const shellFaces = indices.length;
   const forepart = finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
@@ -370,6 +373,27 @@ function panel(ctx, style, extras) {
   geometry.computeVertexNormals();
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
   garmentGrain(figure, cloth, 'tails');
+  const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
+  // Which front a stitch belongs to where the two overlap.
+  const fronts = new Map();
+  for (let k = 0; k < quarters.length; k += 4) if (quarters[k + 1]) fronts.set(quarters[k], Math.sign(quarters[k + 1]));
+  if (pocket) for (const sign of pocket.shared ? [1] : [1, -1]) {
+    const beyond = i => !pocket.shared && fronts.get(i) === -sign;
+    const place = ([x, d]) => {
+      const { width, middle, depth } = section(fit, d), a = Math.asin(min(.995, x / width));
+      return [sign * x, belt - d, middle + depth * facing(a)];
+    };
+    declarePocket(figure, {
+      ...pocket, side: pocket.shared ? 'both' : sign > 0 ? 'l' : 'r', slot: ctx.spec.slot ?? 'top', level, shells: [{ mesh: cloth, faces: shellFaces, apart: beyond },
+        { mesh, faces: upper.index.count, apart: sleeved }], tucked: fit.flaps, inner: fit.shades,
+      // The upper front moves up to its edge, the one beneath stays under it.
+      ahead: pocket.shared ? undefined : sign === overlapSide(ctx) ? .115 : pocket.ahead,
+      lining: shade(main, .5), bag: pocket.bag ?? (length - pocket.mouth[4][1]) / cos(pocket.heading) - .022, axis: { x: pocket.shared ? 0 : sign * .03, z: fit.hip.z }, low: pocket.pouch && belt - length + pocket.pouch,
+      mouth: pocket.mouth.map(place),
+    });
+  }
+  const parting = pattern.vents?.find(v => !v.a);
+  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting), joined: parting && !opens ? parting.start * length : 0, quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);

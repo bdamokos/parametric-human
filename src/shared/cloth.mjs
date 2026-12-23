@@ -162,7 +162,7 @@ export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
   // The outfits of a child come in one piece and are already fitted to each other.
   const layers = figure.meta.kind === 'child' ? fitted : layerContact(figure, panels);
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, quietly };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
@@ -177,8 +177,10 @@ export function registerMotion(figure, clothes) {
     if (!draped.has(level)) {
       draped.add(level);
       for (const hook of clothes) hook.drape?.(figure.state, level);
+      state.pockets?.lay(level);
     }
-    layers.settle(level);
+    layers.settle(level, undefined, state.pockets?.part(level));
+    state.pockets?.show(level);
     return level;
   }
   function sleeves(level) {
@@ -194,7 +196,9 @@ export function registerMotion(figure, clothes) {
   }
   function restore() {
     release();
+    state.pockets?.hide();
     layers.restore();
+    state.pockets?.lift();
     draped.clear();
   }
   function lay(level = shownLevel(figure)) {
@@ -242,6 +246,18 @@ export function registerMotion(figure, clothes) {
     driveHelpers();
     if (!sleeved.has(level) || trunk.turned()) lay(level);
     else if (arms.turned()) release();
+    sleeves(level);
+  }
+  // Hands that go into pockets, or come out, change the cloth itself. They hold
+  // until the next pose.
+  function pocket(hands) {
+    state.owner?.restore();
+    if (hands !== state.pockets) {
+      restore();
+      state.pockets = hands;
+    }
+    const level = shownLevel(figure);
+    lay(level);
     sleeves(level);
   }
   // Trousers as the seat presses them in this pose, or as they were cut.
@@ -304,6 +320,7 @@ export function registerMotion(figure, clothes) {
     restore: quiet(() => {
       state.owner?.restore();
       restore();
+      state.pockets = null;
     }),
     // Another level takes up the pose, and the motion if there is any.
     show: quiet(level => {

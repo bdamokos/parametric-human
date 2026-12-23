@@ -17,6 +17,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
 | `solveArmClearance(skeleton, { left, right, swing, up })` | [Rest free arms against the body and clothes](#free-arms) after custom arm animation |
+| `createPocketHands(figure, { left, right })` | [Hands in pockets](#hands-in-pockets), standing or walking, with the cloth lying over the fingers |
 | `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. Answers one instant: use the next two for motion. |
 | `planArmMotion(skeleton, targets, { from, to, pose })` | [Arms that move through time](#arms-in-motion) towards known targets, clear of the body and of each other. Seekable. |
 | `prepareArmMotion(skeleton, targets, options)` | The same plan, made between frames |
@@ -76,6 +77,31 @@ function draw(seconds) {
 - **Between frames.** `await prepareArmMotion(skeleton, targets, options)` makes the same plan in slices of `budget` milliseconds (default 5) while the page keeps drawing. One slice holds at least one `pose`, which can take 50 ms in heavy clothes. Pose the figure anew in every frame meanwhile, as planning leaves its clothes in another pose. Stop it with an `AbortSignal` in `signal`; it then resolves to `null`.
 
 `createArmMotion(skeleton)` returns `{ solve(targets, dt), reset() }` for a hand that follows a pointer or a tracker. The elbow chases the best answer with limited speed. It sees only the present, so where two arms run into each other the hand waits at the other arm or slides round it, `positionError` says how far it is behind, and it catches up when the way is free. A hand whose target sits on a joint of the other arm comes down on it from the side of its palm. An arm that starts inside the body passes through after 0.3 s if there is no other way, so start from a clear pose: free arms are clear of the body in every standing pose and lie on the lap with `seat: true`. When a target goes missing, the arm holds the last one for a fifth of a second and then lets go over half a second. Call `reset()` after a cut.
+
+## Hands in pockets
+
+Put one hand or both in the pockets of whatever the figure wears. The hand goes in through the pocket's own mouth, the cloth rises over the knuckles and fingers, and the arm follows the pocket in every pose.
+
+```js
+import { createPocketHands } from 'parametric-human/solvers';
+
+const hands = createPocketHands(human, { left: 'auto', right: { pocket: 'auto', thumb: 'out' } });
+human.setPose({});
+hands.apply();
+
+function walk(seconds) {
+  evaluateLocomotionPose(skeleton, route, seconds);
+  hands.apply();
+}
+```
+
+- Call `apply()` after every pose or walking sample, in place of the helper driver. The next `setPose` puts the arms and the clothes back.
+- `'auto'` takes the outermost garment with a pocket on that side. `hands.pockets('left')` lists the names you can use instead: `'front'` for trousers, `'side'` for a coat or jacket and `'pouch'` for a hoodie. Clothes without a pocket in reach throw a `RangeError` that names the pockets there are.
+- `thumb: 'out'` rests the thumb along the outside of the pocket. `depth` runs from 0, beside the pocket, to 1, all the way in. The cloth is shaped again for each new depth. For both hands that takes 15 to 55 ms on a laptop, or 6 to 13 ms with `setLOD(1)`, so it is quick enough to scrub but drops frames in a game.
+- `hands.set({ left: null })` takes a hand out. A side you leave out stays with the pose, so the other arm can swing, wave or hold something.
+- With `'front'` under an open jacket or a cardigan, the front is swept back and catches behind the wrist. The hem of an untucked shirt rides up. A long buttoned coat covers the trouser pockets.
+
+The first `apply()` prepares the hands and their pockets in about half a second. Call it once while loading. After that, two hands in pockets add about 1 ms to a frame, or 0.4 ms with `setLOD(1)`.
 
 ## Walking
 

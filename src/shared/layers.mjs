@@ -35,8 +35,8 @@ const slotOf = mesh => mesh.material.name.slice(8);
 
 // The corners of the triangles. A garment without an index repeats them, so
 // use the first stitch in each place of the pattern.
-function cornersOf({ geometry: { index } }, array) {
-  if (index) return index.array;
+function cornersOf({ geometry: { index, userData } }, array) {
+  if (index) return (userData.sewnIndex ?? index).array;
   const places = new Map();
   return Uint32Array.from({ length: array.length / 3 }, (_, i) => {
     const place = array.subarray(3 * i, 3 * i + 3).join();
@@ -199,7 +199,7 @@ function triangleField(faces, points) {
 // shell, its lining, a placket and a pocket all move as one thickness. A shirt
 // front sewn into a coat rides along behind it, but gives it no shape.
 const slots = 9;
-function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1]) {
+function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], undone = closed && !closed.fastened) {
   const parts = [...meshes, ...riders].map(mesh => {
     const array = cut.get(mesh), ids = [];
     for (let i = 0; i < array.length / 3; i++) if (array[3 * i + 1] < top && !isArm(mesh, i)) ids.push(i);
@@ -235,7 +235,7 @@ function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1]) {
   const radius = i => Math.hypot(rest[3 * i], rest[3 * i + 2] - axis);
   // The bodice that parted fronts leave behind stays on the body.
   const bodice = new Float32Array(count);
-  if (closed) for (let m = 0, i = 0; m < parts.length; m++) for (const id of parts[m].ids) {
+  if (undone) for (let m = 0, i = 0; m < parts.length; m++) for (const id of parts[m].ids) {
     const x = rest[3 * i], moved = Math.abs(x - closed.get(parts[m].mesh)[3 * id]);
     if (rest[3 * i + 2] > axis) bodice[i] = smoothstep(rest[3 * i + 1] - belt, -.05, -.02)
       * (1 - smoothstep(Math.abs(x), .05, .09)) * (1 - smoothstep(moved, .001, .01));
@@ -518,6 +518,7 @@ function fullness(cloth, cols) {
 }
 
 function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}) {
+  const undone = closed && !closed.fastened;
   const { skeleton, bones } = figure;
   const garments = figure.lod[level].filter(isGarment);
   // The shirt in the opening of a coat stays tucked in on the body, and only
@@ -538,14 +539,14 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   };
   if (!inner.length || !top.length) return null;
   // A tucked top ends at the waistband and has nothing beneath it.
-  const cloth = net(top, skirt || closed ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
+  const cloth = net(top, skirt || undone ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
   if (!cloth) return null;
   const { parts, count, faced: sewn, faces, rest, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, ring, cells } = cloth;
   const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
   if (!under.parts.length) return null;
   // The hem of a top rides up over a lap. The allowance turned in at the waist
   // stays on the body there, as it does behind fronts that hang open.
-  const stays = Float32Array.from({ length: count }, (_, i) => closed || !coated && !skirt ? Math.max(tucked[i], bodice[i]) : 0);
+  const stays = Float32Array.from({ length: count }, (_, i) => undone || !coated && !skirt ? Math.max(tucked[i], bodice[i]) : 0);
 
   const matrices = new Float64Array(12 * skeleton.bones.length), points = new Float64Array(3 * count);
   const need = new Float64Array(size), lift = new Float64Array(size), path = new Float64Array(3 * size), matrix = new Float64Array(12);
@@ -804,7 +805,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     need.fill(-clear);
     way.fill(0);
     let touching = false;
-    const snug = level && skirt && !coated ? 2 * lie : lie, far = skirt ? .025 : lerp(reach, beneathSkirt ? .018 : .052, bent);
+    // Fronts swept off a pocket already lie outside the cloth below.
+    const snug = level && skirt && !coated ? 2 * lie : lie, far = skirt ? .025 : lerp(closed?.fastened ? .03 : reach, beneathSkirt ? .018 : .052, bent);
     for (const patch of patches) {
       const off = 3 * patch[0] < outward ? gap : hidden;
       if (crossing(patch[0], off + clear, far) === -Infinity) continue;
@@ -1500,7 +1502,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
     settle(level, moving, part = null) {
       if (settled[level]) return;
       settled[level] = true;
-      const key = level + (part ? '-parted' : '');
+      const key = level + (part ? '-parted' + (part.key ?? '') : '');
       cast(level);
       const skirt = skirtOn(level);
       if (skirt && !swinging) {
@@ -1509,7 +1511,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
         states[lap]?.lay();
         states[lap]?.settle();
       }
-      if (!(key in nets)) nets[key] = contact(figure, level, panels, part(cut), cut);
+      if (!(key in nets)) nets[key] = contact(figure, level, panels, part(cut), part.closed ?? cut);
       states[key] ??= nets[key]?.();
       if (!swinging) states[key]?.lay();
       states[key]?.settle(moving);

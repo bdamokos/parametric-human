@@ -815,6 +815,7 @@ export default {
       "solveGrip",
       "solveHandshape",
       "createPhoneInteraction",
+      "createPocketHands",
       "samplePhoneGesture",
       "gripTarget",
       "planHandTransition",

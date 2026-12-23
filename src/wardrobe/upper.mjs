@@ -15,6 +15,7 @@ import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
+import { trimPockets } from '../shared/pocket-cloth.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
 
@@ -77,6 +78,7 @@ export function upper(spec) {
         if (tail) fits[level].push(tail);
         const details = spec.decorate && sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate);
         if (details) spec.finishDetails?.(details, ctx);
+        if (details) trimPockets(figure, slot, level, details);
         garmentGrain(figure, mesh, 'bodice');
         if (motion.length) {
           motionPanel(figure, mesh, 'sleeve', motion);
