@@ -22,7 +22,7 @@ const own = Object.fromEntries(['l', 'r'].map(side => {
   const name = new RegExp(`^(?:upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|socket_wrist)(?:_\\w+)?_${side}$`);
   return [side, { has: joint => name.test(joint) }];
 }));
-const limbs = { has: joint => own.l.has(joint) || own.r.has(joint) }, sideOfArm = /^(?:upperarm|lowerarm|hand)_/;
+const limbs = { has: joint => own.l.has(joint) || own.r.has(joint) };
 const sideOf = side => {
   if (['l', 'left'].includes(side)) return 'l';
   if (['r', 'right'].includes(side)) return 'r';
@@ -384,10 +384,10 @@ export function createTouch(figure) {
     return spec;
   }
 
-  // Move a hand without turning it. Shoulder, elbow and wrist stay in the plane
-  // they are in, so a small move bends the arm a little.
-  function shift(side, by) {
-    const [upper, lower, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones[name + side]), facing = hand.getWorldQuaternion(new Quaternion());
+  // Move and turn a hand. Shoulder, elbow and wrist stay in the plane they are
+  // in, so a small move bends the arm a little.
+  function shift(side, by, spin) {
+    const [upper, lower, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones[name + side]), facing = hand.getWorldQuaternion(new Quaternion()).premultiply(spin);
     const [shoulder, elbow, wrist] = [upper, lower, hand].map(bone => v().setFromMatrixPosition(bone.matrixWorld)), goal = wrist.clone().add(by);
     const turn = (bone, by) => {
       bone.quaternion.copy(bone.parent.getWorldQuaternion(new Quaternion()).invert().multiply(by).multiply(bone.getWorldQuaternion(new Quaternion())));
@@ -415,19 +415,20 @@ export function createTouch(figure) {
       p.add(now.clampLength(0, .03));
     }
     const target = toWorld(goal.frame, p, new Quaternion().fromArray(goal.quaternion));
-    // Go to where the other arm will be, not after it on its way there.
-    if (goal.still && w < 1) {
-      const rest = toWorld('spine_03', v(...goal.still.position), new Quaternion(...goal.still.quaternion));
-      target.position.lerp(rest.position, 1 - w);
-      target.quaternion.slerp(rest.quaternion, 1 - w);
-    }
-    const capsules = [...w < 1 && goal.bars ? inWorld(goal.bars) : crossing(s, goal.over, goal.room), ...inWorld(goal.trunk ?? [])];
-    const arm = bend(s, target, capsules, goal.pressed);
+    // On the way, bend the arm as it will rest on the place and move it from
+    // there. A new solution in every frame would let the elbow jump.
+    const rest = goal.still && toWorld('spine_03', v(...goal.still.position), new Quaternion(...goal.still.quaternion));
+    const capsules = [...rest && goal.bars ? inWorld(goal.bars) : crossing(s, goal.over, goal.room), ...inWorld(goal.trunk ?? [])];
+    const arm = bend(s, rest ?? target, capsules, goal.pressed);
     skins[s].model.apply(goal.digits);
     if (w < 1) limb(s).forEach((bone, i) => bone.quaternion.copy(base[i].clone().slerp(bone.quaternion, w)));
     bones['clavicle_' + s].updateMatrixWorld(true);
-    // Swing out around the body on the way.
-    if (goal.swing) shift(s, v(...goal.swing).multiplyScalar(figure.root.scale.x).applyQuaternion(bones.spine_03.getWorldQuaternion(new Quaternion()).multiply(upright('spine_03'))));
+    if (rest) {
+      const by = target.position.sub(rest.position).multiplyScalar(w), spin = target.quaternion.multiply(rest.quaternion.invert());
+      // Swing out around the body.
+      if (goal.swing) by.add(v(...goal.swing).multiplyScalar(figure.root.scale.x).applyQuaternion(bones.spine_03.getWorldQuaternion(new Quaternion()).multiply(upright('spine_03'))));
+      shift(s, by, new Quaternion().slerp(spin, w));
+    }
     return arm;
   }
 
@@ -466,6 +467,7 @@ export function createTouch(figure) {
     return { skin, at: { p, q }, parts: reader.around(bone, p, .16, { has: joint => !own[side].has(joint) }).filter(part => part.kind === 'cloth') };
   }
 
+  // A hand pose as seen from the chest.
   function still({ frame, position, quaternion }) {
     const p = v(), q = new Quaternion();
     m.compose(v(...position), new Quaternion(...quaternion), v(1, 1, 1)).premultiply(bones[frame].matrixWorld).premultiply(reader.space('spine_03')).decompose(p, q, v());
@@ -508,21 +510,18 @@ export function createTouch(figure) {
       const { skin, at, parts } = underSleeve(side, target.bone);
       solved.dent = entry.hands[name].dent = [...solved.dent, ...dentOf(figure.lod[0], skin, parts, at, () => .006)];
     }
-    // Where the arm to cross is now, and the place on it, as seen from the chest.
+    // The arm to cross, as seen from the chest.
     if (over) entry.hands[name].bars = crossing(side, over, room).map(({ a, end, radius }) => [...[a, end].flatMap(p => p.applyMatrix4(reader.space('spine_03')).toArray()), radius / figure.root.scale.x]);
-    if (sideOfArm.test(target.bone)) {
-      entry.hands[name].still = still(entry.hands[name]);
-    }
     const { arm } = last[side];
     if (arm.pressed) entry.hands[name].pressed = arm.pressed;
-    return { ...solved, name, spec: entry.hands[name], pose: entry, arm, reached: reaches(solved, arm) };
+    return { ...solved, name, spec: { ...entry.hands[name], still: still(entry.hands[name]) }, pose: entry, arm, reached: reaches(solved, arm) };
   }
 
   // One touch held still.
   const hold = (touch, { pose = {}, rounds } = {}) => dents.without(() => {
     const solved = solve(read(touch), pose, { rounds });
-    solved.pose.hands[solved.name].dent = [{ parts: solved.dent, share: 1 }];
-    return solved;
+    const spec = Object.assign(solved.pose.hands[solved.name], { dent: [{ parts: solved.dent, share: 1 }] });
+    return { ...solved, spec };
   });
 
   // Touches in time. Each one: { hand, place, using, start, reach, hold, leave,
@@ -572,7 +571,7 @@ export function createTouch(figure) {
           from = contact(side, along(middle.at, offset, frame), grip, { start: from, home: middle, bars: middle.spec.trunk, over: middle.spec.over, room: middle.spec.room });
           solved.push(from);
           const key = { ...middle.spec, position: from.p.toArray(), quaternion: from.q.toArray(), digits: Array.from(from.values), dent: from.dent };
-          return key.still ? { ...key, still: still(key) } : key;
+          return { ...key, still: still(key) };
         });
         // Round again without a step.
         if (loop) keys[keys.length - 1] = keys[0];
