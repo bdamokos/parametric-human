@@ -121,7 +121,7 @@ for (const file of files) {
     assert.ok(Math.abs(high - meta.nativeHeight) < .015, 'height ' + high);
   });
 
-  test(file + ' has the proportions of a measured adult', { skip: !survey[meta.family] }, () => {
+  test(file + ' has the proportions of a measured adult', { skip: !survey[meta.family] && 'no survey for ' + meta.family }, () => {
     for (const [name, share] of Object.entries(proportions(figure()))) {
       const [mean, deviation] = survey[meta.family][name], z = (share - mean) / deviation;
       // 95% of adults lie within two standard deviations.

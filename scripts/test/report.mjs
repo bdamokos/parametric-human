@@ -5,6 +5,6 @@ export default async function* (source) {
     const { name, nesting, details, skip } = data, failed = type === 'test:fail';
     if (nesting && !failed) continue;
     const cause = details.error?.cause ?? details.error;
-    yield JSON.stringify({ name, nesting, failed, skipped: skip !== undefined, seconds: details.duration_ms / 1000, message: failed ? String(cause?.message ?? cause).slice(0, 2000) : undefined }) + '\n';
+    yield JSON.stringify({ name, nesting, failed, skipped: skip === undefined ? undefined : typeof skip === 'string' && skip || 'no reason given', seconds: details.duration_ms / 1000, message: failed ? String(cause?.message ?? cause).slice(0, 2000) : undefined }) + '\n';
   }
 }
