@@ -15,9 +15,10 @@ from .source import smooth
 
 MM = .001
 RISE = 9.3       # travel of the cheek above the smile fold
-ROUND = 5      # how far it comes forward under the eye
+ROUND = 6      # how far it comes forward under the eye
 LID = 4.4      # lift of the middle of the lower lid
-ROLL = 2.4     # fullness of the strip of muscle under the lashes
+HOOD = 1.1     # and how far the upper one comes down
+ROLL = 1.9     # fullness of the strip of muscle under the lashes
 CREASE = 2.2   # depth of the smile fold
 TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
 CALM = .3      # share of a polite smile in the face at rest
@@ -69,14 +70,18 @@ def lift(source, rest, eyes, chart, expression):
     face = smooth(centre[1]+.075, centre[1]+.045, skin[:, 1])
     # Beside the eye nothing stops the cheek, so it rides up to the temple and
     # gathers the skin at the outer corner.
-    beside = smooth(eye+9, eye+20, d)
+    under = smooth(2, -3, z)
+    beside = smooth(eye+9-3*under, eye+20-under, d)
     slide = np.interp(z-11*beside, (cz-14, cz, cz+14, -38, -28, -18, -9, -4), (0, .35, .8, 1, .95, .62, .2, 0))
     slide *= smooth(eye-20, eye-3, d)*smooth(eye+40, eye+14, d)
-    full = bump(np.hypot((d-eye-7)/30, (z+33+.25*(d-eye))/24))
+    full = bump(np.hypot((d-eye-7)/30, (z+29+.25*(d-eye))/24))
     full *= smooth(15, 26, d)
-    lid = bump((d-eye)/17)*smooth(-14, -6, z)*smooth(2, -3, z)
+    lid = bump((d-eye)/17)*smooth(-14, -6, z)*under
+    hood = bump((d-eye-2)/18)*smooth(1, 4, z)*smooth(17, 7, z)
     roll = bump((d-eye)/18)*bump((z+8.5)/5.5)
     foot = bump(np.hypot((d-eye-19)/13, (z+4)/15))
+    # A tendon holds the outer corner of the eye. The skin beyond gathers towards it.
+    tendon = smooth(eye+21, eye+14, d)*smooth(eye+4, eye+9, d)*smooth(13, 5, abs(z))
     # The skin that is free to follow: the cheek, from the lip and the wing of the nose to the ear.
     middle = (d < 3) & (away > 7) & (away < 26) & (z > cz)
     base = z[middle][np.argmax(skin[middle, 1])]
@@ -103,9 +108,11 @@ def lift(source, rest, eyes, chart, expression):
         new = settle(source, free, rim, guide, firm)
         new[:, 1] += cheek*half*CREASE*crease
         new = rim+share[:, None]*(new-rim)
-        new[:, 2] += ring*LID*lid*face
+        # The ring round the eye draws both lids together, the lower one most.
+        new[:, 2] += ring*(LID*lid-HOOD*hood)*face
         new[:, 1] -= ring*(.4*lid+ROLL*roll)*face
         new[:, 0] -= ring*np.sign(x)*1.6*foot*face
+        new[:, 0] *= 1-tendon*face
         expression[name][source.body] = new*MM
 
 
