@@ -162,6 +162,7 @@ const compact = (level, person) => {
 // `full` milliseconds of a picture, as their levels estimate it.
 export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = readsBlocks(), loads = 4, full = 50, shadows = true } = {}) {
   if (!people?.length) throw new TypeError('Expected at least one person from bakePerson or unpackPeople');
+  if (!(full >= 0)) throw new RangeError('Expected `full` in milliseconds, or 0 for no full figures');
   const root = new Group(), depth = people[0].levels.length, odd = people.find(({ levels }) => levels.length !== depth || levels.some(({ texels }, l) => texels !== people[0].levels[l].texels));
   if (odd) throw new RangeError(`${odd.name} was baked with other levels than ${people[0].name}. Everybody in a crowd needs the same`);
   switches ??= [420, 200, 60].slice(-depth + 1 || 3);
@@ -377,7 +378,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   function places(order) {
     const seen = new Set();
     let left = full;
-    for (const { hero } of order.filter(({ hero, inView }) => hero && inView).sort((a, b) => b.pixels * (b.hero.shown ? 1.15 : 1) - a.pixels * (a.hero.shown ? 1.15 : 1))) if (!seen.size || hero.price <= left) {
+    for (const { hero } of order.filter(({ hero, inView }) => hero && inView).sort((a, b) => b.pixels * (b.hero.shown ? 1.15 : 1) - a.pixels * (a.hero.shown ? 1.15 : 1))) if (full && !seen.size || hero.price <= left) {
       seen.add(hero);
       left -= hero.price;
     }
@@ -421,6 +422,8 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     });
     for (let l = heights.length - 2; l >= 0; l--) heights[l] = Math.max(heights[l], heights[l + 1] * (1 + overlap));
     const seen = places(order);
+    // Large things go to the GPU as soon as there is one, a figure at a time.
+    if (stage && !wait) order.find(({ hero }) => hero?.large)?.hero.load(stage);
     for (const member of order) {
       const { id, person, pixels } = member, wanted = [];
       let l = 0, t = 0;

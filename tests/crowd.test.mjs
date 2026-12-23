@@ -10,6 +10,7 @@ import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip 
 import { loadHuman } from 'parametric-human/node';
 import { sendAhead } from '../src/crowd/ahead.mjs';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
+import { openPose } from '../src/crowd/bake.mjs';
 import { follow, shareAnew } from '../src/crowd/motion.mjs';
 import { createRays } from '../src/crowd/rays.mjs';
 import { shell } from '../src/crowd/shell.mjs';
@@ -87,6 +88,27 @@ test('things that move on their own keep up with the clip and come away unharmed
   assert.ok(member.hero.seat.visible && cart.getWorldPosition(new Vector3()).distanceTo(apart) < 1e-5);
   release();
   assert.ok(cart.parent === scene && bag.parent === human.bones.hand_l);
+  crowd.dispose();
+  human.dispose();
+});
+
+test('a figure that is moved by hand stands where its member does, and the member copies its pose', () => {
+  const human = assembleHuman(syntheticHuman());
+  human.setPose(openPose);
+  const rest = human.bones.lowerarm_l.getWorldPosition(new Vector3()), baked = bakePerson(human, { levels: small, live: true }), crowd = createCrowd([baked], options), member = crowd.add(baked, { position: [1, 0, -3], heading: .7 });
+  let flex = 0;
+  // Whoever moves it has it somewhere else.
+  crowd.promote(member, human, { read: () => { human.setPose({ surfaceY: 0, root: { x: 4, z: 2, yaw: 80 }, joints: { elbow_l: { flex } } }); return baked.read(); } });
+  const arm = baked.joints.indexOf('lowerarm_l'), place = new Matrix4().makeRotationY(member.heading).setPosition(member.position), copies = [0, 90].map(angle => {
+    flex = angle;
+    look(crowd);
+    const elbow = human.bones.lowerarm_l.getWorldPosition(new Vector3()), [a, b, c, x, d, e, f, y, g, h, i, z] = member.pose.slice(12 * arm);
+    // The same joint of the double, from where it was in the bake.
+    const double = rest.clone().applyMatrix4(new Matrix4().set(a, b, c, x, d, e, f, y, g, h, i, z, 0, 0, 0, 1)).applyMatrix4(place);
+    assert.ok(member.hero.seat.visible && double.distanceTo(elbow) < .02, `${double.distanceTo(elbow)} m apart`);
+    return [a, b, c, d, e, f, g, h, i];
+  });
+  assert.ok(Math.hypot(...copies[0].map((v, i) => v - copies[1][i])) > .8, 'the forearm turned');
   crowd.dispose();
   human.dispose();
 });
@@ -389,8 +411,47 @@ test('a tape shows between its samples what the solver wrote, late starters incl
   assert.equal(other.geometry.attributes.position.version, 0, 'what stays still is not sent again');
 });
 
+test('the light meshes of a full figure keep swinging once their cloth is shown again', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
+  const stride = { ...nod, settle: .2, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
+  crowd.promote(member, human, { clips: { nod: stride } });
+  const run = (from, to) => { for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080 }); };
+  const moved = level => {
+    const { position } = human.lod[level].find(mesh => /^Garment_/.test(mesh.material.name)).geometry.attributes, before = position.array.slice();
+    return () => position.array.reduce((most, v, i) => Math.max(most, Math.abs(v - before[i])), 0);
+  };
+  for (const [level, start] of [[0, 0], [1, 200]]) {
+    human.setLOD(level);
+    run(start, start + 180);
+    assert.ok(!member.hero.waits, 'one round of it is known');
+    const far = moved(level);
+    run(start + 180, start + 200);
+    assert.ok(far() > .01, `level ${level}: the skirt moves ${far()} m in a third of a round`);
+  }
+  crowd.dispose();
+  human.dispose();
+});
+
+test('a figure that joins before the first picture sends what is large in the second, while it is far away', () => {
+  const sent = [], drawn = [], renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render: object => drawn.push(object), initTexture: texture => sent.push(texture) };
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -60] });
+  crowd.promote(member, human, { clips: { nod } });
+  crowd.update(camera, 0, { height: 1080 });
+  assert.equal(sent.length, 0);
+  // The first picture tells the crowd what it is drawn with.
+  const [{ geometry, material, onBeforeRender }] = crowd.root.children;
+  onBeforeRender.call(crowd.root.children[0], renderer, null, camera, geometry, material);
+  crowd.update(camera, .02, { height: 1080 });
+  assert.ok(sent.length && !member.hero.shown && !member.hero.large, sent.length + ' textures');
+  const { length } = sent;
+  crowd.update(camera, .04, { height: 1080 });
+  assert.equal(sent.length, length, 'once is enough');
+  crowd.dispose();
+  human.dispose();
+});
+
 test('figures that share a geometry get ready without taking it from each other', () => {
-  const renderer = { getRenderTarget: () => null, setRenderTarget() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } }, drawn = [];
+  const renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } }, drawn = [];
   const shared = new PlaneGeometry(1, 1, 4, 4), stage = { renderer, scene: null, camera: null, target: null }, [a, b] = [1, 2].map(() => new Mesh(shared, new MeshStandardMaterial()));
   // As the renderer goes about it, for the picture and for shadows.
   const draw = mesh => { for (const pass of ['Render', 'Shadow']) if (mesh.layers.mask) {
@@ -428,6 +489,23 @@ test('the nearest become full figures as far as time allows, and make way when s
   assert.ok(members.every(({ hero }) => hero.shown));
   crowd.dispose();
   for (const human of humans) human.dispose();
+});
+
+test('a full figure fades out when its member goes on with a clip it lacks, and `full: 0` keeps it out', () => {
+  const human = assembleHuman(syntheticHuman()), both = { ...people[0], clips: { ...people[0].clips, wave: people[0].clips.nod } }, crowd = createCrowd([both], options), member = crowd.add(both, { position: [0, 0, -2.5], clip: 'nod' });
+  crowd.promote(member, human, { clips: { nod } });
+  const run = (from, to) => Array.from({ length: to - from }, (_, i) => { crowd.update(camera, (from + i) / 60, { height: 1080 }); return member.level; });
+  assert.equal(run(0, 40).at(-1), -1);
+  member.clip = 'wave';
+  const fade = run(40, 70);
+  assert.ok(fade[0] > -1 && fade[0] < -.8 && fade.at(-1) === 0 && fade.every((v, i) => !i || v >= fade[i - 1] && v - fade[i - 1] < .1), fade.map(v => v.toFixed(2)).join(' '));
+  crowd.dispose();
+  const none = createCrowd([both], { ...options, full: 0 }), alone = none.add(both, { position: [0, 0, -2.5], clip: 'nod' });
+  none.promote(alone, human, { clips: { nod } });
+  for (let f = 0; f < 60; f++) none.update(camera, f / 60, { height: 1080 });
+  assert.equal(alone.level, 0);
+  none.dispose();
+  human.dispose();
 });
 
 test('a full figure changes clip along with its member', () => {
@@ -471,6 +549,7 @@ test('a crowd says what is wrong', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0]), [person] = people;
   assert.throws(() => createCrowd([]), /at least one person/);
   assert.throws(() => createCrowd([person, { ...person, name: 'far', levels: person.levels.slice(1) }]), /far was baked with other levels than a/);
+  for (const full of [-1, NaN, 'many']) assert.throws(() => createCrowd(people, { ...options, full }), /full/);
   assert.throws(() => crowd.add(person, { clip: 'run' }), /has no clip named run/);
   assert.throws(() => crowd.update(camera, 0), /height/);
   assert.throws(() => crowd.promote(member, human, {}), /clips/);

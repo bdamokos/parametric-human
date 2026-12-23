@@ -44,6 +44,13 @@ export function createHero(root, member, human, { clips, read, things, height, b
     const { place: { origin, drift, turn } } = member.person.clips[clip];
     return to.makeRotationY(turn).multiply(inner.makeTranslation(-origin[0] - drift[0] * at, 0, -origin[1] - drift[1] * at));
   };
+  // What the figure plays. When its member goes on with a clip that it doesn't
+  // have, it stays in its last pose until it has faded.
+  let held = [];
+  const has = ({ clip }) => clips[clip], plays = seconds => {
+    const list = moments(seconds).filter(has), all = list.reduce((sum, { share }) => sum + share, 0);
+    return held = all ? list.map(moment => ({ ...moment, share: moment.share / all })) : held.slice(0, 1).map(moment => ({ ...moment, share: 1 }));
+  };
   const pelvis = human.bones.pelvis ?? bones[0], from = bones.map(() => ({ position: new Vector3(), turn: new Quaternion() })), hips = [new Matrix4(), new Matrix4()];
   // Two clips at once: turn every joint part of the way, and bring the hips
   // along in the member's own space.
@@ -73,7 +80,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     return spot.set(0, 0, (seconds - end) * member.person.clips[member.clip].speed * member.rate).applyAxisAngle(up, member.heading).add(member.position);
   };
   function put(seconds) {
-    const list = moments(seconds);
+    const list = plays(seconds);
     // Solvers for the feet work in world space, so pose the figure on its own.
     human.root.removeFromParent();
     for (const { holder } of holders) {
@@ -119,14 +126,23 @@ export function createHero(root, member, human, { clips, read, things, height, b
     return speed.distanceTo(usual) < sudden && Math.abs(ahead) < sudden;
   }
 
-  // Cloth and hair move where the figure moves: across the scene.
-  const wardrobe = settles ? createTapes(human.lod[0].filter(mesh => mesh.isMesh)) : null, tapes = {}, flow = settles ? createFlow(human, put) : null, sender = sendAhead([human.root, ...things], known);
+  // Cloth and hair move where the figure moves: across the scene. The solver
+  // works on the meshes that show, so the light ones have tapes of their own.
+  const light = () => +!!human.lod[1]?.some(mesh => mesh.visible && !human.lod[0].includes(mesh));
+  const flow = settles ? createFlow(human, put) : null, sender = sendAhead([human.root, ...things]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
+  let wardrobe = racks?.[light()];
+  if (known) sender.load(known);
   flow?.prepare();
   let sent = false;
   // How much of the cloth comes from tapes, and for how long it has been
   // solved while nothing changed.
   let taped = 0, since = 0;
   function dress(seconds, dt, calm, { wait, turn }) {
+    if (wardrobe !== racks[light()]) {
+      wardrobe.restore();
+      wardrobe = racks[light()];
+      taped = since = 0;
+    }
     if (wait) {
       wardrobe.restore();
       flow.reach(seconds, settles, rate);
@@ -134,9 +150,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
       taped = since = 0;
       return;
     }
-    const list = moments(seconds).map(({ clip, at, share }) => {
+    const list = plays(seconds).map(({ clip, at, share }) => {
       const { duration, frames, loop } = member.person.clips[clip];
-      return { clip, tape: tapes[clip] ??= wardrobe.tape(frames), at: at / duration, share, loop };
+      return { clip, tape: wardrobe.of[clip] ??= wardrobe.tape(Math.max(frames, 8 * duration)), at: at / duration, share, loop };
     }), full = list.filter(({ tape }) => tape.full);
     const have = full.reduce((sum, { share }) => sum + share, 0), want = calm ? have : 0;
     taped = Math.min(have, cover ? taped + Math.max(-dt / fadeIn, Math.min(dt / fadeIn, want - taped)) : want);
@@ -171,21 +187,34 @@ export function createHero(root, member, human, { clips, read, things, height, b
     get sent() { return sent; },
     get shown() { return cover > 0; },
     // Milliseconds a picture takes longer with it, by the estimate of its level.
-    price: Object.entries(human.level?.estimate ?? { total: 8 }).reduce((sum, [part, ms]) => (part === 'motion' || part === 'total' && human.level ? sum : sum + ms), 0),
+    get price() { return Object.entries(human.level?.estimate ?? { total: 8 }).reduce((sum, [part, ms]) => (part === 'motion' || part === 'total' && human.level ? sum : sum + ms), 0); },
+    // Whether it still has to send what holds a picture up, and doing so.
+    get large() { return sender.large; },
+    load: stage => sender.load(stage),
     // Bring the figure to a moment and return how much of it is seen. `wait`
     // gets it ready at once, however long that takes. Otherwise it only solves
     // its cloth in its `turn`, only sends to the GPU when it may, and fades out
     // again when there is no `room` for it.
     follow(seconds, { pixels, inView, wait, stage, turn = true, send = true, room = true }) {
       const target = Math.max(0, Math.min(1, (pixels / height - 1 + band / 2) / band)), near = pixels > early * height * (1 - band / 2) && (room || cover > 0);
-      const able = read || moments(seconds).every(({ clip }) => clips[clip]);
+      const all = !!read || moments(seconds).every(has), able = all || cover > 0 && held.length && !wait;
+      if (hero.solved > seconds) hero.solved = -Infinity;
+      room &&= all;
       seat.visible = hero.waits = false;
       if (!near || !able) ran = cover = 0;
       if (!near || !able || !inView || wait && !target) return 0;
       const gap = seconds - last, dt = gap >= 0 && gap < 1 ? gap : 0;
       last = seconds;
-      if (read) member.pose = read();
-      else if (flow) {
+      if (read) {
+        // Whoever moves the figure may move it about, too, and on its own: poses
+        // are made in world space. The crowd says where it stands.
+        human.root.removeFromParent();
+        human.root.updateMatrixWorld(true);
+        member.pose = read();
+        seat.add(human.root);
+        seat.matrix.compose(human.root.position, human.root.quaternion, whole).invert().premultiply(inner.makeRotationY(member.heading).setPosition(member.position));
+        seat.updateWorldMatrix(false, true, true);
+      } else if (flow) {
         // Somebody set down elsewhere doesn't sweep there.
         const anew = was.distanceTo(member.position) > fastest * dt + .1, calm = steady(dt, anew);
         if (anew || wait && ran < settles) flow.restart();
