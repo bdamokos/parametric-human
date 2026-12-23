@@ -64,7 +64,7 @@ For a still picture of a laugh, set the pose directly. A quieter laugh opens the
 
 ```js
 figure.setPose({ morphs: {
-  expr_smile_duchenne: 1, jaw_open: .35, expr_lower_lip_depress: .4,
+  expr_smile_duchenne: 1, jaw_open: .35, expr_lower_lip_depress: .75,
   expr_upper_lip_raise_l: .4, expr_upper_lip_raise_r: .4,
 } });
 ```
