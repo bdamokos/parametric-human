@@ -40,7 +40,9 @@ export function pigments(rgb) {
 // 100 forearms in NIST's reference spectra (Cooksey et al. 2017, J Res NIST
 // 122:26). Darker ones keep a hue near 53 degrees and lose colour towards black,
 // as Wang et al. 2015 (Color and Imaging Conference 23) found on African skin.
-const FACES = [[15, 8.5, 11], [22, 10.6, 13.7], [28, 12.1, 16.2], [34, 13, 19], [39, 13.7, 21.8], [45, 13, 23], [50, 12.8, 20.8], [55, 12.5, 18.5], [60, 12, 17.5], [64, 10.8, 16], [69, 9.3, 13.8]];
+// The last step is no mean but the fairest single people: the lightest of NIST's
+// forearms, and 2.6 standard deviations above the mean European cheek of Xiao.
+const FACES = [[15, 8.5, 11], [22, 10.6, 13.7], [28, 12.1, 16.2], [34, 13, 19], [39, 13.7, 21.8], [45, 13, 23], [50, 12.8, 20.8], [55, 12.5, 18.5], [60, 12, 17.5], [64, 10.8, 16], [69, 9.3, 13.8], [72, 8.3, 12.7]];
 const RGB = [[.4124, .3576, .1805], [.2126, .7152, .0722], [.0193, .1192, .9505]], XYZ = [[3.2406, -1.5372, -.4986], [-.9689, 1.8758, .0415], [.0557, -.204, 1.057]], WHITE = [.9505, 1, 1.089];
 
 /** Linear sRGB to CIELAB under D65, and back. */
@@ -53,6 +55,12 @@ export function rgbOf([l, a, b]) {
   return XYZ.map(row => max(0, dot(row, at)));
 }
 
+// Squeezes all from `from` to `end` into `from` to `limit`, always rising, and
+// leaves the other side of `from` as it is.
+const squeeze = (x, from, end, limit) => {
+  const d = (x - from) / (end - from), k = (end - from) / (limit - from);
+  return d <= 0 ? x : from + (end - from) * d / (1 + (k - 1) * d);
+};
 // Leaves `x` as it is up to `from`. Beyond it comes ever closer to `limit`.
 const ease = (x, from, limit) => (x - from) / (limit - from) <= 0 ? x : limit - (limit - from) * exp(-(x - from) / (limit - from));
 /**
@@ -60,7 +68,7 @@ const ease = (x, from, limit) => (x - from) / (limit - from) <= 0 ? x : limit - 
  * more orange than anybody, because a photograph was exposed or graded that way.
  */
 export function living(rgb) {
-  const lab = labOf(rgb), l = ease(ease(lab[0], 62, 69), 18, 15), k = max(1, FACES.findIndex(([step]) => step > l)), [low, high] = [FACES[k - 1], FACES[k]], t = max(0, (l - low[0]) / (high[0] - low[0]));
+  const lab = labOf(rgb), l = squeeze(squeeze(lab[0], 60, 100, 72), 18, 0, 15), k = max(1, FACES.findIndex(([step]) => step >= l)), [low, high] = [FACES[k - 1], FACES[k]], t = max(0, (l - low[0]) / (high[0] - low[0]));
   const [a, b] = [1, 2].map(i => {
     const mean = low[i] + t * (high[i] - low[i]);
     return mean + ease(ease(lab[i] - mean, 1, 3), -1, -3);
