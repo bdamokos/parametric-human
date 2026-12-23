@@ -158,11 +158,12 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   const lowest = -.18 - tip, limits = digits.map((_, i) => [lowest, i ? 1.05 : 1.26]);
   const top = limits.map(([, high]) => high), rests = digits.map(() => Infinity), tips = digits.map(() => 0);
   const keys = digits.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
-  const dir = sign(side), sunk = digits.map(() => false);
+  const dir = sign(side), gaps = digits.map(() => [0, 0]), open = digits.map(() => false);
   let palmGap;
   for (let k = 0; k <= 12; k++) {
-    // At the edge of a fold a pad is either clear or deep. End short of it.
-    if (k === 12) sunk.forEach((deep, i) => { if (deep) angles[i] = (limits[i][0] > lowest ? limits[i][0] : angles[i]) - DEG; });
+    // At the edge of a fold a pad is either clear or deep. End short of it by
+    // as much as it would drop there.
+    if (k === 12) open.forEach((still, i) => { if (still) angles[i] = Math.max(lowest, limits[i][0] - (gaps[i][0] - gaps[i][1]) / (.095 * length)); });
     const directions = angles.flatMap((angle, i) => [0, 1, 2].map(j => {
       const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * DEG + (j === 2 ? tips[i] : 0);
       const spread = dir * (i ? (i - 2) * .045 : -[.65, .35, .2][j]);
@@ -187,7 +188,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
           gap = root;
         }
       }
-      sunk[i] = gap < -.00004;
+      open[i] = Number.isFinite(gap) && Math.abs(gap) >= .00004;
       if (!Number.isFinite(gap)) continue;
       if (Math.abs(gap) < .00004) {
         // Past the round of the thigh the last joint curls on to it.
@@ -197,7 +198,9 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
         }
         continue;
       }
-      limits[i][gap > 0 ? 0 : 1] = angles[i];
+      const end = gap > 0 ? 0 : 1;
+      limits[i][end] = angles[i];
+      gaps[i][end] = gap;
       const [lo, hi] = limits[i];
       // The gap divided by finger length estimates a small correction
       // in radians. Fall back to bisection when it would overshoot.

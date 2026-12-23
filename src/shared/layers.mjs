@@ -1150,7 +1150,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
       for (let i = 0; i < count; i++) {
         const over = thin - room[i];
         if (!(over > 0 && lapped[i])) continue;
-        const shift = over - thin * (1 - Math.exp(-over / thin));
+        // Cloth far outside the coat goes past it and not under it.
+        const shift = (over - thin * (1 - Math.exp(-over / thin))) * (1 - MathUtils.smoothstep(over, .08, .14));
         for (let a = 0; a < 3; a++) placed[3 * i + a] -= shift * out[3 * i + a];
       }
     };
