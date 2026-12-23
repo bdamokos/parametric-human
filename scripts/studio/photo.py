@@ -225,6 +225,8 @@ def respond(light, seed=0, grain=1):
     noise = .93*noise[..., 3:]+.37*noise[..., :3]
     light = np.maximum(light, 0)
     level = light @ luma
+    # The dyes of film overlap, so no colour comes out as pure as it went in.
+    light = light+(level[..., None]-light)*.18
     # Film has more contrast around grey than the place itself, and holds back
     # what is much brighter than a face, such as a sunlit road.
     curve = (np.maximum(level, 1e-5)/.18)**.15
