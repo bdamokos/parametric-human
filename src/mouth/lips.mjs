@@ -110,7 +110,7 @@ export function prepareLips(mesh, positions, names, toMouth, lod) {
   mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
   const level = {
     mesh, chart, rest, deltas, place, top, n, base: position.array.slice(),
-    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), held: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
+    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
     fit: null, open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
   // The fitted face at rest decides how far its lips are from meeting.
@@ -179,7 +179,7 @@ export function solveLips(level, weights, jaw, maps) {
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
   pointsOf(level, { ...weights, [SEAL]: 0 });
   // A smile bares the teeth and holds the corners while the jaw drops.
-  if (smile(level, weights, level.held)) for (let i = 0; i < points.length; i++) points[i] += level.held[i];
+  if (smile(level, weights, level.smiled)) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
   sections(level);
   let raised = 0, apart;
   if (seal) {
@@ -305,10 +305,10 @@ const w0 = top => top < .5;
 export function writeLips(level, linear) {
   // Another layer may have given the mesh its own copy of the positions.
   const { position } = level.mesh.geometry.attributes;
-  const { chart: { ids }, base, shift, held } = level, { array } = position, m = linear.elements;
+  const { chart: { ids }, base, shift, smiled } = level, { array } = position, m = linear.elements;
   let first = Infinity, last = -1;
   for (let v = 0; v < ids.length; v++) {
-    const q = 3 * v, x = shift[q] + held[q], y = shift[q + 1] + held[q + 1], z = shift[q + 2] + held[q + 2], i = 3 * ids[v];
+    const q = 3 * v, x = shift[q] + smiled[q], y = shift[q + 1] + smiled[q + 1], z = shift[q + 2] + smiled[q + 2], i = 3 * ids[v];
     for (let c = 0; c < 3; c++) {
       const value = Math.fround(base[i + c] + m[c] * x + m[4 + c] * y + m[8 + c] * z);
       if (array[i + c] === value) continue;

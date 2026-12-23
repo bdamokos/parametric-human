@@ -37,7 +37,7 @@ for (const file of files) {
     // No sudden parting between two strengths.
     gaps.slice(1).forEach((g, i) => assert.ok(g > gaps[i] - .3 && g < gaps[i] + 4.5, gaps.join(' ')));
     assert.ok(gaps[5] > gaps[0] + 5, gaps.join(' '));
-    assert.ok(seen(human, 0).includes('teeth'));
+    assert.ok(seen(human, 0).some(name => /teeth$/.test(name)));
     for (const morphs of [{ smile: 1 }, { expr_smile_duchenne: .2 }, { expr_smile_duchenne: 1, expr_lip_seal: 1 }]) {
       human.setPose({ morphs });
       assert.deepEqual(seen(human, 0), ['skin'], JSON.stringify(morphs));

@@ -2,8 +2,9 @@
 // from rest to full strength. A felt smile bares the upper teeth once it is
 // strong, and so does any smile on an open jaw: the upper lip draws up and
 // turns thin while the lower one stays behind. The muscles that pull the
-// corners into the cheek keep their hold while the jaw drops. The jaw target
-// alone would drag them down, and a laugh would look like a shout.
+// corners into the cheek keep their hold while the jaw drops, and pull them
+// further out. The jaw target alone would drag them down and in, and a laugh
+// would look like a shout.
 import { smooth } from './lips.mjs';
 
 const { abs, max, min } = Math;
@@ -13,28 +14,30 @@ const JAWS = Object.entries({ jaw_open: 1, expr_jaw_drop: .55, expr_lip_part: .1
 const BUSY = ['expr_lip_seal', 'expr_lip_tuck', 'expr_lip_press', 'expr_lip_roll', 'expr_lip_funnel', 'expr_lip_pucker'];
 const FELT = 'expr_smile_duchenne';
 const HOLD = .8;         // share of the drop that a full smile takes back at the corner
-const RAISE = 4.3;       // millimetres that the edge of the upper lip rises to bare the teeth
-const STAY = 4.6;        // and that the lower lip stays behind
+const SPREAD = 1.3;      // millimetres that the corners go further out on an open jaw, and as much back
+const RAISE = 2.7;       // millimetres that the edge of the upper lip rises to bare the teeth
+const STAY = 5;          // and that the lower lip stays behind
 const PART = [.2, .95];  // strengths of a felt smile between which the lips part
 const WIDE = .25;        // the opening of the jaw at which every smile bares the teeth
 
 /**
  * What each vertex around the mouth takes part in: `hold` is the share of the
- * drop it takes back, most at the corners and nothing on the chin. `rise` and
- * `stay` are the ways up and down of the two lips in millimetres, and `left`
- * is how far it belongs to that side of the face.
+ * drop it takes back, most at the corners and nothing on the chin, and `spread`
+ * the way out in millimetres. `rise` and `stay` are the ways up and down of the
+ * two lips, and `left` is how far it belongs to that side of the face.
  */
 export function smileOf({ d, across, up }) {
-  const [hold, rise, stay] = [1, 2, 3].map(() => new Float32Array(d.length)), left = Float32Array.from(across, a => smooth(-.4, .4, a));
+  const [hold, spread, rise, stay] = [1, 2, 3, 4].map(() => new Float32Array(d.length)), left = Float32Array.from(across, a => smooth(-.4, .4, a));
   d.forEach((away, v) => {
     const a = abs(across[v]), top = smooth(-.15, .15, up[v]), low = 1 - top, inner = smooth(-26, -8, away);
     // The lower lip lets go of the corner sooner than the cheek does.
     const lip = low * smooth(26, 6, away);
     hold[v] = HOLD * smooth(.3 + .35 * lip, .95 + .05 * lip, a) * smooth(58, 30, away) * inner;
-    rise[v] = RAISE * inner * top * (1 - .65 * smooth(0, 12, away) - .35 * smooth(12, 26, away)) * (1 - a ** 3);
+    spread[v] = Math.sign(across[v]) * SPREAD * hold[v] / HOLD;
+    rise[v] = RAISE * inner * top * (1 - .65 * smooth(0, 12, away) - .35 * smooth(12, 26, away)) * max(0, 1 - a * a) ** 1.5;
     stay[v] = STAY * inner * low * smooth(26, 5, away) * (1 - a ** 3);
   });
-  return { hold, rise, stay, left };
+  return { hold, spread, rise, stay, left };
 }
 
 /** Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none. */
@@ -48,11 +51,13 @@ export function smile({ deltas, smiling, n }, weights, out) {
   if (!open && !felt) return false;
   // Lips that another target already draws apart need less.
   const up = 1 - .8 * max(w('expr_upper_lip_raise_l'), w('expr_upper_lip_raise_r')), down = 1 - w('expr_lower_lip_depress');
-  const { hold, rise, stay, left } = smiling;
+  const { hold, spread, rise, stay, left } = smiling;
   for (let v = 0; v < n; v++) {
     if (!hold[v] && !rise[v] && !stay[v]) continue;
     const k = r + (l - r) * left[v], q = 3 * v;
     for (const [drop, delta] of jaws) for (let i = q; i < q + 3; i++) out[i] -= k * drop * hold[v] * delta[i];
+    out[q] += k * open * spread[v];
+    out[q + 1] += k * open * abs(spread[v]);
     out[q + 2] += max(felt, k * open) * (up * rise[v] - down * stay[v]);
   }
   return true;
