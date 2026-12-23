@@ -303,7 +303,7 @@ const SPREAD = {
     });
   },
   // Skin without pigment, much the same on both sides (Ezzedine et al. 2012, Pigment Cell Melanoma Res 25:E1).
-  vitiligo(strength, next, { melanin }) {
+  vitiligo(strength, next, { melanin, blood }) {
     const list = [], spots = [['back_of_hand', 30], ['eye', 19], ['mouth', 17], ['wrist', 20], ['elbow', 26], ['knee', 32], ['foot', 30], ['index_finger', 13], ['ring_finger', 13], ['neck', 24], ['shin', 26], ['forearm', 22]];
     for (const [name, wide] of spots) {
       if (next() > .3 + .9 * strength) continue;
@@ -314,8 +314,9 @@ const SPREAD = {
           // Rounded lobes that eat into the darker skin, with islands of colour round the hairs.
           const r = hypot(x, y) / size + .55 * noise(x / (.75 * size), y / (.75 * size), seed) + .12 * noise(x / 4, y / 4, seed + 3), isle = smooth(.72, .8, noise(x / 2.6, y / 2.6, seed + 6)) * smooth(.5, .9, r);
           const all = smooth(1.03, .97, r) * (1 - isle);
-          out[0] = lerp(out[0], .06 - melanin, all);
-          out[1] += .05 * all;
+          // Ivory rather than pink: without pigment to weigh it down, skin shows its blood in full.
+          out[0] = lerp(out[0], .3 - melanin, all);
+          out[1] = lerp(out[1], .15 - blood, all);
         }]);
       });
     }
