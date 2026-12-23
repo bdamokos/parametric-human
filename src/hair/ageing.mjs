@@ -62,8 +62,14 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     for (let i = 0; i < count; i++) {
       at(p.fromArray(positions, 3 * i), d);
       lost[i] = lostAt(d, thinning, male, hairline);
-      // The hair beside a bald place gets lower towards it.
-      thin[i] = thinning > .01 ? max(lost[i], .9 * lostAt(beside.copy(d).lerp(top, .22).normalize(), thinning, male, hairline)) : 0;
+      // The hair beside a bald place gets lower towards it, further in or further out.
+      if (thinning > .01) {
+        thin[i] = max(lost[i], .9 * lostAt(beside.copy(d).lerp(top, .22).normalize(), thinning, male, hairline));
+        for (const by of [-.14, -.28]) {
+          beside.copy(d).lerp(top, by).normalize();
+          if (beside.y > hairline(atan2(beside.x, beside.z))) thin[i] = max(thin[i], (1 + 1.6 * by) * lostAt(beside, thinning, male, hairline));
+        }
+      }
       const share = seen(whiteAt(d));
       let piece = own.get(group[i]);
       if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0 });
@@ -87,11 +93,13 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     if (uv || backing) for (let i = 0; i < count; i++) {
       p.fromArray(positions, 3 * i).sub(fit.centre);
       const r = d.copy(p).divide(fit.radii).length();
-      if (r > 1.4) continue;
+      // Hair that hangs beside the face stays where it hangs. An afro comes down as it thins.
+      const low = hairline(atan2(d.x, d.z)) - d.y / r, hangs = smoothstep(r, 1.25, 1.4) * smoothstep(low, -.2, 0) + smoothstep(low, .02, .3);
+      if (hangs >= 1) continue;
       const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length() * (1 + span[i] ** 2 / 600);
-      const down = uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) * max(0, above - mm) : smoothstep(lost[i], 0, .1) * max(0, above - .5 * mm);
+      const down = (1 - hangs) * (uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) * max(0, above - mm) : max(smoothstep(lost[i], 0, .1), smoothstep(thin[i], .05, .6)) * max(0, above - .5 * mm));
       // Where the temple has emptied, a card that starts on the skin beside it stays out of it.
-      const up = uv && above > -.6 * mm ? max(0, .4 * mm - above) : 0;
+      const up = uv && above > -1.5 * mm ? clamp(.4 * mm - above, 0, .6 * mm) : 0;
       if (down > 0 || up) p.multiplyScalar(1 + (up - max(0, down)) / r).add(fit.centre).toArray(positions, 3 * i);
     }
     // Light reaches further into thin hair.
@@ -102,7 +110,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     if (uv) for (let i = 0; i < count; i++) aged[3 * i + 1] = max(own.get(group[i]).root, .8 * lost[i]) ** .6;
     const keep = k => {
       // Sparse hair shows the scalp instead of a backing.
-      if (backing) return max(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) < .1;
+      if (backing) return max(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) < .1 && min(thin[triangles[k]], thin[triangles[k + 1]], thin[triangles[k + 2]]) < .22;
       const { root, stay } = own.get(group[triangles[k]]);
       return root < .97 && stay > .6 * root * root;
     };
