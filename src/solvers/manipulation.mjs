@@ -122,6 +122,7 @@ export function planManipulation(human, object, options = {}) {
   const sip = object.motion.type === 'sip';
   const lips = sip || object.motion.type === 'bite' || feedsWithFork ? lipReader(human) : null;
   const held = object.motion.held === true;
+  const keepLid = object.motion.type === 'turn' && object.motion.rise > 0;
   const pen = !!object.motion.ink && held && grips.length === 1 && ['tripod', 'quadrupod'].includes(grips[0].style);
   const reach = held ? 0 : 1 + .14 * weight, work = reach + lift;
   const end = work + path.duration + lift, duration = end + (held ? .25 : .95);
@@ -195,7 +196,7 @@ export function planManipulation(human, object, options = {}) {
       const u = fit.loose ? move.loosened : 0;
       const { side, model, wrist, turn, retreat, spec, rest, fingers } = u === 1 ? fit.loose : fit;
       const base = spec.part.fixed, shift = base ? .12 : 0;
-      const keep = !base && object.motion.rise > 0;
+      const keep = !base && keepLid;
       const progress = held ? 1 : ease((t - .09 + shift) / (reach - .42)) * (keep ? 1 : ease((duration - t - shift) / .53));
       const closed = held ? 1 : ease((t + shift - reach + .35) / .35) * (keep ? 1 : ease((end + .34 + shift - t) / .34));
       const open = 1 - closed * (1 - (base ? 0 : move.open ?? 0));
@@ -259,6 +260,15 @@ export function planManipulation(human, object, options = {}) {
       const { elbow, positionError, orientationError } = arms[side];
       if (target.contact === 1 && positionError + .16 * orientationError > .0005)
         arms[side] = solveHandChain(human.skeleton, side, { ...target, elbowPole: elbow }, { spine: false });
+    }
+    // Once clear of the threads, the lid travels with the actual hand.
+    // As the torso straightens the wrist may no longer be able to hold
+    // the requested pose. Rotate about the wrist to preserve the pinch.
+    if (keepLid && t >= end) {
+      const actual = arms[hand], target = targets[hand];
+      const delta = actual.quaternion.clone().multiply(target.quaternion.clone().invert());
+      p.sub(target.position).applyQuaternion(delta).add(actual.position);
+      move.rotation.premultiply(delta);
     }
     return { pose: entry, hands, arms, walking, eaten: move.eaten, meal: move.meal && { ...move.meal, table: start.toArray() },
       fixed: rigid(origin, writing?.paper ?? move.support?.rotation ?? identity), moving: rigid(p, move.rotation),

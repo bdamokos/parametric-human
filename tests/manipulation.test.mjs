@@ -151,8 +151,10 @@ const actions = cover({
 // A four-finger grip can put the back of the pen through the thumb web
 // even with all four contacts on the barrel.
 actions.push({ name: 'pen', grip: 'quadrupod', family: 'female', hand: 'right', size: 1, build: 'lean' });
+// After lifting the loose cap a straightening torso can take the wrist to its limit.
+actions.push({ name: 'waterBottle', family: 'female', hand: 'right', size: 1, build: 'lean' });
 if (folder) for (const { name, family, hand, build, size, grip } of actions) {
-  test((grip ? grip + ' ' : '') + name + ' holds its load on the posed skin without piercing adjacent parts', async t => {
+  test((grip ? grip + ' ' : '') + name + ' holds its load on the posed skin without piercing adjacent parts (' + hand + ')', async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
       build, proportions: { hand: size }, level: name === 'pen' ? 'live' : { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
     });
@@ -185,6 +187,7 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
     const middle = (plan.contact + plan.release) / 2;
     const frame = check(middle);
     const released = check(plan.release);
+    if (object.motion.rise) check(plan.duration);
     check(plan.contact * .73);
     check(plan.contact);
     if (name === 'waterBottle') {
