@@ -52,7 +52,13 @@ function draw(t) {
 }
 ```
 
-### Choose a lid
+The planner calls `human.setPose`, then poses the arms and fingers. Run the helper driver after sampling. Supply the underlying pose with the `pose` option. Place the prop under an identity scene root. Call `prop.dispose()` to detach it and release its materials and geometry.
+
+For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in radians when fitting an object into a scene.
+
+For a small handle with opposed sides, use `style: 'grip'` or `'pinch'` with the local `point` and outward `normal` of [solveGrip](solvers.md#contact-geometry). A `wrap` can set `yaw` in radians to turn the fingers from straight ahead towards the body's midline. The solver rejects a missing part, a cylinder wider than the hand can wrap or a handle that cannot be pinched.
+
+## Choose a lid
 
 | Description | Diameter × height | Grip |
 | --- | --- | --- |
@@ -61,11 +67,7 @@ function draw(t) {
 | `OBJECTS.waterBottle` | 28 × 15 mm | Thumb and forefinger on opposite sides |
 | `OBJECTS.canister` | 76 × 75 mm | Whole hand around a tall cap |
 
-The planner calls `human.setPose`, then poses the arms and fingers. Run the helper driver after sampling. Supply the underlying pose with the `pose` option. Place the prop under an identity scene root. Call `prop.dispose()` to detach it and release its materials and geometry.
-
-For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in radians when fitting an object into a scene.
-
-For a small handle with opposed sides, use `style: 'grip'` or `'pinch'` with the local `point` and outward `normal` of [solveGrip](solvers.md#contact-geometry). A `wrap` can set `yaw` in radians to turn the fingers from straight ahead towards the body's midline. The solver rejects a missing part, a cylinder wider than the hand can wrap or a handle that cannot be pinched.
+Use a `cap` handle for a short round lid gripped from above. The solver compares the diameter with the hand span to choose a pinch or a grip around the rim. Use `wrap` for a tall cap held from the side. Set the lid part's `marker` to a contrasting colour for a stripe across the top and edge. It turns with the lid and stays still as the fingers lift and return.
 
 ## Handles and effort
 
@@ -75,7 +77,7 @@ For a movable object set `motion.carry` to a translation, for example `[0, .03, 
 
 The planner compares wrist bend and forearm roll at the ends of each stroke and along the path. For a pour it gives the tilted position extra weight when choosing where to take hold of the glass. This follows the idea of [end-state comfort](https://pubmed.ncbi.nlm.nih.gov/26705898/). Measurements include the posed shoulder and the distance between the fitted wrist and the target. A `RangeError` with “No reachable grip” names the hand and part if the planner cannot keep the selected hold.
 
-For an upright handle post, a `loop` pinches its two Z faces between the index and thumb pads. Use a `cap` handle for a short round lid gripped from above. The finger pads aim for the height of the rim. Use `returnSeconds` for the spring on a single-turn lever. A `press` places the index fingertip on the negative-Z face of a button box. A `tripod` brings the thumb, index and middle fingers to a narrow cylinder. Its `offset` is measured along Y from the cylinder centre.
+For an upright handle post, a `loop` pinches its two Z faces between the index and thumb pads. Use `returnSeconds` for the spring on a single-turn lever. A `press` places the index fingertip on the negative-Z face of a button box. A `tripod` brings the thumb, index and middle fingers to a narrow cylinder. Its `offset` is measured along Y from the cylinder centre.
 
 Set `motion.held` to start and end with the hand on the tool. A path can begin at a `start` translation. To mirror a pouring path for the left hand set `mirror: true`.
 
