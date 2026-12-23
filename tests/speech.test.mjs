@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import {
@@ -44,7 +45,7 @@ test('lips close and bite in time at three times the tempo', () => {
       const name = contactOf(symbol);
       let best = name ? 0 : 1;
       for (let k = Math.ceil((start - .05 - phase) * 25); name && k / 25 + phase < end + .05; k++) best = Math.max(best, sampleViseme(plan, k / 25 + phase).morphs[name]);
-      assert.ok(best > .995, [language, effort, symbol, start, best].join(' '));
+      assert.ok(!name || best > .995 * poseSound(symbol).morphs[name], [language, effort, symbol, start, best].join(' '));
     }
   }
 });
@@ -87,6 +88,9 @@ test('curves are smooth, and a frame does not depend on the others', () => {
     return worst;
   };
   assert.ok(jolt(.0005) < .65 * jolt(.001));
+  // Time may start anywhere, also before 0.
+  const early = planSpeech(utter(twister, { tempo: 2, next: random(3) }).map(s => ({ ...s, start: s.start - 8, end: s.end - 8 })));
+  plan.gestures.lips.at.forEach((t, i) => assert.ok(Math.abs(early.gestures.lips.at[i] + 8 - t) < 1e-6));
   // The rest of a sentence may arrive later.
   const all = utter(sentences.en), part = planSpeech(all.slice(0, 30)), whole = planSpeech(all);
   for (let t = 0; t < part.end - .4; t += .05) assert.deepEqual(sampleViseme(part, t), sampleViseme(whole, t));
@@ -278,6 +282,25 @@ for (const [i, file] of files.entries()) {
         assert.ok(gap < .5, symbol + ' at ' + start + ' stays ' + gap + ' mm away');
       }
     }
+    human.dispose();
+  });
+
+  test(file + ' lets its lips travel as fast as people do', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    if (!named(human, 'LOD0_teeth')) return human.dispose();
+    const { uv1 } = body(human).geometry.attributes, middle = [-1, 1].map(side => {
+      // The skin in the middle of each lip, where it meets the other.
+      const off = i => Math.hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i) - side);
+      return Array.from({ length: uv1.count }, (_, i) => i).reduce((a, b) => off(b) < off(a) ? b : a);
+    });
+    const p = new Vector3(), height = i => body(human).getVertexPosition(i, p).applyMatrix4(body(human).matrixWorld).y;
+    const plan = planSpeech([...'ababavava'].map((phoneme, i) => ({ phoneme, start: .12 * i, end: .12 * i + .12 })));
+    const open = Array.from({ length: 110 }, (_, k) => {
+      human.setPose(sampleViseme(plan, k / 100));
+      return height(middle[1]) - height(middle[0]);
+    });
+    const travel = Math.max(...open) - Math.min(...open), step = Math.max(...open.slice(1).map((x, k) => Math.abs(x - open[k])));
+    assert.ok(100 * step < 28 * travel, [step * 100, travel].join(' '));
     human.dispose();
   });
 

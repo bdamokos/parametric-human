@@ -7,12 +7,18 @@ import { parseIpa, toIpa } from './phonemes.mjs';
 const { abs, max, min } = Math;
 // Quintic, so speed and acceleration start and end at rest.
 const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : min(1, u * u * u * (10 + u * (6 * u - 15)));
+// Slow at first and quick at the end: `start` is the slope at 0.
+const even = (w, start) => start * w / (1 - w + start * w);
 
 const HOLD = .045;      // Longer than one frame at 24 fps.
 const LOOKAHEAD = .3;   // Rounding starts this early, if nothing stands in its way.
 const MERGE = .1;       // Lips that close twice within this time stay closed.
-const QUICK = .04;      // Lips close and open this fast between short sounds.
+// Lips reach their peak speed at 17 times their travel per second on the way in and
+// at 13 on the way out (lower lip, Huber and Chandrasekaran 2006, PMC3454449).
+const CLOSE = .11, OPEN = .14;
+const QUICK = .06, HISS = .04; // The least time lips take from a short vowel, and from s or sh.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
+const BITE = .5;        // The lower lip meets the teeth here. More only folds it out of sight.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
 export const SPEECH_EFFORTS = Object.freeze({
   normal: Object.freeze({ jaw: 1, lips: 1, round: 1, slow: 1 }),
@@ -154,9 +160,9 @@ function averages(sounds, { jaw, lips, round, slow }) {
 
 // Contacts in order, each { kind, depth, at, until, release }. Contacts that would run
 // into each other move apart by as little as possible. A vowel, s or sh needs open
-// lips, so half of a sound that is `clear` stays free of them.
-function gestures(sounds, wanted, slow, attack, release, clear = () => false) {
-  const list = [], room = sound => sound && clear(sound) ? max(QUICK, (sound.end - sound.start) / 2) : Infinity;
+// lips: `room` is the time a contact may take from it on its way.
+function gestures(sounds, wanted, slow, attack, release, room = () => Infinity) {
+  const list = [];
   let voiced = true;
   for (const [i, sound] of sounds.entries()) {
     const [kind, depth = 1] = wanted(sound) ?? [];
@@ -165,10 +171,10 @@ function gestures(sounds, wanted, slow, attack, release, clear = () => false) {
       continue;
     }
     const length = sound.end - sound.start, last = list.at(-1);
-    const before = room(sounds[i - 1]), after = room(sounds[i + 1]);
+    const before = i ? room(sounds[i - 1]) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1]) : Infinity;
     // A hiss is loud to its end.
     const hiss = before < Infinity && sounds[i - 1].teeth, at = sound.start - (hiss ? 0 : .01);
-    const until = max(sound.start + length * sound.until, hiss ? at + HOLD : 0);
+    const until = max(sound.start + length * sound.until, hiss ? at + HOLD : -Infinity);
     if (last?.kind === kind && !voiced && at - last.until < MERGE) {
       last.until = max(last.until, until);
       last.depth = max(last.depth, depth);
@@ -253,7 +259,7 @@ function phrasing(sounds) {
 export function planSpeech(segments, { effort = 'normal', notation = 'ipa' } = {}) {
   if (!Array.isArray(segments)) throw new TypeError('Expected a list of timed sounds');
   const chosen = effortOf(effort), sounds = soundsOf(segments, notation);
-  const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, .085, .075, s => (s.vowel || s.teeth) && !s.lips);
+  const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, ({ lips, vowel, teeth, start, end }) => lips ? Infinity : vowel ? max(QUICK, .75 * (end - start)) : teeth ? max(HISS, .5 * (end - start)) : Infinity);
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06);
   const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07);
   return {
@@ -306,10 +312,12 @@ export function sampleViseme(timeline, t) {
   const { drop = 0, left = 0, right = 0 } = contacts(gestures.clicks, t);
   const free = (1 - seal) * (1 - bite), flat = 1 - min(1, pucker + funnel);
   const raise = upper * free * flat;
+  // The first part of a contact closes most of the way. These let the opening fall evenly.
+  const shut = even(seal, .2), bitten = BITE * even(bite, .3);
   const morphs = {
     jaw_open: jaw * (1 - .93 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
     // A bitten lip rises until little more than the edge of the teeth shows.
-    expr_lip_seal: 1 - (1 - seal) * (1 - narrow) * (1 - .2 * bite), expr_lip_press: .35 * seal, expr_lip_roll: .3 * seal ** 3 * flat, expr_lip_tuck: bite,
+    expr_lip_seal: 1 - (1 - shut) * (1 - narrow) * (1 - .1 * bite), expr_lip_press: .35 * seal ** 3, expr_lip_roll: .3 * seal ** 3 * flat, expr_lip_tuck: bitten,
     expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: part * free, expr_lower_lip_depress: lower * free * flat,
     expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
     expr_lip_pucker: pucker * (1 - .35 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),
