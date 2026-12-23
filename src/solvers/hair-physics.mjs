@@ -5,6 +5,7 @@
 import {
   Bone, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Skeleton, Uint16BufferAttribute, Vector3,
 } from 'three';
+import { asCut } from '../shared/cloth.mjs';
 import { hairMotion } from '../shared/hair-motion.mjs';
 import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
 import { createHairSurface } from './hair-surface.mjs';
@@ -54,10 +55,11 @@ export function extractHairColliders(figure, meshes) {
   const points = Object.fromEntries(Object.keys(families).map(key => [key, []]));
   const masks = Object.entries(families).map(([key, pattern]) => [points[key], skeleton.bones.map(bone => pattern.test(bone.name))]);
   for (const mesh of meshes) {
-    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
-    for (let i = 0; i < position.count; i++) {
-      // The fitted surface after identity morphs but before skinning.
-      const p = Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3()).applyMatrix4(mesh.bindMatrix);
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, cut = asCut(mesh);
+    for (let i = 0; i < skinIndex.count; i++) {
+      // The fitted surface after identity morphs but before skinning, clothes as they were cut.
+      const p = cut ? new Vector3().fromArray(cut, 3 * i) : Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3());
+      p.applyMatrix4(mesh.bindMatrix);
       for (const [list, mask] of masks) {
         let share = 0;
         for (let k = 0; k < skinIndex.itemSize; k++) if (mask[skinIndex.getComponent(i, k)]) share += skinWeight.getComponent(i, k);

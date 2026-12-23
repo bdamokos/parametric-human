@@ -1,13 +1,14 @@
 import { Quaternion, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { asCut } from './cloth.mjs';
 
 // The fitted surface of a mesh with the arms hanging at the sides. Assets are
 // bound with the arms out, and the shoulders swell by over a centimetre as the
-// arms come down.
+// arms come down. Clothes count as they were cut.
 const swings = new WeakMap();
 export function restingPositions(figure, mesh) {
-  const bound = fittedPositions(mesh), points = Float32Array.from(bound), { skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = figure.skeleton;
+  const bound = asCut(mesh) ?? fittedPositions(mesh), points = Float32Array.from(bound), { skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = figure.skeleton;
   if (!swings.has(figure.skeleton)) {
     const at = name => new Vector3().setFromMatrixPosition(boneInverses[bones.indexOf(figure.bones[name])].clone().invert());
     swings.set(figure.skeleton, new Map(['l', 'r'].flatMap(side => {
