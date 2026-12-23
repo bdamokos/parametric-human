@@ -13,8 +13,8 @@ const missing = folder ? await access(file).then(() => false, () => 'no female b
 
 // Each change that makes a fold a little dearer is easy to miss: a visitor then
 // waits longer for the clothes, and a pose that asks for a fold holds up the
-// page for longer.
-test('a skirt under a jacket is ready to sit down in within its time', { skip: missing }, async t => {
+// page for longer. The same goes for the search that lays the hands on them.
+test('a skirt under a jacket is ready to sit down in within its time, and the hands lie on it within a frame', { skip: missing }, async t => {
   const figure = assembleHuman(await loadHuman(file), { family: 'female', build: 'athletic', wardrobe: ['oxford_shirt', 'blazer', 'pleated_skirt'] }), { send } = lapCrew;
   t.after(() => { lapCrew.send = send; figure.dispose(); });
   // All of it on this thread, whose time is counted.
@@ -28,4 +28,16 @@ test('a skirt under a jacket is ready to sit down in within its time', { skip: m
   const ready = (spent() - start) / slowness();
   t.diagnostic(ready.toFixed(0) + ' ms');
   assert.ok(ready < 8000, ready.toFixed(0) + ' ms');
+
+  // Once ready, a frame with the hands on the lap has to fit between two others.
+  const round = () => {
+    const from = spent();
+    for (let k = 0; k < 12; k++) evaluateSitToStandPose(figure.skeleton, plan, (.9 + .1 * k / 11) * plan.duration);
+    return (spent() - from) / 12 / slowness();
+  };
+  await prepareClothes(figure, { poses: Array.from({ length: 12 }, (_, k) => () => evaluateSitToStandPose(figure.skeleton, plan, (.9 + .1 * k / 11) * plan.duration)), budget: 1e9 });
+  round();
+  const frame = Math.min(round(), round(), round());
+  t.diagnostic(frame.toFixed(1) + ' ms a frame');
+  assert.ok(frame < 32, frame.toFixed(1) + ' ms a frame');
 });
