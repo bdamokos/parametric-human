@@ -54,8 +54,8 @@ export function builder(detail) {
     },
     // Skin over rings of equal length. Faces look outwards when the rings run
     // anticlockwise seen from the end.
-    loft(material, rings, { close = true, both = false } = {}) {
-      const p = [], n = rings[0].length, last = close ? n : n - 1;
+    loft(material, rows, { close = true, both = false } = {}) {
+      const rings = detail.close ? finer(rows, close) : rows, p = [], n = rings[0].length, last = close ? n : n - 1;
       for (let i = 1; i < rings.length; i++) for (let j = 0; j < last; j++) {
         const k = (j + 1) % n, quad = [rings[i - 1][j], rings[i - 1][k], rings[i][k], rings[i][j]];
         for (const m of [0, 1, 2, 0, 2, 3]) p.push(quad[m].x, quad[m].y, quad[m].z);
@@ -88,6 +88,16 @@ export function builder(detail) {
     },
   };
   return d;
+}
+
+// Two more points between each pair, on smooth curves along and across the rows.
+function finer(rows, close) {
+  const curve = (points, closed) => {
+    const line = new CatmullRomCurve3(points, closed), last = 3 * (closed ? points.length : points.length - 1);
+    return Array.from({ length: closed ? last : last + 1 }, (_, i) => line.getPoint(i / last));
+  };
+  const columns = rows[0].map((_, j) => curve(rows.map(row => row[j]), false));
+  return columns[0].map((_, i) => curve(columns.map(column => column[i]), close));
 }
 
 // The other side of a cloth that is `thick` metres thick.

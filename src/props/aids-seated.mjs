@@ -8,7 +8,7 @@ const X = v(1, 0, 0), both = [1, -1];
 // A cushion or a panel with rounded edges. `half` is its half width, thickness
 // and length; `tilt` leans it back about X.
 function slab(b, material, centre, half, { tilt = 0, power = 4, count = 28 } = {}) {
-  const turn = new Quaternion().setFromAxisAngle(X, tilt), c = v(...centre), [w, h, l] = half, edge = Math.min(h, .03);
+  const turn = new Quaternion().setFromAxisAngle(X, tilt), c = v(...centre), [w, h, l] = half, edge = Math.min(h, .03, .9 * w, .9 * l);
   b.loft(material, [[-1, 0], [-1, -edge], [-.6, -.25 * edge], [0, 0], [.6, -.25 * edge], [1, -edge], [1, 0]].map(([y, inset], i) => {
     const end = i === 0 || i === 6;
     return outline(count, end ? .001 : w + inset, end ? .001 : l + inset, power, (x, z) => v(x, y * h, z).applyQuaternion(turn).add(c));

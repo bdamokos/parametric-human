@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Quaternion, Triangle, Vector3 } from 'three';
+import { DoubleSide, Quaternion, Raycaster, Triangle, Vector3 } from 'three';
 import { parseGLB } from 'parametric-human/node';
 import { aids, createAid, moveAid, wearAid } from 'parametric-human/props/aids';
 
@@ -109,11 +109,26 @@ function loaded(root, least) {
   assert.ok(shapes[0].every((list, i) => list.every((x, k) => Math.abs(x - shapes[3][i][k]) < 1e-6)), 'the tyre keeps a dent');
 }
 
+// WebGL leaves out what is wound inside out, and no count or bound shows it.
+test('close light models show the outside of every surface', () => {
+  for (const id of ['pram', 'wheelchair']) {
+    const aid = createAid(id, { level: 'preview' }), list = meshes(aid), ray = new Raycaster(), inside = new Set();
+    for (const m of list) { m.material = m.material.clone(); m.material.side = DoubleSide; }
+    aid.updateMatrixWorld(true);
+    for (let i = 0; i < 240; i++) {
+      // Golden angles around it, at points low down in turn.
+      const turn = i * 2.39996, rise = .5 * (i * .618 % 1), way = new Vector3(Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise));
+      ray.set(new Vector3(.6 * (i * .755 % 1) - .3, .75 * (i * .57 % 1), .8 * (i * .43 % 1) - .4).addScaledVector(way, 3), way.clone().negate());
+      const [hit] = ray.intersectObjects(list, false);
+      if (hit?.face.normal.clone().transformDirection(hit.object.matrixWorld).dot(way) < 0) inside.add(hit.object.name);
+    }
+    assert.deepEqual([...inside], []);
+    aid.userData.dispose();
+  }
+});
+
 test('a tyre is flat where it stands, also after it has turned', () => {
   const pram = createAid('pram', { level: 'preview' });
-  // Blocks that are wound inside out vanish in WebGL.
-  const [tyre] = meshes(wheelsOf(pram)[0]).filter(m => m.material.name === 'Thing_tyre'), { position: p, normal: n } = tyre.geometry.attributes;
-  for (let i = 0; i < p.count; i++) if (Math.hypot(p.getY(i), p.getZ(i)) > aids.pram.wheels.fixed.r - .0005) assert.ok(p.getY(i) * n.getY(i) + p.getZ(i) * n.getZ(i) > -.02, 'the tread faces inwards');
   loaded(pram, [.03, .02]);
   pram.userData.dispose();
 });

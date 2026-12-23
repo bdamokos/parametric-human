@@ -5,7 +5,7 @@ outward side from its signed volume.
 """
 from math import acos, atan2, cos, dist, pi, radians, sin, sqrt, tan, tau
 
-from .finishes import FINISHES
+from .finishes import FINISHES, soft
 
 SIDES = (1, 'left'), (-1, 'right')
 
@@ -101,8 +101,9 @@ class Batch:
         self.verts = []
         self.faces = []
         self.smooth = []
+        self.flat = []
 
-    def append(self, verts, faces, smooth):
+    def append(self, verts, faces, smooth, flat):
         first = verts[0]
         volume = 0.
         for f in faces:
@@ -119,12 +120,14 @@ class Batch:
         before = len(self.faces)
         self.faces.extend(tuple(offset+i for i in f) for f in faces)
         self.smooth.extend([smooth]*(len(self.faces)-before))
+        self.flat.extend([flat]*(len(self.faces)-before))
 
     def extend(self, other):
         start = len(self.verts)
         self.verts.extend(other.verts)
         self.faces.extend(tuple(start+i for i in f) for f in other.faces)
         self.smooth.extend(other.smooth)
+        self.flat.extend(other.flat)
 
 
 class Model:
@@ -157,13 +160,14 @@ class Part:
         self.rake = rake
         self.batches = {}
 
-    def mesh(self, mat, verts, faces, smooth=True):
+    def mesh(self, mat, verts, faces, smooth=True, flat=None):
+        """The sides of a `flat` shape stay flat up to its rounded edges. Padding, cloth and painted shells are not."""
         if mat not in FINISHES:
             raise KeyError(f'Unknown finish {mat} on {self.name}')
         verts = list(verts)
-        self.batches.setdefault(mat, Batch()).append(verts, list(faces), smooth)
+        self.batches.setdefault(mat, Batch()).append(verts, list(faces), smooth, not soft(mat) if flat is None else flat)
 
-    def _skin(self, mat, sections, closed=False, smooth=True):
+    def _skin(self, mat, sections, closed=False, smooth=True, flat=None):
         """Connect equal rings. One-point rings are true poles, never tiny holes."""
         verts, rows, faces = [], [], []
         for section in sections:
@@ -186,7 +190,7 @@ class Part:
                 faces.append(rows[0][::-1])
             if len(rows[-1]) > 1:
                 faces.append(rows[-1])
-        self.mesh(mat, verts, faces, smooth)
+        self.mesh(mat, verts, faces, smooth, flat)
 
     def oval(self, mat, centre, radii, n=32, rings=16, rot=(0, 0, 0)):
         to_world = transform(centre, rot)
@@ -230,7 +234,7 @@ class Part:
             for i in range(len(a)):
                 faces.append(tuple(dict.fromkeys((a[i-1], a[i], b[i], b[i-1]))))
         faces.extend([tuple(dict.fromkeys(rows[0]))[::-1], tuple(dict.fromkeys(rows[-1]))])
-        self.mesh(mat, verts, faces)
+        self.mesh(mat, verts, faces, flat=True)
 
     def lathe(self, mat, origin, axis, profile, n=48):
         u, v, w = basis(axis)
@@ -287,7 +291,7 @@ class Part:
     def bend(self, mat, points, r, fillet=15, n=16, steps=6, closed=False):
         self.tube(mat, fillets(points, fillet, steps, closed), r, n, closed)
 
-    def loft(self, mat, sections, axis='z', power=3.5, n=48):
+    def loft(self, mat, sections, axis='z', power=3.5, n=48, flat=None):
         axes = {'x': (1, 2), 'y': (0, 2), 'z': (0, 1)}
         a, b = axes[axis]
         rows = []
@@ -299,7 +303,7 @@ class Part:
                 p[b] += depth*v
                 row.append(tuple(p))
             rows.append(row)
-        self._skin(mat, rows)
+        self._skin(mat, rows, flat=flat)
 
     def bolt(self, centre, axis, r=5, mat='alloy'):
         """Flanged socket cap, chamfered lip and inset six-sided drive."""

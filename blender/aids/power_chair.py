@@ -129,7 +129,7 @@ def _seat(g):
     ], lambda x, y, z: (x, y, z), crown=5, joins=((-150, -8), (98, 9)))
     # Poured foam rests in a low-profile pan, with a folded return on the edge.
     p.loft('black', [(0, 4, 461, w-15, d-11), (0, 4, 465, w-6, d-6),
-                     (0, 4, 471, w-4, d-4), (0, 4, 475, w-6, d-5)], power=10)
+                     (0, 4, 471, w-4, d-4), (0, 4, 475, w-6, d-5)], power=10, flat=False)
 
     _, contact, height = BACK_CONTACT
     slope = tan(radians(SLOPE))
@@ -163,7 +163,7 @@ def _seat(g):
     # hinge loads and the head restraint attaches to the central spine.
     def back_plate(finish, rows):
         p.loft(finish, [(*back(0, z, -shift), rw, rd) for z, rw, rd, shift in rows],
-               power=4.5, n=48)
+               power=4.5, n=48, flat=False)
 
     back_plate('plastic', [(536, 121, 12, 55), (551, 163, 18, 60), (587, 182, 18, 65),
                            (800, 186, 16, 70), (900, 181, 17, 67), (986, 164, 17, 62),
@@ -442,10 +442,10 @@ def _chassis(g):
     # Battery drawer, undertray, clip-on cover, grille reveals, upper cowl.
     p.loft('black', [(0, 47, 68, 124, 208), (0, 45, 70, 138, 225),
                      (0, 42, 87, 155, 243), (0, 33, 112, 166, 257),
-                     (0, 32, 268, 166, 265), (0, 33, 296, 153, 262)], power=5)
+                     (0, 32, 268, 166, 265), (0, 33, 296, 153, 262)], power=5, flat=False)
     p.loft('plastic', [(0, 43, 107, 145, 260), (0, 44, 128, 154, 274),
                        (0, 47, 242, 154, 284), (0, 47, 300, 160, 292),
-                       (0, 45, 313, 166, 299)], power=5)
+                       (0, 45, 313, 166, 299)], power=5, flat=False)
     # Relief in the leading edge for the central actuator and calf yoke.
     # Retain the full shoulder of each outer lamp nacelle.
     def cover(material, shape, stations):
@@ -455,7 +455,7 @@ def _chassis(g):
                 relief = cut*(1-t*t*(3-2*t)) if v < 0 else 0
                 yield u*width, y+v*depth+relief, z
 
-        p._skin(material, [list(rim(*station)) for station in stations])
+        p._skin(material, [list(rim(*station)) for station in stations], flat=False)
 
     cover('rubber', 5, [(44, 304, 153, 299, 4), (44, 310, 183, 306, 9),
                         (44, 323, 183, 306, 13), (44, 328, 175, 301, 14)])
@@ -473,7 +473,7 @@ def _chassis(g):
     for s, _ in SIDES:
         p.bolt((s*82, -241, 169), FORWARD, 5, 'black')
     p.loft('plastic', [(0, 216, 108, 79, 96), (0, 227, 133, 87, 96),
-                       (0, 228, 287, 107, 120), (0, 227, 321, 128, 122)], power=5)
+                       (0, 228, 287, 107, 120), (0, 227, 321, 128, 122)], power=5, flat=False)
     for i in range(5):
         p.box('seam', (0, 337+i*1.6, 212+i*11), (111, 6, 6), 2, 2,
               rot=(-9, 0, 0))
@@ -639,7 +639,7 @@ def _leg_support(g):
             def end(d, w, h):
                 return [cup(d, w*j/6, h*j/6) for j in range(5, 0, -1)]+[[to_world(0, d, 0)]]
 
-            rows = [cup(*layer) for layer in layers]
+            rows = [cup(*layer) for layer in (*_smooth_stations(layers), layers[-1])]
             if mat == 'vinyl':
                 rows = end(*layers[0])[::-1]+rows
             q._skin(mat, rows+end(*layers[-1]))

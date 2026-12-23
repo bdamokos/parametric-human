@@ -41,7 +41,7 @@ function tyre(b, r, width, line) {
 function wheel(detail, r, width, materials, name) {
   const b = builder(detail), w = width / 2, hub = Math.min(.028, .2 * r);
   tyre(b, r, width, [[.7, .9], [1, .5], [.8, .14], [.3, 0]]);
-  b.lathe('plastic', [[-w * .7, r - .9 * width], [-w * .75, r - 1.3 * width], [w * .75, r - 1.3 * width], [w * .7, r - .9 * width]]);
+  b.lathe('plastic', [[w * .7, r - .9 * width], [w * .75, r - 1.3 * width], [-w * .75, r - 1.3 * width], [-w * .7, r - .9 * width]]);
   b.lathe('plastic', [[-w * 1.15, 0], [-w * 1.15, hub * .8], [-w * .9, hub], [w * .9, hub], [w * 1.15, hub * .8], [w * 1.15, 0]]);
   const arms = detail.spokes ? 5 : 3, rim = r - 1.2 * width;
   for (let i = 0; i < arms; i++) {
@@ -179,7 +179,7 @@ function brakeLever(detail, materials, name) {
 function spokedWheel(detail, r, side, thing, materials, name) {
   const b = builder(detail), { x, r: hand, tube } = thing.rims, out = side * (x - thing.wheels.fixed.x), wires = detail.spokes ? 24 : 8;
   tyre(b, r, .035, [[.69, .97], [1, .57], [.63, .14], [0, 0]]);
-  b.lathe('metal', [[-.012, r - .034], [-.008, r - .05], [.008, r - .05], [.012, r - .034]]);
+  b.lathe('metal', [[.012, r - .034], [.008, r - .05], [-.008, r - .05], [-.012, r - .034]]);
   b.lathe('plastic', [[-.028, 0], [-.028, .018], [-.02, .024], [.02, .024], [.028, .018], [.028, 0]]);
   for (let i = 0; i < wires; i++) {
     const a = 2 * Math.PI * i / wires, c = a + (i % 4 < 2 ? .7 : -.7), at = (d, q, u) => [d, q * Math.cos(u), q * Math.sin(u)];
@@ -189,7 +189,7 @@ function spokedWheel(detail, r, side, thing, materials, name) {
     const a = Math.PI * i / 3 + .09, c = Math.cos(a), q = Math.sin(a);
     b.rod('metal', [0, (r - .044) * c, (r - .044) * q], [out, hand * c, hand * q], .0045);
   }
-  const ring = Array.from({ length: 9 }, (_, i) => [out + tube * Math.cos(i * Math.PI / 4), hand + tube * Math.sin(i * Math.PI / 4)]);
+  const ring = Array.from({ length: 9 }, (_, i) => [out + tube * Math.cos(i * Math.PI / 4), hand - tube * Math.sin(i * Math.PI / 4)]);
   b.lathe('metal', ring, [0, 0, 0], 3 * detail.round);
   return b.group(materials, name);
 }

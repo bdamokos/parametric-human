@@ -70,12 +70,18 @@ FINISHES = {name: Finish(*recipe) for name, recipe in {
 
 
 
+def soft(name):
+    """Whether everything of this finish is round: padding, cloth and painted shells."""
+    finish = FINISHES[name]
+    return finish.coat == 1 or finish.grain in ('vinyl', 'weave', 'mesh')
+
+
 def sort(name):
-    """What a mesh may hold together: hard parts with and without a grain, cloth, and painted shells."""
+    """What a mesh may hold together: parts with a grain, cloth, and all others."""
     finish = FINISHES[name]
     if finish.grain:
         return 'grained' if finish.grain in PEBBLE else 'cloth'
-    return 'painted' if finish.coat == 1 else 'mesh'
+    return 'mesh'
 
 
 TILE = .032  # metres that one image covers

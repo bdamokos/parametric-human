@@ -5,7 +5,7 @@ import { repeating } from './aid-grain.mjs';
 import { isWheel } from './aid-tyres.mjs';
 
 const { clamp, smoothstep, lerp } = MathUtils;
-const dust = new Color('#9f988c'), rubbed = new Color('#777573');
+const dust = new Color('#9a968f'), rubbed = new Color('#747372');
 const GAIN = 4; // how much lighter than its material a scratch can be
 const SIZE = 512, TILE = .256; // metres under an image
 const woven = /^(piping|seam|thread|weave|sling_edge|seat_mesh|airknit|Thing_(fabric|lining))$/, padding = /^(vinyl|trim|head_pad|Thing_cushion)$/;
