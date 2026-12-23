@@ -3,6 +3,7 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions } from '../garment.mjs';
 import { textile } from '../wardrobe/textiles.mjs';
 import { pair } from './construction.mjs';
+import { trodden } from './soles.mjs';
 import { fitFoot, pumpLast } from './pump-last.mjs';
 
 const { lerp, smoothstep } = MathUtils;
@@ -39,7 +40,7 @@ function kittenHeel({ last, simple, vertex, strip, face }, { trim, rubber }) {
   const shadow = shade(trim, .46);
   // Height above ground, transverse and longitudinal scale, rake and dye.
   const profile = [
-    [0, .166, .161, .003, rubber], [.0005, .18, .174, .003, rubber],
+    [0, .166, .161, .003, trodden(rubber)], [.0005, .18, .174, .003, rubber],
     [.0028, .18, .174, .003, rubber], [.0031, .166, .16, .003, shadow],
     [.0035, .165, .16, .003, trim], [.006, .155, .15, .003, trim],
     [.009, .158, .158, .0029, trim], [.012, .18, .19, .0027, trim],
@@ -56,7 +57,7 @@ function kittenHeel({ last, simple, vertex, strip, face }, { trim, rubber }) {
     });
     if (previous) strip(previous, loop, true);
     else {
-      const middle = vertex(centre.clone().setY(ground), rubber, [PI, 0]);
+      const middle = vertex(centre.clone().setY(ground), trodden(rubber), [PI, 0]);
       loop.forEach((v, i) => face(middle, loop[(i + 1) % loop.length], v));
     }
     previous = loop;
@@ -76,7 +77,7 @@ function soleEdge(ctx, colors, count) {
   });
   let previous;
   for (const [height, offset, dye] of [
-    [0, -.0009, sole], [.00026, .0001, sole], [.00075, .0006, edge],
+    [0, -.0009, trodden(sole)], [.00026, .0001, sole], [.00075, .0006, edge],
     [.0021, .00065, edge], [.0024, .00056, rubber], [.0038, .00051, trim],
     [.00425, .00028, trim], [.00445, -.00032, rubber],
   ]) {
