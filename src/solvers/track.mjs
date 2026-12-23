@@ -9,7 +9,7 @@ import { handsOf, waitAt } from './waiting.mjs';
 // `walks` are { start, plan }, in order of time. Before the first one the
 // person stands where it begins.
 export function createTrack(person, { x, z, yaw = 0 }) {
-  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ legLength: person.legLength, startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
+  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ legLength: person.legLength, stanceWidth: person.stanceWidth, startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
   return { person, walks: [{ start: -Infinity, plan: rest }], from: -Infinity, until: Infinity, placed: new Map() };
 }
 

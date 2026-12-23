@@ -55,6 +55,19 @@ test('a queue moves up without touching, in order, with a wheelchair, a pram, lu
   assert.deepEqual(still.people[1].waits, [], 'no room for a phone');
 });
 
+test('a couple goes round a corner with room for those ahead and behind', () => {
+  const people = cast(['man', 'woman', 'man', 'woman', 'man', 'woman'], i => i === 3 && { beside: 2, side: 'left' });
+  const plan = planQueue({ people, path: [{ x: 0, z: 0 }, { x: 0, z: -1.6 }, { x: 1.7, z: -1.6 }, { x: 1.7, z: 2 }], exit: [{ x: -1, z: 0 }, { x: -3, z: -2 }], service: 3, duration: 30 });
+  assert.equal(plan.served, people.length);
+  for (const [i, track] of plan.people.entries()) for (const other of plan.people.slice(0, i)) {
+    const { gap, time } = closestPair({ ...plan, people: [other, track] });
+    assert.ok(gap > (i === 3 && other === plan.people[2] ? -.04 : .02), `person ${i} is ${gap.toFixed(3)} m from another at ${time} s`);
+  }
+  // Nobody faces quite the same way, and the two turn to each other.
+  const turned = plan.people.slice(1).map(track => trackAt(track, 0).yaw), apart = turned[1] - turned[2];
+  assert.ok(new Set(turned.map(yaw => yaw.toFixed(2))).size === turned.length && apart < -.4, `they face ${turned}`);
+});
+
 test('people share a corridor as published widths say', () => {
   // 1991 ADA Standards, A4.2.1(3): someone on foot has to twist to pass a
   // wheelchair in 1.22 m, and two wheelchairs need 1.525 m.

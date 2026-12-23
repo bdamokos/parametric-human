@@ -2,7 +2,7 @@
 // from its head to its tail, once. Everybody then knows where they stand, step
 // and stop at any second.
 import { sampleMotorNoise } from './motor-variability.mjs';
-import { depth, halfWidth } from './outline.mjs';
+import { canTurn, depth, halfWidth } from './outline.mjs';
 import { append, closest, createTrack, planOnward, TICK } from './track.mjs';
 import { planWaits } from './waiting.mjs';
 import { clamp, known } from './vectors.mjs';
@@ -41,6 +41,16 @@ function habits({ seed = 0, room, patience, notice }) {
     patience: patience ?? .26 + .06 * draw(202),
     notice: notice ?? .9 + .25 * draw(203),
   };
+}
+
+// Nobody stands quite in line. At every place people stop a little to one side
+// and face a little away from the one ahead, and two who belong together turn
+// to each other. In metres to the own left and in radians to the right.
+function stray({ seed = 0, outline }, k, towards) {
+  const draw = channel => clamp(sampleMotorNoise(7.3 * k, { seed, channel }).value, -2, 2), turn = draw(204);
+  // Who steers or leans on something keeps straight behind it.
+  if (!canTurn(outline)) return { aside: 0, turn: 0 };
+  return towards ? { aside: 0, turn: -towards * (.45 + .12 * turn) } : { aside: .055 * draw(205), turn: .1 * turn + .11 * turn * Math.abs(turn) };
 }
 
 // Smallest gaps between two in a line, in metres: on the move, for sleeves of
@@ -83,24 +93,53 @@ export function planQueue(plan) {
     if (person.beside !== undefined && !mate) throw RangeError('`beside` is the index of someone earlier in the line');
     const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate), speed = person.pace ?? Math.min(person.speed ?? 1.2, 1.1);
     const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .01) : 0;
-    const place = s => {
-      const { x, z, yaw } = at(s);
-      return { x: x + off * cos(yaw), z: z + off * sin(yaw), yaw };
+    const pair = people[i + 1]?.beside === i, towards = mate ? -side : pair ? roomier(people[i + 1]) : 0;
+    const place = (s, share = 0, k = 0, beside = 0) => {
+      const { x, z, yaw } = at(s), { aside, turn } = share ? stray(person, k, towards) : { aside: 0, turn: 0 }, out = off + beside + share * aside;
+      return { x: x + out * cos(yaw), z: z + out * sin(yaw), yaw: yaw + share * turn };
     };
+    // Whoever stands right before this one, with everybody at their side.
+    const company = mate ? mate.company : near.filter(track => { for (let t = track; t; t = t.mate) if (t === ahead) return true; return false; });
+    const stays = ({ moves }) => moves.at(-1).leaves ? moves.at(-1).start : Infinity;
+    // Whether there is room to stand from the second `from` on, also for those
+    // ahead to walk away.
+    const roomy = (spot, from, who = person) => {
+      const trial = createTrack(who, spot), soon = Math.ceil(from / TICK), later = soon + 120, until = others => Math.min(later, ...others.map(track => stays(track) / TICK));
+      return closest(trial, company, soon, soon).gap >= CLEAR + room / 3 && closest(trial, company, soon, until(company)).gap >= AIR && closest(trial, near, later, later).gap >= AIR
+        && !(mate && closest(trial, [mate], soon, until([mate])).gap < BRUSH);
+    };
+    // Whoever stands next to this one needs room as well.
+    const both = (s, from) => roomy(place(s), from) && (!pair || roomy(place(s, 0, 0, towards * (halfWidth(person.outline) + halfWidth(people[i + 1].outline) + AIR + .01)), from, people[i + 1]));
+    // As much out of line as that leaves room for.
+    const settled = (s, from) => (s ? [1, .6, .3] : []).map(share => place(s, share, track?.moves.length)).find(spot => roomy(spot, from)) ?? place(s);
     // Where this one stands once the one ahead stands at `s`.
     const behind = s => s + space + (s ? 0 : apart);
     let track, s, free = 0, since = -Infinity;
     const stand = spot => {
-      track = Object.assign(createTrack(person, spot), { behind: body.behind, off, side: mate && side, half: halfWidth(person.outline), served: null, moves: [] });
+      track = Object.assign(createTrack(person, spot), { behind: body.behind, off, side: mate && side, company, half: halfWidth(person.outline), served: null, moves: [] });
     };
     // Walk as soon as nobody is in the way, from `earliest` on.
-    const go = (move, earliest, options, next = duration) => {
+    const go = (move, earliest, options, soon = duration) => {
       const { plan } = planOnward(track, 0, options);
+      const { targetPos, targetYaw } = plan, still = createTrack(person, { ...targetPos, yaw: targetYaw }), clashes = new Map();
+      // Whoever stands there from tick `a` to `b` with somebody too close.
+      const taken = (others, air, a, b) => {
+        for (let k = a; k <= b && others.length; k++) {
+          const key = k * 3 + (others === near ? 0 : others === company ? 1 : 2);
+          if (!clashes.has(key)) clashes.set(key, closest(still, others, k, k).gap < air);
+          if (clashes.get(key)) return true;
+        }
+        return false;
+      };
+      const mates = mate ? [mate] : [];
       for (let start = Math.max(earliest, free); start < duration; start += TICK) {
-        const walk = { start, plan }, end = start + plan.duration, trial = { ...track, walks: [...track.walks, walk], placed: new Map() };
-        const span = [Math.ceil(start / TICK), Math.ceil(Math.max(end, Math.min(next, end + 20)) / TICK)];
-        // Those who belong together may brush each other's sleeves.
-        if (closest(trial, near, ...span).gap < AIR || mate && closest(trial, [mate], ...span).gap < BRUSH) continue;
+        const walk = { start, plan }, end = start + plan.duration, from = Math.ceil(start / TICK), there = Math.ceil(end / TICK) + 1;
+        const until = others => Math.ceil(Math.min(end + 20, ...others.map(stays)) / TICK);
+        // Those right ahead may still come round a corner while this one stands,
+        // and those who belong together may brush each other's sleeves.
+        if (!move.leaves && (taken(near, AIR, there, Math.ceil(Math.min(soon, end + 20) / TICK)) || taken(company, AIR, there, until(company)) || taken(mates, BRUSH, there, until(mates)))) continue;
+        const trial = { ...track, walks: [...track.walks, walk], placed: new Map() };
+        if (closest(trial, near, from, there).gap < AIR || mate && closest(trial, mates, from, there).gap < BRUSH) continue;
         append(track, walk);
         track.moves.push({ ...move, start, end });
         free = end - .5;
@@ -109,7 +148,7 @@ export function planQueue(plan) {
       return false;
     };
     const step = (to, earliest, next) => {
-      const goal = place(to), waypoints = off ? [] : line.at.filter(a => a > to + .15 && a < s - .15).reverse().map(a => line.point(a));
+      const goal = settled(to, earliest + 4), waypoints = off ? [] : line.at.filter(a => a > to + .15 && a < s - .15).reverse().map(a => line.point(a));
       const went = go({ from: s, to }, earliest, { targetPos: goal, targetYaw: goal.yaw, waypoints, speed }, next);
       if (went) s = to;
       return went;
@@ -130,8 +169,8 @@ export function planQueue(plan) {
         when = start + (Math.hypot(first.x - next.x, first.z - next.z) + Math.max(0, line.length - s)) / speed;
       } while (++plans < 3);
       if (ahead) for (const was = ahead.moves.filter(m => m.start <= when).at(-1) ?? ahead.moves[0], k = Math.ceil(Math.max(when, was.end) / TICK); s < line.length + 5; s += .03)
-        if (closest(createTrack(person, place(s)), [ahead], k, k).gap >= CLEAR + room / 3) break;
-      const goal = place(s), waypoints = [...rest, ...line.at.filter(a => a > s + .4).reverse().map(a => line.point(a))];
+        if (closest(createTrack(person, place(s)), company, k, k).gap >= CLEAR + room / 3) break;
+      const goal = settled(s, when + 4), waypoints = [...rest, ...line.at.filter(a => a > s + .4).reverse().map(a => line.point(a))];
       since = when;
       const later = (mate ?? ahead)?.moves.find(m => m.start > when)?.start + notice;
       if (s === undefined || !go({ from: null, to: s }, Math.max(start, (ahead?.moves[0].start ?? 0) + 1), { targetPos: goal, targetYaw: goal.yaw, waypoints, speed: person.speed ?? 1.25 }, later || duration)) track.from = Infinity;
@@ -139,9 +178,9 @@ export function planQueue(plan) {
       else track.from = track.moves[0].start + 1;
     } else {
       s = mate ? mate.moves[0].to : ahead ? behind(ahead.moves[0].to) : 0;
-      stand(place(s));
       // Stand clear of the one ahead also where the line bends.
-      while (ahead && closest(track, [ahead], 0, 0).gap < CLEAR + room / 3) stand(place(s += .03));
+      while (ahead && !both(s, 0) && s < line.length + 5) s += .03;
+      stand(settled(s, 0));
       track.moves.push({ start: -Infinity, end: -Infinity, from: s, to: s });
     }
     tracks.push(track);
@@ -162,13 +201,16 @@ export function planQueue(plan) {
         return { x: p.x + side * (p.z - a.z) / h, z: p.z - side * (p.x - a.x) / h };
       });
       // The one nearer to the way out goes first.
-      const pair = people[i + 1]?.beside === i, first = mate ? mate.side ?? side : pair ? people[i + 1].side ? (people[i + 1].side === 'left' ? 1 : -1) : roomier({}) : 0;
-      const wait = mate ? first === out ? 0 : .2 : pair && first === out ? 1.3 : 0;
-      const leave = { targetPos: beside.at(-1), waypoints: beside.slice(0, -1) };
-      if (start < duration && (free = mate ? free : 0, go({ from: 0, to: null, leaves: true }, start + wait, leave))) {
+      const first = mate ? mate.side ?? side : pair ? people[i + 1].side ? (people[i + 1].side === 'left' ? 1 : -1) : roomier({}) : 0;
+      const leave = { targetPos: beside.at(-1), waypoints: beside.slice(0, -1) }, depart = earliest => {
+        if (!(start < duration) || !go({ from: 0, to: null, leaves: true }, earliest, leave)) return;
         const { start: left, plan } = track.walks.at(-1);
         track.until = left + plan.arrival.start;
-      }
+      };
+      free = mate ? free : 0;
+      if (pair && first === out) track.follow = companion => { near.push(companion); depart(companion.moves.at(-1).start + .9); };
+      else depart(start + (mate && first !== out ? .2 : 0));
+      if (mate?.follow && track.moves.at(-1).leaves) mate.follow(track);
       served++;
     }
     // The next one stands behind the whole company.
