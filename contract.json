@@ -747,6 +747,7 @@
       "solveFingerGrasp",
       "solveGrip",
       "createPhoneInteraction",
+      "createPocketHands",
       "samplePhoneGesture",
       "gripTarget",
       "motionPath",

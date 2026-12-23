@@ -748,6 +748,7 @@ export default {
       "solveFingerGrasp",
       "solveGrip",
       "createPhoneInteraction",
+      "createPocketHands",
       "samplePhoneGesture",
       "gripTarget",
       "motionPath",
