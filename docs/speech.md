@@ -56,6 +56,17 @@ planSpeech([{ phoneme: 'm', start: 0, end: .08 }, { phoneme: 'a', start: .08, en
 
 Time that no sound claims is a pause, and the mouth rests.
 
+### The burst of p, b and m
+
+People see a *p*, *b* or *m* most clearly when the lips part, and that is the moment the sound bursts out. Engines and aligners put the end of these sounds up to 0.06 s later. If you have the sound as well as its times, let `hearSpeech` find the burst in it:
+
+```js
+const segments = readSpeech(response.alignment, { format: 'elevenlabs', language: 'en' });
+planSpeech(hearSpeech(samples, { sampleRate, segments }));
+```
+
+It returns the same segments, with a `burst` in seconds for each *p*, *b* and *m* whose release it can hear. You can also set `burst` yourself. Without one, the lips part at 72% of a *p* or *b* and at 90% of an *m*. A recording fitted to its text gets its bursts by itself.
+
 `spell(text, language)` gives the IPA of a text by spelling rules. Write numbers and signs such as `&` and `%` as words. A word that the rules can't read, such as one in another script, throws an error that names it. In a list of timed words it gets plain syllables instead, so that one number doesn't stop a whole transcript. Hungarian and Vietnamese follow their spelling closely. English and French have many exceptions, so prefer the phonemes of your voice, or a tool such as [espeak-ng](https://github.com/espeak-ng/espeak-ng), which writes IPA for over a hundred languages.
 
 ### From a recording
@@ -94,9 +105,9 @@ Clicks need no words around them. `readSpeech('ǀ ǀ', { format: 'ipa' })` is a 
 
 Sounds overlap in two ways.
 
-**Vowels, rounding and the jaw** are weighted averages over neighbouring sounds, after [Cohen and Massaro (1993)](https://link.springer.com/chapter/10.1007/978-4-431-66911-1_13). Sounds that leave the lips free, such as *t* and *k*, take the lip shape of the vowels around them. Rounding begins up to 0.2 s ahead. Short vowels open less. How far the mouth opens and rounds follows face captures of 12 people in [BEAT](https://arxiv.org/abs/2203.05297) (Liu et al., 2022) and the lips of ten French speakers measured by [Bonneau et al. (2009)](https://www.isca-archive.org/interspeech_2009/bonneau09_interspeech.pdf). On the average face, *a* opens about 13 mm in a word, *o* 4 mm and *ü* 2 mm.
+**Vowels, rounding and the jaw** are weighted averages over neighbouring sounds, after [Cohen and Massaro (1993)](https://link.springer.com/chapter/10.1007/978-4-431-66911-1_13). Sounds that leave the lips free, such as *t* and *k*, take the lip shape of the vowels around them. Rounding begins up to 0.2 s ahead. Short vowels open less. How far the mouth opens follows face captures of 12 people in [BEAT](https://arxiv.org/abs/2203.05297) (Liu et al., 2022) and the lips of ten French speakers measured by [Bonneau et al. (2009)](https://www.isca-archive.org/interspeech_2009/bonneau09_interspeech.pdf). On the average face, *a* opens about 13 mm in a word, *o* 4 mm and *ü* 2 mm. Rounded lips narrow to about 70% of their width in *u* and *sh* pushes them forward a little, more than most people do in quick speech, so that the eye catches it.
 
-**Contacts** are gestures of their own and never averaged. Lips close for *p*, *b* and *m*, the lower lip meets the teeth for *f* and *v*, the teeth come together for *s* and *sh*, and the tongue reaches its place. Each contact reaches its full weight and holds it for at least 45 ms, longer than one frame at 24 frames a second. If two contacts would collide, they move apart by as little as possible. Lips stay open for the middle of a neighbouring vowel, *s* or *sh*. The [contact solver](mouth.md#contact) then closes the gap on the actual face, with its smile and its jaw opening. These are the articulation constraints of [JALI](https://dgp.toronto.edu/~elf/JALISIG16.pdf) (Edwards et al., 2016).
+**Contacts** are gestures of their own and never averaged. Lips close for *p*, *b* and *m*, the lower lip meets the teeth for *f* and *v*, the teeth come together for *s* and *sh*, and the tongue reaches its place. Each contact lasts at least 45 ms, longer than one frame at 24 frames a second. If two contacts would collide, they move apart by as little as possible. Lips part within a film frame of the [burst](#the-burst-of-p-b-and-m), at any tempo. They stay open for the middle of a neighbouring vowel, *s* or *sh*. The [contact solver](mouth.md#contact) then closes the gap on the actual face, with its smile and its jaw opening. These are the articulation constraints of [JALI](https://dgp.toronto.edu/~elf/JALISIG16.pdf) (Edwards et al., 2016).
 
 `node scripts/speech-contact.mjs <bases>` measures this on faces that mix every identity target at random, wear an emotion and speak English, French, Hungarian or Vietnamese at one to three times the usual tempo, drawn at 25 frames a second. It takes the best frame of each contact. On 40 faces from both bases:
 
