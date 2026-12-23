@@ -82,8 +82,9 @@ const together = (small, at, view) => ({ people: [{ ...adult, pose: { surfaceY: 
 const held = () => scenes.hold;
 scenes['walk-7'] = together(child(1), .47, { az: 32, centre: () => new Vector3(held().x, .86, held().z), height: 1.95, width: 1100, pixels: 1200 });
 scenes['walk-4'] = together(child(0), .52, { az: 32, centre: () => new Vector3(held().x, .86, held().z), height: 1.95, width: 1100, pixels: 1200 });
-scenes['clasp-7'] = together(child(1), .47, { az: 10, el: 4, centre: held, height: .30, width: 900, pixels: 900 });
-scenes['clasp-7-back'] = together(child(1), .47, { az: 190, el: 4, centre: held, height: .30, width: 900, pixels: 900 });
+for (const [name, side] of [['4', child(0)], ['7', child(1)], ['10', child(2)], ['two', { ...adult, base: 'male', wardrobe: [{ id: 'cable_sweater' }, { id: 'chinos' }] }]]) {
+  for (const [view, az] of [['', 10], ['-back', 190]]) scenes['clasp-' + name + view] = together(side, .47, { az, el: 4, centre: held, height: .30, width: 900, pixels: 900 });
+}
 
 const paving = (props, [x0, x1], [z0, z1]) => {
   const tint = i => ['#a39e95', '#aca79d', '#9c978e', '#a7a198'][(i * 7 + (i >> 2)) % 4];
