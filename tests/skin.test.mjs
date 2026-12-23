@@ -47,10 +47,17 @@ test('any swatch becomes a colour that people have, and theirs stay as they are'
   const seen = hex => labOf(living(new Color(hex).toArray()));
   for (const hex of ['#ffffff', '#f1cdb8', '#d9a588', '#a56b4c', '#854f39', '#3a2219', '#000000', '#ff0000', '#00ff00']) {
     const [l, a, b] = seen(hex);
-    assert.ok(l > 14.9 && l < 69.1 && a > 5.4 && a < 16.8 && b > 7.9 && b < 26.1, hex + ' ' + [l, a, b]);
+    assert.ok(l > 14.9 && l < 72.1 && a > 5.2 && a < 16.8 && b > 7.9 && b < 26.1, hex + ' ' + [l, a, b]);
   }
-  assert.ok(seen('#ffffff')[0] > seen('#f1cdb8')[0] && seen('#f1cdb8')[0] > seen('#e8b99c')[0], 'lighter swatches stay lighter');
-  for (const lab of [[60, 12, 17.5], [50, 13.5, 20.5], [31, 13, 17], [21, 10.5, 13]]) {
+  // Lighter swatches stay lighter from black to white, so three light ones are three people.
+  for (let l = 1, last = 0; l <= 100; l++) {
+    const now = labOf(living(rgbOf([l, 9, 14])))[0];
+    assert.ok(now > last + .005, `L* ${l} gives ${now} after ${last}`);
+    last = now;
+  }
+  const six = ['#f1cdb8', '#e0b394', '#d9a588', '#c79071', '#b57f5f', '#a56b4c'].map(seen);
+  six.slice(1).forEach((lab, i) => assert.ok(Math.hypot(...lab.map((v, j) => v - six[i][j])) > 1.2, 'swatch ' + i + ' and the next look the same'));
+  for (const lab of [[59, 12, 17.5], [50, 13.5, 20.5], [31, 13, 17], [21, 10.5, 13]]) {
     const rgb = rgbOf(lab);
     labOf(rgb).forEach((v, i) => close(v, lab[i], .05));
     assert.deepEqual(living(rgb), rgb);

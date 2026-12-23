@@ -27,13 +27,14 @@ const human = assembleHuman(base, {
 
 | `skinHex` | Drawn | Example |
 | --- | --- | --- |
-| L* from 18 to 62, a* and b* within 1 of the mean at that lightness | as given | `#5c3a2a` |
-| Lighter or darker | L* up to 69, down to 15 | `#f1cdb8` becomes `#c3a18d` |
+| L* from 18 to 60, a* and b* within 1 of the mean at that lightness | as given | `#5c3a2a` |
+| Lighter | L* from 60 to 100 is squeezed into 60 to 72 | `#d9a588` becomes `#c59a84`, `#f1cdb8` becomes `#c7a591` |
+| Darker | L* from 18 to 0 is squeezed into 18 to 15 | `#241510` becomes `#34231b` |
 | Redder, yellower or greyer | within 3 of the mean | `#854f39` becomes `#805239` |
 
-The means follow published averages for African, Chinese, European, Korean, Kurdish and Thai faces. The upper end follows the lightest of 100 people in NIST's reference spectra. Averages for skin darker than an L* of 39 are missing, so there the hue of African skin continues and the colour fades towards black. 15 is the limit that this library sets.
+The means follow published averages for African, Chinese, European, Korean, Kurdish and Thai faces. A lighter swatch always gives a lighter person. The upper end follows the lightest of 100 people in NIST's reference spectra, whose forearm has an L* of 71.8. Averages for skin darker than an L* of 39 are missing, so there the hue of African skin continues and the colour fades towards black. 15 is the limit that this library sets.
 
-`human.skinHex` is the colour that is drawn, at every [level](levels.md).
+`human.skinHex` is the colour that is drawn, at every [level](levels.md). To make the same person again, pass the `skinHex` you chose, not the drawn one.
 
 ## Folds
 
