@@ -16,7 +16,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 // Taking a solver from here counts as checking it.
 const covered = new Set();
 const {
-  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateLocomotionPose,
+  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, createTouch, evaluateLocomotionPose,
   evaluateSitToStandPose, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, sampleBreathing, sampleEyeLife,
   sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
@@ -75,6 +75,20 @@ test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES }, asyn
     smooth(JSON.stringify(options), t => (motion.sample(t), figure.root.updateMatrixWorld(true),
       Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: 2, step: 1 / 30, ...touching });
   }
+  figure.dispose();
+});
+
+// One hand goes from the temple to the chest, the other lies on it.
+test('hands on the body are continuous', { skip: !process.env.HUMAN_BASES }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { wardrobe: ['basic_top', 'jeans'] });
+  const plan = createTouch(figure).plan([
+    { place: 'temple', using: 'index', path: [[0, -.006], [0, .008]], cycles: 1 },
+    { place: 'sternum', using: 'palm', start: 2, hold: 1.4 },
+    { hand: 'left', place: 'wrist', using: 'palm', start: 2.4 },
+  ]);
+  const hands = joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name));
+  smooth('touches', t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
+    Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: 1 / 30, ...touching });
   figure.dispose();
 });
 

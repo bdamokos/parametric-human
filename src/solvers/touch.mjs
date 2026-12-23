@@ -232,9 +232,11 @@ export function createTouch(figure) {
   const inWorld = (bars, to = bones.spine_03.matrixWorld) => bars.map(b => ({ name: 'trunk', a: v(b[0], b[1], b[2]).applyMatrix4(to), end: v(b[3], b[4], b[5]).applyMatrix4(to), radius: b[6] * figure.root.scale.x }));
   // Pass trunk and forearm if there is a way. Where there is none, press into
   // them, first a little and then as far as it takes to reach the place.
-  function bend(side, target, bars) {
+  // `pressed` starts there, so that a planned arm does not change its mind on the way.
+  function bend(side, target, bars, pressed = 0) {
     let arm = null;
     for (const [i, give] of [0, .025, .05, 1].entries()) {
+      if (i < pressed) continue;
       const capsules = bars.map(bar => ({ ...bar, radius: bar.radius - give })).filter(bar => bar.radius > 0);
       arm = { ...solveHandChain(skeleton, side, target, { spine: false, capsules }), pressed: i };
       if (arm.positionError < .002 || !capsules.length) break;
@@ -382,6 +384,24 @@ export function createTouch(figure) {
     return spec;
   }
 
+  // Move a hand without turning it. Shoulder, elbow and wrist stay in the plane
+  // they are in, so a small move bends the arm a little.
+  function shift(side, by) {
+    const [upper, lower, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones[name + side]), facing = hand.getWorldQuaternion(new Quaternion());
+    const [shoulder, elbow, wrist] = [upper, lower, hand].map(bone => v().setFromMatrixPosition(bone.matrixWorld)), goal = wrist.clone().add(by);
+    const turn = (bone, by) => {
+      bone.quaternion.copy(bone.parent.getWorldQuaternion(new Quaternion()).invert().multiply(by).multiply(bone.getWorldQuaternion(new Quaternion())));
+      bone.updateMatrixWorld(true);
+    };
+    const a = elbow.distanceTo(shoulder), b = wrist.distanceTo(elbow), now = wrist.distanceTo(shoulder);
+    const far = Math.max(Math.min(1.02 * Math.abs(a - b), now), Math.min(Math.max(.995 * (a + b), now), goal.distanceTo(shoulder)));
+    const flexed = d => Math.acos(Math.max(-1, Math.min(1, (d * d - a * a - b * b) / (2 * a * b)))), hinge = elbow.clone().sub(shoulder).cross(v().subVectors(wrist, elbow));
+    if (hinge.length() > 1e-6 * a * b) turn(lower, new Quaternion().setFromAxisAngle(hinge.normalize(), flexed(far) - flexed(now)));
+    wrist.setFromMatrixPosition(hand.matrixWorld);
+    turn(upper, new Quaternion().setFromUnitVectors(wrist.sub(shoulder).normalize(), goal.sub(shoulder).normalize()));
+    turn(hand, facing.multiply(hand.getWorldQuaternion(new Quaternion()).invert()));
+  }
+
   // Bring one hand to its place, or part of the way from where the joints are.
   // `under` is what the hand did before, when one touch takes over from another.
   function bring(s, goal, base) {
@@ -401,19 +421,13 @@ export function createTouch(figure) {
       target.position.lerp(rest.position, 1 - w);
       target.quaternion.slerp(rest.quaternion, 1 - w);
     }
-    const capsules = [...crossing(s, w > .5 && goal.over, goal.room), ...inWorld(goal.trunk ?? [])];
-    let arm = bend(s, target, capsules);
+    const capsules = [...w < 1 && goal.bars ? inWorld(goal.bars) : crossing(s, goal.over, goal.room), ...inWorld(goal.trunk ?? [])];
+    const arm = bend(s, target, capsules, goal.pressed);
     skins[s].model.apply(goal.digits);
     if (w < 1) limb(s).forEach((bone, i) => bone.quaternion.copy(base[i].clone().slerp(bone.quaternion, w)));
     bones['clavicle_' + s].updateMatrixWorld(true);
-    if (goal.swing) {
-      // Swing out around the body on the way.
-      const position = v().setFromMatrixPosition(bones['hand_' + s].matrixWorld), quaternion = bones['hand_' + s].getWorldQuaternion(new Quaternion());
-      const chest = bones.spine_03.getWorldQuaternion(new Quaternion()).multiply(upright('spine_03'));
-      position.add(v(...goal.swing).multiplyScalar(figure.root.scale.x).applyQuaternion(chest));
-      arm = bend(s, { position, quaternion }, capsules);
-      bones['clavicle_' + s].updateMatrixWorld(true);
-    }
+    // Swing out around the body on the way.
+    if (goal.swing) shift(s, v(...goal.swing).multiplyScalar(figure.root.scale.x).applyQuaternion(bones.spine_03.getWorldQuaternion(new Quaternion()).multiply(upright('spine_03'))));
     return arm;
   }
 
@@ -494,11 +508,13 @@ export function createTouch(figure) {
       const { skin, at, parts } = underSleeve(side, target.bone);
       solved.dent = entry.hands[name].dent = [...solved.dent, ...dentOf(figure.lod[0], skin, parts, at, () => .006)];
     }
-    // On the other arm: where that is now, as seen from the chest.
+    // Where the arm to cross is now, and the place on it, as seen from the chest.
+    if (over) entry.hands[name].bars = crossing(side, over, room).map(({ a, end, radius }) => [...[a, end].flatMap(p => p.applyMatrix4(reader.space('spine_03')).toArray()), radius / figure.root.scale.x]);
     if (sideOfArm.test(target.bone)) {
       entry.hands[name].still = still(entry.hands[name]);
     }
     const { arm } = last[side];
+    if (arm.pressed) entry.hands[name].pressed = arm.pressed;
     return { ...solved, name, spec: entry.hands[name], pose: entry, arm, reached: reaches(solved, arm) };
   }
 
@@ -600,9 +616,10 @@ export function createTouch(figure) {
       return { across: side === 'l' ? at.x : -at.x, ahead: at.z, share: track.at(t)?.weight ?? 0 };
     });
     const [from, to] = [course[0], course.at(-1)], least = Math.min(from.across, to.across) - .01;
-    const way = course.slice(1, -1).map(({ across, ahead, share }) => {
-      const out = Math.max(0, least - across), swing = ahead - from.ahead - share * (to.ahead - from.ahead);
-      return [side === 'l' ? out : -out, 0, -.8 * Math.max(0, swing - .2)];
+    const most = Math.max(0, ...course.map(({ ahead, share }) => ahead - from.ahead - share * (to.ahead - from.ahead) - .2));
+    const way = course.slice(1, -1).map(({ across, share }) => {
+      const out = Math.max(0, least - across);
+      return [side === 'l' ? out : -out, 0, -.8 * most * (4 * share * (1 - share)) ** 1.5];
     });
     return way.some(([x, , z]) => Math.hypot(x, z) > .01) ? way : null;
   }

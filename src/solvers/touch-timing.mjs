@@ -28,7 +28,7 @@ export function detourAt(nodes, u) {
   });
 }
 
-export function timing({ path, start = 0, reach = .8, hold, leave = .7, cycles = 2, period = .5, loop = false }) {
+export function timing({ path, start = 0, reach = 1.1, hold, leave = 1, cycles = 2, period = .5, loop = false }) {
   const stroke = path ? cycles * period : 0, still = hold ?? (path ? 0 : 1), contact = start + reach, release = contact + stroke + still;
   // Back and forth ends where it began, a loop runs round.
   const along = t => {
