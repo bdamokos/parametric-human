@@ -56,10 +56,11 @@ function readChart(geometry) {
     goals.push([r * cos(angle), (side ? -1 : 1) * r * Math.sin(angle)]);
   }
   // A subdivided body closes its lips exactly like the plain one.
-  const { array } = geometry.userData.sourceIndex ?? geometry.index;
+  const { array } = geometry.userData.sourceIndex ?? geometry.index, plain = new Uint8Array(ids.length);
   for (let f = 0; f < array.length; f += 3) {
     const a = lookup[array[f]], b = lookup[array[f + 1]], c = lookup[array[f + 2]];
     if (a < 0 || b < 0 || c < 0) continue;
+    plain[a] = plain[b] = plain[c] = 1;
     const [, , , ax, ay] = at[a], [, , , bx, by] = at[b], [, , , cx, cy] = at[c];
     const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     if (abs(area) < 1e-12) continue;
@@ -75,7 +76,7 @@ function readChart(geometry) {
     }
   }
   if (samples.includes(-1)) throw new Error('The lip chart has holes');
-  const chart = { ids, d: at.map(c => c[0]), across: at.map(c => c[1]), up: at.map(c => c[2]), samples, shares };
+  const chart = { ids, d: at.map(c => c[0]), across: at.map(c => c[1]), up: at.map(c => c[2]), plain, samples, shares };
   charts.set(uv1, chart);
   return chart;
 }
@@ -284,6 +285,8 @@ export function solveLips(level, weights, jaw, maps) {
     up[1][j] += (1 - share) * v;
   }
   const spread = 1 + .07 * max(...calm.map(abs));
+  // A firm bite takes the lower lip under the edge of the teeth.
+  const soft = 1 - .5 * smooth(.6, .9, tuck);
   for (let v = 0; v < n; v++) {
     const near = smooth(26 * spread, 8, d[v]) * smooth(-24, -11, d[v]), q = 3 * v;
     shift[q] = shift[q + 1] = shift[q + 2] = 0;
@@ -302,7 +305,7 @@ export function solveLips(level, weights, jaw, maps) {
       let ahead = 0;
       if (upper) {
         // Just behind the front of the row a lip spans the notches between the teeth.
-        const over = max(w0(top[v]) ? 0 : smooth(3, 8, d[v]), smooth(1.5, .9, upper.forward));
+        const over = max(w0(top[v]) ? 0 : smooth(3, 8, d[v]), smooth(1.5, .9, upper.forward) * (w0(top[v]) ? soft : 1));
         if (over) upper.away = max(upper.away, over * (h - maps.upper.rim.at(x)[1] + SKIN));
         // Under the edge or in front of it, whichever is closer.
         const under = w0(top[v]) ? smooth(-.8, .8, upper.forward - upper.away) : 0;
