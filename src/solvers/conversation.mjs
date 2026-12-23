@@ -250,6 +250,9 @@ function listen(person, turn, seed) {
     const kind = final && reply ? reply : random() < .68 ? 'agree' : 'neutral';
     const duration = kind === 'disagree' ? .61 + .22 * random() : .35 + .21 * random();
     const to = from + duration;
+    // Leave room for an authored answer, even if an earlier clause also
+    // offered a natural place for an acknowledgment.
+    if (reply && !final && to + .68 > turn.to) continue;
     const before = own[lastAt(own, from)], after = own[lastAt(own, from) + 1];
     if (from - last < .68 || from < turn.from + .38 || before?.to > from || after?.from < to + .08) continue;
     const direction = random() < .5 ? -1 : 1;

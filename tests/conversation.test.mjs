@@ -100,6 +100,19 @@ test('a listener answers in a gap and the same frame can be reconstructed after 
   }
 });
 
+test('a late acknowledgment cannot displace an authored disagreement', () => {
+  const timing = [
+    { word: 'Start,', start: 0, end: .58, stress: 1 },
+    { word: 'now.', start: .79, end: 1.09, stress: 1 },
+  ];
+  for (let seed = 0; seed < 10; seed++) {
+    const plan = planConversation({ seed, participants, turns: [{ speaker: 'a', words: timing, reactions: { b: 'disagree' } }] });
+    const [response] = plan.participants.b.responses;
+    assert.equal(response?.kind, 'disagree');
+    assert.ok(response.from > timing[1].end);
+  }
+});
+
 test('a rest change takes place after the turn and fades the two postures together', () => {
   const turns = Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'b' : 'a', words, at: i * 3 }));
   const plan = planConversation({ seed: 33, participants: [{ ...participants[0], rest: 'hanging' }, participants[1]], turns });
