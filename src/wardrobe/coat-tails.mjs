@@ -225,7 +225,7 @@ function panel(ctx, style, extras) {
   for (const v of fit.rim) {
     v.id = vertex(position.getX(v.i), position.getY(v.i), position.getZ(v.i), main);
     // Under open fronts it goes back behind the shirt.
-    if (opens && v.outside) seam.push(v.id, .026 * (1 - smoothstep(abs(v.a), .36, .46)));
+    if (opens && v.outside) seam.push(v.id, .036 * (1 - smoothstep(abs(v.a), .36, .46)));
   }
 
   // The facing stays down at the original waist when the outer front
@@ -288,7 +288,11 @@ function panel(ctx, style, extras) {
         const shift = spreadFront(a, d, sign);
         quarters.push(id, shift, 0, 0);
         if (!a && !row.turn) edges.push(id, shift);
-        if (row === rows[0]) seam.push(id, .012 * (1 - smoothstep(abs(a), .02, .38)));
+        if (row === rows[0]) {
+          seam.push(id, .012 * (1 - smoothstep(abs(a), .02, .38)));
+          // The strip between the quarters stays behind the shirt.
+          if (v.flap < 0) seam.push(v.strip = stitch({ a, d, lift }, color), .045);
+        }
         v.shift = shift;
       }
       if (split && !row.turn) {
@@ -306,7 +310,7 @@ function panel(ctx, style, extras) {
       }
       current.push(v);
     }
-    if (!prev) join(fit.rim, current.filter((v, i) => v !== current[i - 1] && v.flap !== 1), indices);
+    if (!prev) join(fit.rim, current.filter((v, i) => v !== current[i - 1] && v.flap !== 1).map(v => v.strip ? { a: v.a, id: v.strip } : v), indices);
     else for (let i = 0; i < cols.length; i++) {
       if (cols[i].sign === 1) continue;
       const a = prev.at(i - 1).id, b = prev[i].id, c = current.at(i - 1).id, d = current[i].id;
