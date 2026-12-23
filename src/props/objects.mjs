@@ -4,6 +4,7 @@ import { BoxGeometry, SphereGeometry, CircleGeometry, CylinderGeometry, LatheGeo
 import { vesselLiquid } from './liquid.mjs';
 import { loft } from './flatware.mjs';
 import { placeSetting } from './place-setting.mjs';
+import { checkObjectOptions } from '../shared/object-options.mjs';
 
 // A continuous cursive "hello", measured in millimetres on the sheet.
 // Seen from the writer's side, the line advances towards negative X.
@@ -139,7 +140,9 @@ export const OBJECTS = {
   },
 };
 
-export function createObjectProp(object, { segments = 48 } = {}) {
+export function createObjectProp(object, options = {}) {
+  checkObjectOptions(options, ['segments']);
+  const { segments = 48 } = options;
   const root = new Group(), moving = new Group(), fixed = new Group();
   root.add(moving, fixed);
   const liquids = [], morsels = [];

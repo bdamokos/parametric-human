@@ -7,7 +7,8 @@ import { ease, readObject, vec } from './object-motion.mjs';
 import { fitWriting, restOnTable } from './writing.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { planArmMotion } from './arm-motion.mjs';
-import { finite, handSide, triple } from './vectors.mjs';
+import { DEG, finite, handSide, triple } from './vectors.mjs';
+import { checkObjectOptions } from '../shared/object-options.mjs';
 
 const point = b => b.getWorldPosition(new Vector3());
 const opposite = side => side === 'right' ? 'left' : 'right';
@@ -100,7 +101,10 @@ function choosePurchase(human, fits, checkpoints, prepare) {
   }
 }
 
-export function planManipulation(human, object, { hand = 'right', position, pose = {}, route, supportPoint } = {}) {
+export function planManipulation(human, object, options = {}) {
+  checkObjectOptions(options, ['hand', 'position', 'pose', 'route', 'supportPoint']);
+  const { hand = 'right', position, pose = {}, route } = options;
+  let { supportPoint } = options;
   handSide(hand);
   const path = readObject(object, hand);
   const { grips, weight, effort = 0 } = path;
@@ -123,10 +127,11 @@ export function planManipulation(human, object, { hand = 'right', position, pose
   const end = work + path.duration + lift, duration = end + (held ? .25 : .95);
   const fits = grips.map((spec, i) => {
     const side = i ? opposite(hand) : hand;
-    const yaw = spec.part.horizontal ? .1 : spec.part.fixed ? .29 : .49 - (path.step ?? 0) * (side === 'left' ? -1 : 1) / 2;
+    const yaw = spec.yawDeg !== undefined ? finite(spec.yawDeg, 'yawDeg') * DEG
+      : spec.part.horizontal ? .1 : spec.part.fixed ? .29 : .49 - (path.step ?? 0) * (side === 'left' ? -1 : 1) / 2;
     const orientVessel = sip && spec.style === 'loop' && grips.length === 1;
     const utensil = spec.style === 'tripod' && ['cut', 'bite'].includes(object.motion.type);
-    const handle = { yaw, ...spec, orientVessel, utensil, writing: pen };
+    const handle = { ...spec, yaw, orientVessel, utensil, writing: pen };
     const fit = fitHandle(human, side, { ...handle, brace: !spec.part.fixed && path.regrip }, object.parts);
     if (fit.braced) fit.loose = fitHandle(human, side, handle, object.parts);
     return fit;
@@ -256,7 +261,8 @@ export function planManipulation(human, object, { hand = 'right', position, pose
         arms[side] = solveHandChain(human.skeleton, side, { ...target, elbowPole: elbow }, { spine: false });
     }
     return { pose: entry, hands, arms, walking, eaten: move.eaten, meal: move.meal && { ...move.meal, table: start.toArray() },
-      fixed: rigid(origin, writing?.paper ?? move.support?.rotation ?? identity), moving: rigid(p, move.rotation), angle: move.angle, approach: move.approach,
+      fixed: rigid(origin, writing?.paper ?? move.support?.rotation ?? identity), moving: rigid(p, move.rotation),
+      angleDeg: move.angle === undefined ? undefined : move.angle / DEG, approach: move.approach,
       fill: move.fill, stream: move.stream, segment: move.segment, progress: move.progress };
   }
   return { sample, duration, contact: reach, release: end, fits, bites: path.bites?.map(t => t + work) };

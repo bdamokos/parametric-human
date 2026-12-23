@@ -2,8 +2,12 @@ import { Vector3 } from 'three';
 import { planManipulation } from './manipulation.mjs';
 import { planFootsteps } from './footstep-pose.mjs';
 import { finite, handSide } from './vectors.mjs';
+import { checkObjectOptions } from '../shared/object-options.mjs';
 
-export function planDining(human, object, { hand = 'right', mode = 'standing', seatY = .45, tableY, pose = {}, position, walk } = {}) {
+export function planDining(human, object, options = {}) {
+  checkObjectOptions(options, ['hand', 'mode', 'seatY', 'tableY', 'pose', 'position', 'walk']);
+  const { hand = 'right', mode = 'standing', seatY = .45, tableY, position, walk } = options;
+  let { pose = {} } = options;
   handSide(hand);
   if (!['standing', 'seated', 'walking'].includes(mode)) throw RangeError('Expected standing, seated or walking');
   const seated = mode === 'seated', walking = mode === 'walking';

@@ -15,6 +15,10 @@ import { cover } from './support/cover.mjs';
 
 const folder = process.env.HUMAN_BASES;
 
+test('a misspelled height cannot place the drink on a default table', () => {
+  assert.throws(() => planDining(null, diningObject('glass'), { tableHeight: .7 }), /tableHeight.*seatY.*tableY/);
+});
+
 test('a meal empties its dish and a backwards seek restores the cut and soup level', t => {
   for (const name of ['cut', 'fork', 'spoon']) {
     const object = diningObject(name), path = readObject(object);

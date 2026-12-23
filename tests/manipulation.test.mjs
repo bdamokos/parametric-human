@@ -11,6 +11,11 @@ import { handSkin } from '../src/shared/hand-contact.mjs';
 import { objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
+test('a misspelled grip or mesh option cannot silently select the defaults', () => {
+  assert.throws(() => planManipulation(null, OBJECTS.jar, { hands: 'left' }), /hands.*hand.*position/);
+  assert.throws(() => createObjectProp(OBJECTS.jar, { segment: 12 }), /segment.*segments/);
+});
+
 test('a threaded cap opens counterclockwise and stops rising while the fingers regrip', () => {
   for (const [object, hand] of [[OBJECTS.jar, 'right'], [OBJECTS.waterBottle, 'left']]) {
     const path = readObject(object, hand);
@@ -165,7 +170,7 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
         }
         if (!open) {
           if (part === 'cap' && name === 'waterBottle') {
-            if (frame.angle < object.motion.strokeDeg * Math.PI / 180)
+            if (frame.angleDeg < object.motion.strokeDeg)
               assert.ok(gaps.cap.palm < .01, 'palm too far above the tight cap');
             if (time === plan.release) assert.ok(gaps.cap.palm > .02, 'grip stays clenched after loosening');
           }
@@ -179,14 +184,15 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
     };
     const middle = (plan.contact + plan.release) / 2;
     const frame = check(middle);
-    check(plan.release);
+    const released = check(plan.release);
     check(plan.contact * .73);
     check(plan.contact);
     if (name === 'waterBottle') {
       const path = readObject(object, hand);
       const work = (plan.release + plan.contact - path.duration) / 2;
       const turn = check(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
-      assert.ok(turn.angle > 0 && turn.angle < object.motion.strokeDeg * Math.PI / 180);
+      assert.ok(turn.angleDeg > 0 && turn.angleDeg < object.motion.strokeDeg);
+      assert.ok(Math.abs(released.angleDeg - object.motion.angleDeg) < 1e-8, 'turn must report the full travel in degrees');
       // The folded index must clear the top as the hand changes grips.
       for (let t = path.checkpoints[2]; t < path.duration; t += 1 / 30) {
         const { loosened } = path.at(t);
