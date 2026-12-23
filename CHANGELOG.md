@@ -27,6 +27,7 @@
 - Dressed child figures of about 2, 4, 7, 10 and 13 years for street scenes and for studies of reach and sightlines, with statures by age and region. They load separately and are off by default. `samplePeople({ children: .15 })` draws them into a group
 - Two people of any height walk hand in hand
 - **Offline rendering.** `parametric-human/export` and `scripts/studio/film.py` render any figure in Cycles, with strands, pores, woven yarns and refracting eyes.
+- Film pictures keep the colour of lit skin and cloth: `film.py` uses the Khronos PBR Neutral view and white lamps
 - Heads have a smooth outline at the default level.
 - Fitting supports and bags takes a third to a half of the time per pose.
 - Groups of people with measured, correlated body dimensions, for 199 countries, by age and percentile, and bodies that have them
