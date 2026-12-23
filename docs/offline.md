@@ -80,6 +80,8 @@ At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it
 
 This takes one to three minutes per figure. The result is kept as `hung-….npz` in the figure folder, and the next picture of the same figure starts without it.
 
+Wear shows below the size of a fold. Shirts, trousers and coats get small dents and creases, knits softer ones, and pressed wool hardly any. Denim pales along its seams and wherever it stands out, and shows threads that were never dyed.
+
 The clothes come to rest on the body, the shoes and everything else that is attached to `human.root` without following a joint, such as the seat:
 
 ```js
@@ -96,7 +98,7 @@ The picture uses the `Khronos PBR Neutral` view, which keeps the colours of lit 
 | --- | --- | --- | --- |
 | Hair | textured cards | up to 70,000 strands | up to 140,000 strands, down to 0.07 mm wide |
 | Skin | light scatters below the surface, relief from the normal map | rounded surface with pores, fine folds and uneven colour | the pores and folds move the surface |
-| Cloth | normal map and fuzz | hangs in folds of its own | the same, and yarns move the surface in close-ups |
+| Cloth | normal map and fuzz | hangs in folds of its own, creased and worn | the same, and yarns move the surface in close-ups |
 | Eyes | refracting cornea, wet lid margin | the same, with separate lashes and brow hairs | the cornea also focuses light onto the iris |
 | Outlines | edges within 0.3 pixel of the curve | 0.15 pixel | 0.08 pixel |
 | Light | 5 bounces, denoised | 10 bounces, 30% of the picture kept as sampled | 24 bounces, 20% of the picture kept as sampled |

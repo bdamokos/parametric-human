@@ -489,6 +489,14 @@ def picture(folder, ref, soft=False):
     return image
 
 
+# How much a cloth that isn't pressed for the picture crumples. Knits give way
+# softly, and what is not named here stays smooth.
+crumple = {'linen': 1.4, 'cotton': 1, 'poplin': 1, 'oxford': 1, 'nylon': 1, 'canvas': .8, 'twill': .7, 'denim': .7,
+           'crepe': .4, 'satin': .4, 'wool': .3, 'hopsack': .3, 'tweed': .3, 'melton': .3,
+           'cashmere': .5, 'fleece': .5, 'pique': .5, 'knit': .4, 'rib': .3}
+knitted = {'cashmere', 'fleece', 'pique', 'knit', 'rib'}
+
+
 class Surface(Graph):
     """An OpenPBR surface from the folder as a Principled BSDF."""
 
@@ -496,6 +504,7 @@ class Surface(Graph):
         super().__init__(spec['name'])
         self.folder, self.spec, self.level, self.pixel = folder, spec, level, pixel
         self.surface, self.heights, self.oil, self.zones = spec['surface'], [], None, zones
+        self.textile = spec.get('extras', {}).get('textile')
         self.shader = self.tree.nodes.get('Principled BSDF')
         self.wire(tint)
         bump = spec.get('bump')
@@ -507,6 +516,8 @@ class Surface(Graph):
         for use in (*(displacement or ()), spec.get('displacement')):
             if use and level['relief'] != 'map':
                 self.heights.append(self.relief(use))
+        if self.textile in crumple and level['relief'] != 'map':
+            self.heights.append(self.crumpled(crumple[self.textile]))
         if self.heights:
             height = self.heights[0]
             for more in self.heights[1:]:
@@ -589,6 +600,8 @@ class Surface(Graph):
             rough, self.oil = self.math('MAXIMUM', rough, .42), .5
             if level['relief'] != 'map':
                 base, rough = self.skin(base, rough)
+        if self.textile == 'denim' and level['relief'] != 'map':
+            base = self.washed(base)
         put(pins['Base Color'], base)
         put(pins['Roughness'], rough)
         put(pins['Metallic'], self.value('base_metalness'))
@@ -670,6 +683,35 @@ class Surface(Graph):
         # Little light finds its way out of a pore.
         base = self.vector('SCALE', base, self.math('MULTIPLY_ADD', pit, .22, 1))
         return base, rough
+
+    def crumpled(self, strength):
+        """Height of the small dents and creases of worn cloth, in metres.
+
+        Folds longer than a hand come from the cloth itself. These are finer
+        than that, and they stay with the cloth as it moves."""
+        at, height = self.vector('MULTIPLY', self.attribute('rest', 'Vector'), (1, 1, .55)), 0
+        for scale, size in ((15, .012), (37, .0035)):
+            slow = self.math('SUBTRACT', self.noise(at, scale, 1), .5)
+            if self.textile not in knitted:
+                # Woven cloth bulges softly and breaks where two bulges meet.
+                slow = self.math('POWER', self.math('MULTIPLY_ADD', slow, slow, .0006), .5)
+            height = self.math('MULTIPLY_ADD', slow, size*strength, height)
+        return height
+
+    def washed(self, base):
+        """Denim as wear and washing leave it. The threads across were never
+        dyed, and the blue of the others rubs off where the cloth stands out."""
+        rest = self.attribute('rest', 'Vector')
+        light = self.ramp(self.channel(self.surface['base_color'], 'r'), .75, 1)
+        speck = self.noise(self.vector('MULTIPLY', rest, (1, 1, .35)), 420, 2, .7)
+        cloud = self.noise(rest, 13, 3, .6)
+        edge = self.ramp(self.node('NewGeometry').outputs['Pointiness'], .51, .58)
+        worn = self.math('MULTIPLY_ADD', light, .22, self.math('MULTIPLY_ADD', self.ramp(speck, .35, .65), .3, self.math(
+            'MULTIPLY_ADD', self.ramp(cloud, .3, .7), .16, self.math('MULTIPLY', edge, .5))))
+        # Dark denim has seen less of the wash.
+        worn = self.math('MULTIPLY', worn, self.ramp(self.vector('DOT_PRODUCT', base, tuple(photo.luma)), .005, .16, .06, .6), clamp=True)
+        left = self.math('MULTIPLY', self.math('SUBTRACT', 1, worn), .85)
+        return self.vector('ADD', self.vector('SCALE', base, left), self.vector('SCALE', (.55, .58, .6), worn))
 
     def relief(self, use):
         """Height from a texture, in metres about its middle value."""
