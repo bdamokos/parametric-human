@@ -1,7 +1,9 @@
 // What the face of a full figure does of its own accord. It goes by the clock of
 // the crowd, so that nobody blinks at the same point of every stride.
 import { Quaternion } from 'three';
-import { ease, noise, sampleEyeLife } from '../solvers/portrait-attention.mjs';
+import { createRandom, mixSeed } from '../population/math.mjs';
+import { smooth } from '../solvers/footstep-plan.mjs';
+import { sampleEyeLife } from '../solvers/portrait-attention.mjs';
 
 const degrees = 180 / Math.PI;
 // Seconds for which somebody looks at the same spot, on average, and how far
@@ -18,7 +20,7 @@ const fine = .25, slight = .01;
 // crowd has turned the head, as in `member.look`. What the `entry` of the pose
 // says about eyes or lids stays as it is.
 export function liveFace(human, seed) {
-  const draw = noise(seed + ' looks about'), was = [0, 0], lead = [0, 0];
+  const own = [...String(seed)].reduce((key, letter) => mixSeed(key, letter.codePointAt(0)), 0), draw = (i, channel) => createRandom(mixSeed(mixSeed(own, i), channel))(), was = [0, 0], lead = [0, 0];
   const balls = [human.bones?.eye_l, human.bones?.eye_r].filter(Boolean), held = balls.map(() => new Quaternion());
   let then = NaN, turning = false, shut = -Infinity, shown = null;
   const spot = (i, channel) => (draw(i, channel) + draw(i, channel + 1)) / 2;
@@ -34,12 +36,12 @@ export function liveFace(human, seed) {
     const turns = Math.hypot(...lead), begins = !turning && turns > far;
     turning = turns > (turning ? far / 3 : far);
     if (begins) shut = seconds;
-    const i = Math.floor(seconds / stay), on = ease((seconds - stay * (i + .8 * draw(i, 0))) / .05), life = sampleEyeLife(seconds, { seed }), since = seconds - shut;
+    const i = Math.floor(seconds / stay), on = smooth((seconds - stay * (i + .8 * draw(i, 0))) / .05), life = sampleEyeLife(seconds, { seed }), since = seconds - shut;
     const [yaw, pitch] = [[1, wide, .5], [3, low, .2]].map(([channel, size, middle], k) => {
       const from = spot(i - 1, channel), to = spot(i, channel);
       return size * (from + on * (to - from) - middle) + lead[k];
     });
-    const eyes = { yaw: yaw + life.eyes.yaw, pitch: pitch + life.eyes.pitch }, blink = Math.max(life.blink, ease(since / .07) * (1 - ease((since - .12) / .16)));
+    const eyes = { yaw: yaw + life.eyes.yaw, pitch: pitch + life.eyes.pitch }, blink = Math.max(life.blink, smooth(since / .07) * (1 - smooth((since - .12) / .16)));
     if (!entry && shown && Math.hypot(eyes.yaw - shown.eyes.yaw, eyes.pitch - shown.eyes.pitch) < fine && Math.abs(blink - shown.blink) < slight) {
       balls.forEach((ball, i) => ball.quaternion.copy(held[i]));
       return;

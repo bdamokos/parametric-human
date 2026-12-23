@@ -6,13 +6,13 @@ function finite(x) {
   return x;
 }
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-export function ease(x) {
+function ease(x) {
   const u = clamp(x, 0, 1);
   return u * u * (3 - 2 * u);
 }
 
 // Address events by index. Skipping frames or seeking never consumes a draw.
-export function noise(seed) {
+function noise(seed) {
   let key = 2166136261;
   for (const c of String(seed)) key = Math.imul(key ^ c.codePointAt(0), 16777619);
   return (slot, channel) => {

@@ -152,7 +152,7 @@ const release = crowd.promote(member, human);
 
 Once the member stands taller than `at` pixels (420, or 700 with `closeLevel`), the full figure takes over from the double. For a second each pixel shows one or the other, more and more of them the figure. Both share the same pose at every moment, and the figure follows when you set `member.clip`.
 
-The bake keeps every joint of a clip that has `settle`, so the figure goes through it again without solving a pose. Pass other clips once more as `clips: { wave }`, and those whose `pose` moves the face.
+The bake keeps every joint of a clip that has `settle`, so the figure goes through it again without solving a pose. Pass other clips once more as `clips: { wave }`, and those whose `pose` moves the face or pushes a bag aside.
 
 The full figure blinks, looks about and turns its eyes ahead of its head. A clip in `clips` whose `pose` gives `setPose` a `gaze`, `eyes` or a `blink` decides that itself.
 
