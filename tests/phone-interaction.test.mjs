@@ -162,7 +162,7 @@ test('scene clock, local conversation, theming and hit-tested key feedback', () 
 // A joint landing on target can still leave the fingertip through the phone.
 const folder = process.env.HUMAN_BASES;
 for (const family of ['female', 'male'])
-  test(family + ' grip, gaze and pad contact', { skip: !folder }, async () => {
+  test(family + ' grip, gaze and pad contact', { skip: !folder && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
     const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
     const skin = figure.lod[0].find(o => o.material.name === 'Human_skin');
     const { skinIndex, skinWeight } = skin.geometry.attributes;
@@ -420,7 +420,7 @@ for (const family of ['female', 'male'])
 
 // The fingers behind a phone lie side by side, clear of its camera plate.
 for (const family of ['female', 'male'])
-  test(family + ' digits share no space on any phone', { skip: !folder }, async () => {
+  test(family + ' digits share no space on any phone', { skip: !folder && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
     const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
     const skin = figure.lod[0].find(o => o.material.name === 'Human_skin');
     const { skinIndex, skinWeight } = skin.geometry.attributes;

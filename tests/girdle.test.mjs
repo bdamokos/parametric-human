@@ -132,3 +132,41 @@ test('a load moves the shoulder by a bounded amount', () => {
   assert.ok(shoulderYield({ up: -1e5 }).lift > -6 && shoulderYield({ up: 1e5 }).lift < 16);
   assert.throws(() => shoulderYield({ up: NaN }), TypeError);
 });
+
+// Past the end of the range the skin of the upper arm turns inside out.
+test('an arm stops rolling where a shoulder does, without a jump', () => {
+  const human = assembleHuman(base), { bones } = human;
+  const turned = (side, controls) => {
+    human.setPose({ joints: { ['shoulder_' + side]: controls } });
+    return ['upperarm_', 'lowerarm_'].map(name => bones[name + side].getWorldQuaternion(new Quaternion()));
+  };
+  for (const side of ['l', 'r']) {
+    const over = twist => turned(side, { raise: 175, twist });
+    over(90).forEach((q, i) => {
+      assert.ok(q.angleTo(over(170)[i]) < 1e-6, 'no roll beyond the range');
+      near(q.angleTo(over(0)[i]) / DEG, 60, 3, 'the range that is left overhead');
+    });
+    near(turned(side, {})[0].angleTo(turned(side, { twist: 90 })[0]) / DEG, 90, 1e-3, 'a hanging arm turns freely');
+    for (const twist of [-170, 90, 170]) for (const lifted of ['raise', 'abduct']) {
+      let last;
+      for (let angle = 0; angle <= 175; angle += 2.5) {
+        const [now] = turned(side, { [lifted]: angle, twist });
+        if (last) assert.ok(now.angleTo(last) / DEG < 8, `jump at ${lifted} ${angle}, twist ${twist}`);
+        last = now;
+      }
+    }
+  }
+  human.dispose();
+});
+
+test('a misspelt shoulder control is refused with the right names', () => {
+  const human = assembleHuman(base);
+  for (const [entry, names] of [
+    [{ joints: { clavicle_l: { shrug: 20 } } }, /shrug.*lift, protract/], [{ joints: { shoulder: { raise: 9 } } }, /shoulder_l/],
+    [{ handForce: { l: [0, -300, 0] } }, /left, right/], [{ handForce: [0, -300, 0] }, /left: \[x, y, z\]/], [{ handForce: { left: [0, NaN, 0] } }, /handForce\.left/],
+    [{ dominantHand: 'l' }, /left, right/],
+  ]) assert.throws(() => human.setPose(entry), names);
+  const position = at(human.bones.hand_l);
+  assert.throws(() => solveHandChain(human.skeleton, 'left', { position, shoulder: { shrug: 5 } }), /shrug.*lift, protract/);
+  human.dispose();
+});
