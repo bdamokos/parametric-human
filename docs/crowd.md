@@ -114,7 +114,7 @@ renderer.setAnimationLoop(ms => {
 | `switches` | `[200, 60]`, or `[420, 200, 60]` with `closeLevel` | Heights on screen in pixels at which a person moves to the next lighter level |
 | `overlap` | `.16` | Share of that height over which both levels blend |
 | `slots` | `[64, 192]`, or `[16, 64, 192]` | Different people held at each level but the last. The smallest on screen wait when there are more |
-| `loads` | `4` | People uploaded per frame. Without `crowd.preload()`, those who come into view at once show a lighter level until it is their turn |
+| `loads` | `4` | People uploaded per frame. Without `crowd.preload()`, somebody who comes into view shows a lighter level until it is their turn, and appears only then if none has been uploaded |
 | `shadows` | `true` | Cast and receive shadows |
 | `blocks` | what the device reads | Compressed textures (S3TC and RGTC). Most phones lack them: there the textures are unpacked and take nearly seven times the memory |
 
