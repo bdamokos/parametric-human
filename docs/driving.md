@@ -31,7 +31,7 @@ More options:
 - `turnRadius`: the tightest bend. A scooter keeps to bends that both hands can follow, and turns the bar further only where the way needs it.
 - `reverse: false` finds a way without reversing. `search: { nodes, calls }` limits the search and the questions to `free`.
 - `ground`: a height function, as for [walking](solvers.md). The vehicle stands on it with its wheels and goes slower on a ramp.
-- `speed` (0.88 m/s), `steadiness` (1; 0 drives without small corrections) and `seed`.
+- `speed` (0.88 m/s), `steadiness` (1; 0 drives without small corrections) and `seed`, a number for each person: how they hold their line, where they look and when they reach.
 - `side`: `'left'` or `'right'` for the joystick, and `grip`: `'pinch'`, `'finger'` or `'palm'`.
 - `hands: { left, right }`: `'full'`, `'push'` for a hand that cannot close, or `'none'`. One hand can drive a scooter: its thumb pushes the lever to go and draws it back to reverse. `plan.roles` says what each hand does, and why one rests.
 - `begin` and `end`: `'resting'`, with the hands off the controls, or `'holding'`.
@@ -41,7 +41,7 @@ If there is no way, `planDrive` throws a `RangeError` with a `reason`: `'start'`
 `sampleDrive(plan, seconds)` gives the vehicle without a figure:
 
 - `position`, `quaternion`, `yaw`, `pitch`, `roll`, `speed`, `turning`, `distance`, and `axle`, the point on the route
-- `wheels` with the `spin` and `steer` of each, and `parts` with the joystick, tiller and levers, which turn about their own axes
+- `wheels` with the `spin`, `steer` and, on a `ground`, `lift` of each, and `parts` with the joystick, tiller and levers, which turn about their own axes
 - `control`: `{ forward, right }` as shares of the stick's travel, or `{ tiller, lever }`
 - `held`: how far each hand is on its control, from 0 to 1, and `phase`: `resting`, `taking`, `driving`, `waiting` or `releasing`
 - `look`: the `point` that the eyes are on
@@ -63,7 +63,7 @@ planPropel({ rider: human, route: points, startYaw: start.yaw });
 
 `fitDriver(human, plan)` seats the figure, closes its hands round the controls and finds out how far each arm can follow them. Do it once for a person and an aid, then use the driver for every plan with the same aid, side and grip. `{ limits: { lean, twist } }` in degrees is how far this person leans forward and turns the trunk. It throws a `RangeError` with `reason: 'reach'` when an arm does not get to its control.
 
-Armrests are set to their user. If the forearm of your figure hovers over one, raise `seat.arms.y` and the height in `joystick.at` of [the record](aids.md#describe-your-own) together.
+In a power chair it sets the armrests, and the joystick with them, so that the forearm lies on the pad, as far as `seat.arms.range` of [the record](aids.md#describe-your-own) allows. The state carries that height as `armrests`, and `moveAid` moves the model.
 
 `evaluateDrive(human, driver, plan, seconds, { life })` poses the figure in the world and returns the state of the vehicle together with `hands`: position, elbow and wrist angles, and errors.
 
@@ -86,9 +86,9 @@ Armrests are set to their user. If the forearm of your figure hovers over one, r
 1. **The way.** Points are joined by straights and bends. With a goal, a search over straights, bends, reversing and turns on the spot tries [Reeds–Shepp](https://doi.org/10.2140/pjm.1990.145.367) curves to the end.
 2. **The hand.** Each piece needs a few movements of the hand, each one quick and smooth. The motor follows 0.12 s after the joystick and takes 0.45 s or more for a change of speed. A tiller turns the front wheels directly. The lengths of the pieces are then solved again, so that the vehicle comes back to every line and stops on the goal in spite of the delay.
 3. **Small corrections.** Every few seconds on a straight the hand drifts about a centimetre off the line and steers back, and less than that where `free` leaves no room for it.
-4. **Wheels.** They roll as far as the floor passes under them. Casters swing round when the direction changes. Steered wheels turn round one common centre.
-5. **Grip.** The fingers close until this figure's own skin touches the knob, the bar and the thumb lever. While a stick tilts, the skin stays on the same spots of the knob. While a bar turns, the palms swivel on the grips to keep the wrists in range. Where the inner wrist cannot follow, that hand lets go and comes back later.
-6. **Trunk and arms.** The trunk leans and turns only as far as the arms need. In a power chair it leans on the armrest it drives from until the forearm lies on it, by 6° at most, and on a ramp it leans into the climb. It gives with starts, stops, bends and ramps like that of a [passenger](pushing.md#seat-a-passenger).
+4. **Wheels.** They roll as far as the floor passes under them. Each one stands on its own ground, on a ramp as at a kerb: the driven wheels carry the vehicle, and the others move on their springs. How the vehicle tips comes from all of them. Casters swing round when the direction changes. Steered wheels turn round one common centre.
+5. **Grip.** The fingers close until this figure's own skin touches the knob, the bar and the thumb lever. While a stick tilts, the skin stays on the same spots of the knob. While a bar turns, the palms swivel on the grips to keep the wrists in range. Where the inner wrist cannot follow, that hand lets go and comes back later. A hand comes down on its control from above, open, and closes once it is there, by the lowest way on which no skin goes into the control. A moment before the motor answers, its weight shifts over the stick: the wrist rolls a few degrees and the free fingers curl on that side.
+6. **Trunk and arms.** The trunk leans and turns only as far as the arms need. Where an armrest does not go high enough, it leans on it by up to 6°. It gives with starts, stops and bends like that of a [passenger](pushing.md#seat-a-passenger). On a slope it tips with the seat, then comes back by three quarters of the way to the upright and settles. The neck makes up for the rest.
 7. **Eyes.** They jump from point to point on the way 1.5 s ahead, and head and trunk follow. The driver glances at the control before taking it, and looks over the shoulder before and while reversing, on the side that the back swings to.
 
 Planning a route takes 2 to 20 ms, a way through a corridor 10 to 15 ms, `sampleDrive` 3 to 5 µs, `fitDriver` 0.4 to 0.6 s and a posed frame about 3 ms, most of it for the face, the seat contact and the joints of the figure.

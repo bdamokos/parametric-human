@@ -39,8 +39,6 @@ export function fitDriver(human, { aid, roles }, { slouch = aid.joystick ? .6 : 
       rest: { position: target.position.clone(), turn: handTurn(model, target.fingerDir, target.palmNormal), values: model.measure(), pole: target.elbowPole } };
     hands[side] = own;
     if (role === 'rests') continue;
-    // Behind the box that carries the stick.
-    if (joystick && seat.arms) own.rest.position.z = Math.min(own.rest.position.z, joystick.at[2] - .235 * scale);
     if (!skin) throw RangeError('This figure has no hands that can hold a control');
     if (joystick) {
       own.grip = gripStick(skin, joystick, grip, scale);

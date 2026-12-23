@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Line3, Vector3 } from 'three';
+import { Line3, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { bodyCapsules, checkDriver, evaluateDrive, findWay, fitDriver, planDrive, poseDriver, readVehicle, sampleDrive, samplePath } from 'parametric-human/solvers';
@@ -86,6 +86,21 @@ test('every wheel stands on its own floor on ramps, kerbs and cross slopes', () 
     }
     root.userData.dispose();
   }
+});
+
+test('at the end the head goes down once at most, and everyone takes their own time', () => {
+  const times = [];
+  for (let seed = 0; seed < 12; seed++) {
+    const plan = planDrive({ ...drives['a scooter that turns round in three goes'], seed }), { look, moving, duration, holds } = plan, dips = [];
+    let low = Infinity, high = -Infinity, down = false;
+    for (let t = moving.to - 2; t < duration; t += .05) {
+      const p = look.pitch(t) / degree;
+      if (!down) { low = Math.min(low, p); if (p > low + 4) { down = true; high = p; } } else { high = Math.max(high, p); if (p < high - 4) { down = false; dips.push(t); low = p; } }
+    }
+    assert.ok(dips.length <= 1, `seed ${seed}: dips end at ${dips.map(t => t.toFixed(1))}`);
+    times.push(holds[0].from, duration - holds[0].to);
+  }
+  for (const list of [0, 1].map(k => times.filter((_, i) => i % 2 === k))) assert.ok(Math.max(...list) - Math.min(...list) > .3);
 });
 
 test('the hand always moves before the vehicle', () => {
@@ -205,18 +220,28 @@ function gaps(human, plan, state) {
   // Where a point of the control is now, given where it is on a vehicle at rest.
   const place = p => p.applyMatrix4(rest).applyMatrix4(root.getObjectByName(name).matrixWorld);
   for (const side of ['left', 'right']) {
-    if (state.hands[side].held < 1) continue;
+    const free = state.hands[side].held < 1;
+    if (free && !state.hands[side].held) continue;
     const skin = handSkin(human.skeleton, side), { hand } = skin.model;
     poseSkin(skin, skin.model.measure());
     const spot = name => patchPoint(skin, patch(skin, name)).applyMatrix4(hand.matrixWorld), about = ({ axis, angle }, p) => p.applyAxisAngle(new Vector3(...axis), angle);
     if (joystick) {
       const knob = place(new Vector3(0, joystick.height - joystick.radius, 0).add(new Vector3(...joystick.at)));
+      if (free) {
+        // On the way nothing goes into the knob or its stem.
+        const foot = place(new Vector3(...joystick.at)), line = new Line3(foot, knob), p = new Vector3(), near = new Vector3();
+        let least = Infinity;
+        for (let i = 0; i < skin.count; i++) { p.fromArray(skin.posed, 3 * i).applyMatrix4(hand.matrixWorld); least = Math.min(least, p.distanceTo(knob) - joystick.radius, line.closestPointToPoint(p, true, near).distanceTo(p) - .7 * joystick.radius); }
+        out[side] = Math.max(0, -least);
+        continue;
+      }
       out[side] = Math.max(...({ pinch: ['thumb.pad', 'index.pad'], finger: ['index.pad'], palm: ['palm'] })[plan.roles[side].grip].map(name => Math.abs(spot(name).distanceTo(knob) - joystick.radius)));
     } else {
       const k = side === 'left' ? 1 : -1, { grips, lever } = tiller;
       const [a, b] = [-.06, .06].map(d => place(new Vector3(k * grips.x, grips.y, grips.z + d))), along = b.clone().sub(a), size = along.lengthSq(), p = new Vector3();
       let least = Infinity;
       for (let i = 0; i < skin.count; i++) { p.fromArray(skin.posed, 3 * i).applyMatrix4(hand.matrixWorld).sub(a); least = Math.min(least, p.addScaledVector(along, -Math.min(1, Math.max(0, p.dot(along) / size))).length() - grips.radius); }
+      if (free) { out[side] = Math.max(0, -least); continue; }
       const pivot = new Vector3(k * lever.at[0], lever.at[1], lever.at[2]), pad = about(state.parts.lever_left, new Vector3(k * lever.pad[0], lever.pad[1], lever.pad[2])).add(pivot), aside = about(state.parts.lever_left, new Vector3(.008, 0, 0));
       const [c, d] = [-1, 1].map(end => place(pad.clone().addScaledVector(aside, end))), line = d.clone().sub(c), tip = spot('thumb.pad').sub(c);
       out[side] = Math.max(Math.abs(least), Math.abs(tip.addScaledVector(line, -Math.min(1, Math.max(0, tip.dot(line) / line.lengthSq()))).length() - .007));
@@ -231,8 +256,11 @@ for (const file of bases) test(`hands stay on the control at the extremes of bui
     for (const name of names) {
       const plan = plans[name], driver = fitDriver(human, plan);
       assert.deepEqual(checkDriver(human, driver, plan, { step: .5 }), [], name);
+      // Closely while the hands come and go.
+      const times = [], { from, to } = plan.holds[0];
+      for (let time = .1; time < plan.duration; time += time > from - 1.4 && time < from || time > to && time < to + 1.4 ? .12 : .6) times.push(time);
       let worst = 0, when = 0;
-      for (let time = .1; time < plan.duration; time += .45) for (const gap of Object.values(gaps(human, plan, evaluateDrive(human, driver, plan, time)))) if (gap > worst) { worst = gap; when = time; }
+      for (const time of times) for (const gap of Object.values(gaps(human, plan, evaluateDrive(human, driver, plan, time)))) if (gap > worst) { worst = gap; when = time; }
       assert.ok(worst < .002, `${name}: ${(worst * 1e3).toFixed(1)} mm at ${when}`);
       // The hands do not jump, and a second look at a moment gives the same.
       const wrist = u => { evaluateDrive(human, driver, plan, u); return ['l', 'r'].map(s => human.bones['hand_' + s].getWorldPosition(new Vector3())); }, dt = 1 / 30;
@@ -276,6 +304,18 @@ test('three ways to hold the stick, either side, one hand on a tiller, a still a
     if (!mesh.isSkinnedMesh || mesh.material.name !== 'Human_skin') return;
     for (let i = 0; i < mesh.geometry.attributes.position.count; i += 23) { mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld); assert.ok(Math.min(...capsules.map(({ line, radius }) => line.closestPointToPoint(point, true, near).distanceTo(point) - radius)) < .012); }
   });
+  // The armrests go to the height of this forearm, and take the stick along.
+  const climb = plans[ramp], rider = fitDriver(human, climb), { bones } = human, up = new Vector3(0, 1, 0), turn = new Quaternion();
+  const see = time => {
+    const state = evaluateDrive(human, rider, climb, time), { position, armrests, quaternion, pitch } = state;
+    return { pitch: pitch / degree, elbow: bones.lowerarm_r.getWorldPosition(new Vector3()).y - position.y - climb.aid.seat.arms.y - armrests, hand: new Quaternion().copy(quaternion).invert().multiply(bones.hand_r.getWorldQuaternion(turn)), lean: Math.asin(up.clone().applyQuaternion(bones.spine_03.getWorldQuaternion(turn)).z) / degree };
+  };
+  const level = see(climb.moving.from - .3), start = climb.moving.from - .12, steep = see([...Array(60)].map((_, i) => i * .15).find(t => sampleDrive(climb, t).pitch > 4.5 * degree) + 1.2);
+  assert.ok(Math.abs(level.elbow - .045 * rider.scale) < .012, `the forearm is ${((level.elbow - .045 * rider.scale) * 100).toFixed(1)} cm off the armrest`);
+  // The hand leans on the stick before the stick gives.
+  assert.ok(Math.abs(sampleDrive(climb, start - .02).control.forward) < .01 && see(start - .02).hand.angleTo(level.hand) > 2 * degree);
+  // On a slope the trunk stays nearer the upright than the seat.
+  assert.ok(Math.abs(steep.lean - level.lean) < .5 * steep.pitch, `${level.lean} ${steep.lean}`);
   // A switch beside a counter, pressed with the free hand.
   const visit = planDrive({ vehicle: 'power_chair', route: [[0, 0], { x: 0, z: 2, press: { side: 'left', point: [.35, 1, 2.45], normal: [0, 0, -1] } }] }), seated = fitDriver(human, visit);
   let nearest = Infinity;
