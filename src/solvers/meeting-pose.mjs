@@ -8,6 +8,7 @@ import { createIdleLife } from './idle-life.mjs';
 import { evaluateAided, standAided } from './aided.mjs';
 import { createRiderActor, holdOn, leaning, pulling, pushing, supportsOf } from './meeting-aids.mjs';
 import { timeInto, trackAt, walkAt } from './track.mjs';
+import { naturalSpeed } from './walker.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
 import { lookAround, waitAt } from './waiting.mjs';
 
@@ -69,13 +70,17 @@ function turn(bone, angle, axis = up) {
   bone.updateWorldMatrix(false, true);
 }
 
+// Children walk at their own speed and with less even steps, shift about more
+// while they wait, and the small ones have no phone.
+const childhood = (age, legLength) => ({ profile: 'child', speed: naturalSpeed(legLength, 'child'), variability: age < 9 ? 3 : 2.5, restlessness: 3, ...age < 10 && { waits: ['clasp', 'belly', 'behind', 'hang'] } });
+
 // Who somebody is for a planner: their outline and legs, as they stand. With
 // `pushes`, the name or the record of a pram, a rollator or a chair, they have
 // it before them, and with `rider: true` somebody sits in it. `uses: 'stick'`
 // has them walk with a stick in `hand`, and `pulls` with a case behind it.
 export function describeWalker(human, outline, { pushes, rider, uses, pulls, hand, ...person } = {}) {
-  const { length, hips } = measureLegs(human.skeleton);
-  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15, .4), stepWidth: .12, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...person };
+  const { length, hips } = measureLegs(human.skeleton), child = human.meta?.kind === 'child', small = child ? Math.min(1, length / .82) : 1;
+  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15 * small, .4), stepWidth: .12 * small, ...child && childhood(human.age, length), ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...person };
 }
 
 // The look two people give each other as they come closer, some two seconds
@@ -113,7 +118,7 @@ function wander({ head: { high } }, { x, z, yaw }, phone, wait, look, rest, surf
  * `phone` from `createPhone`, they read it while they wait in a queue.
  */
 export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [], phone } = {}) {
-  const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, ...habit !== undefined && { habit } });
+  const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, restlessness: track.person.restlessness, ...habit !== undefined && { habit } });
   const { aid, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
   const { knees, ankles } = softKnees(human, track.walks[0].plan), stands = [0, ...track.walks.map(({ plan }) => plan.apart ?? 0)].map(apart => ({ apart, joints: knees(apart) })), mixer = createChannelMixer({ layers: { walk: { priority: 1 } } }), hands = createWaitingHands(human, outline, track.waits ?? [], { phone, seed });

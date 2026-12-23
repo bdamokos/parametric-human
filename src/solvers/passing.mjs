@@ -6,7 +6,7 @@ import { sampleMotorNoise } from './motor-variability.mjs';
 import { canTurn, depth, halfWidth, outlineGap, placeBars } from './outline.mjs';
 import { polyline } from './queue.mjs';
 import { planRide } from './seated-route.mjs';
-import { burden, closest, outlineAt, sampleAt, TICK, trackAt } from './track.mjs';
+import { burden, closest, legsOf, outlineAt, sampleAt, TICK, trackAt } from './track.mjs';
 import { clamp, known, smoothstep as smooth } from './vectors.mjs';
 
 const { PI, cos, sin, hypot, sqrt, abs } = Math;
@@ -242,7 +242,7 @@ export function planPassing(plan) {
       const most = u => [-.6, -.3, 0, .3, .6, .9].reduce((v, d) => Math.max(v, abs(turn(u + d))), 0);
       const load = s => ({ face: hipsAt(turn(s + first)), pace: pace(s + first), turn: 1 - .5 * abs(turn(s + first)) / (PI / 2), swing: tuck(most(s + first)) });
       legs.push({ first, plan: person.outline.rides ? planRide({ ...way, pace: s => pace(s + first), rolling: !k, radius: .4 })
-        : buildPlan({ legLength: person.legLength, walker: person.walker, seed: w.seed + 31 * k, stanceWidth: person.stanceWidth, stepWidth: person.stepWidth, ...last && { leftFoot: last.feet.left, rightFoot: last.feet.right }, ...way, ...burden(person, load) }) });
+        : buildPlan({ ...legsOf(person), seed: w.seed + 31 * k, ...last && { leftFoot: last.feet.left, rightFoot: last.feet.right }, ...way, ...burden(person, load) }) });
     }
     return legs;
   }

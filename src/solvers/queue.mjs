@@ -87,11 +87,14 @@ export function planQueue(plan) {
   };
   // Which side of whoever is served the way out lies on, 1 for the left.
   const out = exit ? (({ x, z, yaw }, p, q = p) => Math.sign(((p.x + q.x) / 2 - x) * cos(yaw) + ((p.z + q.z) / 2 - z) * sin(yaw)))(at(0), ...exit) : 0;
+  // Those who came together keep to the pace of the slowest.
+  const head = i => people[i].beside < i ? head(people[i].beside) : i, paces = new Map();
+  people.forEach(({ speed }, i) => speed && paces.set(head(i), Math.min(speed, paces.get(head(i)) ?? Infinity)));
   let last = null, served = 0;
   people.forEach((person, i) => {
     const { room, patience, notice } = habits(person), body = depth(person.outline), mate = tracks[person.beside], ahead = mate ? null : last;
     if (person.beside !== undefined && !mate) throw RangeError('`beside` is the index of someone earlier in the line');
-    const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate), speed = person.pace ?? Math.min(person.speed ?? 1.2, 1.1);
+    const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate), usual = paces.get(head(i)), speed = person.pace ?? Math.min(usual ?? 1.2, 1.1);
     const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .01) : 0;
     const pair = people[i + 1]?.beside === i, towards = mate ? -side : pair ? roomier(people[i + 1]) : 0;
     const place = (s, share = 0, k = 0, beside = 0) => {
@@ -171,7 +174,7 @@ export function planQueue(plan) {
       const goal = settled(s, when + 4), waypoints = [...rest, ...line.at.filter(a => a > s + .4).reverse().map(a => line.point(a))];
       since = when;
       const later = (mate ?? ahead)?.moves.find(m => m.start > when)?.start + notice;
-      if (s === undefined || !go({ from: null, to: s }, Math.max(start, (ahead?.moves[0].start ?? 0) + 1), { targetPos: goal, targetYaw: goal.yaw, waypoints, speed: person.speed ?? 1.25 }, later || duration)) track.from = Infinity;
+      if (s === undefined || !go({ from: null, to: s }, Math.max(start, (ahead?.moves[0].start ?? 0) + 1), { targetPos: goal, targetYaw: goal.yaw, waypoints, speed: usual ?? 1.25 }, later || duration)) track.from = Infinity;
       // They come into view on the move.
       else track.from = track.moves[0].start + 1;
     } else {
@@ -200,7 +203,7 @@ export function planQueue(plan) {
       });
       // The one nearer to the way out goes first.
       const first = mate ? mate.side ?? side : pair ? people[i + 1].side ? (people[i + 1].side === 'left' ? 1 : -1) : roomier({}) : 0;
-      const leave = { targetPos: beside.at(-1), waypoints: beside.slice(0, -1) }, depart = earliest => {
+      const leave = { targetPos: beside.at(-1), waypoints: beside.slice(0, -1), ...usual && { speed: usual } }, depart = earliest => {
         if (!(start < duration) || !go({ from: 0, to: null, leaves: true }, earliest, leave)) return;
         const { start: left, plan } = track.walks.at(-1);
         track.until = left + plan.arrival.start;

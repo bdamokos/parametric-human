@@ -7,10 +7,13 @@ import { outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
 import { handsOf, waitAt } from './waiting.mjs';
 
+// What a person's steps are planned with.
+export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth }) => ({ legLength, profile, variability, walker, stanceWidth, stepWidth });
+
 // `walks` are { start, plan }, in order of time. Before the first one the
 // person stands where it begins.
 export function createTrack(person, { x, z, yaw = 0 }) {
-  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ legLength: person.legLength, stanceWidth: person.stanceWidth, startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
+  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ ...legsOf(person), startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
   return { person, walks: [{ start: -Infinity, plan: rest }], from: -Infinity, until: Infinity, placed: new Map() };
 }
 
@@ -18,8 +21,8 @@ export function createTrack(person, { x, z, yaw = 0 }) {
 export function planOnward(track, start, options) {
   const { person, walks } = track, { plan } = walks.at(-1), { feet } = plan;
   if (person.outline.rides) return { start, plan: planRide({ startPos: plan.targetPos, startYaw: plan.targetYaw, speed: person.speed, ...options }) };
-  return { start, plan: buildPlan({ legLength: person.legLength, walker: person.walker, speed: person.speed, seed: (person.seed ?? 0) + walks.length,
-    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, stanceWidth: person.stanceWidth, stepWidth: person.stepWidth, ...!person.outline.grips && !person.support && { short: shortOf((person.seed ?? 0) + 7 * walks.length) }, ...burden(person), ...options }) };
+  return { start, plan: buildPlan({ ...legsOf(person), speed: person.speed, seed: (person.seed ?? 0) + walks.length,
+    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, ...!person.outline.grips && !person.support && { short: Math.min(1, person.legLength / .7) * shortOf((person.seed ?? 0) + 7 * walks.length) }, ...burden(person), ...options }) };
 }
 // People rarely stop with their feet level: one stays up to 9 cm behind.
 const shortOf = seed => Math.max(-.03, Math.min(.04 + .035 * sampleMotorNoise(0, { seed, channel: 73 }).value, .09));
