@@ -210,7 +210,7 @@ const father = { base: 'male', skinHex: '#a8714f', hair: { id: 'short', color: '
 const street = [adult, child(1), { ...second, ...own(5, { nose_width: .3, lips: .4, cheekbones: .5 }), wardrobe: [{ id: 'cable_sweater', color: '#c9b79a' }, { id: 'jeans', color: '#4a6079' }, { id: 'court_sneaker' }] }, child(0), child(2), father, toddler,
   { ...child(3), outfit: 'hoodie', colors: { top: '#6f8f5a', trim: '#64824f', bottom: '#2f4661' } }];
 const moods = [{ expr_smile_duchenne: .45 }, { expr_smile_duchenne: .35, expr_brow_raise: .4, jaw_open: .12 }, thinking, asking, { expr_lip_press: .2 }, { expr_smile_social_l: .4 }, { expr_brow_raise: .4, expr_lip_part: .4 }, { expr_smile_duchenne: .5, expr_brow_raise: .3 }];
-scenes.street = { people: street.map((person, i) => ({ ...person, pose: { surfaceY: 0, morphs: moods[i] } })), outdoor: true, az: 22, el: 5, centre: [.06, .93, -.2], height: 2.82, width: 2560, pixels: 1440,
+scenes.street = { people: street.map((person, i) => ({ ...person, pose: { surfaceY: 0, morphs: moods[i] } })), outdoor: true, az: 22, el: 5, centre: [.13, .93, -.2], height: 2.88, width: 2560, pixels: 1440,
   prepare(figures, props) {
     const [mum, seven, aunt, four, ten, dad, small, teen] = figures;
     // Paving, kerb and road.
@@ -226,7 +226,7 @@ scenes.street = { people: street.map((person, i) => ({ ...person, pose: { surfac
     }
     props.push(part(new BoxGeometry(1.2, 2.3, .1), '#efe9dc', [1.05, 1.15, -3.77], .6), part(new BoxGeometry(1.0, 2.2, .1), '#35594f', [1.05, 1.1, -3.755], .45));
     // A crossing pole. The girl presses its button and watches the road.
-    const pole = [2.2, .95];
+    const pole = [2.36, .95];
     props.push(part(new CylinderGeometry(.055, .055, 3.4, 40), '#4a5257', [pole[0], 1.7, pole[1]], .45, .5), part(new BoxGeometry(.13, .22, .10), '#e0a52e', [pole[0], 1.05, pole[1] - .085], .5));
     const button = part(new CylinderGeometry(.028, .028, .016, 40), '#e8e6df', [pole[0], 1.05, pole[1] - .141], .3);
     button.rotation.x = Math.PI / 2;
