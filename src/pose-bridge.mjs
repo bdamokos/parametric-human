@@ -14,7 +14,7 @@ import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.m
 import { contactSurfaces, motionStates } from './shared/cloth.mjs';
 import { findLap, restHands } from './shared/lap-hands.mjs';
 import { limitRoll, shoulderGirdle } from './shared/shoulder-girdle.mjs';
-import { checkPose } from './pose-names.mjs';
+import { checkPose } from './shared/pose-names.mjs';
 import { groundPose } from './support-fit.mjs';
 
 const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim } = contract.pose;
