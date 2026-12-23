@@ -3,7 +3,7 @@ import {
   SRGBColorSpace, Vector2, Vector3,
 } from 'three';
 import { IOR } from './anatomy.mjs';
-import { mapped, pigmentTone, scleraMap, SPAN, stroma } from './pigment.mjs';
+import { COOL, HAZE, mapped, pigmentTone, RIM, scleraMap, SPAN, stroma } from './pigment.mjs';
 
 const { PI, sin, cos, min, max, hypot } = Math;
 const smooth = (x, a, b) => {
@@ -59,16 +59,18 @@ function irisMaps(tone, arcus) {
   return maps;
 }
 
-function whiteMap(shape, yellow) {
+function whiteMap(shape, yellow, arcus) {
   const source = scleraMap(), { data, width } = source.image, out = new Uint8ClampedArray(data.length), limit = shape.irisAngle;
   for (let j = 0, k = 0; j < width; j++) for (let i = 0; i < width; i++, k += 4) {
     const angle = SPAN * hypot(2 * (i + .5) / width - 1, 2 * (j + .5) / width - 1);
-    const limbus = .55 * (1 - smooth(angle, limit, limit + .16)), red = data[k] / 255, flush = data[k + 1] / 255;
+    const limbus = .55 * (1 - smooth(angle, limit, limit + .16)), clear = smooth(angle, limit, limit + HAZE), red = data[k] / 255, flush = data[k + 1] / 255;
+    // The white thins out over the edge of the cornea. The dark ring goes on
+    // over the iris, under the pale ring of age.
+    const white = smooth(angle, limit - .034, limit + .034), ring = RIM[1] * (1 - .8 * arcus) * smooth(angle / limit, RIM[0], 1), cover = white + (1 - white) * ring;
     [[.62, .48, .10, .05], [.562, .468, .85, .30], [.505, .452, .75, .30]].forEach(([far, near, vessel, spread], c) => {
-      out[k + c] = encode((far + limbus * (near - far)) * Math.exp(-red * vessel - flush * spread) * (1 - yellow * [.05, .12, .27][c]));
+      out[k + c] = encode(white / max(cover, 1e-4) * (COOL[c] + clear * (1 - COOL[c])) * (far + limbus * (near - far)) * Math.exp(-red * vessel - flush * spread) * (1 - yellow * [.05, .12, .27][c]));
     });
-    // The white thins out over the edge of the cornea.
-    out[k + 3] = 255 * smooth(angle, limit - .034, limit + .034);
+    out[k + 3] = 255 * cover;
   }
   source.dispose();
   const map = coloured(out, width, width, 'Sclera');
@@ -124,14 +126,14 @@ export function filmEye(figure, mesh, shape, live) {
     const material = (name, settings) => keep(new MeshPhysicalMaterial({ name, ...settings }));
     [map, normalMap, rise].forEach(keep);
     const cornea = keep(lathe([...range(.02, .42, 14), ...range(.43, .60, 18), ...range(.63, 1.75, 20)], 128, surface(0), null, null, shape.apex));
-    const white = [1, -1].map(flip => keep(lathe([...range(.40, .60, 12), ...range(.65, 2.9, 30)], 128, a => {
+    const white = [1, -1].map(flip => keep(lathe([...range(.36, .60, 14), ...range(.65, 2.9, 30)], 128, a => {
       const r = min(reach(cos(a)), shape.radius) - .00004;
       return [r * sin(a), r * cos(a)];
     }, (a, u, b) => [.5 + .5 * flip * cos(b) * min(a, SPAN) / SPAN, .5 + .5 * flip * sin(b) * min(a, SPAN) / SPAN])));
     return {
       rise, cornea, white, materials: {
         cornea: material(NAMES.cornea, { transmission: 1, ior: IOR, roughness: 0, thickness: 0, attenuationDistance: Infinity }),
-        white: material(NAMES.white, { map: keep(whiteMap(shape, live.userData.eye.eyeAge.y)), transparent: true, roughness: .5, specularIntensity: 0 }),
+        white: material(NAMES.white, { map: keep(whiteMap(shape, live.userData.eye.eyeAge.y, live.userData.eye.eyeAge.x)), transparent: true, roughness: .5, specularIntensity: 0 }),
         iris: material(NAMES.iris, { map, normalMap, vertexColors: true, roughness: .8, specularIntensity: .1, normalScale: new Vector2(1, -1) }),
         pupil: material(NAMES.pupil, { color: new Color(0, 0, 0), roughness: 1, specularIntensity: 0 }),
       },

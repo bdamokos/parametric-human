@@ -76,7 +76,7 @@ function eyeballs(source, eyes, shape, turns) {
 // pupil seems to end, seen through the cornea.
 function flatColours(shape, tone, light = 1) {
   const dark = new Color(.004, .004, .004), iris = tone.clone().multiplyScalar(.92 * light), rim = iris.clone().multiplyScalar(.55), white = new Color(.56, .53, .495).multiplyScalar(light), limit = shape.irisAngle;
-  return (angle, edge) => (angle < edge ? dark : angle < .94 * limit ? iris : angle < limit ? rim : white);
+  return (angle, edge) => (angle < edge ? dark : angle < .88 * limit ? iris : angle < limit ? rim : white);
 }
 
 // Without the traced cornea, paint the same eye on the imported rings.
