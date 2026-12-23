@@ -3,7 +3,7 @@
 import { sampleWalk } from './footstep-pose.mjs';
 import { buildPlan } from './footstep-plan.mjs';
 import { outlineGap, placeOutline } from './outline.mjs';
-import { planRide } from './ride.mjs';
+import { planRide } from './seated-route.mjs';
 
 // `walks` are { start, plan }, in order of time. Before the first one the
 // person stands where it begins.

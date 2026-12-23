@@ -5,7 +5,7 @@ import { buildPlan } from './footstep-plan.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { canTurn, depth, halfWidth, outlineGap, placeBars } from './outline.mjs';
 import { polyline } from './queue.mjs';
-import { planRide } from './ride.mjs';
+import { planRide } from './seated-route.mjs';
 import { closest, outlineAt, sampleAt, TICK, trackAt } from './track.mjs';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
