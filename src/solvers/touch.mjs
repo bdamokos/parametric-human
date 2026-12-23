@@ -312,7 +312,7 @@ export function createTouch(figure) {
     if (!known[side]) {
       const wish = anglesOf(skin.model, angles, anglesOf(skin.model, HANDSHAPES.relaxed.angles));
       // A fist opens from a closed one, in which every digit has its place.
-      relax(skin, known[side] = preparedHandshape(skin.model, from)?.values ?? Float64Array.from(wish), wish, [], { steps: from ? 40 : 10 });
+      relax(skin, known[side] = preparedHandshape(skin.model, from)?.values ?? Float64Array.from(wish), wish, [], { steps: from ? 60 : 10 });
       shapes.set(angles, known);
     }
     return known[side];
