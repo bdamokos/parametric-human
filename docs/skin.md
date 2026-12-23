@@ -114,7 +114,7 @@ const human = assembleHuman(base, {
 
 | Field | Meaning |
 | --- | --- |
-| `at` | A place from `skinPlaces`, such as `forehead`, `cheek_l`, `back_of_hand_r` or `lower_back`. Without it the mark sits where it is common |
+| `at` | One of the [places](#places). Without it the mark sits where it is common |
 | `shift` | `[right, up]` in millimetres from there, as somebody facing that spot sees it |
 | `turn` | Degrees anticlockwise |
 | `size` | Longest side in millimetres |
@@ -122,6 +122,18 @@ const human = assembleHuman(base, {
 | `months` | Age of a scar. It begins red and raised and is pale and flat after about two years. 48 by default |
 | `days` | Age of a bruise, 3 by default |
 | `seed` | Another shape of the same mark |
+
+### Places
+
+In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `upper_back`, `lower_back`. With `_l` or `_r` for the side of the person:
+
+- Head and neck: `temple`, `brow`, `cheek`, `upper_lip`, `jaw`, `neck`
+- Trunk: `chest`, `shoulder_blade`, `flank`, `hip`
+- Arm: `shoulder`, `upper_arm`, `elbow`, `elbow_fold`, `forearm`, `inner_forearm`, `wrist`, `inner_wrist`
+- Hand: `back_of_hand`, `palm`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `pinky_finger`
+- Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `foot`
+
+### Conditions
 
 Conditions spread over the places where they are common, much the same on both sides. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` round the eyes and mouth and on hands, elbows and knees, `age_spots` on hands, forearms and face, `stretch_marks` on hips, thighs, flanks and upper arms.
 
