@@ -58,7 +58,7 @@ The detail comes from the [level](levels.md) of the figure. Choose it with `leve
 | `chairTransfer(human, …)` | `direction: 'rise'` or `'sit'`, `hold`, and the options of [`planSitToStand`](solvers.md) |
 | `phoneUse(human, interaction, …)` | `mode`, `duration`. Attach the phone before you make the rig, see [phones](phones.md) |
 | `gesture(human, kind, …)` | `'wave'`, `'point'`, `'explain'` or `'nod'`, with `side: 'left'` or `'right'` |
-| `idling(human, …)` | `duration`, `seed`. Breath, blinks and small shifts of weight |
+| `idling(human, …)` | `duration`, `seed`, `uses`. Breath, blinks and small shifts of weight, in a [way to stand](life.md#ordinary-ways-to-stand) that depends on the seed. `uses` gives the hands something to do |
 
 Your own motion is an object. `pose` puts the figure where it should be at a moment:
 

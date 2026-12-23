@@ -32,6 +32,58 @@ Measure the legs at playback scale, once. The weight then moves from leg to leg 
 
 `idle.noteInteraction(seconds)` fades out glances within half a second and posture changes within two during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
 
+## Ordinary ways to stand
+
+Nobody waits with both feet parallel and both arms held out. `planStanding` gives each figure a stance of its own and something for its hands to do.
+
+```js
+import { createIdleLife, planStanding } from 'parametric-human/solvers';
+
+const standing = planStanding(human, { seed: 12 });
+const idle = createIdleLife({ seed: 12, standing });
+```
+
+The same seed always stands the same way: how far apart the feet are, how much they turn out, which one is ahead, the leg that likes to carry, how each arm hangs and where the head goes. `standing.feet` holds the place and turn of each foot, against where it is at rest. The soles stay there, flat on the ground, while the weight moves.
+
+`uses` says how many things the hands do now and then, 2 by default, or names them. `planStanding` picks what suits the clothes and the bag:
+
+| Use | Hands | Picked |
+| --- | --- | --- |
+| `crossed` | Both arms over the belly | Often |
+| `clasp` | One hand on the back of the other, in front of the lap | |
+| `wrist` | One hand round the other wrist, in front of the lap | |
+| `behind` | The same behind the back | Without a bag |
+| `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
+| `strap` | One hand on the strap of a bag | Often, with a bag |
+| `hip` | One hand on the hip | Seldom |
+
+The arms hang, take up the first use for about half a minute, hang again, and so on. Seeds start at different points, so a row of people does different things. `createIdleLife({ standing, way: 1 })` stays with the first use, `way: 0` lets the arms hang.
+
+For a phone in the hand, pass the pose of `idle.sample` with `way: 0` to [`createPhoneInteraction`](phones.md).
+
+The hands hold on while the figure breathes and shifts its weight. Once the pose or a mixer needs an arm, or the feet, they let go by themselves. Fingers come along in the pose as `fingers`.
+
+### On a ramp, a kerb or a stair
+
+Tell `planStanding` about the ground and each foot finds its own height and slope. The soles lie flat on it, the higher knee bends, the lower leg carries, and the body stays upright.
+
+```js
+const ground = (x, z) => z > .3 ? .15 : 0; // height in metres: a kerb 30 cm ahead
+const mark = { root: { x: 0, z: 0, yaw: 0 }, surfaceY: 0 };
+const standing = planStanding(human, { seed: 12, ground, mark, leftFoot: { position: { x: .1, z: .45 }, yaw: 0 } });
+const idle = createIdleLife({ seed: 12, standing });
+
+human.setPose(idle.sample(seconds, { pose: mark }).pose);
+```
+
+- `ground` is a height callback, or an object with `height(x, z)`, in world metres.
+- `mark` is the pose entry that says where the figure stands. Pass the same one to `sample`, with `surfaceY` at the height of the ground there.
+- `leftFoot` and `rightFoot` put an ankle at `position`, with `yaw` in radians and positive to the right, as in a walk. A foot that you leave out goes where the stance wants it, or to the closest place that holds the whole sole.
+
+### When to plan
+
+Planning takes 1 to 3 seconds for each use, so do it while the figure loads. `uses: 0` plans only the stance, in under a millisecond, and works on any figure. A new outfit, bag or place on uneven ground needs a new plan.
+
 ## Share the figure between layers
 
 Speech, gestures, sign language and tasks each need some of the body while idle motion keeps the rest alive. `createChannelMixer` records who owns which channel and when. Idle motion and [emotions](facial-expression.md) fill whatever nobody owns.
@@ -175,6 +227,7 @@ function steadyTarget(seconds, [x, y, z]) {
 | Variation of stride time over an hour | 1.4–1.9 % | 1.6 % |
 | Memory of the stride (DFA exponent, 0.5 is none) | 0.86–0.97 | 0.95 |
 
+- **Stance.** The place of the feet follows [McIlroy and Maki (1997)](https://doi.org/10.1016/S0268-0033%2896%2900040-X): 17 cm between the heels and 14° between the feet on average over 262 people, with wide differences from one to the next. That the weight mostly rests on one leg, and which, varies as much: in 15 minutes of relaxed standing it was shared unevenly by 33 % on average in women and 17 % in men ([Prado-Rico and Duarte 2019](https://pubmed.ncbi.nlm.nih.gov/31088256/), [Prado-Rico 2015](https://teses.usp.br/teses/disponiveis/39/39132/tde-11052015-103821/en.php)). How arms hang and what hands do are drawn from looking at people. No measurements were found.
 - **Standing.** Standard deviations and quartiles from 47 healthy adults under 40 with eyes open, one minute each, in the [Human Balance Evaluation Database](https://physionet.org/content/hbedb/1.0.0/) ([Santos and Duarte 2016](https://doi.org/10.7287/peerj.preprints.2162v1)). The octaves of the noise are fitted to their mean spectrum. That people shift, fidget and drift follows [Duarte and Zatsiorsky (1999)](https://pubmed.ncbi.nlm.nih.gov/9924098/). How often is an animation choice.
 - **Breathing.** Means and standard deviations of 15 seated men ([PMC5300799](https://pmc.ncbi.nlm.nih.gov/articles/PMC5300799), Table 3). The chest moves within one standard deviation above the mean, so that a breath shows through a shirt.
 - **Walking.** `planFootsteps` over 4.3 km against ten one-hour walks in the [Long-term Recordings of Gait Dynamics](https://physionet.org/content/umwdb/1.0.0/) ([Hausdorff et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8727526/)). Step length varies by about 2 % and step width by about 15 % ([Collins and Kuo 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3756042/)).
