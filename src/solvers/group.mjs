@@ -6,7 +6,7 @@ import { random as source } from '../skin/chart.mjs';
 import { EYES, follow, HEAD, HEAD_SHARE, LAG, planGlances, planTurns, trunkFor } from './group-attention.mjs';
 import { gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
 import { depth, halfWidth } from './outline.mjs';
-import { append, closest, createTrack, planOnward, TICK, trackAt } from './track.mjs';
+import { append, closest, createTrack, placeAt, planOnward, TICK, trackAt, walkAt } from './track.mjs';
 import { clamp, DEG, known, smoothstep } from './vectors.mjs';
 
 const { abs, atan2, cos, hypot, max, min, PI, sin } = Math;
@@ -47,7 +47,7 @@ export function planGroup(plan) {
   });
   // Some groups stand closer than others.
   const close = 1 + .22 * bell();
-  const eased = m => ({ ...m, stays: m.wheels && !!m.home && !m.arrives });
+  const anchored = m => ({ ...m, stays: m.wheels && !!m.home && !m.arrives });
   // Wide enough for everybody's shoulders, with a hand's breadth between them.
   const ring = list => {
     // What reaches ahead of somebody must fit as well: footrests, a pram.
@@ -61,7 +61,7 @@ export function planGroup(plan) {
     // wheels come close, so those who would touch get a little more of it.
     for (let round = 0; round < 6; round++) {
       const radius = wider * ring(given);
-      found = settle(given.map(eased), { middle: centre, radius, arc: list.length > 1 ? arc : 2 * PI, open, fixed, obstacles, clear });
+      found = settle(given.map(anchored), { middle: centre, radius, arc: list.length > 1 ? arc : 2 * PI, open, fixed, obstacles, clear });
       // Feet turn the short way round.
       found.places.forEach((p, k) => (p.yaw = (list[k].yaw ?? 0) + wrap(p.yaw + list[k].off - (list[k].yaw ?? 0))));
       const still = found.places.map((p, k) => createTrack(list[k].person, p));
@@ -367,19 +367,65 @@ export function planGroup(plan) {
   // How far each glance turns, which decides how long it takes.
   result.glances.forEach((list, i) => list.forEach((g, k) => {
     const to = aim(result, i, g, g.at), was = k ? aim(result, i, list[k - 1], g.at) : to;
-    g.angle = to && was ? hypot(to[0] - was[0], to[1] - was[1]) : 0;
+    g.angle = hypot(to[0] - was[0], to[1] - was[1]);
   }));
+  // From here on whoever asks a track sees heads and shoulders turned, too.
+  tracks.forEach((track, i) => i < people.length && (track.turned = (t, own) => attend(result, i, t, own)));
+  makeRoom(tracks, Math.ceil(duration / TICK));
   return result;
 }
 
 const eyesOf = ({ person: { outline } }) => .935 * outline.head.high;
 // The direction of a glance against the feet, in degrees to the left and down.
-function aim({ people }, i, { to, away }, t, own = trackAt(people[i], t)) {
-  if (!own) return null;
+function aim({ people }, i, { to, away }, t, own = placeAt(people[i], t)) {
   if (away) return [away.yaw, away.pitch];
-  const other = trackAt(people[to], clamp(t, people[to].from, people[to].until));
+  const other = placeAt(people[to], clamp(t, people[to].from, people[to].until));
   const dx = other.x - own.x, dz = other.z - own.z, yaw = wrap(atan2(dx, dz) + own.yaw) / DEG;
   return [clamp(yaw, -115, 115), atan2(eyesOf(people[i]) - eyesOf(people[to]), hypot(dx, dz)) / DEG];
+}
+
+// Shoulders turn less where an elbow would meet somebody. `room` is the share
+// that is left to each person, for every tick.
+function makeRoom(tracks, ticks) {
+  const shares = tracks.map(() => new Float32Array(ticks + 1).fill(1)), gaps = () => tracks.flatMap((a, i) => tracks.slice(0, i).map((b, j) => [i, j, Float32Array.from({ length: ticks + 1 }, (_, k) => closest(a, [b], k, k, 1.3).gap)]));
+  const turns = tracks.map(({ turned }) => turned), place = turn => tracks.forEach((track, i) => Object.assign(track, { placed: new Map(), turned: turn && turns[i] }));
+  place(false);
+  const before = gaps();
+  for (const most of [.5, 0]) {
+    place(true);
+    gaps().forEach(([i, j, now], n) => now.forEach((gap, k) => {
+      if (gap < min(AIR, before[n][2][k]) - 1e-6) for (const who of [i, j]) shares[who][k] = min(shares[who][k], most);
+    }));
+    tracks.forEach((track, i) => (track.room = shares[i].some(x => x < 1) ? eased(shares[i]) : null));
+  }
+  place(true);
+}
+// The least of half a second to both sides, without corners.
+const WIDE = 5;
+function eased(list) {
+  const at = k => list[clamp(k, 0, list.length - 1)], span = [...Array(2 * WIDE + 1).keys()].map(k => k - WIDE);
+  const least = list.map((_, k) => min(...span.map(d => at(k + d)))), near = k => least[clamp(k, 0, least.length - 1)];
+  return least.map((_, k) => span.reduce((sum, d) => sum + near(k + d), 0) / span.length);
+}
+const roomAt = ({ room }, t) => {
+  if (!room) return 1;
+  const x = clamp(t / TICK, 0, room.length - 1), k = Math.floor(x), next = room[min(k + 1, room.length - 1)];
+  return room[k] + (next - room[k]) * smoothstep(x - k);
+};
+
+// How far eyes, head and trunk of person `i` turn against the feet.
+function attend(plan, i, t, own) {
+  const track = plan.people[i], list = plan.glances[i];
+  if (!list?.length) return { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0 };
+  // On the way in or out the face belongs to the way.
+  const { start, plan: way } = walkAt(track, t), move = track.moves.findLast(({ at }) => at === start), far = move && (move.why === 'join' && track.joined !== undefined && move === track.moves[0] || move.why === 'leave' && t >= track.left);
+  const free = far ? move.why === 'join' ? smoothstep((t - start - way.duration + 2.2) / 1.2) : 1 - smoothstep((t - start) / .9) : 1;
+  const value = g => aim(plan, i, g, t, own);
+  const eyes = follow(list, t, { lag: LAG.eyes, long: g => EYES(g.angle), value });
+  const head = follow(list, t, { lag: LAG.head, long: g => HEAD(g.angle), value: g => value(g).map(x => x * (g.away ? .55 * HEAD_SHARE : HEAD_SHARE)) });
+  const trunk = follow(list, t, { lag: LAG.trunk, long: g => .5 + HEAD(g.angle), value: g => [g.away ? 0 : trunkFor(value(g)[0])] });
+  const now = list.findLast(({ at }) => at <= t) ?? list[0];
+  return { looksAt: free > .5 ? now.to ?? null : null, free, eyes: eyes.map(x => x * free), head: head.map(x => x * free), trunk: trunk[0] * free * roomAt(track, t) };
 }
 
 /**
@@ -388,18 +434,8 @@ function aim({ people }, i, { to, away }, t, own = trackAt(people[i], t)) {
  * eyes, head and trunk turn against the feet, in degrees to the left and down.
  */
 export function sampleGroup(plan, i, t) {
-  const track = plan.people[i], own = trackAt(track, t), list = plan.glances[i];
+  const own = trackAt(plan.people[i], t);
   if (!own) return null;
-  const { speaker, addressee } = plan.turns.findLast(({ at, until }) => at <= t && t < until) ?? {};
-  const here = { ...own, speaks: speaker === i, addressed: speaker !== undefined && speaker !== i && (addressee ?? i) === i, looksAt: null, eyes: [0, 0], head: [0, 0], trunk: 0 };
-  if (!list?.length) return here;
-  const value = g => aim(plan, i, g, t, own) ?? [0, 0];
-  // On the way in or out the face belongs to the way.
-  const { start, plan: way } = track.walks.findLast(({ start }) => start <= t), move = track.moves.findLast(({ at }) => at === start), far = move && (move.why === 'join' || move.why === 'leave' && t >= track.left);
-  const free = far ? move.why === 'join' ? smoothstep((t - start - way.duration + 2.2) / 1.2) : 1 - smoothstep((t - start) / .9) : 1;
-  const eyes = follow(list, t, { lag: LAG.eyes, long: g => EYES(g.angle), value });
-  const head = follow(list, t, { lag: LAG.head, long: g => HEAD(g.angle), value: g => value(g).map(x => x * (g.away ? .55 * HEAD_SHARE : HEAD_SHARE)) });
-  const trunk = follow(list, t, { lag: LAG.trunk, long: g => .5 + HEAD(g.angle), value: g => [g.away ? 0 : trunkFor(value(g)[0])] });
-  const now = list.findLast(({ at }) => at <= t) ?? list[0];
-  return { ...here, looksAt: free > .5 ? now.to ?? null : null, eyes: eyes.map(x => x * free), head: [max(abs(head[0]), abs(trunk[0])) * Math.sign(head[0]) * free, head[1] * free], trunk: trunk[0] * free };
+  const { speaker, addressee } = plan.turns.findLast(({ at, until }) => at <= t && t < until) ?? {}, { turned = { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0 }, ...feet } = own;
+  return { ...feet, speaks: speaker === i, addressed: speaker !== undefined && speaker !== i && (addressee ?? i) === i, ...turned };
 }

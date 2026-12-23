@@ -5,6 +5,7 @@ import { buildPlan } from './footstep-plan.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
+import { DEG } from './vectors.mjs';
 import { handsOf, waitAt } from './waiting.mjs';
 
 // `walks` are { start, plan }, in order of time. Before the first one the
@@ -39,8 +40,16 @@ export function walkAt({ walks }, t) {
 // slower than planned: planted feet stay planted, only the steps change pace.
 export const timeInto = ({ start, late }, t) => (start === -Infinity ? 0 : t - start - (late?.(t) ?? 0));
 
+// Where the person is at `t`, whatever they look at.
+export const placeAt = (track, t) => {
+  const walk = walkAt(track, t);
+  return sampleAt(walk.plan, timeInto(walk, t));
+};
+
 // Position, turn and feet of the person at `t`, as from `sampleWalk`, or null
-// when they aren't there.
+// when they aren't there. `track.turned` says how far head and trunk turn to
+// somebody meanwhile, in degrees to the left of the feet, and how much of the
+// head is `free` for it.
 export function trackAt(track, t) {
   if (t < track.from || t > track.until) return null;
   const walk = walkAt(track, t), { plan, twist, look } = walk, time = timeInto(walk, t), state = sampleAt(plan, time);
@@ -48,6 +57,11 @@ export function trackAt(track, t) {
   if (twist) {
     state.head = state.chest - (look?.(time) ?? 0);
     state.chest += twist(time);
+  }
+  if (track.turned) {
+    const { head, trunk, free } = state.turned = track.turned(t, state), { yaw, chest = yaw } = state, face = state.head ?? chest;
+    state.head = face - free * (face - yaw) - head[0] * DEG;
+    state.chest = chest - trunk * DEG;
   }
   const { things } = track.person.outline, wait = waitAt(track, t);
   if (wait) state.hold = { ...handsOf(wait.kind, wait.side, track.person.outline), weight: wait.weight };
