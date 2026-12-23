@@ -7,7 +7,7 @@ import { PerspectiveCamera, ShaderLib, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
-import { createPhoneInteraction, evaluateSitToStandPose, planHandTransition, planSitToStand, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
+import { createPhoneInteraction, evaluatePassenger, evaluateSitToStandPose, planHandTransition, planPassenger, planSitToStand, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
 import { nailOptions } from '../src/hands/nails.mjs';
 import { handSurface, nailBeds } from '../src/hands/landmarks.mjs';
 import { handSkin, patch, patchPoint } from '../src/shared/hand-contact.mjs';
@@ -54,6 +54,25 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     let off = 0;
     for (let i = 0; i < before.length; i++) off = Math.max(off, Math.abs(position.array[i] - before[i]));
     assert.ok(off < 1e-6, `${(off * 1e3).toFixed(3)} mm left over from the fist`);
+  });
+
+  // Catches fingers that end in the air beside a bar that lies aslant in the
+  // hand, or inside it.
+  test(file + ' closes the fingers round a pole and a strap', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => human.dispose());
+    const mesh = skinOf(human), { position, skinIndex, skinWeight } = mesh.geometry.attributes, p = new Vector3();
+    const part = Array.from({ length: position.count }, (_, i) => [0, 1, 2, 3].reduce((most, k) => skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most) ? k : most, 0)).map((k, i) => human.skeleton.bones[skinIndex.getComponent(i, k)].name);
+    for (const hold of ['pole', 'strap']) {
+      const plan = planPassenger({ human, motion: { duration: 1, at: () => ({ x: 0, z: 0 }) }, hold, hand: 'right' }), { hold: { point } } = evaluatePassenger(human, plan, 0), axis = new Vector3(...plan.hold.axis), gaps = {};
+      human.root.updateMatrixWorld(true);
+      part.forEach((name, i) => {
+        if (!/^(index|middle|ring|pinky)_0[23]_r$/.test(name)) return;
+        const along = mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(point).dot(axis);
+        gaps[name] = Math.min(gaps[name] ?? 1, p.addScaledVector(axis, -along).length() - plan.hold.radius);
+      });
+      for (const [name, gap] of Object.entries(gaps)) assert.ok(gap > -.002 && gap < (/_03/.test(name) ? .003 : .012), `${hold}: ${name} is ${(gap * 1e3).toFixed(1)} mm from it`);
+    }
   });
 
   test(file + ' carries ten nail plates on the beds of the skin', async t => {

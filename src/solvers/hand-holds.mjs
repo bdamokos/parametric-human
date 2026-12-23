@@ -43,7 +43,8 @@ export function besideSeat(type, hand, shoulder, arms, { size }) {
 function handOnBar(point, axis, radius, shoulder, side, palm, bend, slant = 0) {
   const from = point.clone().sub(shoulder), normal = from.addScaledVector(axis, -from.dot(axis)).normalize(), across = side === 'right' ? normal.clone().cross(axis) : axis.clone().cross(normal);
   const dir = across.clone().multiplyScalar(Math.cos(bend)).addScaledVector(normal, Math.sin(bend)).multiplyScalar(Math.cos(slant)).addScaledVector(axis, Math.sin(slant)), inward = normal.multiplyScalar(Math.cos(bend)).addScaledVector(across, -Math.sin(bend));
-  return { dir, normal: inward, wrist: point.clone().addScaledVector(dir, -.86 * palm).addScaledVector(inward, -(radius + .021)) };
+  const out = radius + .021, sideways = dir.clone().cross(inward);
+  return { dir, normal: inward, wrist: point.clone().addScaledVector(dir, -.86 * palm).addScaledVector(inward, -out), bar: { at: [0, out, .86 * palm], axis: [axis.dot(sideways), 0, axis.dot(dir)] } };
 }
 
 // The target of a hand that has hold of a pole, a rail or a strap.
@@ -51,9 +52,9 @@ export function holdTarget({ type, hand: side, radius }, point, axis, shoulder, 
   // The thumb goes up a pole, towards the other hand on a rail across, and ahead
   // on a rail beside.
   const across = Math.abs(axis.x) > Math.abs(axis.z), thumb = type === 'pole' ? axis : axis.clone().multiplyScalar(across ? -sign(side) * Math.sign(axis.x) : Math.sign(axis.z));
-  const { wrist, dir, normal } = handOnBar(point, thumb, radius, shoulder, side, arms.palm, type === 'pole' ? 92 * degree : 58 * degree, SLANT[type === 'pole' ? 'up' : across ? 'across' : 'along']), over = point.y > shoulder.y + .15;
+  const { wrist, dir, normal, bar } = handOnBar(point, thumb, radius, shoulder, side, arms.palm, type === 'pole' ? 92 * degree : 58 * degree, SLANT[type === 'pole' ? 'up' : across ? 'across' : 'along']), over = point.y > shoulder.y + .15;
   // The elbow of a raised arm points out, of a hand on a pole down, and of one
   // on a rail beside back.
   const elbow = over ? [.65, -.35, .25] : type === 'rail' ? [.5, -.25, -1] : [.45, -1, -.35];
-  return { position: wrist, fingerDir: dir, palmNormal: normal, grasp: { type: 'cylinder', radius }, elbowPole: shoulder.clone().add(new Vector3(elbow[0] * sign(side), elbow[1], elbow[2])) };
+  return { position: wrist, fingerDir: dir, palmNormal: normal, grasp: { type: 'cylinder', radius, bar }, elbowPole: shoulder.clone().add(new Vector3(elbow[0] * sign(side), elbow[1], elbow[2])) };
 }
