@@ -586,18 +586,25 @@ export function createTouch(figure) {
     return { duration, tracks, pose: (t, entry = under(t)) => playing.reduce((entry, track) => track.pose(t, entry), entry) };
   }
 
-  // Halfway between hanging and raised, a bent arm sweeps across the chest. Keep
-  // the hand no further in than where it comes from and where it goes.
-  function ownSide(track, side, under) {
+  // Halfway between hanging and raised, an arm that turns in all its joints at
+  // once swings far out in front and across the chest. Keep the hand no further
+  // in than where it comes from and where it goes, and bring it up closer to
+  // the body, as an elbow does that bends first.
+  function closer(track, side, under) {
     if (track.contact === track.start) return null;
-    const across = Array.from({ length: STEPS + 2 }, (_, k) => {
+    const course = Array.from({ length: STEPS + 2 }, (_, k) => {
       const t = track.start + (track.contact - track.start) * k / (STEPS + 1);
       figure.setPose(track.pose(t, under(t)));
       const chest = bones.spine_03.getWorldQuaternion(new Quaternion()).multiply(upright('spine_03')).invert();
-      return (side === 'l' ? 1 : -1) * bones['middle_01_' + side].getWorldPosition(v()).sub(bones.spine_03.getWorldPosition(v())).applyQuaternion(chest).x / figure.root.scale.x;
+      const at = bones['middle_01_' + side].getWorldPosition(v()).sub(bones.spine_03.getWorldPosition(v())).applyQuaternion(chest).divideScalar(figure.root.scale.x);
+      return { across: side === 'l' ? at.x : -at.x, ahead: at.z, share: track.at(t)?.weight ?? 0 };
     });
-    const least = Math.min(across[0], across.at(-1)) - .01, out = across.slice(1, -1).map(x => Math.max(0, least - x));
-    return Math.max(...out) > .01 ? out.map(x => [side === 'l' ? x : -x, 0, 0]) : null;
+    const [from, to] = [course[0], course.at(-1)], least = Math.min(from.across, to.across) - .01;
+    const way = course.slice(1, -1).map(({ across, ahead, share }) => {
+      const out = Math.max(0, least - across), swing = ahead - from.ahead - share * (to.ahead - from.ahead);
+      return [side === 'l' ? out : -out, 0, -.8 * Math.max(0, swing - .2)];
+    });
+    return way.some(([x, , z]) => Math.hypot(x, z) > .01) ? way : null;
   }
 
   // Find the way round the body, the clothes and the other hand, out and back.
@@ -605,7 +612,7 @@ export function createTouch(figure) {
   function steer(track, side, under, skip, rider) {
     const n = v(), p = v(), q = new Quaternion(), other = side === 'l' ? 'r' : 'l';
     const rest = rider && { has: joint => !own[side].has(joint) };
-    if (!track.detour) track.detour = [ownSide(track, side, under), null];
+    if (!track.detour) track.detour = [closer(track, side, under), null];
     const way = track.detour;
     [[track.start, track.contact], [track.end, track.release]].forEach(([away, there], phase) => {
       if (there === away) return;
