@@ -217,19 +217,37 @@ function fromBorder({ points, faces, net: { start, ends } }) {
 }
 
 // Taut cloth drawn over an obstacle, as a height over the shell: the least
-// stretched sheet that stays above it. `floor` is the least height of each
-// point, `held` marks the sewn ones.
-function drawTaut(net, weights, pull, floors, held, height, passes) {
-  const { start, ends } = net, count = floors.length;
-  for (let i = 0; i < count; i++) height[i] = held[i] ? 0 : max(0, floors[i]);
-  for (let pass = 0; pass < passes; pass++) for (let n = 0; n < count; n++) {
-    const i = pass & 1 ? count - 1 - n : n;
-    if (held[i]) continue;
-    let sum = 0, all = pull[i];
-    for (let k = start[i]; k < start[i + 1]; k++) { sum += weights[k] * height[ends[k]]; all += weights[k]; }
-    const h = height[i] + 1.75 * (sum / all - height[i]);
-    height[i] = h > floors[i] ? h : floors[i];
+// stretched sheet that stays above it. `floors` holds the least height of each
+// point. Pulled harder than by 1.6 the narrow triangles along the mouth swing.
+function drawTaut({ sheet: { loose, start, ends, share }, held }, floors, height, passes) {
+  for (let i = 0; i < height.length; i++) height[i] = held[i] ? 0 : max(0, floors[i]);
+  for (let pass = 0; pass < passes; pass++) {
+    let most = 0;
+    for (let n = 0, count = loose.length; n < count; n++) {
+      const m = pass & 1 ? count - 1 - n : n, i = loose[m], was = height[i];
+      let sum = 0;
+      for (let k = start[m]; k < start[m + 1]; k++) sum += share[k] * height[ends[k]];
+      const taut = was + 1.6 * (sum - was), h = taut > floors[i] ? taut : floors[i], move = h > was ? h - was : was - h;
+      height[i] = h;
+      if (move > most) most = move;
+    }
+    if (most < 1e-5) return;
   }
+}
+
+// What each point of a sheet that is not sewn down takes from its neighbours.
+// `pull` draws it back to the shell.
+function sheetOf({ net: { start, ends }, held }, weights, pull) {
+  const loose = [], first = [0], to = [], share = [];
+  held.forEach((sewn, i) => {
+    if (sewn) return;
+    let all = pull;
+    for (let k = start[i]; k < start[i + 1]; k++) all += weights[k];
+    for (let k = start[i]; k < start[i + 1]; k++) if (!held[ends[k]]) { to.push(ends[k]); share.push(weights[k] / all); }
+    loose.push(i);
+    first.push(to.length);
+  });
+  return { loose: Uint32Array.from(loose), start: Uint32Array.from(first), ends: Uint32Array.from(to), share: Float64Array.from(share) };
 }
 
 // Take the last roughness out of a drawn sheet. It may give way by a hair.
@@ -417,14 +435,14 @@ export function pocketCloth(figure, pocket, cut) {
     // Sewn all round, and beside the two ends of the mouth. The cut edge of a
     // coat stays free.
     part.held = Uint8Array.from(part.points, (p, i) => +(p.edge || !part.hits[i] || p.y > sewn || !p.d && (p.along < .003 || p.along > line.length - .003)));
-    const { start, ends } = part.net, weights = part.weights = new Float32Array(ends.length), pull = part.pull = new Float32Array(part.points.length);
+    const { start, ends } = part.net, weights = new Float32Array(ends.length);
     part.points.forEach((p, i) => {
       for (let k = start[i]; k < start[i + 1]; k++) {
         const q = part.points[ends[k]];
         weights[k] = (step / max(.3 * step, hypot(p.s - q.s, p.y - q.y))) ** 2 * (!p.d && !q.d ? cloth.edge * 4 : 1);
       }
-      pull[i] = 4 * (step / cloth.spread) ** 2;
     });
+    part.sheet = sheetOf(part, weights, 4 * (step / cloth.spread) ** 2);
   }
 
   // The drawn piece: the front with its turned edge, and what lies behind the
@@ -577,16 +595,17 @@ export function pocketCloth(figure, pocket, cut) {
     grips.length = 0;
     const touch = [];
     front.points.forEach((q, i) => { if (front.hits[i] && floors[i] > 0 && height[i] < floors[i] + 5e-4) touch.push(i); });
-    const gap = touch.map(() => Infinity);
+    const gap = new Float64Array(touch.length).fill(Infinity), S = Float64Array.from(touch, i => front.points[i].s), Y = Float64Array.from(touch, i => front.points[i].y);
     for (let next = 0; touch.length && grips.length < 90;) {
-      const { s, y } = front.points[touch[next]];
+      const s = S[next], y = Y[next];
       grips.push({ i: touch[next], s, y });
       let far = 0;
-      touch.forEach((i, k) => {
-        gap[k] = min(gap[k], hypot(front.points[i].s - s, front.points[i].y - y));
+      for (let k = 0; k < gap.length; k++) {
+        const d = (S[k] - s) ** 2 + (Y[k] - y) ** 2;
+        if (d < gap[k]) gap[k] = d;
         if (gap[k] > gap[far]) far = k;
-      });
-      if (gap[far] < gripsAt) break;
+      }
+      if (gap[far] < gripsAt ** 2) break;
       next = far;
     }
     if (!hands.length) grips.length = 0;
@@ -594,8 +613,8 @@ export function pocketCloth(figure, pocket, cut) {
       const r = radii[1][g.i] + height[g.i], { ids, shares: w } = front.hits[g.i], { base, attributes } = shellOf(ids[0]);
       let best = Infinity;
       for (const { placed, skin, live } of hands) for (let k = 0; k < placed.length; k += 3) {
-        const d = hypot(placed[k] - g.s, placed[k + 1] - g.y, placed[k + 2] - r);
-        if (d < best) { best = d; Object.assign(g, { live, on: skin, skin: k / 3 }); }
+        const d = (placed[k] - g.s) ** 2 + (placed[k + 1] - g.y) ** 2 + (placed[k + 2] - r) ** 2;
+        if (d < best) { best = d; g.live = live; g.on = skin; g.skin = k / 3; }
       }
       const skin = g.on;
       chart.from(g.s, g.y, r, v);
@@ -604,15 +623,27 @@ export function pocketCloth(figure, pocket, cut) {
     }
     const on = new Float32Array(floors.length);
     for (const i of touch) on[i] = 1;
-    drawTaut(front.net, front.weights, front.pull, on, front.held, cover, level ? 40 : 80);
+    drawTaut(front, on, cover, level ? 30 : 45);
     const near = [], ids = [], parts = [];
+    const four = [0, 0, 0, 0], gaps = [0, 0, 0, 0], pulls = [0, 0, 0, 0];
     cover.forEach((c, i) => {
       if (c < .01 || !grips.length) return;
+      // The four nearest, from the nearest on.
       const { s, y } = front.points[i];
-      const four = grips.map((g, k) => [k, hypot(g.s - s, g.y - y)]).sort((a, b) => a[1] - b[1]).slice(0, 4), base = four[0][1];
-      const pulls = four.map(([, d]) => Math.exp(-((d * d - base * base) / gripsAt ** 2))), sum = pulls.reduce((a, b) => a + b);
+      four.fill(0);
+      gaps.fill(Infinity);
+      grips.forEach((g, k) => {
+        const d = (g.s - s) ** 2 + (g.y - y) ** 2;
+        if (d >= gaps[3]) return;
+        let n = 3;
+        for (; n && d < gaps[n - 1]; n--) { gaps[n] = gaps[n - 1]; four[n] = four[n - 1]; }
+        gaps[n] = d;
+        four[n] = k;
+      });
+      let sum = 0;
+      for (let k = 0; k < 4; k++) sum += pulls[k] = Math.exp((gaps[0] - gaps[k]) / gripsAt ** 2);
       near.push(3 * i);
-      for (let k = 0; k < 4; k++) { ids.push(four[k]?.[0] ?? 0); parts.push(c * (pulls[k] ?? 0) / sum); }
+      for (let k = 0; k < 4; k++) { ids.push(four[k]); parts.push(c * pulls[k] / sum); }
     });
     drift.fill(0);
     led = Uint32Array.from(near); leads = Uint8Array.from(ids); leadShares = Float32Array.from(parts);
@@ -684,16 +715,16 @@ export function pocketCloth(figure, pocket, cut) {
         floors[i] = n ? max(0, r + cloth.thickness - radius[i]) : clamp(radius[i] - r + .0015, 0, give);
         if (!Number.isFinite(floors[i])) floors[i] = 0;
       });
-      drawTaut(part.net, part.weights, part.pull, floors, part.held, height, level ? 60 : 110);
+      drawTaut(part, floors, height, level ? 40 : 60);
       iron(part, floors, height, level ? 2 : 9, .5 * cloth.thickness);
       if (n) grip(inside.filter(hand => hand.live), floors, height);
       else for (let i = 0; i < height.length; i++) height[i] = -height[i];
     });
     // The bag passes behind the hand as well.
-    drawTaut(front.net, front.weights, front.pull, front.points.map(({ s, y }, i) => {
+    drawTaut(front, Float32Array.from(front.points, ({ s, y }, i) => {
       const deep = radii[1][i] - field.near(s, y) + .0015;
       return Number.isFinite(deep) ? clamp(deep, 0, pocket.lined ? Infinity : give) : 0;
-    }), front.held, hollow, 40);
+    }), hollow, level ? 30 : 40);
     // How far out the bag lies, always behind the hand.
     const deep = front.points.map(({ s, y }, i) => {
       const h = heights[1][i], low = min(0, h) - hollow[i];
