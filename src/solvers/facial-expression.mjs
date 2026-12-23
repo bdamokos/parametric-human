@@ -1,7 +1,7 @@
 // Time in seconds. Plan once, then evaluate the expression, its social
 // display and any interruption before applying the camera's detail level.
 import { laughs, sampleLaugh } from './laugh.mjs';
-import { keyOf } from './motor-variability.mjs';
+import { keyOf } from './seeded.mjs';
 
 const channels = [
   'smile_duchenne', 'brow_furrow', 'brow_raise', 'lip_part',

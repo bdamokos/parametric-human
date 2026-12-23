@@ -236,10 +236,12 @@ export function solveLips(level, weights, jaw, maps) {
     }
   }
   // Gums hold the upper lip off, most beside the corners of a smile. The lower
-  // lip goes along where the two meet, or one could look in between them.
-  for (let j = 0; j < COLUMNS; j++) {
+  // lip goes along where the two meet, or one could look in between them. A lip
+  // that bites goes its own way.
+  const loose = smooth(.4, 0, tuck);
+  if (loose) for (let j = 0; j < COLUMNS; j++) {
     const upper = slot(0, j, SEAM) + 1, lower = slot(1, j, SEAM) + 1, ahead = profile[lower] - forward[1][j] - profile[upper] + forward[0][j];
-    forward[1][j] += (1 - min(1, tuck)) * max(0, ahead - LAP) * smooth(3, .5, gapAt(level, j) + level.fit[j]);
+    forward[1][j] += loose * max(0, ahead - LAP) * smooth(3, .5, gapAt(level, j) + level.fit[j]);
   }
   for (const side of [0, 1]) {
     forward[side] = even(forward[side]);
@@ -264,7 +266,7 @@ export function solveLips(level, weights, jaw, maps) {
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap);
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
-    close[j] = gap - left + max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
+    close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
   }
   const calm = close.map((v, j) => max(v, .25 * (close[j - 1] ?? v) + .5 * v + .25 * (close[j + 1] ?? v)));

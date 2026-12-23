@@ -2,7 +2,7 @@
 // and a quick intake starts the next group. The first group is the loudest.
 // Every group has its own slot of time and is drawn by its number, so any
 // second can be sampled by itself.
-import { draw } from './motor-variability.mjs';
+import { draw } from './seeded.mjs';
 
 const unit = x => Math.max(0, Math.min(1, x));
 function ramp(from, to, t) {
