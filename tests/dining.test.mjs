@@ -9,8 +9,7 @@ import { diningObject } from 'parametric-human/props/dining';
 import { createObjectProp } from 'parametric-human/props/objects';
 import { handSkin } from '../src/shared/hand-contact.mjs';
 import { lipReader } from '../src/solvers/rim.mjs';
-import { partDistance } from '../src/solvers/part-distance.mjs';
-import { objectContact } from './support/object-contact.mjs';
+import { coarseThumbGap, objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -60,7 +59,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     } else if (object.motion.type === 'bite') {
       const piece = prop.root.getObjectByName('bite');
       assert.equal(piece.visible, false);
-      sample(1.2);
+      const raised = sample(1.2);
       assert.ok(piece.visible && human.mouth.opening > 8);
       // The centre of a roll is well outside the mouth. The bite itself
       // should be between the lips before it disappears.
@@ -68,21 +67,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       const bite = piece.getWorldPosition(new Vector3());
       assert.ok(upper.lerp(lower, .5).distanceTo(bite) < .015, 'food misses the mouth');
       if (name === 'spoon') {
-        // The large thumb can lose its one point of support when the
-        // mesh switches. Measure the drawn shaft and the second skin.
-        const mesh = human.lod[1].find(m => m.material.name === 'Human_skin');
-        const { skinIndex, skinWeight } = mesh.geometry.attributes;
-        const inverse = prop.moving.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
-        const shaft = partDistance([object.parts.find(p => p.id === 'shaft')]), p = new Vector3();
-        let nearest = Infinity;
-        for (let i = 0; i < skinIndex.count; i++) {
-          let thumb = 0;
-          for (let j = 0; j < 4; j++) {
-            const bone = human.skeleton.bones[skinIndex.getComponent(i, j)];
-            if (bone.name.startsWith('thumb_') && bone.name.endsWith('_' + hand[0])) thumb += skinWeight.getComponent(i, j);
-          }
-          if (thumb > .5) nearest = Math.min(nearest, shaft(mesh.getVertexPosition(i, p).applyMatrix4(inverse).toArray()).gap);
-        }
+        const nearest = coarseThumbGap(human, hand, object.parts.find(p => p.id === 'shaft'), raised.moving);
         assert.ok(Math.abs(nearest) < .001, 'coarse thumb to spoon gap ' + nearest);
       }
       const chewing = sample(2.16);
