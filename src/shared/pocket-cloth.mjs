@@ -561,11 +561,13 @@ export function pocketCloth(figure, pocket, cut) {
       const [a, b, c] = face.map(i => part.points[i]), det = (b.s - a.s) * (c.y - a.y) - (b.y - a.y) * (c.s - a.s);
       if (abs(det) < 1e-12) continue;
       const v = ((s - a.s) * (c.y - a.y) - (y - a.y) * (c.s - a.s)) / det, w = ((b.s - a.s) * (y - a.y) - (b.y - a.y) * (s - a.s)) / det;
-      const share = [1 - v - w, v, w].map(x => clamp(x, 0, 1)), sum = share[0] + share[1] + share[2], out = max(0, v + w - 1, -v, -w);
+      const out = max(0, v + w - 1, -v, -w);
       if (out >= off) continue;
+      const share = [1 - v - w, v, w].map(x => clamp(x, 0, 1)), sum = share[0] + share[1] + share[2];
       off = out;
       span.set(face, 3 * n);
       mix.set(share.map(x => x / sum), 3 * n);
+      if (!out) return;
     }
   });
 
