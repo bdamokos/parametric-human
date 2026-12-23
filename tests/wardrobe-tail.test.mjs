@@ -138,6 +138,7 @@ test('the blazer crosses the button line on opposite sides for the two cuts', ()
 test('the hoodie rib gathers unevenly over the hips and returns to the same folds', () => {
   const figure = outfit('hoodie');
   for (const level of [0, 1]) {
+    figure.setLOD(level);
     const { position } = tail(figure, level).geometry.attributes;
     const initial = position.array.slice();
     const span = Math.max(...initial.filter((_, i) => i % 3 === 0));
