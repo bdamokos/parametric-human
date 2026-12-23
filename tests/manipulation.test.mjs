@@ -171,7 +171,7 @@ if (folder) test('a drawer grip clears the front or identifies the part blocking
 if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]) {
   test(family + ' keeps the lower hand on the jar as the upper hand twists and lifts', async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-      level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+      level: 'live', build: family === 'male' ? 'athletic' : 'lean', wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
     const pose = { joints: { spine: { twist: 0 } } };
@@ -207,6 +207,8 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
     check(plan.release);
     check((plan.contact + plan.release) / 2);
     check(plan.contact - .22);
+    // The supporting thumb passes the overhanging rim on the way in.
+    for (let i = 55; i <= 70; i++) check(plan.contact * i / 100);
     const path = readObject(OBJECTS.jar, hand);
     const work = (plan.release + plan.contact - path.duration) / 2;
     const loaded = plan.sample(work + path.checkpoints[1]);
@@ -292,10 +294,12 @@ actions.push({ name: 'pen', grip: 'quadrupod', family: 'female', hand: 'right', 
 actions.push({ name: 'pen', grip: 'quadrupod', family: 'male', hand: 'right', size: 1, build: 'athletic' });
 // After lifting the loose cap a straightening torso can take the wrist to its limit.
 actions.push({ name: 'waterBottle', family: 'female', hand: 'right', size: 1, build: 'lean' });
-if (folder) for (const { name, family, hand, build, size, grip } of actions) {
-  test((grip ? grip + ' ' : '') + name + ' holds its load on the posed skin without piercing adjacent parts (' + hand + ')', async t => {
+// A broad index can cut into the cap as the palm bears down on it.
+actions.push({ name: 'waterBottle', family: 'male', hand: 'left', size: 1, build: 'athletic', live: true });
+if (folder) for (const { name, family, hand, build, size, grip, live } of actions) {
+  test((grip ? grip + ' ' : '') + name + ' holds its load on the posed skin without piercing adjacent parts (' + hand + ', ' + family + ')', async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-      build, proportions: { hand: size }, level: name === 'pen' ? 'live' : { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+      build, proportions: { hand: size }, level: name === 'pen' || live ? 'live' : { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
     const object = structuredClone(OBJECTS[name]);

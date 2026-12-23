@@ -66,7 +66,8 @@ function cap({ skin, scale, size, spec, side }, wider) {
     const braced = spec.brace;
     const { values } = planHandshape(model.skeleton, side, braced ? 'key_pinch' : 'pad_pinch');
     const a = 'thumb.pad', b = braced ? 'index.middle.radial' : 'index.pad';
-    relax(skin, values, values.slice(), [{ a, b, gap: 2 * part.radius / scale, face: braced ? .1 : .5, slide: .5 }],
+    const gap = (2 * part.radius + (wider ? .003 : 0)) / scale;
+    relax(skin, values, values.slice(), [{ a, b, gap, face: braced ? .1 : .5, slide: .5 }],
       { steps: 24, loose: 2, stride: .055 });
     const thumb = patchPoint(skin, patch(skin, a)), index = patchPoint(skin, patch(skin, b));
     const across = thumb.clone().sub(index).normalize();
@@ -415,11 +416,23 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
   const open = custom ?? anglesOf(skin.model, { thumb: { abduct: 34, flex: -18, roll: 14, mcp: 2, ip: 4 },
     index: { mcp: 5, pip: 14, dip: 6, spread: 5 }, middle: { mcp: 7, pip: 12, dip: 8, spread: 1 },
     ring: { mcp: 9, pip: 17, dip: 8, spread: -4 }, pinky: { mcp: 11, pip: 23, dip: 12, spread: -12 } });
-  const from = wrist.clone(), distance = surface(parts, from, turn, scale);
+  const from = wrist.clone(), outside = surface(parts, from, turn, scale);
+  // The supporting thumb passes the protruding lid as it curls around
+  // the jar. Leave room for its arc between samples, tapering to zero
+  // as the hand takes the load.
+  const overhang = spec.style === 'wrap' && spec.part.fixed &&
+    parts.some(p => !p.fixed && p.radius > spec.part.radius);
+  let clearance = 0;
+  const distance = (points, i) => {
+    const near = outside(points, i);
+    near.gap -= clearance;
+    return near;
+  };
   const path = [values], current = values.slice();
   const steps = braced || spec.thumbRest || spec.style === 'lateral' || spec.style === 'wrap' ? 16 : 8;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
+    if (overhang) clearance = .0015 * Math.min(1, 2 * u) / scale;
     from.copy(wrist).addScaledVector(retreat, withdrawal(u, separate));
     const wish = mix(values, open, Math.min(1, u * 1.65));
     relax(skin, current, wish, [], { steps: 6, stride: .09, object: { distance } });
@@ -580,6 +593,10 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     contact = centreGrip(ctx, fit, distance, wish, contact);
   const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' ? [0, 1, 2] : held;
   if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001) {
+    // On a broad knuckle the side of the folded finger can hit the
+    // skirt before the thumb reaches it. Start with a wider pinch.
+    if (!fitted && fit.braced && contact[1] < -.001)
+      return fitHandle(human, side, spec, solids, true);
     // On a thin lid a long thumb can hook under the rim. Start wider
     // and close from the side so the pad catches the skirt.
     if (!fitted && spec.style === 'cap' && held.length > 2 && contact[0] > .001)
