@@ -65,8 +65,8 @@ function anatomy() {
   // Smile: the fold from the wing of the nose past the corner of the mouth. The
   // cheek itself bulges over it, so the line adds only the bottom of the fold.
   // One soft bracket gathers outside it.
-  line(down, .85, 2.6, [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]], { ends: [.12, .5], wander: .5, swell: .1 });
-  line(down, .15, 2.4, [[.118, .515], [.131, .55], [.133, .592], [.125, .625]], { ends: [.4, .45], swell: .15 });
+  line(down, .7, 2.6, [[.049, .444], [.063, .47], [.081, .499], [.102, .536], [.117, .57], [.118, .606]], { ends: [.12, .5], wander: .5, swell: .1 });
+  line(down, .15, 2.4, [[.136, .515], [.152, .55], [.155, .592], [.147, .625]], { ends: [.4, .45], swell: .15 });
   line(down, .24, 1.4, [[.078, .604], [.082, .628], [.08, .66]], { ends: [.2, .5], swell: .2 });
   // Fine lines standing round the lips.
   const next = random(47);
@@ -249,7 +249,7 @@ export function openingAt(u, v, out = [0, 1, 1, 0]) {
 export function lasting(s, y, age) {
   const d = abs(s);
   const lips = bell(y, .582, .03) * smooth(.075, .05, d);
-  const smile = smooth(.045, .06, d) * smooth(.125, .1, d) * smooth(.43, .47, y) * smooth(.63, .58, y);
+  const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y);
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
   const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
   const outer = smooth(.15, .17, d) * smooth(.25, .22, d) * bell(y, .35, .06);
