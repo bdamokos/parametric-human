@@ -300,17 +300,28 @@ export function planHandInHand({ left, right, points, speed, apart, swing = 1, c
   };
   cross ??= clamp(forearm('left') + forearm('right'), .5, 2);
   const clasp = claspHands(left, 'right', right, 'left', { cross });
-  const plan = { pair, plans, clock, duration, clasp, speed, apart, lateral, weight, low, swing, length, tilt: new Quaternion() };
+  const plan = { pair, plans, clock, duration, clasp, speed, apart, lateral, weight, low, swing, length, tilt: new Quaternion(), elbows: null };
   // Wrists have limits. Tilt the clasp once for the whole walk, to where both
-  // arms take it best over a stride.
+  // arms take it best over a stride. That also tells where the elbows go. They
+  // keep to that side for the whole walk, because the best place of one moment
+  // can lie far from that of the next.
   const joints = [left, right].flatMap(({ root, skeleton }) => [root, ...skeleton.bones]).map(o => [o, o.position.clone(), o.quaternion.clone()]);
+  let elbows;
   const cycle = Math.min(1, 2 * plans.left.gait.stepLength / speed / duration);
-  for (let pass = 0; pass < 8; pass++) {
-    const sum = v();
-    for (let i = 0; i < 6; i++) sum.add(evaluateHandInHand(plan, (.5 + (i / 6 - .5) * cycle) * duration).strain);
-    const angle = sum.multiplyScalar(1 / 6).length();
-    if (angle < .004) break;
-    plan.tilt.premultiply(new Quaternion().setFromAxisAngle(sum.normalize(), .8 * angle));
+  for (const steered of [false, true]) {
+    for (let pass = 0; pass < 8; pass++) {
+      const sum = v(), aside = { left: v(), right: v() };
+      for (let i = 0; i < 6; i++) {
+        const { strain, elbow } = evaluateHandInHand(plan, (.5 + (i / 6 - .5) * cycle) * duration);
+        sum.add(strain);
+        for (const side in aside) aside[side].add(elbow[side]);
+      }
+      if (!steered) elbows = aside;
+      const angle = sum.multiplyScalar(1 / 6).length();
+      if (angle < .004) break;
+      plan.tilt.premultiply(new Quaternion().setFromAxisAngle(sum.normalize(), .8 * angle));
+    }
+    plan.elbows = elbows;
   }
   for (const [o, position, quaternion] of joints) {
     o.position.copy(position);
@@ -331,7 +342,7 @@ function times(plan, t) {
 // Pose both figures at one moment. Any moment can be asked for in any order.
 // Run the helper driver of each figure afterwards.
 export function evaluateHandInHand(plan, t) {
-  const { pair, plans, clasp, lateral, weight, low, swing } = plan, when = times(plan, t), state = {}, shoulder = {}, ahead = {};
+  const { pair, plans, clasp, lateral, weight, low, swing, elbows } = plan, when = times(plan, t), state = {}, shoulder = {}, ahead = {};
   for (const side of ['left', 'right']) {
     const who = pair[side];
     for (const [joint, relaxed] of who.collar) joint.quaternion.copy(relaxed);          // a walk leaves the girdle alone
@@ -357,24 +368,27 @@ export function evaluateHandInHand(plan, t) {
     .multiply(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(v().crossVectors(hand.along, hand.normal), hand.along, hand.normal)).invert());
   const own = lead ? A : B, dir = along(lead ? shoulder.left : shoulder.right, facing);
   const heading = new Quaternion().setFromAxisAngle(Y, -turn), tilt = heading.clone().multiply(plan.tilt).multiply(heading.clone().invert());
-  const turned = tilt.multiply(basis(own, dir, facing)), error = {}, strain = v();
+  const turned = tilt.multiply(basis(own, dir, facing)), error = {}, elbow = {}, strain = v(), back = heading.clone().invert();
   const wrist = hold.clone().sub(own.along.clone().multiplyScalar(.75 * own.size).addScaledVector(own.normal, own.front).applyQuaternion(turned));
   const first = new Matrix4().compose(wrist, turned, v(1, 1, 1)), second = first.clone().multiply(lead ? clasp.place : clasp.back);
   for (const [name, goal] of Object.entries(lead ? { left: first, right: second } : { left: second, right: first })) {
     const who = pair[name], position = v(), quaternion = new Quaternion();
     goal.decompose(position, quaternion, v());
-    const solved = solveHandChain(who.figure.skeleton, who.side, { position, quaternion }, { spine: false });
+    const solved = solveHandChain(who.figure.skeleton, who.side, { position, quaternion,
+      ...elbows && { elbowPole: elbows[name].clone().applyQuaternion(heading).add(position), elbowFixed: true } }, { spine: false });
     error[name] = { position: solved.positionError, turn: solved.orientationError };
+    // How far the elbow stands off the line from shoulder to wrist, and where.
+    elbow[name] = solved.elbow.clone().sub(solved.shoulder).projectOnPlane(solved.position.clone().sub(solved.shoulder).normalize()).applyQuaternion(back);
     const rest = solved.quaternion.clone().multiply(quaternion.invert());
     if (rest.w < 0) rest.set(-rest.x, -rest.y, -rest.z, -rest.w);
     const half = Math.sqrt(Math.max(0, 1 - rest.w * rest.w));
     if (half > 1e-6) strain.add(v(rest.x, rest.y, rest.z).multiplyScalar(2 * Math.atan2(half, rest.w) / half));
   }
-  strain.applyQuaternion(heading.invert());
+  strain.applyQuaternion(back);
   for (const [i, name] of ['left', 'right'].entries()) {
     const who = pair[name];
     clasp.hands[i].model.apply(clasp.angles[i]);
     who.figure.root.updateMatrixWorld(true);
   }
-  return { ...state, hold, sway, error, strain, time: when };
+  return { ...state, hold, sway, error, strain, elbow, time: when };
 }
