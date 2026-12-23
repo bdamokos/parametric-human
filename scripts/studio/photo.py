@@ -1,0 +1,212 @@
+"""What a photographer brings to film.py: a real place, a light meter and film.
+
+A place is a panorama of measured light. It lights the figure, fills the
+background and gives the ground its picture, seen from where the camera
+stands. `surround` builds it, `develop` turns the light that a camera caught
+into a picture, with what a lens and film do on the way.
+"""
+import math
+from pathlib import Path
+
+import bpy
+import numpy as np
+
+# Panoramas that come with Blender, by Greg Zaal of Poly Haven, CC0. `turn` is
+# what lies behind the figure, in degrees from the left edge of the panorama.
+places = {
+    'city': dict(file='city.exr'),
+    'courtyard': dict(file='courtyard.exr'),
+    'park': dict(file='forest.exr'),
+    'room': dict(file='interior.exr'),
+    'dusk': dict(file='sunset.exr'),
+    'field': dict(file='sunrise.exr'),
+}
+luma = np.array([.2126, .7152, .0722])
+
+
+class Panorama:
+    """Measured light from every direction, without its colours changed."""
+
+    def __init__(self, path):
+        self.image = bpy.data.images.load(str(path))
+        w, h = self.image.size
+        pixels = np.empty(w*h*4, np.float32)
+        self.image.pixels.foreach_get(pixels)
+        # Small enough to integrate at once, with the energy of the sun kept.
+        step = max(1, h//256)
+        light = pixels.reshape(h, w, 4)[:h//step*step, :w//step*step, :3].astype(np.float64)
+        self.light = light.reshape(h//step, step, w//step, step, 3).mean((1, 3))
+        h, w = self.light.shape[:2]
+        self.up = (np.arange(h)+.5)/h*math.pi-math.pi/2
+        self.around = (np.arange(w)+.5)/w*2*math.pi
+        self.solid = np.cos(self.up)[:, None]*(math.pi/h)*(2*math.pi/w)
+
+    def cosine(self, around, up=0):
+        """Of the angle to the direction that lies `around` along the panorama."""
+        return np.cos(self.up)[:, None]*math.cos(up)*np.cos(self.around[None]-around)+np.sin(self.up)[:, None]*math.sin(up)
+
+    def falls(self, around, up=0):
+        """Light that falls on a surface that faces this way, per colour."""
+        return (self.light*(self.cosine(around, up).clip(0)*self.solid)[..., None]).sum((0, 1))
+
+    def meter(self, around):
+        """An incident light meter: a white dome held out towards the camera."""
+        return float(((self.light @ luma)*(1+self.cosine(around))/2*self.solid).sum())/2
+
+    def behind(self, around, wide=.16, low=-.06, high=.22):
+        """Brightness of the background round the head."""
+        side = np.abs((self.around-around+math.pi) % (2*math.pi)-math.pi) < wide
+        return (self.light @ luma)[(self.up > low) & (self.up < high)][:, side]
+
+    def aim(self):
+        """Where to look for a flattering picture: the main light from the
+        side of the camera and a background that is no brighter than the face."""
+        best = None
+        for look in np.linspace(0, 2*math.pi, 72, endpoint=False):
+            face = look+math.pi
+            left, right = (float(self.falls(face+turn) @ luma) for turn in (-.9, .9))
+            back = self.behind(look)
+            glare = math.log2(max(back.mean()*math.pi/self.meter(face), 1e-3)/.3)
+            score = abs(abs(math.log2(left/right))-1.3)+max(0, glare)+.3*max(0, -glare-2)-.4*min(1, back.std()/back.mean())
+            if best is None or score < best[0]:
+                best = score, look
+        return best[1]
+
+
+def surround(scene, name, focus, ground=0, turn=None):
+    """Put the place `name`, or a panorama file, round the camera of `scene`.
+
+    `focus` is the point to keep sharp and `ground` the height of the ground.
+    Sets the exposure by a light meter at the figure."""
+    known = places.get(name)
+    if not known and not Path(name).is_file():
+        raise ValueError('Unknown place '+name+'. Use a panorama file or one of: '+', '.join(places))
+    path = Path(bpy.utils.system_resource('DATAFILES'))/'studiolights'/'world'/known['file'] if known else Path(name).resolve()
+    seen, camera = Panorama(path), scene.camera
+    turn = known.get('turn') if turn is None and known else turn
+    look = seen.aim() if turn is None else math.radians(turn)
+    bpy.context.view_layer.update()
+    eye = camera.matrix_world.translation.copy()
+    ahead = focus-eye
+    # A panorama runs clockwise and starts behind -X.
+    spin = math.pi-look-math.atan2(ahead.y, ahead.x)
+
+    world = scene.world = bpy.data.worlds.new('Place')
+    world.use_nodes = True
+    nodes, link = world.node_tree.nodes, world.node_tree.links.new
+    sky, where, turned = nodes.new('ShaderNodeTexEnvironment'), nodes.new('ShaderNodeTexCoord'), nodes.new('ShaderNodeMapping')
+    sky.image, turned.inputs['Rotation'].default_value[2] = seen.image, spin
+    link(where.outputs['Generated'], turned.inputs[0])
+    link(turned.outputs[0], sky.inputs[0])
+    link(sky.outputs[0], nodes['Background'].inputs[0])
+    world.cycles.sampling_method, world.cycles.sample_map_resolution = 'MANUAL', 2048
+    floor(scene, seen, eye, ground, spin)
+
+    level = seen.meter(look+math.pi)
+    scene.cycles.film_exposure = math.pi/level
+    lens = camera.data.dof
+    lens.use_dof, lens.focus_distance = True, ahead.length
+    print('Place', name, 'turn', round(math.degrees(look)), 'light', round(level, 2), flush=True)
+
+
+def floor(scene, seen, eye, ground, spin, radius=14):
+    """The ground of the panorama, laid flat, so that the figure shades it."""
+    falls = np.maximum(seen.falls(0, math.pi/2), 1e-6)
+    material = bpy.data.materials.new('Ground')
+    material.use_nodes = True
+    tree = material.node_tree
+    link, pins = tree.links.new, tree.nodes['Principled BSDF'].inputs
+
+    def node(kind, *values, **settings):
+        made = tree.nodes.new(kind)
+        for key, value in settings.items():
+            setattr(made, key, value)
+        for pin, value in zip(made.inputs, values):
+            if isinstance(value, bpy.types.NodeSocket):
+                link(value, pin)
+            elif value is not None:
+                pin.default_value = value
+        return made.outputs[0]
+
+    point = tree.nodes.new('ShaderNodeNewGeometry').outputs['Position']
+    ray = node('ShaderNodeVectorMath', point, tuple(eye), operation='SUBTRACT')
+    shown = node('ShaderNodeTexEnvironment', node('ShaderNodeMapping', ray, None, (0, 0, spin)), image=seen.image)
+    # A panorama is too coarse for the ground at the feet, so grit goes on top.
+    grit = node('ShaderNodeTexNoise', point)
+    grit.node.inputs['Scale'].default_value, grit.node.inputs['Detail'].default_value = 90, 9
+    grit.node.inputs['Roughness'].default_value = .75
+    shown = node('ShaderNodeVectorMath', shown, None, None, node('ShaderNodeMapRange', grit, .3, .7, .72, 1.28), operation='SCALE')
+    # What the light on the figure can't explain, such as a sunlit patch
+    # further on, shines by itself.
+    colour = node('ShaderNodeVectorMath', shown, tuple(math.pi/falls), operation='MULTIPLY')
+    colour = node('ShaderNodeVectorMath', colour, (.6, .6, .6), operation='MINIMUM')
+    explained = node('ShaderNodeVectorMath', colour, tuple(falls/math.pi), operation='MULTIPLY')
+    link(colour, pins['Base Color'])
+    link(node('ShaderNodeVectorMath', shown, explained, operation='SUBTRACT'), pins['Emission Color'])
+    pins['Emission Strength'].default_value = 1
+    pins['Roughness'].default_value, pins['Specular IOR Level'].default_value = .85, .2
+    bump = tree.nodes.new('ShaderNodeBump')
+    bump.inputs['Distance'].default_value, bump.inputs['Strength'].default_value = .003, .6
+    link(grit, bump.inputs['Height'])
+    link(bump.outputs[0], pins['Normal'])
+    ring = np.linspace(0, 2*math.pi, 128, endpoint=False)
+    data = bpy.data.meshes.new('Ground')
+    data.from_pydata([(eye.x+radius*math.cos(a), eye.y+radius*math.sin(a), ground) for a in ring], [], [range(128)])
+    data.materials.append(material)
+    scene.collection.objects.link(bpy.data.objects.new('Ground', data))
+
+
+def blur(light, size):
+    """Spread by a Gaussian of `size` pixels, mirrored at the edges."""
+    h, w = light.shape[:2]
+    pad = int(min(3*size, h//2, w//2))+1
+    wide = np.pad(light, ((pad, pad), (pad, pad), (0, 0)), 'reflect')
+    tall, long = wide.shape[:2]
+    pass_ = np.exp(-2*(math.pi*size)**2*(np.fft.fftfreq(tall)[:, None]**2+np.fft.rfftfreq(long)[None]**2))
+    wide = np.fft.irfft2(np.fft.rfft2(wide, axes=(0, 1))*pass_[..., None], (tall, long), axes=(0, 1))
+    return wide[pad:pad+h, pad:pad+w]
+
+
+def respond(light, seed=0, grain=1):
+    """What a lens and film make of light, as (height, width, 3) with grey at .18.
+
+    Sizes follow the height of the picture, as on a frame of film."""
+    if not grain:
+        return light
+    h, w = light.shape[:2]
+    unit = h/1000
+    # A sharp lens still spreads a point, and a little light strays all over.
+    light = blur(np.maximum(light, 0).astype(np.float64), .55*unit)
+    light = .97*light+.018*blur(light, 6*unit)+.012*blur(light, 60*unit)
+    # Bright light goes through the film, comes back off its base and leaves a red rim.
+    light = light+blur(np.maximum(light-1, 0), 3.2*unit)*np.array([.10, .028, .004])
+    y, x = np.mgrid[0:h, 0:w]
+    corner = ((x/w-.5)**2*(w/h)**2+(y/h-.5)**2)/(.25*(1+(w/h)**2))
+    light = light*(1-.16*corner**1.2)[..., None]
+    noise = blur(np.random.default_rng(seed).normal(0, 1, (h, w, 4)), .62*unit)
+    noise /= noise.std()
+    # Mostly shared by the three layers of the film, and strongest in the shadows.
+    noise = .75*noise[..., 3:]+.66*noise[..., :3]
+    level = np.maximum(light, 0) @ luma
+    amount = .042*grain*(1+.9*np.exp(-level/.10))/(1+.7*np.maximum(level-.3, 0))
+    return (np.maximum(light, 0)*2**(noise*amount[..., None])+.0003*grain*noise).astype(np.float32)
+
+
+def read(path):
+    """A linear picture as (height, width, 4), from the bottom row up."""
+    image = bpy.data.images.load(str(Path(path).resolve()))
+    w, h = image.size
+    pixels = np.empty(w*h*4, np.float32)
+    image.pixels.foreach_get(pixels)
+    bpy.data.images.remove(image)
+    return pixels.reshape(h, w, 4)
+
+
+def develop(scene, light, out, seed=0, grain=1):
+    """Write light as the picture that film makes of it."""
+    h, w = light.shape[:2]
+    pixels = np.ones((h, w, 4), np.float32)
+    pixels[..., :3] = respond(light[..., :3], seed, grain)
+    image = bpy.data.images.new('Developed', w, h, float_buffer=True)
+    image.pixels.foreach_set(pixels.ravel())
+    image.save_render(str(out), scene=scene)

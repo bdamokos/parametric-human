@@ -7,7 +7,14 @@ blender -b --factory-startup --python scripts/studio/film.py -- <folder> [option
   --seconds N            fit the level and the samples to N seconds on this machine
   --samples N, --seed N  parts of one long render. Average the .exr files with
                          film.py -- part-0.exr part-1.exr --out film.png
-  --view NAME            portrait, bust or full, seen from --az and --el degrees
+  --view NAME            portrait, bust, waist or full, seen from --az and --el degrees
+  --place NAME           stand in a real place in its own light: city, courtyard,
+                         park, room, dusk, field, or a panorama file (.hdr, .exr).
+                         Without it, the studio
+  --turn N               which part of the panorama lies behind the figure, 0 to 360
+                         degrees. Default: where the light flatters
+  --grain N              film grain, 1 is the usual amount. 0 leaves the picture as
+                         rendered, without the marks of a lens and film
   --size 1200x1500       pixels
   --frame N              frame of an animation
 
@@ -34,6 +41,8 @@ from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 here = Path(__file__).resolve().parent
+sys.path.insert(0, str(here))
+import photo
 
 # What each level builds. `sag` is how far, in pixels, a drawn edge may stray
 # from the curved surface it stands for. `hairs` caps the strands of one
@@ -903,8 +912,14 @@ views = {
     # Height of the picture in metres, its centre from the eyes, the lens.
     'portrait': (.46, (0, -.07, -.035), 100),
     'bust': (.8, (0, -.22, -.04), 100),
+    'waist': (1, (0, -.33, -.04), 90),
     'full': (None, None, 85),
 }
+
+
+# How far the lens is opened in a real place: sharp from the nose to the ears
+# up close, and the whole figure from further away.
+lenses = {'portrait': 4, 'bust': 2.8, 'waist': 2.4, 'full': 2}
 
 
 def camera(scene, folder, frame, view='portrait', az=20, el=2, size=(1200, 1500), height=None, target=None):
@@ -1052,16 +1067,9 @@ def fit(scene, seconds):
     return cycles.samples, around+cycles.samples*each
 
 
-def average(parts, out):
+def average(parts):
     """One picture from .exr parts that were rendered with different seeds."""
-    scene, total = bpy.context.scene, 0
-    for path in parts:
-        image = bpy.data.images.load(str(Path(path).resolve()))
-        pixels = np.empty(len(image.pixels), np.float32)
-        image.pixels.foreach_get(pixels)
-        total = total+pixels/len(parts)
-    image.pixels.foreach_set(total)
-    image.save_render(str(out), scene=scene)
+    return sum(photo.read(path)/len(parts) for path in parts)
 
 
 def memory():
@@ -1088,13 +1096,16 @@ def main(argv):
     parser.add_argument('--target', type=lambda v: [float(x) for x in v.split(',')])
     parser.add_argument('--size', type=lambda v: tuple(int(x) for x in v.split('x')), default=(1200, 1500))
     parser.add_argument('--frame', type=int, default=0)
+    parser.add_argument('--place')
+    parser.add_argument('--turn', type=float)
+    parser.add_argument('--grain', type=float, default=1)
     options = parser.parse_args(argv)
     started = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     if options.folder[0].endswith('.exr'):
         settings(scene, 'film', device='CPU')
-        return average(options.folder, Path(options.out or 'film.png').resolve())
+        return photo.develop(scene, average(options.folder), Path(options.out or 'film.png').resolve(), options.seed, options.grain)
     folder = Folder(options.folder[0])
     level, seconds, grain = options.level, options.seconds, None
     if seconds:
@@ -1108,18 +1119,30 @@ def main(argv):
     scene.cycles.use_adaptive_sampling &= not seconds
     scene.cycles.seed = options.seed
     target, axes, pixel = camera(scene, folder, options.frame, options.view, options.az, options.el, options.size, options.height, options.target)
-    studio(scene, target, axes, pixel*options.size[1])
+    if options.place:
+        info = folder.frame(options.frame)
+        eyes = [upright(np.float64([info['joints'][name]]))[0] for name in ('eye_l', 'eye_r') if name in info['joints']]
+        near = min(eyes, key=lambda eye: (Vector(eye)-scene.camera.location).length, default=target)
+        scene.camera.data.dof.aperture_fstop = lenses[options.view]
+        photo.surround(scene, options.place, Vector(near), info['bounds'][0][1], options.turn)
+    else:
+        studio(scene, target, axes, pixel*options.size[1])
     objects = load_figure(folder, options.frame, level, scene.camera)
     print('Built', len(objects), 'objects for', level, 'in', round(time.time()-started, 1), 's', flush=True)
     if seconds and not options.samples:
         samples, expected = fit(scene, seconds-(time.time()-started))
         print('Planned', samples, 'samples in', round(expected, 1), 's', flush=True)
     out = Path(options.out or folder.path/(level+'.png')).resolve()
-    if out.suffix == '.exr':
-        scene.render.image_settings.file_format, scene.render.image_settings.color_depth = 'OPEN_EXR', '16'
-    scene.render.filepath = str(out)
+    linear, stored = out.with_suffix('.exr'), scene.render.image_settings
+    stored.file_format, stored.color_depth = 'OPEN_EXR', '16'
+    scene.render.filepath = str(linear)
     begun = time.time()
     bpy.ops.render.render(write_still=True)
+    if out != linear:
+        light = photo.read(linear)
+        linear.unlink()
+        stored.file_format, stored.color_mode = 'PNG', 'RGB'
+        photo.develop(scene, light, out, options.seed, options.grain)
     print('Rendered', scene.cycles.samples, 'samples in', round(time.time()-begun, 1), 's, total', round(time.time()-started, 1),
           's, peak memory', memory(), flush=True)
 

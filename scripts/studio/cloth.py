@@ -1,0 +1,282 @@
+"""Let the clothes of a figure hang as cloth, with the folds that come from it.
+
+A garment is cut for a person standing with the arms a little out. Turning
+the joints stretches it here and pushes it together there, and a live figure
+hides the difference. Here every sheet keeps the lengths it was cut with, so
+what is pushed together has to buckle, and what is stretched pulls a line.
+
+`hang` takes the clothes from the inside out. The large sheets of each garment
+are simulated. Pockets, buttons, facings and seams ride on them, and where
+they are sewn on the sheet is as firm as interfacing makes it.
+"""
+import time
+
+import bpy
+import numpy as np
+from mathutils.bvhtree import BVHTree
+
+# Weight in kg/m2 and stiffness against bending, in Blender's units.
+fabrics = {
+    'cotton': dict(mass=.15, bend=.8),
+    'oxford': dict(mass=.14, bend=.7),
+    'linen': dict(mass=.24, bend=3),
+    'hopsack': dict(mass=.38, bend=6),
+}
+least = .15  # m2, the smallest sheet that hangs by itself
+
+
+def welded(xyz):
+    keys = np.ascontiguousarray(xyz.astype(np.float32)+0.).view(np.dtype((np.void, 12))).ravel()
+    _, first, place = np.unique(keys, return_index=True, return_inverse=True)
+    return first, place.ravel()
+
+
+def islands(count, faces):
+    """The lowest vertex that each vertex is joined to."""
+    root = np.arange(count)
+    while True:
+        low, new = root[faces].min(1), root.copy()
+        for k in range(3):
+            np.minimum.at(new, faces[:, k], low)
+        new = new[new]
+        if (new == root).all():
+            return root
+        root = new
+
+
+def object_of(name, xyz, faces):
+    data = bpy.data.meshes.new(name)
+    data.from_pydata(xyz.tolist(), [], faces.tolist())
+    data.update()
+    obj = bpy.data.objects.new(name, data)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def solid(obj, room=.0015, grip=12):
+    obj.modifiers.new('Collision', 'COLLISION')
+    obj.collision.thickness_outer, obj.collision.thickness_inner = room, .02
+    obj.collision.cloth_friction, obj.collision.damping = grip, .2
+    return obj
+
+
+def frames(corners):
+    """An upright frame for each triangle: along its first edge, across it, outwards."""
+    u, v = corners[:, 1]-corners[:, 0], corners[:, 2]-corners[:, 0]
+    out = np.cross(u, v)
+    out /= np.linalg.norm(out, axis=1, keepdims=True).clip(1e-12)
+    u = u/np.linalg.norm(u, axis=1, keepdims=True).clip(1e-12)
+    return np.stack((u, np.cross(out, u), out), 1)
+
+
+def follow(points, before, after, faces):
+    """Points that ride on the nearest triangle of a surface that moved."""
+    tree = BVHTree.FromPolygons(before.tolist(), faces.tolist())
+    hits = [tree.find_nearest(p) for p in points]
+    at, k = np.array([tuple(h[0]) for h in hits]), np.array([h[2] for h in hits])
+    a, b = before[faces[k]], after[faces[k]]
+    # Where in its triangle each point lies.
+    u, v, w = a[:, 1]-a[:, 0], a[:, 2]-a[:, 0], at-a[:, 0]
+    uu, uv, vv, wu, wv = ((p*q).sum(1) for p, q in ((u, u), (u, v), (v, v), (w, u), (w, v)))
+    area = (uu*vv-uv*uv).clip(1e-18)
+    s, t = (vv*wu-uv*wv)/area, (uu*wv-uv*wu)/area
+    share = np.stack((1-s-t, s, t), 1)
+    local = np.einsum('nij,nj->ni', frames(a), points-at)
+    return (share[:, :, None]*b).sum(1)+np.einsum('nij,ni->nj', frames(b), local)
+
+
+def distance(points, others):
+    from mathutils.kdtree import KDTree
+    tree = KDTree(len(others))
+    for i, p in enumerate(others):
+        tree.insert(p, i)
+    tree.balance()
+    return np.array([tree.find(p)[2] for p in points])
+
+
+def inner(xyz, normal, body, reach=.007):
+    """Vertices of a turned-in hem: they face the back of the same cloth."""
+    from mathutils.kdtree import KDTree
+    tree = KDTree(len(xyz))
+    for i, p in enumerate(xyz):
+        tree.insert(p, i)
+    tree.balance()
+    out = np.zeros(len(xyz), bool)
+    skin = BVHTree.FromPolygons(body[0].tolist(), body[1].tolist())
+    for i, p in enumerate(xyz):
+        if any(normal[i]@normal[j] < -.5 for _, j, _ in tree.find_range(p, reach)):
+            at = skin.find_nearest(p)[0]
+            out[i] = (p-np.array(at))@normal[i] < 0
+    return out
+
+
+def doubled(xyz, normal, faces, reach=.014):
+    """Vertices with more of the same cloth right above or below them, such as
+    a lapel and the chest it lies on."""
+    tree, out = BVHTree.FromPolygons(xyz.tolist(), faces.tolist()), np.zeros(len(xyz), bool)
+    for i, (p, n) in enumerate(zip(xyz, normal)):
+        out[i] = any(tree.ray_cast((p+way*.0008*n).tolist(), (way*n).tolist(), reach)[0] for way in (1, -1))
+    return out
+
+
+def clear(xyz, normal, solids, gap):
+    """Lift cloth that starts inside what it has to lie on."""
+    xyz = xyz.copy()
+    for at, faces in solids:
+        tree = BVHTree.FromPolygons(at.tolist(), faces.tolist())
+        for i, p in enumerate(xyz):
+            near, out, _, far = tree.find_nearest(p.tolist(), .04)
+            if near is None:
+                continue
+            out = np.array(out)
+            if out @ normal[i] > .2:
+                depth = gap-(p-np.array(near)) @ out
+                if 0 < depth < .03:
+                    xyz[i] += depth*out
+    return xyz
+
+
+def simulate(sheet, hold, ties, fabric, steps, options):
+    """One garment's sheets as a Blender cloth. Returns where it comes to rest."""
+    xyz, cut, faces = sheet
+    scene, data = bpy.context.scene, bpy.data.meshes.new('Sheet')
+    data.from_pydata(xyz.tolist(), ties.tolist(), faces.tolist())
+    data.update()
+    obj = bpy.data.objects.new('Sheet', data)
+    scene.collection.objects.link(obj)
+    obj.shape_key_add(name='Basis')
+    rest = obj.shape_key_add(name='cut')
+    rest.data.foreach_set('co', cut.astype(np.float32).ravel())
+    rest.value = 0
+    group = obj.vertex_groups.new(name='hold')
+    for i in np.flatnonzero(hold > 0):
+        group.add([int(i)], float(hold[i]), 'REPLACE')
+    modifier = obj.modifiers.new('Cloth', 'CLOTH')
+    cloth, touch = modifier.settings, modifier.collision_settings
+    cloth.quality, cloth.mass, cloth.air_damping = options.get('quality', 10), fabric['mass'], 2
+    cloth.tension_stiffness = cloth.compression_stiffness = options.get('stretch', 40)
+    cloth.shear_stiffness, cloth.bending_stiffness = options.get('shear', 8), fabric['bend']
+    cloth.tension_damping = cloth.compression_damping = 15
+    cloth.shear_damping, cloth.bending_damping = 10, options.get('settle', 2)
+    cloth.vertex_group_mass, cloth.pin_stiffness = 'hold', options.get('pin', 5)
+    cloth.rest_shape_key, cloth.shrink_min = rest, -options.get('ease', 0)
+    touch.use_collision, touch.distance_min, touch.collision_quality = True, options.get('gap', .003), 3
+    touch.use_self_collision, touch.self_distance_min, touch.self_friction = options.get('self', False), .002, 5
+    modifier.point_cache.frame_start, modifier.point_cache.frame_end = 1, steps+1
+    for frame in range(1, steps+2):
+        scene.frame_set(frame)
+    out = np.empty(3*len(xyz), np.float32)
+    obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.vertices.foreach_get('co', out)
+    bpy.data.objects.remove(obj)
+    return out.reshape(-1, 3).astype(np.float64)
+
+
+def hang(parts, body, solids=(), floor=None, steps=60, **options):
+    """Move the clothes in `parts` to where they hang.
+
+    Each part has a `garment` it belongs to, a `textile`, `position`, `normal`,
+    `faces` and `cut`, the same vertices on the figure before any joint
+    turned. `body` is the skin under the clothes as (positions, faces) and
+    `solids` more of the same, such as shoes or a chair. Positions change in
+    place."""
+    scene, before = bpy.context.scene, set(bpy.data.objects)
+    scene.frame_start, scene.frame_end = 1, steps+1
+    beneath = [body]
+    for xyz, faces in (body, *solids):
+        solid(object_of('Solid', xyz, faces))
+    if floor is not None:
+        solid(object_of('Floor', np.array([(-4., -4, floor), (4, -4, floor), (4, 4, floor), (-4, 4, floor)]), np.array([(0, 1, 2), (0, 2, 3)])), .001)
+    garments = {name: garment([part for part in parts if part['garment'] == name], body, options) for name in dict.fromkeys(part['garment'] for part in parts)}
+    garments = {name: made for name, made in garments.items() if made}
+    for name in outwards({name: made['sheet'] for name, made in garments.items()}):
+        begun, made = time.time(), garments[name]
+        xyz, normal, faces = made['sheet']
+        fabric = {**fabrics.get(made['textile'], fabrics['cotton']), **options.get('fabric', {}).get(name, {})}
+        start = clear(xyz, normal, beneath, options.get('gap', .003)+.0015)
+        hung = simulate((start, made['cut'], faces), made['hold'], made['ties'], fabric, steps, options)
+        made['lay'](hung)
+        solid(object_of(name, hung, faces))
+        beneath.append((hung, faces))
+        step = np.linalg.norm(hung-xyz, axis=1)*1000
+        print('Hung', name, len(xyz), 'vertices, moved', *np.percentile(step, [50, 90, 100]).round(1), 'mm in', round(time.time()-begun, 1), 's', flush=True)
+    for obj in set(bpy.data.objects)-before:
+        bpy.data.objects.remove(obj)
+
+
+def garment(parts, body, options):
+    """The sheets of one garment that hang by themselves, and a way to lay
+    everything that is sewn to them along."""
+    sizes = np.cumsum([0]+[len(part['position']) for part in parts])
+    xyz, normal, cut = (np.concatenate([part[key] for part in parts]).astype(np.float64) for key in ('position', 'normal', 'cut'))
+    faces = np.concatenate([part['faces']+start for part, start in zip(parts, sizes)])
+    # A seam between two pieces of one mesh is closed, one between meshes is tied.
+    first, place = welded(xyz)
+    x, c, n, f = xyz[first], cut[first], normal[first], place[faces]
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]
+    root = islands(len(x), f)
+    area = np.bincount(root[f[:, 0]], np.linalg.norm(np.cross(x[f[:, 1]]-x[f[:, 0]], x[f[:, 2]]-x[f[:, 0]]), axis=1)/2, len(x))
+    main = area[root] > least
+    if not main.any():
+        return None
+    under = np.zeros(len(x), bool)
+    under[main] = inner(x[main], n[main], body)
+    ids = np.flatnonzero(main & ~under)
+    inside = np.full(len(x), -1)
+    inside[ids] = np.arange(len(ids))
+    sheet = inside[f]
+    sheet = sheet[(sheet >= 0).all(1)]
+    ids, used = ids[np.unique(sheet)], np.unique(sheet, return_inverse=True)[1].reshape(-1, 3)
+    # Waistband and collar sit where they are worn.
+    top = c[ids, 2].max()
+    hold = np.clip((c[ids, 2]-top+options.get('band', .055))/.03, 0, 1)
+    # What is folded double keeps the shape it was pressed into: a lapel, a
+    # collar, a placket.
+    twice = doubled(x[ids], n[ids], used)
+    if twice.any():
+        hold = np.maximum(hold, options.get('double', 1)*np.clip(1.4-distance(x[ids], x[ids][twice])/options.get('fade', .05), 0, 1))
+
+    def lay(hung):
+        moved = follow(x, x[ids], hung, used)
+        moved[ids] = hung
+        moved = moved[place]
+        for part, start, end in zip(parts, sizes, sizes[1:]):
+            part['position'] = moved[start:end].astype(np.float32)
+
+    return dict(sheet=(x[ids], n[ids], used), cut=c[ids], hold=hold, ties=tied(x[ids], root[ids]), lay=lay, textile=parts[0].get('textile'))
+
+
+def outwards(sheets, reach=.05):
+    """The names of garments from the skin out, by which one covers which."""
+    trees = {name: BVHTree.FromPolygons(xyz.tolist(), faces.tolist()) for name, (xyz, _, faces) in sheets.items()}
+
+    def covered(name, other):
+        xyz, normal, _ = sheets[name]
+        some = slice(None, None, max(1, len(xyz)//1500))
+        return sum(trees[other].ray_cast((p-.002*n).tolist(), n.tolist(), reach)[0] is not None for p, n in zip(xyz[some], normal[some]))/len(xyz[some])
+
+    left, out = list(sheets), []
+    while left:
+        # Next is the one that covers the rest the least.
+        out.append(min(left, key=lambda name: sum(covered(other, name)-covered(name, other) for other in left if other != name)))
+        left.remove(out[-1])
+    return out
+
+
+def tied(xyz, root, reach=.004):
+    """Threads between sheets that lie on each other at a seam."""
+    names = np.unique(root)
+    if len(names) < 2:
+        return np.zeros((0, 2), int)
+    from mathutils.kdtree import KDTree
+    pairs = []
+    for name in names[1:]:
+        mine, others = np.flatnonzero(root == name), np.flatnonzero(root < name)
+        tree = KDTree(len(others))
+        for i in others:
+            tree.insert(xyz[i], int(i))
+        tree.balance()
+        for i in mine:
+            for _, j, gap in tree.find_n(xyz[i], 2):
+                if gap < reach:
+                    pairs.append((int(i), j))
+    return np.array(pairs, int).reshape(-1, 2)
