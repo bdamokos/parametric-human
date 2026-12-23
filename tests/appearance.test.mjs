@@ -50,6 +50,14 @@ test('traits of a face vary on their own, and no two people share a face or a lo
   assert.ok(new Set(moods).size > 390, 'the same expression at rest');
 });
 
+test('a group rests calm rather than cross, and its look reaches the faces', () => {
+  const drawn = look => samplePeople({ count: 200, seed: 6, look }).map(person => appearanceOf(person)), mean = (group, of) => group.reduce((sum, one) => sum + of(one), 0) / group.length;
+  const [plain, folded] = [0, 1].map(share => drawn({ fair: 0, coiled: 0, folded: share }));
+  const cross = mean(plain, ({ morphs }) => +((morphs.expr_brow_furrow ?? 0) > .05 || (morphs.expr_lid_tighten ?? 0) > .1));
+  assert.ok(cross > .05 && cross < .4, 'cross at rest: ' + cross);
+  assert.ok(mean(folded, ({ face }) => face.inner_fold) - mean(plain, ({ face }) => face.inner_fold) > .8, 'folded eyes');
+});
+
 const options = { skip: !folder && 'Set HUMAN_BASES to a folder with the adult bases' };
 
 test('a beard turns white before the head, and the brows after it', options, async () => {

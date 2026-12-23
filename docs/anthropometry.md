@@ -196,6 +196,7 @@ Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The 
 | `tones` | Shares of five skin tones from light to dark, such as `[5.4, 4.9, 1.7, .6, .6]` for Europe. Only their ratio counts |
 | `fair` | Share of light-skinned people with hair lighter than dark brown, often with light eyes |
 | `coiled` | Share of dark-skinned people with tightly curled hair |
+| `folded` | Share of people with straight dark hair who have a fold over the inner corner of the eye. Studies count it in 40 to 90% of East Asian groups and 2 to 5% elsewhere ([Shin et al. 2017](https://doi.org/10.1371/journal.pone.0187690)) |
 
 ```js
 samplePeople({ count: 40, look: { tones: [1, 1, 1, 1, 1] } });
@@ -215,7 +216,7 @@ Beards, glasses and bags are as common as people were counted with them:
 
 The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 
-Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 52 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. The traits:
+`face` in a recipe holds up to 52 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Two looks move some averages a little: a folded eye goes with a plainer lid and a lower root of the nose, tightly curled hair with fuller lips and a wider nose ([Porter and Olson 2001](https://doi.org/10.1001/archfaci.3.3.191)). The groups overlap widely, and how far each average moves is our estimate. The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -239,7 +240,7 @@ assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
 
 Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere. The skull gets up to 10 mm wider over the ears and 14 mm longer at the back. The ears stay in place, so `fitPerson` gives each head its own length and breadth.
 
-`appearanceOf` also gives everyone a slight expression at rest: the corners of the mouth a little up or down, brows raised or drawn together, lids wide or narrowed, lips pressed or pushed out. These are weights of up to .26 in `morphs`, and a played expression goes on top of them.
+`appearanceOf` also gives everyone a slight expression at rest. Most look calm or friendly, with a hint of a smile, raised brows or open eyes. Some draw their brows together, narrow their eyes or press their lips. These are weights of up to .3 in `morphs`, and a played expression goes on top of them. `skin.lips` sets how red the lips are.
 
 ### Uneven sides
 

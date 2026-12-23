@@ -19,6 +19,7 @@ const human = assembleHuman(base, {
 | `oil` | 0–1 | 0.4 | Shine, strongest on the forehead, nose and chin |
 | `fuzz` | 0–1 | 0.5 | Down on the jaw, cheeks and forearms |
 | `creases` | 0–2 | 1 | Depth of all folds |
+| `lips` | 0–1 | 0.5 | Colour of the lips, from as pale as the skin around them to a deep red |
 | `seed` | integer | from the person | Places the freckles, moles and broad patches of uneven tone. By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
 
 `human.skin.traits` holds the completed traits.
