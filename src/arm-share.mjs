@@ -38,9 +38,9 @@ export function shareArms(bones, apply, settleArms) {
     },
     settleArms(drapeClothes) {
       if (!shared.length) return settleArms(drapeClothes);
-      drapeClothes();
+      const level = drapeClothes();
       for (const s of shared) limb[s.side].forEach((b, i) => b.quaternion.copy(s.free[i]));
-      settleArms(() => {});
+      settleArms(() => level);
       blend();
       return true;
     },

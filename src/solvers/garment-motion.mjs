@@ -141,11 +141,12 @@ function surface({ index, attributes: { position, normal } }, moving) {
   };
 }
 
-function prepare(figure, registered) {
+function prepare(figure, registered, stitches) {
   const pieces = [];
   for (const [mesh, panels] of Map.groupBy(registered, panel => panel.mesh)) {
     const moving = new Uint8Array(mesh.geometry.attributes.position.count);
     const apply = panels.map(({ kind, data }) => factories[kind](figure, mesh, data, moving));
+    stitches.set(mesh, moving);
     if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving) });
   }
   // The animated skirt supports the coat and moving laces support the
@@ -161,9 +162,10 @@ export function createGarmentMotion(figure) {
   if (!state) throw new Error('This figure has been disposed');
   if (state.owner) throw new Error('This figure already has garment motion');
   let sample = motionFrame(figure, state.controls), fresh = true;
-  let pieces = [], panelCount = 0;
+  let pieces = [], stitches = new Map(), panelCount = 0;
   const active = [], still = state.layers, layers = still.again();
   let button, progress = 0, moved = false;
+  const quiet = work => (...values) => state ? state.quietly(() => work(...values)) : work(...values);
 
   function restore() {
     dents.get(figure)?.lift();
@@ -195,7 +197,7 @@ export function createGarmentMotion(figure) {
     // Explicit plugins can start motion before the wardrobe is installed.
     // Panels are appended during assembly, sometimes to an existing mesh.
     if (panelCount !== state.panels.length) {
-      pieces = prepare(figure, state.panels);
+      pieces = prepare(figure, state.panels, stitches = new Map());
       panelCount = state.panels.length;
       fresh = true;
     }
@@ -203,8 +205,11 @@ export function createGarmentMotion(figure) {
     // it analytically, and a long pause invalidates the history altogether.
     const settle = fresh || seconds > .25;
     const frame = sample(seconds, settle);
-    const level = +figure.lod[1].some(mesh => mesh.visible && !figure.lod[0].includes(mesh));
-    still.hold(level);
+    const level = state.level();
+    state.follow(level);
+    // Where nothing swings near the layers, those of the still pose stand.
+    const stands = !progress && still.stands(level, stitches);
+    if (!stands) still.hold(level);
     moved = true;
     const fastening = progress ? button.apply(progress) : null;
     for (const piece of pieces) {
@@ -221,7 +226,7 @@ export function createGarmentMotion(figure) {
       }
     }
     // Halfway through the action the fronts no longer overlap.
-    layers.settle(level, fastening?.open > .5 ? button.part : null);
+    if (!stands) layers.settle(level, stitches, fastening?.open > .5 ? button.part : null);
     fresh = false;
     dents.get(figure)?.press();
     return fastening;
@@ -240,5 +245,5 @@ export function createGarmentMotion(figure) {
     return step(0);
   }
   state.owner = { restore, redraw: () => step(0), dispose };
-  return { step, settle, unbutton: t => dressing(t, false), fasten: t => dressing(t, true), reset, dispose };
+  return { step: quiet(step), settle: quiet(settle), unbutton: quiet(t => dressing(t, false)), fasten: quiet(t => dressing(t, true)), reset: quiet(reset), dispose: quiet(dispose) };
 }
