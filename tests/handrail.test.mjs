@@ -68,7 +68,9 @@ for (const base of ['female', 'male']) {
       // A loose hand touches down once and runs along with the body.
       const loose = planHandrail({ skeleton, route, points: line, grip: 'slide' }), [touch] = loose.holds;
       assert.equal(loose.holds.length, 1);
-      assert.ok(touch.until - touch.from > 2.5, 'the hand slides for ' + (touch.until - touch.from) + ' s');
+      // It lets go where the rail ends and not where the wrist runs out.
+      evaluateLocomotionPose(skeleton, route, touch.until);
+      assert.ok(place('upperarm_' + k).z > line.at(-1).z - .15, 'the hand lets go at ' + place('upperarm_' + k).z);
       before = null;
       for (let s = touch.from; s < touch.until; s += 1 / 30) {
         evaluateLocomotionPose(skeleton, route, s);

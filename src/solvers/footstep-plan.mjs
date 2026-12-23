@@ -31,7 +31,7 @@ function point(value) {
 // Solve the bounded least-squares projection onto sum(lengths) = distance.
 // KKT: every free variable has the same additive correction. Enumerate counts
 // rather than rounding and leaving an awkward partial step at the destination.
-function strides(distance, preferred, pace) {
+function strides(distance, preferred, pace, longest = 1.18) {
   const units = distance / preferred;
   if (units <= 1.10) return [distance];
   let best, cost = Infinity;
@@ -39,8 +39,8 @@ function strides(distance, preferred, pace) {
     const cruise = n - 2;
     // On very short routes there are gaps between feasible counts. Let the
     // two transition steps absorb these gaps, never the interior strides.
-    const lo = Math.max(.35, (units - 1.18 * cruise) / 2);
-    const hi = Math.min(1.18, (units - .75 * cruise) / 2);
+    const lo = Math.max(.35, (units - longest * cruise) / 2);
+    const hi = Math.min(longest, (units - .75 * cruise) / 2);
     if (lo > hi) continue;
     const slow = clamp(.72, lo, hi), fast = clamp(.85, lo, hi);
     const edge = clamp(.79 + (units - 1.58 - cruise) / n, slow, fast);
@@ -72,12 +72,12 @@ function readLoad(load) {
   };
 }
 
-// Even steps in a measure where the longest comfortable step is always 1.
+// Even steps in a measure where the longest step allowed is always 1.
 function cappedStrides(distance, preferred, load, pace) {
   const n = Math.max(1, Math.ceil(distance / .05)), ds = distance / n, count = [0];
   for (let i = 0; i < n; ++i) count.push(count[i] + ds / Math.min(preferred, load((i + .5) * ds).maxStep));
   let i = 0, at = 0, before = 0;
-  return strides(count[n], 1, pace).map((length, k, all) => {
+  return strides(count[n], 1, pace, 1).map((length, k, all) => {
     at += length;
     while (i < n - 1 && count[i + 1] < at) ++i;
     const s = k === all.length - 1 ? distance : (i + (at - count[i]) / (count[i + 1] - count[i])) * ds;

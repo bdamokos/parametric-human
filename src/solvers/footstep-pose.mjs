@@ -2,7 +2,7 @@
 // contract's joint names. Axes and layering: docs/solvers.md.
 import { Matrix4, Vector3 } from 'three';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
-import { giveBack } from '../shared/loan.mjs';
+import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
 import { toesUnder } from './sole-profile.mjs';
