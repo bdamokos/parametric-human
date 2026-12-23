@@ -96,9 +96,9 @@ test('hair physics takes over the free lengths and hands them back', () => {
     assert.ok(physics.particles >= 9 && physics.particles <= 144 && physics.chains <= 16, id);
     assert.ok(meshes.every((mesh, i) => mesh.skeleton !== human.skeleton && mesh.geometry !== sources[i]));
     assert.equal(new Set(meshes.map(mesh => mesh.skeleton)).size, 1, 'backing and cards share the chain bones');
-    // Nothing moves by a tenth of a millimetre until the figure does.
+    // Nothing moves until the figure does.
     for (let i = 0; i < 90; i++) physics.step(1 / 60);
-    meshes.forEach((mesh, i) => assert.ok(furthest(world(mesh), still[i]) < 1e-4, id));
+    meshes.forEach((mesh, i) => assert.ok(furthest(world(mesh), still[i]) < 1e-6, id));
 
     // A twin without physics shows where the static skin puts the hair.
     const twin = assembleHuman(base, { hair: id, pose: head(50, 10) }), posed = lengths(twin).map(world);
@@ -118,9 +118,6 @@ test('hair physics takes over the free lengths and hands them back', () => {
 
     let released = 0, done = false;
     const owned = meshes.map(mesh => mesh.geometry);
-    // Two of them would each keep the hair of the other, and lose it.
-    assert.throws(() => createHairPhysics(human), /already has hair physics/);
-    assert.ok(meshes.every((mesh, i) => mesh.geometry === owned[i]));
     for (const geometry of owned) geometry.addEventListener('dispose', () => released++);
     for (const geometry of sources) geometry.addEventListener('dispose', () => assert.ok(done, 'the style owns this geometry'));
     physics.dispose();
@@ -129,7 +126,6 @@ test('hair physics takes over the free lengths and hands them back', () => {
     assert.equal(released, owned.length);
     assert.ok(meshes.every((mesh, i) => mesh.skeleton === human.skeleton && mesh.geometry === sources[i]));
     meshes.forEach((mesh, i) => assert.ok(furthest(world(mesh), posed[i]) < 1e-9, id + ' returns to the static skin'));
-    createHairPhysics(human).dispose();
     done = true;
     human.dispose();
     twin.dispose();
@@ -157,6 +153,12 @@ test('styles without free lengths and low detail cost nothing or still move', ()
   physics.dispose();
   human.dispose();
   assert.throws(() => createHairPhysics(assembleHuman(base, { hair: 'long' }), { structure: 'wire' }), RangeError);
+  for (const hair of ['long', 'short']) {
+    const twice = assembleHuman(base, { hair }), first = createHairPhysics(twice);
+    assert.throws(() => createHairPhysics(twice), /already has hair physics/);
+    first.dispose();
+    createHairPhysics(twice).dispose();
+  }
 });
 
 // Vertices that touch at rest but belong to different locks stay together in

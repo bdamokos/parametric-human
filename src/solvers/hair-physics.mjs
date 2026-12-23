@@ -251,7 +251,6 @@ function pickEven(guides, count) {
 }
 
 const idle = Object.freeze({ particles: 0, chains: 0, colliders: [], solver: null, surface: null, step() {}, reset() {}, settle() {}, dispose() {} });
-const swinging = new WeakSet();
 
 // How far a vertex stays off the surface, from its clearance in the style: as
 // close as it was cut, and less spread out than there, so that the layers of
@@ -291,7 +290,7 @@ export function createHairPhysics(figure, {
   if (structure && !Object.hasOwn(HAIR_STRUCTURES, structure)) throw RangeError('Unknown hair structure ' + structure);
   if (!(finite(particles) >= 8)) throw RangeError('Expected at least 8 particles');
   if (!all.length) return idle;
-  if (swinging.has(figure)) throw new Error('This figure already has hair physics. Call dispose() on it first');
+  if (all.some(mesh => mesh.geometry.attributes.hairMove)) throw new Error('This figure already has hair physics');
   const { skeleton } = figure, surface = given ?? createHairSurface(figure), kind = structure ?? all[0].userData.groom.structure;
   const chains = hanging.length ? hang(figure, hanging, surface, HAIR_STRUCTURES[kind] ?? HAIR_STRUCTURES.straight,
     { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps }) : null;
@@ -365,10 +364,8 @@ export function createHairPhysics(figure, {
       for (const undo of detach) undo();
       chains?.dispose();
       if (!given) surface.dispose();
-      swinging.delete(figure);
     },
   };
-  swinging.add(figure);
   const advance = run('step'), rest = run('settle');
   // Lay the hair over what the figure wears before the first frame. Without
   // a bag or a scarf it already hangs as it was styled.

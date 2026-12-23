@@ -25,7 +25,7 @@ Call `step(dt)` once per frame, after the last change to the pose and to `human.
 | `step(dt)` | Advances the hair by `dt` seconds in equal substeps of at most 1/120 s. The same sequence of poses and steps always gives the same motion. |
 | `settle(seconds = 1.5)` | Puts the hair at rest in the current pose, whatever came before. Use it for stills and before the first frame of a shot. |
 | `reset()` | Restores the original styled shape for the current pose. The strands still stay clear of the clothes. |
-| `dispose()` | Hands the lengths back to the figure's skeleton. Call it before `human.dispose()`. A figure has one simulation at a time. |
+| `dispose()` | Hands the lengths back to the figure's skeleton. Call it before `human.dispose()`, and before you create the physics again. |
 
 `step(0)` and jumps faster than 12 m/s count as cuts. The hair arrives as it hung, with no whip. A long frame advances at most 1/15 s.
 
