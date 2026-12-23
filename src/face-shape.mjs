@@ -24,15 +24,17 @@ export function readFace(value = {}) {
   return Object.values(value).some(Boolean) ? value : null;
 }
 
-// Heights and depths of the profile, read from the middle of the face.
-function landmarksOf(points, eye) {
+// Heights and depths of the profile, read from the middle of the face. The
+// lips meet where the skin outside ends and their lining begins.
+function landmarksOf(points, eye, chart) {
   const middle = points.filter(([x, y]) => Math.abs(x) < 1.5 * mm && y > eye.y - .16 && y < eye.y + .02);
   const peak = (low, high, sign = 1, deep = -Infinity) => middle.reduce((best, p) =>
     p[1] > low && p[1] < high && p[2] > deep && (!best || sign * p[2] > sign * best[2]) ? p : best, null);
   const tip = peak(eye.y - .06, eye.y - .025);
   const base = tip && peak(tip[1] - .02, tip[1] - .006, -1, tip[2] - .03), root = tip && peak(tip[1] + .025, tip[1] + .05, -1, tip[2] - .03);
   const upper = base && peak(base[1] - .016, base[1] - .005), lower = base && peak(base[1] - .033, base[1] - .021);
-  const parting = lower && peak(lower[1], upper[1], -1, upper[2] - 10 * mm);
+  const inside = p => chart && (chartAt(chart, points.indexOf(p))?.[0] ?? 0) < -.1;
+  const parting = lower && middle.reduce((best, p) => p[1] > lower[1] && p[1] < upper[1] && !inside(p) && !(best?.[2] <= p[2]) ? p : best, null);
   const skin = lower && middle.filter(p => p[1] < lower[1] && p[2] > lower[2] - 26 * mm), chin = skin?.reduce((low, p) => p[1] < low[1] ? p : low, lower);
   if (!root || !parting || chin[1] > lower[1] - .015) throw new Error('This base has no face to shape');
   return { tip, base, root, upper, lower, parting, chin };
@@ -158,7 +160,7 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
     return { mesh, points, active, globe: mesh.material.name === globes, inner: interior.test(mesh.name) || interior.test(mesh.parent?.name ?? '') };
   });
   const skin = shaped.find(({ mesh }) => mesh.material.name === contract.asset.materials.skin);
-  const faceVertices = meta.faceVertices ?? verticesOf(skin.points, landmarksOf(skin.points, eye));
+  const faceVertices = meta.faceVertices ?? verticesOf(skin.points, landmarksOf(skin.points, eye, skin.mesh.geometry.attributes.uv1));
   const known = Object.fromEntries(Object.entries(faceVertices).map(([name, i]) => [name, skin.points[i]]));
   const { globe = () => 0, level = () => 0, arch = () => 0, lining = () => 1, move } = build(known, eye);
 

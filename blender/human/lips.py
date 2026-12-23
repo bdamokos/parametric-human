@@ -305,6 +305,8 @@ def targets(ctx):
     # The whole line of the mouth bends up, not its ends alone.
     # Both lips rise in the middle too, so a laugh bares the upper teeth.
     along = 1.2*(1-.7*smooth(.6, 1, abs(c.across)))
+    # The corner stays ahead of the arch, together with the skin and the lining beside it.
+    ease = lip.near(30, 30)*smooth(.75, .97, abs(c.across))
     # Skin gathers softly in the corner instead of folding over itself.
     pinch = smooth(.8, .97, abs(c.across))*smooth(-14, -6, c.d)*smooth(26, 10, c.d)
     for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .31), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
@@ -315,6 +317,7 @@ def targets(ctx):
         move += lip.push(slide*share, wide=wide)+lip.push(near*along*share, up=2.6)
         move += lip.push(share, forward=lean)
         ctx.expression[name] += lip.full(move)
+        ctx.expression[name][c.ids, 1] -= 1.3*k*ease*share
         ctx.expression[name][c.ids] = c.even(ctx.expression[name][c.ids], pinch)
     move = lip.push(slide, wide=.16)+lip.push(slide*side, forward=-1.)+lip.push(1, forward=.45*lean)
     ctx.expression['expr_lip_stretch'] += lip.full(move)
