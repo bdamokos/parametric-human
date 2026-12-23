@@ -47,6 +47,8 @@ The knuckles lie within 3 mm of [`handAnatomy`](../src/solvers/grip-hand.mjs) in
 
 The angles follow the mean of a hanging arm in Lee and Jung (2014). The rig stays within 5° of each mean and uses the difference to let the curl rise from finger to finger. The fingers lie side by side, as close as the skin of each base allows. Fingers beside a ring move apart to make room for it.
 
+In a crowd, give each person hands of their own with a whole number as seed: `assembleHuman(base, { restingHands: 7 })`. Some hands then hang nearly open and others more curled, a little differently left and right. The same seed gives the same hands at every level of detail. How much people differ is an estimate: the bend of a hand varies by 20 % (one standard deviation), between the two hands and between fingers by 5 %.
+
 | Finger | Knuckle | Middle joint | End joint |
 | --- | --- | --- | --- |
 | Index | 23 (27) | 23 (26) | 8 (10) |

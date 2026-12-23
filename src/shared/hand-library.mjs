@@ -1,5 +1,6 @@
 // Handshapes as relationships: rough joint angles, which places touch and
 // which digits move first. planHandshape finds the angles for one figure's hand.
+import { createRandom } from '../population/math.mjs';
 import { FINGERS, anglesOf, handLengths } from './hand-model.mjs';
 import PREPARED from './handshape-angles.mjs';
 
@@ -111,5 +112,41 @@ export function makeRoom(model, values, still = 1, last = still) {
   return values;
 }
 
+// How far each joint of a hanging hand bends beside the mean, for a figure with
+// hands of its own: as a share for the joints of the fingers, in radians for
+// the thumb. One figure curls its fingers more than another. Its two hands, and
+// the fingers of one hand, differ much less.
+const habits = new WeakMap(), curl = [.62, 1.4];
+const bends = ['mcp', 'pip', 'dip'], thumbs = ['abduct', 'flex'];
+
+// The same seed gives the same hands on every figure.
+export function setRestingHands(skeleton, seed) {
+  const random = createRandom(seed), draw = () => Math.min(2, Math.max(-2, 2 * (random() + random() + random() - 1.5)));
+  const whole = .2 * draw();
+  habits.set(skeleton, Object.fromEntries(['l', 'r'].map(side => {
+    const hand = whole + .05 * draw();
+    return [side, { fingers: FINGERS.map(() => Math.min(curl[1], Math.max(curl[0], 1 + hand + .05 * draw()))), thumb: thumbs.map(() => .05 * draw()) }];
+  })));
+}
+export const ownRestingHands = skeleton => habits.has(skeleton);
+
+function ownCurl(model, values) {
+  const habit = habits.get(model.skeleton)?.[model.side];
+  if (!habit) return values;
+  thumbs.forEach((name, i) => {
+    const angle = model.find['thumb.' + name];
+    if (angle) values[angle.index] += habit.thumb[i];
+  });
+  for (const name of bends) {
+    // The curl still rises from the index to the little finger.
+    let least = 0;
+    FINGERS.forEach((digit, i) => {
+      const angle = model.find[digit + '.' + name];
+      if (angle) least = values[angle.index] = Math.max(least, values[angle.index] * habit.fingers[i]);
+    });
+  }
+  return values;
+}
+
 // The hanging hand of one figure, in the angles of its model.
-export const restingAngles = model => makeRoom(model, preparedHandshape(model, 'relaxed')?.values ?? anglesOf(model, known(model, HANDSHAPES.relaxed.angles)));
+export const restingAngles = model => makeRoom(model, ownCurl(model, preparedHandshape(model, 'relaxed')?.values ?? anglesOf(model, known(model, HANDSHAPES.relaxed.angles))));

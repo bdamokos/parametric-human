@@ -175,6 +175,23 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 
+  test(file + ' hangs the hands of each person in their own way, with every finger clear', async t => {
+    const base = await loadHuman(join(folder, file)), make = options => {
+      const h = assembleHuman(base, options);
+      t.after(() => h.dispose());
+      return ['left', 'right'].map(side => {
+        const skin = handSkin(h.skeleton, side), values = skin.model.measure();
+        assert.ok(overlap(skin, values).digits < .0005, `${JSON.stringify(options)} ${side}`);
+        return ['index', 'middle', 'ring', 'pinky'].map(digit => values[skin.model.find[digit + '.pip'].index]);
+      });
+    };
+    // Seeds of a hand that is nearly open, one that is curled and one whose fingers lie close.
+    const [open, curled] = [0, 31, 33].map(seed => make({ restingHands: seed }));
+    assert.ok(Math.abs(open[0][1] - curled[0][1]) > .05, 'two people have the same hands');
+    for (const hand of [...open, ...curled]) hand.forEach((bend, i) => assert.ok(!i || bend > hand[i - 1] - .04, 'the curl falls from finger to finger'));
+    make({ restingHands: 31, level: 'crowd' }).flat().forEach((bend, i) => near(bend, curled.flat()[i], 1e-3, 'another hand in the distance'));
+  });
+
   test(file + ' moves between handshapes with every digit clear', async t => {
     const h = assembleHuman(await loadHuman(join(folder, file)));
     t.after(() => h.dispose());
