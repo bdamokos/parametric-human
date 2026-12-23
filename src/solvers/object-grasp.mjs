@@ -7,7 +7,7 @@ import { solveGrip } from './grip.mjs';
 import { planHandshape, readHandshape } from './handshapes.mjs';
 import { gripTarget, solveFingerGrasp } from './hand-ik.mjs';
 import { partDistance } from './part-distance.mjs';
-import { clamp, finite, triple } from './vectors.mjs';
+import { clamp, DEG, finite, triple } from './vectors.mjs';
 import { vec } from './object-motion.mjs';
 
 const basis = (a, b) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(a, b, a.clone().cross(b)));
@@ -155,39 +155,33 @@ function pen({ skin, scale, spec }) {
   if (part.type !== 'cylinder' || part.radius > .012 || Math.abs(offset) > part.height / 2)
     throw RangeError('Writing requires a slender shaft');
   const four = spec.style === 'quadrupod';
-  const bearing = four ? 'ring.radial' : 'middle.radial';
   const values = anglesOf(model, {
-    thumb: { abduct: 30, flex: 16, roll: 48, mcp: 16, ip: 12 },
-    index: { mcp: 48, pip: 52, dip: 15, spread: 4 },
-    middle: four ? { mcp: 53, pip: 55, dip: 20, spread: 2 } : { mcp: 48, pip: 77, dip: 40, spread: 1 },
-    ring: { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
-    pinky: { mcp: 60, pip: 85, dip: 50, spread: -2, cup: 11 },
+    thumb: { abduct: 14, flex: 7, roll: 23, mcp: 13, ip: 7 },
+    index: four ? { mcp: 47, pip: 46, dip: 5, spread: -2 } : { mcp: 49, pip: 44, dip: 5, spread: 2 },
+    middle: four ? { mcp: 51, pip: 52, dip: 8, spread: 0 } : { mcp: 52, pip: 67, dip: 25, spread: 3 },
+    ring: four ? { mcp: 51, pip: 75, dip: 31, spread: 1, cup: 5 } : { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
+    pinky: { mcp: 58, pip: 96, dip: 55, spread: 0, cup: 14 },
   });
-  const gap = 2 * part.radius / scale;
-  relax(skin, values, values.slice(), [{ a: 'thumb.pad', b: bearing, gap, slide: .3, face: .1 }],
-    { steps: 20, loose: 2, stride: .055 });
-  const support = patchPoint(skin, patch(skin, bearing));
-  const mid = support.lerp(patchPoint(skin, patch(skin, 'thumb.pad')), .5);
-  // Pivot the barrel about the pinch towards the thumb web. Each point
-  // of the palm limits the swing to the tangent of a shaft-radius circle.
+  poseSkin(skin, values);
+  // Start with a bent index. Aim back towards its base, then set the
+  // angle of the shaft to the last link before seating the other pads.
   const { normal, radial, along } = model.palm;
-  const back = .32, across = Math.sqrt(1 - back * back);
-  const p = new Vector3(), clearance = (part.radius + .001) / scale;
-  let swing = 1.15;
-  for (const i of skin.members[5]) {
-    p.fromArray(skin.posed, 3 * i).sub(mid);
-    const r = p.dot(radial), n = -p.dot(normal);
-    if (r <= 0 || n <= 0) continue;
-    const tangent = Math.sqrt(Math.max(0, p.lengthSq() - clearance ** 2));
-    const cos = (tangent + back * p.dot(along)) / (across * Math.hypot(r, n));
-    if (cos < 1) swing = Math.min(swing, Math.atan2(n, r) - Math.acos(Math.max(-1, cos)));
-  }
-  const y = radial.clone().multiplyScalar(across * Math.cos(swing))
-    .addScaledVector(normal, -across * Math.sin(swing)).addScaledVector(along, -back);
+  const distal = model.digits.index.at(-1).p.clone().sub(patchPoint(skin, patch(skin, 'index.tip'))).normalize();
+  const y = normal.clone().negate().addScaledVector(radial, four ? .56 : .4).addScaledVector(along, four ? -.26 : -.34);
+  const angle = (four ? 36 : 34) * DEG;
+  y.addScaledVector(distal, -y.dot(distal)).normalize().multiplyScalar(Math.sin(angle)).addScaledVector(distal, Math.cos(angle));
+  const pad = patch(skin, 'index.pad');
+  const inward = patchNormal(skin, pad).addScaledVector(radial, four ? -.58 : -.5);
+  inward.addScaledVector(y, -inward.dot(y)).normalize();
+  const mid = patchPoint(skin, pad);
+  if (four) mid.lerp(patchPoint(skin, patch(skin, 'middle.pad')), .4);
+  mid.addScaledVector(inward, part.radius / scale);
   const turn = basis(y.clone().cross(along).normalize(), y).invert();
   const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(mid.applyQuaternion(turn), -scale);
   wrist.y += offset;
-  return { wrist, turn, values, held: four ? [0, 1, 2, 3] : [0, 1, 2], retreat: new Vector3() };
+  const point = new Vector3(0, (part.center?.[1] ?? 0) + offset - .002, 0);
+  const spots = [{ place: 'thumb.pad', point, normal: new Vector3(0, 1, 0), slide: .29 }];
+  return { wrist, turn, values, spots, held: four ? [0, 1, 2, 3] : [0, 1, 2], retreat: new Vector3() };
 }
 
 function tripod({ skin, scale, side, spec }, fitted = false) {

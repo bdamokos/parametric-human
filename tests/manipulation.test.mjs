@@ -8,7 +8,7 @@ import { Quaternion, Vector3 } from 'three';
 import { OBJECTS, createObjectProp } from '../src/props/objects.mjs';
 import { planManipulation } from '../src/solvers/manipulation.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
-import { handSkin } from '../src/shared/hand-contact.mjs';
+import { handSkin, patch, patchPoint, poseSkin } from '../src/shared/hand-contact.mjs';
 import { objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
@@ -195,6 +195,46 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
   });
 }
 
+// Contact alone also admits two fingers laid across the shaft. Check
+// the direction from tip to last joint and the actual pads above the nib.
+function checkWritingGrip(human, hand, frame, nib, shaft) {
+  const skin = handSkin(human.skeleton, hand), { model } = skin;
+  const { values } = frame.hands[hand];
+  const degrees = 180 / Math.PI;
+  poseSkin(skin, values);
+  const point = name => patchPoint(skin, patch(skin, name)).applyMatrix4(model.hand.matrixWorld);
+  const joint = model.digits.index.at(-1).p.clone().applyMatrix4(model.hand.matrixWorld);
+  const distal = joint.sub(point('index.tip')).normalize();
+  const angle = degrees * distal.angleTo(shaft);
+  assert.ok(angle > 18 && angle < 55, `distal index crosses pen at ${angle}°`);
+  const pip = degrees * values[model.find['index.pip'].index];
+  const dip = degrees * values[model.find['index.dip'].index];
+  assert.ok(pip > 30 && pip < 75 && dip < 28, `index bends ${pip}° at PIP and ${dip}° at DIP`);
+  for (const digit of ['index', 'thumb']) {
+    const height = point(digit + '.pad').sub(nib).dot(shaft);
+    assert.ok(height > .018 && height < .032, `${digit} pad ${height} m from nib`);
+  }
+}
+
+// On a tall loop, carrying a rigid hand up the page would drag the
+// little finger the full height of the letter.
+function checkUpstroke(human, hand, object, plan, upPage) {
+  const { model } = handSkin(human.skeleton, hand);
+  const index = model.angles.filter(a => a.digit === 'index');
+  const sample = t => {
+    const frame = plan.sample(t);
+    const finger = human.bones['pinky_02_' + hand[0]].getWorldPosition(new Vector3());
+    const pen = new Vector3().fromArray(frame.moving.position);
+    return { finger: finger.dot(upPage), nib: pen.dot(upPage), values: frame.hands[hand].values };
+  };
+  const poses = object.motion.poses;
+  const top = poses.findIndex(p => p.offset[2] > .017);
+  const low = sample(poses[0].seconds), high = sample(poses.slice(0, top + 1).reduce((t, p) => t + p.seconds, 0));
+  assert.ok(Math.abs(high.finger - low.finger) < .6 * (high.nib - low.nib), 'hand follows the full letter height');
+  assert.ok(index.some(({ index: i }) => Math.abs(high.values[i] - low.values[i]) > Math.PI / 180),
+    'index does not steer the pen');
+}
+
 const actions = cover({
   name: ['key', 'lever', 'switch', 'jam', 'waterBottle', 'pen', 'glass', 'tumbler'],
   build: ['soft', 'lean', 'athletic', 'muscular', 'broad'],
@@ -285,6 +325,7 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
       assert.ok(right.dot(stroke) > 0 && pointOnSheet.distanceTo(origin.add(stroke)) < 1e-6, 'nib left the ink path');
       const axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion().fromArray(frame.moving.rotation));
       assert.ok(axis.z < 0 && axis.y > Math.sin(Math.PI / 4) && axis.y < Math.sin(Math.PI / 3), 'pen misses the thumb web');
+      checkWritingGrip(human, hand, frame, pointOnSheet, axis);
       const prop = createObjectProp(object);
       t.after(() => prop.dispose());
       prop.apply(frame);
@@ -321,6 +362,7 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
         assert.ok(support < .001, side + ' hand hovering above the paper');
         if (side === hand) assert.ok(bearingGap < .001 && bearingHeight < 0, 'the supporting finger must rest under the barrel');
       }
+      checkUpstroke(human, hand, object, plan, upPage);
     }
     if (name === 'tumbler') {
       const { moving, fill } = frame;

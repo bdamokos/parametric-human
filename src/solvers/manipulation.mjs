@@ -194,7 +194,11 @@ export function planManipulation(human, object, options = {}) {
     return fit;
   });
   const sign = hand === 'right' ? -1 : 1;
-  const writing = pen ? fitWriting(human, fits[0], start, path.at(path.duration).offset, object.motion.paperDeg?.[hand]) : null;
+  if (pen) {
+    const spine = pose.joints?.spine ?? {};
+    human.setPose({ ...pose, joints: { ...pose.joints, spine: { ...spine, lean: (spine.lean ?? 0) + workingLean } } });
+  }
+  const writing = pen ? fitWriting(human, fits[0], start, path, object.motion.paperDeg?.[hand]) : null;
   if (writing) supportPoint = start.clone().add(new Vector3(hand === 'left' ? -.157 : .102, 0, .016));
   const support = supportPoint && restOnTable(human, opposite(hand), supportPoint);
   // Start beside each vessel, clear of the table edge. For a jar the
@@ -210,7 +214,8 @@ export function planManipulation(human, object, options = {}) {
   }
   function prepare(seconds) {
     const t = finite(seconds, 'seconds'), move = path.at(t - work);
-    if (writing) move.rotation.copy(writing.rotation);
+    const stroke = writing?.at(move.offset);
+    if (stroke) move.rotation.copy(stroke.rotation);
     const carry = lift ? ease((t - reach) / lift) * ease((end - t) / lift) : 0;
     const origin = start.clone().addScaledVector(path.carry, carry);
     if (keepLid && lift && grips.length === 2) {
@@ -245,19 +250,18 @@ export function planManipulation(human, object, options = {}) {
     }
     if (move.support) origin.add(move.support.offset);
     if (lips && move.approach) (sip ? meetRim : meetBite)(feedsWithFork ? origin : p, move, lips);
-    return { origin, move, p, entry, walking, t };
+    return { origin, move, p, entry, walking, t, stroke };
   }
-  const checks = writing ? [reach, end / 2, end] : [reach, ...path.checkpoints.map(t => t + work), end];
-  const facing = choosePurchase(human, fits.flatMap(f => f.loose ? [f, f.loose] : [f]), checks, prepare, path.parts);
+  const checks = [reach, ...path.checkpoints.map(t => t + work), end];
+  const facing = writing ? null : choosePurchase(human, fits.flatMap(f => f.loose ? [f, f.loose] : [f]), checks, prepare, path.parts);
   function aim(seconds) {
-    const { origin, move, p, entry, walking, t } = prepare(seconds);
+    const { origin, move, p, entry, walking, t, stroke } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);
     if (move.meal) {
       const tool = move.support ?? move;
       tool.rotation = mealRotation(tool.rotation, move.approach, fits[servingHand].bearing);
     }
     const targets = {}, hands = {};
-    const stroke = writing?.at(move.offset);
     for (const fit of fits) {
       // Only blend during the first reset. Both purchases have their own
       // seated wrist and collision-free path away from the cap.
@@ -328,7 +332,7 @@ export function planManipulation(human, object, options = {}) {
   const motion = planArmMotion(human.skeleton, () => frame.targets, {
     to: duration, step: 1 / 15, spine: false, pose(t) {
       frame = aim(t);
-      if (!keepLid && !(sip && !held)) return;
+      if (!writing && !keepLid && !(sip && !held)) return;
       // Guide the whole path through grasps that leave some wrist travel.
       // A feasible elbow at one instant supplies a preference only. The
       // planner smooths it along with the reach and the other arm.
