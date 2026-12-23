@@ -1,6 +1,7 @@
 // Pose a figure as one of the people of a group, at any second in any order.
 import { Quaternion, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
+import { planArmMotion, prepareArmMotion } from './arm-motion.mjs';
 import { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 import { sampleConversation } from './conversation.mjs';
 import { shifted } from './group-attention.mjs';
@@ -30,15 +31,18 @@ function talk(human, track, { plan, id }) {
   human.setPose({ surfaceY: 0 });
   const rest = measureConversationRig(human), rig = structuredClone(rest), person = plan.participants[id];
   if (!person) throw RangeError(`Unknown participant "${id}". There are ${Object.keys(plan.participants).join(', ')}.`);
-  const mine = { ...plan, participants: { ...plan.participants, [id]: { ...person, looks: [], gestures: person.gestures.filter(({ from, to }) => !busy(track, from, to)) } } };
+  // Hands on wheels, a handle or a stick stay there.
+  const { outline, support: stick } = track.person, held = side => outline.rides || outline.grips || stick?.hand[0] === side;
+  const gestures = person.gestures.filter(({ hand, from, to }) => !busy(track, from, to) && !(hand && held(hand))).map(({ support, ...gesture }) => ({ ...gesture, ...support && !held(support.hand) && { support } }));
+  const mine = { ...plan, participants: { ...plan.participants, [id]: { ...person, looks: [], gestures } } };
   const place = ({ x, z, yaw }) => {
     const c = cos(yaw), s = sin(yaw), round = ([a, b, d]) => [a * c - d * s, b, a * s + d * c], to = p => { const [a, b, d] = round(p); return [a + x, b, d + z]; };
     Object.assign(rig, { eye: to(rest.eye), forward: round(rest.forward), left: round(rest.left) });
     for (const side in rest.arms) rig.arms[side].shoulder = to(rest.arms[side].shoulder);
   };
   // How far a gesture has an arm of theirs.
-  const arm = (side, t) => mine.participants[id].gestures.reduce((most, { hand, support, from, to }) => hand && hand !== side[0] && support?.hand !== side[0] ? most : Math.max(most, Math.min(smoothstep((t - from + .7) / .7), 1 - smoothstep((t - to) / .8))), 0);
-  return { place, arm, claims: mixer => claimConversation(mixer, mine, id, { rig }), lean: t => sampleConversation(mine, id, t).balance };
+  const arm = (side, t) => gestures.reduce((most, { hand, support, from, to }) => hand && hand !== side[0] && support?.hand !== side[0] ? most : Math.max(most, Math.min(smoothstep((t - from + .7) / .7), 1 - smoothstep((t - to) / .8))), 0);
+  return { place, arm, gestures, claims: mixer => claimConversation(mixer, mine, id, { rig }), lean: t => sampleConversation(mine, id, t).balance };
 }
 
 // Hands that lie on the hips stay there while the shoulders turn above them.
@@ -71,6 +75,33 @@ function swing(bone, from, to) {
   if (l > 1e-9) turn(bone, axis.divideScalar(l), Math.atan2(l, from.dot(to)) / DEG);
 }
 
+// The arms on their way through each gesture. Those that follow each other
+// closely are one reach. `pose(t)` places all but the arms, and `targets()` are
+// the wrists of whatever moment was placed last.
+function reaches({ skeleton }, gestures, pose, targets) {
+  const list = [];
+  for (const { hand, from, to } of gestures) if (hand) {
+    const last = list.at(-1);
+    if (last && from < last.to + .4) last.to = Math.max(last.to, to + .1);
+    else list.push({ from: from - .1, to: to + .1 });
+  }
+  const options = ({ from, to }) => [skeleton, targets, { from, to, spine: false, pose }];
+  return {
+    // Planning moves the figure, so call it before the figure is placed.
+    at(t) {
+      const reach = list.find(({ from, to }) => from <= t && t <= to);
+      return reach && (reach.plan ??= planArmMotion(...options(reach)));
+    },
+    async prepare(how) {
+      for (const reach of list) {
+        const [figure, wrists, when] = options(reach);
+        reach.plan ??= await prepareArmMotion(figure, wrists, { ...how, ...when });
+        if (!reach.plan) return;
+      }
+    },
+  };
+}
+
 const busy = ({ moves }, from, to) => moves.some(({ at, until }) => at - .7 < to && from < until + .3);
 
 // The weight on the other leg for as long as each shift lasts.
@@ -89,20 +120,25 @@ function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habi
  * are those of `createMeetingActor`. Pass `standing` from `planStanding` for a
  * way to stand of their own, and `conversation: { plan, id }` for the gestures
  * and nods of one participant of `planConversation`. What `draw(t, state)`
- * returns also says who `speaks` and whom they look at.
+ * returns also says who `speaks` and whom they look at. The arms of a gesture
+ * are planned when it is first drawn, or before that with `await draw.prepare()`,
+ * which works between frames like `prepareArmMotion`.
  */
 export function createGroupActor(human, plan, i, { conversation, ...options } = {}) {
   const track = plan.people[i], said = conversation && talk(human, track, conversation);
   const load = otherLeg(track, plan.shifts[i], options), lean = t => ({ ...said?.lean(t), load: load(t) });
   const draw = createMeetingActor(human, track, { people: plan.people, ...said && { claims: said.claims }, lean, ...options }), { bones } = human, laid = plan.rests[i]?.length ? createTableHands(human, plan.rests[i]) : null;
   const { outline } = track.person, middle = new Vector3(), side = new Vector3();
-  return function drawAt(t, state) {
+  // Everything but the arms of a gesture, and where its wrists go.
+  let wrists = {};
+  const stand = (t, state) => {
     const at = trackAt(track, t);
     if (!at) return null;
     said?.place(at);
     const frame = draw(t, state), { turned } = at;
-    if (!turned) return frame;
-    const { head, trunk, free, ahead, eyes: look, looksAt } = turned, { yaw } = at;
+    wrists = frame.pose?.hands ?? {};
+    if (!turned) return { at, frame };
+    const { head, trunk, free, ahead } = turned, { yaw } = at;
     // Hands on wheels keep the shoulders where they are.
     const round = outline.rides || track.person.support || outline.grips ? 0 : trunk;
     const hold = round ? holdHands(human, frame.handUse) : null;
@@ -116,6 +152,16 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
       turn(bones[name], side, share * head[1]);
     }
     if (round && frame.walking) solveArmClearance(human.skeleton, { swing: 1 });
+    return { at, frame };
+  };
+  const arms = said?.gestures.length ? reaches(human, said.gestures, stand, () => wrists) : null;
+  function drawAt(t, state) {
+    const reach = arms?.at(t), { at, frame } = stand(t, state) ?? {};
+    if (!at) return null;
+    reach?.solve(t);
+    const { turned, yaw } = at;
+    if (!turned) return frame;
+    const { free, eyes: look, looksAt } = turned;
     laid?.(t, side => Math.max(frame.handUse?.share[side] ?? 0, said?.arm(side, t) ?? 0));
     if (human.look && free > 0) {
       const there = looksAt !== null && trackAt(plan.people[looksAt], t);
@@ -126,5 +172,6 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
       human.updateOptics?.(human.state?.pose ?? frame.pose ?? {}, frame.gaze);
     }
     return { ...frame, ...turned, speaks: plan.turns.some(({ speaker, at, until }) => speaker === i && at <= t && t < until) };
-  };
+  }
+  return Object.assign(drawAt, { prepare: async options => arms?.prepare(options) });
 }
