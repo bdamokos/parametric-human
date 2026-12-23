@@ -131,7 +131,7 @@ function traced(unit, trace, { tests, seconds }) {
 
 // Runs units side by side as memory allows, then those that watch the clock one by one.
 async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
-  const fast = mode === 'fast', jobs = Number(flags.jobs) || Math.max(2, Math.floor(availableParallelism() / (fast ? 2 : 3))), room = Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
+  const fast = mode === 'fast', cores = availableParallelism(), jobs = Number(flags.jobs) || (fast ? Math.max(Math.min(cores, 4), cores >> 1) : Math.max(2, Math.floor(cores / 3))), room = Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
   const waiting = units.filter(unit => !alone(unit)), last = units.filter(alone), results = [], left = [], running = new Map();
   let slowness = 1, spent = 0, hoped = 0;
   // The memory in the timings is that with built figures, the synthetic one takes less than half.

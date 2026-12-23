@@ -2,7 +2,7 @@
 
 | Command | When | What it runs |
 | --- | --- | --- |
-| `npm test` | while you work | quick checks that need no built base, in under a minute; seconds when little changed |
+| `npm test` | while you work | quick checks that need no built base, in about a minute on eight cores and two on four; seconds when little changed |
 | `npm run test:changed` | before you hand work over | what your edit can break, the most telling tests first, for up to five minutes |
 | `npm run test:all` | before a merge to `main` and before a release | everything that has not already passed on the same code |
 
