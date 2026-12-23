@@ -76,7 +76,7 @@ const device = await measureDevice(renderer); // takes under a second
 assembleHuman(base, { ...recipe, level: { ms: 8, device } });
 ```
 
-`human.cost()` counts what a figure draws and times its poses.
+`human.cost()` returns `{ parts, pose }`: what the figure draws, counted per part, and the milliseconds that `setPose` takes, the middle one of the last five calls. Asking changes nothing, so a running scene can do it at any time.
 
 ## Change level while running
 
