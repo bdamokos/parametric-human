@@ -152,7 +152,9 @@ test('the hoodie rib gathers unevenly over the hips and returns to the same fold
     assert.ok(Math.abs(low(1) - low(-1)) > .002, 'level or mirrored rib at the hips');
     figure.setPose({ joints: step });
     figure.setPose({ joints: standing });
-    assert.deepEqual(position.array, initial, 'the relaxed folds changed on a repeated pose');
+    // Reading a level folds it for the pose, also the one that is not on display.
+    const { array } = tail(figure, level).geometry.attributes.position;
+    assert.ok(array.every((v, i) => v === initial[i]), 'the relaxed folds changed on a repeated pose');
   }
 });
 

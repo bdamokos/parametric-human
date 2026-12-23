@@ -1,6 +1,7 @@
 // Hands that rest on the lap or a rail, over the clothes as they lie. A seated
 // figure and a chair transfer share them.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { createHelperDriver } from '../helpers.mjs';
 import { DEG } from '../math.mjs';
 import { hang } from './arm-clearance.mjs';
 import { X, Y, Z, sides, rotation, rigFor, setWorld } from './limb-rig.mjs';
@@ -47,22 +48,34 @@ export function reach({ arm, shoulder, across, dir, a, b, free, forearm, swing }
 }
 
 // How far to go along some stops until what is in the clothes has come out. It
-// goes on for as long as a depth still counts, and a depth counts gradually. So
-// the way changes smoothly with the pose, where the first free stop would jump.
+// goes on for as long as more of it can come out, and that counts gradually. So
+// the way changes smoothly with the pose, where the first free stop would jump,
+// and it ends where going on would only push the arm in elsewhere.
 const counts = depth => MathUtils.smoothstep(depth, .001, .008), parts = 8;
 function wayOut(stops, depthAt, gain) {
-  let before = depthAt(stops[0]), held = counts(before), way = 0;
-  const most = gain * Math.max(0, before - .001);
-  for (let k = 1; k < stops.length && held > .001; k++) {
-    const next = depthAt(stops[k]), step = (stops[k] - stops[k - 1]) / parts;
+  const depths = [];
+  for (const stop of stops) if (depths.push(depthAt(stop)) && depths.at(-1) <= .001) break;
+  const least = [...depths];
+  for (let k = least.length - 1; k > 0; k--) least[k - 1] = Math.min(least[k - 1], least[k]);
+  let held = counts(depths[0] - least[0]), way = 0;
+  for (let k = 1; k < depths.length && held > .001; k++) {
+    const step = (stops[k] - stops[k - 1]) / parts;
     for (let n = 1; n <= parts; n++) {
-      const still = Math.min(held, counts(before + (next - before) * n / parts));
+      const depth = depths[k - 1] + (depths[k] - depths[k - 1]) * n / parts;
+      const still = Math.min(held, counts(depth - Math.min(depth, least[k])));
       way += .5 * step * (held + still);
       held = still;
     }
-    before = next;
   }
-  return Math.min(way, most);
+  return Math.min(way, gain * Math.max(0, depths[0] - .001));
+}
+
+// The joints that share the turn of an upper arm carry its sleeve along.
+const drivers = new WeakMap();
+function follow(skeleton) {
+  if (!drivers.has(skeleton)) drivers.set(skeleton, createHelperDriver({ skeleton,
+    bones: Object.fromEntries(skeleton.bones.filter(b => b.name.startsWith('upperarm')).map(b => [b.name, b])) }));
+  drivers.get(skeleton)();
 }
 
 // Turn the elbow out about the line from shoulder to wrist until the forearm
@@ -74,6 +87,7 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
   const { across, shoulder, dir, forward, swing: start } = chain;
   const depth = clothes.depth(across.clone().multiplyScalar(dir), forward);
   place(0);
+  follow(skeleton);
   const outline = armOutline(skeleton, side[0]), line = new Vector3(), out = new Vector3(), q = new Vector3();
   // The two deepest points, of those that a turn moves and of those it does
   // not. A single one can catch on the edge of a fold and counts from 4 mm on.
@@ -82,6 +96,7 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
     if (value > found[0]) { found[1] = found[0]; found[0] = value; } else if (value > found[1]) found[1] = value;
   };
   function look(position) {
+    follow(skeleton);
     const turns = [0, 0], lifts = [0, 0], length = line.subVectors(position, shoulder).length();
     line.divideScalar(length);
     out.subVectors(at(chain.arm.forearm.b), shoulder);

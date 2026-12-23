@@ -4,7 +4,7 @@ import { selected } from './patterns.mjs';
 import { Color, MathUtils, Vector3 } from 'three';
 import { forepart, overlapSide, shade } from './coat-details.mjs';
 import { buttonhole, cuff, sewButton, sleeveVent } from './coat-lapel-buttons.mjs';
-import { oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
+import { linen, oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
 import { neckline, opening as neckOpening } from './shirt-collars.mjs';
 
 const { sin, cos, PI, min, max } = Math;
@@ -341,6 +341,27 @@ export function dart({ grid, main, level }, surface, s, back) {
   }, (u, v) => shade(main, 1 + (u === .5 ? -.14 : u === .25 ? .045 : 0) * fold(v)));
 }
 
+// Past the ends of the shirt front and down inside its collar the coat itself
+// shows, so there it takes the colour of the shirt. A face that reaches out from
+// under the collar of the coat keeps its own.
+function lined({ geometry: { index, attributes: { position, color } }, neck, recipe }, { at, belt, sx, sy, start, gorge, opening, peak }) {
+  const dye = shade(new Color(linen(recipe, peak)), .82), p = new Vector3(), beneath = new Uint8Array(position.count);
+  const beside = Float32Array.from(beneath, (_, i) => {
+    p.fromBufferAttribute(position, i);
+    const t = ((p.y - belt) / sy - start) / (gorge - start), x = p.x - neck.x, z = p.z - neck.z;
+    if (t < 0) return Infinity;
+    const seam = at(Math.atan2(x, z), 0, 0), out = Math.hypot(x, z) - Math.hypot(seam.x - neck.x, seam.z - neck.z);
+    if (z > 0 && Math.abs(p.x) < sx * opening(min(1, t)) - .010) beneath[i] = 2;
+    else if (p.y > seam.y - .06 && out < .028) beneath[i] = 1;
+    return out;
+  });
+  for (let k = 0; k < index.count; k += 3) {
+    const face = [0, 1, 2].map(c => index.getX(k + c));
+    if (face.some(i => beneath[i] < 2 && beside[i] > .032)) for (const i of face) if (beneath[i] === 1) beneath[i] = 0;
+  }
+  beneath.forEach((on, i) => { if (on) color.setXYZ(i, dye.r, dye.g, dye.b); });
+}
+
 export function tailoredFront(details, ctx, peak = false) {
   const { strip, face, reverse, main } = details;
   const cut = draft(ctx, face, peak);
@@ -353,6 +374,7 @@ export function tailoredFront(details, ctx, peak = false) {
     if (Math.abs(position.getX(i)) < 1.65 * ctx.shoulder.x || ctx.inset[i] > .033 || ctx.inset[i] < .002) continue;
     color.setXYZ(i, main.r, main.g, main.b);
   }
+  lined(ctx, cut);
   for (const s of sides) {
     const leaf = lapel(ctx, cut, s);
     collar(ctx, cut, s, leaf);

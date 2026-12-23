@@ -171,7 +171,14 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   const u = time / plan.duration;
   const motion = timing(plan.direction === 'rise' ? u : 1 - u);
   const body = lowerBody(skeleton, rig, plan, motion);
-  // The hands meet the clothes as they lie at this moment.
+  // The hands meet the clothes as they lie at this moment, round hanging arms.
+  // Where the arms were before has no say in it.
+  for (const side of sides) {
+    const { free, forearm } = armChain(rig, side, body);
+    setWorld(rig[side].arm, free);
+    setWorld(rig[side].forearm, forearm);
+    rig[side].arm.b.updateWorldMatrix(true, true);
+  }
   const worn = drapes.get(skeleton), clothes = clothedBody(skeleton, worn?.lay()), hands = {};
   for (const side of sides) hands[side] = supportHand(skeleton, rig, side, plan, motion, body, clothes);
   // A released arm clears the clothes and ends at its rest pose. The hands

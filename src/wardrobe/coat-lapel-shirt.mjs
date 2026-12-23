@@ -214,9 +214,15 @@ export function oxfordStand(ctx, at, low) {
   return standPattern(ctx, at, ctx.belt + end * (ctx.neck.y - ctx.belt) / .47);
 }
 
+// What the front in the opening is made of.
+export function linen(recipe, peak) {
+  const shirt = selected(recipe, 'oxford_shirt');
+  return peak && !shirt ? '#bdb5a1' : shirt?.color ?? (peak ? '#a7c7df' : '#f6f1e5');
+}
+
 export function oxford(ctx, cut, cuffs) {
   const shirt = selected(ctx.recipe, 'oxford_shirt');
-  const dye = new Color(shirt?.color ?? (cut.peak ? '#a7c7df' : '#f6f1e5'));
+  const dye = new Color(linen(ctx.recipe, cut.peak));
   const trim = shirt?.trim == null ? shade(dye, cut.peak ? .79 : .86) : new Color(shirt.trim);
   const insert = sew(ctx, inset => {
     if (cut.peak) {
@@ -249,7 +255,7 @@ export function oxford(ctx, cut, cuffs) {
 // A narrow fisherman's rib fills the opening under the storm collar.
 // Keep the wales parallel on the chest and turn them around the neck.
 export function ribInsert(ctx, { at, face, low, start, opening, gorge, throat }) {
-  const dye = new Color('#bdb5a1'), ribs = ctx.level || ctx.simple ? 36 : 58;
+  const dye = new Color(linen(ctx.recipe, true)), ribs = ctx.level || ctx.simple ? 36 : 58;
   const insert = sew(ctx, ({ grid }) => {
     const wale = x => cos(2 * PI * x / .0065);
     grid(ctx.level ? 26 : 54, ctx.level ? 13 : 26, (u, v) => {

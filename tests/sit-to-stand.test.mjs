@@ -216,5 +216,9 @@ for (const family of folder ? ['male', 'female'] : []) {
       const change = c.clone().sub(b).sub(b.clone().sub(a)).length();
       assert.ok(change < .022, name + ' jumps by ' + (1e3 * change).toFixed(1) + ' mm at frame ' + i);
     }
+    // The clothes round the arms of the frame before have no say in the next.
+    const middle = frames.length >> 1;
+    evaluateSitToStandPose(skeleton, plan, middle / 60);
+    assert.ok(at(bones.hand_l).distanceTo(frames[middle][0]) < .0005, 'the same moment gives the same pose after any other');
   });
 }

@@ -11,12 +11,12 @@ const { smoothstep, clamp, lerp } = MathUtils;
 const pitch = .019, cell = .022;
 // Cloth thickness between the two faces, the room an allowance out of sight
 // needs, and the deepest crossing to resolve.
-const gap = .0055, hidden = .001, reach = .1;
+const gap = .0045, hidden = .001, reach = .1;
 // Room around the middle of a patch of cloth that keeps all of it clear.
 const clear = .012;
 // The turned back of a hem meets the creases of the trousers before its face
 // does, and needs this much more room while the wearer is up.
-const swing = .005;
+const swing = .0065;
 // Pressed over a lap, cloth takes up a little more.
 const lie = .0015;
 const chord = .008;
@@ -543,6 +543,9 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   const { parts, count, faced: sewn, faces, rest, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, ring, cells } = cloth;
   const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
   if (!under.parts.length) return null;
+  // The hem of a top rides up over a lap. The allowance turned in at the waist
+  // stays on the body there, as it does behind fronts that hang open.
+  const stays = Float32Array.from({ length: count }, (_, i) => closed || !coated && !skirt ? Math.max(tucked[i], bodice[i]) : 0);
 
   const matrices = new Float64Array(12 * skeleton.bones.length), points = new Float64Array(3 * count);
   const need = new Float64Array(size), lift = new Float64Array(size), path = new Float64Array(3 * size), matrix = new Float64Array(12);
@@ -978,7 +981,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     ids.forEach((i, v) => {
       // Like the skirts, whose yoke stays with the pelvis.
       const o = offsets[m] + v, shares = lap.carried(pattern[3 * i], pattern[3 * i + 1], smoothstep(belt - pattern[3 * i + 1], .12, .238));
-      if (skirt || shares[0] === 1 || [0, 1, 2, 3].some(j => skinWeight.getComponent(i, j) && onLimbs[skinIndex.getComponent(i, j)])) return;
+      if (skirt || shares[0] === 1 || stays[o] > .5 || [0, 1, 2, 3].some(j => skinWeight.getComponent(i, j) && onLimbs[skinIndex.getComponent(i, j)])) return;
       rides[o] = 1;
       carriage.set(shares, limbs.length * o);
     });
@@ -1253,15 +1256,14 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   function place(i) {
     const q = 3 * i, behind = tucked[i];
     carry(i, behind);
-    // With the front undone, an allowance stays on the body.
-    const stay = closed ? Math.max(behind, bodice[i]) : i < sewn ? 0 : 1 - seated;
+    const stay = i < sewn ? stays[i] : 1 - seated;
     if (stay) for (let a = q; a < q + 3; a++) placed[a] = lerp(placed[a], points[a], stay);
   }
 
   // In a pose the cloth only moves a little further. Each stitch takes the shift
   // of the nodes around it and the small turn of their face.
   const shift = new Float64Array(3 * size), twist = new Float64Array(3 * size), stirred = new Uint8Array(size), uneven = new Uint8Array(size);
-  const follows = Float32Array.from({ length: count }, (_, i) => closed ? 1 - Math.max(tucked[i], bodice[i]) : +(i < sewn));
+  const follows = Float32Array.from({ length: count }, (_, i) => i < sewn ? 1 - stays[i] : 0);
   function shifted() {
     stirred.fill(0);
     for (let j = 0, k = 0; j < size; j++, k += 3) {
