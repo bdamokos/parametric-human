@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, SphereGeometry, TorusGeometry, Triangle, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
@@ -19,7 +19,8 @@ import { simplify } from '../src/crowd/simplify.mjs';
 import { gather } from '../src/crowd/soup.mjs';
 import { createTapes } from '../src/crowd/tape.mjs';
 import { createDetail } from '../src/crowd/detail.mjs';
-import { thin } from '../src/crowd/thin.mjs';
+import { comb, thin } from '../src/crowd/thin.mjs';
+import { hairMaterial, sweep } from '../src/optics/fibres.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const small = [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }];
@@ -818,6 +819,43 @@ test('meshes borrow a shorter list of triangles while they are drawn, and shadow
   first.dispose();
   second.dispose();
   assert.ok(a.onBeforeRender === own && seen.length === 1 && !Object.hasOwn(b, 'onBeforeRender') && !Object.hasOwn(a, 'onAfterShadow'));
+});
+
+test('lashes lose rings before their curl shows, and each still reaches from its root to its tip', () => {
+  let made;
+  const curls = [2, 9], paths = curls.map((curl, i) => ({ knots: [new Vector3(i, 0, 0), new Vector3(i, .005, .001 * curl), new Vector3(i, .01, 0)], radius: () => 4e-5, stale: true })), errors = [1e-5, .0006, .0013, .01];
+  sweep(geometry => made = new Mesh(geometry), hairMaterial('Human_lash_fibres', '#000'), paths, 6, 3)();
+  const { position, normal } = made.geometry.attributes, lists = comb({ position: position.array, ...made.geometry.userData.strands }, errors), at = v => new Vector3().fromBufferAttribute(position, v), all = made.geometry.index;
+  const facing = new Triangle();
+  lists.forEach((list, l) => {
+    const kept = [...new Set(list)];
+    for (const [i] of paths.entries()) for (let ring = 0; ring <= 6; ring++) {
+      const v = 21 * i + 3 * ring;
+      assert.ok(ring % 6 || kept.includes(v), 'a root or a tip is missing');
+      const rings = kept.filter(k => k % 3 === 0 && Math.floor(k / 21) === i), next = rings.findIndex(k => k >= v), line = new Line3(at(rings[Math.max(0, next - 1)]), at(rings[Math.max(1, next)]));
+      const off = line.closestPointToPoint(at(v), true, new Vector3()).distanceTo(at(v));
+      assert.ok(off <= errors[l] + 1e-4, `${off} m off where ${errors[l]} are allowed`);
+    }
+    for (let k = 0; k < list.length; k += 3) {
+      facing.set(at(list[k]), at(list[k + 1]), at(list[k + 2]));
+      assert.ok(facing.getNormal(new Vector3()).dot(new Vector3().fromBufferAttribute(normal, list[k])) > 0, 'a side is turned inside out');
+    }
+  });
+  assert.ok(lists[0].length === all.count && lists[1].length < all.count && lists[2].length < lists[1].length && lists[3].length === all.count / 6, lists.map(list => list.length / 3).join());
+});
+
+test('teeth are drawn as soon as the lips are far enough apart to show them', () => {
+  const teeth = new Mesh(new SphereGeometry(.01, 16, 12), new MeshStandardMaterial({ name: 'Human_teeth' })), { index } = teeth.geometry, mouth = {}, detail = createDetail([teeth], mouth);
+  const drawn = (opening, metres) => {
+    mouth.opening = opening;
+    detail.fit(metres);
+    teeth.onBeforeRender();
+    const { count } = teeth.geometry.index;
+    teeth.onAfterRender();
+    assert.equal(teeth.geometry.index, index);
+    return count;
+  };
+  assert.deepEqual([drawn(undefined, .003), drawn(0, .003), drawn(1, .003), drawn(1, .001), drawn(9, .003)].map(count => count > 0), [true, false, false, true, true]);
 });
 
 test('the nearest become full figures as far as time allows, and make way when somebody else comes nearer', () => {

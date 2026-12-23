@@ -279,3 +279,32 @@ export function thin({ position, normal, uv, color, joints, weights, index }, er
     return last = n > 65535 ? tri.slice(0, count) : Uint16Array.from(tri.subarray(0, count));
   });
 }
+
+// The same for strands, which are tubes thinner than any error. They keep all
+// their sides and lose rings, all of them the same ones.
+export function comb({ position, steps, sides }, errors) {
+  const long = 3 * sides, rows = (steps + 1) * long, middle = (at, k, i) => {
+    let sum = 0;
+    for (let j = i; j < long; j += 3) sum += position[at + k * long + j];
+    return sum / sides;
+  };
+  // Rings that are left, and how far the others were from the line between those.
+  const ways = Array.from({ length: steps }, (_, s) => {
+    const rings = Array.from({ length: s + 2 }, (_, k) => Math.round(k * steps / (s + 1)));
+    let off = 0;
+    for (let at = 0; at < position.length; at += rows) for (let s = 1; s < rings.length; s++) for (let k = rings[s - 1] + 1; k < rings[s]; k++) {
+      const [a, b, p] = [rings[s - 1], rings[s], k].map(k => [0, 1, 2].map(i => middle(at, k, i))), way = b.map((v, i) => v - a[i]), to = p.map((v, i) => v - a[i]);
+      const t = to.reduce((sum, v, i) => sum + v * way[i], 0) / (way.reduce((sum, v) => sum + v * v, 0) || 1);
+      off = Math.max(off, Math.hypot(...to.map((v, i) => v - t * way[i])));
+    }
+    return { rings, off };
+  });
+  return errors.map(error => {
+    const { rings } = ways.find(({ off }) => off <= error), list = [];
+    for (let id = 0; id < position.length / 3; id += (steps + 1) * sides) for (let s = 1; s < rings.length; s++) for (let j = 0; j < sides; j++) {
+      const [a, b, c, d] = [rings[s - 1], rings[s]].flatMap(k => [id + k * sides + j, id + k * sides + (j + 1) % sides]);
+      list.push(a, b, c, b, d, c);
+    }
+    return Uint32Array.from(list);
+  });
+}
