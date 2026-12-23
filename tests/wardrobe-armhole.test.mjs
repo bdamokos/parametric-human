@@ -128,8 +128,8 @@ function sewnPieces({ trims, joint, index, cut, pose }) {
     return { mesh, points };
   });
   const face = new Triangle(), foot = new Vector3(), normal = new Vector3();
-  // Metres above the nearest cloth, negative below it.
-  function heights(at) {
+  // Metres above the nearest cloth no further than `reach`, negative below it.
+  function heights(at, reach = Infinity) {
     const seen = new Map(), corner = i => seen.get(i) ?? (seen.set(i, at(i)), seen.get(i));
     return pieces.map(({ mesh, points }) => points.map(({ i, near }) => {
       const p = mesh.localToWorld(mesh.getVertexPosition(i, new Vector3()));
@@ -141,10 +141,11 @@ function sewnPieces({ trims, joint, index, cut, pose }) {
         if (distance < nearest - 1e-7 || Math.abs(above) > Math.abs(height)) height = above;
         nearest = Math.min(nearest, distance);
       }
-      return height;
+      return nearest < reach && height;
     }));
   }
-  const rest = heights(pose(lowered)).map(list => list.map(h => h > .0003));
+  // What stands further off is not sewn on: the shirt collar in the opening of a jacket.
+  const rest = heights(pose(lowered), .005).map(list => list.map(h => h > .0003));
   for (const arm of raised) heights(pose(arm)).forEach((list, piece) => {
     const over = rest[piece].filter(Boolean).length, sunk = list.filter((h, k) => rest[piece][k] && h < -.002).length;
     assert.ok(sunk <= .03 * over, `${sunk} of ${over} points of ${pieces[piece].mesh.name} lie inside the cloth at ${JSON.stringify(arm)}`);

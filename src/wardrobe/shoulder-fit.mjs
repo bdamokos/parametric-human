@@ -224,7 +224,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const faces = beside.map(() => []), wall = new Triangle(), spot = new Vector3(), foot = new Vector3(), best = new Vector3(), flat = new Vector3(), out = new Vector3(), lean = new Vector3();
     for (let k = 0; k < index.length; k++) faces[index[k]].push(k - k % 3);
     const load = k => wall.set(...[wall.a, wall.b, wall.c].map((v, j) => v.fromArray(points, 3 * index[k + j])));
-    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [], slips = [], room = [];
+    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], collar = [], shade = [], inner = [], slips = [], room = [];
     let rise = 0;
     for (let i = 0; i < P.length / 3; i++) {
       if (i % 1000 === 999) yield;
@@ -324,15 +324,16 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       // What is sewn to the neckline or lies thick on the back, as a hood
       // does, moves along but does not tilt. A band that stands up from the
       // neckline goes with the neck.
-      if (y > low + .2) rise = max(rise, -inside);
-      const worn = y > low + .2 ? smoothstep(inside, -.01, .04) * (1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3)) : 1;
+      const top = y > low + .2, within = top ? smoothstep(inside, -.01, .04) : 1, lies = top ? (1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3)) : 1, worn = within * lies;
+      if (top) rise = max(rise, -inside);
       ids.push(i); starts.push(w.length); held.push(h / total); fade.push(P[3 * i + 1] < low ? -keep : keep * worn); drop.push(smoothstep(low - P[3 * i + 1], 0, .03));
-      band.push((1 - worn) * smoothstep(inside, -.09, -.03) * smoothstep(side * x, 0, .04));
-      room.push(band.at(-1) ? standing(spot.set(x, y, z), nape, out) : 0);
+      const own = smoothstep(inside, -.09, -.03) * smoothstep(side * x, 0, .04);
+      band.push(within * (1 - lies) * own); collar.push((1 - within) * own);
+      room.push(band.at(-1) || collar.at(-1) ? standing(spot.set(x, y, z), nape, out) : 0);
       shade.push(lx * long, ly * long, lz * long); inner.push(lz < 0 && inside < .09); slips.push(P[3 * i + 1] < low ? 0 : keep * worn * free);
     }
     return { ids: Uint32Array.from(ids), starts: Uint32Array.from(starts), near: Uint32Array.from(near), w: Float64Array.from(w), place: Float64Array.from(place),
-      held: Float64Array.from(held), fade: Float64Array.from(fade), drop: Float64Array.from(drop), band: Float64Array.from(band), shade: Float64Array.from(shade), inner: Uint8Array.from(inner), slips: Float64Array.from(slips), room: Float64Array.from(room), rise, points: pick(P, ids), light: pick(lit, ids) };
+      held: Float64Array.from(held), fade: Float64Array.from(fade), drop: Float64Array.from(drop), band: Float64Array.from(band), collar, shade: Float64Array.from(shade), inner: Uint8Array.from(inner), slips: Float64Array.from(slips), room: Float64Array.from(room), rise, points: pick(P, ids), light: pick(lit, ids) };
   }
   // All meshes of a level tied to the net. The faces of the shell cut across
   // its curves, so what is sewn to the shell follows those faces.
@@ -347,7 +348,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     if (shell.ids.length) for (const part of parts) part.foot = yield* feet(part, shell, work);
     // Only a collar stands by itself. A flat neckline goes with the skin.
     const stands = smoothstep(max(...parts.map(part => part.rise)), .02, .035);
-    for (const { band, foot } of parts) for (const list of [band, foot?.band ?? []]) for (let n = 0; n < list.length; n++) list[n] *= stands;
+    for (const part of parts) for (const { band, collar } of [part, part.foot ?? { collar: none }]) collar.forEach((c, n) => { band[n] += stands * c; });
     return parts.filter(part => part.ids.length);
   }
   function* feet(part, shell, work) {
