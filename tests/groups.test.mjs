@@ -80,6 +80,20 @@ test('listeners turn to the next speaker one after the other, eyes first', () =>
   assert.ok(spread.reduce((a, b) => a + b) / spread.length > .25, 'everybody turns at once');
 });
 
+test('a change of posture sometimes spreads, never to everybody', () => {
+  let alone = 0, spread = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { shifts } = planGroup({ people: cast([man, woman, man, woman, man]), duration: 60, seed }), all = shifts.flatMap((list, i) => list.map(({ at }) => ({ at, i }))).sort((a, b) => a.at - b.at);
+    for (const { at } of all) {
+      const near = new Set(all.filter(s => Math.abs(s.at - at) < 2.5).map(({ i }) => i));
+      assert.ok(near.size < 5, `everybody shifts around ${at} s`);
+      if (near.size > 1) spread++;
+      else alone++;
+    }
+  }
+  assert.ok(alone > 10 && spread > 10, `${alone} alone, ${spread} together`);
+});
+
 test('names the shapes and options there are', () => {
   assert.throws(() => planGroup({ people: cast([man, woman]), shape: 'triangle' }), /circle/);
   assert.throws(() => planGroup({ people: cast([man, woman]), spacing: 1 }), /relation/);

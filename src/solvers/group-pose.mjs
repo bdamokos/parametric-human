@@ -4,7 +4,9 @@ import { createGazeDriver } from '../gaze.mjs';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 import { sampleConversation } from './conversation.mjs';
+import { shifted } from './group-attention.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
+import { sampleStance } from './motor-variability.mjs';
 import { trackAt } from './track.mjs';
 import { DEG } from './vectors.mjs';
 
@@ -27,14 +29,25 @@ function talk(human, track, { plan, id }) {
   human.setPose({ surfaceY: 0 });
   const rest = measureConversationRig(human), rig = structuredClone(rest), person = plan.participants[id];
   if (!person) throw RangeError(`Unknown participant "${id}". There are ${Object.keys(plan.participants).join(', ')}.`);
-  const still = ({ from, to }) => !track.moves.some(({ at, until }) => at - .7 < to && from < until + .3);
-  const mine = { ...plan, participants: { ...plan.participants, [id]: { ...person, looks: [], gestures: person.gestures.filter(still) } } };
+  const mine = { ...plan, participants: { ...plan.participants, [id]: { ...person, looks: [], gestures: person.gestures.filter(({ from, to }) => !busy(track, from, to)) } } };
   const place = ({ x, z, yaw }) => {
     const c = cos(yaw), s = sin(yaw), round = ([a, b, d]) => [a * c - d * s, b, a * s + d * c], to = p => { const [a, b, d] = round(p); return [a + x, b, d + z]; };
     Object.assign(rig, { eye: to(rest.eye), forward: round(rest.forward), left: round(rest.left) });
     for (const side in rest.arms) rig.arms[side].shoulder = to(rest.arms[side].shoulder);
   };
   return { place, claims: mixer => claimConversation(mixer, mine, id, { rig }), lean: t => sampleConversation(mine, id, t).balance };
+}
+
+const busy = ({ moves }, from, to) => moves.some(({ at, until }) => at - .7 < to && from < until + .3);
+
+// The weight on the other leg for as long as each shift lasts.
+function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habit = standing?.habit ?? 0 }) {
+  const own = { seed, restlessness: track.person.restlessness, habit };
+  const list = shifts.filter(({ at, until }) => !busy(track, at, at + 3) && !busy(track, until, until + 3)).map(shift => {
+    const { load } = sampleStance(shift.at, own);
+    return { ...shift, load: -(Math.sign(load) || 1) * .75 - load };
+  });
+  return t => list.reduce((sum, shift) => sum + shift.load * shifted(shift, t), 0);
 }
 
 /**
@@ -49,7 +62,8 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
   // The driver has to see the eyes at rest.
   human.setPose({});
   const eyes = createGazeDriver(human), track = plan.people[i], said = conversation && talk(human, track, conversation);
-  const draw = createMeetingActor(human, track, { people: plan.people, ...said && { claims: said.claims, lean: said.lean }, ...options }), { bones } = human;
+  const load = otherLeg(track, plan.shifts[i], options), lean = t => ({ ...said?.lean(t), load: load(t) });
+  const draw = createMeetingActor(human, track, { people: plan.people, ...said && { claims: said.claims }, lean, ...options }), { bones } = human;
   const { outline } = track.person, middle = new Vector3(), side = new Vector3();
   return function drawAt(t, state) {
     const at = trackAt(track, t);

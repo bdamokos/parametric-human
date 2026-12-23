@@ -3,7 +3,7 @@
 // Planned once from the outlines and a seed. Every question about a second is
 // answered from the plan, in any order.
 import { random as source } from '../skin/chart.mjs';
-import { EYES, follow, HEAD, HEAD_SHARE, LAG, planGlances, planTurns, trunkFor } from './group-attention.mjs';
+import { EYES, follow, HEAD, HEAD_SHARE, LAG, planGlances, planShifts, planTurns, trunkFor } from './group-attention.mjs';
 import { gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
 import { depth, halfWidth } from './outline.mjs';
 import { append, closest, createTrack, placeAt, planOnward, TICK, trackAt, walkAt } from './track.mjs';
@@ -398,6 +398,7 @@ export function planGroup(plan) {
   const turns = plan.turns ?? planTurns({ present, duration, seed });
   const result = { kind: 'group', people: tracks, turns, middles, present, duration, late };
   result.glances = people.map((_, i) => planGlances(i, turns, { present, duration, seed, notes: notes[i] }));
+  result.shifts = planShifts(turns, { count: people.length, present, duration, seed });
   // How far each glance turns, which decides how long it takes.
   result.glances.forEach((list, i) => list.forEach((g, k) => {
     const to = aim(result, i, g, g.at), was = k ? aim(result, i, list[k - 1], g.at) : to;

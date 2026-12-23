@@ -91,6 +91,25 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
   list.sort((a, b) => a.at - b.at);
   return list.filter((g, k) => g.at < duration + 1 && !(k && list[k - 1].to !== undefined && list[k - 1].to === g.to));
 }
+
+// A new turn often starts with the weight on the other leg, and now and then
+// those who see it do the same a little later, never more than half of them.
+// For each person a list of [{ at, until }] on the other leg.
+const SHIFT = { chance: .27, long: 2.5, spreads: .4 };
+export function planShifts(turns, { count, present, duration, seed = 0 }) {
+  const random = source(7919 * seed + 5), shifts = Array.from({ length: count }, () => []);
+  const change = (i, at) => at < duration && (shifts[i].at(-1)?.until ?? -Infinity) + SHIFT.long < at && shifts[i].push({ at, until: at + 9 + 12 * random() });
+  for (const { speaker, at } of turns) {
+    if (at < 0 || random() > SHIFT.chance || !change(speaker, at - .5 + random()) || random() > SHIFT.spreads) continue;
+    const others = present(at).filter(i => i !== speaker).sort(() => random() - .5);
+    let t = at;
+    for (const i of others.slice(0, Math.ceil(others.length / 2 * random()))) change(i, t += .9 + 1.8 * random());
+  }
+  return shifts;
+}
+// How much of the weight a shift has moved by now, from 0 to 1.
+export const shifted = ({ at, until }, t) => smoothstep((t - at) / SHIFT.long) - smoothstep((t - until) / SHIFT.long);
+
 const to = (list, random) => list[Math.floor(random() * list.length)];
 
 // A calm turn of the head by `angle` degrees takes this many seconds, and the

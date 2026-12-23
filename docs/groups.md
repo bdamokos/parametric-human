@@ -66,6 +66,8 @@ Whoever leaves says so with the body first: half a step back and a turn away, th
 
 Eyes go first, then the head, then, for a look far to the side, the shoulders. The feet stay until somebody has to move anyway. Heads and shoulders keep following the talk during small steps.
 
+Whoever takes the floor sometimes moves their weight to the other leg, and sometimes a few of the others do the same a little later, never all of them. `plan.shifts[i]` lists these as `{ at, until }`.
+
 ## Words and gestures
 
 Give the group and the [conversation](conversation.md) the same turns. Mouths come from the [speech](speech.md) plan.
@@ -98,4 +100,5 @@ People who talk together keep a space between them that each can reach and look 
 | Head starts after the eyes | 55 ms | [Eye–head coordination](ocular-gaze.md) |
 | Head takes this part of a look aside | 69% | [Stiefelhagen and Zhu 2002](https://doi.org/10.1145/506443.506634) |
 | Shoulders follow | From 30° on, a quarter of a second later | Chosen |
+| Weight moves to the other leg as a turn begins | For 27% of the turns, within 2.5 s | [Cassell et al. 2001](https://aclanthology.org/P01-1016/). That four in ten spread to others, one or two seconds apart, is chosen. |
 | Somebody who comes is noticed | 1.2 m from the ring | The end of personal distance in Hall 1966 |

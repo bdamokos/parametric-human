@@ -128,7 +128,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
   function stanceAt(t) {
     const stance = sampleStance(t, { seed, restlessness, habit });
     if (!asked) return { ...stance, ahead: 0 };
-    const { x = 0, z = 0 } = asked(t) ?? {}, load = stance.load + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
+    const { x = 0, z = 0, load: more = 0 } = asked(t) ?? {}, load = stance.load + finite(more) + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
     return { ...stance, load: load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)), ahead: .05 * Math.tanh(finite(z) / .05) };
   }
   const attention = createPortraitAttention({ seed, seekable });
