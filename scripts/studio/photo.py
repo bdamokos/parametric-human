@@ -23,7 +23,7 @@ places = {
     'field': dict(file='sunrise.exr', turn=15),
 }
 luma = np.array([.2126, .7152, .0722])
-bright = -.35  # stops from the light meter: keeps a white shirt in the sun
+bright = -.05  # stops from the light meter: keeps a white shirt in the sun
 
 
 class Panorama:
@@ -53,10 +53,13 @@ class Panorama:
 
     def meter(self, around):
         """What a photographer reads for a face that looks this way, per colour:
-        halfway between a white dome held out towards the camera, which knows
-        the sun behind the head, and the light from cheek to cheek, which doesn't."""
+        between a white dome held out towards the camera, which knows the sun
+        behind the head, the light from cheek to cheek, which doesn't, and the
+        brighter cheek, which has to come out as skin."""
         dome = (self.light*((1+self.cosine(around))/2*self.solid)[..., None]).sum((0, 1))/2
-        return (dome*np.mean([self.falls(around+turn) for turn in (-.9, -.45, 0, .45, .9)], 0))**.5
+        cheeks = np.array([self.falls(around+turn) for turn in (-.9, -.45, 0, .45, .9)])
+        light = (dome*cheeks.mean(0))**.5
+        return light*((cheeks @ luma).max()/(light @ luma))**.5
 
     def behind(self, around, low, high, wide=.16):
         """Brightness of what lies behind the figure, between two angles from the horizon."""
@@ -73,7 +76,7 @@ class Panorama:
             left, right = (float(self.falls(face+turn) @ luma) for turn in (-.9, .9))
             level = float(self.meter(face) @ luma)/math.pi*.3
             back, below = (np.log2(self.behind(look, *angles)/level+1e-3) for angles in ((-.06, .22), (-.3, -.1)))
-            score = .7*abs(abs(math.log2(left/right))-1.3)+abs(back.mean()+.2)-.25*min(2, back.std())+.5*min(2, below.std())
+            score = .7*abs(abs(math.log2(left/right))-1.3)+abs(back.mean()+.5)-.25*min(2, back.std())+.5*min(2, below.std())
             if best is None or score < best[0]:
                 best = score, look
         return best[1]
