@@ -144,8 +144,9 @@ def gum(jaw, arch, teeth_of, columns):
     front = smooth(ends[3]+2, ends[3]-2, stations)
     lean = np.radians(np.interp(stations, .5*(ends[1:]+ends[:-1]), teeth.TILT[jaw]))
     gap = np.abs(2*phase)
-    # The margin arches over each neck and climbs into a papilla between teeth.
-    crest = .95-(.10+.20*front)*gap**2.3
+    # The margin arches over each neck and climbs into a papilla that
+    # fills the space up to where two teeth touch.
+    crest = .95-(.24+.16*front)*gap**2.8
     crest *= size[:, 1]
     depth = np.interp(stations, .5*(ends[1:]+ends[:-1]), sizes[:, 2])
     outer = depth*(.44-.145*front)*(.50+.50*(1-gap**2.6))
@@ -391,11 +392,11 @@ def tooth_tint(arch):
     for k, tooth in enumerate(arch['teeth']):
         part = slice(tooth['start'], tooth['start']+tooth['count'])
         warm = {'canine': 1., 'lateral': .35, 'central': .2}.get(tooth['kind'], .6)
-        colour = np.array([1-.03*warm, 1-.075*warm, 1-.17*warm])*(1+.02*np.sin(5.1*k+tooth['jaw']))
+        colour = np.array([1-.03*warm, 1-.075*warm, 1-.17*warm])*(1+.035*np.sin(5.1*k+tooth['jaw']))
         turn = 2*np.pi*arch['chart'][part, 0]
         t = arch['share'][part]
         side = np.abs(np.cos(turn))**5*smooth(.06, .4, t)
-        tint[part] = colour*(1-.40*side)[:, None]*(1-.25*smooth(.75, 1.05, t))[:, None]
+        tint[part] = colour*(1-side[:, None]*(.20, .26, .32))*(1-.25*smooth(.75, 1.05, t))[:, None]
         tint[part] *= 1-np.outer(arch['pits'][part], (.34, .42, .52))
     return tint
 
