@@ -4,7 +4,7 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RG
 
 export const GRAIN = .032; // metres under one turn of the UVs
 const SIZE = 256, kinds = {
-  Thing_plastic: 'moulded', Thing_grip: 'moulded', Thing_rubber: 'moulded', Thing_cushion: 'moulded', Thing_pad: 'moulded', Thing_frame: 'powder', Thing_fabric: 'weave', Thing_lining: 'weave',
+  Thing_plastic: 'moulded', Thing_grip: 'moulded', Thing_rubber: 'moulded', Thing_cushion: 'moulded', Thing_pad: 'moulded', Thing_frame: 'powder', Thing_fabric: 'weave', Thing_lining: 'weave', Thing_webbing: 'weave', Thing_aluminium: 'powder',
 };
 // How many texels one bump covers, and the slope of its sides.
 const shapes = { moulded: [1, .04], powder: [3, .011], weave: [0, .28] };
