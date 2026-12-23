@@ -13,7 +13,7 @@ const merge = (...parts) => parts.reduce((all, part) => {
   return all;
 }, {});
 // Fingers that have nothing to hold bend loosely, each a little further than the last.
-const loose = merge({ middle: finger(50, 48, 20, 0), ring: finger(53, 56, 24, -3), pinky: finger(52, 60, 25, -8) }, cupped(3, 8));
+const loose = merge({ middle: finger(50, 68, 30, 0), ring: finger(54, 74, 34, -3), pinky: finger(54, 76, 34, -6) }, cupped(3, 8));
 const across = { thumb: { abduct: 22, flex: 34, roll: 26, mcp: 40, ip: 40 } };
 
 // lead: the digits that take their place first. Later ones close over them.
@@ -37,8 +37,8 @@ export const HANDSHAPES = {
   key_pinch: { lead: FINGERS, angles: merge(four(finger(52, 74, 36, 0), finger(58, 80, 42, 0), finger(62, 82, 44, 0), finger(64, 80, 42, 0)), cupped(3, 8),
     { thumb: { abduct: 8, flex: 12, roll: 4, mcp: 12, ip: 18 } }), contacts: [{ a: 'thumb.pad', b: 'index.middle.radial' }] },
   // Round the edge of a cloth and round the rim of a button, closed and ready to close.
-  edge_pinch: { angles: merge(loose, { index: finger(50, 20, 4, 3), thumb: { abduct: 30, flex: 10, roll: 48, mcp: 5, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.middle.pad', gap: .003, slide: .5, face: .4 }] },
-  edge_open: { angles: merge(loose, { index: finger(34, 14, 4, 3), thumb: { abduct: 30, flex: 0, roll: 48, mcp: 5, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.middle.pad', gap: .034, slide: .5, face: .4 }] },
+  edge_pinch: { angles: merge(loose, { index: finger(45, 45, 14, 3), thumb: { abduct: 30, flex: 10, roll: 48, mcp: 5, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .003, slide: .5, face: .4 }] },
+  edge_open: { angles: merge(loose, { index: finger(32, 35, 10, 3), thumb: { abduct: 30, flex: 0, roll: 48, mcp: 5, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .034, slide: .5, face: .4 }] },
   button_pinch: { angles: merge(loose, { index: finger(46, 32, 10, 3), thumb: { abduct: 30, flex: 6, roll: 48, mcp: 5, ip: 4 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .019 }] },
   button_open: { angles: merge(loose, { index: finger(36, 22, 8, 3), thumb: { abduct: 30, flex: -6, roll: 44, mcp: 2, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },
 };
