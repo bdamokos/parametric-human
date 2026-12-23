@@ -98,7 +98,7 @@ else for (const [file, recipe] of [
   ['female', { build: 'broad', wardrobe: ['hoodie', 'jeans'] }],
   ['female', { wardrobe: ['oxford_shirt', 'pleated_skirt'] }],
 ]) test(`${file} in ${recipe.wardrobe.at(-1)} lays palms and fingers on the lap`, async t => {
-  const human = await loadHuman(join(bases, file + '_base.glb'), recipe);
+  const human = assembleHuman(await loadHuman(join(bases, file + '_base.glb')), recipe);
   t.after(() => human.dispose());
   for (const lean of [0, 12]) {
     human.setPose(seated({}, { spine: { lean } }));
