@@ -60,6 +60,7 @@ Socket `head`.
 | `sun_hat` | Straw sun hat | Straw |
 | `bucket_hat` | Bucket hat | Cotton |
 | `flat_cap` | Tweed flat cap | Tweed |
+| `headscarf` | Headscarf tied at the nape | Cotton |
 
 ### Hair accessories
 

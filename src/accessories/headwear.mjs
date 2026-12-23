@@ -635,7 +635,43 @@ const flatCap = hat('flat_cap', a => .02 + .21 * cos(a) - .05 * cos(2 * a), ({ o
   finish('seam', color, [seam], 0, .95, { kind: 'fabric', ...cloth('seam', .0009) });
 });
 
-export const parts = { beanie, baseball_cap: baseballCap, fedora, sun_hat: sunHat, bucket_hat: bucketHat, flat_cap: flatCap };
+// A cotton square folded over the head and tied at the nape. It has no shape of
+// its own, so it follows the head closely, and its pleats run into the knot.
+const headscarf = hat('headscarf', a => -.035 + .305 * cos(a) - .06 * cos(2 * a), ({ over, edge, color = '#4b6f78', finish }) => {
+  const back = edge(PI) - .06, knot = v(0, cos(back), -sin(back)), up = v(0, sin(back), cos(back)), d = v();
+  // How far a pleat stands up, in millimetres, `near` the knot more than at the brow.
+  const pleats = (turn, polar) => {
+    d.set(sin(polar) * sin(turn), cos(polar), sin(polar) * cos(turn));
+    const round = Math.atan2(d.x, d.dot(up)), off = acos(clamp(d.dot(knot), -1, 1)), near = 1 - smoothstep(off, .2, 1.7);
+    const ridge = .6 * wave((9 * round + .9 * sin(2 * round) + .7) / tau) ** 1.6 + .4 * wave((16 * round + 1.4 * sin(3 * round + 1)) / tau) ** 1.6;
+    return lerp(.5, 3.6, near) * ridge * smoothstep(off, .03, .2);
+  };
+  // Down over the head, over the edge that is folded in double, and back up inside.
+  const crown = 34, stations = [
+    ...Array.from({ length: crown + 1 }, (_, k) => [k / crown, 1.7]), [1.014, 1.3], [1.012, .5], [.96, 0], [.84, 0],
+  ];
+  const wrap = sheet(144, stations.length - 1, (s, k, target) => {
+    const [t, distance] = stations[k], turn = tau * s, polar = t * edge(turn);
+    const hem = .9 * smoothstep(t, .865, .885), outside = k <= crown ? 1 : .35 * smoothstep(distance, 0, 1.3);
+    return over(turn, polar, distance + outside * (hem + pleats(turn, polar) * (1 - .3 * smoothstep(t, .86, 1))), target);
+  }, { tiles: 48, pitch: 12 });
+  // The knot, a pull of cloth round two ends that hang down behind the neck.
+  const middle = over(PI, back + .02, 6), c = v();
+  const tied = sheet(28, 14, (s, k, target) => {
+    const down = PI * k / 14, angle = tau * s, crease = 1 + .09 * sin(5 * down + 2.2 * sin(angle)) * sin(down);
+    return target.set(15 * crease * sin(down) * sin(angle), 10.5 * cos(down), 8.5 * crease * sin(down) * cos(angle)).add(middle);
+  }, { tiles: 5, pitch: 12 });
+  const ends = [-1, 1].map(side => sheet(20, 14, (s, k, target) => {
+    const t = Math.min(k, 13) / 13, angle = tau * s, x = sin(angle), long = side > 0 ? 62 : 52;
+    const wide = lerp(5, 14.5, t ** .7), thick = k === 14 ? .05 : lerp(3.4, .9, smoothstep(t, 0, .4));
+    c.set(side * (5 + 13 * t ** .8), -5 - long * t, -3 - 7 * sin(PI * t) ** 2 - 3 * t);
+    // Cut on the slant, and never quite flat.
+    return target.set(c.x + wide * x, c.y + side * 9 * t * x, c.z + thick * cos(angle) + 2.4 * t * sin(2.6 * x + 4 * t + side)).add(middle);
+  }, { tiles: 4, pitch: 12 }));
+  finish('cotton', color, [wrap, tied, ...ends], 0, .88, { kind: 'fabric', ...cloth('twill', .0003) });
+});
+
+export const parts = { beanie, baseball_cap: baseballCap, fedora, sun_hat: sunHat, bucket_hat: bucketHat, flat_cap: flatCap, headscarf };
 // A front three-quarter view and a second one of the back or side.
 const three = { at: 'eyes', offset: [0, .06, -.02], az: 32, el: 4, height: .4 };
 const entry = (id, label, family, hair, second, first) => {
@@ -649,4 +685,5 @@ export const catalog = [
   entry('sun_hat', 'Straw sun hat', 'female', { id: 'long', color: '#8a5a34' }, { az: 150, el: 12, height: .5 }, { height: .5 }),
   entry('bucket_hat', 'Bucket hat', 'female', { id: 'ponytail', color: '#2a1c18' }, { az: 112, el: 2 }),
   entry('flat_cap', 'Tweed flat cap', 'male', { id: 'short', color: '#6b5a4a' }, { az: 95, el: 0 }),
+  entry('headscarf', 'Cotton headscarf tied at the nape', 'female', { id: 'long', color: '#2a1c18' }, { az: 140, el: 2 }),
 ];
