@@ -84,7 +84,7 @@ test('strokes on a phone are continuous', () => {
 });
 
 // The grip needs the skin of real fingertips.
-test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES }, async () => {
+test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
   const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'))), phone = createPhone('smartphone_pro'), flip = createPhone('flip_smartphone');
   const hands = joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name));
   for (const options of gestures) {

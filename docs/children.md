@@ -20,7 +20,7 @@ child.setPose({ surfaceY: 0 });
 
 In a browser, load the GLB with `GLTFLoader` and pass its result to `assembleChild`.
 
-Each age has a base of its own, with the head, limbs and trunk of that age. A base is a head, two hands and a set of complete outfits from collar to shoe. The clothes are the figure: there is no body under them, and one outfit is always worn. The [wardrobe](wardrobe.md), the build and face morphs and plugins belong to the adult figures.
+Each age has a base of its own, with the head, limbs and trunk of that age. A base is a head, two hands and a set of complete outfits from collar to shoe. The clothes are the figure: there is no body under them, and one outfit is always worn. The [wardrobe](wardrobe.md), the build, the body morphs and plugins belong to the adult figures.
 
 ## Options
 
@@ -30,6 +30,8 @@ Each age has a base of its own, with the head, limbs and trunk of that age. A ba
 | `colors` | `{ top, trim, bottom, feet, sole }` as `#rrggbb` |
 | `hair` | A name from `childHair`, or `{ id, color }` |
 | `skinHex`, `irisHex` | Any colour |
+| `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults |
+| `skin` | [Traits of the skin](skin.md#traits-of-a-person). A child’s has less shine and finer pores unless you say otherwise |
 | `stature` | Metres. Defaults to today’s mean for the age and scales the whole figure, up to 25% either way |
 | `pose` | As for [adults](../CONTRACT.md#pose-entries) |
 | `level` | `live` or any other [level](levels.md) |
@@ -64,7 +66,7 @@ const figures = people.map(person => person.child
 
 `bases` holds the loaded bases under their sex or age. The children take the statures and colouring of the population.
 
-`drawChild(random, options)` returns a child as plain data: sex, age, stature, clothes, hair and colouring. `random` is any function that gives numbers from 0 to 1.
+`drawChild(random, options)` returns a child as plain data: sex, age, stature, face, clothes, hair and colouring. `random` is any function that gives numbers from 0 to 1.
 
 ```js
 import { drawChild } from 'parametric-human/children';

@@ -67,7 +67,7 @@ const PARTED_RIGHT = .3;
 
 // Recipe fields for fitPerson and assembleHuman, from the look the person was
 // drawn with. `outfits` is a list like OUTFITS for each sex.
-export function appearanceOf({ id = 0, sex, age, look }, { seed = 1, outfits = OUTFITS } = {}) {
+export function appearanceOf({ id = 0, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   let hash = 2166136261 ^ seed;
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
@@ -85,7 +85,7 @@ export function appearanceOf({ id = 0, sex, age, look }, { seed = 1, outfits = O
   if (random() < .5) accessories.push(weigh([[sex === 'male' || age < 40 ? 3 : 1, 'backpack'], [2, 'messenger_bag'], [sex === 'female' ? 3 : 0, 'crossbody_bag']], random));
   if (age > 60 && random() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
   random(); // held the width of the face
-  const { morphs, face } = faceOf(sex, age, features), uneven = asymmetryOf(sex, age, features);
+  const { morphs, face } = faceOf(sex, age, features, dimensions?.bmi), uneven = asymmetryOf(sex, age, features);
   if (features() < PARTED_RIGHT) hair.mirror = true;
   return { morphs, face, asymmetry: uneven, skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!bald && { hair }, wardrobe, accessories };
 }

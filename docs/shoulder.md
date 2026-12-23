@@ -4,14 +4,19 @@ Three bones carry an arm: the collarbone turns on the breastbone, the shoulder b
 
 ```js
 import { Vector3 } from 'three';
+import { createHelperDriver } from 'parametric-human';
 import { solveHandChain } from 'parametric-human/solvers';
 
+const driveHelpers = createHelperDriver(human);
 human.setPose({ joints: { shoulder_l: { raise: 150 }, clavicle_r: { lift: 18, protract: 10 } } });
 solveHandChain(human.skeleton, 'right', {
   position: new Vector3(-.3, 1.5, .4), // the wrist, holding 12 kg
   shoulder: { lift: 6 }, force: new Vector3(0, -120, 0),
 });
+driveHelpers();
 ```
+
+`setPose` sets the helper joints that shape the skin. Call `driveHelpers()` after a hand solver has moved an arm.
 
 ## Joints
 
@@ -30,6 +35,8 @@ Three helpers per side spread the turn of the upper arm over the skin. They stan
 | `upperarm_twist_02_l/r` | `upperarm_l/r` | All | 62% |
 
 Roll is counted from the middle of the range a shoulder has in that direction. The elbow crease then faces ahead on a hanging arm and the head on one overhead. A figure can therefore swing an arm through any reachable path without a jump in the skin.
+
+`setPose` stops the `twist` of a shoulder 145° from that middle, and the forearm stops with it. An arm raised to 175° takes up to 60° of outward twist, a hanging arm 145° either way.
 
 ## Rhythm
 
@@ -54,6 +61,8 @@ Roll is counted from the middle of the range a shoulder has in that direction. T
 | Force on the hand | Pose `handForce: { left: [x, y, z] }` or `target.force`, newtons in world space | A suitcase pulls the shoulder down by up to 5.5°, a strap overhead or a table under the hands pushes it up by up to 15°, a pushed wall moves it back or ahead |
 | Stretch | Automatic in the hand solvers | Beyond 94% of the arm's length the shoulder follows the hand, up to 28° forward and 17° up |
 
+A misspelt joint, control or side throws an error that lists the right names.
+
 `shoulderGirdle(skeleton)` gives other solvers the same mechanism: `pose(side, turn, controls)` places all three bones, `settle(side)` puts the collarbone and blade under an arm that something else has turned, and `drive(side)` updates the helpers.
 
 ## Reach
@@ -69,7 +78,7 @@ Fingertip above the top of the head with a vertical arm, and thumb tip in front 
 
 ## Skin
 
-The weights come from a simulation. A lattice of soft tissue fills half of the trunk and the upper arm. The ribs, collarbone, blade and humerus move inside it, and it settles so that every cell keeps its volume and as much of its shape as it can. Muscle takes up its own slack, and the arm presses against the trunk instead of passing through. [The fit](../blender/shoulder/) then finds the four joints and weights per vertex that come closest over 38 poses of six builds on both bases. A last step pushes apart whatever still folds through itself in 516 test poses. One set of weights serves every figure.
+The weights come from a simulation. A lattice of soft tissue fills half of the trunk and the upper arm. The ribs, collarbone, blade and humerus move inside it, and it settles so that every cell keeps its volume and as much of its shape as it can. Muscle takes up its own slack, and the arm presses against the trunk instead of passing through. [The fit](../blender/shoulder/) then finds the four joints and weights per vertex that come closest over 38 poses of six builds on both bases. A last step pushes apart whatever still folds through itself in 516 test poses. In a closed armpit an ordinary crease remains, and skin crosses in it when the shoulder is lifted over a hanging arm. One set of weights serves every figure.
 
 The result is ordinary skinning. Clothes, bag straps, LOD1, baked crowds and exported files take the shoulder over with the joints.
 

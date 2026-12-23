@@ -8,7 +8,7 @@ const budget = 3;
 
 // A body with all its shapes is one buffer of tens of megabytes, which can't be
 // sent in parts, and a large texture takes longer than a picture has. Send
-// both at once, while the figure is being loaded.
+// both at once, while the figure is loading or far away.
 function sendLarge(list, textures, { renderer, camera }) {
   const target = new WebGLRenderTarget(1, 1), cheap = new MeshBasicMaterial(), before = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
   renderer.setRenderTarget(target);
@@ -50,7 +50,7 @@ function trim(object) {
 
 // Until it is done, the figure is part of the scene but hardly drawn.
 // `stage` is a renderer with the scene and the camera, once there is one.
-export function sendAhead(roots, stage) {
+export function sendAhead(roots) {
   const list = [], textures = new Set(), jobs = [];
   for (const root of roots) root.traverseVisible(object => {
     if (!plain(object) || !object.material) return;
@@ -62,7 +62,6 @@ export function sendAhead(roots, stage) {
     }
   });
   for (const { object } of list) object.layers.mask = 0;
-  if (stage) sendLarge(list, textures, stage);
   // The driver compiles on the side. Ask for everything first.
   const asked = new Set();
   for (const { object } of list) jobs.push(({ renderer, scene, camera, target }) => {
@@ -71,12 +70,21 @@ export function sendAhead(roots, stage) {
     for (const material of renderer.compile(object, camera, scene)) asked.add(material);
     renderer.setRenderTarget(before);
   });
-  if (!stage) for (const texture of textures) jobs.push(({ renderer }) => renderer.initTexture(texture));
-  let shown = 0, over = false;
+  let shown = 0, over = false, large = true;
   return {
+    // Whether the large things still have to go, which holds a picture up.
+    get large() { return large && !over; },
+    load(stage) {
+      if (this.large) sendLarge(list, textures, stage);
+      large = false;
+    },
     // Do a share of the work. True once everything is there.
     next(stage) {
       if (over) return true;
+      if (large) {
+        this.load(stage);
+        return false;
+      }
       if (jobs.length) {
         const until = performance.now() + budget;
         do jobs.shift()(stage); while (jobs.length && performance.now() < until);
