@@ -23,7 +23,7 @@ test('a reusable facial hair plugin keeps tint, geometry and disposal local to e
   for (const [lod, level] of human.lod.entries()) {
     assert.equal(beard(plain.lod[lod]), undefined);
     assert.deepEqual(skin(level).geometry.attributes.position.array, clean[lod]);
-    assert.equal(skin(level).material.color.getHexString(), 'bb9966');
+    assert.equal(skin(level).material.color.getHexString(), human.skinHex.slice(1));
     const mesh = beard(level), copy = beard(other.lod[lod]);
     assert.notEqual(mesh.geometry, copy.geometry);
     assert.notEqual(mesh.material, copy.material);
