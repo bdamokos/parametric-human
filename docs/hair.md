@@ -19,8 +19,8 @@ human.setPose({ joints: { head: { yaw: 35 } } });
 A [level](levels.md) picks one of these steps:
 
 - `solid`: locks without a hair texture.
-- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it.
-- `dense`: 2048 × 2048 textures and more [transition hairs](#hairline-and-partings) at LOD0. Combed styles also get more overlapping cards.
+- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so most styles take 25,000 to 46,000 triangles.
+- `dense`: 2048 × 2048 textures, up to six times as many triangles and more [transition hairs](#hairline-and-partings) at LOD0.
 
 Each style is one groom with three ways to draw it: solid locks, strand cards, and [individual strands](#strands-for-film) for offline renders. They share the same roots, partings and outline, so a figure looks the same up close in a film frame and live at the edge of a scene.
 
@@ -34,59 +34,59 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `short` | Side-part crop | – | 106,600 | 200,000 | 5,300 | 12,200 | 2,100 |
-| `buzz` | Buzz cut | – | 65,600 | 131,100 | 6,200 | 12,200 | 2,100 |
-| `textured_crop` | Textured crop | – | 91,600 | 172,400 | 5,000 | 12,200 | 2,100 |
-| `fade` | Taper fade | – | 90,600 | 176,600 | 7,200 | 12,200 | 2,100 |
-| `side_part` | Tapered side part | – | 131,200 | 245,600 | 5,700 | 12,200 | 2,100 |
-| `pixie` | Pixie crop | `straight` | 111,200 | 210,500 | 5,500 | 14,900 | 3,100 |
+| `short` | Side-part crop | – | 46,400 | 199,900 | 5,200 | 5,100 | 2,100 |
+| `buzz` | Buzz cut | – | 26,700 | 130,800 | 6,200 | 5,100 | 2,100 |
+| `textured_crop` | Textured crop | – | 38,700 | 167,800 | 4,900 | 5,100 | 2,100 |
+| `fade` | Taper fade | – | 41,200 | 176,100 | 7,100 | 5,100 | 2,100 |
+| `side_part` | Tapered side part | – | 51,100 | 245,500 | 5,700 | 5,100 | 2,100 |
+| `pixie` | Pixie crop | `straight` | 46,200 | 210,500 | 5,500 | 7,800 | 3,100 |
 
 ### Medium
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `bob` | Chin bob | `straight` | 131,200 | 214,900 | 24,400 | 66,900 | 23,500 |
-| `french_bob` | French bob with fringe | `straight` | 103,100 | 169,500 | 18,600 | 54,600 | 17,200 |
-| `wavy_bob` | Wavy bob, side part | `wavy` | 109,100 | 176,100 | 16,700 | 56,500 | 14,400 |
-| `lob` | Sleek long bob | `straight` | 108,300 | 176,400 | 18,400 | 57,100 | 17,100 |
-| `shag` | Shag with curtain fringe | `wavy` | 130,900 | 215,400 | 22,500 | 63,500 | 20,100 |
-| `shoulder_layers` | Shoulder-length layers | `wavy` | 121,100 | 199,200 | 20,000 | 60,600 | 18,400 |
-| `curtain_bangs` | Mid-length with curtain bangs | `straight` | 128,600 | 209,100 | 24,400 | 63,700 | 23,000 |
+| `bob` | Chin bob | `straight` | 33,500 | 214,900 | 24,300 | 38,100 | 23,500 |
+| `french_bob` | French bob with fringe | `straight` | 34,900 | 169,500 | 18,700 | 30,200 | 17,200 |
+| `wavy_bob` | Wavy bob, side part | `wavy` | 37,700 | 176,100 | 16,700 | 30,700 | 14,400 |
+| `lob` | Sleek long bob | `straight` | 35,900 | 176,400 | 18,200 | 31,100 | 17,100 |
+| `shag` | Shag with curtain fringe | `wavy` | 45,600 | 215,400 | 22,500 | 36,600 | 20,100 |
+| `shoulder_layers` | Shoulder-length layers | `wavy` | 40,500 | 199,200 | 20,000 | 33,600 | 18,400 |
+| `curtain_bangs` | Mid-length with curtain bangs | `straight` | 39,500 | 209,100 | 24,400 | 36,800 | 23,000 |
 
 ### Long
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `long` | Long, swept back | `straight` | 115,200 | 172,300 | 15,900 | 69,000 | 16,600 |
-| `long_straight` | Long and sleek | `straight` | 115,500 | 171,400 | 15,900 | 69,000 | 16,600 |
-| `long_waves` | Long loose waves | `wavy` | 157,600 | 234,800 | 21,300 | 90,100 | 22,600 |
-| `long_layers` | Long layers, side part | `straight` | 114,900 | 171,100 | 15,800 | 69,000 | 16,600 |
-| `half_up` | Half up, half down | `straight` | 117,000 | 185,500 | 15,800 | 71,500 | 17,200 |
-| `long_fringe` | Long with a soft fringe | `straight` | 115,100 | 170,900 | 16,300 | 71,700 | 17,300 |
+| `long` | Long, swept back | `straight` | 34,500 | 172,300 | 15,900 | 39,600 | 16,600 |
+| `long_straight` | Long and sleek | `straight` | 34,800 | 171,400 | 15,900 | 39,600 | 16,600 |
+| `long_waves` | Long loose waves | `wavy` | 43,800 | 234,800 | 21,300 | 54,700 | 22,600 |
+| `long_layers` | Long layers, side part | `straight` | 30,200 | 171,100 | 15,800 | 39,600 | 16,600 |
+| `half_up` | Half up, half down | `straight` | 33,100 | 185,500 | 15,800 | 41,400 | 17,200 |
+| `long_fringe` | Long with a soft fringe | `straight` | 34,300 | 170,900 | 16,300 | 41,600 | 17,300 |
 
 ### Curls, coils and locs
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 105,700 | 118,100 | 14,400 | 31,700 | 5,600 |
-| `short_curls` | Short tapered curls | – | 109,500 | 124,300 | 14,800 | 31,300 | 5,500 |
-| `twist_out` | Twist-out | – | 103,100 | 115,800 | 10,700 | 31,700 | 5,600 |
-| `curly_bob` | Curly bob | `curly` | 55,300 | 64,600 | 10,000 | 79,500 | 17,400 |
-| `long_curls` | Long ringlets | `curly` | 110,800 | 119,100 | 16,200 | 166,100 | 32,600 |
-| `locs` | Shoulder-length locs | `coily` | 109,400 | 108,200 | 15,500 | 61,400 | 9,400 |
+| `afro` | Rounded afro | – | 39,600 | 118,100 | 14,400 | 16,000 | 5,600 |
+| `short_curls` | Short tapered curls | – | 41,900 | 124,300 | 14,800 | 15,700 | 5,500 |
+| `twist_out` | Twist-out | – | 37,700 | 115,800 | 10,700 | 16,000 | 5,600 |
+| `curly_bob` | Curly bob | `curly` | 24,500 | 64,600 | 10,000 | 24,700 | 11,900 |
+| `long_curls` | Long ringlets | `curly` | 46,100 | 119,100 | 16,200 | 51,300 | 21,000 |
+| `locs` | Shoulder-length locs | `coily` | 33,900 | 108,200 | 15,500 | 21,700 | 9,400 |
 
 ### Updos, tails and braids
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `ponytail` | High ponytail | `tail` | 97,500 | 136,600 | 7,000 | 51,100 | 13,100 |
-| `braid` | Low braid | `braid` | 80,400 | 99,900 | 6,300 | 46,400 | 11,100 |
-| `bun` | High bun | – | 91,000 | 131,900 | 7,000 | 51,900 | 13,300 |
-| `low_ponytail` | Low ponytail | `tail` | 97,800 | 135,900 | 7,000 | 51,100 | 13,100 |
-| `chignon` | Chignon | – | 91,000 | 130,900 | 7,000 | 51,900 | 13,300 |
-| `pigtails` | Pigtails | `tail` | 128,400 | 178,700 | 9,200 | 57,200 | 15,200 |
-| `twin_braids` | Twin braids | `braid` | 124,000 | 153,600 | 11,200 | 54,400 | 13,300 |
-| `side_braid` | Side braid | `braid` | 79,700 | 99,700 | 6,300 | 46,400 | 11,100 |
+| `ponytail` | High ponytail | `tail` | 28,000 | 136,600 | 7,000 | 30,500 | 13,100 |
+| `braid` | Low braid | `braid` | 30,400 | 99,900 | 6,300 | 27,800 | 11,100 |
+| `bun` | High bun | – | 29,200 | 131,900 | 7,000 | 31,100 | 13,300 |
+| `low_ponytail` | Low ponytail | `tail` | 28,400 | 135,900 | 7,000 | 30,500 | 13,100 |
+| `chignon` | Chignon | – | 28,700 | 130,900 | 7,000 | 31,100 | 13,300 |
+| `pigtails` | Pigtails | `tail` | 33,300 | 178,700 | 9,200 | 35,500 | 15,200 |
+| `twin_braids` | Twin braids | `braid` | 40,000 | 153,600 | 11,200 | 35,800 | 13,300 |
+| `side_braid` | Side braid | `braid` | 30,200 | 99,700 | 6,300 | 27,800 | 11,100 |
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 

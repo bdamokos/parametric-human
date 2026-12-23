@@ -25,6 +25,8 @@ test('hairstyles follow the fitted head once and switch detail with the body', (
       const socket = human.socket('head');
       human.setPose({ root: { yaw: 17 }, joints: { head: { yaw: 37, pitch: -12 } } });
       assert.ok(triangles(human.lod[0]) > triangles(human.lod[1]));
+      // At the default level hair shares a browser frame with other figures.
+      assert.ok(triangles(human.lod[0]) < 55000, id + ' draws ' + triangles(human.lod[0]) + ' triangles');
       for (const level of [0, 1]) {
         human.setLOD(level);
         const meshes = hair(human.lod[level]);
