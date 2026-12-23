@@ -391,7 +391,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     }
     // A smile lifts the middle of the lower lid. Shut lids press it down again and
     // meet on a line that is almost straight from corner to corner.
-    const press = smoothstep(eye.closed, .3, 1), corner = margin.lower[0], slope = (margin.lower[COLUMNS - 1] - corner) / (COLUMNS - 1);
+    const press = smoothstep(eye.closed, .3, 1), corner = lower[0], slope = (lower[COLUMNS - 1] - corner) / (COLUMNS - 1);
     if (press) for (let c = 0; c < COLUMNS; c++) rise[c] -= press * max(0, rise[c] - LEVEL * max(0, corner + slope * c - margin.lower[c]));
     // The corners give way less than the middle. Spread the step between them.
     for (let pass = 0; pass < 6; pass++) for (let c = 1 + pass % 2; c < COLUMNS - 1; c += 2) rise[c] = .5 * rise[c] + .25 * (rise[c - 1] + rise[c + 1]);
