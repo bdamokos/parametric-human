@@ -15,7 +15,7 @@ const SLOPE = 2;           // steepest slope the map can hold
 const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
-const SMILE = [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]];
+const SMILE = [[.052, .441], [.065, .463], [.081, .498], [.098, .538], [.111, .578], [.116, .61]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its
@@ -92,7 +92,7 @@ function anatomy() {
   // cheek rounds up over it and the lip runs flat into it. One soft bracket
   // gathers outside it.
   line(down, 1.5, 2.9, SMILE, { ends: [.12, .5], wander: .5, swell: .34, inner: 0, soft: .7 });
-  line(down, .15, 2.4, [[.118, .515], [.131, .55], [.133, .592], [.125, .625]], { ends: [.4, .45], swell: .15 });
+  line(down, .15, 2.4, [[.137, .515], [.151, .55], [.154, .592], [.146, .625]], { ends: [.4, .45], swell: .15 });
   line(down, .6, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .16, wander: .3, soft: .78 });
   // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
   for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
@@ -197,7 +197,9 @@ export function creaseHeights(size) {
       const wall = (1 - soft) * exp(-1.5 * x * x / (.35 + x)) + soft * exp(-x * x / 3.2);
       const shoulder = rise[o] * exp(-(((x - 2.1 - 1.4 * soft) / (1.05 + .6 * soft)) ** 2)) * (1 - x * width / reach);
       const h = depth * share[o] * (shoulder - wall);
-      out[o] = h < 0 ? min(out[o] > 0 ? h : out[o] + .35 * h, h) : out[o] < 0 ? out[o] + .5 * h : max(out[o], h);
+      // A line cuts through the swelling of another without a step.
+      const old = out[o];
+      out[o] = old < 0 ? h < 0 ? min(old + .35 * h, h) : old + h - .5 * min(h, -old) : h < 0 ? max(old + 2 * h, h) : max(old, h);
       nearest[o] = Infinity;
     }
   }
@@ -288,7 +290,7 @@ export function lasting(s, y, age, own = () => 1) {
   const d = abs(s), here = own(s, y), L = typeof age === 'number' ? Object.fromEntries(groups.map(name => [name, name === 'neck' ? .5 * age : age])) : age;
   const all = groups.reduce((sum, name) => sum + L[name], 0) / groups.length;
   const lips = bell(y, .582, .03) * smooth(.075, .05, d);
-  const smile = smooth(.045, .06, d) * smooth(.125, .1, d) * smooth(.43, .47, y) * smooth(.63, .58, y);
+  const smile = smooth(.045, .06, d) * smooth(.14, .115, d) * smooth(.43, .47, y) * smooth(.63, .58, y);
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
   const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
   const outer = smooth(.15, .17, d) * smooth(.25, .22, d) * bell(y, .35, .06);
