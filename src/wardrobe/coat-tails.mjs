@@ -150,7 +150,7 @@ function panel(ctx, style, extras) {
   const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
   // Where the open quarters go: a stitch, how far across and forward, and how
   // much of the lift of the fingers it follows.
-  const metals = [], quarters = [], seam = [], laid = [];
+  const metals = [], quarters = [], seam = [], laid = [], edges = [];
   const opens = tailored && style === 'blazer';
   const edge = shade(main, .55), thread = shade(main, 1.14);
   const rib = main.clone().lerp(trim, .6);
@@ -222,7 +222,11 @@ function panel(ctx, style, extras) {
   }
 
   const { position } = upper.attributes;
-  for (const v of fit.rim) v.id = vertex(position.getX(v.i), position.getY(v.i), position.getZ(v.i), main);
+  for (const v of fit.rim) {
+    v.id = vertex(position.getX(v.i), position.getY(v.i), position.getZ(v.i), main);
+    // Under open fronts it goes back behind the shirt.
+    if (opens && v.outside) seam.push(v.id, .026 * (1 - smoothstep(abs(v.a), .36, .46)));
+  }
 
   // The facing stays down at the original waist when the outer front
   // rides up over a bent thigh. Turn it back above the tucked skin edge.
@@ -283,6 +287,7 @@ function panel(ctx, style, extras) {
       if (opens && abs(a) < 1.12) {
         const shift = spreadFront(a, d, sign);
         quarters.push(id, shift, 0, 0);
+        if (!a && !row.turn) edges.push(id, shift);
         if (row === rows[0]) seam.push(id, .012 * (1 - smoothstep(abs(a), .02, .38)));
         v.shift = shift;
       }
@@ -365,7 +370,7 @@ function panel(ctx, style, extras) {
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);
   motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,
-    level, belt, length, pelvis, forepart, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang });
+    level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang });
   return legs;
 }
 

@@ -128,6 +128,14 @@ for (const file of folder ? await readdir(folder) : []) {
         motion.unbutton(time);
         assert.ok(sewn().every((d, k) => d < lapped[k] + .001), 'the front tore from its quarter at ' + time);
       }
+      // Each front ends on its quarter, in one line from the lapel to the hem.
+      const { data: { edges, forepart: lap }, mesh: { geometry: { attributes: { position: p } } } } = tail;
+      const strip = mesh.geometry.attributes.position, corner = (position, i) => new Vector3().fromBufferAttribute(position, i);
+      for (const end of [corner(strip, closure.facing), corner(p, lap.first + lap.rows * (lap.cols + 1))]) {
+        const line = edges.filter((_, k) => !(k % 2)).map(i => corner(p, i)).filter(e => e.x * end.x > 0);
+        const [next] = line.sort((a, b) => Math.abs(a.y - end.y) - Math.abs(b.y - end.y));
+        assert.ok(Math.abs(next.z - end.z) < .004 && Math.abs(next.x - end.x) < .006, 'a step in the front edge ' + end.sub(next).toArray());
+      }
       const seated = { hip_l: { raise: 90 }, hip_r: { raise: 90 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } };
       for (const joints of [seated, {}]) {
         figure.setPose({ joints });

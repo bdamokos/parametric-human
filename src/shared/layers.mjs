@@ -434,7 +434,8 @@ function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1]) {
 
 // The clothes that can meet the hanging cloth, by their height in the pattern.
 // Both the stitches and the triangles run from the top down, so that all above
-// a height come first.
+// a height come first. Sleeves go with the arms, which settle on this cloth
+// afterwards.
 function innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
   const parts = [], corners = [];
   let count = 0;
@@ -443,7 +444,7 @@ function innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
     const map = new Int32Array(array.length / 3).fill(-1), ids = [];
     for (let k = 0; k < index.length; k += 3) {
       const face = [index[k], index[k + 1], index[k + 2]];
-      if (face.some(i => array[3 * i + 1] < low || array[3 * i + 1] > high || isSkin(mesh) && isArm(mesh, i))) continue;
+      if (face.some(i => array[3 * i + 1] < low || array[3 * i + 1] > high || isArm(mesh, i))) continue;
       for (const i of face) if (map[i] < 0) { map[i] = 0; ids.push(i); }
       corners.push({ face, map, low: Math.min(...face.map(i => array[3 * i + 1])) });
     }
