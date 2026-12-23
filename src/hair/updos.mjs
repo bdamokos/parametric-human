@@ -71,9 +71,9 @@ function body(figure, fit) {
     });
   }
   function near(p, reach, visit) {
-    const span = Math.ceil(reach / cell) * cell;
-    for (let x = p.x - span; x <= p.x + span; x += cell) for (let y = p.y - span; y <= p.y + span; y += cell) {
-      for (let z = p.z - span; z <= p.z + span; z += cell) for (const sample of cells.get(slot(x, y, z)) ?? []) visit(sample);
+    const n = Math.ceil(reach / cell);
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (let k = -n; k <= n; k++) {
+      for (const sample of cells.get(slot(p.x + i * cell, p.y + j * cell, p.z + k * cell)) ?? []) visit(sample);
     }
   }
   function nearest(p, reach, bare) {
