@@ -186,12 +186,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     }
     const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, worn, high, sleeve: Uint8Array.from(sheet.ids, i => sleeved(i) > .5), fabric,
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
-    return { points, index: sheet.index, beside, cells, hold, slip, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
+    return { points, index: sheet.index, pit: { x: joint.x, y: joint.y - .13 }, beside, cells, hold, slip, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
   }
 
   const none = [];
   // Tie points of the cut to the net round them, given their normals.
-  function* tie(P, lit, { points, index, beside, cells, hold, slip, low, side, deep, tight, slope, frame: { normal, first, second } }) {
+  function* tie(P, lit, { points, index, pit, beside, cells, hold, slip, low, side, deep, tight, slope, frame: { normal, first, second } }) {
     const size = hold.length, step = new Int32Array(size).fill(-1), reach = .05, cell = v => floor(v / reach) + 512;
     const apart = new Float64Array(size), found = new Int32Array(size), reached = new Int32Array(size), ring = new Int32Array(size);
     const faces = beside.map(() => []), wall = new Triangle(), spot = new Vector3(), foot = new Vector3(), best = new Vector3(), flat = new Vector3(), out = new Vector3(), lean = new Vector3();
@@ -248,10 +248,11 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       for (let k = 0; k < rings; k++) { const n = ring[k], e = (1 - max(0, apart[n] - off * off) / far) ** 2; near.push(3 * n); w.push(e); total += e; h += e * hold[n]; }
       if (h / total > .999) { near.length = w.length = begin; continue; }
       // A stitch in a crease leans both ways, and what is told by its frame
-      // would stick out where the crease opens. Go by the nearest face there.
+      // would stick out where the arm opens the crease. Go by the nearest face
+      // in the armpit. The seams of a quilt stay as they are.
       let bent = 0;
       for (let k = 0; k < rings; k++) { const n = 3 * ring[k]; bent += w[begin + k] / total * (1 - normal[n] * normal[o] - normal[n + 1] * normal[o + 1] - normal[n + 2] * normal[o + 2]); }
-      const crease = edge ? 0 : smoothstep(bent, .02, .08);
+      const crease = edge ? 0 : smoothstep(bent, .02, .08) * (1 - smoothstep(hypot(x - pit.x, y - pit.y), .06, .10));
       let least = Infinity, on = -1;
       if (crease) {
         spot.set(x, y, z);
