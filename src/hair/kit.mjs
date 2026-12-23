@@ -731,7 +731,7 @@ export function defineStyle(id, build, {
           });
         });
         for (const part of spare) unbury(part);
-        if (aged) parts.forEach(aged.apply);
+        if (aged) for (const part of parts) aged.apply(part, structure === 'coily' && !lengths.triangles.length);
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);

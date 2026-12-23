@@ -49,14 +49,15 @@ function pieces({ positions, triangles }) {
 
 /**
  * Bleach and thin the parts of a style. `tint` is the colour of its material,
- * `cover` its roots in the skin. Returns the cover that is left.
+ * `cover` its roots in the skin. `standing` hair is a mass that stands off the
+ * head all round, like an afro. Returns the cover that is left.
  */
 export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairline, tint, skin }) {
   const base = new Color(tint), white = ['r', 'g', 'b'].map(c => WHITE[c] / max(base[c], .004));
   const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
   const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
   const p = new Vector3(), d = new Vector3(), beside = new Vector3();
-  function apply(part) {
+  function apply(part, standing = false) {
     const { positions, triangles, colors, uv, strand, guides } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
     const count = positions.length / 3, lost = new Float32Array(count), thin = new Float32Array(count), aged = part.aged = new Float32Array(3 * count);
     for (let i = 0; i < count; i++) {
@@ -93,14 +94,16 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     if (uv || backing) for (let i = 0; i < count; i++) {
       p.fromArray(positions, 3 * i).sub(fit.centre);
       const r = d.copy(p).divide(fit.radii).length();
-      // Hair that hangs beside the face stays where it hangs. An afro comes down as it thins.
-      const low = hairline(atan2(d.x, d.z)) - d.y / r, hangs = smoothstep(r, 1.25, 1.4) * smoothstep(low, -.2, 0) + smoothstep(low, .02, .3);
-      if (hangs >= 1) continue;
+      // Hair that hangs beside the face stays where it hangs. A mass comes down to the
+      // skin where it ends, or one could look in under its edge.
+      const low = hairline(atan2(d.x, d.z)) - d.y / r, hangs = (standing ? 0 : smoothstep(r, 1.25, 1.4) * smoothstep(low, -.2, 0)) + smoothstep(low, .02, .3);
       const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length() * (1 + span[i] ** 2 / 600);
-      const down = (1 - hangs) * (uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) * max(0, above - mm) : max(smoothstep(lost[i], 0, .1), smoothstep(thin[i], .05, .6)) * max(0, above - .5 * mm));
+      const flat = standing ? max(smoothstep(lost[i], .04, .3), .8 * smoothstep(thin[i], .05, .5))
+        : uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) : max(smoothstep(lost[i], 0, .1), smoothstep(thin[i], .05, .6));
+      const down = max(0, 1 - hangs) * flat * max(0, above - (uv ? 1 : .5) * mm);
       // Where the temple has emptied, a card that starts on the skin beside it stays out of it.
-      const up = uv && above > -1.5 * mm ? clamp(.4 * mm - above, 0, .6 * mm) : 0;
-      if (down > 0 || up) p.multiplyScalar(1 + (up - max(0, down)) / r).add(fit.centre).toArray(positions, 3 * i);
+      const up = uv && above > -2.5 * mm ? clamp(.7 * mm - above, 0, .9 * mm) : 0;
+      if (down > 0 || up) p.multiplyScalar(1 + (up - down) / r).add(fit.centre).toArray(positions, 3 * i);
     }
     // Light reaches further into thin hair.
     for (let i = 0; i < count; i++) strand[4 * i + 3] = max(strand[4 * i + 3], .7 * smoothstep(max(thin[i], .8 * own.get(group[i]).most * (uv ? 1 : 0)), .02, .3));
@@ -110,7 +113,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     if (uv) for (let i = 0; i < count; i++) aged[3 * i + 1] = max(own.get(group[i]).root, .8 * lost[i]) ** .6;
     const keep = k => {
       // Sparse hair shows the scalp instead of a backing.
-      if (backing) return max(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) < .1 && min(thin[triangles[k]], thin[triangles[k + 1]], thin[triangles[k + 2]]) < .22;
+      if (backing) return max(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) < (standing ? .3 : .1) && (standing || min(thin[triangles[k]], thin[triangles[k + 1]], thin[triangles[k + 2]]) < .22);
       const { root, stay } = own.get(group[triangles[k]]);
       return root < .97 && stay > .6 * root * root;
     };
