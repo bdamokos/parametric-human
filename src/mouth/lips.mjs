@@ -8,14 +8,14 @@
 import { BufferAttribute, Vector3 } from 'three';
 import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
-import { smile, smileOf, tightness } from './smile.mjs';
+import { slackOf, smile, smileOf, tightness } from './smile.mjs';
 
 const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
 const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
-const FLESH = 1;    // How much more of it the skin around the lips keeps over the gums.
+const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
 const LAP = 3;      // How far the upper lip lies in front of the lower one.
 const PRESS = [.25, 1.2]; // Closed lips overlap by this much at each level of detail.
@@ -116,7 +116,7 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
   mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
   const level = {
     mesh, chart, rest, deltas, place, top, flesh, n, base: position.array.slice(),
-    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
+    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), slack: slackOf(chart, rest, deltas.get('expr_smile_duchenne')), smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
     fit: null, hidden: new Float64Array(COLUMNS), open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
   // The fitted face at rest decides how far its lips are from meeting.
@@ -188,7 +188,7 @@ function inside(map, sign, x, a, h, clear = SKIN) {
 }
 
 export function solveLips(level, weights, jaw, maps) {
-  const { profile, chart, points, shift, place, top, flesh, n } = level, { d } = chart;
+  const { profile, chart, points, shift, place, top, flesh, slack, n } = level, { d } = chart;
   const e = jaw.elements, { open, x: across, height } = level;
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
   pointsOf(level, { ...weights, [SEAL]: 0 });
@@ -248,13 +248,13 @@ export function solveLips(level, weights, jaw, maps) {
     const upper = slot(0, j, SEAM) + 1, lower = slot(1, j, SEAM) + 1, ahead = profile[lower] - forward[1][j] - profile[upper] + forward[0][j];
     forward[1][j] += loose * max(0, ahead - LAP) * smooth(3, .5, gapAt(level, j) + level.fit[j]);
   }
-  const give = GIVE * tightness(weights), follow = away => 1 - give * smooth(-5, 5, away);
+  const give = GIVE * tightness(weights), thin = away => give * smooth(-5, 5, away);
   for (const side of [0, 1]) {
     forward[side] = even(forward[side]);
     if (side && tuck) forward[1] = forward[1].map((v, j) => v - back[j]);
     for (let j = 0; j < COLUMNS; j++) for (let k = 0; k < K; k++) {
       const q = slot(side, j, k);
-      profile[q + 1] -= follow(ROWS[k]) * forward[side][j];
+      profile[q + 1] -= (1 - thin(ROWS[k])) * forward[side][j];
       profile[q + 2] += up[side][j];
     }
   }
@@ -290,7 +290,8 @@ export function solveLips(level, weights, jaw, maps) {
     if (near) {
       const j = place[v] | 0, t = place[v] - j, w = top[v];
       const mix = list => (1 - w) * (list[1][j] * (1 - t) + list[1][j + 1] * t) + w * (list[0][j] * (1 - t) + list[0][j + 1] * t);
-      shift[q + 1] = -near * follow(d[v]) * mix(forward);
+      const ahead = mix(forward);
+      shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));
       shift[q + 2] = near * mix(up);
     }
     // What still touches a tooth or a gum is moved on its own.
@@ -302,11 +303,10 @@ export function solveLips(level, weights, jaw, maps) {
       if (upper) {
         // Just behind the front of the row a lip spans the notches between the teeth.
         if (upper.forward < 1.5) upper.away = max(upper.away, smooth(1.5, .9, upper.forward) * (h - maps.upper.rim.at(x)[1] + SKIN));
-        // Under the edge or in front of it, whichever is closer. Halfway between
-        // the two it goes both ways, or it would stay inside.
+        // Under the edge or in front of it, whichever is closer.
         const under = w0(top[v]) ? smooth(-.8, .8, upper.forward - upper.away) : 0;
-        if (under) shift[q + 2] -= min(1, 2 * under) * min(3, upper.away);
-        ahead = min(1, 2 - 2 * under) * smooth(0, .7, upper.away) * min(4, upper.forward);
+        if (under) shift[q + 2] -= under * min(3, upper.away);
+        ahead = (1 - under) * smooth(0, .7, upper.away) * min(4, upper.forward);
       }
       const [a1, h1] = own(a, h), lower = inside(maps.lower, 1, x, a1, h1, clear);
       if (lower && lower.forward < 6 && !w0(1 - top[v])) ahead = max(ahead, lower.forward);

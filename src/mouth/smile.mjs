@@ -18,6 +18,7 @@ const SPREAD = 1.3;      // millimetres that the corners go further out on an op
 const RAISE = 2.7;       // millimetres that the edge of the upper lip rises to bare the teeth
 const STAY = 5;          // and that the lower lip stays behind
 const PART = [.2, .95];  // strengths of a felt smile between which the lips part
+const THICK = 1;         // millimetres of flesh that stay between the skin and the lining
 const WIDE = .25;        // the opening of the jaw at which every smile bares the teeth
 
 /**
@@ -30,12 +31,14 @@ export function smileOf({ d, across, up }) {
   const [hold, spread, rise, stay] = [1, 2, 3, 4].map(() => new Float32Array(d.length)), left = Float32Array.from(across, a => smooth(-.4, .4, a));
   d.forEach((away, v) => {
     const a = abs(across[v]), top = smooth(-.15, .15, up[v]), low = 1 - top, inner = smooth(-26, -8, away);
+    // The edge of a lip slides over its lining, which stays with the gums.
+    const edge = smooth(-16, -2, away);
     // The lower lip lets go of the corner sooner than the cheek does.
     const lip = low * smooth(26, 6, away);
     hold[v] = HOLD * smooth(.3 + .35 * lip, .95 + .05 * lip, a) * smooth(58, 30, away) * inner;
     spread[v] = Math.sign(across[v]) * SPREAD * hold[v] / HOLD;
-    rise[v] = RAISE * inner * top * (1 - .65 * smooth(0, 12, away) - .35 * smooth(12, 26, away)) * max(0, 1 - a * a) ** 1.5;
-    stay[v] = STAY * inner * low * smooth(26, 5, away) * (1 - a ** 3);
+    rise[v] = RAISE * edge * top * (1 - .65 * smooth(0, 12, away) - .35 * smooth(12, 26, away)) * max(0, 1 - a * a) ** 1.5;
+    stay[v] = STAY * edge * low * smooth(26, 5, away) * (1 - a ** 3);
   });
   return { hold, spread, rise, stay, left };
 }
@@ -46,6 +49,33 @@ const freeOf = weights => 1 - min(1, max(...BUSY.map(name => weights[name] ?? 0)
 export function tightness(weights) {
   const w = name => weights[name] ?? 0;
   return freeOf(weights) * min(1, w('smile') + w(FELT) + .5 * (w('expr_smile_social_l') + w('expr_smile_social_r')));
+}
+
+/**
+ * How far each point of the skin can go back, in millimetres, before it reaches
+ * the lining of the lips, at rest or in a full smile. A child has little there.
+ */
+export function slackOf({ d }, rest, felt) {
+  const lining = [], out = new Float32Array(d.length).fill(Infinity);
+  d.forEach((away, v) => away < -2 && away > -40 && lining.push(3 * v));
+  for (const moved of [null, felt]) {
+    const at = i => rest[i] + (moved?.[i] ?? 0);
+    const sheet = lining.map(q => [at(q), at(q + 1), at(q + 2)]);
+    d.forEach((away, v) => {
+      if (away < 2 || away > 36) return;
+      const x = at(3 * v), h = at(3 * v + 2);
+      let sum = 0, total = 0, beside = Infinity;
+      for (const [x1, a1, h1] of sheet) {
+        const gap = (x1 - x) ** 2 + (h1 - h) ** 2, w = 1 / (gap + .1) ** 3;
+        sum += w * a1;
+        total += w;
+        beside = min(beside, gap);
+      }
+      // Beyond the edge of the lining nothing is in the way.
+      out[v] = min(out[v], max(0, sum / total - at(3 * v + 1) - THICK) + 9 * smooth(2.5, 5, beside ** .5));
+    });
+  }
+  return out;
 }
 
 /** Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none. */

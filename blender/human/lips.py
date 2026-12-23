@@ -331,8 +331,7 @@ def targets(ctx):
         move = lip.roll(move, 8, -1, lip.near(14, 18)*soft*share)
         move = lip.meet(move)
         move += lip.push(slide*share, wide=wide)+lip.push(near*share, up=along)+lip.push(share, up=thin)
-        # Part of a polite smile lies in the face at rest, where the lips are loose.
-        move += lip.push(share, forward=lean*(2/3 if 'social' in name else 1))
+        move += lip.push(share, forward=lean)
         ctx.expression[name] += lip.full(move)
         ctx.expression[name][c.ids, 1] -= 1.3*k*ease*share
         ctx.expression[name][c.ids] = c.even(ctx.expression[name][c.ids], pinch)
