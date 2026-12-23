@@ -69,16 +69,15 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
       for (let c = 0; c < 3; c++) colors[3 * i + c] *= 1 + w * (white[c] - 1);
     }
     if (!(thinning > .01)) return;
-    // What is left lies flatter, and its backing ends in the skin.
-    const reach = Float32Array.from({ length: count }, (_, i) => p.fromArray(positions, 3 * i).sub(fit.centre).divide(fit.radii).length()), low = new Map();
-    reach.forEach((r, i) => low.set(group[i], min(r, low.get(group[i]) ?? r)));
-    reach.forEach((r, i) => {
+    // What is left lies flatter, all layers alike, or they would cut through
+    // each other. The backing ends in the skin.
+    for (let i = 0; i < count; i++) {
       p.fromArray(positions, 3 * i).sub(fit.centre);
-      // A card stays a millimetre off the skin.
-      const floor = uv ? (skin?.(d.copy(p).divide(fit.radii))?.reach ?? r) + 1 / p.length() * r : 0;
-      const down = uv ? min(.9 * smoothstep(thin[i], .05, .6) * (r - low.get(group[i])), r - floor) : smoothstep(lost[i], 0, .1) * max(0, r - .98);
-      if (down > 0 && r < 1.4) p.fromArray(positions, 3 * i).sub(fit.centre).multiplyScalar(1 - down / r).add(fit.centre).toArray(positions, 3 * i);
-    });
+      const r = d.copy(p).divide(fit.radii).length();
+      if (r > 1.4) continue;
+      const down = uv ? .75 * smoothstep(thin[i], .05, .6) * max(0, r - (skin?.(d)?.reach ?? r) - r / p.length()) : smoothstep(lost[i], 0, .1) * max(0, r - .98);
+      if (down > 0) p.multiplyScalar(1 - down / r).add(fit.centre).toArray(positions, 3 * i);
+    }
     // Light reaches further into thin hair.
     for (let i = 0; i < count; i++) strand[4 * i + 3] = max(strand[4 * i + 3], .7 * smoothstep(max(thin[i], .8 * own.get(group[i]).most * (uv ? 1 : 0)), .02, .3));
     // Hairs go one by one. The material leaves out this share of each card. A
