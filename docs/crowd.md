@@ -69,7 +69,7 @@ Each thing keeps a joint of its own, so it stays where `pose` puts it. The bake 
 
 A double has the folds of the pose it was baked in, `reference`, which is standing with arms and legs a little apart. A long skirt on somebody who sits therefore bends without new folds.
 
-The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result per vertex with `mesh.userData.colorAt = index => color`.
+The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result: per vertex with `mesh.userData.colorAt = index => color`, or as a texture for the mesh's `uv` with `mesh.userData.wholeColour = width => texture`.
 
 The coarsest of the three levels is meant for people of 60 pixels and less, the finest for up to 420. For people who fill the picture, put a closer level in front:
 
