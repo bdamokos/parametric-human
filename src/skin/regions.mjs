@@ -28,9 +28,9 @@ function face(s, y, out) {
   const below = smooth(.7, .78, y), scalp = smooth(.13, .07, y) + smooth(.3, .4, d) * smooth(.34, .28, y);
   const open = (1 - lids) * (1 - lips) * (1 - ear);
   Object.assign(out, {
-    pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin - .1 * scalp),
+    pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin + .38 * upperLip - .1 * scalp),
     lines: max(.62 * lids, open * (.33 + .08 * forehead + .33 * below + .06 * side)),
-    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .3 * upperLip) + .22 * lids,
+    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .7 * upperLip) + .22 * lids,
     fuzz: open * (1 - .9 * nose) * min(1, .34 + .5 * jaw + .4 * side + .3 * upperLip + .12 * forehead) + .5 * ear,
     thin: .04 + .94 * ear + .5 * wing + .28 * tip + .3 * lids + .22 * lips,
     freckle: open * min(1, .25 + .9 * cheek + .9 * medial + .8 * bell(d, 0, .05) * bell(y, .42, .06) + .4 * forehead) * (1 - .8 * below) * smooth(.04, .12, y),
