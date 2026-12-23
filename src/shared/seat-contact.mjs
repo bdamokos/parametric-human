@@ -61,10 +61,10 @@ function regions(skeleton, level = 0) {
   if (!cache.has(skeleton)) cache.set(skeleton, []);
   if (cache.get(skeleton)[level]) return cache.get(skeleton)[level];
   const worn = wornLevels.get(skeleton);
-  return cache.get(skeleton)[level] = worn ? worn.quietly(() => sort(skeleton, worn.lod[level])) : sort(skeleton, []);
+  return cache.get(skeleton)[level] = worn ? worn.quietly(() => sort(skeleton, worn.lod[level], worn.cut)) : sort(skeleton, []);
 }
 
-function sort(skeleton, meshes) {
+function sort(skeleton, meshes, cut) {
   const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), sleeves: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name : null);
@@ -101,7 +101,10 @@ function sort(skeleton, meshes) {
       if (!face.every(id => map.has(id))) continue;
       faces.push(...face.map(id => map.get(id)));
     }
-    if (faces.length) result.body.push({ ...skinner(mesh, [...map.keys()]), faces: Uint32Array.from(faces) });
+    if (faces.length) {
+      const array = cut?.get(mesh) ?? position.array, pattern = Float32Array.from([...map.keys()].flatMap(id => [array[3 * id], array[3 * id + 1], array[3 * id + 2]]));
+      result.body.push({ ...skinner(mesh, [...map.keys()]), faces: Uint32Array.from(faces), pattern });
+    }
     for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...skinner(mesh, sleeves[s]), cloth: name?.startsWith('Garment_') });
     for (const [key, ids] of own) {
       if (!result.patches.has(key)) result.patches.set(key, []);
@@ -140,15 +143,15 @@ export function seatBottom(skeleton, seat, forward, length) {
 
 // Spots all over the clothes, close enough together to stand for them in a
 // relief: one on a small triangle, more on a large one, and one of several that
-// lie side by side.
-const pitch = .008, wide = 2 * Math.ceil(.52 / pitch), outside = -1e3, far = .3, apart = .008;
+// lie side by side in the pattern.
+const pitch = .005, wide = 2 * Math.ceil(.52 / pitch), outside = -1e3, far = .3, apart = .005;
 function spotsOf(body) {
   const taken = new Set(), a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3(), cell = v => Math.floor(v / apart) & 1023;
-  return body.map(({ points, faces }) => {
+  return body.map(({ points, faces, pattern }) => {
     const corners = [], shares = [];
     for (let t = 0; t < faces.length; t += 3) {
       const ids = [3 * faces[t], 3 * faces[t + 1], 3 * faces[t + 2]];
-      [a, b, c].forEach((p, k) => p.fromArray(points, ids[k]));
+      [a, b, c].forEach((p, k) => p.fromArray(pattern, ids[k]));
       const cuts = Math.min(8, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (2 * apart)));
       n.subVectors(b, a).cross(c.clone().sub(a));
       const facing = [n.x, n.y, n.z].reduce((most, v, k, all) => Math.abs(v) > Math.abs(all[most]) ? k : most, 0), side = 2 * facing + (n.getComponent(facing) > 0);

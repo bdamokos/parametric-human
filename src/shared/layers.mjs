@@ -11,7 +11,7 @@ const { smoothstep, clamp, lerp } = MathUtils;
 const pitch = .019, cell = .022;
 // Cloth thickness between the two faces, the room an allowance out of sight
 // needs, and the deepest crossing to resolve.
-const gap = .0045, hidden = .001, reach = .1;
+const gap = .0055, hidden = .001, reach = .1;
 // Room around the middle of a patch of cloth that keeps all of it clear.
 const clear = .012;
 // The turned back of a hem meets the creases of the trousers before its face
@@ -1150,7 +1150,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
       for (let i = 0; i < count; i++) {
         const over = thin - room[i];
         if (!(over > 0 && lapped[i])) continue;
-        const shift = over - thin * (1 - Math.exp(-over / thin));
+        // Cloth far outside the coat goes past it and not under it.
+        const shift = (over - thin * (1 - Math.exp(-over / thin))) * (1 - MathUtils.smoothstep(over, .08, .14));
         for (let a = 0; a < 3; a++) placed[3 * i + a] -= shift * out[3 * i + a];
       }
     };

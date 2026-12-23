@@ -54,7 +54,14 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
   }
   // The solved shapes around a pose and their weights. Beyond the grid the
   // outermost shape holds, unless the axis closes on itself.
-  function around(values, visit) {
+  function around(values, visit, near = 0) {
+    // A movement goes furthest between two of the poses it is prepared from,
+    // so shapes just out of reach of a pose are asked for as well.
+    if (wanted && !near) for (let a = 0; a < axes.length; a++) for (const side of [-.08, .08]) {
+      const beside = Array.from(values);
+      beside[a] += side * (axes[a].at(-1) - axes[a][0]) / Math.max(1, sizes[a] - 1);
+      around(beside, () => {}, 1);
+    }
     for (let a = 0; a < axes.length; a++) {
       const knots = axes[a], v = values[a], closed = period[a];
       let i = 0;

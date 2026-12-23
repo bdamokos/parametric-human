@@ -190,6 +190,21 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 
+  // Squeezed into the room under a coat, a skirt over one raised knee was drawn
+  // up by a hand's breadth and more and left both legs bare.
+  if (file.startsWith('male')) test(file + ' a coat leaves a skirt its length over one raised knee', () => {
+    const [bare, coated] = [['a_line_skirt', 'henley'], ['a_line_skirt', 'henley', 'peacoat']].map(wardrobe => {
+      const figure = assembleHuman(base, { build: 'athletic', wardrobe, pose: { joints: { hip_l: { raise: 90, abduct: 3 }, knee_l: { flex: 90 } } } });
+      release(figure);
+      const low = [Infinity, Infinity];
+      for (const mesh of slot(figure, 0, 'Garment_bottom')) eachFace(mesh, face => {
+        for (const p of face) low[p.x > 0 ? 0 : 1] = Math.min(low[p.x > 0 ? 0 : 1], p.y);
+      });
+      return low;
+    });
+    for (const side of [0, 1]) assert.ok(Math.abs(bare[side] - coated[side]) < .03, `the hem hangs at ${coated[side]} under the coat and at ${bare[side]} without`);
+  });
+
   // A skirt goes round both legs. Solved for each leg on its own, the cloth over
   // a raised knee was torn open by it, or slid off behind it.
   test(file + ' one raised knee stays under the skirt', () => {
