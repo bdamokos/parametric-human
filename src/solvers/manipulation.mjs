@@ -337,7 +337,7 @@ export function planManipulation(human, object, options = {}) {
       const reset = base ? 0 : move.open ?? 0;
       // During a reset the pads slide just clear of the skirt. The hand
       // stays curled around the lid, ready for the next purchase.
-      const open = 1 - closed * (1 - reset * (spec.style === 'cap' ? capSpread : 1));
+      const open = 1 - closed * (1 - reset * (keep || spec.style === 'cap' ? capSpread : 1));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
       // Separate the two sides of the pinch before backing off the key.
       const withdraw = spec.style === 'lateral' && leaving ? ease((open - .32) / .68) : open * open;

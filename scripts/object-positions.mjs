@@ -24,6 +24,9 @@ const hip = { raise: 91, abduct: 6 }, knee = { flex: 95 };
 const seated = { seat: true, surfaceY: .45, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } };
 const arms = ['l', 'r'].flatMap(s => ['upperarm_', 'lowerarm_', 'hand_'].map(n => n + s));
 const heights = { key: [.95, 1, 1.05], lever: [1, 1.05, 1.1], switch: [1, 1.05, 1.1] };
+const quadrupod = structuredClone(OBJECTS.pen);
+quadrupod.handles[0].style = 'quadrupod';
+const examples = { ...OBJECTS, quadrupod };
 
 for (const [family, stature, recipe] of figures) {
   const who = stature + ' ' + family;
@@ -34,12 +37,14 @@ for (const [family, stature, recipe] of figures) {
       level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
-    for (const [name, object] of Object.entries(OBJECTS)) for (const hand of ['left', 'right']) {
+    for (const [name, object] of Object.entries(examples)) for (const hand of ['left', 'right']) {
       const wall = heights[name], bottom = wall ? 0 : readObject(object, hand).baseY;
       const label = [who, name, hand].join(' ');
       await t.test(label, async group => {
         const ordinary = planManipulation(human, object, { hand });
         const [x, y, z] = ordinary.sample(0).fixed.position;
+        const expected = wall ? wall[1] : .90;
+        assert.ok(Math.abs(y + bottom - expected) < 1e-6, 'default height for ' + label);
         for (const height of wall ?? [.72, .76, .85, .90, .95]) {
           const place = label + ' at ' + height + ' m';
           await group.test(place, () => {
