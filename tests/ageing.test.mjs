@@ -63,7 +63,8 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       within(name + ' left', b / a, left - .13, left + .13);
     }
     // Heathcote 1995: .22 mm a year. The whole ear, by its vertices beside the head.
-    const [a, b] = height(p => p.x > 73 && p.z < -78 && p.z > -125 && p.y > -60 && p.y < 45);
+    const [side, , front] = young.meta.landmarks.ear_l.position.map((v, i) => 1000 * (v - (i === 2 ? young.meta.eyes.l[2] : 0)));
+    const [a, b] = height(p => p.x > side - 4 && p.z < front + 4 && p.z > front - 47 && p.y > -60 && p.y < 45);
     within('ear', b - a, 5, 12);
     // Zappala 2021: 7 degrees more between the ends of the chest. The rest is posture of the neck.
     const lean = human => {

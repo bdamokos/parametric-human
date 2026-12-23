@@ -8,7 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { samplePeople } from 'parametric-human/population';
 import { carries, lids, lips } from './support/face.mjs';
-import { body } from './support/mouth.mjs';
+import { body, named } from './support/mouth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const { traits } = contract.face, sides = ['nose_side', 'chin_side', 'mouth_tilt', 'brow_tilt'];

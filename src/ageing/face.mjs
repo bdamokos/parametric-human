@@ -13,7 +13,7 @@ const bell = (d, size) => exp(-.5 * (d / size) ** 2);
 const across = (d, size) => d / size * exp(.5 * (1 - (d / size) ** 2));
 
 // Works in millimetres: `w` from the midline, `y` and `z` from the eye.
-function fields(a, { tip, base, lower, parting, chin }, eye) {
+function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
   const from = p => [(p[1] - eye.y) / mm, (p[2] - eye.z) / mm], ex = eye.x / mm;
   const [tipY, tipZ] = from(tip), [baseY, baseZ] = from(base), [mouthY] = from(parting), [chinY] = from(chin), [, lipZ] = from(lower);
   // The depth of the corners of the mouth, wherever the lips meet.
@@ -74,7 +74,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
     dx += .9 * clock * w / 17 * bell(w - 12, 9) * bell(y - baseY - 6, 8) * smoothstep(z, baseZ - 18, baseZ);
 
     // Ears grow down from where they are held, most at the lobe.
-    const ear = smoothstep(w, 66, 73) * smoothstep(z, -132, -118) * (1 - smoothstep(z, -84, -74)) * smoothstep(y, -72, -55);
+    const ear = smoothstep(w, earX - 11, earX - 4) * smoothstep(z, earZ - 54, earZ - 40) * (1 - smoothstep(z, earZ + 2, earZ + 12)) * smoothstep(y, -72, -55);
     if (ear) {
       dy += ear * a.earLength * (-.75 * smoothstep(-y, -22, 40) + .12 * smoothstep(y, 0, 24));
     }
@@ -99,5 +99,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
 /** Give a figure in its bind pose the shape of its age, or return null at 25 and below. */
 export function applyAge(parts, meta, identity, amounts, own) {
   if (!amounts?.clock) return null;
-  return applyShape(parts, meta, identity, AGED, (landmarks, eye) => fields(amounts, landmarks, eye), own);
+  // The front of the ear, from the midline and in depth.
+  const { position, offsets } = meta.landmarks.ear_l;
+  const ear = k => Object.entries(offsets).reduce((sum, [name, by]) => sum + (identity[name] ?? 0) * by[k], position[k]);
+  return applyShape(parts, meta, identity, AGED, (landmarks, eye) => fields(amounts, landmarks, eye, [ear(0) / mm, (ear(2) - eye.z) / mm]), own);
 }
