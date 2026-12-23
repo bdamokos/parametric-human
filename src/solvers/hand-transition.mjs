@@ -131,7 +131,7 @@ export function planHandTransition(skeleton, side, from, to) {
     });
   }
   function at(u) {
-    const t = max(0, min(1, u)), s = samples * t * t * t * (t * (6 * t - 15) + 10), i = min(samples - 1, Math.floor(s));
+    const t = max(0, min(1, u)), s = samples * t * t * (.25 * (3 - 2 * t) + .75 * t * (t * (6 * t - 15) + 10)), i = min(samples - 1, Math.floor(s));
     return curve(i, s - i).slice(0, -2);
   }
   return { model, at, angles: u => namedAngles(model, at(u)), apply(u) { model.apply(at(u)); } };

@@ -533,12 +533,28 @@ function survey(skin, reach, found) {
 
 // Deepest overlap between two digits, and between a digit and the palm. The
 // ball of the thumb belongs to the palm up to its last row of triangles.
+// Whether the skin of digit `r` closes round a point. Beside a folded joint the
+// nearest skin can face away from a point that is outside.
+export function within({ posed: P, faces, region }, i, r) {
+  const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
+  let sum = 0;
+  for (const [a, b, c] of faces) {
+    if (region[a] !== r && region[b] !== r && region[c] !== r) continue;
+    const ax = P[3 * a] - x, ay = P[3 * a + 1] - y, az = P[3 * a + 2] - z, bx = P[3 * b] - x, by = P[3 * b + 1] - y, bz = P[3 * b + 2] - z, cx = P[3 * c] - x, cy = P[3 * c + 1] - y, cz = P[3 * c + 2] - z;
+    const A = Math.sqrt(ax * ax + ay * ay + az * az), B = Math.sqrt(bx * bx + by * by + bz * bz), C = Math.sqrt(cx * cx + cy * cy + cz * cz);
+    sum += Math.atan2(ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx),
+      A * B * C + (ax * bx + ay * by + az * bz) * C + (ax * cx + ay * cy + az * cz) * B + (bx * cx + by * cy + bz * cz) * A);
+  }
+  // Two pi round a point inside, nothing outside, but for the open root.
+  return sum > Math.PI;
+}
+
 export function overlap(skin, values) {
   if (values) poseSkin(skin, values);
   const result = { digits: 0, palm: 0, pair: null }, { region, faces } = skin;
   contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => {
     const other = Math.min(...faces[face].map(f => region[f])), key = region[i] === PALM || faces[face].some(f => region[f] === PALM) ? 'palm' : 'digits';
-    if (-gap > result[key]) {
+    if (-gap > result[key] && (-gap < .0005 || region[i] === PALM || within(skin, i, other))) {
       result[key] = -gap;
       if (key === 'digits') result.pair = DIGITS[region[i]] + '-' + DIGITS[other];
     }

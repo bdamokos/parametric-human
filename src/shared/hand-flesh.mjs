@@ -4,7 +4,7 @@
 // Works on the contact skin of `handSkin` as it is posed, in metres.
 import { Matrix4, Vector3 } from 'three';
 import { DIGITS } from './hand-model.mjs';
-import { handSkin, placeSkin, probe } from './hand-contact.mjs';
+import { handSkin, placeSkin, probe, within } from './hand-contact.mjs';
 
 const PALM = DIGITS.length, pairs = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [1, 3], [2, 4]];
 const smooth = (a, b, x) => {
@@ -249,6 +249,7 @@ export function squeeze(skin, eased = null, passes = 4) {
     const [a, b, c] = faces[face];
     // The root of a finger folds onto the palm, that is one skin.
     if (region[i] === PALM && [a, b, c].some(k => root[k])) return;
+    if (any && gap < -.0005 && region[i] !== PALM && !within(skin, i, Math.min(region[a], region[b], region[c]))) return;
     // Each side gives by its softness. What a point takes from a triangle, the
     // corners of the triangle share, so a hard nail sinks between them.
     const other = u * yields[a] + v * yields[b] + w * yields[c], all = yields[i] + other || 1, whole = -strength * gap, theirs = whole * other / all / (u * u + v * v + w * w);
@@ -257,6 +258,7 @@ export function squeeze(skin, eased = null, passes = 4) {
     give(b, v * theirs, -nx, -ny, -nz);
     give(c, w * theirs, -nx, -ny, -nz);
   };
+  let any = false;
   // How far the skin of each digit went at most so far. Only a point with less
   // room than that needs another look.
   const gone = new Float64Array(PALM + 1), room = new Map();
@@ -270,13 +272,14 @@ export function squeeze(skin, eased = null, passes = 4) {
       press(i, face, u, v, w, nx, ny, nz, gap);
     }, (i, free) => { left[i] = by + free; });
   };
-  const furthest = () => {
+  const went = way => {
     const most = new Float64Array(PALM + 1);
-    for (let i = 0; i < count; i++) if (deep[i] > most[region[i]]) most[region[i]] = deep[i];
-    most.forEach((d, r) => { gone[r] += d; });
-    return Math.max(...most);
+    for (let i = 0; i < count; i++) {
+      const x = way[3 * i], y = way[3 * i + 1], z = way[3 * i + 2];
+      if (x || y || z) most[region[i]] = Math.max(most[region[i]], x * x + y * y + z * z);
+    }
+    most.forEach((d, r) => { gone[r] += Math.sqrt(d); });
   };
-  let any = false;
   const round = () => {
     push.fill(0);
     deep.fill(0);
@@ -284,7 +287,9 @@ export function squeeze(skin, eased = null, passes = 4) {
       look(a, b);
       look(b, a);
     }
-    if (furthest() < 1e-4) return false;
+    if (!deep.some(d => d >= 1e-4)) return false;
+    drag(skin, next);
+    went(push);
     for (let i = 0; i < 3 * count; i++) {
       moved[i] += push[i];
       posed[i] += push[i];
@@ -297,11 +302,31 @@ export function squeeze(skin, eased = null, passes = 4) {
   const before = posed.slice();
   swell(skin, next, eased ? moved.map((v, i) => v - eased[i]) : moved, moved);
   level(skin, next, eased, moved);
-  for (let i = 0; i < count; i++) deep[i] = Math.hypot(posed[3 * i] - before[3 * i], posed[3 * i + 1] - before[3 * i + 1], posed[3 * i + 2] - before[3 * i + 2]);
-  furthest();
+  went(posed.map((v, i) => v - before[i]));
+  // In a fold the nearest skin changes sides without any point going far.
+  for (const left of room.values()) for (let i = 0; i < count; i++) if (root[i] || skin.folded?.[i] > .5) left[i] = 0;
   skin.pose++;
   for (let pass = 0; pass < 2 * passes && round(); pass++);
   return moved;
+}
+
+// Skin is one sheet: what is pushed takes its neighbours along, and goes a
+// little the way that they go.
+function drag({ push, deep, soft, count }, next) {
+  const own = push.slice();
+  for (let i = 0; i < count; i++) {
+    const list = next[i];
+    let n = 0, x = 0, y = 0, z = 0;
+    for (const j of list) if (deep[j]) {
+      n++;
+      x += own[3 * j];
+      y += own[3 * j + 1];
+      z += own[3 * j + 2];
+    }
+    if (!n) continue;
+    const by = deep[i] ? .3 / n : Math.min(1, soft[i]) / list.length;
+    [x, y, z].forEach((v, k) => { push[3 * i + k] = (deep[i] ? .7 * own[3 * i + k] : 0) + by * v; });
+  }
 }
 
 // The thick skin of the palm bends in wide curves, so a dent draws in the skin
