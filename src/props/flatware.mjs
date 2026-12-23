@@ -41,13 +41,13 @@ function profile(id, center, half, sections, roundness) {
 
 export function flatware(type) {
   const knife = type === 'knife';
-  const handle = knife
-    ? profile('shaft', [0, 153, 0], [4.2, 65, 5.2], [
-      [88, 3.8, 5], [91, 4.2, 5.2], [181, 4.2, 5.2], [206, 6, 8], [214, 5.7, 7.5], [218, 2, 4],
-    ])
-    : profile('shaft', [0, 129, 0], [6.5, 68, 3.6], [
-      [61, 4, 2.4], [69, 6.5, 3.6], [161, 6.5, 3.6], [182, 8, 3.2], [191, 8, 3], [195, 6, 2.6], [197, 2, 2],
-    ]);
+  // The index and ring fingers can bear on opposite edges of the
+  // handle. Give the mesh and the grip the same rounded section.
+  const handle = {
+    id: 'shaft', color: '#c4cbd0', metalness: .71, cornerRadius: .0021,
+    center: [0, knife ? .153 : .129, 0],
+    half: knife ? [.0042, .065, .0052] : [.0065, .068, .0036],
+  };
   if (knife) return [handle, profile('blade', [0, 44, 3], [1.4, 44, 10], [
     [0, .35, 1, -2], [2, .65, 5, -1], [6, .75, 8, 1.6], [14, .8, 10, 3], [60, .95, 10, 3],
     [78, 1.2, 8, 1], [87, 1.4, 6, -.5], [90, 2.8, 5.9],
