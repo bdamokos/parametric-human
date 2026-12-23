@@ -223,6 +223,8 @@ const field = new Float64Array(grid.rows * grid.columns), bins = new Float64Arra
 const top = new Float64Array(rim), kernelY = blur(round.y * soft, grid.y, reach), kernels = new Map();
 // Half a Gaussian on the grid, and the height a landmark loses by standing
 // between two nodes, for 32 places on the way.
+// In depth it reaches seven deviations, where a landmark has sunk 7 cm. Cut
+// off sooner, a hip still in play would switch the outline on and off.
 function blur(width, step, wide) {
   const at = d => Math.exp(-.5 * (d * step) ** 2 / width);
   return { wide, weight: Float64Array.from({ length: wide + 1 }, (_, i) => at(i)),
@@ -233,7 +235,7 @@ function outline(trunk, points, matrices, depth, front, back, low) {
   let kernelZ = kernels.get(depth);
   if (!kernelZ) {
     if (kernels.size > 40) kernels.clear();
-    kernels.set(depth, kernelZ = blur(width, grid.z, Math.ceil(4.5 * Math.sqrt(width) / grid.z)));
+    kernels.set(depth, kernelZ = blur(width, grid.z, Math.ceil(7 * Math.sqrt(width) / grid.z)));
   }
   const offset = .36; // keeps the far tails above the smallest double
   field.fill(-1);
