@@ -8,6 +8,7 @@
 import { BufferAttribute, Vector3 } from 'three';
 import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
+import { smile, smileOf } from './smile.mjs';
 
 const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
@@ -109,7 +110,7 @@ export function prepareLips(mesh, positions, names, toMouth, lod) {
   mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
   const level = {
     mesh, chart, rest, deltas, place, top, n, base: position.array.slice(),
-    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
+    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), held: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
     fit: null, open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
   // The fitted face at rest decides how far its lips are from meeting.
@@ -177,6 +178,8 @@ export function solveLips(level, weights, jaw, maps) {
   const e = jaw.elements, { open, x: across, height } = level;
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
   pointsOf(level, { ...weights, [SEAL]: 0 });
+  // A smile bares the teeth and holds the corners while the jaw drops.
+  if (smile(level, weights, level.held)) for (let i = 0; i < points.length; i++) points[i] += level.held[i];
   sections(level);
   let raised = 0, apart;
   if (seal) {
@@ -302,10 +305,10 @@ const w0 = top => top < .5;
 export function writeLips(level, linear) {
   // Another layer may have given the mesh its own copy of the positions.
   const { position } = level.mesh.geometry.attributes;
-  const { chart: { ids }, base, shift } = level, { array } = position, m = linear.elements;
+  const { chart: { ids }, base, shift, held } = level, { array } = position, m = linear.elements;
   let first = Infinity, last = -1;
   for (let v = 0; v < ids.length; v++) {
-    const x = shift[3 * v], y = shift[3 * v + 1], z = shift[3 * v + 2], i = 3 * ids[v];
+    const q = 3 * v, x = shift[q] + held[q], y = shift[q + 1] + held[q + 1], z = shift[q + 2] + held[q + 2], i = 3 * ids[v];
     for (let c = 0; c < 3; c++) {
       const value = Math.fround(base[i + c] + m[c] * x + m[4 + c] * y + m[8 + c] * z);
       if (array[i + c] === value) continue;
