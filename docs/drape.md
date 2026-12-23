@@ -39,12 +39,12 @@ Only the level of detail on display is folded. `figure.setLOD` folds the other o
 Each fold is solved the first time a movement comes near it, and that frame is late: by a few tenths of a second for a first bend of the trunk, about a second in the first strides and two or more on the way into a chair. `prepareClothes` solves folds in short slices in between frames. Name the movements you need first:
 
 ```js
-import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers';
-import { prepareClothes } from 'parametric-human/solvers/garment-ahead';
+import { evaluateSitToStandPose, planSitToStand, prepareClothes } from 'parametric-human/solvers';
 
 const controller = new AbortController();
 const { signal } = controller;
 
+const reach = { joints: { shoulder_l: { raise: 120 } } };
 const chair = planSitToStand({ skeleton: figure.skeleton, direction: 'sit' });
 const sit = Array.from({ length: 1 + Math.ceil(20 * chair.duration) }, (_, i) =>
   () => evaluateSitToStandPose(figure.skeleton, chair, Math.min(i / 20, chair.duration)));
