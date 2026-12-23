@@ -4,7 +4,7 @@ import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
-import { sampleWays, solveStanding, strideOf } from './standing.mjs';
+import { joinBody, sampleWays, solveStanding, strideOf } from './standing.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -166,8 +166,8 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const owned = (name, at = t) => Math.max(mask?.(name) ?? 0, mixer?.owned(name, at) ?? 0);
     const gain = motion(finite(t), 'glance'), still = motion(t, 'stance'), view = attention.sample(t);
     const free = Math.min(1, 1 - Math.max(...taken.map(name => owned(name))));
-    const busy = standing?.ways && stance && upright(given) && handsFree(given) ? sampleWays(standing, t, { way, free, load: free * still * stanceAt(t).load }) : null;
-    const base = busy ? { ...given, joints: { ...given.joints, ...busy.joints }, fingers: { ...busy.fingers, ...given.fingers }, armShare: busy.armShare } : given;
+    const busy = standing?.ways && stance && upright(given) && handsFree(given) ? sampleWays(standing, t, { way, free, load: free * still * stanceAt(t).load, stir: still * ease(.8 * sampleMotorNoise(t, { seed, channel: 98, slowest: .04, fastest: Math.max(.04, Math.min(.5, fastest)) }).value - .6) }) : null;
+    const base = busy ? { ...given, joints: { ...joinBody(given.joints, busy.body, busy.bent), ...busy.joints }, fingers: { ...busy.fingers, ...given.fingers }, armShare: busy.armShare } : given;
     const vary = (channel, slowest, quickest) => sampleMotorNoise(t, { seed, channel, slowest,
       fastest: Math.max(slowest, Math.min(fastest, quickest)) }).value;
     const breath = state.breath ?? sampleBreathing(t, { ...state, breathCue: face.breathCue ?? state.breathCue,

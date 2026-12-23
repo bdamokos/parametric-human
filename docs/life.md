@@ -49,13 +49,15 @@ The same seed always stands the same way: how far apart the feet are, how much t
 
 | Use | Hands | Picked |
 | --- | --- | --- |
-| `crossed` | Both arms over the belly | Often |
+| `crossed` | The forearms fold over the lower ribs: one hand under the other arm, both, or both on the upper arms | Often |
 | `clasp` | One hand on the back of the other, in front of the lap | |
 | `wrist` | One hand round the other wrist, in front of the lap | |
 | `behind` | The same behind the back | Without a bag |
 | `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
+
+The seed also picks which arm is on top and how long it takes. One arm leads and the other follows, the upper back rounds as the arms fold, and now and then the hands shift a little. Broad people fold their arms closer to the elbows, and very broad ones do something else instead.
 
 The arms hang, take up the first use for about half a minute, hang again, and so on. Seeds start at different points, so a row of people does different things. `createIdleLife({ standing, way: 1 })` stays with the first use, `way: 0` lets the arms hang.
 

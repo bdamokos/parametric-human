@@ -112,3 +112,22 @@ else for (const [file, uses, recipe] of [
   }
   assert.ok(jolt < .005, `a hand or an elbow jolts by ${1000 * jolt} mm between pictures`);
 });
+
+if (bases) test('people of any build fold their arms one way or another, elbows at their sides', async () => {
+  const base = await loadHuman(join(bases, 'male_base.glb')), seen = new Set();
+  for (const [build, seeds] of [['lean', [1, 3]], ['broad', [4, 7]]]) {
+    const human = assembleHuman(base, { build, level: 'crowd', wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
+    for (const seed of seeds) {
+      const standing = planStanding(human, { seed, uses: ['crossed'] }), { manner, sides: [over, under] } = standing.ways[1];
+      seen.add(manner);
+      show(human, createIdleLife({ seed, standing, way: 1 }).sample(0, { pose: { surfaceY: 0 } }).pose);
+      const [chest, left, right] = ['spine_03', 'lowerarm_l', 'lowerarm_r'].map(name => at(human, name)), across = left.x - right.x, label = `${build} ${seed} ${manner}`;
+      assert.ok(across > .25 && Math.abs(chest.y - (left.y + right.y) / 2) < .1, `${label}: elbows ${across} m apart, ${left.y} and ${right.y} m high`);
+      const hands = [over, under].map(side => at(human, 'hand_' + side[0])), sign = over === 'left' ? -1 : 1;
+      assert.ok(sign * (hands[0].x - hands[1].x) > .05, `${label}: the forearms do not cross`);
+      assert.ok(hands[0].z > hands[1].z - .02, `${label}: the wrong arm is on top`);
+    }
+    human.dispose();
+  }
+  assert.ok(seen.size > 1, [...seen].join());
+});

@@ -65,7 +65,9 @@ export function createArmReader(skeleton) {
 
 // Where the hands go on a figure in its own directions: x left, y up, z ahead,
 // in metres for legs of 0.86 m and scaled by `k`. The left hand is `under` and
-// the right one `over`. `on` puts the right hand on a joint of the left arm.
+// the right one `over`. `on` is the joint that carries them, usually the pelvis;
+// for the right one it can be a joint of the left arm.
+// `elbows` says which way the upper arms point, if the body leaves the choice.
 const lie = (position, palmNormal, fingerDir, more) => ({ position: v(...position), palmNormal: v(...palmNormal).normalize(), fingerDir: v(...fingerDir).normalize(), contact: 1, ...more });
 const mirror = ({ position, palmNormal, fingerDir, ...rest }) => ({ ...rest, position: position.clone().setX(-position.x), palmNormal: palmNormal.clone().setX(-palmNormal.x), fingerDir: fingerDir.clone().setX(-fingerDir.x) });
 // A hand round a forearm or an upper arm that runs along `line`: the palm
@@ -76,16 +78,29 @@ function round(centre, line, side, to, { thick, reach }) {
   if (fingerDir.dot(to) < 0) fingerDir.negate();
   return { position: centre.clone().addScaledVector(palmNormal, -thick).addScaledVector(fingerDir, -reach), palmNormal, fingerDir, contact: 1 };
 }
+// The palm on the front of the other upper arm, just above the elbow.
+function grasp(elbow, shoulder, sign, k) {
+  const line = shoulder.clone().sub(elbow);
+  return round(elbow.clone().addScaledVector(line, .24), line, v(.5 * sign, 0, .85), v(sign, 0, 0), { thick: .06 * k, reach: .155 * k });
+}
+// Arms too short for that round a broad chest: the hand lies on the other
+// forearm, next to the crook of the elbow.
+function nearCrook({ elbows: [, own], k }, { elbow, hand }) {
+  const on = elbow.clone().lerp(hand, .12), fingers = on.clone().sub(own).normalize(), palm = v(0, -.55, -.83).addScaledVector(fingers, -v(0, -.55, -.83).dot(fingers)).normalize();
+  return { position: on.addScaledVector(palm, -.065 * k).addScaledVector(fingers, -.1 * k), palmNormal: palm, fingerDir: fingers, contact: 1 };
+}
 export const HAND_USES = {
   // One hand lies in front of the lap, the other rests on its back.
   clasp: {
     flat: true,
+    elbows: [[.3, -.93, .12], [.3, -.93, .12]],
     under: ({ hip, k }) => lie([.07 * k, hip.y + .01 * k, hip.z + .17 * k], [-.1, -.1, -1], [-.75, -.65, .1]),
     over: ({ k }, { hand, palm, fingers }) => ({ on: 'hand', ...mirror({ position: hand, palmNormal: palm, fingerDir: fingers }), position: hand.clone().setX(-hand.x - .02 * k).addScaledVector(palm, -.034 * k), contact: 1 }),
   },
   // The right hand holds the left wrist in front of the lap.
   wrist: {
     flat: true,
+    elbows: [[.3, -.93, .12], [.3, -.93, .12]],
     under: ({ hip, k }) => lie([.045 * k, hip.y + .0 * k, hip.z + .185 * k], [-.35, -.1, -1], [-.45, -.9, .12]),
     over: ({ k }, { hand, elbow }) => ({ on: 'hand', ...round(hand.clone().lerp(elbow, .06), hand.clone().sub(elbow), v(-.25, .1, 1), v(1, -.2, 0), { thick: .046 * k, reach: .075 * k }) }),
     grip: .029,
@@ -96,12 +111,29 @@ export const HAND_USES = {
     over: ({ k }, { hand, elbow }) => ({ on: 'hand', ...round(hand.clone().lerp(elbow, .06), hand.clone().sub(elbow), v(-.1, -.1, -1), v(1, -.3, 0), { thick: .046 * k, reach: .075 * k }) }),
     grip: .029,
   },
+  // The forearms cross at the lower ribs, the right one in front. Each hand
+  // either lies on the other upper arm or goes in between that arm and the
+  // chest. `under` runs behind the right forearm and comes out below or above
+  // it, `over` ends below or above the crook of the left arm.
   crossed: {
     on: 'spine_03',
     flat: true,
-    under: ({ chest, k }) => lie([-.05 * k, chest.y - .06 * k, chest.z + .17 * k], [.1, .1, -1], [-1, .1, -.3], { swivelBias: -.7 }),
-    over: ({ k }, { hand, elbow }) => lie(hand.clone().lerp(elbow, .38).add(v(.02 * k, .035 * k, .09 * k)).toArray(), [-.3, -.1, -1], [1, .22, -.35], { swivelBias: -.7 }),
-    grip: .06,
+    // The hands go as far as the forearms reach round the body.
+    short: true,
+    elbows: [[.14, -.90, .36], [.15, -.88, .42]],
+    shoulder: { lift: 3, protract: 9 },
+    manners: { tucked: ['tuck', 'hold'], held: ['hold', 'hold'], hidden: ['tuck', 'tuck'] },
+    seconds: 2,
+    // How far the arms loosen when they shift a little.
+    stir: .17,
+    // The upper back rounds and the head comes down with it.
+    body: { spine: { lean: 6 }, head: { pitch: -2 } },
+    under: ({ chest, k, manner: [way], elbows: [, elbow], shoulders: [, shoulder] }) => way === 'tuck'
+      ? lie([elbow.x + .14 * k, elbow.y + .015 * k, chest.z + .16 * k], [.1, .05, -1], [-1, .02, -.35])
+      : { ...grasp(elbow, shoulder, -1, k), free: true },
+    over: ({ k, manner: [, way], elbows: [elbow], shoulders: [shoulder] }, { hand }) => way === 'hold' ? grasp(elbow, shoulder, 1, k)
+      : lie([elbow.x - .14 * k, elbow.y + .055 * k, hand.z + .1 * k], [-.6, -.1, -.8], [.76, .06, -.65]),
+    grip: .055,
   },
   // The fingers in the front pocket of a pair of trousers, the thumb outside.
   pocket: {
@@ -172,67 +204,132 @@ function settle(from, flat, { position, palmNormal, fingerDir, ...rest }, k) {
   return { position, palmNormal, fingerDir, ...rest };
 }
 
-// Plan a use. `pose(load)` poses the figure as it stands without it, with its
-// weight from the right leg (-1) to the left (1). `side` is the hand that acts.
-// Returns arm controls and finger angles from 0, hanging, to 1, and what the
-// arms do so that the hands stay in place while the weight moves.
-export function planHandUse(human, use, { side = 'right', pose, seconds = 1.5, scale = 1 } = {}) {
+// Plan a use. `pose(load, body)` poses the figure as it stands without it, with
+// its weight from the right leg (-1) to the left (1) and what `body` adds to
+// its joints. `side` is the hand that acts, `manner` one of several ways to do
+// it and `pace` how much time it takes, against the usual.
+// Returns arm controls and finger angles from 0, hanging, to 1, the same for
+// the way back, and what the arms do so that the hands stay in place while the
+// weight moves.
+export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1, scale = 1 } = {}) {
   const plan = HAND_USES[use];
   if (!plan) throw new RangeError(`Unknown use of the hands ${use}. Expected ${Object.keys(HAND_USES).join(', ')}`);
+  const manners = Object.keys(plan.manners ?? {});
+  if (manner !== undefined && !manners.includes(manner)) throw new RangeError(`Unknown manner ${manner} of ${use}. Expected ${manners.join(', ') || 'none'}`);
   const { skeleton } = human, flip = side === 'left' ? mirror : x => x, other = side === 'left' ? 'right' : 'left', o = other[0], s = side[0];
-  const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton);
+  const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton), seconds = (plan.seconds ?? 1.5) * pace;
   // Clothes take their time to pose, so go back to a pose instead of asking for
   // it twice. The shoulders go back to what that pose asked of them as well.
   const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent, { controls } = shoulderGirdle(skeleton);
   for (let above = root; above; above = above.parent) joints.push(above);
-  function posed(load) {
-    const saved = known.get(load);
-    if (saved) {
-      joints.forEach((b, i) => { b.position.copy(saved.at[i].p); b.quaternion.copy(saved.at[i].q); });
-      Object.assign(controls, saved.controls);
-    } else {
-      pose(load);
-      known.set(load, { at: joints.map(b => ({ p: b.position.clone(), q: b.quaternion.clone() })), controls: { ...controls } });
+  function recall(load, bent) {
+    const key = load + ' ' + bent;
+    if (!known.has(key)) {
+      pose(load, bent ? plan.body : undefined);
+      known.set(key, { at: joints.map(b => ({ p: b.position.clone(), q: b.quaternion.clone() })), controls: { ...controls } });
     }
+    return known.get(key);
+  }
+  function posed(load, share = 0) {
+    const bent = plan.body ? share : 0, a = recall(load, bent === 1), b = bent > 0 && bent < 1 ? recall(load, true) : null;
+    joints.forEach((joint, i) => {
+      joint.position.copy(a.at[i].p);
+      joint.quaternion.copy(a.at[i].q);
+      if (b) { joint.position.lerp(b.at[i].p, bent); joint.quaternion.slerp(b.at[i].q, bent); }
+    });
+    Object.assign(controls, a.controls);
     root.updateWorldMatrix(true, true);
   }
-  const start = () => posed(0);
+  const start = () => posed(0, 1);
   const sign = side === 'left' ? -1 : 1, point = name => { const p = worldPoint(bone(name)); return p.setX(sign * p.x); };
   start();
-  const body = { chest: point('spine_03'), hip: point('thigh_l').lerp(point('thigh_r'), .5), k: scale };
+  const body = { chest: point('spine_03'), hip: point('thigh_l').lerp(point('thigh_r'), .5), k: scale, manner: plan.manners?.[manner ?? manners[0]] };
+  // Elbows stay at the sides, each a little ahead of its shoulder.
+  if (plan.elbows) {
+    const long = point('upperarm_' + s).distanceTo(point('lowerarm_' + s));
+    body.shoulders = [o, s].map(a => point('upperarm_' + a));
+    body.elbows = plan.elbows.map(([x, y, z], i) => body.shoulders[i].clone().addScaledVector(v(i ? -x : x, y, z).normalize(), long));
+  }
+  const outline = envelope(skeleton), across = p => outline(v(sign * p.x, p.y, p.z));
+  // Bend an arm towards a goal: the elbow goes where the forearm fits round the
+  // body and past the other one, and the hand as far as the forearm reaches.
+  const strain = [0, 0];
+  function fold(i, goal, past) {
+    const upper = body.shoulders[i].distanceTo(body.elbows[i]), lower = point('lowerarm_' + s).distanceTo(point('hand_' + s)), [x0, y, z0] = plan.elbows[i];
+    let best = { cost: Infinity };
+    for (let a = -3; a <= 5; a++) for (let b = -3; b <= 8; b++) {
+      const x = x0 + .08 * a, z = z0 + .08 * b, elbow = body.shoulders[i].clone().addScaledVector(v(i ? -x : x, y, z).normalize(), upper);
+      const wrist = goal.position.clone();
+      for (let pass = 0; pass < (plan.short ? 4 : 0); pass++) {
+        const { gap, out } = across(wrist);
+        if (gap < .032 * scale) wrist.add(v(sign * out.x, out.y, out.z).multiplyScalar(.032 * scale - gap));
+        wrist.sub(elbow).setLength(lower).add(elbow);
+      }
+      const short = plan.short ? wrist.distanceTo(goal.position) : elbow.distanceTo(goal.position) - lower;
+      let cost = .12 * (a * a + b * b) + (short / (.03 * scale)) ** 2;
+      for (let j = 0; j <= 6; j++) {
+        const p = elbow.clone().lerp(wrist, j / 6), into = .03 * scale - across(p).gap;
+        if (into > 0) cost += (into / .016) ** 2;
+        if (past) {
+          const along = past[1].clone().sub(past[0]), q = past[0].clone().addScaledVector(along, clamp(p.clone().sub(past[0]).dot(along) / along.lengthSq(), 0, 1)), close = .08 * scale - p.distanceTo(q) * (p.z < q.z ? -1 : 1);
+          if (close > 0) cost += (close / .02) ** 2 / 2;
+        }
+      }
+      if (cost < best.cost) best = { cost, elbow, wrist, short };
+    }
+    body.elbows[i] = best.elbow;
+    strain[i] = best.short;
+    return { ...goal, position: best.wrist };
+  }
+  const pole = i => body.elbows && { elbowFrame: seat, elbowPole: bone(seat).worldToLocal(body.elbows[i].clone().setX(sign * body.elbows[i].x)) };
   if (use === 'strap' && !(body.strap = strapOf(human, body.chest.y + .1 * scale))) throw new Error('No strap to hold in front of the shoulder');
-  const outline = envelope(skeleton), under = plan.under && settle(outline, plan.flat, flip(plan.under(body)), scale);
+  const first = plan.under?.(body), below = first && body.elbows ? fold(0, first) : first, under = below && settle(outline, plan.flat && !below.free, flip(below), scale);
   // Hands on the hips and the lap go with the hips, those on the chest with it.
-  const seat = plan.on ?? 'pelvis', seated = goal => local(goal, bone(seat), seat);
+  const seat = plan.on ?? 'pelvis', seated = goal => ({ ...local(goal, bone(seat), seat), ...plan.shoulder && { shoulder: plan.shoulder } });
   const goals = {};
   if (under) {
-    goals[other] = seated(under);
+    goals[other] = { ...seated(under), ...pole(0) };
     planArmMotion(skeleton, () => ({ [other]: goals[other] }), { to: .1, pose: start, spine: false }).solve(.1);
     bone('pelvis').updateWorldMatrix(true, true);
   }
   const arm = { shoulder: point('upperarm_' + o), elbow: point('lowerarm_' + o), hand: point('hand_' + o) };
   if (under) Object.assign(arm, { palm: flip(under).palmNormal, fingers: flip(under).fingerDir });
-  const { on, ...over } = plan.over(body, arm), goal = under ? flip(over) : settle(outline, plan.flat, flip(over), scale);
-  goals[side] = on && under ? local(goal, bone(on + '_' + o), on + '_' + o) : seated(goal);
-  // The lower hand goes first and the other one comes down on it.
-  const weight = t => ease(t / seconds), count = Math.round(seconds * 20);
-  const targets = t => Object.fromEntries(Object.entries(goals).map(([name, g]) => [name, { ...g, weight: !under ? weight(t) : name === side ? weight((t - .22 * seconds) / .78) : weight(t / .85) }]));
+  let { on, ...over } = plan.over(body, arm);
+  if (body.elbows) {
+    const past = [arm.elbow, arm.hand];
+    over = fold(1, over, past);
+    if (plan.short && Math.max(...strain) > .06 * scale) over = fold(1, nearCrook(body, arm), past);
+  }
+  const goal = under ? flip(over) : settle(outline, plan.flat, flip(over), scale);
+  goals[side] = { ...on && under ? local(goal, bone(on + '_' + o), on + '_' + o) : seated(goal), ...pole(1) };
+  // On the way there one hand leads and the other follows. The one that lies on
+  // the other arm goes last, unless the first slides under it. Once the hands are
+  // there, the weight goes to one leg and then to the other. On the way back
+  // the outer arm falls first.
+  const leads = body.manner?.[1] === 'hold' ? side : other, there = seconds + .3, away = there + 1.4, leaves = .72 * seconds, end = away + leaves;
+  const going = (t, name) => !under ? ease(t / leaves) : name === side ? ease(t / leaves / .82) : ease((t / leaves - .16) / .84);
+  const weight = (t, name) => t > away ? 1 - going(t - away, name) : !under ? ease(t / seconds) : name === leads ? ease(t / seconds / .8) : ease((t / seconds - .15) / .85);
+  const targets = t => Object.fromEntries(Object.entries(goals).map(([name, g]) => [name, { ...g, weight: weight(t, name) }]));
   const model = handModel(skeleton, side), loose = restingHand(model), held = plan.grip ? preparedWrap(model, plan.grip * scale) ?? planWrap(skeleton, side, plan.grip * scale) : loose;
-  const fingers = u => namedAngles(model, loose.map((x, i) => x + ease((u - .45) / .5) * (held[i] - x)));
-  // Once the hands are there, the weight goes to one leg and then to the other.
-  const there = seconds + .3, end = there + 1, load = t => -Math.sin(Math.PI / 2 * clamp((t - seconds) / .3, 0, 1)) + 2 * clamp(t - there, 0, 1);
-  const motion = planArmMotion(skeleton, targets, { to: end, step: 1 / 20, spine: false, pose: t => posed(load(t)) });
+  const grips = body.manner ? [body.manner[1], body.manner[0]] : ['hold'];
+  const fingers = u => Object.fromEntries((under ? [side, other] : [side]).map((name, i) => [name, grips[i] === 'hold' ? namedAngles(model, loose.map((x, j) => x + u * (held[j] - x))) : {}]));
+  const load = t => -Math.sin(Math.PI / 2 * clamp((t - seconds) / .3, 0, 1)) + 2 * clamp(t - there, 0, 1) - Math.sin(Math.PI / 2 * clamp((t - there - 1) / .4, 0, 1));
+  const bent = t => t > away ? 1 - ease((t - away) / leaves / .8) : ease((t / seconds - .3) / .7);
+  const motion = planArmMotion(skeleton, targets, { to: end, step: 1 / 20, spine: false, pose: t => posed(load(t), bent(t)) });
   let result;
   const at = t => {
-    posed(load(t));
+    posed(load(t), bent(t));
     result = motion.solve(t);
     bone('pelvis').updateWorldMatrix(true, true);
     return { ...read(s), ...under && read(o) };
   };
-  const path = smooth(unwind(Array.from({ length: count + 1 }, (_, i) => at(seconds * i / count)))), { bodyClearance, armClearance } = result;
-  const sweep = unwind([path[count], ...Array.from({ length: 9 }, (_, i) => at(there + i / 8))]).slice(1);
-  const keys = path.map((joints, i) => ({ joints, fingers: { [side]: fingers(i / count), ...under && { [other]: {} } } }));
-  return { use, sides: under ? [side, other] : [side], seconds, keys, shifts: sweep.map(joints => blend([joints, path[count]], [1, -1])), clearance: { body: bodyClearance, arms: armClearance } };
+  const track = (from, long) => { const n = Math.round(long * 20); return Array.from({ length: n + 1 }, (_, i) => at(from + long * i / n)); };
+  const path = smooth(unwind(track(0, seconds))), rest = path.at(-1), { bodyClearance, armClearance } = result;
+  const sweep = unwind([rest, ...track(there, 1).filter((_, i) => i % 2 === 0)]).slice(1), back = smooth(unwind([rest, ...track(away, leaves)]).slice(1));
+  const keyed = (list, shut) => list.map((joints, i) => ({ joints, fingers: fingers(shut(i / (list.length - 1))), bent: shut === closing ? ease((i / (list.length - 1) - .3) / .7) : 1 - ease(i / (list.length - 1) / .8) }));
+  const closing = u => ease((u - .45) / .5), opening = u => 1 - ease(u / .4);
+  return { use, strain: Math.max(...strain) / scale, manner: manner ?? manners[0], sides: under ? [side, other] : [side], seconds, leaves, stir: plan.stir ?? 0, body: plan.body, keys: keyed(path, closing), back: keyed(back, opening), shifts: sweep.map(joints => blend([joints, rest], [1, -1])),
+    clearance: { body: bodyClearance, arms: armClearance } };
 }
 
 // Angles run on past half a turn.

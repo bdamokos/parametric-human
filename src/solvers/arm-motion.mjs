@@ -251,6 +251,7 @@ function createCrew(skeleton, options) {
     const joint = r.bones[target.frame], turn = rotation(joint), now = { ...target, position: target.position.clone().applyMatrix4(joint.matrixWorld) };
     if (target.quaternion) now.quaternion = turn.clone().multiply(target.quaternion);
     for (const key of ['palmNormal', 'fingerDir']) if (target[key]) now[key] = target[key].clone().applyQuaternion(turn);
+    if (target.elbowPole) now.elbowPole = target.elbowPole.clone().applyMatrix4((target.elbowFrame ? r.bones[target.elbowFrame] : joint).matrixWorld);
     return now;
   }
 

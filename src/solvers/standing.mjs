@@ -93,22 +93,34 @@ function through(keys, u) {
     [f * (f * (2 - f) - 1) / 2, (f * f * (3 * f - 5) + 2) / 2, f * (f * (4 - 3 * f) + 1) / 2, f * f * (f - 1) / 2]);
 }
 
-// The arms on their way, from 0, hanging, to 1. `load` is the weight from the
-// right leg (-1) to the left one.
-export function sampleHandUse({ sides, keys, shifts }, u, load = 0) {
+// The arms on their way, from 0, hanging, to 1, or on the way back. `load` is
+// the weight from the right leg (-1) to the left one. `bent` is how much of
+// what the use asks of the rest of the body is there.
+export function sampleHandUse({ sides, keys, back, shifts, body }, u, load = 0, leaving = false) {
   const step = (a, b) => { const x = clamp((u - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-  const { joints, fingers } = through(keys, u);
-  return { joints: blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]), fingers, armShare: Object.fromEntries(sides.map(side => [side, step(0, .2)])) };
+  const { joints, fingers, bent } = leaving ? through(back, 1 - u) : through(keys, u);
+  return { joints: blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]), fingers, body, bent, armShare: Object.fromEntries(sides.map(side => [side, step(0, .2)])) };
+}
+
+// Add to a pose what a use of the hands asks of the rest of the body.
+export function joinBody(joints, body, share) {
+  const out = { ...joints };
+  for (const name in body) {
+    out[name] = { ...out[name] };
+    for (const key in body[name]) out[name][key] = (out[name][key] ?? 0) + share * body[name][key];
+  }
+  return out;
 }
 
 // What the hands do at this moment. The figure goes from one way to the next,
 // lets the arms hang in between and stays for about half a minute. `way` holds
-// one of them. `free` from 1 to 0 lets go.
-export function sampleWays({ ways, first, every }, t, { way, load, free = 1 } = {}) {
-  const n = ways.length, at = k => ways[((way ?? first + k) % n + n) % n];
-  if (way != null) return at(0) && sampleHandUse(at(0), free, load);
+// one of them. `free` from 1 to 0 lets go. `stir` from 0 to 1 moves the hands a
+// little from where they rest.
+export function sampleWays({ ways, first, every }, t, { way, load, free = 1, stir = 0 } = {}) {
+  const n = ways.length, up = use => free * (1 - use.stir * stir), at = k => ways[((way ?? first + k) % n + n) % n];
+  if (way != null) return at(0) && sampleHandUse(at(0), up(at(0)), load);
   const k = Math.floor(t / every + .5), since = t - (k - .5) * every, before = at(k - 1), now = at(k);
   if (n < 2) return null;
-  if (before && since < before.seconds) return sampleHandUse(before, free * (1 - since / before.seconds), load);
-  return now && sampleHandUse(now, free * clamp((since - (before?.seconds ?? 0)) / now.seconds, 0, 1), load);
+  if (before && since < before.leaves) return sampleHandUse(before, up(before) * (1 - since / before.leaves), load, true);
+  return now && sampleHandUse(now, up(now) * clamp((since - (before?.leaves ?? 0)) / now.seconds, 0, 1), load);
 }

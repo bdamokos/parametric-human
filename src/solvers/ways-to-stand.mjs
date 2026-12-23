@@ -8,8 +8,8 @@ import { measureLegs } from './footstep-pose.mjs';
 import { plainSole, readGround, restSole, tilt } from './ground.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { rigFor } from './locomotion-rig.mjs';
-import { planHandUse, strapSide } from './standing-hands.mjs';
-import { strideOf } from './standing.mjs';
+import { HAND_USES, planHandUse, strapSide } from './standing-hands.mjs';
+import { joinBody, strideOf } from './standing.mjs';
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 
@@ -22,27 +22,24 @@ function choices({ recipe }) {
   return { crossed: 3, clasp: 2, wrist: 2, hip: 1, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
 }
 
+// One of the ways to do it. Half of all people take the first.
+function mannerOf(use, chance) {
+  const manners = Object.keys(HAND_USES[use]?.manners ?? {});
+  return manners[chance < .5 ? 0 : 1 + Math.floor((2 * chance - 1) * (manners.length - 1))] ?? manners[0];
+}
+
 // `habit` from -1 (right) to 1 (left) is the leg that likes to carry. Pass
 // `recipe.asymmetry.stance` if the figure has one. `uses` says what the hands
-// do now and then: how many things, or their names. Planning takes a second or
-// two for each. Without any the arms hang. `ground`, `leftFoot` and `rightFoot`
+// do now and then: how many things, or their names. Planning takes a few
+// seconds for each. Without any the arms hang. `ground`, `leftFoot` and `rightFoot`
 // are those of planFootsteps, in the world, and `mark` is the pose entry that
 // says where the figure stands: { root: { x, z, yaw }, surfaceY }.
 export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}) {
   const stance = planStance(human.skeleton, { seed, habit, ...place });
-  const count = Array.isArray(uses) ? 0 : uses, chosen = Array.isArray(uses) ? uses : [];
+  const count = Array.isArray(uses) ? uses.length : uses;
   if (!(count >= 0 && count <= 6)) throw new RangeError('Expected uses as names or a number from 0 to 6');
   // A bell curve made level: any number from 0 to 1 is as likely.
   const chance = channel => .5 + .5 * Math.tanh(.83 * sampleMotorNoise(0, { seed: 'hands ' + seed, channel }).value);
-  const left = choices(human);
-  for (let k = 0; k < count; k++) {
-    const total = Object.values(left).reduce((a, b) => a + b, 0);
-    let pick = chance(k) * total;
-    const use = Object.keys(left).find(name => (pick -= left[name]) < 0);
-    if (!use) break;
-    left[use] = 0;
-    chosen.push(use);
-  }
   // `surfaceY` is where the lowest point of the figure goes.
   if (stance.feet.left.y != null) {
     const { left } = stance.feet, ankle = pose => (human.setPose({ surfaceY: 0, ...pose }), human.bones.foot_l.getWorldPosition(new Vector3()).y);
@@ -50,8 +47,20 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
   }
   const { legs } = stance, scale = (legs.thigh + legs.shank) / .86, stride = strideOf(stance), { load: usual } = sampleStance(0, { seed, restlessness: 0, habit: stance.habit });
   // Quite still, with the weight where it is wanted.
-  const pose = load => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0 } }).pose);
-  const ways = chosen.map((use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'), pose, scale }));
+  const pose = (load, body) => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0, joints: joinBody({}, body, 1) } }).pose);
+  const plan = (use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'),
+    manner: mannerOf(use, chance(30 + k)), pace: .8 + .5 * chance(40 + k), pose, scale });
+  const ways = Array.isArray(uses) ? uses.map(plan) : [], left = choices(human);
+  while (ways.length < count) {
+    const k = ways.length, total = Object.values(left).reduce((a, b) => a + b, 0);
+    let pick = chance(k) * total;
+    const use = Object.keys(left).find(name => (pick -= left[name]) < 0);
+    if (!use) break;
+    left[use] = 0;
+    const way = plan(use, k);
+    // Arms that do not reach round the chest do something else.
+    if (way.strain < .2) ways.push(way);
+  }
   return { ...stance, ways: [null, ...ways], first: Math.floor(chance(20) * (ways.length + 1)), every: 24 + 14 * chance(21) };
 }
 
