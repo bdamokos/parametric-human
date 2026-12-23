@@ -110,12 +110,19 @@ export function planHandTransition(skeleton, side, from, to) {
   };
   // Part any two digits that still press into each other, there or halfway to
   // the next sample.
+  const depths = [[], []], deep = (half, i) => depths[half][i] ??= overlap(skin, half ? curve(i, .5) : path[i]).digits;
   if (skin) for (let round = 0; round < 3; round++) {
-    const tight = path.map((p, i) => i > 0 && i < samples && overlap(skin, p).digits > .0003);
-    for (let i = 0; i < samples; i++) if (overlap(skin, curve(i, .5)).digits > .0004) tight[i] = tight[i + 1] = true;
+    const tight = path.map((p, i) => i > 0 && i < samples && deep(0, i) > .0003);
+    for (let i = 0; i < samples; i++) if (deep(1, i) > .0004) tight[i] = tight[i + 1] = true;
     tight[0] = tight[samples] = false;
     if (!tight.some(Boolean)) break;
     path = path.map((p, i) => tight[i] ? relax(skin, Float64Array.from(p), p, [], { steps: 4 }) : p);
+    // Only what moved, and the curve beside it, needs another look.
+    tight.forEach((moved, i) => {
+      if (!moved) return;
+      delete depths[0][i];
+      for (let k = i - 2; k <= i + 1; k++) delete depths[1][k];
+    });
   }
   function at(u) {
     const t = max(0, min(1, u)), s = samples * t * t * t * (t * (6 * t - 15) + 10), i = min(samples - 1, Math.floor(s));

@@ -1,7 +1,7 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { handModel } from '../shared/hand-model.mjs';
+import { handModel, syncHelpers } from '../shared/hand-model.mjs';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
@@ -271,12 +271,15 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
   const model = handModel(skeleton, side);
   const blend = (from, weight) => {
     joints.forEach((b, i) => b.quaternion.slerp(from[i], 1 - weight));
-    const values = model.measure(), open = 4 * weight * (1 - weight) * degree;
+    const open = 4 * weight * (1 - weight) * degree;
     digits.forEach((digit, i) => {
       const spread = parting[i] && model.find[digit + '.spread'];
-      if (spread) values[spread.index] += open * parting[i];
+      if (!spread) return;
+      const { bone, post } = model.hinges[spread.hinge];
+      bone.quaternion.multiply(post.clone().invert()).multiply(rotation(Z, spread.sense * open * parting[i])).multiply(post);
     });
-    model.apply(values);
+    syncHelpers(model.hinges);
+    arm.hand.b.updateMatrixWorld(true);
   };
   if (rest > 0 && rest < 1) {
     const held = capture(), end = support(true);

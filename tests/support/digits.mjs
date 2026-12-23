@@ -1,7 +1,7 @@
 // How deep the digits of one hand run into each other, in metres, without an
 // upper limit. Every vertex of one digit is measured against the nearest skin
-// of the others. Skin a short way apart over the surface is the web between
-// two fingers, which folds together.
+// of the others. Skin a short way apart over the surface, or on one triangle
+// with the other digit, is the web between them, which folds together.
 import { Vector3 } from 'three';
 import { DIGITS } from '../../src/shared/hand-model.mjs';
 import { handSkin, poseSkin } from '../../src/shared/hand-contact.mjs';
@@ -64,8 +64,8 @@ function deepest(skeleton, side, points) {
   return worst;
 }
 
-export const digitDepth = (skeleton, side) => deepest(skeleton, side, (d, { members, posed }) =>
-  members.slice(0, 5).flatMap((ids, e) => (e === d ? [] : ids.map(i => [DIGITS[e], new Vector3().fromArray(posed, 3 * i), i]))));
+export const digitDepth = (skeleton, side) => deepest(skeleton, side, (d, { members, posed, fans, faces, region }) =>
+  members.slice(0, 5).flatMap((ids, e) => (e === d ? [] : ids.filter(i => !fans[i].some(f => faces[f].some(j => region[j] === d))).map(i => [DIGITS[e], new Vector3().fromArray(posed, 3 * i), i]))));
 
 // How deep a ring runs into the fingers beside the one that wears it.
 export function ringDepth(skeleton, side, digit, meshes) {

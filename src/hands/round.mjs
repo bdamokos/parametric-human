@@ -13,7 +13,7 @@ const out = .0025, into = .0004;
 const shortest = .0022;
 
 export function roundHands(figure, mesh) {
-  const { geometry } = mesh, { sourceEdges, sourceVertexCount } = geometry.userData;
+  const { geometry } = mesh, { sourceEdges, sourceVertexCount, fullPosition: whole } = geometry.userData;
   if (!sourceEdges) return;
   const { position, normal, skinIndex, skinWeight } = geometry.attributes, { skeleton } = figure;
   const hands = ['l', 'r'].filter(side => figure.bones['hand_' + side]).map(side => build(side));
@@ -43,7 +43,8 @@ export function roundHands(figure, mesh) {
       const n = new Vector3().fromBufferAttribute(normal, a), away = new Vector3().fromBufferAttribute(normal, b);
       const sag = Math.max(-.001, Math.min(.001, q.clone().sub(p).dot(away.clone().sub(n)) / 8));
       if (p.lerp(q, .5).addScaledVector(n.add(away).normalize(), sag).distanceTo(morphed(id)) > 1.5e-4) return;
-      edges.push({ id, a: point(a), b: point(b), weights: weigh(id).map(([bone, w]) => [slot(bone), w]), at: morphed(id), own: new Vector3().fromBufferAttribute(position, id) });
+      edges.push({ id, a: point(a), b: point(b), weights: weigh(id).map(([bone, w]) => [slot(bone), w]), at: morphed(id), own: new Vector3().fromBufferAttribute(position, id),
+        whole: whole && new Vector3().fromBufferAttribute(whole, id) });
     });
     const bones = [...slots.keys()], count = list.length;
     return { arm, bones, edges, list, posed: new Float64Array(3 * count), turned: new Float64Array(3 * count),
@@ -96,7 +97,7 @@ export function roundHands(figure, mesh) {
       for (let row = 0; row < 3; row++) turned[3 * i + row] /= l;
     }
     const { array } = drawn;
-    for (const { id, a, b, weights, at, own } of edges) {
+    for (const { id, a, b, weights, at, own, whole: bare } of edges) {
       const i = 3 * a, j = 3 * b;
       let sag = 0, nx = turned[i] + turned[j], ny = turned[i + 1] + turned[j + 1], nz = turned[i + 2] + turned[j + 2];
       for (let k = 0; k < 3; k++) sag += (posed[j + k] - posed[i + k]) * (turned[j + k] - turned[i + k]);
@@ -110,6 +111,8 @@ export function roundHands(figure, mesh) {
       array[3 * id] = own.x - at.x + (c0 * px + (M[2] * M[9] - M[1] * M[10]) * py + (M[1] * M[6] - M[2] * M[5]) * pz) / det;
       array[3 * id + 1] = own.y - at.y + (c1 * px + (M[0] * M[10] - M[2] * M[8]) * py + (M[2] * M[4] - M[0] * M[6]) * pz) / det;
       array[3 * id + 2] = own.z - at.z + (c2 * px + (M[1] * M[8] - M[0] * M[9]) * py + (M[0] * M[5] - M[1] * M[4]) * pz) / det;
+      // The body without its clothes keeps the same hand.
+      if (bare) whole.setXYZ(id, bare.x + array[3 * id] - own.x, bare.y + array[3 * id + 1] - own.y, bare.z + array[3 * id + 2] - own.z);
     }
     upload(drawn, hand.ranges);
   }
