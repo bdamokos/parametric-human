@@ -27,12 +27,18 @@ This relies on modules without side effects, as `package.json` promises: a modul
 It compares with the commit where your branch left `main`, or the branch named with `--since`. It takes the changed functions and constants, rarest first, and runs the cheapest test for each. Then come the tests that use most of the changed modules for their time. At the end it lists
 
 - changed functions that no test entered: write a check, or say why none is needed;
-- items of the library that look different from `main`: every hairstyle, garment, accessory and phone, the body, four poses and a sample of people, each with what changed (shape and by how much, triangles, material, texture). Nothing is stored for this; both versions are built on the synthetic figure and compared number by number. With bases, the skin, eyes and mouth of a built figure are compared too, at rest, speaking, blinking and seated. A name you did not expect is a side effect, and an edit that should change nothing must say that everything looks the same. `node scripts/test.mjs looks` runs this part alone;
+- items of the library that look different from `main`: every hairstyle, garment, accessory and phone, the body, four poses and a sample of people, each with what changed (shape and by how much, triangles, material, texture). Nothing is stored for this; both versions are built on the synthetic figure and compared number by number. With bases, the skin, eyes and mouth of a built figure are compared too, at rest, speaking, blinking and seated, and a man and a child at rest. A name you did not expect is a side effect, and an edit that should change nothing must say that everything looks the same. `node scripts/test.mjs looks` runs this part alone;
 - affected tests that did not fit into the time. `--minutes 10` gives it more.
+
+## Nothing is left out in silence
+
+`test:changed` and `test:all` name what they skipped and why, such as `3 skipped: Set BLENDER to the Blender executable`. Give every `skip` its reason as text.
+
+A test that runs once for each figure in the folder does not exist when the figure is missing. So the runner knows what a build makes, two adults and five children, and says which are not there. `test:all` then ends with an error, even if nothing failed. It also lists slow tests that `tests/timings.json` knows and the run did not meet: renamed, removed, or lost by accident.
 
 ## Splitting a full run
 
-`npm run test:all -- --shards 8 --via ./run-shard` starts `./run-shard <folder>` once for every 40 minutes of work, at most eight times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder, or ends with code 75 if it cannot start. Tests that measure time always run here, alone, after the rest. One of those that fails gets a second try, and the summary says so.
+`npm run test:all -- --shards 8 --via ./run-shard` starts `./run-shard <folder>` once for every 40 minutes of work, at most eight times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder, or ends with code 75 if it cannot start. It needs all figures of the bases folder; a machine with other ones refuses to run. Tests that measure time always run here, alone, after the rest. One of those that fails gets a second try, and the summary says so.
 
 `npm run test:all -- --record` updates `tests/timings.json`, which holds the seconds and memory of each file and its slow tests. It decides the split. The full run also lists files that have grown by more than 30 seconds and by half.
 
