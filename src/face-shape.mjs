@@ -58,7 +58,7 @@ function featuresOf({ mesh, points }, meta, eye, place, chart) {
 }
 
 // The displacement of a point, and of a point on the eyeball, in metres.
-function fields(value, uneven, marks, eye) {
+export function fields(value, uneven, marks, eye) {
   const { tip, base, root, lower, parting, chin } = marks, features = featureFields(value, marks, eye), more = [0, 0, 0];
   const v = name => value[name] ?? 0, u = name => uneven?.[name] ?? 0;
   const bell = (d, size) => Math.exp(-.5 * (d / size) ** 2);
@@ -75,7 +75,8 @@ function fields(value, uneven, marks, eye) {
   const arch = (x, z) => mm * broad * aside(x, .025) * bell((z - parting[2]) * 1000 + 4, 18);
   const sunk = mm * (features?.sunk ?? 0), jut = mm * (features?.jut ?? 0);
   return { globe, level, sunk, jut, arch, move(x, y, z, out) {
-    const side = Math.sign(x), wide = Math.abs(x);
+    // Close to the midline `toward` and `off` are round, so that no edge runs down the middle.
+    const side = Math.sign(x), wide = Math.abs(x), toward = x / Math.hypot(x, .004), off = Math.hypot(x, .008);
     let dx = 0, dy = 0, dz = 0, k;
 
     dx += 3.1 * v('nose_width') * aside(x, .017) * near([1e3, 9, 17], 0, y, z, base[1] + .006, tip[2] - .014);
@@ -96,7 +97,7 @@ function fields(value, uneven, marks, eye) {
     dz += 5 * v('chin_projection') * near([21, 12, 28], x, y, z, chin[1] + .012, lower[2] - .008) * MathUtils.smoothstep(parting[1] - y, .010, .030);
 
     k = near([17, 12, 30], wide, y, z, eye.y - .029, eye.z - .012, .05);
-    dx += 3.6 * v('cheekbones') * k * side;
+    dx += 3.6 * v('cheekbones') * k * toward;
     dz += 2 * v('cheekbones') * k;
     // Cheeks fill or hollow beside the mouth. Its corners stay on the teeth, and
     // a hollow stays off the molars, which a smile pulls it against.
@@ -112,25 +113,25 @@ function fields(value, uneven, marks, eye) {
     dx += broad * aside(x, .025) * k;
     dy += .9 * v('mouth_tilt') * aside(x, .025) * k;
 
-    k = near([24, 6.5, 28], wide, y, z, eye.y + .021, eye.z + .01, .026);
+    k = near([24, 6.5, 28], off, y, z, eye.y + .021, eye.z + .01, .026);
     dz += 2.4 * v('brow_ridge') * k;
-    dy += (2.8 * v('brow_height') + 1.1 * v('brow_tilt') * side) * k;
+    dy += (2.8 * v('brow_height') + 1.1 * v('brow_tilt') * toward) * k;
 
     // What only one side has. The jaw tilts below the mouth, so the teeth stay straight.
     if (uneven) {
       k = near([13, 20, 26], wide, y, z, eye.y - .025, eye.z - .1, .078);
-      dy += side * u('ear') * k;
+      dy += toward * u('ear') * k;
       dx += u('flare') * k;
       dx += u('nostril') * near([5, 6, 12], wide, y, z, base[1] + .006, tip[2] - .014, .015);
-      dy += side * u('wing') * near([7, 7, 14], wide, y, z, base[1] + .005, tip[2] - .012, .014);
+      dy += toward * u('wing') * near([7, 7, 14], wide, y, z, base[1] + .005, tip[2] - .012, .014);
       k = near([18, 16, 30], wide, y, z, eye.y - .034, eye.z - .018, .05);
       dx += .8 * u('cheek') * k;
       // One half of the face sits a little behind the other.
       dz += u('front') * aside(x, .045) * near([1e3, 34, 34], 0, y, z, eye.y - .04, eye.z - .01) * (1 - .8 * around(x, y, z));
       dx += u('jaw') * near([26, 20, 40], wide, y, z, parting[1] - .022, eye.z - .045, .055);
       dy += u('cant') * aside(x, .035) * bell((z - parting[2]) * 1000 + 20, 40) * MathUtils.smoothstep(parting[1] - y, .012, .032) * (1 - MathUtils.smoothstep(parting[1] - y, .055, .09));
-      dy += side * u('brow') * near([24, 6.5, 28], wide, y, z, eye.y + .021, eye.z + .01, .026);
-      dy += side * u('fold') * near([13, 3.5, 14], wide, y, z, eye.y + .012, eye.z + .006, eye.x);
+      dy += toward * u('brow') * near([24, 6.5, 28], off, y, z, eye.y + .021, eye.z + .01, .026);
+      dy += toward * u('fold') * near([13, 3.5, 14], wide, y, z, eye.y + .012, eye.z + .006, eye.x);
     }
 
     // The eye moves as one piece, and its lids turn about the eyeball.
