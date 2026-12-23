@@ -460,10 +460,12 @@ def line(ctx):
     sides = (depth < .96) & (a < 46)
     flat = flat+np.where(sides, np.maximum(0, .35+fold*2.6-beyond), 0)[:, None]*normal
     # Behind the corners the cheeks rest on the teeth, below the bite on the lower row.
+    # Level with the corners they keep room for a smile, which pulls them back.
+    room = .8+2.6*smooth(.5, .15, abs(c.upper[c.inside]))
     for jaw, part in ((1, smooth(-4, 0, h)), (-1, smooth(0, -4, h))):
         beyond, normal, depth = beside(jaw, flat)
         rest = part*sides*(1-fold)*smooth(-4, -12, d)*smooth(.2, .4, depth)
-        flat = flat-(rest*np.maximum(0, beyond-.8))[:, None]*normal
+        flat = flat-(rest*np.maximum(0, beyond-room))[:, None]*normal
     # The folds end where the lips leave the jaws, a little beyond the gums.
     h = np.where(h > 17.5, 17.5+.25*(h-17.5), np.where(h < -19, -19+.4*(h+19), h))
     # Leave the lips their thickness.
