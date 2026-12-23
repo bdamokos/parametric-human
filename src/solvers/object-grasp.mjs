@@ -140,13 +140,24 @@ function pen({ skin, scale, spec }) {
     { steps: 20, loose: 2, stride: .055 });
   const support = patchPoint(skin, patch(skin, bearing));
   const mid = support.lerp(patchPoint(skin, patch(skin, 'thumb.pad')), .5);
+  // Pivot the barrel about the pinch towards the thumb web. Each point
+  // of the palm limits the swing to the tangent of a shaft-radius circle.
   const { normal, radial, along } = model.palm;
-  // The ring finger sits farther across the palm. Aim farther towards
-  // the thumb to come out through the same web, clear of the palm.
-  const y = radial.clone().multiplyScalar(four ? .80 : .74)
-    .addScaledVector(normal, four ? -.48 : -.56).addScaledVector(along, -.35).normalize();
+  const back = .32, across = Math.sqrt(1 - back * back);
+  const p = new Vector3(), clearance = (part.radius + .001) / scale;
+  let swing = 1.15;
+  for (const i of skin.members[5]) {
+    p.fromArray(skin.posed, 3 * i).sub(mid);
+    const r = p.dot(radial), n = -p.dot(normal);
+    if (r <= 0 || n <= 0) continue;
+    const tangent = Math.sqrt(Math.max(0, p.lengthSq() - clearance ** 2));
+    const cos = (tangent + back * p.dot(along)) / (across * Math.hypot(r, n));
+    if (cos < 1) swing = Math.min(swing, Math.atan2(n, r) - Math.acos(Math.max(-1, cos)));
+  }
+  const y = radial.clone().multiplyScalar(across * Math.cos(swing))
+    .addScaledVector(normal, -across * Math.sin(swing)).addScaledVector(along, -back);
   const turn = basis(y.clone().cross(along).normalize(), y).invert();
-  const wrist = vec(part.center).addScaledVector(mid.applyQuaternion(turn), -scale);
+  const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(mid.applyQuaternion(turn), -scale);
   wrist.y += offset;
   return { wrist, turn, values, held: four ? [0, 1, 2, 3] : [0, 1, 2], retreat: new Vector3() };
 }

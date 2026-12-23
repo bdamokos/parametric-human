@@ -62,7 +62,7 @@ export function fitWriting(human, fit, start, last, paperDeg = 0) {
         const wrist = fit.wrist.clone().applyQuaternion(rotation);
         const edge = floor(skin, quaternion, scale);
         const slide = -(edge.y + wrist.y) / y;
-        const height = spec.part.center[1] + (spec.offset ?? 0) + slide;
+        const height = (spec.part.center?.[1] ?? 0) + (spec.offset ?? 0) + slide;
         if (height < .013 || height > .07) continue;
         wrist.addScaledVector(axis, slide);
         if (side === 'left' && wrist.dot(below) < .035) continue;
@@ -84,7 +84,7 @@ export function fitWriting(human, fit, start, last, paperDeg = 0) {
   if (!best) throw RangeError('No writing grip reaches the paper');
   fit.wrist.y += best.slide;
   const { rotation } = best, back = rotation.clone().invert().multiply(paper);
-  // The wrist follows the line. The three writing fingers flex to reach
+  // The wrist follows the line. The writing fingers flex to reach
   // the top and bottom of the letters while the outer fingers keep still.
   const span = .004;
   const poses = [-span, 0, span].map(dz => {

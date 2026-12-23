@@ -176,7 +176,7 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
       assert.ok(frame.arms[hand].position.clone().sub(pointOnSheet).dot(upPage) < 0, 'wrist crosses the line');
       const stroke = readObject(object, hand).at(middle).offset.applyQuaternion(sheet);
       const origin = new Vector3().fromArray(frame.fixed.position);
-      assert.ok(stroke.x < 0 && pointOnSheet.distanceTo(origin.add(stroke)) < 1e-6, 'nib left the ink path');
+      assert.ok(right.dot(stroke) > 0 && pointOnSheet.distanceTo(origin.add(stroke)) < 1e-6, 'nib left the ink path');
       const axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion().fromArray(frame.moving.rotation));
       assert.ok(axis.z < 0 && axis.y > Math.sin(Math.PI / 4) && axis.y < Math.sin(Math.PI / 3), 'pen misses the thumb web');
       const prop = createObjectProp(object);
@@ -193,7 +193,7 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
         const { mesh, sources, region } = handSkin(human.skeleton, side);
         const p = new Vector3();
         const bearing = grip === 'quadrupod' ? 3 : 2;
-        let support = Infinity, underneath = false;
+        let support = Infinity, bearingGap = Infinity, bearingHeight;
         for (const [i, id] of sources.entries()) {
           mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld);
           const height = p.y - frame.fixed.position[1];
@@ -202,12 +202,18 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
           if (bears) support = Math.min(support, height);
           if (side === hand && region[i] === bearing) {
             p.sub(pointOnSheet);
-            p.addScaledVector(axis, -p.dot(axis));
-            if (p.y < 0 && p.length() < object.parts[0].radius + .001) underneath = true;
+            const barrel = object.parts[0], along = p.dot(axis);
+            if (Math.abs(along - barrel.center[1]) > barrel.height / 2) continue;
+            p.addScaledVector(axis, -along);
+            const gap = p.length() - barrel.radius;
+            if (gap < bearingGap) {
+              bearingGap = gap;
+              bearingHeight = p.y;
+            }
           }
         }
         assert.ok(support < .001, side + ' hand hovering above the paper');
-        if (side === hand) assert.ok(underneath, 'the supporting finger is above the barrel');
+        if (side === hand) assert.ok(bearingGap < .001 && bearingHeight < 0, 'the supporting finger must rest under the barrel');
       }
     }
     if (name === 'tumbler') {
