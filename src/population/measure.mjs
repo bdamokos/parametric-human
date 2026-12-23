@@ -217,7 +217,8 @@ export function measureHuman(figure) {
   const seatBack = far(p, 2, -1, body);
   out.buttockKneeLength = far(p, 2, 1, i => left[i] && legs(i) && Math.abs(height(i) - cap.y) < .06 * scale) - seatBack;
   out.buttockPoplitealLength = crease.reduce((sum, i) => sum + p[3 * i + 2], 0) / crease.length - seatBack;
-  out.hipBreadthSitting = far(p, 0, 1, body) - far(p, 0, -1, body);
+  const seated = i => body(i) && height(i) < socket.y + .15 * scale;
+  out.hipBreadthSitting = far(p, 0, 1, seated) - far(p, 0, -1, seated);
   // The deepest level of the belly above the lap.
   out.abdominalDepthSitting = 0;
   for (let y = out.thighClearance + SEAT.hip + .03; y < .55 * out.sittingHeight - .1; y += .02) {
