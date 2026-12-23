@@ -51,13 +51,14 @@ function face(s, y, light, melanin, out) {
 }
 
 // The nails on the UV map: centre, half width, half length and the way they
-// point. The other hand is a mirror image.
+// point. The other hand is a mirror image. Where a plate covers the bed, only
+// its middle is `bare` of pigment, or the light bed would show beside the plate.
 const NAILS = [[.5009, .9827, .0026, .0045, -.251, -.968], [.4452, .9848, .0025, .004, .488, -.873], [.4131, .9547, .0024, .0042, -.779, .627],
   [.4078, .918, .002, .0022, -.85, -.527], [.537, .943, .0033, .004, -.695, -.719]];
-const onNail = (u, v) => {
+const onNail = (u, v, bare) => {
   if (v < .9) return false;
   if (u > .5622) u = 1.1244 - u;
-  return NAILS.some(([a, b, wide, long, x, y]) => hypot((x * (v - b) - y * (u - a)) / wide, (x * (u - a) + y * (v - b)) / long) < 1.12);
+  return NAILS.some(([a, b, wide, long, x, y]) => hypot((x * (v - b) - y * (u - a)) / wide, (x * (u - a) + y * (v - b)) / long) < bare);
 };
 
 // How deep each vertex sits in a hollow narrower than about a centimetre, such
@@ -222,7 +223,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
     }
     r.melanin += (.022 + .02 * melanin) * tan(p) * (1 - r.palm);
     r.blood += .014 * flush(p) * (1 - .5 * r.palm);
-    if (uv && hand + finger > .5 && onNail(u, v)) {
+    if (uv && hand + finger > .5 && onNail(u, v, rich ? .7 : 1.12)) {
       // A smooth plate over a bed that has as little pigment as the palm.
       Object.assign(r, { pores: 0, lines: 0, oil: .5, fuzz: 0, freckle: 0, mole: 0, melanin: 0, blood: .06, palm: 0 });
       r.melanin = .8 * (palmar(melanin) - melanin);

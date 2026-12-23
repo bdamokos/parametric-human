@@ -45,7 +45,9 @@ function draw(seconds) {
 | `film` | Record one-handed in landscape by default. The index rests on the top edge and the little finger supports the lower edge. Use `orientation: 'portrait'` for an upright recording. |
 | `open` | Open the clamshell from 0 to 180 degrees between 0.12 and 0.72 seconds. Other modes use the flat display. |
 
-`hand` is the active hand or the first typing thumb, either `right` or `left`. For two-thumb typing, the first hand also supports the back. The physical camera control fixes the active hand to the right. Keep scrolling, typing and opening in portrait.
+One hand holds the phone the way its width asks for. Round a phone that fits the hand, the index finger lies along the back, the middle and ring fingertips fold round the far edge and the little finger carries the lower one. On a phone wider than 95% of the palm's length the fingertips stay on the back. For two-thumb typing each hand holds its own half, and the fingers of the two hands stop at the middle. The skin rests on the case, and on the camera plate where a finger lands there. A hold is solved once for each hand and phone.
+
+`hand` is the active hand or the first typing thumb, either `right` or `left`. The physical camera control fixes the active hand to the right. Keep scrolling, typing and opening in portrait.
 
 For a continuous take use `motion.sample(t, { mode: 'film', hand: 'left' })`. The timer reads elapsed scene seconds. The thumb rests beside the stop control, so there are no repeated shutter presses or tap contacts. Use `view.image` for the viewfinder content. Recording is a screen animation and does not access a camera or write a video file.
 
@@ -78,7 +80,7 @@ renderer.render(scene, camera);
 
 `send(text, from)` appends an incoming (`them`) or outgoing (`me`, the default) bubble, clears the draft and redraws immediately. Messages stay local. For seekable edits, pass a full `view: { app: 'messages', messages, draft }` on each frame. `set` persists changes and replaces each supplied field, including the style object. Colors accept CSS canvas colors. Numeric sizes use a 360 × 780 layout.
 
-The typing gesture loops over letters A–Z and spaces. A supplied `text` uses the index finger by default for full keyboard reach. Single-hand and index strokes run at 3.25 keys per second, alternating thumbs at 4.9. Explicit thumb methods work best with letters on the active thumb’s side. The exported `phoneKeyboard` contains normalized key centers and sizes. Key feedback requires a pad within 0.5 mm of the surface and a targeting error of at most 0.5 mm. A message supplied directly to `send` can contain punctuation and line breaks.
+The typing gesture loops over letters A–Z and spaces. A supplied `text` uses the index finger by default for full keyboard reach. Single-hand and index strokes run at 3.25 keys per second, alternating thumbs at 4.9. Explicit thumb methods work best with letters on the active thumb’s side. The exported `phoneKeyboard` contains normalized key centers and sizes. Thumbs press the part of a key that lies closest to their working area, and the index finger presses its centre. Key feedback requires a pad within 0.5 mm of the surface and at most 2 mm from its goal. A message supplied directly to `send` can contain punctuation and line breaks.
 
 ## Choose a screen
 
