@@ -165,7 +165,7 @@ for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from th
     // Where one sleeve has no cloth at a depth, there is nothing to measure.
     assert.ok(gap.slice(0, 5).every(d => d < .007 || d > .1), 'slot in the crook at ' + flex);
     // Pressed flat the two limbs open by 20 degrees at the last bend, less what the
-    // upper arm widens: the shirt parts by 7.8 mm there and the quilted sleeve by 8.0.
+    // upper arm widens: the shirt parts by 7.3 mm there and the quilted sleeve by 7.4.
     assert.ok(gap[8] - gap[4] > (flex > 150 ? .007 : .012), 'flat forearm at ' + flex);
     for (let i = 5; i < 9; i++) assert.ok(gap[i] > gap[i - 1] - .006, 'lens between the limbs at ' + flex);
   }
@@ -177,7 +177,8 @@ for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from th
   const names = mesh.skeleton.bones.map(b => b.name), { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const joint = worldPoint(figure.bones.upperarm_r), along = worldPoint(figure.bones.lowerarm_r).sub(joint).normalize(), moved = seat.sub(joint).dot(along);
   const down = new Vector3(0, -1, 0).addScaledVector(along, along.y).normalize(), p = new Vector3();
-  const depth = [moved + .05, moved + .14].map(at => {
+  const depth = [.05, .08, .11, .14].map(far => {
+    const at = moved + far;
     let low = 0;
     for (let i = 0; i < position.count; i++) {
       let share = 0;
@@ -187,7 +188,10 @@ for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from th
     }
     return low;
   });
-  assert.ok(depth[0] - depth[1] < .052, 'pocket under the arm');
+  // The arm lifts the side of the jacket, whose cloth then runs up to the sleeve in
+  // one slope: 44 mm on the shirt, 56 on the quilted sleeve. A pocket hangs below it.
+  assert.ok(depth[0] - depth.at(-1) < .06, 'pocket under the arm');
+  for (let i = 1; i < 4; i++) assert.ok(depth[i] < depth[i - 1], 'pocket along the sleeve');
 });
 
 // A gathered crook has many ways to buckle. Between two solved bends the

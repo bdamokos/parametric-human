@@ -182,7 +182,7 @@ export function elbowFit({ mesh, data }, drapes, level) {
       for (let k = 0; k < index.length; k += 3) if (inner[index[k]] || inner[index[k + 1]] || inner[index[k + 2]]) faces.push(index[k], index[k + 1], index[k + 2]);
       patch = { ids, points, faces, mixed: points.findIndex(v => other(v) > 1e-4), other: Float32Array.from(points, other),
         near: Array.from(new Set(faces), i => [i, share(i)]), site: points.map(locate), cloth: new Float32Array(3 * n), light: new Float32Array(3 * n),
-        cap: Float32Array.from(points, ({ t }) => 1 - smoothstep(t / arm.upperLength, -.6, -.2)), blend: new Float32Array(6 * n) };
+        cap: Float32Array.from(points, ({ t }) => 1 - smoothstep(t / arm.upperLength, -.8, -.5)), blend: new Float32Array(6 * n) };
       if (patch.mixed < 0) patch.mixed = n;
       const slack = new Map(patch.site.flatMap(({ hold }, j) => {
         const { i, t, q, influence } = points[j], w = t < -.1 ? .7 * (1 - smoothstep(hold, 0, .6)) * smoothstep(influence, .2, .4) : .25 * smoothstep(sin(q), 0, .5) * (1 - smoothstep(abs(t), .05, .07));

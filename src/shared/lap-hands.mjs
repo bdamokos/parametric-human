@@ -75,7 +75,7 @@ export function reach(chain, target, palm, release) {
 // the way changes smoothly with the pose, where the first free stop would jump,
 // and it ends where going on would only push the arm in elsewhere. A hand that
 // has `settled`, from 0 to 1, goes on whatever else stays in.
-const counts = depth => MathUtils.smoothstep(depth, .001, .008), parts = 8;
+const counts = depth => MathUtils.smoothstep(depth, 0, .007), parts = 8;
 function wayOut(stops, depthAt, gain, settled = 0) {
   const depths = [];
   for (const stop of stops) if (depths.push(depthAt(stop)) && depths.at(-1) <= .001) break;
@@ -296,12 +296,16 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   // inner side, and rolls to the outside.
   if (!rail) palm.premultiply(inwards).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .1));
   position = reach(chain, target, palm, 0);
-  let lifted = false;
+  let lifted = false, over = 0;
   const correct = () => {
     let gap = patchGap(skeleton, side[0], surface);
-    if (lifted) return gap;
+    if (lifted && rail) return gap;
     for (let i = 0; i < 4 && Number.isFinite(gap) && Math.abs(gap) > .00001; i++) {
-      target.addScaledVector(normal, -gap);
+      // A lifted hand may stand off the cloth but not sink into it.
+      const step = lifted ? Math.max(-over, -gap) : -gap;
+      if (!step) break;
+      if (lifted) over += step;
+      target.addScaledVector(normal, step);
       position = reach(chain, target, palm, 0);
       gap = patchGap(skeleton, side[0], surface);
     }

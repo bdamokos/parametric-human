@@ -280,9 +280,9 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;
       const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .06, .36));
       const flex = long ? angle : smoothstep(t + .012 * x + .008 * z, -.089, .063);
-      // The sleeve takes up the roll of the arm just below the cap. It has all of
-      // it where a bent forearm folds the cloth.
-      const rest = (1 - helper) * (1 - flex), first = smoothstep(shoulderRun, 0, .2), last = smoothstep(shoulderRun, .1, .4);
+      // A long sleeve takes up the roll of the arm just below the cap. It has all of
+      // it where a bent forearm folds the cloth. A short one lies on the skin and turns with it.
+      const rest = (1 - helper) * (1 - flex), first = smoothstep(shoulderRun, ...long ? [0, .2] : [.28, .55]), last = smoothstep(shoulderRun, ...long ? [.1, .4] : [.58, .95]);
       const skin = [[upperTwist, rest * (1 - first)], [lowerTwist, rest * (first - last)], [shoulder, rest * last], [half, helper * (1 - flex)], [lower, flex]].filter(([, w]) => w);
       const loose = smoothstep(d, band + .003, band + .026);
       // The seam above the wrist braces a bank of folds. A slight
