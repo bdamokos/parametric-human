@@ -126,9 +126,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   function net({ joint, along }) {
     const { attributes, inset } = cut, P = attributes.position.array, side = sign(joint.x), p = new Vector3();
     const down = i => p.fromArray(P, 3 * i).sub(joint).dot(along);
-    const sheet = half({ position: P, index: cut.index }, i => side * P[3 * i] > -.03 && !(side * P[3 * i] > abs(joint.x) && down(i) > .27));
     // Where the hips are wide the side of the body lies as far out as the arm.
-    const sleeved = i => smoothstep(share(attributes, i, /^(upperarm|lowerarm|hand)/), .3, .6);
+    const limb = /^(upperarm|lowerarm|hand)/, sleeved = i => smoothstep(share(attributes, i, limb), .3, .6);
+    const sheet = half({ position: P, index: cut.index }, i => side * P[3 * i] > -.03 && !(down(i) > .27 && sleeved(i)));
     const points = pick(P, sheet.ids), low = belt + .001;
     // The collar and the waistband stay where they are sewn.
     // A shaped neckline draws the rows beside it together.
@@ -141,7 +141,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const hold = Float64Array.from(sheet.ids, (i, n) => {
       const x = side * P[3 * i], y = P[3 * i + 1];
       let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n]);
-      if (y < belt + .1 && x < 1.4 * abs(joint.x)) h = max(h, grips ? 1 - smoothstep(y - belt, .02, .06) : .15);
+      if (y < belt + .1) h = max(h, (1 - sleeved(i)) * (grips ? 1 - smoothstep(y - belt, .02, .06) : .15));
       if (x > .9 * abs(joint.x)) h = max(h, sleeved(i) * smoothstep(down(i), end - .08, end));
       return h;
     });
@@ -157,7 +157,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     // Trousers or a skirt lie under it from the waist down.
     const worn = Float64Array.from(sheet.ids, i => .03 * (1 - smoothstep(P[3 * i + 1] - belt, .04, .10)));
     const flesh = skin.points, body = half({ position: flesh, index: skin.index }, i => side * flesh[3 * i] > -.05 && flesh[3 * i + 1] > belt - .04
-      && !share(skin.attributes, i, /^(hand|head)/) && !(side * flesh[3 * i] > abs(joint.x) && p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32));
+      && !share(skin.attributes, i, /^(hand|head)/) && !(p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32 && share(skin.attributes, i, limb) > .3));
     const carry = skinned(attributes, sheet.ids);
     const frame = frames(points, sheet.index), beside = around(sheet.index, hold.length), cells = new Map(), cell = v => floor(v / .05) + 512;
     for (let v = 0; v < hold.length; v++) {

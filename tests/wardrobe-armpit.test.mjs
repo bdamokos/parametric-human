@@ -15,9 +15,10 @@ const file = family => join(folder ?? '', family + '_base.glb');
 const options = { skip: !(folder && existsSync(file('female')) && existsSync(file('male'))) && 'needs the human bases' };
 
 // A figure in one top at one level, the shell of that top, and its stitches
-// as cut, with the shoulder in the same place.
+// as cut, with the shoulder in the same place. The women have a soft build,
+// where the hips reach out under the hanging arms.
 async function dress(family, level, ...wardrobe) {
-  const figure = assembleHuman(await (bases[family] ??= loadHuman(file(family))), { family, level: 'live', wardrobe });
+  const figure = assembleHuman(await (bases[family] ??= loadHuman(file(family))), { family, ...(family === 'female' && { build: 'soft' }), level: 'live', wardrobe });
   release(figure);
   figure.setLOD(level);
   figure.setPose({});
