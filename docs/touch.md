@@ -126,7 +126,7 @@ A plan follows what happens under it later. A smile, a frown, a blink or a deep 
 | `preview`, `live` | Everything, in every frame. |
 | `crowd`, or `setLOD(1)` | The same arm and fingers, without the dents. [Bake a clip](crowd.md) with `pose: (human, t) => human.setPose(plan.pose(t))`. |
 
-Drawing a touch adds less than a millisecond to a frame. Planning takes a few seconds, and about ten for two arms in a coat, so plan ahead of time. A plan is worth keeping: its entries fit every figure with the same recipe, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Plans can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
+Drawing a touch adds less than a millisecond to a frame. Planning takes a few seconds, and about ten for two arms in a coat, so plan ahead of time. A plan is worth keeping: its entries fit every figure with the same recipe at any level, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Hair is other hair at each level: it lies flat under a hand only at the level the plan was made at. Plans can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
 
 ## How it works
 

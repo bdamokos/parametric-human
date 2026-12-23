@@ -387,13 +387,21 @@ export function createTouch(figure) {
 
   // Follow the skin under the place: a cheek lifts in a smile, a chest in a
   // breath. Clothes and arms are still moving at that time, so they don't count.
+  // A finer level adds points halfway along the edges. Name a place by the points
+  // that every level has.
+  const everyLevel = ({ ids, weight }) => {
+    const { sourceVertexCount = Infinity, sourceEdges } = body.geometry.userData, shares = new Map();
+    const add = (i, share) => i < sourceVertexCount ? shares.set(i, (shares.get(i) ?? 0) + share) : sourceEdges[i - sourceVertexCount].forEach(end => add(end, share / 2));
+    ids.forEach((i, k) => add(i, weight[k]));
+    return { ids: [...shares.keys()], weight: [...shares.values()] };
+  };
   const followed = ({ ids, weight }, bone) => reader.pointAt(body, ids, weight, reader.space(bone), v(), /_[lr]$/);
 
   // Pose data of a solved hand.
   function data({ p, q, values, at, dent }) {
     const spec = { frame: at.bone, position: p.toArray(), quaternion: q.toArray(), digits: Array.from(values), weight: 1, dent };
-    const skin = at.follow && followed(at.follow, at.bone);
-    if (skin) spec.follow = { ids: at.follow.ids, weight: at.follow.weight, point: skin.toArray() };
+    const place = at.follow && everyLevel(at.follow), skin = place && followed(place, at.bone);
+    if (skin) spec.follow = { ...place, point: skin.toArray() };
     return spec;
   }
 

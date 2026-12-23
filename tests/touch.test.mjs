@@ -176,5 +176,23 @@ test('every place finds skin on a real body', { skip: !folder }, async t => {
   breath.dispose();
   human.setPose({});
   assert.ok(points().every((x, i) => Math.abs(x - plain[i]) < 1e-6), 'the skin stays breathed in');
+  // Finer skin has other points. Kept entries named those of the skin they were
+  // made on: they threw, or bent the wrong places.
+  const finer = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft', level: 'still' }), kept = JSON.parse(JSON.stringify(held.pose));
+  t.after(() => finer.dispose());
+  createTouch(finer);
+  const shown = [human, finer].map(figure => {
+    const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin'), points = () => Float32Array.from(skin.geometry.attributes.position.array);
+    figure.setPose({});
+    const flat = points();
+    figure.setPose(kept);
+    const pressed = points(), depth = Array.from({ length: flat.length / 3 }, (_, i) => Math.hypot(pressed[3 * i] - flat[3 * i], pressed[3 * i + 1] - flat[3 * i + 1], pressed[3 * i + 2] - flat[3 * i + 2]));
+    return { hand: figure.bones.index_03_r.getWorldPosition(new Vector3()), depth, deepest: Math.max(...depth) };
+  }), [live, still] = shown, source = finer.lod[0].find(mesh => mesh.material.name === 'Human_skin').geometry.userData.sourceVertexCount;
+  t.diagnostic(`${shown.map(({ depth }) => depth.filter(d => d > 2e-4).length).join(' and ')} points give way, by up to ${shown.map(({ deepest }) => (deepest * 1e3).toFixed(1)).join(' and ')} mm`);
+  assert.ok(live.hand.distanceTo(still.hand) < 1e-4, 'the hand goes elsewhere on finer skin');
+  assert.ok(live.deepest > 5e-4, 'the cheek does not give way');
+  assert.ok(still.depth.slice(0, source).every((d, i) => Math.abs(d - live.depth[i]) < 1e-4), 'the skin gives way elsewhere on finer skin');
+  assert.ok(still.depth.slice(source).some(d => d > still.deepest / 2), 'the points between stay behind on finer skin');
   assert.ok(seen.get('nose').z > seen.get('cheek').z && seen.get('crown').y > seen.get('forehead').y && seen.get('chin').y < seen.get('lips').y);
 });

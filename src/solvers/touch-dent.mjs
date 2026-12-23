@@ -8,9 +8,29 @@ import { meet } from './touch-settle.mjs';
 
 const soft = part => part.kind === 'skin' || part.kind === 'cloth' || part.kind === 'strap';
 
+const sourceCount = ({ userData, attributes }) => userData.sourceVertexCount ?? attributes.position.count;
+const named = (meshes, { mesh }) => ({ mesh: meshes.indexOf(mesh), count: mesh.geometry.attributes.position.count, source: sourceCount(mesh.geometry) });
+
+// The points of a dent and their offsets on a mesh. On skin of another level, take
+// the points both have and put the ones between them halfway. Hair of another
+// level is other hair, and stays as it is.
+function onMesh(part, { userData, attributes }) {
+  const offsets = part.offsets ?? part.push.flatMap(tenths => part.out.map(x => -1e-4 * tenths * x)), n = sourceCount({ userData, attributes });
+  if (part.count === attributes.position.count) return { ids: part.ids, offsets };
+  if (part.source !== n) return { ids: [], offsets: [] };
+  const moved = new Map();
+  part.ids.forEach((i, k) => { if (i < n) moved.set(i, offsets.slice(3 * k, 3 * k + 3)); });
+  (userData.sourceEdges ?? []).forEach(([a, b], k) => {
+    const p = moved.get(a), q = moved.get(b);
+    if (p || q) moved.set(n + k, [0, 1, 2].map(c => ((p?.[c] ?? 0) + (q?.[c] ?? 0)) / 2));
+  });
+  return { ids: [...moved.keys()], offsets: [...moved.values()].flat() };
+}
+
 // How far each point near a settled hand has to go. `at` is the hand in the
 // space of the parts, `most(part)` the deepest a hand may press there. A dent names its
-// mesh by the place in the list, so it fits every figure of the same recipe.
+// mesh by the place in the list and says how many points that has, so it fits
+// every figure of the same recipe.
 export function dentOf(meshes, skin, parts, at, most) {
   const wanted = new Map(), a = new Vector3(), b = new Vector3(), c = new Vector3();
   meet(skin, parts, at, 0, (part, gap, _n, _p, _hand, vertex) => {
@@ -58,11 +78,11 @@ export function dentOf(meshes, skin, parts, at, most) {
     }
     const ids = [...share.keys()];
     if (part.kind === 'strap') for (const n of way.values()) n.copy(parts.out);
-    out.push({ mesh: meshes.indexOf(part.mesh), ids, offsets: ids.flatMap(i => way.get(i).normalize().multiplyScalar(-share.get(i)).toArray().map(x => Math.round(x * 1e6) / 1e6)) });
+    out.push({ ...named(meshes, part), ids, offsets: ids.flatMap(i => way.get(i).normalize().multiplyScalar(-share.get(i)).toArray().map(x => Math.round(x * 1e6) / 1e6)) });
   }
   if (parts.out) for (const part of parts) if (part.kind === 'hair') {
     const flat = flatten(skin, part, at, parts.out, parts.find(({ kind }) => kind === 'skin'));
-    if (flat) out.push({ mesh: meshes.indexOf(part.mesh), ...flat });
+    if (flat) out.push({ ...named(meshes, part), ...flat });
   }
   return out;
 }
@@ -167,8 +187,8 @@ export function createDents(figure) {
   function planOf(part, state) {
     let plan = plans.get(part);
     if (plan?.geometry === state.geometry) return plan;
-    const { position, skinIndex, skinWeight } = state.geometry.attributes, ids = part.ids.filter(i => i < position.count), place = new Map(ids.map((i, k) => [i, k]));
-    const corners = [], faces = [], offsets = part.offsets ?? part.push.flatMap(tenths => part.out.map(x => -1e-4 * tenths * x));
+    const { position, skinIndex, skinWeight } = state.geometry.attributes, { ids, offsets } = onMesh(part, state.geometry), place = new Map(ids.map((i, k) => [i, k]));
+    const corners = [], faces = [];
     // Flat hair keeps its shading.
     if (!part.push) {
       let ring = rings.get(state.geometry);
@@ -219,6 +239,7 @@ export function createDents(figure) {
     const mesh = meshes[part.mesh];
     if (!mesh) return;
     const state = stateOf(mesh), plan = planOf(part, state), { position, normal } = state.geometry.attributes, P = position.array, N = normal.array;
+    if (!plan.ids.length) return;
     const { ids, offsets, joints, weights, before, after } = plan, { rows } = state, frame = figure.bones[bone].matrixWorld.elements;
     gather(plan, P, before);
     for (let k = 0; k < ids.length; k++) {
