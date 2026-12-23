@@ -90,6 +90,10 @@ Place targets of your own with `createChannelMixer({ regions: { glow: 'brows' } 
 A layer can own a hand and say where the wrist goes. Hips and chest counter the reach, and `planArmMotion` turns the mixed targets into [smooth arms](solvers.md#arms-in-motion):
 
 ```js
+import { createHelperDriver } from 'parametric-human';
+import { planArmMotion } from 'parametric-human/solvers';
+
+const driveHelpers = createHelperDriver(human);
 mixer.claim('task', { channels: ['hand_l'], at: 1, until: 3 });
 const layers = { task: { hands: { hand_l: { position: [.06, 1.25, .2], palmNormal: [0, 0, -1], fingerDir: [-1, .15, 0] } } } };
 const frame = seconds => idle.sample(seconds, { mixer, layers }).pose;

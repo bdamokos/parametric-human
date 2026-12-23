@@ -3,10 +3,14 @@
 Three bones carry an arm: the collarbone turns on the breastbone, the shoulder blade turns on the outer end of the collarbone and glides over the ribs, and the upper arm hangs on the blade. The figure has all three. Every pose, hand target and walk moves them together, by a rhythm measured on people.
 
 ```js
-import { solveHandChain, shoulderGirdle } from 'parametric-human/solvers';
+import { Vector3 } from 'three';
+import { solveHandChain } from 'parametric-human/solvers';
 
 human.setPose({ joints: { shoulder_l: { raise: 150 }, clavicle_r: { lift: 18, protract: 10 } } });
-solveHandChain(human.skeleton, 'right', { position: shelf, shoulder: { lift: 6 }, force: new Vector3(0, -120, 0) });
+solveHandChain(human.skeleton, 'right', {
+  position: new Vector3(-.3, 1.5, .4), // the wrist, holding 12 kg
+  shoulder: { lift: 6 }, force: new Vector3(0, -120, 0),
+});
 ```
 
 ## Joints
