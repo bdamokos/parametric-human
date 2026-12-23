@@ -323,6 +323,46 @@ export default {
         "follows": "pinky_02_r",
         "share": 0.5,
         "includeTwist": true
+      },
+      "index_01_pad_l": {
+        "parent": "index_01_l",
+        "follows": "index_02_l",
+        "share": 0
+      },
+      "index_01_pad_r": {
+        "parent": "index_01_r",
+        "follows": "index_02_r",
+        "share": 0
+      },
+      "middle_01_pad_l": {
+        "parent": "middle_01_l",
+        "follows": "middle_02_l",
+        "share": 0
+      },
+      "middle_01_pad_r": {
+        "parent": "middle_01_r",
+        "follows": "middle_02_r",
+        "share": 0
+      },
+      "ring_01_pad_l": {
+        "parent": "ring_01_l",
+        "follows": "ring_02_l",
+        "share": 0
+      },
+      "ring_01_pad_r": {
+        "parent": "ring_01_r",
+        "follows": "ring_02_r",
+        "share": 0
+      },
+      "pinky_01_pad_l": {
+        "parent": "pinky_01_l",
+        "follows": "pinky_02_l",
+        "share": 0
+      },
+      "pinky_01_pad_r": {
+        "parent": "pinky_01_r",
+        "follows": "pinky_02_r",
+        "share": 0
       }
     },
     "gazePivots": {
@@ -352,7 +392,7 @@ export default {
         "parent": "tongue_03"
       }
     },
-    "count": 92,
+    "count": 100,
     "maxInfluences": 4
   },
   "pose": {
@@ -473,7 +513,16 @@ export default {
             "shoulderDepth": 0.0339,
             "upperarm": 0.2767,
             "lowerarm": 0.2658,
-            "hand": 0.1876
+            "hand": 0.1876,
+            "cheekWidth": 0.137,
+            "jawWidth": 0.1105
+          },
+          "features": {
+            "chin/chin-height-decr": 0.4,
+            "chin/chin-jaw-drop-decr": 0.4,
+            "mouth/mouth-angles-up": 0.3,
+            "eyebrows/eyebrows-trans-up": 0.3,
+            "eyebrows/eyebrows-trans-backward": 0.5
           }
         }
       }
@@ -511,7 +560,13 @@ export default {
             "shoulderDepth": 0.0346,
             "upperarm": 0.2823,
             "lowerarm": 0.2695,
-            "hand": 0.1889
+            "hand": 0.1889,
+            "cheekWidth": 0.1435,
+            "jawWidth": 0.12
+          },
+          "features": {
+            "mouth/mouth-angles-up": 0.35,
+            "eyebrows/eyebrows-trans-up": 0.12
           }
         }
       }
@@ -698,6 +753,7 @@ export default {
     "build",
     "age",
     "stature",
+    "nails",
     "skin",
     "proportions",
     "face",
@@ -748,14 +804,20 @@ export default {
     ],
     "./solvers": [
       "solveArmClearance",
+      "planArmMotion",
+      "prepareArmMotion",
+      "createArmMotion",
       "shoulderGirdle",
       "solveHandChain",
       "solveTwoHandTargets",
       "solveFingerGrasp",
       "solveGrip",
+      "solveHandshape",
       "createPhoneInteraction",
       "samplePhoneGesture",
       "gripTarget",
+      "planHandTransition",
+      "planHandshape",
       "motionPath",
       "pointAt",
       "directionAt",
@@ -791,6 +853,17 @@ export default {
       "articulate",
       "VISEMES",
       "sampleBloodFlow",
+      "planSpeech",
+      "sampleViseme",
+      "poseSound",
+      "sampleEmphasis",
+      "claimSpeech",
+      "SPEECH_EFFORTS",
+      "readSpeech",
+      "SPEECH_FORMATS",
+      "hearSpeech",
+      "spell",
+      "SPELLED_LANGUAGES",
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
@@ -984,6 +1057,11 @@ export default {
       "sampleHandTremor",
       "sampleGait"
     ],
+    "./solvers/arm-motion": [
+      "planArmMotion",
+      "prepareArmMotion",
+      "createArmMotion"
+    ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"
     ],
@@ -1043,6 +1121,25 @@ export default {
     "./solvers/blood-flow": [
       "sampleBloodFlow",
       "stepBloodFlow"
+    ],
+    "./solvers/speech": [
+      "planSpeech",
+      "sampleViseme",
+      "poseSound",
+      "sampleEmphasis",
+      "claimSpeech",
+      "SPEECH_EFFORTS"
+    ],
+    "./solvers/speech-input": [
+      "readSpeech",
+      "SPEECH_FORMATS"
+    ],
+    "./solvers/speech-audio": [
+      "hearSpeech"
+    ],
+    "./solvers/spelling": [
+      "spell",
+      "SPELLED_LANGUAGES"
     ]
   },
   "presets": {

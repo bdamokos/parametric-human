@@ -701,6 +701,7 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 // loose arm would otherwise make the bag jump.
 const softness = .0015; // slopes that cost up to about this much more (m) share the decision
 const yielding = .011; // the bag turns in full for an arm this deep in its way (m)
+const spares = [0, .015, .03, .045, .06, .075, .09]; // how much larger the bags are that a side bag follows (m)
 const away = .02; // an arm farther off than this (m) no longer matters
 const outside = (x, low, high) => (x < low ? low - x : x > high ? x - high : 0);
 function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0 }) {
@@ -782,29 +783,33 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
     const c = Math.cos(tilt / sum * DEG), s = Math.sin(tilt / sum * DEG);
     return { c, s, slip, support: prop(solid, c, s, slip) };
   }
-  // How deep an arm reaches into the space of the bag. Negative when it stays
-  // clear.
-  function blocked({ arms, girth }, { c, s, support, slip }) {
+  // How deep an arm reaches into the space of the bag, or of one that is larger
+  // to the top and the outside. Negative when it stays clear.
+  function blocked({ arms, girth }, { c, s, support, slip }, spare) {
     let most = -away;
     for (let i = 0; i < arms.length; i += 3) {
       if (arms[i] <= most) continue;
       const y = arms[i + 1], z = arms[i + 2] - girth, down = z * s - y * c - slip, high = z * c + y * s - support;
-      most = Math.max(most, Math.min(arms[i], down + .02, tall + .013 - down, high + .013, deep + .013 - high));
+      most = Math.max(most, Math.min(arms[i], down + .02 + spare, tall + .013 - down, high + .013, deep + .013 + spare - high));
     }
     return most;
   }
-  // Turn until the arm is free, or until turning further stops helping.
-  let seen = view(0), fit = lean(seen);
-  const room = [blocked(seen, fit)];
-  for (let turn = 5; turn <= Math.abs(swing) && room.at(-1) > 0; turn += 5) {
-    const next = view(turn);
-    room.push(Math.min(room.at(-1), blocked(next, lean(next))));
-  }
-  const least = Math.max(0, room.at(-1));
-  let turn = 0;
-  for (let k = 0; k < 5 * (room.length - 1); k++) {
-    const i = Math.floor(k / 5), t = (k + .5) / 5 - i;
-    turn += Math.min(1, Math.max(0, room[i] + (room[i + 1] - room[i]) * t - least) / yielding);
+  // Turn until the arm is free, or until turning further stops helping. A
+  // forearm can lift off the bag within a few hundredths of a second, so the bag
+  // takes the mean of what larger bags would do, which let go one by one.
+  let seen = view(0), fit = lean(seen), turn = 0;
+  const ways = [[seen, fit]];
+  for (const spare of spares) {
+    const room = [blocked(seen, fit, spare)];
+    for (let k = 1; 5 * k <= Math.abs(swing) && room.at(-1) > 0; k++) {
+      if (!ways[k]) ways[k] = [view(5 * k)], ways[k].push(lean(ways[k][0]));
+      room.push(Math.min(room.at(-1), blocked(...ways[k], spare)));
+    }
+    const least = Math.max(0, room.at(-1));
+    for (let k = 0; k < 5 * (room.length - 1); k++) {
+      const i = Math.floor(k / 5), t = (k + .5) / 5 - i;
+      turn += Math.min(1, Math.max(0, room[i] + (room[i + 1] - room[i]) * t - least) / yielding) / spares.length;
+    }
   }
   if (turn) {
     seen = view(turn);

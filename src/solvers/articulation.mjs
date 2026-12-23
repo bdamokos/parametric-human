@@ -48,6 +48,8 @@ export function articulate(weights = {}, expression = {}) {
     add(morphs, VISEMES[name].morphs, weight * scale);
     add(tongue, VISEMES[name].tongue, weight * scale);
   }
+  // A smile has already drawn the lips thin.
+  if (morphs.expr_lip_roll) morphs.expr_lip_roll *= 1 - .8 * Math.min(1, ['smile', 'expr_smile_duchenne', 'expr_smile_social_l'].reduce((sum, name) => sum + (morphs[name] ?? 0), 0));
   for (const group of [morphs, tongue]) for (const name in group) group[name] = Math.min(1, Math.max(0, group[name]));
   return { morphs, tongue };
 }

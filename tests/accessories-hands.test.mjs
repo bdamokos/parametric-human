@@ -9,6 +9,7 @@ import { solveFingerGrasp } from 'parametric-human/solvers';
 import { parts } from '../src/accessories/hands.mjs';
 import { accessorySuite } from './support/catalog.mjs';
 import { crossingTest } from './support/clearance.mjs';
+import { ringDepth } from './support/digits.mjs';
 
 // Rings do not touch clothes, so one bare outfit is enough.
 const ids = Object.keys(parts);
@@ -24,6 +25,12 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       const human = assembleHuman(base, { accessories: [{ id, socket }], pose: { joints: { shoulder_l: { abduct: 12 }, shoulder_r: { abduct: 12 } } } });
       const side = socket.endsWith('_l') ? 1 : -1, place = human.socket(socket);
       let checked = 0;
+      // In a pinch the other fingers curl beside the ring, so its sides count too.
+      const meshes = human.lod[0].filter(m => m.material.name.startsWith('Accessory_'));
+      solveFingerGrasp(human.skeleton, side > 0 ? 'left' : 'right', 'pinch');
+      human.root.updateMatrixWorld(true);
+      const pinched = ringDepth(human.skeleton, side > 0 ? 'left' : 'right', socket.split('_')[1], meshes);
+      assert.ok(pinched.depth < .0005, `${id} on ${socket} presses ${pinched.depth} into the ${pinched.pair}`);
       const onBack = (mesh, ids, face) => {
         const above = face.every(p => side * place.worldToLocal(corner.copy(p)).x < -.001);
         checked += above;
