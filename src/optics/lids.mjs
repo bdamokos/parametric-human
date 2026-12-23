@@ -161,14 +161,23 @@ function surface(mesh) {
   return { anchor, refresh };
 }
 
-function fitBrows(card, body, tint, dense, { add }) {
+function fitBrows(card, body, tint, dense, bald, { add }) {
   const skin = surface(body), brow = surface(card), random = randomSource(3301);
   const root = rootOnSkin(card, body, skin.anchor);
   card.renderOrder = -4;
-  const trace = sweep(add, hairMaterial('Human_brow_fibres', tint), [1, -1].flatMap(sign => brows(card, sign, brow.anchor, root, random, dense ? 360 : 150)), dense ? 5 : 3, dense ? 4 : 3);
+  let hairs = [1, -1].flatMap(sign => brows(card, sign, brow.anchor, root, random, dense ? 360 : 150)), fresh = false;
+  if (bald) {
+    // None grow through a scar. The roots are known once the knots have a place.
+    for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
+    skin.refresh(true);
+    fresh = brow.refresh(true);
+    hairs = hairs.filter(({ knots }) => !bald(knots[0]));
+  }
+  const trace = sweep(add, hairMaterial('Human_brow_fibres', tint), hairs, dense ? 5 : 3, dense ? 4 : 3);
   return shifted => {
     const moved = skin.refresh(shifted);
-    if (brow.refresh() || moved) trace();
+    if (brow.refresh() || moved || fresh) trace();
+    fresh = false;
   };
 }
 
@@ -221,7 +230,7 @@ export function fitLids(figure, shape, uniforms, tools) {
       });
     }
     if (find('brows')) {
-      arch = fitBrows(find('brows'), body, shade(0x39251d, .36), dense, tools);
+      arch = fitBrows(find('brows'), body, shade(0x39251d, .36), dense, figure.skin?.bald, tools);
       // Far away the card is the brow. The coarser skin may rise through it.
       lod[1].push(find('brows'));
       Object.assign(find('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });

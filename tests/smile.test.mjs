@@ -3,11 +3,12 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman } from 'parametric-human';
-import { loadHuman } from 'parametric-human/node';
-import { band, seen } from './support/mouth.mjs';
+import { assembleChild } from 'parametric-human/children';
+import { loadChild, loadHuman } from 'parametric-human/node';
+import { band, seen, through } from './support/mouth.mjs';
 
-const folder = process.env.HUMAN_BASES;
-const files = folder ? (await readdir(folder)).filter(name => /^(female|male)_base\.glb$/.test(name)) : [];
+const folder = process.env.HUMAN_BASES, bases = folder ? await readdir(folder) : [];
+const files = bases.filter(name => /^(female|male)_base\.glb$/.test(name));
 const laugh = { expr_smile_duchenne: 1, jaw_open: .35, expr_lower_lip_depress: .75, expr_upper_lip_raise_l: .4, expr_upper_lip_raise_r: .4 };
 
 for (const file of files) {
@@ -43,4 +44,27 @@ for (const file of files) {
       assert.deepEqual(seen(human, 0), ['skin'], JSON.stringify(morphs));
     }
   });
+
+  test(file + ' a smile stretches the upper lip flat instead of pushing it off the teeth', () => {
+    const forward = morphs => {
+      human.setPose({ morphs });
+      const middle = band(human, 5, 10, false).filter(p => Math.abs(p.x) < .004);
+      return 1000 * middle.reduce((sum, p) => sum + p.z / middle.length, 0);
+    };
+    const rest = forward({});
+    for (const morphs of [{ expr_smile_duchenne: 1 }, laugh]) {
+      const back = rest - forward(morphs);
+      assert.ok(back > 1, back + ' mm back in ' + JSON.stringify(morphs));
+    }
+  });
 }
+
+// A small face has less flesh between its skin and its gums than an adult's.
+for (const file of bases.filter(name => /^child_(04|10)\.glb$/.test(name))) test(file + ' smiles and laughs with its gums behind the skin', async () => {
+  const human = assembleChild(await loadChild(join(folder, file)));
+  for (const morphs of [{ smile: 1 }, { expr_smile_duchenne: .9 }, laugh]) {
+    human.setPose({ morphs });
+    const depth = through(human);
+    assert.ok(depth < .1, depth + ' mm in ' + JSON.stringify(morphs));
+  }
+});

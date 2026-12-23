@@ -22,7 +22,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function face(s, y, light, melanin, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
-  const lips = smooth(1.12, .94, hypot(d / .066, (y - .582) / .037));
+  // The border of the red, which narrows to the corners faster than an ellipse.
+  const along = max(0, 1 - (d / .072) ** 2), lips = smooth(.0045, -.0025, y < .582 ? .582 - .035 * along ** .8 - y : y - .582 - .026 * along ** .6) * smooth(.076, .066, d);
   const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
   const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
   const cheek = bell(d, .125, .055) * bell(y, .455, .06), medial = bell(d, .075, .03) * bell(y, .43, .05);
@@ -35,9 +36,9 @@ function face(s, y, light, melanin, out) {
   const below = smooth(.7, .78, y), scalp = smooth(.13, .07, y) + smooth(.3, .4, d) * smooth(.34, .28, y);
   const open = (1 - lids) * (1 - lips) * (1 - ear);
   Object.assign(out, {
-    pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin - .1 * scalp),
+    pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin + .38 * upperLip - .1 * scalp),
     lines: max(.62 * lids, open * (.33 + .08 * forehead + .33 * below + .06 * side)),
-    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .3 * upperLip) + .22 * lids,
+    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .7 * upperLip) + .22 * lids,
     fuzz: open * (1 - .9 * nose) * min(1, .34 + .5 * jaw + .4 * side + .3 * upperLip + .12 * forehead) + .5 * ear,
     thin: .04 + .94 * ear + .5 * wing + .28 * tip + .3 * lids + .22 * lips,
     freckle: open * min(1, .25 + .9 * cheek + .9 * medial + .8 * bell(d, 0, .05) * bell(y, .42, .06) + .4 * forehead) * (1 - .8 * below) * smooth(.04, .12, y),
@@ -100,8 +101,8 @@ function patches(next) {
     const up = 2 * next() - 1, turn = 2 * Math.PI * next(), out = Math.sqrt(1 - up * up), rate = 2 * Math.PI / (.035 + .055 * next());
     return [out * Math.cos(turn) * rate, up * rate, out * Math.sin(turn) * rate, 2 * Math.PI * next()];
   });
-  // About a normal distribution.
-  return p => waves.reduce((sum, [x, y, z, phase]) => sum + Math.sin(x * p.x + y * p.y + z * p.z + phase), 0) / 1.87;
+  // About a normal distribution, without its rare extremes: those read as stains.
+  return p => 1.5 * Math.tanh(waves.reduce((sum, [x, y, z, phase]) => sum + Math.sin(x * p.x + y * p.y + z * p.z + phase), 0) / 2.8);
 }
 
 /**
@@ -221,7 +222,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
         r.lines = min(1, r.lines + .4 * point);
       }
     }
-    r.melanin += (.025 + .04 * melanin) * tan(p) * (1 - r.palm);
+    r.melanin += (.022 + .02 * melanin) * tan(p) * (1 - r.palm);
     r.blood += .014 * flush(p) * (1 - .5 * r.palm);
     if (uv && hand + finger > .5 && onNail(u, v, rich ? .7 : 1.12)) {
       // A smooth plate over a bed that has as little pigment as the palm.

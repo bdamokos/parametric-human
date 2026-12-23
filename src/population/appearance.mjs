@@ -2,6 +2,7 @@
 // these: they are plausible choices, made anew for every id and seed.
 import { asymmetryOf, faceOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
+import { marksOf } from './marks.mjs';
 import { createRandom } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
@@ -86,5 +87,5 @@ export function appearanceOf({ id = 0, sex, age, look, dimensions }, { seed = 1,
   random(); // held the width of the face
   const { morphs, face } = faceOf(sex, age, features, dimensions?.bmi), uneven = asymmetryOf(sex, age, features);
   if (features() < PARTED_RIGHT) hair.mirror = true;
-  return { morphs, face, asymmetry: uneven, skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!bald && { hair }, wardrobe, accessories };
+  return { morphs, face, asymmetry: uneven, skin: marksOf({ sex, age, tone }, hash ^ 0x5c1e), skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!bald && { hair }, wardrobe, accessories };
 }

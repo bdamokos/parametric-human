@@ -20,6 +20,8 @@ ROUND = 6      # how far it comes forward under the eye
 APPLE = 5.5    # how far the cheek stands out beside the smile fold
 DENT = 1.4     # and how deep the skin of the lip lies along it
 DIMPLE = 1.3   # depth of the pit beside the corner of the mouth
+NOOK = 1.4     # depth of the hollow that the corner itself lies in
+PRESS = 1.2    # and height of the roll of cheek that presses on it
 TAUT = 3.5     # how far the skin over the upper lip flattens
 WING = .8      # the wings of the nose spread, as a share of the flare
 LID = 4        # lift of the middle of the lower lid
@@ -27,6 +29,8 @@ HOOD = .3      # and how far the upper one comes down
 ROLL = 2.1     # fullness of the strip of muscle under the lashes
 FOLLOW = 32    # how far from the corner of the mouth the skin still goes along with it
 TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
+FLESH = 2      # what stays between the skin around the lips and what lies behind it
+LAUGH = .3     # how far the upper lip is raised in a laugh
 CALM = .3      # share of a polite smile in the face at rest
 MUSCLE = .02   # and how firmly the muscle moves the cheek
 SHARE = {'expr_smile_duchenne': (1, 1), 'smile': (.6, 0), 'expr_smile_social_l': (.55, 0), 'expr_smile_social_r': (.55, 0)}
@@ -91,7 +95,33 @@ def plump(source, rest):
     return out
 
 
-def lift(source, rest, eyes, chart, expression):
+def sheet(points, over):
+    """How far back a sheet of points lies behind others, and how far beside them it ends."""
+    gap = ((over[:, None, [0, 2]]-points[None][:, :, [0, 2]])**2).sum(axis=2)
+    near = np.argpartition(gap, 4, axis=1)[:, :4]
+    share = 1/(np.take_along_axis(gap, near, axis=1)+.1)
+    return (points[near, 1]*share).sum(axis=1)/share.sum(axis=1), np.sqrt(gap.min(axis=1))
+
+
+def cover(chart, rest, moved, gums):
+    """Skin drawn back over the jaws stops in front of the gums and of the lining of
+    the lips. A small face has less room there than an adult's."""
+    p, new = rest[chart.ids]/MM, (rest+moved)[chart.ids]/MM
+    lining = chart.inside & (chart.d < -8) & (chart.d > -40)
+    skin = np.flatnonzero(chart.known & ~chart.inside & (chart.d > 5) & (chart.d < 36) & (abs(p[:, 0]) < 30))
+    short = np.zeros(len(p))
+    for before, after in ((gums/MM, gums/MM), (p[lining], new[lining])):
+        room = sheet(before, p[skin])[0]-p[skin, 1]
+        back, beside = sheet(after, new[skin])
+        lack = (new[skin, 1]-back+np.clip(room, 0, FLESH)).clip(0)*smooth(5, 2.5, beside)*smooth(30, 22, abs(p[skin, 0]))
+        short[skin] = np.maximum(short[skin], lack)
+    soft = chart.even(1.3*short[:, None], np.ones(len(p)), 5)[:, 0]*(chart.d > 0)*smooth(2, 6, chart.d)
+    out = np.zeros_like(moved)
+    out[chart.ids, 1] = -np.maximum(short, soft)*MM
+    return moved+out
+
+
+def lift(source, rest, eyes, chart, expression, gums):
     centre = eyes['l'][0]
     eye = centre[0]/MM
     skin = rest[source.body]
@@ -144,6 +174,10 @@ def lift(source, rest, eyes, chart, expression):
     dent = np.exp(-.5*((beside+2.5)/3)**2)*np.interp(along, (0, .1, .5, .9, 1), (.2, .7, 1, .3, 0))
     pit = np.exp(-.5*(np.hypot(d-cx-10, z-cz-1)/4.2)**2)
     shape = (APPLE*swell-DENT*dent-DIMPLE*pit)*face*smooth(-9, -17, z)
+    # The mouth ends in a hollow with a roll of cheek beside it, skin and lining alike.
+    reach = np.hypot(d-cx, z-cz)
+    nook = NOOK*np.exp(-.5*(reach/2.8)**2)-PRESS*np.exp(-.5*((reach-6)/2.2)**2)*smooth(-1, 4, d-cx)
+    nook *= smooth(14, 8, abs(skin[:, 1]-corner[1])/MM)
     for name, (cheek, ring) in SHARE.items():
         half = {'l': smooth(-8, 8, x), 'r': smooth(8, -8, x)}.get(name[-2:].strip('_') if name[-2] == '_' else '', 1.)
         old = expression[name][source.body]/MM
@@ -157,6 +191,7 @@ def lift(source, rest, eyes, chart, expression):
         new += (cheek*half*shape*smooth(3, 9, away))[:, None]*out
         new[:, 1] += cheek*half*TAUT*taut
         new[close] += hold[:, None]*(expression[name][chart.ring[nearest]]/MM-new[close])
+        new[:, 1] += cheek*half*nook
         new += WING*cheek*np.reshape(half, (-1, 1))*expression['expr_nostril_flare'][source.body]/MM
         # The ring round the eye draws both lids together, the lower one most.
         new[:, 2] += ring*(LID*lid-HOOD*hood)*face
@@ -164,6 +199,14 @@ def lift(source, rest, eyes, chart, expression):
         new[:, 0] -= ring*np.sign(x)*1.6*foot*face
         new[:, 0] *= 1-tendon*face
         expression[name][source.body] = new*MM
+        expression[name] = cover(chart, rest, expression[name], gums)
+    # A laugh raises the upper lip on top of the smile.
+    left, right = 'expr_upper_lip_raise_l', 'expr_upper_lip_raise_r'
+    laugh = expression['expr_smile_duchenne']+LAUGH*(expression[left]+expression[right])
+    more = (cover(chart, rest, laugh, gums)-laugh)/LAUGH
+    half = smooth(-8, 8, rest[:, :1]/MM)
+    expression[left] += half*more
+    expression[right] += (1-half)*more
 
 
 def calm(rest, expression):

@@ -108,7 +108,7 @@ def soften(age):
     share = float(np.interp(age, (2, 13, 18), SMILE))
     for name in ('LEAN', 'THIN', 'FLAT'):
         setattr(lips, name, tuple(share*v for v in getattr(lips, name)))
-    for name in ('ROUND', 'APPLE', 'DENT', 'DIMPLE', 'TAUT'):
+    for name in ('ROUND', 'APPLE', 'DENT', 'DIMPLE', 'NOOK', 'PRESS', 'TAUT'):
         setattr(smile, name, share*getattr(smile, name))
     skin.LIPS = float(np.interp(age, (2, 13), LIP_RED))
     smile.CALM = .45
@@ -146,7 +146,7 @@ def build(age, out, *, assets, quality, outfits):
     frown.MM = smile.MM = .001*drop/FACE_DROP
     print('face scale', round(drop/FACE_DROP, 3))
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
-    smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression)
+    smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     face.spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, float(np.interp(float(age), (2, 7, 16), (1, .8, 0))))
     ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
