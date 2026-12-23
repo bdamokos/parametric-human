@@ -16,6 +16,8 @@ const SHAPES = { circle: {}, facing: {}, corner: { arc: 90, wider: 1.4 }, side: 
 // Nobody makes a step for less than this many metres or turns their feet for
 // less than this many radians.
 const STEP = .1, TURN = 30 * DEG;
+// Where a gap is wide enough, this many of ten newcomers just stand in it.
+const FITS = .6;
 // Air that has to stay between two people while they move, and as they stand.
 const AIR = .006, SPARE = .05;
 // Somebody who comes within this many metres of the ring is noticed.
@@ -85,7 +87,7 @@ export function planGroup(plan) {
     // Spread over the ring, not evenly, then settled.
     const radius = ring(start), n = start.length, whole = part === 360, turn = whole ? 2 * PI * random() : 0;
     start.forEach((m, k) => {
-      const angle = whole ? turn + 2 * PI * (k + .22 * bell()) / n : open + PI + arc * (n > 1 ? k / (n - 1) - .5 : 0);
+      const angle = whole ? turn + 2 * PI * (k + .4 * bell()) / n : open + PI + arc * (n > 1 ? k / (n - 1) - .5 : 0);
       Object.assign(m, onRing(centre, radius, angle));
     });
     const { middle: at, places } = shaped(start);
@@ -252,12 +254,12 @@ export function planGroup(plan) {
   function join(list, m, at, tries) {
     const track = tracks[m.i], from = tries ? { x: m.x, z: m.z } : m.person.from, radius = ring([...list, m]), angle = tries > 1 ? atan2(m.x - centre.x, m.z - centre.z) : gapFor(list, centre, { from, arc, open });
     Object.assign(m, onRing(centre, radius * 1.1, angle), { arrives: true });
-    const found = shaped([...list, m], 1 + .06 * tries), place = found.places.at(-1);
+    const found = fits(list, m, angle, radius) ?? shaped([...list, m], 1 + .06 * tries), place = found.places.at(-1);
     // They come from outside the ring, not along the backs of the others.
     const out = atan2(place.x - found.middle.x, place.z - found.middle.z), waypoints = around(from, onRing(found.middle, radius + .75, out), found.middle, rim(list, m), null, m);
     const first = waypoints[0] ?? place;
     if (!tries) Object.assign(track, createTrack(m.person, { x: from.x, z: from.z, yaw: atan2(from.x - first.x, first.z - from.z) }), { moves: [], free: 0 });
-    const options = { targetPos: { x: place.x, z: place.z }, targetYaw: place.yaw, waypoints, speed: min(m.person.speed ?? 1.2, 1.15) }, trial = { ...track, walks: [...track.walks, planOnward(track, at, options)], placed: new Map() };
+    const options = { targetPos: { x: place.x, z: place.z }, targetYaw: place.yaw, waypoints, speed: min(m.person.speed ?? 1.2, 1) }, trial = { ...track, walks: [...track.walks, planOnward(track, at, options)], placed: new Map() };
     let seen = at;
     while (seen < at + 30 && (p => hypot(p.x - found.middle.x, p.z - found.middle.z))(trackAt(trial, seen)) > NOTICE + radius) seen += TICK;
     // Where the ring is full, everybody steps back before they move along it.
@@ -293,6 +295,18 @@ export function planGroup(plan) {
     if (tries) return;
     // Half of them look up at whoever comes.
     for (const { i, slow } of list) if (random() < .6) notes[i].push({ at: seen - .2 + .8 * slow * random(), until: seen + 1.6 + random(), to: m.i });
+  }
+
+  // The ring with somebody in one of its gaps while nobody else moves, if they
+  // have the room there and like it that way.
+  function fits(list, m, angle, radius) {
+    if (random() > FITS || m.wheels || m.front > .3 || list.length < 2) return null;
+    for (const out of [1, 1.12, 1.25]) {
+      const at = onRing(centre, radius * out, angle), place = { ...at, yaw: atan2(at.x - centre.x, centre.z - at.z) + .5 * m.off }, still = createTrack(m.person, place);
+      if (obstacles.some(thing => outOf(thing, place, m.half + .1)) || clear.some(way => outOf(way, place, m.half + .05))) continue;
+      if (list.every(o => closest(still, [createTrack(o.person, o)], 0, 0).gap > SPARE)) return { middle: centre, places: [...list.map(({ x, z, yaw }) => ({ x, z, yaw })), place] };
+    }
+    return null;
   }
 
   function goes(list, m, at, tries) {
@@ -438,16 +452,24 @@ function aim({ people }, i, { to, away }, t, own = placeAt(people[i], t)) {
 // Shoulders turn less where an elbow would meet somebody. `room` is the share
 // that is left to each person, for every tick.
 function makeRoom(tracks, ticks) {
-  const shares = tracks.map(() => new Float32Array(ticks + 1).fill(1)), gaps = () => tracks.flatMap((a, i) => tracks.slice(0, i).map((b, j) => [i, j, Float32Array.from({ length: ticks + 1 }, (_, k) => closest(a, [b], k, k).gap)]));
+  const shares = tracks.map(() => new Float32Array(ticks + 1).fill(1)), pairs = tracks.flatMap((a, i) => tracks.slice(0, i).map((b, j) => ({ i, j, gaps: () => Float32Array.from({ length: ticks + 1 }, (_, k) => closest(a, [b], k, k).gap) })));
   const turns = tracks.map(({ turned }) => turned), place = turn => tracks.forEach((track, i) => Object.assign(track, { placed: new Map(), turned: turn && turns[i] }));
   place(false);
-  const before = gaps();
-  for (const most of [.5, 0]) {
+  for (const pair of pairs) pair.before = pair.gaps();
+  // Shoulders that give way to one neighbour can come closer to another, so
+  // look again at whoever turned less.
+  let changed = new Set(tracks.keys());
+  for (let round = 0; changed.size && round < 6; round++) {
     place(true);
-    gaps().forEach(([i, j, now], n) => now.forEach((gap, k) => {
-      if (gap < min(AIR, before[n][2][k]) - 1e-6) for (const who of [i, j]) shares[who][k] = min(shares[who][k], most);
-    }));
-    tracks.forEach((track, i) => (track.room = shares[i].some(x => x < 1) ? eased(shares[i]) : null));
+    const now = new Set();
+    for (const { i, j, before, gaps } of pairs) if (changed.has(i) || changed.has(j)) gaps().forEach((gap, k) => {
+      if (gap < min(AIR, before[k]) - 1e-6) for (const who of [i, j]) if (shares[who][k] > 0) {
+        shares[who][k] = round ? 0 : .5;
+        now.add(who);
+      }
+    });
+    for (const i of now) tracks[i].room = eased(shares[i]);
+    changed = now;
   }
   place(true);
 }

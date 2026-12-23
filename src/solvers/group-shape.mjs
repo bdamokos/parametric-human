@@ -79,14 +79,14 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
         if (beyond > 0) add(i, -way * uz * beyond * d, way * ux * beyond * d, .5);
       }
     });
-    // Neighbours share the ring evenly, roughly.
+    // Neighbours share the ring roughly. Uneven gaps up to a third stay.
     const order = p.map((_, i) => i).sort((i, j) => angle[i] - angle[j]);
     if (!whole) {
       const first = order.findIndex(i => wrap(angle[i] - open) >= 0 && wrap(angle[i] - open) <= PI);
       order.push(...order.splice(0, max(0, first)));
     }
     for (let i = 0; i < (whole ? n : n - 1); i++) {
-      const a = order[i], b = order[(i + 1) % n], gap = (angle[b] - angle[a] + 4 * PI) % (2 * PI) || 2 * PI, want = whole ? share * (members[a].wide + members[b].wide) / wide : share, slip = clamp((gap - want) * radius, -.4, .4);
+      const a = order[i], b = order[(i + 1) % n], gap = (angle[b] - angle[a] + 4 * PI) % (2 * PI) || 2 * PI, want = whole ? share * (members[a].wide + members[b].wide) / wide : share, off = gap - want, slip = clamp((off - clamp(off, -share / 3, share / 3)) * radius, -.4, .4);
       if (n < 2 || a === b) continue;
       add(a, cos(angle[a]) * slip, -sin(angle[a]) * slip, .12);
       add(b, -cos(angle[b]) * slip, sin(angle[b]) * slip, .12);
