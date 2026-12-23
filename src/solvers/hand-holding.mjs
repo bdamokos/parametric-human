@@ -161,9 +161,9 @@ export function claspHands(a, sideA, b, sideB, { cross = 70 * Math.PI / 180 } = 
   // and keep the firmest hold.
   const web = large.shape(anglesOf(large.model, { ...open, thumb: over[0] })).find(link => link.digit === 'thumb').b.dot(large.along);
   let best;
-  for (const turn of [0, -.2, .2, -.4, .4, .6]) for (const below of [0, .1, .2, .3, .4]) for (const across of [.3, .4, .5, .6, .7]) {
+  for (const turn of [0, -.2, .2, -.4, .4]) for (const below of [0, .1, .2, .3, .4]) for (const across of [.3, .4, .5, .6, .7]) {
     const next = hold(large, small, cross + turn, below + (web + small.wide / 2) / large.size, across);
-    next.grip -= .7 * Math.abs(turn);
+    next.grip -= 4 * Math.abs(turn);
     if (!best || next.grip > best.grip) best = next;
   }
   const { place, back, angles, grip } = best;
@@ -236,14 +236,14 @@ export function planHandInHand({ left, right, points, speed, apart, swing = 1, c
   // Where the hold hangs. The one whose hand hangs higher keeps a nearly straight
   // arm. The other bends the elbow, or lifts the arm to the side once the hold
   // is near the height of the shoulder.
-  const lateral = { left: .05 + .065 * sum, right: .05 + .065 * sum }, between = apart && apart - L.wide - R.wide;
+  const lateral = { left: .09 + .065 * sum, right: .09 + .065 * sum }, between = apart && apart - L.wide - R.wide;
   if (apart !== undefined && !(between > .05 * sum && between < .9 * sum)) throw new RangeError('These hands cannot meet across ' + apart + ' m');
   let low;
   for (let pass = 0; pass < 8; pass++) {
-    low = Math.max(...['left', 'right'].map(side => pair[side].height - Math.sqrt((.975 * pair[side].reach) ** 2 - Math.min(lateral[side], .5 * pair[side].reach) ** 2)));
+    low = Math.max(...['left', 'right'].map(side => pair[side].height - Math.sqrt((.94 * pair[side].reach) ** 2 - Math.min(lateral[side], .5 * pair[side].reach) ** 2)));
     for (const side of ['left', 'right']) {
       const { height, reach } = pair[side];
-      lateral[side] = Math.max(.05 + .065 * sum, Math.sqrt(Math.max(0, (.64 * reach) ** 2 - Math.max(0, height - low) ** 2)));
+      lateral[side] = Math.max(.09 + .065 * sum, Math.sqrt(Math.max(0, (.64 * reach) ** 2 - Math.max(0, height - low) ** 2)));
     }
     const scale = between ? between / (lateral.left + lateral.right) : 1;
     lateral.left *= scale;
@@ -300,7 +300,24 @@ export function planHandInHand({ left, right, points, speed, apart, swing = 1, c
   };
   cross ??= clamp(forearm('left') + forearm('right'), .5, 2);
   const clasp = claspHands(left, 'right', right, 'left', { cross });
-  return { pair, plans, clock, duration, clasp, speed, apart, lateral, weight, low, swing, length };
+  const plan = { pair, plans, clock, duration, clasp, speed, apart, lateral, weight, low, swing, length, tilt: new Quaternion() };
+  // Wrists have limits. Tilt the clasp once for the whole walk, to where both
+  // arms take it best over a stride.
+  const joints = [left, right].flatMap(({ root, skeleton }) => [root, ...skeleton.bones]).map(o => [o, o.position.clone(), o.quaternion.clone()]);
+  const cycle = Math.min(1, 2 * plans.left.gait.stepLength / speed / duration);
+  for (let pass = 0; pass < 8; pass++) {
+    const sum = v();
+    for (let i = 0; i < 6; i++) sum.add(evaluateHandInHand(plan, (.5 + (i / 6 - .5) * cycle) * duration).strain);
+    const angle = sum.multiplyScalar(1 / 6).length();
+    if (angle < .004) break;
+    plan.tilt.premultiply(new Quaternion().setFromAxisAngle(sum.normalize(), .8 * angle));
+  }
+  for (const [o, position, quaternion] of joints) {
+    o.position.copy(position);
+    o.quaternion.copy(quaternion);
+  }
+  for (const { root } of [left, right]) root.updateMatrixWorld(true);
+  return plan;
 }
 
 function times(plan, t) {
@@ -339,31 +356,25 @@ export function evaluateHandInHand(plan, t) {
   const basis = (hand, dir, normal) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(v().crossVectors(dir, normal), dir, normal))
     .multiply(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(v().crossVectors(hand.along, hand.normal), hand.along, hand.normal)).invert());
   const own = lead ? A : B, dir = along(lead ? shoulder.left : shoulder.right, facing);
-  const turned = basis(own, dir, facing), error = {}, goals = {};
-  // Wrists have limits. Turn the clasp about the palms until both arms accept it.
-  for (let pass = 0; ; pass++) {
-    const wrist = hold.clone().sub(own.along.clone().multiplyScalar(.75 * own.size).addScaledVector(own.normal, own.front).applyQuaternion(turned));
-    const first = new Matrix4().compose(wrist, turned, v(1, 1, 1)), second = first.clone().multiply(lead ? clasp.place : clasp.back);
-    Object.assign(goals, lead ? { left: first, right: second } : { left: second, right: first });
-    const fix = v();
-    for (const name of ['left', 'right']) {
-      const who = pair[name], position = v(), quaternion = new Quaternion();
-      goals[name].decompose(position, quaternion, v());
-      const solved = solveHandChain(who.figure.skeleton, who.side, { position, quaternion }, { spine: false });
-      error[name] = { position: solved.positionError, turn: solved.orientationError };
-      const rest = solved.quaternion.clone().multiply(quaternion.invert());
-      if (rest.w < 0) rest.set(-rest.x, -rest.y, -rest.z, -rest.w);
-      const half = Math.sqrt(Math.max(0, 1 - rest.w * rest.w));
-      if (half > 1e-6) fix.add(v(rest.x, rest.y, rest.z).multiplyScalar(2 * Math.atan2(half, rest.w) / half));
-    }
-    const angle = fix.length();
-    if (pass === 6 || angle < .004) break;
-    turned.premultiply(new Quaternion().setFromAxisAngle(fix.normalize(), .8 * angle));
+  const heading = new Quaternion().setFromAxisAngle(Y, -turn), tilt = heading.clone().multiply(plan.tilt).multiply(heading.clone().invert());
+  const turned = tilt.multiply(basis(own, dir, facing)), error = {}, strain = v();
+  const wrist = hold.clone().sub(own.along.clone().multiplyScalar(.75 * own.size).addScaledVector(own.normal, own.front).applyQuaternion(turned));
+  const first = new Matrix4().compose(wrist, turned, v(1, 1, 1)), second = first.clone().multiply(lead ? clasp.place : clasp.back);
+  for (const [name, goal] of Object.entries(lead ? { left: first, right: second } : { left: second, right: first })) {
+    const who = pair[name], position = v(), quaternion = new Quaternion();
+    goal.decompose(position, quaternion, v());
+    const solved = solveHandChain(who.figure.skeleton, who.side, { position, quaternion }, { spine: false });
+    error[name] = { position: solved.positionError, turn: solved.orientationError };
+    const rest = solved.quaternion.clone().multiply(quaternion.invert());
+    if (rest.w < 0) rest.set(-rest.x, -rest.y, -rest.z, -rest.w);
+    const half = Math.sqrt(Math.max(0, 1 - rest.w * rest.w));
+    if (half > 1e-6) strain.add(v(rest.x, rest.y, rest.z).multiplyScalar(2 * Math.atan2(half, rest.w) / half));
   }
+  strain.applyQuaternion(heading.invert());
   for (const [i, name] of ['left', 'right'].entries()) {
     const who = pair[name];
     clasp.hands[i].model.apply(clasp.angles[i]);
     who.figure.root.updateMatrixWorld(true);
   }
-  return { ...state, hold, sway, error, time: when };
+  return { ...state, hold, sway, error, strain, time: when };
 }
