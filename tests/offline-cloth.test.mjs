@@ -2,14 +2,18 @@
 // patch of another garment in between, and a boot at the bottom that is wider
 // than the tube. Runs in Blender, whose solver does the work.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { needsBlender, runBlender } from './support/blender.mjs';
 
-const blender = process.env.BLENDER, studio = fileURLToPath(new URL('../scripts/studio', import.meta.url));
+const studio = fileURLToPath(new URL('../scripts/studio', import.meta.url));
 const drape = `
 import json, sys
-sys.path.insert(0, sys.argv[-1])
+studio, out = sys.argv[-2:]
+sys.path.insert(0, studio)
 import bpy
 import numpy as np
 import cloth
@@ -40,15 +44,17 @@ length = lambda at: np.linalg.norm(at[f[:, 1]]-at[f[:, 2]], axis=1)
 sheet = cloth.BVHTree.FromPolygons(x.tolist(), coat['faces'].tolist())
 covered = [sheet.ray_cast(p.tolist(), (p*(1, 1, 0)).tolist())[0] is not None for p in patch['position'].astype(float)]
 reach = np.hypot(x[:, 0], x[:, 1])
-print('RESULT', json.dumps(dict(stretch=float(np.median(length(x)/length(coat['cut']))), inside=float(reach.min()), folds=float(np.ptp(reach[(x[:, 2] > .3) & (x[:, 2] < .7)])),
-                                boot=float(reach[x[:, 2] < .13].min()), covered=float(np.mean(covered)), left=len(bpy.data.objects))))
+result = dict(stretch=float(np.median(length(x)/length(coat['cut']))), inside=float(reach.min()), folds=float(np.ptp(reach[(x[:, 2] > .3) & (x[:, 2] < .7)])),
+              boot=float(reach[x[:, 2] < .13].min()), covered=float(np.mean(covered)), left=len(bpy.data.objects))
+with open(out, 'w') as file:
+    json.dump(result, file)
 `;
 
-test('cloth keeps its cut, folds, rests on the body and covers boots and what it covered', { skip: !blender && 'set BLENDER to the Blender program' }, () => {
-  const run = spawnSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '--python-expr', drape, '--', studio], { encoding: 'utf8', maxBuffer: 1e8 });
-  const line = run.stdout.split('\n').find(l => l.startsWith('RESULT'));
-  assert.ok(line, run.stdout.slice(-2000) + run.stderr.slice(-2000));
-  const { stretch, inside, folds, boot, covered, left } = JSON.parse(line.slice(7));
+test('cloth keeps its cut, folds, rests on the body and covers boots and what it covered', needsBlender, async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'cloth-')), out = join(folder, 'result.json');
+  t.after(() => rm(folder, { recursive: true }));
+  runBlender(drape, [studio, out], { label: 'cloth' });
+  const { stretch, inside, folds, boot, covered, left } = JSON.parse(await readFile(out, 'utf8'));
   // The coat starts squeezed to .93 of its cut, and Blender keeps it there if
   // it overlooks the rest shape.
   assert.ok(Math.abs(stretch - 1) < .02, 'lengths are ' + stretch + ' of the cut');
