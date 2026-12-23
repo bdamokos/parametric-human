@@ -72,7 +72,7 @@ export function featureFields(value, marks, centre) {
     const slide = open * lerp(-.85 * (1 - smoothstep(low - b, 0, 8)), 1.35 * (1 - smoothstep(t, 0, 9)), top);
     out[1] += slide;
     out[2] -= slide * b / max(c, 6);
-    const long = v('eye_width') * (smoothstep(a, 0, 13) * 2.5 - smoothstep(-a, 2, 15) * 1.1) * (1 - smoothstep(rho, 16, 28));
+    const long = (v('eye_width') < 0 ? .5 : 1) * v('eye_width') * (smoothstep(a, 0, 13) * 2.5 - smoothstep(-a, 2, 15) * 1.1) * (1 - smoothstep(rho, 16, 28));
     out[0] += long;
     out[2] -= .45 * abs(long);
   }
