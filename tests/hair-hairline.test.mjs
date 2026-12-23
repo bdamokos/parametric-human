@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { Mesh, Raycaster, Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { fringeBands, hairlineHeight, scalp } from '../src/hair/kit.mjs';
@@ -325,5 +325,26 @@ for (const file of bases) test(file + ' hair grows up to the ears', async () => 
       assert.ok(typical < .018, id + ' leaves ' + (1000 * typical).toFixed(0) + ' mm bare round an ear');
     }
     human.dispose();
+  }
+});
+
+// The dark layer under the cards, or the skin, in a jagged gap down the back
+// of the head. The hair starts at the line itself and lies away from it.
+for (const file of bases) test('a parting between two ties is a clean line on ' + file, async () => {
+  const base = await loadHuman(join(folder, file)), ray = new Raycaster();
+  for (const id of ['pigtails', 'twin_braids']) {
+    const human = assembleHuman(base, { hair: id }), head = human.socket('head');
+    const [crown, cards] = ['parting', 'fine'].map(key => human.lod[0].find(m => m.userData[key]));
+    const still = [crown, cards].map(m => Object.assign(new Mesh(m.geometry), { matrixWorld: m.matrixWorld }));
+    const line = crown.userData.parting.map(p => head.localToWorld(new Vector3(...p).applyMatrix4(crown.matrix)));
+    const middle = head.localToWorld(scalp(human).centre.clone().divideScalar(1000));
+    let seen = 0, bare = 0;
+    for (let i = 2; i < line.length - 2; i++) for (const step of [0, .5]) for (const across of [-9, -7, -5, -3.5, 3.5, 5, 7, 9]) {
+      const p = line[i].clone().lerp(line[i + 1], step).setX(line[i].x + across / 1000), out = p.clone().sub(middle).normalize();
+      ray.set(p.addScaledVector(out, .03), out.clone().negate());
+      seen++;
+      if (ray.intersectObjects(still, false)[0]?.object !== still[1]) bare++;
+    }
+    assert.ok(bare < .03 * seen, id + ' shows no hair in ' + bare + ' of ' + seen + ' places beside its parting');
   }
 });

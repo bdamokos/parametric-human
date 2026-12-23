@@ -46,7 +46,7 @@ export function freeze(out, name, h, camera) {
     const indices = g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i);
     const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness,
       finish: m.userData.finish, opacity: m.transparent ? m.opacity : 1 };
-    const strands = mesh.userData.film?.strands?.(h);
+    const strands = mesh.userData.hair && mesh.userData.film?.strands?.(h);
     if (strands) surface.strands = saveStrands(out, name + '-' + meshes.length, strands);
     if (m.map) {
       surface.maps = { color: save(out, m.map), normal: save(out, m.normalMap), rough: save(out, m.roughnessMap),

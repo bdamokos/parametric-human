@@ -9,6 +9,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
+import { lightness } from './shading.mjs';
 import { meshStrands } from './strands.mjs';
 
 const { sin, cos, sqrt, max, min, floor, ceil, abs, atan2, PI } = Math, { clamp, smoothstep } = MathUtils;
@@ -105,8 +106,9 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
   // Any renderer can draw the layer from this map. The shader above only breaks
   // it up into hairs.
   const map = own(texture('Scalp_cover', data, size));
-  // Seen through skin, even black hair is a little warm.
-  const tint = new Color(color).multiplyScalar(.7).lerp(new Color(.045, .024, .014), .4);
+  // Seen through skin, even black hair is a little warm. Fair roots stay fair.
+  const hair = new Color(color), fair = lightness(hair);
+  const tint = hair.multiplyScalar(.7 + .2 * fair).lerp(new Color(.045, .024, .014), .4 * (1 - fair));
   const material = own(new MeshStandardMaterial({
     name: 'Human_scalp', color: tint, map, vertexColors: true, roughness: 1, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,

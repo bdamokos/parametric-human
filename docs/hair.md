@@ -19,7 +19,7 @@ human.setPose({ joints: { head: { yaw: 35 } } });
 A [level](levels.md) picks one of these steps:
 
 - `solid`: locks without a hair texture.
-- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so most styles take 25,000 to 46,000 triangles.
+- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so a style takes 20,000 to 46,000 triangles.
 - `dense`: 2048 × 2048 textures, up to six times as many triangles and more [transition hairs](#hairline-and-partings) at LOD0.
 
 Each style is one groom with three ways to draw it: solid locks, strand cards, and [individual strands](#strands-for-film) for offline renders. They share the same roots, partings and outline, so a figure looks the same up close in a film frame and live at the edge of a scene.
@@ -34,12 +34,12 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `short` | Side-part crop | – | 46,400 | 199,900 | 5,200 | 5,100 | 2,100 |
+| `short` | Side-part crop | – | 32,300 | 199,900 | 5,200 | 5,100 | 2,100 |
 | `buzz` | Buzz cut | – | 26,700 | 130,800 | 6,200 | 5,100 | 2,100 |
-| `textured_crop` | Textured crop | – | 38,700 | 167,800 | 4,900 | 5,100 | 2,100 |
-| `fade` | Taper fade | – | 41,200 | 176,100 | 7,100 | 5,100 | 2,100 |
-| `side_part` | Tapered side part | – | 51,100 | 245,500 | 5,700 | 5,100 | 2,100 |
-| `pixie` | Pixie crop | `straight` | 46,200 | 210,500 | 5,500 | 7,800 | 3,100 |
+| `textured_crop` | Textured crop | – | 27,100 | 167,800 | 4,900 | 5,100 | 2,100 |
+| `fade` | Taper fade | – | 32,800 | 176,100 | 7,100 | 5,100 | 2,100 |
+| `side_part` | Tapered side part | – | 33,100 | 245,500 | 5,700 | 5,100 | 2,100 |
+| `pixie` | Pixie crop | `straight` | 29,800 | 210,500 | 5,500 | 7,800 | 3,100 |
 
 ### Medium
 
@@ -61,7 +61,7 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | `long_straight` | Long and sleek | `straight` | 34,800 | 171,400 | 15,900 | 39,600 | 16,600 |
 | `long_waves` | Long loose waves | `wavy` | 43,800 | 234,800 | 21,300 | 54,700 | 22,600 |
 | `long_layers` | Long layers, side part | `straight` | 30,200 | 171,100 | 15,800 | 39,600 | 16,600 |
-| `half_up` | Half up, half down | `straight` | 33,100 | 185,500 | 15,800 | 41,400 | 17,200 |
+| `half_up` | Half up, half down | `straight` | 34,400 | 192,300 | 15,800 | 41,400 | 17,200 |
 | `long_fringe` | Long with a soft fringe | `straight` | 34,300 | 170,900 | 16,300 | 41,600 | 17,300 |
 
 ### Curls, coils and locs
@@ -79,14 +79,14 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `ponytail` | High ponytail | `tail` | 28,000 | 136,600 | 7,000 | 30,500 | 13,100 |
-| `braid` | Low braid | `braid` | 30,400 | 99,900 | 6,300 | 27,800 | 11,100 |
-| `bun` | High bun | – | 29,200 | 131,900 | 7,000 | 31,100 | 13,300 |
-| `low_ponytail` | Low ponytail | `tail` | 28,400 | 135,900 | 7,000 | 30,500 | 13,100 |
-| `chignon` | Chignon | – | 28,700 | 130,900 | 7,000 | 31,100 | 13,300 |
-| `pigtails` | Pigtails | `tail` | 33,300 | 178,700 | 9,200 | 35,500 | 15,200 |
-| `twin_braids` | Twin braids | `braid` | 40,000 | 153,600 | 11,200 | 35,800 | 13,300 |
-| `side_braid` | Side braid | `braid` | 30,200 | 99,700 | 6,300 | 27,800 | 11,100 |
+| `ponytail` | High ponytail | `tail` | 29,600 | 143,500 | 7,000 | 30,500 | 13,100 |
+| `braid` | Low braid | `braid` | 31,700 | 106,400 | 6,300 | 27,800 | 11,100 |
+| `bun` | High bun | – | 31,100 | 138,500 | 7,100 | 31,100 | 13,300 |
+| `low_ponytail` | Low ponytail | `tail` | 29,700 | 142,500 | 7,000 | 30,500 | 13,100 |
+| `chignon` | Chignon | – | 30,200 | 137,700 | 7,100 | 31,100 | 13,300 |
+| `pigtails` | Pigtails | `tail` | 32,700 | 183,500 | 9,400 | 35,500 | 15,200 |
+| `twin_braids` | Twin braids | `braid` | 39,300 | 156,800 | 11,200 | 35,800 | 13,300 |
+| `side_braid` | Side braid | `braid` | 31,200 | 106,300 | 6,400 | 27,800 | 11,100 |
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 
@@ -172,7 +172,7 @@ With cards at LOD0, a style has short, fine hairs along its exposed hairline. On
 
 - Clipped and gathered hair follows the fitted outline of the ears, a few millimetres off the rim. Baby hairs stay within the local clipper length.
 - Medium and long cuts split the front locks into groups of wisps with different bends and lengths. They follow the same motion guides as their locks. A tucked side leaves the ear exposed.
-- Tied styles sweep the hair towards the tie and let a few fine hairs escape.
+- Tied styles sweep the hair towards the tie and let a few fine hairs escape. Between two ties a narrow parting shows the scalp from the forehead to the nape, with the hair combed away from it on both sides.
 - Curls and coils have coiled edge hairs. On an afro, short coils follow the top of each ear. Where the temple arms of glasses cross the hairline, only the affected curls lift over the frames. On locs, the scalp shows through irregular partings between groups of roots that twist together into each loc.
 
 Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 when `dense`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.
