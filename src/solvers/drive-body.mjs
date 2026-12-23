@@ -215,7 +215,6 @@ function between(hand, control, share, push) {
 const RISES = [[.06, 0], [.08, .02], [.1, .04], [.12, .07], [.15, .1]];
 function clearWay(hand, middle, scale) {
   const { grip, skin } = hand, p = new Vector3(), normal = new Vector3();
-  let least = Infinity, best;
   const depth = (way, from, to) => {
     let most = 0;
     for (let share = from; share < to; share += .04) {
@@ -225,11 +224,10 @@ function clearWay(hand, middle, scale) {
     }
     return most;
   };
-  const pick = (ways, from, to) => { least = Infinity; for (const way of ways) { const d = depth(way, from, to); if (d < least) { least = d; best = way; } if (d < .001) break; } return best; };
+  const pick = (ways, from, to) => { let least = Infinity, best; for (const way of ways) { const d = depth(way, from, to); if (d < least) { least = d; best = way; } if (d < .001) break; } return best; };
   // First how it opens at the control, then how it gets there.
   const { open } = pick(grip.opens.map(open => ({ rise: .15, back: 0, open })), .68, .99);
   hand.way = pick(RISES.map(([rise, back]) => ({ rise, back, open })), .08, .7);
-  hand.clear = least;
 }
 
 // The hand with its index finger on a switch, in the frame of the seat.
@@ -320,7 +318,7 @@ function awayOf(driver, plan) {
 }
 // The hand puts its weight behind the stick a moment before it gives.
 const EARLY = .14;
-const pushAt = ({ motion, moving, duration }, t) => { const { forward = 0, right = 0 } = motion.control(clamp(t + EARLY, 0, duration)); return { forward, right }; };
+const pushAt = ({ motion, duration }, t) => { const { forward = 0, right = 0 } = motion.control(clamp(t + EARLY, 0, duration)); return { forward, right }; };
 const LEAVE = .8;
 function heldAt(driver, plan, { held, time }) {
   const away = awayOf(driver, plan), out = { ...held };
