@@ -114,14 +114,15 @@ Sounds overlap in two ways.
 
 **Contacts** are gestures of their own and never averaged. Lips close for *p*, *b* and *m*, the lower lip meets the teeth for *f* and *v*, the teeth come together for *s* and *sh*, and the tongue reaches its place. Each contact reaches its full weight and holds it for at least 45 ms, longer than one frame at 24 frames a second. If two contacts would collide, they move apart by as little as possible. Lips stay open for the middle of a neighbouring vowel, *s* or *sh*. The [contact solver](mouth.md#contact) then closes the gap on the actual face, with its smile and its jaw opening. These are the articulation constraints of [JALI](https://dgp.toronto.edu/~elf/JALISIG16.pdf) (Edwards et al., 2016).
 
-`node scripts/speech-contact.mjs <bases>` measures this on faces that mix every identity target at random, wear an emotion and speak English, French, Hungarian or Vietnamese at one to three times the usual tempo, drawn at 25 frames a second. On 40 faces from both bases:
+`node scripts/speech-contact.mjs <bases>` measures this on faces that mix every identity target at random, wear an emotion and speak English, French, Hungarian or Vietnamese at one to three times the usual tempo, drawn at 25 frames a second. It takes the best frame of each contact. On 40 faces from both bases:
 
 | Contact | At 1× | At 2× | At 3× |
 | --- | --- | --- | --- |
 | *p*, *b*, *m* that close in at least one frame | 130 of 130 | 146 of 146 | 102 of 102 |
-| Widest gap of lip and teeth in *f*, *v* | 0.01 mm | 0.02 mm | 0.01 mm |
+| Gap of lip and teeth in 95 % of *f*, *v* | up to 0.14 mm | up to 0.13 mm | up to 0.27 mm |
+| Widest gap in *f*, *v* | 0.51 mm | 0.75 mm | 0.48 mm |
 
-The lips usually enter the teeth by 0.2 mm, and by up to 2.2 mm in rare faces, where it stays out of sight.
+The lips usually enter the teeth by 0.2 mm, and by 0.4 mm at most.
 
 `planSpeech(sounds, { effort })` sets how much the speaker articulates: `normal`, `clear`, `mumbled`, `loud` or `whispered`, or your own `{ jaw, lips, round, slow }`, each above 0 and up to 2, with 1 as normal. A `round` of 2 rounds the lips fully. Choose `clear` when viewers read the lips, as they do with a signing figure: neighbouring sounds blend less, vowels open wider, and *o*, *u*, *ü* and *sh* show their full rounding. Jaw and lips open about as much further as [Tang et al. (2015)](https://doi.org/10.1016/j.specom.2015.09.008) measured in English words spoken clearly. The rounding goes beyond that, to be easy to read. Contacts are complete in every mode. A sound may carry a `level` from 0 to 2 that scales its opening, for example from the loudness of the voice.
 
