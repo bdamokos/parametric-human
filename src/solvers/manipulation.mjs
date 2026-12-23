@@ -247,7 +247,20 @@ export function planManipulation(human, object, options = {}) {
   // while planning the elbow paths and on an arbitrary seek in playback.
   let frame;
   const motion = planArmMotion(human.skeleton, () => frame.targets, {
-    to: duration, step: 1 / 15, spine: false, pose(t) { frame = aim(t); },
+    to: duration, step: 1 / 15, spine: false, pose(t) {
+      frame = aim(t);
+      if (!keepLid && !(sip && !held)) return;
+      // Guide the whole path through grasps that leave some wrist travel.
+      // A feasible elbow at one instant supplies a preference only. The
+      // planner smooths it along with the reach and the other arm.
+      const target = frame.targets[hand];
+      const arm = solveHandChain(human.skeleton, hand, target, { spine: false });
+      const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
+      const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
+      const pole = arm.elbow.clone().lerp(straight, .38);
+      frame = aim(t);
+      frame.targets[hand].elbowPole = pole;
+    },
   });
   function sample(seconds) {
     frame = aim(seconds);
@@ -257,7 +270,7 @@ export function planManipulation(human, object, options = {}) {
     // the vessel or loose lid follows the actual grip. At the table its
     // position belongs to the surface again.
     const carry = sip ? held ? 1 : ease(Math.min(t - work, end - t) / .1)
-      : keepLid && t >= end ? 1 : 0;
+      : keepLid ? move.lifted : 0;
     if (carry) {
       const actual = arms[hand], target = targets[hand];
       const delta = actual.quaternion.clone().multiply(target.quaternion.clone().invert());

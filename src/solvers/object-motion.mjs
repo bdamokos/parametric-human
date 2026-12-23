@@ -72,8 +72,9 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
       const spring = returnSeconds ? ease((t - duration + returnSeconds) / returnSeconds) : 0;
       const stroke = wind - ease((back - .25) / .5) - spring;
       const angle = (i + wind - spring) * step;
-      const offset = up.clone().multiplyScalar(pitch * angle / (2 * Math.PI) + rise * ease((t - start - end) / .5));
-      return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle,
+      const lifted = ease((t - start - end) / .5);
+      const offset = up.clone().multiplyScalar(pitch * angle / (2 * Math.PI) + rise * lifted);
+      return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle, lifted,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
         // After breaking the seal, change grip while the hand is clear.
         loosened: i ? 1 : count > 1 ? ease((back - .23) / .54) : 0,
