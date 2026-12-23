@@ -17,6 +17,7 @@ export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
+const WEB = 4;       // Pursed lips stay together up to this gap beside a small opening.
 const LAP = 3;      // How far the upper lip lies in front of the lower one.
 const PRESS = [.25, 1.2]; // Closed lips overlap by this much at each level of detail.
 const FIRM = .7;   // A sealing lip presses this much harder.
@@ -268,12 +269,17 @@ export function solveLips(level, weights, jaw, maps) {
       if (t >= 0 && t <= 1) bite = min(bite, abs(h - profile[q + 2] - t * (profile[q + 5] - profile[q + 2])));
     }
   }
+  // Rounded lips leave a small opening in the middle and stay together beside it,
+  // and a lip that bites meets the upper one on both sides of the front teeth.
+  const pursed = min(1, 1.4 * (weights.expr_lip_pucker ?? 0) + .7 * (weights.expr_lip_funnel ?? 0));
   const close = new Array(COLUMNS);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap);
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
+    const beside = abs(cos(PI * (j + .5) / COLUMNS)), together = max(pursed * smooth(.35, .85, beside), min(1, tuck) * smooth(.4, .8, beside));
+    left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
   }
@@ -281,7 +287,7 @@ export function solveLips(level, weights, jaw, maps) {
   for (let j = 0; j < COLUMNS; j++) {
     const v = calm[j] - level.fit[j];
     // A lip that is held under the teeth stays there.
-    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck;
+    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck + .2 * pursed * (1 - tuck);
     up[0][j] -= share * v;
     up[1][j] += (1 - share) * v;
   }
