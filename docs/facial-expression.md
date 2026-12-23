@@ -63,7 +63,7 @@ Two [morph blends](../blender/human/shapes.py) combine several actions. `expr_li
 For a still picture of a laugh, set the pose directly. A quieter laugh opens the jaw to .15 and lowers the three lip weights to .3:
 
 ```js
-figure.setPose({ morphs: {
+human.setPose({ morphs: {
   expr_smile_duchenne: 1, jaw_open: .35, expr_lower_lip_depress: .75,
   expr_upper_lip_raise_l: .4, expr_upper_lip_raise_r: .4,
 } });

@@ -7,11 +7,25 @@ const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
 
 test('the published exports match the contract', async () => {
-  const { exports } = JSON.parse(await read('contract.json'));
+  const { exports } = JSON.parse(await read('contract.json')), published = Object.keys(JSON.parse(await read('package.json')).exports);
+  assert.deepEqual(published.filter(path => path !== './contract.json').sort(), Object.keys(exports).sort());
   for (const [path, names] of Object.entries(exports)) {
     const module = await import('parametric-human' + path.slice(1));
     assert.deepEqual(Object.keys(module).sort(), [...names].sort(), path);
   }
+});
+
+test('the tables of the contract page name every export and field, and nothing that is gone', async () => {
+  const page = await read('CONTRACT.md'), { exports, recipe, poseEntry, schema } = JSON.parse(await read('contract.json'));
+  const table = heading => page.split('\n' + heading + '\n')[1].match(/(?:^\|.*\n)+/m)[0].trim().split('\n').slice(2).map(row => row.split('|').slice(1, -1));
+  const names = cell => [...cell.matchAll(/`([\w$]+)(?=[`(:.])/g)].map(([, name]) => name);
+  const paths = Object.fromEntries(table('## Package exports').map(([path, cell]) => [path.trim().replace(/^`parametric-human(.*)`$/, '.$1'), names(cell)]));
+  for (const [path, list] of Object.entries(exports)) if (path.startsWith('./solvers/')) paths['./solvers'].push(...list);
+  for (const [path, list] of Object.entries(exports)) assert.deepEqual([...new Set(paths[path])].sort(), [...list].sort(), path);
+  for (const [heading, fields] of [['## Assembling a human', recipe], ['### Pose entries', poseEntry]]) {
+    assert.deepEqual([...new Set(table(heading).flatMap(([field]) => names(field)))].sort(), [...fields].sort(), heading);
+  }
+  assert.ok(page.includes('require schema ' + schema + '.'));
 });
 
 test('the generated contract module is current', async () => {

@@ -163,9 +163,12 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   // With joints alone, clothes and what is worn over them settle once, on the
   // standing figure, and move with its joints from there.
   let still = false;
+  const spent = [];
   function settleOnce() {
     const entry = figure.state?.pose, wanted = figure.level.parts.motion === 'joints';
     if (wanted === still) return;
+    // A solver may have moved the joints since the last setPose.
+    const joints = [root, ...Object.values(bones)].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
     still = false;
     if (wanted) {
       figure.setPose({});
@@ -175,7 +178,15 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       }
     }
     still = wanted;
-    if (entry) figure.setPose(entry);
+    spent.length = 0;
+    if (!entry) return;
+    figure.setPose(entry);
+    for (const [joint, position, quaternion, scale] of joints) {
+      joint.position.copy(position);
+      joint.quaternion.copy(quaternion);
+      joint.scale.copy(scale);
+    }
+    root.updateMatrixWorld(true);
   }
   // Move to a cheaper level and back, without building anything again.
   figure.setLevel = (next = level) => {
@@ -184,7 +195,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     figure.setLOD(figure.level.parts.body === 'coarse' ? 1 : 0);
     return figure.level;
   };
-  figure.cost = () => costOf(figure);
+  figure.cost = () => costOf(figure, spent);
   figure.refinePaused = () => {
     if (disposed || shown !== 0 || !refinement) return false;
     root.updateMatrixWorld(true);
@@ -285,6 +296,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head });
     figure.setPose = entry => {
+      const start = performance.now();
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);
       try {
@@ -310,6 +322,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
         for (const hook of [optics, ...others]) hook.afterPose?.(figure.state, entry);
       } finally {
         if (shown) show(shown);
+        if (spent.push(performance.now() - start) > 5) spent.shift();
       }
       return figure.state;
     };

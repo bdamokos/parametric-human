@@ -5,6 +5,8 @@ From the `live` [level](levels.md) up the skin folds with the expression, differ
 ## Traits of a person
 
 ```js
+import { assembleHuman } from 'parametric-human';
+
 const human = assembleHuman(base, {
   level: 'preview', skinHex: '#854f39',
   skin: { freckles: .5, oil: .6 },
@@ -52,7 +54,7 @@ import { stepBloodFlow } from 'parametric-human/solvers/blood-flow';
 let blood;
 function frame(dt) {
   blood = stepBloodFlow(blood, dt, { emotion: 'nervous_laughter', exertion: .2 });
-  human.setPose({ surfaceY: 0, morphs, blood });
+  human.setPose({ surfaceY: 0, blood });
 }
 ```
 

@@ -116,7 +116,7 @@ A style chooses the share of the skin its roots cover with the `follicles` optio
 ```js
 import { hairStrands } from 'parametric-human';
 
-human.setPose(pose); // cloth and hair motion included
+human.setPose({ surfaceY: 0, joints: { head: { yaw: 20 } } }); // cloth and hair motion included
 const { points, counts, radius, color, roughness } = hairStrands(human, { limit: 160000, spacing: .005 });
 ```
 
@@ -137,6 +137,8 @@ The strands come from the cards, so the figure needs hair of at least `cards`. W
 To bring the strands into Blender 5.2, write the arrays to files:
 
 ```js
+import { writeFileSync } from 'node:fs';
+
 for (const [name, data] of Object.entries({ points, counts, radius, color })) writeFileSync(`hair-${name}.bin`, data);
 ```
 
