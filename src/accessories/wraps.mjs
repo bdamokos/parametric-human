@@ -563,7 +563,7 @@ function gathers(random, depths) {
 // shoulders, which lift with the arms, and on bare skin, which stretches.
 const bareSkin = surfaces => surfaces.every(({ material }) => material === skin);
 const stiff = surfaces => surfaces.some(({ material }) => material === 'Garment_outerwear');
-const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 9 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
+const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 13 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
 
 // The height where the throat turns into the underside of the chin.
 function chinHeight(surfaces) {
@@ -624,19 +624,21 @@ function knitScarf(context) {
   cloth.add('knit', outer.shape, cloth.anchors(outer.anchors), outer.locate);
 
   const depth = frontRelief(surfaces, [-160, 160, -470, 10]);
-  for (const { side, drop, centre, slant } of [{ side: 1, drop: 244, centre: 50, slant: 1 }, { side: -1, drop: 172, centre: 57, slant: 13 }]) {
+  for (const { side, drop, centre, slant } of [{ side: 1, drop: 244, centre: 50, slant: 1 }, { side: -1, drop: 172, centre: 56, slant: 6 }]) {
     const around = outer.profiles[mod(Math.round(side * 36 / 360 * count), count)].centre;
     const top = around[1], rows = Math.round(drop / 7.4), across = 24, half = 3;
-    const line = t => side * (centre - 12 * (1 - smoothstep(t, 0, .4)) + slant * t + 4 * sin(3.4 * t + 2 * side) * t), width = t => lerp(27, 49, smoothstep(t, 0, .55)) + 1.6 * sin(9 * t + side);
+    const line = t => side * (centre - 12 * (1 - smoothstep(t, 0, .4)) + slant * t + 7 * sin(4.2 * t + 2 * side) * t), width = t => lerp(26, 41, smoothstep(t, 0, .7)) + 2.4 * sin(7 * t + 2 * side) * smoothstep(t, .05, .4);
     const y = t => top - drop * t, spread = (t, u) => line(t) + u * width(t);
     const base = hang(rows, across + 1, (i, j) => depth(spread(i / (rows - 1), 2 * j / across - 1), y(i / (rows - 1))), .9);
-    const ring = 2 * across, phase = random() * tau, skew = u => 2.4 * sin(u * 2.4 + phase) - 3.5 * side * u;
-    const folds = Array.from({ length: 3 }, (_, k) => [-.62 + .6 * k + .3 * (random() - .5), .17 + .09 * random(), 9 + 6 * random(), .3 * (random() - .5), 2.2 * random()]);
+    const ring = 2 * across, phase = random() * tau, skew = u => 3.4 * sin(u * 2.4 + phase) - 6 * side * u;
+    const folds = Array.from({ length: 3 }, (_, k) => [-.66 + .62 * k + .24 * (random() - .5), .17 + .08 * random(), 11 + 6 * random(), .16 * (random() - .5), 2.2 * random()]);
     const middle = (i, u) => {
       const t = i / (rows - 1), x = (u + 1) / 2 * across, j = min(across - 1, Math.floor(x)), row = base[i];
-      // Unequal folds run down from under the roll, drift sideways and die out.
+      // The cloth stays gathered: unequal folds run down from under the roll,
+      // drift sideways and open a little towards the fringe.
       const creased = folds.reduce((sum, [place, width, height, slope, wave]) =>
-        sum + height * lerp(.25, 1, smoothstep(t, 0, .16)) * lerp(1, .3, smoothstep(t, .16, .95)) * Math.exp(-(((u - place - slope * t * 2 - .05 * sin(5 * t + wave)) / (width * (1 + .9 * t))) ** 2)), 0);
+        sum + height * lerp(.25, 1, smoothstep(t, 0, .16)) * lerp(1, .68, smoothstep(t, .3, 1)) * (1 + .16 * sin(6 * t + 3 * wave)) *
+          Math.exp(-(((u - place - slope * t * 2 - .07 * sin(5 * t + wave)) / (width * (1 + .3 * t))) ** 2)), 0);
       const curl = 4.5 * smoothstep(abs(u), .72, 1) * smoothstep(t, .35, 1) * (u * side > 0 ? 1 : .35);
       return lerp(row[j], row[j + 1], x - j) + (bareSkin(surfaces) ? 12 : 7) + half + creased + curl;
     };

@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Box3, Vector3 } from 'three';
 import { assembleHuman, contract, createLibrary } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { classics } from '../src/accessories/ears.mjs';
 import { accessorySuite, everybody, poses } from './support/catalog.mjs';
-import { firstCrossing } from './support/clearance.mjs';
+import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 // Posts and the wire of the hook pass through the lobe by design.
@@ -48,15 +48,18 @@ test('earrings for the right ear mirror the left and stay within budget', () => 
 
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+const pierceable = human => human.lod[0].filter(m => m.material.name.startsWith('Accessory_'));
+const around = meshes => meshes.reduce((box, mesh) => box.expandByObject(mesh, true), new Box3());
+
 for (const file of bases) test(file + ' earrings pass through the lobe', async () => {
   const base = await loadHuman(join(folder, file));
   for (const identity of everybody) {
     const human = assembleHuman(base, { accessories: pairs, ...identity });
     human.root.updateMatrixWorld(true);
-    const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin);
+    const crossesSkin = crossingTest([human.lod[0].find(m => m.material.name === contract.asset.materials.skin)], null, around(pierceable(human)));
     for (const [id, name] of Object.entries(pierced)) for (const side of ['l', 'r']) {
       const wire = human.lod[0].find(m => m.name === ['Accessory', id, name, 'ear', side].join('_'));
-      assert.ok(firstCrossing([skin], [wire]), wire.name + ' ' + JSON.stringify(identity));
+      assert.ok(crossesSkin([wire]), wire.name + ' ' + JSON.stringify(identity));
     }
     human.dispose();
   }
@@ -69,9 +72,9 @@ for (const file of bases) test(file + ' studs sit on the lobe with only the post
     for (const pose of [poses.neutral, poses.turn]) {
       human.setPose(pose);
       human.root.updateMatrixWorld(true);
-      const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin);
-      for (const mesh of human.lod[0].filter(m => m.material.name.startsWith('Accessory_stud_'))) {
-        assert.equal(Boolean(firstCrossing([skin], [mesh])), mesh.material.name === 'Accessory_stud_setting', mesh.name + ' ' + JSON.stringify(identity));
+      const crossesSkin = crossingTest([human.lod[0].find(m => m.material.name === contract.asset.materials.skin)], null, around(pierceable(human)));
+      for (const mesh of pierceable(human)) {
+        assert.equal(Boolean(crossesSkin([mesh])), mesh.material.name === 'Accessory_stud_setting', mesh.name + ' ' + JSON.stringify(identity));
       }
     }
     human.dispose();

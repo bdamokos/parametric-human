@@ -27,9 +27,11 @@ import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
 
-function readAsset(source) {
+function readAsset(source, kind) {
   const scene = source?.scene ?? source, meta = scene?.userData?.[asset.userDataKey];
-  if (!scene?.isObject3D || meta?.kind !== 'body') throw new TypeError('Expected a decoded parametric human base');
+  if (!scene?.isObject3D || meta?.kind !== kind) {
+    throw new TypeError(kind === 'body' ? 'Expected a decoded parametric human base' : 'Expected a decoded base of kind ' + kind);
+  }
   if (meta.schema !== contract.schema) throw new RangeError('Unsupported base schema ' + meta.schema + '. Rebuild with the current builder.');
   return { scene, meta };
 }
@@ -58,8 +60,11 @@ function setWeights(meshes, weights) {
   }
 }
 
-export function assembleHuman(source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
-  const { scene, meta: native } = readAsset(source);
+export const assembleHuman = (source, recipe, options) => assembleFigure('body', source, recipe, options);
+
+// The same assembly for any kind of base. src/children passes its own registry and library.
+export function assembleFigure(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
+  const { scene, meta: native } = readAsset(source, kind);
   let meta = native;
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
@@ -88,6 +93,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
 
+  let drawn;
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
   root.name = r.name ?? meta.family;
   root.traverse(object => {
@@ -118,6 +124,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       const reference = meta.appearance?.albedoReference ?? 1;
       if (skin) material.color.copy(skin).multiplyScalar(material.map ? 1 / reference : 1);
       else if (!material.map) material.color.multiplyScalar(reference);
+      drawn ??= '#' + material.color.clone().multiplyScalar(material.map ? reference : 1).getHexString();
     }
   });
   for (const object of remove) object.removeFromParent();
@@ -132,7 +139,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
   const motion = registerMotion(figure);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
@@ -220,7 +227,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     installed.push(optics, nails);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
-    figure.updateOptics = (entry, gaze) => {
+    figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
       const frame = shapeMouth(entry);
       const state = optics.update(entry);
       setWeights(meshes, frame);
@@ -275,7 +282,9 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (shown) show(0);
       try {
         figure.state = pose(entry);
+        figure.entry = entry;
         if (still) {
+          pose.settleArms(() => {});
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
           return figure.state;
         }
