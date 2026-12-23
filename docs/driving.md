@@ -91,7 +91,7 @@ In a power chair it sets the armrests, and the joystick with them, so that the f
 6. **Trunk and arms.** The trunk leans and turns only as far as the arms need. Where an armrest does not go high enough, it leans on it by up to 6°. It gives with starts, stops and bends like that of a [passenger](pushing.md#seat-a-passenger). On a slope it tips with the seat, then comes back by three quarters of the way to the upright and settles. The neck makes up for the rest.
 7. **Eyes.** They jump from point to point on the way 1.5 s ahead, and head and trunk follow. The driver glances at the control before taking it, and looks over the shoulder before and while reversing, on the side that the back swings to.
 
-Planning a route takes 2 to 20 ms, a way through a corridor 10 to 15 ms, `sampleDrive` 3 to 5 µs, `fitDriver` 0.4 to 0.6 s and a posed frame about 3 ms, most of it for the face, the seat contact and the joints of the figure.
+Planning a route takes 2 to 4 ms, a way through a corridor 10 to 15 ms, `sampleDrive` 3 µs on a level floor and 7 µs on a ramp, `fitDriver` 0.3 to 0.4 s and a posed frame about 2 ms, most of it for the face, the seat contact and the joints of the figure.
 
 ### Compared with measurements
 
