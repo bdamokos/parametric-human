@@ -151,9 +151,9 @@ function gapAt({ profile }, j) {
       gap = min(gap, side ? other - h : h - other);
     }
   }
-  if (gap < Infinity) return gap;
-  // One lip lies wholly in front of the other.
-  return profile[slot(0, j, SEAM) + 2] - profile[slot(1, j, SEAM) + 2];
+  // Lips far apart, or one wholly in front of the other: the lines where they meet.
+  const seam = profile[slot(0, j, SEAM) + 2] - profile[slot(1, j, SEAM) + 2];
+  return gap < Infinity ? gap + smooth(1, 12, seam) * min(0, seam - gap) : seam;
 }
 
 // Spread a list of pushes over the neighbours without losing contact.
@@ -178,8 +178,9 @@ export function solveLips(level, weights, jaw, maps) {
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
   pointsOf(level, { ...weights, [SEAL]: 0 });
   sections(level);
-  let raised = 0;
+  let raised = 0, apart;
   if (seal) {
+    apart = level.fit.map((fit, j) => max(0, gapAt(level, j) + fit));
     // One unit of the target closes the widest jaw. Scale it to this opening.
     const unit = level.deltas.get(SEAL), s = chart.samples, w = chart.shares, mid = (COLUMNS - 1) / 2;
     let wide = 0, reach = 0;
@@ -207,10 +208,10 @@ export function solveLips(level, weights, jaw, maps) {
     for (let k = SEAM - 2; k < SEAM + 6; k++) if (profile[slot(1, j, k) + 2] > profile[crest + 2]) crest = slot(1, j, k);
     const [a, h] = maps.upper.rim.at(profile[crest]);
     if (!(h < 9)) continue;
-    held[j] = smooth(.05, .6, tuck) * smooth(1, .72, abs(cos(PI * (j + .5) / COLUMNS)));
+    held[j] = min(1, tuck) * smooth(1, .72, abs(cos(PI * (j + .5) / COLUMNS)));
     // Only the front teeth bite. Towards the corners the lip stays outside.
     back[j] = held[j] * smooth(15, 5, abs(profile[crest])) * min(5, max(-2, a + .3 - profile[crest + 1]));
-    up[1][j] = held[j] * min(9, h + .1 - profile[crest + 2]);
+    up[1][j] = held[j] * min(12, h + .15 - profile[crest + 2]);
   }
   for (let j = 0; j < COLUMNS; j++) for (const side of [0, 1]) {
     // The flesh behind a tucked lip gives way by itself.
@@ -243,7 +244,8 @@ export function solveLips(level, weights, jaw, maps) {
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap);
-    if (seal) left = max(left - seal * STRETCH, left * (1 - seal));
+    // The opening shrinks evenly with the weight, or lips would snap shut.
+    if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
     close[j] = gap - left;
     open[j] = left;
   }
