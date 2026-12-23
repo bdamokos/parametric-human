@@ -93,7 +93,7 @@ export function featureFields(value, marks, centre) {
 
     out[2] += 3.3 * v('nose_hump') * bell(x, 6.5) * (bell(y - half - 3.5, 5) - .35 * bell(y - tip[1], 5)) * bell(z - deep, 16);
     out[2] += 4.2 * v('nose_root') * bell(x, 6.5) * bell(y - root[1] - 1, 8.5) * bell(z - root[2], 12);
-    out[0] += 3.4 * v('nose_breadth') * aside(x, 8) * bell(y - half, 11) * bell(z - deep + 4, 12);
+    out[0] += 3 * v('nose_breadth') * aside(x, 10) * bell(y - half, 11) * bell(z - deep + 4, 12);
   }
 
   function lips(x, wide, y, z, out) {
