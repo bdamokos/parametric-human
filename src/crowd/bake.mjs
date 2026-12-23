@@ -328,7 +328,7 @@ function jointsOf(worlds, inverse, back) {
 }
 
 function watch(human, source, things, bones, inverse, track) {
-  const clip = typeof source === 'function' ? source(human) : source, { duration, frames = Math.max(2, Math.round(duration * 24)), loop = true } = clip;
+  const clip = typeof source === 'function' ? source(human) : source, { duration, frames = Math.max(2, Math.ceil(duration * 30)), loop = true } = clip;
   const flow = clip.settle ? createFlow(human, t => { clip.pose(human, t); human.root.updateMatrixWorld(true); }) : null, pose = t => (flow ? flow.reach(t, clip.settle, clip.steps) : clip.pose(human, t));
   const hips = human.bones.pelvis ?? human.root, back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
   // A loop runs on a little and fades that into its start, so cloth that

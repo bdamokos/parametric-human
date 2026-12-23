@@ -226,6 +226,20 @@ test('hair that lies on the back comes away from it when the head bows', () => {
   human.dispose();
 });
 
+test('a back stays whole behind the hair that covers it', () => {
+  // From the side one sees in between once the hair swings.
+  const back = new BoxGeometry(.3, .5, .1).translate(0, .5, 0), curtain = new BoxGeometry(.24, .4, .01).translate(0, .5, -.06), position = [], index = [];
+  for (const g of [back, curtain]) { const from = position.length / 3; position.push(...g.attributes.position.array); index.push(...Array.from(g.index.array, v => v + from)); }
+  const soup = { position: Float32Array.from(position), index: Uint32Array.from(index), part: Uint8Array.from({ length: index.length / 3 }, (_, t) => +(t >= back.index.count / 3)), parts: [{ layer: 0 }, { layer: 1 }] };
+  const mesh = shell(soup, createRays(soup), () => true, { size: .006 }), { position: p, layer } = mesh;
+  let area = 0;
+  for (let k = 0; k < mesh.index.length; k += 3) {
+    const [a, b, c] = mesh.index.subarray(k, k + 3);
+    if (!layer[a] && p[3 * a + 2] < -.04) area += Math.abs((p[3 * b] - p[3 * a]) * (p[3 * c + 1] - p[3 * a + 1]) - (p[3 * c] - p[3 * a]) * (p[3 * b + 1] - p[3 * a + 1])) / 2;
+  }
+  assert.ok(area > .95 * .3 * .5, `${area} of .15 square metres`);
+});
+
 test('dark colours keep their tone in the atlas', () => {
   const size = 16, count = size * size, linear = v => (v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4);
   for (const tone of [[35, 39, 46], [22, 26, 24], [58, 40, 36], [124, 138, 74]]) {

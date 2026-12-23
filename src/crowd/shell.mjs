@@ -275,13 +275,14 @@ function openUp({ position, index, kinds, veiled, shows }, size) {
 }
 
 // What another layer hides stays only `reach` metres along the surface from
-// what is seen, enough for the other layer to swing. `hides(front, back, t)`
+// what is seen: enough for the inside of hair, while a back shows whole when
+// the hair on it swings to the side. `hides(front, back, t)`
 // tells it by the cells on both sides of a face. Marks the faces that go (4) and
 // the vertices that are hidden and stay.
 function veil(mesh, hides, reach) {
   const { position, index, kinds, sides } = mesh, way = new Float32Array(position.length / 3).fill(Infinity), dark = kinds.map((_, t) => hides(sides[2 * t], sides[2 * t + 1], t));
   dark.forEach((yes, t) => { if (!yes) for (const v of index.subarray(3 * t, 3 * t + 3)) way[v] = 0; });
-  for (let changed = true; changed;) {
+  for (let changed = reach < Infinity; changed;) {
     changed = false;
     for (let k = 0; k < index.length; k++) {
       const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1], to = way[a] + Math.hypot(position[3 * a] - position[3 * b], position[3 * a + 1] - position[3 * b + 1], position[3 * a + 2] - position[3 * b + 2]);
@@ -398,7 +399,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     if (zone) veil(mesh, (front, back, t) => {
       if (zone[back]) return layer === 1;
       return other.inside[front] || !volume.cave[front] && all[front] < seen || other.solid[back] && volume.solid[back] && +!!first(t) !== layer;
-    }, reach);
+    }, layer ? reach : Infinity);
     mesh.shows = new Uint8Array(mesh.position.length / 3).fill(layer);
     if (!layer) mesh.kinds.forEach((_, t) => { if (!zone || zone[mesh.sides[2 * t + 1]]) for (const v of mesh.index.subarray(3 * t, 3 * t + 3)) if (!mesh.veiled?.[v]) mesh.shows[v] = 2; });
     smooth(mesh, 2, .5);
