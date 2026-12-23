@@ -16,7 +16,7 @@ from .source import smooth, to_gltf
 TILT = np.radians(6)      # The bite plane rises towards the back.
 SHOW = {'female': 2.4, 'male': 1.7}  # Upper incisors below the lip seam.
 SIZE = {'female': 1., 'male': 1.05}
-WIDTH = {1: 53., -1: 47.5}  # Across the centres of the second molars.
+WIDTH = {1: 59.6, -1: 53.5}  # Across the buccal cusps of the second molars.
 OVERJET, OVERBITE = 3.1, .8
 JOINTS = ('jaw', 'tongue_01', 'tongue_02', 'tongue_03', 'tongue_04')
 PARENTS = dict(zip(JOINTS, ('head', *JOINTS[:-1])))
@@ -136,6 +136,8 @@ def gum(jaw, arch, teeth_of, columns):
     tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
     outward = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)
     outward[0] = (0, -1)
+    # The bone follows the middle of the back teeth, not their buccal cusps.
+    here = here-np.interp(stations, .5*(ends[1:]+ends[:-1]), arch['seat'])[:, None]*outward
     size = sizes[which]
     # The bone behind the gums ignores the steps from tooth to tooth.
     tall = np.interp(stations, .5*(ends[1:]+ends[:-1]), sizes[:, 1])

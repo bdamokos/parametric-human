@@ -2,8 +2,9 @@
 
 Units are millimetres in the frame of `oral.py`: x to the left of the figure,
 a backwards from the upper incisal edge, z up. Crown sizes are the averages in
-Nelson, Wheeler's Dental Anatomy, table 1-1. The arch follows the beta curve of
-Braun et al. 1998, The form of the human dental arch, Angle Orthod 68:29-36.
+Nelson, Wheeler's Dental Anatomy, table 1-1. The incisal edges and the buccal
+cusps lie on the beta curve of Braun et al. 1998, The form of the human dental
+arch, Angle Orthod 68:29-36.
 """
 import numpy as np
 
@@ -22,6 +23,8 @@ CUSPS = {
     'molar1': ((.24, .30, 0), (-.24, .30, -.2), (.24, -.27, -.1), (-.24, -.29, -.5)),
     'molar2': ((.24, .30, 0), (-.24, .29, -.4), (.24, -.27, -.2), (-.24, -.28, -.8)),
 }
+# How far the middle of a crown lies inside the curve, in depths of the crown. Canines stand a little proud.
+SEAT = (0, 0, -.05, .30, .30, .30, .30)
 ROOT = 1.28  # The stub continues below the gum line, in crown heights.
 
 
@@ -75,7 +78,9 @@ def crown(kind, jaw, size, around, rows, caps):
             corner = np.where(m > 0, .55, 1.0)*np.abs(2*m/width)**4.5
             lobes = .10*np.cos(3*2*np.pi*m/width)*np.exp(-(2.2*m/width)**4)
             return -corner+(lobes if jaw > 0 else .4*lobes)-.10
-        tops = [h-1.5*np.hypot((m/width-cm)/.30, (b/depth-cb)/.27)**1.35 for cm, cb, h in CUSPS[kind]]
+        # The one buccal cusp of a premolar has broad shoulders.
+        broad = .43 if 'premolar' in kind else .30
+        tops = [h-1.5*np.hypot((m/width-cm)/broad, (b/depth-cb)/.27)**1.35 for cm, cb, h in CUSPS[kind]]
         k = .55
         return k*np.log(sum(np.exp(t/k) for t in tops))-.35*np.exp(-(b/depth/.07)**2)*np.exp(-(m/width/.33)**4)
 
@@ -110,6 +115,7 @@ def row(jaw, scale, *, width, around=16, rows=10, caps=3):
     """All 14 teeth of one jaw. `jaw` is 1 for the upper and -1 for the lower."""
     sizes = np.array(UPPER if jaw > 0 else LOWER, float)*scale
     curve = arch(sizes[:, 0].sum(), width*scale)
+    seat = SEAT*sizes[:, 2]
     points, share, pits, faces, uv, teeth = [], [], [], [], [], []
     count = 0
     for side in (1, -1):
@@ -130,7 +136,7 @@ def row(jaw, scale, *, width, around=16, rows=10, caps=3):
             m, b = m*np.cos(turn)-b*np.sin(turn), m*np.sin(turn)+b*np.cos(turn)
             b, h = b*np.cos(lean)+h*np.sin(lean), h*np.cos(lean)-b*np.sin(lean)
             # Local mesial points back towards the midline.
-            flat = here-m[:, None]*tangent+b[:, None]*outward
+            flat = here-m[:, None]*tangent+(b-seat[k])[:, None]*outward
             tip = -(STEP[jaw][k]+.15*wobble[2])*scale
             z = jaw*-(h+tip)
             xyz = np.column_stack((side*flat[:, 0], flat[:, 1], z))
@@ -145,9 +151,9 @@ def row(jaw, scale, *, width, around=16, rows=10, caps=3):
             pits.append(pit.ravel())
             tile = (k+(0 if side > 0 else 7), 0 if jaw > 0 else 1)
             teeth.append(dict(jaw=jaw, side=side, kind=kind, index=k, start=count, count=len(xyz), centre=centre*side,
-                              size=size, tile=tile, tangent=tangent, outward=outward, at=here))
+                              size=size, tile=tile, tangent=tangent, outward=outward, at=here-seat[k]*outward))
             v = np.repeat(np.linspace(0, 1, rings), around)
             uv.append(np.column_stack((np.tile(theta/(2*np.pi), rings), t.ravel(), v)))
             count += len(xyz)
     return dict(points=np.concatenate(points), share=np.concatenate(share), pits=np.concatenate(pits), faces=np.concatenate(faces),
-                chart=np.concatenate(uv), teeth=teeth, curve=curve, reach=sizes[:, 0].sum(), sizes=sizes)
+                chart=np.concatenate(uv), teeth=teeth, curve=curve, seat=seat, reach=sizes[:, 0].sum(), sizes=sizes)

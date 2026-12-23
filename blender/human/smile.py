@@ -20,6 +20,7 @@ LID = 4.4      # lift of the middle of the lower lid
 HOOD = 1.1     # and how far the upper one comes down
 ROLL = 1.9     # fullness of the strip of muscle under the lashes
 CREASE = 2.2   # depth of the smile fold
+FOLLOW = 22    # how far from the corner of the mouth the skin still goes along with it
 TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
 CALM = .3      # share of a polite smile in the face at rest
 MUSCLE = .02   # and how firmly the muscle moves the cheek
@@ -82,6 +83,12 @@ def lift(source, rest, eyes, chart, expression):
     foot = bump(np.hypot((d-eye-19)/13, (z+4)/15))
     # A tendon holds the outer corner of the eye. The skin beyond gathers towards it.
     tendon = smooth(eye+21, eye+14, d)*smooth(eye+4, eye+9, d)*smooth(13, 5, abs(z))
+    # The skin next to a corner goes all the way with it and lets go over two
+    # centimetres. Any sooner and it would fold over the lip.
+    close = np.flatnonzero((away >= 0) & (away < FOLLOW))
+    beyond = rest[source.body][close, None]-rest[chart.ring][None]
+    nearest = np.argmin((beyond**2).sum(axis=2), axis=1)
+    hold = smooth(FOLLOW, 3, away[close])*smooth(28, 10, np.hypot(np.hypot(d[close]-cx, z[close]-cz), (skin[close, 1]-corner[1])/MM))
     # The skin that is free to follow: the cheek, from the lip and the wing of the nose to the ear.
     middle = (d < 3) & (away > 7) & (away < 26) & (z > cz)
     base = z[middle][np.argmax(skin[middle, 1])]
@@ -108,6 +115,7 @@ def lift(source, rest, eyes, chart, expression):
         new = settle(source, free, rim, guide, firm)
         new[:, 1] += cheek*half*CREASE*crease
         new = rim+share[:, None]*(new-rim)
+        new[close] += hold[:, None]*(expression[name][chart.ring[nearest]]/MM-new[close])
         # The ring round the eye draws both lids together, the lower one most.
         new[:, 2] += ring*(LID*lid-HOOD*hood)*face
         new[:, 1] -= ring*(.4*lid+ROLL*roll)*face

@@ -61,26 +61,29 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   // Clearing the face is easy for a frame that floats off it or sits askew.
   test(file + ' frames rest on the nose, centre on the eyes and reach behind the ears', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const identity of everybody) for (const id of frames) {
-      const human = assembleHuman(base, { ...identity, accessories: [id] });
+    for (const identity of everybody) {
+      // Frames ignore one another, so one face carries them all.
+      const human = assembleHuman(base, { ...identity, accessories: frames });
       human.root.updateMatrixWorld(true);
-      const socket = human.socket('head'), label = id + ' ' + JSON.stringify(identity);
-      const eye = socket.worldToLocal(human.bones.eye_l.getWorldPosition(new Vector3()));
-      const box = new Box3(), lens = new Box3();
-      for (const m of named(human, id)) box.union(m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox));
-      const points = named(human, id, 'lenses')[0].geometry.attributes.position;
-      for (let i = 0; i < points.count; i++) if (points.getX(i) > 0) lens.expandByPoint(new Vector3().fromBufferAttribute(points, i));
-      assert.ok(lens.containsPoint(eye.clone().setZ((lens.min.z + lens.max.z) / 2)), label + ' pupils');
-      assert.ok(lens.min.z - eye.z > .012 && lens.min.z - eye.z < .034, label + ' lens distance ' + (lens.min.z - eye.z));
-      assert.ok(box.min.z < -.02 && box.min.y < eye.y - .012, label + ' tips');
-      // Moved 1.5 mm towards the face, the pads have to touch the nose.
-      const pads = named(human, id, /pads/.test(named(human, id).map(m => m.material.name)) ? 'pads' : 'frame');
-      for (const m of pads) {
-        m.position.z -= .0015;
-        m.updateMatrixWorld(true);
+      const socket = human.socket('head'), touches = crossingTest([human.lod[0].find(m => m.material.name === 'Human_skin')]);
+      for (const id of frames) {
+        const label = id + ' ' + JSON.stringify(identity);
+        const eye = socket.worldToLocal(human.bones.eye_l.getWorldPosition(new Vector3()));
+        const box = new Box3(), lens = new Box3();
+        for (const m of named(human, id)) box.union(m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox));
+        const points = named(human, id, 'lenses')[0].geometry.attributes.position;
+        for (let i = 0; i < points.count; i++) if (points.getX(i) > 0) lens.expandByPoint(new Vector3().fromBufferAttribute(points, i));
+        assert.ok(lens.containsPoint(eye.clone().setZ((lens.min.z + lens.max.z) / 2)), label + ' pupils');
+        assert.ok(lens.min.z - eye.z > .012 && lens.min.z - eye.z < .034, label + ' lens distance ' + (lens.min.z - eye.z));
+        assert.ok(box.min.z < -.02 && box.min.y < eye.y - .012, label + ' tips');
+        // Moved 1.5 mm towards the face, the pads have to touch the nose.
+        const pads = named(human, id, /pads/.test(named(human, id).map(m => m.material.name)) ? 'pads' : 'frame');
+        for (const m of pads) {
+          m.position.z -= .0015;
+          m.updateMatrixWorld(true);
+        }
+        assert.ok(touches(pads), label + ' pads');
       }
-      const skin = human.lod[0].find(m => m.material.name === 'Human_skin');
-      assert.ok(crossingTest([skin])(pads), label + ' pads');
       human.dispose();
     }
   });
