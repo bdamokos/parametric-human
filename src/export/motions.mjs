@@ -4,6 +4,7 @@ import { createHelperDriver } from '../helpers.mjs';
 import { createChannelMixer } from '../solvers/channel-mixer.mjs';
 import { evaluateLocomotionPose, planFootsteps } from '../solvers/footstep-pose.mjs';
 import { createIdleLife } from '../solvers/idle-life.mjs';
+import { planStanding } from '../solvers/ways-to-stand.mjs';
 import { evaluateSitToStandPose, planSitToStand } from '../solvers/sit-to-stand.mjs';
 
 /**
@@ -59,9 +60,9 @@ export function phoneUse(human, interaction, { name, duration = 4, ...options } 
   } };
 }
 
-/** Quiet standing with breath, blinks and small shifts of weight. */
-export function idling(human, { name = 'idle', duration = 8, seed = human.root.name || 1, pose = {} } = {}) {
-  const idle = createIdleLife({ seed });
+/** Quiet standing with breath, blinks and small shifts of weight. `uses` as in planStanding. */
+export function idling(human, { name = 'idle', duration = 8, seed = human.root.name || 1, uses = 0, pose = {} } = {}) {
+  const idle = createIdleLife({ seed, standing: planStanding(human, { seed, uses }) });
   return { name, duration, pose: t => human.setPose(idle.sample(t, { pose: { surfaceY: 0, ...pose } }).pose) };
 }
 
