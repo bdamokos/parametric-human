@@ -880,6 +880,7 @@ export default {
       "closeLevel",
       "crowdLevels",
       "createCrowd",
+      "followTrack",
       "packPeople",
       "standClip",
       "unpackPeople",

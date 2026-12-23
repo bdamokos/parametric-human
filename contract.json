@@ -879,6 +879,7 @@
       "closeLevel",
       "crowdLevels",
       "createCrowd",
+      "followTrack",
       "packPeople",
       "standClip",
       "unpackPeople",
