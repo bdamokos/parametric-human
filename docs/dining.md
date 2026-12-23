@@ -23,7 +23,7 @@ function draw(seconds) {
 }
 ```
 
-Use a figure facing +Z with ordinary world axes. Set up the chair, tabletop and place setting in the scene. The planner uses metres, seconds and xyzw quaternions. The starting `position` is the world point on the table under the centre of the drink or the working end of the tool. By default it is within reach of the chosen hand. Pass `pose` for the underlying pose. A chair uses `seatY` as its support height and bends the hips and knees. Enable `fitSupports` and provide a floor height when assembling for foot contact.
+Use a figure facing +Z with ordinary world axes. Supply the chair and tabletop. The meal prop includes the dish and its contents. The planner uses metres, seconds and xyzw quaternions. The starting `position` is the world point on the table under the centre of the drink or dish. By default it is within reach of the chosen hand. Pass `pose` for the underlying pose. A chair uses `seatY` as its support height and bends the hips and knees. Enable `fitSupports` and provide a floor height when assembling for foot contact.
 
 ## Choose a setting
 
@@ -41,10 +41,18 @@ The `hand` option defaults to `right`. Use the same hand when creating the objec
 | --- | --- |
 | `glass`, `bottle`, `takeaway` | Wrap the hand around the body. Tip the rim towards the lower lip and lower the vessel again. |
 | `mug` | Pinch the post of the handle between the thumb and index pads. |
-| `fork`, `spoon` | Lift a loaded utensil. Part the lips before entry, withdraw the tool and chew. |
+| `fork`, `spoon` | Pick up a portion from the plate or bowl, lift it to the mouth and bring the utensil back empty. |
 | `snack` | Bring a small roll to the mouth. The hand keeps the remaining portion. |
-| `cut` | Steady food with a fork while the knife makes alternating strokes. |
+| `cut` | Pin the food, cut off a piece, then lift it with the same fork. Eat the last piece without cutting again. |
 
-A tool or snack begins in the hand. `frame.eaten` runs from 0 to 1 as a bite is taken. A part marked `morsel` shrinks and disappears over this interval, including on a backwards seek. In the cutting action, `frame.moving` drives the knife and `frame.fixed` drives the fork. The caller supplies the food under the knife. The cutting motion leaves that mesh intact.
+A tool or snack begins in the hand. In a cut, `frame.moving` drives the knife and `frame.fixed` drives the fork. The `cutting` grip extends the forefinger along the tool. A `scoop` grip supports the utensil between the thumb and first two fingers. The flatware is described by cross sections along the handle and working end. Pass `segments` to `createObjectProp` to change the number of vertices around each section.
+
+## Replay a meal
+
+Set `object.motion.course.servings` before planning to change the number of portions on a fork, spoon or cutting plan. Sample `plan.bites[0]` for the first arrival at the mouth, or jump straight to the last one with `plan.bites.at(-1)`. The pose and contents depend on the sampled time, including on a backwards seek.
+
+`frame.meal.index` counts portions from zero. `frame.meal.remaining` measures what is still in the dish, in servings. `frame.eaten` goes from 0 to 1 during each bite. The food leaves the tool, the lips close, the jaw cycles and `frame.meal.swallow` rises and falls with the final head movement.
 
 For drinks, `frame.approach` reaches 1 during contact. A horizontal liquid surface in an open vessel responds to the tilt. Use `frame.fill` to read the fraction remaining. See [using objects](manipulation.md) for handles, motion parameters and disposal.
+
+The [drinking task photographs](https://world.physio/sites/default/files/82dd9fd9-f79b-450d-a787-b468569f2e1b.pdf) show the elbow position during a sip. The [Betsi Cadwaladr cutlery guide](https://bcuhb.nhs.wales/services/occupational-therapy/childrens-occupational-therapy/childrens-occupational-therapy-documents/using-a-knife-and-fork/) shows the placement of the forefingers during a cut.

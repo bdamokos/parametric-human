@@ -125,6 +125,40 @@ function tripod({ skin, scale, side, spec }, fitted = false) {
   return { wrist, turn, values, held: [0, 1, 2], open, retreat: new Vector3(.045 * model.sign, .024, -.052) };
 }
 
+// Lay a table knife or holding fork across the palm, braced under the
+// extended index. For a scoop the shaft passes over the middle finger,
+// under the thumb. Measure both bearing points on this hand's skin.
+function flatware({ skin, scale, spec }) {
+  const { model } = skin, { part, style } = spec;
+  if (!part.half) throw TypeError('Expected a flat utensil handle');
+  const cutting = style === 'cutting';
+  const values = anglesOf(model, cutting ? {
+    thumb: { abduct: 14, flex: 9, roll: 24, mcp: 12, ip: 15 },
+    index: { mcp: 12, pip: 10, dip: 3, spread: 12 }, middle: { mcp: 57, pip: 81, dip: 44, spread: -1 },
+    ring: { mcp: 66, pip: 92, dip: 51, spread: -2 }, pinky: { mcp: 72, pip: 94, dip: 53, spread: -5 },
+  } : {
+    thumb: { abduct: 29, flex: 16, roll: 44, mcp: 18, ip: 12 },
+    index: { mcp: 43, pip: 26, dip: 12, spread: 1 }, middle: { mcp: 55, pip: 41, dip: 24, spread: 1 },
+    ring: { mcp: 56, pip: 51, dip: 30, spread: -3 }, pinky: { mcp: 59, pip: 55, dip: 34, spread: -8 },
+  });
+  const span = cutting ? 2 * part.half[0] + .007 : 2 * part.half[2] + .006;
+  const goals = [{ a: 'thumb.pad', b: 'middle.middle.radial', gap: span / scale, slide: .28, face: cutting ? .18 : .36 }];
+  relax(skin, values, values.slice(), goals, { steps: 24, loose: 2, stride: .055 });
+  const point = name => patchPoint(skin, patch(skin, name)).multiplyScalar(scale);
+  const { along, radial, normal } = model.palm;
+  // The axis joins the pressure point with the pinch behind it. The
+  // index bears down on the spine while the thumb steadies the side.
+  const pinch = point('thumb.pad').lerp(point('middle.middle.radial'), .5);
+  const centre = cutting ? point('index.pad').addScaledVector(normal, part.half[2]) : pinch;
+  const y = cutting ? pinch.sub(centre).normalize()
+    : radial.clone().multiplyScalar(.54).addScaledVector(normal, -.27).addScaledVector(along, -.76).normalize();
+  const down = cutting ? normal.clone().addScaledVector(radial, -.28) : point('middle.middle.radial').sub(point('thumb.pad'));
+  const turn = basis(y.clone().cross(down).normalize(), y).invert();
+  const wrist = vec(part.center).addScaledVector(centre.applyQuaternion(turn), -1);
+  wrist.y -= part.half[1] - (cutting ? .005 : .037);
+  return { wrist, turn, values, held: [0, 1], retreat: new Vector3(0, .036, -.071) };
+}
+
 // A vertical handle pinched between two pads. Centre the post between the
 // opposed pads, with the thumb towards the person and the index behind it.
 function loop({ skin, scale, side, spec }) {
@@ -212,15 +246,16 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
 function centreGrip(ctx, fit, distance, wish, contact) {
   const { skin, scale, spec } = ctx;
   const { wrist, turn, held, values } = fit;
-  const along = skin.model.palm.along.clone().applyQuaternion(turn);
-  const across = skin.model.palm.normal.clone().applyQuaternion(turn);
+  const flat = ['cutting', 'scoop'].includes(spec.style);
+  const along = flat ? new Vector3(1, 0, 0) : skin.model.palm.along.clone().applyQuaternion(turn);
+  const across = flat ? new Vector3(0, 0, 1) : skin.model.palm.normal.clone().applyQuaternion(turn);
   const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]));
   const original = wrist.clone();
   let best = { contact, wrist: original, values: values.slice() };
   // A low-resolution thumb can lose its single closest vertex. Check
   // the pad on a large wrap as well as the tip.
   const broad = spec.style === 'wrap' && spec.part.radius > .035 && contact[0] > -.0001;
-  const offsets = spec.style === 'tripod' ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
+  const offsets = ['tripod', 'cutting', 'scoop'].includes(spec.style) ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
     : [[.003, 0], [-.003, 0]];
   for (const [a, b] of offsets) {
     if (score(best.contact) <= .0006 && (!broad || best.contact[0] < -.0001)) break;
@@ -249,7 +284,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     parts[parts.indexOf(part)] = { ...part, center: center.toArray(), height: part.height + .10 };
   }
   const ctx = { skin, scale, size: skin.size * scale, spec, side, parts };
-  const make = { __proto__: null, cap, wrap, loop, lateral, tripod, press, grip: opposed, pinch: opposed }[spec.style];
+  const make = { __proto__: null, cap, wrap, loop, lateral, tripod, press, cutting: flatware, scoop: flatware, grip: opposed, pinch: opposed }[spec.style];
   if (!make) throw RangeError('Unknown handle style ' + spec.style);
   const fit = make(ctx, fitted);
   const { wrist, turn, normal, values, held } = fit;
@@ -267,7 +302,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   let contact = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
   if (spec.style === 'tripod' && !fitted && held.some(d => Math.abs(contact[d]) > .001))
     return fitHandle(human, side, spec, solids, true);
-  if (spec.style === 'tripod' || spec.style === 'wrap') contact = centreGrip(ctx, fit, distance, wish, contact);
+  if (['tripod', 'wrap', 'cutting', 'scoop'].includes(spec.style)) contact = centreGrip(ctx, fit, distance, wish, contact);
   const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' ? [0, 1, 2] : held;
   if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001)
     throw RangeError('No supporting grip for ' + side + ' hand on ' + spec.part.id);

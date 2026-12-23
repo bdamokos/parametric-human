@@ -2,6 +2,8 @@
 // describe the visible solids and the surfaces the fingers encounter.
 import { BoxGeometry, SphereGeometry, CircleGeometry, CylinderGeometry, LatheGeometry, RingGeometry, Vector2, Vector3, CatmullRomCurve3, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } from 'three';
 import { vesselLiquid } from './liquid.mjs';
+import { loft } from './flatware.mjs';
+import { placeSetting } from './place-setting.mjs';
 
 // A continuous cursive "hello", measured in millimetres on the sheet.
 // Seen from the writer's side, the line advances towards negative X.
@@ -138,6 +140,9 @@ export function createObjectProp(object, { segments = 48 } = {}) {
     mesh.castShadow = mesh.receiveShadow = true;
     (part.fixed ? fixed : moving).add(mesh);
   }
+  const course = object.motion?.course;
+  const setting = course && placeSetting(course, morsels.shift(), segments);
+  if (setting) root.add(setting.table);
   return {
     root, moving, fixed,
     apply(frame) {
@@ -147,6 +152,7 @@ export function createObjectProp(object, { segments = 48 } = {}) {
       }
       for (const liquid of liquids) liquid.update(moving.quaternion, frame.fill);
       if (draw) draw(frame);
+      setting?.apply(frame);
       for (const piece of morsels) {
         const left = 1 - (frame.eaten ?? 0);
         piece.visible = left > 0;
@@ -160,6 +166,7 @@ export function createObjectProp(object, { segments = 48 } = {}) {
   };
 }
 function shell(part, segments) {
+  if (part.sections) return loft(part, segments);
   const { radius: r, height, thickness } = part;
   if (part.bowl || part.morsel) {
     const [x, y, z] = part.half;

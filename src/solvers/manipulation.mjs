@@ -101,13 +101,15 @@ export function planManipulation(human, object, { hand = 'right', position, pose
   const { grips, weight, effort = 0 } = path;
   grips[0].pour = object.motion.poses?.some(p => p.pour);
   grips[0].liftToFace = object.motion.type === 'sip' || (object.motion.type === 'bite' && !object.motion.handheld);
+  const feedsWithFork = object.motion.type === 'cut' && object.motion.course;
+  if (feedsWithFork) grips[1].liftToFace = true;
   human.setPose(pose);
   const chest = point(human.bones.spine_03);
   const start = position ? vec(triple(position, 'position')) : place(human, hand, grips);
   const identity = new Quaternion();
   const lift = path.carry.length() ? .46 + .25 * weight : 0;
   const sip = object.motion.type === 'sip';
-  const lips = sip || object.motion.type === 'bite' ? lipReader(human) : null;
+  const lips = sip || object.motion.type === 'bite' || feedsWithFork ? lipReader(human) : null;
   const held = object.motion.held === true;
   const reach = held ? 0 : 1 + .14 * weight, work = reach + lift;
   const end = work + path.duration + lift, duration = end + (held ? .25 : .95);
@@ -130,7 +132,8 @@ export function planManipulation(human, object, { hand = 'right', position, pose
     const origin = start.clone().addScaledVector(path.carry, carry);
     const p = origin.clone().add(move.offset);
     const on = ease((t - .13) / .77) * ease((duration - t) / .71);
-    const gaze = { target: p.toArray(), headShare: .74, weight: ease(t / .23), headWeight: ease(t / .48) };
+    const watch = feedsWithFork ? origin.clone().add(move.support.offset) : p;
+    const gaze = { target: watch.toArray(), headShare: .74, weight: ease(t / .23), headWeight: ease(t / .48) };
     const spine = pose.joints?.spine ?? {};
     const lean = (spine.lean ?? 0) + on * (4 + 5 * weight + 6 * (move.effort ?? 0) - 3 * carry);
     const twist = (spine.twist ?? 0) - sign * on * (3 + 6 * ((move.stroke ?? 0) * effort - (move.effort ?? 0)));
@@ -146,7 +149,7 @@ export function planManipulation(human, object, { hand = 'right', position, pose
       p.add(shift);
     }
     if (move.support) origin.add(move.support.offset);
-    if (lips && move.approach) (sip ? meetRim : meetBite)(p, move, lips);
+    if (lips && move.approach) (sip ? meetRim : meetBite)(feedsWithFork ? origin : p, move, lips);
     return { origin, move, p, entry, walking, t };
   }
   const checks = writing ? [reach, end / 2, end] : [reach, ...path.checkpoints.map(t => t + work), end];
@@ -184,9 +187,9 @@ export function planManipulation(human, object, { hand = 'right', position, pose
     const arms = solveArms(human, targets);
     if (support) support.model.apply(support.values);
     for (const { side, model } of fits) model.apply(hands[side].values);
-    return { pose: entry, hands, arms, walking, eaten: move.eaten,
+    return { pose: entry, hands, arms, walking, eaten: move.eaten, meal: move.meal && { ...move.meal, table: start.toArray() },
       fixed: rigid(origin, move.support?.rotation ?? identity), moving: rigid(p, move.rotation), angle: move.angle, approach: move.approach,
       fill: move.fill, stream: move.stream, segment: move.segment, progress: move.progress };
   }
-  return { sample, duration, contact: reach, release: end, fits };
+  return { sample, duration, contact: reach, release: end, fits, bites: path.bites?.map(t => t + work) };
 }

@@ -9,10 +9,42 @@ import { diningObject } from 'parametric-human/props/dining';
 import { createObjectProp } from 'parametric-human/props/objects';
 import { handSkin } from '../src/shared/hand-contact.mjs';
 import { lipReader } from '../src/solvers/rim.mjs';
+import { readObject } from '../src/solvers/object-motion.mjs';
 import { coarseThumbGap, objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
 const folder = process.env.HUMAN_BASES;
+
+test('a meal empties its dish and a backwards seek restores the cut and soup level', t => {
+  for (const name of ['cut', 'spoon']) {
+    const object = diningObject(name), path = readObject(object);
+    const prop = createObjectProp(object, { segments: 12 });
+    t.after(() => prop.dispose());
+    const rest = prop.root.getObjectByName('remaining'), bite = prop.root.getObjectByName('bite');
+    const pose = ({ offset, rotation }) => ({ position: offset.toArray(), rotation: rotation.toArray() });
+    const sample = seconds => {
+      const move = path.at(seconds);
+      prop.apply({ moving: pose(move), fixed: pose(move.support ?? move), meal: { ...move.meal, table: [0, 0, 0] }, eaten: move.eaten });
+      return { rest: rest.visible, bite: bite.visible, height: rest.position.y, width: rest.scale.x,
+        x: bite.position.x, remaining: move.meal.remaining };
+    };
+    const full = sample(0);
+    const [first, second] = path.bites;
+    const next = sample(second);
+    assert.ok(next.bite && next.rest && next.remaining < full.remaining);
+    assert.ok(name === 'spoon' ? next.height < full.height : next.width < full.width);
+    const empty = sample(path.duration);
+    assert.ok(!empty.rest && !empty.bite && empty.remaining === 0);
+    assert.deepEqual(sample(0), full);
+    if (name === 'cut') {
+      const cut = sample(object.motion.seconds + .34);
+      assert.ok(cut.bite && cut.x > full.x && cut.remaining === full.remaining);
+    }
+    assert.ok(sample(first).bite);
+    assert.deepEqual(sample(second), next);
+  }
+});
+
 const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'bottle', 'takeaway'],
   family: ['male', 'female'], hand: ['left', 'right'], mode: ['standing', 'seated'] }, {
   fixed: [
@@ -54,12 +86,17 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     if (object.motion.type === 'cut') {
       const front = sample(.6).moving.position, back = sample(1).moving.position;
       assert.ok(Math.abs(front[2] - back[2]) > .035);
-      assert.ok(frame.fixed.position[1] > plan.tableY && frame.fixed.position[1] < plan.tableY + .02);
-      assert.ok(frame.fixed.position[0] !== frame.moving.position[0]);
-    } else if (object.motion.type === 'bite') {
+      const cutting = sample(1.2);
+      assert.ok(cutting.fixed.position[1] > plan.tableY && cutting.fixed.position[1] < plan.tableY + .02);
+      assert.ok(cutting.fixed.position[0] !== cutting.moving.position[0]);
+    }
+    if (plan.bites?.length) {
       const piece = prop.root.getObjectByName('bite');
+      const [arrival] = plan.bites;
+      const chewing = sample(arrival + .94);
       assert.equal(piece.visible, false);
-      const raised = sample(1.2);
+      assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
+      const raised = sample(arrival + .03);
       assert.ok(piece.visible && human.mouth.opening > 8);
       // The centre of a roll is well outside the mouth. The bite itself
       // should be between the lips before it disappears.
@@ -70,8 +107,6 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         const nearest = coarseThumbGap(human, hand, object.parts.find(p => p.id === 'shaft'), raised.moving);
         assert.ok(Math.abs(nearest) < .001, 'coarse thumb to spoon gap ' + nearest);
       }
-      const chewing = sample(2.16);
-      assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
     } else {
       assert.equal(frame.approach, 1);
       const part = object.parts.find(p => p.id === object.motion.rim);

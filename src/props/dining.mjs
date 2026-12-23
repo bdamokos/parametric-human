@@ -1,7 +1,7 @@
 // Part origins lie at the base centre of a vessel or the working end of a tool.
 // The hand uses the dimensions below for contact even when a client supplies
 // more detailed meshes for the table setting.
-const steel = { color: '#b7bdc3', metalness: .8 };
+import { flatware } from './flatware.mjs';
 const glass = { color: '#c4e6ed', opacity: .31, thickness: .002 };
 const juice = { color: '#da7f27', fill: .79 };
 const cylinder = (id, radius, height, y, extra = {}) => ({ id, type: 'cylinder', radius, height, center: [0, y, 0], ...extra });
@@ -36,33 +36,26 @@ function vessel(name, sign) {
 }
 
 function cutlery(name) {
-  const knife = name === 'cut', spoon = name === 'spoon', food = name === 'snack';
+  const knife = name === 'cut', food = name === 'snack';
   const parts = [], handles = [];
   if (food) {
     parts.push(cylinder('roll', .019, .096, .068, { color: '#d28a3f', bands: [[0, .046, '#ebd6b7']] }));
     handles.push({ part: 'roll', style: 'wrap', offset: .009 });
   } else {
-    parts.push(cylinder('shaft', .0055, .156, .119, { ...steel, bands: [[.064, .005, '#5e6158']] }));
-    handles.push({ part: 'shaft', style: 'tripod', offset: -.016 });
-    if (knife) {
-      parts.push(box('blade', [.001, .042, .009], [0, .042, 0], steel));
-      parts[0].center[1] += .04;
-    } else if (spoon) {
-      parts.push(box('bowl', [.013, .021, .002], [0, .021, 0], { ...steel, bowl: true }));
-    } else {
-      parts.push(box('neck', [.011, .005, .0014], [0, .037, 0], steel));
-      for (let i = 0; i < 4; i++) parts.push(box('tine' + i, [.0013, .016, .001], [(i - 1.5) * .006, .016, 0], steel));
-    }
+    parts.push(...flatware(knife ? 'knife' : name));
+    handles.push({ part: 'shaft', style: knife ? 'cutting' : 'scoop' });
   }
   if (knife) {
     const fork = cutlery('fork');
     for (const p of fork.parts) if (!p.morsel) parts.push({ ...p, fixed: true, id: 'pin_' + p.id });
-    handles.push({ ...fork.handles[0], part: 'pin_shaft' });
-  } else {
-    parts.push(box('bite', food ? [.016, .012, .015] : [.009, .009, .005],
-      food ? [0, .126, 0] : [0, .012, -.006], { color: food ? '#d28a3f' : '#dc812b', morsel: true }));
+    handles.push({ part: 'pin_shaft', style: 'cutting' });
   }
-  return { parts, handles, massKg: .074, motion: { type: knife ? 'cut' : 'bite', held: true, handheld: food } };
+  const bowl = name === 'spoon';
+  const course = food ? undefined : { bowl, servings: 3, width: .024 };
+  parts.push(box('bite', food ? [.016, .012, .015] : bowl ? [.011, .012, .0045] : [.012, .012, .009],
+    food ? [0, .126, 0] : [0, .013, bowl ? -.002 : 0],
+    { color: food ? '#d28a3f' : bowl ? '#dc812b' : '#d27a4b', morsel: true, fixed: knife }));
+  return { parts, handles, massKg: .074, motion: { type: knife ? 'cut' : 'bite', held: true, handheld: food, seconds: knife ? 2.4 : undefined, course } };
 }
 
 export function diningObject(name, hand = 'right') {
