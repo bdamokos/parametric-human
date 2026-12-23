@@ -5,7 +5,7 @@
 // The solve starts from the posed pattern, so it depends on the pose alone.
 import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
-import { lapShapes, limbs, seatedCloth } from './seated.mjs';
+import { apart, lapShapes, limbs, seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const pitch = .019, cell = .022;
@@ -1350,19 +1350,33 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // and then where the layers met. The still pose keeps one and a motion
   // solver, which moves the cloth again on top, keeps another.
   // Where this lies at a corner of the grid, for a skirt beneath it.
-  function over(angles, joints) {
-    const moved = baked.at(angles), out = new Float64Array(3 * count);
+  function over(angles, joints, one) {
+    const near = baked.at(angles), out = new Float64Array(3 * count), way = new Float64Array(3), moved = new Float64Array(3);
+    const legs = [0, 1].map(leg => ({ raise: leg === one ? angles[0] : 0, abduct: leg === one ? apart : 0 }));
     mount(joints);
     parts.forEach(({ mesh, ids }, m) => {
-      const shape = cut.get(mesh).slice();
-      if (moved) ids.forEach((i, v) => { for (let a = 0; a < 3; a++) shape[3 * i + a] += moved[m].points[3 * v + a]; });
-      posePoints(mesh, ids, joints, out, 3 * offsets[m], shape);
-      if (moved) ids.forEach((_, v) => {
-        const o = offsets[m] + v;
+      const shape = cut.get(mesh).slice(), first = offsets[m];
+      // Over one leg the other half hangs, drawn up by the knee beside it.
+      if (one !== undefined) panels.find(p => p.mesh === mesh && p.data.hang)?.data.hang(shape, legs);
+      const lies = v => one === undefined ? 1 : one ? 1 - aside[first + v] : aside[first + v];
+      const sum = v => {
+        moved.fill(0);
+        for (const [{ [m]: { points } }, weight] of near) for (let a = 0; a < 3; a++) moved[a] += weight * points[3 * v + a];
+        return near.reduce((all, [, weight]) => all + weight, 0) * lies(v);
+      };
+      if (near.length) ids.forEach((i, v) => {
+        if (rides[first + v]) return;
+        sum(v);
+        for (let a = 0; a < 3; a++) shape[3 * i + a] += lies(v) * moved[a];
+      });
+      posePoints(mesh, ids, joints, out, 3 * first, shape);
+      if (near.length) ids.forEach((_, v) => {
+        const o = first + v;
         if (!rides[o]) return;
-        const [x, y, z] = moved[m].points.subarray(3 * v, 3 * v + 3);
+        const share = sum(v), [x, y, z] = moved;
         rideInto(o);
-        for (let a = 0; a < 3; a++) out[3 * o + a] = ride[a] * x + ride[3 + a] * y + ride[6 + a] * z + ride[9 + a];
+        for (let a = 0; a < 3; a++) way[a] = ride[a] * x + ride[3 + a] * y + ride[6 + a] * z + ride[9 + a];
+        for (let a = 0; a < 3; a++) out[3 * o + a] = lerp(out[3 * o + a], way[a], share);
       });
     });
     return { points: out, faces };
