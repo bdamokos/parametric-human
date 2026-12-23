@@ -313,6 +313,8 @@ export function sampleViseme(timeline, t) {
   const { seal = 0, bite = 0 } = contacts(gestures.lips, t), { teeth = 0 } = contacts(gestures.teeth, t), tongue = contacts(gestures.tongue, t);
   const { drop = 0, left = 0, right = 0 } = contacts(gestures.clicks, t);
   const free = (1 - seal) * (1 - bite), flat = 1 - min(1, pucker + funnel);
+  // The tongue comes out between the lips only once they let go.
+  if (tongue.dental) tongue.dental *= free;
   // The upper lip rises a little off a bitten lower lip, so that the teeth show in f and v.
   const raise = upper * free * flat + .1 * bite;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
