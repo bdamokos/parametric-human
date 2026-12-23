@@ -12,8 +12,9 @@ import { restingHand } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';
-import { shoulderGirdle } from './shared/shoulder-girdle.mjs';
+import { limitRoll, shoulderGirdle } from './shared/shoulder-girdle.mjs';
 import { createLapRest } from './lap-rest.mjs';
+import { checkPose } from './shared/pose-names.mjs';
 import { groundPose } from './support-fit.mjs';
 
 const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim } = contract.pose;
@@ -33,6 +34,11 @@ const blend = (a, b, t) => a.clone().slerp(b, t);
 
 // Joint controls to rotations in the figure's own frame.
 const ball = ({ raise = 0, abduct = 0, twist = 0 } = {}, sign) => chain(rz(abduct * sign), rx(-raise), ry(twist * sign));
+// The upper arm rolls no further than a shoulder can, and its forearm with it.
+function shoulderTurn(controls = {}, s, sign) {
+  const swing = ball({ ...controls, twist: 0 }, sign);
+  return swing.multiply(ry(limitRoll(s, swing, controls.twist ?? 0) * sign));
+}
 const wristTurn = ({ flex = 0, abduct = 0, twist = 0 } = {}, sign) => chain(rz(abduct * sign), rx(-flex), ry(twist * sign));
 const trunk = ({ lean, twist, side = 0 } = {}) => chain(rx(lean), ry(twist), rz(-side));
 function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
@@ -41,7 +47,7 @@ function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
   const frames = { chest, head: chain(chest, rx(both('pitch')), ry(both('yaw')), rz(-both('tilt'))) };
   for (const [s, sign] of sides) {
     const flex = name => joints[name + '_' + s]?.flex ?? 0;
-    const upperarm = chain(chest, ball(joints['shoulder_' + s], sign));
+    const upperarm = chain(chest, shoulderTurn(joints['shoulder_' + s], s, sign));
     const lowerarm = chain(upperarm, rx(-flex('elbow')));
     const thigh = ball(joints['hip_' + s], sign);
     const calf = chain(thigh, rx(flex('knee')));
@@ -275,6 +281,7 @@ export function createPoseBridge(figure, options = {}) {
 
   const shared = shareArms(bones, apply, settleArms);
   function setPose(entry, level) {
+    checkPose(entry);
     const controls = figure.updateControls?.(entry, level);
     const state = groundPose(figure, shared.apply, entry, options);
     return { ...state, ...look(entry), ...controls };
