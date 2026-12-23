@@ -307,7 +307,7 @@ export function planGroup(plan) {
       const back = onRing(centre, hypot(m.x - centre.x, m.z - centre.z) + far, out);
       Object.assign(track, { walks: walks.slice(), free, moves: moves.slice(), placed: new Map() });
       const stepped = m.wheels || through ? null : go(track, at - 2.6, { targetPos: back, targetYaw: m.yaw - side * turn * DEG, speed: .8 }, { why: 'leave', latest: at });
-      gone = go(track, max(at, stepped ?? 0), { targetPos: to, waypoints: through ? [onRing(centre, .1, m.gate.angle), onRing(centre, rim(rest, m), m.gate.angle), ...around(onRing(centre, rim(rest, m), m.gate.angle), to, centre, rim(rest, m), true)] : around(back, to, centre, rim(rest, m), true) }, { why: 'leave', latest: at + 8 });
+      gone = go(track, max(at, stepped ?? 0), { targetPos: to, waypoints: through ? [onRing(centre, .1, m.gate.angle), onRing(centre, rim(rest, m), m.gate.angle), ...around(onRing(centre, rim(rest, m), m.gate.angle), to, centre, rim(rest, m), rest, m)] : around(back, to, centre, rim(rest, m), rest, m) }, { why: 'leave', latest: at + 8 });
       if (gone !== null) break;
     }
     if (gone === null) {
@@ -358,7 +358,7 @@ export function planGroup(plan) {
 
   function pass(list, { person, from, to }, at) {
     const track = Object.assign(createTrack(person, { ...from, yaw: atan2(from.x - to.x, to.z - from.z) }), { free: 0, moves: [], passes: true });
-    go(track, at, { targetPos: to, waypoints: around(from, to, centre, rim(list, { half: .38 }), true) }, { why: 'pass', latest: at + 10, near: others() });
+    go(track, at, { targetPos: to, waypoints: around(from, to, centre, rim(list, { half: .38 }), list, { half: .38 }) }, { why: 'pass', latest: at + 10, near: others() });
     track.from = at;
     const { start, plan } = track.walks.at(-1);
     track.until = start + (plan.arrival?.start ?? plan.duration);
@@ -369,11 +369,15 @@ export function planGroup(plan) {
   function rim(list, { half }) {
     return max(...list.map(o => hypot(o.x - centre.x, o.z - centre.z) + o.behind)) + half + .2;
   }
-  // The way from `a` to `b` round the ring. `through` is false for a goal that
-  // lies on the ring itself.
-  function around(a, b, c, r, through = false) {
-    const dx = b.x - a.x, dz = b.z - a.z, l = hypot(dx, dz) || 1, u = clamp(((c.x - a.x) * dx + (c.z - a.z) * dz) / (l * l), 0, 1), near = hypot(a.x + u * dx - c.x, a.z + u * dz - c.z), end = through ? [] : [b];
-    if (near >= r - .1 || u <= .02 || u >= .98) return end;
+  // The way from `a` to `b` round the ring. With a `list` it leads past those
+  // people for somebody as wide as `m`, without one to a place on the ring.
+  function around(a, b, c, r, list, m) {
+    const dx = b.x - a.x, dz = b.z - a.z, l = hypot(dx, dz) || 1, u = clamp(((c.x - a.x) * dx + (c.z - a.z) * dz) / (l * l), 0, 1), near = hypot(a.x + u * dx - c.x, a.z + u * dz - c.z), end = list ? [] : [b];
+    const free = o => {
+      const v = clamp(((o.x - a.x) * dx + (o.z - a.z) * dz) / (l * l), 0, 1);
+      return v === 0 || hypot(a.x + v * dx - o.x, a.z + v * dz - o.z) > m.half + max(o.half, o.behind) + .1;
+    };
+    if (near >= r - .1 || (u <= .02 || u >= .98) && (!list || list.every(free))) return end;
     // Along the circle, on the side that is shorter and free.
     const one = atan2(a.x - c.x, a.z - c.z), two = atan2(b.x - c.x, b.z - c.z), way = wrap(two - one) || .01;
     const ways = [way, way - Math.sign(way) * 2 * PI].map(turn => {
@@ -389,6 +393,8 @@ export function planGroup(plan) {
           p.x += out[0];
           p.z += out[1];
         }
+        // Between a wall and the backs of the others there may be no way.
+        if (hypot(p.x - c.x, p.z - c.z) < r - .3) cost += 10;
         points.push(p);
       }
       return { points, cost };
