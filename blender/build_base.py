@@ -17,7 +17,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, export, eyes, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes
+from human import brows, export, eyes, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, smile
 from human.source import Source, smooth, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
@@ -86,6 +86,8 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     ctx.identity = {name: shifted[name] for name in ctx.identity}
     ctx.expression = {name: shifted[name] for name in ctx.expression}
     brows.expressions(source, ctx.rest, ctx.eyes, ctx.expression)
+    frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
+    smile.lift(ctx.rest, ctx.eyes, ctx.expression)
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
     anchors = hands.anchors(source, ctx.rest, joints)

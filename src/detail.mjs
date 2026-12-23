@@ -1,5 +1,6 @@
 import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Uint32BufferAttribute, Vector3 } from 'three';
 import { skinBlender } from './garment.mjs';
+import { linkFolds } from './skin.mjs';
 import { plan, reaches } from './ladder.mjs';
 import { polishPose } from './studio.mjs';
 
@@ -24,11 +25,9 @@ export function skinMaterial(source, detail) {
     material[name] = source[name];
   }
   material.color.copy(source.color);
-  material.normalScale.copy(source.normalScale).multiplyScalar(1.2);
-  material.specularIntensity = .48;
-  material.sheen = .06;
-  material.sheenColor.setHex(0xf0baa5);
-  material.sheenRoughness = .82;
+  // Pores come from the skin shader. The map adds only the broad relief.
+  material.normalScale.copy(source.normalScale).multiplyScalar(.45);
+  material.specularIntensity = .62;
   return material;
 }
 
@@ -173,6 +172,7 @@ function divide(source, eyes, split, keep) {
     result.position.setXYZ(id, centre.x, centre.y, centre.z);
     if (whole) whole.setXYZ(id, whole.getX(id) + sag * p.x, whole.getY(id) + sag * p.y, whole.getZ(id) + sag * p.z);
   }
+  if (result.skinFold) linkFolds(geometry, edges, n);
   for (const edge of edges) split.push(edge);
   return geometry;
 }
