@@ -99,7 +99,7 @@ const idle = createIdleLife({ seed: 12 });
 human.setPose(idle.sample(seconds, { pose }).pose);
 ```
 
-`seat` is the height of the seat in metres. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
+`seat` is the height of the seat in metres. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
 
 | `hands` | | Picked |
 | --- | --- | --- |

@@ -60,12 +60,13 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
   let high = seat + .09 * scale - ankle;
   for (let pass = 0; pass < 3; pass++) {
     for (const [side, name, sign] of sides) {
-      // The foot goes where the knee is, or ahead of it. Under a seat that is
-      // high for these legs, the shanks stay upright.
-      const drop = (high - shank) / thigh, knee = Math.sqrt(Math.max(.2, 1 - drop * drop)) * thigh, free = clamp(1.6 - 4 * drop, 0, 1), out = spread[side] / degrees;
-      const ahead = clamp(knee + free * place[side] * shank, .1, Math.sqrt(Math.max(.01, (.995 * (thigh + shank)) ** 2 - high * high))), turn = sign * (spread[side] + vary(sign > 0 ? 16 : 17, 4, 5, -4, 14)) / degrees;
+      // The foot goes where the knee is, or ahead of it. On a seat that is high
+      // for these legs the shanks stay upright and the heels come up.
+      const heel = clamp(high - shank - .3 * thigh, 0, .06 * scale), tall = high - heel, drop = (tall - shank) / thigh, knee = Math.sqrt(Math.max(.2, 1 - drop * drop)) * thigh, free = clamp(1.6 - 4 * drop, 0, 1), out = spread[side] / degrees;
+      const ahead = clamp(knee + free * place[side] * shank, .1, Math.sqrt(Math.max(.01, (.995 * (thigh + shank)) ** 2 - tall * tall))), turn = sign * (spread[side] + vary(sign > 0 ? 16 : 17, 4, 5, -4, 14)) / degrees;
       const x = -sign * ahead * Math.sin(out), z = -ahead * Math.cos(out), s = Math.sin(turn), c = Math.cos(turn);
-      Object.assign(joints, bendLeg({ name, sign, thigh, shank, dx: x * c - z * s, dz: x * s + z * c, turn }, high));
+      Object.assign(joints, bendLeg({ name, sign, thigh, shank, dx: x * c - z * s, dz: x * s + z * c, turn }, tall));
+      joints['ankle_' + name].flex += Math.asin(heel / (.15 * scale)) * degrees;
     }
     human.setPose(pose);
     human.root.updateMatrixWorld(true);

@@ -417,7 +417,7 @@ export function restHands(skeleton, { share, along, feet, rest }, level = 0, aft
   // A hand that lies on the other one goes last.
   for (const side of rest.left?.on ? [...sides].reverse() : sides) if (share[side]) {
     const { rail: given, along: _, ...how } = rest[side] ?? {}, rail = given && new Vector3().fromArray(given);
-    if (how.on && share[how.on] < 1) how.on = undefined;
+    if (how.on && share[how.on] < .8) how.on = undefined;
     const { arm, forearm, hand } = rig[side], bones = [arm.b.parent.parent, arm.b.parent, arm.b, forearm.b], release = 1 - share[side];
     hand.b.traverse(b => { if (b.isBone) bones.push(b); });
     const hanging = bones.map(b => b.quaternion.clone()), chain = armChain(skeleton, side, body);
