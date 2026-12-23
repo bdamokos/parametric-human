@@ -162,8 +162,8 @@ const lit = `
     vec3 turn = vec3(dot(bent, directLight.direction), dot(normalize(geometryNormal + bent), directLight.direction), dot(geometryNormal, directLight.direction));
     vec3 inside = max(vec3(0.0), (turn + spread) / (1.0 + spread));
     float across = max(0.0, -dot(geometryNormal, directLight.direction)), against = max(0.0, -dot(geometryViewDir, directLight.direction));
-    inside += vSkinFlow.z * across * (0.25 + 0.75 * against * against) * vec3(0.15, 0.030, 0.015);
-    reflectedLight.directDiffuse += inside * directLight.color * diffuseBRDF * (1.0 - F);
+    vec3 through = vSkinFlow.z * across * (0.25 + 0.75 * against * against) * vec3(0.5, 0.055, 0.02);
+    reflectedLight.directDiffuse += (inside * directLight.color + through * skinBehind) * diffuseBRDF * (1.0 - F);
     // A thin film of oil adds a second, tighter highlight.
     PhysicalMaterial film = material;
     film.roughness = max(0.2, material.roughness * 0.62);
@@ -175,6 +175,18 @@ const lit = `
 `;
 
 const shadowOf = /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\(.+?\)|getPointShadow\(.+?\)|getSunShadow\(.+?\)) : 1\.0;/g;
+
+// An ear shades its own front, and yet light comes through it. For thin skin look
+// for the shadow 8 mm nearer to the lamp, on the far side of an ear but still
+// inside a head.
+const behind = `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
+#endif
+vec3 skinBehind;
+`;
+const beyond = read => read.includes('vDirectionalShadowCoord') ? `(vSkinFlow.z < 0.3 ? open : ${read.replace('vDirectionalShadowCoord[ i ]',
+  'vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4((vec4(directLight.direction, 0.0) * viewMatrix).xyz * 0.008, 0.0)')})` : 'open';
 
 export function skinShader(shader, uniforms, fine) {
   Object.assign(shader.uniforms, uniforms);
@@ -200,9 +212,13 @@ export function skinShader(shader, uniforms, fine) {
 }`);
   if (fine) {
     const diffuse = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );';
-    fragment = swap(fragment, '#include <lights_physical_pars_fragment>', swap(ShaderChunk.lights_physical_pars_fragment, diffuse, lit));
-    fragment = swap(fragment, '#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace(shadowOf, (_, read) => `
-      if (directLight.visible && receiveShadow) { float open = ${read}; directLight.color *= vec3(pow(open, 0.62), open, open); }`));
+    fragment = swap(fragment, '#include <lights_physical_pars_fragment>', behind + swap(ShaderChunk.lights_physical_pars_fragment, diffuse, lit));
+    fragment = swap(fragment, '#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace(/get\w+LightInfo\(.+directLight \);/g, '$&\n      skinBehind = directLight.color;').replace(shadowOf, (_, read) => `
+      if (directLight.visible && receiveShadow) {
+        float open = ${read};
+        skinBehind *= ${beyond(read)};
+        directLight.color *= vec3(pow(open, 0.62), open, open);
+      }`));
   }
   shader.vertexShader = vertex;
   shader.fragmentShader = fragment;
