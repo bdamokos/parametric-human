@@ -512,7 +512,9 @@
             "lowerarm": 0.2658,
             "hand": 0.1876,
             "cheekWidth": 0.137,
-            "jawWidth": 0.1105
+            "jawWidth": 0.1105,
+            "headBreadth": 0.148,
+            "headLength": 0.19
           },
           "features": {
             "chin/chin-height-decr": 0.4,
@@ -558,7 +560,9 @@
             "lowerarm": 0.2695,
             "hand": 0.1889,
             "cheekWidth": 0.1435,
-            "jawWidth": 0.12
+            "jawWidth": 0.12,
+            "headBreadth": 0.155,
+            "headLength": 0.1995
           },
           "features": {
             "mouth/mouth-angles-up": 0.35,
@@ -1368,7 +1372,9 @@
       "brow_height",
       "brow_tilt",
       "eye_distance",
-      "eye_tilt"
+      "eye_tilt",
+      "skull_width",
+      "skull_length"
     ]
   },
   "asymmetry": {

@@ -14,7 +14,7 @@ for (const sex of ['female', 'male']) test(sex + ' bodies have the dimensions of
   const base = await load(sex), people = samplePeople({ sex, count: 24, seed: 2 });
   const fits = people.map(person => ({ person, ...fitPerson(base, person) }));
   // One and a half times the difference between two trained observers.
-  for (const name of ['stature', 'sittingHeight', 'eyeHeightSitting', 'thumbTipReach', 'poplitealHeight', 'buttockKneeLength', 'bideltoidBreadth', 'elbowRestHeight', 'chestCircumference', 'waistCircumference', 'hipCircumference', 'footLength']) {
+  for (const name of ['stature', 'sittingHeight', 'eyeHeightSitting', 'thumbTipReach', 'poplitealHeight', 'buttockKneeLength', 'bideltoidBreadth', 'elbowRestHeight', 'chestCircumference', 'waistCircumference', 'hipCircumference', 'footLength', 'headCircumference', 'headLength', 'headBreadth']) {
     const off = middle(fits.map(({ residuals }) => Math.abs(residuals[name])));
     assert.ok(off < 1.5 * TOLERANCE[name], name + ' ' + (1000 * off).toFixed(1) + ' mm');
   }

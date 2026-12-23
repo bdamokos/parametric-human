@@ -42,6 +42,15 @@ function landmarksOf(points, eye, chart) {
 // Which vertices they are, so that a face shaped twice keeps its landmarks.
 const verticesOf = (points, landmarks) => Object.fromEntries(Object.entries(landmarks).map(([name, p]) => [name, points.indexOf(p)]));
 
+// The skull above the ears and behind them, in millimetres. Its width is taken
+// over the ears, its length from the forehead to the back. The ears stay. A
+// trait of one changes the head by this many metres.
+export const SKULLS = { skull_width: .01, skull_length: .014 };
+function vault(width, length, x, y, z) {
+  const { smoothstep } = MathUtils, aside = smoothstep(y, 4, 42) * smoothstep(-z, 25, 85), behind = Math.max(0, -z - 108) / 70;
+  return [500 * SKULLS.skull_width * width * x / 76 * aside, -1000 * SKULLS.skull_length * length * behind ** 1.5 / (.4 + .6 * behind) * smoothstep(y, -75, -30)];
+}
+
 // The displacement of a point, and of a point on the eyeball, in metres.
 function fields(value, uneven, { tip, base, root, lower, parting, chin }, eye) {
   const v = name => value[name] ?? 0, u = name => uneven?.[name] ?? 0;
@@ -99,6 +108,10 @@ function fields(value, uneven, { tip, base, root, lower, parting, chin }, eye) {
     dz += 2.4 * v('brow_ridge') * k;
     dy += (2.8 * v('brow_height') + 1.1 * v('brow_tilt') * side) * k;
 
+    const [broader, longer] = vault(v('skull_width'), v('skull_length'), x * 1000, (y - eye.y) * 1000, (z - eye.z) * 1000);
+    dx += broader;
+    dz += longer;
+
     // What only one side has. The jaw tilts below the mouth, so the teeth stay straight.
     if (uneven) {
       k = near([13, 20, 26], wide, y, z, eye.y - .025, eye.z - .1, .078);
@@ -145,7 +158,7 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
     if (!bones[name]) throw new Error('This base has no face to shape');
     return new Vector3().setFromMatrixPosition(bones[name].matrixWorld).add(shift(meta.jointOffsets, name));
   };
-  const eye = place('eye_l'), low = eye.y - .19, back = eye.z - .16;
+  const eye = place('eye_l'), low = eye.y - .19, back = eye.z - .21;
   const shaped = meshes.map(mesh => {
     const { geometry } = mesh, { position } = geometry.attributes, points = [];
     const active = Object.entries(mesh.morphTargetDictionary ?? {}).filter(([name]) => identity[name]).map(([name, k]) => [k, identity[name]]);

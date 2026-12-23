@@ -4,6 +4,7 @@ Each target is a weighted mix of MakeHuman targets, so it works for any build. A
 """
 import numpy as np
 
+from .proportions import cranium
 from .source import smooth
 
 FACE = 'expression/units/caucasian/'
@@ -141,6 +142,10 @@ def identity_targets(source, names):
             result[name] = .5*(source.mix(plus)-source.mix(minus))
         else:
             result[name] = source.mix(IDENTITY[name])
+    if 'face_narrow' in result:
+        # A face says little about the skull behind it: in ANSUR II the head
+        # gains .57 mm with every millimetre between the cheekbones.
+        result['face_narrow'] *= 1-.43*cranium(source)[:, None]
     return result
 
 

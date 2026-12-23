@@ -4,6 +4,7 @@
 import { assembleHuman } from '../assemble.mjs';
 import { cholesky } from './math.mjs';
 import { AGE } from '../ageing.mjs';
+import { SKULLS } from '../face-shape.mjs';
 import { measureHuman } from './measure.mjs';
 
 // How far two trained observers may differ on the same person, in metres
@@ -19,9 +20,10 @@ export const TOLERANCE = Object.freeze({
   thighCircumference: .006, calfCircumference: .004, headCircumference: .003, headLength: .002, headBreadth: .002,
   eyeHeight: .008,
 });
-// The head keeps its shape, so only its girth can be met. Weight follows from
-// stature and body mass index.
+// The length and breadth of the head have a face trait each and don't touch the
+// rest of the body. Weight follows from stature and body mass index.
 const REPORTED = ['headLength', 'headBreadth', 'eyeHeight', 'weight'];
+const SKULL = { headBreadth: 'skull_width', headLength: 'skull_length' };
 // Finer than the skin mesh and the soft parts of a body can be read, a small
 // tolerance would only outweigh the others.
 const FINEST = .004, MASS = .5;
@@ -142,12 +144,15 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     if (first.includes(name)) return name === 'bmi' ? usual / 6.5 : Math.min(usual / 6.5, CLOSE);
     return usual / (FIRST[name] ?? 1) * (aside.has(name) ? 5 : 1);
   };
-  let theta = new Float64Array(n), last, best;
+  const free = Object.entries(SKULL).filter(([name, trait]) => want[name] && look.face?.[trait] === undefined);
+  let theta = new Float64Array(n), last, best, skull = {};
   for (let round = 0; round <= steps; round++) {
-    const recipe = { ...recipeOf(theta, morphs), ...years }, measured = measure(base, recipe);
+    const recipe = { ...recipeOf(theta, morphs), ...years, ...free.length && { face: skull } }, measured = measure(base, recipe);
     const miss = rows.reduce((sum, { name }) => sum + ((want[name] - measured[name]) / tolerance(name)) ** 2, 0) / Math.max(rows.length, 1);
     if (!best || miss < best.miss) best = { recipe, measured, miss };
     if (round === steps || last && miss > .97 * last.miss && miss <= last.miss) break;
+    skull = Object.fromEntries(free.map(([name, trait]) => [trait,
+      +Math.min(Math.max((skull[trait] ?? 0) + (want[name] - measured[name]) / (recipe.heightScale * SKULLS[trait]), -1), 1).toFixed(2)]));
     // Learn from the last step how this body answers (Broyden).
     if (last) {
       const step = theta.map((v, k) => v - last.theta[k]), size = step.reduce((sum, v) => sum + v * v, 0);
@@ -181,5 +186,6 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     const limit = name === 'bmi' ? MASS : name === 'weight' ? MASS * best.measured.stature ** 2 : Math.max(TOLERANCE[name], .005);
     if (Math.abs(residuals[name]) > 2 * limit) beyond.push(name);
   }
-  return { recipe: { ...look, ...best.recipe }, measured: best.measured, residuals, beyond };
+  const face = { ...look.face, ...best.recipe.face };
+  return { recipe: { ...look, ...best.recipe, ...Object.keys(face).length && { face } }, measured: best.measured, residuals, beyond };
 }
