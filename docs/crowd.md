@@ -153,6 +153,8 @@ const release = crowd.promote(member, human, { clips: { walk: walkClip, stand: s
 
 Once the member stands taller than `at` pixels (420, or 700 with `closeLevel`), the full figure takes over from the double. For a second each pixel shows one or the other, more and more of them the figure. `clips` are those the member was baked with. Both share the same pose at every moment, and the figure follows when you set `member.clip`.
 
+The full figure blinks, looks about and turns its eyes ahead of its head. A clip whose `pose` gives `setPose` a `gaze`, `eyes` or a `blink` decides that itself.
+
 Pass `things: [trolley]` as well when the person was baked with them. They then travel with the figure, and go back to where they stood in your scene on `release()`.
 
 The figure gets ready while the member is still far away. As soon as the crowd is drawn, its large buffers and textures go to the graphics card in one picture, and shaders and the rest a little per frame. That one picture takes longer, so promote people behind your loading screen and draw a few frames there. From three quarters of that height on, cloth and hair swing in behind the double for a second, at the cost of one step per frame, or two below 40 frames a second. Out of view a full figure costs nothing.

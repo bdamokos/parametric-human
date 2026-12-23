@@ -1,6 +1,7 @@
 // Ready-made motion for bakePerson and promote: a stride and a stretch of idle
 // standing. `settle` asks for swinging cloth and hair, with a run-up of that
 // many seconds, and `steps` says how many times a second they are worked out.
+// Eyes and lids are too quick for this. The full figure moves them itself.
 import { createHelperDriver } from '../helpers.mjs';
 import { evaluateLocomotionPose, planFootsteps } from '../solvers/footstep-pose.mjs';
 import { createIdleLife } from '../solvers/idle-life.mjs';
@@ -25,9 +26,6 @@ function record({ root, bones: { pelvis }, skeleton }, { duration, frames }, sol
   };
 }
 
-// Figures whose face is on the move. A walk puts it to rest once.
-const alive = new WeakSet();
-
 // One stride at a steady pace. `speed` in m/s defaults to the figure's own.
 export function walkClip(human, { speed, profile } = {}) {
   human.setPose({ surfaceY: 0 });
@@ -37,13 +35,7 @@ export function walkClip(human, { speed, profile } = {}) {
   const lands = plan.steps.filter(step => step.side === plan.steps[0].side).map(step => step.land), middle = Math.floor(lands.length / 2), start = lands[middle];
   // Two steps of a sixtieth to a frame: hair falls a little otherwise in others.
   const duration = lands[middle + 1] - start, clip = { duration, frames: Math.ceil(30 * duration), settle: 1 }, walk = record(human, { ...clip, frames: 48 }, t => { evaluateLocomotionPose(skeleton, plan, start + t); helpers(); });
-  return {
-    ...clip,
-    pose(_, t) {
-      walk(t);
-      if (alive.delete(human)) human.updateOptics({});
-    },
-  };
+  return { ...clip, pose: (_, t) => walk(t) };
 }
 
 // Between two poses. An angle that one of them leaves out is zero there.
@@ -61,13 +53,5 @@ export function standClip(human, { seconds = 4, seed = human.root.name || 1 } = 
     return k < 1 ? between(at(now + seconds), at(now), k * k * (3 - 2 * k)) : at(now);
   };
   const clip = { duration: seconds, frames: Math.round(seconds * 8), settle: .5, steps: 10 }, stand = record(human, clip, t => human.setPose(entry(t)));
-  return {
-    ...clip,
-    // Eyes and lids are too quick for that and cheap enough to do in full.
-    pose(_, t) {
-      stand(t);
-      human.updateOptics(entry(t));
-      alive.add(human);
-    },
-  };
+  return { ...clip, pose: (_, t) => stand(t) };
 }

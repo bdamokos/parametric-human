@@ -5,6 +5,7 @@
 import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { sendAhead } from './ahead.mjs';
 import { createDetail } from './detail.mjs';
+import { liveFace } from './face.mjs';
 import { createFlow } from './flow.mjs';
 import { turnFigure } from './look.mjs';
 import { createTapes } from './tape.mjs';
@@ -56,15 +57,25 @@ export function createHero(root, member, human, { clips, read, things, height, b
     const list = moments(seconds).filter(has), all = list.reduce((sum, { share }) => sum + share, 0);
     return held = all ? list.map(moment => ({ ...moment, share: moment.share / all })) : held.slice(0, 1).map(moment => ({ ...moment, share: 1 }));
   };
+  // The entry that a clip hands to `setPose`, if it does.
+  const face = liveFace(human, human.root.name || member.person.name);
+  let entry = null;
+  function pose({ clip, at }) {
+    const before = human.entry;
+    human.entry = null;
+    clips[clip].pose(human, at);
+    entry = human.entry;
+    human.entry ??= before;
+  }
   const pelvis = human.bones.pelvis ?? bones[0], from = bones.map(() => ({ position: new Vector3(), turn: new Quaternion() })), hips = [new Matrix4(), new Matrix4()];
   // Two clips at once: turn every joint part of the way, and bring the hips
   // along in the member's own space.
   function blend([now, before]) {
-    clips[before.clip].pose(human, before.at);
+    pose(before);
     human.root.updateMatrixWorld(true);
     home(before, hips[0]).multiply(pelvis.matrixWorld);
     bones.forEach((bone, i) => { from[i].position.copy(bone.position); from[i].turn.copy(bone.quaternion); });
-    clips[now.clip].pose(human, now.at);
+    pose(now);
     human.root.updateMatrixWorld(true);
     home(now, seat.matrix);
     hips[1].multiplyMatrices(seat.matrix, pelvis.matrixWorld).decompose(spot, turn, new Vector3());
@@ -94,10 +105,12 @@ export function createHero(root, member, human, { clips, read, things, height, b
     }
     if (list.length > 1) blend(list);
     else {
-      clips[list[0].clip].pose(human, list[0].at);
+      pose(list[0]);
       home(list[0], seat.matrix);
     }
     turnFigure(human.bones, member.person.looks, member.look);
+    // The face once per picture, not for every step of the cloth.
+    if (!(seconds < end - 1e-6)) face(seconds, member.look, entry);
     seat.add(human.root);
     seat.matrix.premultiply(inner.makeRotationY(member.heading).setPosition(ago(seconds)));
     seat.matrixWorld.multiplyMatrices(root.matrixWorld, seat.matrix);

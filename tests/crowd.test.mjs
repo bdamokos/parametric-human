@@ -11,6 +11,7 @@ import { loadHuman } from 'parametric-human/node';
 import { sendAhead } from '../src/crowd/ahead.mjs';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
 import { openPose } from '../src/crowd/bake.mjs';
+import { liveFace } from '../src/crowd/face.mjs';
 import { follow, shareAnew } from '../src/crowd/motion.mjs';
 import { createRays } from '../src/crowd/rays.mjs';
 import { shell } from '../src/crowd/shell.mjs';
@@ -953,6 +954,36 @@ test('a sheet hung between two joints learns to run evenly from one to the other
   }
 });
 
+test('a face blinks by the clock of the crowd, and its eyes run ahead of the head', () => {
+  let shown;
+  const face = liveFace({ updateOptics(entry) { shown = entry; } }, 'Ada'), play = (from, to, look = () => [0, 0]) => {
+    const list = [];
+    for (let f = Math.round(60 * from); f < 60 * to; f++) {
+      face(f / 60, look(f / 60), { morphs: { smile: .3 } });
+      list.push({ at: f / 60, yaw: shown.eyes.yaw, pitch: shown.eyes.pitch, blink: shown.morphs.blink });
+    }
+    return list;
+  };
+  const minute = play(0, 60), closes = minute.filter(({ blink }, i) => i && blink > .5 && minute[i - 1].blink <= .5).map(({ at }) => at);
+  assert.ok(closes.length > 8 && closes.length < 30, `${closes.length} blinks a minute`);
+  // A stride lasts about a second. Blinks that came round with it would all
+  // fall on one point of it.
+  assert.ok(new Set(closes.map(at => Math.floor(at % 1.05 * 5))).size > 3, `${closes}`);
+  assert.ok(minute.every(({ yaw, pitch }) => Math.abs(yaw) < 10 && pitch > -4 && pitch < 9));
+  assert.equal(shown.morphs.smile, .3);
+  // The head turns by 57 degrees to the left in half a second.
+  const calm = play(100, 102), turn = play(100, 102, t => [Math.min(1, Math.max(0, (t - 100.5) / .5)), 0]), ahead = turn.map(({ yaw }, i) => yaw - calm[i].yaw), during = ahead.slice(36, 59);
+  assert.ok(Math.min(...during) > 8 && Math.max(...ahead) < 23, `${during.map(v => v.toFixed(0))}`);
+  assert.ok(Math.max(...ahead.slice(80).map(Math.abs)) < .5, 'the eyes come to rest with the head');
+  assert.ok(Math.max(...turn.slice(30, 50).map(({ blink }) => blink)) > .9, 'a large turn closes the lids');
+  // Seconds later or earlier the head may be elsewhere: that is no turn.
+  play(200, 200.1, () => [-1, 0]);
+  const [first] = play(250, 250.02, () => [1, 0]), [again] = play(250, 250.02, () => [1, 0]);
+  assert.deepEqual(first, again);
+  face(250, [0, 0], { gaze: [0, 1.6, 3], morphs: { blink: 1 } });
+  assert.deepEqual(shown, { gaze: [0, 1.6, 3], morphs: { blink: 1 } }, 'a pose that moves eyes and lids has its way');
+});
+
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
@@ -987,7 +1018,14 @@ for (const file of folder ? await readdir(folder) : []) {
     member.look = [.9, .2];
     show(230, 260);
     assert.ok(!member.hero.waits, 'a turn of the head leaves the cloth of the round alone');
-    for (let f = 260; f < 275; f++) {
+    // The lids move while the figure walks, and not with its stride.
+    const skin = human.lod[0].find(mesh => mesh.morphTargetDictionary?.blink !== undefined), shut = [];
+    for (let f = 260; f < 560; f++) {
+      show(f, f + 1);
+      if (skin.morphTargetInfluences[skin.morphTargetDictionary.blink] > .5) shut.push(f);
+    }
+    assert.ok(shut.length > 1 && shut.length < 150, `${shut.length} of 300 pictures with closed eyes`);
+    for (let f = 560; f < 575; f++) {
       member.heading += .1;
       show(f, f + 1);
     }
