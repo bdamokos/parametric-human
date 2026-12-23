@@ -51,8 +51,8 @@ function piecesThrough(points, { startYaw, finalYaw, radius, tightest, pivots })
   const bends = legs.slice(1).map((leg, i) => {
     const before = legs[i], turn = wrap(leg.yaw - before.yaw), half = Math.tan(Math.abs(turn) / 2);
     if (Math.abs(turn) < 1e-4) return null;
-    // Half of a leg belongs to each of its corners.
-    const room = Math.min(before.length / (i ? 2 : 1), leg.length / (i + 2 < legs.length ? 2 : 1)), r = Math.min(radius, .98 * room / half);
+    // Half of a leg belongs to each of its corners. A little of it stays straight, to get going and to turn the bar.
+    const room = Math.min(before.length / (i ? 2 : 1), leg.length / (i + 2 < legs.length ? 2 : 1)), r = Math.min(radius, Math.max(room - .09, Math.min(.98 * room, tightest * half)) / half);
     if (pivots && (r < .25 || before.wait !== undefined) || before.way !== leg.way) return { turn, pivot: true };
     if (r < tightest) throw RangeError(`Not enough room to turn at ${points[i + 1].x.toFixed(2)}, ${points[i + 1].z.toFixed(2)}: this vehicle needs a radius of ${tightest.toFixed(2)} m`);
     before.cut[1] = leg.cut[0] = r * half;
