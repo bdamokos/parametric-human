@@ -405,7 +405,8 @@ export function findLap(skeleton, wanted = sides, rest = {}) {
     // shoulder out of reach draws it back.
     const place = Math.min(lapReach + .6 * Math.max(0, slope), within(upright(arm.b), .96 * length), within(at(arm.b), .99 * length));
     along[side] = Math.min(place, wished + .6 * Math.max(0, slope));
-    share[side] = smooth((place - .16) / .26) * (1 - smooth((Math.abs(slope) - .5) / .47));
+    // Hands that were given a place in the lap also lie near the hips.
+    share[side] = smooth((place - .16) / (rest[side] ? .16 : .26)) * (1 - smooth((Math.abs(slope) - .5) / .47));
   }
   return { share, along, feet, rest };
 }
