@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AddEquation, DoubleSide, MaxEquation, NormalBlending, OneFactor, Vector3, ZeroFactor } from 'three';
+import { AddEquation, DoubleSide, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, Vector3, ZeroFactor } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { firstCrossing } from './support/clearance.mjs';
@@ -25,6 +25,8 @@ test('hairstyles follow the fitted head once and switch detail with the body', (
       const socket = human.socket('head');
       human.setPose({ root: { yaw: 17 }, joints: { head: { yaw: 37, pitch: -12 } } });
       assert.ok(triangles(human.lod[0]) > triangles(human.lod[1]));
+      // At the default level hair shares a browser frame with other figures.
+      assert.ok(triangles(human.lod[0]) < 50000, id + ' draws ' + triangles(human.lod[0]) + ' triangles');
       for (const level of [0, 1]) {
         human.setLOD(level);
         const meshes = hair(human.lod[level]);
@@ -94,11 +96,11 @@ test('card quality selects a cutout atlas with more strands for portraits', () =
 // The cover of a fibre is its alpha. Written over the body as it is, it lets
 // the page behind the canvas shine through the hair as light specks.
 test('cards that are cut out by coverage leave the picture behind them whole', () => {
-  const base = syntheticHuman(), share = { [ZeroFactor]: 0, [OneFactor]: 1 };
+  const base = syntheticHuman(), share = { [ZeroFactor]: () => 0, [OneFactor]: () => 1, [OneMinusSrcAlphaFactor]: alpha => 1 - alpha };
   const written = (m, alpha, under) => {
     if (m.blending === NormalBlending && !m.transparent) return alpha;
-    const from = alpha * share[m.blendSrcAlpha ?? m.blendSrc], to = under * share[m.blendDstAlpha ?? m.blendDst];
-    return { [AddEquation]: Math.min(1, from + to), [MaxEquation]: Math.max(alpha, under) }[m.blendEquationAlpha ?? m.blendEquation];
+    assert.equal(m.blendEquationAlpha ?? m.blendEquation, AddEquation);
+    return Math.min(1, alpha * share[m.blendSrcAlpha ?? m.blendSrc](alpha) + under * share[m.blendDstAlpha ?? m.blendDst](alpha));
   };
   let count = 0;
   for (const id of ['bob', 'curly_bob']) {
@@ -106,7 +108,7 @@ test('cards that are cut out by coverage leave the picture behind them whole', (
     for (const { material } of hair(human.lod.flat()).filter(m => m.material.alphaToCoverage)) {
       count++;
       assert.equal(written(material, .4, 1), 1, id);
-      assert.ok(share[material.blendSrc] === 1 && share[material.blendDst] === 0, 'the colour of a covered sample is not mixed');
+      assert.deepEqual([material.blendSrc, material.blendDst], [OneFactor, ZeroFactor], 'the colour of a covered sample is not mixed');
     }
     human.dispose();
   }
@@ -124,17 +126,18 @@ test('long hair bends between the head and upper spine', () => {
         assert.equal(mesh.skeleton, human.skeleton);
         const { position, skinWeight, skinIndex } = mesh.geometry.attributes;
         let top = 0, bottom = 0, middle;
-        const back = human.bones.spine_03, head = human.bones.head;
+        const { spine_03: back, neck_01: neck, head } = human.bones;
         const share = (i, bone) => [0, 1, 2, 3].reduce((sum, j) =>
           sum + (mesh.skeleton.bones[skinIndex.getComponent(i, j)] === bone ? skinWeight.getComponent(i, j) : 0), 0);
         for (let i = 0; i < skinWeight.count; i++) {
-          const w = share(i, back);
-          assert.ok(w >= 0 && w <= 1 && Math.abs(share(i, head) + w - 1) < 1e-6);
-          if (w > .4 && w < .6) middle = i;
+          const w = share(i, back), n = share(i, neck);
+          assert.ok(w >= 0 && w <= 1 && Math.abs(share(i, head) + w + n - 1) < 1e-6);
+          if (w > .4 && w < .6 && !n) middle = i;
           if (position.getY(i) > position.getY(top)) top = i;
           if (position.getY(i) < position.getY(bottom)) bottom = i;
         }
-        assert.ok(share(top, head) === 1 && share(bottom, back) > .95 && middle !== undefined);
+        // The backing ends inside the lock, above the tips of its strands.
+        assert.ok(share(top, head) === 1 && share(bottom, back) > (mesh.material.map ? .95 : .8) && middle !== undefined, id);
         human.setPose({});
         const anchors = [top, middle, bottom].map(i => [i, vertex(mesh, i, head), vertex(mesh, i, back)]);
         human.setPose({ joints: { spine: { lean: 12 }, head: { yaw: 40 } } });

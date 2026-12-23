@@ -3,8 +3,8 @@
 // its skin triangle through every expression.
 import {
   BufferGeometry, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter,
-  LinearMipmapLinearFilter, MathUtils, Matrix4, MaxEquation, Mesh, MeshStandardMaterial, OneFactor, Triangle,
-  Vector3, ZeroFactor,
+  LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor,
+  Triangle, Vector3, ZeroFactor,
 } from 'three';
 import { contract, definePlugin } from 'parametric-human';
 
@@ -333,11 +333,10 @@ export function facialHair(options = {}) {
       const fine = profiles[style].lods[0].shape === 'card';
       const material = context.own(new MeshStandardMaterial({
         name: 'Facial_hair', color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
-        // The colour of a fibre replaces the skin, and alpha only grows: its
-        // cover as alpha would let the page shine through the picture.
+        // Coverage picks the samples a fibre fills. Those are opaque: keep the
+        // alpha of the canvas, or the page shines through every edge.
         ...(fine ? { map: context.own(fibres()), alphaTest: .35, alphaToCoverage: true,
-          blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor,
-          blendEquationAlpha: MaxEquation, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor } : {}),
+          blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor } : {}),
       }));
       const meshes = [0, 1].map(lod => attach(context, material, profiles[style], lod));
       return { afterPose() { for (const update of meshes) update(); } };

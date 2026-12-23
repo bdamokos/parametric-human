@@ -1,0 +1,353 @@
+// Speech from timed sounds. Vowels and rounding are weighted averages that
+// overlap, so they fall short of their shape when speech is fast. Closed lips,
+// a lip on the teeth and a tongue against the palate are gestures of their own:
+// they always arrive, and stay long enough for a film frame to show them.
+import { parseIpa, toIpa } from './phonemes.mjs';
+
+const { abs, max, min } = Math;
+// Quintic, so speed and acceleration start and end at rest.
+const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : min(1, u * u * u * (10 + u * (6 * u - 15)));
+
+const HOLD = .045;      // Longer than one frame at 24 fps.
+const LOOKAHEAD = .3;   // Rounding starts this early, if nothing stands in its way.
+const MERGE = .1;       // Lips that close twice within this time stay closed.
+const QUICK = .04;      // Lips close and open this fast between short sounds.
+const GAP = .1;         // Shorter gaps between sounds belong to them.
+const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
+export const SPEECH_EFFORTS = Object.freeze({
+  normal: Object.freeze({ jaw: 1, lips: 1, slow: 1 }),
+  mumbled: Object.freeze({ jaw: .45, lips: .5, slow: 1.3 }),
+  loud: Object.freeze({ jaw: 1.4, lips: 1.15, slow: .9 }),
+  whispered: Object.freeze({ jaw: .85, lips: 1.2, slow: 1 }),
+});
+
+// Channels that move together: how early they start for a sound and how late
+// they arrive, in seconds.
+const groups = {
+  jaw: { lead: .09, lag: .08, size: 1 },
+  lips: { lead: .1, lag: .04, size: 4 },   // stretch, part, lower lip, upper lip
+  round: { lead: .1, lag: .08, size: 3 },  // pucker, funnel, narrow
+  body: { lead: .08, lag: .05, size: 3 },  // tongue low, back, palatal
+};
+const visemes = { sil: ',', PP: 'm', FF: 'f', TH: 'θ', DD: 'd', kk: 'k', CH: 'ʃ', SS: 's', nn: 'n', RR: 'ɹ', aa: 'a', E: 'ɛ', I: 'i', O: 'o', U: 'u' };
+
+function vowelShape([open, back, round]) {
+  const spread = (1 - round) * (1 - .8 * back) * (1 - open);
+  return {
+    // Rounded lips close in over the jaw. In running speech they come forward
+    // little at the back, and more at the front, where lips alone part y from i.
+    jaw: [.05 + .33 * open + .03 * round + .07 * spread],
+    lips: [.8 * spread, .2 + .1 * spread - .15 * round, .06 + .3 * spread - .06 * round, 0],
+    round: [(.7 - .3 * back) * round * (1 - .5 * open), round * (.02 + .1 * open), round * (.1 + .4 * open)],
+    body: [ease((open - .3) / .7), back * (1 - .55 * open), (1 - back) * (1 - open) ** 2],
+  };
+}
+// Lips and jaw of a consonant, with the pull they have on their neighbours.
+function consonantShape({ lips, tongue, teeth = 0, round = 0, back = 0, lift = 0 }) {
+  const shape = {};
+  if (teeth) shape.jaw = [.02, .8];
+  else if (lips) shape.jaw = [.03, .7];
+  else if (tongue === 'velar') shape.jaw = [.15, .35];
+  else if (tongue) shape.jaw = [tongue === 'dental' ? .16 : .07, .6];
+  if (tongue === 'sibilant') shape.lips = [.16, .2, .6, .2, .7];
+  else if (tongue === 'dental') shape.lips = [0, .22, .24, .07, .5];
+  else if (tongue === 'alveolar') shape.lips = [0, .35, .26, 0, .4];
+  else if (round) shape.lips = [0, .1, .05, .05, .6];
+  // r and sh round a little and hardly come forward; ʷ does both.
+  if (round) shape.round = [.35 * round * round, .5 * round, teeth ? 0 : .6 * round, .85];
+  if (back || lift) shape.body = [0, back, lift, .6];
+  return shape;
+}
+
+function effortOf(effort) {
+  const chosen = typeof effort === 'string' ? SPEECH_EFFORTS[effort] : { ...SPEECH_EFFORTS.normal, ...effort };
+  if (!chosen) throw new RangeError('Unknown effort ' + effort);
+  for (const key in chosen) if (!Object.hasOwn(SPEECH_EFFORTS.normal, key) || !(chosen[key] > 0 && chosen[key] <= 2)) throw new RangeError('Unsupported effort ' + key + '=' + chosen[key]);
+  return chosen;
+}
+
+// Segments { phoneme | viseme, start, end, word, stress, level, side } as single sounds in time.
+function soundsOf(segments, notation) {
+  const sounds = [];
+  let clock = -Infinity, pending = 0;
+  for (const segment of segments) {
+    const { start, end, viseme, word, level = 1, side = 'left' } = segment;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) throw new RangeError('Expected a start and a later end for every sound');
+    if (start < clock - 1e-6) throw new RangeError('Expected sounds in order of time');
+    if (!(level >= 0 && level <= 2)) throw new RangeError('Expected a level from 0 to 2');
+    if (side !== 'left' && side !== 'right') throw new RangeError('Expected the side left or right');
+    clock = max(clock, start);
+    if (viseme !== undefined && !Object.hasOwn(visemes, viseme)) throw new RangeError('Unknown viseme ' + viseme);
+    const text = viseme === undefined ? toIpa(segment.phoneme ?? '', notation) : visemes[viseme];
+    const marked = segment.stress ?? (/[ˈ']/.test(text) ? 2 : /ˌ/.test(text) ? 1 : 0);
+    if (marked) pending = marked;
+    const parts = parseIpa(text.replace(/[ˈˌ']/g, ''));
+    // A full stop without a pause still ends the phrase.
+    if (parts[0]?.final && sounds.length) sounds.at(-1).closes = true;
+    if (!parts.length || end === start) continue;
+    // Time that no sound claims is a pause.
+    const ended = sounds.at(-1)?.end;
+    if (start - ended > GAP) sounds.push({ symbol: 'sil', pause: true, start: ended, end: start, level, side, stress: 0 });
+    const share = parts.map((part, i) => part.vowel && parts[i - 1]?.vowel ? .5 : part.long ? 1 + part.long : 1);
+    const total = share.reduce((sum, x) => sum + x, 0);
+    let t = start;
+    parts.forEach((part, i) => {
+      const until = i === parts.length - 1 ? end : t + (end - start) * share[i] / total;
+      const sound = { ...part, start: t, end: until, level, side, word: word ?? part.word, stress: 0 };
+      if (part.vowel && !part.glide && pending) {
+        sound.stress = pending;
+        pending = 0;
+      }
+      sounds.push(sound);
+      t = until;
+    });
+  }
+  return sounds;
+}
+
+function averages(sounds, { jaw, lips, slow }) {
+  const accented = new Set(sounds.filter(s => s.stress === 2).map(s => s.word));
+  const out = {};
+  for (const [name, { lead, lag, size }] of Object.entries(groups)) {
+    const keys = [];
+    for (const sound of sounds) {
+      let values, weight = 1;
+      if (sound.pause) {
+        values = { jaw: [.03], lips: [0, .1, 0, 0] }[name] ?? Array(size).fill(0);
+        weight = max(.1, min(1, (sound.end - sound.start) / .25));
+      } else if (sound.vowel) {
+        values = vowelShape(sound.vowel)[name];
+        weight = sound.glide ? sound.vowel[2] ? 2 : .8 : sound.symbol === 'ə' ? .6 : 1;
+        // Stressed syllables open further, and the rest of their word less.
+        const accent = sound.stress === 2 ? 1.12 : sound.stress === 1 || !accented.has(sound.word) ? 1 : .85;
+        // A short vowel has no time to open (Lindblom 1963).
+        const time = 1 - .5 * Math.exp((sound.start - sound.end) / .06);
+        if (name === 'jaw') values = values.map(x => x * accent * time * sound.level * jaw);
+        if (name === 'round' && sound.round) values = [max(values[0], .7 * sound.round), values[1], values[2]];
+      } else {
+        const shape = consonantShape(sound)[name];
+        if (!shape) continue;
+        values = shape.slice(0, size);
+        weight = shape[size];
+      }
+      if (name === 'lips' || name === 'round') values = values.map(x => x * lips);
+      keys.push({ start: sound.start, end: sound.end, values, weight });
+    }
+    // The mouth rests before the first sound and after the last.
+    const rest = { values: Array(size).fill(0), weight: 1 };
+    keys.unshift({ ...rest, end: sounds[0]?.start ?? 0 });
+    keys.push({ ...rest, start: (sounds.at(-1)?.end ?? 0) + .06 });
+    const track = { from: [], to: [], weight: keys.map(key => key.weight), values: keys.map(key => key.values) };
+    for (let i = 1; i < keys.length; i++) {
+      track.from.push(max(keys[i - 1].end - lead * slow, keys[i].start - LOOKAHEAD));
+      track.to.push(keys[i].start + lag * slow);
+    }
+    out[name] = track;
+  }
+  return out;
+}
+
+// Contacts in order, each { kind, depth, at, until, release }. Contacts that would run
+// into each other move apart by as little as possible. A vowel, s or sh needs open
+// lips, so half of a sound that is `clear` stays free of them.
+function gestures(sounds, wanted, slow, attack, release, clear = () => false) {
+  const list = [], room = sound => sound && clear(sound) ? max(QUICK, (sound.end - sound.start) / 2) : Infinity;
+  let voiced = true;
+  for (const [i, sound] of sounds.entries()) {
+    const [kind, depth = 1] = wanted(sound) ?? [];
+    if (!kind) {
+      voiced ||= Boolean(sound.vowel) || Boolean(sound.pause);
+      continue;
+    }
+    const length = sound.end - sound.start, last = list.at(-1);
+    const before = room(sounds[i - 1]), after = room(sounds[i + 1]);
+    // A hiss is loud to its end.
+    const hiss = before < Infinity && sounds[i - 1].teeth, at = sound.start - (hiss ? 0 : .01);
+    const until = max(sound.start + length * sound.until, hiss ? at + HOLD : 0);
+    if (last?.kind === kind && !voiced && at - last.until < MERGE) {
+      last.until = max(last.until, until);
+      last.depth = max(last.depth, depth);
+      last.release = min(after, sound.release ?? release * slow);
+    } else list.push({ kind, depth, at, until, attack: min(before, attack * slow), release: min(after, sound.release ?? release * slow) });
+    voiced = false;
+  }
+  // Least movement that keeps the order: pool neighbours that overlap.
+  const pools = [];
+  let offset = 0;
+  list.forEach((g, i) => {
+    const half = max(HOLD, g.until - g.at) / 2, before = list[i - 1];
+    g.half = half;
+    if (before) offset += before.half + half + (before.kind === g.kind ? REOPEN : CROSS);
+    g.offset = offset;
+    pools.push({ sum: (g.at + g.until) / 2 - offset, size: 1 });
+    while (pools.length > 1 && pools.at(-2).sum / pools.at(-2).size > pools.at(-1).sum / pools.at(-1).size) {
+      const { sum, size } = pools.pop();
+      pools.at(-1).sum += sum;
+      pools.at(-1).size += size;
+    }
+  });
+  const centres = pools.flatMap(({ sum, size }) => Array(size).fill(sum / size));
+  list.forEach((g, i) => Object.assign(g, { at: centres[i] + g.offset - g.half, until: centres[i] + g.offset + g.half }));
+  const ramp = (a, b, most) => a && b ? min(most, (b.at - a.until) / (a.kind === b.kind ? 2 : 1)) : most;
+  return {
+    kind: list.map(g => g.kind), depth: list.map(g => g.depth),
+    from: list.map((g, i) => g.at - ramp(list[i - 1], g, g.attack)), at: list.map(g => g.at),
+    until: list.map(g => g.until), to: list.map((g, i) => g.until + ramp(g, list[i + 1], g.release)),
+  };
+}
+
+// What follows the release of a click: the jaw falls with the tongue. Before
+// it, one corner of the mouth makes way.
+function clickMoves(sounds) {
+  const moves = { kind: [], depth: [], from: [], at: [], until: [], to: [] };
+  const add = (kind, depth, from, at, until, to) => Object.entries({ kind, depth, from, at, until, to }).forEach(([key, value]) => moves[key].push(value));
+  for (const { start, end, until, drop, aside, side } of sounds) {
+    const release = start + (end - start) * until;
+    if (aside) add(side, aside, start - .08, start + .02, release + .03, release + .16);
+    if (drop) add('drop', drop, release, release + .04, release + .05, release + .17);
+  }
+  return moves;
+}
+
+// Phrases end at a pause that is long enough to hear, or at a full stop. One
+// without any marked stress gets it on its last vowel.
+function phrasing(sounds) {
+  const phrases = [], beats = [];
+  let open = null, late = null;
+  const close = () => {
+    if (late && beats.at(-1)?.phrase !== late.phrase) beats.push(late);
+    open = late = null;
+  };
+  for (const sound of sounds) {
+    const gap = open ? sound.start - open.end : 0;
+    if (open && (gap >= .18 || sound.pause && sound.end - sound.start >= .18)) close();
+    if (sound.pause) continue;
+    if (!open) phrases.push(open = { start: sound.start, end: sound.end, final: false });
+    open.end = sound.end;
+    if (sound.vowel && !sound.glide) {
+      late = { t: sound.start, strength: sound.stress === 1 ? .35 : .7, word: sound.word, phrase: phrases.length - 1 };
+      if (sound.stress) beats.push(late);
+    }
+    if (sound.closes) {
+      open.final = true;
+      close();
+    }
+  }
+  close();
+  // The last full stress of a phrase carries the sentence.
+  for (let i = beats.length - 1, done = -1; i >= 0; i--) {
+    if (beats[i].strength < .7 || beats[i].phrase === done) continue;
+    beats[i].strength = 1;
+    done = beats[i].phrase;
+  }
+  return { phrases, beats };
+}
+
+// Turn timed sounds into a timeline: plain data that can be stored, sent to a
+// worker and sampled at any second in any order.
+export function planSpeech(segments, { effort = 'normal', notation = 'ipa' } = {}) {
+  if (!Array.isArray(segments)) throw new TypeError('Expected a list of timed sounds');
+  const chosen = effortOf(effort), sounds = soundsOf(segments, notation);
+  const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, .085, .075, s => (s.vowel || s.teeth) && !s.lips);
+  const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06);
+  const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07);
+  return {
+    start: sounds[0]?.start ?? 0, end: sounds.at(-1)?.end ?? 0,
+    tracks: averages(sounds, chosen), gestures: { lips, tongue, teeth, clicks: clickMoves(sounds) }, ...phrasing(sounds),
+    sounds: sounds.map(({ symbol, start, end, word, stress }) => ({ symbol, start, end, word, stress })),
+  };
+}
+
+// First entry of a rising list that lies after t.
+function after(list, t) {
+  let low = 0, high = list.length;
+  while (low < high) {
+    const mid = low + high >> 1;
+    if (list[mid] > t) high = mid;
+    else low = mid + 1;
+  }
+  return low;
+}
+
+function average({ from, to, weight, values }, t) {
+  const size = values[0].length, out = Array(size).fill(0);
+  let k = after(to, t), reached = 1, total = 0;
+  for (; k < weight.length; k++) {
+    const next = k < from.length ? ease((t - from[k]) / (to[k] - from[k])) : 0, w = weight[k] * (reached - next);
+    for (let i = 0; i < size; i++) out[i] += w * values[k][i];
+    total += w;
+    if (!next) break;
+    reached = next;
+  }
+  return out.map(x => x / total);
+}
+
+function contacts({ kind, depth, from, at, until, to }, t) {
+  const out = {};
+  for (let i = after(to, t); i < kind.length && from[i] < t; i++) {
+    const w = depth[i] * ease((t - from[i]) / (at[i] - from[i])) * (1 - ease((t - until[i]) / (to[i] - until[i])));
+    out[kind[i]] = 1 - (1 - (out[kind[i]] ?? 0)) * (1 - w);
+  }
+  return out;
+}
+
+// The mouth at second t as the `morphs` and `tongue` of a pose.
+export function sampleViseme(timeline, t) {
+  if (!Number.isFinite(t)) throw new TypeError('Expected finite time');
+  const { tracks, gestures } = timeline;
+  const [jaw] = average(tracks.jaw, t), [stretch, part, lower, upper] = average(tracks.lips, t);
+  const [pucker, funnel, narrow] = average(tracks.round, t), [low, back, palatal] = average(tracks.body, t);
+  const { seal = 0, bite = 0 } = contacts(gestures.lips, t), { teeth = 0 } = contacts(gestures.teeth, t), tongue = contacts(gestures.tongue, t);
+  const { drop = 0, left = 0, right = 0 } = contacts(gestures.clicks, t);
+  const free = (1 - seal) * (1 - bite), flat = 1 - min(1, pucker + funnel);
+  const raise = upper * free * flat;
+  const morphs = {
+    jaw_open: jaw * (1 - .93 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
+    // A bitten lip rises until little more than the edge of the teeth shows.
+    expr_lip_seal: 1 - (1 - seal) * (1 - narrow) * (1 - .2 * bite), expr_lip_press: .35 * seal, expr_lip_roll: .3 * seal ** 3 * flat, expr_lip_tuck: bite,
+    expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: part * free, expr_lower_lip_depress: lower * free * flat,
+    expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
+    expr_lip_pucker: pucker * (1 - .35 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),
+  };
+  if (left) morphs.expr_dimpler_smirk_l = left;
+  if (right) morphs.expr_dimpler_smirk_r = right;
+  if (drop) morphs.expr_lip_part += .5 * drop;
+  const busy = min(1, Object.values(tongue).reduce((sum, w) => sum + w, 0));
+  for (const [name, w] of [['low', low + 2 * drop], ['back', back], ['palatal', palatal]]) {
+    const value = w * (1 - .9 * busy);
+    if (value > 0) tongue[name] = max(tongue[name] ?? 0, 0) + value;
+  }
+  for (const group of [morphs, tongue]) for (const name in group) group[name] = min(1, max(0, group[name]));
+  return { morphs, tongue };
+}
+
+// One sound held still, such as 'y' or 'ʃ'.
+export function poseSound(phoneme, options) {
+  return sampleViseme(planSpeech([{ phoneme, start: 0, end: 1 }], options), .5);
+}
+
+// What head and hands may follow: `stress` rises to a stressed vowel and falls
+// after it, `phrase` is the current phrase and `progress` runs from 0 to 1 in it.
+export function sampleEmphasis({ beats, phrases }, t) {
+  if (!Number.isFinite(t)) throw new TypeError('Expected finite time');
+  let quiet = 1;
+  for (const beat of beats) {
+    if (abs(beat.t - t) > .4) continue;
+    quiet *= 1 - beat.strength * ease((t - beat.t + .16) / .16) * (1 - ease((t - beat.t - .06) / .28));
+  }
+  const phrase = phrases.findIndex(({ start, end }) => t >= start && t <= end);
+  const { start, end } = phrases[phrase] ?? { start: t, end: t };
+  return { stress: 1 - quiet, phrase, progress: phrase < 0 ? 0 : (t - start) / (end - start || 1) };
+}
+
+// Give the mouth to speech while it talks, and back to the mood in the pauses.
+// `at` is the second of the scene at which the timeline starts.
+export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause = .8, ...options } = {}) {
+  const spans = [];
+  for (const { start, end } of timeline.phrases) {
+    if (spans.length && start - spans.at(-1).end < pause) spans.at(-1).end = end;
+    else spans.push({ start, end });
+  }
+  const claims = spans.map(({ start, end }) => mixer.claim(layer, { channels: ['mouth'], at: at + start - .32, until: at + end + .08, fadeOut: .5, ...options }));
+  return { claims, frame: t => sampleViseme(timeline, t - at), release: (t, how) => claims.forEach(claim => claim.release(t, how)) };
+}

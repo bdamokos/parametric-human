@@ -10,4 +10,7 @@ export const outfits = {
   implant: { wardrobe: ['basic_top'], accessories: [{ id: 'cochlear_implant', socket: 'ear_r' }] },
 };
 
-export const head = (yaw, pitch = 0, more) => ({ joints: { head: { yaw, pitch }, ...more } });
+// The arms hang, as they do on anyone whose hair lies on the shoulders.
+const arm = { abduct: 12 }, elbow = { flex: 7 };
+export const relaxed = { shoulder_l: arm, shoulder_r: arm, elbow_l: elbow, elbow_r: elbow };
+export const head = (yaw, pitch = 0, more) => ({ joints: { ...relaxed, head: { yaw, pitch }, ...more } });

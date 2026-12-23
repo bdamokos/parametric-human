@@ -92,15 +92,13 @@ class Hand:
         return joints
 
     def nail(self, digit):
-        """Outward normal of the nail."""
-        source = self.source
-        nails = source.groups['fingernails']
+        """Outward normal of the nail and the vertices of its plate."""
+        ids = self.source.groups['fingernails']
         tip, base = self.marks[digit][3], self.marks[digit][2]
-        points = self.rest[nails]
-        points = points[np.linalg.norm(points-.5*(tip+base), axis=1) < .11*self.H]
-        centre = points.mean(axis=0)
-        normal = np.linalg.svd(points-centre, full_matrices=False)[2][2]
-        return self.axes.T @ (normal*np.sign(normal @ (centre-.5*(tip+base))))
+        ids = ids[np.linalg.norm(self.rest[ids]-.5*(tip+base), axis=1) < .11*self.H]
+        centre = self.rest[ids].mean(axis=0)
+        normal = np.linalg.svd(self.rest[ids]-centre, full_matrices=False)[2][2]
+        return self.axes.T @ (normal*np.sign(normal @ (centre-.5*(tip+base)))), ids
 
     def flexion(self):
         """For each digit, the direction its pad faces. Fingers bend in the plane
@@ -109,10 +107,117 @@ class Hand:
         for digit in DIGITS:
             along = self.joints[digit+'_tip']-self.joints[digit+('_02' if digit == 'thumb' else '_01')]
             along /= np.linalg.norm(along)
-            pad = -self.nail(digit) if digit == 'thumb' else np.array([0., 1, 0])
+            pad = -self.nail(digit)[0] if digit == 'thumb' else np.array([0., 1, 0])
             pad -= (pad @ along)*along
             result[digit] = pad/np.linalg.norm(pad)
         return result
+
+
+def sculpt(source, rest):
+    """Shape the pads of the palm and the folds round the nails, and round the
+    corner between the thumb and the wrist. Heights are in reference mm along the skin normal."""
+    skin = rest[source.body]
+    triangles = np.array([(face[0], a, b) for face in source.faces for a, b in zip(face[1:], face[2:])])
+    a, b, c = skin[triangles].transpose(1, 0, 2)
+    normals = np.zeros_like(skin)
+    np.add.at(normals, triangles.ravel(), np.repeat(np.cross(b-a, c-a), 3, axis=0))
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True).clip(1e-12)
+    i, j = np.concatenate((source.edges, source.edges[:, ::-1])).T
+    for side in 'lr':
+        hand = Hand(source, rest, side)
+        size, ids = hand.H/187.6, hand.near
+        p = hand.skin/size
+        J = {name: point/size for name, point in hand.joints.items()}
+        palmar = smooth(.15, .7, (normals[ids] @ hand.axes)[:, 1])
+
+        def mound(x, z, wide, long, turn=0):
+            dx, dz = p[:, 0]-x, p[:, 2]-z
+            c, s = np.cos(turn), np.sin(turn)
+            return np.exp(-((dx*c+dz*s)/wide)**2-((dz*c-dx*s)/long)**2)
+
+        base, knuckle = J['thumb_01'], J['thumb_02']
+        middle = .55*base+.45*knuckle
+        lean = -np.arctan2(knuckle[0]-base[0], knuckle[2]-base[2])
+        height = 1.5*mound(middle[0]-3, middle[2], 12, 21, lean)
+        height += 1.8*mound(J['pinky_01'][0]+4, 34, 9, 23)
+        height -= 1.7*mound(.3*J['pinky_01'][0]+2, 47, 8, 19, .2)
+        for one, two in zip(FINGERS, FINGERS[1:]):
+            # The skin bulges between the heads of the metacarpals.
+            between = .5*(J[one+'_01']+J[two+'_01'])
+            height += .8*mound(between[0], between[2]+5, 5, 7)
+        for digit in FINGERS:
+            for start, end, rise in (('_01', '_02', .5), ('_02', '_03', .6)):
+                axis = J[digit+end]-J[digit+start]
+                length = np.linalg.norm(axis)
+                along = (p-J[digit+start]) @ axis/length
+                away = np.linalg.norm(p-J[digit+start]-np.outer(along, axis/length), axis=1)
+                height += rise*np.exp(-((along/length-(.72 if start == '_01' else .5))/.2)**2)*(away < 13)
+        height *= palmar
+        # The heads of the two forearm bones, and the tendons in front of the wrist.
+        out = normals[ids] @ hand.axes
+        ulna = np.array([-.34*hand.W/size, 0, -17])
+        height += 2.6*np.exp(-((p[:, 0]-ulna[0])/8)**2-((p[:, 2]-ulna[2])/10)**2)*smooth(-.1, -.7, out[:, 1])
+        height += 1.2*np.exp(-((p[:, 2]+6)/9)**2)*smooth(.35, .9, out[:, 0])
+        rest[source.body[ids]] += normals[ids]*(height*size)[:, None]
+
+        # The outline from the wrist to the thumb, as a fillet.
+        corner = np.zeros(len(skin))
+        radial = smooth(.08, .3, p[:, 0]/(hand.W/size))
+        corner[ids] = radial*np.exp(-(((p[:, 2]-7)/17)**2))*(np.abs(p[:, 1]) < 30)
+        active = corner[i] > .02
+        a, b = i[active], j[active]
+        degree = np.bincount(a, minlength=len(skin)).clip(1)
+        skin = rest[source.body]
+        for step in range(24):
+            # Alternate signs keep the volume of the wrist. Taubin 1995.
+            delta = np.zeros_like(skin)
+            np.add.at(delta, a, skin[b]-skin[a])
+            skin = skin+delta*((.6 if step % 2 == 0 else -.42)*corner/degree)[:, None]
+        rest[source.body] = skin
+    nail_folds(source, rest)
+
+
+def nail_folds(source, rest):
+    """The plates of the source lie in deep sockets. Bring each nail bed level
+    with the back of the finger, and end the skin in a low, round fold nearly a
+    millimetre above it. Heights are in reference mm."""
+    for side in 'lr':
+        hand = Hand(source, rest, side)
+        size = hand.H/187.6
+        for digit in DIGITS:
+            normal, plate = hand.nail(digit)
+            tip, base = hand.marks[digit][3], hand.marks[digit][2]
+            y = (tip-base)/np.linalg.norm(tip-base)
+            z = hand.axes @ normal
+            z -= (z @ y)*y
+            z /= np.linalg.norm(z)
+            p = (rest[source.body]-base) @ np.stack([np.cross(y, z), y, z], axis=1)/size
+            nail = np.isin(source.body, plate)
+            centre, half = .5*(p[nail, 0].min()+p[nail, 0].max()), .5*np.ptp(p[nail, 0])
+            root, long = p[nail, 1].min(), np.ptp(p[nail, 1])
+            u, v = (p[:, 0]-centre)/half, (p[:, 1]-root)/long
+            back = (np.linalg.norm(p-[centre, root, 0], axis=1) < 26) & (p[:, 2] > 0)
+            # One smooth surface through the back of the finger and the front of the plate.
+            reach = 9 if digit == 'thumb' else 6
+            sound = back & (abs(u) < 1.3) & np.where(nail, v > .3, (p[:, 1] < root-reach) & (p[:, 1] > root-reach-9))
+            power = lambda u, v: np.stack([np.ones_like(u), u, v, u*u, u*v, v*v, u*u*v, v**3], axis=1)
+            A = power(u[sound], v[sound])
+            level = power(u, v) @ np.linalg.solve(A.T @ A+1e-2*np.eye(8), A.T @ p[sound, 2])
+            # Distance outside the outline of the plate, which is oval at the root.
+            line = root+.35*half*np.clip(abs(u), 0, 1)**2
+            behind, beside = np.maximum(0, line-p[:, 1]), np.maximum(0, abs(u)-1)*half
+            out = np.hypot(behind, beside)
+            fold = (1-.4*smooth(0, .5, v))*(1-smooth(.5, 1, v))*(1-smooth(1, 6, out))
+            share = (1-smooth(reach, reach+4, behind))*(1-smooth(1.5, 4, beside))*(1-smooth(.85, 1.05, v))
+            share = np.where(nail, 1-smooth(.35, .8, v), share)*back
+            rise = np.where(nail, level-.7*(1-smooth(0, .7, v)), level+.2*fold)-p[:, 2]
+            rest[source.body] += np.outer(rise*share*size, z)
+            # The wall behind the root leans over the plate in places. Set it back.
+            rim = np.flatnonzero(nail & (v < .3))
+            rim = rim[np.argsort(p[rim, 0])]
+            clear = np.interp(p[:, 0], p[rim, 0], p[rim, 1])-p[:, 1]
+            lean = np.where(back & ~nail & (abs(u) < 1.05) & (clear > -1.2) & (v < .4), np.maximum(0, .5-clear), 0)
+            rest[source.body] -= np.outer(lean*size, y)
 
 
 def joints(source, rest, result):
@@ -210,7 +315,7 @@ def weights(source, rest, w, column):
         # finger stretches between both.
         chain = [J['thumb_01'], J['thumb_02'], J['thumb_03'], J['thumb_tip']]
         thumb = np.min([along(a, b)[1] for a, b in zip(chain, chain[1:])], axis=0)
-        palm = np.min([along(rays[d], J[d+'_01'], True)[1] for d in FINGERS], axis=0)
+        palm = np.min([np.minimum(distance[d], along(rays[d], J[d+'_01'], True)[1]) for d in FINGERS], axis=0)
         ball = np.clip((palm/(palm+thumb).clip(1e-6)-.26)/.44, 0, 1)
         beyond = smooth(-4, 14, along(J['thumb_02'], J['thumb_03'], True)[0])
         ball = np.maximum(ball, smooth(.5, .98, old['thumb']/total.clip(1e-9))*beyond)
@@ -229,7 +334,9 @@ def weights(source, rest, w, column):
 
         for d, share in zip(FINGERS, belongs):
             amount = share*rest_share
-            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-9, 8), (-9, 27))
+            # On the palm side the skin folds at the joint. Further out it keeps
+            # the root of the finger full. The index finger shows its whole side.
+            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-19, 18), (-12, 18) if d == 'index' else (-14, 22))
             base, proximal = hinge(value, amount, d+'_01_half')
             if d in CUPPED:
                 t, _ = along(J[d+'_metacarpal'], J[d+'_01'])
@@ -237,10 +344,18 @@ def weights(source, rest, w, column):
                 out[:, column[f'{d}_metacarpal_{side}']] += base*carried
                 base = base*(1-carried)
             out[:, column['hand_'+side]] += base
-            value = bend(J[d+'_02'], J[d+'_01'], J[d+'_03'], pads[d], (-9, 8), (-11, 11))
+            value = bend(J[d+'_02'], J[d+'_01'], J[d+'_03'], pads[d], (-11, 11), (-11, 11))
             proximal, middle = hinge(value, proximal, d+'_02_half')
             value = bend(J[d+'_03'], J[d+'_02'], J[d+'_tip'], pads[d], (-7, 6), (-9, 8))
             middle, distal = hinge(value, middle)
+            # The flesh on the palm side of the first link, which has to go
+            # somewhere when the finger folds onto it.
+            axis = J[d+'_02']-J[d+'_01']
+            length = np.linalg.norm(axis)
+            t = (p-J[d+'_01']) @ axis/length
+            flesh = proximal*np.exp(-((t/length-.46)/.38)**4)*smooth(1, 7, (p-J[d+'_01']) @ pads[d])
+            out[:, column[d+'_01_pad_'+side]] += flesh
+            proximal = proximal-flesh
             for name, part in (('_01', proximal), ('_02', middle), ('_03', distal)):
                 out[:, column[d+name+'_'+side]] += part
 

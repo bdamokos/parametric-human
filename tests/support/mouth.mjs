@@ -5,13 +5,21 @@ const CELL = .004;
 const triangle = new Triangle(), near = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3(), cross = new Vector3();
 
 export function surface(mesh, keep = () => true) {
-  const { position } = mesh.geometry.attributes, { index } = mesh.geometry, faces = [], grid = new Map();
+  const { position } = mesh.geometry.attributes, { index } = mesh.geometry, faces = [];
   const points = Array.from({ length: position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
   for (let k = 0; k < index.count; k += 3) {
     const ids = [0, 1, 2].map(j => index.getX(k + j));
     if (!ids.every(keep)) continue;
-    const face = ids.map(i => points[i]);
-    faces.push(face);
+    faces.push(ids.map(i => points[i]));
+  }
+  let grid;
+  return { points, faces, get grid() { return grid ??= gridOf(faces); } };
+}
+
+// The faces in each cell they touch, made when a distance is first asked for.
+function gridOf(faces) {
+  const grid = new Map();
+  for (const face of faces) {
     const [low, high] = [Math.min, Math.max].map(pick => ['x', 'y', 'z'].map(axis => Math.floor(pick(...face.map(p => p[axis])) / CELL)));
     for (let x = low[0]; x <= high[0]; x++) for (let y = low[1]; y <= high[1]; y++) for (let z = low[2]; z <= high[2]; z++) {
       const key = [x, y, z].join();
@@ -19,7 +27,7 @@ export function surface(mesh, keep = () => true) {
       grid.get(key).push(face);
     }
   }
-  return { points, faces, grid };
+  return grid;
 }
 
 // Millimetres to the closest triangle, or Infinity beyond one cell.
@@ -77,7 +85,7 @@ export function band(human, low, high, lower, level = 0) {
 export function seen(human, level) {
   const skin = body(human, level), found = new Set();
   const seam = band(human, -1.2, 1.2, undefined, level).map(p => p.y), low = Math.min(...seam) - .012, high = Math.max(...seam) + .012;
-  const parts = human.lod[level].filter(m => /_(body|teeth|gums|tongue|throat|mouth)$/.test(m.name)).map(mesh => ({ mesh, ...surface(mesh) }));
+  const parts = human.lod[level].filter(m => /_(body|teeth|gums|tongue|throat|mouth)$/.test(m.name)).map(mesh => ({ mesh, faces: surface(mesh).faces }));
   for (const yaw of [-35, 0, 35].map(d => d * Math.PI / 180)) {
     const cells = new Map(), c = Math.cos(yaw), s = Math.sin(yaw);
     for (const { mesh, faces } of parts) for (const face of faces) {

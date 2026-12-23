@@ -16,7 +16,7 @@ from .source import smooth, to_gltf
 TILT = np.radians(6)      # The bite plane rises towards the back.
 SHOW = {'female': 2.4, 'male': 1.7}  # Upper incisors below the lip seam.
 SIZE = {'female': 1., 'male': 1.05}
-WIDTH = {1: 53., -1: 47.5}  # Across the centres of the second molars.
+WIDTH = {1: 59.6, -1: 53.5}  # Across the buccal cusps of the second molars.
 OVERJET, OVERBITE = 3.1, .8
 JOINTS = ('jaw', 'tongue_01', 'tongue_02', 'tongue_03', 'tongue_04')
 PARENTS = dict(zip(JOINTS, ('head', *JOINTS[:-1])))
@@ -47,7 +47,8 @@ def rigid(points, moved):
 def prepare(ctx):
     """Fit the frame behind the lips, then measure how the jaw and the identity
     targets move it. Runs before the skeleton."""
-    source, rest = ctx.source, ctx.rest
+    source = ctx.source
+    rest = ctx.rest = lips.close(source, ctx.rest)
     chart = ctx.lips = lips.Chart(source, rest)
     seam = rest[chart.ring][abs(rest[chart.ring, 0]) < .004]
     inner = chart.ids[(chart.upper > 0) & (chart.d < -3) & (chart.d > -14) & (abs(rest[chart.ids, 0]) < .004)]
@@ -135,6 +136,8 @@ def gum(jaw, arch, teeth_of, columns):
     tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
     outward = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)
     outward[0] = (0, -1)
+    # The bone follows the middle of the back teeth, not their buccal cusps.
+    here = here-np.interp(stations, .5*(ends[1:]+ends[:-1]), arch['seat'])[:, None]*outward
     size = sizes[which]
     # The bone behind the gums ignores the steps from tooth to tooth.
     tall = np.interp(stations, .5*(ends[1:]+ends[:-1]), sizes[:, 1])
@@ -238,7 +241,9 @@ def throat(scale):
         a = 45+17*v+3*np.abs(u)**2*v
         uvula = np.exp(-(u/.12)**4)*smooth(.70, 1, v)
         z, a = z-8.5*uvula, a+1.5*uvula
-        rows.append(np.column_stack((u*half, a, z)))
+        # Reach the cheeks, so that no gap is left behind the last molars.
+        side = 9*np.sign(u)*smooth(.72, 1, np.abs(u))*smooth(.15, .6, v)
+        rows.append(np.column_stack((u*half+side, a, z)))
         tint.append(np.outer(1-.42*v+.10*uvula, (.50, .155, .130)))
         drop.append(smooth(.62, 1, np.abs(u))*v)
     # Turn the free edge back, so that the veil has a thickness.
@@ -370,7 +375,7 @@ def build(ctx, quality):
 
 def tooth_tint(arch):
     """Shade of each tooth. Canines are the most saturated, and little light
-    reaches the gaps between neighbours."""
+    reaches the gaps between neighbours and between the cusps."""
     tint = np.ones((len(arch['points']), 3))
     for k, tooth in enumerate(arch['teeth']):
         part = slice(tooth['start'], tooth['start']+tooth['count'])
@@ -380,6 +385,7 @@ def tooth_tint(arch):
         t = arch['share'][part]
         side = np.abs(np.cos(turn))**5*smooth(.06, .4, t)
         tint[part] = colour*(1-.40*side)[:, None]*(1-.25*smooth(.75, 1.05, t))[:, None]
+        tint[part] *= 1-np.outer(arch['pits'][part], (.34, .42, .52))
     return tint
 
 

@@ -124,7 +124,7 @@ for (const file of folder ? await readdir(folder) : []) {
     const h = assembleHuman(base, { level: 'live', build: 'athletic', wardrobe: ['basic_top', 'basic_shorts'] });
     const top = h.lod.map(meshes => meshes.find(m => m.material.name === 'Garment_top'));
     const rest = top.map(m => m.geometry.attributes.position.array.slice());
-    const high = { surfaceY: 0, joints: { shoulder_l: { raise: 170 }, shoulder_r: { abduct: 12 } } };
+    const high = { surfaceY: 0, joints: { shoulder_l: { raise: 170, abduct: -8 }, shoulder_r: { abduct: 12 } } };
     h.setPose(high);
     const raised = top.map(m => m.geometry.attributes.position.array.slice());
     for (const [i, mesh] of top.entries()) {
