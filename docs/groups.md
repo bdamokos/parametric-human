@@ -82,7 +82,7 @@ The group decides where they look, the conversation adds gestures and nods. Gest
 
 ## A crowd of them
 
-`plan.people` are tracks like those of a queue, so [`followTrack`](meeting.md#draw-hundreds-of-them) moves members of a crowd along them.
+`plan.people` are tracks like those of a queue, so [`followTrack`](meeting.md#draw-hundreds-of-them) moves members of a crowd along them and turns their heads and shoulders to whoever is looked at. A figure and its double do the same at every second, so one can take over from the other.
 
 ## Sources
 

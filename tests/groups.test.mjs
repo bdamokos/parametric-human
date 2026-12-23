@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { bakePerson, createCrowd, followTrack, standClip, walkClip } from 'parametric-human/crowd';
 import { createGroupActor, describeWalker, measureOutline, planGroup, planStanding, sampleGroup, trackAt } from 'parametric-human/solvers';
 import { closest, outlineAt, TICK } from '../src/solvers/track.mjs';
 import { passersby } from './support/passersby.mjs';
@@ -92,17 +93,37 @@ test('figures in a group keep their feet still and their eyes on whom they look 
   const draw = createGroupActor(human, plan, 1, { standing: planStanding(human, { seed: 3, uses: 0 }) }), moves = plan.people[1].moves;
   let last = null, seen = 0;
   for (let t = .02; t < 20; t += .04) {
-    const { gaze, looksAt } = draw(t), feet = ['foot_l', 'foot_r'].map(bone), head = bone('head');
+    const { gaze, looksAt } = draw(t), feet = ['foot_l', 'foot_r'].map(bone), head = bone('head'), hips = bone('pelvis').y;
     if (last) {
       if (!moves.some(m => m.at - .8 < t && t < m.until + .6)) feet.forEach((p, i) => assert.ok(p.distanceTo(last.feet[i]) < 1e-3, `a foot slides at ${t} s`));
+      if (moves.some(m => Math.abs(t - m.at) < .1 || Math.abs(t - m.until) < .1)) assert.ok(Math.abs(hips - last.hips) < .003, `the hips hop by ${1000 * (hips - last.hips)} mm at ${t} s`);
       assert.ok(head.distanceTo(last.head) < .05, `the head jumps by ${head.distanceTo(last.head)} m at ${t} s`);
     }
-    last = { feet, head };
+    last = { feet, head, hips };
     if (looksAt !== null && gaze.l.reached) {
       const other = trackAt(plan.people[looksAt], t), from = bone('eye_l'), { yaw } = trackAt(plan.people[1], t);
       seen += angle(Math.atan2(from.x - other.x, other.z - from.z), yaw) < 100;
     }
   }
   assert.ok(seen > 150, `on somebody in only ${seen} frames`);
+  human.dispose();
+});
+
+test('a member of a crowd turns head and shoulders like the figure in its place', () => {
+  const human = assembleHuman(syntheticHuman()), double = bakePerson(human, { levels: [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }], clips: { walk: walkClip, stand: standClip } });
+  human.setPose({ surfaceY: 0 });
+  const outline = measureOutline(human), people = [1, 2, 3].map(seed => describeWalker(human, outline, { seed })), plan = planGroup({ people, duration: 12, seed: 4 });
+  const crowd = createCrowd([double], { members: 1 }), member = crowd.add(double, { clip: 'stand' }), follow = followTrack(member, plan.people[0]);
+  const way = name => { const o = 12 * double.joints.indexOf(name); return Math.atan2(member.pose[o + 2], member.pose[o + 10]) * 180 / Math.PI; };
+  let most = 0;
+  for (let t = 1; t < 12; t += .4) {
+    follow(t);
+    const { head, trunk } = sampleGroup(plan, 0, t);
+    most = Math.max(most, Math.abs(head[0]));
+    assert.ok(angle(way('head') / 180 * Math.PI, head[0] / 180 * Math.PI) < 8, `the head is ${way('head')} degrees round, not ${head[0]}, at ${t} s`);
+    assert.ok(Math.abs(way('spine_03') - trunk) < 6, `the chest is ${way('spine_03')} degrees round, not ${trunk}, at ${t} s`);
+  }
+  assert.ok(most > 15, 'nobody looked aside');
+  crowd.dispose();
   human.dispose();
 });
