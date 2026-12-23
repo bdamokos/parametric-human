@@ -99,6 +99,17 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
     });
     t.after(() => human.dispose());
     const plan = planManipulation(human, OBJECTS.jar, { hand });
+    const rest = plan.sample(0);
+    const body = OBJECTS.jar.parts.find(p => p.id === 'body');
+    const table = rest.fixed.position[1] + body.center[1] - body.height / 2;
+    for (const side of ['left', 'right']) {
+      const { mesh, sources } = handSkin(human.skeleton, side);
+      const p = new Vector3();
+      let lowest = Infinity;
+      for (const i of sources)
+        lowest = Math.min(lowest, mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).y);
+      assert.ok(Math.abs(lowest - table) < .001, side + ' hand must start on the tabletop beside the jar');
+    }
     const check = time => {
       const frame = plan.sample(time);
       for (const [side, { part, open }] of Object.entries(frame.hands)) {

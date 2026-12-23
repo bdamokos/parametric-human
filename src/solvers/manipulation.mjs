@@ -129,12 +129,16 @@ export function planManipulation(human, object, { hand = 'right', position, pose
   const writing = pen ? fitWriting(human, fits[0], start, path.at(path.duration).offset, object.motion.paperDeg?.[hand]) : null;
   if (writing) supportPoint = start.clone().add(new Vector3(hand === 'left' ? -.157 : .102, 0, .016));
   const support = supportPoint && restOnTable(human, opposite(hand), supportPoint);
-  // Reach across the table from beside the drink. A hanging arm would
-  // have to pass through the table edge to pick it up.
-  let pickup;
-  if (sip && !held) {
-    const rim = object.parts.find(part => part.id === object.motion.rim);
-    pickup = restOnTable(human, hand, start.clone().add(new Vector3(sign * (.12 + rim.radius), path.baseY, -.015)));
+  // Start beside each vessel, clear of the table edge. For a jar the
+  // stabilising hand reaches across first and the other rises over the lid.
+  const pickup = {};
+  if (!held && (sip || grips[0].pour || lift)) {
+    const rim = sip && object.parts.find(part => part.id === object.motion.rim);
+    const width = rim ? rim.radius : Math.max(...grips.map(g => g.part.radius ?? g.part.half[0]));
+    for (const { side } of fits) {
+      const x = (side === 'right' ? -1 : 1) * (.12 + width);
+      pickup[side] = restOnTable(human, side, start.clone().add(new Vector3(x, path.baseY, -.015)));
+    }
   }
   function prepare(seconds) {
     const t = finite(seconds, 'seconds'), move = path.at(t - work);
@@ -183,7 +187,7 @@ export function planManipulation(human, object, { hand = 'right', position, pose
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
       const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, open * open).applyQuaternion(q).add(base ? origin : p);
       const quaternion = q.clone().multiply(turn);
-      const restPose = side === hand ? pickup : undefined;
+      const restPose = pickup[side];
       if (progress < 1) {
         position.lerp(restPose?.target.position ?? point(model.hand), 1 - progress);
         position.x += (side === 'left' ? 1 : -1) * .32 * progress * (1 - progress);

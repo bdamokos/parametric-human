@@ -35,6 +35,8 @@ Use a figure facing +Z with ordinary world axes. Supply the chair and tabletop. 
 
 The `hand` option defaults to `right`. Use the same hand when creating the object so that a mug handle faces the intended side. The knife uses this hand during a cut. The fork uses the opposite hand.
 
+Leave space beside a drink for the lifting hand to rest on the table. The hand rises, closes around the vessel and returns to the same spot after setting it down.
+
 The dish starts in front of the centre of the chest. The actor leans over it to meet the food. The planner checks the handle angle at the dish and at the lips, keeping the utensil as close to a frontal approach as the wrist allows. To place the dish on your own table, set `position` to its centre at tabletop height.
 
 ## Choose an action

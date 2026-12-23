@@ -21,7 +21,8 @@ export function readObject({ massKg, parts, handles, motion }, hand = 'right') {
   for (const part of parts) {
     if (typeof part.id !== 'string' || !part.id || ids.has(part.id)) throw RangeError('Expected unique part ids');
     const vertices = partVertices(part);
-    if (!part.fixed)
+    // A carried vessel rests on its body even when only the lid turns.
+    if (!part.fixed || motion.carry)
       for (const [, y] of vertices) baseY = Math.min(baseY, y);
     ids.set(part.id, part);
   }

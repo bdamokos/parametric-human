@@ -73,7 +73,9 @@ Use a `cap` handle for a short round lid gripped from above. The solver compares
 
 A lever has a horizontal rail offset from its pivot. Use a `wrap` on the rail and turn around Z. For a key, put its bow at the origin and the blade along +Z. Use `style: 'lateral'` and give the bow box half extents with the thin dimension along Y. The thumb and the side of the folded index finger oppose one another. The active hand keeps its purchase on the bow through the turn.
 
-For a movable object set `motion.carry` to a translation, for example `[0, .03, -.05]` to raise it 30 mm and bring it 50 mm closer. Both parts travel together before the turn and return together afterwards. `fixed` then means fixed relative to the supporting hand. A larger `massKg` slows pickup and increases trunk involvement. `torqueNm` lengthens the first hold and the first turn. These are animation cues, not strength estimates.
+For a movable object set `motion.carry` to a translation, for example `[0, .03, -.05]` to raise it 30 mm and bring it 50 mm closer. Both parts travel together before the turn and return together afterwards. `fixed` then means fixed relative to the supporting hand. A larger `massKg` slows pickup and increases trunk involvement. `torqueNm` lengthens the first hold and the first turn.
+
+For a carry, pour or sip from rest, the hands start beside the vessel on a horizontal surface. Set the table height to the lowest point of the vessel in its starting pose. Include the jar body in that measurement when the lid turns. Keep the table separate from the prop so it stays put during the lift.
 
 The planner compares wrist bend and forearm roll at the ends of each stroke and along the path. For a pour it gives the tilted position extra weight when choosing where to take hold of the glass. This follows the idea of [end-state comfort](https://pubmed.ncbi.nlm.nih.gov/26705898/). Measurements include the posed shoulder and the distance between the fitted wrist and the target. A `RangeError` with “No reachable grip” names the hand and part if the planner cannot keep the selected hold.
 
