@@ -92,20 +92,6 @@ function skin(figure, fit) {
     }
     return p;
   }
-  // The same straight away from the axis of the head. A lock that passes an ear
-  // keeps its course that way, where the nearest way off the thin rim of the
-  // ear leads up, down or round it and would fold the lock.
-  function aside(p, margin) {
-    for (let pass = 0; pass < 8; pass++) {
-      const { gap, out } = probe(p);
-      if (!out || gap >= margin) break;
-      const x = p.x - fit.centre.x, z = p.z - fit.centre.z, long = Math.hypot(x, z) || 1;
-      const step = (margin - gap) / Math.max(.5, (out.x * x + out.z * z) / long);
-      p.x += step * x / long;
-      p.z += step * z / long;
-    }
-    return p;
-  }
   // Hair that rests on the neck, shoulders or back lies flat against them:
   // turn `away` into the surface normal as a point comes close to the skin.
   function flat(p, away) {
@@ -132,7 +118,7 @@ function skin(figure, fit) {
     }
   }
   const top = (x, z) => heights.get(spot(x, z)) ?? -Infinity;
-  const result = { gap: p => probe(p).gap, clear, aside, flat, top, chin, shoulder };
+  const result = { gap: p => probe(p).gap, clear, flat, top, chin, shoulder };
   measured.set(fit, result);
   return result;
 }
@@ -264,7 +250,7 @@ function cut(spec, levels) {
         // Meet the hanging lengths, which sit closer to the back of the head, without a step.
         p.z = centre.z + (p.z - centre.z) * lerp(1, (radii.z + .82 * girth) / (radii.z + girth), smoothstep(f, .3, 1));
         if (i === 5 && !tucked) p.copy(hang(angle, p.y, w));
-        curve.push(i < (tucked ? 2 : 4) ? p : (tucked ? m.clear : m.aside)(p, thickness + (i < 5 ? 5 : 9)));
+        curve.push(i < (tucked ? 2 : 4) ? p : m.clear(p, thickness + (i < 5 ? 5 : 9)));
       }
       const start = centre.y - 14, drop = start - hem, rows = Math.max(4, Math.round(drop / 8)), fall = [];
       for (let i = 1; i <= rows; i++) {
@@ -293,10 +279,7 @@ function cut(spec, levels) {
         // The rim of the ear is thin: keep further off it than off the neck.
         // The back and shoulders shift under the hair as the spine twists.
         // An outer layer passes the ear outside the layers under it.
-        (tucked || p.y < chin + 12 ? m.clear : m.aside)(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16));
-        // On a shoulder a lock lies out to its end. It never doubles back.
-        const last = curve.at(-1), run = last.clone().sub(curve.at(-2)), step = p.clone().sub(last);
-        if (i < 2 || step.dot(run) > .3 * step.length() * run.length()) curve.push(p);
+        curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16)));
       });
       if (!tucked) taut(curve, 3, curve.length - 1);
       const curve3 = new CatmullRomCurve3(curve, false, 'centripetal'), path = t => curve3.getPoint(t);
