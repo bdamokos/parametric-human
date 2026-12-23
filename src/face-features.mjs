@@ -3,9 +3,15 @@
 // same sort as in face-shape.mjs, tighter around their feature. Lengths are in
 // millimetres and `wide` counts from the midline to either side.
 import { MathUtils } from 'three';
+import { contract } from './contract.mjs';
 
 const { smoothstep, lerp } = MathUtils, { abs, exp, hypot, max, min, sign } = Math;
 const bell = (d, size) => exp(-.5 * (d / size) ** 2);
+// A smooth hump, one at its middle. Ways out are in widths. Nothing is left past six of them.
+export function hump(p, q = 0, r = 0) {
+  const far = p * p + q * q + r * r;
+  return far > 40 ? 0 : exp(-.5 * far);
+}
 // Largest at `at`, and none on the midline.
 const aside = (x, at) => x / at * exp(.5 * (1 - (x / at) ** 2));
 
@@ -18,6 +24,8 @@ const PARTS = {
   outline: ['chin_fat', 'jowls', 'jaw_angle', 'forehead_slope', 'forehead_width'],
 };
 export const fine = Object.values(PARTS).flat();
+// Every trait of a face, zero where nothing is said.
+export const amounts = (value, names = contract.face.traits) => Object.fromEntries(names.map(name => [name, value?.[name] ?? 0]));
 
 // Height of a lid's rim over the way from the inner to the outer corner.
 function heightOf(rim) {
@@ -35,14 +43,14 @@ function heightOf(rim) {
 // height] from the middle of the eye, and the ear: the lobe and the side of the
 // skull. Returns null without any of these traits.
 export function featureFields(value, marks, centre) {
-  const v = name => value[name] ?? 0, mm = p => p.map(c => c * 1000);
-  const [eyes, nose, mouth, ears, rest] = ['eyes', 'nose', 'mouth', 'ears', 'outline'].map(part => PARTS[part].some(v));
+  const v = amounts(value), mm = p => p.map(c => c * 1000);
+  const [eyes, nose, mouth, ears, rest] = ['eyes', 'nose', 'mouth', 'ears', 'outline'].map(part => PARTS[part].some(name => v[name]));
   if (!(eyes || nose || mouth || ears || rest)) return null;
   const eye = centre.toArray().map(c => c * 1000), [tip, base, root, upper, parting, chin] = ['tip', 'base', 'root', 'upper', 'parting', 'chin'].map(name => mm(marks[name]));
   const { lids, ear } = marks, over = heightOf(lids.upper), under = heightOf(lids.lower);
   const lobe = mm(ear.lobe), skull = ear.skull * 1000, corner = ear.corner * 1000;
   // How far back the eye sits, and how far forward the mouth.
-  const sunk = -(v('eye_depth') < 0 ? 1.6 : 2.5) * v('eye_depth'), jut = 3.4 * v('mouth_projection');
+  const sunk = -(v.eye_depth < 0 ? 1.6 : 2.5) * v.eye_depth, jut = 3.4 * v.mouth_projection;
 
   function lid(a, b, c, out) {
     const rho = hypot(a, b, c), high = over(a), low = under(a), t = b - high, middle = .5 * (high + low);
@@ -53,66 +61,66 @@ export function featureFields(value, marks, centre) {
     const front = smoothstep(rho, 13.4, 15.2) * smoothstep(c, -3, 3) * near;
     const along = smoothstep(a, -17, -10) * (1 - smoothstep(a, 11, 21));
 
-    const crease = v('lid_crease'), hood = v('lid_hood'), fold = 3.6 - 1.2 * hood;
+    const crease = v.lid_crease, hood = v.lid_hood, fold = 3.6 - 1.2 * hood;
     out[2] += crease * front * along * (1.5 * bell(t - fold - 2.7, 1.8) - 2.1 * bell(t - fold, 1.1));
     const hang = smoothstep(t, 1.8, 4.6) * (1 - smoothstep(t, 7.5, 17)) * front * smoothstep(a, -16, -7) * (1 - smoothstep(a, 15, 26)) * (1 + .025 * a);
     // The fold slides down round the eyeball, never into it.
     const down = (hood > 0 ? 3.1 : 1.9) * hood * hang;
     out[1] -= down;
     out[2] += down * max(.5, .75 * b / max(c, 6)) + .2 * max(0, down);
-    out[2] -= 2 * v('eye_depth') * bell(t - 7.5, 3.4) * front * along;
+    out[2] -= 2 * v.eye_depth * bell(t - 7.5, 3.4) * front * along;
 
-    const inner = v('inner_fold') * bell(a + 15.5, 4.2) * bell(b - 1.5, 5) * near * face;
+    const inner = v.inner_fold * hump((a + 15.5) / 4.2, (b - 1.5) / 5) * near * face;
     out[0] += 4 * inner;
     out[1] -= 2.2 * inner;
     out[2] += 2.4 * inner;
 
     // The margins slide on the eyeball.
-    const open = v('eye_opening') * max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1);
+    const open = v.eye_opening * max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1);
     const slide = open * lerp(-.85 * (1 - smoothstep(low - b, 0, 8)), 1.35 * (1 - smoothstep(t, 0, 9)), top);
     out[1] += slide;
     out[2] -= slide * b / max(c, 6);
-    const long = (v('eye_width') < 0 ? .5 : 1) * v('eye_width') * (smoothstep(a, 0, 13) * 2.5 - smoothstep(-a, 2, 15) * 1.1) * (1 - smoothstep(rho, 16, 28)) * face;
+    const long = (v.eye_width < 0 ? .5 : 1) * v.eye_width * (smoothstep(a, 0, 13) * 2.5 - smoothstep(-a, 2, 15) * 1.1) * (1 - smoothstep(rho, 16, 28)) * face;
     out[0] += long;
     out[2] -= .45 * abs(long);
   }
 
   function bridge(x, wide, y, z, out) {
     const side = sign(x), half = (tip[1] + root[1]) / 2, deep = (tip[2] + root[2]) / 2;
-    out[0] += 2.9 * v('nose_tip') * aside(x, 7) * bell(y - tip[1], 6.5) * bell(z - tip[2] + 6, 8);
-    out[2] -= .5 * v('nose_tip') * bell(x, 3) * bell(y - tip[1], 5) * bell(z - tip[2], 6);
+    out[0] += 2.9 * v.nose_tip * aside(x, 7) * hump((y - tip[1]) / 6.5, (z - tip[2] + 6) / 8);
+    out[2] -= .5 * v.nose_tip * hump(x / 3, (y - tip[1]) / 5, (z - tip[2]) / 6);
 
-    const wings = v('nose_wings'), round = bell(wide - 14.5, 3.6) * bell(y - base[1] - 5, 4.6) * bell(z - tip[2] + 12, 6.5);
-    const above = bell(wide - 15.5, 3.4) * bell(y - base[1] - 12.5, 2.4) * bell(z - tip[2] + 14, 7), behind = bell(wide - 19.5, 2.2) * bell(y - base[1] - 5, 5.5) * bell(z - tip[2] + 19, 5);
+    const wings = v.nose_wings, round = hump((wide - 14.5) / 3.6, (y - base[1] - 5) / 4.6, (z - tip[2] + 12) / 6.5);
+    const above = hump((wide - 15.5) / 3.4, (y - base[1] - 12.5) / 2.4, (z - tip[2] + 14) / 7), behind = hump((wide - 19.5) / 2.2, (y - base[1] - 5) / 5.5, (z - tip[2] + 19) / 5);
     out[0] += side * wings * (2.8 * round - 1.5 * above - .6 * behind);
     out[2] += wings * (.9 * round - .9 * above - 1.4 * behind);
 
-    const rim = bell(wide - 11.5, 4) * bell(y - base[1] - 1, 3.4) * bell(z - tip[2] + 12, 7), column = bell(x, 3) * bell(y - base[1], 4) * bell(z - tip[2] + 10, 7);
-    out[1] += v('nostrils') * (2.8 * rim - 1.8 * column);
-    out[0] += side * 1.2 * v('nostrils') * rim * smoothstep(wide, 0, 4);
+    const rim = hump((wide - 11.5) / 4, (y - base[1] - 1) / 3.4, (z - tip[2] + 12) / 7), column = hump(x / 3, (y - base[1]) / 4, (z - tip[2] + 10) / 7);
+    out[1] += v.nostrils * (2.8 * rim - 1.8 * column);
+    out[0] += side * 1.2 * v.nostrils * rim * smoothstep(wide, 0, 4);
 
-    out[2] += 3.3 * v('nose_hump') * bell(x, 6.5) * (bell(y - half - 3.5, 5) - .35 * bell(y - tip[1], 5)) * bell(z - deep, 16);
-    out[2] += (v('nose_root') < 0 ? 3 : 4.2) * v('nose_root') * bell(x, 6.5) * bell(y - root[1] - 1, 8.5) * bell(z - root[2], 12);
-    out[0] += 2.2 * v('nose_breadth') * aside(x, 10) * bell(y - half, 11) * bell(z - deep + 4, 12);
+    out[2] += 3.3 * v.nose_hump * bell(x, 6.5) * (bell(y - half - 3.5, 5) - .35 * bell(y - tip[1], 5)) * bell(z - deep, 16);
+    out[2] += (v.nose_root < 0 ? 3 : 4.2) * v.nose_root * hump(x / 6.5, (y - root[1] - 1) / 8.5, (z - root[2]) / 12);
+    out[0] += 2.2 * v.nose_breadth * aside(x, 10) * hump((y - half) / 11, (z - deep + 4) / 12);
   }
 
   function lips(x, wide, y, z, out) {
     const h = y - parting[1], side = sign(x), near = bell(z - parting[2] - 4, 11);
-    out[1] += .42 * v('lip_balance') * h * sign(h) * bell(x, 19) * bell(h, 9) * near;
+    out[1] += .42 * v.lip_balance * h * sign(h) * hump(x / 19, h / 9) * near;
     const border = upper[1] - parting[1] + 3.2;
-    out[1] += v('lip_bow') * bell(h - border, 3) * near * (1.3 * bell(wide - 5.8, 2.6) - 1.2 * bell(x, 2.6) - .5 * bell(wide - 14, 5));
+    out[1] += v.lip_bow * bell(h - border, 3) * near * (1.3 * bell(wide - 5.8, 2.6) - 1.2 * bell(x, 2.6) - .5 * bell(wide - 14, 5));
     // Both lips bend together, so they stay closed.
-    const seam = bell(h, 6) * bell(z - parting[2], 16);
-    out[1] += v('lip_seam') * seam * (.7 * bell(wide - 13, 5) - 1.3 * bell(x, 6.5));
-    const end = bell(wide - corner, 7) * bell(h, 7) * bell(z - parting[2] + 8, 16);
-    out[1] += 2.2 * v('mouth_corners') * end;
-    out[2] += jut * bell(x, 25) * bell(h, 15) * bell(z - parting[2], 24);
+    const seam = hump(h / 6, (z - parting[2]) / 16);
+    out[1] += v.lip_seam * seam * (.7 * bell(wide - 13, 5) - 1.3 * bell(x, 6.5));
+    const end = hump((wide - corner) / 7, h / 7, (z - parting[2] + 8) / 16);
+    out[1] += 2.2 * v.mouth_corners * end;
+    out[2] += jut * hump(x / 25, h / 15, (z - parting[2]) / 24);
 
     // From the wing of the nose past the corner of the mouth.
     const from = [18.5, base[1] + 5], to = [corner + 9, parting[1] - 9], length = hypot(to[0] - from[0], to[1] - from[1]);
     const [u, w] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length], s = ((wide - from[0]) * u + (y - from[1]) * w) / length, d = -(wide - from[0]) * w + (y - from[1]) * u;
     const run = smoothstep(s, -.12, .2) * (1 - smoothstep(s, .75, 1.15)) * smoothstep(z, parting[2] - 34, parting[2] - 20);
-    const cheek = v('cheek_fold') * run * (1.7 * bell(d - 5.5, 4) - 1.1 * bell(d, 1.8));
+    const cheek = v.cheek_fold * run * (1.7 * bell(d - 5.5, 4) - 1.1 * bell(d, 1.8));
     out[2] += cheek;
     out[0] += .4 * side * cheek;
   }
@@ -122,29 +130,29 @@ export function featureFields(value, marks, centre) {
     if (ears && wide > min(skull, lobe[0] - 10.5) && y > lobe[1] - 19) {
       const high = eye[1] + 9, mid = [.45 * lobe[1] + .55 * high, lobe[2] - 8], up = smoothstep(y, lobe[1], mid[0]), start = lerp(lobe[0] - 10.5, skull, up);
       const own = smoothstep(wide, start, start + 4 + 3 * up) * smoothstep(y, lobe[1] - 19, lobe[1] - 11) * (1 - smoothstep(y, high + 1, high + 9)) * bell(max(0, abs(z - mid[1]) - 26), 8) * (1 - (1 - up) * smoothstep(z - lobe[2], 3, 9));
-      const out2 = v('ear_angle'), size = v('ear_size');
+      const out2 = v.ear_angle, size = v.ear_size;
       out[0] += side * (out2 > 0 ? 6.5 : 3.6) * out2 * own * (.2 + .15 * up + .65 * smoothstep(mid[1] + 14 - z, 0, 30));
       // A small ear shrinks towards its lobe, which stays on the jaw.
-      out[1] += own * (.17 * size * (y - (size > 0 ? mid[0] : lobe[1])) - (v('ear_lobe') > 0 ? 3.4 : 1.4) * v('ear_lobe') * bell(y - lobe[1] + 4, 7));
+      out[1] += own * (.17 * size * (y - (size > 0 ? mid[0] : lobe[1])) - (v.ear_lobe > 0 ? 3.4 : 1.4) * v.ear_lobe * bell(y - lobe[1] + 4, 7));
       out[2] += own * .17 * size * (z - mid[1] - 12);
     }
-    const jaw = v('jaw_angle') * bell(wide - skull + 11, 13) * bell(y - parting[1] + 6, 15) * bell(z - eye[2] + 66, 24);
+    const jaw = v.jaw_angle * hump((wide - skull + 11) / 13, (y - parting[1] + 6) / 15, (z - eye[2] + 66) / 24);
     out[0] += side * 4.4 * jaw;
     out[1] -= 5.5 * jaw;
 
-    const fat = v('chin_fat'), below = y - chin[1], back = z - chin[2];
-    const sack = bell(x, 27) * bell(max(0, below), 5) * bell(min0(below + 14), 10) * bell(back + 27, 15);
+    const fat = v.chin_fat, below = y - chin[1], back = z - chin[2];
+    const sack = hump(x / 27, max(0, below) / 5 + min(0, below + 14) / 10, (back + 27) / 15);
     out[1] -= (fat > 0 ? 9 : 3) * fat * sack;
     out[2] += (fat > 0 ? 3 : 1) * fat * sack;
-    out[1] += 1.6 * max(0, fat) * bell(x, 20) * bell(below, 5) * bell(back + 11, 3.5);
-    const sag = v('jowls') * bell(wide - corner - 13, 9) * bell(y - parting[1] + 21, 10) * bell(z - parting[2] + 30, 18);
+    out[1] += 1.6 * max(0, fat) * hump(x / 20, below / 5, (back + 11) / 3.5);
+    const sag = v.jowls * hump((wide - corner - 13) / 9, (y - parting[1] + 21) / 10, (z - parting[2] + 30) / 18);
     out[0] += side * 3.6 * sag;
     out[1] -= 4 * sag;
     out[2] += 2.4 * sag;
 
     const b = y - eye[1], c = z - eye[2];
-    out[2] -= 6 * v('forehead_slope') * bell(b - 62, 21) * smoothstep(c, -60, 0);
-    out[0] += side * 6 * v('forehead_width') * bell(b - 40, 24) * bell(c + 42, 34) * smoothstep(wide, 18, 50);
+    out[2] -= 6 * v.forehead_slope * bell(b - 62, 21) * smoothstep(c, -60, 0);
+    out[0] += side * 6 * v.forehead_width * hump((b - 40) / 24, (c + 42) / 34) * smoothstep(wide, 18, 50);
   }
 
   // Every part fades out before its border: the normals would show the smallest step.
@@ -171,7 +179,6 @@ export function featureFields(value, marks, centre) {
     return out;
   } };
 }
-const min0 = d => min(0, d);
 
 // The brow is a card on the skin. Thicker or thinner, arched or straight, close
 // together or apart: move its points over the face, and keep each as far off
