@@ -30,7 +30,7 @@ def heights(d):
     return dict(
         top=stature, chin=chin, notch=notch,
         neck=notch+.53*(chin-notch), head=chin+.30*d['headHeight'],
-        shoulder=notch-.013*stature, armpit=d['axillaHeight'], waist=d['waistHeight'],
+        shoulder=notch-.020*stature, tip=notch-.013*stature, armpit=d['axillaHeight'], waist=d['waistHeight'],
         hip=.99*d['trochantericHeight'], crotch=.905*d['trochantericHeight'],
         knee=.5*(1.025*d['tibialeHeight']+.888*d['kneeHeightSitting']), ankle=1.08*d['sphyrionHeight'])
 
@@ -68,7 +68,7 @@ def body(d):
         shoulder = np.array([wide, -.0227*deep, h['shoulder']])
         elbow = shoulder+upper*unit(UPPER_ARM)
         wrist = elbow+lower*unit(FOREARM)
-        add('clavicle_'+side, np.array([.148*wide, -.024*deep, h['shoulder']+.004])*flip, shoulder*flip, 1.6565*s, 'spine_03')
+        add('clavicle_'+side, np.array([.148*wide, -.024*deep, h['tip']+.004])*flip, shoulder*flip, 1.6565*s, 'spine_03')
         add('upperarm_'+side, shoulder*flip, elbow*flip, 2.368*s, 'clavicle_'+side)
         add('lowerarm_'+side, elbow*flip, wrist*flip, 2.3047*s, 'upperarm_'+side)
         add('hand_'+side, wrist*flip, (wrist+.4*d['handLength']*unit([.336, -.563, -.418]))*flip, -2.8013*s, 'lowerarm_'+side)
