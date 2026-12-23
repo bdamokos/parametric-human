@@ -11,7 +11,7 @@ import { generator } from '../strands.mjs';
 import { columns, ink, part, point, silver, tau, tube } from './kit.mjs';
 
 const { clamp, degToRad, lerp, smoothstep } = MathUtils;
-const { abs, cos, hypot, max, min, sign, sin } = Math;
+const { abs, ceil, cos, hypot, max, min, sign, sin } = Math;
 const power = (t, e) => sign(t) * abs(t) ** e;
 
 // --- Measuring the face -------------------------------------------------
@@ -28,7 +28,7 @@ function measureFace({ local, surfaces }) {
   const front = (x, y) => max(...ahead(x, eye.y + y), ...ahead(-x, eye.y + y));
   // The detailed skin comes first. The coarse one lies up to 2 mm further out
   // beside a narrow nose, so pads on wire touch the detailed one alone.
-  const detailed = columns(surfaces.filter(s => s.material === 'Human_skin').slice(0, 1), ['x', 'y', 'z'], p => near(p) && p.z > eye.z - 45);
+  const skin = surfaces.filter(s => s.material === 'Human_skin').slice(0, 1), detailed = columns(skin, ['x', 'y', 'z'], p => near(p) && p.z > eye.z - 45);
   const nose = (x, y) => max(...detailed(x, eye.y + y), ...detailed(-x, eye.y + y));
   // The side of the skull, from the inside out, so that the ear is left out.
   function side(y, z) {
@@ -41,7 +41,12 @@ function measureFace({ local, surfaces }) {
     const y = p.y - eye.y;
     if (p.z > -35 && p.z < 22 && y > -50 && y < 14 && abs(p.x) > side(16, p.z) + 3) ear.push({ y, z: p.z });
   }
-  const top = ear.reduce((y, p) => max(y, p.y), ear.length ? -Infinity : 3);
+  // The rim of a small ear hardly stands out from a wide head, but a line from
+  // the side meets skin behind it.
+  const layers = columns(skin, ['z', 'y', 'x'], p => near(p) && p.z < 30);
+  const covers = (y, z) => [1, -1].some(s => (x => x.length && max(...x) - min(...x) > 1.5)(layers(z, eye.y + y).map(x => s * x).filter(x => x > 40)));
+  let top = ear.reduce((y, p) => max(y, p.y), ear.length ? -Infinity : 3);
+  for (let y = ceil(top); y < 18; y++) for (let z = -34; z < 24; z += 2) if (covers(y, z)) top = y;
   const half = side(6, eye.z - 30) || 68;
   return { eye, front, nose, side, ear, top, scale: clamp((half + 2.6) / 71, .82, 1.12) };
 }
