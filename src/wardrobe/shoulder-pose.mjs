@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
-import { DOWN, Y } from '../math.mjs';
+import { DOWN, X, Y, Z } from '../math.mjs';
 import { collarTurn } from '../pose-bridge.mjs';
 
 const { atan2, acos, sin, cos, min, max, hypot, round, PI } = Math;
@@ -45,6 +45,8 @@ export function shoulderPose({ bones, skeleton }, side) {
     // Where the arm of the pattern lies, and where it is now.
     start: place(new Quaternion(), [0, 0, 0]),
     read: out => place(turn.setFromRotationMatrix(n.extractRotation(deform(chest, m).invert().multiply(deform(arm, n)))), out),
+    // The same for an arm raised to the front and to the side, in degrees.
+    lifted: (raise, abduct) => place(new Quaternion().setFromAxisAngle(Z, sign * abduct * DEG).multiply(swing.setFromAxisAngle(X, -raise * DEG)).multiply(hang), [0, 0, 0]),
     // The turn of the arm out of the pattern for such coordinates.
     turn([x, y, twist]) {
       const away = min(178, hypot(x, y)) * DEG, l = hypot(x, y) || 1;

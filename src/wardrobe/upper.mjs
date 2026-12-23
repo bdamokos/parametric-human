@@ -107,7 +107,7 @@ export function upper(spec) {
         },
         *ahead(level) {
           for (const arm of arms[level]) yield* arm.ahead();
-          yield* web.ahead();
+          yield* web.ahead(level);
         },
       };
       return {

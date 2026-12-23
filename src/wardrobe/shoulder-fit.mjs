@@ -1,6 +1,6 @@
 import { MathUtils, Matrix4, Triangle, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
-import { poseGrid } from '../shared/pose-grid.mjs';
+import { poseGrid, unsolved } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
 import { around, face, pick, shoulderShell, skinned } from './shoulder-shell.mjs';
 
@@ -11,6 +11,8 @@ const { min, max, abs, floor, round, sign, hypot, sqrt } = Math;
 // the chart of shoulder-pose.mjs and its twist.
 const steps = (from, to, by) => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => from + i * by);
 const axes = [steps(-110, 110, 22), steps(-132, 110, 22), steps(0, 330, 30)];
+// Ways to lift an arm: how far to the front and to the side, in degrees.
+const usual = [...[14, 45].flatMap(out => steps(45, 165, 15).map(up => [up, out])), ...steps(45, 165, 15).map(out => [0, out])];
 // An arm cannot cross the chest or the face any further than this, nor turn
 // out further when it is up there. A turn beyond it borrows the cloth of the
 // nearest one that can be reached. The chart of the left arm is mirrored.
@@ -165,11 +167,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
 
   const none = [];
   // Tie points of the cut to the net round them, given their normals.
-  function tie(P, lit, { points, beside, cells, hold, low, side, deep, tight, slope, frame: { normal, first, second } }) {
+  function* tie(P, lit, { points, beside, cells, hold, low, side, deep, tight, slope, frame: { normal, first, second } }) {
     const size = hold.length, step = new Int32Array(size).fill(-1), reach = .05, cell = v => floor(v / reach) + 512;
     const apart = new Float64Array(size), found = new Int32Array(size), reached = new Int32Array(size), ring = new Int32Array(size);
     const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [];
     for (let i = 0; i < P.length / 3; i++) {
+      if (i % 1000 === 999) yield;
       const x = P[3 * i], y = max(low, P[3 * i + 1]), z = P[3 * i + 2];
       if (side * x <= 0) continue;
       // What hangs below the net follows its hem, less and less. Both sides
@@ -242,16 +245,18 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   }
   // All meshes of a level tied to the net. The faces of the shell cut across
   // its curves, so what is sewn to the shell follows those faces.
-  function ties(level, work) {
-    const [shell, ...rest] = levels[level].map(mesh => {
-      const { cut: P, lit } = cuts.get(mesh.geometry), part = tie(P, lit, work);
-      return { mesh, ...part, carry: skinned(mesh.geometry.attributes, part.ids) };
-    });
+  function* ties(level, work) {
+    const parts = [];
+    for (const mesh of levels[level]) {
+      const { cut: P, lit } = cuts.get(mesh.geometry), part = yield* tie(P, lit, work);
+      parts.push({ mesh, ...part, carry: skinned(mesh.geometry.attributes, part.ids) });
+    }
+    const [shell] = parts;
     // An edge that is turned in is sewn to the outside of the shell.
-    if (shell.ids.length) for (const part of [shell, ...rest]) part.foot = feet(part, shell, work);
-    return [shell, ...rest].filter(part => part.ids.length);
+    if (shell.ids.length) for (const part of parts) part.foot = yield* feet(part, shell, work);
+    return parts.filter(part => part.ids.length);
   }
-  function feet(part, shell, work) {
+  function* feet(part, shell, work) {
     const { inner, mesh: { geometry: { index } } } = shell, { cut: P } = cuts.get(shell.mesh.geometry), slot = new Int32Array(P.length / 3).fill(-1);
     shell.ids.forEach((i, n) => { slot[i] = n; });
     // A face over the middle has corners that stay where they are.
@@ -274,7 +279,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       }
     }
     const on = [], corners = [], shares = [], much = [], off = [];
-    part.ids.forEach((_, n) => {
+    yield;
+    for (let n = 0; n < part.ids.length; n++) {
+      if (n % 1000 === 999) yield;
       p.fromArray(part.points, 3 * n);
       let least = near, found = -1;
       if (part !== shell || inner[n]) for (const k of cells.get((cell(p.x) * 1024 + cell(p.y)) * 1024 + cell(p.z)) ?? none) {
@@ -284,12 +291,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         const d = face.closestPointToPoint(p, q).distanceTo(p);
         if (d < least) { least = d; found = k; best.copy(q); }
       }
-      if (found < 0) { on.push(9, 9, 9); corners.push(0, 0, 0); shares.push(0, 0, 0); much.push(0); off.push(0); return; }
+      if (found < 0) { on.push(9, 9, 9); corners.push(0, 0, 0); shares.push(0, 0, 0); much.push(0); off.push(0); continue; }
       load(found);
       face.getBarycoord(best, q);
       on.push(best.x, best.y, best.z); corners.push(...[0, 1, 2].map(j => corner(index.array[found + j]))); shares.push(q.x, q.y, q.z); much.push(1 - smoothstep(least, .4 * near, near)); off.push(p.sub(best).dot(face.getNormal(q)));
-    });
-    return { ...tie(on, new Float64Array(on.length), work), corners, shares, much, off, still: pick(P, still), rest: skinned(shell.mesh.geometry.attributes, still) };
+    }
+    return { ...yield* tie(on, new Float64Array(on.length), work), corners, shares, much, off, still: pick(P, still), rest: skinned(shell.mesh.geometry.attributes, still) };
   }
   // Where the net puts the stitches tied to it.
   function lay({ ids, starts, near, w, place }, { shape, A, B, N }, out) {
@@ -377,7 +384,6 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   function hold(side) {
     const source = poses[side], work = net(source), at = [0, 0, 0];
     const tied = levels.map(() => null), parts = levels.map(() => null);
-    const reach = level => tied[level] ??= ties(level, work);
     let wanted = 0;
     const grid = poseGrid(axes, function* (corner) {
       // The arm goes up ahead of the body and outwards, as one lifts it.
@@ -386,14 +392,23 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       const { shape, part: far } = yield* work.solve(part => source.frames(way(part)));
       const turn = way(far);
       const joints = source.frames(turn), solved = work.frame.of(shape), plain = work.frame.of(work.carry(joints, work.points, new Float64Array(shape.length))), moved = [];
-      const read = level => moved[level] ??= bakeAll(reach(level), solved, plain, joints, work.points);
+      const read = level => moved[level] ??= bakeAll(tied[level], solved, plain, joints, work.points);
       read(wanted);
       return read;
     }, { period: [0, 0, 360], simplex: true });
     return {
+      // Everything a turn of the arm needs on a level, in short steps.
+      *prepare(level, turns) {
+        const found = tied[level] ?? (yield* ties(level, work));
+        tied[level] ??= found;
+        for (const turn of turns) {
+          wanted = level;
+          for (const corner of unsolved(() => grid.around(turn, () => {}))) yield* corner;
+        }
+      },
       hang(level, lift, closed) {
         wanted = level;
-        parts[level] ??= reach(level).map(({ mesh, ids }) => part(mesh, ids, true, source));
+        parts[level] ??= tied[level].map(({ mesh, ids }) => part(mesh, ids, true, source));
         const near = [];
         grid.around(source.read(at), (shape, weight) => near.push([shape(level), lift * weight]));
         parts[level].forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), closed));
@@ -485,15 +500,28 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     };
   }
 
-  const arms = [], up = new Vector3(), along = new Vector3(), fore = new Vector3(), origin = new Vector3();
+  // Both armholes, cut out for a level when an arm is first raised on it, along
+  // with the folds of the poses that came up by then.
+  const arms = [], raised = poses.map(() => [[], []]);
+  const patches = poses.map((_, i) => poseGrid([[0, 1]], function* ([level]) {
+    yield;
+    const arm = arms[i] ??= hold(i);
+    yield;
+    yield* arm.prepare(level, raised[i][level]);
+    return arm;
+  }));
+  const up = new Vector3(), along = new Vector3(), fore = new Vector3(), origin = new Vector3();
   const point = (out, name) => out.setFromMatrixPosition(bones[name].matrixWorld);
   const active = [[], []];
   return {
-    // Cut out both armholes before an arm is first raised.
-    *ahead() {
-      for (const i of poses.keys()) {
-        yield;
-        arms[i] ??= hold(i);
+    // Solve the folds of both arms on their usual ways up, one at a time. The
+    // rest of what a shoulder can do is solved as it comes up.
+    *ahead(level) {
+      for (const [i, pose] of poses.entries()) for (const [raise, abduct] of usual) {
+        const turn = pose.lifted(raise, abduct);
+        raised[i][level] = [turn];
+        for (const patch of unsolved(() => patches[i].around([level], () => {}))) yield* patch;
+        yield* arms[i].prepare(level, [turn]);
       }
     },
     release(level) {
@@ -508,7 +536,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         const rise = up.dot(point(along, 'lowerarm_' + side).sub(point(origin, 'upperarm_' + side)).normalize());
         const lift = smoothstep(rise, -.86, -.42);
         if (!lift) continue;
-        const arm = arms[i] ??= hold(i);
+        raised[i][level].push(poses[i].read([0, 0, 0]));
+        let arm;
+        patches[i].around([level], patch => { arm = patch; });
+        // Somebody only asks what is missing.
+        if (!arm) continue;
+        raised[i][level].length = 0;
         point(fore, 'hand_' + side).sub(point(origin, 'lowerarm_' + side)).normalize();
         arm.hang(level, lift, .5 * smoothstep(-fore.dot(along), .5, .85));
         active[level].push(arm);
