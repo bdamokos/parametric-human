@@ -48,22 +48,26 @@ export function reach({ arm, shoulder, across, dir, a, b, free, forearm, swing }
 }
 
 // How far to go along some stops until what is in the clothes has come out. It
-// goes on for as long as a depth still counts, and a depth counts gradually. So
-// the way changes smoothly with the pose, where the first free stop would jump.
+// goes on for as long as more of it can come out, and that counts gradually. So
+// the way changes smoothly with the pose, where the first free stop would jump,
+// and it ends where going on would only push the arm in elsewhere.
 const counts = depth => MathUtils.smoothstep(depth, .001, .008), parts = 8;
 function wayOut(stops, depthAt, gain) {
-  let before = depthAt(stops[0]), held = counts(before), way = 0;
-  const most = gain * Math.max(0, before - .001);
-  for (let k = 1; k < stops.length && held > .001; k++) {
-    const next = depthAt(stops[k]), step = (stops[k] - stops[k - 1]) / parts;
+  const depths = [];
+  for (const stop of stops) if (depths.push(depthAt(stop)) && depths.at(-1) <= .001) break;
+  const least = [...depths];
+  for (let k = least.length - 1; k > 0; k--) least[k - 1] = Math.min(least[k - 1], least[k]);
+  let held = counts(depths[0] - least[0]), way = 0;
+  for (let k = 1; k < depths.length && held > .001; k++) {
+    const step = (stops[k] - stops[k - 1]) / parts;
     for (let n = 1; n <= parts; n++) {
-      const still = Math.min(held, counts(before + (next - before) * n / parts));
+      const depth = depths[k - 1] + (depths[k] - depths[k - 1]) * n / parts;
+      const still = Math.min(held, counts(depth - Math.min(depth, least[k])));
       way += .5 * step * (held + still);
       held = still;
     }
-    before = next;
   }
-  return Math.min(way, most);
+  return Math.min(way, gain * Math.max(0, depths[0] - .001));
 }
 
 // The joints that share the turn of an upper arm carry its sleeve along.
