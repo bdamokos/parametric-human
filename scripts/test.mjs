@@ -131,9 +131,12 @@ function traced(unit, trace, { tests, seconds }) {
   return { pass, each: trace.each, lasting: steady && !trace.opaque && !code.blind(used) };
 }
 
+// Megabytes that may be used now.
+const memory = () => Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
+
 // Runs units side by side as memory allows, then those that watch the clock one by one.
 async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
-  const fast = mode === 'fast', cores = availableParallelism(), jobs = Number(flags.jobs) || (fast ? Math.max(Math.min(cores, 4), cores >> 1) : Math.max(2, Math.floor(cores / 3))), room = Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
+  const fast = mode === 'fast', cores = availableParallelism(), jobs = Number(flags.jobs) || (fast ? Math.max(Math.min(cores, 4), cores >> 1) : Math.max(2, Math.floor(cores / 3))), room = memory();
   const waiting = units.filter(unit => !alone(unit)), last = units.filter(alone), results = [], left = [], running = new Map();
   let slowness = 1, spent = 0, hoped = 0;
   // The memory in the timings is that with built figures, the synthetic one takes less than half.
@@ -193,7 +196,7 @@ async function compareLooks() {
   const from = base(), changed = git('diff', '--name-only', from, '--', 'src', 'examples', 'contract.json') + git('ls-files', '--others', '--exclude-standard', 'src');
   if (!changed) return null;
   const script = 'scripts/test/looks.mjs', kept = join(store, 'looks', digest([from, process.version, readFileSync(here(script)), bases && content('bases:female_base.glb')].join()) + '.gz');
-  const jobs = Math.max(2, availableParallelism() >> 1);
+  const jobs = Math.max(1, Math.min(availableParallelism() >> 1, Math.floor(memory() / 700)));
   const draw = async folder => Object.fromEntries((await Promise.all(Array.from({ length: jobs }, (_, k) => new Promise((done, fail) => {
     const child = spawn(process.execPath, [join(folder, script), k, jobs], { cwd: folder, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }), out = [];
     child.stdout.on('data', data => out.push(data));
@@ -299,6 +302,8 @@ else if (mode === 'run') {
     if (second) console.log(`! ${idOf(unit)} passed only at the second try`);
     if (count && (seconds > 60 || count % 20 === 0)) console.log(`  ${count} of ${todo.length}, ${minutes((Date.now() - began) / 1000)}`);
   };
+  // Before the tests, so that it counts towards the minutes.
+  const looks = mode === 'changed' && !words.length ? await compareLooks() : null;
   let results, left = [];
   if (mode === 'all' && flags.via) {
     const split = todo.filter(unit => !alone(unit)), most = Math.ceil(split.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD);
@@ -328,7 +333,7 @@ else if (mode === 'run') {
   if (mode === 'changed') {
     const unseen = untested([...results.map(({ pass }) => pass?.used ?? {}), ...same.map(unit => found.get(unit).used)]);
     if (unseen.length) console.log(`\nChanged code that no test here entered:\n  ${unseen.slice(0, 20).join('\n  ')}${unseen.length > 20 ? `\n  and ${unseen.length - 20} more` : ''}`);
-    tellLooks(await compareLooks());
+    tellLooks(looks);
     if (left.length) console.log(`\nAffected but not run within ${flags.minutes} minutes (${minutes(left.reduce((sum, unit) => sum + expected(unit), 0))} of work):\n  ${left.slice(0, 12).map(idOf).join('\n  ')}${left.length > 12 ? `\n  and ${left.length - 12} more` : ''}`);
   }
   // Growth is watched here: what costs clearly more than tests/timings.json says, and what slows `npm test`.
