@@ -27,6 +27,8 @@ test('leg length and speed change step length, cadence and arm excursion', () =>
   assert.ok(short.leg < tall.leg && short.speed < tall.speed && short.length < tall.length && short.cadence > tall.cadence);
   const slow = gait(1, .84), brisk = gait(1, 1.65);
   assert.ok(slow.length < brisk.length && slow.cadence < brisk.cadence && slow.arm < brisk.arm);
+  assert.throws(() => planFootsteps({ legLength: .82, targetPos, pace: 1 }), /pace/);
+  assert.throws(() => planFootsteps({ legLength: .82, targetPos, walker: { agee: 70 } }), /agee/);
   for (const speed of [0, -1, Infinity, NaN]) assert.throws(() => planFootsteps({ legLength: .82, targetPos, speed }), RangeError);
 });
 

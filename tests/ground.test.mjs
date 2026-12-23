@@ -71,6 +71,20 @@ test('footholds fall whole on the treads and the stride adapts before them', () 
   }
 });
 
+// Shoes do not fit in the middle of a tread. A figure that insists hangs with
+// its heels in the air.
+test('a stop or a start on a tread moves to where both shoes fit, and says so', () => {
+  for (const rise of [.17, -.17]) for (const share of [.1, .3, .5, .6, .9]) {
+    const ground = groundStairs({ rise, run: .29, count: 6 }), z = 1 + .29 * (2 + share);
+    const stop = planFootsteps({ legLength, targetPos: { x: 0, z }, ground }), start = planFootsteps({ legLength, startPos: { x: 0, z }, targetPos: { x: 0, z: 5 }, ground });
+    for (const [feet, moved, at] of [[stop.steps.slice(-2).map(s => s.to), stop.moved.stop, stop.targetPos], [[start.steps[0].from, start.steps[0].support], start.moved.start, start.startPos]]) {
+      for (const { rest } of feet) assert.ok(rest.support > .6 && Math.abs(rest.along) < .02, `${rest.support} of the sole rests ${share} along the tread`);
+      assert.ok(Math.abs(moved) <= .18 && Math.abs(at.z - z - moved) < 1e-9, 'moved ' + moved);
+    }
+  }
+  assert.deepEqual(planFootsteps({ legLength, targetPos: { x: 0, z: 3 }, ground: () => 0 }).moved, { start: 0, stop: 0 });
+});
+
 test('odd routes and grounds hold up', () => {
   const human = assembleHuman(syntheticHuman()), { skeleton } = human;
   // Nowhere to go, on a raised floor: stand still on it.

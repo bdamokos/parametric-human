@@ -107,6 +107,15 @@ function sample(e, x) {
   return mix(e[i], e[i + 1], smooth(u)) + u * (1 - u) * ((1 - u) * a - u * b);
 }
 
+// How far a foot has travelled at a moment `t` of its swing, `s` along the way
+// and `fall` from one height to the other. A foot sets off at once. Going up it
+// rises first. Going down it passes over the edge early, then comes down.
+export function travel(step, t, delay = 1) {
+  const { down = 0, up = 0 } = step;
+  const s = smooth(Math.min(1, t / (1 - .24 * down)) ** (delay * (.85 + .15 * up)));
+  return { s, fall: mix(s, smooth(t), down) };
+}
+
 function carryFoot(foot, step, ends, extra) {
   const { from, to } = step, t = foot.swing, s = foot.progress;
   const rest = { across: mix(from.rest.across, to.rest.across, s), along: mix(from.rest.along, to.rest.along, s) };
@@ -114,7 +123,7 @@ function carryFoot(foot, step, ends, extra) {
   // Over a real step the way over it sets the height, not the bend of a level
   // stride.
   const local = [0, foot.base + (level.y - foot.base) * (1 - .85 * step.edge), -level.x * Math.sin(foot.yaw) + level.z * Math.cos(foot.yaw)];
-  const height = mix(from.rest.height, to.rest.height, s) + ends[0] * (1 - smooth(t / .35)) + ends[1] * smooth((t - .65) / .35);
+  const height = mix(from.rest.height, to.rest.height, foot.fall) + ends[0] * (1 - smooth(t / .35)) + ends[1] * smooth((t - .65) / .35);
   const ankle = lay(rest, foot.yaw, local, origin, height, new Vector3());
   ankle.y += extra;
   return { ankle, rest };
@@ -124,7 +133,7 @@ function carryFoot(foot, step, ends, extra) {
 // after. Try a few timings and keep the one that asks for the calmest lift.
 function planSwing(rig, plan, step, prev, frame) {
   // The first edge up gets a generous lift. After two of them the feet know.
-  const fresh = step.edge * (1 - smooth(-step.ledge / (.1 * rig.legLength))) * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
+  const fresh = step.edge * (1 - (step.down ?? 0)) * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
   const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
   rig.contacts.set(step, cache);
   const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
@@ -136,9 +145,9 @@ function planSwing(rig, plan, step, prev, frame) {
   for (const delay of step.edge > .05 ? [1, 1.25, 1.5, 1.8, 2.2, .85] : [1]) {
     const need = swings.map((foot, i) => {
       if (!foot) return 0;
-      const t = i / PARTS, s = smooth(t ** delay), yaw = mix(step.from.yaw, step.to.yaw, s), local = heel(foot);
+      const t = i / PARTS, { s, fall } = travel(step, t, delay), yaw = mix(step.from.yaw, step.to.yaw, s), local = heel(foot);
       const turned = new Vector3(0, local.y, -local.x * Math.sin(foot.yaw) + local.z * Math.cos(foot.yaw));
-      const moved = { ...foot, yaw, progress: s, plant: { position: step.arc(s) } };
+      const moved = { ...foot, yaw, progress: s, fall, plant: { position: step.arc(s) } };
       moved.ankle = new Vector3(-Math.sin(yaw) * turned.z, turned.y, Math.cos(yaw) * turned.z).add(moved.plant.position);
       const { ankle, rest } = carryFoot(moved, step, ends, 0);
       const open = smooth(Math.min(t, 1 - t) / .22), margin = mix(-deep - .004, clear, open);

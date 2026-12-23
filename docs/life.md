@@ -117,7 +117,7 @@ function draw(seconds) {
 }
 ```
 
-The hips are still when `route.duration` ends. Where a walk ends [up a stair or a slope](walking.md#ground), set `mark.surfaceY` to `route.steps.at(-1).to.rest.height`. For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
+The hips are still when `route.duration` ends. Where a walk ends [higher or lower](walking.md#ground), on a tread or a kerb, set `mark.root` to `route.targetPos` and `mark.surfaceY` to `route.steps.at(-1).to.rest.height`. Idle motion stands on level ground. Where the walk ends on a slope or on stones, hold its last pose instead: keep calling `evaluateLocomotionPose(human.skeleton, route, route.duration)`. For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
 
 ## Natural variability
 

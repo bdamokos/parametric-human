@@ -10,23 +10,24 @@ export function walkingProfile(length, speed, { caution = 0 } = {}) {
   const ratio = speed / naturalSpeed(length);
   const pace = Math.min(1.4, Math.max(.35, ratio));
   const stepScale = Math.min(1.14, Math.max(.52, Math.sqrt(ratio)));
-  const pushScale = Math.min(1, stepScale);
+  const pushScale = Math.min(1, stepScale) ** .4;
   return {
-    // Share of a step on each side of the double-support midpoint.
-    transfer: .11 + .04 * caution,
+    // Share of a step on each side of the double-support midpoint: longer
+    // on both feet the slower the walk.
+    transfer: .13 + .08 * (1 - pace) + .04 * caution,
     stepLength: .78 * length * stepScale,
     stepScale,
     // Short steps delay heel rise and need less push at toe-off.
-    pushExponent: 3.1 / stepScale ** 1.65 * (1 - .25 * caution),
+    pushExponent: 2.4 / stepScale ** .8 * (1 - .25 * caution),
     pace,
     // Peak angles in degrees. The ankle value is the absolute foot
     // inclination to the floor, not the angle relative to the tibia.
     heelStrike: (13 + 6 * pace) * (1 - .7 * caution),
-    toeOff: (36 + 18 * pace) * pushScale * (1 - .2 * caution),
+    toeOff: (42 + 19 * pace) * pushScale * (1 - .2 * caution),
     loading: 16.5 + 11 * (pace - 1) + 4 * caution,
-    preSwing: 32.5 + 9 * (pace - 1) - 4 * caution,
+    preSwing: 37 + 9 * (pace - 1) - 4 * caution,
     swing: 60 + 9 * (pace - 1) + 3 * caution,
-    obliquity: (3.4 + 1.8 * (pace - 1)) * (1 - .7 * caution),
+    obliquity: (3.6 + 1.8 * (pace - 1)) * (1 - .7 * caution),
     pelvis: (2 + 3 * pace) * (1 - .7 * caution),
     thorax: (2 + 2 * pace) * (1 - .5 * caution),
     shoulder: (5 + 10 * pace) * (1 - .4 * caution),
