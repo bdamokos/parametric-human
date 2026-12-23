@@ -169,6 +169,8 @@ function coat(hair, field, low, studio, {
 }) {
   const { cards } = hair;
   if (!cards) return;
+  // Broader cards show more of a tone each, so theirs differ less.
+  const calm = low || studio ? even : max(even, .85);
   const random = generator(seed), base = studio ? 1.5 : .9, total = Math.round(count * (low ? .42 : studio ? 2 : 1));
   // Everything leaves the whorl, so a few longer hairs lie across it.
   const over = length(whorl, 1) > 8 ? (low ? 12 : 90) : 0;
@@ -218,7 +220,7 @@ function coat(hair, field, low, studio, {
       station.side = along.cross(station.d).normalize().divideScalar(field.scale(station.d));
       station.inset = field.inside(station.d);
     }
-    const members = low ? 1 : strands(l), half = .5 * width(l) * (low ? 2.3 : studio ? 1 : 1.6), tone = 1 + (1 - even) * .5 * (random() - .5);
+    const full = strands(l), members = low ? 1 : studio ? full : ceil(.6 * full), half = .5 * width(l) * (low ? 2.3 : studio ? 1 : full > 1 ? 2 : 1.6), tone = 1 + (1 - calm) * .5 * (random() - .5);
     for (let m = 0; m < members; m++) {
       const across = members > 1 ? .8 * members * half * (2 * (m + random()) / members - 1) : 0;
       const rise = members > 1 ? .8 * random() : 0, roll = (members > 1 ? 1 : .15) * (random() - .5), cup = members > 1 ? .45 : .1;
@@ -241,7 +243,7 @@ function coat(hair, field, low, studio, {
       // of short hairs does. Pull each card towards the common tone.
       let mean = 0;
       for (let c = start; c < cards.colors.length; c++) mean += cards.colors[c] / (cards.colors.length - start);
-      const gain = tone * lerp(1, 1.3 / mean, .5 + .5 * even);
+      const gain = tone * lerp(1, 1.3 / mean, .5 + .5 * calm);
       for (let c = start; c < cards.colors.length; c++) cards.colors[c] *= gain;
     }
   }
@@ -250,7 +252,7 @@ function coat(hair, field, low, studio, {
 // The opaque layer under the cards, from the crown out to `edge` inside the
 // hairline, where it drops to the skin. Without cards it is the whole style.
 function shell(hair, field, low, { height, edge = () => .05, shade = () => .6 }) {
-  const count = hair.cards ? (low ? 56 : 96) : low ? 64 : 150, rings = hair.cards ? (low ? 12 : 26) : low ? 16 : 40;
+  const count = hair.cards ? (low ? 56 : hair.cards.studio ? 96 : 72) : low ? 64 : 150, rings = hair.cards ? (low ? 12 : hair.cards.studio ? 26 : 20) : low ? 16 : 40;
   // Average the outline, so that no facet has to bridge a sideburn or a temple.
   function rim(angle) {
     let sum = 0;
@@ -294,14 +296,14 @@ function cut({ field: reshape = field => field, ...spec }) {
     const { length, edge = a => .15 + .1 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
     if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1) } : {
       edge: spec.solid ?? (() => .05),
-      height: (d, rim) => (.85 + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
+      height: (d, rim) => ((low || studio ? .85 : .93) + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
       shade: a => .72 + .06 * sin(23 * a),
     });
     // Every root grows round the whorl, where the hair has the most to cover.
     // At the hairline the follicles in the skin take over from the cards.
     const density = (d, rim) => (.25 + .75 * smoothstep(rim, -.01, .11)) * lerp(1, spec.density?.(d, rim) ?? 1, smoothstep(d.distanceTo(whorl), .08, .3));
     if (spec.stubble) coat(crown, field, low, studio, spec.stubble);
-    coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 20), ...spec, volume, density });
+    coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 20), ...spec, count: spec.count * (low || studio ? 1 : .8), volume, density });
     if (low) return spec.free?.(lengths, field, low);
     // Fine short hairs along the outline, sparser the further out they root.
     coat(crown, field, low, studio, {

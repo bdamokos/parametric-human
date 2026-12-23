@@ -77,12 +77,16 @@ function body(figure, fit) {
     }
   }
   function nearest(p, reach, bare) {
-    let best = null, least = reach * reach;
-    near(p, reach, sample => {
-      const distance = sample.p.distanceToSquared(p);
-      if (distance < least && (sample.bare || !bare)) [best, least] = [sample, distance];
-    });
-    return best;
+    // Most points lie close to the skin. The cells around one settle it when
+    // they hold a sample nearer than their own size.
+    for (const span of reach > cell ? [cell, reach] : [reach]) {
+      let best = null, least = reach * reach;
+      near(p, span, sample => {
+        const distance = sample.p.distanceToSquared(p);
+        if (distance < least && (sample.bare || !bare)) [best, least] = [sample, distance];
+      });
+      if (span === reach || least <= cell * cell) return best;
+    }
   }
   // The point of the bare skin closest to p and the direction off the skin
   // there. The scalp is coarse, so measure to its triangles, not to samples.

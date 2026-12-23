@@ -7,32 +7,12 @@ import { Color, MathUtils, Vector3 } from 'three';
 import { generator } from '../strands.mjs';
 import { bundle, structures } from './fibres.mjs';
 import { coverAt } from './scalp.mjs';
+import { cardsOf } from './thin.mjs';
 
 const { ceil, floor, max, min, sqrt } = Math, { clamp, smoothstep } = MathUtils;
 
 // Human scalp hair is 0.05 to 0.1 mm across.
 const thinnest = .000024, thickest = .00005;
-
-// The cards of a mesh, each a run of rows from the root to the tip with the
-// same number of vertices, drawn from one lane of the atlas. A wide one is a
-// sleeve closed round a loc.
-function cardsOf({ attributes: { uv } }) {
-  const cards = [];
-  for (let i = 0; i < uv.count;) {
-    const lane = min(3, floor((uv.getX(i) + uv.getX(i + 1)) * 2));
-    const width = i => {
-      let n = 1;
-      while (i + n < uv.count && uv.getY(i + n) === uv.getY(i)) n++;
-      return n;
-    };
-    const across = width(i);
-    let end = i + across;
-    while (end < uv.count && (across > 3 ? width(end) === across : uv.getY(end) > uv.getY(end - across))) end += across;
-    cards.push({ start: i, across, rows: (end - i) / across, lane });
-    i = end;
-  }
-  return cards;
-}
 
 // The value at `t`, from 0 to 1, of a list that rises evenly spaced, and where
 // a value is found in it.
@@ -75,7 +55,7 @@ function total({ geometry, material }) {
   const { position } = geometry.attributes;
   if (!totals.has(position)) {
     const { kind } = material.userData.hair;
-    totals.set(position, cardsOf(geometry).reduce((sum, card) => sum + (card.across > 3 ? matted(card, geometry) : bundle(kind, card.lane).length), 0));
+    totals.set(position, cardsOf(geometry.attributes.uv.array).reduce((sum, card) => sum + (card.across > 3 ? matted(card, geometry) : bundle(kind, card.lane).length), 0));
   }
   return totals.get(position);
 }
@@ -164,7 +144,7 @@ function cardStrands(mesh, { spacing, density, seed }) {
     if (color) tint.setRGB(tint.r * color.getX(row), tint.g * color.getY(row), tint.b * color.getZ(row));
     out.color.push(tint.r * strand.tone * strand.warm, tint.g * strand.tone, tint.b * strand.tone / strand.warm);
   }
-  for (const card of cardsOf(mesh.geometry)) {
+  for (const card of cardsOf(uv.array)) {
     if (card.across > 3) {
       // Round the loc, half way along it.
       let girth = 0;
@@ -174,7 +154,8 @@ function cardStrands(mesh, { spacing, density, seed }) {
     }
     const { start, across, rows, lane } = card, left = [], half = [], outward = [], mid = [], last = across - 1;
     let length = 0, bend = 0;
-    const runs = [0];
+    // Rows sit where the card needs them, `down` from 0 at the root to 1.
+    const runs = [0], down = Array.from({ length: rows }, (_, r) => uv.getY(start + r * across));
     for (let r = 0; r < rows; r++) {
       const i = start + r * across, flip = uv.getX(i) > uv.getX(i + last) ? -1 : 1;
       a.fromArray(points, 3 * i);
@@ -210,10 +191,11 @@ function cardStrands(mesh, { spacing, density, seed }) {
     }
     // A smooth course through the rows.
     const along = (list, t, target) => {
-      const s = clamp(t, 0, 1) * (rows - 1), k = min(rows - 2, floor(s)), f = s - k, g = f * f, h = g * f;
-      const p = list[max(k - 1, 0)], q = list[k], r = list[k + 1], n = list[min(k + 2, rows - 1)];
-      return target.set(0, 0, 0).addScaledVector(p, .5 * (2 * g - h - f)).addScaledVector(q, .5 * (3 * h - 5 * g + 2))
-        .addScaledVector(r, .5 * (4 * g - 3 * h + f)).addScaledVector(n, .5 * (h - g));
+      const s = reached(down, t) * (rows - 1), k = min(rows - 2, floor(s)), f = s - k, g = f * f, h = g * f;
+      const i = max(k - 1, 0), j = min(k + 2, rows - 1), span = down[k + 1] - down[k];
+      const from = (h - 2 * g + f) * span / (down[k + 1] - down[i]), to = (h - g) * span / (down[j] - down[k]);
+      return target.set(0, 0, 0).addScaledVector(list[i], -from).addScaledVector(list[k], 2 * h - 3 * g + 1 - to)
+        .addScaledVector(list[k + 1], 3 * g - 2 * h + from).addScaledVector(list[j], to);
     };
     // Rows lie closer together where a card bends. Points are spread evenly
     // along the hair instead.
@@ -230,9 +212,9 @@ function cardStrands(mesh, { spacing, density, seed }) {
       if (density < 1 && random() > density) continue;
       const span = strand.end - strand.start, first = share(course, strand.start), run = share(course, strand.end) - first;
       // A hair weaves about the course of its card, so it is a little longer.
-      const steps = max(3, ceil(max(1.6 * (share(runs, strand.end) - share(runs, strand.start) + weave(strand) * widest) / spacing, span * bend / .3, turned * coil * span)));
+      const steps = max(3, ceil(max(1.6 * (share(runs, reached(down, strand.end)) - share(runs, reached(down, strand.start)) + weave(strand) * widest) / spacing, span * bend / .3, turned * coil * span)));
       const thick = min(.00007, widen * clamp(.62 * strand.radius * wide, thinnest, thickest));
-      const row = start + min(rows - 1, floor((strand.start + .5 * span) * rows)) * across;
+      const row = start + min(rows - 1, floor(reached(down, strand.start + .5 * span) * rows)) * across;
       add(strand, steps, thick, row, (f, p) => {
         const t = reached(course, first + f * run), [x, z] = strand.at(t);
         along(half, t, b);

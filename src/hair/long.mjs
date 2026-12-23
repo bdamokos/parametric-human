@@ -5,6 +5,7 @@ import { CatmullRomCurve3, MathUtils } from 'three';
 import { generator } from '../strands.mjs';
 import { lift, measure, trace } from './drape.mjs';
 import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, temple, v } from './kit.mjs';
+import { bends } from './thin.mjs';
 
 const { sin, cos, abs, sqrt, max, min, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 // Free lengths follow the head at the ear lobes and the upper spine from
@@ -193,7 +194,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
   // driving a long chord of solid hair through the curved ribbons.
   const from = Math.round(.22 * n), to = Math.round(.8 * n);
   const weave = generator(713 + guide);
-  for (const sign of [-1, 1]) {
+  for (const sign of low || studio ? [-1, 1] : [1]) {
     const run = t => lerp(from - 1, to + 1, t) / n;
     hair.cards.ribbon(to - from + 2, 0, t => {
       const { p, side, out } = frame(run(t) * n);
@@ -205,15 +206,16 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
   }
   // Narrow, staggered inner bundles let light through along the grain.
   // A single broad face would produce a flat highlight across the lock.
-  const bundles = low ? 1 : 3;
+  const bundles = low ? 1 : studio ? 3 : 2;
   for (let j = 0; j < bundles; j++) {
     const shift = (j - (bundles - 1) / 2) * .17;
     const a = from + (j % 2), b = to - j;
-    for (let i = a; i <= b; i++) {
+    const stops = low || studio ? Array.from({ length: b - a + 1 }, (_, i) => a + i) : bends(frames.slice(a, b + 1).map(({ p }) => p)).map(i => a + i);
+    for (const i of stops) {
       const { p, side, out } = frames[i], closed = i === a || i === b, swell = sin(PI * (i - a) / (b - a)) ** .8;
       const centre = p.clone().addScaledVector(side, width * shift).addScaledVector(out, .09 * thickness);
       hair.follow(guide, i / n);
-      hair.row(closed ? 1 : 4, angle => closed ? centre : centre.clone().addScaledVector(side, (low ? .24 : .055) * width * swell * sin(angle))
+      hair.row(closed ? 1 : 4, angle => closed ? centre : centre.clone().addScaledVector(side, (low ? .24 : studio ? .055 : .08) * width * swell * sin(angle))
         .addScaledVector(out, .07 * thickness * swell * cos(angle)), i === a, () => .6);
     }
   }
