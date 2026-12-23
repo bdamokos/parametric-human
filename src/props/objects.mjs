@@ -1,6 +1,6 @@
 // Nominal dimensions of the example props, in metres. The same parts
 // describe the visible solids and the surfaces the fingers encounter.
-import { BoxGeometry, CircleGeometry, CylinderGeometry, LatheGeometry, RingGeometry, Vector2, Group, Mesh, MeshStandardMaterial } from 'three';
+import { BoxGeometry, SphereGeometry, CircleGeometry, CylinderGeometry, LatheGeometry, RingGeometry, Vector2, Group, Mesh, MeshStandardMaterial } from 'three';
 import { vesselLiquid } from './liquid.mjs';
 
 export const OBJECTS = {
@@ -102,13 +102,14 @@ export const OBJECTS = {
 export function createObjectProp(object, { segments = 48 } = {}) {
   const root = new Group(), moving = new Group(), fixed = new Group();
   root.add(moving, fixed);
-  const liquids = [];
+  const liquids = [], morsels = [];
   const draw = object.motion?.ink && trace(object.motion, fixed);
   for (const part of object.parts) {
     const { center = [0, 0, 0], color = '#b1bac1' } = part;
     const geometry = shell(part, segments);
     const mesh = new Mesh(geometry, new MeshStandardMaterial({ color, roughness: .36, metalness: part.metalness ?? 0 }));
     mesh.name = part.id;
+    if (part.morsel) morsels.push(mesh);
     if (part.opacity !== undefined) {
       mesh.material.transparent = true;
       mesh.material.opacity = part.opacity;
@@ -135,6 +136,11 @@ export function createObjectProp(object, { segments = 48 } = {}) {
       }
       for (const liquid of liquids) liquid.update(moving.quaternion, frame.fill);
       if (draw) draw(frame);
+      for (const piece of morsels) {
+        const left = 1 - (frame.eaten ?? 0);
+        piece.visible = left > 0;
+        piece.scale.setScalar(left);
+      }
     },
     dispose() {
       root.removeFromParent();
@@ -144,6 +150,16 @@ export function createObjectProp(object, { segments = 48 } = {}) {
 }
 function shell(part, segments) {
   const { radius: r, height, thickness } = part;
+  if (part.bowl || part.morsel) {
+    const [x, y, z] = part.half;
+    const geometry = new SphereGeometry(1, segments, Math.ceil(segments / 2));
+    if (part.bowl) {
+      const p = geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * .3 + (1 - p.getX(i) ** 2 - p.getY(i) ** 2));
+      geometry.computeVertexNormals();
+    }
+    return geometry.scale(x, y, z);
+  }
   if (part.half) return new BoxGeometry(...part.half.map(v => v * 2));
   if (part.type === 'prism') return new CylinderGeometry(r, r, height, part.sides ?? 3).rotateY(Math.PI);
   const h = height / 2, round = Math.min(.001, r / 8, h / 8, (thickness ?? .002) / 2);

@@ -789,6 +789,7 @@ export default {
       "solveFingerGrasp",
       "solveGrip",
       "solveHandshape",
+      "planDining",
       "planManipulation",
       "createPhoneInteraction",
       "samplePhoneGesture",
@@ -919,6 +920,12 @@ export default {
       "PHONE_APPS",
       "createPhoneScreen",
       "phoneKeyboard"
+    ],
+    "./props/dining": [
+      "diningObject"
+    ],
+    "./solvers/dining": [
+      "planDining"
     ],
     "./props/objects": [
       "OBJECTS",

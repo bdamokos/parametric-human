@@ -15,6 +15,8 @@
     "./solvers": "./src/solvers/index.mjs",
     "./props/phone-screen": "./src/props/phone-screen.mjs",
     "./props/phones": "./src/props/phones.mjs",
+    "./props/dining": "./src/props/dining.mjs",
+    "./solvers/dining": "./src/solvers/dining.mjs",
     "./props/objects": "./src/props/objects.mjs",
     "./solvers/manipulation": "./src/solvers/manipulation.mjs",
     "./solvers/sit-to-stand": "./src/solvers/sit-to-stand.mjs",

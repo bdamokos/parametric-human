@@ -788,6 +788,7 @@
       "solveFingerGrasp",
       "solveGrip",
       "solveHandshape",
+      "planDining",
       "planManipulation",
       "createPhoneInteraction",
       "samplePhoneGesture",
@@ -918,6 +919,12 @@
       "PHONE_APPS",
       "createPhoneScreen",
       "phoneKeyboard"
+    ],
+    "./props/dining": [
+      "diningObject"
+    ],
+    "./solvers/dining": [
+      "planDining"
     ],
     "./props/objects": [
       "OBJECTS",

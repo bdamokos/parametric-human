@@ -66,7 +66,7 @@ For a movable object set `motion.carry` to a translation, for example `[0, .03, 
 
 The planner compares wrist bend and forearm roll at the ends of each stroke and along the path. Measurements include the posed shoulder and the distance between the fitted wrist and the target. A `RangeError` with “No reachable grip” names the hand and part if the planner cannot keep the selected hold.
 
-Use a `cap` handle for a short round lid gripped from above. The finger pads aim for the height of the rim. Use `returnSeconds` for the spring on a single-turn lever. A `press` places the index fingertip on the negative-Z face of a button box. A `tripod` brings the thumb, index and middle fingers to a narrow cylinder. Its `offset` is measured along Y from the cylinder centre.
+For an upright handle post, a `loop` pinches its two Z faces between the index and thumb pads. Use a `cap` handle for a short round lid gripped from above. The finger pads aim for the height of the rim. Use `returnSeconds` for the spring on a single-turn lever. A `press` places the index fingertip on the negative-Z face of a button box. A `tripod` brings the thumb, index and middle fingers to a narrow cylinder. Its `offset` is measured along Y from the cylinder centre.
 
 Set `motion.held` to start and end with the hand on the tool. A path can begin at a `start` translation. For a pen with its tip at the origin, set `ink` to a colour. Each path segment with both endpoints on Y = 0 leaves a line. To mirror a pouring path for the left hand set `mirror: true`.
 
