@@ -437,25 +437,51 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
 export function changePinch(fit, spread) {
   const { model, loose, spec: { part } } = fit;
   const skin = handSkin(model.skeleton, model.side), scale = model.hand.getWorldScale(new Vector3()).x;
-  const neck = { ...part, center: vec(part.center ?? [0, 0, 0]).add(new Vector3(0, -.05, 0)).toArray(),
-    height: part.height + .10 };
+  // The grip is unloaded during the change. Leave a small clearance
+  // around the skirt for the curved path between finger poses.
+  const clearance = .0006;
+  const neck = { ...part, radius: part.radius + clearance,
+    center: vec(part.center ?? [0, 0, 0]).add(new Vector3(0, -.05, 0)).toArray(), height: part.height + .10 + 2 * clearance };
+  // Carry the index around the rim. A straight line between the two
+  // bearing points would follow a chord through the cap.
+  const bearing = (grip, name) => {
+    poseSkin(skin, grip.values);
+    return patchPoint(skin, patch(skin, name)).applyQuaternion(grip.turn).multiplyScalar(scale)
+      .add(grip.wrist).sub(vec(part.center ?? [0, 0, 0])).setY(0).normalize();
+  };
+  const outside = bearing(fit, 'index.middle.radial').add(bearing(loose, 'index.pad')).normalize();
   const shape = (u, open) => {
     const wrist = grip => grip.wrist.clone().addScaledVector(grip.retreat, open * open);
     const position = wrist(fit).lerp(wrist(loose), u);
-    // At halfway the index crosses over the top. Give it one radius
-    // of rise to match its sideways travel from the skirt to the axis.
-    position.y += 4 * u * (1 - u) * part.radius;
-    return { position, quaternion: fit.turn.clone().slerp(loose.turn, u),
-      digits: mix(fit.fingers(open), loose.fingers(open), u) };
+    // Open the index away from the thumb before rolling onto its pad.
+    // Interpolating a folded finger straight to the pinch sweeps the
+    // middle joint through the axis of the neck.
+    const arc = 4 * u * (1 - u);
+    position.addScaledVector(outside, arc * part.radius);
+    position.y += arc * part.radius;
+    const digits = mix(fit.fingers(open), loose.fingers(open), u);
+    for (const [control, degrees] of [['index.pip', 20], ['index.spread', 12]]) {
+      const joint = model.find[control];
+      digits[joint.index] = Math.max(joint.low, digits[joint.index] - arc * degrees * DEG);
+    }
+    return { position, quaternion: fit.turn.clone().slerp(loose.turn, u), digits };
   };
-  const steps = 16;
-  const corrections = Array.from({ length: steps + 1 }, (_, i) => {
-    if (!i || i === steps) return fit.values.map(() => 0);
-    const { position, quaternion, digits } = shape(i / steps, spread);
-    const distance = surface([neck], position, quaternion, scale), wish = digits.slice();
-    relax(skin, digits, wish, [], { steps: 12, stride: .09, object: { distance } });
-    return digits.map((v, j) => v - wish[j]);
-  });
+  const steps = 24;
+  const knots = Array.from({ length: steps + 1 }, (_, i) => shape(i / steps, spread));
+  let path = knots.map(({ digits }) => digits);
+  // An isolated fit can clear the top on one sample and the side on
+  // the next. Smooth the angles between neighbours and solve for
+  // clearance again so that the finger goes around the corner.
+  for (const n of [12, 5, 5]) {
+    path = knots.map(({ position, quaternion, digits }, i) => {
+      if (!i || i === steps) return digits;
+      const wish = mix(path[i - 1], path[i + 1], .5);
+      const current = wish.slice(), distance = surface([neck], position, quaternion, scale);
+      relax(skin, current, wish, [], { steps: n, stride: .09, object: { distance } });
+      return current;
+    });
+  }
+  const corrections = path.map((digits, i) => digits.map((v, j) => v - knots[i].digits[j]));
   return (u, open) => {
     const grasp = shape(u, open), k = u * steps, i = Math.min(steps - 1, Math.floor(k));
     const delta = mix(corrections[i], corrections[i + 1], k - i);

@@ -347,8 +347,9 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
       const turn = check(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
       assert.ok(turn.angleDeg > 0 && turn.angleDeg < object.motion.strokeDeg);
       assert.ok(Math.abs(released.angleDeg - object.motion.angleDeg) < 1e-8, 'turn must report the full travel in degrees');
-      // The folded index must clear the top as the hand changes grips.
-      for (let t = path.checkpoints[2]; t < path.duration; t += 1 / 30) {
+      // The folded index can cut through the rim for less than a
+      // video frame when its contact shifts from the top to the side.
+      for (let t = path.checkpoints[2]; t < path.duration; t += .005) {
         const { loosened } = path.at(t);
         if (loosened === 1) break;
         if (loosened > 0) check(work + t);
