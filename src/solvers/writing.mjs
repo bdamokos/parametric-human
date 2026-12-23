@@ -1,0 +1,102 @@
+import { Quaternion, Vector3 } from 'three';
+import { handSkin, poseSkin, relax } from '../shared/hand-contact.mjs';
+import { anglesOf } from '../shared/hand-model.mjs';
+import { handFrame, surface } from './object-grasp.mjs';
+import { solveHandChain } from './hand-ik.mjs';
+import { clamp, DEG } from './vectors.mjs';
+
+const up = new Vector3(0, 1, 0);
+
+// Project the posed skin on the normal of a horizontal work surface.
+// Keep the finger that actually bears the weight, not just the wrist.
+function floor(skin, turn, scale) {
+  const local = up.clone().applyQuaternion(turn.clone().invert()).multiplyScalar(scale);
+  const p = new Vector3();
+  let y = Infinity, region;
+  for (let i = 0; i < skin.count; i++) {
+    const height = p.fromArray(skin.posed, i * 3).dot(local);
+    if (height < y) {
+      y = height;
+      region = skin.region[i];
+    }
+  }
+  return { y, region };
+}
+
+export function restOnTable(human, side, at) {
+  const skin = handSkin(human.skeleton, side), { model } = skin;
+  const scale = model.hand.getWorldScale(new Vector3()).x;
+  const direction = new Vector3(-model.sign * .33, 0, 1).normalize();
+  const turn = handFrame(model, direction, new Vector3(0, -1, 0));
+  const values = anglesOf(model, {
+    thumb: { abduct: -28, flex: -6, mcp: 1, ip: 2 },
+    index: { mcp: 13, pip: 9, dip: 3, spread: 5 }, middle: { mcp: 12, pip: 8, dip: 3 },
+    ring: { mcp: 14, pip: 9, dip: 4, spread: -5 }, pinky: { mcp: 17, pip: 10, dip: 5, spread: -10 },
+  });
+  poseSkin(skin, values);
+  const wrist = at.clone().addScaledVector(direction, -.8 * scale * skin.size);
+  wrist.y -= floor(skin, turn, scale).y;
+  return { side, model, values, target: { position: wrist, quaternion: turn } };
+}
+
+// The origin is the nib. Roll the hand about the shaft and slide the
+// purchase along it until the little-finger edge lies on the paper.
+export function fitWriting(human, fit, start, end) {
+  const { side, model, values, held, spec } = fit;
+  const skin = handSkin(human.skeleton, side), scale = model.hand.getWorldScale(new Vector3()).x;
+  poseSkin(skin, values);
+  let best;
+  const axis = new Vector3();
+  for (const elevation of [52, 46, 58]) {
+    const y = Math.sin(elevation * DEG);
+    for (const bearing of [.72, 1, .42, .12, 1.28]) {
+      axis.set(model.sign * Math.sin(bearing), Math.tan(elevation * DEG), -Math.cos(bearing)).normalize();
+      const incline = new Quaternion().setFromUnitVectors(up, axis);
+      for (let i = -9; i <= 9; i++) {
+        const rotation = incline.clone().multiply(new Quaternion().setFromAxisAngle(up, i * .15));
+        const quaternion = rotation.clone().multiply(fit.turn);
+        const wrist = fit.wrist.clone().applyQuaternion(rotation);
+        const edge = floor(skin, quaternion, scale);
+        const slide = -(edge.y + wrist.y) / y;
+        const height = spec.part.center[1] + (spec.offset ?? 0) + slide;
+        if (height < .013 || height > .07) continue;
+        wrist.addScaledVector(axis, slide);
+        const cost = Math.abs(height - .029) + 1.8 * Math.abs(wrist.y - .024)
+          + .35 * Math.abs(wrist.x - model.sign * .083) + .4 * Math.abs(wrist.z + .068)
+          + (edge.region < 3 ? .15 : 0) + .0005 * Math.abs(elevation - 52);
+        if (best && cost >= best.cost) continue;
+        let strain = 0;
+        for (const nib of [start, end]) {
+          const arm = solveHandChain(human.skeleton, side, { position: nib.clone().add(wrist), quaternion }, { spine: false });
+          if (!arm.reached) { strain = Infinity; break; }
+          strain = Math.max(strain, .035 * (arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2));
+        }
+        if (Number.isFinite(strain) && (!best || cost + strain < best.cost)) best = { rotation, slide, cost: cost + strain };
+      }
+    }
+  }
+  if (!best) throw RangeError('No writing grip reaches the paper');
+  fit.wrist.y += best.slide;
+  const { rotation } = best, back = rotation.clone().invert();
+  // The wrist follows the line. The three writing fingers flex to reach
+  // the top and bottom of the letters while the outer fingers keep still.
+  const span = .004;
+  const poses = [-span, 0, span].map(dz => {
+    const wrist = fit.wrist.clone().add(new Vector3(0, 0, dz).applyQuaternion(back));
+    const key = values.slice();
+    if (dz) {
+      const distance = surface([spec.part], wrist, fit.turn, scale);
+      relax(skin, key, values, [], { steps: 14, loose: 2, object: { distance, held } });
+      for (const a of model.angles) if (a.digit === 'ring' || a.digit === 'pinky') key[a.index] = values[a.index];
+    }
+    return { wrist, key };
+  });
+  return {
+    rotation,
+    at(offset) {
+      const v = clamp((.006 - offset.z) * .54 / span, -1, 1), edge = poses[v < 0 ? 0 : 2];
+      const k = Math.abs(v);
+      return { wrist: fit.wrist.clone().lerp(edge.wrist, k), values: values.map((x, i) => x + (edge.key[i] - x) * k) };
+    },
+  };
+}

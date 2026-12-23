@@ -13,11 +13,11 @@ import { vec } from './object-motion.mjs';
 const basis = (a, b) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(a, b, a.clone().cross(b)));
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 
-function handFrame(model, along, normal) {
+export function handFrame(model, along, normal) {
   return basis(along, normal).multiply(basis(model.palm.along, model.palm.normal).invert()).normalize();
 }
 
-function surface(parts, wrist, turn, scale) {
+export function surface(parts, wrist, turn, scale) {
   const outside = partDistance(parts), inverse = turn.clone().invert();
   const p = new Vector3(), xyz = [];
   return (points, i) => {
@@ -67,6 +67,9 @@ function wrap({ skin, scale, size, side, spec }) {
   const radial = horizontal ? new Vector3(-model.sign, 0, 0) : new Vector3(0, 1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(radial, finite(yaw, 'yaw') * -model.sign);
   const normal = along.clone().cross(radial).multiplyScalar(model.sign);
+  // Support a drink obliquely across the palm. The wrist starts below
+  // the knuckles so that lifting the rim need not lift the upper arm.
+  if (spec.liftToFace && !horizontal) along.addScaledVector(radial, .39).normalize();
   const turn = handFrame(model, along, normal);
   const centre = vec(center).addScaledVector(radial, offset * (horizontal ? model.sign : 1));
   const wrist = centre.addScaledVector(along, -.9 * size).addScaledVector(normal, -radius - .23 * size);

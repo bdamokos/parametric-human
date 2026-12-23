@@ -30,6 +30,8 @@ export function planDining(human, object, { hand = 'right', mode = 'standing', s
   const x = motion.type === 'cut' ? 0 : motion.type === 'sip' ? .26 : .09;
   const origin = position ?? [chest.x + sign * x * reach, walking ? chest.y - .066 : table,
     chest.z + (walking ? .67 : seated ? .76 : .70) * reach];
-  const plan = planManipulation(human, object, { hand, position: origin, pose, route });
+  const supportPoint = seated && object.handles.length === 1
+    ? new Vector3(chest.x - sign * .32 * reach, table, chest.z + .7 * reach) : undefined;
+  const plan = planManipulation(human, object, { hand, position: origin, pose, route, supportPoint });
   return { ...plan, object, tableY: walking ? undefined : table, route };
 }

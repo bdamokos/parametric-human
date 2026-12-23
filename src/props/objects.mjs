@@ -1,7 +1,24 @@
 // Nominal dimensions of the example props, in metres. The same parts
 // describe the visible solids and the surfaces the fingers encounter.
-import { BoxGeometry, SphereGeometry, CircleGeometry, CylinderGeometry, LatheGeometry, RingGeometry, Vector2, Group, Mesh, MeshStandardMaterial } from 'three';
+import { BoxGeometry, SphereGeometry, CircleGeometry, CylinderGeometry, LatheGeometry, RingGeometry, Vector2, Vector3, CatmullRomCurve3, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } from 'three';
 import { vesselLiquid } from './liquid.mjs';
+
+// A continuous cursive "hello", measured in millimetres on the sheet.
+// Seen from the writer's side, the line advances towards negative X.
+function greeting() {
+  const points = [
+    [0, 3], [4, 8], [8, 17], [7, 19], [4, 16], [2, 7], [1, 0],
+    [4, 6], [8, 9], [10, 7], [9, 1], [11, 0], [15, 3],
+    [20, 7], [19, 9], [16, 8], [14, 4], [15, 1], [18, 0], [23, 3],
+    [29, 13], [30, 18], [28, 19], [25, 14], [23, 5], [24, 1], [27, 0],
+    [32, 4], [38, 14], [39, 18], [37, 19], [34, 14], [32, 5], [33, 1], [36, 0],
+    [40, 4], [43, 8], [48, 9], [50, 6], [48, 1], [44, 0], [41, 3],
+    [42, 7], [46, 9], [50, 7], [54, 6], [59, 9],
+  ].map(([x, y]) => new Vector3(-x / 1000, 0, y / 1000));
+  const ink = new CatmullRomCurve3(points).getPoints(140);
+  return ink.map((p, i) => ({ offset: p.toArray(), seconds: i ? p.distanceTo(ink[i - 1]) / .079 : .28 }))
+    .concat({ offset: [-.064, .009, .011], seconds: .24 });
+}
 
 export const OBJECTS = {
   tumbler: {
@@ -44,13 +61,7 @@ export const OBJECTS = {
       { id: 'nib', type: 'cylinder', radius: .0018, height: .008, center: [0, .004, 0], color: '#b19149', metalness: .8 },
     ],
     handles: [{ part: 'barrel', offset: -.036, style: 'tripod' }],
-    motion: { type: 'path', held: true, ink: '#27456a', start: [0, .024, 0], poses: [
-      { offset: [0, 0, 0], seconds: .34 },
-      { offset: [.01, 0, .016], seconds: .18 }, { offset: [.007, 0, -.003], seconds: .17 },
-      { offset: [.016, 0, .007], seconds: .13 }, { offset: [.023, 0, -.002], seconds: .12 },
-      { offset: [.028, 0, .009], seconds: .13 }, { offset: [.026, 0, 0], seconds: .12 },
-      { offset: [.047, 0, .006], seconds: .18 }, { offset: [.051, .009, .008], seconds: .16 },
-    ] },
+    motion: { type: 'path', held: true, ink: '#173c6b', start: [0, .009, .003], poses: greeting() },
   },
   glass: {
     massKg: .41,
@@ -60,10 +71,10 @@ export const OBJECTS = {
     ],
     handles: [{ part: 'glass', style: 'wrap' }],
     motion: { type: 'path', mirror: true, poses: [
-      { offset: [.02, .157, .025], seconds: .64 },
-      { offset: [.06, .20, .04], rotation: [0, 0, -.54, .84167], seconds: .93, pour: true, fill: .45 },
-      { offset: [.06, .20, .04], rotation: [0, 0, -.54, .84167], seconds: .25 },
-      { offset: [.024, .128, .02], seconds: .73 },
+      { offset: [.02, .121, .01], seconds: .64 },
+      { offset: [.06, .144, .018], rotation: [0, 0, -.54, .84167], seconds: .93, pour: true, fill: .45 },
+      { offset: [.06, .144, .018], rotation: [0, 0, -.54, .84167], seconds: .25 },
+      { offset: [.024, .117, .008], seconds: .73 },
       { offset: [0, 0, 0], seconds: .6 },
     ] },
   },
@@ -144,7 +155,7 @@ export function createObjectProp(object, { segments = 48 } = {}) {
     },
     dispose() {
       root.removeFromParent();
-      root.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+      root.traverse(o => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); o.material?.dispose(); });
     },
   };
 }
@@ -202,22 +213,35 @@ function decorate(mesh, part, segments) {
 // plane. A seek rebuilds the visible length from the same path keys.
 function trace({ poses, start, ink }, fixed) {
   const segments = [];
+  const trail = new InstancedMesh(new BoxGeometry(1, .0002, .00094).translate(.5, .0001, 0),
+    new MeshStandardMaterial({ color: ink, roughness: 1 }), poses.length);
+  trail.name = 'ink';
   for (const [i, key] of poses.entries()) {
     const a = i ? poses[i - 1].offset : start, b = key.offset;
     if (a[1] || b[1]) continue;
     const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
     if (!length) continue;
-    const line = new Mesh(new BoxGeometry(length, .0002, .00094).translate(length / 2, 0, 0),
-      new MeshStandardMaterial({ color: ink }));
-    line.position.fromArray(a);
-    line.rotation.y = -Math.atan2(dz, dx);
-    fixed.add(line);
-    segments.push({ line, i });
+    const matrix = new Matrix4().makeRotationY(-Math.atan2(dz, dx));
+    matrix.setPosition(...a).scale(new Vector3(length + .00019, 1, 1));
+    trail.setMatrixAt(segments.length, matrix);
+    segments.push({ matrix, i });
   }
+  trail.count = segments.length;
+  trail.computeBoundingSphere();
+  fixed.add(trail);
+  const tip = new Matrix4(), scale = new Vector3(1, 1, 1);
+  let partial = -1;
   return frame => {
-    for (const { line, i } of segments) {
-      line.scale.x = i < frame.segment ? 1 : i === frame.segment ? frame.progress : 0;
-      line.visible = line.scale.x > 0;
+    // All complete strokes share a draw. Restore the last partial segment
+    // before clipping the next one, even if the caller seeks backwards.
+    if (partial !== -1) trail.setMatrixAt(partial, segments[partial].matrix);
+    partial = segments.findIndex(s => s.i >= frame.segment);
+    trail.count = partial === -1 ? segments.length : partial;
+    if (partial !== -1 && segments[partial].i === frame.segment && frame.progress > 0) {
+      scale.x = frame.progress;
+      trail.setMatrixAt(partial, tip.copy(segments[partial].matrix).scale(scale));
+      trail.count++;
     }
+    trail.instanceMatrix.needsUpdate = true;
   };
 }

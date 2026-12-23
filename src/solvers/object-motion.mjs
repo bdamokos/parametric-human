@@ -74,7 +74,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, returnSecond
   };
 }
 
-function route({ type, poses, mirror, start: initial = zero }, weight, hand, fill) {
+function route({ type, poses, mirror, ink, start: initial = zero }, weight, hand, fill) {
   if (type !== 'path' || !Array.isArray(poses) || !poses.length) throw TypeError('Expected turn or path with poses');
   let duration = 0;
   let offset = vec(triple(initial, 'initial offset')), rotation = new Quaternion();
@@ -101,7 +101,8 @@ function route({ type, poses, mirror, start: initial = zero }, weight, hand, fil
     duration, checkpoints: [0, ...segments.flatMap(s => [s.start + s.seconds / 2, s.start + s.seconds])],
     at(t) {
       const s = segments.find(s => t < s.start + s.seconds) ?? segments.at(-1);
-      const u = ease((t - s.start) / s.seconds);
+      const progress = (t - s.start) / s.seconds;
+      const u = ink && !s.from.y && !s.offset.y ? clamp(progress, 0, 1) : ease(progress);
       const draining = s.pour ? ease(((t - s.start) / s.seconds - .55) / .45) : u;
       return { fill: s.fill == null ? undefined : s.filled + (s.fill - s.filled) * draining,
         stream: s.pour ? 4 * draining * (1 - draining) : 0, segment: s.index, progress: u,

@@ -7,6 +7,7 @@ import { Quaternion, Vector3 } from 'three';
 import { OBJECTS, createObjectProp } from '../src/props/objects.mjs';
 import { planManipulation } from '../src/solvers/manipulation.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
+import { handSkin } from '../src/shared/hand-contact.mjs';
 import { objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
@@ -68,10 +69,13 @@ test('seeking before the pen touches paper removes the entire stroke', t => {
   const pose = { position: [0, 0, 0], rotation: [0, 0, 0, 1] };
   const visible = time => {
     prop.apply({ ...path.at(time), moving: pose, fixed: pose });
-    return prop.fixed.children.filter(mesh => mesh.visible).length;
+    return prop.fixed.getObjectByName('ink').count;
   };
   const done = visible(path.duration);
   assert.ok(done > 1);
+  const ink = prop.fixed.getObjectByName('ink');
+  ink.computeBoundingBox();
+  assert.ok(Math.abs(ink.boundingBox.min.y) < .0001 && ink.boundingBox.max.y < .001, 'ink left the sheet');
   assert.equal(visible(0), 0);
   assert.ok(visible(path.duration / 2) < done);
   assert.equal(visible(path.duration), done);
@@ -146,6 +150,23 @@ if (folder) for (const { name, family, hand, build, size } of actions) {
     check(plan.contact * .73);
     check(plan.contact);
     assert.deepEqual(check(middle).moving, frame.moving);
+    if (name === 'pen') {
+      const axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion().fromArray(frame.moving.rotation));
+      assert.ok(axis.z < 0 && axis.y > Math.sin(Math.PI / 4) && axis.y < Math.sin(Math.PI / 3), 'pen misses the thumb web');
+      for (const side of ['left', 'right']) {
+        const { mesh, sources, region } = handSkin(human.skeleton, side);
+        const p = new Vector3();
+        let support = Infinity;
+        for (const [i, id] of sources.entries()) {
+          mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld);
+          const height = p.y - frame.fixed.position[1];
+          assert.ok(height > -.001, 'hand through the paper');
+          const bears = side === hand ? region[i] === 4 || region[i] === 3 : region[i] < 5;
+          if (bears) support = Math.min(support, height);
+        }
+        assert.ok(support < .001, side + ' hand hovering above the paper');
+      }
+    }
     if (name === 'tumbler') {
       const { moving, fill } = frame;
       const rim = new Vector3(0, .062, -.033).applyQuaternion(new Quaternion().fromArray(moving.rotation))

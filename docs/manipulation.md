@@ -64,11 +64,17 @@ A lever has a horizontal rail offset from its pivot. Use a `wrap` on the rail an
 
 For a movable object set `motion.carry` to a translation, for example `[0, .03, -.05]` to raise it 30 mm and bring it 50 mm closer. Both parts travel together before the turn and return together afterwards. `fixed` then means fixed relative to the supporting hand. A larger `massKg` slows pickup and increases trunk involvement. `torqueNm` lengthens the first hold and the first turn. These are animation cues, not strength estimates.
 
-The planner compares wrist bend and forearm roll at the ends of each stroke and along the path. Measurements include the posed shoulder and the distance between the fitted wrist and the target. A `RangeError` with “No reachable grip” names the hand and part if the planner cannot keep the selected hold.
+The planner compares wrist bend and forearm roll at the ends of each stroke and along the path. For a pour it gives the tilted position extra weight when choosing where to take hold of the glass. This follows the idea of [end-state comfort](https://pubmed.ncbi.nlm.nih.gov/26705898/). Measurements include the posed shoulder and the distance between the fitted wrist and the target. A `RangeError` with “No reachable grip” names the hand and part if the planner cannot keep the selected hold.
 
 For an upright handle post, a `loop` pinches its two Z faces between the index and thumb pads. Use a `cap` handle for a short round lid gripped from above. The finger pads aim for the height of the rim. Use `returnSeconds` for the spring on a single-turn lever. A `press` places the index fingertip on the negative-Z face of a button box. A `tripod` brings the thumb, index and middle fingers to a narrow cylinder. Its `offset` is measured along Y from the cylinder centre.
 
-Set `motion.held` to start and end with the hand on the tool. A path can begin at a `start` translation. For a pen with its tip at the origin, set `ink` to a colour. Each path segment with both endpoints on Y = 0 leaves a line. To mirror a pouring path for the left hand set `mirror: true`.
+Set `motion.held` to start and end with the hand on the tool. A path can begin at a `start` translation. To mirror a pouring path for the left hand set `mirror: true`.
+
+## Write on a sheet
+
+Place the origin of `OBJECTS.pen` on the paper. The nib traces “hello” towards −X, from left to right as seen by the writer. Both hands use the same lettering. To change it, replace `motion.poses` with offsets in metres and give each stroke a duration in seconds. Use +Z for the tops of the letters. Segments with both ends at Y = 0 leave a line in the `ink` colour. Lift the tip above zero between separate marks.
+
+On a held tripod pen the solver chooses the shaft angle and places the little-finger edge against the sheet. The wrist follows the line while the fingers trace small strokes. The other hand holds the paper. The pose follows the [Royal United Hospitals Bath handwriting guide](https://www.ruh.nhs.uk/patients/services/childrens_therapies/documents/activities_for_home/Handwriting.pdf).
 
 A cylindrical vessel can have a wall `thickness` and `liquid: { color, fill }` with a volume fraction between zero and one. Supply a lower `fill` on a path destination and `pour: true` to drain near the end of the tilt. The liquid mesh keeps a horizontal surface, limited by the low rim. The caller chooses how much leaves the vessel and draws the stream and receiver using `frame.stream` (0 to 1) and `frame.fill`. The built-in glass shows the dimensions and tilt. Set `segments` on `createObjectProp` for the tessellation of the round parts.
 
