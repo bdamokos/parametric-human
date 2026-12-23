@@ -21,7 +21,7 @@ const cropped = { brow: fringeBands.brow, ear: [1.3, fringeBands.ear[1]], nape: 
 
 const { sin, cos, abs, sqrt, min, max, PI } = Math, { lerp, smoothstep } = MathUtils;
 
-const strands = kind => (id, color, studio, own) => strandMaterial(id, color, studio, own, { kind });
+const strands = kind => (id, color, studio, own) => strandMaterial(id, color, studio, own, { kind, ...(kind === 'matted' && { width: .8 }) });
 
 // A place on the scalp: `turn` around the head from the front, `t` from the
 // top of the crown to the hairline, `lift` millimetres above the skin.
@@ -445,12 +445,14 @@ function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, rad
 function rope(hair, low, random, section, path, length, radius, key) {
   const fine = !low && !!hair.cards?.studio, guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 30 : fine ? 9 : 20)));
   // It closes over its blunt end in a few short rows.
-  const cap = low ? [.45] : fine ? [.75, .35, .1] : [.6, .15], stops = [...Array.from({ length: even }, (_, i) => i / even).filter(t => (1 - t) * length > radius), ...cap.map(c => 1 - c * radius / length), 1];
+  // The scalp lets go of it over a few more.
+  const sprout = low ? [] : fine ? [4, 8, 13] : [6, 13], cap = low ? [.45] : fine ? [.75, .35, .1] : [.6, .15];
+  const stops = [0, ...sprout.map(s => s / length), ...Array.from({ length: even }, (_, i) => i / even).filter(t => t * length > (sprout.at(-1) ?? 0) + 4 && (1 - t) * length > radius), ...cap.map(c => 1 - c * radius / length), 1];
   const n = stops.length - 1, frames = sweep(path, stops);
   const phase = tau * random(), kink = tau * random(), hand = random() < .5 ? -1 : 1, wound = hand * tau * length / (85 + 40 * random());
   // Every loc thickens and thins in its own places and ends blunt.
   const girth = t => radius * (low ? 1.1 : 1) * (1 + .1 * sin(phase + length * t / 9) + .07 * sin(kink + length * t / 4.3))
-    * (.86 + .14 * smoothstep(t, .02, .2)) * (1 - .16 * smoothstep(t, .6, 1)) * sqrt(max(0, 1 - max(0, (t - 1) * length / (.8 * radius) + 1) ** 2));
+    * (low ? .86 + .14 * smoothstep(t, .02, .2) : .5 + .5 * smoothstep(t * length, 0, 22)) * (1 - .16 * smoothstep(t, .6, 1)) * sqrt(max(0, 1 - max(0, (t - 1) * length / (.8 * radius) + 1) ** 2));
   const centres = frames.map(({ t, p, normal, binormal }) => p.clone()
     .addScaledVector(normal, .9 * smoothstep(t, 0, .1) * sin(kink + length * t / 13)).addScaledVector(binormal, .9 * smoothstep(t, 0, .1) * cos(phase + length * t / 17)));
   // The root: a low mound on its section, drawn up into the first ring.
@@ -462,10 +464,10 @@ function rope(hair, low, random, section, path, length, radius, key) {
   const rise = centres[0].clone(), ahead = section(0, .5, 0).sub(section(PI, .5, 0)), offset = Math.atan2(ahead.dot(frames[0].binormal), ahead.dot(frames[0].normal));
   const turnway = Math.sign(section(PI / 2, .5, 0).sub(rise).dot(frames[0].binormal.clone().multiplyScalar(cos(offset)).addScaledVector(frames[0].normal, -sin(offset)))) || 1;
   const base = (angle, f, lift) => section(turnway * (angle - offset), f, lift);
-  const sides = low ? 4 : fine ? 9 : 6, core = hair.cards ? .84 : 1, ring = hair.cards ? fine ? 5 : 3 : low ? 4 : 6;
+  const sides = low ? 4 : fine ? 9 : 7, core = hair.cards ? .84 : 1, ring = hair.cards ? fine ? 5 : 3 : low ? 4 : 6;
   hair.follow(guide, 0);
   hair.row(1, () => base(0, 0, low ? 5 : 3), true, () => .8);
-  hair.row(ring, angle => base(angle, .5 * core, low ? 5 : 3), false, () => .8);
+  hair.row(ring, angle => base(angle, (low ? .5 : .32) * core, low ? 5 : 2), false, () => .8);
   for (let i = hair.cards && !low ? 0 : 1; i <= n; i += hair.cards && i < n - cap.length - 1 ? 2 : 1) {
     hair.follow(guide, stops[i]);
     hair.row(i === n ? 1 : ring, angle => i === n ? centres[n].clone() : around(i, angle, core), false,
@@ -478,17 +480,17 @@ function rope(hair, low, random, section, path, length, radius, key) {
   hair.cards.round = 1.6;
   // The mat runs round and along the loc. Its pattern turns back every few
   // centimetres, so that it never stretches and never shows a seam.
-  const span = 34, tone = 1.35 + .3 * random(), flip = random() < .5, slide = random();
+  const span = 34, tone = 1.1 + .25 * random(), flip = random() < .5, slide = random();
   const rows = [-2, -1, ...stops.keys()];
   rows.forEach((i, k) => {
     const first = positions.length / 3, t = stops[max(0, i)], run = (i < 0 ? (i + 2) * 5 : 10 + t * length) / span + slide, fold = abs(run % 2 - 1);
     for (let j = 0; j <= sides; j++) {
-      const angle = tau * j / sides, p = i === -2 ? base(angle, .72, low ? 4 : 2.6) : i === -1 ? base(angle, .5, low ? 6 : 5) : around(i, angle, 1), at = j / sides;
+      const angle = tau * j / sides, p = i === -2 ? base(angle, low ? .72 : .5, low ? 4 : 1.4) : i === -1 ? base(angle, low ? .5 : .36, low ? 6 : 3.6) : around(i, angle, 1), at = j / sides;
       positions.push(p.x, p.y, p.z);
       bind.push(guide, t);
       uv.push((.1 + .8 * (flip ? 1 - at : at)) / 4, .16 + .56 * fold);
       // The mound lies in the shade of its own loc. Lift it, or it reads as a hole.
-      const value = tone * (i < 0 ? 4 + (i + 2) * -1.4 : .92 + .08 * smoothstep(t, 0, .08)) * (1 + .07 * sin(kink + length * t / 11));
+      const value = tone * (i < 0 ? 2.4 + (i + 2) * -.6 : .92 + .08 * smoothstep(t, 0, .08)) * (1 + .07 * sin(kink + length * t / 11));
       colors.push(value * 1.01, value, value * .985);
       if (k && j) triangles.push(first + j - 1 - sides - 1, first + j - sides - 1, first + j - 1, first + j - sides - 1, first + j, first + j - 1);
     }
@@ -529,7 +531,7 @@ function locs(lengths, fit, low, random, body) {
       const { path, length } = hang(fit, body, random, {
         turn, t, fall: aside, tip: body.shoulder + (side ? 34 + 30 * random() : across < 1.45 ? 28 * random() - 14 : 36 * random() - 40), flare: .02,
         crest: back ? .3 * smoothstep(across - abs(turn), .6, 1.4) : 0,
-        volume: 11 + 13 * (1 - t) + 5 * random(), clear: low ? 14 : 12, rest: (low ? 12.5 : 11.5) + 4 * random(), lift: low ? 11 : 10.5,
+        volume: 11 + 13 * (1 - t) + 5 * random(), clear: low ? 14 : 12, rest: (low ? 12.5 : 11.5) + 4 * random(), lift: low ? 11 : 6.5,
       });
       rope(lengths, low, random, section, path, length, 4.5 + 1.3 * random(), Math.floor((aside + PI) / tau * 13.999));
     }
