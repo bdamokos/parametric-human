@@ -20,6 +20,7 @@ LID = 4.4      # lift of the middle of the lower lid
 ROLL = 2.4     # fullness of the strip of muscle under the lashes
 CREASE = 2.2   # depth of the smile fold
 TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
+CALM = .3      # share of a polite smile in the face at rest
 MUSCLE = .02   # and how firmly the muscle moves the cheek
 SHARE = {'expr_smile_duchenne': (1, 1), 'smile': (.6, 0), 'expr_smile_social_l': (.55, 0), 'expr_smile_social_r': (.55, 0)}
 
@@ -106,3 +107,14 @@ def lift(source, rest, eyes, chart, expression):
         new[:, 1] -= ring*(.4*lid+ROLL*roll)*face
         new[:, 0] -= ring*np.sign(x)*1.6*foot*face
         expression[name][source.body] = new*MM
+
+
+def calm(rest, expression):
+    """Give the resting mouth a trace of a smile: without it people read a calm
+    face as sad. Every smile ends where it did before."""
+    trace = CALM*(expression['expr_smile_social_l']+expression['expr_smile_social_r'])
+    for name in ('smile', 'expr_smile_duchenne'):
+        expression[name] = expression[name]-trace
+    for name in ('expr_smile_social_l', 'expr_smile_social_r'):
+        expression[name] = (1-CALM)*expression[name]
+    return rest+trace
