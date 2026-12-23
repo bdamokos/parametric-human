@@ -268,6 +268,20 @@ function frameOf(uv) {
   return { u: .5 * (u0 + u1 - size), v: .5 * (v0 + v1 - size), size };
 }
 
+// The width of that square on the skin, in metres.
+function spanOf({ points, uv, triangles, unit }, frame) {
+  let skin = 0, flat = 0;
+  const [a, b, c] = [0, 0, 0].map(() => new Vector3());
+  for (let f = 0; f < triangles.length; f += 3) {
+    const [i, j, k] = triangles.slice(f, f + 3);
+    b.fromArray(points, 3 * j).sub(a.fromArray(points, 3 * i));
+    c.fromArray(points, 3 * k).sub(a);
+    skin += b.cross(c).length();
+    flat += abs((uv[2 * j] - uv[2 * i]) * (uv[2 * k + 1] - uv[2 * i + 1]) - (uv[2 * j + 1] - uv[2 * i + 1]) * (uv[2 * k] - uv[2 * i]));
+  }
+  return frame.size * unit * Math.sqrt(skin / flat);
+}
+
 // Visit every texel of the hand once, with the triangle it lies in.
 function raster({ uv, triangles }, frame, size, visit) {
   const seen = new Uint8Array(size * size), X = [0, 0, 0], Y = [0, 0, 0], w = [0, 0, 0];
@@ -362,6 +376,7 @@ const vertexBody = /* glsl */`
 const fragmentHead = /* glsl */`
 uniform sampler2D handRelief;
 uniform float handHeight;
+uniform float handSpan;
 varying vec4 vHandSkin;
 varying float vHandPart;
 `;
@@ -373,8 +388,11 @@ if (vHandSkin.z > 0.0) {
   vec2 slope = vec2(dot(texture2D(handRelief, vHandSkin.xy + dx).rg, part), dot(texture2D(handRelief, vHandSkin.xy + dy).rg, part)) - here;
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
   float det = dot(sx, r1) * faceDirection;
-  // Where the skin is squeezed into a fold, its lines get no steeper than this.
   vec3 tilt = handHeight * sign(det) * (slope.x * r1 + slope.y * r2);
+  // Skin that is squeezed into a fold, or lies askew under its smooth normal,
+  // shows no lines. Elsewhere they get no steeper than 35 degrees.
+  float squeezed = handSpan * handSpan * (dot(dx, dx) + dot(dy, dy)) / max(dot(sx, sx) + dot(sy, sy), 1e-20);
+  tilt *= min(1.0, 3.0 / squeezed) * smoothstep(0.1, 0.5, abs(det) / max(length(cross(sx, sy)), 1e-20));
   tilt *= min(1.0, 0.7 * abs(det) / max(length(tilt), 1e-12));
   normal = normalize(abs(det) * normal - tilt);
 }
@@ -496,14 +514,14 @@ export function installHandRelief(figure) {
     if (!sizes.has(size)) sizes.set(size, draw(surfaces[0], frames[0], size));
     return sizes.get(size);
   };
-  const height = RELIEF_SPAN * surfaces[0].unit;
+  const height = RELIEF_SPAN * surfaces[0].unit, span = spanOf(surfaces[0], frames[0]);
   function read() {
     hinges.forEach((hinge, i) => (bend[i] = 2 * Math.acos(min(1, abs(hinge.rest.dot(hinge.bone.quaternion))))));
     for (const hand of [0, 1]) bend[palmSlot(hand)] = .5 * (bend[slotOf(hand, 2, 0)] + bend[slotOf(hand, 3, 0)]);
   }
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { handBend: { value: bend }, handRelief: { value: picture() }, handHeight: { value: height } });
+    Object.assign(shader.uniforms, { handBend: { value: bend }, handRelief: { value: picture() }, handHeight: { value: height }, handSpan: { value: span } });
     shader.vertexShader = vertexHead + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + vertexBody);
     shader.fragmentShader = fragmentHead + shader.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>' + fragmentColour)
