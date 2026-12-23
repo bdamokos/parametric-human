@@ -93,7 +93,11 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       const now = read();
       let kicked = 0;
       if (i > 1) for (let k = 0; k < now.length; k += 3) {
-        const by = Math.hypot(now[k] - 2 * last[k] + before[k], now[k + 1] - 2 * last[k + 1] + before[k + 1], now[k + 2] - 2 * last[k + 2] + before[k + 2]);
+        // What a hair moves that its last step does not lead to. It may slow
+        // down or stop, as a lock does that lands on the cloth.
+        const step = [0, 1, 2].map(j => now[k + j] - last[k + j]), led = [0, 1, 2].map(j => last[k + j] - before[k + j]);
+        const on = MathUtils.clamp((step[0] * led[0] + step[1] * led[1] + step[2] * led[2]) / (led[0] ** 2 + led[1] ** 2 + led[2] ** 2 || 1), 0, 1);
+        const by = Math.hypot(...step.map((x, j) => x - on * led[j]));
         kick = Math.max(kick, by);
         if (by > .015) kicked++;
       }
@@ -101,7 +105,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       [before, last] = [last, now];
       if (i === 12 || i === 20) clear('turning, frame ' + i);
     }
-    assert.ok(kick < .03 && share < .002, (100 * share).toFixed(2) + ' % of the hair is kicked in a frame, by up to ' + (1000 * kick).toFixed(1) + ' mm');
+    assert.ok(kick < .025 && share < .002, (100 * share).toFixed(2) + ' % of the hair is kicked in a frame, by up to ' + (1000 * kick).toFixed(1) + ' mm');
     // Hair that rests on a shoulder rides along with small moves of the arms. It
     // neither jumps nor creeps off. One lock may slip off the edge of a pack.
     human.setPose(nudged(0));
