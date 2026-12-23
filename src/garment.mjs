@@ -76,19 +76,30 @@ export function skinBlender({ skinIndex, skinWeight }) {
   };
 }
 
-// Copy interpolated skin weights from the nearest point on the fitted body.
-export function transferSkin(geometry, bodyMesh, { maxDistance = .15 } = {}) {
+// Interpolated skin weights of the nearest point on the fitted body, as
+// [joint, weight] pairs, or null further away than `maxDistance`.
+export function nearestSkin(bodyMesh, maxDistance = .15) {
   const body = bodyMesh.geometry;
   const index = fullIndex(body)?.array ?? Uint32Array.from({ length: body.attributes.position.count }, (_, i) => i);
   const nearest = triangleGrid(fittedPositions(bodyMesh), index, .025);
-  const { position } = geometry.attributes;
-  const joints = new Uint16Array(position.count * 4), weights = new Float32Array(position.count * 4);
-  const p = new Vector3(), share = new Vector3(), blendSkin = skinBlender(body.attributes);
-  for (let i = 0; i < position.count; i++) {
-    const hit = nearest(p.fromBufferAttribute(position, i), maxDistance);
-    if (!hit) throw new RangeError('Garment vertex ' + i + ' is more than ' + maxDistance + ' m from the body');
+  const share = new Vector3(), blendSkin = skinBlender(body.attributes);
+  return p => {
+    const hit = nearest(p, maxDistance);
+    if (!hit) return null;
     hit.triangle.getBarycoord(hit.point, share);
-    blendSkin(hit.ids.map((vertex, corner) => [vertex, share.getComponent(corner)])).forEach(([joint, w], j) => {
+    return blendSkin(hit.ids.map((vertex, corner) => [vertex, share.getComponent(corner)]));
+  };
+}
+
+// Copy interpolated skin weights from the nearest point on the fitted body.
+export function transferSkin(geometry, bodyMesh, { maxDistance = .15 } = {}) {
+  const nearest = nearestSkin(bodyMesh, maxDistance), { position } = geometry.attributes;
+  const joints = new Uint16Array(position.count * 4), weights = new Float32Array(position.count * 4);
+  const p = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const skin = nearest(p.fromBufferAttribute(position, i));
+    if (!skin) throw new RangeError('Garment vertex ' + i + ' is more than ' + maxDistance + ' m from the body');
+    skin.forEach(([joint, w], j) => {
       joints[4 * i + j] = joint;
       weights[4 * i + j] = w;
     });

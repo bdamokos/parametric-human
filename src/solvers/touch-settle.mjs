@@ -5,7 +5,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { bary, closest, covered, found, nearest } from '../shared/worn-surface.mjs';
-import { contacts, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press } from './hand-contact.mjs';
+import { contacts, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press } from '../shared/hand-contact.mjs';
 
 const DEG = Math.PI / 180;
 // Standard deviations: joints in degrees, the wrist in metres and degrees.

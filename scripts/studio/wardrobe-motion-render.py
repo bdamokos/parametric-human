@@ -133,7 +133,7 @@ def setup(take):
 def dress(part, points):
     name = part['material']
     mat = studio.material(name, part['rgb'], part['rough'], part['metal'], bool(part['colors']),
-                          maps=part.get('maps'))
+                          maps=part.get('maps'), faded=min(part['colors'][3::4], default=1) < 1)
     faces = np.array(part['indices']).reshape(-1, 3)
     obj = studio.mesh(name, points.tolist(), faces.tolist(), mat)
     if name in ('Human_cornea', 'Human_tear'):

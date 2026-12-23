@@ -6,7 +6,7 @@ import { anglesOf } from '../shared/hand-model.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { locate, PLACES, readPlace } from '../shared/touch-places.mjs';
 import { createSurfaceReader, found, leave, nearest } from '../shared/worn-surface.mjs';
-import { fittedPoints, handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from './hand-contact.mjs';
+import { fittedPoints, handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { clearanceOf, contactPatch, meet, settle, sink, turnTo } from './touch-settle.mjs';
 import { createDents, dentOf } from './touch-dent.mjs';
