@@ -164,6 +164,39 @@ test('a scripted stance stays clear of early nods and glances away', () => {
   }
 });
 
+test('a closing reaction leaves a quiet trace through the pause', () => {
+  for (const kind of ['agree', 'disagree']) {
+    const plan = planConversation({ seed: 12, participants, turns: [{ speaker: 'a', words, reactions: { b: kind } }] });
+    const { responses, looks } = plan.participants.b;
+    const closing = responses.at(-1), settle = sampleConversation(plan, 'b', closing.to + .25);
+    assert.ok(Object.values(settle.face).some(weight => weight > .025), 'a trace of expression remains');
+    assert.ok(Math.abs(settle.trunk.lean) > .3, 'the torso settles with the face');
+    assert.ok(Math.abs(settle.balance.z) > .001, 'the listener shifts their weight');
+    assert.ok(looks.some(look => look.person === 'a' && look.to >= closing.to + .25));
+    assert.ok(closing.settleTo > closing.to + .9 && plan.to >= closing.settleTo);
+    const end = sampleConversation(plan, 'b', closing.settleTo);
+    assert.equal(end.trunk.lean, 0);
+    assert.equal(end.balance.z, 0);
+    assert.ok(Object.values(end.face).every(weight => weight === 0));
+    if (kind === 'disagree') {
+      const { head } = sampleConversation(plan, 'b', closing.from + .27 * (closing.to - closing.from));
+      assert.ok(Math.abs(head.yaw) >= 13 * closing.size);
+    }
+  }
+});
+
+test('hands settle at different times when both people change their rest', () => {
+  const pair = participants.map(({ occupied, ...person }) => ({ ...person, rate: 0 }));
+  const offsets = [];
+  for (let seed = 0; seed < 32; seed++) {
+    const plan = planConversation({ seed, participants: pair, turns: [{ speaker: 'a', words, reactions: { b: 'disagree' } }] });
+    const [speaker, listener] = pair.map(({ id }) => plan.participants[id].rests[0]);
+    if (speaker && listener) offsets.push(listener.from - speaker.from);
+  }
+  assert.ok(new Set(offsets).size > 1, 'seeds vary the delay');
+  assert.ok(offsets.every(delay => delay > .32), 'the listener settles after the speaker');
+});
+
 test('a rest change takes place after the turn and fades the two postures together', () => {
   const turns = Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'b' : 'a', words, at: i * 3 }));
   const relaxed = { ...participants[0], rest: 'hanging', occupied: [], rate: 0 };

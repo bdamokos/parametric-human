@@ -236,7 +236,7 @@ function planSpeaker(person, turn, seed) {
   }
 }
 
-function listen(person, turn, seed) {
+function listen(person, turn, seed, nextTurn) {
   const { speaker, from, to, phrases, reactions } = turn, reply = reactions[person.id];
   const scriptedStance = reply === 'agree' || reply === 'disagree';
   const random = randomOf(seed, person.id, from, speaker, 'listen');
@@ -277,11 +277,17 @@ function listen(person, turn, seed) {
     const channels = acknowledgment ? /brow_raise|lid/ : /brow|lid|smile|lip_press|dimpler/;
     const face = Object.fromEntries(Object.entries(expressions).filter(([key, weight]) =>
       weight > 0 && channels.test(key)));
-    person.responses.push({ from, to, kind, direction, size: .82 + .36 * random(),
-      double: kind === 'agree' && random() < .28, face, ...acknowledgment && { acknowledgment } });
+    const closing = final && scriptedStance;
+    const response = { from, to, kind, direction, size: .82 + .36 * random(),
+      double: kind === 'agree' && random() < .28, face, ...acknowledgment && { acknowledgment } };
+    if (closing) {
+      const linger = 1.18 + .44 * randomOf(seed, person.id, from, 'settle')();
+      response.settleTo = Math.max(to, Math.min(to + linger, nextTurn, (after?.from ?? Infinity) - .08));
+    }
+    person.responses.push(response);
     last = to;
-    if (final && scriptedStance) {
-      person.looks.push({ from, to: to + .09, person: speaker, priority: 1 });
+    if (closing) {
+      person.looks.push({ from, to: Math.max(to + .09, response.settleTo), person: speaker, priority: 1 });
     } else if (kind === 'neutral' && !acknowledgment) {
       person.looks.push({ from: from + .10, to: to + .11, person: speaker,
         aside: direction * (10 + 9 * random()), down: 5 + 6 * random(), priority: 1 });
@@ -294,9 +300,10 @@ function planRests(person, floor, seed) {
   let value = person.clasped, free = -Infinity;
   for (const turn of [...floor].sort((a, b) => a.to - b.to)) {
     const random = randomOf(seed, person.id, turn.to, 'rest');
-    const from = turn.to + .18 + .21 * random();
-    if (from < free || random() > .52) continue;
-    const to = from + .76 + .31 * random();
+    const pause = .18 + .21 * random(), ready = random(), length = .76 + .31 * random();
+    const from = turn.to + pause + (person.id === turn.speaker ? 0 : .54 + .12 * random());
+    if (from < free || ready > .52) continue;
+    const to = from + length;
     person.rests.push({ from, to, before: value, after: 1 - value });
     value = 1 - value;
     free = to + .78;
@@ -322,8 +329,8 @@ export function planConversation({ participants, turns, seed = 0, opening = 110,
       last = turn.to;
     }
   }
-  for (const turn of floor) for (const person of members.values()) {
-    if (person.id !== turn.speaker) listen(person, turn, seed);
+  for (const [i, turn] of floor.entries()) for (const person of members.values()) {
+    if (person.id !== turn.speaker) listen(person, turn, seed, floor[i + 1]?.from ?? Infinity);
   }
   let from = floor[0].from, to = Math.max(...floor.map(turn => turn.to));
   for (const person of members.values()) {
@@ -346,7 +353,7 @@ export function planConversation({ participants, turns, seed = 0, opening = 110,
       track.sort(order);
       if (track.length) {
         from = Math.min(from, track[0].from);
-        for (const event of track) to = Math.max(to, event.to);
+        for (const event of track) to = Math.max(to, event.settleTo ?? event.to);
       }
     }
   }
@@ -404,26 +411,32 @@ function sampleConversationTrack(person, t) {
     brow = Math.max(brow, w * m.brow);
   }
   const r = person.responses[lastAt(person.responses, t)], face = {};
-  if (r && t < r.to) {
+  if (r && t < (r.settleTo ?? r.to)) {
     const u = (t - r.from) / (r.to - r.from);
     const reaction = pulse(u, 0, .56, 1);
-    for (const [key, weight] of Object.entries(r.face)) face[key] = reaction * weight;
+    const settle = r.settleTo > r.to ? rise(u, 0, .56) * (1 - rise(t, r.to, r.settleTo)) : 0;
+    const expression = reaction + .28 * settle * (1 - reaction);
+    for (const [key, weight] of Object.entries(r.face)) face[key] = expression * weight;
     if (r.acknowledgment) {
       pitch += 2.1 * r.size * reaction;
       brow += .13 * reaction;
     } else if (r.kind === 'agree') {
-      pitch += r.size * (10.4 * pulse(u, 0, r.double ? .33 : .43, r.double ? .63 : 1)
+      const down = (r.double ? .33 : .43) + (r.settleTo === undefined ? 0 : .04);
+      pitch += r.size * (10.4 * pulse(u, 0, down, r.double ? .63 : 1)
         + (r.double ? 5.5 * pulse(u, .55, .74, 1) : 0));
       const acknowledge = pulse(u, 0, .52, 1);
       tilt += r.direction * 2.3 * acknowledge;
       lids += .21 * acknowledge;
-      lean += 2.5 * acknowledge;
+      lean += 2.5 * acknowledge + .93 * settle;
+      z += .006 * settle;
     } else if (r.kind === 'disagree') {
-      yaw += r.direction * r.size * (12.2 * pulse(u, 0, .27, .61) - 10.1 * pulse(u, .39, .70, 1));
+      const strength = r.settleTo === undefined ? 1 : 1.23;
+      yaw += r.direction * r.size * strength * (12.2 * pulse(u, 0, .27, .61) - 10.1 * pulse(u, .39, .70, 1));
       const resist = pulse(u, 0, .55, 1);
       tilt += r.direction * 4.7 * resist;
-      furrow += .52 * pulse(u, 0, .40, 1);
-      lean -= 3.2 * resist;
+      furrow += .52 * pulse(u, 0, .40, 1) + .09 * settle;
+      lean -= 3.2 * resist + 1.12 * settle;
+      z -= .008 * settle;
       lids -= .25 * resist;
     } else {
       tilt += r.direction * r.size * 5.5 * pulse(u, 0, .53, 1);
