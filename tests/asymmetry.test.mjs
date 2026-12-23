@@ -39,7 +39,7 @@ test('everyone sampled is a little uneven, no two alike', () => {
   assert.ok(share < .15, 'shoulders more than 2 cm apart: ' + share);
 });
 
-test('one shoulder hangs lower with its arm, the head tilts and hair parts on the other side', { skip: !process.env.HUMAN_BASES }, async () => {
+test('one shoulder hangs lower with its arm, the head tilts and hair parts on the other side', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
   const base = await loadHuman(process.env.HUMAN_BASES + '/male_base.glb');
   const even = assembleHuman(base, { hair: 'side_part' });
   const human = assembleHuman(base, { hair: { id: 'side_part', mirror: true }, asymmetry: { seed: 3, face: 1, shoulders: .8, head: -1, smile: 1 } });

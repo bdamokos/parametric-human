@@ -51,7 +51,7 @@ test('browser modules import only each other and three', async () => {
 test('the two layers stay separate', async () => {
   assert.doesNotMatch(await read('src/shared/object-fields.mjs'), /^import/m);
   for (const name of await readdir(new URL('src/solvers/', root))) {
-    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:scapulohumeral|shoulder-girdle|cloth|arm-clearance|body-envelope|fingertips|hand-model|hand-library|hand-contact|hand-rest|handshape-angles|hair-motion|hanging-arms|seat-contact|object-fields|upload)\.mjs')/, name);
+    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:scapulohumeral|shoulder-girdle|cloth|arm-clearance|body-envelope|fingertips|hand-model|hand-library|hand-contact|hand-rest|handshape-angles|hair-motion|hanging-arms|pose-names|seat-contact|object-fields|upload)\.mjs')/, name);
   }
   for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
     for (const name of await readdir(new URL(folder, root))) {

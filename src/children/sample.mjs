@@ -1,5 +1,7 @@
 // Children as plain data: age, stature and what they wear. No Three.js, so this
 // also runs in a worker. Metres and years.
+import { asymmetryOf } from '../population/faces.mjs';
+import { createRandom, normalPoint } from '../population/math.mjs';
 import { statures } from './stature-data.mjs';
 import survey from './survey-data.mjs';
 
@@ -74,6 +76,13 @@ const JACKETS = ['#c2512f', '#2f5d8a', '#3f6b4f', '#7a3550', '#d0a23a', '#2e3542
 const BOTTOMS = { sweatshirt: ['#3a4152', '#5b6470', '#2b2f36', '#6d6252'], hoodie: ['#3f5a7a', '#2f4661', '#54708c'],
   dress: ['#2c3040', '#5a5f66', '#3b2f3f'], jacket: ['#56503f', '#3a4152', '#2f4661'] };
 
+// Traits of the face in which children differ, in units of `recipe.face`.
+const FACE = ['nose_width', 'nose_length', 'nose_bridge', 'nose_tilt', 'jaw_width', 'chin_height', 'cheeks', 'cheekbones', 'lips', 'mouth_width',
+  'brow_height', 'brow_tilt', 'eye_distance', 'eye_tilt'];
+function drawFace(random) {
+  return Object.fromEntries(FACE.map(name => [name, +Math.max(-1, Math.min(1, .4 * normalPoint(.003 + .994 * random()))).toFixed(2)]));
+}
+
 // One child, drawn with `random`, a function that gives numbers from 0 to 1.
 // `ages` is [from, to], by default those who walk by themselves, `region` a stature region, a country code or a
 // population of the sampler, and `look` { tone, fair, coiled } if you have one.
@@ -95,9 +104,10 @@ export function drawChild(random, { ages = [3.5, oldest], sex, region = 'western
   const outfit = pick(gender === 'female' ? ['sweatshirt', 'hoodie', 'dress', 'dress', 'jacket'] : ['sweatshirt', 'hoodie', 'hoodie', 'jacket'], u[6]);
   const top = pick(outfit === 'jacket' ? JACKETS : TOPS, u[7]), colors = { top, bottom: pick(BOTTOMS[outfit], u[8]) };
   if (outfit !== 'jacket') colors.trim = top;
+  const features = createRandom(Math.floor(u[13] * 4294967296));
   return { sex: gender, age, dimensions: { stature }, child: { base: childBase(age), outfit, colors,
     hair: { id: pick(STYLES[gender][coiled ? 'coiled' : 'straight'], u[9]), color: pick(colours.hair, u[10]) },
-    skinHex: pick(colours.skin, u[11]), irisHex: pick(colours.eyes, u[12]) } };
+    skinHex: pick(colours.skin, u[11]), irisHex: pick(colours.eyes, u[12]), face: drawFace(features), asymmetry: asymmetryOf(gender, age, features) } };
 }
 
 // Options of assembleChild for a child that was drawn. Load the base of the age

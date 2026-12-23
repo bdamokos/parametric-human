@@ -32,6 +32,9 @@ export const childOutfits = Object.freeze({
 export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', 'pixie', 'bob', 'french_bob', 'lob',
   'ponytail', 'low_ponytail', 'twin_braids', 'side_braid', 'half_up', 'long_straight', 'short_curls', 'curly_bob', 'afro', 'twist_out']);
 
+// A child's skin has finer pores, less shine and shallower folds than an adult's.
+const youngSkin = { oil: .15, pores: .4, creases: .6, moles: .1 };
+
 const own = (table, name) => Object.hasOwn(table, name);
 
 // Options of planFootsteps for the walk of a child of this age. Strides vary
@@ -48,7 +51,7 @@ function childMeta(base) {
 
 // One child of the age of the base. `stature` in metres scales the whole figure
 // and defaults to today's mean in high-income western countries.
-export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop', stature, ...recipe } = {}, options = {}) {
+export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop', stature, skin, ...recipe } = {}, options = {}) {
   const { scene, meta } = childMeta(base);
   for (const name of ['wardrobe', 'morphs', 'build', 'age', 'accessories']) {
     if (recipe[name] !== undefined) throw new RangeError('A child figure takes no ' + name);
@@ -79,7 +82,7 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
   const registry = { variant: () => meta.variant, get: () => ({ stage: 'child' }) };
   const library = { wardrobe: people.wardrobe, resolve: r =>
     people.resolve({ hair: r.hair }).map(plugin => ({ ...plugin, families: null })) };
-  const figure = assembleFigure('child', dressed, { ...recipe, hair, heightScale: height / mean }, { ...options, registry, library });
+  const figure = assembleFigure('child', dressed, { ...recipe, hair, skin: { ...youngSkin, ...skin }, heightScale: height / mean }, { ...options, registry, library });
   const resources = [], simple = !figure.atLeast('cloth', 'woven');
   const materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
