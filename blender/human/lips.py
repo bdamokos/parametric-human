@@ -323,9 +323,13 @@ def targets(ctx):
     ctx.expression['expr_lip_stretch'] += lip.full(move)
 
     # Drawn together and forward, like the neck of a pouch. The jaw opens it.
+    # At rest the corners lie higher than the middle. They come down level with
+    # it, or the opening would be a half moon, and the upper lip covers the teeth.
     near, wide = lip.near(12, 34), lip.near(14, 46)
+    line = .5*(lip.column(p, 1)+lip.column(p, -1))[:, 2]/k
+    level = line[np.argmin(abs(c.across)+abs(c.d)/9)]-line
     move = lip.push(near, forward=6.4*(.45+.55*soft))
-    move += lip.push(wide, wide=-.49)+lip.push(near, up=-1.1*middle)
+    move += lip.push(wide, wide=-.49)+lip.push(near, up=1.7*level-1.5)
     move = lip.roll(move, -10, 1, near*soft)
     move = lip.roll(move, -12, -1, near*soft)
     ctx.expression['expr_lip_pucker'] = lip.full(lip.meet(move))
