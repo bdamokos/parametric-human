@@ -191,8 +191,8 @@ export function thin({ position, normal, uv, color, joints, weights, index }, er
     const e = planes[at] * x * x + planes[at + 4] * y * y + planes[at + 7] * z * z + planes[at + 9] + 2 * (planes[at + 1] * x * y + planes[at + 2] * x * z + planes[at + 5] * y * z + planes[at + 3] * x + planes[at + 6] * y + planes[at + 8] * z);
     return Math.abs(e) / (planes[at + 10] || 1);
   };
-  // The same for what vertex `a` shows, once `b` shows it.
   let patch = 0;
+  // The same for what vertex `a` shows, once `b` shows it.
   const like = (a, b) => {
     const at = kinds * a, w = fields[at + 10], x = position[3 * b], y = position[3 * b + 1], z = position[3 * b + 2];
     if (!w) return 0;
