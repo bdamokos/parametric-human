@@ -59,6 +59,8 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     if family['stage'] != 'adult' or variant['macro']['age'] < .5:
         raise ValueError(f'{family_id}/{variant_id} does not describe an adult')
     source = Source(variant)
+    # MakeHuman sliders that give the family a face of its own.
+    source.rest = source.rest+source.mix(variant.get('features', {}))
     if 'proportions' in variant:
         proportions.apply(source, variant['proportions'])
     ctx = SimpleNamespace(source=source, family=family_id, variant=variant_id)
@@ -87,7 +89,8 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     ctx.expression = {name: shifted[name] for name in ctx.expression}
     brows.expressions(source, ctx.rest, ctx.eyes, ctx.expression)
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
-    smile.lift(ctx.rest, ctx.eyes, ctx.expression)
+    smile.lift(ctx.source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression)
+    ctx.rest = smile.calm(ctx.rest, ctx.expression)
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
     anchors = hands.anchors(source, ctx.rest, joints)

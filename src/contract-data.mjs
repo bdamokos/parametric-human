@@ -504,7 +504,16 @@ export default {
             "shoulderDepth": 0.0339,
             "upperarm": 0.2767,
             "lowerarm": 0.2658,
-            "hand": 0.1876
+            "hand": 0.1876,
+            "cheekWidth": 0.137,
+            "jawWidth": 0.1105
+          },
+          "features": {
+            "chin/chin-height-decr": 0.4,
+            "chin/chin-jaw-drop-decr": 0.4,
+            "mouth/mouth-angles-up": 0.3,
+            "eyebrows/eyebrows-trans-up": 0.3,
+            "eyebrows/eyebrows-trans-backward": 0.5
           }
         }
       }
@@ -542,7 +551,13 @@ export default {
             "shoulderDepth": 0.0346,
             "upperarm": 0.2823,
             "lowerarm": 0.2695,
-            "hand": 0.1889
+            "hand": 0.1889,
+            "cheekWidth": 0.1435,
+            "jawWidth": 0.12
+          },
+          "features": {
+            "mouth/mouth-angles-up": 0.35,
+            "eyebrows/eyebrows-trans-up": 0.12
           }
         }
       }
