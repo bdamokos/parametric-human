@@ -283,7 +283,9 @@ function derive(human, things, side, { levels = crowdLevels, clips = {}, size = 
     const look = [...atlas.surface, Array.from(mesh.source, v => under[v])], from = Uint32Array.from([...mesh.source.keys(), ...twins.keys()]), pick = (list, size) => Float32Array.from({ length: size * from.length }, (_, i) => list[size * from[Math.floor(i / size)] + i % size]);
     return {
       texels, position: pick(mesh.position, 3), normal: Int8Array.from(pick(normal, 3), (v, i) => Math.round((i < 3 * n ? 127 : -127) * v)), uv: Uint16Array.from(pick(mesh.uv, 2), v => Math.round(65535 * v)),
-      index: Uint16Array.from(tipsify(index, from.length)), ...pinch(weights, from.map(v => mesh.source[v]), limit), surface: Uint8Array.from({ length: 4 * from.length }, (_, i) => Math.round(255 * look[i & 3][from[i >> 2]])),
+      index: Uint16Array.from(tipsify(index, from.length)), ...pinch(weights, from.map(v => mesh.source[v]), limit),
+      // An inside is always drawn farther away, as the cloth before it may be.
+      surface: Uint8Array.from({ length: 4 * from.length }, (_, i) => Math.round(255 * ((i & 3) === 3 && i >> 2 >= n ? 1 : look[i & 3][from[i >> 2]]))),
       ...compress(atlas, texels), charts: mesh.charts, metres: mesh.metres,
     };
   });

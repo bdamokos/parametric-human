@@ -773,6 +773,29 @@ test('a skirt that hangs lower on one side stays open at its edge, with a lid we
   assert.ok(hem > 100 && mesh.under.includes(1));
 });
 
+test('the inside of a skirt never comes before its outside, not even below a coat', () => {
+  // What a coat hangs over is drawn farther away than it is. An inside right
+  // behind it that stayed would show through.
+  const skirt = definePlugin({
+    id: 'skirt',
+    install({ addMesh, own }) {
+      const hang = (name, color, r, top, low) => addMesh(new Mesh(own(new CylinderGeometry(.8 * r, r, top - low, 48, 12, true).translate(0, (top + low) / 2, 0)), own(new MeshStandardMaterial({ name, color, side: DoubleSide }))), { bone: 'pelvis', space: 'template' });
+      hang('Skirt', '#ff2000', .3, 1, .4);
+      hang('Coat', '#2040ff', .34, 1, .7);
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [skirt] }), { levels: [{ position, normal, surface }] } = bakePerson(human, { levels: [{ ...small[0], texels: 64, size: .016 }] }), first = new Map(), seen = [];
+  human.dispose();
+  // Insides are the same triangles facing the other way, after all the others.
+  for (let v = 0; v < position.length / 3; v++) {
+    const key = position.subarray(3 * v, 3 * v + 3).join(), other = first.get(key);
+    if (other === undefined) first.set(key, v);
+    else if ([0, 1, 2].every(k => normal[3 * v + k] === -normal[3 * other + k])) seen.push([surface[4 * v + 3], surface[4 * other + 3]]);
+  }
+  assert.ok(seen.filter(([, outside]) => outside === 255).length > 20 && seen.some(([, outside]) => outside === 0), `${seen.length} pairs`);
+  assert.ok(seen.every(([inside]) => inside === 255), `${seen.filter(([inside]) => inside < 255).length} of ${seen.length} insides stay`);
+});
+
 test('a leg counts as covered where a jacket hangs over it, and only there', () => {
   // A jacket down to .5 m around a leg, and an arm 3 cm beside the leg.
   const leg = new CylinderGeometry(.07, .07, .8, 48, 40).translate(0, .4, 0), jacket = new CylinderGeometry(.1, .1, .4, 48, 20, true).translate(0, .7, 0), lid = new CylinderGeometry(.1, .1, .01, 48, 1).translate(0, .9, 0), arm = new CylinderGeometry(.04, .04, .3, 32, 20).translate(.14, .25, 0);
