@@ -14,7 +14,8 @@ export function expectNames(given, names, label) {
 
 // Where a hand rests on a lap: how far along the thigh, how far in towards the
 // other one and how far its fingers turn there, on the other hand or on a rail.
-const lap = ['along', 'inward', 'turn', 'on', 'rail'];
+// `held` is what planSitting found there.
+const lap = ['along', 'inward', 'turn', 'on', 'rail', 'held'];
 
 export function checkPose({ joints: given, handForce, handRest, dominantHand }) {
   for (const name in given) {

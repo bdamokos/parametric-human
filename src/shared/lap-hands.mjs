@@ -418,7 +418,8 @@ export function restHands(skeleton, { share, along, feet, rest }, level = 0, aft
   const rig = rigFor(skeleton), L = rig.legLength;
   const forward = feet.left.hip.clone().sub(feet.right.hip).cross(Y).normalize();
   const body = { feet, forward, facing: rotation(Y, Math.atan2(forward.x, forward.z)) };
-  const clothes = clothedBody(skeleton, level);
+  let clothes;
+  const starts = {};
   // A hand that lies on the other one goes last.
   for (const side of rest.left?.on ? [...sides].reverse() : sides) if (share[side]) {
     const { rail: given, along: _, ...how } = rest[side] ?? {}, rail = given && new Vector3().fromArray(given);
@@ -427,10 +428,10 @@ export function restHands(skeleton, { share, along, feet, rest }, level = 0, aft
     hand.b.traverse(b => { if (b.isBone) bones.push(b); });
     const hanging = bones.map(b => b.quaternion.clone()), chain = armChain(skeleton, side, body);
     carryShoulder(chain, rail ? nearRail(chain, rail, L) : nearThigh(chain, feet[side], L, along[side]), release);
-    const start = restHand(skeleton, side, chain, clothes, { ...how, feet, length: L, along: along[side], rail });
+    const start = starts[side] = how.held ? keepHand(skeleton, side, chain, how) : restHand(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), { ...how, feet, length: L, along: along[side], rail });
     if (release) {
       const away = roundThigh(start, chain);
-      letGo(skeleton, side, chain, clothes, start, { release, away, lift: away.clone().multiplyScalar(.1 * L * Math.sin(Math.PI * release)) });
+      letGo(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), start, { release, away, lift: away.clone().multiplyScalar(.1 * L * Math.sin(Math.PI * release)) });
     }
     after?.(side);
     if (release) {
@@ -440,4 +441,32 @@ export function restHands(skeleton, { share, along, feet, rest }, level = 0, aft
       shoulderGirdle(skeleton).drive(side);
     }
   }
+  return starts;
+}
+
+// Feeling for the cloth anew in every frame makes a hand twitch with a breath.
+// This is `rest` with what each hand found there now, as plain numbers in the
+// space of the thigh below it: wrist, palm, elbow swing and finger joints.
+const thighBelow = (skeleton, side, on = side) => rigFor(skeleton)[on].hip.b;
+const fingerBones = (skeleton, side) => {
+  const joints = [], { hand } = rigFor(skeleton)[side];
+  hand.b.traverse(b => { if (b.isBone && b !== hand.b) joints.push(b); });
+  return joints;
+};
+export function holdLap(skeleton, rest) {
+  const lap = findLap(skeleton, sides, rest), starts = restHands(skeleton, lap);
+  return Object.fromEntries(sides.filter(side => rest[side]).map(side => {
+    const { rail, on } = rest[side], start = starts[side];
+    if (rail || !start || lap.share[side] < .8) return [side, rest[side]];
+    const thigh = thighBelow(skeleton, side, on), turn = thigh.getWorldQuaternion(new Quaternion()).invert();
+    return [side, { ...rest[side], held: [thigh.worldToLocal(start.target.clone()), turn.multiply(start.palm), start.swing, ...fingerBones(skeleton, side).map(b => b.quaternion)].flatMap(x => x.toArray?.() ?? x) }];
+  }));
+}
+function keepHand(skeleton, side, chain, { on, held }) {
+  const thigh = thighBelow(skeleton, side, on), target = thigh.localToWorld(new Vector3().fromArray(held));
+  const palm = thigh.getWorldQuaternion(new Quaternion()).multiply(new Quaternion().fromArray(held, 3));
+  fingerBones(skeleton, side).forEach((b, i) => b.quaternion.fromArray(held, 8 + 4 * i));
+  chain.swing = held[7];
+  const position = reach(chain, target, palm, 0), { hip, knee } = rigFor(skeleton)[on ?? side];
+  return { position, target, palm, contact: 'thigh', normal: Y.clone().projectOnPlane(at(knee.b).sub(at(hip.b)).normalize()).normalize(), swing: chain.swing };
 }

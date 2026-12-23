@@ -3,6 +3,7 @@
 // trunk is and what the hands do. Degrees, positive to the left and down.
 // Metres. Sources: docs/life.md.
 import { Vector3 } from 'three';
+import { holdLap } from '../shared/lap-hands.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { planHandUse } from './standing-hands.mjs';
@@ -94,6 +95,10 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
     pose.handRest = { left: rest(23, 1), right: rest(26, -1) };
     // On a chair with armrests both arms use them, or just one.
     if (use === 'armrests') for (const side of rails) if (rails.length === 1 || side === over || chance(29) < .55) pose.handRest[side] = { rail: armrests[side] };
+  }
+  if (pose.handRest) {
+    human.setPose(pose);
+    pose.handRest = holdLap(human.skeleton, pose.handRest);
   }
   return { pose, hands: use, legs: manner };
 }
