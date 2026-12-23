@@ -108,16 +108,27 @@ export function strainTable(mesh, names) {
   return table;
 }
 
-/** The table as a texture. Vertex `row` and target `t` lie at (row % 32 * width + t, row / 32). */
+/**
+ * The table as a texture for one figure more. Figures with the same face share
+ * it, and the last one to call `release` frees it. Vertex `row` and target `t` lie
+ * at (row % 32 * width + t, row / 32).
+ */
 export function strainTexture(table) {
-  if (table.texture) return table.texture;
+  const release = () => {
+    if (--table.users) return;
+    table.texture.dispose();
+    table.texture = null;
+  };
+  table.users = (table.users ?? 0) + 1;
+  if (table.texture) return { texture: table.texture, release };
   const { width, values, count } = table, w = width * COLUMNS, h = Math.max(1, Math.ceil(count / COLUMNS));
   const data = new Uint16Array(4 * w * h);
   for (let i = 0; i < values.length; i++) data[i] = DataUtils.toHalfFloat(values[i]);
   const texture = new DataTexture(data, w, h, RGBAFormat, HalfFloatType);
   texture.minFilter = texture.magFilter = NearestFilter;
   texture.needsUpdate = true;
-  return table.texture = texture;
+  table.texture = texture;
+  return { texture, release };
 }
 
 /** Strain on every vertex for the current weights: the sum the shader makes. */
