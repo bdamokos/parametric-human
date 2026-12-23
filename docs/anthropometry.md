@@ -31,6 +31,7 @@ A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in me
 | `count`, `seed` | 1, 1 | How many people, and which ones |
 | `women` | as they come | Share of women, or give `sex: 'female'` or `'male'` |
 | `age` | `[18, 95]` | A band or one age. Inside a band the ages follow the population |
+| `children` | 0 | Share of [children](children.md#a-mixed-crowd) among them, for street scenes. All other options are for adults |
 | `percentiles` | | `{ thumbTipReach: [5, 95] }`, counted within the group you ask for |
 | `percentilesOf` | the group | Another reference, for example `{ age: [18, 90] }` |
 | `limits` | | `{ stature: [1.5, 1.9] }` |

@@ -8,6 +8,7 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { assembleChild, childAges, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, pressButton } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
+import { samplePeople } from 'parametric-human/population';
 import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
 import { evaluateQueue, planQueue } from 'parametric-human/solvers/queue';
@@ -32,6 +33,12 @@ test('a drawn child repeats, always wears an outfit and has the stature of its r
     for (const slot in child.colors) assert.ok(slot in childOutfits[child.outfit].cloth, child.outfit + ' has no ' + slot);
   }
   close(people.reduce((sum, p) => sum + p.dimensions.stature / 600, 0), childStature(7), .008, 'mean stature');
+  // A group has children only when asked, and the adults in it stay who they are.
+  const adults = samplePeople({ count: 200, seed: 5 }), mixed = samplePeople({ count: 200, seed: 5, children: { share: .2, ages: [6, 12] } });
+  assert.ok(adults.every(person => !person.child));
+  mixed.forEach((person, i) => person.child ? assert.ok(person.age >= 6 && person.age <= 12) : assert.deepEqual(person, adults[i]));
+  close(mixed.filter(person => person.child).length / 200, .2, .08, 'share of children');
+  for (const children of [2, { ages: [4, 9] }]) assert.throws(() => samplePeople({ children }), RangeError);
   for (const bad of [{ ages: [2, 9] }, { ages: [4, 18] }, { sex: 'boy' }]) assert.throws(() => drawChild(random, bad), RangeError);
 });
 
