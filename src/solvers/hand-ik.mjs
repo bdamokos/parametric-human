@@ -483,14 +483,19 @@ function solve(r, goals, options) {
 // For arm-motion.mjs, which follows the same arm through time.
 export const armChain = { rig, request, setup, bodyAxes, collar, circle, bender, place, obstacles, poseDigits, orient };
 
+function inRoom(target) {
+  if (target.frame || target.over) throw new TypeError('A target on a joint needs planArmMotion or createArmMotion');
+  return target;
+}
+
 export function solveHandChain(skeleton, side, target, opts = {}) {
   const r = rig(skeleton);
-  return solve(r, [request(r[sideKey(side)], target)], opts)[0];
+  return solve(r, [request(r[sideKey(side)], inRoom(target))], opts)[0];
 }
 
 export function solveTwoHandTargets(skeleton, leftTarget, rightTarget, opts = {}) {
   const r = rig(skeleton);
-  const [left, right] = solve(r, [request(r.l, leftTarget), request(r.r, rightTarget)], opts);
+  const [left, right] = solve(r, [request(r.l, inRoom(leftTarget)), request(r.r, inRoom(rightTarget))], opts);
   return { left, right };
 }
 

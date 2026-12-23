@@ -21,6 +21,8 @@ const calm = { swivel: .2, bend: .13, detour: .07, ease: .06 };
 const knot = .1; // seconds between control points
 const haste = 1; // metres a second at which a contact may push an arm
 const reachable = .1; // metres at which a live arm begins to mind the other one
+const approach = .12; // metres from which a live hand comes down on the other arm
+const patience = .3; // seconds that a live arm waits behind the body before it cuts through
 // A detour in metres costs its square. A contact costs this many times more.
 const firm = 400, air = .003;
 // So does each metre that a hand is kept from a place it is meant to touch.
@@ -49,16 +51,23 @@ function targetsOf(value) {
     // An ease can round to a hair past its ends.
     if (!(weight > -1e-9 && weight < 1 + 1e-9)) throw new RangeError('Expected weight from 0 to 1');
     if (!(weight > 0)) continue;
-    const goal = goals[side] = { ...target, weight: Math.min(1, weight) };
-    // Accept the plain lists of a channel mixer, and callers who use one vector
-    // over and over.
-    for (const key of ['position', 'palmNormal', 'fingerDir', 'elbowPole', 'quaternion']) {
-      if (Array.isArray(goal[key])) goal[key] = (key === 'quaternion' ? q() : v()).fromArray(goal[key]);
-      else if (goal[key]?.clone) goal[key] = goal[key].clone();
-    }
+    goals[side] = { ...copied(target), weight: Math.min(1, weight) };
   }
   return goals;
 }
+
+// Accept the plain lists of a channel mixer, and callers who use one vector
+// over and over. `over` holds the target below while the owner changes.
+function copied(target) {
+  const goal = { ...target };
+  for (const key of ['position', 'palmNormal', 'fingerDir', 'elbowPole', 'quaternion']) {
+    if (Array.isArray(goal[key])) goal[key] = (key === 'quaternion' ? q() : v()).fromArray(goal[key]);
+    else if (goal[key]?.clone) goal[key] = goal[key].clone();
+  }
+  if (goal.over) goal.over = copied(goal.over);
+  return goal;
+}
+const onJoint = target => Boolean(target?.frame || target?.over);
 
 // The base pose of the arms, whoever set it. Our own result is taken off
 // again first, so solving twice changes nothing.
@@ -229,12 +238,22 @@ function createCrew(skeleton, options) {
   }
 
   // A target given in the space of a joint, where that joint is now.
-  function placed(target) {
+  function placed({ over, share = 1, ...target }) {
+    if (over) {
+      const a = placed(over), b = placed(target), out = { ...b, position: a.position.lerp(b.position, share), contact: MathUtils.lerp(a.contact ?? 0, b.contact ?? 0, share) };
+      if (a.quaternion && b.quaternion) out.quaternion = a.quaternion.slerp(b.quaternion, share);
+      for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) if (a[key] && b[key]) out[key] = a[key].lerp(b[key], share);
+      return out;
+    }
+    if (!target.frame) return { ...target, position: target.position.clone() };
     const joint = r.bones[target.frame], turn = rotation(joint), now = { ...target, position: target.position.clone().applyMatrix4(joint.matrixWorld) };
     if (target.quaternion) now.quaternion = turn.clone().multiply(target.quaternion);
     for (const key of ['palmNormal', 'fingerDir']) if (target[key]) now[key] = target[key].clone().applyQuaternion(turn);
     return now;
   }
+
+  // The joints that a target sits on, and the share of each.
+  const seats = ({ over, share = 1, frame }, part = 1) => [...frame ? [{ frame, share: part * (over ? share : 1) }] : [], ...over ? seats(over, part * (1 - share)) : []];
 
   // The arm that carries this joint, and which part of it.
   function carrier(name) {
@@ -259,24 +278,24 @@ function createCrew(skeleton, options) {
   function begin(targets) {
     base();
     const goals = targetsOf(targets), list = [];
-    if (sides.some(side => goals[side]?.frame)) r.pelvis.updateWorldMatrix(true, true);
+    if (sides.some(side => onJoint(goals[side]))) r.pelvis.updateWorldMatrix(true, true);
     for (const l of limbs) {
       const asked = goals[l.side];
       if (!asked) continue;
-      const by = asked.frame ? carrier(asked.frame) : null, g = request(l.arm, asked.frame ? placed(asked) : asked);
-      if (by?.side === l.side) throw new RangeError('A hand cannot follow its own arm');
-      Object.assign(g, { side: l.side, limb: l, asked, carried: by && goals[by.side] ? by : null, contact: clamp(asked.contact ?? 0, 0, 1) * smoothstep(asked.weight, .8, 1) });
+      const by = seats(asked).map(seat => ({ ...carrier(seat.frame), share: seat.share })).filter(seat => seat.side), now = onJoint(asked) ? placed(asked) : asked, g = request(l.arm, now);
+      if (by.some(seat => seat.side === l.side)) throw new RangeError('A hand cannot follow its own arm');
+      Object.assign(g, { side: l.side, limb: l, asked, carried: by.length && goals[by[0].side] ? by : null, contact: clamp(now.contact ?? 0, 0, 1) * smoothstep(asked.weight, .8, 1) });
       list.push(g);
     }
     if (list[0]?.carried) list.reverse();
     if (list[0]?.carried) throw new RangeError('Two hands cannot follow each other');
     // Lean for a carried hand as far as for the arm that carries it.
-    if (list[1]?.carried) list[1].position.copy(list[0].position);
+    if (list[1]?.carried) list[1].position.lerp(list[0].position, list[1].carried.reduce((sum, seat) => sum + seat.share, 0));
     if (list.length) setup(r, list, options.spine !== false, options.spineWeight);
     else r.pelvis.updateWorldMatrix(true, true);
     const axes = bodyAxes(r), outline = feel();
     for (const g of list) {
-      if (g.asked.frame) aim(g, axes);
+      if (onJoint(g.asked)) aim(g, axes);
       collar(g, axes);
       g.circle = circle(g, g.position, axes);
     }
@@ -332,16 +351,17 @@ function createCrew(skeleton, options) {
   // Both arms, the body and what the targets ask, as they stand.
   function snapshot({ axes, outline, goals }) {
     // Where along the other arm the target of a carried hand lies.
-    const share = g => {
-      const { arm } = limbs.find(l => l.side === g.carried.side), { part } = g.carried, [a, b] = part === 'upper' ? [arm.upper, arm.lower] : [arm.lower, arm.hand];
+    const lever = (g, { side, part }) => {
+      const { arm } = limbs.find(l => l.side === side), [a, b] = part === 'upper' ? [arm.upper, arm.lower] : [arm.lower, arm.hand];
       if (part === 'clavicle') return [0, 0];
       if (part === 'hand') return [0, 1];
       const from = point(a), along = point(b).sub(from), t = clamp(g.position.clone().sub(from).dot(along) / along.lengthSq(), 0, 1);
       return part === 'upper' ? [t, 0] : [1 - t, t];
     };
+    const levers = g => g.carried.reduce((sum, seat) => lever(g, seat).map((x, i) => sum[i] + seat.share * x), [0, 0]);
     return { axes, outline, chest: r.chest.matrixWorld.clone(), trust: trust(goals, .08 * outline.scale), arms: limbs.map(l => {
       const g = goals.find(g => g.side === l.side), weight = g?.weight ?? 0;
-      return { side: l.side, weight, contact: g?.contact ?? 0, carried: g?.carried ? share(g) : null, free: smoothstep(weight, 0, .3), ...stance(l) };
+      return { side: l.side, weight, contact: g?.contact ?? 0, carried: g?.carried ? levers(g) : null, lands: g?.carried && g.normal ? { share: g.carried.reduce((sum, seat) => sum + seat.share, 0), on: g.position.clone(), away: g.normal.clone().negate() } : null, free: smoothstep(weight, 0, .3), ...stance(l) };
     }) };
   }
 
@@ -938,7 +958,7 @@ function chase(x, vel, goal, rate, dt) {
 // other arm is a wall: a hand that runs into it slides along it or waits.
 function createGuard(crew) {
   const detour = new Float64Array(8), speed = new Float64Array(8), aim = new Float64Array(8);
-  let seen = null, held = null, path = null;
+  let seen = null, held = null, path = null, waited = [0, 0];
 
   // One detour round the body that does for all these moments, starting from the
   // last one.
@@ -996,8 +1016,17 @@ function createGuard(crew) {
 
   // The detours that suit this moment, if the other arm were not there.
   function wanted(present, dt) {
-    const goal = around([present, foresee(present, seen, dt, .07)]);
+    const goal = around([present, foresee(present, seen, dt, .07)]).slice();
     seen = present;
+    // A hand comes down on the other arm from the side it will lie on, so that
+    // it does not get caught behind it.
+    const { axes } = present;
+    present.arms.forEach(({ lands, wrist, weight }, i) => {
+      if (!lands) return;
+      const to = v().subVectors(wrist, lands.on), height = to.dot(lands.away), beside = to.addScaledVector(lands.away, -height).length();
+      const lift = lands.share * smoothstep(weight, 0, .5) * Math.max(0, Math.min(beside, approach) - height);
+      ['x', 'y', 'z'].forEach((axis, k) => { goal[4 * i + 1 + k] += lift * lands.away.dot(axes[axis]); });
+    });
     return goal.map((x, i) => present.arms[i >> 2].free * clamp(x, i % 4 ? -.2 : -1.2, i % 4 ? .2 : 1.2));
   }
 
@@ -1007,17 +1036,18 @@ function createGuard(crew) {
     const brake = Math.exp(-dt / .05), gaps = new Array(pairs.length).fill(-reachable);
     crew.contacts(moment, from, undecided(), (depth, slopes, free, kind, id) => { if (kind === 'arms') gaps[id] = depth; }, reachable);
     const limits = gaps.map(depth => depth < 0 ? depth * brake : Math.max(0, depth - 1.5 * dt));
-    const rows = [], floor = new Map(), mass = to.map((_, i) => i % 4 ? 1 + 20 * moment.arms[i >> 2].contact : .15 ** 2);
+    const through = waited.map(t => haste * Math.max(0, t - patience)), rows = [], floor = new Map(), mass = to.map((_, i) => i % 4 ? 1 + 20 * moment.arms[i >> 2].contact : .15 ** 2);
     // As deep into the body as they were or would like to be, but no deeper.
     for (const [detour, back] of [[goal, 0], [from, dt]]) crew.contacts(moment, detour, undecided(), (depth, slopes, free, kind, id) => {
       if (kind === 'body') floor.set(id, Math.max(floor.get(id) ?? .005, depth - back));
     }, 0);
+    const owner = id => Math.floor(id / feelers.length);
     let x = Float64Array.from(from), clear = true;
     for (let turn = 0; turn < 12; turn++) {
       rows.length = 0;
       crew.contacts(moment, x, undecided(), (depth, slopes, free, kind, id) => {
-        const slack = kind === 'body' ? floor.get(id) ?? .005 : limits[id];
-        rows.push({ slopes, room: slack - depth, load: 0, give: slopes.reduce((sum, y, i) => sum + y * y / mass[i], 0) });
+        const slack = kind === 'body' ? (floor.get(id) ?? .005) + through[owner(id)] : limits[id];
+        rows.push({ slopes, by: kind === 'body' ? owner(id) : -1, room: slack - depth, load: 0, give: slopes.reduce((sum, y, i) => sum + y * y / mass[i], 0) });
       }, reachable);
       let pace = 1;
       for (const i of [0, 4]) {
@@ -1037,6 +1067,14 @@ function createGuard(crew) {
       x = next;
       if (pace === 1 && (clear || moved < 2e-4)) break;
     }
+    // An arm that began inside the thigh can have the thigh between it and its
+    // target for good.
+    const there = crew.bent(moment, goal), here = crew.bent(moment, x), was = crew.bent(moment, from), met = rows.some(row => row.load && row.by < 0);
+    waited = waited.map((t, i) => {
+      const left = here[i][1].distanceTo(there[i][1]), headway = was[i][1].distanceTo(there[i][1]) - left;
+      if (met || left < .03) return 0;
+      return rows.some(row => row.load && row.by === i) && headway < .1 * dt ? Math.min(patience + .15, t + Math.min(dt, .1)) : t;
+    });
     return x;
   }
 
@@ -1086,6 +1124,7 @@ function createGuard(crew) {
     idle: () => !detour.some(x => Math.abs(x) > 1e-4),
     forget() {
       seen = held = path = null;
+      waited = [0, 0];
       for (const list of [detour, speed, aim]) list.fill(0);
     },
   };

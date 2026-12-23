@@ -149,11 +149,14 @@ function mixHand(below, above, w) {
   const top = { ...above, weight: above.weight ?? 1 };
   if (!below) return { ...top, weight: top.weight * w };
   const weight = mixShare(below.weight, top.weight, w), u = weight > 0 ? Math.min(1, w * top.weight / weight) : 1;
+  // Only the arm solver knows how two joints stand to each other.
+  if (below.over || (below.frame ?? null) !== (top.frame ?? null)) return u === 1 ? { ...top, weight } : u ? { ...top, weight, share: u, over: below } : { ...below, weight };
   const out = { ...(u < .5 ? below : top), weight, position: mixPoints(list(below.position), list(top.position), u) };
   if (below.quaternion && top.quaternion) out.quaternion = mixTurns(list(below.quaternion), list(top.quaternion), u);
   for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) {
     if (below[key] && top[key]) out[key] = mixPoints(list(below[key]), list(top[key]), u);
   }
+  if (below.contact !== undefined || top.contact !== undefined) out.contact = mix(below.contact ?? 0, top.contact ?? 0, u);
   return out;
 }
 

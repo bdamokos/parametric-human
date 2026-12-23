@@ -246,6 +246,15 @@ test('hands that are meant to meet do', t => {
   plan.solve(1);
   human.root.updateMatrixWorld(true);
   assert.ok(at(bones.hand_r).distanceTo(hand.localToWorld(on.position.clone())) < .007, 'a hand leaves the one it lies on');
+  // Halfway to a target of another owner in the room, as a mixer gives it.
+  const task = { position: v(-.2, c.y, c.z + .35), palmNormal: v(1, 0, 0), fingerDir: v(0, .5, 1) }, mixer = createChannelMixer({ layers: { rest: { priority: 1 }, task: { priority: 2 } } });
+  mixer.claim('rest', { channels: ['hand_r'], at: -9 });
+  mixer.claim('task', { channels: ['hand_r'], at: 0, fadeIn: 1 });
+  const arm = createArmMotion(skeleton), goal = mixer.mix(.5, {}, { rest: { hands: { hand_r: on } }, task: { hands: { hand_r: task } } }).hands;
+  pose();
+  arm.solve({ left, ...goal }, 0);
+  human.root.updateMatrixWorld(true);
+  assert.ok(at(bones.hand_r).distanceTo(hand.localToWorld(on.position.clone()).lerp(task.position, .5)) < .003, 'the way from a joint to a place in the room');
   assert.throws(() => planArmMotion(skeleton, () => ({ left: { ...on, frame: 'hand_r' }, right: on }), { to: 1, pose }), /follow/);
 });
 
