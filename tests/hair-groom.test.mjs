@@ -1,7 +1,6 @@
 // The renderer replaces the posed brow and lash tubes with finer curves.
 // Check the actual geometry given to Cycles with Blender's Python runtime.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -10,8 +9,9 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { eachSurface } from '../scripts/studio/surfaces.mjs';
 import { catalog } from '../src/accessories/eyewear.mjs';
+import { needsBlender, runBlender } from './support/blender.mjs';
 
-const folder = process.env.HUMAN_BASES, blender = process.env.BLENDER;
+const folder = process.env.HUMAN_BASES;
 const renderer = fileURLToPath(new URL('../scripts/studio/style-render.py', import.meta.url));
 
 function capture(human, pose) {
@@ -93,7 +93,7 @@ for name, minimum in [('Human_lash_fibres', 300), ('Human_brow_fibres', 900)]:
 `;
 
 for (const family of folder ? ['female', 'male'] : []) {
-  test(family + ' Cycles brows and lashes clear skin, corneas and glasses', { skip: !blender && 'Set BLENDER to the Blender executable' }, async () => {
+  test(family + ' Cycles brows and lashes clear skin, corneas and glasses', needsBlender, async () => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
     const blink = { morphs: { blink: 1 } };
     const turned = { joints: { head: { yaw: 30 } }, eyes: { pitch: 25 }, morphs: { expr_brow_raise: 1 } };
@@ -101,11 +101,7 @@ for (const family of folder ? ['female', 'male'] : []) {
       if (id === 'glasses_chain') continue;
       const human = assembleHuman(base, { level: 'preview', accessories: [id] });
       for (const pose of id === 'glasses' ? [{}, blink, turned] : [{}]) {
-        const result = spawnSync(blender, ['--background', '--factory-startup', '--threads', '2',
-          '--python-exit-code', '1', '--python-expr', verify, '--', renderer],
-        { input: JSON.stringify(capture(human, pose)), encoding: 'utf8' });
-        if (result.error) throw result.error;
-        assert.equal(result.status, 0, id + ' ' + JSON.stringify(pose) + '\n' + result.stdout + result.stderr);
+        runBlender(verify, [renderer], { input: JSON.stringify(capture(human, pose)), label: id + ' ' + JSON.stringify(pose) });
       }
       human.dispose();
     }
@@ -114,7 +110,7 @@ for (const family of folder ? ['female', 'male'] : []) {
 
 // Deformation changes a card's apparent width. Redistributing the fibres
 // each frame would make even a stationary neighbouring lock flicker.
-test('a stretched ribbon keeps the same fibres as its resting shape', { skip: !blender && 'Set BLENDER to the Blender executable' }, () => {
+test('a stretched ribbon keeps the same fibres as its resting shape', needsBlender, () => {
   const script = `
 import sys, runpy
 import numpy as np
@@ -141,8 +137,5 @@ assert np.array_equal(ra, rb) and np.array_equal(ta, tb)
 assert not np.array_equal(a[0], b[0])
 assert np.array_equal(a[-1], b[-1])
 `;
-  const result = spawnSync(blender, ['--background', '--factory-startup', '--threads', '2',
-    '--python-exit-code', '1', '--python-expr', script, '--', renderer], { encoding: 'utf8' });
-  if (result.error) throw result.error;
-  assert.equal(result.status, 0, result.stdout + result.stderr);
+  runBlender(script, [renderer]);
 });

@@ -16,7 +16,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, export, eyes, features, hands, lids, lips, mesh, oral, rig, shapes, skin
+from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile
 from human.child import face, skeleton
 from human.child.outfits import SLOTS, Tailor, chest_depth
 from human.child.source import ChildSource
@@ -95,6 +95,10 @@ def shrink(ctx, factor):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
+FACE_DROP = .062   # from the eye to the corner of the mouth of the adult bases
+CALM_LIDS = .09    # share of a blink in the open eye
+
+
 def scaled(value, factor):
     """Metadata lengths at the final size."""
     if isinstance(value, dict):
@@ -117,9 +121,17 @@ def build(age, out, *, assets, quality, outfits):
     source.place(joints['head']['head'], heights['chin']*work, {s: joints['hand_'+s]['head'] for s in 'lr'})
     ctx.rest = source.rest
     ctx.expression = shapes.expression_targets(source, [n for n in CONTRACT['targets']['expression'] if n not in lips.TARGETS])
+    hands.sculpt(source, ctx.rest)
     oral.prepare(ctx)
     ctx.rest, ctx.expression, ctx.eyes = lids.seat(source, ctx.rest, ctx.expression, family)
     brows.expressions(source, ctx.rest, ctx.eyes, ctx.expression)
+    # The folds of a smile and a frown are measured on an adult's longer face.
+    drop = ctx.eyes['l'][0][2]-ctx.rest[ctx.lips.ring][np.argmax(ctx.rest[ctx.lips.ring, 0]), 2]
+    frown.MM = smile.MM = .001*drop/FACE_DROP
+    print('face scale', round(drop/FACE_DROP, 3))
+    frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
+    smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression)
+    ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)
     for side in 'lr':

@@ -135,7 +135,10 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
     if (!bones[name]) throw new Error('This base has no face to shape');
     return new Vector3().setFromMatrixPosition(bones[name].matrixWorld).add(shift(meta.jointOffsets, name));
   };
-  const eye = place('eye_l'), low = eye.y - .19, back = eye.z - .16;
+  // The fields are drawn for an adult's face. A child's is smaller by the distance between the eyes.
+  const eye = place('eye_l'), size = meta.kind === 'child' ? eye.x / .0315 : 1;
+  eye.divideScalar(size);
+  const low = eye.y - .19, back = eye.z - .16;
   const shaped = meshes.map(mesh => {
     const { geometry } = mesh, { position } = geometry.attributes, points = [];
     const active = Object.entries(mesh.morphTargetDictionary ?? {}).filter(([name]) => identity[name]).map(([name, k]) => [k, identity[name]]);
@@ -145,7 +148,7 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
         const t = geometry.morphAttributes.position[k];
         p[0] += w * t.getX(i); p[1] += w * t.getY(i); p[2] += w * t.getZ(i);
       }
-      points.push(p);
+      points.push(p.map(x => x / size));
     }
     return { mesh, points, active, globe: mesh.material.name === globes, inner: interior.test(mesh.name) || interior.test(mesh.parent?.name ?? '') };
   });
@@ -156,10 +159,11 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
     points.forEach(([x, y, z], i) => {
-      if (rigid) [moved[3 * i], moved[3 * i + 1]] = [globe(x), level(x)];
-      if (inner) moved[3 * i] = arch(x, z);
+      if (rigid) [moved[3 * i], moved[3 * i + 1]] = [size * globe(x), size * level(x)];
+      if (inner) moved[3 * i] = size * arch(x, z);
       if (rigid || inner || y < low || z < back) return;
-      move(x, y, z, d).toArray(moved, 3 * i);
+      move(x, y, z, d);
+      moved.set([size * d.x, size * d.y, size * d.z], 3 * i);
       if (!normal || d.lengthSq() < 1e-12) return;
       n.fromBufferAttribute(normal, i);
       for (const [k, w] of active) {
@@ -167,23 +171,23 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
         if (t) n.set(n.x + w * t.getX(i), n.y + w * t.getY(i), n.z + w * t.getZ(i));
       }
       // For a gentle field, the normal loses the slope of the displacement along it.
-      const size = n.length();
+      const long = n.length();
       [[step, 0, 0], [0, step, 0], [0, 0, step]].forEach(([u, v, w], axis) =>
         move(x + u, y + v, z + w, slope[axis]).sub(move(x - u, y - v, z - w, b)).divideScalar(2 * step));
-      const turned = new Vector3(...slope.map(s => s.dot(n))).multiplyScalar(-1).add(n).setLength(size).sub(n);
+      const turned = new Vector3(...slope.map(s => s.dot(n))).multiplyScalar(-1).add(n).setLength(long).sub(n);
       turned.toArray(tilt, 3 * i);
     });
     addIdentity(mesh, FACE, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
   }
 
   const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([name, landmark]) => {
-    const at = Object.entries(landmark.offsets).reduce((p, [target, offset]) => identity[target] ? p.addScaledVector(new Vector3().fromArray(offset), identity[target]) : p, new Vector3().fromArray(landmark.position));
-    return [name, { ...landmark, offsets: { ...landmark.offsets, [FACE]: move(at.x, at.y, at.z, new Vector3()).toArray() } }];
+    const at = Object.entries(landmark.offsets).reduce((p, [target, offset]) => identity[target] ? p.addScaledVector(new Vector3().fromArray(offset), identity[target]) : p, new Vector3().fromArray(landmark.position)).divideScalar(size);
+    return [name, { ...landmark, offsets: { ...landmark.offsets, [FACE]: move(at.x, at.y, at.z, new Vector3()).multiplyScalar(size).toArray() } }];
   }));
   return {
     ...meta, landmarks,
     targets: { ...meta.targets, identity: [...meta.targets.identity, FACE] },
-    jointOffsets: { ...meta.jointOffsets, [FACE]: { eye_l: [globe(1), level(1), 0], eye_r: [globe(-1), level(-1), 0] } },
+    jointOffsets: { ...meta.jointOffsets, [FACE]: { eye_l: [size * globe(1), size * level(1), 0], eye_r: [size * globe(-1), size * level(-1), 0] } },
     statureOffsets: { ...meta.statureOffsets, [FACE]: 0 },
   };
 }
