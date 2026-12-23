@@ -187,6 +187,11 @@ function setup(r, goals, spine, spineWeight = 1) {
     layer.last = joint.quaternion.clone();
   }
   r.chest.updateWorldMatrix(false, true);
+  // The torso has brought the shoulders closer. They stretch for what is left.
+  for (const g of goals) {
+    girdleFor(g, q(), 0);
+    g.origin = g.shoulder.clone();
+  }
 }
 
 // Collarbone and blade follow the arm by the rhythm shared with every other

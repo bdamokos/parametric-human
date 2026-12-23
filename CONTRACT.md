@@ -4,7 +4,7 @@
 
 ## Asset schema
 
-`loadHuman` and `assembleHuman` require schema 1. Build the GLBs and runtime from the same checkout. Match joints by name and fit custom garments to the loaded skeleton.
+`loadHuman` and `assembleHuman` require schema 3. Build the GLBs and runtime from the same checkout. Match joints by name and fit custom garments to the loaded skeleton.
 
 ## Conventions
 
@@ -32,6 +32,9 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`. See [Crowds](docs/crowd.md) |
+| `parametric-human/children` | `assembleChild`, `childOutfits`, `childHair`, `childGait`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
+| `parametric-human/children/sample` | The sampler and the statures without Three.js |
+| `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
 | `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `sitOnChair` |
@@ -40,7 +43,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
 | `parametric-human/examples/tattoo`, `parametric-human/examples/facial-hair`, `parametric-human/examples/jewellery` | Optional `tattoo()`, `facialHair()` and `jewellery()` plugins. `facial-hair` also exports its `styles` |
-| `parametric-human/solvers/scapulohumeral` | Shoulder rhythm functions and `BONE_PIN`, with no imports |
+| `parametric-human/solvers/scapulohumeral` | `shoulderRhythm`, `armPlane`, `shoulderYield`, `clavicleDelta`, `scapulaDelta` and the angles they start from, with no imports |
 | `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, `verifyAsset(bytes, options)`. Pass `{ extensions: true }` for bases with extra targets |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
 
@@ -50,10 +53,10 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 ## Rig
 
-All families share the same 86-joint hierarchy.
+All families share the same 100-joint hierarchy.
 
-- **57 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
-- **2 shoulder helpers.** `upperarm_half_l/r` share the upper arm’s origin, rest orientation and clavicle parent. They apply half its rotation from rest, including twist (`includeTwist: true`). Weights peak at the shoulder cap and fade down the arm. The quaternion hemisphere is centred on 90° of forward rotation about the clavicle axis. Crossing its boundary can switch rotation arcs. See [tested twist and reach ranges](docs/building.md#verification).
+- **59 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `scapula`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
+- **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and take half the swing of the arm and a quarter of its axial roll. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take 25% and 62% of the roll. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).
 - **4 leg helpers.** `thigh_half_l/r` and `calf_half_l/r` carry the hip crease and knee through half the limb swing, excluding twist.
 - **16 finger helpers.** `<finger>_01_half_l/r` and `<finger>_02_half_l/r` take half the rotation of their joint, including twist (`includeTwist: true`). They follow on every scene update. See [hands](docs/hands.md).
 - **8 finger pads.** `<finger>_01_pad_l/r` bulge the palm side of a folded finger.
@@ -67,7 +70,7 @@ Bone roll and A-pose angles vary by family. Capture the bind pose and apply rota
 1. For external retargeting, translate only `Root` or the figure’s `root` object. The built-in walking, chair transfer and whole-body reach solvers also move `pelvis`.
 2. Apply ⅓, ⅔ and the full trunk rotation to `spine_01`, `spine_02` and `spine_03` respectively. Split head rotation relative to the chest 40% to `neck_01` and 60% to `head`.
 3. After each pose change, run the function returned by `createHelperDriver(figure)`. `createPoseBridge` does this automatically.
-4. Lift the clavicle by one third of arm elevation above 60°, capped at 30°. Lift fades behind the chest. Above 120° the bridge gradually adds 12% of the difference from predicted scapular upward rotation and 28% of clavicular posterior roll.
+4. Place the collarbone and blade with `shoulderGirdle(skeleton)`: `settle('left')` after turning an upper arm yourself, or `pose('left', turn)` for all three bones. Captured shoulders can drive `clavicle` and `scapula` directly. Run the helper driver afterwards in both cases.
 
 ### Head aim and eye gaze
 
@@ -97,7 +100,7 @@ Call `createPoseBridge(figure, options)` in the bind pose, before moving `root`.
 | Field | Meaning |
 | --- | --- |
 | `root` | `Object3D` at the top of the figure |
-| `bones` | Name-to-`Bone` map with `pelvis`, `spine_01` through `spine_03`, `neck_01`, `head` and, on each side, `clavicle`, `upperarm`, `lowerarm`, `hand`, `middle_01`, `thigh`, `calf` and `foot` |
+| `bones` | Name-to-`Bone` map with `pelvis`, `spine_01` through `spine_03`, `neck_01`, `head` and, on each side, `clavicle`, `scapula`, `upperarm`, `lowerarm`, `hand`, `middle_01`, `thigh`, `calf` and `foot` |
 | `lod` | `lod[0]` lists the skinned meshes measured for contact |
 | `nativeHeight` | Unscaled stature in metres |
 | `updateControls(entry, level)` | Optional hook before contact measurement. Its return value extends the pose state. |
@@ -116,7 +119,9 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `root` | `x`, `y`, `z`, `yaw`, `pitch`, `roll` in the [units above](#conventions) |
 | `scale` | Defaults to `nativeHeight / 1.745`. Before support fitting, the hip centre is `0.9 * scale * heightScale` above `root.y`. The bridge’s `heightScale` includes any stature preset. |
 | `joints.spine` | `lean`, `twist`, `side`, and `bend`: the lower spine leans to one side while the chest stays level, positive to the left |
-| `joints.clavicle_l/r` | `lift`, in degrees on top of the shoulder rhythm |
+| `joints.clavicle_l/r` | `lift`, `protract`, in degrees on top of the shoulder rhythm. A hand solver that moves the arm later keeps them |
+| `handForce: { left, right }` | Force on the hand in newtons, `[x, y, z]` in world space. The shoulder gives with it |
+| `dominantHand` | `'left'` or `'right'`. The blade of that arm hangs a little lower |
 | `joints.head`, `joints.neck` | `pitch`, `yaw`, `tilt` |
 | `joints.shoulder_l/r`, `joints.hip_l/r` | `raise`, `abduct`, `twist` |
 | `joints.elbow_l/r`, `joints.knee_l/r` | `flex` |
@@ -215,7 +220,7 @@ Read asset metadata from `scene.userData.parametricHuman`.
 | Key | Value |
 | --- | --- |
 | `appearance` | `{ quality, resolution, assetIds, albedoReference, hairSample? }`. Textured bases carry a 96 × 64 array of strand brightness samples in row order. Resolution is the skin map width in pixels, zero for the map-free build |
-| `schema`, `kind` | `2`, `"body"`. The assembler asks you to rebuild bases with another number |
+| `schema`, `kind` | `3`, `"body"`. The assembler asks you to rebuild bases with another number |
 | `family`, `variant`, `stage` | Registry identity |
 | `nativeHeight` | Metres |
 | `targets` | `{ identity, signed, expression }` for this asset |
@@ -228,6 +233,8 @@ Read asset metadata from `scene.userData.parametricHuman`.
 | `dataHash` | SHA-256 of the GLB binary chunk |
 
 See [build verification](docs/building.md#verification) for skin, material and pigment checks.
+
+Child bases (`child_02.glb` to `child_13.glb`) carry `kind: 'child'`, `age`, `outfits`, `survey` and `back`. `loadChild` and `assembleChild` read them, `loadHuman` and `assembleHuman` refuse them.
 
 ## Families
 
@@ -313,7 +320,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts supp
 | `finger_index_l/r`, `finger_middle_l/r`, `finger_ring_l/r`, `finger_pinky_l/r` | 55% from joint `01` to `02` | +Y towards the tip |
 | `chest` | Halfway from `spine_03` to `neck_01` | Figure axes |
 | `waist` | `spine_01` joint | Figure axes |
-| `shoulder_l/r` | 70% from `clavicle` to `upperarm` | Figure axes |
+| `shoulder_l/r` | `scapula` | Figure axes |
 
 ## Plugins
 

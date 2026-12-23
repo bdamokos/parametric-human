@@ -100,7 +100,7 @@ export function createPoseBridge(figure, options = {}) {
     start.q.premultiply(new Quaternion().setFromUnitVectors(axis, DOWN));
   }
   const hands = sides.map(([s]) => hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
-  const girdle = shoulderGirdle(figure.skeleton);
+  const girdle = shoulderGirdle(figure.skeleton ?? figure.lod[0].find(mesh => mesh.skeleton).skeleton);
   const armBones = sides.flatMap(([s]) => ['upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
   let world = new Quaternion(), hanging = null;
 

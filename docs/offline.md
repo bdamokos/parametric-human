@@ -82,6 +82,8 @@ human.root.attach(bench);
 writeFigure('figures/ada-sitting', describeFigure(human));
 ```
 
+The picture uses the `Khronos PBR Neutral` view, which keeps the colours of lit skin and cloth. `NeutralToneMapping` in three.js gives live pictures the same one.
+
 ## What a level buys
 
 | | `preview` | `still` | `film` |

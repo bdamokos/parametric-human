@@ -175,15 +175,19 @@ function route(points) {
   return { length, straight: points.length === 2, at: u => path.getPointAt(u), heading: u => direction(path.getTangentAt(u)) };
 }
 
+// Least widths of an adult stance shrink with the legs of a child.
+const girth = (legLength, profile) => profile === 'child' ? Math.min(1, legLength / REFERENCE_LEG) : 1;
+
 export function buildPlan({
   legLength, targetPos, startPos = { x: 0, z: 0 }, startYaw = 0, targetYaw,
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
-  stanceWidth = clamp(.25 * legLength, .18, .24), enableApa = true, apaDuration,
-  headLead = true, speed = naturalSpeed(legLength), stepWidth, profile = 'adult',
+  profile = 'adult', stanceWidth = clamp(.25 * legLength, .18 * girth(legLength, profile), .24), enableApa = true, apaDuration,
+  headLead = true, speed = naturalSpeed(legLength, profile), stepWidth,
   variability = 0, seed = 0,
 }) {
+  const small = girth(legLength, profile);
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
-    || !(Math.abs(weightBias) <= 1) || !(stanceWidth >= .15 && stanceWidth <= legLength * .55))
+    || !(Math.abs(weightBias) <= 1) || !(stanceWidth >= .15 * small && stanceWidth <= legLength * .55))
     throw RangeError('Invalid leg length, yaw, weight bias or stance width');
   if (!(variability >= 0 && variability <= 3)) throw RangeError('Expected variability from 0 to 3');
   if (apaDuration !== undefined && !Number.isFinite(apaDuration)) throw RangeError('Invalid APA duration');
@@ -192,9 +196,9 @@ export function buildPlan({
   // the length so the ankle spheres still overlap in double support.
   const gait = walkingProfile(legLength, speed, profile);
   const { stepLength: preferred, transfer } = gait;
-  stepWidth ??= Math.min(stanceWidth, clamp(.145 * legLength, .105, .15));
-  if (!(stepWidth >= .09 && stepWidth <= .55 * legLength)) throw RangeError('Invalid step width');
-  const passingWidth = Math.max(.135, .17 * legLength);
+  stepWidth ??= Math.min(stanceWidth, clamp(.145 * legLength, .105 * small, .15));
+  if (!(stepWidth >= .09 * small && stepWidth <= .55 * legLength)) throw RangeError('Invalid step width');
+  const passingWidth = Math.max(.135 * small, .17 * legLength);
   const half = stanceWidth / 2;
   const plant = (center, yaw, side, radius = half) =>
     ({ position: center.clone().addScaledVector(left(yaw), sign(side) * radius), yaw });
@@ -205,7 +209,7 @@ export function buildPlan({
     return { position: point(foot.position ?? foot), yaw: startYaw + delta(yaw - startYaw) };
   };
   const feet = { left: initial(leftFoot, 'left'), right: initial(rightFoot, 'right') };
-  if (feet.left.position.distanceTo(feet.right.position) < .09) throw RangeError('Overlapping initial stance');
+  if (feet.left.position.distanceTo(feet.right.position) < .09 * small) throw RangeError('Overlapping initial stance');
   const origin = midpoint(feet.left.position, feet.right.position);
   const goal = point(targetPos);
   const points = [origin];
@@ -277,12 +281,12 @@ export function buildPlan({
       angle = yaw + delta(angle - yaw);
       const center = last ? goal : path.at(u);
       // Gather to the standing width at either end of the route.
-      const radius = last ? half : Math.max(.045, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
+      const radius = last ? half : Math.max(.045 * small, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
       const foot = plant(center, angle, side, radius);
       const support = feet[other(side)];
       // A sharp bend or a combined side-step and contrary turn can put the
       // requested landing on the support. Defer that rotation until gathered.
-      if (foot.position.distanceTo(support.position) < .14) {
+      if (foot.position.distanceTo(support.position) < .14 * small) {
         angle = yaw;
         side = center.clone().sub(support.position).dot(left(yaw)) > 0 ? 'left' : 'right';
       }

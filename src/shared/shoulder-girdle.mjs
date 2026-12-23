@@ -156,7 +156,10 @@ export function shoulderGirdle(skeleton) {
     },
     // For an arm that another solver has turned: it keeps its direction in the
     // world and rides on the moved joint.
-    settle: (side, controls = girdle.controls[key(side)]) => pose(side, read(side, undefined, new Quaternion()), controls),
+    settle(side, controls = girdle.controls[key(side)]) {
+      sides[key(side)].upper.updateWorldMatrix(true, false);
+      return pose(side, read(side, undefined, new Quaternion()), controls);
+    },
   };
   cache.set(skeleton, girdle);
   return girdle;
