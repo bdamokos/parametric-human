@@ -15,7 +15,8 @@ const ramp = (x, lo, hi) => {
 // Strands and their backing turn over each other as a head turns. The backing of
 // hair that hangs is drawn as if it lay this much deeper, in metres, so that it
 // stays behind them without sinking into the surface `room` below it.
-export const backingDepth = room => room < 0 ? .006 : min(.006, .7 * room);
+const deepest = .006, share = .7;
+export const backingDepth = room => room < 0 ? deepest : min(deepest, share * room);
 export const motionShader = `
 attribute vec3 hairMove;
 #ifdef USE_SKINNING
@@ -50,7 +51,7 @@ float hairNear( vec3 world, out vec3 away ) {
   away = normalize( away );
   return here.w;
 }
-float hairSink() { return hairSize * ( hairMove.x < 0.0 ? .006 : min( .006, .7 * hairMove.x ) ); }
+float hairSink() { return hairSize * ( hairMove.x < 0.0 ? ${ deepest } : min( ${ deepest }, ${ share } * hairMove.x ) ); }
 vec3 hairMoved( vec3 at, vec3 middle ) {
   vec3 world = ( modelMatrix * vec4( at, 1.0 ) ).xyz, begin = world, away;
   if ( hairMove.y > 0.0 ) {
