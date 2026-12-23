@@ -203,7 +203,7 @@ samplePeople({ count: 40, look: { tones: [1, 1, 1, 1, 1] } });
 definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } });
 ```
 
-The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group.
+The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group. A field you leave out takes the share of the whole world.
 
 Beards, glasses and bags are as common as people were counted with them:
 

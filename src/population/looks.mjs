@@ -25,7 +25,7 @@ const look = ([tones, fair, coiled, folded]) => Object.freeze({ tones: Object.fr
 const europe = look([[5.4, 4.9, 1.7, .6, .6], .5, .8, .03]);
 const made = {
   europe, eu: europe,
-  world: look([[1.9, 3.8, 3.7, 2.3, 1.7], .25, .6, .35]),
+  world: look([[1.9, 3.8, 3.7, 2.3, 1.7], .25, .6, .29]),
   ...Object.fromEntries(Object.values(groups).flatMap(([tones, fair, coiled, folded, codes]) => {
     const own = look([tones, fair, coiled, folded]);
     return codes.split(' ').map(code => [code, own]);
