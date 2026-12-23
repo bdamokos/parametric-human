@@ -27,21 +27,37 @@ function sendShapes(list, { renderer, camera }) {
   cheap.dispose();
 }
 
-// Until it is done, the figure is part of the scene but nothing of it is drawn.
+// Draw one triangle instead of a whole object, shadow included. Other figures
+// may share its geometry, so that stays as it is between the pictures. Returns
+// how to undo it.
+function trim(object) {
+  const hooks = ['onBeforeRender', 'onBeforeShadow', 'onAfterRender', 'onAfterShadow'].map(name => [name, Object.hasOwn(object, name), object[name]]);
+  let count;
+  hooks.forEach(([name, , own], i) => {
+    object[name] = (...given) => {
+      const { drawRange } = object.geometry;
+      if (i > 1) drawRange.count = count;
+      own.apply(object, given);
+      if (i > 1) return;
+      ({ count } = drawRange);
+      drawRange.count = Math.min(3, count);
+    };
+  });
+  return () => { for (const [name, had, own] of hooks) had ? object[name] = own : delete object[name]; };
+}
+
+// Until it is done, the figure is part of the scene but hardly drawn.
 // `stage` is a renderer with the scene and the camera, once there is one.
 export function sendAhead(roots, stage) {
   const list = [], textures = new Set(), jobs = [];
   for (const root of roots) root.traverseVisible(object => {
     if (!plain(object) || !object.material) return;
-    list.push({ object, mask: object.layers.mask, count: object.geometry.drawRange.count });
+    list.push({ object, mask: object.layers.mask, whole: trim(object) });
     for (const material of [object.material].flat()) for (const value of Object.values(material)) {
       if (value?.isTexture && value.version > 0 && !value.isRenderTargetTexture) textures.add(value);
     }
   });
-  for (const { object } of list) {
-    object.layers.mask = 0;
-    object.geometry.drawRange.count = 0;
-  }
+  for (const { object } of list) object.layers.mask = 0;
   if (stage) sendShapes(list, stage);
   // The driver compiles on the side. Ask for everything first.
   const asked = new Set();
@@ -64,7 +80,8 @@ export function sendAhead(roots, stage) {
       }
       const waits = material => stage.renderer.properties.get(material).currentProgram?.isReady() === false;
       if ([...asked].some(waits)) return false;
-      // Then let the scene draw each part with nothing in it.
+      // Many drivers finish a shader when something is drawn with it. Let the
+      // scene draw one triangle of each part, shadow included.
       if (shown < list.length) {
         const { object, mask } = list[shown++];
         object.layers.mask = mask;
@@ -76,9 +93,9 @@ export function sendAhead(roots, stage) {
     finish() {
       if (over) return;
       over = true;
-      for (const { object, mask, count } of list) {
+      for (const { object, mask, whole } of list) {
         object.layers.mask = mask;
-        object.geometry.drawRange.count = count;
+        whole();
       }
     },
   };

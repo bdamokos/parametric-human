@@ -7,6 +7,7 @@ import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTextu
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
+import { sendAhead } from '../src/crowd/ahead.mjs';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
 import { follow, shareAnew } from '../src/crowd/motion.mjs';
 import { createRays } from '../src/crowd/rays.mjs';
@@ -335,6 +336,24 @@ test('a figure gets ready behind its double, one step a picture, and keeps movin
   assert.ok(member.hero.seat.visible && crowd.stats.shown[0] === 0);
   crowd.dispose();
   human.dispose();
+});
+
+test('figures that share a geometry get ready without taking it from each other', () => {
+  const renderer = { getRenderTarget: () => null, setRenderTarget() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } }, drawn = [];
+  const shared = new PlaneGeometry(1, 1, 4, 4), stage = { renderer, scene: null, camera: null, target: null }, [a, b] = [1, 2].map(() => new Mesh(shared, new MeshStandardMaterial()));
+  // As the renderer goes about it, for the picture and for shadows.
+  const draw = mesh => { for (const pass of ['Render', 'Shadow']) if (mesh.layers.mask) {
+    mesh['onBefore' + pass]();
+    drawn.push(Math.min(shared.index.count, shared.drawRange.count));
+    mesh['onAfter' + pass]();
+  } };
+  const [first, second] = [sendAhead([a]), sendAhead([b])], both = () => { drawn.length = 0; draw(a); draw(b); return drawn.join(' '); };
+  assert.equal(both(), '');
+  while (!first.next(stage)) if (a.layers.mask) assert.equal(both(), '3 3', 'a triangle each time, so shaders are finished early');
+  assert.equal(both(), '96 96', 'the first is whole while the second still waits');
+  second.finish();
+  assert.equal(both(), '96 96 96 96');
+  assert.ok(!Object.hasOwn(a, 'onBeforeRender') && shared.drawRange.count === Infinity);
 });
 
 test('a full figure changes clip along with its member', () => {
