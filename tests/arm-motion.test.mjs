@@ -222,25 +222,30 @@ test('hands that are meant to meet do', t => {
   const { skeleton, bones } = human, c = at(bones.spine_03), pose = () => human.setPose({});
   const both = (position, palmNormal, fingerDir) => { const left = { position, palmNormal, fingerDir }; return { left, right: mirror(left) }; };
   const mug = both(v(.055, c.y - .06, c.z + .27), v(-1, 0, .1), v(-.1, .2, 1));
-  const clap = s => both(v(.02 + .1 * (1 - Math.cos(8 * s)), c.y - .02, c.z + .27), v(-1, 0, 0), v(0, .5, 1));
-  const start = s => ease(s / .8);
+  const clap = s => both(v(.04 + .1 * (1 - Math.cos(8 * s)), c.y - .02, c.z + .27), v(-1, 0, 0), v(0, .5, 1));
+  const start = s => ease(s / .6);
   for (const [name, targets] of [['mug', () => mug], ['clap', clap]]) {
     const faded = s => Object.fromEntries(Object.entries(targets(s)).map(([side, g]) => [side, { ...g, weight: start(s) }]));
-    const plan = planArmMotion(skeleton, faded, { to: 1.6, pose }), arm = createArmMotion(skeleton);
-    for (let i = 0; i <= 48; i++) for (const [how, solve] of [['planned', x => plan.solve(x)], ['live', x => arm.solve(faded(x), i && 1 / 30)]]) {
+    const plan = planArmMotion(skeleton, faded, { to: 1.2, pose }), arm = createArmMotion(skeleton);
+    for (let i = 0; i <= 36; i++) for (const [how, solve] of [['planned', x => plan.solve(x)], ['live', x => arm.solve(faded(x), i && 1 / 30)]]) {
       pose();
       const { left, right } = solve(i / 30);
-      if (i > 40) assert.ok(Math.max(left.positionError, right.positionError) < .02, how + ' ' + name + ' misses by ' + [left.positionError, right.positionError]);
+      if (i > 26) assert.ok(Math.max(left.positionError, right.positionError) < .01, how + ' ' + name + ' misses by ' + [left.positionError, right.positionError]);
     }
   }
-  // The right hand lies on the left one, wherever that one is.
-  const { left } = both(v(.02, c.y - .2, c.z + .3), v(0, 0, -1), v(-1, 0, 0));
-  const on = { frame: 'hand_l', position: v(.02, .01, .05), quaternion: new Quaternion().setFromAxisAngle(v(0, 0, 1), Math.PI), contact: 1 };
-  const plan = planArmMotion(skeleton, s => ({ left: { ...left, weight: start(s) }, right: { ...on, weight: start(s - .1) } }), { to: 1.2, pose });
-  pose();
-  plan.solve(1.2);
+  // The right palm lies against the left one, wherever that one ends up. The
+  // wrists would sink 1 cm into each other: half of that is left without contact.
+  const { left, right } = both(v(.03, c.y + .1, c.z + .27), v(-1, 0, 0), v(0, 1, .2)), hand = bones.hand_l;
+  solveHandChain(skeleton, 'left', left);
   human.root.updateMatrixWorld(true);
-  assert.ok(at(bones.hand_r).distanceTo(bones.hand_l.localToWorld(on.position.clone())) < .003, 'a hand leaves the one it lies on');
+  const back = hand.getWorldQuaternion(new Quaternion()).invert(), local = g => g.clone().normalize().applyQuaternion(back);
+  const on = { frame: 'hand_l', position: hand.worldToLocal(right.position.clone()), palmNormal: local(right.palmNormal), fingerDir: local(right.fingerDir), contact: 1 };
+  const aside = { ...left, position: left.position.clone().add(v(.05, .06, 0)) };
+  const plan = planArmMotion(skeleton, s => ({ left: { ...aside, weight: start(s) }, right: { ...on, weight: start(s - .1) } }), { to: 1, pose });
+  pose();
+  plan.solve(1);
+  human.root.updateMatrixWorld(true);
+  assert.ok(at(bones.hand_r).distanceTo(hand.localToWorld(on.position.clone())) < .007, 'a hand leaves the one it lies on');
   assert.throws(() => planArmMotion(skeleton, () => ({ left: { ...on, frame: 'hand_r' }, right: on }), { to: 1, pose }), /follow/);
 });
 

@@ -50,9 +50,12 @@ function targetsOf(value) {
     if (!(weight > -1e-9 && weight < 1 + 1e-9)) throw new RangeError('Expected weight from 0 to 1');
     if (!(weight > 0)) continue;
     const goal = goals[side] = { ...target, weight: Math.min(1, weight) };
-    // Accept the plain lists of a channel mixer.
-    for (const key of ['position', 'palmNormal', 'fingerDir', 'elbowPole']) if (Array.isArray(goal[key])) goal[key] = v().fromArray(goal[key]);
-    if (Array.isArray(goal.quaternion)) goal.quaternion = q().fromArray(goal.quaternion);
+    // Accept the plain lists of a channel mixer, and callers who use one vector
+    // over and over.
+    for (const key of ['position', 'palmNormal', 'fingerDir', 'elbowPole', 'quaternion']) {
+      if (Array.isArray(goal[key])) goal[key] = (key === 'quaternion' ? q() : v()).fromArray(goal[key]);
+      else if (goal[key]?.clone) goal[key] = goal[key].clone();
+    }
   }
   return goals;
 }
@@ -360,7 +363,7 @@ function createCrew(skeleton, options) {
     if (j < 0) return all;
     const i = 1 - j, [e, w] = arms[j].carried, still = limb(arms[i], [0, 0, 0, 0], axes, work[i].next), elbow = still.elbow.clone(), wrist = still.wrist.clone();
     const now = limb(arms[i], all.subarray(4 * i, 4 * i + 4), axes, work[i].next), shift = now.elbow.clone().sub(elbow).multiplyScalar(e).addScaledVector(now.wrist.clone().sub(wrist), w);
-    ['x', 'y', 'z'].forEach((axis, k) => { all[4 * j + 1 + k] += arms[j].free * shift.dot(axes[axis]); });
+    ['x', 'y', 'z'].forEach((axis, k) => { all[4 * j + 1 + k] += arms[j].weight * shift.dot(axes[axis]); });
     return all;
   }
 
@@ -373,9 +376,9 @@ function createCrew(skeleton, options) {
     // How a point of arm i moves along `n` with each of the eight numbers.
     const lean = (slopes, i, e, w, n, sign) => {
       for (let k = 0; k < 4; k++) slopes[4 * i + k] += arms[i].free ? sign * (e * n.dot(work[i].de[k]) + w * n.dot(work[i].dw[k])) : 0;
-      if (i !== rider || !arms[1 - i].free) return;
-      const { de, dw } = work[1 - i], [ce, cw] = arms[i].carried;
-      for (let k = 0; k < 4; k++) for (const [a, axis] of [axes.x, axes.y, axes.z].entries()) slopes[4 * (1 - i) + k] += slopes[4 * i + 1 + a] * (ce * axis.dot(de[k]) + cw * axis.dot(dw[k]));
+      if (i !== rider || !arms[1 - i].free || arms[i].free < 1e-6) return;
+      const { de, dw } = work[1 - i], [ce, cw] = arms[i].carried, along = arms[i].weight / arms[i].free;
+      for (let k = 0; k < 4; k++) for (const [a, axis] of [axes.x, axes.y, axes.z].entries()) slopes[4 * (1 - i) + k] += along * slopes[4 * i + 1 + a] * (ce * axis.dot(de[k]) + cw * axis.dot(dw[k]));
     };
     arms.forEach((pose, i) => {
       const { now, next, de, dw } = work[i];
@@ -766,13 +769,16 @@ function* makeWay(crew, moments, { order, start = [], from }, { dt, controls, w 
   return best;
 }
 
-// Joints as they are, to put them back.
+// The figure's place and joints as they are, to put them back.
 function keep(skeleton) {
-  const saved = skeleton.bones.map(b => [b, b.quaternion.clone(), b.position.clone()]);
+  const all = [...skeleton.bones];
+  for (let above = all[0].parent; above; above = above.parent) all.unshift(above);
+  const saved = all.map(b => [b, b.quaternion.clone(), b.position.clone(), b.scale.clone()]);
   return () => {
-    for (const [b, turn, place] of saved) {
+    for (const [b, turn, place, size] of saved) {
       b.quaternion.copy(turn);
       b.position.copy(place);
+      b.scale.copy(size);
     }
     skeleton.bones[0].updateWorldMatrix(true, true);
   };
@@ -822,7 +828,7 @@ function* planning(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...op
   const w = new Float64Array(12);
 
   // First what each elbow angle would cost at each moment.
-  const tracks = { left: [], right: [] }, riding = [];
+  const tracks = { left: [], right: [] }, riding = [], poses = [], asked = [];
   const track = (k, g, scene) => {
     const cost = appraise(crew, g, scene);
     tracks[g.side].push({ k, circle: g.circle, weight: g.weight, bias: g.swivelBias, sign: g.arm.sign,
@@ -831,7 +837,9 @@ function* planning(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...op
   for (let k = 0; k < count; k++) {
     yield;
     pose?.(time(k));
-    const scene = crew.begin(targets(time(k)));
+    poses.push(keep(skeleton));
+    asked.push(targetsOf(targets(time(k))));
+    const scene = crew.begin(asked[k]);
     for (const g of scene.goals) if (!g.carried) track(k, g, scene);
     if (scene.goals.at(-1)?.carried) riding.push(k);
   }
@@ -842,8 +850,8 @@ function* planning(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...op
     let last = null;
     for (const k of riding) {
       yield;
-      pose?.(time(k));
-      const scene = crew.begin(targets(time(k))), [first, g] = scene.goals;
+      poses[k]();
+      const scene = crew.begin(asked[k]), [first, g] = scene.goals;
       last = { ...last, ...crew.reach({ ...scene, goals: [first] }, at(angles, time(k) - from), last) };
       crew.aim(g, scene.axes);
       track(k, g, scene);
@@ -858,8 +866,8 @@ function* planning(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...op
   let last = null;
   for (let k = 0; k < count; k++) {
     yield;
-    pose?.(time(k));
-    const scene = crew.begin(targets(time(k)));
+    poses[k]();
+    const scene = crew.begin(asked[k]);
     last = { ...last, ...crew.reach(scene, at(angles, time(k) - from), last) };
     turns.push(last);
     const now = crew.snapshot(scene);
