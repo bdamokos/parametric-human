@@ -798,6 +798,25 @@ test('a waistband painted from vertex to vertex keeps its edge with fewer triang
   assert.ok(list.length < .1 * index.count && mixed < 1.2 / 60, `${list.length / 3} triangles, ${mixed} of the area between the colours`);
 });
 
+test('ripples finer than a pixel go before the shading of broad folds does', () => {
+  const error = .0013, [fine, broad] = [.004, .08].map(wave => {
+    const { attributes: { position, normal }, index } = new PlaneGeometry(.16, .16, 160, 160), lean = x => .3 * Math.sin(2 * Math.PI * x / wave);
+    for (let v = 0; v < position.count; v++) normal.setXYZ(v, lean(position.getX(v)), lean(position.getY(v)), 1);
+    const [list] = thin({ position: position.array, normal: normal.array, index: index.array }, [error]), triangle = new Triangle(), middle = new Vector3(), mean = new Vector3(), n = new Vector3();
+    let off = 0, area = 0;
+    for (let k = 0; k < list.length; k += 3) {
+      const [a, b, c] = list.subarray(k, k + 3), size = triangle.setFromAttributeAndIndices(position, a, b, c).getArea();
+      triangle.getMidpoint(middle);
+      mean.setScalar(0);
+      for (const v of [a, b, c]) mean.addScaledVector(n.fromBufferAttribute(normal, v), 1 / 3);
+      off += size * ((mean.x - lean(middle.x)) ** 2 + (mean.y - lean(middle.y)) ** 2) / 2;
+      area += size;
+    }
+    return { count: list.length / 3, off: Math.sqrt(off / area) };
+  });
+  assert.ok(fine.count < 8000 && broad.off < .12, JSON.stringify({ fine, broad }));
+});
+
 test('meshes borrow a shorter list of triangles while they are drawn, and shadows a shorter one still', async () => {
   const geometry = new SphereGeometry(.1, 96, 64), { index } = geometry, seen = [], [a, b, eyes] = ['', '', 'Human_eyes'].map(name => new Mesh(geometry, new MeshStandardMaterial({ name })));
   a.onBeforeRender = () => seen.push('own');

@@ -10,6 +10,9 @@ const inside = 0, rim = 1, seam = 2, fixed = 3;
 // in place: metres for a normal turned by a radian, for the whole texture and
 // from black to white.
 const bend = .006, print = .05, paint = .02;
+// That counts in full on patches as wide as this many errors, and less on
+// smaller ones, of which a pixel shows the mean.
+const wide = 15;
 
 // Vertices in one place are one point, give or take a rounding error. `next`
 // runs through those of a point.
@@ -154,6 +157,7 @@ export function thin({ position, normal, uv, color, joints, weights, index }, er
     return Math.abs(e) / (planes[at + 10] || 1);
   };
   // The same for what vertex `a` shows, once `b` shows it.
+  let patch = 0;
   const like = (a, b) => {
     const at = kinds * a, w = fields[at + 10], x = position[3 * b], y = position[3 * b + 1], z = position[3 * b + 2];
     if (!w) return 0;
@@ -162,7 +166,7 @@ export function thin({ position, normal, uv, color, joints, weights, index }, er
       const s = value[b * extra + k];
       e += s * (w * s - 2 * (fields[g] * x + fields[g + 1] * y + fields[g + 2] * z + fields[g + 3]));
     }
-    return Math.abs(e) / w;
+    return Math.abs(e) / Math.max(w, patch);
   };
   // How differently the joints carry two vertices, from 0 to 1.
   const carried = (a, b) => {
@@ -271,6 +275,7 @@ export function thin({ position, normal, uv, color, joints, weights, index }, er
   let last = null;
   return errors.map(error => {
     const before = count;
+    patch = (wide * error) ** 2;
     for (let left = Infinity; left > .02 * count / 6;) {
       left = pass(error * error);
       if (!left) break;
