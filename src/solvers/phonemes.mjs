@@ -57,6 +57,8 @@ const table = new Map();
 for (const [symbol, vowel] of Object.entries(vowels)) table.set(symbol, { vowel });
 for (const [place, list] of Object.entries(consonants)) for (const symbol of list.split(' ')) table.set(symbol, places[place]);
 for (const [symbol, sound] of Object.entries({ ...special, ...clicks })) table.set(symbol, sound);
+// `until`: the share of a sound after which its contact lets go. .9 and .72 are
+// estimates set by hand, not measured or fitted to recordings.
 for (const [symbol, sound] of table) table.set(symbol, Object.freeze({ ...sound, symbol, until: sound.until ?? (continuant.has(symbol) ? .9 : .72), ...continuant.has(symbol) && { continuant: true } }));
 
 const alias = { g: 'ɡ', ʧ: 'tʃ', ʤ: 'dʒ', ʦ: 'ts', ʣ: 'dz', ʨ: 'tɕ', ʥ: 'dʑ', ɼ: 'r', 'ᵻ': 'ɪ', ᵿ: 'ʊ', ᵊ: 'ə', ɩ: 'ɪ', ɷ: 'ʊ', ƫ: 't', 'ɿ': 'z', 'ʅ': 'ʐ' };
