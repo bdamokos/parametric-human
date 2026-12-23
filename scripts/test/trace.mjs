@@ -8,6 +8,7 @@ import { afterEach } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import workers from 'node:worker_threads';
 import { digest, marked } from './parts.mjs';
+import './release.mjs';
 
 const { HUMAN_TRACE, HUMAN_ROOT, HUMAN_MARKED, HUMAN_KNOWN, HUMAN_EACH } = process.env, { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = fs;
 const reads = new Set(), seen = { opaque: false, clock: false }, known = HUMAN_KNOWN && JSON.parse(fs.readFileSync(HUMAN_KNOWN, 'utf8')), entered = globalThis[Symbol.for('human.entered')] = {};
