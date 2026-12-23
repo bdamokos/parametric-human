@@ -60,11 +60,12 @@ test('the hand stays on its hold, the soles on the floor, and nothing jumps', ()
   for (const type of holds) for (const motion of [push(1, 'z', 6), push(-2.4, 'z', 6), vehicleMotion('bus', { legs: [{ speed: 9, seconds: 3 }, { speed: 9, seconds: 4, radius: 90 }] })]) {
     const plan = planPassenger({ human, motion, hold: type }), before = [];
     assert.equal(plan.steps.length > 0, motion.at(2).z < -2, 'steps only for a hard brake');
-    let miss = 0, slide = 0, sharpest = 0, last;
+    let miss = 0, slide = 0, sharpest = 0, bent = 0, last;
     for (let i = 0; i <= motion.duration * 60; i++) {
       const o = evaluatePassenger(human, plan, i / 60);
       const d = at(human.bones.hand_r).distanceTo(o.hold.point);
       miss = Math.max(miss, o.hands.right.positionError);
+      bent = Math.max(bent, Math.abs(o.hands.right.wristDeviation) * 180 / Math.PI);
       assert.ok(d > .05 && d < .13, `${type}: the palm is ${d} m from the hold`);
       const feet = ['l', 'r'].map(s => at(human.bones['foot_' + s]));
       for (const [k, side] of ['left', 'right'].entries()) if (o.feet[side].planted && last?.[k].planted) slide = Math.max(slide, feet[k].distanceTo(last[k].at));
@@ -74,6 +75,7 @@ test('the hand stays on its hold, the soles on the floor, and nothing jumps', ()
       before.splice(0, before.length - 1); before.push(points);
     }
     assert.ok(miss < .002, `${type} is missed by ${miss}`);
+    if (!plan.steps.length) assert.ok(bent < 30, `${type}: the wrist bends ${bent}° sideways`);
     assert.ok(slide < .001, `${type}: a foot slides by ${slide}`);
     assert.ok(sharpest < 75, `${type}: a joint jerks at ${sharpest} m/s²`);
   }

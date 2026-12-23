@@ -6,8 +6,8 @@ import { rigFor, sides } from './locomotion-rig.mjs';
 import { measureArms } from './push-plan.mjs';
 
 const sign = side => side === 'left' ? 1 : -1;
-// A forearm that comes along a rail lays the hand on it aslant.
-const SLANT = 35 * degree;
+// A bar lies aslant in the hand, most of all one along the forearm.
+const SLANT = { along: 35 * degree, across: 22 * degree, up: 28 * degree };
 export const RADIUS = { pole: .0175, rail: .016, strap: .014 };
 
 // A hold in a good place for this person: { type, at, radius, axis, length }.
@@ -48,7 +48,7 @@ export function holdTarget({ type, hand: side, radius }, point, axis, shoulder, 
   // The thumb goes up a pole, towards the other hand on a rail across, and ahead
   // on a rail beside.
   const across = Math.abs(axis.x) > Math.abs(axis.z), thumb = type === 'pole' ? axis : axis.clone().multiplyScalar(across ? -sign(side) * Math.sign(axis.x) : Math.sign(axis.z));
-  const { wrist, dir, normal } = handOnBar(point, thumb, radius, shoulder, side, arms.palm, type === 'pole' ? 92 * degree : 58 * degree, across || type === 'pole' ? 0 : SLANT), over = point.y > shoulder.y + .15;
+  const { wrist, dir, normal } = handOnBar(point, thumb, radius, shoulder, side, arms.palm, type === 'pole' ? 92 * degree : 58 * degree, SLANT[type === 'pole' ? 'up' : across ? 'across' : 'along']), over = point.y > shoulder.y + .15;
   // The elbow of a raised arm points out, of a hand on a pole down, and of one
   // on a rail beside back.
   const elbow = over ? [.65, -.35, .25] : type === 'rail' ? [.5, -.25, -1] : [.45, -1, -.35];
