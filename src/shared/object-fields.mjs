@@ -19,9 +19,16 @@ function check(value, where, names) {
   }
 }
 
-export function checkObjectFields(object) {
+export function checkObjectFields(object, { meshOnly = false } = {}) {
   check(object, 'object', ['massKg', 'parts', 'handles', 'motion']);
   const { motion, parts, handles } = object;
+  if (!Array.isArray(parts) || !parts.length) throw TypeError('Expected object parts');
+  parts.forEach((part, i) => {
+    check(part, 'parts[' + i + ']', partFields);
+    if (part.liquid != null) check(part.liquid, 'liquid', ['color', 'fill']);
+  });
+  // A receiver for a pour, for instance, may be just a stationary mesh.
+  if (meshOnly && motion === undefined && handles === undefined) return;
   if (!motion || !Object.hasOwn(motionFields, motion.type))
     throw TypeError('Expected motion.type to be one of ' + Object.keys(motionFields).join(', '));
   check(motion, 'motion', ['type', 'held', 'carry', ...motionFields[motion.type]]);
@@ -29,11 +36,6 @@ export function checkObjectFields(object) {
   if (motion.paperDeg != null) check(motion.paperDeg, 'paperDeg', ['left', 'right']);
   if (Array.isArray(motion.poses)) motion.poses.forEach((key, i) =>
     check(key, 'poses[' + i + ']', ['offset', 'rotation', 'seconds', 'fill', 'pour']));
-  if (!Array.isArray(parts) || !parts.length) throw TypeError('Expected object parts');
-  parts.forEach((part, i) => {
-    check(part, 'parts[' + i + ']', partFields);
-    if (part.liquid != null) check(part.liquid, 'liquid', ['color', 'fill']);
-  });
   if (!Array.isArray(handles) || ![1, 2].includes(handles.length)) throw RangeError('Expected one or two handles');
   handles.forEach((handle, i) => {
     check(handle, 'handles[' + i + ']', handleFields);
