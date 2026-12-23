@@ -38,7 +38,7 @@ const POSTURES = {
 
 // What the fit may change: [segment, axes, how far from one it usually goes].
 const FREE = [
-  ['neck', ['height'], .08], ['neck', ['width', 'depth'], .15], ['shoulders', ['width'], .25],
+  ['neck', ['height'], .035], ['neck', ['width', 'depth'], .15], ['shoulders', ['width'], .25],
   ['chest', ['height'], .1], ['chest', ['width'], .2], ['chest', ['depth'], .2],
   ['waist', ['height'], .1], ['waist', ['width'], .2], ['waist', ['depth'], .2],
   ['pelvis', ['height'], .1], ['pelvis', ['width'], .25], ['pelvis', ['depth'], .2],
@@ -52,12 +52,12 @@ const TIES = [[['chest', 'height'], ['waist', 'height'], .06], [['waist', 'heigh
   [['pelvis', 'width'], ['pelvis', 'depth'], .1], [['waist', 'width'], ['waist', 'depth'], .1], [['upperarm', 'girth'], ['forearm', 'girth'], .08],
   [['thigh', 'girth'], ['shin', 'girth'], .12]].map(([a, b, sd]) => [index(...a), index(...b), sd]);
 // How far each change may go. A shorter neck would leave no room for a collar.
-const LIMITS = { neck: [.78, 1.2], hand: [.8, 1.25], foot: [.8, 1.25] }, LIMIT = [.7, 1.6];
+const LIMITS = { neck: [.9, 1.15], hand: [.8, 1.25], foot: [.8, 1.25] }, LIMIT = [.7, 1.6];
 const bounds = [[.8, 1.25], ...FREE.map(([segment, axes]) => segment === 'neck' && axes[0] !== 'height' ? [.75, 1.5] : LIMITS[segment] ?? LIMIT)].map(range => range.map(Math.log)).concat([[-1, 1]]);
 
 // Fat and lean change the shape and not only the size. These are the identity
 // targets along the way from thin to heavy, by step.
-const flesh = step => ({ weight: Math.min(Math.max(step, -1), 1), body_fat_soft: Math.min(Math.max(step - 1, 0), 1), face_soft: .3 * Math.min(Math.max(step - 1, 0), 1) });
+const flesh = step => ({ weight: Math.min(Math.max(step, -1), 1), body_fat_soft: Math.min(Math.max(step - 1, 0), 1) });
 const STEPS = [-1, 0, 1, 2];
 
 // One more change: how much the hips stand out from the waist.

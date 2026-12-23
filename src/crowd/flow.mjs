@@ -16,13 +16,16 @@ export function createFlow(human, move) {
     last.set(part, t);
     return follows ? gap : 0;
   }
-  // One step to a moment, however far away it is. Returns how long the cloth
-  // has swung for it. Without `drape` the cloth stays on the figure as it is.
-  function step(t, drape = true) {
+  // One step to a moment, however far away it is, or two when that is more than
+  // a step at `rate` a second. Cloth and hair fly out further in longer steps.
+  // Returns how long the cloth has swung for it. Without `drape` the cloth
+  // stays on the figure as it is.
+  function step(t, drape = true, rate = 60) {
+    const gap = t - last.get(hair), half = gap <= cut && gap * rate > 1.5 ? step(t - gap / 2, drape, 0) : 0;
     move(t);
     const swung = drape ? swing(cloth, t) : 0;
     swing(hair, t);
-    return swung;
+    return half + swung;
   }
   return {
     // The first steps find every loose edge and take far longer than later
@@ -36,8 +39,8 @@ export function createFlow(human, move) {
     // earlier unless it follows the last one.
     reach(t, before, rate = 60) {
       const from = this.follows(t) ? last.get(cloth) : t - before, steps = Math.max(1, Math.round((t - from) * rate));
-      if (from !== last.get(cloth)) step(from);
-      for (let i = 1; i <= steps; i++) step(from + (t - from) * i / steps);
+      if (from !== last.get(cloth)) step(from, true, 0);
+      for (let i = 1; i <= steps; i++) step(from + (t - from) * i / steps, true, 0);
     },
     // The next moment doesn't follow the last one.
     restart() { for (const part of last.keys()) last.set(part, NaN); },
