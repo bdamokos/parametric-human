@@ -15,9 +15,10 @@ import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
+import { installSkin, personOf, skinTraits } from './skin.mjs';
+import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { createSockets } from './sockets.mjs';
-import { tintSkin } from './studio.mjs';
 
 const { asset } = contract;
 
@@ -64,6 +65,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
   for (const plugin of plugins) r = plugin.recipe?.(r, { meta }) ?? r;
   const { detail, level } = detailSettings(r, meta), mapped = reaches(detail, 'skin', 'mapped');
+  const person = personOf(r);
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...preset('age', r.age), ...r.morphs } };
   const requestedHeight = preset('stature', r.stature);
@@ -82,7 +84,8 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     else if (allowed.expression.has(name)) resting[name] = weight(name, value);
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
-  const skin = r.skinHex && color(r.skinHex, 'skinHex');
+  const traits = skinTraits(r.skin, person);
+  const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
 
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
@@ -207,10 +210,10 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   };
 
   try {
-    for (const body of meshes) {
-      if (body.material.name === asset.materials.skin && body.material.isMeshPhysicalMaterial && meta.landmarks) {
-        cleanup.push(tintSkin(body, meta));
-      }
+    const surface = installSkin(figure, { traits, identity });
+    if (surface) {
+      figure.skin = surface;
+      installed.push(surface);
     }
     const optics = installOptics(figure, r);
     installed.push(optics);
