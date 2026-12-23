@@ -10,6 +10,8 @@ npm run verify:bases                 # checks in Blender
 npm run test:all -- --bases build    # checks through the runtime
 ```
 
+The stored [finger angles](hands.md#prepared-handshapes) are fitted to the skin of the hands. After an adult build that changes the hands or fingertips, run `npm run handshapes` (10 to 15 minutes) and commit the result. `tests/hands.test.mjs` fails until then.
+
 For a separate MPFB profile, set `BLENDER_USER_EXTENSIONS` and the corresponding Blender profile variables. `--factory-startup` disables MPFB.
 
 To build a single base, specify `--family`.
