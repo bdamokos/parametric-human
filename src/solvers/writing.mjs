@@ -77,7 +77,7 @@ export function fitWriting(human, fit, start, path, paperDeg = 0) {
     }
     return { flex, rotation: turn };
   }
-  let best;
+  const candidates = [];
   const axis = new Vector3();
   for (const elevation of [46, 49, 52, 55, 58]) {
     const y = Math.sin(elevation * DEG);
@@ -93,7 +93,7 @@ export function fitWriting(human, fit, start, path, paperDeg = 0) {
         // the grip clear while sliding nearer the writing tip.
         const ground = -(edge.y + wrist.y) / y;
         const clear = (.001 - Math.min(edge.palm, edge.grip) - wrist.y) / y;
-        const slide = Math.max(clear, ground - .017, Math.min(ground, .025 - (index.y + thumb.y) / 2));
+        const slide = Math.max(clear, ground - .028, Math.min(ground, .025 - (index.y + thumb.y) / 2));
         const height = index.y + slide;
         if (height < .015 || height > .04 || edge.region < 3 || edge.region === 5) continue;
         if (support.clone().applyQuaternion(rotation).y >= 0) continue;
@@ -103,33 +103,41 @@ export function fitWriting(human, fit, start, path, paperDeg = 0) {
         // two projections separately, as in overhead and front views.
         const link = distal.clone().applyQuaternion(rotation);
         const angle = k => link.clone().setComponent(k, 0).angleTo(axis.clone().setComponent(k, 0));
-        const cost = 15 * (Math.abs(height - .022) + Math.abs(thumb.y + slide - .028))
+        const cost = 32 * (Math.abs(height - .022) + Math.abs(thumb.y + slide - .028))
           + .21 * (Math.abs(angle(1) - 41 * DEG) + Math.abs(angle(2) - 39 * DEG))
           + 3.2 * Math.abs(wrist.y - .024)
           + 1.7 * (edge.palm - edge.y) + 1.8 * (ground - slide) * y
           + .35 * Math.abs(wrist.x - model.sign * .083) + .4 * Math.abs(wrist.dot(below) - .068)
           + .0005 * Math.abs(elevation - 52);
-        if (best && cost >= best.cost) continue;
-        const back = rotation.clone().invert().multiply(paper);
-        const base = fit.wrist.clone().addScaledVector(up, slide);
-        const anchor = inPen(new Vector3().fromArray(skin.posed, edge.vertex * 3))
-          .addScaledVector(up, slide).applyQuaternion(back.clone().invert());
-        let strain = 0;
-        for (const offset of checks) {
-          const steerAt = steer(rotation, anchor, offset);
-          const position = new Vector3(0, 0, steerAt.flex * span).applyQuaternion(back).add(base)
-            .applyQuaternion(steerAt.rotation).add(start).add(offset.clone().applyQuaternion(paper));
-          const target = { position, quaternion: steerAt.rotation.multiply(fit.turn) };
-          const arm = solveHandChain(human.skeleton, side, target, { spine: false });
-          if (!arm.reached) { strain = Infinity; break; }
-          strain = Math.max(strain, .055 * (arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2));
-        }
-        if (Number.isFinite(strain) && (!best || cost + strain < best.cost))
-          best = { rotation, slide, anchor, back, cost: cost + strain };
+        candidates.push({ rotation, slide, vertex: edge.vertex, cost });
       }
     }
   }
-  if (!best) throw RangeError('No writing grip reaches the paper');
+  // Finger placement gives a lower bound. Stop testing arm paths once
+  // even a completely relaxed wrist could not improve the chosen hold.
+  let best;
+  for (const { cost, rotation, slide, vertex } of candidates.sort((a, b) => a.cost - b.cost)) {
+    if (best && cost >= best.cost) break;
+    const back = rotation.clone().invert().multiply(paper);
+    const base = fit.wrist.clone().addScaledVector(up, slide);
+    const anchor = inPen(new Vector3().fromArray(skin.posed, vertex * 3))
+      .addScaledVector(up, slide).applyQuaternion(back.clone().invert());
+    let strain = 0;
+    for (const offset of checks) {
+      const steerAt = steer(rotation, anchor, offset);
+      const position = new Vector3(0, 0, steerAt.flex * span).applyQuaternion(back).add(base)
+        .applyQuaternion(steerAt.rotation).add(start).add(offset.clone().applyQuaternion(paper));
+      const target = { position, quaternion: steerAt.rotation.multiply(fit.turn) };
+      const arm = solveHandChain(human.skeleton, side, target, { spine: false });
+      if (!arm.reached) { strain = Infinity; break; }
+      strain = Math.max(strain, .055 * (arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2));
+    }
+    if (Number.isFinite(strain) && (!best || cost + strain < best.cost))
+      best = { rotation, slide, anchor, back, cost: cost + strain };
+  }
+  if (!best) throw RangeError(candidates.length
+    ? 'No writing grip reaches the paper through the full stroke. Move the sheet nearer the writing shoulder.'
+    : 'No writing grip clears the paper beside the nib. Change the grip or turn the sheet.');
   fit.wrist.y += best.slide;
   const { rotation, anchor, back } = best;
   const hand = rotation.clone().multiply(fit.turn);
