@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { loadHuman } from 'parametric-human/node';
+import { assembleChild } from 'parametric-human/children';
+import { loadChild, loadHuman } from 'parametric-human/node';
 import { createAid, moveAid } from 'parametric-human/props/aids';
 import { closestPair, createMeetingActor, describeRider, describeWalker, measureOutline, outlineGap, planPassing, planQueue, trackAt } from 'parametric-human/solvers';
 import { placeBars, placeOutline } from '../src/solvers/outline.mjs';
@@ -21,10 +22,27 @@ const cast = [], figure = i => cast[i] ??= (async sex => {
 })(i % 2 ? 'male' : 'female');
 const figures = count => Promise.all(Array.from({ length: count }, (_, i) => figure(i)));
 after(async () => (await Promise.all(cast)).forEach(human => human.dispose()));
+
+// The vertex that sticks out farthest of the parts of an outline at its height.
+function farthest(meshes, parts) {
+  const point = new Vector3();
+  let most = 0, where = '';
+  for (const mesh of meshes) for (let k = 0; k < mesh.geometry.attributes.position.count; k += 7) {
+    mesh.localToWorld(mesh.getVertexPosition(k, point));
+    let out = Infinity;
+    for (const [x, z, u, w, r, low, high] of parts) if (point.y > low - .03 && point.y < high + .03) {
+      const a = u - x, b = w - z, along = a * a + b * b, s = along ? Math.min(1, Math.max(0, ((point.x - x) * a + (point.z - z) * b) / along)) : 0;
+      out = Math.min(out, Math.hypot(point.x - x - s * a, point.z - z - s * b) - r);
+    }
+    if (out > most) [most, where] = [out, `${mesh.material.name} at ${point.toArray().map(v => v.toFixed(2))}`];
+  }
+  return { most, where };
+}
+
 const options = { skip: !bases && 'HUMAN_BASES is not set' };
 
 test('people who turn past each other stay inside their outlines', options, async () => {
-  const humans = await figures(2), point = new Vector3();
+  const humans = await figures(2);
   const people = humans.map((human, i) => describeWalker(human, measureOutline(human), { seed: 9 + i, from: i ? 'end' : 'start', enter: .3 * i }));
   const plan = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 8 }], width: 1, duration: 14 }), actors = humans.map((human, i) => createMeetingActor(human, plan.people[i], { people: plan.people }));
   const { gap, time } = closestPair(plan);
@@ -33,17 +51,7 @@ test('people who turn past each other stay inside their outlines', options, asyn
     actors.forEach(act => act(seconds));
     humans.forEach((human, i) => {
       human.root.updateMatrixWorld(true);
-      const parts = placeOutline(people[i].outline, trackAt(plan.people[i], seconds));
-      let most = 0, where = '';
-      for (const mesh of human.lod[0]) for (let k = 0; k < mesh.geometry.attributes.position.count; k += 7) {
-        mesh.localToWorld(mesh.getVertexPosition(k, point));
-        let out = Infinity;
-        for (const [x, z, u, w, r, low, high] of parts) if (point.y > low - .03 && point.y < high + .03) {
-          const a = u - x, b = w - z, along = a * a + b * b, s = along ? Math.min(1, Math.max(0, ((point.x - x) * a + (point.z - z) * b) / along)) : 0;
-          out = Math.min(out, Math.hypot(point.x - x - s * a, point.z - z - s * b) - r);
-        }
-        if (out > most) [most, where] = [out, `${mesh.material.name} at ${point.toArray().map(v => v.toFixed(2))}`];
-      }
+      const { most, where } = farthest(human.lod[0], placeOutline(people[i].outline, trackAt(plan.people[i], seconds)));
       assert.ok(most < .045, `${where} is ${(100 * most).toFixed(1)} cm outside the outline at ${seconds.toFixed(1)} s`);
     });
   }
@@ -79,6 +87,34 @@ test('sixty people in a queue and sixty in a corridor never touch', options, asy
       assert.ok(!crossingTest(pair[0].lod[0])(pair[1].lod[0]), `${i} and ${j} of the ${name} cross at ${(k * TICK).toFixed(1)} s`);
     }
   }
+});
+
+test('a child waits beside a parent and passes a stranger in a corridor', options, async () => {
+  const kid = assembleChild(await loadChild(join(bases, 'child_07.glb')), { outfit: 'sweatshirt' }, { level: 'live' }), [parent, stranger] = await figures(2), humans = [parent, kid, stranger];
+  for (const human of humans) human.setPose({ surfaceY: 0, root: { x: 0, z: 0, yaw: 0 } });
+  const cast = more => humans.map((human, i) => describeWalker(human, measureOutline(human), { seed: 30 + i, ...more[i] }));
+  const plans = {
+    queue: planQueue({ people: cast([{}, { beside: 0, side: 'left' }, {}]), path: [{ x: 0, z: 0 }, { x: 0, z: -5 }], exit: [{ x: -1.2, z: .2 }, { x: -5, z: -1 }], service: 6, duration: 14 }),
+    corridor: planPassing({ people: cast([{}, { from: 'end' }, { enter: 2 }]), path: [{ x: 0, z: 0 }, { x: 0, z: 8 }], width: 1.3, duration: 12 }),
+  };
+  for (const [name, plan] of Object.entries(plans)) {
+    const actors = humans.map((human, i) => createMeetingActor(human, plan.people[i], { people: plan.people }));
+    for (const other of [0, 2]) {
+      const { gap, time } = closestPair({ ...plan, people: [plan.people[1], plan.people[other]] });
+      // Those who belong together may brush sleeves.
+      assert.ok(gap > (name === 'queue' && !other ? -.03 : 0) && gap < .5, `${gap} m from the child to ${other} in the ${name}`);
+      for (const i of [1, other]) {
+        actors[i](time);
+        humans[i].root.updateMatrixWorld(true);
+        const { most, where } = farthest(humans[i].lod[0], placeOutline(plan.people[i].person.outline, trackAt(plan.people[i], time)));
+        assert.ok(most < .045, `${where} is ${(100 * most).toFixed(1)} cm outside the outline in the ${name} at ${time} s`);
+      }
+      assert.ok(!crossingTest(kid.lod[0])(humans[other].lod[0]), `the child and ${other} cross in the ${name} at ${time} s`);
+    }
+  }
+  const [grown, small] = [0, 1].map(i => plans.corridor.people[i].walks[0].plan.gait.stepLength);
+  assert.ok(small < .85 * grown, `steps of ${small} m and ${grown} m`);
+  kid.dispose();
 });
 
 test('prams, wheelchairs and sticks touch nobody, and stay inside the outline of who has them', options, async () => {

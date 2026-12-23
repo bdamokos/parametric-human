@@ -19,12 +19,13 @@ const stances = {
 };
 
 // Both hands together, `under` against the body and the other one on it.
-function together(human, kind, under, { trunk, hips }) {
-  const { bones, skeleton } = human, k = under === 'left' ? 1 : -1, hip = bones.pelvis.getWorldPosition(v()), { x, y, off, palm, fingers, pole } = stances[kind];
+function together(human, kind, under, { trunk, hips, head }) {
+  // Small arms and hands need smaller distances.
+  const size = Math.min(1, head.high / 1.5), { bones, skeleton } = human, k = under === 'left' ? 1 : -1, hip = bones.pelvis.getWorldPosition(v()), { x, y, off, palm, fingers, pole } = stances[kind];
   const surface = kind === 'behind' ? hips.z - hips.r : kind === 'belly' ? trunk.z + trunk.r : hips.z + hips.r;
   const flip = (p, k) => (k < 0 ? p.multiply(mirror) : p), normal = v(...palm).normalize(), solve = (side, k, lift) => {
-    const shoulder = bones['upperarm_' + side[0]].getWorldPosition(v()), out = lift * (kind === 'behind' ? 1 : -1);
-    const position = flip(v(x, y, 0), k).add(hip).setZ(hip.z + surface + off).addScaledVector(flip(normal.clone(), k), out);
+    const shoulder = bones['upperarm_' + side[0]].getWorldPosition(v()), out = size * lift * (kind === 'behind' ? 1 : -1);
+    const position = flip(v(size * x, size * y, 0), k).add(hip).setZ(hip.z + surface + size * off).addScaledVector(flip(normal.clone(), k), out);
     solveHandChain(skeleton, side, { position, palmNormal: flip(normal.clone(), k), fingerDir: flip(v(...fingers), k).normalize(), grasp: { type: 'relaxed' }, ...pole && { elbowPole: flip(v(...pole), k).add(shoulder) } }, { spine: false });
   };
   solve(under, k, 0);

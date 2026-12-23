@@ -358,8 +358,14 @@ function landingOffset(rig, plan, landing) {
 }
 const landingDrop = (rig, landing) => landing?.roll ? contact(rig, landing).drop ?? 0 : 0;
 
-// Height the two knees ask for at one moment. Also carries the hips over the
-// feet, by the correction of the last landing and the next one.
+// Carry the hips over the feet, by the correction of the last landing and the
+// next one.
+function carryOver(rig, plan, { t, gait, yaw, prev, step }, center) {
+  const shift = blend(landingOffset(rig, plan, prev), landingOffset(rig, plan, step), smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
+  center.addScaledVector(Z.clone().applyQuaternion(face(yaw)), shift);
+}
+
+// Height the two knees ask for at one moment.
 function wantedHeight(rig, plan, frame) {
   const { p, feet, center } = frame;
   const L = rig.legLength;
@@ -367,9 +373,7 @@ function wantedHeight(rig, plan, frame) {
   if (!p.step) return rest;
   const { t, gait, drive } = p;
   const stance = p.step.side === 'left' ? 'right' : 'left';
-  const shift = blend(landingOffset(rig, plan, p.prev), landingOffset(rig, plan, p.step),
-    smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
-  center.addScaledVector(Z.clone().applyQuaternion(face(p.yaw)), shift);
+  carryOver(rig, plan, p, center);
   let height = heightAt(rig[stance], feet[stance], center, supportFlex(t, gait))
     - landingDrop(rig, p.step) * smooth((t - .25) / (.75 - gait.transfer));
   if (t <= gait.transfer || t >= 1 - gait.transfer) {
@@ -482,6 +486,17 @@ function poseUpper(skeleton, rig, plan, p, orient) {
   return chestYaw;
 }
 
+// Legs of ordinary proportions, for a plan without a figure.
+const plain = new WeakMap();
+function plainRig(plan) {
+  if (!plain.has(plan)) {
+    const L = plan.legLength, height = .115 * L;
+    const leg = k => ({ a: .49 * L, b: .51 * L, height, heel: new Vector3(0, -height, -.033 * L), ball: new Vector3(0, -.075 * L, .145 * L), offset: new Vector3(k * .128 * L, -.01 * L, 0) });
+    plain.set(plan, { legLength: L, breadth: .6, left: leg(1), right: leg(-1), contacts: new WeakMap() });
+  }
+  return plain.get(plan);
+}
+
 // Where the body, both feet and the arms are at one moment, from the plan alone.
 // Yaws in radians, to the right. `swing` is how far each arm hangs forward,
 // `bend` how much its elbow gives, `lean` how far the trunk tips forward.
@@ -492,19 +507,14 @@ export function sampleWalk(plan, t, breadth = .6) {
     let { position, yaw } = plan.feet[side], swing = 0;
     if (step && side !== step.side) ({ position, yaw } = step.support);
     else if (step) {
-      const x = clamp((time - step.lift) / (step.land - step.lift)), s = smooth(x);
+      const x = clamp((time - step.lift) / (step.land - step.lift)), { s } = travel(step, x);
       position = x === 0 ? step.from.position : x === 1 ? step.to.position : step.arc(s);
       yaw = blend(step.from.yaw, step.to.yaw, s);
       swing = x === 1 ? 0 : x;
     }
     feet[side] = { x: position.x, z: position.z, yaw, swing };
   }
-  // Posing holds the hips over the leg that brakes. That needs the legs, so
-  // take what it comes to on ordinary ones.
-  if (plan.kind === 'walk') {
-    const { start, feet: closed } = plan.arrival, late = smooth((time - start + .3) / .4) * smooth((closed + .2 - time) / .3);
-    p.center.addScaledVector(Z.clone().applyQuaternion(face(p.yaw)), .025 * plan.legLength * p.drive * p.gait.pace * (1 - late) + .073 * plan.legLength * late * clamp(3 * (plan.distance / plan.preferred - 1.3)));
-  }
+  if (step) carryOver(plainRig(plan), plan, p, p.center);
   const { x, z } = p.center.addScaledVector(left(p.yaw), p.sway), carry = 1.8 * (p.carry ?? 0);
   const arm = dir => dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + carry;
   const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace;

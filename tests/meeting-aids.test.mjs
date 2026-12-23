@@ -54,20 +54,22 @@ test('hands stay on the handles and turn with the rims', () => {
     assert.ok(apart < .05, `the hand is ${apart.toFixed(3)} m from the handle of the case at ${t.toFixed(1)} s`);
   }
   const act = createMeetingActor(human, driver), { fixed } = driver.person.aid.wheels, last = {};
-  let on = 0, off = 0;
+  const strokes = [];
   for (let t = driver.from; t < driver.from + 5; t += 1 / HZ) {
     const { thing } = act(t);
     for (const [side] of sides) {
-      const { y, z } = knuckle(side, thing).sub(new Vector3(0, fixed.r, fixed.z)), now = { angle: Math.atan2(z, y), spin: thing.wheels['fixed_' + side].spin };
+      const { x, y, z } = knuckle(side, thing).sub(new Vector3(0, fixed.r, fixed.z)), now = { angle: Math.atan2(z, y), spin: thing.wheels['fixed_' + side].spin };
       if (last[side]) {
         const [hand, wheel] = [now.angle - last[side].angle, now.spin - last[side].spin];
         assert.ok(Math.abs(hand) < .5, 'no hand jumps along the rim');
-        if (hand > 0) { on++; if (Math.abs(hand - wheel) > .35 * wheel) off++; }
+        strokes.push({ out: Math.abs(x), off: Math.abs(hand - wheel) > .35 * wheel });
       }
       last[side] = now;
     }
   }
-  assert.ok(on > 60 && off < .3 * on, `${off} of ${on} pushing moments out of step with the wheel`);
+  // A hand that lets go moves outwards, away from the wheel.
+  const rim = Math.min(...strokes.map(({ out }) => out)), on = strokes.filter(({ out }) => out < rim + .0015), off = on.filter(moment => moment.off);
+  assert.ok(on.length > 60 && off.length < .1 * on.length, `${off.length} of ${on.length} moments on the rim out of step with the wheel`);
 });
 
 test('someone who is pushed sits in the chair, and a stick stands still while they queue', () => {
@@ -122,13 +124,12 @@ test('feet stay where they stopped, one behind the other', () => {
 test('the clip of someone with a pram or in a chair closes, thing and all', () => {
   for (const person of [walker({ pushes: 'pram' }), describeRider(human, lowChair)]) {
     let thing;
-    const clip = personClips(human, person, { move: state => { thing = state.thing; } }).walk(), look = t => {
+    const clip = personClips(human, person, { move: state => { thing = state.thing; } }).walk, look = t => {
       clip.pose(human, t);
       const hips = human.bones.pelvis.getWorldPosition(new Vector3());
       return ['hand_l', 'hand_r', 'foot_l', 'foot_r', 'head'].map(name => human.bones[name].getWorldPosition(new Vector3()).sub(hips)).concat(thing.position.clone().sub(hips));
     };
     const first = look(0), last = look(clip.duration);
     first.forEach((p, i) => assert.ok(p.distanceTo(last[i]) < .03, `${i} is ${p.distanceTo(last[i]).toFixed(3)} m off after one round`));
-    clip.dispose();
   }
 });

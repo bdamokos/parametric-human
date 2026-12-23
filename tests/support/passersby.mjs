@@ -1,5 +1,6 @@
 // People of a plan without a figure: outlines measured on the two bases in a
-// blouse, jeans and trainers and in a shirt, trousers and derbies.
+// blouse, jeans and trainers and in a shirt, trousers and derbies, and on the
+// base of a seven-year-old in a sweatshirt.
 import { riderOutline, withThings } from '../../src/solvers/outline.mjs';
 
 const woman = {
@@ -18,11 +19,19 @@ const man = {
     leg: { x: .11, z: -.011, length: .861, r: .135, shin: .113, low: .045, knee: .52, high: .942 }, foot: { r: .061, heel: -.088, toe: .233, high: .108 },
   },
 };
+const child = {
+  legLength: .571, stanceWidth: .135, stepWidth: .084, profile: 'child', speed: 1.17, variability: 3, restlessness: 3, waits: ['clasp', 'belly', 'behind', 'hang'],
+  outline: {
+    trunk: { r: .107, z: -.007, half: .017, low: .769, high: 1.062 }, hips: { r: .12, z: -.013, half: .022, low: .491, high: .797 }, head: { r: .103, z: .021, half: .008, low: 1.014, high: 1.28 },
+    arm: { x: .122, z: -.002, out: .047, back: -.013, upper: .191, r: .042, low: .749, high: 1.009 }, forearm: { out: .019, ahead: .035, lower: .176, r: .059, low: .501 },
+    leg: { x: .068, z: -.004, length: .571, r: .071, shin: .064, low: .063, knee: .34, high: .625 }, foot: { r: .045, heel: -.053, toe: .167, high: .088 },
+  },
+};
 const pair = (a, b) => [[a, b], [[-b[0], a[1], a[2]], [-a[0], b[1], b[2]]]];
 const chair = { size: [.63, .96, 1.02], rims: { x: .3045, r: .2595 }, contacts: { seat: [0, .49, 0], feet: { left: [.089, .09, .424] } }, solid: [...pair([.235, 0, -.48], [.315, .61, .13]), [[-.2, .1, -.1], [.2, .47, .2]]] };
 
 export const passersby = {
-  woman, man,
+  woman, man, child,
   case: { ...woman, outline: withThings(woman.outline, { boxes: [[[-.2, 0, -.04], [.2, .62, .26]]], trail: .62 }) },
   backpack: { ...man, outline: withThings(man.outline, { boxes: [[[-.15, .95, -.33], [.15, 1.42, -.1]]], on: 'chest' }) },
   pram: { ...woman, speed: 1.15, outline: withThings(woman.outline, { boxes: [...pair([.235, 0, .43], [.305, .3, .73]), [[-.25, .5, .5], [.25, 1.1, 1.25]]], grips: [.165, .3] }) },

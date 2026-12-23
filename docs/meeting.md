@@ -33,7 +33,19 @@ Plan once. Then ask for any second in any order, for scrubbing and for offline f
 | `seed` | Draws the walking speed, the side, the distance they keep and how soon they notice a gap |
 | `speed` | Walking speed in m/s |
 | `sex` | Most men turn towards the person they pass, most women away. `open: true` or `false` decides it. |
-| `beside` | Index of someone earlier in the list whom they walk or stand next to: a couple, a parent and a child. They may brush sleeves, and nobody goes between them. In a narrow place they go one after the other. |
+| `beside` | Index of someone earlier in the list whom they walk or stand next to: a couple, a parent and a child. They keep to the pace of the slower one, may brush sleeves, and nobody goes between them. In a narrow place they go one after the other. |
+
+### Children
+
+A figure from [`assembleChild`](children.md) goes through `describeWalker` like anybody else. It walks at a child's speed with a child's steps, takes the room of its own small body, and shifts its weight more often while it waits. Children under 10 don't get a phone to read. Put a child next to a parent with `beside`:
+
+```js
+const parent = describeWalker(human, measureOutline(human));
+const child = describeWalker(kid, measureOutline(kid), { beside: 0, side: 'left' });   // 0 is the parent's place in the list
+const plan = planQueue({ people: [parent, child], path });
+```
+
+`side: 'left'` puts the child on the parent's left. A second child can stand on the other side. To walk [hand in hand](children.md#hand-in-hand), use `planHandInHand`.
 
 ### With a pram, a case, a stick or a wheelchair
 
