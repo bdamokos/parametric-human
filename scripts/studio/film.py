@@ -27,6 +27,7 @@ PLATE_DEVICE selects the Cycles backend (OPTIX, ONEAPI, METAL...), default CPU.
 """
 import argparse
 import ast
+import hashlib
 import json
 import math
 import os
@@ -42,17 +43,19 @@ from mathutils.kdtree import KDTree
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
+import cloth
 import photo
 
 # What each level builds. `sag` is how far, in pixels, a drawn edge may stray
 # from the curved surface it stands for. `hairs` caps the strands of one
 # hairstyle, 0 keeps the cards. `relief` says how fine skin and cloth are
-# made: from the normal map, as shading, or by moving the surface. `grain` is
+# made: from the normal map, as shading, or by moving the surface. `hang` lets
+# the clothes fall into folds as cloth. `grain` is
 # the share of the picture that stays as sampled, without the denoiser.
 levels = {
-    'preview': dict(seconds=4, samples=16, sag=.3, hairs=0, relief='map', bounces=5, caustics=False, grain=0, clamp=4),
-    'still': dict(seconds=300, samples=400, sag=.15, hairs=70000, relief='shade', bounces=10, caustics=False, grain=.3, clamp=12),
-    'film': dict(seconds=3600, samples=2400, sag=.08, hairs=140000, relief='move', bounces=24, caustics=True, grain=1, clamp=40),
+    'preview': dict(seconds=4, samples=16, sag=.3, hairs=0, relief='map', hang=False, bounces=5, caustics=False, grain=0, clamp=4),
+    'still': dict(seconds=300, samples=400, sag=.15, hairs=70000, relief='shade', hang=True, bounces=10, caustics=False, grain=.3, clamp=12),
+    'film': dict(seconds=3600, samples=2400, sag=.08, hairs=140000, relief='move', hang=True, bounces=24, caustics=True, grain=1, clamp=40),
 }
 
 
@@ -718,7 +721,28 @@ def grow(name, counts, points, radius, tint, material):
     return bpy.data.objects.new(name, curves)
 
 
-def grown(folder, name, strands, limit):
+def loosened(counts, points):
+    """Hairs that keep to their lock only roughly. Each one wanders a little on
+    its way out, one in twenty leaves the sheet and a few stand off the head,
+    which breaks the outline that a combed groom draws too cleanly."""
+    random, counts = np.random.default_rng(3), np.asarray(counts, np.int64)
+    points, first = np.asarray(points, np.float64).reshape(-1, 3), np.cumsum(counts)-counts
+    along = (np.arange(len(points))-np.repeat(first, counts))/np.repeat(np.maximum(counts-1, 1), counts)
+    step = np.linalg.norm(np.diff(points, axis=0, prepend=points[:1]), axis=1)
+    step[first] = 0
+    longer = np.minimum(1, np.add.reduceat(step, first)/.18)
+    lot = random.random(len(counts))
+    far = longer*np.where(lot < .008, .013, np.where(lot < .05, .006, .0013))
+    away = points-np.mean(points, axis=0)
+    away /= np.linalg.norm(away, axis=1, keepdims=True).clip(1e-9)
+    move = .8*away*np.repeat(lot < .05, counts)[:, None]
+    for turns in (.7, 1.6, 3.1):
+        phase, size = random.uniform(0, 2*math.pi, (2, len(counts), 3))
+        move = move+(np.sin(2*math.pi*turns*along[:, None]+np.repeat(phase, counts, 0))-np.repeat(np.sin(phase), counts, 0))*np.repeat(size, counts, 0)/(5*turns)
+    return points+(np.repeat(far, counts)*along**1.3)[:, None]*move
+
+
+def grown(folder, name, strands, limit, loose=False):
     """The strands a figure brings, thinned evenly to `limit` with thicker hairs."""
     counts = folder.array(strands['counts']).astype(np.int64)
     points = upright(folder.array(strands['points'], 3))
@@ -739,6 +763,8 @@ def grown(folder, name, strands, limit):
         if tint is not None:
             tint = tint[inside if len(tint) == len(inside) else keep]
         counts = counts[keep]
+    if loose:
+        points = loosened(counts, points)
     return grow(name, counts, points, radius, tint, hair_material(name, strands))
 
 
@@ -775,7 +801,37 @@ def combed(name, part, spec, tools, limit, width, sight):
     dye = spec['surface']['base_color']
     dye = np.asarray(dye['value'] if isinstance(dye, dict) else dye)
     points = np.concatenate([np.asarray(p).reshape(-1, 3) for p in points])
-    return grow(name, counts, points, radius, tint*np.minimum(.9, .5*dye), hair_material(name, {'color': True}))
+    return grow(name, counts, loosened(counts, points), radius, tint*np.minimum(.9, .5*dye), hair_material(name, {'color': True}))
+
+
+def hang(parts, folder):
+    """Let the clothes find their folds, cut as they were before any joint
+    turned and resting on the body, the shoes and each other. The folder keeps
+    the result for the next picture."""
+    worn, solids, body, seen = [], [], None, hashlib.sha256(repr(cloth.fabrics).encode())
+    for mesh, spec, shape, _ in parts:
+        if spec['name'] == 'Garment_feet':
+            solids.append((shape['position'], shape['faces']))
+        elif mesh.get('garment'):
+            seen.update(shape['position'].tobytes())
+            refine(shape, Sight(.009), .3, 1.6)
+            # One pattern can bring two garments, such as a blazer with its shirt.
+            textile = spec.get('extras', {}).get('textile')
+            worn.append(dict(garment=mesh['garment']+' '+str(textile), textile=textile, shape=shape,
+                             position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=shape['layers']['rest']))
+        elif 'covered' in mesh:
+            body = shape['position'], np.concatenate((shape['faces'], shape['covered']))
+    if not worn or body is None:
+        return
+    kept = folder.path/('hung-'+seen.hexdigest()[:16]+'.npz')
+    if kept.exists():
+        for piece, xyz in zip(worn, np.load(kept).values()):
+            piece['position'] = xyz
+    else:
+        cloth.hang(worn, body, solids, min(shape['position'][:, 2].min() for _, _, shape, _ in parts))
+        np.savez_compressed(kept, *(piece['position'] for piece in worn))
+    for piece in worn:
+        piece['shape']['position'] = piece['position']
 
 
 # --- A figure ----------------------------------------------------------------
@@ -818,7 +874,11 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
                 values = folder.array(ref['data'], ref['size'])
                 layers[name] = np.c_[values, np.ones(len(values), np.float32)] if name == 'paint' and ref['size'] == 3 else values
         layers['rest'] = upright(folder.array(mesh['rest'], 3))
+        if 'covered' in mesh:
+            shape['covered'] = folder.array(mesh['covered'], 3).astype(np.int64)
         parts.append((mesh, spec, shape, entry))
+    if level['hang']:
+        hang(parts, folder)
 
     if camera:
         # The finest pixel anywhere on the figure sets the width of its hairs.
@@ -840,7 +900,7 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
             name = spec['name']
             if entry.get('strands'):
                 for k, strands in enumerate(entry['strands']):
-                    show(grown(folder, mesh['name']+' strands '+str(k), strands, level['hairs']))
+                    show(grown(folder, mesh['name']+' strands '+str(k), strands, level['hairs'], loose=name.startswith('Hair_')))
                 # Hair stands in for its cards, down grows on the skin.
                 if spec.get('role') != 'skin':
                     replaced.add(i)

@@ -324,6 +324,14 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     return out;
   }
 
+  // The faces that clothes cover. They are not drawn, but cloth can rest on them.
+  function coveredFaces({ array }, index) {
+    const key = (list, k) => list[k] + ' ' + list[k + 1] + ' ' + list[k + 2], drawn = new Set(), out = [];
+    for (let k = 0; k < index.length; k += 3) drawn.add(key(index, k));
+    for (let k = 0; k < array.length; k += 3) if (!drawn.has(key(array, k))) out.push(array[k], array[k + 1], array[k + 2]);
+    return Uint32Array.from(out);
+  }
+
   function describePart(mesh, material, triangles, film, name, first, uv) {
     const { geometry: g, matrixWorld } = mesh, { attributes } = g;
     if (!triangles.length) return;
@@ -334,6 +342,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     // rounded from the corners it was modelled with. What clothes hide stays out.
     const { sourceIndex, sourceVertexCount } = g.userData, modelled = detailed && sourceIndex && sourceVertexCount;
     const index = Uint32Array.from(modelled ? shownFaces(sourceIndex, triangles) : triangles);
+    const full = modelled ? g.userData.sourceFull : g.userData.fullIndex, covered = detailed && full && coveredFaces(full, index);
     if (flipped) for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2], index[k + 1]];
     const picture = whole && mesh.userData.wholeColour?.(detailed ? 4096 : 2048);
     const part = { name, material: describeMaterial(material, film?.surface, picture), index, position: surface.position, normal: surface.normal };
@@ -341,6 +350,8 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     // Where a vertex sits on the unposed surface. Procedural detail that is
     // placed by it stays on the skin while the figure moves.
     part.rest = floats(attributes.position);
+    if (covered?.length) part.covered = covered;
+    if (mesh.userData.garment) part.garment = mesh.userData.garment;
     part.uv = {};
     part.attributes = {};
     for (const [key, attribute] of Object.entries(attributes)) {

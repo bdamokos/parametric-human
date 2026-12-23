@@ -253,7 +253,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
         },
       }) ?? {};
       installed.push(hook);
-      if (garments() > worn) clothes.add(hook);
+      if (garments() > worn) {
+        clothes.add(hook);
+        for (const mesh of lod.flat()) if (mesh.material.name?.startsWith('Garment_')) mesh.userData.garment ??= plugin.id;
+      }
       figure.plugins.set(plugin.id, hook);
     }
     finish();

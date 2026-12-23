@@ -50,8 +50,8 @@ class Panorama:
         return (self.light*(self.cosine(around, up).clip(0)*self.solid)[..., None]).sum((0, 1))
 
     def meter(self, around):
-        """An incident light meter: a white dome held out towards the camera."""
-        return float(((self.light @ luma)*(1+self.cosine(around))/2*self.solid).sum())/2
+        """An incident light meter, per colour: a white dome held out towards the camera."""
+        return (self.light*((1+self.cosine(around))/2*self.solid)[..., None]).sum((0, 1))/2
 
     def behind(self, around, wide=.16, low=-.06, high=.22):
         """Brightness of the background round the head."""
@@ -66,7 +66,7 @@ class Panorama:
             face = look+math.pi
             left, right = (float(self.falls(face+turn) @ luma) for turn in (-.9, .9))
             back = self.behind(look)
-            glare = math.log2(max(back.mean()*math.pi/self.meter(face), 1e-3)/.3)
+            glare = math.log2(max(back.mean()*math.pi/float(self.meter(face) @ luma), 1e-3)/.3)
             score = abs(abs(math.log2(left/right))-1.3)+max(0, glare)+.3*max(0, -glare-2)-.4*min(1, back.std()/back.mean())
             if best is None or score < best[0]:
                 best = score, look
@@ -77,7 +77,7 @@ def surround(scene, name, focus, ground=0, turn=None):
     """Put the place `name`, or a panorama file, round the camera of `scene`.
 
     `focus` is the point to keep sharp and `ground` the height of the ground.
-    Sets the exposure by a light meter at the figure."""
+    A light meter at the figure sets the exposure and the white balance."""
     known = places.get(name)
     if not known and not Path(name).is_file():
         raise ValueError('Unknown place '+name+'. Use a panorama file or one of: '+', '.join(places))
@@ -85,6 +85,11 @@ def surround(scene, name, focus, ground=0, turn=None):
     seen, camera = Panorama(path), scene.camera
     turn = known.get('turn') if turn is None and known else turn
     look = seen.aim() if turn is None else math.radians(turn)
+    # Grey comes out as grey, with a trace of the colour of the hour.
+    light = seen.meter(look+math.pi)
+    level = float(light @ luma)
+    white = (level/light)**.85
+    white /= float(light*white @ luma)/level
     bpy.context.view_layer.update()
     eye = camera.matrix_world.translation.copy()
     ahead = focus-eye
@@ -98,20 +103,22 @@ def surround(scene, name, focus, ground=0, turn=None):
     sky.image, turned.inputs['Rotation'].default_value[2] = seen.image, spin
     link(where.outputs['Generated'], turned.inputs[0])
     link(turned.outputs[0], sky.inputs[0])
-    link(sky.outputs[0], nodes['Background'].inputs[0])
+    balance = nodes.new('ShaderNodeVectorMath')
+    balance.operation, balance.inputs[1].default_value = 'MULTIPLY', white
+    link(sky.outputs[0], balance.inputs[0])
+    link(balance.outputs[0], nodes['Background'].inputs[0])
     world.cycles.sampling_method, world.cycles.sample_map_resolution = 'MANUAL', 2048
-    floor(scene, seen, eye, ground, spin)
+    floor(scene, seen, eye, ground, spin, white)
 
-    level = seen.meter(look+math.pi)
     scene.cycles.film_exposure = math.pi/level
     lens = camera.data.dof
     lens.use_dof, lens.focus_distance = True, ahead.length
-    print('Place', name, 'turn', round(math.degrees(look)), 'light', round(level, 2), flush=True)
+    print('Place', name, 'turn', round(math.degrees(look)), 'light', round(level, 2), 'white', *white.round(2), flush=True)
 
 
-def floor(scene, seen, eye, ground, spin, radius=14):
+def floor(scene, seen, eye, ground, spin, white, radius=14):
     """The ground of the panorama, laid flat, so that the figure shades it."""
-    falls = np.maximum(seen.falls(0, math.pi/2), 1e-6)
+    falls = np.maximum(seen.falls(0, math.pi/2)*white, 1e-6)
     material = bpy.data.materials.new('Ground')
     material.use_nodes = True
     tree = material.node_tree
@@ -131,6 +138,7 @@ def floor(scene, seen, eye, ground, spin, radius=14):
     point = tree.nodes.new('ShaderNodeNewGeometry').outputs['Position']
     ray = node('ShaderNodeVectorMath', point, tuple(eye), operation='SUBTRACT')
     shown = node('ShaderNodeTexEnvironment', node('ShaderNodeMapping', ray, None, (0, 0, spin)), image=seen.image)
+    shown = node('ShaderNodeVectorMath', shown, tuple(white), operation='MULTIPLY')
     # A panorama is too coarse for the ground at the feet, so grit goes on top.
     grit = node('ShaderNodeTexNoise', point)
     grit.node.inputs['Scale'].default_value, grit.node.inputs['Detail'].default_value = 90, 9

@@ -20,7 +20,21 @@ fabrics = {
     'cotton': dict(mass=.15, bend=.8),
     'oxford': dict(mass=.14, bend=.7),
     'linen': dict(mass=.24, bend=3),
+    'twill': dict(mass=.28, bend=3.5),
+    'denim': dict(mass=.4, bend=8),
+    'canvas': dict(mass=.35, bend=8),
+    'pique': dict(mass=.2, bend=1),
+    'knit': dict(mass=.3, bend=1.2),
+    'rib': dict(mass=.25, bend=1),
+    'cashmere': dict(mass=.3, bend=1.2),
+    'crepe': dict(mass=.16, bend=.5),
+    'satin': dict(mass=.12, bend=.4),
+    'nylon': dict(mass=.1, bend=1.5),
+    'wool': dict(mass=.32, bend=4),
     'hopsack': dict(mass=.38, bend=6),
+    'melton': dict(mass=.6, bend=12),
+    'leather': dict(mass=.8, bend=15),
+    'suede': dict(mass=.7, bend=12),
 }
 least = .15  # m2, the smallest sheet that hangs by itself
 
@@ -110,13 +124,12 @@ def inner(xyz, normal, body, reach=.007):
     return out
 
 
-def doubled(xyz, normal, faces, reach=.014):
-    """Vertices with more of the same cloth right above or below them, such as
-    a lapel and the chest it lies on."""
-    tree, out = BVHTree.FromPolygons(xyz.tolist(), faces.tolist()), np.zeros(len(xyz), bool)
-    for i, (p, n) in enumerate(zip(xyz, normal)):
-        out[i] = any(tree.ray_cast((p+way*.0008*n).tolist(), (way*n).tolist(), reach)[0] for way in (1, -1))
-    return out
+def doubled(xyz, normal, faces, whole, reach=.014):
+    """Vertices with more of the same cloth right below them, or with anything
+    of the `whole` garment sewn on top, such as a lapel or a pocket."""
+    below, above = (BVHTree.FromPolygons(at.tolist(), of.tolist()) for at, of in ((xyz, faces), whole))
+    return np.array([any(tree.ray_cast((p+way*.0008*n).tolist(), (way*n).tolist(), reach)[0] for way, tree in ((1, above), (-1, below)))
+                     for p, n in zip(xyz, normal)])
 
 
 def clear(xyz, normal, solids, gap):
@@ -171,7 +184,7 @@ def simulate(sheet, hold, ties, fabric, steps, options):
     return out.reshape(-1, 3).astype(np.float64)
 
 
-def hang(parts, body, solids=(), floor=None, steps=60, **options):
+def hang(parts, body, solids=(), floor=None, steps=40, **options):
     """Move the clothes in `parts` to where they hang.
 
     Each part has a `garment` it belongs to, a `textile`, `position`, `normal`,
@@ -231,7 +244,7 @@ def garment(parts, body, options):
     hold = np.clip((c[ids, 2]-top+options.get('band', .055))/.03, 0, 1)
     # What is folded double keeps the shape it was pressed into: a lapel, a
     # collar, a placket.
-    twice = doubled(x[ids], n[ids], used)
+    twice = doubled(x[ids], n[ids], used, (x, f))
     if twice.any():
         hold = np.maximum(hold, options.get('double', 1)*np.clip(1.4-distance(x[ids], x[ids][twice])/options.get('fade', .05), 0, 1))
 
