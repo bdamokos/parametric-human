@@ -347,13 +347,14 @@ def targets(ctx):
     line = .5*(lip.column(p, 1)+lip.column(p, -1))[:, 2]/k
     level = line[np.argmin(abs(c.across)+abs(c.d)/9)]-line
     move = lip.push(near, forward=6.4*(.45+.55*soft))
-    move += lip.push(wide, wide=-.49)+lip.push(near, up=1.7*level-1.5)
+    # The upper lip comes down over its teeth, so the line between them sinks in the middle.
+    move += lip.push(wide, wide=-.43)+lip.push(near, up=1.7*level-1.5-1.8*lip.body(2))
     # What the mouth loses in width the red gains in height, but only in the
     # middle: seen from the front it is a lens that tapers to the corners.
     red = smooth(0, 8, c.d)*smooth(26, 9, c.d)
     side = smooth(.25, .75, abs(c.across))*smooth(1, .85, abs(c.across))
-    move += lip.push(red*(lip.body(2)-.75*side), up=2.4*lip.top-lip.low, forward=.8*lip.top)
-    move = lip.roll(move, -13, 1, near*soft)
+    move += lip.push(red*(lip.body(2)-.75*side), up=2.4*lip.top-lip.low, forward=1.8*lip.top)
+    move = lip.roll(move, -18, 1, near*soft)
     move = lip.roll(move, -10, -1, near*soft)
     ctx.expression['expr_lip_pucker'] = lip.full(lip.meet(move))
 
@@ -368,8 +369,7 @@ def targets(ctx):
     move = lip.roll(zero, 27, -1, lower*middle)
     move += lip.push(lower*lip.low*middle, forward=-3.3, up=.8)
     move += lip.push(lower*corner, up=.9)
-    move += lip.push(upper*lip.top*soft, forward=.3, up=1.3)
-    move = lip.roll(move, -5, 1, upper*soft)
+    move += lip.push(upper*lip.top*soft, forward=.3, up=.2)
     # Beside the bite the lips stay together.
     move += (lip.meet(move)-move)*smooth(.45, .8, abs(c.across))[:, None]
     move += part*(gap*(.74*lip.low-.26*lip.top)[:, None]*near)
@@ -393,7 +393,7 @@ def targets(ctx):
     move = lip.roll(move, -26, -1, near*soft)
     # Round the opening: the lips give way most halfway to the corners.
     round_ = 4*c.across**2*(1-c.across**2)
-    move += lip.push(near, up=(1.5*broad+.5*round_)*lip.top-(2.0*broad+1.9*round_)*lip.low)
+    move += lip.push(near, up=(.5*round_-.6*broad)*lip.top-(2.0*broad+1.9*round_)*lip.low)
     out['expr_lip_funnel'] = lip.full(move)+.08*jaw
 
     # The lower lip alone, held down in a broad curve and against the lower teeth.
