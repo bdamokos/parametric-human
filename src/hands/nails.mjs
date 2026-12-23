@@ -6,6 +6,7 @@ import { attachMesh } from '../attach.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { finite } from '../math.mjs';
 import { handSurface, nailBeds } from './landmarks.mjs';
+import { layPictures, NAILS, plateLengths, readPictures } from './nail-pictures.mjs';
 
 const { max, min, abs, exp, sin, cos } = Math;
 const smooth = (a, b, x) => {
@@ -14,15 +15,17 @@ const smooth = (a, b, x) => {
 };
 
 // `length` is the free edge past the fingertip in millimetres, `gloss` runs
-// from matt (0) through bare nail (0.4) to polish (1), and `color` paints the plate.
-export function nailOptions({ length = 0, gloss, color } = {}) {
+// from matt (0) through bare nail (0.4) to polish (1), `color` paints the plate
+// and `pictures` lie on the paint, or on the bare nail.
+export function nailOptions({ length = 0, gloss, color, pictures } = {}) {
   finite(length, 'nails.length');
   if (length < 0 || length > 12) throw new RangeError('Expected nails.length from 0 to 12 mm');
-  gloss ??= color === undefined ? .4 : 1;
+  const laid = readPictures(pictures);
+  gloss ??= color === undefined && !laid ? .4 : 1;
   finite(gloss, 'nails.gloss');
   if (gloss < 0 || gloss > 1) throw new RangeError('Expected nails.gloss from 0 to 1');
   if (color !== undefined && !/^#[\da-f]{6}$/i.test(color)) throw new RangeError('Expected nails.color as #rrggbb');
-  return { length, gloss, color };
+  return { length, gloss, color, ...(laid && { pictures: laid }) };
 }
 
 // The outline of a plate and its height over the bed, in millimetres. `u` runs
@@ -36,7 +39,7 @@ function shape(bed, length = 0) {
   const flat = (u, v) => v <= .9 ? height(u, v) : height(u, .9) + (height(u, .9) - height(u, .8)) * (v - .9) * 2.2;
   // More arched than the soft bed below.
   const over = (u, y) => flat(u, (y - base) / (edge - base)) + .5 - .95 * u * u - .012 * max(0, y - tip) ** 1.6;
-  return { centre, end, root, rim, wide, over };
+  return { centre, base, end, root, rim, wide, over };
 }
 
 // One plate as rows of points from the root to the free edge, in the frame of the bed.
@@ -146,11 +149,15 @@ function tones(skin, paint) {
 // One strip per digit, side by side. The moon is large on the thumb and mostly
 // hidden on the little finger, and no two free edges are the same.
 const MOON = [1, .72, .66, .45, 0], GROWN = [.2, -.1, .15, 0, -.2];
-function colourMap(tone, beds, length) {
-  const c = new Color(), forms = beds.map(bed => shape(bed, length));
-  return picture(64 * beds.length, 96, (a, b, out) => {
-    const d = min(beds.length - 1, Math.floor(a * beds.length)), { half, base, edge } = beds[d], { end, rim } = forms[d];
-    const u = 2 * (a * beds.length - d) - 1, y = b * (end - base), body = edge - base;
+// With pictures every nail of both hands has a strip of its own.
+function colourMap(tone, beds, length, laid, fine) {
+  const c = new Color(), forms = beds.map(bed => shape(bed, length)), wide = laid ? fine ? 256 : 128 : 64, spot = [0, 0, 0, 0], over = [];
+  const lengths = laid && forms.map((form, i) => plateLengths(form, laid.millimetre[i]));
+  const lay = laid && layPictures(laid.pictures, Object.fromEntries(lengths.map((one, i) => [NAILS[i], one])), lengths[0].width / wide);
+  let row = -1, arcs;
+  return picture(wide * beds.length, laid ? wide * 2 : 96, (a, b, out) => {
+    const strip = min(beds.length - 1, Math.floor(a * beds.length)), d = strip % 5, { half, base, edge } = beds[strip], { end, rim } = forms[strip];
+    const u = (2 * (a * beds.length - strip) - 1) / (laid ? .94 : 1), y = b * (end - base), body = edge - base;
     c.copy(tone.bed);
     c.lerp(tone.moon, MOON[d] * (1 - smooth(.55, 1.25, Math.hypot(u / .62, y / (.25 * body)))));
     // The plate lets go of the bed in an uneven line.
@@ -158,6 +165,14 @@ function colourMap(tone, beds, length) {
     c.lerp(tone.band, .55 * exp(-(((y - line + .9) / .8) ** 2)));
     c.lerp(tone.free, smooth(line - .35, line + .45, y));
     if (tone.paint) c.lerp(tone.paint, smooth(.02, .05, b));
+    if (laid) {
+      if (row !== b) { row = b; arcs = forms.map((form, i) => lengths[i].arc(form.base + b * (form.end - form.base))); }
+      const paint = over[strip] ??= lay(NAILS[strip]) ?? (() => null);
+      if (paint(arcs[strip](max(-1, min(1, u))), lengths[strip].down(base + y), spot)) {
+        const share = smooth(.02, .05, b), rest = 1 - share * spot[3];
+        c.setRGB(rest * c.r + share * spot[0], rest * c.g + share * spot[1], rest * c.b + share * spot[2]);
+      }
+    }
     c.lerp(tone.fold, (tone.paint ? .35 : .6) * max(1 - smooth(0, .05, b), smooth(.9, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
     c.convertLinearToSRGB().toArray(out);
   }, true);
@@ -180,17 +195,18 @@ function ridges(strength) {
 
 // Install on a figure in its fitted bind pose.
 export function installNails(figure, options) {
-  const { length, gloss, color } = nailOptions(options), body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { length, gloss, color, pictures } = nailOptions(options), body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
   const fine = figure.atLeast('body', 'smooth');
   const across = fine ? 21 : 13, along = fine ? 26 : 15;
   const position = [], uv = [], index = [], joint = [], p = new Vector3(), fitted = fittedPositions(body);
-  const seats = [];
-  let sample;
+  const seats = [], every = [], laid = pictures && { pictures, millimetre: [] }, strips = laid ? 10 : 5;
   for (const side of ['left', 'right']) {
     const surface = handSurface(body, side, fitted), toHand = surface.model.toHand.clone().multiply(body.bindMatrix), back = toHand.clone().invert(), beds = nailBeds(surface);
-    sample ??= beds;
     for (const [d, bed] of beds.entries()) {
+      const strip = laid ? every.length : d;
+      every.push(bed);
+      laid?.millimetre.push(1e3 * surface.unit);
       seats.push({ bed, unit: surface.unit, toHand, back });
       const { points, uv: own, index: faces } = plate(bed, length / (1e3 * surface.unit), across, along), first = position.length / 3;
       for (const [x, y, z] of points) {
@@ -198,7 +214,7 @@ export function installNails(figure, options) {
         position.push(p.x, p.y, p.z);
         joint.push(bed.joint.hinge.index);
       }
-      for (let i = 0; i < own.length; i += 2) uv.push((d + .5 + .47 * (2 * own[i] - 1)) / beds.length, own[i + 1]);
+      for (let i = 0; i < own.length; i += 2) uv.push((strip + .5 + .47 * (2 * own[i] - 1)) / strips, own[i + 1]);
       for (const i of faces) index.push(first + i);
     }
   }
@@ -211,10 +227,10 @@ export function installNails(figure, options) {
   geometry.computeVertexNormals();
   const skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
   const material = new MeshPhysicalMaterial({
-    name: 'Human_nails', map: colourMap(tones(skin, color), sample, length), normalMap: ridges(color ? .02 : .05),
+    name: 'Human_nails', map: colourMap(tones(skin, color), every.slice(0, strips), length / (laid ? 1e3 * seats[0].unit : 1), laid, fine), normalMap: ridges(color ? .02 : .05),
     roughness: .62 - .36 * gloss, ior: 1.5, clearcoat: smooth(.3, 1, gloss), clearcoatRoughness: .3 - .24 * gloss,
   });
-  material.userData.nails = { length, gloss, ...(color && { color }) };
+  material.userData.nails = { length, gloss, ...(color && { color }), ...(pictures && { pictures: Object.keys(pictures) }) };
   const mesh = new SkinnedMesh(geometry, material);
   mesh.name = 'LOD0_nails';
   mesh.castShadow = mesh.receiveShadow = true;
