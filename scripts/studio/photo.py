@@ -208,7 +208,7 @@ def respond(light, seed=0, grain=1):
     h, w = light.shape[:2]
     unit = h/1000
     # A sharp lens still spreads a point, and a little light strays all over.
-    light = blur(np.maximum(light, 0).astype(np.float64), .55*unit)
+    light = blur(np.maximum(light, 0).astype(np.float64), .4*unit)
     light = .97*light+.018*blur(light, 6*unit)+.012*blur(light, 60*unit)
     # Bright light goes through the film, comes back off its base and leaves a red rim.
     light = light+blur(np.maximum(light-1, 0), 3.2*unit)*np.array([.10, .028, .004])
@@ -221,12 +221,16 @@ def respond(light, seed=0, grain=1):
     noise = .75*noise[..., 3:]+.66*noise[..., :3]
     light = np.maximum(light, 0)
     level = light @ luma
+    # Film has more contrast around grey than the place itself, and less further up.
+    curve = (np.maximum(level, 1e-5)/.18)**.15
+    curve = np.where(level > .18, 1+(curve-1)*np.exp((.18-level)/.35), curve)
+    light, level = light*curve[..., None], level*curve
     # The view takes the first 4% of light for glare off a surface. Film sees
-    # into the shadows instead, so there it gets back what the view will take.
+    # into the shadows instead, so there it gets back most of what the view will take.
     least = light.min(2)
     taken = np.where(least < .04, (least.clip(0)/6.25)**.5-least, .04)
-    light = light+(taken*np.clip((.3-level)/.24, 0, 1))[..., None]
-    amount = .042*grain*(1+.9*np.exp(-level/.10))/(1+.7*np.maximum(level-.3, 0))
+    light = light+.65*(taken*np.clip((.3-level)/.24, 0, 1))[..., None]
+    amount = .034*grain*(1+.9*np.exp(-level/.10))/(1+.7*np.maximum(level-.3, 0))
     return (light*2**(noise*amount[..., None])+.0003*grain*noise).astype(np.float32)
 
 
