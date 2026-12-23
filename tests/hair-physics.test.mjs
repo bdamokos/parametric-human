@@ -115,6 +115,9 @@ test('hair physics takes over the free lengths and hands them back', () => {
 
     let released = 0, done = false;
     const owned = meshes.map(mesh => mesh.geometry);
+    // Two of them would each keep the hair of the other, and lose it.
+    assert.throws(() => createHairPhysics(human), /already has hair physics/);
+    assert.ok(meshes.every((mesh, i) => mesh.geometry === owned[i]));
     for (const geometry of owned) geometry.addEventListener('dispose', () => released++);
     for (const geometry of sources) geometry.addEventListener('dispose', () => assert.ok(done, 'the style owns this geometry'));
     physics.dispose();
@@ -123,6 +126,7 @@ test('hair physics takes over the free lengths and hands them back', () => {
     assert.equal(released, owned.length);
     assert.ok(meshes.every((mesh, i) => mesh.skeleton === human.skeleton && mesh.geometry === sources[i]));
     meshes.forEach((mesh, i) => assert.ok(furthest(world(mesh), posed[i]) < 1e-9, id + ' returns to the static skin'));
+    createHairPhysics(human).dispose();
     done = true;
     human.dispose();
     twin.dispose();

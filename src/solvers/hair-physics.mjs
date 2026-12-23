@@ -1368,6 +1368,7 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height, head) {
 }
 
 const idle = Object.freeze({ particles: 0, chains: 0, colliders: [], solver: null, step() {}, reset() {}, settle() {}, dispose() {} });
+const swinging = new WeakSet();
 
 // Hair physics for an assembled figure. Takes over the free lengths of the
 // hairstyle on both levels of detail until dispose() hands them back to the
@@ -1379,6 +1380,7 @@ export function createHairPhysics(figure, {
   const meshes = [...new Set(figure.lod.flat())].filter(mesh =>
     mesh.isSkinnedMesh && mesh.userData.hair?.guides?.length && mesh.geometry.userData.guide);
   if (!meshes.length) return idle;
+  if (swinging.has(figure)) throw new Error('This figure already has hair physics. Call dispose() on it first');
   const profile = HAIR_STRUCTURES[structure ?? meshes[0].userData.hair.structure] ?? HAIR_STRUCTURES.straight;
   if (structure && !Object.hasOwn(HAIR_STRUCTURES, structure)) throw RangeError('Unknown hair structure ' + structure);
   if (!(finite(particles) >= 8)) throw RangeError('Expected at least 8 particles');
@@ -1579,6 +1581,7 @@ export function createHairPhysics(figure, {
     dispose() {
       if (!live) return;
       live = false;
+      swinging.delete(figure);
       for (const { mesh, source, geometry } of bound) {
         if (mesh.geometry === geometry) bind(mesh, source, skeleton);
         // The shared buffers belong to the style.
@@ -1599,5 +1602,6 @@ export function createHairPhysics(figure, {
   // from their current side of the pack.
   if (pack) solver.step(0);
   write(true, 0, pack);
+  swinging.add(figure);
   return physics;
 }
