@@ -1,0 +1,114 @@
+import { Quaternion, Vector3 } from 'three';
+import { fitHandle } from './object-grasp.mjs';
+import { ease, readObject, vec } from './object-motion.mjs';
+import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
+import { finite, handSide, triple } from './vectors.mjs';
+
+const point = b => b.getWorldPosition(new Vector3());
+const opposite = side => side === 'right' ? 'left' : 'right';
+const rigid = (p, q) => ({ position: p.toArray(), rotation: q.toArray() });
+
+function solveArms(human, targets) {
+  const { skeleton } = human, options = { spine: false };
+  if (targets.left && targets.right) return solveTwoHandTargets(skeleton, targets.left, targets.right, options);
+  const side = targets.left ? 'left' : 'right';
+  return { [side]: solveHandChain(skeleton, side, targets[side], options) };
+}
+
+function place(human, side, pair) {
+  const { bones } = human;
+  const reach = point(bones.upperarm_r).distanceTo(point(bones.lowerarm_r)) + point(bones.hand_r).distanceTo(point(bones.lowerarm_r));
+  const spine = point(bones.spine_03);
+  return spine.add(new Vector3(pair ? 0 : (side === 'right' ? -.15 : .15), pair ? .085 : .01, .82).multiplyScalar(reach));
+}
+
+// On a round rail the hand can move around the axis without changing the
+// finger fit. Choose one purchase for the whole motion. A wrist at its limit
+// can still reach the requested point while rolling the thumb into the rail.
+function choosePurchase(human, fits, checkpoints, prepare) {
+  const candidates = fits.map(({ spec, wrist, turn, retreat }) => {
+    const { part } = spec;
+    const axis = part.horizontal ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+    const centre = vec(part.center ?? [0, 0, 0]);
+    const angles = spec.style === 'wrap' && !part.yaw ? [0, .22, -.22, .44, -.44, .66, -.66] : [0];
+    return angles.map(a => {
+      const q = new Quaternion().setFromAxisAngle(axis, a);
+      return { cost: 0, residual: 0, a, wrist: wrist.clone().sub(centre).applyQuaternion(q).add(centre),
+        turn: q.clone().multiply(turn), retreat: retreat.clone().applyQuaternion(q) };
+    });
+  });
+  for (const t of checkpoints) {
+    const { origin, move, p } = prepare(t);
+    fits.forEach(({ side, spec }, i) => {
+      const q = spec.part.fixed ? new Quaternion() : move.handRotation ?? move.rotation;
+      for (const option of candidates[i]) {
+        const target = { position: option.wrist.clone().applyQuaternion(q).add(spec.part.fixed ? origin : p),
+          quaternion: q.clone().multiply(option.turn) };
+        const arm = solveHandChain(human.skeleton, side, target, { spine: false });
+        option.residual = Math.max(option.residual, arm.positionError + .16 * arm.orientationError);
+        option.cost = Math.max(option.cost, arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2);
+      }
+    });
+  }
+  const score = v => v.cost + 1.6 * v.a ** 2 + 10000 * v.residual;
+  for (const [i, fit] of fits.entries()) {
+    const best = candidates[i].sort((a, b) => score(a) - score(b))[0];
+    if (best.residual > .001) throw RangeError('No reachable grip for ' + fit.side + ' hand on ' + fit.spec.part.id);
+    Object.assign(fit, { wrist: best.wrist, turn: best.turn, retreat: best.retreat });
+  }
+}
+
+export function planManipulation(human, object, { hand = 'right', position, pose = {} } = {}) {
+  handSide(hand);
+  const path = readObject(object);
+  const { grips, weight, effort = 0 } = path;
+  human.setPose(pose);
+  const origin = position ? vec(triple(position, 'position')) : place(human, hand, grips.length === 2);
+  const identity = new Quaternion(), fixed = rigid(origin, identity);
+  const reach = 1 + .14 * weight, end = reach + path.duration, duration = end + .95;
+  const fits = grips.map((spec, i) => {
+    const side = i ? opposite(hand) : hand;
+    const yaw = spec.part.fixed ? .29 : .49 - (path.step ?? 0) * (side === 'left' ? -1 : 1) / 2;
+    return fitHandle(human, side, { yaw, ...spec }, object.parts);
+  });
+  const sign = hand === 'right' ? -1 : 1;
+  function prepare(seconds) {
+    const t = finite(seconds, 'seconds'), move = path.at(t - reach);
+    const p = origin.clone().add(move.offset);
+    const on = ease((t - .13) / .77) * ease((duration - t) / .71);
+    const gaze = { target: p.toArray(), headShare: .74, weight: ease(t / .23), headWeight: ease(t / .48) };
+    const spine = pose.joints?.spine ?? {};
+    const lean = (spine.lean ?? 0) + on * (4 + 5 * weight + 4 * (move.effort ?? 0));
+    const twist = (spine.twist ?? 0) - sign * on * (3 + 6 * (move.stroke ?? 0) * effort);
+    const entry = { ...pose, gaze, joints: { ...pose.joints, spine: { ...spine, lean, twist } } };
+    human.setPose(entry);
+    return { origin, move, p, entry, t };
+  }
+  choosePurchase(human, fits, path.checkpoints.map(t => t + reach), prepare);
+  function sample(seconds) {
+    const { move, p, entry, t } = prepare(seconds);
+    const targets = {}, hands = {};
+    for (const { side, model, wrist, turn, retreat, spec, rest, fingers } of fits) {
+      const base = spec.part.fixed, shift = base ? .12 : 0;
+      const keep = !base && object.motion.rise > 0;
+      const progress = ease((t - .09 + shift) / (reach - .42)) * (keep ? 1 : ease((duration - t - shift) / .53));
+      const closed = ease((t + shift - reach + .35) / .35) * (keep ? 1 : ease((end + .34 + shift - t) / .34));
+      const open = 1 - closed * (1 - (base ? 0 : move.open ?? 0));
+      const q = base ? identity : move.handRotation ?? move.rotation;
+      const position = wrist.clone().addScaledVector(retreat, open * open).applyQuaternion(q).add(base ? origin : p);
+      const quaternion = q.clone().multiply(turn);
+      if (progress < 1) {
+        position.lerp(point(model.hand), 1 - progress);
+        position.x += (side === 'left' ? 1 : -1) * .32 * progress * (1 - progress);
+        quaternion.slerp(model.hand.getWorldQuaternion(new Quaternion()), 1 - progress);
+      }
+      const values = fingers(open).map((v, i) => rest[i] + progress * (v - rest[i]));
+      targets[side] = { position, quaternion };
+      hands[side] = { open, values, part: spec.part.id };
+    }
+    const arms = solveArms(human, targets);
+    for (const { side, model } of fits) model.apply(hands[side].values);
+    return { pose: entry, hands, arms, fixed, moving: rigid(p, move.rotation), angle: move.angle };
+  }
+  return { sample, duration, contact: reach, release: end, fits };
+}

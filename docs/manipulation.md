@@ -1,0 +1,59 @@
+# Using objects
+
+`planManipulation(human, object, { hand: 'right', position, pose })` fits an assembled figure to an object once. Import it from `parametric-human/solvers`. Call `plan.sample(seconds)` to pose the figure and read the rigid transforms. Sample in any order between 0 and `plan.duration`. Positions are in world metres. The figure faces +Z. Positive X is the figure’s left.
+
+## Describe an object
+
+A two-piece pepper mill can be described entirely in JSON.
+
+```json
+{
+  "massKg": 0.39,
+  "parts": [
+    { "id": "head", "type": "cylinder", "height": 0.085, "radius": 0.031 },
+    { "id": "mill", "type": "cylinder", "height": 0.14, "radius": 0.033,
+      "center": [0, -0.115, 0], "fixed": true }
+  ],
+  "handles": [
+    { "part": "head", "style": "wrap" },
+    { "part": "mill", "style": "wrap" }
+  ],
+  "motion": { "type": "turn", "axis": [0, 1, 0], "angleDeg": 120, "strokeDeg": 40,
+              "torqueNm": 0.35 }
+}
+```
+
+All parts share one local coordinate system. Its origin is the pivot. Place it with `position`, or let the planner put it at working height in front of the chest. Each part has a unique string `id`, a `center` (defaults to the origin) and [grip geometry](solvers.md#contact-geometry). Mark the parts that stay put with `fixed: true`.
+
+Give one handle to the active hand and optionally a second to the opposite hand. A handle names a part and describes the contact. A `wrap` takes a cylinder. Its `offset` in metres moves the palm along the cylinder from its centre. A horizontal cylinder runs along X. Allow about 90 mm of clear length and a diameter below the hand’s span.
+
+A `turn` moves the unfixed parts around a unit `axis` by `angleDeg` (right-hand rule). For a coaxial round handle the hand opens and resets between strokes no larger than `strokeDeg`. Use `torqueNm` for starting resistance. Optional `rise` in metres lifts the part along the axis after the last turn.
+
+For a general path use `{ "type": "path", "poses": [{ "offset": [0, 0.14, 0] }, { "offset": [0, 0, 0] }] }`. The first movement begins at rest. Each destination gives the translation from rest and an optional xyzw `rotation` about the origin. Set `seconds` on a destination to change the travel time.
+
+## Place the prop in a scene
+
+```js
+import { createHelperDriver } from 'parametric-human';
+import { planManipulation } from 'parametric-human/solvers';
+import { OBJECTS, createObjectProp } from 'parametric-human/props/objects';
+
+const description = OBJECTS.jar;
+const plan = planManipulation(human, description, { hand: 'left' });
+const helpers = createHelperDriver(human);
+const prop = createObjectProp(description);
+scene.add(human.root, prop.root);
+
+function draw(t) {
+  const frame = plan.sample(t);
+  prop.apply(frame);
+  helpers();
+  renderer.render(scene, camera);
+}
+```
+
+The planner calls `human.setPose`, then poses the arms and fingers. Run the helper driver after sampling. Supply the underlying pose with the `pose` option. Place the prop under an identity scene root. Call `prop.dispose()` to detach it and release its materials and geometry.
+
+For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in radians when fitting an object into a scene.
+
+For a small handle with opposed sides, use `style: 'grip'` or `'pinch'` with the local `point` and outward `normal` of [solveGrip](solvers.md#contact-geometry). A `wrap` can set `yaw` in radians to turn the fingers from straight ahead towards the body's midline. The solver rejects a missing part, a cylinder wider than the hand can wrap or a handle that cannot be pinched.

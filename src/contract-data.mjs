@@ -789,6 +789,7 @@ export default {
       "solveFingerGrasp",
       "solveGrip",
       "solveHandshape",
+      "planManipulation",
       "createPhoneInteraction",
       "samplePhoneGesture",
       "gripTarget",
@@ -918,6 +919,13 @@ export default {
       "PHONE_APPS",
       "createPhoneScreen",
       "phoneKeyboard"
+    ],
+    "./props/objects": [
+      "OBJECTS",
+      "createObjectProp"
+    ],
+    "./solvers/manipulation": [
+      "planManipulation"
     ],
     "./props/phones": [
       "PHONE_MODELS",
