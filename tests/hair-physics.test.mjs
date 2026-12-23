@@ -6,7 +6,9 @@ import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { HAIR_STRUCTURES, createChainSolver, createHairPhysics, extractHairColliders } from 'parametric-human/solvers';
+import { createHairSurface } from 'parametric-human/solvers/hair-physics';
 import { hairCatalog } from '../src/hair.mjs';
+import { hairMotion } from '../src/shared/hair-motion.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { slowness, spent } from './support/work.mjs';
@@ -320,6 +322,29 @@ test('every catalog style with free lengths stays stable and clear of the body t
     physics.dispose();
     human.dispose();
   }
+});
+
+test('the side of a lock that sinks into the body lies down little by little', () => {
+  const human = assembleHuman(syntheticHuman()), surface = createHairSurface(human);
+  human.root.updateMatrixWorld(true);
+  surface.update();
+  const { displace } = hairMotion(surface), [neck, shoulder] = ['neck_01', 'upperarm_l'].map(name => human.bones[name].getWorldPosition(new Vector3()));
+  for (const along of [.64, .65, .66]) {
+    // The middle of a lock comes down on the shoulder in quarters of a
+    // millimetre, with one side of it ahead.
+    const middle = neck.clone().lerp(shoulder, along).setY(Math.max(neck.y, shoulder.y) + .1);
+    let last, jump = 0, moved = 0;
+    for (let i = 0; i < 600; i++, middle.y -= .00025) {
+      const side = middle.clone().add(new Vector3(.02, -.008, 0)), at = displace(side.clone(), [.004, 0, .004], middle.clone());
+      moved = Math.max(moved, at.distanceTo(side));
+      if (last) jump = Math.max(jump, at.distanceTo(last));
+      last = at;
+    }
+    assert.ok(moved > .012, 'the lock never reaches the shoulder');
+    assert.ok(jump < .002, 'the side of the lock jumps by ' + (1000 * jump).toFixed(1) + ' mm at ' + along);
+  }
+  surface.dispose();
+  human.dispose();
 });
 
 test('colliders are measured on the body and follow its joints', () => {
