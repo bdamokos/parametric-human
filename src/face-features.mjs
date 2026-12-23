@@ -42,7 +42,7 @@ export function featureFields(value, marks, centre) {
   const { lids, ear } = marks, over = heightOf(lids.upper), under = heightOf(lids.lower);
   const lobe = mm(ear.lobe), skull = ear.skull * 1000, corner = ear.corner * 1000;
   // How far back the eye sits, and how far forward the mouth.
-  const sunk = -2.5 * v('eye_depth'), jut = 3.4 * v('mouth_projection');
+  const sunk = -(v('eye_depth') < 0 ? 1.6 : 2.5) * v('eye_depth'), jut = 3.4 * v('mouth_projection');
 
   function lid(a, b, c, out) {
     const rho = hypot(a, b, c), high = over(a), low = under(a), t = b - high, middle = .5 * (high + low);
@@ -92,8 +92,8 @@ export function featureFields(value, marks, centre) {
     out[0] += side * 1.2 * v('nostrils') * rim;
 
     out[2] += 3.3 * v('nose_hump') * bell(x, 6.5) * (bell(y - half - 3.5, 5) - .35 * bell(y - tip[1], 5)) * bell(z - deep, 16);
-    out[2] += 4.2 * v('nose_root') * bell(x, 6.5) * bell(y - root[1] - 1, 8.5) * bell(z - root[2], 12);
-    out[0] += 3 * v('nose_breadth') * aside(x, 10) * bell(y - half, 11) * bell(z - deep + 4, 12);
+    out[2] += (v('nose_root') < 0 ? 3 : 4.2) * v('nose_root') * bell(x, 6.5) * bell(y - root[1] - 1, 8.5) * bell(z - root[2], 12);
+    out[0] += 2.2 * v('nose_breadth') * aside(x, 10) * bell(y - half, 11) * bell(z - deep + 4, 12);
   }
 
   function lips(x, wide, y, z, out) {

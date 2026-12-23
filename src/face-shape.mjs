@@ -177,7 +177,7 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
   // A coarse lid closes by its shape alone, so it keeps the outline of the base.
   const coarse = wanted ? fields({ ...wanted, ...plainLids }, uneven, marks, eye) : full;
 
-  const d = new Vector3(), n = new Vector3(), step = .0004, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3(), turned = new Vector3();
+  const d = new Vector3(), n = new Vector3(), step = .0001, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3(), turned = new Vector3();
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
     const { move } = /^LOD1_/.test(mesh.name) || /^LOD1_/.test(mesh.parent?.name ?? '') ? coarse : full;
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
@@ -197,8 +197,12 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
       }
       // Three directions through the point follow the field. The normal stays
       // square to the skin between them, also where it folds.
-      const size = n.length(), axes = [[step, 0, 0], [0, step, 0], [0, 0, step]];
-      axes.forEach(([u, v, w], axis) => move(x + u, y + v, z + w, slope[axis]).sub(move(x - u, y - v, z - w, b)).divideScalar(2 * step));
+      const size = n.length();
+      if (laid !== points) move(x, y, z, b); else b.copy(d);
+      move(x + step, y, z, slope[0]);
+      move(x, y + step, z, slope[1]);
+      move(x, y, z + step, slope[2]);
+      slope.forEach(s => s.sub(b).divideScalar(step));
       slope.forEach((s, axis) => s.setComponent(axis, s.getComponent(axis) + 1));
       turned.set(0, 0, 0);
       slope.forEach((s, axis) => turned.addScaledVector(b.crossVectors(slope[(axis + 1) % 3], slope[(axis + 2) % 3]), n.getComponent(axis)));

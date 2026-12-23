@@ -179,6 +179,8 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
           for (const mesh of human.lod[level].filter(m => m.material.name.startsWith('Accessory_'))) {
             const entry = worn.find(item => mesh.material.name.startsWith('Accessory_' + item.id + '_'));
             if (!(entry.inPoses ?? inPoses).includes(name) || entry.touch?.test(mesh.material.name)) continue;
+            // Nose pads follow the detailed skin, not the coarse one.
+            if (level && mesh.material.name.endsWith('_pads')) continue;
             const hit = crosses([mesh]);
             if (hit) assert.fail([mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, outfit, JSON.stringify(identity)].join(' '));
           }

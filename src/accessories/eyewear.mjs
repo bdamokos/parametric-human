@@ -26,6 +26,10 @@ function measureFace({ local, surfaces }) {
   const across = columns(surfaces.filter(s => s.material === 'Human_skin'), ['z', 'y', 'x'], near);
   // The foremost surface on either side of the midline.
   const front = (x, y) => max(...ahead(x, eye.y + y), ...ahead(-x, eye.y + y));
+  // The detailed skin comes first. The coarse one lies up to 2 mm further out
+  // beside a narrow nose, so pads on wire touch the detailed one alone.
+  const detailed = columns(surfaces.filter(s => s.material === 'Human_skin').slice(0, 1), ['x', 'y', 'z'], p => near(p) && p.z > eye.z - 45);
+  const nose = (x, y) => max(...detailed(x, eye.y + y), ...detailed(-x, eye.y + y));
   // The side of the skull, from the inside out, so that the ear is left out.
   function side(y, z) {
     const found = across(z, eye.y + y);
@@ -39,7 +43,7 @@ function measureFace({ local, surfaces }) {
   }
   const top = ear.reduce((y, p) => max(y, p.y), ear.length ? -Infinity : 3);
   const half = side(6, eye.z - 30) || 68;
-  return { eye, front, side, ear, top, scale: clamp((half + 2.6) / 71, .82, 1.12) };
+  return { eye, front, nose, side, ear, top, scale: clamp((half + 2.6) / 71, .82, 1.12) };
 }
 
 // --- Flat outlines ------------------------------------------------------
@@ -396,8 +400,8 @@ const mirrored = (points, side) => points.map(p => point(side * p.x, p.y, p.z));
 
 // A nose pad, turned to the side of the nose and resting on it. Returns its
 // centre, the direction away from the skin and the solid.
-function nosePad(face, side, x, y, [long, wide, thick], gap = .25) {
-  const z = (u, v) => face.front(u, v) - face.eye.z, e = 2.5;
+function nosePad(face, side, x, y, [long, wide, thick], front = face.front, gap = .25) {
+  const z = (u, v) => front(u, v) - face.eye.z, e = 2.5;
   const out = point((z(x - e, y) - z(x + e, y)) / (2 * e), (z(x, y - e) - z(x, y + e)) / (2 * e), 1);
   if (!Number.isFinite(out.x + out.y)) out.set(1, .2, 1);
   out.normalize();
@@ -411,7 +415,10 @@ function nosePad(face, side, x, y, [long, wide, thick], gap = .25) {
         .addScaledVector(out, -thick * Math.sqrt(1 - r * r));
       sink = max(sink, (z(q.x, q.y) - q.z) * out.z);
     }
-    if (Number.isFinite(sink)) centre.addScaledVector(out, sink + gap);
+    if (!Number.isFinite(sink)) break;
+    // Beside a flat bridge there is no room to slide aside, only forwards.
+    if (pass < 4) centre.addScaledVector(out, sink + gap);
+    else centre.z += (sink + gap) / out.z;
   }
   const shape = new SphereGeometry(1, 20, 12).scale(wide, long, thick)
     .applyMatrix4(new Matrix4().makeBasis(a, b, out).setPosition(centre.x, centre.y + face.eye.y, centre.z + face.eye.z));
@@ -670,7 +677,7 @@ function wire(spec) {
       frame.push(...hinge(path, side, { thick: .7, leaf: [3.2, 0], barrel: .85, tall: 3.4 }));
       frame.push(ribbon(mirrored(path, side), t => [lerp(.8, .6, t), lerp(1.6, 1, smoothstep(t, 0, .6))], { steps: 30, sides: 10 }));
       tips.push(ribbon(mirrored(tail, side), t => [lerp(1.05, 1.45, smoothstep(t, 0, .3)), lerp(1.5, 2.5, smoothstep(t, 0, .75))], { steps: 16 }));
-      const pad = nosePad(face, side, padAt[0] * k, padAt[1] * k, [6.2, 3.4, 1]);
+      const pad = nosePad(face, side, padAt[0] * k, padAt[1] * k, [6.2, 3.4, 1], face.nose);
       pads.push(pad.shape);
       // A fine arm loops back from the rim to a box on the pad.
       const box = pad.at.clone().addScaledVector(pad.out, 1.1), [rx, ry] = rimless ? [spans[0].at.at(-1)[0] - 1, spans[0].at.at(-1)[1] - .5] : onRim(padAt[1] * k + 7, false);
