@@ -1024,7 +1024,7 @@ function createGuard(crew) {
     present.arms.forEach(({ lands, wrist, weight }, i) => {
       if (!lands) return;
       const to = v().subVectors(wrist, lands.on), height = to.dot(lands.away), beside = to.addScaledVector(lands.away, -height).length();
-      const lift = lands.share * smoothstep(weight, 0, .5) * Math.max(0, Math.min(beside, approach) - height);
+      const lift = lands.share * smoothstep(weight, 0, .2) * Math.max(0, Math.min(beside, approach) - height);
       ['x', 'y', 'z'].forEach((axis, k) => { goal[4 * i + 1 + k] += lift * lands.away.dot(axes[axis]); });
     });
     return goal.map((x, i) => present.arms[i >> 2].free * clamp(x, i % 4 ? -.2 : -1.2, i % 4 ? .2 : 1.2));
@@ -1036,7 +1036,9 @@ function createGuard(crew) {
     const brake = Math.exp(-dt / .05), gaps = new Array(pairs.length).fill(-reachable);
     crew.contacts(moment, from, undecided(), (depth, slopes, free, kind, id) => { if (kind === 'arms') gaps[id] = depth; }, reachable);
     const limits = gaps.map(depth => depth < 0 ? depth * brake : Math.max(0, depth - 1.5 * dt));
-    const through = waited.map(t => haste * Math.max(0, t - patience)), rows = [], floor = new Map(), mass = to.map((_, i) => i % 4 ? 1 + 20 * moment.arms[i >> 2].contact : .15 ** 2);
+    const through = waited.map(t => haste * Math.max(0, t - patience)), rows = [], floor = new Map();
+    // A hand that lies on the other arm gives way to it, not the other way round.
+    const rides = moment.arms.some(pose => pose.carried), mass = to.map((_, i) => i % 4 ? 1 + 20 * (rides ? Number(!moment.arms[i >> 2].carried) : moment.arms[i >> 2].contact) : .15 ** 2);
     // As deep into the body as they were or would like to be, but no deeper.
     for (const [detour, back] of [[goal, 0], [from, dt]]) crew.contacts(moment, detour, undecided(), (depth, slopes, free, kind, id) => {
       if (kind === 'body') floor.set(id, Math.max(floor.get(id) ?? .005, depth - back));
@@ -1104,7 +1106,7 @@ function createGuard(crew) {
     else {
       const old = detour.slice();
       for (let i = 0; i < 8; i++) {
-        const far = i % 4 ? .06 : .3;
+        const far = i % 4 ? arms[i >> 2].lands ? .15 : .06 : .3;
         [detour[i], speed[i]] = chase(old[i], speed[i], old[i] + clamp(goal[i] - old[i], -far, far), 25, dt);
       }
       const from = crew.remain(moment, held.map(list => list.map(p => p.clone().applyMatrix4(present.chest))), old);
