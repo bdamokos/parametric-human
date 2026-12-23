@@ -454,7 +454,7 @@ export function fringe(hair, fit, low, {
       const inside = -.012 + .06 * random() ** 1.7, outer = smoothstep(-inside, -.03, .012);
       // Over the ear every root stays inside the hairline.
       const h = clip ? clip.field.outline(a) + (band === 'ear' ? .016 + abs(inside) : inside) :
-        band === 'sideburn' ? Math.min(.2, hairlineHeight(a) + Math.abs(inside)) :
+        band === 'sideburn' ? Math.max(hairlineHeight(a), hairlineHeight(a + .02 * side), Math.min(.2, hairlineHeight(a) + Math.abs(inside))) :
         hairlineHeight(a) + (band === 'ear' ? .008 + Math.abs(inside) : inside);
       // Short coils cannot bridge the clearance left over a moving neck.
       // Root them in the head-bound skin, rising around the rear of the
@@ -479,7 +479,14 @@ export function fringe(hair, fit, low, {
       const brow = band === 'brow';
       const base = clip ? Math.min(clip.length(root, inside, band) * .85, 3 + 7 * random() ** 1.4) :
         coiled ? 2.5 + 3 * random() : tied ? 4 + 8 * random() ** 1.4 : brow ? 7 + 13 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
-      const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.5 : 1) * (1 - .45 * outer);
+      let length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.5 : 1) * (1 - .45 * outer);
+      // Combed hair stays inside the hairline, which climbs steeply in front of
+      // the ear.
+      if (tied && !escape) for (let tries = 0; tries < 3; tries++) {
+        const tip = root.clone().addScaledVector(heading, 1.1 * length / radius).normalize();
+        if (tip.y > hairlineHeight(Math.atan2(tip.x, tip.z) + .02 * side) - .01) break;
+        length *= .5;
+      }
       const half = clip ? .8 + .5 * random() : coiled ? 1.1 : brow ? 1.2 + .7 * random() : 1 + .5 * random();
       strand(root, heading, {
         length, half: half * (1 - .3 * outer), lift: coiled ? 1.1 : .55 + .5 * random(),
