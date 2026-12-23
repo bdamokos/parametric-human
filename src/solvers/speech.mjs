@@ -11,6 +11,8 @@ const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : min(1, u * u * u * (10 + u * (6 * u 
 const even = (w, start) => start * w / (1 - w + start * w);
 
 const HOLD = .045;      // Longer than one frame at 24 fps.
+const PRESS = .3;       // Pressed lips take this share of their opening to let go of each other,
+const SHUT = .065;      // so they meet this long before they part, or HOLD where sounds crowd.
 const LOOKAHEAD = .3;   // Rounding starts this early, if nothing stands in its way.
 const MERGE = .1;       // Lips that close twice within this time stay closed.
 // Lips reach their peak speed at 17 times their travel per second on the way in and
@@ -22,7 +24,7 @@ const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind
 export const SPEECH_EFFORTS = Object.freeze({
   normal: Object.freeze({ jaw: 1, lips: 1, round: 1, slow: 1 }),
   // How much further jaw and lips go when people speak clearly (Tang et al. 2015).
-  clear: Object.freeze({ jaw: 1.25, lips: 1.1, round: 1.75, slow: .85 }),
+  clear: Object.freeze({ jaw: 1.25, lips: 1.1, round: 1.6, slow: .85 }),
   mumbled: Object.freeze({ jaw: .45, lips: .5, slow: 1.3 }),
   loud: Object.freeze({ jaw: 1.4, lips: 1.15, slow: .9 }),
   whispered: Object.freeze({ jaw: .85, lips: 1.2, slow: 1 }),
@@ -38,6 +40,7 @@ const groups = {
 };
 const visemes = { sil: ',', PP: 'm', FF: 'f', TH: 'θ', DD: 'd', kk: 'k', CH: 'ʃ', SS: 's', nn: 'n', RR: 'ɹ', aa: 'a', E: 'ɛ', I: 'i', O: 'o', U: 'u' };
 
+const EVERYDAY = .45;   // How far everyday lips go from hardly moving to fully rounded, less for open vowels.
 const mix = (from, to, share) => from.map((x, i) => x + (to[i] - x) * share);
 function vowelShape([open, back, round], careful) {
   const spread = (1 - round) * (1 - .8 * back) * (1 - open);
@@ -48,7 +51,7 @@ function vowelShape([open, back, round], careful) {
     jaw: [.05 + .33 * open + .03 * round + .07 * spread],
     lips: [.8 * spread, .2 + .1 * spread - .15 * round, .06 + .3 * spread - .06 * round, 0],
     // A careful speaker rounds them fully: small and far forward in u, open in ɒ.
-    round: mix([(.7 - .3 * back) * (1 - .5 * open), .02 + .3 * open, .1 + .15 * open], [.9 - .25 * open, .4 + .1 * open, .3 - .3 * open], careful).map(x => x * round),
+    round: mix([(.7 - .3 * back) * (1 - .5 * open), .02 + .3 * open, .1 + .15 * open], [.9 - .25 * open, .4 + .1 * open, .3 - .3 * open], careful + (1 - careful) * EVERYDAY * (1 - open)).map(x => x * round),
     body: [ease((open - .3) / .7), back * (1 - .55 * open), (1 - back) * (1 - open) ** 2],
   };
 }
@@ -64,7 +67,7 @@ function consonantShape({ lips, tongue, teeth = 0, round = 0, back = 0, lift = 0
   else if (tongue === 'alveolar') shape.lips = [0, .35, .26, 0, .4];
   else if (round) shape.lips = [0, .1, .05, .05, .6];
   // r and sh round a little and hardly come forward, unless spoken with care; ʷ does both.
-  if (round) shape.round = [...mix([.35 * round * round, .5 * round, teeth ? 0 : .6 * round], [.8 * round, .7 * round, teeth ? 0 : .5 * round], careful), .85];
+  if (round) shape.round = [...mix([.35 * round * round, .5 * round, teeth ? 0 : .6 * round], [.8 * round, .7 * round, teeth ? 0 : .5 * round], careful + (1 - careful) * EVERYDAY), .85];
   if (back || lift) shape.body = [0, back, lift, .6];
   return shape;
 }
@@ -76,13 +79,14 @@ function effortOf(effort) {
   return chosen;
 }
 
-// Segments { phoneme | viseme, start, end, word, stress, level, side } as single sounds in time.
+// Segments { phoneme | viseme, start, end, burst, word, stress, level, side } as single sounds in time.
 function soundsOf(segments, notation) {
   const sounds = [];
   let clock = -Infinity, pending = 0;
   for (const segment of segments) {
-    const { start, end, viseme, word, level = 1, side = 'left' } = segment;
+    const { start, end, burst, viseme, word, level = 1, side = 'left' } = segment;
     if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) throw new RangeError('Expected a start and a later end for every sound');
+    if (burst !== undefined && !(abs(burst - (start + end) / 2) <= (end - start) / 2 + .1)) throw new RangeError('Expected the burst of a sound within 0.1 s of it');
     if (start < clock - 1e-6) throw new RangeError('Expected sounds in order of time');
     if (!(level >= 0 && level <= 2)) throw new RangeError('Expected a level from 0 to 2');
     if (side !== 'left' && side !== 'right') throw new RangeError('Expected the side left or right');
@@ -98,12 +102,13 @@ function soundsOf(segments, notation) {
     // Time that no sound claims is a pause.
     const ended = sounds.at(-1)?.end;
     if (start - ended > GAP) sounds.push({ symbol: 'sil', pause: true, start: ended, end: start, level, side, stress: 0 });
+    const closing = parts.findIndex(part => part.lips === 'seal');
     const share = parts.map((part, i) => part.vowel && parts[i - 1]?.vowel ? .5 : part.long ? 1 + part.long : 1);
     const total = share.reduce((sum, x) => sum + x, 0);
     let t = start;
     parts.forEach((part, i) => {
       const until = i === parts.length - 1 ? end : t + (end - start) * share[i] / total;
-      const sound = { ...part, start: t, end: until, level, side, word: word ?? part.word, stress: 0 };
+      const sound = { ...part, start: t, end: until, level, side, word: word ?? part.word, stress: 0, ...i === closing && burst !== undefined && { burst } };
       if (part.vowel && !part.glide && pending) {
         sound.stress = pending;
         pending = 0;
@@ -174,12 +179,12 @@ function gestures(sounds, wanted, slow, attack, release, room = () => Infinity) 
     const before = i ? room(sounds[i - 1]) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1]) : Infinity;
     // A hiss is loud to its end.
     const hiss = before < Infinity && sounds[i - 1].teeth, at = sound.start - (hiss ? 0 : .01);
-    const until = max(sound.start + length * sound.until, hiss ? at + HOLD : -Infinity);
+    const until = sound.burst ?? max(sound.start + length * sound.until, hiss ? at + HOLD : -Infinity);
     if (last?.kind === kind && !voiced && at - last.until < MERGE) {
       last.until = max(last.until, until);
       last.depth = max(last.depth, depth);
       last.release = min(after, sound.release ?? release * slow);
-    } else list.push({ kind, depth, at, until, attack: min(before, attack * slow), release: min(after, sound.release ?? release * slow) });
+    } else list.push({ kind, depth, at: kind === 'seal' ? min(at, until - HOLD) : at, until, hiss, attack: min(before, attack * slow), release: min(after, sound.release ?? release * slow) });
     voiced = false;
   }
   // Least movement that keeps the order: pool neighbours that overlap.
@@ -199,11 +204,23 @@ function gestures(sounds, wanted, slow, attack, release, room = () => Infinity) 
   });
   const centres = pools.flatMap(({ sum, size }) => Array(size).fill(sum / size));
   list.forEach((g, i) => Object.assign(g, { at: centres[i] + g.offset - g.half, until: centres[i] + g.offset + g.half }));
-  const ramp = (a, b, most) => a && b ? min(most, (b.at - a.until) / (a.kind === b.kind ? 2 : 1)) : most;
+  const share = (a, b) => a.kind === b.kind ? 2 : 1;
+  list.forEach((g, i) => {
+    const before = list[i - 1];
+    if (g.kind === 'seal' && !g.hiss) g.at = min(g.at, max(g.until - SHUT, before ? before.until + (before.kind === 'seal' ? REOPEN : CROSS) : -Infinity));
+  });
+  list.forEach((g, i) => {
+    const before = list[i - 1], next = list[i + 1], press = g.kind === 'seal' ? PRESS : 0;
+    if (before) g.attack = min(g.attack, (g.at - before.until) / share(before, g));
+    if (next) g.release = min(g.release, (next.at - g.until) / (share(g, next) - press));
+    // Lips part where the sound lets go, so they begin to open a little before,
+    // but stay pressed for half of the time.
+    if (press) g.release = min(g.release, .5 * (g.until - g.at) / press);
+    g.until -= press * g.release;
+  });
   return {
     kind: list.map(g => g.kind), depth: list.map(g => g.depth),
-    from: list.map((g, i) => g.at - ramp(list[i - 1], g, g.attack)), at: list.map(g => g.at),
-    until: list.map(g => g.until), to: list.map((g, i) => g.until + ramp(g, list[i + 1], g.release)),
+    from: list.map(g => g.at - g.attack), at: list.map(g => g.at), until: list.map(g => g.until), to: list.map(g => g.until + g.release),
   };
 }
 
