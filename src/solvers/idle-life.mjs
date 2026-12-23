@@ -211,7 +211,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
         trunk.twist = -1.6 * after + own * (standing?.chest ?? 0);
         if (!given.armShare) pose.armOffset = looseArms(vary, free, push, breath, own, standing?.arms);
       } else trunk.side = -38 * stride * weight;
-      const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 : 0), apart: free * apart,
+      const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 * own * own : 0), apart: free * apart,
         ...standing && { feet: { left: placed(left, own), right: placed(right, own) } } });
       if (standing ? own : free) {
         stand = { y, low: own * (standing?.low ?? 0), joints: { ...limbs, ...hipped && { pelvis: hipped } } };

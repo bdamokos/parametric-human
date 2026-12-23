@@ -114,10 +114,12 @@ function wander({ head: { high } }, { x, z, yaw }, phone, wait, look, rest, surf
  * plan, lets them look at whom they meet. What they ride or push comes back as
  * `thing` and a stick as `aids.left` or `aids.right`, for `moveAid`. With a
  * `phone` from `createPhone`, they read it while they wait in a queue. With a
- * plan from `planStanding` as `standing`, they stand in their own way.
+ * plan from `planStanding` as `standing`, they stand in their own way. `claims`
+ * gets the mixer, books channels for something else they do and returns its
+ * layers. `lean` is that of `createIdleLife`.
  */
-export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [], phone, standing } = {}) {
-  const life = { seed, legs: measureLegs(human.skeleton), seekable: true, ...habit !== undefined && { habit } }, idle = createIdleLife(life);
+export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [], phone, standing, claims, lean } = {}) {
+  const life = { seed, legs: measureLegs(human.skeleton), seekable: true, ...lean && { lean }, ...habit !== undefined && { habit } }, idle = createIdleLife(life);
   const { aid, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
   const { knees, ankles } = softKnees(human, track.walks[0].plan), stands = [0, ...track.walks.map(({ plan }) => plan.apart ?? 0)].map(apart => ({ apart, joints: knees(apart) })), mixer = createChannelMixer({ layers: { walk: { priority: 1 } } }), hands = createWaitingHands(human, outline, track.waits ?? [], { phone, seed });
@@ -128,11 +130,13 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     // Hips and legs let go together, or the feet would slide.
     mixer.claim('walk', { channels: ['root', 'pelvis', 'legs'], at, fadeIn, until, fadeOut: .5 });
   }
+  const more = claims?.(mixer);
   const own = standing && !held && track.walks.map(({ plan }) => createIdleLife({ ...life, standing: stanceAfter(human.skeleton, standing, plan) }));
   return function draw(t, state = {}) {
     const walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
     const early = walking && time < .5 * plan.duration, stood = stands[track.walks.indexOf(walk) + !early], place = early ? plan.apa.rest.center : plan.targetPos;
     const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) };
+    const from = Math.max(0, track.walks.indexOf(walk) - early);
     const seen = walking && glance(track, people, t), wait = waitAt(track, t);
     let look = track.waits && !walking ? wander(outline, root, hands.phoneAt(wait), wait, lookAround(track, t), rested(track, walk, t), surfaceY) : {};
     if (seen) {
@@ -141,7 +145,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
       const { cos, sin } = Math;
       look = { gaze: { target: [root.x + dx * cos(angle) - dz * sin(angle), surfaceY + seen.eyes, root.z + dx * sin(angle) + dz * cos(angle)], weight: seen.weight, headWeight: seen.weight, headShare: .5 } };
     }
-    const frame = (own?.[Math.max(0, track.walks.indexOf(walk) - early)] ?? idle).sample(t, { ...state, apart: own ? 0 : stood.apart, pose: { surfaceY, ...pose, ...look, ...state.pose, root }, mixer, layers: { walk: { root, joints: stood.joints } } });
+    const frame = (own?.[from] ?? idle).sample(t, { ...state, apart: own ? 0 : stood.apart, pose: { surfaceY, ...pose, ...look, ...state.pose, root }, mixer, layers: { ...more, walk: { root, joints: stood.joints } } });
     human.setPose(frame.pose);
     let aided;
     if (!held && !walking) standOn(human.skeleton, plan, ankles);

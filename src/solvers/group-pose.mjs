@@ -2,6 +2,8 @@
 import { Quaternion, Vector3 } from 'three';
 import { createGazeDriver } from '../gaze.mjs';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
+import { claimConversation, measureConversationRig } from './conversation-rig.mjs';
+import { sampleConversation } from './conversation.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { trackAt } from './track.mjs';
 import { DEG } from './vectors.mjs';
@@ -19,21 +21,40 @@ function turn(bone, axis, angle) {
   bone.updateWorldMatrix(false, true);
 }
 
+// The gestures and nods of somebody in a conversation, wherever they stand by
+// then. The group decides where they look, and hands wait while the feet move.
+function talk(human, track, { plan, id }) {
+  human.setPose({ surfaceY: 0 });
+  const rest = measureConversationRig(human), rig = structuredClone(rest), person = plan.participants[id];
+  if (!person) throw RangeError(`Unknown participant "${id}". There are ${Object.keys(plan.participants).join(', ')}.`);
+  const still = ({ from, to }) => !track.moves.some(({ at, until }) => at - .7 < to && from < until + .3);
+  const mine = { ...plan, participants: { ...plan.participants, [id]: { ...person, looks: [], gestures: person.gestures.filter(still) } } };
+  const place = ({ x, z, yaw }) => {
+    const c = cos(yaw), s = sin(yaw), round = ([a, b, d]) => [a * c - d * s, b, a * s + d * c], to = p => { const [a, b, d] = round(p); return [a + x, b, d + z]; };
+    Object.assign(rig, { eye: to(rest.eye), forward: round(rest.forward), left: round(rest.left) });
+    for (const side in rest.arms) rig.arms[side].shoulder = to(rest.arms[side].shoulder);
+  };
+  return { place, claims: mixer => claimConversation(mixer, mine, id, { rig }), lean: t => sampleConversation(mine, id, t).balance };
+}
+
 /**
  * Draw `human` as person `i` of a plan from `planGroup`. Trunk, head and eyes
  * follow the talk, while they stand and through every small step. The options
  * are those of `createMeetingActor`. Pass `standing` from `planStanding` for a
- * way to stand of their own. What `draw(t, state)` returns also says who
+ * way to stand of their own, and `conversation: { plan, id }` for the gestures
+ * and nods of one participant of `planConversation`. What `draw(t, state)` returns also says who
  * `speaks` and whom they look at.
  */
-export function createGroupActor(human, plan, i, options = {}) {
+export function createGroupActor(human, plan, i, { conversation, ...options } = {}) {
   // The driver has to see the eyes at rest.
   human.setPose({});
-  const eyes = createGazeDriver(human), track = plan.people[i], draw = createMeetingActor(human, track, { people: plan.people, ...options }), { bones } = human;
+  const eyes = createGazeDriver(human), track = plan.people[i], said = conversation && talk(human, track, conversation);
+  const draw = createMeetingActor(human, track, { people: plan.people, ...said && { claims: said.claims, lean: said.lean }, ...options }), { bones } = human;
   const { outline } = track.person, middle = new Vector3(), side = new Vector3();
   return function drawAt(t, state) {
     const at = trackAt(track, t);
     if (!at) return null;
+    said?.place(at);
     const frame = draw(t, state), { turned } = at;
     if (!turned) return frame;
     const { head, trunk, free, ahead, eyes: look, looksAt } = turned, { yaw } = at;
