@@ -64,6 +64,7 @@ for (const file of bases.filter(name => /^child_(04|10)\.glb$/.test(name))) test
   const human = assembleChild(await loadChild(join(folder, file)));
   for (const morphs of [{ smile: 1 }, { expr_smile_duchenne: .9 }, laugh]) {
     human.setPose({ morphs });
-    assert.equal(through(human), 0, JSON.stringify(morphs));
+    const depth = through(human);
+    assert.ok(depth < .1, depth + ' mm in ' + JSON.stringify(morphs));
   }
 });

@@ -28,6 +28,7 @@ ROLL = 2.1     # fullness of the strip of muscle under the lashes
 FOLLOW = 32    # how far from the corner of the mouth the skin still goes along with it
 TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
 FLESH = 2      # what stays between the skin around the lips and what lies behind it
+LAUGH = .3     # how far the upper lip is raised in a laugh
 CALM = .3      # share of a polite smile in the face at rest
 MUSCLE = .02   # and how firmly the muscle moves the cheek
 SHARE = {'expr_smile_duchenne': (1, 1), 'smile': (.6, 0), 'expr_smile_social_l': (.55, 0), 'expr_smile_social_r': (.55, 0)}
@@ -192,6 +193,13 @@ def lift(source, rest, eyes, chart, expression, gums):
         new[:, 0] *= 1-tendon*face
         expression[name][source.body] = new*MM
         expression[name] = cover(chart, rest, expression[name], gums)
+    # A laugh raises the upper lip on top of the smile.
+    left, right = 'expr_upper_lip_raise_l', 'expr_upper_lip_raise_r'
+    laugh = expression['expr_smile_duchenne']+LAUGH*(expression[left]+expression[right])
+    more = (cover(chart, rest, laugh, gums)-laugh)/LAUGH
+    half = smooth(-8, 8, rest[:, :1]/MM)
+    expression[left] += half*more
+    expression[right] += (1-half)*more
 
 
 def calm(rest, expression):
