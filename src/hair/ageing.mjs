@@ -99,6 +99,8 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       // Sparse hair shows the scalp instead of a backing.
       if (backing) return max(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) < .1;
       const { root, stay } = own.get(group[triangles[k]]);
+      // The solid body of a lock would show as a ribbon among sparse hairs.
+      if (!uv && root > .25) return false;
       return root < .97 && stay > .6 * root * root;
     };
     let n = 0;
