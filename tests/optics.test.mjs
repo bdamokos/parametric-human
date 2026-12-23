@@ -36,7 +36,7 @@ test('pupil dilation is absolute per frame, bounded and isolated per figure', ()
   const pupil = h => find(h, 'eyes').material.userData.pupil.value;
   const a = assembleHuman(base, { pupilSize: .32, pose: { pupilSize: .85 } }), b = assembleHuman(base);
   const share = pupil(a) / .85;
-  close(pupil(b), .45 * share);
+  close(pupil(b), .36 * share);
   assert.equal(a.setPose({ pupilSize: .15 }).pupilSize, .15);
   close(pupil(a), .15 * share);
   a.setPose({});
@@ -54,7 +54,7 @@ test('pupil dilation is absolute per frame, bounded and isolated per figure', ()
   a.dispose();
   assert.equal(released, 0);
   assert.equal(source.index.count, count);
-  close(pupil(b), .45 * share);
+  close(pupil(b), .36 * share);
   b.dispose();
   assert.equal(released, maps.length);
 });

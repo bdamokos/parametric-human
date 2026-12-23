@@ -1,4 +1,5 @@
-import { Color, Matrix3, MeshPhysicalMaterial, ShaderChunk, Vector2, Vector4 } from 'three';
+import { Color, Matrix3, MeshPhysicalMaterial, Vector2, Vector4 } from 'three';
+import { softShadow } from '../soft-shadow.mjs';
 import { eyeGLSL, eyeUniforms, IOR } from './anatomy.mjs';
 import { HEIGHT, LOWEST, TILES, WIDTH } from './caustic.mjs';
 import { COOL, HAZE, pigmentTone, RIM, SPAN } from './pigment.mjs';
@@ -227,20 +228,6 @@ void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 irradiance, 
 #define RE_IndirectSpecular RE_IndirectSpecular_Eye
 `;
 
-const smoothShadow = /* glsl */`
-#if defined( SHADOWMAP_TYPE_PCF ) && ( NUM_DIR_LIGHT_SHADOWS > 0 || NUM_SPOT_LIGHT_SHADOWS > 0 )
-  float eyeShadow( sampler2DShadow map, vec2 size, float intensity, float bias, float radius, vec4 at ) {
-    float sum = 0.0;
-    for ( int i = 0; i < 4; i ++ ) {
-      eyeSpin = 0.05 * float( i );
-      sum += getShadow( map, size, intensity, bias, radius * ( 0.55 + 0.35 * float( i ) ), at );
-    }
-    return 0.25 * sum;
-  }
-  #define getShadow eyeShadow
-#endif
-`;
-
 function patch(shader) {
   for (const [name, value] of Object.entries(this.userData.eye)) shader.uniforms[name] = { value };
   // The pupil is a number, so keep it live through the shared vector.
@@ -268,9 +255,7 @@ function patch(shader) {
       #endif`);
   shader.fragmentShader = shader.fragmentShader
     .replace('void main() {', fragmentHead + 'void main() {')
-    // The soft edge of a shadow is dithered from pixel to pixel, which shows as
-    // a weave on the white. The eye is small enough for more samples instead.
-    .replace('#include <shadowmap_pars_fragment>', 'float eyeSpin = 0.0;\n' + ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy )', 'eyeSpin') + smoothShadow)
+    .replace('#include <shadowmap_pars_fragment>', softShadow)
     .replace('#include <lights_physical_pars_fragment>', '/* eye lighting */')
     .replace('void main() {', lighting + 'void main() {')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -289,7 +274,7 @@ export function eyeMaterial(shape, tone, maps, { arcus = 0, yellow = 0 } = {}) {
     eyeAge: new Vector2(arcus, yellow),
     eyeRim: new Vector4(.0028, .0010, shape.irisAngle, .034),
   };
-  material.userData.pupil = { value: .45 };
+  material.userData.pupil = { value: .36 };
   // Plain colour for a renderer that ignores the patch.
   material.color = new Color(.6, .57, .54);
   material.onBeforeCompile = patch;

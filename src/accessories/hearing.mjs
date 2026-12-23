@@ -5,7 +5,8 @@ import { classicHousing, earmould } from './hearing-classic.mjs';
 import { earPath, restBehindEar } from './hearing-path.mjs';
 import { catalog as eyewear } from './eyewear.mjs';
 import { hairCatalog } from '../hair/index.mjs';
-import { generatedHair } from '../hair/kit.mjs';
+import { coverFor, under } from '../hair/cover.mjs';
+import { generatedHair, scalp } from '../hair/kit.mjs';
 import {
   cloth, concha, decal, hoop, lathe, mirrored, pipe, relief, sampled, skinOnly, spline, stand, tiers,
 } from './audio.mjs';
@@ -239,6 +240,7 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
     // Combing down over the wire also has to clear the pinna below it.
     contacts.push(v(11, earFit.top - 13, -15), v(9, earFit.top - 22, -9), v(6, earFit.top - 8, -34));
   }
+  const hat = coverFor(figure.recipe), fit = hat?.rim && scalp(figure);
   const p = v(), local = new Matrix4().makeScale(side * 1000, 1000, 1000).multiply(frame);
   for (const mesh of generatedHair(figure)) {
     const loose = mesh.isSkinnedMesh, toEar = local.clone(), { position } = mesh.geometry.attributes;
@@ -310,6 +312,13 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
       weight[c] = max(weight[c], share);
     }
     if (!loose && !coil) clearScalp(mesh.geometry, toEar, skin, outer, reach, target, weight);
+    // A hat goes on over the device and keeps the hair above its rim down.
+    if (fit) for (let i = 0; i < position.count; i++) {
+      if (!weight[i] || target[i] <= 0) continue;
+      p.fromBufferAttribute(position, i);
+      if (loose) p.sub(fit.origin);
+      weight[i] *= 1 - under(p.multiplyScalar(1000), fit, hat);
+    }
     for (let i = 0; i < position.count; i++) {
       if (!weight[i] || !target[i]) continue;
       p.fromBufferAttribute(position, i).applyMatrix4(toEar);

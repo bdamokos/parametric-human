@@ -915,7 +915,7 @@ export const parts = {
   earbuds_pro: bud('earbuds_pro', stemBud(true)),
   earbuds_pebble: bud('earbuds_pebble', pebbleBud),
   headphones_aluminum: headphones('headphones_aluminum', { cup: [40, 48], thickness: 21, mount: [-12, 15], reach: 20 }, aluminium),
-  headphones_vintage: headphones('headphones_vintage', { cup: [37, 44], thickness: 19, mount: [3, 12], reach: 14 }, vintage),
+  headphones_vintage: headphones('headphones_vintage', { cup: [37, 44], thickness: 19, mount: [3, 12], reach: 14, gap: 1.8 }, vintage),
   headphones_travel: headphones('headphones_travel', { cup: [35, 45], thickness: 24, mount: [6, 9], reach: 15, gap: 1.9 }, plastic(true)),
   headphones_everyday: headphones('headphones_everyday', { cup: [40, 40], thickness: 18, mount: [6.5, 7], reach: 13 }, plastic(false)),
 };

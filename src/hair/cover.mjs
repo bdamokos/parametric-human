@@ -4,7 +4,7 @@
 import { MathUtils, Vector3 } from 'three';
 
 const covers = new Map(), tables = new WeakMap();
-const steps = 48;
+const steps = 48, u = new Vector3(), d = new Vector3();
 
 // `rim(angle)` is the elevation of the lower edge around the head, as the
 // vertical part of a unit direction from the centre of the scalp fit. The
@@ -55,10 +55,16 @@ export function direction(point, fit, target = new Vector3()) {
   return target.copy(point).sub(fit.centre).divide(fit.radii).normalize();
 }
 
+// How far a point lies under a hat, from 0 below its rim to 1 above it.
+export function under(point, fit, cover) {
+  if (!cover?.rim) return 0;
+  const { x, y, z } = direction(point, fit, d);
+  return MathUtils.smoothstep(y - cover.rim(Math.atan2(x, z)), -2 * cover.blend, 0);
+}
+
 // Move one point, in millimetres in the head frame, inside the cover. The
 // mapping is monotonic, so layered cards keep their order under the hat.
 // Coarse geometry sags between its points: give it `slack` millimetres.
-const u = new Vector3(), d = new Vector3();
 export function compress(point, fit, cover, slack = 0) {
   direction(point, fit, d);
   const inside = cover.rim ? MathUtils.smoothstep(d.y - cover.rim(Math.atan2(d.x, d.z)), -cover.blend, cover.blend) : 1;

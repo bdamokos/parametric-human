@@ -5,6 +5,7 @@
 // skin: red travels furthest, so it rounds off the shading of small relief and
 // bleeds past the edge of a shadow (after Penner 2011 and Jimenez et al. 2015).
 import { ShaderChunk } from 'three';
+import { softShadow } from '../soft-shadow.mjs';
 import { BLOOD, MELANIN } from './tone.mjs';
 import { DEEP } from './creases.mjs';
 import { COLUMNS, TARGETS } from './strain.mjs';
@@ -252,6 +253,7 @@ export function skinShader(shader, uniforms, fine) {
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
   fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + fragmentHead + hand + throat + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <shadowmap_pars_fragment>', softShadow);
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
