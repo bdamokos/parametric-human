@@ -1,0 +1,56 @@
+// What sampled people wear on their faces and backs.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { samplePeople } from 'parametric-human/population';
+import { appearanceOf } from 'parametric-human/population/bodies';
+
+const id = part => part.id ?? part, folder = process.env.HUMAN_BASES;
+const glasses = /wire|acetate|browline|rimless|glasses|aviator/, bags = /bag|backpack/;
+
+test('beards, glasses and bags are as common as the surveys counted them', () => {
+  const share = (sex, age, wears) => {
+    const people = samplePeople({ count: 900, seed: 8, sex, age, aids: false }).map(person => appearanceOf(person));
+    return 100 * people.filter(wears).length / people.length;
+  };
+  const bearded = look => look.facialHair, wearing = pattern => look => look.accessories.some(part => pattern.test(id(part)));
+  for (const [sex, age, wears, expected, label] of [
+    ['male', [18, 25], bearded, 62, 'young men with facial hair'], ['male', [55, 65], bearded, 44, 'older men with facial hair'],
+    ['male', [18, 40], look => look.facialHair?.id === 'moustache', 2, 'young men with a moustache only'], ['female', [18, 90], bearded, 0, 'women with facial hair'],
+    ['female', [18, 30], wearing(glasses), 20, 'young women in glasses'], ['male', [65, 90], wearing(glasses), 52, 'old men in glasses'],
+    ['female', [18, 90], wearing(bags), 32, 'women with a bag'], ['male', [18, 90], wearing(bags), 18, 'men with a bag'],
+  ]) {
+    const found = share(sex, age, wears);
+    assert.ok(Math.abs(found - expected) <= 4, label + ': ' + found.toFixed(1) + '%, expected ' + expected);
+  }
+});
+
+test('nobody in a small group is dressed like another', () => {
+  for (let seed = 0; seed < 20; seed++) for (const sex of ['female', 'male']) {
+    const group = samplePeople({ count: 12, seed, sex }).map(person => appearanceOf(person, { seed }));
+    assert.equal(new Set(group.map(look => look.wardrobe.map(id).join())).size, 12, sex + ', seed ' + seed);
+  }
+});
+
+const luminance = color => [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0);
+
+test('a beard turns grey before the hair on the head, and the brows after it', () => {
+  const looks = samplePeople({ count: 200, sex: 'male', age: [48, 60], seed: 4 }).map(person => appearanceOf(person)).filter(look => look.hair && look.facialHair);
+  const [beard, hair, brows] = ['facialHair', 'hair', 'brows'].map(part => looks.reduce((sum, look) => sum + luminance(look[part].color), 0) / looks.length);
+  assert.ok(beard > hair + 30 && hair > brows + 30, [beard, hair, brows].map(Math.round).join());
+});
+
+test('brows take their colour and fullness from the recipe', { skip: !folder && 'Set HUMAN_BASES to a folder with the adult bases' }, async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb')), hairs = [];
+  for (const density of [.5, 1, 1.5]) {
+    const human = assembleHuman(base, { level: 'preview', hair: { id: 'short', color: '#222222' }, brows: { color: '#a07040', density } });
+    const [fibres, card] = [/brow_fibres/, /^LOD0_brows$/].map(name => human.lod[0].find(mesh => name.test(mesh.name)));
+    for (const mesh of [fibres, card]) assert.equal(mesh.material.color.getHexString(), 'a07040', mesh.name);
+    hairs.push(fibres.geometry.index.count);
+    human.dispose();
+  }
+  assert.ok(Math.abs(hairs[0] / hairs[1] - .5) < .01 && Math.abs(hairs[2] / hairs[1] - 1.5) < .01, 'hairs ' + hairs);
+  for (const brows of [{ density: 9 }, { color: 'brown' }, { shape: 1 }]) assert.throws(() => assembleHuman(base, { brows }), /brows/);
+});

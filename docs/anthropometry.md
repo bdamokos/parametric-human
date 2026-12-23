@@ -188,7 +188,7 @@ What stays out of reach:
 
 ## Hair, skin and faces
 
-`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, colouring, everyday clothes and accessories. They suit the age and sex. Clothes, hair and accessories are our choices.
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits.
 
 Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
 
@@ -204,6 +204,17 @@ definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } 
 ```
 
 The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group.
+
+Beards, glasses and bags are as common as people were counted with them:
+
+| | Share | From |
+| --- | --- | --- |
+| Men with facial hair | 61% at 21, 66% at 30, 52% at 50, 35% from 68 | The mean of [YouGov, Great Britain 2023](https://yougov.com/en-gb/articles/47434-most-british-men-now-have-facial-hair) (984 men) and [Ifop for O'Barbershop, France, 17–19 October 2016](https://www.ifop.com/wp-content/uploads/2018/03/3559-1-annexe_file.pdf) (2,000 women and men) |
+| Styles among them | 29–45% stubble, 36–44% short beard, 9–12% full beard, 6–8% goatee, 2–13% moustache | The same surveys by age. The split into short and full beards is our estimate |
+| Glasses worn in the street | 19% at 25, 25% at 37, 32% at 52, 55% from 66 | Owners by age and the 58% of them who wear glasses all day, from [Allensbach, Germany 2024](https://www.zva.de/wp-content/uploads/ZVA-Brillenstudie-2024.pdf). How that part changes with age is our estimate |
+| Bag on a strap | 33% of women, 19% of men, backpacks more often when young | 3,060 people counted in Philadelphia by [Wolf and Badler (2015)](https://doi.org/10.1162/PRES_a_00230). We hang every third handbag across the body and leave out those in the hand |
+
+Beards turn grey about eight years before the hair on the head, and brows twelve years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 
 Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. The traits:
 
