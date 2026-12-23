@@ -165,7 +165,7 @@ Take a figure and its motion into Blender, a Three.js scene, a USD pipeline or a
 | LOD0 | 26,756 | 1,664 | 28,420 |
 | LOD1 | 14,448 | 512 | 14,960 |
 
-Textured bases add 17,064 triangles at LOD0 for brows, lashes, teeth, gums, tongue and throat. From `preview` up, subdivision adds triangles where the body curves. Contact measurements always use LOD0.
+Textured bases add 17,960 triangles at LOD0 for brows, lashes, teeth, gums, tongue and throat. From `preview` up, subdivision adds triangles where the body curves. Contact measurements always use LOD0.
 
 ## Expression and gaze
 
