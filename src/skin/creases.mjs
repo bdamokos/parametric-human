@@ -65,9 +65,13 @@ function anatomy() {
   // Smile: the fold from the wing of the nose past the corner of the mouth. The
   // cheek itself bulges over it, so the line adds only the bottom of the fold.
   // One soft bracket gathers outside it.
-  line(down, .85, 2.6, [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]], { ends: [.12, .5], wander: .5, swell: .1 });
+  line(down, 1.05, 3, [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]], { ends: [.12, .5], wander: .25, swell: .1, soft: .45 });
   line(down, .15, 2.4, [[.118, .515], [.131, .55], [.133, .592], [.125, .625]], { ends: [.4, .45], swell: .15 });
-  line(down, .24, 1.4, [[.078, .604], [.082, .628], [.08, .66]], { ends: [.2, .5], swell: .2 });
+  line(down, .95, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .12, wander: .3, soft: .45 });
+  // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
+  for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
+    line(down, depth, 1.6, [[s + .012, top], [s + .004, (2 * top + bottom) / 3], [s - .006, (top + 2 * bottom) / 3], [s - .022, bottom]], { ends: [.35, .4], broken: .35, wander: 1.2, soft: .6 });
+  }
   // Fine lines standing round the lips.
   const next = random(47);
   for (let i = 0; i < 9; i++) {
@@ -262,11 +266,11 @@ export function lasting(s, y, age, own = () => 1) {
   const outer = smooth(.15, .17, d) * smooth(.25, .22, d) * bell(y, .35, .06);
   const front = smooth(.27, .24, y) * smooth(.09, .12, y);
   const frown = smooth(.06, .03, d) * smooth(.21, .24, y) * smooth(.34, .32, y);
-  const around = smooth(.09, .06, d) * max(bell(y, .522, .022), bell(y, .634, .015)), bracket = smooth(.06, .072, d) * smooth(.12, .1, d) * smooth(.592, .61, y) * smooth(.69, .66, y);
-  const throat = smooth(.725, .765, y) * smooth(.24, .18, d);
+  const around = smooth(.09, .06, d) * max(bell(y, .522, .022), bell(y, .634, .015)), bracket = smooth(.06, .072, d) * smooth(.12, .1, d) * smooth(.592, .61, y) * smooth(.73, .68, y);
+  const throat = smooth(.725, .765, y) * smooth(.24, .18, d), cheek = smooth(.105, .13, d) * smooth(.25, .22, d) * smooth(.42, .47, y) * smooth(.7, .65, y);
   return [
-    min(1, .3 * chin + .13 * socket + .01 * front + here * (.55 * L.under * socket + .62 * L.outer * outer + .4 * L.front * front + .3 * L.mouth * chin + .62 * L.neck * throat + .12 * all)),
-    min(1, .6 * lips + .13 * smile + .015 * frown + here * (.55 * L.smile * smile + .26 * L.frown * frown + .4 * L.lips * lips + .85 * L.lips * around + .7 * L.mouth * bracket + .5 * L.neck * throat + .14 * all)),
+    min(1, .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .55 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
+    min(1, .6 * lips + .13 * smile + .015 * frown + here * (.85 * L.smile * smile + .45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .8 * L.mouth ** 2 * cheek + .16 * all)),
   ];
 }
 

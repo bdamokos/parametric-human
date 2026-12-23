@@ -77,7 +77,7 @@ export function installSkin(figure, { traits, years }) {
     skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.66 + .34 * age) * traits.creases, 0) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
-    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .1 * dry, .07 + .05 * dry) },
+    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .14 * dry, .07 + .16 * dry) },
     // Sun spots, then tendons and veins on the back of the hands.
     skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
@@ -92,7 +92,7 @@ export function installSkin(figure, { traits, years }) {
   const rich = [];
   for (const mesh of bodies) {
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), { position, uv } = source.attributes;
-    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed });
+    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, uneven: years?.uneven });
     geometry.setAttribute('color', new BufferAttribute(fields.tone, 3));
     mesh.material.vertexColors = true;
     cleanup.push(() => {
@@ -105,7 +105,7 @@ export function installSkin(figure, { traits, years }) {
       const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines, folds) : [0, 0];
       fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
       // Older skin divides into coarser cells and gives less oil.
-      fields.zone[4 * i + 1] *= 1 + .7 * dry;
+      fields.zone[4 * i + 1] *= 1 + 1.3 * dry;
       fields.zone[4 * i + 2] -= .25 * dry;
     }
     geometry.setAttribute('skinZone', new BufferAttribute(fields.zone, 4));

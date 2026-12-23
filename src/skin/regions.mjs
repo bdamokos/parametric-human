@@ -49,6 +49,8 @@ function face(s, y, light, melanin, out) {
     // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
     palm: 0,
+    // Small vessels widen with the years, on the wings of the nose first. The lips pale.
+    vessels: .8 * tip + wing + .5 * medial + .3 * cheek + .25 * chin + .5 * under - 1.3 * lips, shade: under + .6 * corner,
   });
 }
 
@@ -109,10 +111,10 @@ function patches(next) {
 /**
  * Regions of every vertex, as attributes for the shader and a colour
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
- * and `seed` places its patches.
+ * and `seed` places its patches. `uneven` is the share of older skin in them.
  * Only `rich` meshes shade their hollows.
  */
-export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
+export function regionFields({ mesh, skeleton, pigment, rich, seed, uneven = 0 }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
@@ -158,7 +160,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
     p.fromBufferAttribute(position, i);
     m.fromBufferAttribute(normal, i);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0;
-    Object.assign(r, { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02 });
+    Object.assign(r, { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02, vessels: 0, shade: 0 });
     let finger = 0, hand = 0, foot = 0, fore = 0, upper = 0, calf = 0, neck = 0, head = 0, chest = 0;
     for (let j = 0; j < skinWeight.itemSize; j++) {
       const w = skinWeight.getComponent(i, j), name = names[skinIndex.getComponent(i, j)];
@@ -243,8 +245,10 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
         r.lines = min(1, r.lines + .4 * point);
       }
     }
-    r.melanin += (.025 + .04 * melanin) * tan(p) * (1 - r.palm);
-    r.blood += .014 * flush(p) * (1 - .5 * r.palm);
+    r.melanin += (.025 + .04 * melanin) * (1 + .7 * uneven) * tan(p) * (1 - r.palm);
+    r.blood += .014 * (1 + 2 * uneven) * flush(p) * (1 - .5 * r.palm);
+    r.blood += uneven * (.1 * r.vessels * (1 + .35 * flush(p)) + .05 * r.shade);
+    r.melanin += uneven * .05 * r.shade;
     if (uv && hand + finger > .5 && onNail(u, v, rich ? .7 : 1.12)) {
       // A smooth plate over a bed that has as little pigment as the palm.
       Object.assign(r, { pores: 0, lines: 0, oil: .5, fuzz: 0, freckle: 0, mole: 0, melanin: 0, blood: .06, palm: 0 });
