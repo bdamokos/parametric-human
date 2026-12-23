@@ -40,8 +40,10 @@ function shapeBetween(a, b, weightOf) {
 }
 
 function handShape(g, countFrom) {
-  if (g.kind === 'present' || g.style === 'open') return 'open_support';
-  if (g.kind === 'beat') return { type: 'open_support', amount: .25 + .47 * g.extension };
+  if (g.kind === 'beat' || g.kind === 'present' || g.style === 'open') {
+    const opening = g.kind === 'beat' ? .22 + .40 * g.extension : .54 + .23 * g.extension;
+    return { type: 'angles', angles: shapeBetween(HANDSHAPES.relaxed.angles, HANDSHAPES.open.angles, () => opening) };
+  }
   const closed = HANDSHAPES.fist.angles, open = HANDSHAPES.flat.angles;
   if (!g.count) return { type: 'angles', angles: shapeBetween(closed, open, digit => digit === 'index' ? 1 : 0) };
   const { from, to, weight } = g.count, digits = starts[countFrom];
