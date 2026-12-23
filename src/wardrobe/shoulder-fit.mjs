@@ -26,18 +26,29 @@ function reachable([x, y, twist], left) {
 // blend between the two. Let the helper that takes half of the turn carry
 // what they share. For a small turn it is the same as their average.
 function ease({ skinIndex, skinWeight }, joints) {
-  const near = joints.map(b => /^(spine|clavicle)_/.test(b.name)), sides = ['l', 'r'].map(side =>
-    ['upperarm_', 'upperarm_half_'].map(name => joints.findIndex(b => b.name === name + side)));
-  for (let i = 0; i < skinIndex.count; i++) for (const [arm, half] of sides) {
-    const id = [0, 1, 2, 3].map(j => skinIndex.getComponent(i, j)), w = [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j));
-    const a = id.findIndex((b, j) => b === arm && w[j]);
+  const near = joints.map(b => /^(spine|clavicle|scapula)_/.test(b.name)), sides = ['l', 'r'].map(side => ({
+    half: joints.findIndex(b => b.name === 'upperarm_half_' + side),
+    // The arm and the helpers that share out its roll.
+    arm: joints.map(b => b.name === 'upperarm_' + side || /^upperarm_twist_/.test(b.name) && b.name.endsWith('_' + side)),
+  }));
+  const slots = [0, 1, 2, 3], total = (w, test) => slots.reduce((sum, j) => sum + (test(j) ? w[j] : 0), 0);
+  for (let i = 0; i < skinIndex.count; i++) for (const { arm, half } of sides) {
+    const id = slots.map(j => skinIndex.getComponent(i, j)), w = slots.map(j => skinWeight.getComponent(i, j)), arms = slots.filter(j => w[j] && arm[id[j]]);
+    if (half < 0 || !arms.length) continue;
     let h = id.findIndex((b, j) => b === half && w[j]);
     if (h < 0) h = w.indexOf(0);
-    if (half < 0 || a < 0 || h < 0) continue;
-    const held = w.reduce((sum, v, j) => sum + (near[id[j]] ? v : 0), 0), share = min(held, w[a]), given = share - share / (1 + share / .2);
+    if (h < 0 && arms.length > 1) {
+      // Four joints at most: two of the arm go together.
+      arms.sort((a, b) => w[b] - w[a]);
+      h = arms.pop();
+      w[arms[0]] += w[h];
+      w[h] = 0;
+    }
+    if (h < 0) continue;
+    const held = total(w, j => near[id[j]]), turned = total(w, j => arms.includes(j)), share = min(held, turned), given = share - share / (1 + share / .2);
     if (!given) continue;
-    for (let j = 0; j < 4; j++) if (near[id[j]]) w[j] *= 1 - given / held;
-    w[a] -= given;
+    for (const j of slots) if (near[id[j]]) w[j] *= 1 - given / held;
+    for (const j of arms) w[j] *= 1 - given / turned;
     w[h] += 2 * given;
     skinIndex.setComponent(i, h, half);
     skinWeight.setXYZW(i, ...w);
@@ -473,7 +484,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         parts[level] ??= tied[level].map(({ mesh, ids, slips, points }) => part(mesh, ids, true, source, slips, points));
         const near = [];
         grid.around(source.read(at), (shape, weight) => near.push([shape(level), lift * weight]));
-        parts[level].forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), closed));
+        const plain = source.frames(source.turn(at));
+        parts[level].forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), plain, closed));
       },
       release(level) { for (const part of parts[level] ?? []) part.release(); },
     };
@@ -496,8 +508,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   // vertex how far it goes and, on a shaded part, how its normal changes.
   // On an arm closed at the elbow the forearm presses the side of the upper
   // sleeve that it lies on, and the cloth there gives way to it by half.
-  function part(mesh, ids, shaded, { side, joint, along }, slips, points) {
-    const { geometry } = mesh, still = skeleton.bones.map(b => !b.name.endsWith('_' + side));
+  function part(mesh, ids, shaded, { joint, along }, slips, points) {
+    const { geometry } = mesh;
     const { position, normal, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
     const saved = new Float32Array(3 * ids.length), light = shaded && new Float32Array(saved.length), row = shaded ? 6 : 3;
     // Four joints at most, and most of the cloth by the chest needs fewer.
@@ -520,7 +532,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       }
     }
     return {
-      hang(near, closed) {
+      hang(near, plain, closed) {
         const a = position.array, b = normal.array;
         copy(a, saved);
         if (shaded) copy(b, light);
@@ -540,12 +552,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
             c3 += w * spins[s + 3]; c4 += w * spins[s + 4]; c5 += w * spins[s + 5];
             c6 += w * spins[s + 6]; c7 += w * spins[s + 7]; c8 += w * spins[s + 8];
             if (!slip) continue;
-            // The trunk and the other arm still take it along.
-            const X = points[q], Y = points[q + 1], Z = points[q + 2], g = slip * w;
-            if (still[s / 12]) { x -= g * X; y -= g * Y; z -= g * Z; continue; }
-            x -= g * (spins[s] * X + spins[s + 3] * Y + spins[s + 6] * Z + spins[s + 9]);
-            y -= g * (spins[s + 1] * X + spins[s + 4] * Y + spins[s + 7] * Z + spins[s + 10]);
-            z -= g * (spins[s + 2] * X + spins[s + 5] * Y + spins[s + 8] * Z + spins[s + 11]);
+            // The trunk, the other arm and a shrug still take it along.
+            const X = points[q], Y = points[q + 1], Z = points[q + 2], g = slip * w, e = plain.get(s / 12);
+            if (!e) { x -= g * X; y -= g * Y; z -= g * Z; continue; }
+            x -= g * (e[0] * X + e[3] * Y + e[6] * Z + e[9]);
+            y -= g * (e[1] * X + e[4] * Y + e[7] * Z + e[10]);
+            z -= g * (e[2] * X + e[5] * Y + e[8] * Z + e[11]);
           }
           const A = c4 * c8 - c5 * c7, B = c5 * c6 - c3 * c8, C = c3 * c7 - c4 * c6;
           const det = c0 * A + c1 * B + c2 * C, s = keep / (abs(det) < .004 ? .004 * (sign(det) || 1) : det);
