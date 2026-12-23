@@ -146,15 +146,31 @@ def patches(shape):
     return group
 
 
+def bending(shape, place, count):
+    """From 0 to 1, how much posing stretched one side of a vertex more than another."""
+    rest = shape['layers'].get('rest')
+    if rest is None:
+        return np.zeros(count)
+    a, b = shape['faces'][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2).T
+    long = [np.linalg.norm(xyz[a]-xyz[b], axis=1) for xyz in (rest, shape['position'])]
+    ratio, low, high = long[1]/long[0].clip(1e-9), np.full(count, np.inf), np.zeros(count)
+    for end in (a, b):
+        np.minimum.at(low, place[end], ratio)
+        np.maximum.at(high, place[end], ratio)
+    return np.clip((high/low.clip(1e-9)-1.05)/.1, 0, 1)
+
+
 def rounded(shape, steps):
     """Loop subdivision of a mesh modelled in facets of some millimetres. The
     vertices are first pushed out by what rounding takes off, so that lids and
     lips still close, while the small dents between vertices even out. Edges
-    and creases become curves and their corners stay where they are."""
+    and creases become curves and their corners stay where they are. Where a
+    joint bends, vertices may also slide, which takes the corners off a knuckle."""
     faces, layers = shape['faces'], shape['layers']
     _, first, place = np.unique(patches(shape), return_index=True, return_inverse=True)
     place = place.ravel()
     xyz, normal, tops = shape['position'][first].astype(np.float64), shape['normal'][first], place[faces]
+    loose = bending(shape, place, len(first))
 
     def ring(tops, count):
         """Both ends of each edge, and per triangle side the corner across and its edge."""
@@ -180,17 +196,18 @@ def rounded(shape, steps):
         corner = rim & ((n != 2) | (turn > .4))
         beta = np.where(n > 3, 3/(8*n.clip(1)), 3/16)
         way = np.where(corner[:, None], 0, near-n[:, None]*xyz)
-        way = np.where(rim[:, None], way, inout(way, normal, 1.5*short))
+        way = np.where(rim[:, None], way, inout(way, normal, 5*short, loose))
         # Both sides of a crease move alike.
         spot = welded(xyz)
         count = np.bincount(spot)
         return [(total(spot, way*share[:, None], len(count))/count[:, None])[spot]
                 for share in (np.where(rim, 1/8, beta), np.where(rim, 1/6, 1/(3/(8*beta)+n)))]
 
-    def inout(way, normal, most):
+    def inout(way, normal, most, loose):
         """Only in and out, and never far. Facets of uneven size would slide
         over the surface, and slivers would leave it."""
-        return np.clip((way*normal).sum(1), -most, most)[:, None]*normal
+        straight = np.clip((way*normal).sum(1), -most, most)[:, None]*normal
+        return straight+(way-straight)*loose[:, None]
 
     for step in range(steps):
         low, high, opposite, side, uses = ring(tops, len(xyz))
@@ -199,9 +216,9 @@ def rounded(shape, steps):
         across, ends, between = total(side, xyz[opposite], len(low)), xyz[low]+xyz[high], normal[low]+normal[high]
         between /= np.linalg.norm(between, axis=1, keepdims=True).clip(1e-9)
         most = np.linalg.norm(xyz[low]-xyz[high], axis=1)
-        middle = ends/2+np.where((uses == 2)[:, None], inout(across-ends, between, most)/8, 0)
+        middle = ends/2+np.where((uses == 2)[:, None], inout(across-ends, between, most, (loose[low]+loose[high])/2)/8, 0)
         old, xyz = len(xyz), np.concatenate([xyz+around(xyz, low, high, uses)[0], middle])
-        normal = np.concatenate([normal, between])
+        normal, loose = np.concatenate([normal, between]), np.concatenate([loose, (loose[low]+loose[high])/2])
         # The same split on the vertices that seams keep apart.
         a, b = faces[:, [0, 1, 2]].ravel(), faces[:, [1, 2, 0]].ravel()
         count = len(place)
