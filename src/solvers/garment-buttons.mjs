@@ -32,7 +32,7 @@ function jacket(panel, tail, surface) {
   const row = Array.from({ length: forepart.rows + 1 }, (_, j) => forepart.first + j * (forepart.cols + 1))
     .reduce((best, i) => Math.abs(rest(i).y - button.pivot.y - raise) < Math.abs(rest(best).y - button.pivot.y - raise) ? i : best);
   const spot = [0, 1, 2, 3, 4, 5].map(k => row + k).reduce((best, i) => Math.abs(rest(i).distanceTo(rest(row)) - hem) < Math.abs(rest(best).distanceTo(rest(row)) - hem) ? i : best);
-  const held = rest(spot), slope = v(-.7 * hand, -.6, .8).normalize(), roll = new Quaternion().setFromUnitVectors(v(0, 0, 1), slope);
+  const held = rest(spot), slope = v(-.8 * hand, -.3, .7).normalize(), roll = new Quaternion().setFromUnitVectors(v(0, 0, 1), slope);
   const pinched = [];
   for (let j = 0; j < wool.length; j += 4) if (wool[j + 3]) {
     const near = 1 - smoothstep(rest(wool[j]).distanceTo(held), .022, .068);
@@ -68,7 +68,7 @@ function jacket(panel, tail, surface) {
     for (let i = button.disc; i < button.end; i++) centre.add(mesh.localToWorld(mesh.getVertexPosition(i, p)));
     centre.multiplyScalar(1 / (button.end - button.disc));
     const turn = new Quaternion().setFromAxisAngle(v(-1, 0, 0), .45 * tilt), near = Math.max(.002 + .004 * open, under + .006);
-    return { at: centre, off: v(0, 0, near), axis: v(.85 * hand, -.52, 0).applyQuaternion(turn), back: v(-.1 * hand, -.5, .8).lerp(v(-.35 * hand, 0, .95), open).applyQuaternion(turn),
+    return { at: centre, off: v(0, 0, near), axis: v(.93 * hand, -.37, 0).applyQuaternion(turn), back: v(-.1 * hand, -.5, .8).lerp(v(-.35 * hand, 0, .95), open).applyQuaternion(turn),
       width: Math.max(.004, 2 * Math.sqrt(Math.max(0, .0098 ** 2 - near ** 2))) };
   }
   function apply(t) {
@@ -110,7 +110,7 @@ function jacket(panel, tail, surface) {
       const gap = cotton[j + 3], x = hand * shirt.position.getX(id);
       const width = x > 0 ? Math.max(.15, open - (1 - open) * .032 / gap) : .06 + .94 * open;
       shirt.position.setX(id, hand * x * width);
-      shirt.position.setZ(id, shirt.position.getZ(id) + cotton[j + 1] * smoothstep(t, .58, .655)
+      shirt.position.setZ(id, shirt.position.getZ(id) + cotton[j + 1] * smoothstep(t, .60, .675)
         - stretch * (.050 * stretch ** 2 - .038 * lift) * open);
       if (stretch) shirt.position.setY(id, shirt.position.getY(id) - stretch * (lift + .023) * open);
     }
@@ -211,7 +211,7 @@ function hands(figure, helpers) {
     // and takes it again to draw its side open.
     const phases = steady => steady
       ? { reach: smootherstep(t, 0, .25), close: smoothstep(t, .17, .27), let: smoothstep(t, .80, .88), back: smootherstep(t, .82, 1) }
-      : { reach: smootherstep(t, .03, .28), close: smoothstep(t, .20, .29), let: smoothstep(t, .55, .60), again: smoothstep(t, .66, .72) * (1 - smoothstep(t, .80, .86)), back: smootherstep(t, .82, 1) };
+      : { reach: smootherstep(t, .03, .28), close: smoothstep(t, .20, .29), let: smoothstep(t, .55, .60), again: smoothstep(t, .66, .72) * (1 - smoothstep(t, .77, .84)), back: smootherstep(t, .78, .97) };
     if (!t || t === 1) return;
     active = true;
     frame.multiplyMatrices(spine.matrixWorld, inverse);
@@ -233,7 +233,7 @@ function hands(figure, helpers) {
       const own = tips[0].clone().sub(tips[1]).normalize();
       const facing = basis(axis, back).multiply(basis(own, model.palm.normal.clone().negate()).invert());
       const goal = { position: middle.clone(), fingerDir: model.palm.along.clone().applyQuaternion(facing), palmNormal: model.palm.normal.clone().applyQuaternion(facing),
-        elbowPole: v().setFromMatrixPosition(bones['upperarm_' + side].matrixWorld).addScaledVector(direction(.8 * sign, steady ? -.7 : -1, -.25), .34 * scale) };
+        elbowPole: v().setFromMatrixPosition(bones['upperarm_' + side].matrixWorld).addScaledVector(direction(.55 * sign, -.9, -.25), .34 * scale) };
       goal.position.addScaledVector(goal.fingerDir, -.10 * scale);
       const place = () => {
         solveHandChain(skeleton, side, goal, { spine: false });
@@ -245,9 +245,9 @@ function hands(figure, helpers) {
         goal.position.add(middle).sub(one.lerp(two, .5));
       }
       place();
-      // The free fingers bend as far as the cloth in front of them allows, and
-      // those that turned the button open once it is through.
-      const most = steady ? 1 : 1 - .3 * smoothstep(t, .55, .68);
+      // The free fingers bend as far as the cloth in front of them allows. Those
+      // that turn the button fold into the palm with it and open once it is through.
+      const most = steady ? 1 : .38 + .62 * smoothstep(t, .35, .52) * (1 - smoothstep(t, .55, .66)) + .3 * smoothstep(t, .58, .72);
       const lies = arm.grip.lies ??= arm.grip.shapes.map(arm.spread), blend = clamp((wide - gap[0]) / (gap[1] - gap[0]), 0, 1);
       FREE.forEach((digit, f) => {
         let bend = bends[0], free = 1;
@@ -259,7 +259,7 @@ function hands(figure, helpers) {
           free *= smoothstep(room, -.002, .005);
           bend += (bends[k] - bends[k - 1]) * free;
         }
-        for (const control of ['mcp', 'pip', 'dip']) shape[model.find[digit + '.' + control].index] *= Math.min(MathUtils.lerp(bend, .8, steady ? 0 : smoothstep(t, .58, .70)), most);
+        for (const control of ['mcp', 'pip', 'dip']) shape[model.find[digit + '.' + control].index] *= Math.min(MathUtils.lerp(bend, 1, steady ? 0 : smoothstep(t, .58, .72)), most);
       });
       // One finger after another takes its place, and relaxes again.
       model.apply(idle.map((value, i) => {
