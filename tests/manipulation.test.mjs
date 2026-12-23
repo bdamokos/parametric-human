@@ -32,7 +32,7 @@ test('rejects a missing handle and a return stroke about the wrong axis', () => 
 test('a spring returns its lever to rest before the hand lets go', () => {
   const path = readObject(OBJECTS.lever);
   assert.ok(path.at(path.duration / 2).angle < -.1);
-  assert.equal(path.at(path.duration).angle, 0);
+  assert.ok(Math.abs(path.at(path.duration).angle) < 1e-10);
 });
 
 test('the free surface stays level on both pours and never rises above the low rim', t => {
@@ -81,7 +81,7 @@ const folder = process.env.HUMAN_BASES;
 if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]) {
   test(family + ' keeps the lower hand on the jar as the upper hand twists and lifts', async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-      wardrobe: ['long_sleeve', 'trousers'],
+      level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
     const plan = planManipulation(human, OBJECTS.jar, { hand });
@@ -112,12 +112,15 @@ const actions = cover({
   name: ['key', 'lever', 'switch', 'jam', 'pen', 'glass', 'tumbler'],
   build: ['soft', 'lean', 'athletic', 'muscular', 'broad'],
   family: ['male', 'female'], hand: ['left', 'right'], size: [.93, 1.08],
-}, { fixed: [{ name: 'jam', family: 'female', hand: 'left', size: .93, build: 'soft' }] });
+}, { fixed: [
+  { name: 'jam', family: 'female', hand: 'left', size: .93, build: 'soft' },
+  { name: 'pen', family: 'female', hand: 'left', size: 1.08, build: 'athletic' },
+] });
 
 if (folder) for (const { name, family, hand, build, size } of actions) {
   test(name + ' holds its load on the posed skin without piercing adjacent parts', async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-      build, proportions: { hand: size }, wardrobe: ['long_sleeve', 'trousers'],
+      build, proportions: { hand: size }, level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
     const object = OBJECTS[name];

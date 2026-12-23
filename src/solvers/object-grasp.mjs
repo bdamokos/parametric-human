@@ -7,7 +7,7 @@ import { solveGrip } from './grip.mjs';
 import { planHandshape } from './handshapes.mjs';
 import { gripTarget, solveFingerGrasp } from './hand-ik.mjs';
 import { partDistance } from './part-distance.mjs';
-import { clamp, DEG, finite, triple } from './vectors.mjs';
+import { clamp, finite, triple } from './vectors.mjs';
 import { vec } from './object-motion.mjs';
 
 const basis = (a, b) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(a, b, a.clone().cross(b)));
@@ -160,14 +160,15 @@ function seatPalm(skin, distance, scale, wrist, normal) {
 
 // Opening is planned backwards. Uncurl before drawing the wrist away,
 // so that hooked fingertips leave on the same side as they arrived.
-function opening({ skin, scale }, { values, retreat, wrist, turn, open: custom }, parts) {
+function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: custom }, parts) {
   const open = custom ?? anglesOf(skin.model, { thumb: { abduct: 34, flex: -18, roll: 14, mcp: 2, ip: 4 },
     index: { mcp: 5, pip: 14, dip: 6, spread: 5 }, middle: { mcp: 7, pip: 12, dip: 8, spread: 1 },
     ring: { mcp: 9, pip: 17, dip: 8, spread: -4 }, pinky: { mcp: 11, pip: 23, dip: 12, spread: -12 } });
   const from = wrist.clone(), distance = surface(parts, from, turn, scale);
   const path = [values], current = values.slice();
-  for (let i = 1; i <= 8; i++) {
-    const u = i / 8;
+  const steps = spec.part.fixed && spec.style === 'wrap' ? 16 : 8;
+  for (let i = 1; i <= steps; i++) {
+    const u = i / steps;
     from.copy(wrist).addScaledVector(retreat, u * u);
     const wish = mix(values, open, Math.min(1, u * 1.65));
     relax(skin, current, wish, [], { steps: 6, stride: .09, object: { distance } });
@@ -177,6 +178,32 @@ function opening({ skin, scale }, { values, retreat, wrist, turn, open: custom }
     const t = u * (path.length - 1), i = Math.min(Math.floor(t), path.length - 2);
     return mix(path[i], path[i + 1], t - i);
   };
+}
+
+// A pad may stop against a neighbouring digit before it reaches a thin
+// shaft. Move the shaft within the grip, then refit all three digits. For
+// a wrap only slide along the hand, preserving palm depth.
+function centreGrip(ctx, fit, distance, wish, contact) {
+  const { skin, scale, spec } = ctx;
+  const { wrist, turn, held, values } = fit;
+  const along = skin.model.palm.along.clone().applyQuaternion(turn);
+  const across = skin.model.palm.normal.clone().applyQuaternion(turn);
+  const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]));
+  const original = wrist.clone();
+  let best = { contact, wrist: original, values: values.slice() };
+  const offsets = spec.style === 'tripod' ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
+    : [[.003, 0], [-.003, 0]];
+  for (const [a, b] of offsets) {
+    if (score(best.contact) <= .0006) break;
+    wrist.copy(original).addScaledVector(along, a).addScaledVector(across, b);
+    values.set(wish);
+    relax(skin, values, wish, [], { steps: 24, loose: 2, stride: .08, object: { distance, held } });
+    const next = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
+    if (score(next) < score(best.contact)) best = { contact: next, wrist: wrist.clone(), values: values.slice() };
+  }
+  wrist.copy(best.wrist);
+  values.set(best.values);
+  return best.contact;
 }
 
 export function fitHandle(human, side, spec, solids) {
@@ -208,7 +235,11 @@ export function fitHandle(human, side, spec, solids) {
     if (normal) seatPalm(skin, distance, scale, wrist, normal);
     relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object: { distance, held, spots } });
   }
-  const contact = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
+  let contact = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
+  if (spec.style === 'tripod' || spec.style === 'wrap') contact = centreGrip(ctx, fit, distance, wish, contact);
+  const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' ? [0, 1, 2] : held;
+  if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001)
+    throw RangeError('No supporting grip for ' + side + ' hand on ' + spec.part.id);
   const clearance = spec.style === 'wrap' && spec.part.fixed ? solids : parts;
   const fingers = opening(ctx, fit, clearance);
   const rest = restingHand(model);
