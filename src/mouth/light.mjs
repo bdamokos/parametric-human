@@ -9,29 +9,32 @@ const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Hu
 
 // The front teeth stand in the light of the room. Behind them only the gap
 // between the two rows lets it in, and the dark sets in along the arch, sooner
-// on the tongue and the walls than on the teeth.
-const share = teeth => `uniform vec4 mouthOpening; uniform vec2 mouthPlane; varying vec4 vMouth;
+// on the tongue and the walls than on the teeth. The lower row lies in the
+// shadow of the upper one.
+const share = teeth => `uniform vec4 mouthOpening; uniform vec4 mouthGap; uniform vec2 mouthPlane; varying vec4 vMouth;
 float mouthLight() {
+  float under = ${teeth ? `smoothstep(${(EDGE - 1).toFixed(1)}, ${(EDGE - 10).toFixed(1)}, vMouth.z)` : '1.0'};
+  float middle = mix(mouthOpening.y, mouthGap.y, under), tall = mix(mouthOpening.w, mouthGap.w, under);
   // The opening leans back with the lower lip.
-  float back = vMouth.y - mouthPlane.x - mouthPlane.y * (vMouth.z - mouthOpening.y);
+  float back = vMouth.y - mouthPlane.x - mouthPlane.y * (vMouth.z - middle);
   float left = mouthOpening.z + mouthOpening.x - vMouth.x, right = mouthOpening.z - mouthOpening.x + vMouth.x;
-  float top = mouthOpening.w + mouthOpening.y - vMouth.z, low = mouthOpening.w - mouthOpening.y + vMouth.z;
+  float top = tall + middle - vMouth.z, low = tall - middle + vMouth.z;
   float deep = max(back, 1.0) * max(back, 1.0);
   float across = 0.5 * (left / sqrt(left * left + deep) + right / sqrt(right * right + deep));
   float along = 0.5 * (top / sqrt(top * top + deep) + low / sqrt(low * low + deep));
-  return mix(1.0, max(0.0, across * along), smoothstep(${teeth ? '5.0, 30.0' : '2.0, 17.0'}, back));
+  return mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(5.0, 3.0, under), mix(30.0, 20.0, under)' : '2.0, 17.0'}, back));
 }`;
 
 export function lightMouth(figure, toMouth, levels) {
-  const opening = { value: new Vector4(0, 0, 20, 2) }, behind = { value: opening.value.clone() }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
+  const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
     const teeth = material.name === 'Human_teeth';
     const before = material.onBeforeCompile, key = (lining ? 'lining:' : teeth ? 'teeth:' : 'mouth:') + material.customProgramCacheKey();
-    material.userData.mouth = { opening: (teeth ? opening : behind).value, plane: plane.value, toMouth: matrix.value };
+    material.userData.mouth = { opening: (teeth ? opening : gap).value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
-      Object.assign(shader.uniforms, { mouthOpening: teeth ? opening : behind, mouthPlane: plane, toMouth: matrix, mouthHead: head });
+      Object.assign(shader.uniforms, { mouthOpening: opening, mouthGap: gap, mouthPlane: plane, toMouth: matrix, mouthHead: head });
       shader.vertexShader = 'uniform mat4 toMouth; uniform int mouthHead; varying vec4 vMouth;\n' +
         (lining ? 'attribute float lipDistance;\n' : '') + (lining
         ? shader.vertexShader.replace('#include <skinning_vertex>', `
@@ -85,7 +88,7 @@ export function lightMouth(figure, toMouth, levels) {
       top = Math.max(top, height[j] + open[j] / 2);
       low = Math.min(low, height[j] - open[j] / 2);
     }
-    if (!area) return void [opening, behind].forEach(o => o.value.set(0, 0, 1e-3, 1e-3));
+    if (!area) return void [opening, gap].forEach(o => o.value.set(0, 0, 1e-3, 1e-3));
     const full = top - low, slope = Math.max(-3, Math.min(0, (front - lower) / Math.max(4, full)));
     plane.value.set((front + lower) / 2 + 4.5, slope);
     // Keep the area: an ellipse fills less than its box.
@@ -93,6 +96,6 @@ export function lightMouth(figure, toMouth, levels) {
     const box = (o, top) => o.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);
     box(opening, top);
     // The upper teeth stand in the light that would fall on what lies behind them.
-    box(behind, Math.max(low + .5, Math.min(top, EDGE)));
+    box(gap, Math.max(low + .5, Math.min(top, EDGE)));
   };
 }

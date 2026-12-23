@@ -165,8 +165,9 @@ function averages(sounds, { jaw, lips, round, slow }) {
 
 // Contacts in order, each { kind, depth, at, until, release }. Contacts that would run
 // into each other move apart by as little as possible. A vowel, s or sh needs open
-// lips: `room` is the time a contact may take from it on its way.
-function gestures(sounds, wanted, slow, attack, release, room = () => Infinity) {
+// lips: `room` is the time a contact may take from it on its way. Between two contacts
+// of one kind the lips let go in full. In a short vowel the tongue only dips (`dips`).
+function gestures(sounds, wanted, slow, attack, release, { room = () => Infinity, dips = false } = {}) {
   const list = [];
   let voiced = true;
   for (const [i, sound] of sounds.entries()) {
@@ -204,7 +205,7 @@ function gestures(sounds, wanted, slow, attack, release, room = () => Infinity) 
   });
   const centres = pools.flatMap(({ sum, size }) => Array(size).fill(sum / size));
   list.forEach((g, i) => Object.assign(g, { at: centres[i] + g.offset - g.half, until: centres[i] + g.offset + g.half }));
-  const share = (a, b) => a.kind === b.kind ? 2 : 1;
+  const share = (a, b) => a.kind === b.kind && !dips ? 2 : 1;
   list.forEach((g, i) => {
     const before = list[i - 1];
     if (g.kind === 'seal' && !g.hiss) g.at = min(g.at, max(g.until - SHUT, before ? before.until + (before.kind === 'seal' ? REOPEN : CROSS) : -Infinity));
@@ -276,8 +277,8 @@ function phrasing(sounds) {
 export function planSpeech(segments, { effort = 'normal', notation = 'ipa' } = {}) {
   if (!Array.isArray(segments)) throw new TypeError('Expected a list of timed sounds');
   const chosen = effortOf(effort), sounds = soundsOf(segments, notation);
-  const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, ({ lips, vowel, teeth, start, end }) => lips ? Infinity : vowel ? max(QUICK, end - start) : teeth ? max(HISS, .5 * (end - start)) : Infinity);
-  const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06);
+  const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }) => lips ? Infinity : vowel ? max(QUICK, end - start) : teeth ? max(HISS, .5 * (end - start)) : Infinity });
+  const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
   const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07);
   return {
     start: sounds[0]?.start ?? 0, end: sounds.at(-1)?.end ?? 0,

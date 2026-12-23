@@ -101,6 +101,15 @@ test('curves are smooth, and a frame does not depend on the others', () => {
   for (let t = 0; t < part.end - .4; t += .05) assert.deepEqual(sampleViseme(part, t), sampleViseme(whole, t));
 });
 
+test('the tip of the tongue dips in a short vowel between t and n, and lies low in a long one', () => {
+  const lowest = length => {
+    const plan = planSpeech([{ phoneme: 't', start: 0, end: .06 }, { phoneme: 'ʌ', start: .06, end: .06 + length }, { phoneme: 'n', start: .06 + length, end: .12 + length }]);
+    return Math.min(...Array.from({ length: 40 }, (_, i) => sampleViseme(plan, .04 + (length + .04) * i / 39).tongue.alveolar ?? 0));
+  };
+  assert.ok(lowest(.06) > .4 && lowest(.06) < .9, String(lowest(.06)));
+  assert.ok(lowest(.25) < .02);
+});
+
 test('speech owns the mouth while it talks and leaves the rest to the mood', () => {
   const plan = planSpeech([...utter('mˈama', {}), ...utter('pˈapa.', { start: 3 })]), mixer = createChannelMixer({ layers: { speech: { undertone: .6 } } });
   const { claims, frame, release } = claimSpeech(mixer, plan, { at: 2 }), mood = planFacialExpression('belly_laugh', 4);

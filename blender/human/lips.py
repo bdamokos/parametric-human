@@ -435,22 +435,30 @@ def line(ctx):
     ids = c.ids[c.inside]
     d = c.d[c.inside]
     x, a, h = frame.inverse(ctx.rest[ids]).T
-    # Distance in front of the upper arch, measured along its normal.
-    sizes = np.array(teeth.UPPER, float)
-    curve = teeth.arch(sizes[:, 0].sum(), oral.WIDTH[1])(np.linspace(0, sizes[:, 0].sum(), 400))
-    curve = np.concatenate((curve[:0:-1]*[-1, 1], curve))
-    normal = np.gradient(curve, axis=0)
-    normal = np.column_stack((normal[:, 1], -normal[:, 0]))/np.linalg.norm(normal, axis=1, keepdims=True)
+
+    def beside(jaw, flat):
+        """How far points lie in front of the crowns of a row, the way
+        out from there and how far along the row they are."""
+        sizes = np.array(teeth.UPPER if jaw > 0 else teeth.LOWER, float)
+        curve = teeth.arch(sizes[:, 0].sum(), oral.WIDTH[jaw])(np.linspace(0, sizes[:, 0].sum(), 400))
+        curve = np.concatenate((curve[:0:-1]*[-1, 1], curve))+[0, 0 if jaw > 0 else oral.OVERJET]
+        normal = np.gradient(curve, axis=0)
+        normal = np.column_stack((normal[:, 1], -normal[:, 0]))/np.linalg.norm(normal, axis=1, keepdims=True)
+        nearest = np.argmin(((flat[:, None]-curve[None])**2).sum(axis=-1), axis=1)
+        depth = np.abs(np.linspace(-1, 1, len(curve)))[nearest]
+        crown = np.interp(depth, (0, .2, .35, .48, 1), (1.9, 2.2, 3.2, 3.5, 4))
+        return ((flat-curve[nearest])*normal[nearest]).sum(axis=1)-crown, normal[nearest], depth
+
     flat = np.column_stack((x, a))
-    nearest = np.argmin(((flat[:, None]-curve[None])**2).sum(axis=-1), axis=1)
-    beyond = ((flat-curve[nearest])*normal[nearest]).sum(axis=1)
-    depth = np.abs(np.linspace(-1, 1, len(curve)))[nearest]
-    crown = np.interp(depth, (0, .2, .35, .48, 1), (1.9, 2.2, 3.2, 3.5, 4))
+    beyond, normal, depth = beside(1, flat)
     fold = smooth(9, 14, abs(h-1))*smooth(-9, -15, d)
-    need = crown+.35+fold*2.6
     sides = (depth < .96) & (a < 46)
-    lift = np.where(sides, np.maximum(0, need-beyond), 0)
-    flat = flat+lift[:, None]*normal[nearest]
+    flat = flat+np.where(sides, np.maximum(0, .35+fold*2.6-beyond), 0)[:, None]*normal
+    # Behind the corners the cheeks rest on the teeth, below the bite on the lower row.
+    for jaw, part in ((1, smooth(-4, 0, h)), (-1, smooth(0, -4, h))):
+        beyond, normal, depth = beside(jaw, flat)
+        rest = part*sides*(1-fold)*smooth(-4, -12, d)*smooth(.2, .4, depth)
+        flat = flat-(rest*np.maximum(0, beyond-.8))[:, None]*normal
     # The folds end where the lips leave the jaws, a little beyond the gums.
     h = np.where(h > 17.5, 17.5+.25*(h-17.5), np.where(h < -19, -19+.4*(h+19), h))
     # Leave the lips their thickness.
