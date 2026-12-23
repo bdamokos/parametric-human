@@ -16,7 +16,7 @@ function tyre(b, r, width, line) {
   // Points along the wall, rounded, with thin raised rings.
   const last = line.length - 1, wall = [];
   for (let i = 0; i <= 40; i++) {
-    const t = last * i / 40, [a, c, d] = [at(Math.max(0, t - .3)), at(t), at(Math.min(last, t + .3))], ring = [.12, .42, .52, 1.35, 1.45].some(q => Math.abs(t - q) < .03) ? .0006 : 0;
+    const t = last * i / 40, soft = Math.min(.3, t, last - t), [a, c, d] = [at(t - soft), at(t), at(t + soft)], ring = [.12, .42, .52, 1.35, 1.45].some(q => Math.abs(t - q) < .03) ? .0006 : 0;
     const x = (a[0] + 2 * c[0] + d[0]) / 4, y = (a[1] + 2 * c[1] + d[1]) / 4;
     wall.push([w * x + ring, r - y * width - (t > 1.6 ? cut * Math.min(1, (t - 1.6) / .3) : 0)]);
   }

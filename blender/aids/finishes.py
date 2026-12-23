@@ -46,7 +46,7 @@ FINISHES = {name: Finish(*recipe) for name, recipe in {
     # Paint with metal flakes under a clear coat.
     'red': ('#BE0F19', .30, .48, 1),
     'burgundy': ('#86122A', .35, .48, 1),
-    'slate': ('#2C5672', .45, .46, 1),
+    'slate': ('#1E4E68', .50, .40, 1),
     # Coloured anodising.
     'azure': ('#1370B4', 1, .32),
     'teal': ('#2B8590', 1, .32),
@@ -80,7 +80,7 @@ def sort(name):
 
 TILE = .032  # metres that one image covers
 SIZE = 256
-SLOPE = {'weave': .20, 'mesh': .25, 'vinyl': .055, 'moulded': .085, 'powder': .035}
+SLOPE = {'weave': .20, 'mesh': .25, 'vinyl': .055, 'moulded': .06, 'powder': .014}
 PEBBLE = {'moulded': .33e-3, 'powder': 1.1e-3}  # metres
 
 

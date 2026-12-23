@@ -66,7 +66,7 @@ function onWheel(kind, x, r, shape, spots) {
 }
 function onFrame(kind, y, up, spots) {
   const low = Math.exp(-Math.max(0, y) / .16);
-  return (.22 * low + (up > .5 ? .16 * smoothstep(up, .5, 1) : 0)) * (.1 + 1.3 * spots * spots) * (woven.test(kind) || padding.test(kind) ? .35 : 1);
+  return (.22 * low + (up > .5 ? .16 * smoothstep(up, .5, 1) : 0)) * (.45 + .4 * spots) * (woven.test(kind) || padding.test(kind) ? .35 : 1);
 }
 
 function paint(mesh, root, wheel, shape, wear, spots) {

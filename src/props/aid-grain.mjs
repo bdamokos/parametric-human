@@ -7,7 +7,7 @@ const SIZE = 256, kinds = {
   Thing_plastic: 'moulded', Thing_grip: 'moulded', Thing_rubber: 'moulded', Thing_cushion: 'moulded', Thing_pad: 'moulded', Thing_frame: 'powder', Thing_fabric: 'weave', Thing_lining: 'weave',
 };
 // How many texels one bump covers, and the slope of its sides.
-const shapes = { moulded: [2, .09], powder: [7, .035], weave: [0, .28] };
+const shapes = { moulded: [2, .06], powder: [7, .014], weave: [0, .28] };
 
 export function repeating(pixels, size, tile) {
   const map = new DataTexture(pixels, size, size, RGBAFormat);
