@@ -17,6 +17,13 @@ const knots = { raise: [20, 45, 62, 76, 90, 104, 120], flex: [15, 40, 65, 90, 11
 const alone = { raise: [20, 45, 60, 77, 95, 120], flex: [15, 50, 80, 105, 130] };
 // Between these a garment hands over from hanging to lying on the lap.
 export const lapOnset = knots.raise.slice(0, 2);
+// A skirt across a stride goes on hanging from one leg to the other, so it
+// lies down later on a leg that rises while the other one reaches back.
+const late = [50, 75];
+export function skirtOnset(raise, other) {
+  const reach = smoothstep(-other, 4, 18), [from, to] = lapOnset.map((at, i) => lerp(at, late[i], reach));
+  return clamp((raise - from) / (to - from), 0, 1);
+}
 // Clothes that fold over a lap in a way of their own, by mesh: their pattern for
 // a raise and a flex in degrees, given the blend of every joint.
 export const lapShapes = new WeakMap();
@@ -628,7 +635,9 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
         if (!most) return;
         const share = ones ? Math.max(smoothstep(least / most, 0, .8), 1 - smoothstep(all[high][0] - all[1 - high][0], 4, 12)) : 1;
         if (share) pair(all, take, share);
-        if (share < 1) ones[high].around(all[high].slice(0, 2), (corner, weight) => take(corner, (1 - share) * weight, (1 - share) * weight));
+        if (share === 1) return;
+        const [raise] = all[high], rest = (1 - share) * skirtOnset(raise, all[1 - high][0]) / skirtOnset(raise, 0);
+        if (rest) ones[high].around(all[high].slice(0, 2), (corner, weight) => take(corner, rest * weight, rest * weight));
       });
       live.at = angles => { let found; grid.around(angles, corner => { found = corner.moved; }); return found; };
       live.ahead = function* () {
