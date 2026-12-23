@@ -34,6 +34,7 @@ export {
 } from './ocular-gaze.mjs';
 export { createClothSim, extractClothColliders, bakeCloth } from './cloth-drape.mjs';
 export { createGarmentMotion } from './garment-motion.mjs';
+export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';
 export { gripTarget } from './hand-ik.mjs';

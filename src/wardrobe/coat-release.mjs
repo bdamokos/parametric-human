@@ -1,10 +1,26 @@
 import { MathUtils } from 'three';
 import { createHelperDriver } from '../helpers.mjs';
+import { motionPanels } from '../shared/cloth.mjs';
 import { shade } from './coat-details.mjs';
 import { sewButton } from './coat-lapel-buttons.mjs';
 
 const { smoothstep, lerp } = MathUtils;
 const { abs, sin, PI } = Math;
+
+// The cutaway sewn to this coat.
+export function tailOf({ figure, level, mesh }) {
+  return motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.material.name === mesh.material.name && figure.lod[level].includes(p.mesh));
+}
+
+// How far out the edge of an open quarter lies, by the depth under the waist.
+function edgeLine(ctx, belt) {
+  const { mesh, data: { edges } } = tailOf(ctx), { position } = mesh.geometry.attributes, line = [];
+  for (let j = 0; j < edges.length; j += 2) if (edges[j + 1] > 0) line.push([belt - position.getY(edges[j]), position.getX(edges[j]) + edges[j + 1]]);
+  return down => {
+    const n = line.findIndex(([d], i) => i && (d > down || i === line.length - 1)), [a, x] = line[n - 1], [b, y] = line[n];
+    return lerp(x, y, MathUtils.clamp((down - a) / (b - a), 0, 1));
+  };
+}
 
 // The free edges taper back into the fixed roll above the sternum.
 // Express every station in the same paper pattern as the closed chest.
@@ -16,7 +32,8 @@ export function releasePattern(ctx, cut) {
   const { hand, sx, sy, belt, face, panels, forepart, start, buttons, opening, gorge } = cut;
   const wool = [], cotton = [], lips = [];
   function move(i, p, x, y, height, grip = 0) {
-    const target = face(x / sx, y, height);
+    // The last stitch above the waist seam is as low as the coat can be measured.
+    const target = face(x / sx, Math.max(y, .003), height);
     wool.push(i, x - p.x, target.z - p.z, grip);
   }
   for (const { first, end, side } of panels) {
@@ -73,15 +90,42 @@ export function releasePattern(ctx, cut) {
 
   // The return of the button-bearing side sits under the outer wool
   // until the two independent fronts are drawn apart.
-  const facing = ctx.vertexCount(), count = ctx.level ? 22 : 36;
+  const edgeAt = edgeLine(ctx, belt), facing = ctx.vertexCount(), count = ctx.level ? 22 : 36, below = .029 / sy;
   ctx.grid(8, count, (u, v) => {
-    const y = .223 * v, x = -hand * (gap(y) + .041 * u);
-    const p = face(x / sx, y, -.015);
+    // It laps over the seam, and ends on the first course of the quarter, whose
+    // edge it follows there.
+    const y = lerp(-below, .223, v), rim = y < 0 ? Math.max(gap(y), edgeAt(-y * sy)) : gap(y);
+    const x = -hand * (rim + lerp(.041, .022, smoothstep(-y, 0, below)) * u);
+    const p = face(x / sx, Math.max(y, .003), -.015);
+    p.y = belt + y * sy;
     const h = lerp(.009, .0014, smoothstep(u, 0, 1)) - (!u ? .0017 : 0);
     move(ctx.vertexCount(), p, x, y, lerp(h, -.003, smoothstep(y, .14, .223)));
     return p;
   }, u => shade(ctx.main, !u ? .62 : 1));
+  hang(ctx, cut, wool, edgeAt);
   return { wool: Float32Array.from(wool), cotton, lips, buttons, hand, facing, createHelperDriver };
+}
+
+// The cutaway is sewn to the forepart column by column. Its stitches at the
+// waist go where the forepart goes, and further down it hangs freely.
+function hang(ctx, { forepart: { first, cols }, belt }, wool, edgeAt) {
+  const { mesh, data: { forepart, quarters, length, start } } = tailOf(ctx), { position } = mesh.geometry.attributes;
+  const above = new Map(), own = new Map(), width = cols + 1;
+  for (let j = 0; j < wool.length; j += 4) if (wool[j] >= first && wool[j] <= first + cols) above.set(wool[j] - first, wool.slice(j + 1, j + 4));
+  for (let j = 0; j < quarters.length; j += 4) if (quarters[j] >= forepart.first && quarters[j] <= forepart.first + cols) own.set(quarters[j] - forepart.first, quarters[j + 1]);
+  for (let j = 0; j < quarters.length; j += 4) {
+    const i = quarters[j] - forepart.first, k = i % width, down = belt - position.getY(quarters[j]);
+    if (i < 0 || i >= width * (forepart.rows + 1)) {
+      // The quarters stand out as far as the fronts above them, so that each
+      // front has one edge from the lapel to the hem.
+      const x = position.getX(quarters[j]) + quarters[j + 1], within = Math.abs(x) - edgeAt(down);
+      quarters[j + 2] += .006 * (1 - smoothstep(within, .004, .026)) * (1 - smoothstep(down, start * length, length));
+      continue;
+    }
+    quarters[j + 1] += (above.get(k)[0] - own.get(k)) * (1 - smoothstep(down, 0, .07));
+    quarters[j + 2] += above.get(k)[1] * (1 - .6 * smoothstep(down, .02, .16));
+    quarters[j + 3] += above.get(k)[2] * (1 - smoothstep(down, 0, .06));
+  }
 }
 
 // Continue the Oxford down to the waistband. The placket and its pearls
@@ -98,14 +142,12 @@ export function shirtExtension(ctx, cut, dye, trim) {
   const folds = new Map();
   ctx.grid(20, 8, (u, v) => {
     folds.set(ctx.vertexCount(), 1 - v);
-    const p = surface((2 * u - 1) * (.058 + .033 * (1 - v)), .0005);
-    p.y -= .008 * (1 - v);
+    const p = surface((2 * u - 1) * .057, .0005);
     return p;
   }, u => shade(dye, .8 + .20 * smoothstep(Math.min(u, 1 - u), 0, .1)));
   ctx.grid(22, ctx.level ? 23 : 38, (u, v) => {
     const y = lerp(.0005, end, v);
-    const x = (2 * u - 1) * (gap(y) + .001);
-    return surface(x, y);
+    return surface((2 * u - 1) * (gap(y) + .001), y);
   }, u => shade(dye, .8 + .20 * smoothstep(Math.min(u, 1 - u), 0, .1)));
   ctx.grid(8, 24, (u, v) => surface(.027 * (u - .5), lerp(.0005, end, v),
     .0012 + .0004 * sin(PI * u)), u => !u || u === 1 ? trim : dye);

@@ -6,7 +6,8 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { worldPoint } from '../math.mjs';
-import { cap, defineStyle, fringe, hairlineHeight, lock, meander, tau, temple, v } from './kit.mjs';
+import { cap, defineStyle, fringe, hairlineHeight, lock, meander, openParting, partedCover, tau, temple, v } from './kit.mjs';
+import { hairlineCover } from './scalp.mjs';
 
 const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep, clamp } = MathUtils;
 
@@ -91,6 +92,20 @@ function skin(figure, fit) {
     }
     return p;
   }
+  // The same straight away from the axis of the head. A lock that passes an ear
+  // keeps its course that way, where the nearest way off the thin rim of the
+  // ear leads up, down or round it and would fold the lock.
+  function aside(p, margin) {
+    for (let pass = 0; pass < 8; pass++) {
+      const { gap, out } = probe(p);
+      if (!out || gap >= margin) break;
+      const x = p.x - fit.centre.x, z = p.z - fit.centre.z, long = Math.hypot(x, z) || 1;
+      const step = (margin - gap) / Math.max(.5, (out.x * x + out.z * z) / long);
+      p.x += step * x / long;
+      p.z += step * z / long;
+    }
+    return p;
+  }
   // Hair that rests on the neck, shoulders or back lies flat against them:
   // turn `away` into the surface normal as a point comes close to the skin.
   function flat(p, away) {
@@ -117,7 +132,7 @@ function skin(figure, fit) {
     }
   }
   const top = (x, z) => heights.get(spot(x, z)) ?? -Infinity;
-  const result = { gap: p => probe(p).gap, clear, flat, top, chin, shoulder };
+  const result = { gap: p => probe(p).gap, clear, aside, flat, top, chin, shoulder };
   measured.set(fit, result);
   return result;
 }
@@ -159,6 +174,24 @@ function fibres(hair, low, path, radial, key, random, steps, { count, lanes, hal
   }
 }
 
+// The line of a parting, from behind the hairline at 0 to the back of the crown
+// at 1. It wanders a little as it goes, and roots from both sides cross it.
+function partingOf(spec) {
+  const offCentre = spec.part ?? (spec.seed % 2 ? .05 : -.05), drift = meander(spec.seed + 101);
+  const across = s => offCentre * (1 - smoothstep(s, .35, .85)) + drift(s) * (1 - smoothstep(s, .8, 1));
+  const part = s => {
+    const z = lerp(.83, -.66, s), x = across(s);
+    return v(x, sqrt(Math.max(.01, 1 - z * z - x * x)), z);
+  };
+  // How far a direction lies off it. Under a fringe it starts further back.
+  const beside = d => {
+    const s = (.83 - d.z) / 1.49, from = spec.fringe ? .25 : 0;
+    return d.y < .2 ? 1 : abs(d.x - across(clamp(s, 0, 1))) + 2 * Math.max(0, from - s) * (from ? 1 : 0) + .5 * smoothstep(s, .6, .8);
+  };
+  return { part, offCentre, beside };
+}
+const scalpOf = spec => () => partedCover(hairlineCover(hairlineHeight), partingOf(spec).beside);
+
 // One cut. `spec` is
 //   part      sideways offset of the parting at the front, as a share of the head
 //   volume    millimetres the lengths stand off the head at ear level
@@ -169,6 +202,7 @@ function fibres(hair, low, path, radial, key, random, steps, { count, lanes, hal
 //   tuck      the side, 1 or -1, that is tucked behind the ear
 //   rigid     the lengths ride on the head alone and tip with it
 function cut(spec, levels) {
+  const { part, offCentre, beside } = partingOf(spec);
   return ({ crown, lengths, fit, low, figure, studio }) => {
     const { centre, radii, offset } = fit, m = skin(figure, fit), { chin } = m;
     Object.assign(levels, { chin, shoulder: m.shoulder });
@@ -176,6 +210,7 @@ function cut(spec, levels) {
     // The kit combs its hairline cards from the hairline up to the crown,
     // across the fall of these cuts, which grow their own hairline instead.
     cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true }, low);
+    if (cards && !low) openParting(crown, fit, beside);
     // Away from the head above the ears, away from the neck below them.
     const radial = p => v(p.x - centre.x, Math.max(0, p.y - centre.y), p.z - centre.z + 14 * smoothstep(-p.y, 0, 80));
     // Where a lock hanging at `angle` passes height `y`, `w` off the head.
@@ -223,12 +258,13 @@ function cut(spec, levels) {
         d.y += (.10 - sweep) * sin(PI * f);
         // Lie on the scalp for the first centimetres, just clear of the cap
         // by the thickness of the lock, and gain volume on the way down.
-        const least = (low ? 12.5 : 7) + thickness * smoothstep(f, 0, .5);
-        const p = offset(d, Math.max(least, lerp(5.6, tucked ? lerp(full, close, smoothstep(f, .5, 1)) : w, smoothstep(f, .2, 1))) + lift * sin(PI * Math.min(1, f * 1.6)) * (1 - f));
+        // Tucked hair comes out of the side of the head in the open.
+        const least = lerp(tucked && from && !low ? 6 : low ? 12.5 : 7, low ? 12.5 : 7, smoothstep(f, .2, .6)) + thickness * smoothstep(f, 0, .5);
+        const p = offset(d, Math.max(least, lerp(Math.min(5.6, least), tucked ? lerp(full, close, smoothstep(f, .5, 1)) : w, smoothstep(f, .2, 1))) + lift * sin(PI * Math.min(1, f * 1.6)) * (1 - f));
         // Meet the hanging lengths, which sit closer to the back of the head, without a step.
         p.z = centre.z + (p.z - centre.z) * lerp(1, (radii.z + .82 * girth) / (radii.z + girth), smoothstep(f, .3, 1));
         if (i === 5 && !tucked) p.copy(hang(angle, p.y, w));
-        curve.push(i < (tucked ? 2 : 4) ? p : m.clear(p, thickness + (i < 5 ? 5 : 9)));
+        curve.push(i < (tucked ? 2 : 4) ? p : (tucked ? m.clear : m.aside)(p, thickness + (i < 5 ? 5 : 9)));
       }
       const start = centre.y - 14, drop = start - hem, rows = Math.max(4, Math.round(drop / 8)), fall = [];
       for (let i = 1; i <= rows; i++) {
@@ -257,7 +293,10 @@ function cut(spec, levels) {
         // The rim of the ear is thin: keep further off it than off the neck.
         // The back and shoulders shift under the hair as the spine twists.
         // An outer layer passes the ear outside the layers under it.
-        curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16)));
+        (tucked || p.y < chin + 12 ? m.clear : m.aside)(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16));
+        // On a shoulder a lock lies out to its end. It never doubles back.
+        const last = curve.at(-1), run = last.clone().sub(curve.at(-2)), step = p.clone().sub(last);
+        if (i < 2 || step.dot(run) > .3 * step.length() * run.length()) curve.push(p);
       });
       if (!tucked) taut(curve, 3, curve.length - 1);
       const curve3 = new CatmullRomCurve3(curve, false, 'centripetal'), path = t => curve3.getPoint(t);
@@ -269,7 +308,7 @@ function cut(spec, levels) {
       };
       const room = Array.from({ length: 17 }, (_, i) => lerp(.7, 1, smoothstep(m.gap(path(i / 16)), thickness + 8, thickness + 26)));
       const free = s => smoothstep(room[Math.round(16 * s)], .7, 1);
-      const fan = t => (.62 + .38 * smoothstep(t, 0, .12)) * lerp(room[Math.floor(t * 16)], room[Math.ceil(t * 16)], t * 16 % 1);
+      const root0 = tucked && from ? .3 : .62, fan = t => (root0 + (1 - root0) * smoothstep(t, 0, root0 < .5 ? .3 : .12)) * lerp(room[Math.floor(t * 16)], room[Math.ceil(t * 16)], t * 16 % 1);
       const deep = t => thickness * (.35 + .65 * smoothstep(t, 0, .3));
       // At the lower level lock() keeps a quarter of the rows for the backing.
       // Give it enough to follow the curve of the head.
@@ -288,13 +327,7 @@ function cut(spec, levels) {
     // The parting runs from behind the hairline to the back of the crown.
     // No head of hair is symmetric: even a centre parting sits a little to
     // one side, and the side it falls away from is fuller.
-    const offCentre = spec.part ?? (spec.seed % 2 ? .05 : -.05), fuller = -Math.sign(offCentre);
-    // It wanders a little as it goes, and roots from both sides cross it.
-    const drift = meander(spec.seed + 101);
-    const part = s => {
-      const z = lerp(.83, -.66, s), x = offCentre * (1 - smoothstep(s, .35, .85)) + drift(s) * (1 - smoothstep(s, .8, 1));
-      return v(x, sqrt(Math.max(.01, 1 - z * z - x * x)), z);
-    };
+    const fuller = -Math.sign(offCentre);
     for (const layer of spec.layers) {
       const { from = 'part', first = .84, last = PI - .07, span = [0, 1], groups = 4 } = layer;
       for (const side of [-1, 1]) for (let i = 0, count = layer.count + (side === fuller && from === 'part' ? 1 : 0); i < count; i++) {
@@ -358,14 +391,25 @@ function cut(spec, levels) {
     }
     // On the tucked side nothing hangs over the temple, so the hair that
     // grows there shows: it combs back from the hairline over the ear.
-    if (spec.tuck) for (let i = 0, count = low ? 18 : 56; i < count; i++) {
-      const a = lerp(.9, 1.62, random()), h = lerp(hairlineHeight(spec.tuck * a) - .01, .74, random() ** 1.8);
-      const swept = .75 + .25 * random(), half = 6 + 4 * random();
-      crown.cards.ribbon(low ? 4 : 9, i % 6 === 5 ? 2 : i % 2, t => {
-        const turn = a + swept * t, p = offset(dir(spec.tuck * turn, Math.max(h - .05 * t, .075 * smoothstep(turn, 1.3, 1.55))), 5.8 + 2 * smoothstep(t, 0, .4));
+    if (spec.tuck) for (let i = 0, count = low ? 18 : spec.fringe ? 120 : 56; i < count; i++) {
+      let a = lerp(.9, 1.62, random()), h = lerp(hairlineHeight(spec.tuck * a) - .01, .74, random() ** 1.8);
+      // Under curtain bangs it starts where they cover it, or at the hairline.
+      if (spec.fringe && i % 3) {
+        h = lerp(.08, .78, (i + random()) / count);
+        for (a = lerp(.7, .1, smoothstep(h, .08, .72)) + .3 * random() ** 2; a < 1.4 && h < hairlineHeight(spec.tuck * a) - .01;) a += .02;
+      }
+      const swept = .75 + .25 * random(), half = 4 + 5 * random(), { uv, colors } = crown.cards, start = colors.length / 3;
+      crown.cards.ribbon(low ? 4 : 9, i % 6 === 5 ? 3 : i % 6 === 4 ? 2 : i % 2, t => {
+        const turn = a + swept * t, p = offset(dir(spec.tuck * turn, Math.max(h - .05 * t, .075 * smoothstep(turn, 1.3, 1.55))), low ? 5.8 + 2 * smoothstep(t, 0, .4) : 2.5 + 5.3 * smoothstep(t, 0, .3));
         const n = p.clone().sub(centre).normalize(), up = v(0, 1, 0).addScaledVector(n, -n.y).normalize();
-        return u => p.clone().addScaledVector(up, half * (.45 + .55 * sin(PI * Math.min(1, .15 + t))) * u);
+        return u => p.clone().addScaledVector(up, half * (.12 + .88 * smoothstep(t, 0, .3)) * u);
       });
+      // Their roots show, one behind the other. They are no darker than the rest.
+      for (let k = start; k < colors.length / 3; k++) {
+        const lit = 1 + .7 * (1 - smoothstep(uv[2 * k + 1], 0, .2));
+        for (let c = 0; c < 3; c++) colors[3 * k + c] *= lit;
+        uv[2 * k + 1] = lerp(.1, 1, uv[2 * k + 1]);
+      }
     }
     // Behind the end of the parting the falls turn about a whorl. Hair from
     // in front of it lies back across the crown and leaves no scalp bare.
@@ -503,7 +547,7 @@ function style(id, spec) {
     const back = smoothstep(-z, 0, 100);
     return smoothstep(-y, 38 - 38 * back, Math.min(169, 22 - levels.shoulder) - 18 * back);
   };
-  return defineStyle(id, cut(spec, levels), { tint: tints[id], weight, structure: spec.wave?.depth > 3 ? 'wavy' : 'straight' });
+  return defineStyle(id, cut(spec, levels), { tint: tints[id], weight, structure: spec.wave?.depth > 3 ? 'wavy' : 'straight', follicles: scalpOf(spec) });
 }
 export const styles = Object.fromEntries(Object.entries(specs).map(([id, spec]) => [id, style(id, spec)]));
 // The chin bob of the first release, cut the same way: a parting just off
@@ -515,7 +559,7 @@ const bob = {
     { count: 19, hem: (a, m) => m.chin + 8, width: 12, taper: .1, turn: -.6, ragged: 4, feather: 9, steps: 32, fine: { ...fine, to: .08 }, stray },
   ],
 };
-export const classics = { bob: defineStyle('bob', cut(bob, {}), { tint: '#9c4c30', weight: () => 0 }) };
+export const classics = { bob: defineStyle('bob', cut(bob, {}), { tint: '#9c4c30', weight: () => 0, follicles: scalpOf(bob) }) };
 export const catalog = [
   { id: 'french_bob', label: 'French bob with fringe', group: 'medium', family: 'female', color: tints.french_bob },
   { id: 'wavy_bob', label: 'Wavy bob, side part', group: 'medium', family: 'female', color: tints.wavy_bob },
