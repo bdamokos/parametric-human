@@ -335,8 +335,11 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       xs[j] = x;
       values[j] = v;
     }
-    // The inner corner ends bluntly. The lower lid begins at its foot.
-    if (low) for (let i = 7; i >= 0; i--) if (xs[i + 1] < xs[0] + .0014) values[i] = min(values[i], values[i + 1]);
+    // The corners end bluntly. The lower lid begins and ends at their foot.
+    if (low) for (let i = 7, j = count - 8; i >= 0; i--, j++) {
+      if (xs[i + 1] < xs[0] + .0014) values[i] = min(values[i], values[i + 1]);
+      if (xs[j - 1] > xs[count - 1] - .0014) values[j] = min(values[j], values[j - 1]);
+    }
     for (let c = 0, i = 1; c < COLUMNS; c++) {
       const x = left + width * c / (COLUMNS - 1);
       while (i < count - 1 && xs[i] < x) i++;
@@ -464,17 +467,25 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       if (sink && rear[k]) top -= sunk * sink;
       // Lids travel up and down, so keep x and settle the other two on the eye.
       const flat = sqrt(y * y + z * z) || 1e-6;
-      let scale = 1;
+      let scale = 1, wanted = 0;
       for (let step = 0; step < 2; step++) {
         const wy = y * scale, wz = z * scale, r = sqrt(x * x + wy * wy + wz * wz);
         let under = shape.reach((x * fx + wy * fy + wz * fz) / r);
         // Thicker skin takes up some of the travelling bulge of the cornea.
         if (soft[k]) under -= soft[k] * (under - neutral(wz / r));
-        const wanted = under + top;
+        wanted = under + top;
         scale = sqrt(max(.09 * flat * flat, wanted * wanted - x * x)) / flat;
       }
+      // Behind the corners that would fold the skin. There it moves straight out.
+      let wide = 1;
+      const beside = z < .0015 && (1 - cling[k]) * smoothstep(abs(x), .8 * wanted, .95 * wanted) * (1 - smoothstep(z, -.0005, .0015));
+      if (beside) {
+        const away = wanted / sqrt(x * x + flat * flat);
+        scale += beside * (away - scale);
+        wide += s * beside * (away - 1);
+      }
       scale = 1 + s * (scale - 1);
-      out[3 * k] = cx + x;
+      out[3 * k] = cx + x * wide;
       out[3 * k + 1] = cy + y * scale;
       out[3 * k + 2] = cz + z * scale;
     }
@@ -516,13 +527,16 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
         worst = max(worst, abs(error[c]));
       }
       if (worst < .3 * EDGE) break;
+      // Do not close a corner by crossing the lids beside it.
+      if (error[2] > 0) error[1] = max(0, error[1]);
+      if (error[COLUMNS - 3] > 0) error[COLUMNS - 2] = max(0, error[COLUMNS - 2]);
       // Even out the correction. The corners belong to both lids and stay.
       for (let c = 1; c < COLUMNS - 1; c++) {
         const by = .25 * error[c - 1] + .6 * error[c] + .25 * error[c + 1];
         shift[c] += min(1, .5 * min(c, COLUMNS - 1 - c)) * by;
         eye.news[c] = by ? 1 : 0;
       }
-      if (pass === 2) break;
+      if (pass === 3) break;
     }
     clear(part, e);
     cover(part, e);

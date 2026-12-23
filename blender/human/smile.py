@@ -1,10 +1,11 @@
-"""The upper half of a true smile.
+"""The cheeks and lower lids of a smile.
 
-The source unit moves the corners of the mouth and leaves the cheeks where they
-are, which reads as a smirk. The zygomatic muscle also carries the whole cheek
-up in one mass, from the smile fold to the eye. It rounds as it meets the bone
-under the eye, and with the ring of muscle round the eye (FACS AU6) it pushes
-the middle of the lower lid up. The upper lid and the brow stay relaxed.
+lips.py and the source units move the lips. What they do to the cheek is replaced
+here. The zygomatic muscle pulls the corner of the mouth up and back towards the
+cheekbone. The skin beside the corner follows it less and less, and gathers into
+the smile fold. The cheek above the fold goes up in one mass and rounds under the
+eye, and with the ring of muscle round the eye (FACS AU6) it pushes the middle of
+the lower lid up. The upper lid and the brow stay relaxed.
 
 Fields are in millimetres from the midline and from the height of the eye.
 """
@@ -13,38 +14,93 @@ import numpy as np
 from .source import smooth
 
 MM = .001
-RISE = 8       # travel of the cheek just above the smile fold
-ROUND = 10     # how far the cheek comes forward beside the fold
-LID = 4.4      # lift of the middle of the lower lid
+RISE = 8.5       # travel of the cheek above the smile fold
+ROUND = 5      # how far it comes forward under the eye
+LID = 4.2      # lift of the middle of the lower lid
 ROLL = 2.4     # fullness of the strip of muscle under the lashes
-FOLD = ((17, -34), (35, -66))   # the smile fold, from the wing of the nose to beside the mouth
+CREASE = 2.2   # depth of the smile fold
+TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
+MUSCLE = .02   # and how firmly the muscle moves the cheek
+SHARE = {'expr_smile_duchenne': (1, 1), 'smile': (.6, 0), 'expr_smile_social_l': (.55, 0), 'expr_smile_social_r': (.55, 0)}
 
 
 def bump(x):
     return np.clip(1-x**2, 0, 1)**2
 
 
-def lift(rest, eyes, expression):
+def settle(source, free, held, guide, firm):
+    """The smoothest movement of the `free` skin between its fixed surroundings,
+    drawn towards `guide` as by the tissue under it."""
+    a, b = source.edges.T
+    near = np.unique(np.concatenate((np.flatnonzero(free), *[np.concatenate((b[free[a]], a[free[b]]))])))
+    ring = np.zeros(len(free), bool)
+    ring[near] = True
+    near = np.unique(np.concatenate((near, b[ring[a]], a[ring[b]])))
+    place = np.full(len(free), -1)
+    place[near] = np.arange(len(near))
+    n = len(near)
+    a, b = place[a], place[b]
+    ok = (a >= 0) & (b >= 0)
+    flat = np.zeros((n, n))
+    flat[a[ok], b[ok]] = flat[b[ok], a[ok]] = -1
+    flat /= -flat.sum(axis=1, keepdims=True).clip(None, -1)
+    flat = np.eye(n)+flat
+    flat = flat[ring[near]]
+    open_ = free[near]
+    left = flat[:, open_]
+    right = -flat[:, ~open_] @ held[near[~open_]]
+    out = held.copy()
+    out[free] = np.linalg.solve(left.T @ left+np.diag(firm[free]), left.T @ right+firm[free, None]*guide[free])
+    return out
+
+
+def lift(source, rest, eyes, chart, expression):
     centre = eyes['l'][0]
     eye = centre[0]/MM
-    x, z = rest[:, 0]/MM, (rest[:, 2]-centre[2])/MM
+    skin = rest[source.body]
+    x, z = skin[:, 0]/MM, (skin[:, 2]-centre[2])/MM
     d = abs(x)
-    face = smooth(centre[1]+.05, centre[1]+.03, rest[:, 1])
+    away = np.full(len(rest), 99.)
+    away[chart.ids] = np.where(chart.inside, -99, chart.d)
+    away = away[source.body]
+    corner = rest[chart.ring][np.argmax(rest[chart.ring, 0])]
+    cx, cz = corner[0]/MM, (corner[2]-centre[2])/MM
+    face = smooth(centre[1]+.075, centre[1]+.045, skin[:, 1])
     # Beside the eye nothing stops the cheek, so it rides up to the temple and
     # gathers the skin at the outer corner.
     beside = smooth(eye+9, eye+20, d)
-    slide = np.interp(z-11*beside, (-64, -56, -47, -38, -28, -18, -9, -4), (0, .15, .55, .95, 1, .62, .2, 0))
-    slide *= smooth(eye-20, eye-3, d)*smooth(eye+44, eye+20, d)
-    # The cheek hangs over the fold: steep on that side, easing out everywhere else.
-    (ax, az), (bx, bz) = FOLD
-    off = ((d-ax)*(az-bz)+(z-az)*(bx-ax))/np.hypot(bx-ax, bz-az)
-    full = smooth(-1, 10, off)*smooth(50, 14, off)*smooth(-74, -54, z)*smooth(-6, -24, z)*smooth(eye+44, eye+8, d)
-    full *= 1-.7*smooth(eye, eye-13, d)*smooth(-38, -18, z)   # flat beside the nose
+    slide = np.interp(z-11*beside, (cz-14, cz, cz+14, -38, -28, -18, -9, -4), (0, .35, .8, 1, .95, .5, .1, 0))
+    slide *= smooth(eye-20, eye-3, d)*smooth(eye+40, eye+14, d)
+    full = bump(np.hypot((d-eye-7)/30, (z+33+.25*(d-eye))/24))
+    full *= smooth(15, 26, d)
     lid = bump((d-eye)/17)*smooth(-14, -6, z)*smooth(2, -3, z)
     roll = bump((d-eye)/18)*bump((z+8.5)/5.5)
-    corner = bump(np.hypot((d-eye-19)/13, (z+4)/15))
-    step = np.zeros_like(rest)
-    step[:, 2] = RISE*slide+LID*lid
-    step[:, 1] = -(ROUND*full+.4*lid+ROLL*roll)
-    step[:, 0] = np.sign(x)*(2.6*full-1.6*corner)
-    expression['expr_smile_duchenne'] = expression['expr_smile_duchenne']+step*(face*MM)[:, None]
+    foot = bump(np.hypot((d-eye-19)/13, (z+4)/15))
+    # The skin that is free to follow: the cheek, from the lip and the wing of the nose to the ear.
+    middle = (d < 3) & (away > 7) & (away < 26) & (z > cz)
+    base = z[middle][np.argmax(skin[middle, 1])]
+    nose = smooth(24, 17, d)*smooth(base-5, base+1, z)
+    share = smooth(2, 8, away)*(1-nose)*np.maximum(smooth(cz-4, cz+4, z), smooth(cx-9, cx-2, d))
+    share *= smooth(-7, -15, z)*smooth(cz-42, cz-22, z)*face
+    free = share > 0
+    mass = np.hypot((d-eye-6)/26, (z+32+.2*(d-eye))/20)
+    firm = TETHER+MUSCLE*bump(mass)
+    # The upper lip is drawn flat over the teeth.
+    flat = smooth(5, 9, away)*smooth(20, 12, away)*smooth(cx+4, cx-8, d)*(z > cz)
+    firm = firm+.01*flat
+    # The fold runs from the wing of the nose past the corner of the mouth.
+    fx = np.interp(z, (cz-10, cz+4, cz+18, cz+34), (cx+13, cx+12, cx+5, cx-6))
+    crease = np.exp(-.5*((d-fx)/2.6)**2)*smooth(cz-12, cz+4, z)*smooth(cz+38, cz+26, z)
+    for name, (cheek, ring) in SHARE.items():
+        half = {'l': smooth(-8, 8, x), 'r': smooth(8, -8, x)}.get(name[-2:].strip('_') if name[-2] == '_' else '', 1.)
+        old = expression[name][source.body]/MM
+        guide = np.zeros_like(old)
+        guide[:, 2] = cheek*half*RISE*slide
+        guide[:, 1] = -cheek*half*ROUND*full+3*half*flat
+        new = settle(source, free, old, guide, firm)
+        new[:, 1] += cheek*half*CREASE*crease
+        new = old+share[:, None]*(new-old)
+        new[:, 2] += ring*LID*lid*face
+        new[:, 1] -= ring*(.4*lid+ROLL*roll)*face
+        new[:, 0] -= ring*np.sign(x)*1.6*foot*face
+        expression[name][source.body] = new*MM
