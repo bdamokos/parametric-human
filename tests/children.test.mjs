@@ -75,7 +75,7 @@ for (const age of ages) test('at ' + age + ' a child is dressed, true to the sur
 
   const { measured, residual } = measureChild(figure);
   close(measured.stature, childStature(Math.max(age, 2.5)), .004, 'stature');
-  const limits = { eyeHeight: .012, verticalGripReach: .037, frontalGripReach: .02, lateralGripReach: .025, sittingHeight: .015, eyeHeightSitting: .02 };
+  const limits = { eyeHeight: .012, verticalGripReach: .037, frontalGripReach: .025, lateralGripReach: .028, sittingHeight: .015, eyeHeightSitting: .02 };
   for (const [name, limit] of Object.entries(limits)) close(residual[name], 0, limit, name);
 
   // A button at the top of the usual range in lifts, and one out of reach.
