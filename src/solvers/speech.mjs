@@ -15,7 +15,9 @@ const QUICK = .04;      // Lips close and open this fast between short sounds.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
 export const SPEECH_EFFORTS = Object.freeze({
-  normal: Object.freeze({ jaw: 1, lips: 1, slow: 1 }),
+  normal: Object.freeze({ jaw: 1, lips: 1, round: 1, slow: 1 }),
+  // How much further jaw and lips go when people speak clearly (Tang et al. 2015).
+  clear: Object.freeze({ jaw: 1.25, lips: 1.1, round: 1.75, slow: .85 }),
   mumbled: Object.freeze({ jaw: .45, lips: .5, slow: 1.3 }),
   loud: Object.freeze({ jaw: 1.4, lips: 1.15, slow: .9 }),
   whispered: Object.freeze({ jaw: .85, lips: 1.2, slow: 1 }),
@@ -31,19 +33,21 @@ const groups = {
 };
 const visemes = { sil: ',', PP: 'm', FF: 'f', TH: 'θ', DD: 'd', kk: 'k', CH: 'ʃ', SS: 's', nn: 'n', RR: 'ɹ', aa: 'a', E: 'ɛ', I: 'i', O: 'o', U: 'u' };
 
-function vowelShape([open, back, round]) {
+const mix = (from, to, share) => from.map((x, i) => x + (to[i] - x) * share);
+function vowelShape([open, back, round], careful) {
   const spread = (1 - round) * (1 - .8 * back) * (1 - open);
   return {
     // Rounded lips close in over the jaw. In running speech they come forward
     // little at the back, and more at the front, where lips alone part y from i.
     jaw: [.05 + .33 * open + .03 * round + .07 * spread],
     lips: [.8 * spread, .2 + .1 * spread - .15 * round, .06 + .3 * spread - .06 * round, 0],
-    round: [(.7 - .3 * back) * round * (1 - .5 * open), round * (.02 + .1 * open), round * (.1 + .4 * open)],
+    // A careful speaker rounds them fully: small and far forward in u, open in ɒ.
+    round: mix([(.7 - .3 * back) * (1 - .5 * open), .02 + .1 * open, .1 + .4 * open], [.9 - .25 * open, .4 + .1 * open, .3 - .3 * open], careful).map(x => x * round),
     body: [ease((open - .3) / .7), back * (1 - .55 * open), (1 - back) * (1 - open) ** 2],
   };
 }
 // Lips and jaw of a consonant, with the pull they have on their neighbours.
-function consonantShape({ lips, tongue, teeth = 0, round = 0, back = 0, lift = 0 }) {
+function consonantShape({ lips, tongue, teeth = 0, round = 0, back = 0, lift = 0 }, careful) {
   const shape = {};
   if (teeth) shape.jaw = [.02, .8];
   else if (lips) shape.jaw = [.03, .7];
@@ -53,15 +57,15 @@ function consonantShape({ lips, tongue, teeth = 0, round = 0, back = 0, lift = 0
   else if (tongue === 'dental') shape.lips = [0, .22, .24, .07, .5];
   else if (tongue === 'alveolar') shape.lips = [0, .35, .26, 0, .4];
   else if (round) shape.lips = [0, .1, .05, .05, .6];
-  // r and sh round a little and hardly come forward; ʷ does both.
-  if (round) shape.round = [.35 * round * round, .5 * round, teeth ? 0 : .6 * round, .85];
+  // r and sh round a little and hardly come forward, unless spoken with care; ʷ does both.
+  if (round) shape.round = [...mix([.35 * round * round, .5 * round, teeth ? 0 : .6 * round], [.8 * round, .7 * round, teeth ? 0 : .5 * round], careful), .85];
   if (back || lift) shape.body = [0, back, lift, .6];
   return shape;
 }
 
 function effortOf(effort) {
-  const chosen = typeof effort === 'string' ? SPEECH_EFFORTS[effort] : { ...SPEECH_EFFORTS.normal, ...effort };
-  if (!chosen) throw new RangeError('Unknown effort ' + effort);
+  if (typeof effort === 'string' && !Object.hasOwn(SPEECH_EFFORTS, effort)) throw new RangeError('Unknown effort ' + effort);
+  const chosen = { ...SPEECH_EFFORTS.normal, ...typeof effort === 'string' ? SPEECH_EFFORTS[effort] : effort };
   for (const key in chosen) if (!Object.hasOwn(SPEECH_EFFORTS.normal, key) || !(chosen[key] > 0 && chosen[key] <= 2)) throw new RangeError('Unsupported effort ' + key + '=' + chosen[key]);
   return chosen;
 }
@@ -105,8 +109,8 @@ function soundsOf(segments, notation) {
   return sounds;
 }
 
-function averages(sounds, { jaw, lips, slow }) {
-  const accented = new Set(sounds.filter(s => s.stress === 2).map(s => s.word));
+function averages(sounds, { jaw, lips, round, slow }) {
+  const careful = max(0, round - 1), accented = new Set(sounds.filter(s => s.stress === 2).map(s => s.word));
   const out = {};
   for (const [name, { lead, lag, size }] of Object.entries(groups)) {
     const keys = [];
@@ -116,7 +120,7 @@ function averages(sounds, { jaw, lips, slow }) {
         values = { jaw: [.03], lips: [0, .1, 0, 0] }[name] ?? Array(size).fill(0);
         weight = max(.1, min(1, (sound.end - sound.start) / .25));
       } else if (sound.vowel) {
-        values = vowelShape(sound.vowel)[name];
+        values = vowelShape(sound.vowel, careful)[name];
         weight = sound.glide ? sound.vowel[2] ? 2 : .8 : sound.symbol === 'ə' ? .6 : 1;
         // Stressed syllables open further, and the rest of their word less.
         const accent = sound.stress === 2 ? 1.12 : sound.stress === 1 || !accented.has(sound.word) ? 1 : .85;
@@ -125,12 +129,13 @@ function averages(sounds, { jaw, lips, slow }) {
         if (name === 'jaw') values = values.map(x => x * accent * time * sound.level * jaw);
         if (name === 'round' && sound.round) values = [max(values[0], .7 * sound.round), values[1], values[2]];
       } else {
-        const shape = consonantShape(sound)[name];
+        const shape = consonantShape(sound, careful)[name];
         if (!shape) continue;
         values = shape.slice(0, size);
         weight = shape[size];
       }
-      if (name === 'lips' || name === 'round') values = values.map(x => x * lips);
+      if (name === 'lips') values = values.map(x => x * lips);
+      if (name === 'round') values = values.map(x => x * lips * min(1, round));
       keys.push({ start: sound.start, end: sound.end, values, weight });
     }
     // The mouth rests before the first sound and after the last.

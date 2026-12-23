@@ -67,6 +67,9 @@ test('vowels open less when speech is fast or mumbled', () => {
   };
   assert.ok(open(3) < .75 * open(1), open(3) + ' of ' + open(1));
   assert.ok(open(1, 'mumbled') < .6 * open(1) && open(1, 'loud') > 1.2 * open(1));
+  assert.ok(open(1, 'clear') > 1.15 * open(1));
+  const round = (symbol, effort) => sampleViseme(planSpeech(utter('t' + symbol + 't'), { effort }), .12).morphs.expr_lip_pucker;
+  for (const symbol of 'ɒouøyʃ') assert.ok(round(symbol, 'clear') > 1.2 * round(symbol) && round(symbol, 'clear') < .98, symbol + ' ' + round(symbol, 'clear'));
   assert.throws(() => planSpeech([], { effort: 'sung' }), /Unknown effort/);
 });
 

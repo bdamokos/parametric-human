@@ -107,7 +107,7 @@ Sounds overlap in two ways.
 
 The lips usually enter the teeth by 0.2 mm, and by up to 2.2 mm in rare faces, where it stays out of sight.
 
-`planSpeech(sounds, { effort })` sets how much the speaker articulates: `normal`, `mumbled`, `loud` or `whispered`, or your own `{ jaw, lips, slow }`, each above 0 and up to 2, with 1 as normal. It changes vowels and speed. Contacts stay complete. A sound may carry a `level` from 0 to 2 that scales its opening, for example from the loudness of the voice.
+`planSpeech(sounds, { effort })` sets how much the speaker articulates: `normal`, `clear`, `mumbled`, `loud` or `whispered`, or your own `{ jaw, lips, round, slow }`, each above 0 and up to 2, with 1 as normal. A `round` of 2 rounds the lips fully. Choose `clear` when viewers read the lips, as they do with a signing figure: neighbouring sounds blend less, vowels open wider, and *o*, *u*, *ü* and *sh* show their full rounding. Jaw and lips open about as much further as [Tang et al. (2015)](https://doi.org/10.1016/j.specom.2015.09.008) measured in English words spoken clearly. The rounding goes beyond that, to be easy to read. Contacts are complete in every mode. A sound may carry a `level` from 0 to 2 that scales its opening, for example from the loudness of the voice.
 
 ## Time
 
