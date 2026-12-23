@@ -1,4 +1,4 @@
-"""Build the wheelchair, the power chair and the scooters at three levels of detail:
+"""Build the wheelchair, the power chair and the scooters:
 
 blender --background --factory-startup --python-exit-code 1 --python blender/build_aids.py -- --out build/aids
 """
@@ -10,7 +10,7 @@ import bpy
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from aids import MODELS, draw, export, levels
+from aids import MODELS, draw, export
 
 
 def triangles():
@@ -18,14 +18,11 @@ def triangles():
 
 
 def build(name, out):
-    for level, make in (('detailed', lambda: export.nodes(name, draw(name))),
-                        ('near', lambda: export.nodes(name, levels.near(name))),
-                        ('far', lambda: export.single(name, levels.far(name)))):
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        make()
-        path = out/f'{name}_{level}.glb'
-        export.write(path)
-        print('Built', path.name, path.stat().st_size//1024, 'KiB,', triangles(), 'triangles', flush=True)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    export.nodes(name, draw(name))
+    path = out/f'{name}.glb'
+    export.write(path)
+    print('Built', path.name, path.stat().st_size//1024, 'KiB,', triangles(), 'triangles', flush=True)
 
 
 def main():

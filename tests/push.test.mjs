@@ -175,15 +175,6 @@ test('a passenger takes hold and tucks the chin in before a kerb, and settles an
   rider.dispose();
 });
 
-test('any time can be read in any order', () => {
-  const p = plan('pushchair', { route: [[0, 0], [0, 2.5], [2.5, 2.5]] }), shot = t => {
-    const r = evaluatePush(skeleton, p, t);
-    return [...bones.hand_l.getWorldPosition(new Vector3()), ...at(bones.foot_r), r.force.push, r.thing.wheels.caster_left.steer];
-  };
-  const first = [1, 4, 6].map(shot);
-  for (const [i, t] of [[2, 6], [0, 1], [1, 4]]) shot(t).forEach((v, k) => assert.ok(Math.abs(v - first[i][k]) < 1e-4, k + ' differs by ' + (v - first[i][k])));
-});
-
 test('a free hand can hold something else', () => {
   const p = plan('pushchair', { hands: 'right' }), r = evaluatePush(skeleton, p, 3), target = chestTarget(skeleton, 'left');
   const left = solveHandChain(skeleton, 'left', target, { spine: false });

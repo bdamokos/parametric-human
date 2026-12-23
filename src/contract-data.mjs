@@ -862,6 +862,11 @@ export default {
       "propelPose",
       "evaluatePropel",
       "fitAid",
+      "standHold",
+      "planPassenger",
+      "evaluatePassenger",
+      "vehicles",
+      "vehicleMotion",
       "planAided",
       "evaluateAided",
       "steadyCycle",
@@ -933,6 +938,10 @@ export default {
       "readAid",
       "createAid",
       "moveAid"
+    ],
+    "./props/holds": [
+      "createHold",
+      "moveHold"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",

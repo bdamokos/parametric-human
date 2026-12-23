@@ -33,10 +33,16 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
   if (!aid.support.patterns.includes(pattern)) throw RangeError('Expected one of the patterns ' + aid.support.patterns.join(', '));
   const weak = { side: 'left', strength: .6, ...weaker };
   if (!sides.includes(weak.side) || !(weak.strength > 0 && weak.strength <= 1)) throw RangeError('Expected weaker { side, strength } with a share from 0 to 1');
+  if ((aid.support.hands === 2) !== (pattern === 'step-to')) throw RangeError(pattern === 'step-to' ? 'A step-to gait needs a frame for both hands' : 'A frame for both hands goes with a step-to gait');
+  if (bearing !== undefined && !(bearing >= 0 && bearing <= 1)) throw RangeError('Expected a bearing from 0 to 1');
   if (!(pace >= .5 && pace <= 1.6)) throw RangeError('Expected a pace from 0.5 to 1.6');
   hand ??= other(weak.side);
   if (!sides.includes(hand)) throw RangeError('Expected hand left or right');
   const rig = rigFor(skeleton), arms = readArms(skeleton, rig), route = rollingRoute(points, { turnRadius }), ground = surface && readGround(surface), height = (x, z) => ground ? ground.height(x, z) : 0;
+  if (ground) for (let s = 0; s < route.length; s += .01) {
+    const a = route.at(s), b = route.at(s + .01);
+    if (Math.abs(height(a.x, a.z) - height(b.x, b.z)) > .02) throw RangeError(`Expected ground without steps: there is one ${s.toFixed(1)} m along the route, and nobody climbs with ${aid.label.toLowerCase()} yet`);
+  }
   const base = { aid, pattern, weaker: weak, arms, route, height, weight: readPusher(rig.legLength, person).weight };
   if (aid.support.hands === 1 && (pattern === 'with-weaker-leg' || pattern === 'two-point')) {
     const holding = pattern === 'two-point' ? sides : [hand], own = naturalSpeed(rig.legLength), help = holding.length === 2 ? .7 : .5;
@@ -78,7 +84,7 @@ function tipsAlong(walk, side, aid, arms, height) {
     let i = list.length - 1;
     while (i > 0 && list[i].lift > t) i--;
     const m = list[i];
-    if (!m || t <= m.lift) return { tip: (m ? m.from : from).clone(), planted: true, on: 1 };
+    if (!m || t <= m.lift) return { tip: (m ? m.from : from).clone(), planted: true, on: m ? smooth((m.lift - t) / .15) : 1 };
     if (t >= m.land) return { tip: m.to.clone(), planted: true, on: smooth((t - m.land) / .15) * (list[i + 1] ? smooth((list[i + 1].lift - t) / .15) : 1) };
     const u = (t - m.lift) / (m.land - m.lift), far = clamp(m.from.distanceTo(m.to) / .6), tip = m.from.clone().lerp(m.to, u * u * (3 - 2 * u));
     tip.y += (.01 + .035 * far) * Math.sin(Math.PI * u) ** 1.5;
@@ -144,7 +150,7 @@ export function evaluateAided(human, plan, t) {
     bendTrunk(rig, body.yaw, lean, holding.length === 1 ? .3 * sign(holding[0]) * (lean - plan.upright) : 0);
     // A stick takes most in the middle of the step that it helps with.
     force = Object.fromEntries(holding.map(side => {
-      const { on } = marks[side], alone = body.feet[side].planted ? .35 : 1;
+      const { on } = marks[side], { swing } = body.feet[side], alone = .35 + .65 * (swing === null ? 0 : smooth(Math.min(swing, 1 - swing) / .15));
       return [side, weight * on * alone * clamp(.42 * plan.help + (holding.length === 2 ? .10 : .02), 0, .35)];
     }));
   } else {

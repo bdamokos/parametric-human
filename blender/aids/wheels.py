@@ -4,7 +4,6 @@ The axle is local X. The tyre, hub and valve fit in the rolling radius and width
 """
 from math import cos, sin, tau
 
-from . import workshop
 from .workshop import add, mul
 
 
@@ -12,7 +11,7 @@ def _rubber(p, centre, radius, width, seat, style):
     x, y, z = centre
     half = width/2
     compact = style == 'compact'
-    grooves = 0 if workshop.detail < 1 else 2.4 if compact else 4.2
+    grooves = 2.4 if compact else 4.2
     shoulder = min(.19*radius, .51*half)
     wall = radius - grooves - shoulder
     crown = radius - grooves
@@ -26,8 +25,6 @@ def _rubber(p, centre, radius, width, seat, style):
             (.19*half, crown)]
     profile = side + [(-dx, r) for dx, r in reversed(side[1:])]
     p.lathe('tyre', centre, (1, 0, 0), profile, 112)
-    if workshop.detail < 1:
-        return
     count = {'compact': 40, 'sport': 52, 'tour': 48}[style]
     pitch = tau/count
 

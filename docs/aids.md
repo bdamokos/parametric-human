@@ -27,6 +27,8 @@ Every record has `schema: 1`, `id`, `label`, `mass`, `size` as `[width, height, 
 - `model`: the name of the light model to build.
 - `extensions`: anything of your own, by owner, such as `{ shop: { price: 12 } }`. It stays on every record that a plan makes from this one.
 
+Any other field is an error, so a misspelt one does not go unnoticed.
+
 The rest are abilities. An aid can have several:
 
 | Ability | A person can |
@@ -83,17 +85,20 @@ A model has its origin where the record has it. Parts that are missing stay stil
 
 ### Built models
 
-For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. Each comes as a GLB at three levels:
-
-| File in `build/aids/` | Triangles | For |
-|---|---|---|
-| `wheelchair_detailed.glb` | 230,000 to 400,000 | close-ups and renders |
-| `wheelchair_near.glb` | 8,000 | people walking by |
-| `wheelchair_far.glb` | 600, in one mesh without moving parts | the back of a crowd |
+For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. Each is a GLB of 230,000 to 400,000 triangles, such as `build/aids/wheelchair.glb`:
 
 ```js
-const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchair_detailed.glb');
+const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchair.glb');
 moveAid(chair, evaluatePropel(human, plan, seconds).thing);
 ```
 
-They have more parts to turn, each with its origin on its hinge or pivot: `armrest_left` and `armrest_right`, `footplate_left` and `footplate_right`, the `joystick` of the power chair, and the `seat`, the `tiller` and its thumb levers `lever_left` and `lever_right` on the scooters.
+They have more parts for you to turn, each with its origin on its hinge or pivot:
+
+| Part | It turns |
+|---|---|
+| `armrest_left`, `armrest_right` | about its X axis. A negative angle swings it up, by up to 90° |
+| `footplate_left`, `footplate_right` | folds up by 90°, about its Z axis on the wheelchair and about its X axis on the power chair |
+| `joystick` of the power chair | about its X and Z axes, up to `joystick.tilt` |
+| `tiller` of a scooter | about its Y axis, up to `tiller.turn` to each side |
+| `lever_left`, `lever_right` on the tiller | about their Y axes |
+| `seat` of a scooter | about its Y axis |

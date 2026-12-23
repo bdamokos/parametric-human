@@ -23,6 +23,7 @@ export default {
       ]
     }
   ],
+  "additionalProperties": false,
   "properties": {
     "schema": {
       "const": 1,
@@ -35,7 +36,9 @@ export default {
       "type": "string"
     },
     "mass": {
-      "$ref": "#/$defs/positive",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1000,
       "description": "the empty mass in kg"
     },
     "com": {
@@ -62,6 +65,7 @@ export default {
       "required": [
         "fixed"
       ],
+      "additionalProperties": false,
       "properties": {
         "fixed": {
           "$ref": "#/$defs/wheel",
@@ -92,6 +96,7 @@ export default {
         "r",
         "at"
       ],
+      "additionalProperties": false,
       "properties": {
         "r": {
           "$ref": "#/$defs/length"
@@ -108,6 +113,7 @@ export default {
     "contacts": {
       "type": "object",
       "description": "where a seated person touches it",
+      "additionalProperties": false,
       "properties": {
         "seat": {
           "$ref": "#/$defs/point",
@@ -141,6 +147,7 @@ export default {
     "seat": {
       "type": "object",
       "description": "a person can sit on it",
+      "additionalProperties": false,
       "properties": {
         "width": {
           "$ref": "#/$defs/length"
@@ -163,6 +170,7 @@ export default {
         "r",
         "tube"
       ],
+      "additionalProperties": false,
       "properties": {
         "x": {
           "$ref": "#/$defs/length"
@@ -186,6 +194,7 @@ export default {
         "z",
         "radius"
       ],
+      "additionalProperties": false,
       "properties": {
         "type": {
           "enum": [
@@ -265,6 +274,7 @@ export default {
         "height",
         "tilt"
       ],
+      "additionalProperties": false,
       "properties": {
         "at": {
           "$ref": "#/$defs/point",
@@ -293,6 +303,7 @@ export default {
         "turn",
         "grips"
       ],
+      "additionalProperties": false,
       "properties": {
         "at": {
           "$ref": "#/$defs/point",
@@ -314,6 +325,7 @@ export default {
             "z",
             "radius"
           ],
+          "additionalProperties": false,
           "properties": {
             "x": {
               "$ref": "#/$defs/length"
@@ -337,6 +349,7 @@ export default {
             "pad",
             "turn"
           ],
+          "additionalProperties": false,
           "properties": {
             "at": {
               "$ref": "#/$defs/point",
@@ -362,9 +375,12 @@ export default {
         "acceleration",
         "braking"
       ],
+      "additionalProperties": false,
       "properties": {
         "speed": {
-          "$ref": "#/$defs/positive",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 8,
           "description": "the top speed in m/s"
         },
         "acceleration": {
@@ -391,6 +407,7 @@ export default {
         "beside",
         "patterns"
       ],
+      "additionalProperties": false,
       "properties": {
         "hands": {
           "enum": [
@@ -404,6 +421,7 @@ export default {
           "required": [
             "radius"
           ],
+          "additionalProperties": false,
           "properties": {
             "radius": {
               "$ref": "#/$defs/length"
@@ -422,8 +440,22 @@ export default {
           "description": "the radius of the tube"
         },
         "elbow": {
-          "$ref": "#/$defs/positive",
-          "description": "the bend of the elbow that its height is set to"
+          "type": "number",
+          "minimum": 5,
+          "maximum": 80,
+          "description": "the bend of the elbow that its height is set to, in degrees"
+        },
+        "length": {
+          "$ref": "#/$defs/length",
+          "description": "from the tip to the grip, set by `fitAid`"
+        },
+        "bend": {
+          "type": "number",
+          "description": "the bend of the elbow at that length, set by `fitAid`"
+        },
+        "crease": {
+          "type": "number",
+          "description": "how far the grip is above the wrist crease, set by `fitAid`"
         },
         "beside": {
           "type": "object",
@@ -432,6 +464,7 @@ export default {
             "out",
             "ahead"
           ],
+          "additionalProperties": false,
           "properties": {
             "out": {
               "type": "number",
@@ -449,6 +482,7 @@ export default {
             "angle",
             "below"
           ],
+          "additionalProperties": false,
           "properties": {
             "angle": {
               "type": "number",
@@ -457,6 +491,14 @@ export default {
             "below": {
               "type": "number",
               "description": "from the elbow down to the top of the cuff"
+            },
+            "centre": {
+              "$ref": "#/$defs/point",
+              "description": "its middle above the tip, set by `fitAid`"
+            },
+            "radius": {
+              "$ref": "#/$defs/length",
+              "description": "set by `fitAid`"
             }
           }
         },
@@ -465,10 +507,15 @@ export default {
           "required": [
             "below"
           ],
+          "additionalProperties": false,
           "properties": {
             "below": {
               "type": "number",
               "description": "from the armpit down to the pad"
+            },
+            "height": {
+              "$ref": "#/$defs/length",
+              "description": "above the tip, set by `fitAid`"
             }
           }
         },
@@ -578,6 +625,7 @@ export default {
         "y",
         "z"
       ],
+      "additionalProperties": false,
       "properties": {
         "x": {
           "$ref": "#/$defs/place"
@@ -596,6 +644,7 @@ export default {
         "left",
         "right"
       ],
+      "additionalProperties": false,
       "properties": {
         "left": {
           "$ref": "#/$defs/point"
@@ -612,6 +661,7 @@ export default {
         "z",
         "r"
       ],
+      "additionalProperties": false,
       "properties": {
         "x": {
           "type": "number",
@@ -637,6 +687,7 @@ export default {
         "r",
         "trail"
       ],
+      "additionalProperties": false,
       "properties": {
         "x": {
           "type": "number",

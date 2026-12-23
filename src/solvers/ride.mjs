@@ -4,7 +4,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
-import { solveTwoHandTargets } from './hand-ik.mjs';
+import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
 import { samplePushedThing } from './push.mjs';
 import { table } from './rolling.mjs';
@@ -105,8 +105,8 @@ function lowestSkin({ root, bones }, scale) {
 
 // Fit a figure to the seat once. The result turns any later pose entry into a
 // seated one in the frame of the thing. `slouch` runs from 0, upright, to 1.
-// `hands` rest on the 'lap', the 'armrests' or 'folded', or one of the first
-// two for each side: { left, right }.
+// `hands` rest on the 'lap', the 'armrests' or 'folded', or for each side
+// { left, right } on the lap, on an armrest or 'free' for you to place.
 export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
   const { seat, contacts } = readAid(thing, 'seat'), [, seatY, seatZ] = contacts.seat, turned = (seat.facing ?? 0) * degree;
   const pose = { seat: true, surfaceY: seatY, root: { x: 0, y: 0, z: 0 }, joints: {
@@ -155,7 +155,7 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
         elbowPole: new Vector3(k * (x + .12), y - .25, -.45) };
     }
     if (hold[name] === 'armrests' && !seat.arms) throw RangeError('This seat has no armrests');
-    if (hold[name] !== 'rims' && !rests[name][hold[name]]) throw RangeError('Unknown place for the hands: ' + hold[name]);
+    if (hold[name] !== 'free' && !rests[name][hold[name]]) throw RangeError('Unknown place for the hands: ' + hold[name]);
   }
   return { pose, rests, hold, turned, scale };
 }
@@ -183,7 +183,7 @@ export function rideHands(fit, ride, t) {
   const out = {};
   for (const [, name] of sides) {
     const rests = fit.rests[name];
-    if (fit.hold[name] === 'rims') continue;
+    if (fit.hold[name] === 'free') continue;
     const spot = place => rests[place] ?? rests.lap;
     let from, now = { ...spot(fit.hold[name]), last: spot(fit.hold[name]) };
     for (const { t: start, place, take } of ride.moves[name]) {
@@ -191,7 +191,7 @@ export function rideHands(fit, ride, t) {
       if (u <= 0) break;
       if (now.last === to) continue;
       from = now;
-      const w = smooth(u), open = .2 + .8 * Math.abs(2 * Math.min(1, u) - 1), near = u < .5 ? from : to;
+      const w = smooth(u), open = Math.cos(Math.PI * Math.min(1, u)) ** 2, near = u < .5 ? from : to;
       now = { position: from.position.clone().lerp(to.position, w), palmNormal: from.palmNormal.clone().lerp(to.palmNormal, w).normalize(), fingerDir: from.fingerDir.clone().lerp(to.fingerDir, w).normalize(),
         // Fingers open as the hand lifts off.
         grasp: { ...near.grasp, amount: open }, elbowPole: from.elbowPole.clone().lerp(to.elbowPole, w), last: to };
@@ -203,12 +203,13 @@ export function rideHands(fit, ride, t) {
 }
 
 // Pose the figure on the seat and move it with the thing. Returns what the arms
-// reached. `hands` are targets in the frame of the seat, or a function of the
-// posed figure.
+// reached. `hands` are targets for one hand or both in the frame of the seat, or
+// a function of the posed figure.
 export function carryRider(human, fit, entry, object, hands = Object.fromEntries(sides.map(([, name]) => [name, fit.rests[name][fit.hold[name]]]))) {
   human.setPose(entry);
   const { left, right } = typeof hands === 'function' ? hands(human) : hands;
-  const reached = left && right ? solveTwoHandTargets(human.skeleton, left, right, { spine: false }) : {};
+  const options = { spine: false }, reached = left && right ? solveTwoHandTargets(human.skeleton, left, right, options)
+    : Object.fromEntries(Object.entries({ left, right }).filter(([, target]) => target).map(([side, target]) => [side, solveHandChain(human.skeleton, side, target, options)]));
   const { root } = human, turn = object.quaternion.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), fit.turned));
   root.position.applyQuaternion(turn).add(object.position);
   root.quaternion.premultiply(turn);

@@ -42,6 +42,9 @@ export { fitRider, planRide, rideAlong, rideMotion, ridePose, carryRider, evalua
 export { pushCycle, handPoint, MANUAL_RIM, PUSH_DEFAULTS, RECOVERY } from './push-cycle.mjs';
 export { planPropel, samplePropelled, propelPose, evaluatePropel } from './propel.mjs';
 export { fitAid, planAided, evaluateAided } from './aided.mjs';
+export { vehicles, vehicleMotion } from './vehicle-motion.mjs';
+export { planPassenger, evaluatePassenger } from './passenger.mjs';
+export { standHold } from './hand-holds.mjs';
 export { steadyCycle } from './steady-cycle.mjs';
 export { planDrive, readVehicle, sampleDrive, samplePath } from './drive.mjs';
 export { fitDriver, poseDriver, evaluateDrive, checkDriver } from './drive-body.mjs';
