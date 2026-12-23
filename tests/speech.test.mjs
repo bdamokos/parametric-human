@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import {
-  claimSpeech, createChannelMixer, hearSpeech, planFacialExpression, planSpeech, poseSound, readSpeech, sampleEmphasis,
+  claimSpeech, createChannelMixer, hearSpeech, planCapture, planFacialExpression, planSpeech, poseSound, readSpeech, sampleEmphasis,
   sampleFacialExpression, sampleViseme, spell, SPEECH_EFFORTS,
 } from 'parametric-human/solvers';
 import { seed } from './support/cover.mjs';
@@ -198,6 +198,49 @@ test('text in four languages gets its own sounds', () => {
   for (const [text, language, name] of [['3 boats', 'en', '3'], ['about 50% off', 'en', '50%'], ['Hi 👍🏽!', 'en', '👍🏽!'], ['say Привет', 'en', 'привет'], ['jó 你好', 'hu', '你好'], ['trên Facebook', 'vi', 'facebook']]) {
     assert.throws(() => spell(text, language), error => error.message.includes('“' + name + '”'), text);
   }
+});
+
+test('a face-capture track keeps its curves and its closures', () => {
+  const frames = Array.from({ length: 31 }, (_, i) => ({ t: i / 30, weights: { jawOpen: .3, mouthClose: i === 15 ? .29 : 0, mouthSmileLeft: i / 30, tongueOut: .5 } }));
+  const plan = planCapture(frames);
+  assert.equal(sampleViseme(plan, .5).morphs.expr_lip_seal, 1);
+  assert.equal(sampleViseme(plan, .3).morphs.expr_lip_seal, 0);
+  assert.ok(Math.abs(sampleViseme(plan, .4).morphs.expr_smile_social_l - .4) < 1e-9);
+  assert.ok(Math.abs(sampleViseme(plan, .4).tongue.out - .5) < 1e-9);
+});
+
+// What a face tracker sends for two vowels around a p: the lips look nearly shut
+// throughout, and only the way they press tells the p from the vowels.
+const vowel = { jawOpen: .2, mouthClose: .18, mouthShrugUpper: .2, mouthShrugLower: .03, mouthLowerDownLeft: .32, mouthLowerDownRight: .32, mouthSmileLeft: .2 };
+const pressed = { jawOpen: .17, mouthClose: .16, mouthShrugUpper: .13, mouthShrugLower: .05, mouthRollLower: .08, mouthLowerDownLeft: .27, mouthLowerDownRight: .27, mouthSmileLeft: .2 };
+const tracked = Array.from({ length: 61 }, (_, i) => ({ t: i / 60, weights: i >= 28 && i <= 32 ? pressed : vowel }));
+
+test('a face-capture track closes on pressed lips and not on a vowel', () => {
+  for (const offset of [0, .13]) {
+    const plan = planCapture(tracked, { offset }), seal = t => sampleViseme(plan, t - offset).morphs.expr_lip_seal;
+    assert.ok(seal(.5) > .999);
+    for (const t of [.1, .3, .7, .9]) assert.ok(seal(t) < .6, t + ' ' + seal(t));
+  }
+});
+
+test('a face-capture track finds how far it runs behind its sound', () => {
+  const said = planSpeech(utter(sentences.en, { next: random(4) })), late = .13;
+  const frames = Array.from({ length: Math.ceil(said.end * 30) + 8 }, (_, i) => {
+    const { jaw_open: jaw, expr_lip_seal: seal } = sampleViseme(said, i / 30 - late).morphs;
+    return { t: i / 30, weights: { jawOpen: jaw, mouthClose: jaw * seal } };
+  });
+  assert.ok(Math.abs(planCapture(frames, { speech: said }).capture.offset - late) < .035);
+  assert.equal(planCapture(frames, { speech: said, offset: .05 }).capture.offset, .05);
+  assert.equal(planCapture(frames).capture.offset, 0);
+});
+
+test('a face-capture track takes its contacts from the sounds of the recording', () => {
+  const speech = planSpeech([['a', 0, .3], ['f', .3, .4], ['a', .4, .65], ['b', .65, .72], ['a', .72, 1]].map(([phoneme, start, end]) => ({ phoneme, start, end })));
+  const plan = planCapture(tracked, { speech }), at = t => sampleViseme(plan, t).morphs;
+  assert.ok(at(.685).expr_lip_seal > .999 && at(.35).expr_lip_tuck > .999);
+  for (const t of [.15, .5, .9]) assert.ok(at(t).expr_lip_seal < .6 && at(t).expr_lip_tuck < .01, t);
+  assert.ok(Math.abs(at(.9).expr_smile_social_l - .2) < 1e-9 && Math.abs(at(.9).jaw_open - .2) < 1e-9);
+  assert.equal(plan.beats.length, speech.beats.length);
 });
 
 // A made-up voice at 120 Hz: sounds as [symbol, seconds], and the hum of a room.

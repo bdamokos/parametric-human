@@ -16,6 +16,7 @@ export { claimSpeech, planSpeech, poseSound, sampleEmphasis, sampleViseme, SPEEC
 export { readSpeech, SPEECH_FORMATS } from './speech-input.mjs';
 export { hearSpeech } from './speech-audio.mjs';
 export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
+export { planCapture, readCapture } from './face-capture.mjs';
 export { sampleBreathing, stepBreathing } from './breathing.mjs';
 export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export {

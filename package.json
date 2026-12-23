@@ -34,6 +34,7 @@
     "./solvers/speech-input": "./src/solvers/speech-input.mjs",
     "./solvers/speech-audio": "./src/solvers/speech-audio.mjs",
     "./solvers/spelling": "./src/solvers/spelling.mjs",
+    "./solvers/face-capture": "./src/solvers/face-capture.mjs",
     "./solvers/breathing": "./src/solvers/breathing.mjs",
     "./solvers/blood-flow": "./src/solvers/blood-flow.mjs",
     "./solvers/soft-tissue": "./src/solvers/soft-tissue.mjs",
