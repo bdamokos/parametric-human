@@ -303,6 +303,7 @@ export function createHairPhysics(figure, {
   if (structure && !Object.hasOwn(HAIR_STRUCTURES, structure)) throw RangeError('Unknown hair structure ' + structure);
   if (!(finite(particles) >= 8)) throw RangeError('Expected at least 8 particles');
   if (!all.length) return idle;
+  if (all.some(mesh => mesh.geometry.attributes.hairMove)) throw new Error('This figure already has hair physics');
   const { skeleton } = figure, held = holding(all[0].userData.groom), surface = given ?? createHairSurface(figure), kind = structure ?? all[0].userData.groom.structure;
   const chains = hanging.length ? hang(figure, hanging, surface, HAIR_STRUCTURES[kind] ?? HAIR_STRUCTURES.straight,
     { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held }) : null;

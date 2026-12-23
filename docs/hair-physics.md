@@ -25,7 +25,7 @@ Call `step(dt)` once per frame, after the last change to the pose and to `human.
 | `step(dt)` | Advances the hair by `dt` seconds in equal substeps of at most 1/120 s. The same sequence of poses and steps always gives the same motion. |
 | `settle(seconds = 1.5)` | Puts the hair at rest in the current pose, whatever came before. Use it for stills and before the first frame of a shot. |
 | `reset()` | Restores the original styled shape for the current pose. The strands still stay clear of the clothes. |
-| `dispose()` | Hands the lengths back to the figure's skeleton. Call it before `human.dispose()`. |
+| `dispose()` | Hands the lengths back to the figure's skeleton. Call it before `human.dispose()`, and before you create the physics again. |
 
 `step(0)` and jumps faster than 12 m/s count as cuts. The hair arrives as it hung, with no whip. A long frame advances at most 1/15 s.
 
@@ -39,7 +39,7 @@ A lock frees up where its styled line leaves the skull, and from there it hangs 
 
 Every strand card goes as a whole with the two chains that run nearest to it. Neighbouring locks therefore move together, and where a turn, a strap or a shoulder pulls them apart, the hair opens between the cards and closes again when it settles. A tail or braid stays on its own chain. Both levels of detail share the chains, so `setLOD` preserves the motion.
 
-**Hair on the head** lags behind a sudden movement on two damped springs, one for a shift and one for a turn. The further a strand stands from the scalp, the more it sways, so an afro bounces and a buzz cut keeps still.
+**Hair on the head** lags behind a sudden movement on two damped springs, one for a shift and one for a turn. The further a strand stands from the scalp, the more it sways, so an afro bounces and a buzz cut keeps still. A hat holds the hair above its rim to the head, and the lengths below it swing.
 
 **Every vertex** is then pushed out of the surface below it on the graphics card. Hair keeps the order of its layers but presses closer together where it lies on something. The solid backing is drawn up to 6 mm behind its place, so it stays under the cards where they turn over each other. The shade that was measured on the styled hair fades from locks that have come more than a few centimetres off their place on the head. `mesh.getVertexPosition` returns the same result on the processor, for exports and tests.
 
@@ -162,6 +162,7 @@ A step takes 0.01 to 0.06 ms for short hair, braids and tails and 0.1 to 0.35 ms
 | --- | --- |
 | [`hair-physics.test.mjs`](../tests/hair-physics.test.mjs) | Every style with free lengths through uneven frame times, cuts and long frames: length, clearance, determinism, rest, the cost of a step. On the bases, turns, nods and a raised arm. |
 | [`hair-physics-wrap.test.mjs`](../tests/hair-physics-wrap.test.mjs) | Hair over bags, headphones, an implant, coats, a hood and a scarf through turns, tilts, nods and a shrug, and that it comes to rest |
+| [`hair-physics-hats.test.mjs`](../tests/hair-physics-hats.test.mjs) | That no hair comes through a hat or a beanie in turns and nods |
 | [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of a hood, a scarf, straps and a pack, settled and in motion, that no lock tears over a shoulder, and that resting hair rides along with small moves of the arms |
 
 [`hair-motion-demo.mjs`](../scripts/studio/hair-motion-demo.mjs) captures hair in motion, bare and over collars, hoods and straps, for [`style-render.py`](studio.md). The last two arguments are the frame rate and the base.

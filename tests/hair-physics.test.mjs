@@ -157,6 +157,12 @@ test('styles without free lengths and low detail cost nothing or still move', ()
   physics.dispose();
   human.dispose();
   assert.throws(() => createHairPhysics(assembleHuman(base, { hair: 'long' }), { structure: 'wire' }), RangeError);
+  for (const hair of ['long', 'short']) {
+    const twice = assembleHuman(base, { hair }), first = createHairPhysics(twice);
+    assert.throws(() => createHairPhysics(twice), /already has hair physics/);
+    first.dispose();
+    createHairPhysics(twice).dispose();
+  }
 });
 
 // Vertices that touch at rest but belong to different locks stay together in
