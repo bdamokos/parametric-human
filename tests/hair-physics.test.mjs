@@ -139,7 +139,7 @@ test('styles without free lengths and low detail cost nothing or still move', ()
     physics.dispose();
     human.dispose();
   }
-  const human = assembleHuman(base, { hair: 'long', quality: 'low' });
+  const human = assembleHuman(base, { hair: 'long', level: 'crowd' });
   const physics = createHairPhysics(human, { particles: 48 });
   assert.ok(physics.chains <= 8 && physics.particles <= 48);
   const before = lengths(human).map(world);
@@ -365,7 +365,7 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' hair in motion clears the capsules and settles clear of the skin', async () => {
     const base = await loadHuman(join(folder, file));
     for (const id of fitted) {
-      const { human, physics, solver } = withPhysics(base, { hair: id, quality: 'standard', wardrobe: ['basic_top'] });
+      const { human, physics, solver } = withPhysics(base, { hair: id, level: 'live', wardrobe: ['basic_top'] });
       const rest = segments(solver);
       for (const [dt, pose] of motion()) {
         human.setPose(pose);

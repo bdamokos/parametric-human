@@ -92,7 +92,7 @@ const lengthsOf = solver => Array.from({ length: solver.count }, (_, i) =>
 
 // Run a styled, dressed figure through the motion, then let it rest.
 function wrapRun(base, id, outfit, { slack = .013, quality } = {}) {
-  const human = assembleHuman(base, { hair: id, ...outfits[outfit], ...(quality && { quality }) });
+  const human = assembleHuman(base, { hair: id, ...outfits[outfit], ...(quality && { level: quality }) });
   const physics = createHairPhysics(human), { solver } = physics, label = id + ' in ' + outfit;
   assert.ok(physics.particles, label);
   for (const kind of expected[outfit]) assert.ok(physics.colliders.some(c => c.kind === kind), label + ' needs ' + kind);
@@ -295,7 +295,7 @@ for (const file of folder ? await readdir(folder) : []) {
         // The runner keeps every subtest until the file ends. Nest none in
         // here, or each would hold on to its figure.
         await t.test(id + ' in ' + outfit, () => {
-          const run = wrapRun(base, id, outfit, { quality: 'standard' }), { human, physics } = run;
+          const run = wrapRun(base, id, outfit, { level: 'live' }), { human, physics } = run;
           try {
             assertRest(run, id, outfit);
             // The sampled cards stay out of each worn thing, as far as the

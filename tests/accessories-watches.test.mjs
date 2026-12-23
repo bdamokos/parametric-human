@@ -8,7 +8,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const ids = ['gmt_watch', 'saxon_watch', 'snow_dial_watch', 'mountain_dial_watch'];
 // A watch sits where a long cuff ends, so it is worn with bare forearms.
 const wardrobes = [[], ['basic_top', 'basic_shorts']];
-for (const id of ids) accessorySuite([{ id, wardrobes }]);
+accessorySuite(ids.map(id => ({ id, wardrobes })));
 
 const wear = (id, socket, more = {}) => {
   const human = assembleHuman(syntheticHuman(), { accessories: [{ id, socket, ...more }] });
@@ -128,12 +128,12 @@ test('each dial is in view through its crystal', () => {
 test('lower qualities shed detail and studio stays within its budget', () => {
   for (const id of ids) {
     const count = quality => {
-      const human = assembleHuman(syntheticHuman(), { quality, accessories: [{ id }] });
+      const human = assembleHuman(syntheticHuman(), { level: quality, accessories: [{ id }] });
       const triangles = human.lod[0].filter(m => m.name.startsWith('Accessory_')).reduce((sum, m) => sum + m.geometry.index.count / 3, 0);
       human.dispose();
       return triangles;
     };
-    const [low, standard, studio] = ['low', 'standard', 'studio'].map(count);
+    const [low, standard, studio] = ['crowd', 'live', 'preview'].map(count);
     assert.ok(low < 12000 && low < standard && standard < 26000 && standard < studio && studio < 200000, [id, low, standard, studio].join(' '));
   }
 });

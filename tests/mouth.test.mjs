@@ -157,7 +157,7 @@ for (const file of files) {
 
   test(file + ' the light mouth moves like the detailed one', async () => {
     const base = await loadHuman(join(folder, file));
-    const [full, light] = [{}, { quality: 'low' }].map(options => assembleHuman(base, options));
+    const [full, light] = [{}, { level: 'crowd' }].map(options => assembleHuman(base, options));
     for (const entry of [articulate({ aa: 1 }), { morphs: { jaw_open: 1 } }, articulate({ DD: 1 }), articulate({ TH: 1 })]) {
       const [a, b] = [full, light].map(human => {
         human.setPose(entry);
@@ -201,7 +201,7 @@ for (const file of files) {
   });
 
   test(file + ' a figure without textures still has teeth and a tongue', async () => {
-    const human = assembleHuman(await loadHuman(join(folder, file)), { quality: 'low' });
+    const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'crowd' });
     const light = named(human, 'LOD1_mouth');
     assert.ok(human.lod[0].includes(light) && human.lod[1].includes(light) && light.visible);
     human.setPose({ morphs: { jaw_open: 1 } });

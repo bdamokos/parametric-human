@@ -39,7 +39,7 @@ function checkTailoring({ mesh, data: { cloth } }, label) {
 
 for (const name of ['a_line_skirt', 'maxi_skirt']) {
   test(name + ' falls continuously and rolls under at both detail levels', () => {
-    const figure = assembleHuman(syntheticHuman(), { wardrobe: [name], quality: 'low' });
+    const figure = assembleHuman(syntheticHuman(), { wardrobe: [name], level: 'crowd' });
     release(figure);
     for (const level of [0, 1]) {
       figure.setLOD(level);

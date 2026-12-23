@@ -1,8 +1,7 @@
-import { releasePattern } from './coat-release.mjs';
+import { releasePattern, tailOf } from './coat-release.mjs';
 import { crown, facedPanel } from './notions.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Vector3 } from 'three';
-import { motionPanels } from '../shared/cloth.mjs';
 import { forepart, overlapSide, shade } from './coat-details.mjs';
 import { buttonhole, cuff, sewButton, sleeveVent } from './coat-lapel-buttons.mjs';
 import { oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
@@ -254,9 +253,8 @@ export function breastPocket(ctx, face, length = .075) {
 // The cutaway is already sewn. Take the matching row of the facing
 // directly from it, including its pitch, instead of projecting onto the
 // coarser coat beneath. Even a small step here casts a transverse shadow.
-export function waistTurn({ figure, level, belt, mesh }) {
-  const tail = motionPanels(figure).find(p => p.kind === 'tails' &&
-    p.mesh.material.name === mesh.material.name && figure.lod[level].includes(p.mesh));
+export function waistTurn(ctx) {
+  const { belt } = ctx, tail = tailOf(ctx);
   const row = new Map();
   if (!tail) return row;
   const { position, normal } = tail.mesh.geometry.attributes;

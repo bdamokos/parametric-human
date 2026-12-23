@@ -78,7 +78,7 @@ test('a later sleeve can remove the whole tattoo patch from both levels', () => 
       return { dispose() { for (const undo of restore) undo(); } };
     },
   });
-  const human = assembleHuman(syntheticHuman(), { quality: 'studio' }, { plugins: [tattoo(), sleeve] });
+  const human = assembleHuman(syntheticHuman(), { level: 'preview' }, { plugins: [tattoo(), sleeve] });
   for (const level of [0, 1]) {
     human.setLOD(level);
     assert.ok(ink(human.lod[level]).every(m => !m.visible));
@@ -147,7 +147,7 @@ test('ink stays against the moving forearm on both LODs', () => {
       skinWeight.setXY(i, .9, .1);
     }
   });
-  checkPoses(source, { quality: 'studio', morphs: { height_delta: 1 }, pose: { root: { yaw: 40 } } }, 'right');
+  checkPoses(source, { level: 'preview', morphs: { height_delta: 1 }, pose: { root: { yaw: 40 } } }, 'right');
 });
 
 const folder = process.env.HUMAN_BASES;
@@ -155,7 +155,7 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' tattoos follow the fitted skin through elbow and wrist movement', async () => {
     const source = await loadHuman(join(folder, file));
-    checkPoses(source, { quality: 'studio', wardrobe: ['basic_top', 'trousers'], accessories: ['watch'] }, 'left');
+    checkPoses(source, { level: 'preview', wardrobe: ['basic_top', 'trousers'], accessories: ['watch'] }, 'left');
     checkPoses(source, { build: 'muscular', stature: 'tall', age: 'older_adult' }, 'right');
     if (process.env.HUMAN_SWEEP) for (const build of Object.keys(contract.presets.build)) {
       for (const side of ['left', 'right']) checkPoses(source, { build, stature: 'short' }, side);

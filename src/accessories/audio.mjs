@@ -17,9 +17,9 @@ const { sin, cos, abs, sqrt, PI, max, min, hypot, sign, floor, ceil, round } = M
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const skinOnly = (socket, material) => material === contract.asset.materials.skin;
-// Segment counts follow the quality of the figure; the smallest features are
-// left to the `studio` tier.
-const tiers = { low: .55, standard: 1, studio: 2.1 };
+// Segment counts follow the level of the figure; the smallest features are
+// left to the `fine` step.
+const tiers = { simple: .55, fitted: 1, fine: 2.1 };
 const light = hex => parseInt(hex.slice(1, 3), 16) * .3 + parseInt(hex.slice(3, 5), 16) * .59 + parseInt(hex.slice(5, 7), 16) * .11 > 140;
 
 const white = '#f2f2ef', graphite = '#1b1c1f', jet = '#0b0b0d', chrome = '#dcdfe3', brass = '#c8a35c', contact = '#d9b56a';
@@ -336,8 +336,8 @@ export function concha(field) {
 // near its floor where it comes to rest deepest.
 function bud(id, build) {
   return part(id, ['ear_l', 'ear_r'], ({ surfaces, side, figure, finish, color }) => {
-    const fine = tiers[figure.quality] ?? 1;
-    const layers = build({ color, textures: figure.detail.textures, studio: fine > 1, count: n => max(6, 2 * round(n * fine / 2)) });
+    const fine = tiers[figure.detail.trim] ?? 1;
+    const layers = build({ color, textures: figure.atLeast('trim', 'fitted'), studio: fine > 1, count: n => max(6, 2 * round(n * fine / 2)) });
     const field = relief(surfaces, side, [-14, 52], [-36, 28], .5, -40);
     const seat = concha(field);
     const probe = [], p = v();
@@ -666,7 +666,7 @@ const micro = ['gaps', 'seams', 'ports', 'stitching'];
 function headphones(id, spec, build) {
   registerCover(id, pressed);
   return part(id, ['head'], context => {
-    const { figure, finish, color } = context, fine = tiers[figure.quality] ?? 1, shapes = new Map();
+    const { figure, finish, color } = context, fine = tiers[figure.detail.trim] ?? 1, shapes = new Map();
     const count = n => max(6, 2 * round(n * fine / 2));
     const head = fitHead(context, spec);
     // Collect shapes by finish, mirroring those of the right cup. The `low`
@@ -676,7 +676,7 @@ function headphones(id, spec, build) {
       if (!shapes.has(name)) shapes.set(name, []);
       shapes.get(name).push(...list.flat(3).map(shape => side < 0 ? mirrored(shape) : shape));
     };
-    const looks = build({ ...head, add, count, color, studio: fine > 1, textures: figure.detail.textures });
+    const looks = build({ ...head, add, count, color, studio: fine > 1, textures: figure.atLeast('trim', 'fitted') });
     for (const [name, [tint, metalness, roughness, look]] of Object.entries(looks)) {
       if (shapes.get(name)?.length) finish(name, tint, shapes.get(name), metalness, roughness, look);
     }

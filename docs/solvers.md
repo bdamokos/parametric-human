@@ -28,7 +28,7 @@ Create a [helper driver](../CONTRACT.md#rig) once per figure and call it after t
 
 ## Free arms
 
-On an assembled figure, `human.setPose({})` lets the arms hang under their own weight, with the forearms near plumb, the elbows slightly bent and the fingers relaxed. Standing poses, including poses from `createIdleLife`, rest each arm against the body and the clothes as that pose drapes them. LOD1 and studio quality give the same arms.
+On an assembled figure, `human.setPose({})` lets the arms hang under their own weight, with the forearms near plumb, the elbows slightly bent and the fingers relaxed. Standing poses, including poses from `createIdleLife`, rest each arm against the body and the clothes as that pose drapes them. Every level gives the same arms.
 
 To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. Seated, free hands rest on the thighs, and an arm that finds no lap within reach hangs. Floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang.
 

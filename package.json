@@ -19,6 +19,9 @@
     "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
     "./node": "./src/node/index.mjs",
+    "./export": "./src/export.mjs",
+    "./export/formats": "./src/export/index.mjs",
+    "./crowd": "./src/crowd/index.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",
     "./examples/facial-hair": "./examples/plugins/facial-hair.mjs",
     "./contract.json": "./contract.json",
@@ -35,7 +38,10 @@
     "./solvers/ocular-gaze": "./src/solvers/ocular-gaze.mjs",
     "./solvers/cloth-drape": "./src/solvers/cloth-drape.mjs",
     "./solvers/garment-motion": "./src/solvers/garment-motion.mjs",
-    "./examples/jewellery": "./examples/plugins/jewellery.mjs"
+    "./examples/jewellery": "./examples/plugins/jewellery.mjs",
+    "./population": "./src/population/index.mjs",
+    "./population/countries": "./src/population/countries.mjs",
+    "./population/bodies": "./src/population/bodies.mjs"
   },
   "files": [
     "src",
@@ -56,7 +62,9 @@
   "scripts": {
     "contract": "node scripts/make-contract.mjs",
     "handshapes": "node scripts/prepare-handshapes.mjs build",
-    "test": "node --test --test-concurrency=3 tests/*.test.mjs",
+    "test": "node scripts/test.mjs fast",
+    "test:changed": "node scripts/test.mjs changed",
+    "test:all": "node scripts/test.mjs all",
     "build:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- --out build",
     "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build"
   },
@@ -64,6 +72,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "acorn": "8.19.2",
     "three": "0.187.0"
   },
   "dependencies": {

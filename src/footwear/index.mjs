@@ -31,7 +31,7 @@ function pattern(spec, decorate) {
     slots: ['feet'],
     install({ figure, options, own }) {
       const body = skin(figure.lod[0]), points = fittedPositions(body);
-      const simple = figure.detail.cloth === 'simple', build = pair(body, simple);
+      const simple = !figure.atLeast('cloth', 'woven'), build = pair(body, simple);
       const colors = palette(spec, options);
       const lasts = ['l', 'r'].map(side => fitLast(figure, points, side, spec));
       for (const last of lasts) {

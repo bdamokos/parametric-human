@@ -54,7 +54,7 @@ function freeze(name, h, camera) {
     }
     meshes.push(surface);
   });
-  writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, quality: h.quality, el: 6, height: .8, width: 640, pixels: 720, ...camera }));
+  writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, el: 6, height: .8, width: 640, pixels: 720, ...camera }));
   console.log(name);
 }
 
@@ -78,7 +78,7 @@ for (const id of styles.split(',')) {
   const frames = Math.round(keys.at(-1)[0] * rate);
   const names = Array.from({ length: frames }, (_, i) => 'physics-' + id + '-' + String(i).padStart(3, '0'));
   if (!names.some(name => select.test(name))) continue;
-  const h = assembleHuman(base, { quality: 'standard', irisHex: '#70958a', skinHex: '#c28e72', hair: { id, color }, pose: pose(0),
+  const h = assembleHuman(base, { level: 'live', irisHex: '#70958a', skinHex: '#c28e72', hair: { id, color }, pose: pose(0),
     wardrobe: [{ id: 'basic_top', color: '#e4dfd3' }, { id: 'basic_shorts', color: '#1d2636' }] });
   const physics = createHairPhysics(h);
   physics.settle();

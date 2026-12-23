@@ -2,13 +2,13 @@
 
 ## Dress a figure
 
-At `studio` quality with woven cloth, `setPose` settles loose panels of `basic_top`, `long_sleeve` and `trousers` at both LODs.
+From the [`preview` level](levels.md) up (`cloth: 'draped'`), `setPose` settles loose panels of `basic_top`, `long_sleeve` and `trousers` at both LODs.
 
 ```js
 import { assembleHuman } from 'parametric-human';
 
 const figure = assembleHuman(base, {
-  quality: 'studio',
+  level: 'preview',
   wardrobe: ['long_sleeve', 'trousers', 'shoes'],
 });
 figure.setPose({
@@ -19,33 +19,36 @@ figure.setPose({
 
 Each pose starts from the skinned cut and runs five steps of extended position-based dynamics (XPBD). Edge constraints resist stretch and hinge constraints preserve folds. Gravity moves loose fabric up to 6 mm in figure space. The solver smooths neighbouring corrections and transfers them back through the skin weights, preserving seams and UVs.
 
-Cuffs, belt and neckline stay fixed. Deep bends retain the original cut at the hip crease and behind the knee. A closed jacket skips the hidden shirt. Other garments, simple cloth and lower quality tiers keep their fitted shape.
+Cuffs, belt and neckline stay fixed. Deep bends retain the original cut at the hip crease and behind the knee. A closed jacket skips the hidden shirt. Other garments and lower levels keep their fitted shape.
 
 The solve carries no velocity between poses, so seeking is repeatable. It ignores collisions with hands, props and other garments. Folds can overlap at the waist, hip and knee.
 
 ## Fitted clothing in a pose
 
-`setPose` also drapes the [wardrobe patterns](wardrobe.md) at every quality tier. The result depends on the pose alone, so jumping to a frame gives the same folds as playing up to it.
+`setPose` also drapes the [wardrobe patterns](wardrobe.md) wherever `motion` is `settled`, which includes the `live` level. The result depends on the pose alone, so jumping to a frame gives the same folds as playing up to it.
 
 - Long sleeves fold over a closing elbow according to their cloth. A shirt breaks into thin, sharp folds, a knit into a few soft rolls, a tailored jacket into two to four crisp ones and heavy wool into one or two. Leather creases at angles, denim stacks and quilting bulges between its seams. Under a raised arm the cloth stretches from the ribs to the sleeve.
 - The body of a top or a coat is solved as a tube of cloth at a few bends and turns of the trunk and blended between them. Cloth keeps its length: it folds across the belly in a slouch, piles up on the short side of a weight shift and drags diagonally in a twist. Stiff cloth makes fewer and larger folds. Dresses follow the skin above the waist.
 - Skirts, coat tails and long tops are solved over the wearer's own legs and seat at a grid of hip and knee angles. Each lies on the lap at its cut length, tucks in beside the hips, falls over the edge of the seat beside the knees and drops behind the calves. A garment that starts to rise with the thighs hands over from hanging to lying between 20° and 45°. An undone blazer hangs from two free edges.
 - The trouser break is solved at a few leg and foot angles and blended between them.
 
-Only the level of detail on display is folded. `figure.setLOD` folds the other one when it is shown.
+Only the level of detail on display is folded. `figure.setLOD` folds the other one when it is shown, and so does reading `geometry.attributes.position` or `normal` of its garments. What you read is always the cloth of the current pose.
 
 ### Solve folds before they are needed
 
-Each fold is solved the first time a movement comes near it. That takes a few hundred milliseconds for a first bend of the trunk and up to a few seconds for the first time in a chair. `prepareClothes` solves them all in short slices in between frames, sleeves first and then the slightest bends of the trunk and the lap.
+Each fold is solved the first time a movement comes near it. That takes a few hundred milliseconds for a first bend of the trunk and up to a few seconds for the first time in a chair. `prepareClothes` solves them in short slices in between frames. Name the poses you need first:
 
 ```js
 import { prepareClothes } from 'parametric-human/solvers/garment-ahead';
 
 const controller = new AbortController();
-await prepareClothes(figure, { budget: 4, signal: controller.signal });
+const { signal } = controller;
+
+await prepareClothes(figure, { poses: [chair, reach], signal }); // a few seconds
+await prepareClothes(figure, { signal }); // every other fold
 ```
 
-`budget` is the time to spend in each slice in milliseconds. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation. Solved folds belong to one figure and are released with it.
+`poses` takes what `setPose` takes, or functions that pose the figure. For a movement, pass about ten samples a second. Without `poses` every fold is solved, sleeves first and then the slightest bends of the trunk and the lap. `budget` is the time to spend in each slice in milliseconds. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation. Solved folds belong to one figure and are released with it.
 
 ## Animate fitted clothing
 
@@ -56,7 +59,7 @@ import { assembleHuman } from 'parametric-human';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 
 const figure = assembleHuman(base, {
-  quality: 'standard',
+  level: 'live',
   wardrobe: ['hoodie', 'jeans', 'court_sneaker'],
 });
 const cloth = createGarmentMotion(figure);

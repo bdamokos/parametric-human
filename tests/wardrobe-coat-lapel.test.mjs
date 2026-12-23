@@ -12,7 +12,7 @@ import { release } from './support/release.mjs';
 test('a tucked Oxford is visible inside the rolled lapels at both detail levels', () => {
   const shirt = { id: 'oxford_shirt', color: '#349e72' };
   const jacket = { id: 'blazer', color: '#713345' };
-  const figure = assembleHuman(syntheticHuman(), { quality: 'low', wardrobe: [jacket, shirt] });
+  const figure = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe: [jacket, shirt] });
   release(figure);
   const waist = figure.bones.spine_01.getWorldPosition(new Vector3());
   const neck = figure.bones.neck_01.getWorldPosition(new Vector3());
@@ -74,7 +74,7 @@ test('a tucked Oxford is visible inside the rolled lapels at both detail levels'
 // head on. Check the actual cloth layers between the two button stations.
 test('blazer foreparts cross in opposite directions and fasten only at the upper horn', () => {
   for (const [family, edge] of [['male', -1], ['female', 1]]) {
-    const figure = assembleHuman(syntheticHuman({ family }), { quality: 'low', wardrobe: ['blazer'] });
+    const figure = assembleHuman(syntheticHuman({ family }), { level: 'crowd', wardrobe: ['blazer'] });
     release(figure);
     const waist = figure.bones.spine_01.getWorldPosition(new Vector3());
     for (const [level, meshes] of figure.lod.entries()) {
@@ -136,7 +136,7 @@ test('Oxford collar opens at the neck and draws its pearl back to centre when bu
   for (const layered of [false, true]) for (const buttoned of [false, true]) {
     const shirt = { id: 'oxford_shirt', buttoned };
     const wardrobe = layered ? [shirt, 'blazer'] : [shirt];
-    const figure = assembleHuman(syntheticHuman(), { quality: 'low', wardrobe });
+    const figure = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe });
     release(figure);
     const neck = figure.bones.neck_01.getWorldPosition(new Vector3());
     for (const [level, meshes] of figure.lod.entries()) {
@@ -162,7 +162,7 @@ test('Oxford collar opens at the neck and draws its pearl back to centre when bu
 // A discontinuity in shoulder weights exposes the lining as a ridge
 // down the side of a turned collar, even when it clears the skin.
 test('the stand and leaf bend smoothly when the head turns', () => {
-  const figure = assembleHuman(syntheticHuman(), { quality: 'standard', wardrobe: ['oxford_shirt'] });
+  const figure = assembleHuman(syntheticHuman(), { level: 'live', wardrobe: ['oxford_shirt'] });
   release(figure);
   for (const [level, meshes] of figure.lod.entries()) {
     figure.setLOD(level);

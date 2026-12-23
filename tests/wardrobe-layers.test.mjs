@@ -90,7 +90,7 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   const base = await loadHuman(join(folder, file));
   test(file + ' both hands work the blazer button and the fronts stay open through a seat', () => {
-    const figure = assembleHuman(base, { wardrobe: ['blazer', 'oxford_shirt', 'chinos'], quality: 'standard' });
+    const figure = assembleHuman(base, { wardrobe: ['blazer', 'oxford_shirt', 'chinos'], level: 'live' });
     release(figure);
     const motion = createGarmentMotion(figure);
     for (const [level, meshes] of figure.lod.entries()) {
@@ -101,6 +101,11 @@ for (const file of folder ? await readdir(folder) : []) {
       const { first, rows, cols } = forepart, button = closure.buttons.at(-1);
       const world = id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
       const closed = world(button.anchor);
+      // The fronts are sewn to the quarters below them, a lap of wool apart.
+      const tail = panel(figure, 'tails');
+      const sewn = () => Array.from({ length: cols + 1 }, (_, k) =>
+        tail.mesh.localToWorld(tail.mesh.getVertexPosition(tail.data.forepart.first + k, new Vector3())).distanceTo(world(first + k)));
+      const lapped = sewn();
       const hands = ['l', 'r'].map(s => figure.bones['index_03_' + s]);
       const resting = hands.map(at);
       for (const time of [.29, .32, .40, .45, .46, .47, .51, .55, .63, .73]) {
@@ -118,7 +123,11 @@ for (const file of folder ? await readdir(folder) : []) {
           assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .08 : .05), 'hand lost its target');
         }
       }
-      motion.unbutton(1);
+      // Half open and open, they come no further apart.
+      for (const time of [.45, .62, 1]) {
+        motion.unbutton(time);
+        assert.ok(sewn().every((d, k) => d < lapped[k] + .001), 'the front tore from its quarter at ' + time);
+      }
       const seated = { hip_l: { raise: 90 }, hip_r: { raise: 90 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } };
       for (const joints of [seated, {}]) {
         figure.setPose({ joints });
@@ -140,7 +149,7 @@ for (const file of folder ? await readdir(folder) : []) {
 
   for (const coat of ['blazer', 'peacoat']) {
     test(file + ' ' + coat + ' keeps the fastening above the underlap and below the roll', () => {
-      const figure = assembleHuman(base, { wardrobe: [coat, 'oxford_shirt', 'chinos'], quality: 'standard' });
+      const figure = assembleHuman(base, { wardrobe: [coat, 'oxford_shirt', 'chinos'], level: 'live' });
       release(figure);
       const motion = createGarmentMotion(figure);
       for (const [level, meshes] of figure.lod.entries()) {
@@ -178,14 +187,14 @@ for (const file of folder ? await readdir(folder) : []) {
           // An overlap entirely buried under the shell also passes the
           // crossing test. Probe the actual depth at both button rows, square
           // to the cloth, since the lower row may lie flat on the lap or fold
-          // over the crease of the hip. The first pose stands, which tells the
-          // face of the cloth from its back.
+          // over the crease of the hip, whose tip takes two rows. The first pose
+          // stands, which tells the face of the cloth from its back.
           const { first, cols, rows } = forepart;
           const world = id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
           for (const y of [.15, .38]) for (const x of [.25, .6, .9]) {
             const id = first + Math.round(y * rows) * (cols + 1) + Math.round(x * cols);
             const p = world(id), across = world(id + 1).sub(world(id - 1));
-            const inward = across.cross(world(id + cols + 1).sub(world(id - cols - 1))).normalize();
+            const inward = across.cross(world(id + 2 * (cols + 1)).sub(world(id - 2 * (cols + 1)))).normalize();
             facing ??= Math.sign(inward.z);
             const ray = new Raycaster(p, inward.multiplyScalar(-facing));
             const [inner] = ray.intersectObject(shell, false);
@@ -201,7 +210,7 @@ for (const file of folder ? await readdir(folder) : []) {
       const socket = 'wrist_' + side;
       const figure = assembleHuman(base, {
         wardrobe: top === 'oxford_shirt' ? [top] : [top, 'oxford_shirt'],
-        accessories: [{ id: 'multisport_watch', socket }], quality: 'standard',
+        accessories: [{ id: 'multisport_watch', socket }], level: 'live',
       });
       release(figure);
       const motion = createGarmentMotion(figure);
@@ -233,7 +242,7 @@ for (const file of folder ? await readdir(folder) : []) {
   for (const skirt of ['a_line_skirt', 'maxi_skirt']) {
     test(file + ' ' + skirt + ' spans both legs clear of the coat and shoes on long strides', () => {
       const layers = skirt === 'maxi_skirt' ? ['peacoat', skirt] : [skirt, 'peacoat'];
-      const figure = assembleHuman(base, { wardrobe: [...layers, 'derby'], quality: 'standard' });
+      const figure = assembleHuman(base, { wardrobe: [...layers, 'derby'], level: 'live' });
       release(figure);
       const motion = createGarmentMotion(figure);
       for (const [level, meshes] of figure.lod.entries()) {
@@ -302,7 +311,7 @@ for (const file of folder ? await readdir(folder) : []) {
 
   const build = file === 'female_base.glb' ? 'soft' : 'muscular';
   test(file + ' trousers stay behind a walking coat', () => {
-    const figure = assembleHuman(base, { build, wardrobe: ['peacoat', 'chinos'], quality: 'standard' });
+    const figure = assembleHuman(base, { build, wardrobe: ['peacoat', 'chinos'], level: 'live' });
     release(figure);
     const motion = createGarmentMotion(figure), { skeleton } = figure;
     for (const [level, meshes] of figure.lod.entries()) {
@@ -325,7 +334,7 @@ for (const file of folder ? await readdir(folder) : []) {
   });
 
   test(file + ' the hem of a walking coat rides over the creases of wide trousers', () => {
-    const figure = assembleHuman(base, { build: 'broad', wardrobe: ['oxford_shirt', 'peacoat', 'wide_leg_trousers'], quality: 'standard' });
+    const figure = assembleHuman(base, { build: 'broad', wardrobe: ['oxford_shirt', 'peacoat', 'wide_leg_trousers'], level: 'live' });
     release(figure);
     figure.setLOD(1);
     const trousers = figure.lod[1].filter(m => m.material.name === 'Garment_bottom'), coat = panel(figure, 'tails').mesh;
@@ -368,7 +377,7 @@ for (const file of folder ? await readdir(folder) : []) {
         separated(trousers, [coat], 'trousers through coat');
         // A hand at rest presses a little into the wool.
         const hand = Math.max(0, ...crossings(skin, [coat]).map(hit => hit.depth));
-        assert.ok(hand < (pose.seat ? level ? .0045 : .0025 : 1e-6), 'hand ' + hand + ' through coat at LOD' + level);
+        assert.ok(hand < (pose.seat ? .002 : 1e-6), 'hand ' + hand + ' through coat at LOD' + level);
       }
     }
   });

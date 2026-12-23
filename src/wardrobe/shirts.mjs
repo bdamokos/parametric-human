@@ -93,7 +93,7 @@ export const shirts = {
     decorate(ctx) { binding(ctx, neckline(ctx), .020, ctx.main); },
   }),
   henley: upper({
-    color: '#874837', trim: '#58332e', weave: 'rib', long: true, sleeve: .78, ease: .008, neck: -.018, extend: tails('jersey'),
+    color: '#874837', trim: '#58332e', weave: 'rib', long: true, ribbed: true, sleeve: .78, ease: .008, neck: -.018, extend: tails('jersey'),
     decorate(ctx) {
       const at = neckline(ctx);
       binding(ctx, at, .018);

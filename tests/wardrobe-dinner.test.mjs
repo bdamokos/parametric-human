@@ -9,7 +9,7 @@ import { release } from './support/release.mjs';
 // layer can have perfectly valid skin weights and material assignments.
 for (const family of ['male', 'female']) {
   test(family + ' dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs', () => {
-    const figure = assembleHuman(syntheticHuman({ family }), { quality: 'low', wardrobe: ['dinner_jacket'] });
+    const figure = assembleHuman(syntheticHuman({ family }), { level: 'crowd', wardrobe: ['dinner_jacket'] });
     release(figure);
     const waist = figure.bones.spine_01.getWorldPosition(new Vector3());
     const neck = figure.bones.neck_01.getWorldPosition(new Vector3());

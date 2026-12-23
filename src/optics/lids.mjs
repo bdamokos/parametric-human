@@ -202,9 +202,9 @@ export function fitLids(figure, shape, uniforms, tools) {
   const posed = lod.flat().filter(mesh => /^LOD[01]_(body|lashes|brows)$/.test(mesh.name));
   const lids = { contact, trace, rims, eyes, forward }, parts = [];
   let arch, shown = 0, card = () => {};
-  if (figure.detail.textures) {
+  if (figure.atLeast('eyes', 'layered')) {
     const tone = body.material.color.clone().multiplyScalar(meta.appearance?.albedoReference ?? 1), { recipe } = figure;
-    const hair = /^#[0-9a-f]{6}$/i.test(recipe.hair?.color) && new Color(recipe.hair.color), dense = figure.quality === 'studio';
+    const hair = /^#[0-9a-f]{6}$/i.test(recipe.hair?.color) && new Color(recipe.hair.color), dense = figure.atLeast('eyes', 'fine');
     const shade = (hex, share) => hair ? new Color(hex).lerp(hair, share) : new Color(hex);
     const tissue = fitTissue(lids, shape, tone, tools);
     if (tissue) parts.push(tissue);

@@ -33,8 +33,8 @@ test('studio lighting owns its shadow maps and leaves scene lighting intact on r
 const folder = process.env.HUMAN_BASES;
 if (folder) test('skin casts shadows from the side away from the light', async () => {
   const base = await loadHuman(join(folder, 'female_base.glb'));
-  for (const quality of ['low', 'standard', 'studio']) {
-    const h = assembleHuman(base, { quality });
+  for (const quality of ['crowd', 'live', 'preview']) {
+    const h = assembleHuman(base, { level: quality });
     for (const level of h.lod) assert.equal(level.find(m => m.material.name === 'Human_skin').material.shadowSide, BackSide);
     h.dispose();
   }
@@ -43,12 +43,14 @@ if (folder) test('skin casts shadows from the side away from the light', async (
 if (folder) test('a held pose refines only new skin samples and unwinds on resume', async () => {
   const base = await loadHuman(join(folder, 'female_base.glb'));
   const pose = { joints: { elbow_l: { flex: 85 }, shoulder_l: { raise: 130 } }, morphs: { smile: .5 } };
-  const h = assembleHuman(base, { quality: 'studio', wardrobe: ['basic_top', 'trousers'], pose });
+  const h = assembleHuman(base, { level: 'preview', wardrobe: ['basic_top', 'trousers'], pose });
   const body = h.lod[0].find(m => m.name === 'LOD0_body');
   const g = body.geometry, original = base.scene.getObjectByName('LOD0_body').geometry;
   const { position, color, thinSkin } = g.attributes;
   const rest = position.array.slice(), colors = color?.array.slice();
-  assert.equal(g.userData.fullIndex.count, original.index.count);
+  // Hair and jewellery are fitted to the whole skin, also where clothes hide it.
+  const whole = new Set(g.userData.fullIndex.array);
+  assert.ok(g.userData.fullIndex.count > g.index.count && original.index.array.every(i => whole.has(i)));
   assert.ok(fittedPositions(body).every(Number.isFinite));
   assert.ok(h.refinePaused());
   assert.deepEqual(position.array.subarray(0, original.attributes.position.array.length), rest.subarray(0, original.attributes.position.array.length));

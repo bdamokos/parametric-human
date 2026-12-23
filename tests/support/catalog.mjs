@@ -10,6 +10,7 @@ import { loadHuman } from 'parametric-human/node';
 import { accessoryCatalog } from '../../src/accessories.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
 import { crossingTest, firstCrossing } from './clearance.mjs';
+import { cover, seed } from './cover.mjs';
 import { syntheticHuman } from './synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -24,35 +25,49 @@ export const poses = {
   seated: { joints: { ...both('hip', { raise: 100, abduct: 8 }), ...both('knee', { flex: 110 }), ...both('ankle', { flex: -10 }),
     ...both('shoulder', { raise: 17, abduct: 20 }), ...both('elbow', { flex: 52 }), spine: { lean: 10 } } },
 };
+// What fitPerson finds for short, heavy people of 72 (1.50 and 1.60 m, body mass
+// index 31) and tall, slim people of 30 (1.82 and 1.93 m, 20), between the sexes.
+export const shortHeavy = { morphs: { weight: 1, body_fat_soft: 1, face_soft: 1, adult_age: .93, curvy: -.2 }, proportions: {
+  neck: { height: .88, width: 1.08, depth: 1.08 }, shoulders: .72, chest: { height: .83, width: 1.28, depth: 1.22 }, waist: { height: .89, width: 1.24, depth: 1.16 },
+  pelvis: { height: .93, width: .84, depth: 1.05 }, upperarm: { length: .97, girth: .97 }, forearm: { length: .8, girth: .9 }, hand: { length: .9, width: .97, depth: .97 },
+  thigh: { length: 1, girth: 1 }, shin: { length: .8, girth: .94 }, foot: { length: .98, width: .96, height: .96 },
+} };
+export const tallSlim = { heightScale: 1.03, morphs: { curvy: .2, face_narrow: 1 }, proportions: {
+  neck: { height: 1.08 }, shoulders: .85, chest: { width: 1.1, depth: 1.05 }, waist: { height: 1.03 }, pelvis: { height: 1.05, width: .88, depth: .97 },
+  upperarm: { length: 1.09, girth: .97 }, forearm: { length: .95 }, hand: { width: .99, depth: .99 }, thigh: { length: 1.13 }, shin: { length: .985, girth: .96 }, foot: { length: 1.1 },
+} };
 export const identities = [
   {},
   { build: 'soft', morphs: { height_delta: 1, face_soft: 1 } },
   { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 } },
   { build: 'lean', stature: 'short' }, { build: 'broad' }, { build: 'athletic', morphs: { height_delta: -1 } },
 ];
+export const everybody = [...identities, shortHeavy, tallSlim];
+// The first three stand for all, unless HUMAN_SWEEP is set.
+export const tried = process.env.HUMAN_SWEEP ? everybody : identities.slice(0, 3);
 const hairMeshes = meshes => meshes.filter(m => m.material.name.startsWith('Hair_'));
 const skinOf = meshes => meshes.find(m => m.material.name === contract.asset.materials.skin);
 
 // `ids` are library hairstyles. On the bases each one must clear the skin in
-// every pose of `inPoses` for the first three identities, or all six when
-// HUMAN_SWEEP is set. `hats` repeats the check under those accessories.
+// every pose of `inPoses`, bare and under each accessory of `hats`, and on each
+// build of `tried`. The builds take turns under the hats.
 export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [] } = {}) {
   test('hairstyles ' + ids.join(', ') + ' attach, switch detail and dispose', () => {
     const base = syntheticHuman();
     for (const id of ids) {
       const entry = hairCatalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family, id + ' needs a catalog entry');
-      for (const quality of ['standard', 'studio', 'low']) {
-        const human = assembleHuman(base, { hair: { id, color: '#a75d49' }, quality, morphs: { height_delta: quality === 'low' ? -1 : 1 } });
+      for (const quality of ['live', 'preview', 'crowd']) {
+        const human = assembleHuman(base, { hair: { id, color: '#a75d49' }, level: quality, morphs: { height_delta: quality === 'crowd' ? -1 : 1 } });
         const count = level => hairMeshes(human.lod[level]).reduce((sum, m) => sum + m.geometry.index.count / 3, 0);
         assert.ok(count(0) > count(1) && count(1) > 0, id + ' needs a lighter LOD1');
-        if (quality === 'standard') assert.ok(count(1) < 30000 && count(0) < 160000, id + ' triangle budget');
+        if (quality === 'live') assert.ok(count(1) < 30000 && count(0) < 160000, id + ' triangle budget');
         human.setPose({ root: { yaw: 17 }, joints: { head: { yaw: 37, pitch: -12 }, spine: { lean: 10 } } });
         for (const level of [0, 1]) {
           human.setLOD(level);
           const meshes = hairMeshes(human.lod[level]);
           assert.ok(meshes.some(m => m.parent === human.socket('head')), id + ' needs a crown on the head socket');
-          assert.equal(meshes.some(m => m.material.map), quality !== 'low', id + ' cards');
+          assert.equal(meshes.some(m => m.material.map), quality !== 'crowd', id + ' cards');
           for (const m of meshes) {
             assert.ok(m.visible && m.userData.contact === false, m.name);
             assert.equal(m.material.color.getHexString(), 'a75d49');
@@ -71,19 +86,18 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
   });
   for (const file of bases) test(file + ' hair ' + ids.join(', ') + ' clears the posed skin at both LODs', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const id of ids) for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 6 : 3)) {
-      for (const accessories of [[], ...hats.map(hat => [hat])]) {
-        const human = assembleHuman(base, { hair: id, quality: 'standard', accessories, ...identity });
-        for (const name of inPoses) {
-          human.setPose(poses[name]);
-          for (const [level, meshes] of human.lod.entries()) {
-            human.setLOD(level);
-            const hit = firstCrossing([skinOf(meshes)], hairMeshes(meshes));
-            if (hit) assert.fail([id, hit.meshB.name, 'crosses skin at', hit.point.toArray().map(v => v.toFixed(4)), name, JSON.stringify(identity), accessories].join(' '));
-          }
+    const pairs = [['id', 'hat'], ['id', 'identity']];
+    for (const { id, hat, identity } of cover({ id: ids, hat: [null, ...hats], identity: tried }, { pairs })) {
+      const human = assembleHuman(base, { hair: id, level: 'live', accessories: hat ? [hat] : [], ...identity });
+      for (const name of inPoses) {
+        human.setPose(poses[name]);
+        for (const [level, meshes] of human.lod.entries()) {
+          human.setLOD(level);
+          const hit = firstCrossing([skinOf(meshes)], hairMeshes(meshes));
+          if (hit) assert.fail([id, hit.meshB.name, 'crosses skin at', hit.point.toArray().map(v => v.toFixed(4)), name, JSON.stringify(identity), hat].join(' '));
         }
-        human.dispose();
       }
+      human.dispose();
     }
   });
 }
@@ -129,30 +143,47 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
   });
   for (const file of bases) test(file + ' accessories ' + label + ' clear skin and clothes in every pose', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 6 : 3)) {
-      const outfits = new Set(entries.flatMap(entry => (entry.wardrobes ?? dressed).map(JSON.stringify)));
-      for (const outfit of outfits) {
-        const worn = entries.filter(entry => (entry.wardrobes ?? dressed).some(w => JSON.stringify(w) === outfit));
-        for (const hair of new Set(worn.map(entry => entry.hair))) {
-          const group = worn.filter(entry => entry.hair === hair), ids = new Set(group.map(entry => entry.id));
-          const human = assembleHuman(base, { wardrobe: JSON.parse(outfit), hair, accessories: picks.filter(pick => ids.has(pick.id)), ...identity });
-          for (const name of new Set(group.flatMap(entry => entry.inPoses ?? inPoses))) {
-            human.setPose(poses[name]);
-            human.root.updateMatrixWorld(true);
-            for (const level of [0, 1]) {
-              human.setLOD(level);
-              const crosses = crossingTest(human.lod[level].filter(m => m.isSkinnedMesh && !m.material.name.startsWith('Accessory_') && !m.material.name.startsWith('Hair_')));
-              for (const mesh of human.lod[level].filter(m => m.material.name.startsWith('Accessory_'))) {
-                const entry = group.find(item => mesh.material.name.startsWith('Accessory_' + item.id + '_'));
-                if (!(entry.inPoses ?? inPoses).includes(name) || entry.touch?.test(mesh.material.name)) continue;
-                const hit = crosses([mesh]);
-                if (hit) assert.fail([mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, outfit, JSON.stringify(identity)].join(' '));
-              }
-            }
+    // Everything worn with the same outfit and hair goes on one figure.
+    const groups = new Map();
+    for (const entry of entries) for (const outfit of entry.wardrobes ?? dressed) {
+      const key = JSON.stringify([outfit, entry.hair]);
+      groups.set(key, { outfit, hair: entry.hair, worn: [...groups.get(key)?.worn ?? [], entry] });
+    }
+    for (const { outfit, hair, worn, identity } of figuresOf([...groups.values()])) {
+      const ids = new Set(worn.map(entry => entry.id));
+      const human = assembleHuman(base, { wardrobe: outfit, hair, accessories: picks.filter(pick => ids.has(pick.id)), ...identity });
+      for (const name of new Set(worn.flatMap(entry => entry.inPoses ?? inPoses))) {
+        human.setPose(poses[name]);
+        human.root.updateMatrixWorld(true);
+        for (const level of [0, 1]) {
+          human.setLOD(level);
+          const crosses = crossingTest(human.lod[level].filter(m => m.isSkinnedMesh && !m.material.name.startsWith('Accessory_') && !m.material.name.startsWith('Hair_')));
+          for (const mesh of human.lod[level].filter(m => m.material.name.startsWith('Accessory_'))) {
+            const entry = worn.find(item => mesh.material.name.startsWith('Accessory_' + item.id + '_'));
+            if (!(entry.inPoses ?? inPoses).includes(name) || entry.touch?.test(mesh.material.name)) continue;
+            const hit = crosses([mesh]);
+            if (hit) assert.fail([mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, outfit, JSON.stringify(identity)].join(' '));
           }
-          human.dispose();
         }
       }
+      human.dispose();
     }
   });
+}
+
+// Every group once, and every item on every build of `tried`, in as few figures as that takes.
+function figuresOf(groups) {
+  const missing = new Map(), figures = [];
+  for (const { worn } of groups) for (const entry of worn) missing.set(entry, new Set(tried));
+  const gain = (group, identity) => group.worn.filter(entry => missing.get(entry).has(identity)).length;
+  const add = group => {
+    const turned = tried.map((_, i) => tried[(i + figures.length + seed) % tried.length]);
+    const identity = turned.reduce((a, b) => gain(group, b) > gain(group, a) ? b : a);
+    for (const entry of group.worn) missing.get(entry).delete(identity);
+    figures.push({ ...group, identity });
+  };
+  for (const group of groups) add(group);
+  const most = group => Math.max(...tried.map(identity => gain(group, identity)));
+  while ([...missing.values()].some(left => left.size)) add(groups.reduce((a, b) => most(b) > most(a) ? b : a));
+  return figures;
 }

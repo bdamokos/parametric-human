@@ -12,7 +12,7 @@ import { crossingTest } from './support/clearance.mjs';
 import { release } from './support/release.mjs';
 
 function outfit(name, level = 0, base = syntheticHuman(), build) {
-  const figure = assembleHuman(base, { wardrobe: [name], quality: 'standard', build });
+  const figure = assembleHuman(base, { wardrobe: [name], level: 'live', build });
   release(figure);
   figure.setLOD(level);
   const { mesh, data } = motionPanels(figure).find(panel => panel.kind === 'skirt' && panel.mesh.visible);

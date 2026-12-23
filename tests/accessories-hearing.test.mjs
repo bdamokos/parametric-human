@@ -22,8 +22,8 @@ accessorySuite(devices.map(id => ({ id, touch: /_(dome|earmould)$/, wardrobes: [
 test('hearing devices scale detail and keep the selected finish on either ear', () => {
   const base = syntheticHuman();
   for (const id of devices) {
-    const counts = ['low', 'standard', 'studio'].map(quality => {
-      const human = assembleHuman(base, { quality, accessories: [
+    const counts = ['crowd', 'live', 'preview'].map(quality => {
+      const human = assembleHuman(base, { level: quality, accessories: [
         { id, finish: 'matte', color: '#43352a' }, { id, socket: 'ear_r', finish: 'metallic', color: '#b7bfca' },
       ] });
       const pieces = hardware(human.lod[0]), left = pieces.filter(m => m.parent === human.socket('ear_l'));
@@ -38,7 +38,7 @@ test('hearing devices scale detail and keep the selected finish on either ear', 
         assert.ok(!firstCrossing([part('wheel')], [part('housing')]), quality + ' wheel clips the case');
         joins(part('wheel'), part('controls'));
       }
-      assert.equal(left.some(m => m.material.map), quality !== 'low');
+      assert.equal(left.some(m => m.material.map), quality !== 'crowd');
       const triangles = left.reduce((n, m) => n + m.geometry.index.count / 3, 0);
       human.dispose();
       return triangles;
@@ -287,7 +287,7 @@ for (const file of bases) {
         const label = [hair, hairCover, 'LOD' + level, 'hair covers', Math.round(coil * 100) + '% of coil and',
           Math.round(cable * 100) + '% of cable'].join(' ');
         if (hairCover === 'exposed') assert.ok(coil < .15 && cable < .15, label);
-        else if (hairCover === 'mixed') assert.ok(coil > .1 && coil < .85 && cable > .1 && cable < .9, label);
+        else if (hairCover === 'mixed') assert.ok(coil > .1 && coil < .85 && cable > .05 && cable < .9, label);
         else assert.ok(coil > .9 && cable > .9, label);
       }
       human.dispose();

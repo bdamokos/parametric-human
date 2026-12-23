@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Ray, Vector3 } from 'three';
 import { assembleHuman, contract, setWatchTime } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { accessorySuite, identities } from './support/catalog.mjs';
+import { accessorySuite, everybody } from './support/catalog.mjs';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -53,8 +53,8 @@ test('each display shows the given time, date and readings and takes new ones', 
 
 test('each quality tier keeps its triangle budget', () => {
   for (const id of ids) {
-    const [low, standard, studio] = ['low', 'standard', 'studio'].map(quality => {
-      const human = assembleHuman(syntheticHuman(), { quality, accessories: [id] });
+    const [low, standard, studio] = ['crowd', 'live', 'preview'].map(quality => {
+      const human = assembleHuman(syntheticHuman(), { level: quality, accessories: [id] });
       const triangles = worn(human).reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0);
       human.dispose();
       return triangles;
@@ -70,7 +70,7 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' sport watch straps lie on the wrist of every build', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const id of ids) for (const identity of identities) for (const socket of ['wrist_l', 'wrist_r']) {
+    for (const id of ids) for (const identity of everybody) for (const socket of ['wrist_l', 'wrist_r']) {
       const human = assembleHuman(base, { ...identity, accessories: [{ id, socket }], pose: { joints: { shoulder_l: { abduct: 35 }, shoulder_r: { abduct: 35 } } } });
       human.root.updateMatrixWorld(true);
       const strap = worn(human).find(mesh => mesh.material.name.endsWith('_strap')), skin = human.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);

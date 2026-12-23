@@ -17,7 +17,7 @@ const options = { skip: !(folder && existsSync(file('female')) && existsSync(fil
 // A figure in one top at one level, the shell of that top, and its stitches
 // as cut, with the shoulder in the same place.
 async function dress(family, level, ...wardrobe) {
-  const figure = assembleHuman(await (bases[family] ??= loadHuman(file(family))), { family, quality: 'standard', wardrobe });
+  const figure = assembleHuman(await (bases[family] ??= loadHuman(file(family))), { family, level: 'live', wardrobe });
   release(figure);
   figure.setLOD(level);
   figure.setPose({});

@@ -6,18 +6,29 @@ import { poseGrid } from './pose-grid.mjs';
 
 const { smoothstep, clamp, lerp, degToRad, radToDeg } = MathUtils;
 const X = new Vector3(1, 0, 0), DOWN = new Vector3(0, -1, 0), ONE = new Vector3(1, 1, 1);
-const sides = ['l', 'r'], limbs = ['pelvis', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r'];
+const sides = ['l', 'r'];
+// What carries the cloth of a lap.
+export const limbs = ['pelvis', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r'];
 
 // The grid: how far a hip is raised, how far its knee is bent, and how far the
 // pelvis leans forward, in degrees. The first raise is the cloth as it hangs.
 const knots = { raise: [20, 45, 62, 76, 90, 104, 120], flex: [15, 40, 65, 90, 112, 135], lean: [0, 40] };
+// A skirt goes round both legs, so one raised by itself has a grid of its own.
+const alone = { raise: [20, 45, 60, 77, 95, 120], flex: [15, 50, 80, 105, 130] };
 // Between these a garment hands over from hanging to lying on the lap.
 export const lapOnset = knots.raise.slice(0, 2);
+// A skirt across a stride goes on hanging from one leg to the other, so it
+// lies down later on a leg that rises while the other one reaches back.
+const late = [50, 75];
+export function skirtOnset(raise, other) {
+  const reach = smoothstep(-other, 4, 18), [from, to] = lapOnset.map((at, i) => lerp(at, late[i], reach));
+  return clamp((raise - from) / (to - from), 0, 1);
+}
 // Clothes that fold over a lap in a way of their own, by mesh: their pattern for
 // a raise and a flex in degrees, given the blend of every joint.
 export const lapShapes = new WeakMap();
 // The knees of a sitter are a little apart.
-const apart = 5;
+export const apart = 5;
 
 // Joints in the pattern, before any pose, and the blend of every joint for a
 // pair of legs in the frame of the pelvis. It moves no bone of the figure.
@@ -29,12 +40,14 @@ function legsOf({ skeleton, bones }) {
   const straighten = Object.fromEntries(sides.map(s => [s, [['thigh_', 'calf_'], ['calf_', 'foot_']]
     .map(([a, b]) => new Quaternion().setFromUnitVectors(along(rest[a + s], rest[b + s]), DOWN))]));
   const half = (from, to) => new Quaternion().slerp(new Quaternion().setFromUnitVectors(from, to), .5);
-  function frames(raise, flex, abduct = apart) {
+  // With one leg given, the other one stands.
+  function frames(raise, flex, one, share = 1) {
     const out = { pelvis: new Matrix4() };
     sides.forEach((s, i) => {
+      const up = one === undefined || one === i ? share : 0;
       const hip = rest['thigh_' + s], knee = rest['calf_' + s], ankle = rest['foot_' + s];
-      const swing = new Quaternion().setFromAxisAngle(new Vector3(0, 0, i ? -1 : 1), degToRad(abduct)).multiply(turn(-raise));
-      const upper = swing.clone().multiply(straighten[s][0]), lower = swing.clone().multiply(turn(flex)).multiply(straighten[s][1]);
+      const swing = new Quaternion().setFromAxisAngle(new Vector3(0, 0, i ? -1 : 1), degToRad(up * apart)).multiply(turn(-up * raise));
+      const upper = swing.clone().multiply(straighten[s][0]), lower = swing.clone().multiply(turn(up * flex)).multiply(straighten[s][1]);
       const thigh = out['thigh_' + s] = about(upper, hip), a = along(hip, knee), b = along(knee, ankle);
       out['calf_' + s] = out['foot_' + s] = about(lower, knee, knee.clone().applyMatrix4(thigh));
       out['thigh_half_' + s] = about(half(a, a.clone().applyQuaternion(upper)), hip);
@@ -60,7 +73,53 @@ function quarter(u, v) {
   const q = u / (Math.abs(u) + Math.abs(v) + 1e-12);
   return v < 0 ? 2 - q : q < 0 ? 4 + q : q;
 }
-function tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over } = {}) {
+// How far out from a thigh there is room beneath a coat, by turn and by height.
+// Beyond the hem the room opens like a cone, so that what comes out from under
+// it can spread. The frame is an origin, the axis, the side and the front.
+const past = .10;
+// How far below the hips a coat may hang.
+const skirts = .45;
+function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, slope }) {
+  const rows = Math.ceil((length + past) / step) + 1, room = new Float32Array(rows * turns).fill(Infinity), p = [0, 1, 2].map(() => new Float64Array(3));
+  for (let k = 0; k < faces.length; k += 3) {
+    let near = Infinity, low = Infinity, high = -Infinity, wide = 0;
+    for (let n = 0; n < 3; n++) {
+      const i = 3 * faces[k + n], x = points[i] - o.x, y = points[i + 1] - o.y, z = points[i + 2] - o.z;
+      p[n][0] = x * side.x + y * side.y + z * side.z; p[n][1] = x * front.x + y * front.y + z * front.z; p[n][2] = x * axis.x + y * axis.y + z * axis.z;
+      near = Math.min(near, points[i] * o.x); low = Math.min(low, p[n][2]); high = Math.max(high, p[n][2]);
+      wide = Math.max(wide, Math.abs(p[n][0]), Math.abs(p[n][1]));
+    }
+    // The other leg has a roof of its own.
+    if (near < -.03 * Math.abs(o.x) || high < 0 || low > length + past || wide > .35) continue;
+    const [a, b, c] = p, parts = Math.ceil(Math.max(...[[a, b], [b, c], [c, a]].map(([q, r]) => Math.hypot(q[0] - r[0], q[1] - r[1], q[2] - r[2]))) / (.8 * step)) || 1;
+    for (let i = 0; i <= parts; i++) for (let j = 0; j <= parts - i; j++) {
+      const v = i / parts, w = j / parts, r = 1 - v - w, t = Math.round((r * a[2] + v * b[2] + w * c[2]) / step);
+      if (t < 0 || t >= rows) continue;
+      const x = r * a[0] + v * b[0] + w * c[0], y = r * a[1] + v * b[1] + w * c[1], at = t * turns + Math.round(quarter(x, y) * turns / 4) % turns;
+      room[at] = Math.min(room[at], Math.sqrt(x * x + y * y));
+    }
+  }
+  for (const way of [1, -1]) for (let n = 0, all = rows * turns; n < all; n++) {
+    const k = way > 0 ? n : all - 1 - n, c = k % turns, row = k - c;
+    // Around the turn a sweep has to meet itself once more.
+    for (const [r, d] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+      const from = row - way * r * turns;
+      if (from < 0 || from >= all) continue;
+      const near = room[from + (c - way * d + turns) % turns];
+      if (near === Infinity) continue;
+      const reach = near + slope * Math.hypot(r * step, d * 2 * Math.PI * Math.min(near, .2) / turns);
+      if (reach < room[k]) room[k] = reach;
+    }
+  }
+  return { rows, turns, step, room };
+}
+function roomUnder({ rows, turns, step, room }, t, u, v) {
+  const row = Math.min(Math.max(0, t / step), rows - 1.001), turn = quarter(u, v) * turns / 4, h = row | 0, c = turn | 0, m = row - h, f = turn - c;
+  const a = h * turns + c % turns, b = h * turns + (c + 1) % turns;
+  return (1 - m) * ((1 - f) * room[a] + f * room[b]) + m * ((1 - f) * room[a + turns] + f * room[b + turns]);
+}
+
+function tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, one } = {}) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
@@ -125,28 +184,10 @@ function tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over } 
     // Folds gather behind the calves, and poses in between move them about.
     if (name.startsWith('calf_') && !knee) for (let k = 0; k < reach.length; k++) reach[k] += .012 * smoothstep(-Math.cos(2 * Math.PI * (k % turns) / turns), -.2, .4);
     // A coat keeps what is under it close to the legs.
-    let lid;
-    if (over && name.startsWith('thigh')) {
-      const seen = new Float64Array(rows * turns).fill(Infinity);
-      for (let i = 0; i < over.length / 3; i++) {
-        if (over[3 * i] * a.x < 0) continue;
-        p.fromArray(over, 3 * i).sub(o);
-        const t = Math.round((p.dot(y) + before) / step), u = p.dot(x), v = p.dot(z);
-        if (t < 0 || t >= rows) continue;
-        const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
-        seen[at] = Math.min(seen[at], Math.hypot(u, v));
-      }
-      lid = seen.map((_, k) => {
-        let least = Infinity;
-        // It has to come clear of the hem before it can spread.
-        for (let r = -5; r <= 1; r++) for (let c = -1; c <= 1; c++) {
-          const t = Math.floor(k / turns) + r;
-          if (t >= 0 && t < rows) least = Math.min(least, seen[t * turns + (k + c + turns) % turns]);
-        }
-        return least;
-      });
-    }
-    tubes.push({ name, lid, origin: a.clone().addScaledVector(axis, -before), axis, side, front, rows, reach, caps, long: (rows - 1) * step, most: Math.max(...reach) });
+    // What hangs beside and behind a single raised one goes round the pelvis.
+    const long = (rows - 1) * step, round = one !== undefined && name === 'pelvis';
+    const lid = over && (round || name.startsWith('thigh') && (one === undefined || name.endsWith(sides[one]))) && roofOf({ o: o.addScaledVector(y, -before), axis: y, side: x, front: z, length: long + (round ? skirts : 0) }, over, { turns, step, slope: .5 });
+    tubes.push({ name, lid, origin: a.clone().addScaledVector(axis, -before), axis, side, front, rows, reach, caps, long, most: Math.max(...reach) });
   }
   const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5);
   tube('pelvis', middle.clone().setY(rest.spine_01.y + .3), middle, 0, .05, [.055, .055]);
@@ -198,12 +239,15 @@ function weave({ cols, rows, pattern, free, parted, give, stiff }) {
 // with the cloth around them, so it stays outside them all the way. Then it
 // falls onto the lap and the seat under its own weight.
 const bends = 60, falls = 330, smooths = 200, finish = 90, rate = 420, gap = .010;
-function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, links: { ends, limits } }, tubes, bent, frames, [raise, flex], { gravity, ahead, seat }, begin) {
+// Whether a place is over the thigh that starts at q, on its side of the body.
+const onto = (q, x, y, z) => x * q[0] > 0 && (x - q[0]) * q[3] + (y - q[1]) * q[4] + (z - q[2]) * q[5] >= 0;
+function* drape({ ring, pattern, free, carriers, slide, lead, wefts, apartness, links, wide }, tubes, bent, frames, [raise, flex, , one], { gravity, ahead, seat }, begin) {
   const count = pattern.length, size = count / 3, now = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count);
   const home = new Float64Array(count), last = new Float64Array(count), touched = new Uint8Array(size), out = new Float64Array(3);
-  let colliders;
+  const { skin, own } = carriers[one ?? 'both'], { ends, limits } = one === undefined ? links : wide;
+  let colliders, up;
   function bend(t, tubes) {
-    const set = frames(t * raise, t * flex, t * apart), over = t * degToRad(raise), under = t * degToRad(flex);
+    const set = frames(raise, flex, one, t), over = t * degToRad(raise), under = t * degToRad(flex);
     last.set(home);
     home.fill(0);
     limbs.forEach((name, n) => {
@@ -213,7 +257,7 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
         if (!w) continue;
         // In front the hips take up cloth and the knees give it out again. Let
         // it run along the legs by as much, and the other way behind them.
-        const x = pattern[i], y = pattern[i + 1] - over * slide[2 * j] + under * slide[2 * j + 1], z = pattern[i + 2];
+        const x = pattern[i], y = pattern[i + 1] - own[j] * (over * slide[2 * j] - under * slide[2 * j + 1]), z = pattern[i + 2];
         home[i] += w * (e[0] * x + e[4] * y + e[8] * z + e[12]);
         home[i + 1] += w * (e[1] * x + e[5] * y + e[9] * z + e[13]);
         home[i + 2] += w * (e[2] * x + e[6] * y + e[10] * z + e[14]);
@@ -223,29 +267,32 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
       const f = set[tube.name], turn = v => v.clone().transformDirection(f).toArray();
       return { ...tube, q: Float64Array.of(...tube.origin.clone().applyMatrix4(f).toArray(), ...turn(tube.axis), ...turn(tube.side), ...turn(tube.front)) };
     });
+    up = one !== undefined && colliders.find(({ name }) => name === 'thigh_' + sides[one]);
   }
   // The way out of the legs and the seat from a place, if it is inside.
   function clear(X, Y, Z, falling) {
     const x0 = X, y0 = Y, z0 = Z;
     for (let n = 0; n < colliders.length; n++) {
-      const { q, rows, reach, most, long, caps, lid } = colliders[n];
+      const { name, q, rows, reach, most, long, caps, lid } = colliders[n];
       const x = X - q[0], y = Y - q[1], z = Z - q[2], t = x * q[3] + y * q[4] + z * q[5];
       const past = t < 0 ? t : t > long ? t - long : 0, cap = caps[past > 0 ? 1 : 0];
-      if (past >= cap || past <= -cap) continue;
+      const roofed = lid && t >= 0 && t < (lid.rows - 1) * step && (up ? (name === up.name) === onto(up.q, X, Y, Z) : X * q[0] > 0);
+      if (!roofed && (past >= cap || past <= -cap)) continue;
       const u = x * q[6] + y * q[7] + z * q[8], v = x * q[9] + y * q[10] + z * q[11], square = u * u + v * v;
       if (square > (most + gap) * (most + gap) && !lid) continue;
       const row = clamp(t / step, 0, rows - 1.001), turn = quarter(u, v) * turns / 4, c = turn | 0, f = turn - c, h = row | 0, m = row - h;
       const a = h * turns + c % turns, b = h * turns + (c + 1) % turns;
       const wall = gap + (1 - m) * ((1 - f) * reach[a] + f * reach[b]) + m * ((1 - f) * reach[a + turns] + f * reach[b + turns]);
-      if (lid && !past && X * q[0] > 0) {
-        const top = lid[(m < .5 ? h : h + 1) * turns + (f < .5 ? c : c + 1) % turns], far = Math.sqrt(square);
-        if (far > top - .004 && far < top + .08) {
-          const pull = Math.max(wall, top - .004) / far - 1;
+      if (roofed) {
+        const top = roomUnder(lid, t, u, v) - .004, far = Math.sqrt(square);
+        if (far > top && far < top + .08) {
+          const pull = Math.max(past ? 0 : wall, top) / far - 1;
           X += pull * (u * q[6] + v * q[9]);
           Y += pull * (u * q[7] + v * q[10]);
           Z += pull * (u * q[8] + v * q[11]);
           continue;
         }
+        if (past >= cap || past <= -cap) continue;
       }
       // Straight out of a tube, and away from the middle of its end.
       const share = past * past / (cap * cap) + square / (wall * wall);
@@ -309,6 +356,8 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
   const first = begin ? bends + smooths : 0;
   bend(begin ? 1 : 0, begin ? bent : tubes);
   now.set(begin ?? home);
+  // On knees that are higher than the hips, cloth stays where it was laid.
+  const slope = Math.max(0, -(gravity[1] * ahead[1] + gravity[2] * ahead[2]));
   const g = 9.8 / rate ** 2, drag = Math.exp(-5 / rate), most = 1.8 / rate, steps = begin ? first + finish : bends + falls;
   for (let k = first; k < steps; k++) {
     const falling = k >= bends, passes = falling ? 1 : 4;
@@ -318,11 +367,11 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
     }
     old.set(now);
     // A hand smooths the lap towards the knees before the cloth comes to rest.
-    const sweep = falling ? 1.2 * (1 - smoothstep(k - bends, .6 * smooths, smooths)) : 0, grip = sweep ? .05 : .5;
+    const smoothing = falling ? 1.2 * (1 - smoothstep(k - bends, .6 * smooths, smooths)) : 0, grip = smoothing ? .05 : .5, sweep = smoothing + slope;
     for (let j = 0, i = 0; j < size; j++, i += 3) {
       const f = free[j], hold = f ? .1 * (1 - f) : 1;
       for (let a = 0; a < 3; a++) {
-        if (f && falling) now[i + a] += f * (clamp(drag * speed[i + a], -most, most) + g * (gravity[a] + sweep * lead[j] * ahead[a]));
+        if (f && falling) now[i + a] += f * (clamp(drag * speed[i + a], -most, most) + g * (gravity[a] + sweep * own[j] * lead[j] * ahead[a]));
         if (hold) now[i + a] += hold * (home[i + a] - now[i + a]);
       }
     }
@@ -376,18 +425,31 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
   return now;
 }
 
-export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false }, beneath, over) {
+export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false }, beneath, over) {
   const { rest, frames, joints } = legsOf(figure), tubes = tubesOf(rest, beneath);
   const hip = rest.thigh_l, knee = rest.calf_l;
+  // Hand the cloth over from the pelvis to the thighs and on to the shins, and
+  // from the left leg to the right across the lap.
+  function carried(x, y, thigh = smoothstep(hip.y - y, -.07, .10)) {
+    const left = smoothstep(x, -hip.x, hip.x), shin = smoothstep(knee.y - y, -.10, .10);
+    return [1 - thigh, ...[left, 1 - left].flatMap(w => [w * thigh * (1 - shin), w * thigh * shin])];
+  }
   function clothOf({ cols, rows, pattern, free, parted }) {
     const size = pattern.length / 3, all = [...Array(size).keys()];
-    // Hand the cloth over from the pelvis to the thighs and on to the shins,
-    // and from the left leg to the right across the lap.
-    const skin = Float64Array.from(all.flatMap(j => {
-      const x = pattern[3 * j], y = pattern[3 * j + 1], left = smoothstep(x, -hip.x, hip.x);
-      const thigh = smoothstep(hip.y - y, -.07, .10), shin = smoothstep(knee.y - y, -.10, .10);
-      return [1 - thigh, ...[left, 1 - left].flatMap(w => [w * thigh * (1 - shin), w * thigh * shin])];
-    }));
+    const both = Float64Array.from(all.flatMap(j => carried(pattern[3 * j], pattern[3 * j + 1])));
+    // A leg that rises by itself takes only the cloth in front of it along.
+    const carriers = { both: { skin: both, own: new Float64Array(size).fill(1) } };
+    if (round) sides.forEach((_, one) => {
+      const skin = both.slice(), own = new Float64Array(size);
+      for (const j of all) {
+        const k = limbs.length * j + 1, thigh = both[k] + both[k + 2], shin = both[k + 1] + both[k + 3], left = one ? -pattern[3 * j] : pattern[3 * j];
+        own[j] = smoothstep(left, -hip.x, .6 * hip.x) * smoothstep(pattern[3 * j + 2] - hip.z, -.04, .05);
+        const [up, down] = [one, 1 - one].map(n => k + 2 * n);
+        skin[up] = own[j] * thigh; skin[up + 1] = own[j] * shin;
+        skin[down] = (1 - own[j]) * thigh; skin[down + 1] = (1 - own[j]) * shin;
+      }
+      carriers[one] = { skin, own };
+    });
     const slide = Float64Array.from(all.flatMap(j => {
       const y = pattern[3 * j + 1], z = pattern[3 * j + 2] - hip.z;
       // A sitter pulls the cloth taut over the lap.
@@ -405,7 +467,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       const r = Math.floor(j / cols), c = j % cols;
       return [at(r - 1, c), at(r + 1, c), parted(at(r, c - 1)) ? j : at(r, c - 1), parted(j) ? j : at(r, c + 1)];
     }));
-    return { ring, pattern, free, skin, slide, lead, wefts, apartness: { cols, close: .7 * 2.4 / cols }, links: weave({ cols, rows, pattern, free, parted, give, stiff }) };
+    return { ring, pattern, free, carriers, slide, lead, wefts, apartness: { cols, close: .7 * 2.4 / cols }, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: round && weave({ cols, rows, pattern, free, parted, give: give * round, stiff }) };
   }
   const cloth = clothOf({ cols, rows, pattern, free, parted }), half = { cols: cols / 2, rows: rows / 2 };
   const every = [...Array(half.cols * (half.rows + 1)).keys()].map(j => 2 * cols * Math.floor(j / half.cols) + 2 * (j % half.cols));
@@ -443,17 +505,40 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     around(/calf/, p => { if (dot(p, up) < height) edge = Math.min(edge, dot(p, ahead) - .025); });
     edge = Math.max(edge, dot(calf, ahead) - .2);
     return { up, ahead, hips: tuck ? hips + gap + .004 : Infinity, height: height - .003, edge, wide: Math.max(.225, wide + .015), round: .04,
-      // The feet stand on the floor.
-      floor: Math.min(...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
+      // The feet stand on the floor, unless they are up in the air.
+      floor: Math.min(height - .15, ...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
+  }
+  // A coat on top lies over a leg by itself as it does over two, and hangs on
+  // the other side.
+  const roofOver = ([raise, flex, lean, one]) => over?.([raise, flex, lean], joints(frames(raise, flex, one)), one);
+  // Cloth carried along as the legs go from one place to another.
+  function moved(shape, from, to, { skin }) {
+    const turns = limbs.map(name => to[name].clone().multiply(from[name].clone().invert())), out = new Float64Array(shape.length), p = new Vector3();
+    for (let j = 0; j < shape.length / 3; j++) turns.forEach((turn, n) => {
+      const w = skin[limbs.length * j + n];
+      if (!w) return;
+      p.fromArray(shape, 3 * j).applyMatrix4(turn);
+      out[3 * j] += w * p.x; out[3 * j + 1] += w * p.y; out[3 * j + 2] += w * p.z;
+    });
+    return out;
+  }
+  function before(raise, flex, one) {
+    const [, low] = alone.raise, [, , middle] = alone.flex, next = (all, v, way) => all[all.indexOf(v) + way];
+    if (flex !== middle) return [raise, next(alone.flex, flex, flex > middle ? -1 : 1), 0, one];
+    return raise > low && [next(alone.raise, raise, -1), flex, 0, one];
   }
   function* solve(at) {
-    const [raise, flex, lean] = at;
+    const [raise, flex, lean, one] = at;
     if (raise === knots.raise[0]) return {};
-    const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, { ...beneath, points: beneath.pose(pose, raise, flex) }, set, tubes, { pad, over: over?.(at, pose) });
-    const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: seatFor(bent, set, raise, flex, lean) };
-    const travelled = yield* drape(coarse, tubes, bent, frames, at, scene);
-    const shape = yield* drape(cloth, tubes, bent, frames, at, scene, refine(travelled));
-    return { shape, joints: pose };
+    const set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, { ...beneath, points: beneath.pose(pose, raise, flex) }, set, tubes, { pad, over: roofOver(at), one });
+    const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: one === undefined ? seatFor(bent, set, raise, flex, lean) : null };
+    // Knees up at the chest press the cloth into a narrow crease. Take the legs
+    // there from the last pose before it, with the cloth as it lay.
+    // A leg by itself takes every fold on from the pose before.
+    const from = one === undefined ? raise > knots.raise.at(-2) && [knots.raise.at(-2), flex, lean] : before(raise, flex, one), eased = from && (yield* settled(from));
+    const start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one ?? 'both']) : refine(yield* drape(coarse, tubes, bent, frames, at, scene));
+    const shape = yield* drape(cloth, tubes, bent, frames, at, scene, start);
+    return { shape, joints: pose, at };
   }
 
   // The angles of the live skeleton, whichever solver moved it.
@@ -478,29 +563,93 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     if (!solutions.has(key)) solutions.set(key, yield* solve(at));
     return solutions.get(key);
   }
+  // The room beneath a coat at a corner of the grid, from the thighs and behind
+  // them from the middle of the pelvis: how much a place on the skirt has left,
+  // and which way is out.
+  function beneathRoof(at) {
+    const [raise, flex, , one] = at, over = roofOver(at), set = frames(raise, flex, one), fine = { turns: 192, step: .004, slope: .8 };
+    const about = (o, end) => {
+      const axis = end.clone().sub(o), length = axis.length(), side = new Vector3(1, 0, 0);
+      axis.normalize();
+      side.addScaledVector(axis, -axis.x).normalize();
+      const frame = { o, axis, side, front: new Vector3().crossVectors(axis, side), length };
+      return { ...frame, reach: length + past, roof: roofOf(frame, over, fine) };
+    };
+    const [left, right] = sides.map((s, i) => one === undefined || one === i ? about(...['thigh_', 'calf_'].map(name => rest[name + s].clone().applyMatrix4(set['thigh_' + s]))) : null);
+    const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5), behind = about(middle.clone().setY(rest.spine_01.y + .05), one === undefined ? middle : middle.clone().setY(middle.y - skirts));
+    return (X, Y, Z, out) => {
+      let place = (X > 0 ? left : right) ?? behind, x, y, z, t;
+      while (true) {
+        const { o, axis } = place;
+        x = X - o.x; y = Y - o.y; z = Z - o.z;
+        t = x * axis.x + y * axis.y + z * axis.z;
+        if (t >= 0 || place === behind) break;
+        place = behind;
+      }
+      if (t < 0 || t > place.reach) return Infinity;
+      const { side, front, roof } = place, u = x * side.x + y * side.y + z * side.z, v = x * front.x + y * front.y + z * front.z, far = Math.sqrt(u * u + v * v) || 1e-9;
+      for (const [a, k] of [[0, 'x'], [1, 'y'], [2, 'z']]) out[a] = (u * side[k] + v * front[k]) / far;
+      return roomUnder(roof, t, u, v) - far;
+    };
+  }
+  // How near each node of a solved shape lies to every limb, as shares.
+  function lying(shape, [raise, flex, , one]) {
+    const set = frames(raise, flex, one), out = new Float32Array(limbs.length * shape.length / 3);
+    const ends = limbs.map((name, n) => (n ? [name, (name.startsWith('thigh') ? 'calf_' : 'foot_') + name.at(-1)] : ['spine_01', 'pelvis']).map(joint => rest[joint].clone().applyMatrix4(set[name])));
+    const spans = ends.map(([a, b]) => [a, b.clone().sub(a)]), p = new Vector3();
+    for (let j = 0; j < shape.length / 3; j++) {
+      let sum = 0;
+      spans.forEach(([a, axis], n) => {
+        p.fromArray(shape, 3 * j).sub(a);
+        const w = p.addScaledVector(axis, -clamp(p.dot(axis) / axis.lengthSq(), 0, 1)).lengthSq() ** -3;
+        sum += out[limbs.length * j + n] = w;
+      });
+      for (let n = 0; n < limbs.length; n++) out[limbs.length * j + n] /= sum;
+    }
+    return out;
+  }
   return {
     rows,
+    carried,
+    lying,
+    beneathRoof,
     left: x => smoothstep(x, -hip.x, hip.x),
     // The solved shapes around the pose, each with its share for the left and
     // for the right leg. Nothing while the wearer stands.
     shapes(bake) {
-      const grid = poseGrid([knots.raise, knots.flex, knots.lean], function* (at) {
-        const solved = yield* settled(at);
+      const gridOf = (axes, one) => poseGrid(axes, function* (at) {
+        const solved = yield* settled(at.length > 2 ? at : [...at, 0, one]);
         yield;
         return { moved: bake(solved), shares: [0, 0] };
       }, { snap: .04 });
-      const live = () => {
+      const grid = gridOf([knots.raise, knots.flex, knots.lean]), ones = round && sides.map((_, i) => gridOf([alone.raise, alone.flex], i));
+      const collect = visit => {
         const used = new Set();
-        angles().forEach((at, i) => grid.around(at, (corner, weight) => {
+        visit((corner, left, right) => {
           if (!corner.moved) return;
           if (!used.has(corner)) corner.shares.fill(0);
           used.add(corner);
-          corner.shares[i] += weight;
-        }));
+          corner.shares[0] += left;
+          corner.shares[1] += right;
+        });
         return used.size ? [...used] : null;
       };
-      live.at = angles => { let found; grid.around(angles, corner => { found = corner.moved; }); return found; };
-      live.ahead = () => grid.ahead([90, 90, 0]);
+      // Each side of the cloth goes with its own leg.
+      const pair = (all, take, share = 1) => all.forEach((at, i) => grid.around(at, (corner, weight) => take(corner, i ? 0 : share * weight, i ? share * weight : 0)));
+      const live = () => collect(take => {
+        const all = angles(), high = +(all[1][0] > all[0][0]), [most, least] = [all[high][0], all[1 - high][0]].map(raise => clamp((raise - lapOnset[0]) / (90 - lapOnset[0]), 0, 1));
+        if (!most) return;
+        const share = ones ? Math.max(smoothstep(least / most, 0, .8), 1 - smoothstep(all[high][0] - all[1 - high][0], 4, 12)) : 1;
+        if (share) pair(all, take, share);
+        if (share === 1) return;
+        const [raise] = all[high], rest = (1 - share) * skirtOnset(raise, all[1 - high][0]) / skirtOnset(raise, 0);
+        if (rest) ones[high].around(all[high].slice(0, 2), (corner, weight) => take(corner, rest * weight, rest * weight));
+      });
+      live.at = angles => { const found = []; grid.around(angles, ({ moved }, weight) => { if (moved) found.push([moved, weight]); }); return found; };
+      live.ahead = function* () {
+        yield* grid.ahead([90, 90, 0]);
+        for (const one of ones || []) yield* one.ahead([60, 80]);
+      };
       return live;
     },
   };

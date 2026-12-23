@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Ray, Vector3 } from 'three';
 import { assembleHuman, contract, setWatchTime } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { accessorySuite, identities, poses } from './support/catalog.mjs';
+import { accessorySuite, everybody, poses } from './support/catalog.mjs';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -27,7 +27,7 @@ function pixel(human, x, y) {
 
 test('a smart screen is a lit picture on true black, sharp enough for a macro', () => {
   for (const watch of watches) {
-    const human = wearing(watch, { quality: 'studio' }), { material } = screenOf(human), { data, width, height } = material.map.image;
+    const human = wearing(watch, { level: 'preview' }), { material } = screenOf(human), { data, width, height } = material.map.image;
     assert.ok(Math.max(width, height) >= 768, watch.id + ' picture size');
     assert.equal(material.map.colorSpace, 'srgb');
     assert.equal(material.emissiveMap, material.map);
@@ -124,8 +124,8 @@ test('the picture reads upright and unmirrored on either wrist', () => {
 test('lower qualities drop the fine features and stay light', () => {
   const triangles = human => draws(human).reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0);
   for (const watch of watches) {
-    const [low, standard, studio] = ['low', 'standard', 'studio'].map(quality => {
-      const human = wearing(watch, { quality }), size = { count: triangles(human), pixels: screenOf(human).material.map.image.height };
+    const [low, standard, studio] = ['crowd', 'live', 'preview'].map(quality => {
+      const human = wearing(watch, { level: quality }), size = { count: triangles(human), pixels: screenOf(human).material.map.image.height };
       human.dispose();
       return size;
     });
@@ -142,7 +142,7 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' smart watches rest on the back of the wrist', async () => {
     const base = await loadHuman(join(folder, file)), point = new Vector3();
-    for (const identity of identities) for (const watch of watches) for (const socket of ['wrist_l', 'wrist_r']) {
+    for (const identity of everybody) for (const watch of watches) for (const socket of ['wrist_l', 'wrist_r']) {
       const human = assembleHuman(base, { accessories: [{ ...watch, socket }], ...identity });
       human.setPose(poses.neutral);
       human.root.updateMatrixWorld(true);

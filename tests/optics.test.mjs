@@ -205,7 +205,7 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' draws the same pupil at every level and tracks the moving lids', async () => {
     const base = await loadHuman(join(folder, file));
-    const low = assembleHuman(base, { quality: 'low' });
+    const low = assembleHuman(base, { level: 'crowd' });
     assert.ok(!find(low, 'lash_fibres') && !find(low, 'waterline'));
     for (const size of [.15, .85]) {
       low.setPose({ pupilSize: size });
@@ -214,8 +214,8 @@ for (const file of folder ? await readdir(folder) : []) {
     low.dispose();
 
     const morphs = { face_narrow: .4, height_delta: -.7 };
-    for (const quality of ['standard', 'studio']) {
-      const h = assembleHuman(base, { quality, morphs, irisHex: '#347570', heightScale: .92 });
+    for (const quality of ['live', 'preview']) {
+      const h = assembleHuman(base, { level: quality, morphs, irisHex: '#347570', heightScale: .92 });
       h.setPose({ eyes: { yaw: -35, pitch: 30 }, pupilSize: .85, joints: { head: { yaw: 27 } } });
       close(painted(h, 1), .85, .02);
       // Both eyes turn about their own joints, out to the corneal apex.
@@ -227,7 +227,7 @@ for (const file of folder ? await readdir(folder) : []) {
         close(world(eyes, apex[k]).distanceTo(at), 0, 2e-5);
       }
       if (h.meta.appearance.quality !== 'low') checkFeatures(h);
-      if (quality === 'standard') checkFilm(h);
+      if (quality === 'live') checkFilm(h);
       h.dispose();
     }
   });

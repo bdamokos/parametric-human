@@ -367,9 +367,10 @@ const limbs = [/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/, /^(thi
 const [TRUNK, ARM, LEG, REST] = [0, 1, 2, 3];
 const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, dome = .17;
 
-// Every visible vertex of the skin and clothes, at both levels of detail, in
-// the space of the figure's root (metres). Call pose() after the clothes have
-// settled. The parts below are fitted to these points again for each pose.
+// Every visible vertex of the skin and clothes at the detailed level, in the
+// space of the figure's root (metres). A bag keeps its place when the level
+// changes. Call pose() after the clothes have settled. The parts below are
+// fitted to these points again for each pose.
 function wearer(figure) {
   const { bones, skeleton, root } = figure;
   const names = skeleton.bones.map(({ name }) => name), group = names.map(name => {
@@ -377,7 +378,7 @@ function wearer(figure) {
     return i < 0 ? TRUNK : [ARM, LEG, REST][i];
   });
   const shin = names.map(name => /^calf/.test(name)), knees = ['calf_l', 'calf_r'].map(name => bones[name]);
-  const layers = [...new Set(figure.lod.flat())].filter(mesh => mesh.isSkinnedMesh && dressedSurfaces('', mesh.material.name)).map(mesh => {
+  const layers = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && dressedSurfaces('', mesh.material.name)).map(mesh => {
     const { geometry } = mesh, { index, attributes: { skinIndex, skinWeight } } = geometry, used = new Map(), upper = [], lower = [];
     const part = i => {
       const share = [0, 0, 0, 0];
@@ -833,7 +834,7 @@ function bag(id, sockets, design) {
       const kit = {
         side: options.side ?? (socket.endsWith('_r') ? -1 : 1), color: options.color,
         finish(name, { swatch: weave, kind, ...settings }) {
-          const look = weaves[weave], map = look && figure.detail.textures ? own(swatch(weave)) : null;
+          const look = weaves[weave], map = look && figure.atLeast('trim', 'fitted') ? own(swatch(weave)) : null;
           const material = own(new MeshStandardMaterial({
             name: 'Accessory_' + id + '_' + name, metalness: .02, roughness: look?.roughness ?? .6, map, bumpMap: map, bumpScale: look?.bump ?? 1, ...settings,
           }));
@@ -935,7 +936,7 @@ function bag(id, sockets, design) {
         }
       }
       write();
-      return { afterPose() { body.pose(); fit(body, contour(body)); write(); } };
+      return { contact: true, afterPose() { body.pose(); fit(body, contour(body)); write(); } };
     },
   };
 }

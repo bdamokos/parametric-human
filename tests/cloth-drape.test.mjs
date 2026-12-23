@@ -122,7 +122,7 @@ const clothes = meshes => ['Garment_top', 'Garment_bottom'].map(name => find(mes
 
 test('studio panel positions and normals are independent of pose history and LOD', () => {
   const base = syntheticHuman(), wardrobe = ['basic_top', 'trousers'];
-  const studio = assembleHuman(base, { quality: 'studio', wardrobe });
+  const studio = assembleHuman(base, { level: 'preview', wardrobe });
   // Each level folds when it is shown.
   const snapshot = () => studio.lod.flatMap((meshes, level) => {
     studio.setLOD(level);
@@ -146,9 +146,9 @@ test('studio panel positions and normals are independent of pose history and LOD
 
 test('simple fabric bypasses studio settling', () => {
   const base = syntheticHuman(), wardrobe = ['basic_top', 'trousers'];
-  const recipe = { wardrobe, pose: seated, detail: { cloth: 'simple' } };
-  const low = assembleHuman(base, { ...recipe, quality: 'low' });
-  const studio = assembleHuman(base, { ...recipe, quality: 'studio' });
+  const recipe = { wardrobe, pose: seated };
+  const low = assembleHuman(base, { ...recipe, level: 'crowd' });
+  const studio = assembleHuman(base, { ...recipe, level: { name: 'preview', cloth: 'plain' } });
   const positions = h => h.lod.flatMap(clothes).map(mesh => mesh.geometry.attributes.position.array);
   assert.deepEqual(positions(studio), positions(low));
   low.dispose();
@@ -200,8 +200,8 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' studio shirt and legs settle clear of visible skin, trim and adjacent layers', async () => {
     const base = await loadHuman(join(folder, file)), wardrobe = ['long_sleeve', 'trousers', 'shoes'];
-    const standard = assembleHuman(base, { quality: 'standard', wardrobe });
-    const studio = assembleHuman(base, { quality: 'studio', wardrobe });
+    const standard = assembleHuman(base, { level: 'live', wardrobe });
+    const studio = assembleHuman(base, { level: 'preview', wardrobe });
     for (const pose of [standing, seated, overhead]) {
       studio.setPose(pose);
       standard.setPose(pose);

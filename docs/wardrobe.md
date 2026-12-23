@@ -6,7 +6,7 @@ Give `assembleHuman` a list of IDs or objects with an `id`. Set `color` and, on 
 import { assembleHuman } from 'parametric-human';
 
 const figure = assembleHuman(base, {
-  quality: 'studio',
+  level: 'preview',
   wardrobe: [
     { id: 'oxford_shirt', color: '#f1ebdd', buttoned: false },
     { id: 'blazer', color: '#3e5367', trim: '#2c4052' },
@@ -59,7 +59,7 @@ The torso patterns use cross-sections of the fitted body. An internal support fo
 
 The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe, so the fold forms where the leather stops it. Shorts and elastic jogger cuffs have no break option.
 
-At `standard` and `studio` quality the patterns use seeded textile swatches with grain, relief and roughness. The `low` preset uses simple materials and the coarser LOD. Shoes share one fitted mesh across both LODs.
+With `cloth: 'woven'` or better the patterns use seeded textile swatches with grain, relief and roughness. `plain` cloth uses simple materials. Shoes share one fitted mesh across both LODs.
 
 ### What the cloth model simulates
 

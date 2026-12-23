@@ -152,7 +152,7 @@ function style(id, number, family, section) {
   const i = (number + 4) % cast[family].length;
   const az = footwear ? (first ? -26 : 46) : (first ? [-12, -6, -16, -9, -19, -5] : [25, 34, 24, 32, 21, 36])[i];
   const pose = standing(family, i, section, az, outfits[id]);
-  const recipe = { quality: 'studio', ...cast[family][i], wardrobe: outfits[id], pose };
+  const recipe = { level: 'preview', ...cast[family][i], wardrobe: outfits[id], pose };
   // Keep the ends above standing and rolled collars.
   if (recipe.hair.id === 'bob' && ['rib_turtleneck', 'pique_polo'].some(top => recipe.wardrobe.includes(top))) {
     recipe.hair = { ...recipe.hair, id: 'bun' };
@@ -209,7 +209,7 @@ export const heroes = heroOutfits.map(({ id, wardrobe, angles, modelIndex, below
     const styling = { ...cast[family][modelIndex] };
     if (id === 'C') styling.hair = { id: 'bun', color: '#362021' };
     if (id === 'A') pose.joints.head.pitch = 1;
-    recipes[family] = { quality: 'studio', build, ...styling, wardrobe, pose };
+    recipes[family] = { level: 'preview', build, ...styling, wardrobe, pose };
     cameras[family] = { az, el: 3, width: 800, pixels: 1700, detailAz, belowWaist };
   });
   return { id, recipes, cameras };

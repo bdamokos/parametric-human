@@ -99,7 +99,7 @@ for (const family of folder ? ['female', 'male'] : []) {
     const turned = { joints: { head: { yaw: 30 } }, eyes: { pitch: 25 }, morphs: { expr_brow_raise: 1 } };
     for (const { id } of catalog) {
       if (id === 'glasses_chain') continue;
-      const human = assembleHuman(base, { quality: 'studio', accessories: [id] });
+      const human = assembleHuman(base, { level: 'preview', accessories: [id] });
       for (const pose of id === 'glasses' ? [{}, blink, turned] : [{}]) {
         const result = spawnSync(blender, ['--background', '--factory-startup', '--threads', '2',
           '--python-exit-code', '1', '--python-expr', verify, '--', renderer],

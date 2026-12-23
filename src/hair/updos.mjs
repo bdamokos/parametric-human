@@ -20,24 +20,43 @@ const behind = axis => aim(PI, axis);
 const bodies = new WeakMap(), cell = 30;
 function body(figure, fit) {
   if (bodies.has(fit)) return bodies.get(fit);
-  const cells = new Map();
-  const slot = (x, y, z) => ((Math.floor(x / cell) + 64) * 128 + Math.floor(y / cell) + 64) * 128 + Math.floor(z / cell) + 64;
+  const cells = new Map(), flank = [], faces = new Map(), patch = 10;
+  const slot = (x, y, z) => ((Math.floor(x / cell) + 128) * 256 + Math.floor(y / cell) + 128) * 256 + Math.floor(z / cell) + 128;
   for (const mesh of figure.lod[0]) {
     const bare = mesh.material.name === contract.asset.materials.skin;
     if (!bare && !(mesh.isSkinnedMesh && mesh.material.name.startsWith('Garment_'))) continue;
-    const points = fittedPositions(mesh), index = mesh.geometry.index.array;
+    const points = fittedPositions(mesh), { index, userData: { sourceIndex, fullIndex } } = mesh.geometry;
     const at = i => v().fromArray(points, 3 * i).sub(fit.origin).multiplyScalar(1000);
-    for (let k = 0; k < index.length; k += 3) {
-      const [a, b, c] = [at(index[k]), at(index[k + 1]), at(index[k + 2])];
+    const sample = ({ array }, visit) => {
+      for (let k = 0; k < array.length; k += 3) {
+        const [a, b, c] = [at(array[k]), at(array[k + 1]), at(array[k + 2])];
+        if (a.y < -480 || abs(a.x) > 250) continue;
+        const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+        const centre = a.clone().add(b).add(c).divideScalar(3), face = new Triangle(a, b, c);
+        for (const p of [a, b, c, centre, a.clone().lerp(b, .5), b.clone().lerp(c, .5), c.clone().lerp(a, .5)]) visit({ p, n, bare, face });
+      }
+    };
+    sample(index, found => {
+      const key = slot(found.p.x, found.p.y, found.p.z);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(found);
+    });
+    // The bare triangles by the patches they reach into, for foot().
+    if (bare) for (let k = 0; k < index.array.length; k += 3) {
+      const [a, b, c] = [at(index.array[k]), at(index.array[k + 1]), at(index.array[k + 2])];
       if (a.y < -480 || abs(a.x) > 250) continue;
-      const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-      const centre = a.clone().add(b).add(c).divideScalar(3), face = new Triangle(a, b, c);
-      for (const p of [a, b, c, centre, a.clone().lerp(b, .5), b.clone().lerp(c, .5), c.clone().lerp(a, .5)]) {
-        const key = slot(p.x, p.y, p.z);
-        if (!cells.has(key)) cells.set(key, []);
-        cells.get(key).push({ p, n, bare, face });
+      const entry = { face: new Triangle(a, b, c), n: b.clone().sub(a).cross(c.clone().sub(a)).normalize(), query: 0 };
+      const [low, high] = ['min', 'max'].map(end => ['x', 'y', 'z'].map(axis => Math.floor(Math[end](a[axis], b[axis], c[axis]) / patch)));
+      for (let x = low[0]; x <= high[0]; x++) for (let y = low[1]; y <= high[1]; y++) for (let z = low[2]; z <= high[2]; z++) {
+        const key = slot(x * cell, y * cell, z * cell);
+        if (!faces.has(key)) faces.set(key, []);
+        faces.get(key).push(entry);
       }
     }
+    // The ears are looked for on the faces of the base, so the hairline stays where it is when the head is subdivided.
+    if (bare) sample(sourceIndex ?? fullIndex ?? index, found => {
+      if (abs(found.p.y - fit.centre.y + 22) < 52 && abs(found.p.z - fit.centre.z) < 55) flank.push(found);
+    });
   }
   function near(p, reach, visit) {
     const span = Math.ceil(reach / cell) * cell;
@@ -55,19 +74,28 @@ function body(figure, fit) {
   }
   // The point of the bare skin closest to p and the direction off the skin
   // there. The scalp is coarse, so measure to its triangles, not to samples.
+  // Cards ask for many of these, so look outwards from p patch by patch.
+  const q = v(), found = v();
+  let query = 0;
   function foot(p) {
-    const first = nearest(p, 30, true);
-    if (!first) return null;
-    const limit = (first.p.distanceTo(p) + 14) ** 2, seen = new Set(), q = v();
-    let best = first.p, n = first.n, least = Infinity;
-    near(p, 30, sample => {
-      if (!sample.bare || seen.has(sample.face) || sample.p.distanceToSquared(p) > limit) return;
-      seen.add(sample.face);
-      const distance = sample.face.closestPointToPoint(p, q).distanceToSquared(p);
-      if (distance < least) [best, n, least] = [q.clone(), sample.n, distance];
-    });
-    const away = p.clone().sub(best);
-    return { q: best, n: away.dot(n) > .05 ? away.normalize() : n };
+    const [x, y, z] = [p.x, p.y, p.z].map(value => Math.floor(value / patch));
+    let near = null, least = 30 * 30;
+    query++;
+    for (let ring = 0; ring <= 30 / patch; ring++) {
+      for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
+        const step = Math.max(abs(i), abs(j)) === ring ? 1 : 2 * ring;
+        for (let k = -ring; k <= ring; k += step) for (const entry of faces.get(slot((x + i) * cell, (y + j) * cell, (z + k) * cell)) ?? []) {
+          if (entry.query === query) continue;
+          entry.query = query;
+          const distance = entry.face.closestPointToPoint(p, q).distanceToSquared(p);
+          if (distance < least) [near, least] = [entry, distance], found.copy(q);
+        }
+      }
+      if (least <= (ring * patch) ** 2) break;
+    }
+    if (!near) return null;
+    const away = p.clone().sub(found);
+    return { q: found.clone(), n: away.dot(near.n) > .05 ? away.normalize() : near.n };
   }
   // Move a point out to `room` millimetres over the skin or cloth nearest to it.
   function clear(p, room) {
@@ -107,7 +135,6 @@ function body(figure, fit) {
   // The ears are the skin at the side of the head that does not face
   // outwards. `wide` is the half-width of the skull above them.
   const ear = { top: -Infinity, front: -Infinity, back: Infinity, wide: 0 };
-  const flank = [...cells.values()].flat().filter(({ p, bare }) => bare && abs(p.y - fit.centre.y + 22) < 52 && abs(p.z - fit.centre.z) < 55);
   for (const { p, n } of flank) if (abs(p.x) > .85 * fit.radii.x && n.x * Math.sign(p.x) < .2) {
     ear.top = Math.max(ear.top, p.y), ear.front = Math.max(ear.front, p.z), ear.back = Math.min(ear.back, p.z);
   }
@@ -357,11 +384,12 @@ function loft(d, volume) {
 // One card lying on the head along a curve. `rest(p, slack)` seats a point
 // of the curve on the skin and returns the direction off the skin there, so
 // the card lies flat on it. Rows far apart need slack, since the card runs
-// straight between them over the ridges of the skin.
+// straight between them over the ridges of the skin. They stand close where
+// the roots fade in, and nowhere so far apart that a card cuts behind the ear.
 function card(cards, curve, rest, steps, lane, half, lift, drift) {
   const slack = Math.min(2, (curve.getLength() / steps / 12) ** 2);
   cards.ribbon(steps, lane, t => {
-    const p = curve.getPoint(t), side = curve.getTangent(t).cross(rest(p, slack)).normalize(), w = half(t);
+    const s = t ** 1.4, p = curve.getPointAt(s), side = curve.getTangentAt(s).cross(rest(p, slack)).normalize(), w = half(t);
     p.addScaledVector(side, drift(t));
     const up = rest(p, slack);
     // In a hollow of the skin the edges of a broad card come closer to it

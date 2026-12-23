@@ -1,21 +1,14 @@
 # Rebuilding the gallery
 
-To rebuild the 11 WebP sheets from 86 Cycles frames, follow the [builder setup](building.md) and set `MPFB_ASSETS_DIR`. Install ImageMagick 7 with WebP support, DejaVu Sans and DejaVu Sans Mono. Run the commands from the repository root.
+To rebuild the 10 WebP sheets from 83 Cycles frames, follow the [builder setup](building.md) and set `MPFB_ASSETS_DIR`. Install ImageMagick 7 with WebP support, DejaVu Sans and DejaVu Sans Mono. Run the commands from the repository root.
 
 ```bash
 npm ci
 frames=$(mktemp -d)
-for tier in low standard studio; do
-  blender -b --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- \
-    --out "$frames/bases-$tier" --quality "$tier"
-  blender -b --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- \
-    "$frames/bases-$tier"
-done
-HUMAN_BASES="$frames/bases-studio" node scripts/studio/capture.mjs "$frames" \
-  '^(?!(tier-low|tier-standard)$)'
-for tier in low standard; do
-  HUMAN_BASES="$frames/bases-$tier" node scripts/studio/capture.mjs "$frames" "^tier-$tier$"
-done
+blender -b --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- \
+  --out "$frames/bases" --quality studio
+blender -b --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- "$frames/bases"
+HUMAN_BASES="$frames/bases" node scripts/studio/capture.mjs "$frames"
 PLATE_SAMPLES=72 blender -b --factory-startup --python-exit-code 1 \
   --python scripts/studio/render.py -- "$frames" '^(?!(face-|acting-|iris-))'
 PLATE_SAMPLES=88 blender -b --factory-startup --python-exit-code 1 \
@@ -42,7 +35,7 @@ Cycles defaults to CPU and 72 samples. Set `PLATE_DEVICE` to a backend such as `
 - **Optics.** Only `pupilSize` changes across the three close-ups. The ratio is the one seen through the cornea.
 - **Build.** Camera, clothing and pose stay fixed. Joint studies use the original triangles, neutral shading and raking light. Coincident skin vertices share normals across UV seams.
 - **Stature.** Projection scale stays fixed while stature, age and hair tint vary together. The age key changes facial shape.
-- **Quality.** Each portrait pairs its base build with the matching runtime preset. Other dressed scenes use studio quality.
+- **Level.** Dressed scenes use `preview`.
 
 ## Style sheets
 

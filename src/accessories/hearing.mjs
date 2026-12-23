@@ -316,7 +316,7 @@ function device(id) {
   const implant = id === 'cochlear_implant', classic = id === 'hearing_aid_classic';
   return part(id, ['ear_l', 'ear_r'], context => {
     const { figure, side, color, options, finish } = context;
-    const fine = tiers[figure.quality] ?? 1, count = n => max(6, 2 * round(n * fine / 2));
+    const fine = tiers[figure.detail.trim] ?? 1, count = n => max(6, 2 * round(n * fine / 2));
     const surface = options.finish ?? (implant || classic ? 'matte' : 'metallic');
     const cover = options.hairCover ?? 'auto';
     if (implant && !['auto', 'over', 'mixed', 'exposed'].includes(cover)) {
@@ -329,8 +329,8 @@ function device(id) {
     const coilColor = shade(options.coilColor ?? housingColor);
     const shell = (name, shapes) => draw(name, name === 'coil' ? coilColor : housingColor, shapes, metal ? .72 : .06, metal ? .33 : .63);
     const ear = measureEar(context);
-    const body = classic ? classicHousing(ear, count, fine > 1, figure.detail.textures, shell, draw)
-      : housing(ear, implant, count, fine > 1, figure.detail.textures, shell, draw);
+    const body = classic ? classicHousing(ear, count, fine > 1, figure.atLeast('trim', 'fitted'), shell, draw)
+      : housing(ear, implant, count, fine > 1, figure.atLeast('trim', 'fitted'), shell, draw);
     const tip = implant ? undefined : classic ? earmould(context, count, draw) : receiver(context, count, draw);
     const hook = earPath(context, ear, body.centre(.89), tip, id);
     const contacts = [...hook, ...[.1, .25, .4, .55, .7, .85].map(body.centre)];

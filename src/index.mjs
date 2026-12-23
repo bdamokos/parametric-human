@@ -11,3 +11,5 @@ export { fittedPositions, transferSkin, bindGarment, cutGarment, hideCovered } f
 export { createLibrary, library } from './library.mjs';
 export { setWatchTime } from './accessories.mjs';
 export { createStudioLights } from './studio.mjs';
+export { definePart, plan as planLevel } from './ladder.mjs';
+export { measureDevice } from './device.mjs';
