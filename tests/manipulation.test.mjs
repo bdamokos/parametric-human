@@ -136,12 +136,30 @@ test('seeking before the pen touches paper removes the entire stroke', t => {
 });
 
 const folder = process.env.HUMAN_BASES;
+if (folder) test('a close lever across the body stays in the hand through the spring return', async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
+    level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+  });
+  t.after(() => human.dispose());
+  const plan = planManipulation(human, OBJECTS.lever, { position: [.06, 1.05, .22] });
+  checkGripTransitions(human, plan);
+  for (let i = 0; i <= 50; i++) {
+    const time = i * plan.duration / 50;
+    const frame = plan.sample(time);
+    const gaps = objectContact(human, 'right', OBJECTS.lever.parts, frame);
+    for (const [part, contact] of Object.entries(gaps))
+      assert.ok(Math.min(...Object.values(contact)) > -.001, `hand in ${part} at ${time}`);
+    if (time >= plan.contact && time <= plan.release)
+      assert.ok(Math.max(gaps.rail.index, gaps.rail.middle, gaps.rail.thumb) < .001, `lost lever at ${time}`);
+  }
+});
+
 if (folder) test('a drawer grip clears the front or identifies the part blocking the fingers', async t => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
     build: 'lean', level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
   });
   t.after(() => human.dispose());
-  for (const clearance of [.029, .055]) {
+  for (const clearance of [.008, .029, .055]) {
     const drawer = {
       massKg: .35,
       parts: [
@@ -151,20 +169,29 @@ if (folder) test('a drawer grip clears the front or identifies the part blocking
       handles: [{ part: 'bar', style: 'wrap' }],
       motion: { type: 'path', poses: [{ offset: [0, 0, -.08] }, { offset: [0, 0, 0] }] },
     };
-    let plan;
-    try {
-      plan = planManipulation(human, drawer);
-    } catch (error) {
-      if (clearance === .055) throw error;
-      assert.match(error.message, /front is in the way/);
+    if (clearance === .008) {
+      assert.throws(() => planManipulation(human, drawer), /front is in the way/);
       continue;
     }
+    const plan = planManipulation(human, drawer);
     for (let i = 0; i <= 40; i++) {
-      const frame = plan.sample(i * plan.duration / 40);
-      const { front } = objectContact(human, 'right', drawer.parts, frame);
+      const time = i * plan.duration / 40, frame = plan.sample(time);
+      const { bar, front } = objectContact(human, 'right', drawer.parts, frame);
       for (const [digit, gap] of Object.entries(front))
         assert.ok(gap > -.001, `${digit} inside drawer front by ${-gap} m`);
+      assert.ok(Math.min(...Object.values(bar)) > -.001, `hand in bar at ${time}`);
+      if (time >= plan.contact && time <= plan.release)
+        assert.ok(Math.max(bar.index, bar.middle) < .001, `lost drawer pull at ${time}`);
     }
+    // Touching only the near face would let the drawer slide away.
+    const { moving } = plan.sample((plan.contact + plan.release) / 2);
+    const { mesh, sources, region } = handSkin(human.skeleton, 'right');
+    const p = new Vector3(), behind = new Set();
+    for (let i = 0; i < sources.length; i++) {
+      mesh.getVertexPosition(sources[i], p).applyMatrix4(mesh.matrixWorld);
+      if (p.y <= moving.position[1] && p.z > moving.position[2] + drawer.parts[0].radius) behind.add(region[i]);
+    }
+    assert.ok(behind.has(1) && behind.has(2), 'the index and middle fingers must hook behind the bar');
   }
 });
 

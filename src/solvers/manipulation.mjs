@@ -88,15 +88,23 @@ function reachLimit(arm, target) {
 
 // Keep the successful grip on the other hand. For a low cylinder, try
 // closing on a different diagonal before giving up on the placement.
-function* purchases(human, side, handle, parts) {
+function* purchases(human, side, handle, parts, motion) {
+  const rail = handle.style === 'wrap' && handle.part.horizontal && !handle.part.yaw;
   const tips = ['press', 'lateral'].includes(handle.style) ? [15, 30, 45, 0]
     : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
+    // Reaching across the body, the rail runs diagonally through the
+    // hand. Rolling around it alone cannot relieve sideways wrist bend.
+    : rail && motion.type === 'turn' ? [-15, -30, -45, 15, 30, 45]
     : handle.style === 'wrap' && !handle.part.horizontal && !handle.utensil ? [0, 12, -12] : [];
+  const pitches = new Set([handle.pitch, ...tips.map(degrees => degrees * DEG)]);
+  const options = Array.from(pitches, pitch => ({ ...handle, pitch }));
+  if (rail && motion.type === 'path' && motion.poses.some(p => p.offset?.[2] < 0))
+    options.push({ ...handle, shallow: true });
   let failure;
-  for (const pitch of new Set([handle.pitch, ...tips.map(degrees => degrees * DEG)])) {
+  for (const spec of options) {
     try {
-      const fit = fitHandle(human, side, { ...handle, pitch }, parts);
-      if (fit.braced) fit.loose = fitHandle(human, side, { ...handle, pitch, brace: false }, parts);
+      const fit = fitHandle(human, side, spec, parts);
+      if (fit.braced) fit.loose = fitHandle(human, side, { ...spec, brace: false }, parts);
       yield fit;
     } catch (error) {
       if (!(error instanceof GripError)) throw error;
@@ -117,7 +125,8 @@ function choosePurchase(human, fits, checkpoints, prepare, parts) {
     // Both the overhand grip on a lid and the pinch on a bottle can
     // approach from either side. A seated reach may need the full arc
     // to leave enough forearm rotation for the last part of the turn.
-    const angles = spec.style === 'cap' || spec.orientVessel || (spec.pour || spec.liftToFace) && spec.style === 'wrap'
+    const angles = spec.shallow ? [0]
+      : spec.style === 'cap' || spec.orientVessel || (spec.pour || spec.liftToFace) && spec.style === 'wrap'
       ? Array.from({ length: 23 }, (_, i) => (i - 11) * .14)
       : spec.utensil ? Array.from({ length: 16 }, (_, i) => (i - 8) * Math.PI / 8)
       : spec.style === 'scoop' ? [0, Math.PI] // Either broad face of the flat handle.
@@ -234,7 +243,7 @@ export function planManipulation(human, object, options = {}) {
       : spec.liftToFace && (low <= .03 || held) ? -Math.atan(.39)
       : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i) ? 12 * DEG : 0;
     const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, brace: !spec.part.fixed && path.regrip };
-    return purchases(human, side, handle, path.parts);
+    return purchases(human, side, handle, path.parts, object.motion);
   });
   const fits = choices.map(choice => {
     const first = choice.next();

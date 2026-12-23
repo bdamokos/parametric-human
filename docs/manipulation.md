@@ -102,7 +102,11 @@ Use a `cap` handle for a short round lid gripped from above. The solver compares
 
 ## Handles and effort
 
-A lever has a horizontal rail offset from its pivot. Use a `wrap` on the rail and turn around Z. For a key, put its bow at the origin and the blade along +Z. Use `style: 'lateral'` and give the bow box half extents with the thin dimension along Y. The thumb and the side of the folded index finger oppose one another. The active hand keeps its purchase on the bow through the turn.
+A lever has a horizontal rail offset from its pivot. Use a `wrap` on the rail and turn around Z. When reaching across the body the hand can take the rail diagonally across the palm. The grip stays at the same angle through the turn and spring return.
+
+For a drawer, give the front and bar separate parts that move together. Use a `wrap` on a horizontal bar along X, with a `path` that pulls towards the person along −Z. If the front blocks a full grip, the fingers can hook over the bar from above. Leave room for them behind the bar and above it as the hand lets go.
+
+For a key, put its bow at the origin and the blade along +Z. Use `style: 'lateral'` and give the bow box half extents with the thin dimension along Y. The thumb and the side of the folded index finger oppose one another. The active hand keeps its purchase on the bow through the turn.
 
 For a movable object set `motion.carry` to a translation, for example `[0, .03, -.05]` to raise it 30 mm and bring it 50 mm closer. Both parts travel together before the turn and return together afterwards. `fixed` then means fixed relative to the supporting hand. A larger `massKg` slows pickup and increases trunk involvement. `torqueNm` lengthens the first hold and the first turn.
 

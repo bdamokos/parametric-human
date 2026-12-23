@@ -108,6 +108,25 @@ function cap({ skin, scale, size, spec, side }, wider) {
   return { wrist, turn, values, normal, held: [0, 1, 2, 3, 4], retreat: new Vector3(0, .09, -.037) };
 }
 
+// A drawer pull may leave room for only the fingertips behind the rail.
+// Seat the index and middle pads on the far face and lift the bent fingers
+// out vertically before opening the hand away from the drawer front.
+function pull(skin, scale, centre, radius) {
+  const { model } = skin;
+  const turn = handFrame(model, new Vector3(0, 0, 1), new Vector3(0, -1, 0));
+  const finger = { mcp: 22, pip: 62, dip: 18 };
+  const values = anglesOf(model, {
+    thumb: { abduct: 13, flex: 0, roll: 12, mcp: 14, ip: 9 },
+    index: { ...finger, spread: 3 }, middle: finger,
+    ring: { ...finger, spread: -2 }, pinky: { ...finger, spread: -6 },
+  });
+  poseSkin(skin, values);
+  const pad = name => patchPoint(skin, patch(skin, name + '.pad')).applyQuaternion(turn).multiplyScalar(scale);
+  const wrist = centre.sub(pad('index').lerp(pad('middle'), .5).setX(0));
+  wrist.z += radius;
+  return { wrist, turn, values, open: values, held: [1, 2, 3], retreat: new Vector3(0, .068, 0) };
+}
+
 function wrap({ skin, scale, size, side, spec }) {
   const { model } = skin, { part, offset = 0, yaw = 0 } = spec;
   const { radius, height, center = [0, 0, 0], horizontal } = part;
@@ -117,11 +136,12 @@ function wrap({ skin, scale, size, side, spec }) {
   const radial = horizontal ? new Vector3(-model.sign, 0, 0) : new Vector3(0, 1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(radial, finite(yaw, 'yaw') * -model.sign);
   const normal = along.clone().cross(radial).multiplyScalar(model.sign);
-  // A low grip places the wrist above the knuckles. Fit the fingers
-  // again on this diagonal through the palm, keeping the cylinder upright.
-  if (!horizontal) along.addScaledVector(radial, -Math.tan(spec.pitch ?? 0)).normalize();
+  // Keep the palm facing the cylinder. Changing the angle along its
+  // axis moves the wrist above a low grip or sideways on a rail.
+  along.addScaledVector(radial, -Math.tan(spec.pitch ?? 0)).normalize();
   const turn = handFrame(model, along, normal);
   const centre = vec(center).addScaledVector(radial, offset * (horizontal ? -model.sign : 1));
+  if (spec.shallow) return pull(skin, scale, centre, radius);
   const wrist = centre.addScaledVector(along, -.9 * size).addScaledVector(normal, -radius - .23 * size);
   solveFingerGrasp(model.skeleton, side, { type: 'cylinder', radius });
   const values = model.measure();
@@ -557,8 +577,10 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   if (!make) throw RangeError('Unknown handle style ' + spec.style);
   const fit = fitted && spec.style === 'scoop' ? tripod(ctx, true) : make(ctx, fitted);
   const { wrist, turn, normal, values, held } = fit;
-  const distance = surface(parts, wrist, turn, scale);
   const handle = surface([spec.part], wrist, turn, scale);
+  // The pulling fingertips must bear on the rail even when the drawer
+  // front is closer. Check the surrounding trim separately at the wrist.
+  const distance = spec.shallow ? handle : surface(parts, wrist, turn, scale);
   const toHand = turn.clone().invert();
   const wish = fit.wish ?? values.slice();
   const object = { distance, held: fit.pads ?? held };
@@ -591,7 +613,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   if (spec.writing || ['tripod', 'wrap', 'cutting', 'scoop'].includes(spec.style) ||
       spec.style === 'cap' && held.length > 2 && held.some(d => Math.abs(contact[d]) > .001))
     contact = centreGrip(ctx, fit, distance, wish, contact);
-  const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' ? [0, 1, 2] : held;
+  const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' && !spec.shallow ? [0, 1, 2] : held;
   if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001) {
     // On a broad knuckle the side of the folded finger can hit the
     // skirt before the thumb reaches it. Start with a wider pinch.
