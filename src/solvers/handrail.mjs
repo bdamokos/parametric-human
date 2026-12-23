@@ -4,7 +4,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
-import { giveBack, lend } from '../shared/loan.mjs';
+import { giveBack, lend } from './loan.mjs';
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
