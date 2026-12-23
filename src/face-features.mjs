@@ -4,7 +4,7 @@
 // millimetres and `wide` counts from the midline to either side.
 import { MathUtils } from 'three';
 
-const { smoothstep, lerp } = MathUtils, { abs, exp, hypot, max, sign } = Math;
+const { smoothstep, lerp } = MathUtils, { abs, exp, hypot, max, min, sign } = Math;
 const bell = (d, size) => exp(-.5 * (d / size) ** 2);
 // Largest at `at`, and none on the midline.
 const aside = (x, at) => x / at * exp(.5 * (1 - (x / at) ** 2));
@@ -119,12 +119,13 @@ export function featureFields(value, marks, centre) {
 
   function outer(x, wide, y, z, out) {
     const side = sign(x);
-    if (ears && wide > skull - 14 && y > lobe[1] - 14) {
-      const high = eye[1] + 9, mid = [.45 * lobe[1] + .55 * high, lobe[2] - 8], start = lerp(lobe[0] - 7, skull, smoothstep(y, lobe[1], mid[1]));
-      const own = smoothstep(wide, start, start + 7) * smoothstep(y, lobe[1] - 14, lobe[1] - 3) * (1 - smoothstep(y, high + 1, high + 9)) * bell(max(0, abs(z - mid[1]) - 26), 8);
+    if (ears && wide > min(skull, lobe[0] - 10.5) && y > lobe[1] - 19) {
+      const high = eye[1] + 9, mid = [.45 * lobe[1] + .55 * high, lobe[2] - 8], up = smoothstep(y, lobe[1], mid[1]), start = lerp(lobe[0] - 10.5, skull, up);
+      const own = smoothstep(wide, start, start + 4 + 3 * up) * smoothstep(y, lobe[1] - 19, lobe[1] - 11) * (1 - smoothstep(y, high + 1, high + 9)) * bell(max(0, abs(z - mid[1]) - 26), 8) * (1 - (1 - up) * smoothstep(z - lobe[2], 3, 9));
       const out2 = v('ear_angle'), size = v('ear_size');
-      out[0] += side * (out2 > 0 ? 6.5 : 3.6) * out2 * own * (.35 + .65 * smoothstep(mid[1] + 14 - z, 0, 30));
-      out[1] += own * (.17 * size * (y - mid[0]) - 3.4 * v('ear_lobe') * bell(y - lobe[1], 6.5));
+      out[0] += side * (out2 > 0 ? 6.5 : 3.6) * out2 * own * (.2 + .15 * up + .65 * smoothstep(mid[1] + 14 - z, 0, 30));
+      // A small ear shrinks towards its lobe, which stays on the jaw.
+      out[1] += own * (.17 * size * (y - (size > 0 ? mid[0] : lobe[1])) - (v('ear_lobe') > 0 ? 3.4 : 1.4) * v('ear_lobe') * bell(y - lobe[1] + 4, 7));
       out[2] += own * .17 * size * (z - mid[1] - 12);
     }
     const jaw = v('jaw_angle') * bell(wide - skull + 11, 13) * bell(y - parting[1] + 6, 15) * bell(z - eye[2] + 66, 24);
@@ -146,23 +147,31 @@ export function featureFields(value, marks, centre) {
     out[0] += side * 6 * v('forehead_width') * bell(b - 40, 24) * bell(c + 42, 34) * smoothstep(wide, 18, 50);
   }
 
+  // Every part fades out before its border: the normals would show the smallest step.
+  const part = [0, 0, 0], fade = (d, size) => 1 - smoothstep(d, .75 * size, size);
   return { sunk, jut, add(x, y, z, out) {
     const wide = abs(x), side = sign(x), a = wide - eye[0], b = y - eye[1], c = z - eye[2];
+    const join = share => part.forEach((d, k) => { out[k] += share * d; });
     if (eyes && abs(a) < 34 && abs(b) < 32) {
-      const [dx, dy, dz] = out;
-      out.fill(0);
-      lid(a, b, c, out);
-      out[0] = dx + side * out[0];
-      out[1] += dy;
-      out[2] += dz;
+      lid(a, b, c, part.fill(0));
+      part[0] *= side;
+      join(1);
     }
-    if (nose && wide < 32 && y < root[1] + 26 && y > base[1] - 14) bridge(x, wide, y, z, out);
-    if (mouth && abs(y - parting[1]) < 48 && wide < 60) lips(x, wide, y, z, out);
+    const above = y - (root[1] + base[1]) / 2, tall = (root[1] - base[1]) / 2 + 26;
+    if (nose && wide < 34 && abs(above) < tall) {
+      bridge(x, wide, y, z, part.fill(0));
+      join(fade(wide, 34) * fade(abs(above), tall));
+    }
+    const h = abs(y - parting[1]);
+    if (mouth && h < 48 && wide < 62) {
+      lips(x, wide, y, z, part.fill(0));
+      join(fade(h, 48) * fade(wide, 62));
+    }
     if (ears || rest) outer(x, wide, y, z, out);
     return out;
   } };
 }
-const min0 = d => Math.min(0, d);
+const min0 = d => min(0, d);
 
 // The brow is a card on the skin. Thicker or thinner, arched or straight, close
 // together or apart: move its points over the face, and keep each as far off
@@ -170,7 +179,7 @@ const min0 = d => Math.min(0, d);
 export function shapeBrows(value, points, skin, index, eye) {
   const thick = value.brow_thickness ?? 0, arch = value.brow_arch ?? 0, gap = value.brow_gap ?? 0;
   if (!(thick || arch || gap)) return points;
-  const wides = points.map(([x]) => abs(x)), start = Math.min(...wides), end = max(...wides), faces = [];
+  const wides = points.map(([x]) => abs(x)), start = min(...wides), end = max(...wides), faces = [];
   for (let k = 0; k < index.count; k += 3) {
     const face = [0, 1, 2].map(j => skin[index.getX(k + j)]);
     if (face.every(([x, y, z]) => abs(x) < .078 && y > eye.y && y < eye.y + .05 && z > eye.z - .04)) faces.push(face);
@@ -186,7 +195,7 @@ export function shapeBrows(value, points, skin, index, eye) {
     return front;
   };
   return points.map(([x, y, z], i) => {
-    const near = points.filter((p, j) => p[0] * x > 0 && abs(wides[j] - wides[i]) < .0025).map(p => p[1]), middle = (Math.min(...near) + max(...near)) / 2;
+    const near = points.filter((p, j) => p[0] * x > 0 && abs(wides[j] - wides[i]) < .0025).map(p => p[1]), middle = (min(...near) + max(...near)) / 2;
     const u = (wides[i] - start) / (end - start);
     const to = x + sign(x) * .005 * gap * (1 - u) ** 1.5;
     const up = middle + (y - middle) * (1 + (thick > 0 ? .6 : .42) * thick) + .001 * arch * (2.7 * bell(u - .66, .19) - 1.1 * bell(u, .22) - 1.9 * smoothstep(u, .82, 1));
