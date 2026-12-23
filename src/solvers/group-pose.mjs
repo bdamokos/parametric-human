@@ -113,12 +113,12 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
       turn(bones[name], side, share * head[1]);
     }
     if (round && frame.walking) solveArmClearance(human.skeleton, { swing: 1 });
-    if (bones.eye_l && free > 0) {
+    if (human.look && free > 0) {
       const there = looksAt !== null && trackAt(plan.people[looksAt], t);
       bones.eye_l.getWorldPosition(middle).add(bones.eye_r.getWorldPosition(new Vector3())).multiplyScalar(.5);
       const far = there ? Math.hypot(there.x - middle.x, there.z - middle.z) : 2, angle = yaw - look[0] * DEG;
       const target = new Vector3(middle.x - far * sin(angle), middle.y - far * tan(look[1] * DEG), middle.z + far * cos(angle));
-      frame.gaze = human.setPose.look({ eyes: frame.pose?.eyes, gaze: { target, weight: free, headWeight: 0 } }).gaze;
+      frame.gaze = human.look({ eyes: frame.pose?.eyes, gaze: { target, weight: free, headWeight: 0 } }).gaze;
       human.updateOptics?.(human.state?.pose ?? frame.pose ?? {}, frame.gaze);
     }
     return { ...frame, ...turned, speaks: plan.turns.some(({ speaker, at, until }) => speaker === i && at <= t && t < until) };

@@ -53,7 +53,7 @@ Only the level on display is solved. The first pose after `setLOD(0)` brings the
 | Eyeball in view at a full blink | 0.5 mm² | 1 mm² |
 | Back of a lid in view, from half a blink | 3 mm² | 3 mm² |
 
-`figure.updateOptics(entry, binocular)` moves lids, lashes and pupils for a face that is driven outside `setPose`. Leave `binocular` out and the eyes turn as the entry says.
+`figure.updateOptics(entry, binocular)` moves lids, lashes and pupils for a face that is driven outside `setPose`. Leave `binocular` out and the eyes turn as the entry says. `figure.look({ eyes, gaze })` aims the eyes of a posed figure and returns the angles as `gaze`.
 
 ## Brows and cheeks
 

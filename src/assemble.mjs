@@ -277,6 +277,8 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
       + meta.jointOffsets[PROPORTIONS].thigh_l[1];
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head });
+    // Aim the eyes of a posed figure and leave the rest as it is.
+    figure.look = pose.look;
     figure.setPose = entry => {
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);
