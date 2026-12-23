@@ -454,7 +454,15 @@ function wearer(figure) {
   body.layers = [...layers, ...far.filter(folds).map(layerOf)];
   const both = contour(body.pose()).map;
   body.layers = layers;
-  body.spare = both.map((r, cell) => Math.min(.006, Math.max(0, r - own[cell])));
+  const out = both.map((r, cell) => Math.min(.006, Math.max(0, r - own[cell])));
+  // Joints carry such a place a little way over the map.
+  body.spare = out.map((_, cell) => {
+    let most = 0;
+    for (let v = Math.max(0, Math.floor(cell / columns) - 2); v <= Math.min(rows - 1, Math.floor(cell / columns) + 2); v++) {
+      for (let u = -2; u <= 2; u++) most = Math.max(most, out[v * columns + (cell % columns + u + columns) % columns]);
+    }
+    return most;
+  });
   return body;
 }
 
