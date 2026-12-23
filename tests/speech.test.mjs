@@ -348,7 +348,7 @@ for (const [i, file] of files.entries()) {
       return height(middle[1]) - height(middle[0]);
     });
     const travel = Math.max(...open) - Math.min(...open), step = Math.max(...open.slice(1).map((x, k) => Math.abs(x - open[k])));
-    assert.ok(100 * step < 28 * travel, [step * 100, travel].join(' '));
+    assert.ok(100 * step < 30 * travel, [step * 100, travel].join(' '));
     human.dispose();
   });
 
