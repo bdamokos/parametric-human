@@ -160,15 +160,17 @@ test('cloth round the armhole keeps its shape when the arm goes up', { skip }, a
     const base = await loadHuman(join(folder, file));
     for (const garment of garments.filter((garment, i) => garment.sleeve || file.startsWith('female') || i % 4 === 0)) {
       await t.test([file.slice(0, -9), garment.id ?? garment, garment.sleeve].filter(Boolean).join(' '), async t => {
-        const cloth = dress(base, garment);
+        let cloth = dress(base, garment);
         await t.test('the colour seam stays a line', () => colourSeam(cloth));
         await t.test('the hem stays even', () => evenHem(cloth));
         await t.test('nothing sewn on it sinks in', () => sewnPieces(cloth));
         cloth.figure.dispose();
+        cloth = null; // Node keeps the functions of all subtests until the file ends
         if (!garment.sleeve) return;
-        const far = dress(base, garment, 1);
+        let far = dress(base, garment, 1);
         await t.test('the hem stays even at LOD1', () => evenHem(far));
         far.figure.dispose();
+        far = null;
       });
     }
   }
