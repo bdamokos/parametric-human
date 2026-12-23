@@ -24,7 +24,8 @@ export function planDining(human, object, options = {}) {
   const { spine_03, upperarm_r, lowerarm_r, hand_r } = human.bones;
   const reach = point(upperarm_r).distanceTo(point(lowerarm_r)) + point(hand_r).distanceTo(point(lowerarm_r));
   const chest = point(spine_03), sign = hand === 'right' ? -1 : 1;
-  const table = finite(tableY ?? (seated ? seatY + .30 : chest.y - .075), 'tableY');
+  const standingHeight = motion.type === 'sip' ? .90 : chest.y - .075;
+  const table = finite(tableY ?? (seated ? seatY + .30 : standingHeight), 'tableY');
   let route;
   if (walking) {
     route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 3.2 }, speed: 1.03,

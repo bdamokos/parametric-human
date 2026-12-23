@@ -29,7 +29,7 @@ Use a figure facing +Z with ordinary world axes. Supply the chair and tabletop. 
 
 | Mode | Movement |
 | --- | --- |
-| `standing` | Reach for a drink on a counter or eat from a raised surface. This is the default. |
+| `standing` | Reach for a drink on a 0.90 m counter or eat from a raised surface. This is the default. |
 | `seated` | Reach from a chair. The tabletop defaults to 30 cm above the seat. |
 | `walking` | Carry a drink, sip and lower it while following a [footstep plan](solvers.md). Supply footstep options in `walk`. The drink begins in the hand. |
 
