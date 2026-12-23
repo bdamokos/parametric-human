@@ -4,6 +4,7 @@ import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { createChannelMixer } from './channel-mixer.mjs';
 import { evaluateLocomotionPose, measureLegs } from './footstep-pose.mjs';
 import { createIdleLife } from './idle-life.mjs';
+import { createRiderActor, holdOn, pushing } from './meeting-aids.mjs';
 import { timeInto, trackAt, walkAt } from './track.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
@@ -26,10 +27,12 @@ function turn(bone, angle, axis = up) {
   bone.updateWorldMatrix(false, true);
 }
 
-// Who somebody is for a planner: their outline and legs, as they stand.
-export function describeWalker(human, outline, person = {}) {
+// Who somebody is for a planner: their outline and legs, as they stand. With
+// `pushes`, the name or the record of a pram, a rollator or a chair, they have
+// it before them, and with `rider: true` somebody sits in it.
+export function describeWalker(human, outline, { pushes, rider, ...person } = {}) {
   const { length, hips } = measureLegs(human.skeleton);
-  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15, .4), stepWidth: .12, ...person };
+  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15, .4), stepWidth: .12, ...pushes && pushing(human, outline, pushes, { rider }), ...person };
 }
 
 // The look two people give each other as they come closer, some two seconds
@@ -47,10 +50,13 @@ function glance(track, people, t) {
 
 /**
  * Draw `human` as the person `track` of a plan. `people`, all tracks of the
- * plan, lets them look at whom they meet.
+ * plan, lets them look at whom they meet. What they ride or push comes back as
+ * `thing`, for `moveAid`.
  */
 export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [] } = {}) {
   const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, ...habit !== undefined && { habit } });
+  const { aid, outline } = track.person;
+  if (outline.rides) return createRiderActor(human, track, { seed, life: idle });
   const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
   for (const { start, plan, late } of track.walks) if (start > -Infinity) {
     // Both feet carry again before the first step.
@@ -87,6 +93,6 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
         turn(human.bones.head, -.14 * seen.nod, new Vector3(Math.cos(yaw), 0, Math.sin(yaw)));
       }
     }
-    return { ...frame, walking };
+    return { ...frame, walking, ...aid && holdOn(human, track, t) };
   };
 }

@@ -17,7 +17,12 @@ export function planOnward(track, start, options) {
   const { person, walks } = track, { plan } = walks.at(-1), { feet } = plan;
   if (person.outline.rides) return { start, plan: planRide({ startPos: plan.targetPos, startYaw: plan.targetYaw, speed: person.speed, ...options }) };
   return { start, plan: buildPlan({ legLength: person.legLength, walker: person.walker, speed: person.speed, seed: (person.seed ?? 0) + walks.length,
-    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, stanceWidth: person.stanceWidth, stepWidth: person.stepWidth, ...options }) };
+    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, stanceWidth: person.stanceWidth, stepWidth: person.stepWidth, ...burden(person), ...options }) };
+}
+
+// Hands that push don't swing, and the feet stay behind the wheels.
+export function burden({ outline, maxStep }, load) {
+  return { ...outline.grips && { armSwing: false }, ...(load || maxStep) && { load: maxStep ? s => ({ maxStep, ...load?.(s) }) : load } };
 }
 
 export function walkAt({ walks }, t) {

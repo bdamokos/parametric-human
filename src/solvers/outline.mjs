@@ -106,6 +106,16 @@ export function riderOutline({ solid = [], size, contacts: { seat = [0, .5, 0], 
   return { rides: true, head: { high: height }, things: [{ boxes, on: 'hips', bars: boxes.flatMap(lay) }] };
 }
 
+/**
+ * What `aid` adds to the outline of whoever pushes it, for a person whose hips
+ * stay `ahead` metres behind its middle. With `rider`, somebody sits in it.
+ */
+export function pushedThing(aid, ahead, { rider = false } = {}) {
+  const { size: [w, h, d], handles } = aid, body = handles.type === 'bar' ? [[[-.42 * w, .45 * h, handles.z + .12], [.42 * w, h, .5 * d]]] : [];
+  const boxes = rider ? riderOutline(aid).things[0].boxes : [...aid.solid, ...body];
+  return { boxes: boxes.map(box => box.map(([x, y, z]) => [x, y, z + ahead])), grips: [handles.x + .02, handles.z + ahead - .06] };
+}
+
 // Whether the shoulders can turn to make room.
 export const canTurn = ({ rides, things = [] }) => !rides && things.every(({ on, trail }) => on === 'chest' || trail);
 
