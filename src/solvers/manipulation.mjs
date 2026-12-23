@@ -427,7 +427,9 @@ export function planManipulation(human, object, options = {}) {
     const carry = sip ? held ? 1 : ease(Math.min(t - work, end - t) / .1)
       : grips[0].pour ? ease(move.offset.y / .015)
       : keepLid ? ease(move.lifted * object.motion.rise / clearance)
-      : object.motion.type === 'bite' && !move.handheld ? move.approach : 0;
+      // The dish guides a fork or spoon only as it enters and leaves
+      // the food. By the time it clears the rim the grip carries it.
+      : object.motion.type === 'bite' && !move.handheld ? ease(move.approach / .12) : 0;
     if (carry) {
       const actual = arms[hand], target = targets[hand];
       const delta = actual.quaternion.clone().multiply(target.quaternion.clone().invert());

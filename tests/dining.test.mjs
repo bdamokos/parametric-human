@@ -90,6 +90,7 @@ const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'b
     { name: 'cut', mode: 'seated', family: 'female', hand: 'left' },
     { name: 'mug', mode: 'seated', family: 'male', hand: 'right' },
     { name: 'spoon', mode: 'seated', family: 'male', hand: 'right' },
+    { name: 'fork', mode: 'standing', family: 'female', hand: 'left' },
     { name: 'takeaway', mode: 'walking' }, { name: 'bottle', mode: 'walking' },
     { name: 'cut', mode: 'seated', family: 'male', hand: 'right' },
   ],
@@ -97,7 +98,8 @@ const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'b
 
 if (folder) for (const { name, family, hand, mode } of cases) {
   test(mode + ' with ' + name + ' keeps the working end and its holder together (' + hand + ')', async t => {
-    const figure = name === 'spoon' ? { level: 'live', build: 'broad', proportions: { hand: 1.08 } }
+    const broad = name === 'spoon' || (name === 'fork' && mode === 'standing');
+    const figure = broad ? { level: 'live', build: 'broad', proportions: { hand: 1.08 } }
       : name === 'cut' && hand === 'right' ? { level: 'live', build: 'athletic' }
       : { level: { name: 'crowd', body: 'full' } };
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
@@ -192,6 +194,13 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       if (name === 'spoon') {
         const nearest = coarseThumbGap(human, hand, object.parts.find(p => p.id === 'shaft'), raised.moving);
         assert.ok(Math.abs(nearest) < .001, 'coarse thumb to spoon gap ' + nearest);
+      }
+      if (name === 'fork' || name === 'spoon') {
+        // The wrist can reach its sideways limit on the way down even
+        // when the grip is exact at both the mouth and the plate.
+        for (let t = arrival; t < plan.release; t += .08) {
+          if (sample(t).approach === 0) break;
+        }
       }
     } else {
       assert.equal(frame.approach, 1);
