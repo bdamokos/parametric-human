@@ -1,9 +1,12 @@
+// How many times the usual cost it takes to close a hole or a handle.
+const closing = 16;
+
 // Quadric edge collapse (Garland and Heckbert 1997). The
 // error of each vertex is scaled by `importance`, and collapses across a
 // change of skinning cost extra, so joints keep the rows they bend along.
 // Open edges and lines between different `label`s, such as a hem, keep their
-// place. Holes and handles stay as well, unless they are what keeps the mesh
-// from getting down to `target`.
+// place. Holes and handles stay as long as that is worth the triangles: the
+// spokes of a wheel go before the person beside it loses their shape.
 export function simplify({ position, index }, target, { importance, apart, label } = {}) {
   const n = position.length / 3, p = Float64Array.from(position), tri = Uint32Array.from(index), faces = tri.length / 3;
   const Q = new Float64Array(10 * n), alive = new Uint8Array(faces).fill(1), gone = new Uint8Array(n), into = Int32Array.from({ length: n }, (_, v) => v), version = new Uint32Array(n);
@@ -61,7 +64,7 @@ export function simplify({ position, index }, target, { importance, apart, label
     return (cost + 1e-7 * length * (q[0] + q[4] + q[7])) * (apart ? 1 + apart(a, b) : 1);
   }
 
-  // A binary heap of [cost, a, b, stamp of a, stamp of b].
+  // A binary heap of [cost, a, b, stamp of a, stamp of b, whether this closes a hole or a handle].
   const heap = [];
   const up = i => {
     const item = heap[i];
@@ -88,14 +91,14 @@ export function simplify({ position, index }, target, { importance, apart, label
     heap[i] = item;
     return top;
   };
-  const push = (a, b) => { heap.push([place(a, b), a, b, version[a], version[b]]); up(heap.length - 1); };
+  const push = (a, b, cost = place(a, b), closes = false) => { heap.push([cost, a, b, version[a], version[b], closes]); up(heap.length - 1); };
   const neighbours = v => {
     const set = new Set();
     for (const t of around[v]) if (alive[t]) for (let j = 0; j < 3; j++) if (tri[3 * t + j] !== v) set.add(tri[3 * t + j]);
     return set;
   };
-  const fill = () => { for (let v = 0; v < n; v++) for (const w of neighbours(v)) if (v < w) push(v, w); };
-  fill();
+  const fill = closes => { for (let v = 0; v < n; v++) for (const w of neighbours(v)) if (v < w) push(v, w, (closes ? closing : 1) * place(v, w), closes); };
+  fill(false);
 
   // Moving `v` to the new point must not turn any of its faces over.
   const flips = (v, other, [x, y, z]) => around[v].some(t => {
@@ -109,20 +112,25 @@ export function simplify({ position, index }, target, { importance, apart, label
     return lk < 1e-12 || m[0] * k[0] + m[1] * k[1] + m[2] * k[2] < .25 * lm * lk;
   });
 
-  let left = alive.reduce((sum, v) => sum + v, 0), strict = true;
+  let left = alive.reduce((sum, v) => sum + v, 0);
+  let last = Infinity;
   while (left > target) {
+    // What would have turned a face over may be possible by now.
     if (!heap.length) {
-      if (!strict) break;
-      strict = false;
-      fill();
+      if (left === last) break;
+      last = left;
+      fill(true);
       continue;
     }
-    const [, a, b, va, vb] = pop();
+    const [cost, a, b, va, vb, closes] = pop();
     if (gone[a] || gone[b] || version[a] !== va || version[b] !== vb) continue;
-    if (strict) {
+    if (!closes) {
       const na = neighbours(a), shared = [...neighbours(b)].filter(v => na.has(v));
       const faces = around[a].reduce((sum, t) => sum + (alive[t] && (tri[3 * t] === b || tri[3 * t + 1] === b || tri[3 * t + 2] === b) ? 1 : 0), 0);
-      if (shared.length !== faces || faces === 2 && rim[a] && rim[b]) continue;
+      if (shared.length !== faces || faces === 2 && rim[a] && rim[b]) {
+        push(a, b, closing * cost, true);
+        continue;
+      }
     }
     place(a, b);
     const [x, y, z] = best;
@@ -140,7 +148,7 @@ export function simplify({ position, index }, target, { importance, apart, label
       around[a].push(t);
     }
     // Where a hole or a handle closed, two faces lie back to back. Both go.
-    if (!strict) {
+    if (closes) {
       const lying = new Map();
       for (const t of around[a]) {
         if (!alive[t]) continue;

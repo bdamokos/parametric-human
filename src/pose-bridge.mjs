@@ -261,5 +261,5 @@ export function createPoseBridge(figure, options = {}) {
     const state = groundPose(figure, shared.apply, entry, options);
     return { ...state, ...look(entry), ...controls };
   }
-  return Object.assign(setPose, { settleArms: shared.settleArms });
+  return Object.assign(setPose, { settleArms: shared.settleArms, look });
 }
