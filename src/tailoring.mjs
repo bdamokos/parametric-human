@@ -275,7 +275,13 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full, f
       const seam = finish?.seam ? v => v.seam : v => Math.abs(v.p.x) - .42 * shoulder.x - .58 * (shoulder.y + .075 - v.p.y);
       if (ring.every(v => seam(v) < -.004)) return paint(ring, 0);
       if (ring.every(v => seam(v) > .005)) return paint(ring, 5);
-      stripes(ring, seam, [[-.002, 0], [.001, 4], [.004, zip ? 2 : 5]], part => paint(part, 5));
+      const sleeve = part => paint(part, 5), thread = [[-.002, 0], [.001, 4], [.004, zip ? 2 : 5]];
+      if (finish?.seam) return stripes(ring, seam, thread, sleeve);
+      // Below the shoulder the seam runs along the fold of the armpit, which
+      // opens several times its width under a raised arm. Taper the thread out there.
+      const drop = v => v.p.y - shoulder.y + .06, [under, above] = split(ring, drop);
+      if (under.length > 2) stripes(under, seam, [[0, 0]], sleeve);
+      if (above.length > 2) stripes(above, v => seam(v) / MathUtils.clamp(drop(v) / .04, .04, 1), thread, sleeve);
     } else {
       // Slanted pocket welts on the front and an outseam down each leg.
       const pocket = v => Math.abs(v.p.x) + .43 * (v.p.y - belt) - .096;

@@ -200,9 +200,12 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
   const excursion = settling ? .32 : assistance === 'unassisted' ? .67 : .24;
   const sweep = settling ? ramp(t, .18, .52) * (1 - ramp(t, .53, .88))
     : ramp(t, .06, .36) * (1 - ramp(t, .42, .88));
-  const free = facing.clone().multiply(rotation(Z, dir * (hang.abduct + .1 * sweep)))
-    .multiply(rotation(X, hang.back - excursion * sweep)).multiply(rotation(Y, -dir * hang.roll));
-  carryArm(skeleton, side, arm.arm, free);
+  const swung = share => facing.clone().multiply(rotation(Z, dir * (hang.abduct + .1 * share)))
+    .multiply(rotation(X, hang.back - excursion * share)).multiply(rotation(Y, -dir * hang.roll));
+  const free = swung(sweep);
+  // A hand on a support holds the arm back, so the shoulder joins the swing
+  // as the hand lets go.
+  carryArm(skeleton, side, arm.arm, swung(sweep * release));
   const shoulder = at(arm.arm.b);
   const freeWrist = shoulder.clone().addScaledVector(down.clone().applyQuaternion(free), a);
   const forearm = free.clone().multiply(rotation(X, -hang.flex - .21 * sweep)).multiply(rotation(Y, dir * hang.supinate));
