@@ -19,7 +19,7 @@ const covered = new Set();
 const {
   createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPortraitAttention, createRiderActor, describeRider, describeWalker,
   evaluateAided, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitRider,
-  measureOutline, planAided, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planPassenger, planPropel, planPush,
+  measureOutline, planAided, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planPassenger, planPassing, planPropel, planPush,
   planQueue, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor,
   sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme,
   vehicleMotion,
@@ -104,6 +104,13 @@ test('people in a queue move without jumps', () => {
   smooth('queue', posed(draw), { to: 15, step: 1 / 30, ...holding });
   const drive = createRiderActor(human, planQueue({ people: [describeRider(human, lowChair, { seed: 3 })], path: line, exit: [{ x: 2, z: 0 }], service: 1, duration: 6 }).people[0]);
   smooth('driver', posed(drive), { to: 6, step: 1 / 30, ...holding });
+});
+
+test('people who pass in a doorway move without jumps', () => {
+  human.setPose({});
+  const people = [['start', 0], ['end', .4]].map(([from, enter], i) => describeWalker(human, measureOutline(human), { seed: 3 + i, from, enter }));
+  const plan = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 6 }], width: s => Math.abs(s - 3) < .15 ? .9 : 1.6, duration: 12 }), [one] = plan.people, [{ time }] = one.meets;
+  smooth('doorway', posed(createMeetingActor(human, one, { people: plan.people })), { from: time - 2, to: time + 2, step: 1 / 30, ...holding });
 });
 
 test('people who drive their own wheelchair move without jumps', () => {

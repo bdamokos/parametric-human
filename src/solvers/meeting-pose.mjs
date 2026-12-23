@@ -141,8 +141,9 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
       const { cos, sin } = Math;
       look = { gaze: { target: [root.x + dx * cos(angle) - dz * sin(angle), surfaceY + seen.eyes, root.z + dx * sin(angle) + dz * cos(angle)], weight: seen.weight, headWeight: seen.weight, headShare: .5 } };
     }
-    const frame = idle.sample(t, { ...state, apart: stood.apart, pose: { surfaceY, ...pose, ...look, ...state.pose, root }, mixer, layers: { walk: { root, joints: stood.joints } } });
-    human.setPose(frame.pose);
+    const frame = idle.sample(t, { ...state, apart: stood.apart, pose: { surfaceY, ...pose, ...state.pose, root }, mixer, layers: { walk: { root, joints: stood.joints } } });
+    // A look goes on top of idle life, so that it comes and goes by its weight.
+    human.setPose({ ...look, ...frame.pose });
     let aided;
     if (!held && !walking) standOn(human.skeleton, plan, ankles);
     if (held && !walking) aided = standAided(human, held[track.walks.indexOf(walk)], plan.targetYaw);
@@ -150,12 +151,12 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
       if (held) aided = evaluateAided(human, held[track.walks.indexOf(walk)], time);
       else evaluateLocomotionPose(human.skeleton, plan, time);
       const angle = twist?.(time) ?? 0, back = ahead?.(time) ?? 0;
-      if (Math.abs(angle) + Math.abs(back) > 1e-4) {
+      if (angle || back) {
         for (const name of spine) turn(human.bones[name], angle / spine.length);
-        const level = NECK * Math.tanh((back + angle) / NECK);
+        const level = NECK * Math.tanh((back + angle) / NECK), turned = ease((Math.abs(angle) + Math.abs(back)) / .15);
         turn(human.bones.neck_01, -.45 * level);
         turn(human.bones.head, -.55 * level);
-        solveArmClearance(human.skeleton, { swing: 1 });
+        if (turned) solveArmClearance(human.skeleton, { swing: 1, left: turned, right: turned });
       }
       if (seen?.nod) {
         const yaw = trackAt(track, t).head ?? 0;
