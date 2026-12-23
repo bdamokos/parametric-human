@@ -190,9 +190,10 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   };
   function expressionFrame(entry) {
     const frame = { ...resting };
+    // A played expression goes on top of the one the person has at rest.
     for (const [name, value] of Object.entries(entry.morphs ?? {})) {
       if (!allowed.expression.has(name)) throw new RangeError('Not an expression target: ' + name);
-      frame[name] = weight(name, value);
+      frame[name] += (1 - frame[name]) * weight(name, value);
     }
     // A wink on top of a blink must not push the lid past closed.
     for (const name of ['blink_l', 'blink_r']) if (frame[name]) frame[name] = Math.min(frame[name], 1 - (frame.blink ?? 0));

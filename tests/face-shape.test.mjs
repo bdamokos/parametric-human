@@ -17,7 +17,7 @@ const { traits } = contract.face, sides = ['nose_side', 'chin_side', 'mouth_tilt
 
 test('a face takes known traits from -1 to 1', () => {
   const base = syntheticHuman(), make = face => () => assembleHuman(base, { face }).dispose();
-  assert.throws(make({ ear_size: .5 }), /Unknown face trait ear_size/);
+  assert.throws(make({ ear_shape: .5 }), /Unknown face trait ear_shape/);
   assert.throws(make({ jaw_width: 1.2 }), /from -1 to 1/);
   assert.throws(make({ jaw_width: '1' }), /jaw_width/);
   assert.throws(make([1]), /object of traits/);

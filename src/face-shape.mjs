@@ -6,9 +6,11 @@
 import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 import { unevenFace } from './asymmetry.mjs';
 import { contract } from './contract.mjs';
+import { featureFields, shapeBrows } from './face-features.mjs';
 import { addIdentity } from './geometry.mjs';
 import { finite } from './math.mjs';
 import { chartAt } from './mouth/lips.mjs';
+import { lidLine } from './optics/lidline.mjs';
 
 export const FACE = 'face';
 const mm = .001, rad = Math.PI / 180, { traits, range } = contract.face;
@@ -40,8 +42,23 @@ function landmarksOf(points, eye, chart) {
   return { tip, base, root, upper, lower, parting, chin };
 }
 
+// The rims of the left eye's lids, the lobe of the ear, the side of the skull
+// above it and the corner of the mouth.
+function featuresOf({ mesh, points }, meta, eye, place, chart) {
+  const line = meta.eyes && lidLine(mesh, new Vector3(...meta.eyes.l), meta.eyes.radius, 1);
+  if (!line || !meta.landmarks?.ear_l) throw new Error('This base has no lids and ears to shape');
+  const rim = rows => rows.map(row => [0, 1].map(axis => 1000 * (row.reduce((sum, [i, w]) => sum + w * points[i][axis], 0) - eye.getComponent(axis))));
+  const side = points.filter(([x, y, z]) => y > eye.y + .013 && y < eye.y + .022 && z < eye.z - .05 && z > eye.z - .11);
+  const seam = points.filter((p, i) => Math.abs(chartAt(chart, i)?.[0] ?? 9) < 1.3);
+  return {
+    lids: { upper: rim(line.upper), lower: rim(line.lower) },
+    ear: { lobe: place('ear_l'), skull: Math.max(...side.map(p => p[0])), corner: Math.max(...seam.map(p => p[0])) },
+  };
+}
+
 // The displacement of a point, and of a point on the eyeball, in metres.
-function fields(value, uneven, { tip, base, root, lower, parting, chin }, eye) {
+function fields(value, uneven, marks, eye) {
+  const { tip, base, root, lower, parting, chin } = marks, features = featureFields(value, marks, eye), more = [0, 0, 0];
   const v = name => value[name] ?? 0, u = name => uneven?.[name] ?? 0;
   const bell = (d, size) => Math.exp(-.5 * (d / size) ** 2);
   // Largest at `at`, and none on the midline.
@@ -55,7 +72,8 @@ function fields(value, uneven, { tip, base, root, lower, parting, chin }, eye) {
   // Eyes sit level only on average. The lids go with their eyeball.
   const level = x => Math.sign(x) * mm * u('eye');
   const arch = (x, z) => mm * broad * aside(x, .025) * bell((z - parting[2]) * 1000 + 4, 18);
-  return { globe, level, arch, move(x, y, z, out) {
+  const sunk = mm * (features?.sunk ?? 0), jut = mm * (features?.jut ?? 0);
+  return { globe, level, sunk, jut, arch, move(x, y, z, out) {
     const side = Math.sign(x), wide = Math.abs(x);
     let dx = 0, dy = 0, dz = 0, k;
 
@@ -86,7 +104,7 @@ function fields(value, uneven, { tip, base, root, lower, parting, chin }, eye) {
     dz += 2.4 * v('cheeks') * k;
 
     k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
-    dy += 280 * (y - parting[1]) * v('lips') * k;
+    dy += 380 * (y - parting[1]) * v('lips') * k;
     // Thin lips lie flat on the teeth, they don't sink into them.
     dz += (v('lips') < 0 ? .4 : 1.5) * v('lips') * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
@@ -118,7 +136,9 @@ function fields(value, uneven, { tip, base, root, lower, parting, chin }, eye) {
     const e = around(x, y, z), turn = side * 4 * rad * v('eye_tilt') * e, a = x - side * eye.x, b = y - eye.y;
     dx = dx * mm + globe(x) * e - turn * b;
     dy = dy * mm + level(x) * e + turn * a;
-    return out.set(dx, dy, dz * mm);
+    if (!features) return out.set(dx, dy, dz * mm);
+    features.add(1000 * x, 1000 * y, 1000 * z, more.fill(0));
+    return out.set(dx + more[0] * mm, dy + more[1] * mm, (dz + more[2]) * mm);
   } };
 }
 
@@ -150,28 +170,35 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
     return { mesh, points, active, globe: mesh.material.name === globes, inner: interior.test(mesh.name) || interior.test(mesh.parent?.name ?? '') };
   });
   const skin = shaped.find(({ mesh }) => mesh.material.name === contract.asset.materials.skin);
-  const { globe, level, arch, move } = fields(wanted ?? {}, uneven, landmarksOf(skin.points, eye, skin.mesh.geometry.attributes.uv1), eye);
+  const { uv1 } = skin.mesh.geometry.attributes, ear = name => new Vector3(...meta.landmarks[name].position).add(shift({ ...Object.fromEntries(Object.entries(meta.landmarks[name].offsets).map(([target, by]) => [target, { [name]: by }])) }, name)).toArray();
+  const marks = { ...landmarksOf(skin.points, eye, uv1), ...wanted && featuresOf(skin, meta, eye, ear, uv1) };
+  const { globe, level, sunk, jut, arch, move } = fields(wanted ?? {}, uneven, marks, eye);
 
-  const d = new Vector3(), n = new Vector3(), step = .0004, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3();
+  const d = new Vector3(), n = new Vector3(), step = .0004, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3(), turned = new Vector3();
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
-    points.forEach(([x, y, z], i) => {
-      if (rigid) [moved[3 * i], moved[3 * i + 1]] = [globe(x), level(x)];
-      if (inner) moved[3 * i] = arch(x, z);
+    const laid = /_brows$/.test(mesh.name) && wanted ? shapeBrows(wanted, points, skin.points, skin.mesh.geometry.index, eye) : points;
+    laid.forEach(([x, y, z], i) => {
+      if (rigid) moved.set([globe(x), level(x), sunk], 3 * i);
+      if (inner) moved.set([arch(x, z), 0, jut], 3 * i);
       if (rigid || inner || y < low || z < back) return;
-      move(x, y, z, d).toArray(moved, 3 * i);
+      move(x, y, z, d);
+      if (laid !== points) d.set(d.x + x - points[i][0], d.y + y - points[i][1], d.z + z - points[i][2]);
+      d.toArray(moved, 3 * i);
       if (!normal || d.lengthSq() < 1e-12) return;
       n.fromBufferAttribute(normal, i);
       for (const [k, w] of active) {
         const t = mesh.geometry.morphAttributes.normal?.[k];
         if (t) n.set(n.x + w * t.getX(i), n.y + w * t.getY(i), n.z + w * t.getZ(i));
       }
-      // For a gentle field, the normal loses the slope of the displacement along it.
-      const size = n.length();
-      [[step, 0, 0], [0, step, 0], [0, 0, step]].forEach(([u, v, w], axis) =>
-        move(x + u, y + v, z + w, slope[axis]).sub(move(x - u, y - v, z - w, b)).divideScalar(2 * step));
-      const turned = new Vector3(...slope.map(s => s.dot(n))).multiplyScalar(-1).add(n).setLength(size).sub(n);
-      turned.toArray(tilt, 3 * i);
+      // Three directions through the point follow the field. The normal stays
+      // square to the skin between them, also where it folds.
+      const size = n.length(), axes = [[step, 0, 0], [0, step, 0], [0, 0, step]];
+      axes.forEach(([u, v, w], axis) => move(x + u, y + v, z + w, slope[axis]).sub(move(x - u, y - v, z - w, b)).divideScalar(2 * step));
+      slope.forEach((s, axis) => s.setComponent(axis, s.getComponent(axis) + 1));
+      turned.set(0, 0, 0);
+      slope.forEach((s, axis) => turned.addScaledVector(b.crossVectors(slope[(axis + 1) % 3], slope[(axis + 2) % 3]), n.getComponent(axis)));
+      turned.setLength(size).sub(n).toArray(tilt, 3 * i);
     });
     addIdentity(mesh, FACE, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
   }
@@ -183,7 +210,7 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
   return {
     ...meta, landmarks,
     targets: { ...meta.targets, identity: [...meta.targets.identity, FACE] },
-    jointOffsets: { ...meta.jointOffsets, [FACE]: { eye_l: [globe(1), level(1), 0], eye_r: [globe(-1), level(-1), 0] } },
+    jointOffsets: { ...meta.jointOffsets, [FACE]: { eye_l: [globe(1), level(1), sunk], eye_r: [globe(-1), level(-1), sunk] } },
     statureOffsets: { ...meta.statureOffsets, [FACE]: 0 },
   };
 }

@@ -1,7 +1,7 @@
 // Face, hair, colouring and clothes for a sampled person. Surveys give the shares
 // of beards, glasses and bags. The rest are plausible choices, made anew for
 // every id and seed.
-import { asymmetryOf, faceOf } from './faces.mjs';
+import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
 import { createRandom, mixSeed } from './math.mjs';
 
@@ -136,7 +136,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   let hash = 2166136261 ^ seed;
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
   // One stream for each kind of trait, so that a change to one leaves the others as they are.
-  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things] = [1, 2, 3].map(stream => createRandom(mixSeed(hash, stream)));
+  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds] = [1, 2, 3, 4].map(stream => createRandom(mixSeed(hash, stream)));
   const deal = (stream, own) => nth === undefined ? own : (mixSeed(seed, stream) / 2 ** 32 + nth * (Math.sqrt(5) - 1) / 2) % 1;
   const { tone, fair, coiled } = look ?? drawLook(lookOf('europe'), random(), random(), random());
   const colours = { ...COLOURING[tone - 1], ...fair && FAIR };
@@ -165,6 +165,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   if (age > 60 && things() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
 
   const { morphs, face } = faceOf(sex, age, features, dimensions?.bmi), uneven = asymmetryOf(sex, age, features);
+  const kind = kindOf(sex, age, kinds, { bmi: dimensions?.bmi, tone, coiled });
   if (features() < PARTED_RIGHT) hair.mirror = true;
   // Beards turn grey before the hair on the head and brows after it. Brows are
   // darker than fair hair, and get thinner with age, more so in women.
@@ -174,5 +175,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
     color: mix(mix('#39251d', natural, .55), silver, .8 * between(aged, 54, 90)),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
-  return { morphs, face, asymmetry: uneven, skinHex, irisHex, ...!bald && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: { ...face, ...kind.face }, asymmetry: uneven, skinHex, irisHex, ...!bald && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
 }

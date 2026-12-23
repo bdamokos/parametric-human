@@ -1,6 +1,7 @@
 // A face of its own for a sampled person, and how its two sides differ.
 import { normalPoint } from './math.mjs';
 
+const { abs } = Math;
 const between = (x, a, b) => Math.min(Math.max((x - a) / (b - a), 0), 1);
 const limit = (x, size) => Math.min(Math.max(x, -size), size);
 const normalOf = random => () => normalPoint(.003 + .994 * random());
@@ -46,6 +47,59 @@ export function faceOf(sex, age, random, bmi = 25) {
   for (const name of UNEVEN) set(name, .4 * normal());
   const [mean, slope, spread] = NARROW[sex];
   return { morphs: { face_narrow: +Math.min(Math.max(mean + slope * (bmi - 25) + spread * normal(), 0), 1).toFixed(2), face_soft: +Math.min(Math.max(.03 * (bmi - 25), 0), .5).toFixed(2) }, face };
+}
+
+// The kind of each feature varies as much as its size. Again a little of it goes
+// together: deep-set eyes with a hooded lid, a high root with a hump, a round
+// tip with round wings.
+const KIND = {
+  hooded: { lid_hood: .6, lid_crease: -.4, eye_opening: -.45, eye_depth: .35 },
+  open: { eye_opening: .35, eye_width: .4 },
+  ridge: { nose_root: .6, nose_hump: .5, nose_breadth: -.25, nose_tip: -.2 },
+  fleshy: { nose_tip: .55, nose_wings: .5, nostrils: .35, nose_breadth: .35, ear_lobe: .3 },
+  mouth: { mouth_projection: .5, lip_bow: .35, lip_seam: .3 },
+  brows: { brow_thickness: .5, brow_gap: -.45 },
+  skull: { forehead_width: .5, jaw_angle: .3, ear_size: .3 },
+};
+const KINDS = ['inner_fold', 'brow_arch', 'lip_balance', 'mouth_corners', 'ear_angle', 'forehead_slope', 'cheek_fold'];
+const KIND_MEAN = {
+  female: { lid_crease: .3, brow_thickness: -.4, brow_arch: .3, nose_hump: -.15, forehead_slope: -.35, jaw_angle: -.3, ear_size: -.25, lip_bow: .1 },
+  male: { lid_crease: .15, lid_hood: .15, brow_thickness: .35, brow_arch: -.35, nose_hump: .2, forehead_slope: .35, jaw_angle: .3, ear_size: .2, ear_angle: .1 },
+};
+const KIND_SPREAD = .62;
+// Expressions a face has at rest, and how strong they get: the two ends of the
+// mouth, of the brows, of the lids and of the lips.
+const REST = [
+  [['expr_smile_social_l', 'expr_smile_social_r'], ['expr_chin_frown'], .16],
+  [['expr_brow_raise'], ['expr_brow_furrow'], .2],
+  [['expr_upper_lid_raise'], ['expr_lid_tighten'], .26],
+  [['expr_lip_pucker'], ['expr_lip_press'], .16],
+];
+
+export function kindOf(sex, age, random, { bmi = 25, tone = 2, coiled = false } = {}) {
+  const normal = normalOf(random), names = [...KINDS, ...Object.values(KIND).flatMap(Object.keys)], old = between(age, 40, 85), heavy = (bmi - 25) / 10;
+  const sum = Object.fromEntries(names.map(name => [name, 0])), known = { ...sum };
+  for (const traits of Object.values(KIND)) {
+    const factor = normal();
+    for (const [name, r] of Object.entries(traits)) [sum[name], known[name]] = [sum[name] + r * factor, known[name] + r * r];
+  }
+  // A fold over the inner corner of the eye is common in some parts of the world
+  // and rare in others, and so are a low root and wide wings of the nose. Any
+  // colouring can come with any of them.
+  const folded = random() < (coiled ? .12 : [.08, .3, .3, .2, .12][tone - 1]);
+  const mean = { ...KIND_MEAN[sex], inner_fold: folded ? .9 : -.35, cheek_fold: .3 * heavy, ear_lobe: .5 * old, chin_fat: 1.1 * heavy + .25 * old - .15, jowls: .7 * heavy + .5 * old - .1 };
+  if (folded) for (const [name, by] of [['lid_crease', -.5], ['lid_hood', .35], ['nose_root', -.45]]) mean[name] = (mean[name] ?? 0) + by;
+  if (coiled) for (const [name, by] of [['nose_root', -.45], ['nose_wings', .5], ['nostrils', .3], ['nose_breadth', .3], ['mouth_projection', .45]]) mean[name] = (mean[name] ?? 0) + by;
+  const face = {}, morphs = {};
+  for (const name of [...new Set(names), 'chin_fat', 'jowls']) {
+    const own = Math.sqrt(1 - (known[name] ?? 0)) * normal();
+    face[name] = +levelled((mean[name] ?? 0) + (name === 'inner_fold' || name in { chin_fat: 1, jowls: 1 } ? .35 : KIND_SPREAD) * ((sum[name] ?? 0) + own)).toFixed(2);
+  }
+  for (const [up, down, most] of REST) {
+    const x = normal(), w = +(most * Math.min(abs(x) / 1.6, 1)).toFixed(3);
+    for (const name of x > 0 ? up : down) if (w) morphs[name] = w;
+  }
+  return { face, morphs };
 }
 
 // Faces grow more uneven with age, and men's a little more than women's

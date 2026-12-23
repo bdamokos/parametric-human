@@ -4,6 +4,7 @@
 import { BufferAttribute, Vector2, Vector3, Vector4 } from 'three';
 import { contract } from './contract.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
+import { fine } from './face-features.mjs';
 import { reaches } from './ladder.mjs';
 import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
@@ -22,12 +23,13 @@ const { asset, targets } = contract;
 export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1 });
 
 // What a person keeps for life. Weight, muscle, age and a build named in the
-// recipe change over the years, and freckles stay where they were.
+// recipe change over the years, and freckles stay where they were. So do they
+// for a finer feature of the same face.
 const kept = ['curvy', 'height_delta', 'shoulder_width', 'face_narrow'];
 /** What tells one person from another, however the recipe was written. */
 export function personOf({ family, variant, skinHex, morphs = {}, face, asymmetry }) {
   const shape = (values, names) => names.filter(name => Math.round(1e3 * values?.[name])).sort().map(name => [name, Math.round(1e3 * values[name])]);
-  return [family, variant, skinHex?.toLowerCase?.(), shape(morphs, kept), shape(face, Object.keys(face ?? {})), asymmetry?.seed ?? 0];
+  return [family, variant, skinHex?.toLowerCase?.(), shape(morphs, kept), shape(face, Object.keys(face ?? {}).filter(name => !fine.includes(name))), asymmetry?.seed ?? 0];
 }
 
 /**
