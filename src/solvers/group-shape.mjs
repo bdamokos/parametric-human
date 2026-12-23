@@ -46,13 +46,15 @@ export function outOf({ from, to, wide = 0, x, z, radius, size, yaw = 0 }, p, ro
  * Let `members` settle around a middle. Each has a place { x, z }, `half` and
  * `behind`, the room their body takes to the side and to the back, `eyes`, the
  * height of the eyes, and `loose`, how much further out they like to stand than
- * the others. Those who feel no pressure stay where they are. `arc` is the part
+ * the others, and `wide`, their share of the ring. Those who feel no pressure stay where they are. `arc` is the part
  * of the ring they use in radians, open towards `open`, `fixed` holds the middle
  * at a table. Returns the middle and a place for each with the yaw of the feet.
  */
 export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed = false, obstacles = [], clear = [], rounds = 240 }) {
   const n = members.length, p = members.map(({ x, z }) => ({ x, z })), c = { ...middle }, whole = arc > 1.9 * PI;
   const share = whole ? 2 * PI / n : arc / max(1, n - 1), chord = 2 * radius * sin(min(PI, share) / 2);
+  // Some take more of the ring than others.
+  const wide = 2 * members.reduce((sum, m) => sum + m.wide, 0) / n;
   const apart = (a, b) => max(a.half + b.half + AIR, .82 * min(chord, 1), Math.abs(a.eyes - b.eyes) / STEEP);
   for (let k = 0; k < rounds; k++) {
     const angle = p.map(q => atan2(q.x - c.x, q.z - c.z)), push = p.map(() => [0, 0]);
@@ -77,7 +79,7 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
       order.push(...order.splice(0, max(0, first)));
     }
     for (let i = 0; i < (whole ? n : n - 1); i++) {
-      const a = order[i], b = order[(i + 1) % n], gap = (angle[b] - angle[a] + 4 * PI) % (2 * PI) || 2 * PI, slip = clamp((gap - share) * radius, -.4, .4);
+      const a = order[i], b = order[(i + 1) % n], gap = (angle[b] - angle[a] + 4 * PI) % (2 * PI) || 2 * PI, want = whole ? share * (members[a].wide + members[b].wide) / wide : share, slip = clamp((gap - want) * radius, -.4, .4);
       if (n < 2 || a === b) continue;
       add(a, cos(angle[a]) * slip, -sin(angle[a]) * slip, .12);
       add(b, -cos(angle[b]) * slip, sin(angle[b]) * slip, .12);

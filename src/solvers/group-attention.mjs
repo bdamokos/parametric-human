@@ -55,10 +55,10 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
         // One person in most looks, or everybody in turn.
         const to = addressee !== undefined ? random() < .78 ? addressee : there[Math.floor(random() * there.length)] : there.includes(face) ? face : there[0];
         look(t, to);
-        t += 1 + 1.5 * random();
-        if (t < close && random() < (addressee !== undefined ? .75 : .45)) {
+        t += .8 + 1.3 * random();
+        if (t < close && random() < (addressee !== undefined ? .95 : .7)) {
           look(t, aside(random));
-          t += .7 + 1.1 * random();
+          t += .8 + 1.5 * random();
         }
         if (there.length > 1) face = there.filter(j => j !== to)[Math.floor(random() * (there.length - 1))];
       }
@@ -72,13 +72,13 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
     if (until - at < .9 && random() < .45) return;
     while (t < end - .5) {
       look(t, speaker);
-      t += 2 + 4 * random();
-      if (t > end - 1) break;
+      t += 1.4 + 3.2 * random();
+      if (t > end - .7) break;
       if (there.length > 1 && random() < .3) {
         const other = to(there.filter(j => j !== speaker), random);
         look(t, addressee !== undefined && addressee !== i && random() < .6 ? addressee : other);
       } else look(t, aside(random));
-      t += .6 + 1.2 * random();
+      t += .7 + 1.5 * random();
     }
   });
   // What happens around the group takes the eyes for a moment, then they are

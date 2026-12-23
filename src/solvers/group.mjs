@@ -43,13 +43,15 @@ export function planGroup(plan) {
   const bell = () => (random() + random() + random() - 1.5) / 1.5;
   const members = people.map((person, i) => {
     const { outline } = person, { front, behind } = depth(outline);
-    return { i, person, half: (outline.rides ? 1 : .92) * halfWidth(outline), front, behind, eyes: .935 * outline.head.high, loose: 1 + .16 * bell(), off: 16 * DEG * bell(), slow: .5 + .5 * random(), wheels: !!outline.rides };
+    return { i, person, half: (outline.rides ? 1 : .92) * halfWidth(outline), front, behind, eyes: .935 * outline.head.high, loose: 1 + .28 * bell(), wide: 1 + .5 * bell(), off: 26 * DEG * bell(), slow: .5 + .5 * random(), wheels: !!outline.rides };
   });
+  // Some groups stand closer than others.
+  const close = 1 + .22 * bell();
   const loose = (m, radius) => ({ ...m, loose: m.loose + max(0, m.front - .22) / radius, stays: m.wheels && !!m.home && !m.arrives });
   // Wide enough for everybody's shoulders, with a hand's breadth between them.
   const ring = list => {
     const n = list.length, room = list.reduce((sum, { half }) => sum + 2 * half + .08, 0);
-    return max(ringRadius(n, { relation, noise }) * (n < 5 || part < 360 ? wider : 1), room / (arc < 2 * PI ? 2 * arc : 2 * PI), fixed && table.radius ? table.radius + .3 : 0);
+    return max(close * ringRadius(n, { relation, noise }) * (n < 5 || part < 360 ? wider : 1), room / (arc < 2 * PI ? 2 * arc : 2 * PI), fixed && table.radius ? table.radius + .3 : 0);
   };
   const shaped = list => {
     const given = list.map(m => ({ ...m }));
