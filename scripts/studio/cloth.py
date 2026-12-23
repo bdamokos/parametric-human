@@ -207,18 +207,35 @@ def keep(part, worn, before, after, faces, loose, gap=.0015, reach=.04):
     part['position'] = now.astype(np.float32)
 
 
-def evened(moves, faces, rounds):
+def neighbours(faces, count):
+    """A function that takes the mean of each vertex's neighbours."""
+    edges = np.unique(np.sort(np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]])), 1), axis=0)
+    share = 1/np.bincount(edges.ravel(), minlength=count)[:, None].clip(1)
+
+    def mean(values):
+        near = np.zeros_like(values)
+        np.add.at(near, edges[:, 0], values[edges[:, 1]])
+        np.add.at(near, edges[:, 1], values[edges[:, 0]])
+        return near*share
+
+    return mean
+
+
+def evened(moves, mean, rounds):
     """Movement of vertices without what differs from one to the next: a solver
     leaves ripples as small as its triangles, and no cloth folds that sharp."""
-    edges = np.unique(np.sort(np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]])), 1), axis=0)
-    count = np.bincount(edges.ravel(), minlength=len(moves))[:, None].clip(1)
     # A step towards the neighbours and a slightly longer one back keep the size of real folds.
     for step in (.5, -.53)*rounds:
-        near = np.zeros_like(moves)
-        np.add.at(near, edges[:, 0], moves[edges[:, 1]])
-        np.add.at(near, edges[:, 1], moves[edges[:, 0]])
-        moves = moves+step*(near/count-moves)
+        moves = moves+step*(mean(moves)-moves)
     return moves
+
+
+def sloped(lift, mean, rounds=12):
+    """A lift that runs out over the cloth around it, as over the rim of a boot."""
+    for _ in range(rounds):
+        near = mean(lift)
+        lift = np.where(np.linalg.norm(near, axis=1) > np.linalg.norm(lift, axis=1), near.T, lift.T).T
+    return lift
 
 
 def simulate(sheet, hold, tight, ties, fabric, steps, options):
@@ -294,7 +311,12 @@ def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=40, **op
         start = clear(xyz, normal, [*beneath, *shoes], options.get('gap', .003)+.0015)
         start += made['still'][:, None]*(xyz-start)
         hung = simulate((start, made['cut'], faces), made['hold'], made['still'] == 1, made['ties'], fabric, steps, options)
-        hung = xyz+evened(hung-xyz, faces, options.get('even', 10))
+        mean = neighbours(faces, len(xyz))
+        hung = xyz+evened(hung-xyz, mean, options.get('even', 10))
+        # A narrow leg pulls itself into a boot, and there the boot wins.
+        lift = clear(hung, normal, shoes, options.get('gap', .003))-hung
+        if lift.any():
+            hung += (1-made['still'])[:, None]*sloped(lift, mean)
         made['lay'](hung)
         waiting.remove(name)
         for part, at in zip(parts, worn):

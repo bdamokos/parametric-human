@@ -818,6 +818,9 @@ def hang(parts, folder):
             thing.append((shape['position'], shape['faces']))
         elif mesh.get('garment'):
             seen.update(shape['position'].tobytes())
+            # Where cloth is pushed together, normals that only turned with the
+            # joints would lift every new point another way.
+            true_normals(shape, even=True)
             refine(shape, Sight(.009), .3, 1.6)
             # One pattern can bring two garments, such as a blazer with its shirt.
             textile = spec.get('extras', {}).get('textile')
