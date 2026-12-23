@@ -185,7 +185,7 @@ function stoopAlong({ trace, tips, aid, arms, holding, upright }) {
   const bend = leaning(arms, upright), marks = trace.map((_, i) => Object.fromEntries(holding.map(side => [side, tips[side](i / HZ)])));
   const short = ({ shoulders, yaw }, i, side, lean, bow) => shortOf(aid, side, arms, bend(shoulders[side], lean, yaw, side, bow), marks[i][side].tip, yaw) + .001 - (marks[i][side].planted ? 0 : .12);
   const bow = blur(trace.map((m, i) => { const [left, right] = sides.map(side => holding.includes(side) ? Math.max(0, short(m, i, side, upright, 0)) : 0); return sideways(left - right, arms); }), 4);
-  const dip = above(trace.map((m, i) => clamp(Math.max(...holding.map(side => short(m, i, side, upright, bow[i]))), 0, .025)), 4);
+  const dip = above(trace.map((m, i) => clamp(Math.max(...holding.map(side => short(m, i, side, upright, bow[i]))), 0, .03)), 4);
   const more = trace.map((m, i) => {
     const lacks = lean => Math.max(...holding.map(side => short(m, i, side, lean, bow[i]))) - dip[i];
     let low = upright, high = 22 * degree;
