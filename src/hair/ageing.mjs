@@ -70,12 +70,13 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     }
     if (!(thinning > .01)) return;
     // What is left lies flatter, all layers alike, or they would cut through
-    // each other. The backing ends in the skin.
+    // each other. The edge of the backing lies just above the skin.
     for (let i = 0; i < count; i++) {
       p.fromArray(positions, 3 * i).sub(fit.centre);
       const r = d.copy(p).divide(fit.radii).length();
       if (r > 1.4) continue;
-      const down = uv ? .75 * smoothstep(thin[i], .05, .6) * max(0, r - (skin?.(d)?.reach ?? r) - r / p.length()) : smoothstep(lost[i], 0, .1) * max(0, r - .98);
+      const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length();
+      const down = uv ? .75 * smoothstep(thin[i], .05, .6) * max(0, above - mm) : smoothstep(lost[i], 0, .1) * max(0, above - .5 * mm);
       if (down > 0) p.multiplyScalar(1 - down / r).add(fit.centre).toArray(positions, 3 * i);
     }
     // Light reaches further into thin hair.
