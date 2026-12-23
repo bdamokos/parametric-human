@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { Color } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { markRates, marksOf } from '../src/population/marks.mjs';
 import { skinDefaults, skinTraits } from '../src/skin.mjs';
 import { skinLayers, skinSurface } from '../src/skin/layers.mjs';
+import { paintedSkin } from '../src/skin/film.mjs';
 import { paintConditions, paintMarks, skinConditions, skinMarkIds } from '../src/skin/marks.mjs';
 import { frameAt, skinPlaces } from '../src/skin/places.mjs';
+import { pigments } from '../src/skin/tone.mjs';
 import { veinLines } from '../src/skin/veins.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -98,6 +101,19 @@ if (folder) test('veins and marks on a real base', async t => {
     const count = figure => figure.lod[0].find(m => m.material.name === 'Human_brow_fibres').geometry.index.count;
     assert.ok(count(scar) < .97 * count(human) && count(scar) > .5 * count(human));
     scar.dispose();
+  });
+  await t.test('a painted map lightens dark skin evenly, also where triangles meet', () => {
+    const { uniforms } = human.skin, tone = pigments(new Color('#3a2219').toArray()), { point } = frameAt(surface, 'cheek_l');
+    const pale = { spots: [[...point.toArray(), .03]], paint: (p, n, out) => { out[0] -= 1; } }, map = layers => paintedSkin(mesh, uniforms, layers, tone, { width: 1024 });
+    const layers = skinLayers(surface, [pale]), bare = map(null), lit = map(layers), linear = v => new Color().setStyle(`rgb(${v},${v},${v})`).r, wanted = Math.exp(tone.filter[1]);
+    let seen = 0, off = 0;
+    layers.scan({ u: 0, v: 0, size: 1 }, 1024, (at, [melanin]) => {
+      const [before, after] = [bare, lit].map(({ image, userData }) => linear(image.data[4 * at + 1]) * userData.factor[1]);
+      if (!melanin || before < .02) return;
+      seen++;
+      if (Math.abs(after / before / wanted - 1) > .06) off++;
+    });
+    assert.ok(seen > 500 && off < .01 * seen, `${off} of ${seen} texels are off`);
   });
   human.dispose();
 });

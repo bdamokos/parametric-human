@@ -249,7 +249,8 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
       if (!paint || !blood.equals(colour)) {
         paint?.base_color.map.dispose();
         colour = blood.clone();
-        paint = { base_color: { map: paintedSkin(mesh, uniforms, layers, traits.tone), value: mesh.material.color.toArray() },
+        const map = paintedSkin(mesh, uniforms, layers, traits.tone);
+        paint = { base_color: { map, value: map.userData.factor },
           subsurface_radius: .0015 / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;

@@ -81,10 +81,21 @@ function addMarks(out, x, y, share) {
   }
 }
 
+// How much brighter than the skin the paint gets, per channel. A map holds no
+// more than 1, so for pale marks on dark skin the rest goes into its factor.
+function brightest({ windows, scan }, tone, tint) {
+  const most = [1, 1, 1];
+  for (const window of windows) scan(window, 128, (_, [melanin, red, vein]) => {
+    for (let c = 0; c < 3; c++) most[c] = max(most[c], exp(-melanin * tone.filter[c] - red * BLOOD[c] - vein * tint[c]));
+  });
+  return most;
+}
+
 /**
  * The colour map of the skin with freckles, moles, uneven pigment, veins,
  * marks and the blood of the moment. With `whole` it also holds the colour of the person and the
- * tone of each region, for programs that can't read vertex colours.
+ * tone of each region, for programs that can't read vertex colours. Without, the
+ * colour of the skin is `map.userData.factor` times the map.
  */
 export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole = false } = {}) {
   const { attributes, index } = mesh.geometry, { uv } = attributes;
@@ -92,7 +103,8 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
   const { skinBlood: { value: blood }, skinLook: { value: look }, skinSeed: { value: seed }, skinShow: { value: show } } = uniforms;
   const linear = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
   const code = Uint8Array.from({ length: 4097 }, (_, i) => round(255 * ((i /= 4096) ** 2 <= .0031308 ? 12.92 * i * i : 1.055 * i ** (1 / 1.2) - .055)));
-  const encode = v => code[round(4096 * Math.sqrt(min(1, v)))], own = whole ? mesh.material.color.toArray() : [1, 1, 1];
+  const encode = v => code[round(4096 * Math.sqrt(min(1, v)))], colour = mesh.material.color.toArray();
+  const tint = veinTint(tone.melanin), bright = layers && !whole ? brightest(layers, tone, tint) : [1, 1, 1], own = whole ? colour : bright.map(v => 1 / v);
   const from = at => size * (floor(floor(at / width) * source.height / width) * source.width + floor(at % width * source.width / width));
   // Smaller copies of the map blend in what lies between the pieces, so that has the plain colour of the person.
   const plain = own.map(v => Uint8Array.from(linear, c => encode(c * v)));
@@ -122,16 +134,17 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     const freckle = 1 - show.x * q[8], mole = 1 - show.y * q[9];
     const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .14, tile[1]) * look.y : 0) + (tile[2] - .5) * look.z;
     const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w;
-    for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * (whole ? own[c] * q[10 + c] : 1));
+    for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c] * (whole ? q[10 + c] : 1));
   });
-  const tint = veinTint(tone.melanin);
-  layers?.scan({ u: 0, v: 0, size: 1 }, width, (at, [melanin, red, vein], bare) => {
-    if (bare) return;
-    for (let c = 0; c < 3; c++) data[4 * at + c] = encode(linear[data[4 * at + c]] * exp(-melanin * tone.filter[c] - red * BLOOD[c] - vein * tint[c]));
+  // The scan passes some texels twice, first beside a triangle and then inside the next.
+  const under = layers && data.slice();
+  layers?.scan({ u: 0, v: 0, size: 1 }, width, (at, [melanin, red, vein]) => {
+    for (let c = 0; c < 3; c++) data[4 * at + c] = encode(linear[under[4 * at + c]] * exp(-melanin * tone.filter[c] - red * BLOOD[c] - vein * tint[c]));
   });
   const map = image(data, width, RGBAFormat, UnsignedByteType);
   map.name = 'Skin_painted';
   map.colorSpace = SRGBColorSpace;
+  map.userData.factor = colour.map((v, c) => whole ? 1 : v * bright[c]);
   return map;
 }
 
