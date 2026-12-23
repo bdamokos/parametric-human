@@ -271,7 +271,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       figure.mouth = mouth.state;
       installed.push({ dispose: mouth.dispose });
     }
-    roundHands(figure, skin);
+    if (refinement || nails.seats) roundHands(figure, skin);
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight

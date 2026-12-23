@@ -70,7 +70,7 @@ export function handFlesh(skeleton, side) {
     });
     placeSkin(skin);
     given.fill(0);
-    const moved = squeeze(skin);
+    const eased = ease(skin), moved = squeeze(skin, eased);
     if (moved) for (let i = 0; i < count; i++) {
       const x = moved[3 * i], y = moved[3 * i + 1], z = moved[3 * i + 2];
       if (!x && !y && !z) continue;
@@ -88,14 +88,79 @@ export function handFlesh(skeleton, side) {
   return { skin, update };
 }
 
+// Blended joints pull the skin of a sharp bend into spikes and corners. Spread
+// its shape over its neighbours there, as one sheet would: the smooth part
+// comes from the pose, the detail from the hand at rest. Returns the way of
+// every point, or null for a hand without such a bend.
+const rounds = 5;
+function ease(skin) {
+  const { model, rest, posed, count, matrices, slot, weight } = skin, next = skin.next ??= neighbours(skin);
+  const bends = model.hinges.map(({ rest: r, bone }) => smooth(.6, 1.3, 2 * Math.acos(Math.min(1, Math.abs(r.dot(bone.quaternion))))));
+  if (!bends.some(b => b > 0)) return null;
+  // The share of every point in the bends beside it.
+  const near = skin.near ??= nearness(skin), amount = new Float64Array(count);
+  near.forEach((list, i) => { for (const [h, w] of list) amount[i] = Math.max(amount[i], w * bends[h]); });
+  const blur = source => {
+    let from = Float64Array.from(source);
+    for (let pass = 0; pass < rounds; pass++) {
+      const to = from.slice();
+      for (let i = 0; i < count; i++) {
+        const list = next[i], l = list.length;
+        if (!l) continue;
+        for (let k = 0; k < 3; k++) {
+          let sum = 0;
+          for (let j = 0; j < l; j++) sum += from[3 * list[j] + k];
+          to[3 * i + k] = .5 * from[3 * i + k] + .5 * sum / l;
+        }
+      }
+      from = to;
+    }
+    return from;
+  };
+  const still = skin.still ??= blur(rest), now = blur(posed), way = skin.way ??= new Float64Array(3 * count);
+  way.fill(0);
+  for (let i = 0; i < count; i++) if (amount[i] > 0) {
+    const x = rest[3 * i] - still[3 * i], y = rest[3 * i + 1] - still[3 * i + 1], z = rest[3 * i + 2] - still[3 * i + 2];
+    for (let r = 0; r < 3; r++) {
+      let detail = 0;
+      for (let k = 4 * i; k < 4 * i + 4; k++) if (weight[k]) {
+        const m = matrices[slot[k]];
+        detail += weight[k] * (m[4 * r] * x + m[4 * r + 1] * y + m[4 * r + 2] * z);
+      }
+      way[3 * i + r] = amount[i] * (now[3 * i + r] + detail - posed[3 * i + r]);
+    }
+  }
+  for (let i = 0; i < 3 * count; i++) posed[i] += way[i];
+  skin.pose++;
+  return way;
+}
+
+// How much each bend of a finger concerns a point: near the joint, most on the
+// side that folds.
+function nearness({ model, rest, region, count }) {
+  const p = new Vector3(), q = new Vector3(), pad = new Vector3();
+  return Array.from({ length: count }, (_, i) => {
+    const list = [];
+    if (region[i] !== PALM) for (const [h, { name, digit, bindP, bindQ }] of model.hinges.entries()) {
+      if (DIGITS[region[i]] !== digit || !/_0[23]$/.test(name)) continue;
+      p.fromArray(rest, 3 * i).sub(bindP);
+      const y = p.dot(q.set(0, 1, 0).applyQuaternion(bindQ)), z = p.dot(pad.set(0, 0, 1).applyQuaternion(bindQ));
+      const w = (1 - smooth(.009, .016, Math.abs(y))) * (.35 + .65 * smooth(-.004, .003, z));
+      if (w > 0) list.push([h, w]);
+    }
+    return list;
+  });
+}
+
 // Moves the posed points of the skin out of each other and returns how far, or
 // null when nothing presses. `skin.posed` then holds the squeezed hand.
-export function squeeze(skin, passes = 4) {
+export function squeeze(skin, eased = null, passes = 4) {
   const { members, surfaces, posed, count, faces, region, outer, model, link } = skin;
   const root = skin.root ??= link.map((k, i) => region[i] && k >= 0 && /_01$/.test(model.hinges[k].name));
   const soft = skin.soft ??= softness(skin), next = skin.next ??= neighbours(skin);
   const moved = skin.moved ??= new Float64Array(3 * count), push = skin.push ??= new Float64Array(3 * count), deep = skin.deep ??= new Float64Array(count);
-  moved.fill(0);
+  if (eased) moved.set(eased);
+  else moved.fill(0);
   const press = (i, face, u, v, w, nx, ny, nz, gap) => {
     if (gap >= 0) return;
     const [a, b, c] = faces[face];
@@ -131,8 +196,8 @@ export function squeeze(skin, passes = 4) {
     return any = true;
   };
   for (let pass = 0; pass < passes && round(); pass++);
-  if (!any) return null;
-  swell(skin, next, moved);
+  if (!any) return eased;
+  swell(skin, next, eased ? moved.map((v, i) => v - eased[i]) : moved, moved);
   skin.pose++;
   round();
   return moved;
@@ -140,9 +205,9 @@ export function squeeze(skin, passes = 4) {
 
 // Flesh does not vanish: what is pressed in comes up beside it.
 const share = .45;
-function swell({ posed, count, soft, faces }, next, moved) {
+function swell({ posed, count, soft, faces }, next, pushed, moved) {
   const pressed = new Float64Array(count), normal = new Float64Array(3 * count);
-  for (let i = 0; i < count; i++) pressed[i] = Math.hypot(moved[3 * i], moved[3 * i + 1], moved[3 * i + 2]);
+  for (let i = 0; i < count; i++) pressed[i] = Math.hypot(pushed[3 * i], pushed[3 * i + 1], pushed[3 * i + 2]);
   let spread = pressed.slice();
   for (let pass = 0; pass < 4; pass++) {
     const wider = spread.slice();

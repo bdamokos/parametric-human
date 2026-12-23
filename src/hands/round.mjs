@@ -15,8 +15,8 @@ const out = .0025, into = .0004;
 const shortest = .0022;
 
 export function roundHands(figure, mesh) {
-  const { geometry } = mesh, { sourceEdges, sourceVertexCount, fullPosition: whole } = geometry.userData;
-  if (!sourceEdges) return;
+  const { geometry } = mesh, { sourceEdges = [], sourceVertexCount = geometry.attributes.position.count, fullPosition } = geometry.userData;
+  const whole = fullPosition !== geometry.attributes.position && fullPosition;
   const { position, normal, skinIndex, skinWeight } = geometry.attributes, { skeleton } = figure;
   const hands = ['l', 'r'].filter(side => figure.bones['hand_' + side]).map(side => build(side));
 
@@ -159,12 +159,12 @@ export function roundHands(figure, mesh) {
         array[3 * id] += x;
         array[3 * id + 1] += y;
         array[3 * id + 2] += z;
-        whole?.setXYZ(id, whole.getX(id) + x, whole.getY(id) + y, whole.getZ(id) + z);
+        if (whole) whole.setXYZ(id, whole.getX(id) + x, whole.getY(id) + y, whole.getZ(id) + z);
       } else {
         array[3 * id] = from[3 * k] + x;
         array[3 * id + 1] = from[3 * k + 1] + y;
         array[3 * id + 2] = from[3 * k + 2] + z;
-        whole?.setXYZ(id, bare[3 * k] + x, bare[3 * k + 1] + y, bare[3 * k + 2] + z);
+        if (whole) whole.setXYZ(id, bare[3 * k] + x, bare[3 * k + 1] + y, bare[3 * k + 2] + z);
       }
     }
   }
