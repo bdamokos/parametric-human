@@ -27,8 +27,11 @@ const span = (a, b) => a.reduce((most, value, i) => Math.max(most, Math.abs(valu
 // pass through each other.
 function opening(skin, closed, { lead, press }) {
   const { model } = skin, way = [pressed(closed, press)], values = Float64Array.from(closed);
-  const go = (change, count) => {
-    const tight = way.length === 1;
+  // The fingers let go of each other once the thumb is off them.
+  let held = 1;
+  const go = (change, count, hold = 0) => {
+    const before = held;
+    held = hold;
     const from = way.at(-1), to = Float64Array.from(from);
     for (const a of model.angles) {
       const value = change(a, from[a.index]);
@@ -36,7 +39,7 @@ function opening(skin, closed, { lead, press }) {
     }
     // One short step at a time, so that the way between two of them is free too.
     for (let k = 1; k < 90; k++) {
-      const share = tight ? Math.max(0, 1 - 2 * k / count) : 0, soft = press && { digits: share * press.digits, palm: share * press.palm };
+      const share = Math.max(hold, before * (1 - 2 * k / count)), soft = press && { digits: share * press.digits, palm: share * press.palm };
       relax(skin, values, mix(from, to, Math.min(1, k / count)), [], { steps: 1, loose: .6, stride: .03, press: soft });
       const pose = pressed(values, soft), step = span(pose, way.at(-1));
       way.push(pose);
@@ -46,12 +49,11 @@ function opening(skin, closed, { lead, press }) {
   const thumb = spot => ({ digit, control }) => digit === 'thumb' && control in spot ? spot[control] * DEG : undefined;
   const last = lead && !lead.includes('thumb');
   if (last) {
-    go(thumb({ abduct: 42, flex: -16, mcp: 0, ip: 0 }), 24);
-    go(thumb({ abduct: -8, flex: -24, roll: 0 }), 24);
+    go(thumb({ abduct: 42, flex: -16, mcp: 0, ip: 0 }), 24, 1);
   }
   const free = thumb({ abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
   go((a, now) => {
-    if (a.digit === 'thumb') return last ? undefined : free(a);
+    if (a.digit === 'thumb') return free(a);
     if (a.control === 'mcp') return .35 * now;
     if (a.control === 'pip' || a.control === 'dip') return .4 * now;
     if (a.control === 'spread') return ({ index: 9, middle: 1, ring: -7, pinky: -16 })[a.digit] * DEG;
@@ -64,6 +66,8 @@ const finished = (skeleton, side, shape) => shape.values ?? planHandshape(skelet
 const known = new WeakMap();
 function wayOut(skeleton, side, shape) {
   const model = handModel(skeleton, side), key = readHandshape(shape);
+  // A hand that holds nothing is open already.
+  if (!key.contacts && !key.press && !key.lead) return [pressed(finished(skeleton, side, shape))];
   if (!known.has(model)) known.set(model, new WeakMap());
   const ways = known.get(model);
   if (!ways.has(key)) ways.set(key, opening(handSkin(skeleton, side), finished(skeleton, side, shape), key));
