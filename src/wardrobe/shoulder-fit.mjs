@@ -183,7 +183,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         if (d > high[over]) high[over] = min(d, .02);
       }
     }
-    const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, worn, high, fabric,
+    const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, worn, high, sleeve: Uint8Array.from(sheet.ids, i => sleeved(i) > .5), fabric,
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
     return { points, index: sheet.index, beside, cells, hold, slip, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
   }

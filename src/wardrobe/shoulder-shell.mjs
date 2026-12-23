@@ -114,8 +114,8 @@ function weave(points, index, free, { give, squash, fold, firm, spring }) {
 // where skinning alone would put it, collar how near it is to the neckline,
 // body the skin it was cut over, lift how much of the rise of the armpit each
 // stitch of the side panel shares, worn the room for what is under it, and
-// high how far lapels and pockets stand up from it.
-export function shoulderShell({ points, index, skin, hold, collar, lift, worn, high, body, fabric }) {
+// high how far lapels and pockets stand up from it, which a sleeve minds.
+export function shoulderShell({ points, index, skin, hold, collar, lift, worn, high, sleeve, body, fabric }) {
   // A stitch that is held yields less to its neighbours.
   const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
   const { edges, ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
@@ -201,7 +201,7 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, h
               more.set(pairs); wide.set(needs);
               pairs = more; needs = wide;
             }
-            const rise = high[n] + high[m];
+            const rise = sleeve[n] === sleeve[m] ? 0 : high[n] + high[m];
             needs[met / 2] = rise ? min(gap + rise, sqrt(square) / 1.5) : gap;
             pairs[met++] = i; pairs[met++] = j;
           }
