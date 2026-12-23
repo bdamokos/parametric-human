@@ -70,20 +70,22 @@ async function items() {
   }]);
   // Skin shader, mouth, lids and tears need the maps and the face of a built base.
   if (process.env.HUMAN_BASES) {
-    const { loadHuman, loadChild } = await import('parametric-human/node'), file = name => join(process.env.HUMAN_BASES, name + '.glb'), built = await loadHuman(file('female_base'));
-    const { assembleChild } = await import('parametric-human/children').catch(() => ({}));
-    for (const [name, load, assemble, recipe] of [['male_base', loadHuman, assembleHuman, { level: 'live', wardrobe: ['basic_top', 'basic_shorts'] }], ['child_07', loadChild, assembleChild, {}]]) if (existsSync(file(name))) {
-      const other = await Promise.resolve(file(name)).then(load).catch(error => error);
-      list.push([name + ' at rest', () => {
-        if (other instanceof Error) throw other;
-        const human = assemble(other, recipe), out = look(human.root, ShaderLib);
-        human.dispose();
-        return out;
-      }]);
-    }
+    const { loadHuman, loadChild } = await import('parametric-human/node'), { assembleChild } = await import('parametric-human/children').catch(() => ({}));
+    // Each process loads only the figures it draws.
+    const files = new Map(), file = name => join(process.env.HUMAN_BASES, name + '.glb'), built = (name, load = loadHuman) => files.get(name) ?? files.set(name, load(file(name))).get(name);
+    if (existsSync(file('male_base'))) list.push(['male_base at rest', async () => {
+      const human = assembleHuman(await built('male_base'), { level: 'live', wardrobe: ['basic_top', 'basic_shorts'] }), out = look(human.root, ShaderLib);
+      human.dispose();
+      return out;
+    }]);
+    if (existsSync(file('child_07'))) list.push(['child_07 at rest', async () => {
+      const child = assembleChild(await built('child_07', loadChild)), out = look(child.root, ShaderLib);
+      child.dispose();
+      return out;
+    }]);
     const faces = { resting: {}, speaking: { morphs: { jaw_open: .5, smile: .4 } }, blinking: { morphs: { blink: .6 }, joints: { head: { yaw: 20 } }, gaze: [.4, 1.2, 1] }, seated: poses.seated };
-    for (const level of ['live', 'crowd']) for (const [name, pose] of Object.entries(level === 'live' ? faces : { resting: {} })) list.push([`built figure at ${level}, ${name}`, () => {
-      const human = assembleHuman(built, { level, wardrobe: ['basic_top', 'basic_shorts'], pose }), p = new Vector3(), out = look(human.root, ShaderLib);
+    for (const level of ['live', 'crowd']) for (const [name, pose] of Object.entries(level === 'live' ? faces : { resting: {} })) list.push([`built figure at ${level}, ${name}`, async () => {
+      const human = assembleHuman(await built('female_base'), { level, wardrobe: ['basic_top', 'basic_shorts'], pose }), p = new Vector3(), out = look(human.root, ShaderLib);
       human.root.traverse(mesh => {
         if (!mesh.isMesh) return;
         const { count } = mesh.geometry.attributes.position, places = [];
@@ -125,7 +127,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (let i = k; i < list.length; i += n) {
     const [name, make] = list[i];
     let result;
-    try { result = make(); } catch (error) { result = { error: error.message.slice(0, 200) }; }
+    try { result = await make(); } catch (error) { result = { error: error.message.slice(0, 200) }; }
     process.stdout.write(JSON.stringify([name, result]) + '\n');
   }
 }

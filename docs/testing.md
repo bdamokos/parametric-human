@@ -6,7 +6,7 @@
 | `npm run test:changed` | before you hand work over | what your edit can break, the most telling tests first, for up to five minutes |
 | `npm run test:all` | before a merge to `main` and before a release | everything that has not already passed on the same code |
 
-The last two also check the built figures: [build the bases](building.md) and add `-- --bases build`, or set `HUMAN_BASES`. Words after `--` pick test files by name: `npm test -- shoes optics` runs all of those, slow checks included. `node --test tests/shoes.test.mjs` works as usual.
+The last two also check the built figures: [build the bases](building.md) and add `-- --bases build`, or set `HUMAN_BASES`. Words after `--` pick test files by name: `npm test -- shoes optics` runs all of those, slow checks included. `node --test tests/shoes.test.mjs` works as usual. A file with many built figures needs less memory with `node --import ./scripts/test/release.mjs --test …`: Node itself keeps every figure that a test disposes in `t.after` until the file ends.
 
 ## A pass counts until its code changes
 

@@ -101,7 +101,7 @@ test('the comparison with main names what changed on an item', () => {
 });
 
 // Each of these once passed for a good run.
-test('a full run fails for a killed test and a missing figure, and says what it skipped', () => {
+test('a full run fails for a killed test and a missing figure, says what it skipped and lets go of figures', () => {
   const root = mkdtempSync(join(tmpdir(), 'human-runner-')), at = name => join(root, name), repo = name => fileURLToPath(new URL('../' + name, import.meta.url));
   try {
     for (const folder of ['bases', 'tests', 'src/children']) mkdirSync(at(folder), { recursive: true });
@@ -113,6 +113,9 @@ test('a full run fails for a killed test and a missing figure, and says what it 
       'package.json': '{ "name": "sample", "type": "module", "exports": { ".": "./src/children/sample.mjs" } }', 'package-lock.json': '{}', 'contract.json': '{ "families": { "female": {} } }',
       'src/children/sample.mjs': 'export const childAges = [7];', 'bases/female_base.glb': 'figure',
       'tests/skips.test.mjs': test + "test('fine', () => {}); test('rendered', { skip: 'no renderer' }, () => {});",
+      'tests/releases.test.mjs': test + `import { setFlagsFromString } from 'node:v8'; import { runInNewContext } from 'node:vm';
+        let figure; test('disposes', t => { const h = { dispose() {} }; figure = new WeakRef(h); t.after(() => h.dispose()); });
+        test('is let go', async () => { await new Promise(setImmediate); setFlagsFromString('--expose-gc'); runInNewContext('gc')(); if (figure.deref()) throw new Error('still there'); });`,
       'tests/timings.json': '{ "tests/skips.test.mjs": { "seconds": 1, "memory": 100, "slow": { "lost": 0.6 }, "clock": [] } }',
     })) writeFileSync(at(name), text);
     const run = () => {
@@ -121,7 +124,7 @@ test('a full run fails for a killed test and a missing figure, and says what it 
     };
     const short = run();
     assert.equal(short.status, 1, short.stdout);
-    for (const words of [/1 skipped: no renderer/, /has no child_07\.glb/, /skips\.test\.mjs › lost/, /incomplete, no failures: 1 test passed/]) assert.match(short.stdout, words);
+    for (const words of [/1 skipped: no renderer/, /has no child_07\.glb/, /skips\.test\.mjs › lost/, /incomplete, no failures: 3 tests passed/]) assert.match(short.stdout, words);
     writeFileSync(at('bases/child_07.glb'), 'figure');
     assert.equal(run().status, 0);
     writeFileSync(at('tests/dies.test.mjs'), test + "test('too big', () => process.kill(process.pid, 'SIGKILL'));");
