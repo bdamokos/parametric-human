@@ -2,7 +2,7 @@
 from math import cos, dist, pi, radians, sin, tan, tau
 
 from .wheels import roadwheel
-from .workshop import SIDES, add, basis, between, circle, fillets, mul, sub, transform
+from .workshop import SIDES, add, basis, between, circle, fillets, mul, smooth_stations, sub, transform
 
 SEAT = 460, 450, 525  # width, depth, height
 BACK_HEIGHT = 560  # height above the seat
@@ -25,25 +25,6 @@ def _gland(p, centre, direction):
             [(-6, 0), (-6, 9), (-1, 13), (2, 13), (4, 11), (4.5, 8),
              (8, 8), (9, 6), (11, 6), (12, 7.5), (15, 7.5), (16, 5.5),
              (18, 5.5), (19, 7), (22, 7), (25, 5.5), (25, 0)], n=20)
-
-
-def _smooth_stations(stations, steps=3):
-    """Hermite interpolation, keeping extrema and the specified contacts."""
-    def tangents(axis):
-        speeds = [(b[axis]-a[axis]) / (b[0]-a[0]) for a, b in zip(stations, stations[1:])]
-        # Average in the interval of monotonicity only, flatten at local extrema.
-        return [speeds[0], *(2*u*v/(u+v) if u*v > 0 else 0
-                            for u, v in zip(speeds, speeds[1:])), speeds[-1]]
-
-    slopes = list(zip(*(tangents(i) for i in range(len(stations[0])))))
-    for i, (a, b) in enumerate(zip(stations, stations[1:])):
-        span = b[0]-a[0]
-        for j in range(steps):
-            t = j / steps
-            u = 1-t
-            yield tuple(u*u*(1+2*t)*v + t*t*(1+2*u)*w + span*t*u*(u*m-t*n)
-                        for v, w, m, n in zip(a, b, slopes[i], slopes[i+1]))
-    yield stations[-1]
 
 
 def _tuck(p, rings, rows, joins, normal):
@@ -80,7 +61,7 @@ def _padding(p, stations, orient, *, centre='weave', spread=15, crown=0, joins=(
     # The change of direction at either selvage is a true rolled edge.
     resolution = 32
     us = [sin(i*pi/(2*resolution)) for i in range(-resolution, resolution+1)]
-    stations = list(_smooth_stations(stations))
+    stations = list(smooth_stations(stations))
     outward = sub(orient(0, 0, 1), orient(0, 0, 0))
     for j, (q, width, under, top, lift) in enumerate(stations):
         upper, lower = [], []
@@ -384,8 +365,8 @@ def _wing(p, s):
         edge = 191 - 3*cos(pi*t)
         # Crown and rolled side returns are radiused in transverse section.
         shell.append([point(ang, x, r) for x, r in [
-            (223, edge-6), (225, edge+1), (238, edge+4), (267, edge+5),
-            (294, edge+5), (outer-9, edge+3), (outer-3, edge+1),
+            (223, edge-6), (225, edge+1), (238, edge+4), (252, edge+4.7), (267, edge+5),
+            (281, edge+5.1), (294, edge+5), (outer-19, edge+4.3), (outer-9, edge+3), (outer-3, edge+1),
             (outer, edge-2), (outer, edge-7), (outer-3, edge-9),
             (outer-8, edge-6), (298, edge-2.65), (252, edge-2),
             (233, edge-3), (227, edge-7)]])
@@ -398,7 +379,7 @@ def _wing(p, s):
     p.tube('dark_metal', bead, 1, n=6)
     for y, z in ((-31, 347), (84, 357)):
         p.rod('black', (s*169, y, z), (s*234, y, z), 9, n=16, bevel=1)
-    p.loft('slate', [(s*x, y, z, w, h) for y, x, z, w, h in _smooth_stations([
+    p.loft('slate', [(s*x, y, z, w, h) for y, x, z, w, h in smooth_stations([
         (113, 226, 355, 30, 10), (142, 230, 350, 47, 19), (187, 234, 339, 66, 27),
         (243, 224, 340, 70, 32), (292, 210, 341, 69, 26), (320, 204, 338, 58, 18),
         (331, 205, 334, 51, 11)])], axis='y', power=3.0, n=32)
@@ -553,11 +534,11 @@ def _armrest(g, s, label):
               (-68, 468, 608), (16, 468, 634), (83, 468, 636),
               (136, 470, 625), (156, 479, 606), (161, 494, 581)]
     p.loft('plastic', [(s*241, q, (a+b)/2, 7, (b-a)/2)
-                       for q, a, b in _smooth_stations(guards)], axis='y', n=24)
+                       for q, a, b in smooth_stations(guards)], axis='y', n=24)
     for i in range(3):
         curve = [(-151+31*i, 493), (-132+30*i, 524), (-101+28*i, 556-13*i),
                  (-60+18*i, 584-21*i), (-12, 601-24*i)]
-        p.tube('black', [(s*247.5, q, z) for q, z in _smooth_stations(curve)], 4, n=9)
+        p.tube('black', [(s*247.5, q, z) for q, z in smooth_stations(curve)], 4, n=9)
     p.box('black', (s*249, 94, 524), (11, 86, 56), 5, 3)
     p.box('amber', (s*256, 94, 524), (8, 64, 38), 3, 3)
     for i in range(7):
@@ -567,7 +548,7 @@ def _armrest(g, s, label):
     p.box('dark_metal', (x, 17, h-56), (43, 62, 33), 5, 3)
     p.bolt((x+s*21, 17, h-56), (s, 0, 0), 8)
     # A thin hard substrate and a separately rolled top pad form the arm cap.
-    rows = list(_smooth_stations([
+    rows = list(smooth_stations([
         (-188, 13, -12,  7), (-179, 28, -5, 13),
         (-162, 36,  -1, 16), (y,    38,  0, 18),
         (-45,  38,   0, 17), (41,   34,  0, 16),
@@ -639,7 +620,7 @@ def _leg_support(g):
             def end(d, w, h):
                 return [cup(d, w*j/6, h*j/6) for j in range(5, 0, -1)]+[[to_world(0, d, 0)]]
 
-            rows = [cup(*layer) for layer in (*_smooth_stations(layers), layers[-1])]
+            rows = [cup(*layer) for layer in (*smooth_stations(layers), layers[-1])]
             if mat == 'vinyl':
                 rows = end(*layers[0])[::-1]+rows
             q._skin(mat, rows+end(*layers[-1]))
@@ -680,9 +661,7 @@ def _footboard(g, s, label):
             p.bolt((x+sign*50, y+dy, top-17), (0, 0, -1), 4, 'black')
     for dy in (-89, 84):
         p.box('dark_metal', (x, y+dy, top-18), (102, 5, 4.5), 1.7, 2)
-    p.bend('rubber', [(x-49, -369, 107), (x-47, -351, 131),
-                      (x, -339, 134), (x+47, -351, 131), (x+49, -369, 107)],
-           5, fillet=13, n=10)
+    p.tube('rubber', [(x-49*cos(pi*j/24), -369+31*sin(pi*j/24), 106+30*sin(pi*j/24)) for j in range(25)], 5, n=10)
 
 
 def _dashboard(p, centre):

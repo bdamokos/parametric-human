@@ -71,6 +71,25 @@ def circle(n, power=2):
     return tuple(sample(i*tau/n) for i in range(n))
 
 
+def smooth_stations(stations, steps=3):
+    """Hermite interpolation, keeping extrema and the specified contacts."""
+    def tangents(axis):
+        speeds = [(b[axis]-a[axis]) / (b[0]-a[0]) for a, b in zip(stations, stations[1:])]
+        # Average in the interval of monotonicity only, flatten at local extrema.
+        return [speeds[0], *(2*u*v/(u+v) if u*v > 0 else 0
+                            for u, v in zip(speeds, speeds[1:])), speeds[-1]]
+
+    slopes = list(zip(*(tangents(i) for i in range(len(stations[0])))))
+    for i, (a, b) in enumerate(zip(stations, stations[1:])):
+        span = b[0]-a[0]
+        for j in range(steps):
+            t = j / steps
+            u = 1-t
+            yield tuple(u*u*(1+2*t)*v + t*t*(1+2*u)*w + span*t*u*(u*m-t*n)
+                        for v, w, m, n in zip(a, b, slopes[i], slopes[i+1]))
+    yield stations[-1]
+
+
 def fillets(points, radius, steps, closed):
     """Tangent circular arcs with an independent corner radius limit."""
     pts = list(points)

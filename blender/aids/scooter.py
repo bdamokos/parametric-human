@@ -89,9 +89,9 @@ def _single_fork(g, y):
     # The front mudguard is a curved, rolled shell, open around the tyre.
     def arc(x, radius, a):
         return x, y+sin(a)*radius, r+cos(a)*radius
-    path = [-.88+1.98*j/30 for j in range(31)]
-    section = [(-51, 112), (-53, 114), (-52, 118), (-47, 122), (-32, 127),
-               (-14, 129), (0, 130), (14, 129), (32, 127), (47, 122), (52, 118),
+    path = [-.88+1.98*j/60 for j in range(61)]
+    section = [(-51, 112), (-53, 114), (-52, 118), (-47, 122), (-40, 125), (-32, 127),
+               (-23, 128.3), (-14, 129.2), (0, 130), (14, 129.2), (23, 128.3), (32, 127), (40, 125), (47, 122), (52, 118),
                (53, 114), (51, 112), (42, 113), (24, 118), (0, 121), (-24, 118), (-42, 113)]
     p._skin('burgundy', [[arc(x, d, a) for x, d in section] for a in path])
     for s, _ in SIDES:
