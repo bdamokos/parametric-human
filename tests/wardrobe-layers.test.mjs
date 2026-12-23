@@ -115,7 +115,8 @@ for (const file of folder ? await readdir(folder) : []) {
         if (time === .51) assert.ok(horn.z < eye.z - .005);
         for (const [i, tip] of hands.entries()) {
           const steady = hand === (i ? -1 : 1);
-          assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .08 : .05), 'hand lost its target');
+          // One hand pinches the edge 7 cm above the eye, clear of the other.
+          assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .09 : .05), 'hand lost its target');
         }
         if (!level && [.29, .40, .55, .73].includes(time)) for (const side of ['left', 'right']) {
           const { depth, pair } = digitDepth(figure.skeleton, side);

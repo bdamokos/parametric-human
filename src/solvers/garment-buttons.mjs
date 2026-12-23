@@ -226,7 +226,7 @@ function hands(figure, helpers) {
       const reach = phase.reach * (1 - phase.back);
       // Fingers open on the way and shut on the contact.
       const wide = hold.width + .014 * (1 - grip), axis = direction(...hold.axis), back = direction(...hold.back);
-      const middle = hold.at.clone().add(hold.off ? direction(...hold.off).multiplyScalar(hold.off.length() * scale) : v()).addScaledVector(out, .016 * scale * (1 - grip) * (1 - .5 * phase.let));
+      const middle = hold.at.clone().add(hold.off ? direction(...hold.off).multiplyScalar(hold.off.length() * scale) : v()).addScaledVector(out, MathUtils.lerp(.038, .008, phase.let) * scale * (1 - grip));
       const shape = mix(shut, open, clamp((wide - gap[0]) / (gap[1] - gap[0]), 0, 1)), tips = pads(shape, index);
       // Both pads face each other across what they hold. About that line the
       // hand turns until its back is to the viewer.
@@ -247,9 +247,9 @@ function hands(figure, helpers) {
       place();
       // The free fingers bend as far as the cloth in front of them allows. Those
       // that turn the button fold into the palm with it and open once it is through.
-      const most = steady ? 1 : .38 + .62 * smoothstep(t, .35, .52) * (1 - smoothstep(t, .55, .66)) + .3 * smoothstep(t, .58, .72);
+      const most = steady ? .62 : .38 + .62 * smoothstep(t, .35, .52) * (1 - smoothstep(t, .55, .66)) + .3 * smoothstep(t, .58, .72);
       const lies = arm.grip.lies ??= arm.grip.shapes.map(arm.spread), blend = clamp((wide - gap[0]) / (gap[1] - gap[0]), 0, 1);
-      FREE.forEach((digit, f) => {
+      const bent = FREE.map((digit, f) => {
         let bend = bends[0], free = 1;
         for (let k = 1; k < bends.length && free; k++) {
           const room = Math.min(...lies[0][k][f].map((p, i) => {
@@ -259,14 +259,24 @@ function hands(figure, helpers) {
           free *= smoothstep(room, -.002, .005);
           bend += (bends[k] - bends[k - 1]) * free;
         }
-        for (const control of ['mcp', 'pip', 'dip']) shape[model.find[digit + '.' + control].index] *= Math.min(MathUtils.lerp(bend, 1, steady ? 0 : smoothstep(t, .58, .72)), most);
+        return Math.min(MathUtils.lerp(bend, 1, steady ? 0 : smoothstep(t, .58, .72)), most);
+      });
+      // Neighbours go together, and fan out as they straighten, or one would
+      // run into the other.
+      for (const f of [1, 0, 1, 2]) bent[f] = Math.min(bent[f], (bent[f - 1] ?? 1) + .1, (bent[f + 1] ?? 1) + .1);
+      FREE.forEach((digit, f) => {
+        const at = control => model.find[digit + '.' + control].index;
+        for (const control of ['mcp', 'pip', 'dip']) shape[at(control)] *= bent[f];
+        shape[at('spread')] -= .09 * f * (1 - bent[f]);
       });
       // One finger after another takes its place, and relaxes again.
       model.apply(idle.map((value, i) => {
         const late = .07 * DIGITS.indexOf(model.angles[i].digit);
         return value + (shape[i] - value) * smoothstep(phase.reach, .1 + late, .6 + late) * (1 - smoothstep(phase.back, late, .5 + late));
       }));
-      for (const [b, base] of joints) b.quaternion.slerp(base, 1 - reach);
+      // The elbow bends first and straightens last, which takes the hand round
+      // the front of the coat.
+      for (const [b, base] of joints) b.quaternion.slerp(base, b.name === 'lowerarm_' + side ? (1 - reach) ** 1.4 : 1 - reach);
     }
     helpers();
     root.updateMatrixWorld(true);
