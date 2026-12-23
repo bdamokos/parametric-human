@@ -74,12 +74,11 @@ function quarter(u, v) {
   return v < 0 ? 2 - q : q < 0 ? 4 + q : q;
 }
 // How far out from a thigh there is room beneath a coat, by turn and by height.
-// Beyond the hem the room opens like a cone, so that what comes out from under
-// it can spread. The frame is an origin, the axis, the side and the front.
+// Beyond the hem the room soon opens, and what comes out from under it falls. The frame is an origin, the axis, the side and the front.
 const past = .10;
 // How far below the hips a coat may hang.
 const skirts = .45;
-function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, slope }) {
+function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step }) {
   const rows = Math.ceil((length + past) / step) + 1, room = new Float32Array(rows * turns).fill(Infinity), p = [0, 1, 2].map(() => new Float64Array(3));
   for (let k = 0; k < faces.length; k += 3) {
     let near = Infinity, low = Infinity, high = -Infinity, wide = 0;
@@ -107,7 +106,7 @@ function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, st
       if (from < 0 || from >= all) continue;
       const near = room[from + (c - way * d + turns) % turns];
       if (near === Infinity) continue;
-      const reach = near + slope * Math.hypot(r * step, d * 2 * Math.PI * Math.min(near, .2) / turns);
+      const reach = near + (r ? 3 : 2) * Math.hypot(r * step, d * 2 * Math.PI * Math.min(near, .2) / turns);
       if (reach < room[k]) room[k] = reach;
     }
   }
@@ -186,7 +185,7 @@ function tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, o
     // A coat keeps what is under it close to the legs.
     // What hangs beside and behind a single raised one goes round the pelvis.
     const long = (rows - 1) * step, round = one !== undefined && name === 'pelvis';
-    const lid = over && (round || name.startsWith('thigh') && (one === undefined || name.endsWith(sides[one]))) && roofOf({ o: o.addScaledVector(y, -before), axis: y, side: x, front: z, length: long + (round ? skirts : 0) }, over, { turns, step, slope: .5 });
+    const lid = over && (round || name.startsWith('thigh') && (one === undefined || name.endsWith(sides[one]))) && roofOf({ o: o.addScaledVector(y, -before), axis: y, side: x, front: z, length: long + (round ? skirts : 0) }, over, { turns, step });
     tubes.push({ name, lid, origin: a.clone().addScaledVector(axis, -before), axis, side, front, rows, reach, caps, long, most: Math.max(...reach) });
   }
   const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5);
@@ -567,7 +566,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
   // them from the middle of the pelvis: how much a place on the skirt has left,
   // and which way is out.
   function beneathRoof(at) {
-    const [raise, flex, , one] = at, over = roofOver(at), set = frames(raise, flex, one), fine = { turns: 192, step: .004, slope: .8 };
+    const [raise, flex, , one] = at, over = roofOver(at), set = frames(raise, flex, one), fine = { turns: 192, step: .004 };
     const about = (o, end) => {
       const axis = end.clone().sub(o), length = axis.length(), side = new Vector3(1, 0, 0);
       axis.normalize();
