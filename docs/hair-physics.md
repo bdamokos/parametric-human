@@ -96,6 +96,8 @@ const hair = createHairPhysics(human, { structure: 'wavy', stiffness: 1.2, dampi
 
 A chain passes through a capsule that its styled shape already touches, up to the depth it was styled at. A `thin` capsule checks the whole path of a link and catches it on the side where it started. In a pinch between the head and a device, the head takes precedence.
 
+An arm raised beside the head gets thinner for the hair to leave it 4 cm, and fills out slowly again, so the hair there is never squeezed out. `leaves: { skull: .04 }` on a capsule sets that distance in metres, by the name of the other capsule.
+
 Add your own capsules to the list. This one keeps hair off the left hand.
 
 ```js
@@ -114,7 +116,7 @@ Give a capsule a `kind` to treat it as worn and `thin: true` for anything narrow
 | Option | Default | Effect |
 | --- | --- | --- |
 | `gravity` | `[0, -9.81, 0]` | m/s² |
-| `colliders` | `[]` | `{ a, b, radius, kind, thin }` in the same rest space |
+| `colliders` | `[]` | `{ a, b, radius, kind, thin, leaves }` in the same rest space |
 | `substep`, `maxSubsteps` | 1/120, 8 | Longest substep and the most substeps in one step |
 | `friction` | 0.1 | Share of the sliding motion a contact takes away each substep |
 | `grip` | 0.5 | Static friction. A resting contact holds still while it would slip less than `grip` times its push. |
@@ -164,6 +166,7 @@ A step takes 0.01 to 0.06 ms for short hair, braids and tails and 0.1 to 0.35 ms
 | [`hair-physics-wrap.test.mjs`](../tests/hair-physics-wrap.test.mjs) | Hair over bags, headphones, an implant, coats, a hood and a scarf through turns, tilts, nods and a shrug, and that it comes to rest |
 | [`hair-physics-hats.test.mjs`](../tests/hair-physics-hats.test.mjs) | That no hair comes through a hat or a beanie in turns and nods |
 | [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of a hood, a scarf, straps and a pack, settled and in motion, that no lock tears over a shoulder, and that resting hair rides along with small moves of the arms |
+| [`hair-physics-arms.test.mjs`](../tests/hair-physics-arms.test.mjs) | Both arms up beside the head and down again: no hair is squeezed out or jumps |
 
 [`hair-motion-demo.mjs`](../scripts/studio/hair-motion-demo.mjs) captures hair in motion, bare and over collars, hoods and straps, for [`style-render.py`](studio.md). The last two arguments are the frame rate and the base.
 
