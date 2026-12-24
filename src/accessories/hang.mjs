@@ -4,12 +4,10 @@
 import { Triangle, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
-import { createHangingSolver } from '../shared/hanging.mjs';
+import { hangingFor } from '../shared/hung.mjs';
 import { skinner } from '../shared/posed-points.mjs';
 
 const { skin } = contract.asset.materials;
-const records = new WeakMap();
-export const hangingOf = figure => records.get(figure);
 
 // The skin and clothes around `at`, a point of the socket in metres, on the
 // light level. A piece reaches `reach` metres. `near` leaves out what the piece
@@ -105,23 +103,7 @@ export function figureContact(figure, { socket, at = [0, 0, 0], reach, near = 0,
 // `contact` is { reach, near, skip } for `figureContact`.
 export function hangs(figure, { socket, anchor = figure.socket(socket), meshes, contact, contacts = [], ...spec }) {
   if (figure.meta.stage !== 'adult') throw new RangeError('Hanging accessories are for adult figures');
-  if (!records.has(figure)) records.set(figure, { solver: createHangingSolver(), moving: null });
-  const { solver } = records.get(figure);
+  const { solver } = hangingFor(figure);
   const own = contact ? [figureContact(figure, { socket, at: [...spec.pivot ?? [0, 0, 0]], ...contact }), ...contacts] : contacts;
   return solver.add({ anchor, target: meshes, contacts: own, ...spec });
-}
-
-// Bring everything to rest in the pose of this moment, also after the figure
-// was laid down or turned through its root.
-export function settleHanging(figure) {
-  const record = records.get(figure);
-  if (!record?.solver.bodies) return;
-  figure.root.updateWorldMatrix(true, false);
-  figure.root.updateMatrixWorld(true);
-  record.solver.settle();
-}
-
-// For the assembly, after each pose. A motion that runs keeps its swing.
-export function restHanging(figure) {
-  if (!records.get(figure)?.moving) settleHanging(figure);
 }

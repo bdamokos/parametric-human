@@ -33,7 +33,7 @@ import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { inTurn } from './shared/spare-time.mjs';
 import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
-import { restHanging } from './accessories/hang.mjs';
+import { restHanging } from './shared/hung.mjs';
 
 const { asset } = contract;
 

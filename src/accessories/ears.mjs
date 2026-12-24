@@ -284,8 +284,9 @@ function huggie({ ear, color = gold, finish, hang }) {
   const hoops = finish('hoop', color, metal, ...polish);
   const row = finish('stones', clear, stones.map(angle => place(brilliant().scale(r, r, r), ring.at(angle, 0, seat), ring.out(angle), ring.across)), ...gem);
   const post = finish('post', color, [sweep(ring.arc(back - .04, front + .04, 14), ring.across, wire(.8))], ...polish);
+  // The lobe fills most of the ring and stops it early.
   hang([hoops, row, post], { pivot: ring.top, axis: ring.across, shape: 'ring', length: radius, radius, thickness: thick / 2, reach: 26,
-    limits: { across: 15 * tau / 360 }, damping: .25 });
+    limits: { along: 40 * tau / 360, across: 15 * tau / 360 }, damping: .25 });
 }
 
 // `color` is the metal. A slim hoop of bevelled stock. The post is soldered into
