@@ -23,9 +23,9 @@ test('marks reject what they cannot place or draw', () => {
   mark({ id: 'keloid', at: 'nowhere' }, /not one of forehead/);
   mark({ id: 'keloid', at: 'jaw', side: 'l' }, /left, right/);
   mark({ id: 'keloid', at: 'chin', side: 'left' }, /middle/);
-  mark({ id: 'keloid', wide: 3 }, /Unknown field/);
-  mark({ id: 'keloid', months: 3 }, /keloid takes id, at/);
-  mark({ id: 'surgical_scar', days: 3 }, /Unknown field days/);
+  mark({ id: 'keloid', wide: 3 }, /Unknown field of a keloid wide/);
+  mark({ id: 'keloid', months: 3 }, /field of a keloid months. Expected id, at/);
+  mark({ id: 'surgical_scar', days: 3 }, /Unknown field of a surgical_scar days/);
   mark({ id: 'keloid', size: 0 }, RangeError);
   mark({ id: 'keloid', shift: [1] }, RangeError);
   assert.throws(() => skinTraits({ marks: {} }), TypeError);

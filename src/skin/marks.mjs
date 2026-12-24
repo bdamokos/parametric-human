@@ -3,6 +3,7 @@
 // millimetres: `x` to the right and `y` up as an onlooker sees it. It adds to
 // the two pigments of the skin (blood, melanin), so the same redness turns
 // brown or purple on dark skin, and it can have height, shine and lost pores.
+import { expectOptions } from '../shared/options.mjs';
 import { random, smooth } from './chart.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
 
@@ -188,10 +189,10 @@ export function skinMark(given, number) {
   if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected ' + name + ' as an object');
   if (!Object.hasOwn(KINDS, given.id)) throw new RangeError(name + '.id is ' + given.id + ', not one of ' + skinMarkIds.join(', '));
   const kind = KINDS[given.id], mark = { id: given.id, at: null, side: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: 3 }, fields = ['at', 'side', 'shift', ...Object.keys(RANGE), 'color'].filter(key => takes(mark.id, key));
+  expectOptions(given, ['id', ...fields], 'field of a ' + mark.id);
   if (takes(mark.id, 'color')) mark.color = '#c99a76';
   for (const [key, value] of Object.entries(given)) {
     if (key === 'id') continue;
-    if (!fields.includes(key)) throw new RangeError('Unknown field ' + key + ' in ' + name + ', a ' + mark.id + ' takes ' + ['id', ...fields].join(', '));
     if (key === 'at') {
       if (![...middlePlaces, ...pairedPlaces].includes(value)) throw new RangeError(name + '.at is ' + value + ', not one of ' + [...middlePlaces, ...pairedPlaces].join(', '));
     } else if (key === 'side') {
