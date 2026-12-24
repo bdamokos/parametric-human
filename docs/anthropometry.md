@@ -259,12 +259,12 @@ The differences from the average of central Europe, in millimetres, women / men.
 
 | Region | Width of the nose | Depth of the nose | Height of the upper lip | Width at the cheekbones | Measured by |
 | --- | --- | --- | --- | --- | --- |
-| `africa` | +6.4 / +6.4 (+9.3 / +8.3) | -2.9 / -2.6 (-2.3) | +3.9 / +3.1 (+4.7 / +5.9) | +.1 / +.5 (+.8) | [Virdi 2019](https://doi.org/10.1186/s40902-019-0191-7), 36 women and 36 men in Kenya. Depth and cheekbones: [Zhuang 2010](https://doi.org/10.1093/annhyg/meq007), African Americans |
-| `eastAsia` | +3.3 / +3.4 (+3.5) | -1.4 / -1.3 (-2.1 / -2.2) | +.6 / +.2 | +3.5 / +3.3 (+4.8 / +4.0) | [Du 2008](https://doi.org/10.1093/annhyg/men056), 3,000 Chinese workers. Width of the nose: Zhuang 2010 |
-| `southAsia` | +3.4 / +3.5 (+4.2) | -.4 / -.4 | +.9 / +.5 | 0 / +.4 | [Husein 2010](https://doi.org/10.1016/j.bjps.2009.10.032), Indian American women |
-| `latinAmerica` | +2.6 / +2.4 (+2.7) | -.7 / -.9 (-.7) | +.6 / +.5 | +2.1 / +2.2 (+3.6) | Zhuang 2010, Hispanic workers |
+| `africa` | +6.4 / +6.5 (+9.3 / +8.3) | -2.7 / -2.7 (-2.3) | +3.5 / +3.1 (+4.7 / +5.9) | +.1 / +.5 (+.8) | [Virdi 2019](https://doi.org/10.1186/s40902-019-0191-7), 36 women and 36 men in Kenya. Depth and cheekbones: [Zhuang 2010](https://doi.org/10.1093/annhyg/meq007), African Americans |
+| `eastAsia` | +3.3 / +3.4 (+3.5) | -1.4 / -1.6 (-2.1 / -2.2) | +.6 / +.2 | +3.5 / +3.3 (+4.8 / +4.0) | [Du 2008](https://doi.org/10.1093/annhyg/men056), 3,000 Chinese workers. Width of the nose: Zhuang 2010 |
+| `southAsia` | +3.3 / +3.5 (+4.2) | -.4 / -.5 | +.8 / +.5 | 0 / +.4 | [Husein 2010](https://doi.org/10.1016/j.bjps.2009.10.032), Indian American women |
+| `latinAmerica` | +2.6 / +2.4 (+2.7) | -.7 / -1.1 (-.7) | +.5 / +.5 | +2.1 / +2.2 (+3.6) | Zhuang 2010, Hispanic workers |
 
-`southEastAsia` and `centralAsia` lie between their neighbours, and `westAsiaNorthAfrica` has the taller nose of [Farkas 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e). `oceania`, the height of the bridge, the crease of the lid and the depth of the eyes are our estimates. An eye is open by 9.8 mm in the average woman and 8.8 mm in the average man. Published averages run from 8.0 mm in Korea to 10.3 mm in the United States, for example [9.0 mm for men and 8.5 mm for women in Australia](https://doi.org/10.1007/s10792-023-02669-3).
+`southEastAsia` and `centralAsia` lie between their neighbours, and `westAsiaNorthAfrica` has the taller nose of [Farkas 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e). `oceania`, the height of the bridge, the crease of the lid and the depth of the eyes are our estimates. An eye is open by 9.8 mm in the average woman and 8.8 mm in the average man, and by 9.0 and 8.1 mm in East Asia. Published averages run from 8.0 mm in Korea to 10.3 mm in the United States, for example [9.0 mm for men and 8.5 mm for women in Australia](https://doi.org/10.1007/s10792-023-02669-3).
 
 ### Uneven sides
 
