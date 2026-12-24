@@ -96,6 +96,13 @@ The folds and the swing of every clip with `settle` then come along in the file,
 
 Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it.
 
+Without it a full figure solves its own cloth the first time it goes through a clip. This is `crowd.update` with 300 people, five of whom walk up and become full figures, on a laptop (Apple M3):
+
+| Per frame | With `cloth: true` | Without |
+| --- | --- | --- |
+| The first round of a clip, six seconds for all five | 3 ms, longest 10 ms | 9 ms, longest 31 ms |
+| Later rounds | 3 ms, longest 10 ms | 5 ms, longest 10 ms |
+
 ## Draw them
 
 ```js
@@ -185,7 +192,7 @@ Whoever is promoted later sends everything while the member is still far away or
 
 Cloth from the bake is shown as it was solved there. Without it the figure solves its cloth until a clip has gone round, and then shows that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings such cloth anew, but not cloth from the bake. Hair is worked out all the time.
 
-The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. The inside of the skin and the teeth behind shut lips are left out. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
+The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. The shadow itself comes from the double, one mesh instead of some thirty, until the figure is one and a half times as tall as when it took over. The inside of the skin and the teeth behind shut lips are left out. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
 
 You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures.
 
