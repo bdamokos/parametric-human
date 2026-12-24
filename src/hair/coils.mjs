@@ -235,7 +235,7 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     const path = s => root.clone().addScaledVector(axis, length * s).add(v(0, -sag * s * s, 0));
     ringlet(hair, low, random, path, { length, radius: size, pitch: pitch * scale * fine * varied * lerp(1, .8 + .7 * random(), mixed), band: band * scale * fine * lerp(varied, 1, .35), bands, facets: 9, lane: i % 3 === 2 ? 1 : 0 });
   }
-  const m = low ? Math.round(tufts * .4) : tufts;
+  const m = low ? Math.round(tufts * .26) : tufts;
   for (let i = 0; i < m; i++) {
     const turn = tau * random(), t = .88 * sqrt(random()), reach = depth(turn, t);
     // Most tufts lie low over the dark body and hide it. The rest stand up
@@ -243,7 +243,7 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     const rise = random() ** (low ? 4 : 2), tilt = .06 + (.3 + .65 * rise) * random(), spin = tau * random();
     // Shorten the tuft where the tucked rim turns sharply into the nape.
     const tuckShare = tuck ? behindEar(min(turn, tau - turn)) * smoothstep(t, .73, .88) : 0;
-    const size = (low ? .9 : 1) * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare);
+    const size = (low ? 1.1 : 1) * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare);
     const height = max(4 + .15 * size, reach * (body + (1 - body) * (.04 + (mixed ? .8 : .86) * rise)));
     // Towards the outline the tufts are thin, so that it ends in single hairs.
     const lane = mixed && height > .8 * reach ? 2 + i % 2 : [0, 1, 1, 2, 2, 3][i % 6];
@@ -280,7 +280,7 @@ function haze(hair, fit, low, random, depth, count) {
 function coilyEdge(hair, fit, low, { count, depth, wide = .42, seed = 613 }) {
   if (!hair.cards) return;
   const { figure } = fit, { inside, outline, ear, at } = scalpOf(figure, fit), random = generator(seed);
-  const fine = hair.cards.studio, n = Math.round(count * (low ? .22 : fine ? 1.7 : 1)), big = low ? 1.7 : fine ? .85 : 1;
+  const fine = hair.cards.studio, n = Math.round(count * (low ? .18 : fine ? 1.7 : 1)), big = low ? 1.7 : fine ? .85 : 1;
   for (let i = 0; i < n; i++) {
     const turn = (i * .61803398875 % 1) * tau - PI, y = outline(turn) - .02 + (wide + .02) * random() ** 1.15, spin = tau * random(), pick = random(), high = random(), roll = random(), long = random();
     if (abs(y) > .97) continue;
