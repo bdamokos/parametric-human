@@ -155,7 +155,7 @@ export function frontPocket({ waist, style }) {
 
 // All distances are on the pattern. Following the same grain lines as the
 // shell keeps the pocket corners and folded-over fly attached on a stride.
-export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waistWidth }) {
+export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waistWidth, paired }) {
   const { legs, width } = fit, { waist, style } = spec;
   const denim = style === 'denim', thread = denim ? trim.clone().lerp(main, .26) : shade(main, 1.24);
   const dark = shade(main, .31), edge = shade(main, .64), light = shade(main, 1.12);
@@ -255,11 +255,14 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
     }
 
     // One centre-back keeper and two on either side. Compress the ends
-    // of each loop into the band and let its centre arch over the belt.
+    // of each loop into the band and let its centre arch over the belt. The
+    // coarse cloth of a top would let that arch through as its wearer bends, so
+    // there the loop lies flat.
+    const arch = coarse && paired ? 0 : 1;
     for (const x of leg.sign > 0 ? [-.152, 1.421, 2.466] : [-.152, 1.421]) {
       const keeper = x < 0 && spec.pressed ? -.07 : x;
       const loop = (u, v, lift, color) => at(keeper + (u - .5) * (style === 'cargo' ? .098 : .068), .002 + (waist + .005) * v,
-        lift + .004 * sin(PI * v) + .0023 * (1 - smoothstep(v, .78, .93)), color);
+        lift + arch * (.004 * sin(PI * v) + .0023 * (1 - smoothstep(v, .78, .93))), color);
       panel(4, 9, (u, v) => loop(u, v, u === 0 || u === 1 ? .0013 : .003, u === 0 || u === 1 ? edge : light));
       if (!coarse) for (const side of [.19, .75]) {
         stitch(waist, (u, v, color, lift) => loop(side + .07 * u, v, .0034 + lift, color));
