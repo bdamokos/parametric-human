@@ -35,7 +35,7 @@ function tuckedIn(figure, { mesh, data: { belt, closure: { cotton } } }, shirt) 
 const raise = .070, hem = .015;
 
 function jacket(figure, panel, tail, surface) {
-  const { mesh, data: { layers, forepart, closure: { buttons, hand, wool, cotton, lips, facing } } } = panel;
+  const { mesh, data: { layers, forepart, closure: { buttons, hand, wool, cotton, lips, facing, tucked } } } = panel;
   const { quarters, seam } = tail.data, button = buttons.at(-1);
   function patch(object, stride, list, hardware = []) {
     const { geometry } = object, { position } = geometry.attributes;
@@ -147,7 +147,7 @@ function jacket(figure, panel, tail, surface) {
       shirt.position.setX(id, hand * x * width);
       shirt.position.setZ(id, shirt.position.getZ(id) + cotton[j + 1] * smoothstep(t, .55, .625)
         - (into * (1 - Math.cos(turn)) + leans(shirt.position.getY(id))) * open);
-      if (turn) shirt.position.setY(id, shirt.position.getY(id) - .010 * Math.sin(turn) * open);
+      if (turn) shirt.position.setY(id, shirt.position.getY(id) - tucked * (Math.sin(turn) - cotton[j + 2]) * open);
     }
     for (let j = 0; j < under.length; j += 2) body.position.setZ(under[j], body.position.getZ(under[j]) - under[j + 1] * open);
     // The quarters hang from the waist, so the hem trails the hands and
