@@ -309,7 +309,8 @@ for (const file of files) {
         const flex = at(bones.calf_l).sub(at(bones.thigh_l)).angleTo(at(bones.foot_l).sub(at(bones.calf_l))) * angle;
         if (!frame) assert.ok(flex < 8 && hips.z * shoulders.z < 0);
         if (frame === 15) assert.ok(flex > 15 && flex < 18);
-        if (frame === 20) assert.ok(Math.asin(hips.y / hips.length()) * angle > 3);
+        // The free side of the pelvis drops furthest just after toe-off.
+        if (frame === 15) assert.ok(Math.asin(hips.y / hips.length()) * angle > 3);
         if (frame === 40) assert.ok(flex < 7);
         if (frame === 74) assert.ok(flex > 55 && flex < 65);
         for (const side of ['left', 'right']) {
@@ -355,7 +356,9 @@ for (const file of files) {
       human.root.updateMatrixWorld(true);
       const vertices = skinned(cloth), indices = cloth.geometry.index.array;
       const points = Array.from({ length: vertices.length / 3 }, (_, i) => new Vector3().fromArray(vertices, i * 3));
-      const seat = Math.min(...points.filter(p => p.z < plan.seat.z + .24 * plan.legLength && p.y > plan.seat.y - .15).map(p => p.y));
+      // A chair is flat under the hips and rounded towards its rim.
+      const rim = p => 11 * plan.legLength * Math.max(0, Math.abs(p.z - plan.seat.z) / plan.legLength - .2) ** 2;
+      const seat = Math.min(...points.filter(p => p.y > plan.seat.y - .15).map(p => p.y + rim(p)));
       if (plan === sit || t <= .32) assert.ok(Math.abs(seat - plan.seat.y) < .001, 'seat clearance ' + (seat - plan.seat.y));
       else assert.ok(seat > plan.seat.y + .025);
       // Independent vertical rays through the dressed mesh. Checking

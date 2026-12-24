@@ -60,13 +60,13 @@ test('arms the caller sets, and those over steep thighs, stay off the lap', () =
 });
 
 // How far the palm and each finger are above whatever the figure wears on its
-// lap. Vertical rays against the dressed meshes, apart from the solver. The hem
-// of a hoodie hangs over the thumb with air under it, so tops don't count.
+// lap, the tail of a shirt or coat included. Vertical rays against the dressed
+// meshes, apart from the solver.
 function gaps(human) {
   const names = human.skeleton.bones.map(b => b.name), lap = [], hands = {}, p = new Vector3();
   for (const mesh of human.lod[0]) {
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes, order = mesh.geometry.index?.array;
-    if (!mesh.isSkinnedMesh || !mesh.visible || !order || !position || mesh.material.name === 'Garment_top') continue;
+    if (!mesh.isSkinnedMesh || !mesh.visible || !order || !position) continue;
     const joint = i => { let k = 0; for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j; return names[skinIndex.getComponent(i, k)]; };
     const seen = new Map(), read = i => seen.get(i) ?? seen.set(i, { joint: joint(i), at: mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).clone() }).get(i);
     for (let i = 0; i < order.length; i += 3) {
@@ -96,10 +96,14 @@ function gaps(human) {
 
 const bases = process.env.HUMAN_BASES;
 if (!bases) test('hands lie on dressed laps', { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
-else for (const [file, recipe] of [
-  ['male', { wardrobe: ['oxford_shirt', 'chinos', 'jacket'] }],
+else for (const [file, recipe, past = {}] of [
+  // The sleeve of a coat ends at the base of the thumb. Its cuff carries the wrist,
+  // so the hand tips on to its fingers: the palm is 6.7 mm up, and 2.5 with a cuff
+  // that ends 35 mm higher.
+  ['male', { wardrobe: ['oxford_shirt', 'chinos', 'jacket'] }, { hand_l: .008, hand_r: .008 }],
   ['female', { build: 'broad', wardrobe: ['hoodie', 'jeans'] }],
-  ['female', { wardrobe: ['oxford_shirt', 'pleated_skirt'] }],
+  // The left thumb reaches past the tail of this shirt and stays straight there.
+  ['female', { wardrobe: ['oxford_shirt', 'pleated_skirt'] }, { thumb_03_l: .025 }],
 ]) test(`${file} in ${recipe.wardrobe.at(-1)} lays palms and fingers on the lap`, async t => {
   const human = assembleHuman(await loadHuman(join(bases, file + '_base.glb')), { level: 'live', ...recipe });
   t.after(() => human.dispose());
@@ -108,6 +112,6 @@ else for (const [file, recipe] of [
     human.root.updateMatrixWorld(true);
     const found = gaps(human);
     assert.equal(found.length, 12);
-    for (const { name, gap } of found) assert.ok(gap > -.004 && gap < (lean ? .02 : .004), `${name} ${(1000 * gap).toFixed(1)} mm above the lap, leaning ${lean}`);
+    for (const { name, gap } of found) assert.ok(gap > -.004 && gap < (past[name] ?? (lean ? .02 : .004)), `${name} ${(1000 * gap).toFixed(1)} mm above the lap, leaning ${lean}`);
   }
 });

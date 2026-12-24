@@ -191,8 +191,9 @@ const figures = [['female', { wardrobe: ['a_line_skirt', 'evening_pump'], height
 for (const [family, recipe] of figures) {
   const file = folder && join(folder, family + '_base.glb');
   if (!file || !existsSync(file)) continue;
-  test(family + ' feet neither hover nor sink on uneven ground, and swing clear of it', async t => {
-    const human = assembleHuman(await loadHuman(file), { level: 'crowd', ...recipe }), { skeleton } = human;
+  // The coarse shoes of a crowd have other soles.
+  for (const [level, names] of [['live', Object.keys(grounds)], ['crowd', ['up', 'down']]]) test(family + ' feet neither hover nor sink on uneven ground, and swing clear of it: ' + level, async t => {
+    const human = assembleHuman(await loadHuman(file), { level, ...recipe }), { skeleton } = human;
     t.after(() => human.dispose());
     const shoes = human.lod[0].find(m => m.material.name === 'Garment_feet');
     const { position, skinIndex } = shoes.geometry.attributes, sides = { left: [], right: [] }, p = new Vector3();
@@ -203,8 +204,8 @@ for (const [family, recipe] of figures) {
       if (p.y < .05) floor.push(i);
     }
     for (const i of floor) sides[skeleton.bones[skinIndex.getX(i)].name.endsWith('_l') ? 'left' : 'right'].push(i);
-    for (const [name, height] of Object.entries(grounds)) {
-      const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.4 }, ground: height, seed: 3 });
+    for (const name of names) {
+      const height = grounds[name], plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.4 }, ground: height, seed: 3 });
       let last = null, speed = null;
       for (let time = 0; time <= plan.duration; time += 1 / 30) {
         const pose = evaluateLocomotionPose(skeleton, plan, time);
@@ -234,5 +235,29 @@ for (const [family, recipe] of figures) {
       assert.ok(evaluateLocomotionPose(skeleton, plan, plan.duration / 2).pelvis.distanceTo(middle) < 1e-12);
     }
     assert.ok(measureLegLength(skeleton) > .6);
+  });
+  test(family + ' knees never snap beside a riser, on a tread or in snow', async t => {
+    const human = assembleHuman(await loadHuman(file), { level: 'crowd', wardrobe: [] }), { skeleton } = human;
+    t.after(() => human.dispose());
+    const at = name => skeleton.getBoneByName(name).getWorldPosition(new Vector3()), treads = rise => groundStairs({ rise, run: .29, count: 5, start: 1 }), end = { x: 0, z: 3.4 };
+    // Metres a knee may land from where its last two frames were taking it.
+    for (const [name, most, options] of [
+      ['a start before a riser', .03, { startPos: { x: 0, z: .85 }, targetPos: end, ground: treads(.17) }],
+      ['a start on a tread', .03, { startPos: { x: 0, z: 1 + 1.5 * .29 }, targetPos: end, ground: treads(.17) }],
+      ['a stop on a tread going down', .03, { targetPos: { x: 0, z: 1 + 2.24 * .29 }, ground: treads(-.17) }],
+      ['snow', .04, { targetPos: { x: 0, z: 2.4 }, ground: { height: () => 0, sink: .08 } }],
+    ]) for (const seed of [0, 1]) {
+      const route = planFootsteps({ skeleton, seed, ...options }), past = [];
+      for (let i = 0; i <= route.duration * 60; i++) {
+        evaluateLocomotionPose(skeleton, route, i / 60);
+        const now = ['calf_l', 'calf_r'].map(at);
+        if (past.length === 2) now.forEach((p, k) => {
+          const off = p.clone().add(past[0][k]).addScaledVector(past[1][k], -2).length();
+          assert.ok(off < most, `${name}, seed ${seed}: a knee snaps by ${(1000 * off).toFixed(0)} mm at ${(i / 60).toFixed(2)}`);
+        });
+        past.push(now);
+        if (past.length > 2) past.shift();
+      }
+    }
   });
 }

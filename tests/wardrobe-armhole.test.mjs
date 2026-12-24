@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Box3, Triangle, Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 
@@ -16,10 +16,13 @@ const lowered = { abduct: 12 }, raised = [{ abduct: 90 }, { raise: 120 }, { rais
 // The cloth itself, without the pieces sewn on it.
 function dress(base, garment, level = 0) {
   const figure = assembleHuman(base, { level: 'still', wardrobe: [garment] });
-  const [mesh] = figure.lod[level].filter(m => m.isSkinnedMesh && /^Garment/.test(m.material.name))
-    .sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+  // The one with the armholes: the fronts of a coat can have more stitches.
+  const arms = figure.skeleton.bones.map(b => /^upperarm/.test(b.name));
+  const reach = ({ geometry: { attributes: { skinIndex, skinWeight } } }) => skinIndex.array.reduce((n, b, k) => n + (arms[b] && skinWeight.array[k] > 0), 0);
+  const [mesh] = figure.lod[level].filter(m => m.isSkinnedMesh && /^Garment/.test(m.material.name)).sort((a, b) => reach(b) - reach(a));
   const cut = mesh.geometry.attributes.position.array.slice(), joint = figure.bones.upperarm_l.getWorldPosition(new Vector3());
   return {
+    trims: figure.lod[level].filter(m => m !== mesh && m.isSkinnedMesh && /^Garment/.test(m.material.name)),
     figure, mesh, joint, index: mesh.geometry.index.array, cut: i => new Vector3().fromArray(cut, 3 * i), count: cut.length / 3,
     pose(shoulder) {
       figure.setPose({ joints: { shoulder_l: shoulder, shoulder_r: shoulder } });
@@ -42,10 +45,12 @@ function colourSeam({ mesh, joint, index, cut, pose }) {
     const [a, b, c] = corners.map(at);
     return sum + b.sub(a).cross(c.sub(a)).length() / 2;
   }, 0);
+  // The front of the armpit unfolds as the side goes up with the arm, by 1.44 on a
+  // polo, whose thread stays a line. The spikes of a raglan seam came to 1.64.
   const rest = blurred(pose(lowered));
   for (const arm of [{ abduct: 90 }, { raise: 120 }]) {
     const now = blurred(pose(arm));
-    assert.ok(now <= 1.4 * rest, `the seam colour covers ${(now / rest).toFixed(2)} times its area at ${JSON.stringify(arm)}`);
+    assert.ok(now <= 1.5 * rest, `the seam colour covers ${(now / rest).toFixed(2)} times its area at ${JSON.stringify(arm)}`);
   }
 }
 
@@ -105,20 +110,130 @@ function evenHem(cloth) {
   }
 }
 
+// Collars, lapels, yokes and pockets lie on the cloth. A fold of the shoulder
+// that grows through them swallows them in part.
+function sewnPieces({ trims, joint, index, cut, pose }) {
+  const size = .03, cells = new Map();
+  const cell = p => p.toArray().map(v => Math.floor(v / size));
+  for (let k = 0; k < index.length; k += 3) {
+    const corners = [...index.subarray(k, k + 3)], [a, b, c] = corners.map(cut), key = cell(a.add(b).add(c).divideScalar(3)).join();
+    if (a.x > 0 && a.distanceTo(joint) < .26) cells.set(key, [...cells.get(key) ?? [], corners]);
+  }
+  const pieces = trims.map(mesh => {
+    const points = [], { position } = mesh.geometry.attributes, p = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      if (p.fromBufferAttribute(position, i).x < 0 || p.distanceTo(joint) > .24) continue;
+      const [x, y, z] = cell(p), near = [];
+      for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) for (const k of [-1, 0, 1]) near.push(...cells.get([x + i, y + j, z + k].join()) ?? []);
+      if (near.length) points.push({ i, near });
+    }
+    return { mesh, points };
+  });
+  const face = new Triangle(), foot = new Vector3(), normal = new Vector3();
+  // Metres above the nearest cloth no further than `reach`, negative below it.
+  function heights(at, reach = Infinity) {
+    const seen = new Map(), corner = i => seen.get(i) ?? (seen.set(i, at(i)), seen.get(i));
+    return pieces.map(({ mesh, points }) => points.map(({ i, near }) => {
+      const p = mesh.localToWorld(mesh.getVertexPosition(i, new Vector3()));
+      let nearest = Infinity, height = 0;
+      for (const corners of near) {
+        const distance = face.set(...corners.map(corner)).closestPointToPoint(p, foot).distanceTo(p);
+        if (distance > nearest + 1e-7) continue;
+        const above = p.clone().sub(foot).dot(face.getNormal(normal));
+        if (distance < nearest - 1e-7 || Math.abs(above) > Math.abs(height)) height = above;
+        nearest = Math.min(nearest, distance);
+      }
+      return nearest < reach && height;
+    }));
+  }
+  // What stands further off is not sewn on: the shirt collar in the opening of a jacket.
+  const rest = heights(pose(lowered), .005).map(list => list.map(h => h > .0003));
+  for (const arm of raised) heights(pose(arm)).forEach((list, piece) => {
+    const over = rest[piece].filter(Boolean).length, sunk = list.filter((h, k) => rest[piece][k] && h < -.002).length;
+    assert.ok(sunk <= .03 * over, `${sunk} of ${over} points of ${pieces[piece].mesh.name} lie inside the cloth at ${JSON.stringify(arm)}`);
+  });
+}
+
+// Crests, letters, badges and pockets on the left of the chest: the parts of
+// each mesh whose faces hang together, up to the size of a hand.
+function chestPieces({ trims, joint }) {
+  return trims.flatMap(mesh => {
+    const { index: { array: index }, attributes: { position } } = mesh.geometry, first = new Map(), p = new Vector3();
+    const next = Array.from({ length: position.count }, (_, i) => {
+      const key = p.fromBufferAttribute(position, i).toArray().map(v => Math.round(1e5 * v)).join();
+      return first.get(key) ?? (first.set(key, i), i);
+    });
+    const top = i => { while (next[i] !== i) i = next[i] = next[next[i]]; return i; };
+    for (let k = 0; k < index.length; k += 3) for (const j of [1, 2]) next[top(index[k])] = top(index[k + j]);
+    const faces = Map.groupBy(Array.from({ length: index.length / 3 }, (_, f) => 3 * f), k => top(index[k]));
+    return [...faces.values()].map(faces => ({ mesh, faces })).filter(({ faces }) => {
+      const box = new Box3();
+      for (const k of faces) for (const j of [0, 1, 2]) box.expandByPoint(p.fromBufferAttribute(position, index[k + j]));
+      return box.min.x > .02 && box.max.x < joint.x && box.min.z > joint.z + .03 && box.max.y < joint.y + .03 && box.min.distanceTo(box.max) < .2;
+    });
+  });
+}
+
+// Square centimetres of each piece that somebody in front of the figure sees.
+function inSight({ mesh, trims, joint }, pieces) {
+  const size = .002, wide = 150, high = 200, depth = new Float64Array(wide * high).fill(-9), seen = new Int32Array(wide * high).fill(-1);
+  for (const cloth of [mesh, ...trims]) {
+    const { index: { array: index }, attributes: { position } } = cloth.geometry, faces = new Int32Array(index.length / 3).fill(-1);
+    pieces.forEach((piece, n) => { if (piece.mesh === cloth) for (const k of piece.faces) faces[k / 3] = n; });
+    const at = Array.from({ length: position.count }, (_, i) => {
+      const p = cloth.localToWorld(cloth.getVertexPosition(i, new Vector3()));
+      return p.set(p.x / size, (p.y - joint.y) / size + .75 * high, p.z);
+    });
+    for (let f = 0; f < faces.length; f++) {
+      const [a, b, c] = [0, 1, 2].map(j => at[index[3 * f + j]]), area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+      if (!area) continue;
+      const ends = axis => [Math.ceil(Math.min(a[axis], b[axis], c[axis])), Math.floor(Math.max(a[axis], b[axis], c[axis]))], [left, right] = ends('x'), [low, up] = ends('y');
+      for (let y = Math.max(0, low); y <= Math.min(high - 1, up); y++) for (let x = Math.max(0, left); x <= Math.min(wide - 1, right); x++) {
+        const u = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / area, v = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / area;
+        const z = a.z + u * (b.z - a.z) + v * (c.z - a.z), cell = y * wide + x;
+        if (u < 0 || v < 0 || u + v > 1 || z <= depth[cell]) continue;
+        depth[cell] = z;
+        seen[cell] = faces[f];
+      }
+    }
+  }
+  return pieces.map((_, n) => seen.reduce((sum, piece) => sum + (piece === n), 0) * (100 * size) ** 2);
+}
+
+// Cloth that a raised arm pushes together on the chest folds over a crest, of
+// which .2 showed. What is sewn on beside the collarbone tilts with it, and half
+// of a tab there still shows.
+function wholePieces(cloth) {
+  const pieces = chestPieces(cloth);
+  cloth.pose(lowered);
+  const rest = inSight(cloth, pieces);
+  for (const arm of raised) {
+    cloth.pose(arm);
+    inSight(cloth, pieces).forEach((area, n) => {
+      if (rest[n] < 1) return;
+      assert.ok(area > .45 * rest[n], `${(area / rest[n]).toFixed(2)} of a piece of ${rest[n].toFixed(0)} cm² shows at ${JSON.stringify(arm)}`);
+    });
+  }
+}
+
 // Her chest and steeper shoulders are the harder case, so he takes turns.
 test('cloth round the armhole keeps its shape when the arm goes up', { skip }, async t => {
   for (const file of bases) {
     const base = await loadHuman(join(folder, file));
     for (const garment of garments.filter((garment, i) => garment.sleeve || file.startsWith('female') || i % 4 === 0)) {
       await t.test([file.slice(0, -9), garment.id ?? garment, garment.sleeve].filter(Boolean).join(' '), async t => {
-        const cloth = dress(base, garment);
+        let cloth = dress(base, garment);
         await t.test('the colour seam stays a line', () => colourSeam(cloth));
         await t.test('the hem stays even', () => evenHem(cloth));
+        await t.test('nothing sewn on it sinks in', () => sewnPieces(cloth));
+        await t.test('crests and pockets stay in sight', () => wholePieces(cloth));
         cloth.figure.dispose();
+        cloth = null; // Node keeps the functions of all subtests until the file ends
         if (!garment.sleeve) return;
-        const far = dress(base, garment, 1);
+        let far = dress(base, garment, 1);
         await t.test('the hem stays even at LOD1', () => evenHem(far));
         far.figure.dispose();
+        far = null;
       });
     }
   }

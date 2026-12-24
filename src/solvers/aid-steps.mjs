@@ -10,7 +10,7 @@ import { above, beneath, blur, shouldersAt, tuck } from './push-plan.mjs';
 import { shortOf } from './aid-fit.mjs';
 import { hipsOf, outOf, settleTip, shoeOf } from './aid-room.mjs';
 import { table } from './rolling.mjs';
-import { toesUnder } from './sole-profile.mjs';
+import { toesUnder } from '../shared/sole-profile.mjs';
 
 const HZ = 60;
 const sign = side => side === 'left' ? 1 : -1;

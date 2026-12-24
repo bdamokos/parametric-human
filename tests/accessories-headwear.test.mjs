@@ -68,8 +68,10 @@ function envelope() {
 const hairStyles = ['short', 'bob', 'long', 'ponytail', 'bun'];
 for (const file of bases) test(file + ' headwear encloses the pressed hair', async () => {
   const base = await loadHuman(join(folder, file));
-  for (const { id, hair, identity } of cover({ id: hats, hair: hairStyles, identity: identities.slice(0, 3) })) {
-    const human = assembleHuman(base, { hair, accessories: [id, 'headwear_fit'], ...identity });
+  // Loose hair falls over the coil of an implant, but not through a hat.
+  const worn = [{ id: 'baseball_cap', hair: 'bob', more: ['cochlear_implant'] }, { id: 'beanie', hair: 'long', more: ['cochlear_implant'] }];
+  for (const { id, hair, identity, more = [] } of [...cover({ id: hats, hair: hairStyles, identity: identities.slice(0, 3) }), ...worn]) {
+    const human = assembleHuman(base, { hair, accessories: [id, 'headwear_fit', ...more], ...identity });
     const cover = coverFor(human.recipe), measure = envelope();
     // The outermost hat surface in each direction from the centre of the fit.
     const shell = new Float32Array(49 * 97);

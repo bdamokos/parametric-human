@@ -2,7 +2,7 @@
 // with a table of radii around the spine and around each leg, measured from the
 // worn surfaces. A query gives the distance to the nearest one and the way out.
 import { Mesh, Quaternion, Vector3 } from 'three';
-import { contactSurfaces, simpleSurfaces } from './cloth.mjs';
+import { contactSurfaces, simpleSurfaces, wornLevels } from './cloth.mjs';
 
 const nodes = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'];
 const sectors = 36, spacing = .02, fine = .012;
@@ -90,7 +90,12 @@ function smooth(table, rows) {
   return table.includes(0) ? null : table;
 }
 
+// Clothes count as they were cut, whatever pose they lie in now.
 function measure(skeleton, surfaces) {
+  const worn = wornLevels.get(skeleton);
+  return worn ? worn.quietly(() => tabulate(skeleton, surfaces, worn.cut)) : tabulate(skeleton, surfaces);
+}
+function tabulate(skeleton, surfaces, cut) {
   const { bones, boneInverses } = skeleton, names = bones.map(b => b.name);
   const bind = name => new Vector3().setFromMatrixPosition(boneInverses[names.indexOf(name)].clone().invert());
   // The spine from the crotch to the crown.
@@ -114,7 +119,8 @@ function measure(skeleton, surfaces) {
   }
   for (const mesh of surfaces ?? []) {
     if (mesh.skeleton !== skeleton || !/^(Human_skin|Garment_)/.test(mesh.material.name)) continue;
-    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, body = mesh.material.name.startsWith('Human_skin');
+    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, body = mesh.material.name.startsWith('Human_skin'), rest = cut?.get(mesh);
+    const at = (i, p) => rest ? p.fromArray(rest, 3 * i) : Mesh.prototype.getVertexPosition.call(mesh, i, p);
     const vertices = Array.from({ length: position.count }, (_, i) => {
       let arm = 0, leg = 0, most = 0, main = null, side = null;
       for (let j = 0; j < 4; j++) {
@@ -122,7 +128,7 @@ function measure(skeleton, surfaces) {
         if (k === 'leg' || k === 'foot') leg += w; else if (k) arm += w;
         if (w > most) [most, main, side] = [w, k, names[b].at(-1)];
       }
-      return { p: Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3()).applyMatrix4(mesh.bindMatrix), arm, leg, main, side };
+      return { p: at(i, new Vector3()).applyMatrix4(mesh.bindMatrix), arm, leg, main, side };
     });
     // The skin counts below clothes too, where it tells how much they give.
     const used = new Uint8Array(position.count).fill(index && !body ? 0 : 1);

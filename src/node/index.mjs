@@ -60,8 +60,6 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
   for (const [name, { parent }] of Object.entries({ ...helpers, ...gazePivots, ...articulators })) parents[name] = parent;
   check(json.skins.length === 1, 'Expected one skin');
   const names = json.skins[0].joints.map(i => json.nodes[i].name);
-  check(names.includes('ring_metacarpal_l') && names.includes('pinky_metacarpal_l'),
-    'This base has no palm joints (ring_metacarpal, pinky_metacarpal). Build the bases again with this version.');
   check(same(names, Object.keys(parents)), 'Unexpected joints');
   for (const node of json.nodes) for (const i of node.children ?? []) {
     const { name } = json.nodes[i];

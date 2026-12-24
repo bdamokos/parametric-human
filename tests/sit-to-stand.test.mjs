@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
+import { sinking } from './support/sinking.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const base = syntheticHuman();
 const at = b => b.getWorldPosition(new Vector3());
@@ -140,3 +144,84 @@ test('armrest support stays on the rail and the elbows unfold continuously after
   }
   human.dispose();
 });
+
+// Dressed figures cost seconds each. So every outfit is on one sex, and one figure shows all that its clothes can spoil.
+const folder = process.env.HUMAN_BASES;
+const joints = Object.entries({ 'left hand': 'hand_l', 'right hand': 'hand_r', 'left elbow': 'lowerarm_l', 'right elbow': 'lowerarm_r', 'left finger': 'index_03_l', 'right finger': 'index_03_r' });
+for (const family of folder ? ['male', 'female'] : []) {
+  const real = await loadHuman(join(folder, family + '_base.glb'));
+  const figure = (build, wardrobe) => {
+    const human = assembleHuman(real, { family, build, wardrobe });
+    release(human);
+    return human;
+  };
+  const seat = (raise, flex, lean) => ({ seat: true, surfaceY: .45, joints: { spine: { lean },
+    hip_l: { raise, abduct: 6 }, hip_r: { raise, abduct: 6 }, knee_l: { flex }, knee_r: { flex } } });
+  const rests = human => {
+    const { skeleton } = human;
+    for (const pose of [seat(88, 88, 0), seat(80, 80, 18)]) {
+      human.setPose(pose);
+      const { hands, sleeves } = sinking(human);
+      assert.ok(hands < .005 && sleeves < .011, 'seated arms sink ' + hands + ', ' + sleeves);
+    }
+    human.setPose({});
+    for (const assistance of ['unassisted', 'thigh_push', 'armrest_push']) {
+      const plan = planSitToStand({ skeleton, assistance, duration: 1 });
+      for (const time of assistance === 'thigh_push' ? [0, .2, .42] : [.03, .12]) {
+        evaluateSitToStandPose(skeleton, plan, time);
+        const { hands, sleeves } = sinking(human);
+        // A few stitches inside the forearm may brush deeper into a thick coat in passing.
+        assert.ok(hands < .005 && sleeves < .014, assistance + ' at ' + time + ' sinks ' + hands + ', ' + sleeves);
+      }
+    }
+  };
+  // The pelvis must not hop on the seat. Arms that searched for the clothes anew in
+  // every frame flung the elbows out by 14 cm and hopped the hands 3 cm up and down again.
+  const sits = ({ skeleton, bones }, assistance) => {
+    const plan = planSitToStand({ skeleton, direction: 'sit', assistance: assistance ?? 'unassisted' });
+    const frames = Array.from({ length: Math.floor(60 * plan.duration) + 1 }, (_, i) => {
+      evaluateSitToStandPose(skeleton, plan, i / 60);
+      return [at(bones.pelvis), ...joints.map(([, bone]) => at(bones[bone]))];
+    });
+    for (let i = 2; i < frames.length; i++) {
+      const [a, b, c] = [frames[i - 2], frames[i - 1], frames[i]], hop = Math.abs(c[0].y - 2 * b[0].y + a[0].y);
+      assert.ok(hop < .0025, 'the pelvis hops by ' + hop + ' at frame ' + i);
+      if (assistance) for (const [k, [name]] of joints.entries()) {
+        const change = c[k + 1].clone().sub(b[k + 1]).sub(b[k + 1].clone().sub(a[k + 1])).length();
+        assert.ok(change < .022, name + ' jumps by ' + (1e3 * change).toFixed(1) + ' mm at frame ' + i);
+      }
+    }
+    // The clothes round the arms of the frame before have no say in the next.
+    const middle = frames.length >> 1;
+    evaluateSitToStandPose(skeleton, plan, middle / 60);
+    assert.ok(at(bones.hand_l).distanceTo(frames[middle][1]) < .0005, 'the same moment gives the same pose after any other');
+  };
+  for (const [build, wardrobe, checks] of {
+    male: [
+      ['athletic', ['jeans', 'oxford_shirt'], rests],
+      ['athletic', ['hoodie', 'jeans'], human => sits(human, 'thigh_push')],
+      ['soft', ['peacoat', 'oxford_shirt', 'chinos'], human => sits(human, 'armrest_push')],
+    ],
+    female: [
+      ['broad', ['a_line_skirt', 'oxford_shirt', 'peacoat'], rests],
+      ['athletic', ['trousers', 'peacoat'], human => sits(human)],
+      ['athletic', ['pleated_skirt', 'cable_sweater'], human => sits(human)],
+    ],
+  }[family]) test([family, build, checks === rests ? 'rests on' : 'sits down smoothly in', wardrobe.join(', ')].join(' '), () => checks(figure(build, wardrobe)));
+
+  // Slack cloth under the thighs once carried a sitter in jeans 4 cm above the seat.
+  const bottom = family === 'male' ? 'jeans' : 'chinos';
+  test(family + ' sits as low in ' + bottom + ' as in a skirt', () => {
+    const height = bottom => {
+      const { skeleton, bones } = figure('athletic', [bottom]), plan = planSitToStand({ skeleton, direction: 'sit' });
+      const read = () => evaluateSitToStandPose(skeleton, plan, plan.duration) && at(bones.pelvis).y;
+      const y = read();
+      // The seat does not depend on the pose before.
+      evaluateSitToStandPose(skeleton, plan, .4 * plan.duration);
+      assert.ok(Math.abs(read() - y) < 1e-5);
+      return y;
+    };
+    const higher = height(bottom) - height('a_line_skirt');
+    assert.ok(higher < .026, bottom + ' sits ' + higher + ' higher');
+  });
+}
