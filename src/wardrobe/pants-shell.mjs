@@ -1,10 +1,11 @@
-import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { armTest } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
 import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
-import { finishBlock } from './pants-trim.mjs';
+import { finishBlock, frontPocket } from './pants-trim.mjs';
+import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { draftLeg } from './pants-break.mjs';
 import { bendFit } from './pants-fit.mjs';
 
@@ -50,9 +51,10 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
 
   const band = [], rows = courses(fit, spec, coarse), turns = columns(coarse, spec.pressed);
   const upper = turns.filter(t => t >= -.5 && t <= 2.5);
-  const seam = new Map();
+  const seam = new Map(), outseam = turns.filter(t => Math.abs(t - 1) < .03);
   for (const leg of fit.legs) {
     let last;
+    leg.outseam = outseam.map(() => []);
     for (const row of rows) {
       const current = new Map(), split = row.d >= fit.fork;
       for (const t of split ? turns : upper) {
@@ -64,6 +66,7 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
         }
         const id = vertex(cut(leg, t, row));
         if (shared) seam.set(key, id);
+        leg.outseam[outseam.indexOf(t)]?.push(positions.slice(-3));
         if (!last) band.push({ id, a: leg.sign * beltAngle(t) });
         current.set(t, id);
       }
@@ -78,6 +81,7 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
     }
   }
   waistband(edge, band, indices);
+  const shellFaces = indices.length;
   const cords = [];
   function grid(cols, count, at, reverse = false, cord = false) {
     const start = positions.length / 3;
@@ -91,8 +95,9 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
       for (let i = 2; i < cols; i++) indices.push(end, end + i - 1, end + i);
       cords.push({ start, sides: cols + 1, rings: count + 1 });
     }
+    return [start, positions.length / 3];
   }
-  finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width });
+  finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width, paired });
   const geometry = own(new BufferGeometry());
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
@@ -103,6 +108,14 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, material, { lod: level });
+  const front = frontPocket(spec);
+  if (front) for (const leg of fit.legs) declarePocket(figure, {
+    ...front, side: leg.side, slot: 'bottom', level, shells: [{ mesh, faces: shellFaces }], inner: leg.watch, lining: main.clone().lerp(new Color('#8d8778'), .4),
+    axis: { x: .55 * leg.hip.x, z: leg.hip.z - .005 }, top: fit.belt - .004,
+    mouth: front.mouth.map(([t, d]) => cut(leg, t, { d }).p.toArray()),
+    grain: front.grain?.map(([t, d]) => cut(leg, t, { d }).p.toArray()),
+    seams: leg.outseam, low: spec.shorts ? Math.max(...[.2, .6, 1, 1.4].map(t => cut(leg, t, { d: fit.hem - spec.cuff }).p.y)) + .008 : undefined,
+  });
   const { update, afterPose, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
