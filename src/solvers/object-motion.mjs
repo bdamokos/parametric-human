@@ -4,6 +4,7 @@ import { Quaternion, Vector3 } from 'three';
 import { checkObjectFields } from '../shared/object-fields.mjs';
 import { partVertices } from './rigid-motion.mjs';
 import { sipPath } from './rim.mjs';
+import { handBite } from './hand-bite.mjs';
 import { mealPath } from './meal-motion.mjs';
 import { draw, keyOf } from './seeded.mjs';
 import { clamp, DEG, finite, positive, triple, unit } from './vectors.mjs';
@@ -43,6 +44,7 @@ export function readObject(object, hand = 'right') {
   const weight = clamp(massKg / 2, 0, 1);
   const path = motion.type === 'turn' ? turns(motion, grips)
     : motion.type === 'sip' ? sipPath(motion, parts, weight, ease)
+    : motion.handheld ? handBite(motion, parts.find(p => p.bite), hand, ease)
     : ['cut', 'bite'].includes(motion.type) ? mealPath(motion, hand, ease)
     : route(motion, weight, hand, parts.find(p => p.liquid)?.liquid.fill);
   const carry = vec(triple(motion.carry ?? zero, 'carry'));

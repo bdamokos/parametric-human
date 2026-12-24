@@ -38,8 +38,9 @@ function cutlery(name) {
   const knife = name === 'cut', food = name === 'snack';
   const parts = [], handles = [];
   if (food) {
-    parts.push(cylinder('roll', .019, .096, .068, { color: '#d28a3f', bands: [[0, .046, '#ebd6b7']] }));
-    handles.push({ part: 'roll', style: 'wrap', offset: .009 });
+    // Hold it low and leave the end free for the mouth.
+    parts.push(cylinder('roll', .0135, .150, .075, { color: '#cf8d44', bite: .024 }));
+    handles.push({ part: 'roll', style: 'wrap', offset: -.029 });
   } else {
     parts.push(...flatware(knife ? 'knife' : name));
     handles.push({ part: 'shaft', style: knife ? 'cutting' : 'scoop' });
@@ -57,9 +58,8 @@ function cutlery(name) {
   const course = food ? undefined : { bowl, sliced: name === 'fork', servings: 3, width: .024,
     // Half extents of one mouthful. It has to pass between the teeth whole.
     ...!bowl && { piece: name === 'fork' ? [.009, .007, .009] : [.012, .009, .012] } };
-  parts.push(box('bite', food ? [.016, .012, .015] : bowl ? [.011, .012, .0045] : [.012, .012, .009],
-    food ? [0, .126, 0] : [0, .013, bowl ? -.002 : 0],
-    { color: food ? '#d28a3f' : bowl ? '#dc812b' : '#d27a4b', morsel: true, fixed: knife }));
+  if (!food) parts.push(box('bite', bowl ? [.011, .012, .0045] : [.012, .012, .009], [0, .013, bowl ? -.002 : 0],
+    { color: bowl ? '#dc812b' : '#d27a4b', morsel: true, fixed: knife }));
   const motion = knife ? { type: 'cut', held: true, seconds: 2.4, course }
     : { type: 'bite', held: true, handheld: food, course };
   return { parts, handles, massKg: .074, motion };

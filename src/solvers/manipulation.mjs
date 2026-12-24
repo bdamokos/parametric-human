@@ -591,7 +591,7 @@ export function planManipulation(human, object, options = {}) {
     }
     if (setDown && t > placed)
       p.y -= Math.min(fits[0].overhang, .5 * 9.81 * (t - placed) ** 2);
-    return { pose: entry, hands, arms, walking, eaten: move.eaten, meal: move.meal && { ...move.meal, table: start.toArray() },
+    return { pose: entry, hands, arms, walking, eaten: move.eaten, mouthful: move.mouthful, meal: move.meal && { ...move.meal, table: start.toArray() },
       fixed: rigid(origin, writing?.paper ?? move.support?.rotation ?? identity), moving: rigid(p, move.rotation),
       angleDeg: move.angle === undefined ? undefined : move.angle / DEG, approach: move.approach,
       fill: move.fill, stream: move.stream, segment: move.segment, progress: move.progress };

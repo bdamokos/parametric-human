@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { chewing } from './chewing.mjs';
+import { meetHand } from './hand-bite.mjs';
 import { draw, keyOf } from './seeded.mjs';
 import { clamp, positive } from './vectors.mjs';
 
@@ -85,7 +86,7 @@ function slice(t, duration, side, x, ease) {
 }
 
 export function mealPath(motion, hand, ease) {
-  const { handheld, course } = motion;
+  const { course } = motion;
   const cut = motion.type === 'cut', spoon = course?.bowl === true;
   const count = course?.servings ?? 1;
   if (!Number.isInteger(count) || count < 1 || count > 32) throw RangeError('Expected 1 to 32 servings');
@@ -106,9 +107,8 @@ export function mealPath(motion, hand, ease) {
     start = Math.max(arrival + BITE + 1.75, swallowed + .30 + .52 - LIFT * .93 - (course ? sawing + .55 - (cut && i === count - 2 ? sawing : 0) : 0));
   }
   const last = rounds.at(-1), duration = cut && !course ? sawing : last.swallowed + (course ? REST : .4);
-  const start = handheld ? new Quaternion() : cut ? pinningFork(serving, 0) : utensil(s * .75, .51, -.18);
-  const end = handheld ? new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -1.02)
-    : utensil(serving * .29, -.50, .90);
+  const start = cut ? pinningFork(serving, 0) : utensil(s * .75, .51, -.18);
+  const end = utensil(serving * .29, -.50, .90);
   // The portion stays flat against the plate until it separates. Record
   // its transform on the embedded tines at that instant, before lifting.
   // The pointed end curves about 2.5 mm below the origin. Embed it
@@ -137,12 +137,11 @@ export function mealPath(motion, hand, ease) {
       const travel = ease(time / lift) * ease((lift + BITE + 1.09 - time) / 1.09);
       const ready = ease(time / (lift - .12)) * ease((lift + BITE + .69 - time) / .69);
       const close = time - lift;
-      const openJaw = handheld ? ease((time - .39) / .64) * (1 - ease((close - .23) / .32))
-        : ease((time - lift + .52) / .38) * (1 - ease((close + .06) / .28));
+      const openJaw = ease((time - lift + .52) / .38) * (1 - ease((close + .06) / .28));
       // The lips seal round the fork while the food still holds the teeth
       // apart. The jaw follows once the empty tines are out.
-      const strip = handheld ? 0 : ease((close + .04) / .20) * (1 - ease((close - .42) / .26));
-      const eaten = handheld ? ease((close - .25) / .27) : Number(close >= SHUT);
+      const strip = ease((close + .04) / .20) * (1 - ease((close - .42) / .26));
+      const eaten = Number(close >= SHUT);
       // The jaw works on the piece that went in last.
       const mouthful = elapsed > round.arrival + BITE ? round : rounds[index - 1];
       const since = mouthful ? elapsed - mouthful.arrival - BITE : 0;
@@ -154,7 +153,6 @@ export function mealPath(motion, hand, ease) {
       const up = ease((close - BITE - .45 * round.look) / .6);
       const glance = up * (last ? 1 : 1 - ease((elapsed - rounds[index + 1].start + .75) / .6));
       const rotation = cut ? pinningFork(serving, travel) : start.clone().slerp(end, travel);
-      if (handheld) rotation.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -.55 * s * travel));
       // Pick up with the bowl level, then roll towards the near corner
       // of the mouth instead of asking the forearm for a full half turn.
       if (course && !cut) rotation.multiply(new Quaternion().setFromAxisAngle(shaftAxis,
@@ -170,7 +168,7 @@ export function mealPath(motion, hand, ease) {
       // Keep that displacement on the fork until it leaves the plate.
       const shift = serving * .016 * split, draw = -.018 * split;
       const place = course && !spoon ? x + shift * (1 - reset) - serving * (last ? 0 : width * reset) : 0;
-      const height = handheld ? .176 : spoon ? .082 - (.04 + .036 * index / count) * load : .054 - .042 * load;
+      const height = spoon ? .082 - (.04 + .036 * index / count) * load : .054 - .042 * load;
       const offset = new Vector3(course ? place : s * .035, height, spoon ? -.024 + .047 * load : 0);
       if (pin) {
         offset.x += pierce.x;
@@ -194,7 +192,7 @@ export function mealPath(motion, hand, ease) {
         offset.addScaledVector(shaftAxis.clone().applyQuaternion(rotation), .046 * entering + meal.withdrawal);
       }
       const gripped = meal ? ease((close + .02) / .17) : 0;
-      const face = { approach: travel, gripped, ready, bow: round.bow, openJaw, strip, jaw, sway, clench, cheek, full, swallow, seal, glance, eaten, handheld, meal };
+      const face = { approach: travel, gripped, ready, bow: round.bow, gape: .66 * openJaw + .24 * strip * (1 - full), wide: openJaw, strip: strip * (1 - full), jaw, sway, clench, cheek, full, swallow, seal, glance, eaten, meal };
       if (!cut) return { ...face, rotation, offset };
       // The fork stays with the portion. Park the blade clear of the
       // fingers during the bite and return over the next cut on the exhale.
@@ -215,41 +213,39 @@ export function mealPath(motion, hand, ease) {
 }
 
 export function eating(entry, move) {
-  const { openJaw, strip, ready, bow, jaw, sway, clench, cheek, full, swallow, glance, meal } = move;
+  const { gape, wide, strip, ready, bow, brace = 0, jaw, sway, clench, cheek, full, swallow, glance, meal, handheld } = move;
   const tracking = (1 - ready) * (1 - glance);
   entry.gaze.headWeight *= tracking;
   entry.gaze.weight *= tracking;
   entry.eyes = { yaw: 0, pitch: 19 * ready - 4 * glance };
-  entry.joints.spine.lean += (meal ? 14 : 6) * bow * ready;
-  entry.joints.head = { ...entry.joints.head, pitch: ready * bow * (meal ? 8 : 9) + 2.4 * jaw - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
+  entry.joints.spine.lean += (handheld ? 8 : 14) * bow * ready - 2 * brace;
+  entry.joints.head = { ...entry.joints.head, pitch: ready * bow * 8 - 5 * brace + 2.4 * jaw - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
   // The food fills one cheek. It bulges as the teeth come together on it.
   const bolus = side => cheek * side > 0 ? full * (.34 + .26 * clench) : 0;
-  entry.tongue = { ...entry.tongue, low: .72 * openJaw, velar: .85 * swallow };
+  entry.tongue = { ...entry.tongue, low: .72 * wide, velar: .85 * swallow };
   entry.mouth = { ...entry.mouth, side: 3.2 * sway, swallow };
-  entry.morphs = { ...entry.morphs, jaw_open: (meal ? .66 : .61) * openJaw + .24 * strip * (1 - full) + jaw,
-    expr_lip_seal: move.seal, expr_lip_part: .25 * openJaw, expr_lip_press: .30 * strip * (1 - full) + .12 * clench + .25 * swallow,
+  entry.morphs = { ...entry.morphs, jaw_open: gape + jaw,
+    expr_lip_seal: move.seal, expr_lip_part: .25 * wide, expr_lip_press: .30 * strip + .12 * clench + .25 * swallow,
     expr_jaw_clench: .8 * clench, expr_cheek_puff_l: bolus(1), expr_cheek_puff_r: bolus(-1),
-    expr_lip_pucker: .22 * swallow + .20 * strip * (1 - full) };
+    expr_lip_pucker: .22 * swallow + .20 * strip };
 }
 
 export function meetBite(p, move, lips) {
-  const { lower, upper, inward } = lips();
-  const point = lower.clone().lerp(upper, .5);
-  const tool = move.support ?? move;
+  const mouth = lips(), { lower, upper, inward } = mouth;
   if (move.handheld) {
-    point.sub(new Vector3(0, .133, 0).applyQuaternion(tool.rotation));
-    point.z -= .003;
-  } else {
-    // The whole mouthful passes both lips before they close behind it.
-    const { depth, pin } = move.meal ?? { depth: .015 };
-    const edge = Math.abs(upper.sub(lower).dot(inward)) / 2;
-    const line = shaftAxis.clone().applyQuaternion(tool.rotation).multiplyScalar(-edge - depth).add(point);
-    point.addScaledVector(inward, edge + depth);
-    if (pin) point.sub(new Vector3().fromArray(pin.position).applyQuaternion(tool.rotation));
-    // An open mouth takes the food in its middle. Closed lips take hold of
-    // the fork itself, so it comes to lie in the line between them.
-    line.x += .55 * (point.x - line.x);
-    point.lerp(line, move.gripped ?? 0);
+    meetHand(p, move, mouth);
+    return;
   }
+  // The whole mouthful passes both lips before they close behind it.
+  const tool = move.support ?? move, { depth, pin } = move.meal ?? { depth: .015 };
+  const edge = Math.abs(upper.clone().sub(lower).dot(inward)) / 2;
+  const point = lower.clone().lerp(upper, .5);
+  const line = shaftAxis.clone().applyQuaternion(tool.rotation).multiplyScalar(-edge - depth).add(point);
+  point.addScaledVector(inward, edge + depth);
+  if (pin) point.sub(new Vector3().fromArray(pin.position).applyQuaternion(tool.rotation));
+  // An open mouth takes the food in its middle. Closed lips take hold of
+  // the fork itself, so it comes to lie in the line between them.
+  line.x += .55 * (point.x - line.x);
+  point.lerp(line, move.gripped ?? 0);
   p.sub(tool.offset).lerp(point, move.approach).add(tool.offset);
 }
