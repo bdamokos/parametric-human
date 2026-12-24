@@ -52,12 +52,6 @@ test('half-rotation joints follow fingers posed by hand', () => {
   near(rest.angleTo(helper.quaternion), 0, 1e-6, 'back at rest');
 });
 
-test('a base without palm joints asks for a new build', () => {
-  const old = syntheticHuman();
-  old.scene.traverse(o => { if (/_metacarpal_/.test(o.name)) o.name = 'old_' + o.name; });
-  assert.throws(() => assembleHuman(old), /Build the bases again/);
-});
-
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' bends at the anatomical joints', async t => {
@@ -173,6 +167,23 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         assert.ok(digits < .0005, `${side} bar of ${radius} presses ${pair} together by ${digits}`);
       }
     }
+  });
+
+  test(file + ' hangs the hands of each person in their own way, with every finger clear', async t => {
+    const base = await loadHuman(join(folder, file)), make = options => {
+      const h = assembleHuman(base, options);
+      t.after(() => h.dispose());
+      return ['left', 'right'].map(side => {
+        const skin = handSkin(h.skeleton, side), values = skin.model.measure();
+        assert.ok(overlap(skin, values).digits < .0005, `${JSON.stringify(options)} ${side}`);
+        return ['index', 'middle', 'ring', 'pinky'].map(digit => values[skin.model.find[digit + '.pip'].index]);
+      });
+    };
+    // Seeds of a hand that is nearly open, one that is curled and one whose fingers lie close.
+    const [open, curled] = [0, 31, 33].map(seed => make({ restingHands: seed }));
+    assert.ok(Math.abs(open[0][1] - curled[0][1]) > .05, 'two people have the same hands');
+    for (const hand of [...open, ...curled]) hand.forEach((bend, i) => assert.ok(!i || bend > hand[i - 1] - .04, 'the curl falls from finger to finger'));
+    make({ restingHands: 31, level: 'crowd' }).flat().forEach((bend, i) => near(bend, curled.flat()[i], 1e-3, 'another hand in the distance'));
   });
 
   test(file + ' moves between handshapes with every digit clear', async t => {

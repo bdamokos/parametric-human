@@ -1,37 +1,121 @@
-import { MathUtils, Vector3 } from 'three';
-import { posedWriter } from '../garment.mjs';
+import { MathUtils, Matrix4, Vector3 } from 'three';
+import { lapShapes } from '../shared/seated.mjs';
 import { fitCuffs } from './pants-break.mjs';
 
 const { abs, max, min } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
 
-// These panels always have tightly packed xyz attributes. Accumulating
-// the area-weighted normals directly avoids going through BufferAttribute
-// accessors for every corner of every stitch on each bent frame.
-function bentNormals({ attributes, index }) {
-  const p = attributes.position.array, n = attributes.normal.array, faces = index.array;
-  n.fill(0);
-  for (let i = 0; i < faces.length; i += 3) {
-    const a = 3 * faces[i], b = 3 * faces[i + 1], c = 3 * faces[i + 2];
-    const ax = p[a] - p[b], ay = p[a + 1] - p[b + 1], az = p[a + 2] - p[b + 2];
-    const cx = p[c] - p[b], cy = p[c + 1] - p[b + 1], cz = p[c + 2] - p[b + 2];
-    const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
-    n[a] += x; n[a + 1] += y; n[a + 2] += z;
-    n[b] += x; n[b + 1] += y; n[b + 2] += z;
-    n[c] += x; n[c + 1] += y; n[c + 2] += z;
+// Shade again only the vertices whose faces moved. These panels always have
+// tightly packed xyz attributes, and the others keep their standing normals.
+export function shader({ attributes: { position, normal }, index }, ids) {
+  const p = position.array, n = normal.array, corners = index.array;
+  const moving = new Uint8Array(position.count), touched = new Uint8Array(position.count), faces = [], shaded = [];
+  for (const i of ids) moving[i] = 1;
+  for (let i = 0; i < corners.length; i += 3) {
+    const a = corners[i], b = corners[i + 1], c = corners[i + 2];
+    if (moving[a] || moving[b] || moving[c]) touched[a] = touched[b] = touched[c] = 1;
   }
-  for (let i = 0; i < n.length; i += 3) {
-    const x = n[i], y = n[i + 1], z = n[i + 2];
-    const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
-    n[i] *= scale; n[i + 1] *= scale; n[i + 2] *= scale;
+  for (let i = 0; i < corners.length; i += 3) {
+    const a = corners[i], b = corners[i + 1], c = corners[i + 2];
+    if (touched[a] || touched[b] || touched[c]) faces.push(3 * a, 3 * b, 3 * c);
   }
-  attributes.normal.needsUpdate = true;
+  touched.forEach((on, i) => { if (on) shaded.push(3 * i); });
+  const list = Uint32Array.from(faces), own = Uint32Array.from(shaded), sums = new Float32Array(p.length);
+  return () => {
+    sums.fill(0);
+    for (let i = 0; i < list.length; i += 3) {
+      const a = list[i], b = list[i + 1], c = list[i + 2];
+      const ax = p[a] - p[b], ay = p[a + 1] - p[b + 1], az = p[a + 2] - p[b + 2];
+      const cx = p[c] - p[b], cy = p[c + 1] - p[b + 1], cz = p[c + 2] - p[b + 2];
+      const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
+      sums[a] += x; sums[a + 1] += y; sums[a + 2] += z;
+      sums[b] += x; sums[b + 1] += y; sums[b + 2] += z;
+      sums[c] += x; sums[c + 1] += y; sums[c + 2] += z;
+    }
+    for (const i of own) {
+      const x = sums[i], y = sums[i + 1], z = sums[i + 2], scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      n[i] = x * scale; n[i + 1] = y * scale; n[i + 2] = z * scale;
+    }
+    normal.needsUpdate = true;
+  };
 }
 
-// Pack the four bend regions once. Most points on the cloth never
+// Skin the listed vertices as seen from the pelvis and turn a new posed place
+// back into the bind position that lands there. Only the bones they hang from
+// are read.
+function poser(mesh, ids) {
+  const { skeleton, geometry: { attributes: { position, skinIndex, skinWeight } } } = mesh, buffer = position.array;
+  const bones = [], joints = new Uint16Array(4 * ids.length), weights = new Float64Array(4 * ids.length), blend = new Matrix4();
+  ids.forEach((id, i) => {
+    for (let j = 0; j < 4; j++) {
+      const w = weights[4 * i + j] = skinWeight.getComponent(id, j), bone = skinIndex.getComponent(id, j);
+      if (!w) continue;
+      if (!bones.includes(bone)) bones.push(bone);
+      joints[4 * i + j] = 12 * bones.indexOf(bone);
+    }
+  });
+  const m = new Float64Array(12 * bones.length), s = new Float64Array(12);
+  return {
+    // From the live skeleton as the pelvis sees it, or from a blend of every
+    // joint in the layout of m.
+    pose(toPelvis, blends) {
+      if (blends) bones.forEach((bone, k) => m.set(blends.subarray(12 * bone, 12 * bone + 12), 12 * k));
+      else bones.forEach((bone, k) => {
+        const { elements: e } = blend.multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone])
+          .premultiply(toPelvis).multiply(mesh.bindMatrix);
+        for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) m[12 * k + 3 * c + r] = e[4 * c + r];
+      });
+    },
+    read(i, p) {
+      s.fill(0);
+      for (let j = 4 * i; j < 4 * i + 4; j++) {
+        const w = weights[j], k = joints[j];
+        if (w) for (let c = 0; c < 12; c++) s[c] += w * m[k + c];
+      }
+      const k = 3 * ids[i], x = buffer[k], y = buffer[k + 1], z = buffer[k + 2];
+      p.set(s[0] * x + s[3] * y + s[6] * z + s[9], s[1] * x + s[4] * y + s[7] * z + s[10], s[2] * x + s[5] * y + s[8] * z + s[11]);
+    },
+    // Move the vertex read last by a posed offset.
+    write(i, x, y, z, limit) {
+      const [a, b, c, d, e, f, g, h, l] = s;
+      const A = e * l - f * h, B = f * g - d * l, C = d * h - e * g, det = a * A + b * B + c * C;
+      if (Math.abs(det) < .02) return;
+      let u = (A * x + B * y + C * z) / det;
+      let v = ((h * c - b * l) * x + (a * l - g * c) * y + (g * b - a * h) * z) / det;
+      let w = ((b * f - e * c) * x + (d * c - a * f) * y + (a * e - d * b) * z) / det;
+      const cut = min(1, limit / (Math.sqrt(u * u + v * v + w * w) || 1));
+      const k = 3 * ids[i];
+      buffer[k] += cut * u; buffer[k + 1] += cut * v; buffer[k + 2] += cut * w;
+    },
+  };
+}
+
+// The bends of the hips, the knees and the trunk, read from the bones as they
+// stand, so a pose and a solver that moves the skeleton fold the cloth alike.
+function jointBends({ bones, boneInverses }, legs) {
+  const id = name => bones.findIndex(b => b.name === name), pelvis = id('pelvis'), chest = id('spine_03');
+  const limbs = legs.map(({ side }) => ['thigh_', 'calf_', 'foot_'].map(name => bones[id(name + side)]));
+  const toPelvis = new Matrix4(), turned = new Matrix4(), hip = new Vector3(), knee = new Vector3(), ankle = new Vector3();
+  const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
+  return () => {
+    toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
+    const angles = [], flex = [];
+    for (const [upper, lower, foot] of limbs) {
+      at(foot, ankle).sub(at(lower, knee)).normalize();
+      knee.sub(at(upper, hip)).normalize();
+      const across = Math.sqrt(knee.x ** 2 + knee.y ** 2);
+      angles.push(Math.atan2(knee.z, knee.y < 0 ? across : -across));
+      flex.push(Math.acos(clamp(knee.dot(ankle), -1, 1)) * MathUtils.RAD2DEG);
+    }
+    const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
+    return { toPelvis, angles, flex, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
+  };
+}
+
+// Pack the five bend regions once. Most points on the cloth never
 // need a posed correction and the weights depend only on the draft.
 function bendRegions(fit, waist, rim, stitches) {
-  const { legs, cap, rise, shorts } = fit, hip = legs[0].hip;
+  const { legs, cap, rise, fork, shorts, under } = fit, hip = legs[0].hip;
   const regions = [];
   for (const { id, x, d, z, relief, overlap } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
@@ -40,7 +124,10 @@ function bendRegions(fit, waist, rim, stitches) {
     const hike = fit.hike * smoothstep(-z, -.004, .064) * smoothstep(d - rise, .135, .245);
     const separate = shorts ? 0 : smoothstep(d, .244, .367) * (1 - smoothstep(s, 0, .130))
       * (1 - smoothstep(abs(x), .022, .095)) * clamp(x / .004, -1, 1) * .013;
-    if (!(lap || inner || separate || hike)) continue;
+    // Loose cloth under the thigh, down to where the seat ends.
+    const slack = smoothstep(d, fork - .03, fork + .05) * (1 - smoothstep(s, -.17, -.05));
+    const press = slack && .88 * slack * max(0, under(side, d) - .006 - z);
+    if (!(lap || inner || separate || hike || press)) continue;
     const drop = d - waist, turn = smoothstep(drop, 0, shorts ? .169 : .238);
     const start = rim.front + .014 - .026 * (x / hip.x) ** 2, u = drop / (.445 - waist);
     // Let the inside of the saddle turn down before the thigh. Holding
@@ -50,7 +137,7 @@ function bendRegions(fit, waist, rim, stitches) {
     const forward = lerp(start, hip.z + .318, .48 * u + .52 * u * u) + relief * (1 - turn)
       - (shorts ? .016 * Math.sin(Math.PI * u) : .016 * inset);
     regions.push({ id, side, across: smoothstep(x, -.078, .078), z, d, turn, forward, overlap,
-      lap, inner, hike, separate });
+      lap, inner, hike, separate, press });
   }
   return regions;
 }
@@ -64,7 +151,9 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   const rest = position.array.slice(), normals = normal.array.slice();
   const cuffs = fit.stack && fitCuffs(position, fit, hem);
-  const p = new Vector3();
+  const cuffIds = cuffs ? cuffs.flatMap(cuff => cuff.vertices) : [], bends = regions.map(({ id }) => id);
+  const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, shadeAll = shader(geometry, [...cuffIds, ...bends]);
+  const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), p = new Vector3(), start = new Vector3();
   let active = false;
   function update() {
     if (!active) return;
@@ -73,30 +162,48 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     position.needsUpdate = normal.needsUpdate = true;
     active = false;
   }
-  function afterPose({ pose }) {
-    const { joints = {} } = pose;
-    const angles = legs.map(({ side }) => (joints['hip_' + side]?.raise ?? 0) * MathUtils.DEG2RAD);
+  function afterPose() {
+    update();
+    const { toPelvis, angles, flex, lean: chest } = bendsOf();
     const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
-    const lean = smoothstep(joints.spine?.lean ?? 0, 10, 34);
-    const flex = legs.map(({ side }) => joints['knee_' + side]?.flex ?? 0);
+    const lean = smoothstep(chest, 10, 34);
     const bend = flex.map(a => smoothstep(a, 46, 103));
     if (cuffs) {
       for (const cuff of cuffs) cuff.apply(0);
       active = position.needsUpdate = true;
     }
     if (!max(...lift, ...bend)) {
-      if (cuffs) bentNormals(geometry);
+      shadeCuffs?.();
       return;
     }
     active = true;
-    const write = posedWriter(mesh);
+    skin.pose(toPelvis);
+    fold(angles, flex, lift, bend, lean);
+    position.needsUpdate = true;
+    shadeAll();
+  }
+  // The cut of these trousers for both legs raised and bent alike, with the
+  // blend of every joint. The live cloth stays as it is.
+  lapShapes.set(mesh, (raise, knee, blends) => {
+    const live = position.array.slice(), a = raise * MathUtils.DEG2RAD;
+    position.array.set(rest);
+    skin.pose(null, blends);
+    fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), 0);
+    const shape = position.array.slice();
+    position.array.set(live);
+    return shape;
+  });
+  function fold(angles, flex, lift, bend, lean) {
     const bisect = angles.map((angle, i) => angle - .5 * flex[i] * MathUtils.DEG2RAD);
-    for (const point of regions) {
-      const { id, side, across } = point, raise = lerp(lift[1], lift[0], across);
+    const seated = lift[0] * lift[1];
+    for (let i = 0; i < regions.length; i++) {
+      const point = regions[i], { side, across } = point, raise = lerp(lift[1], lift[0], across);
       const lap = raise * point.lap, separate = raise * point.separate;
       const inner = bend[side] * point.inner, hike = bend[side] * point.hike;
-      if (!(lap || inner || separate || hike)) continue;
-      mesh.getVertexPosition(id, p);
+      const press = seated * point.press;
+      if (!(lap || inner || separate || hike || press)) continue;
+      skin.read(i, p);
+      start.copy(p);
       if (lap) {
         // Let the lap turn forward immediately below the belt. The
         // shortened front rises in a shallow arc to the top of the thigh.
@@ -119,11 +226,14 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
         p.y += hike * Math.cos(angles[side]);
         p.z -= hike * Math.sin(angles[side]);
       }
+      if (press) {
+        // The weight of a sitter flattens it between the thigh and the seat.
+        p.y += press * Math.sin(angles[side]);
+        p.z += press * Math.cos(angles[side]);
+      }
       p.x += separate;
-      write(id, p, .26);
+      skin.write(i, p.x - start.x, p.y - start.y, p.z - start.z, .26);
     }
-    position.needsUpdate = true;
-    bentNormals(geometry);
   }
   return { update, afterPose, rest, cuffs };
 }

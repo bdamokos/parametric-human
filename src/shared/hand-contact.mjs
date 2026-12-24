@@ -4,7 +4,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from './cloth.mjs';
 import { onFingertip, split } from './fingertips.mjs';
-import { nearestHand, restingAngles } from './hand-library.mjs';
+import { nearestHand, ownRestingHands, restingAngles } from './hand-library.mjs';
 import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise } from './hand-model.mjs';
 import { anyLongNails, longNails } from './nail-reach.mjs';
 
@@ -996,9 +996,9 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
 // other proportions or more flesh move apart until its own skin has room, and
 // the pads of `goals` meet again.
 const fits = new WeakMap(), alike = .0005;
-export function fitDigits(model, name, values, goals = []) {
+export function fitDigits(model, name, values, goals = [], stored = true) {
   const nails = anyLongNails(model.skeleton, model.side);
-  if (!nails && !(nearestHand(model, () => true)?.difference > alike)) return values;
+  if (stored && !nails && !(nearestHand(model, () => true)?.difference > alike)) return values;
   if (!fits.has(model)) fits.set(model, new Map());
   const own = fits.get(model), known = own.get(name);
   if (known?.from.every((value, i) => value === values[i])) return known.to;
@@ -1011,4 +1011,4 @@ export function fitDigits(model, name, values, goals = []) {
 }
 
 // The hanging hand of one figure.
-export const restingHand = model => fitDigits(model, 'relaxed', restingAngles(model));
+export const restingHand = model => fitDigits(model, 'relaxed', restingAngles(model), [], !ownRestingHands(model.skeleton));

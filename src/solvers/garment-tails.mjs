@@ -1,7 +1,8 @@
-import { MathUtils } from 'three';
+import { MathUtils, Vector3 } from 'three';
+import { lapOnset } from '../shared/seated.mjs';
 import { skirtSupport } from './garment-layers.mjs';
 
-const { clamp } = MathUtils;
+const { clamp, lerp, smoothstep } = MathUtils;
 
 // Critically damped response of a short, lined panel. Integrate in closed
 // form so quick turns have the same follow-through at different frame rates.
@@ -24,6 +25,13 @@ export function tailMotion(figure, mesh, data, moving) {
   const support = skirtSupport(figure, mesh, data);
   const positions = mesh.geometry.attributes.position.array;
   for (let i = 0; i < free.length; i += 4) moving[free[i] / 3] = 1;
+  // Cloth that lies on a raised thigh is held there, and hardly swings.
+  const hip = new Vector3(), knee = new Vector3(), { bones } = figure;
+  const lies = (side, { toPattern }) => {
+    hip.setFromMatrixPosition(bones['thigh_' + side].matrixWorld).applyMatrix4(toPattern);
+    knee.setFromMatrixPosition(bones['calf_' + side].matrixWorld).applyMatrix4(toPattern).sub(hip);
+    return smoothstep(MathUtils.radToDeg(Math.atan2(knee.z, -knee.y)), ...lapOnset);
+  };
   const rate = 25 - 9 * softness;
   const drift = lag(rate), swing = lag(rate * .91), twist = lag(rate * 1.14), stride = lag(rate);
   return frame => {
@@ -33,28 +41,26 @@ export function tailMotion(figure, mesh, data, moving) {
     const spin = twist(frame, clamp(-.004 * turn, -.017, .017));
     const step = clamp(frame.stride - stride(frame, frame.stride), -.32, .32);
     if (frame.hidden) return;
-    const walk = frame.controls.seated ? 0 : MathUtils.smoothstep(Math.abs(frame.stride), .035, .28);
-    if (support && !frame.controls.seated) support.sample();
-    const strength = softness * (frame.controls.seated ? .22 : 1);
+    const walk = smoothstep(Math.abs(frame.stride), .035, .28), onLeft = lies('l', frame), onRight = lies('r', frame);
+    if (support && Math.min(onLeft, onRight) < 1) support.sample();
     // Pattern-space normals and distance to the seam are shared by the
     // shell, turned edges, pockets and fasteners. Only the free end moves.
     for (let i = 0; i < free.length; i += 4) {
-      const k = free[i], t = strength * free[i + 1], side = free[i + 2], face = free[i + 3];
+      const k = free[i], side = free[i + 2], face = free[i + 3];
+      const hangs = 1 - lerp(onRight, onLeft, smoothstep(side, -.5, .5)), t = softness * (.22 + .78 * hangs) * free[i + 1];
       const dx = x + spin * face, dz = z - spin * side - .025 * step * side;
       // Let the trailing edge billow. Arrest the inward swing over a thigh.
       const outward = Math.max(0, -side * dx - face * dz - .002);
       positions[k] += t * (dx + side * outward);
       positions[k + 1] += t * (2 * (dx * dx + dz * dz) + .014 * Math.max(0, step * side * face));
       positions[k + 2] += t * (dz + face * outward);
-      if (walk) {
-        const front = Math.max(0, face), lead = MathUtils.smoothstep(frame.stride * side, -.12, .12);
-        const fold = walk * front * lead * t;
+      if (walk && hangs) {
+        const front = Math.max(0, face), lead = smoothstep(frame.stride * side, -.12, .12);
+        const fold = walk * hangs * front * lead * t;
         positions[k + 1] += .019 * fold;
         positions[k + 2] += .028 * fold;
       }
-      if (support && !frame.controls.seated) {
-        support.lift(positions, k);
-      }
+      if (support && hangs) support.lift(positions, k, hangs);
     }
   };
 }

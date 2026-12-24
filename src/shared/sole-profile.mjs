@@ -1,8 +1,8 @@
 // Sagittal section of a fitted sole. Distances are relative to the ankle.
 // A skinned sample moves partly with the foot and partly about the MTP joint.
 import { Mesh, Vector3 } from 'three';
-import { contactSurfaces } from '../shared/cloth.mjs';
-import { degree } from './footstep-plan.mjs';
+import { DEG } from '../math.mjs';
+import { contactSurfaces } from './cloth.mjs';
 
 export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   const vertices = [];
@@ -46,7 +46,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   // longitudinal velocity -h per radian of pitch. Integrate the opposite
   // velocity of whichever vertex touches the ground, once at calibration.
   // This lets the contact migrate along a rounded heel without skating.
-  const increment = degree / 2;
+  const increment = DEG / 2;
   const zero = 150, travel = new Float64Array(zero + 61);
   function tabulate(dir, count) {
     for (let i = 1; i <= count; i++) {
