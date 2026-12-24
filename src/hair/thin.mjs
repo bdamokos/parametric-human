@@ -73,6 +73,27 @@ export function bends(points) {
   return kept;
 }
 
+// The hairs in the picture of a lock end one after another over its last quarter.
+// Along a long card that would be a ragged hand's breadth. Keeps those ends
+// within the last `tip` millimetres.
+export function trim({ positions: p, uv }, tip) {
+  const from = .7;
+  for (const { start, across, rows } of cardsOf(uv)) {
+    if (across > 3) continue;
+    let length = 0;
+    for (let row = 1; row < rows; row++) {
+      const b = 3 * (start + row * across + (across >> 1)), a = b - 3 * across;
+      length += hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]);
+    }
+    const turn = 1 - tip / length;
+    if (turn <= from) continue;
+    for (let i = start; i < start + across * rows; i++) {
+      const t = uv[2 * i + 1];
+      uv[2 * i + 1] = t < turn ? from * t / turn : from + (1 - from) * (t - turn) / (1 - turn);
+    }
+  }
+}
+
 // Drops the rows and the middles of cards that the shape does without. Free hair
 // keeps enough rows to bend between.
 export function simplify(part) {

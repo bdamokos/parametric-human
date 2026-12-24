@@ -530,7 +530,7 @@ function style(id, spec) {
     const back = smoothstep(-z, 0, 100);
     return smoothstep(-y, 38 - 38 * back, Math.min(169, 22 - levels.shoulder) - 18 * back);
   };
-  return defineStyle(id, cut(spec, levels), { tint: tints[id], weight, structure: spec.wave?.depth > 3 ? 'wavy' : 'straight', follicles: scalpOf(spec) });
+  return defineStyle(id, cut(spec, levels), { tint: tints[id], tips: { french_bob: 14, wavy_bob: 24, lob: 18 }[id], weight, structure: spec.wave?.depth > 3 ? 'wavy' : 'straight', follicles: scalpOf(spec) });
 }
 export const styles = Object.fromEntries(Object.entries(specs).map(([id, spec]) => [id, style(id, spec)]));
 // The chin bob of the first release, cut the same way: a parting just off
@@ -542,7 +542,7 @@ const bob = {
     { count: 19, hem: (a, m) => m.chin + 8, width: 12, taper: .1, turn: -.6, ragged: 4, feather: 9, steps: 32, fine: { ...fine, to: .08 }, stray },
   ],
 };
-export const classics = { bob: defineStyle('bob', cut(bob, {}), { tint: '#9c4c30', weight: () => 0, follicles: scalpOf(bob) }) };
+export const classics = { bob: defineStyle('bob', cut(bob, {}), { tint: '#9c4c30', tips: 14, weight: () => 0, follicles: scalpOf(bob) }) };
 export const catalog = [
   { id: 'french_bob', label: 'French bob with fringe', group: 'medium', family: 'female', color: tints.french_bob },
   { id: 'wavy_bob', label: 'Wavy bob, side part', group: 'medium', family: 'female', color: tints.wavy_bob },

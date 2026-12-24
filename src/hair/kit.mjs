@@ -16,7 +16,7 @@ import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
 import { bodyMaterial, lightness, shade as depthShade, strandMaterial } from './shading.mjs';
-import { bends, simplify, unbury } from './thin.mjs';
+import { bends, simplify, trim, unbury } from './thin.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 export const v = (x, y, z) => new Vector3(x, y, z);
@@ -667,12 +667,13 @@ function mirror(part) {
 // Build everything that hangs or lifts free with lock() into `lengths`, so
 // that it has guide chains for motion. `structure` tells a motion solver how
 // the free hair behaves: straight, wavy, curly, coily, tail or braid.
+// The strands of a lock end within its last `tips` millimetres.
 // `follicles` returns the share of the scalp that roots and stubble cover in a
 // direction, which draws the hairline, the partings and a fade on the skin. A
 // style can consist of that alone: then `build` adds nothing.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
-  weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight',
+  weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
   follicles = () => hairlineCover(hairlineHeight),
 } = {}) {
   return {
@@ -699,6 +700,7 @@ export function defineStyle(id, build, {
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         if (!parts.length) continue;
+        if (fibres && fibres.userData.hair.kind === 'straight') for (const part of parts) if (part.uv) trim(part, tips);
         const spare = detailed && !studio && !low ? parts.filter(part => part.uv) : [];
         for (const part of spare) simplify(part);
         if (options.mirror) for (const part of [crown, lengths]) mirror(part);
