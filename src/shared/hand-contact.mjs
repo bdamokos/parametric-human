@@ -26,12 +26,18 @@ export function fittedPoints({ geometry, morphTargetInfluences = [] }) {
 }
 
 export function handSkin(skeleton, side) {
-  const s = side[0];
+  return skinOf(skeleton, side, side[0]);
+}
+// The same with every point that is drawn, for flesh that gives as you look at it.
+export function drawnHandSkin(skeleton, side) {
+  return skinOf(skeleton, side, side[0] + ' drawn');
+}
+function skinOf(skeleton, side, s) {
   let pair = cache.get(skeleton);
   if (!pair) cache.set(skeleton, pair = {});
   if (pair[s] === undefined) {
     const mesh = contactSurfaces.get(skeleton)?.find(m => m.material.name === 'Human_skin'), model = handModel(skeleton, side);
-    pair[s] = mesh && model.complete ? build(model, mesh) : null;
+    pair[s] = mesh && model.complete ? build(model, mesh, s === side[0]) : null;
   }
   return pair[s];
 }
@@ -87,7 +93,12 @@ function* triangles(mesh) {
   for (let k = 0; k < array.length; k += 3) yield* split(array[k], array[k + 1], array[k + 2], middle);
 }
 
-function build(model, mesh) {
+function* drawn({ geometry: { index, userData } }) {
+  const { array } = userData.fullIndex ?? index;
+  for (let k = 0; k < array.length; k += 3) yield [array[k], array[k + 1], array[k + 2]];
+}
+
+function build(model, mesh, plain) {
   const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fittedPoints(mesh);
   // Slots: the hand itself, then every joint, then every half-rotation
   // helper, then the flesh of every link.
@@ -99,9 +110,11 @@ function build(model, mesh) {
   });
   const lower = model.skeleton.bones.findIndex(b => b.name === 'lowerarm_' + model.side);
   slots.set(lower, 0);
+  // Without the folds round the nails, which differ a little between levels.
+  if (plain) for (const [i, way] of geometry.userData.nailFolds ?? []) for (let k = 0; k < 3; k++) points[3 * i + k] -= way[k];
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
   const weld = new Map(), ids = new Int32Array(points.length / 3).fill(-1);
-  const shown = [...triangles(mesh)], used = new Uint8Array(ids.length);
+  const shown = [...plain ? triangles(mesh) : drawn(mesh)], used = new Uint8Array(ids.length);
   for (const f of shown) for (const i of f) used[i] = 1;
   const position = [], slot = [], weight = [], region = [], link = [], sources = [];
   for (let i = 0; i < ids.length; i++) {

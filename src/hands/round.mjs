@@ -6,6 +6,7 @@
 // on the palm. It goes by the joints alone, whoever turned them, and looks when
 // the scene brings its matrices up to date before it is drawn.
 import { Matrix3, Matrix4, Vector3 } from 'three';
+import { handSkin } from '../shared/hand-contact.mjs';
 import { handFlesh } from '../shared/hand-flesh.mjs';
 import { bendKnuckle, knuckleStrength, knucklesOf } from './knuckles.mjs';
 import { upload } from '../shared/upload.mjs';
@@ -144,6 +145,8 @@ export function roundHands(figure, mesh) {
   // Every drawn point that gives with the flesh: the points of the contact
   // skin, then those between them.
   function fleshed(side) {
+    // Solvers keep the skin of the hand at rest, so take it before it moves.
+    handSkin(skeleton, side);
     const flesh = handFlesh(skeleton, side);
     if (!flesh) return null;
     const { ids: own, model } = flesh.skin, slot = new Map(), ids = [], parts = [], from = [], bare = [];

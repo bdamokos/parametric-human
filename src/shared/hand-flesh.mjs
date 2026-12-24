@@ -1,10 +1,10 @@
 // What the flesh of a hand does where it is squeezed. Two fingers that press
 // together flatten each other, a fingertip sinks into the palm and the palm
 // closes round it, and the skin beside the pressed part swells.
-// Works on the contact skin of `handSkin` as it is posed, in metres.
+// Works on the drawn skin as it is posed, in metres.
 import { Matrix4, Vector3 } from 'three';
 import { DIGITS } from './hand-model.mjs';
-import { handSkin, placeSkin, probe, within } from './hand-contact.mjs';
+import { drawnHandSkin, placeSkin, probe, within } from './hand-contact.mjs';
 
 const PALM = DIGITS.length, pairs = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [1, 3], [2, 4]];
 const smooth = (a, b, x) => {
@@ -41,7 +41,7 @@ function neighbours({ faces, count }) {
 // of the hand, or null while no finger turned by more than `limit`, a share of a
 // half turn. `pressing` tells whether anything gives.
 export function handFlesh(skeleton, side) {
-  const shared = handSkin(skeleton, side);
+  const shared = drawnHandSkin(skeleton, side);
   if (!shared?.members.every(list => list.length)) return null;
   // Solvers pose the shared skin, so this one has points of its own.
   const skin = { ...shared, nails: null, posed: new Float64Array(3 * shared.count), matrices: shared.matrices.map(m => m.slice()), pose: 0, found: undefined,

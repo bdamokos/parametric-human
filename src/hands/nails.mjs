@@ -70,6 +70,8 @@ export function nailEdges(body) {
 export function seatNails(mesh, nails) {
   if (!nails) return;
   const { index, attributes: { position, normal, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
+  // How far each vertex went, for solvers that need the same skin at every level.
+  const ways = mesh.geometry.userData.nailFolds = new Map();
   const moved = new Set(), p = new Vector3(), q = new Vector3(), base = mesh.geometry.userData.sourceVertexCount ?? position.count;
   const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
   for (const { bed, unit, toHand, back } of nails) {
@@ -144,6 +146,7 @@ export function seatNails(mesh, nails) {
         attribute.setXYZ(i, q.x, q.y, q.z);
       }
       moved.add(i);
+      ways.set(i, p.toArray());
     }
   }
   if (moved.size) smoothNormals(mesh.geometry, moved);
