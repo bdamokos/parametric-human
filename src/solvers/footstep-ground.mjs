@@ -148,6 +148,10 @@ function carryFoot(foot, step, ends, extra, { back = 0 } = {}) {
   return { ankle, rest };
 }
 
+// The most a foot speeds up, slows down or turns in the air, in m/s² for a leg
+// of 0.82 m. The knee follows the ankle, so more than this looks like a kick.
+const KICK = 65;
+
 // One swing. Where something is in the way the foot rises first and travels
 // after. Try a few timings and keep the one that asks for the calmest lift.
 function planSwing(rig, plan, step, prev, frame) {
@@ -156,8 +160,8 @@ function planSwing(rig, plan, step, prev, frame) {
   const fresh = step.edge * (1 - down) * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
   const leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
   rig.contacts.set(step, cache);
-  const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
-  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + (.02 - .012 * down) * step.edge + .075 * fresh) * scale, wide = (.018 - .012 * down) * scale;
+  const planted = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time), span = (step.land - step.lift) / PARTS;
+  const ends = [step.lift, step.land].map(time => planted(time).offset), clear = (.013 + (.02 - .012 * down) * step.edge + .075 * fresh) * scale, wide = (.018 - .012 * down) * scale;
   const deep = Math.max(step.from.rest.sink, step.to.rest.sink), p = new Vector3();
   const hips = [], swings = Array.from({ length: PARTS + 1 }, (_, i) => {
     if (!i || i === PARTS) return null;
@@ -167,6 +171,8 @@ function planSwing(rig, plan, step, prev, frame) {
     hips[i].y += p.ground.level - p.ground.dip;
     return foot;
   });
+  // The ground on either side: the foot takes off and lands at the speed it has there.
+  const [before, after] = [[-1, 0], [0, 1]].map((at, i) => at.map(k => planted((i ? step.land : step.lift) + k * span).ankle));
   const heel = foot => foot.ankle.clone().sub(foot.plant.position);
   let best;
   // Off the last tread, unless the foot comes down right beside it.
@@ -201,7 +207,11 @@ function planSwing(rig, plan, step, prev, frame) {
     // The shin of a foot on its way up does not swing back to the horizontal.
     if (step.up) ankles.forEach((ankle, i) => { effort += .4 * step.up * Math.max(0, shinBack(leg, hips[i], ankle, lifts?.[i] ?? 0, step) - SHIN) ** 2; });
     need.forEach((v, i) => { if (i > .22 * PARTS && i < .78 * PARTS) clearance = Math.min(clearance, clear + (lifts?.[i] ?? 0) - v); });
-    if (!best || effort < best.effort) best = { effort, way, lifts, clearance };
+    const path = [...before, ...ankles.slice(1).map((ankle, i) => ankle.clone().setY(ankle.y + (lifts?.[i + 1] ?? 0))), ...after];
+    const hardest = Math.max(...path.slice(2).map((a, i) => a.clone().add(path[i]).addScaledVector(path[i + 1], -2).length())) / span ** 2;
+    // A way that kicks is only taken when every other one kicks harder.
+    const kick = Math.max(0, hardest / scale - KICK);
+    if (!best || kick < best.kick || kick === best.kick && effort < best.effort) best = { effort, kick, way, lifts, clearance };
   }
   cache.way = best.way;
   cache.over = { ends, lifts: best.lifts, clearance: best.clearance };
