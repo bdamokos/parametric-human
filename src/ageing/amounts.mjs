@@ -15,8 +15,8 @@ export const AGE = contract.ageing.age;
 export const ageingTraits = contract.ageing.traits;
 const [least, most] = contract.ageing.range;
 
-/** `{ sag: .4 }` checked and completed. */
-export function readAgeing(value = {}) {
+/** `{ sag: .4 }` checked and completed. Traits need an `age` to work on. */
+export function readAgeing(value = {}, age) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected ageing as an object of traits');
   const out = Object.fromEntries(ageingTraits.map(name => [name, 0]));
   for (const [name, v] of Object.entries(value)) {
@@ -24,11 +24,12 @@ export function readAgeing(value = {}) {
     if (finite(v, 'ageing.' + name) < least || v > most) throw new RangeError('Expected ageing.' + name + ' from ' + least + ' to ' + most);
     out[name] = v;
   }
+  if (age === undefined) throw new RangeError('Expected an age from ' + AGE.join(' to ') + ' with ageing');
   return out;
 }
 
-// The shape of a face from 25 on, one at 75. A woman's changes twice as fast as
-// a man's, and three times as fast between 50 and 60 (Windhager et al. 2019).
+// The shape of a face from 25 on, one at 75 in both sexes. A woman's changes
+// fastest between 50 and 60 (Windhager et al. 2019).
 export function faceClock(age, sex) {
   if (sex === 'male') return max(0, (age - 25) / 50);
   const x = max(age, 25);
@@ -42,7 +43,7 @@ export function faceClock(age, sex) {
 export function ageAmounts({ age, sex = 'female', ageing } = {}) {
   if (finite(age, 'age') < AGE[0] || age > AGE[1]) throw new RangeError('Expected age from ' + AGE.join(' to '));
   if (sex !== 'female' && sex !== 'male') throw new RangeError('Expected sex as female or male');
-  const own = readAgeing(ageing), male = sex === 'male', clock = faceClock(age, sex);
+  const own = readAgeing(ageing, age), male = sex === 'male', clock = faceClock(age, sex);
   // A trait of one is as far as ten to fifteen years ahead of the others.
   const more = (name, by = .45) => 1 + by * own[name], years = (name, by) => age + by * own[name];
   const loss = clock * more('volume'), sag = clock ** 1.1 * more('sag');
@@ -57,7 +58,8 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     // Sforza et al. 2009, Niemitz et al. 2007: 11 mm between 20 and past 70.
     earLength: .2 * max(0, age - 27),
     // Van den Bosch et al. 1999, 320 people: a tenth of the opening from 45 on.
-    eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: .8 * ramp(age, 45, 88) * more('sag'),
+    // Park et al. 2020, 320 people: less of the eye shows each decade, most is lost in the fifties and sixties.
+    eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: 1.55 * ramp(age, 42, 82) * more('sag'),
     hood: 1.9 * ramp(age, 30, 80) * more('sag'), bags: 1.5 * ramp(age, 28, 70) * more('sag', .8),
     hollow: loss, sag,
     // Winn et al. 1994: at one light level, pupils lose about .03 mm of 5 each
@@ -74,7 +76,7 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     hands: from25(age + 10 * own.hands, 52, 9),
     // Zappala et al. 2021: 26 degrees before 40, 33 after 60. Head: 1.6 degrees a decade.
     stoop: (1.5 * ramp(age, 25, 45) + 5.5 * ramp(age, 45, 72) + 3 * ramp(age, 72, 90)) * (1 + (own.stoop > 0 ? 1.4 : 1) * own.stoop), headForward: .16 * max(0, age - 25) * (1 + own.stoop),
-    // Sorkin et al. 1999: women lose 8 cm of height by 80 and men 5. The stoop takes part of it, the knees and feet another.
+    // What the discs lose. The stoop takes a little more height. Sorkin et al. 1999 found 8 cm in all in women by 80 and 5 in men, more than here.
     shorter: (male ? 22 : 35) * ramp(age, 35, 80) ** 1.6 * (1 + .5 * own.stoop),
     // Panhard et al. 2012, 4,192 people: 27 % of the hair on average from 45 to 65.
     grey: clamp(from25(grey, male ? 60 : 63, 8), 0, 1), thinning: male ? .75 * from25(thin, 58, 13) : .3 * from25(thin, 68, 9),
