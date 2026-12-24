@@ -118,11 +118,13 @@ function sampler(surface) {
     p.set(px, py, pz);
     n.set(nx, ny, nz).normalize();
     const r = p.dot(radial), a = p.dot(along);
-    let fold = 0, steady = 0, dark = 0, red = 0, best = Infinity, digit = 1, bone = 0, t = 0;
+    let fold = 0, steady = 0, dark = 0, red = 0, best = Infinity, beside = Infinity, digit = 1, bone = 0, t = 0;
     for (let d = 0; d < 5; d++) for (let k = 0; k < 3; k++) {
       const j = chains[d][k], s = q.copy(p).sub(j.p).dot(j.next), c = max(0, min(j.length, s));
       const away = q.addScaledVector(j.next, -c).lengthSq();
+      if (d !== digit) beside = min(beside, away);
       if (away < best) {
+        if (d !== digit) beside = best;
         best = away;
         digit = d;
         bone = k;
@@ -137,8 +139,9 @@ function sampler(surface) {
       q.copy(p).sub(j.p);
       const s = q.dot(j.along), c = q.dot(j.across), up = n.dot(j.pad), seed = 7.3 * digit + 3.1 * k;
       if (k === 0) {
-        // The fold where the finger leaves the palm.
-        const at = .5 * j.length + .012 * c * c + .9 * (noise(.35 * c, seed) - .5), g = smooth(-.15, .5, up);
+        // The fold where the finger leaves the palm. It runs out in the web,
+        // halfway to the next finger.
+        const at = .5 * j.length + .012 * c * c + .9 * (noise(.35 * c, seed) - .5), g = smooth(-.15, .5, up) * smooth(0, 3, Math.sqrt(beside) - Math.sqrt(best));
         if (abs(s - at) < 9) {
           const h = j => hash(seed, 5.7 * j), lean = .1 * (h(1) - .5) * c;
           const f = (.34 + .2 * h(2)) * furrow(s - at + 1.3 + lean, .7) + (.08 + .3 * h(3)) * furrow(s - at - 1 - h(4) + 2 * lean, .6);

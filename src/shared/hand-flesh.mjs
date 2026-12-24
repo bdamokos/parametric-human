@@ -168,7 +168,7 @@ function nearness({ model, rest, region, count }) {
 // and meet there in one line.
 const thinnest = .0025;
 function crease(skin, way) {
-  const { model, rest, posed, count, region, matrices, link } = skin, digits = skin.rays ??= DIGITS.map((digit, r) => {
+  const { model, rest, posed, count, region, matrices, link } = skin, next = skin.next ??= neighbours(skin), into = skin.into ??= new Float64Array(count), digits = skin.rays ??= DIGITS.map((digit, r) => {
     const links = skin.cores.filter(core => core.digit === r).map(({ hinge, end }) => {
       const { bindP, bindQ, bone, rest: straight } = model.hinges[hinge];
       return { hinge, bone, straight, from: bindP, to: end.clone().applyQuaternion(bindQ).add(bindP), a: new Vector3(), b: new Vector3() };
@@ -214,10 +214,21 @@ function crease(skin, way) {
         }
         most = Math.max(most, by);
       });
-      if (!(most > 0)) continue;
-      if (!any) way ??= (skin.way ??= new Float64Array(3 * count)).fill(0);
-      any = true;
-      aim.subVectors(foot, x).multiplyScalar(strength * share * most / deep);
+      into[i] = most;
+    }
+    if (!own.some(({ i }) => into[i] > 0)) continue;
+    // Skin beside a deep point goes in with it, so that the line stays even.
+    const least = own.map(({ i }) => next[i].reduce((sum, j) => sum + into[j], 0) / next[i].length);
+    own.forEach(({ i }, k) => { into[i] = Math.max(into[i], least[k]); });
+    if (!any) way ??= (skin.way ??= new Float64Array(3 * count)).fill(0);
+    any = true;
+    for (const { i, at, share } of own) {
+      if (!into[i]) continue;
+      x.fromArray(posed, 3 * i);
+      nearest(links[at], x, foot);
+      const deep = x.distanceTo(foot);
+      aim.subVectors(foot, x).multiplyScalar(strength * share * Math.max(0, Math.min(deep - thinnest, into[i])) / deep);
+      into[i] = 0;
       for (let k = 0; k < 3; k++) {
         const d = aim.getComponent(k);
         way[3 * i + k] += d;
