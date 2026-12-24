@@ -267,12 +267,13 @@ function haze(hair, fit, low, random, depth, count) {
   for (let i = 0, n = low ? count >> 3 : count; i < n; i++) {
     const turn = i * 2.39996 + random(), t = .9 * sqrt((i + random()) / n), reach = depth(turn, t);
     if (reach < 12) continue;
-    const p = place(fit, turn, t, reach * (.76 + .24 * random())), normal = p.clone().sub(fit.centre).normalize(), spin = tau * random(), size = 5 + 11 * random() ** 1.6;
+    const p = place(fit, turn, t, reach * (.74 + .24 * random())), normal = p.clone().sub(fit.centre).normalize(), spin = tau * random(), size = 6 + 11 * random() ** 1.8;
     const side = normal.clone().cross(v(cos(spin), sin(spin) * .7, sin(spin))).normalize();
     const axis = side.clone().cross(normal).multiplyScalar(.9 * random()).add(normal).normalize();
-    // A few separate hairs each: a denser one would stand there like a leaf.
-    const half = (.3 + .25 * random()) * size;
-    strip(hair.cards, random, i % 5 ? 3 : 2, [0, 1].map(s => ({ centre: p.clone().addScaledVector(axis, size * s), across: side.clone().multiplyScalar(half) })));
+    // A few separate hairs each, that end closer together than they start: a
+    // broad or dense one would stand there like a leaf.
+    const half = (.13 + .13 * random()) * size, curl = normal.clone().cross(axis).addScaledVector(side, random() - .5).multiplyScalar(size * (random() - .5));
+    strip(hair.cards, random, i % 4 ? 3 : 2, [0, 1].map(s => ({ centre: p.clone().addScaledVector(axis, size * s * (1 - .2 * s)).addScaledVector(curl, s * s), across: side.clone().multiplyScalar(half * (1 - .5 * s)) })));
   }
 }
 
@@ -684,7 +685,9 @@ function sections(figure, fit) {
     }
     if (!b) return 0;
     const seam = (second - first) / (2 * a.distanceTo(b)) * radius + .5 * sin(43 * d.x + 31 * d.z) * sin(37 * d.y + 29 * d.z);
-    return .18 + .75 * smoothstep(seam, .2, 2.6) * (1 - .6 * smoothstep(sqrt(first), .13, .2));
+    // Most of them are half overgrown, some for their whole length.
+    const open = smoothstep(sin(19 * d.x + 8 * d.y + 2) * sin(17 * d.z - 11 * d.x) + .5 * sin(53 * d.x + 47 * d.z), -.5, .35);
+    return .18 + .75 * max(smoothstep(seam, .2, 2.6), .62 * (1 - open)) * (1 - .6 * smoothstep(sqrt(first), .13, .2));
   }
   const all = { roots, reach, cover };
   known.set(fit, all);
@@ -885,7 +888,7 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low, figure }) => {
   coils(crown, fit, low, generator(211), {
     depth, count: 280, radius: 4, pitch: 7.2, band: 4.2, splay: .75, core: .6, tufts: 3300, tuft: .68, overhang: .5, tuck: true, mixed: 1, shade: .34, bed: .88,
   });
-  haze(crown, fit, low, generator(811), depth, 3000);
+  haze(crown, fit, low, generator(811), depth, 4400);
   coilyEdge(crown, fit, low, { count: 3900, depth: 32 });
   clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
 }, { ...coily, cards: (studio, low) => nap(studio, low, true) });
