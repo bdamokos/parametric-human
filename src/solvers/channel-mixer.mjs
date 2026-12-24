@@ -261,7 +261,7 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
     if (flush) out.blood = (adds ? addControls : mixControls)(out.blood, frame.blood, flush);
 
     if (frame.pupilSize !== undefined) {
-      const w = weight('pupilSize', 'gaze'), below = out.pupilSize ?? .45;
+      const w = weight('pupilSize', 'gaze'), below = out.pupilSize ?? .36;
       if (w) out.pupilSize = adds ? below + w * frame.pupilSize : mix(below, frame.pupilSize, w);
     }
     for (const [name, value] of Object.entries(frame.controls ?? {})) {

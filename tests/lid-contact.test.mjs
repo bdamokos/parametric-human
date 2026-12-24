@@ -22,7 +22,7 @@ const stacks = [
   { expr_upper_lid_raise: 1, expr_brow_raise: 1, expr_inner_brow_raise: 1 }, { smile: 1, expr_upper_lip_raise_l: 1, expr_upper_lip_raise_r: 1 },
 ];
 const gazes = [-eyeAim.yaw, 0, eyeAim.yaw].flatMap(yaw => [-eyeAim.up, 0, eyeAim.down].map(pitch => ({ yaw, pitch })));
-const builds = [{}, { face_narrow: 1, adult_age: 1 }, { face_soft: 1, body_fat_soft: 1 }];
+const builds = [{}, { face_narrow: 1 }, { face_soft: 1, body_fat_soft: 1 }];
 // Shares of a triangle that find a dip in the middle of a face or an edge.
 const spots = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3, 1 / 3, 1 / 3]];
 

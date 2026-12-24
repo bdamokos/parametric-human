@@ -2,7 +2,7 @@
 // the body, solved as one sheet while the arm is raised. It keeps its length:
 // the side panel is drawn up, the armpit stretches into a web, and what is
 // spare above the shoulder stands up in rolls beside the neck.
-import { MathUtils } from 'three';
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 
 const { smoothstep, clamp } = MathUtils;
 const { sqrt, hypot, floor, min, max, abs, exp } = Math;
@@ -115,7 +115,8 @@ function weave(points, index, free, { give, squash, fold, firm, spring }) {
 // body the skin it was cut over, lift how much of the rise of the armpit each
 // stitch of the side panel shares, worn the room for what is under it, and
 // high how far lapels and pockets stand up from it, which a sleeve minds.
-export function shoulderShell({ points, index, skin, hold, collar, lift, worn, high, sleeve, body, fabric }) {
+// patches lists the stitches under each crest or pocket, which stiffens them.
+export function shoulderShell({ points, patches, index, skin, hold, collar, lift, worn, high, sleeve, body, fabric }) {
   // A stitch that is held yields less to its neighbours.
   const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
   const { edges, ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
@@ -157,11 +158,31 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, h
   const pull = Float64Array.from(hold, (h, n) => free[n] ? 1 - (1 - .3 * h ** 2 - .65 * smoothstep(h, .8, .99)) ** 2.5 : 1);
   const { gap } = fabric, apart = (1.5 * gap) ** 2, top = high.reduce((a, b) => max(a, b), 0);
 
+  // The cloth under a patch moves and turns, but keeps its shape.
+  const stiff = patches.map(ids => {
+    const middle = [0, 1, 2].map(a => ids.reduce((sum, n) => sum + points[3 * n + a], 0) / ids.length);
+    return { ids, own: Float64Array.from({ length: 3 * ids.length }, (_, k) => points[3 * ids[floor(k / 3)] + k % 3] - middle[k % 3]) };
+  });
+  function brace(now, turns, share) {
+    stiff.forEach(({ ids, own }, patch) => {
+      const m = new Float64Array(3), A = new Float64Array(9);
+      for (const n of ids) for (let a = 0; a < 3; a++) m[a] += now[3 * n + a] / ids.length;
+      ids.forEach((n, k) => { for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) A[3 * c + r] += (now[3 * n + r] - m[r]) * own[3 * k + c]; });
+      nearestTurn(A, turns[patch]);
+      const { elements: R } = basis.makeRotationFromQuaternion(turns[patch]);
+      ids.forEach((n, k) => {
+        if (!free[n]) return;
+        const x = own[3 * k], y = own[3 * k + 1], z = own[3 * k + 2];
+        for (let a = 0; a < 3; a++) now[3 * n + a] += share * (m[a] + R[a] * x + R[4 + a] * y + R[8 + a] * z - now[3 * n + a]);
+      });
+    });
+  }
+
   // Gives the sheet and how far along the path the arm came. Where the cloth
   // finds no room there, it takes the last stage before that leaves some.
   return function* solve(path) {
     const now = points.slice(), home = points.slice(), before = points.slice(), old = points.slice(), speed = new Float64Array(count), normal = new Float64Array(count);
-    const wall = new Float64Array(body.points.length), out = new Float64Array(body.points.length), at = under.slice();
+    const wall = new Float64Array(body.points.length), out = new Float64Array(body.points.length), at = under.slice(), turns = stiff.map(() => new Quaternion());
     const g = 4 / rate ** 2, drag = exp(-8 / rate), most = 1.2 / rate;
     let pairs = new Int32Array(4096), needs = new Float64Array(2048), met = 0;
     const heads = new Int32Array(8192), nexts = new Int32Array(size);
@@ -266,6 +287,7 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, h
           now[b] -= wb * x; now[b + 1] -= wb * y; now[b + 2] -= wb * z;
         }
         part();
+        brace(now, turns, .5);
         clear(!pass, falling);
       }
       for (let i = 0; i < count; i++) speed[i] = now[i] - old[i];
@@ -328,10 +350,30 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, h
         step(raise + k);
         if (k % 6 === 5) yield;
       }
+      brace(now, turns, .8);
       even(6);
       if ((yield* clean()) || !kept.length) return { shape: now, part };
     }
   };
+}
+
+// The turn that best explains a set of moves, found from the last one (Müller et
+// al., A Robust Method to Extract the Rotational Part of Deformations, 2016).
+const basis = new Matrix4(), axis = new Vector3(), little = new Quaternion();
+function nearestTurn(A, turn) {
+  for (let pass = 0; pass < 12; pass++) {
+    const { elements: R } = basis.makeRotationFromQuaternion(turn);
+    let x = 0, y = 0, z = 0, along = 1e-9;
+    for (let c = 0; c < 3; c++) {
+      const r = 4 * c, a = 3 * c;
+      x += R[r + 1] * A[a + 2] - R[r + 2] * A[a + 1]; y += R[r + 2] * A[a] - R[r] * A[a + 2]; z += R[r] * A[a + 1] - R[r + 1] * A[a];
+      along += R[r] * A[a] + R[r + 1] * A[a + 1] + R[r + 2] * A[a + 2];
+    }
+    axis.set(x, y, z).divideScalar(abs(along));
+    const angle = axis.length();
+    if (angle < 1e-6) break;
+    turn.premultiply(little.setFromAxisAngle(axis.divideScalar(angle), angle)).normalize();
+  }
 }
 
 // Unit normals of a sheet.

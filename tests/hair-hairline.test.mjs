@@ -14,7 +14,7 @@ const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 
 // The follicles in the skin alone draw the edge of these.
-const drawn = ['buzz', 'fade', 'locs'];
+const drawn = ['buzz', 'fade', 'locs', 'shaved'];
 const fringed = library.hair.ids().filter(id => !drawn.includes(id));
 const clipped = ['short', 'textured_crop', 'side_part', 'pixie'];
 // Loose lengths that cover the ears and the nape, and the medium cuts that
