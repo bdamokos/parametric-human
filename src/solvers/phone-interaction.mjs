@@ -3,7 +3,9 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
 import { PHONE_HOLDS, planPhoneHold } from './phone-hold.mjs';
 import { reachThumb } from './thumb-reach.mjs';
+import { fitDigits } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
+import { longNails, nailGap } from '../shared/nail-reach.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { sampleHandTremor, sampleMotorNoise } from './motor-variability.mjs';
 
@@ -283,8 +285,17 @@ const POINTING = {
   pinky: { mcp: 69, pip: 79, dip: 44, spread: -9 },
 };
 
+// The same with long nails: the finger lies down until its nail is clear, and
+// the others lift off the glass.
+const LYING = {
+  index: { mcp: -14, pip: 4, dip: -2, spread: 4 },
+  middle: { mcp: 14, pip: 62, dip: 30, spread: 2 },
+  ring: { mcp: 18, pip: 68, dip: 32, spread: -3 },
+  pinky: { mcp: 20, pip: 70, dip: 32, spread: -9 },
+};
+
 function pointFinger(ctx, side, goal) {
-  const { figure, axis, support } = ctx;
+  const { figure, axis, support, holds } = ctx;
   const s = signOf(side),
     { skeleton } = figure,
     suffix = '_' + side[0];
@@ -296,10 +307,27 @@ function pointFinger(ctx, side, goal) {
     .clone()
     .addScaledVector(dir, -1.6 * length)
     .addScaledVector(axis(0, 1, 0), 0.017);
+  const nail = longNails(skeleton, 'index', side[0]), key = side + ' index';
+  const upright = anglesOf(model, POINTING), lying = anglesOf(model, { ...POINTING, ...LYING });
   let arm, pad;
+  if (nail.length && !holds.has(key)) {
+    // The pose of the hand over the glass is the same at every key.
+    let low = 0, high = 1;
+    for (let i = 0; i < 10; i++) {
+      const share = i ? 0.5 * (low + high) : 1;
+      arm = solveHandChain(skeleton, side, { position, fingerDir: dir, palmNormal: palm }, { spine: false });
+      model.apply(upright.map((value, k) => MathUtils.lerp(value, lying[k], share)));
+      const { gap } = nailGap(nail, model.digits.index.at(-1).bone, support('index_03' + suffix, goal.normal), goal.normal);
+      if (gap > 0.0005) high = share;
+      else if (!i) break;
+      else low = share;
+    }
+    holds.set(key, fitDigits(model, 'pointing', upright.map((value, k) => MathUtils.lerp(value, lying[k], high))));
+  }
+  const values = holds.get(key) ?? upright;
   for (let i = 0; i < 6; i++) {
     arm = solveHandChain(skeleton, side, { position, fingerDir: dir, palmNormal: palm }, { spine: false });
-    model.apply(anglesOf(model, POINTING));
+    model.apply(values);
     pad = support('index_03' + suffix, goal.normal);
     if (pad.distanceTo(goal.point) < 0.00001) break;
     position.add(goal.point).sub(pad);

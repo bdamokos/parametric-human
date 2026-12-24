@@ -108,7 +108,7 @@ Flesh gives where a hand presses on itself. Fingers that lean on each other flat
 | `skin: 'mapped'` | Folds, creases, tendons, nail plates, shade between digits | 0.4 mm |
 | `skin: 'layered'` | Ridges of the finger pads | 0.25 mm |
 | `body: 'round'` | A finer mesh over the hand | |
-| `body: 'smooth'` | Finer nail plates | |
+| `body: 'smooth'` | Finer nail plates and pictures on them | |
 
 [Levels](levels.md) picks the steps. The folds and creases are drawn once for each base and size, when a figure first needs them. That takes about 1 s for `mapped` and 3 s for `layered`. A close-up of one hand at 1080² then costs the graphics card about 4 ms more a frame with `mapped` skin and 5 ms with `layered` skin, measured on an Intel Arc of a Core Ultra 9 185H.
 
@@ -121,21 +121,35 @@ One texture of 1024² or 2048² texels over the hand's part of the skin serves b
 Ten curved plates lie on the nail beds and move with the end joints. The back of the finger runs level into a low, round fold that lies on the root of the plate. The folds at the sides fade towards the tip, where the plate stands free. The plate is a cooler pink than the skin round it, because the blood of its bed shows through. The moon is a clear arc, large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
 
 ```js
-assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
+assembleHuman(base, { nails: { length: 2, color: '#7d1f2d' } });
+assembleHuman(base, { nails: { length: 12, shape: 'almond', color: { all: '#e8c9bd', ring: '#7d1f2d' } } });
+assembleHuman(base, { nails: { color: '#7d1f2d', chips: .5, grown: 2, seed: 3 } });
 ```
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `length` | `0` | Free edge past the fingertip in millimetres, 0 to 12 |
-| `gloss` | `0.4`, or `1` with a colour or a picture | 0 is matt, 0.4 a bare nail, 1 polish |
+| `length` | `0` | Free edge past the fingertip in millimetres, 0 to 20 |
+| `shape` | `'natural'` | `natural`, `square`, `round`, `almond`, `coffin` or `stiletto` |
+| `built` | on from 6 mm in a filed shape | A nail built up with gel: thickest over the end of the bed, more arched, with a line where it meets the grown-out nail |
 | `color` | none | Polish as `#rrggbb` |
+| `tip` | none | Colour of a painted tip. Without `color` it lies on a sheer pink coat |
+| `gloss` | `0.4`, or `1` with polish or a picture | 0 is matt, 0.4 a bare nail, 1 polish |
+| `metal` | `0` | Metal flakes in the polish, 0 to 1 |
 | `pictures` | none | [Your own pictures](#pictures-on-nails) |
+| `chips` | `0` | Polish lost at the free edge, 0 to 1 |
+| `grown` | `0` | Millimetres of bare nail grown out since the polish or gel went on, 0 to 6 |
+| `worn` | `0` | The free edge itself: uneven and nicked, from 0.5 bitten back, at 1 down to the bed |
+| `seed` | from the person | Where chips, nicks and brush lines fall |
 
-The mesh is `LOD0_nails` with the material `Human_nails`.
+Every option but `seed` takes one value for all nails, or values by name: `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. No two nails chip alike, and the same options give the same nails on every machine.
+
+Polish is a coat with an edge of its own. It stops short of the cuticle and the side folds, hides the ridges of the nail and shines where it lies. Chips show the bare nail.
+
+The mesh is `LOD0_nails` with the material `Human_nails`. Its `userData.nails` holds the options as plain data, with the name of each picture in place of the texture. Colour, relief, roughness, metal and lacquer are in textures, so glTF, USD and film files carry them.
 
 ### Pictures on nails
 
-Hand over any three.js texture. It is laid on the plate like a sticker, measured in millimetres along the curve, so circles stay round on every nail and at every length.
+Hand over any three.js texture. It is laid on the plate like a sticker, measured in millimetres along the curve, so circles stay round on every nail, at every length and in every shape.
 
 ```js
 const flowers = await new TextureLoader().loadAsync('flowers.png');
@@ -145,7 +159,7 @@ assembleHuman(base, { nails: { length: 5, pictures: { image: sunset, across: 'ha
 assembleHuman(base, { nails: { color: '#a3173b', pictures: { ring: { image: heart, fit: 'contain', scale: .8 }, thumb_l: initials } } });
 ```
 
-Name nails as `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. Where a picture is transparent the polish shows, or the bare nail.
+Where a picture is transparent the polish shows, or the bare nail. Gloss, chips and the grown-out band lie on top.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
@@ -155,7 +169,11 @@ Name nails as `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `rin
 | `scale`, `turn` | `1`, `0` | Size, and degrees anticlockwise |
 | `across` | `'nail'` | `hand` lays one picture over the five nails side by side, as they lie on a table |
 
-For artwork drawn one to one, `nailTemplate(human, { length: 5 })` returns the `width`, `length` and `outline` of each nail in millimetres and an `svg` sheet with all ten. Draw on that sheet, cut out each rectangle and use `fit: 'plate'`.
+For artwork drawn one to one, `nailTemplate(human)` returns the `width`, `length` and `outline` of each nail in millimetres and an `svg` sheet with all ten. Draw on that sheet, cut out each rectangle and use `fit: 'plate'`. It takes the nails of the figure, or the options you pass as its second argument.
+
+### Hands with long nails
+
+Nails of 2 mm and more count when a hand touches something. `solveHandshape`, the grips and the phone keep them out of the palm, the other fingers, the object and the glass. A pinch meets with the pads, a fist closes as far as the nails let it, and a finger lies flatter on a screen.
 
 ## Sources
 

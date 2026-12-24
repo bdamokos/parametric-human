@@ -3,7 +3,7 @@
 import { createRandom } from '../population/math.mjs';
 import { shape as plateShape } from './nails.mjs';
 
-const { max, min, abs, hypot, sin, sqrt, PI } = Math;
+const { max, min, abs, floor, hypot, sin, sqrt, PI } = Math;
 export const smooth = (a, b, x) => {
   const t = max(0, min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -52,7 +52,8 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
     const hidden = SIDE * u ** 8 * (1 - smooth(.55, .75, (y - base) / (edge - base)));
     let z = own.over(across, y) - .5 * (1 - smooth(0, ROOT, y - start(u))) - .7 * hidden;
     // A built-up nail is thickest over the end of the bed.
-    if (built) z += (1 - across * across) * .8 * smooth(base + grown, base + grown + .5 * (edge - base), y) * (1 - .6 * smooth(edge - 2, max(edge + 2, end), y));
+    // Its arch closes a little towards the end.
+    if (built) z += (1 - across * across) * .8 * smooth(base + grown, base + grown + .5 * (edge - base), y) * (1 - .6 * smooth(edge - 2, max(edge + 2, end), y)) - .7 * across * across * smooth(edge - 2, edge + 8, y);
     return [w * u + hidden * u, z];
   };
   const thick = y => built ? .5 + .5 * (1 - smooth(edge, max(edge + 4, end), y)) : .35;
@@ -61,41 +62,54 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
   return { base, end, natural: plain.rim, from, root, start, rim, wide, point, thick, free, hidden: y => SIDE * (1 - smooth(.55, .75, (y - base) / (edge - base))) };
 }
 
-// The plate laid flat, in millimetres: the way from the middle line at one
-// height, and from the cuticle along the middle. `at(u, y)` finds a point of the
-// plate there and `back(X, Y)` the other way round.
+// The plate laid flat, in millimetres, without stretching: X from the middle
+// line, Y from the cuticle. `at(u, y)` finds the place of a point of the plate
+// and `back(Y)` the points along one row of a picture.
 export function flatten({ base, end, point }, millimetre, rows = 32, columns = 32) {
-  const first = base - 1.5, step = (end - first) / rows, down = new Float64Array(rows + 1), arcs = [];
+  const first = base - 1.5, step = (end - first) / rows, down = new Float64Array(rows + 1), across = [], ahead = [], wide = 2 * columns;
   for (let j = 0; j <= rows; j++) {
-    const y = first + j * step, line = Array.from({ length: 2 * columns + 1 }, (_, i) => point(i / columns - 1, y)), arc = new Float64Array(2 * columns + 1);
-    for (let i = columns; i < 2 * columns; i++) arc[i + 1] = arc[i] + millimetre * hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
-    for (let i = columns; i > 0; i--) arc[i - 1] = arc[i] - millimetre * hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
-    arcs.push(arc);
+    const y = first + j * step, line = Array.from({ length: wide + 1 }, (_, i) => point(i / columns - 1, y)), next = Array.from({ length: wide + 1 }, (_, i) => point(i / columns - 1, y + .1));
+    const X = new Float64Array(wide + 1), Y = new Float64Array(wide + 1);
+    // A cut straight across a sloping arch is not square to it, so on the flat
+    // it bends. Each step along it keeps its length and its angle with the finger.
+    const go = (i, k) => {
+      const dx = line[k][0] - line[i][0], slope = (line[k][1] - line[i][1]) / dx, up = .5 * [i, k].reduce((sum, m) => sum + (next[m][1] - line[m][1] - slope * (next[m][0] - line[m][0])) / .1, 0);
+      const along = slope * up / hypot(1, up);
+      X[k] = X[i] + millimetre * dx * sqrt(1 + slope * slope - along * along);
+      Y[k] = Y[i] + millimetre * dx * along;
+    };
+    for (let i = columns; i < wide; i++) go(i, i + 1);
+    for (let i = columns; i > 0; i--) go(i, i - 1);
+    across.push(X);
+    ahead.push(Y);
     if (j) down[j] = down[j - 1] + millimetre * hypot(step, point(0, y)[1] - point(0, y - step)[1]);
   }
-  const place = (x, n) => { const i = max(0, min(n - 1, Math.floor(x))); return [i, x - i]; };
-  const row = y => {
-    const [j, b] = place((y - first) / step, rows), one = arcs[j], two = arcs[j + 1];
+  const place = (x, n) => { const i = max(0, min(n - 1, floor(x))); return [i, x - i]; };
+  const row = (table, y) => {
+    const [j, b] = place((y - first) / step, rows), one = table[j], two = table[j + 1];
     return i => one[i] + b * (two[i] - one[i]);
   };
   const long = y => { const [j, b] = place((y - first) / step, rows); return down[j] + b * (down[j + 1] - down[j]); };
   const zero = long(base);
-  const at = (u, y) => { const [i, a] = place((u + 1) * columns, 2 * columns), arc = row(y); return [arc(i) + a * (arc(i + 1) - arc(i)), long(y) - zero]; };
-  // The way back along one height, for a row of a picture.
+  const at = (u, y) => {
+    const [i, a] = place((u + 1) * columns, wide), [x, up] = [across, ahead].map(table => { const of = row(table, y); return of(i) + a * (of(i + 1) - of(i)); });
+    return [x, long(y) - zero + up];
+  };
   const back = Y => {
-    let j = 0;
+    let j = 0, i = 0;
     while (j < rows - 1 && down[j + 1] < Y + zero) j++;
-    const y = first + step * (j + (Y + zero - down[j]) / (down[j + 1] - down[j])), arc = row(y), left = arc(0), right = arc(2 * columns);
-    let i = 0;
-    return { y, left, right, u(X) {
-      while (i < 2 * columns - 1 && arc(i + 1) < X) i++;
-      while (i > 0 && arc(i) > X) i--;
-      return (i + (X - arc(i)) / (arc(i + 1) - arc(i))) / columns - 1;
+    const rate = step / (down[j + 1] - down[j]), y = first + step * j + rate * (Y + zero - down[j]), x = row(across, y), up = row(ahead, y);
+    // The point at X, as [u, y].
+    return { y, left: x(0), right: x(wide), find(X, out) {
+      while (i < wide - 1 && x(i + 1) < X) i++;
+      while (i > 0 && x(i) > X) i--;
+      const a = max(0, min(1, (X - x(i)) / (x(i + 1) - x(i))));
+      out[0] = (i + a) / columns - 1;
+      out[1] = y - rate * (up(i) + a * (up(i + 1) - up(i)));
     } };
   };
-  let left = 0, right = 0;
-  for (const arc of arcs) { left = min(left, arc[0]); right = max(right, arc[2 * columns]); }
-  return { at, back, left, right, width: right - left, length: long(end) - zero, first: -zero };
+  const left = min(...across.map(X => X[0])), right = max(...across.map(X => X[wide]));
+  return { at, back, left, right, width: right - left, length: long(end) - zero };
 }
 
 // One plate as rows of points from the root to the free edge, closed below

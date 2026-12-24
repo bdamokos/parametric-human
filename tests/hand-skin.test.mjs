@@ -8,7 +8,6 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction, evaluateSitToStandPose, planHandTransition, planSitToStand, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
-import { nailOptions } from '../src/hands/nails.mjs';
 import { handSurface, nailBeds } from '../src/hands/landmarks.mjs';
 import { handFlesh } from '../src/shared/hand-flesh.mjs';
 import { handSkin, patch, patchPoint } from '../src/shared/hand-contact.mjs';
@@ -16,12 +15,6 @@ import { digitDepth } from './support/digits.mjs';
 
 const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
 const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
-
-test('nail settings are checked', () => {
-  assert.deepEqual(nailOptions(), { length: 0, gloss: .4, color: undefined });
-  assert.equal(nailOptions({ color: '#aa2233' }).gloss, 1);
-  for (const bad of [{ length: -1 }, { length: 13 }, { gloss: 2 }, { gloss: 'matt' }, { color: 'red' }]) assert.throws(() => nailOptions(bad));
-});
 
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
@@ -123,7 +116,11 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       }
     }
     // A longer nail grows from the tip and keeps its root.
-    const reach = h => { const a = nailsOf(h).geometry.attributes.position; return new Vector3().fromBufferAttribute(a, 6).distanceTo(new Vector3().fromBufferAttribute(a, 6 + 13 * 14)); };
+    const p = new Vector3();
+    const reach = h => {
+      const { position } = nailsOf(h).geometry.attributes, root = new Vector3().fromBufferAttribute(position, 6);
+      return Math.max(...Array.from({ length: position.count / 10 }, (_, i) => p.fromBufferAttribute(position, i).distanceTo(root)));
+    };
     assert.ok(reach(long) - reach(human) > .004 && reach(long) - reach(human) < .007);
   });
 

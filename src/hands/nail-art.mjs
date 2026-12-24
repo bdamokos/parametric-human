@@ -8,6 +8,7 @@ import { createRandom, mixSeed } from '../population/math.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { personOf, skinTraits } from '../skin.mjs';
 import { flatten, nailForm, plateMesh, smooth } from './nail-forms.mjs';
+import { wearNails } from '../shared/nail-reach.mjs';
 import { describeNails, NAILS, readNails } from './nail-look.mjs';
 import { layPictures } from './nail-pictures.mjs';
 import { nailSeats } from './nails.mjs';
@@ -46,8 +47,8 @@ const MOON = [1, .72, .66, .45, 0], GROWN = [.2, -.1, .15, 0, -.2];
 // Polish flakes off in angular pieces that start at the free edge. Returns how
 // far a point lies outside the nearest one, in millimetres.
 function flakes(amount, form, flat, random) {
-  const count = amount && round(1 + 5 * amount * (.4 + random())), list = Array.from({ length: count }, () => {
-    const u = 1.9 * random() - .95, [x, y] = flat.at(u, form.rim(u)), size = (.35 + 1.5 * random() ** 2) * (.4 + 1.1 * amount), turn = 2 * PI * random(), n = 5 + floor(3 * random());
+  const count = amount && round(1 + 7 * amount * (.4 + random())), list = Array.from({ length: count }, () => {
+    const u = 1.9 * random() - .95, [x, y] = flat.at(u, form.rim(u)), size = (.3 + 1.3 * random() ** 2.5) * (.4 + 1.1 * amount), turn = 2 * PI * random(), n = 5 + floor(3 * random());
     const sides = Array.from({ length: n }, (_, k) => { const a = turn + 2 * PI * (k + .7 * random()) / n; return [cos(a), sin(a), size * (.55 + .6 * random())]; });
     return { x, y: y - .3 * size * random(), sides, reach: 2.2 * size };
   });
@@ -56,8 +57,9 @@ function flakes(amount, form, flat, random) {
     for (const { x, y, sides, reach } of list) {
       const dx = X - x, dy = Y - y;
       if (abs(dx) > reach || abs(dy) > reach) continue;
+      const ragged = .07 * sin(4.7 * X + 3.1 * Y) + .05 * sin(9.1 * Y - 6.3 * X);
       let out = -9;
-      for (const [a, b, r] of sides) out = max(out, dx * a + dy * b - r);
+      for (const [a, b, r] of sides) out = max(out, dx * a + dy * b - r + ragged);
       least = min(least, out);
     }
     return least;
@@ -72,15 +74,16 @@ const POLISH = .07, GEL = .16, GLOSS = [.62, .36];
 // takes the texels of a field of `width` by `height`, whose corner lies at
 // `left` and `bottom` on the plate laid flat.
 function paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, { width, height, left, bottom, texel }, write) {
-  const random = createRandom(seed), { base, half, edge } = bed, { root } = form, c = [0, 0, 0], spot = [0, 0, 0, 0];
+  const random = createRandom(seed), { base, half, edge } = bed, { root } = form, c = [0, 0, 0], spot = [0, 0, 0, 0], place = [0, 0];
   const body = edge - base, chipped = flakes(look.chips, form, flat, random), p = [random(), random(), random(), random()].map(x => 2 * PI * x);
-  const [color, tip] = [look.color, look.tip].map(hex => hex && new Color(hex).toArray()), { painted, built } = look, bare = painted ? .4 : look.gloss, free = min(2.5, flat.length / 3);
-  // How far a coat stays off the cuticle and the sides, laid on by hand.
+  const [color, tip] = [look.color, look.tip].map(hex => hex && new Color(hex).toArray()), { painted, built } = look, bare = painted ? .4 : look.gloss;
   const natural = u => form.natural(u) - .75 - GROWN[d] + .12 * sin(5 * u + 2 * d) + .07 * sin(13 * u + d);
   for (let j = 0; j < height; j++) {
-    const Y = bottom + (j + .5) * texel, row = flat.back(Y), { y } = row, covered = form.hidden(y), beside = smooth(form.from - 1, form.from + 1, y);
+    const Y = bottom + (j + .5) * texel, row = flat.back(Y), covered = form.hidden(row.y), beside = smooth(form.from - 1, form.from + 1, row.y);
     for (let i = 0; i < width; i++) {
-      const X = left + (i + .5) * texel, u = max(-1, min(1, row.u(X))), up = y - base;
+      const X = left + (i + .5) * texel;
+      row.find(X, place);
+      const u = place[0], y = place[1], up = y - base;
       for (let k = 0; k < 3; k++) c[k] = tone.bed[k];
       // The front of the moon is a clear arc.
       const far = hypot(u / .8, up / (MOON[d] * .3 * body + .01));
@@ -108,12 +111,11 @@ function paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, { 
         const rubbed = look.chips ? millimetre * (form.rim(u) - y) - look.chips * (.18 + .16 * sin(9 * u + p[2]) + .1 * sin(23 * u + p[3])) : 9;
         const broken = min(chipped(X, Y), rubbed), inside = min(brushed, broken), share = clamp(min(brushed / .12, broken / texel + .5));
         if (share > 0) {
-          let cover = share;
           if (color) mix(c, color, share);
           else if (tip) mix(c, tone.gel, .45 * share);
           if (tip) {
             // The smile of a painted tip follows the edge of the bed, deeper on a long nail.
-            const smile = min(natural(u), form.rim(0) - 1.6 / millimetre) - .06 * half * min(2, max(0, form.end - bed.tip) / 4) * (4 * u * u - 1);
+            const smile = form.natural(u) + min(-.75, form.rim(0) - form.natural(0) - 1.6 / millimetre) - .06 * half * min(2, max(0, form.end - bed.tip) / 4) * (4 * u * u - 1);
             mix(c, tip, share * clamp(millimetre * (y - smile) / texel + .5));
           }
           if (art) {
@@ -121,10 +123,10 @@ function paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, { 
             for (let k = 0; k < 3; k++) c[k] += share * (spot[k] - spot[3] * c[k]);
           }
           h += min(coat(brushed, POLISH, .22), coat(broken, POLISH, .05));
-          plain *= 1 - cover;
-          rough += cover * (GLOSS[0] - GLOSS[1] * look.gloss - rough);
-          coated = cover;
-          metal = cover * look.metal;
+          plain *= 1 - share;
+          rough += share * (GLOSS[0] - GLOSS[1] * look.gloss - rough);
+          coated = share;
+          metal = share * look.metal;
         }
       }
       mix(c, tone.fold, (painted ? .35 : .6) * max(1 - smooth(-.05, .3, grown), smooth(.92, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
@@ -145,7 +147,7 @@ function texture(data, width, height, colour) {
 }
 
 // All nails side by side. The row above them is their underside.
-const PAD = .4, UNDER = 1.2;
+const PAD = .6, UNDER = 1.2;
 function drawNails(nails, tone, texel, plain) {
   let across = 0, tall = 0;
   for (const nail of nails) {
@@ -213,7 +215,7 @@ export function installNails(figure, options) {
   const drawn = plain ? nails.slice(0, DIGITS.length) : nails, skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
   const { map, normalMap, finish, place } = drawNails(drawn, tones(skin), texel, plain);
 
-  const position = [], uv = [], index = [], joint = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn), cut = looks.some(look => look.shape !== 'natural');
+  const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn), cut = looks.some(look => look.shape !== 'natural');
   const grid = { across: (fine ? 21 : 13) + (uneven ? 16 : cut && fine ? 8 : 0), along: fine ? 22 : 12, free: (fine ? 4 : 2) + Math.ceil(longest / (fine ? .8 : 1.6)) };
   for (const [k, nail] of nails.entries()) {
     const { bed, unit, back, form, flat } = nail, { points, places, below, index: faces } = plateMesh(bed, form, flat, grid), first = position.length / 3;
@@ -224,7 +226,13 @@ export function installNails(figure, options) {
       joint.push(bed.joint.hinge.index);
     }
     for (const i of faces) index.push(first + i);
+    // Shorter nails stay behind the pad, whatever it touches.
+    if (nail.look.length >= 2) {
+      const bone = body.skeleton.boneInverses[bed.joint.hinge.index].clone().multiply(body.bindMatrix);
+      reaching.push([nail.name, points.flatMap(([, y], i) => i % 2 || y < bed.tip - 1 ? [] : p.fromArray(position, 3 * (first + i)).applyMatrix4(bone).toArray())]);
+    }
   }
+  wearNails(figure.skeleton, Object.fromEntries(reaching));
   const count = joint.length, geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));

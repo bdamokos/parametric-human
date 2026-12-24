@@ -125,7 +125,8 @@ function previewMaterial(name, m, tint, file, root) {
   if ((see || glass) && !(see && m.colorImage)) plain('opacity', 'float', m.opacity * clear);
   if (m.alpha.mode === 'mask') plain('opacityThreshold', 'float', m.alpha.cutoff);
   if (m.surfaceImage) {
-    const out = image('surface_map', m.surfaceImage, { scale: [1, m.roughness, m.metalness, 1], outputs: ['g', 'b'] });
+    const out = image('surface_map', m.surfaceImage, { scale: [m.coatImage ? m.clearcoat : 1, m.roughness, m.metalness, 1], outputs: m.coatImage ? ['r', 'g', 'b'] : ['g', 'b'] });
+    if (m.coatImage) linked('clearcoat', 'float', out('r'));
     linked('roughness', 'float', out('g'));
     if (m.metalness) linked('metallic', 'float', out('b'));
     else plain('metallic', 'float', 0);
@@ -144,7 +145,7 @@ function previewMaterial(name, m, tint, file, root) {
   }
   plain('ior', 'float', m.ior);
   if (m.clearcoat) {
-    plain('clearcoat', 'float', m.clearcoat);
+    if (!m.coatImage) plain('clearcoat', 'float', m.clearcoat);
     plain('clearcoatRoughness', 'float', m.clearcoatRoughness);
   }
   prims.unshift({ name: 'preview', type: 'Shader', props: [{ name: 'info:id', type: 'token', uniform: true, value: 'UsdPreviewSurface' }, ...inputs, { name: 'outputs:surface', type: 'token' }] });
