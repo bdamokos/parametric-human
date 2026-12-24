@@ -68,7 +68,7 @@ Two [morph blends](../blender/human/shapes.py) combine several actions. `expr_li
 | `expr_smile_social_l`, `_r` | One side of a small polite smile |
 | `expr_laugh` | What a laugh adds to a felt smile on an open jaw: the cheeks rise further, the eyes close to slits and the nose widens |
 
-To keep the lips of a felt smile together, add `expr_lip_seal: 1`. In a recipe, [`asymmetry.smile`](anthropometry.md) pulls every smile a little to one side.
+To keep the lips of a felt smile together, add `expr_lip_seal: 1`. In a recipe, [`asymmetry.smile`](anthropometry.md) pulls every smile a little to one side, a polite one more than a felt one.
 
 While somebody smiles, an open jaw leaves the corners of the mouth up in the cheeks. A still laugh is a felt smile, `expr_laugh` and a jaw that has dropped halfway. For a quieter one, lower the last two together:
 
