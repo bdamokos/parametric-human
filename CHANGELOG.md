@@ -7,6 +7,7 @@
 - Hands have adult proportions, a thumb that opposes from its base, a palm that folds and natural resting curls. Grips and typing press on the surface without sinking in
 - Fists, grips and seated hands keep their fingers apart on every build, with rings on. Knuckles, creases and tendons follow each finger, and nails have a moon, a bed and a free edge
 - Collarbone, shoulder blade and arm move as one mechanism in poses, reaches, walks and chair transfers, with shrugs, loads on the hand and long reaches. Shoulders and armpits keep their form overhead, across the chest and under axial twist, in every build and in clothes. See [shoulders](docs/shoulder.md)
+- Bent knees keep their girth and volume, and calf and thigh meet flat in the fold instead of passing through each other
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
 - Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits

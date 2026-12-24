@@ -8,7 +8,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from . import hands, shoulder
+from . import hands, hinge, shoulder
 from .source import smooth
 
 HELPERS = {'thigh_half': 'thigh', 'calf_half': 'calf', 'upperarm_half': 'upperarm',
@@ -112,10 +112,8 @@ def weights(source, rest, joints):
     w[:, column['pelvis']] += centre
     even((1-centre**2)*np.maximum(near(hips['l'], .10, .19), near(hips['r'], .10, .19)), 28)
     for side in 'lr':
-        knee = joints['calf_'+side]['head']
-        even(near(knee, .05, .085), 12)
         split([column['pelvis']], column['thigh_'+side], column['thigh_half_'+side], near(hips[side], .2, .25))
-        split([column['thigh_'+side]], column['calf_'+side], column['calf_half_'+side], near(knee, .1, .15))
+        hinge.weights(hinge.KNEE, w, p, edges, joints, column, side, size)
     shoulder.weights(source, w, names)
     # Subtracting the fifth weight leaves four without a jump where one drops out.
     w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
