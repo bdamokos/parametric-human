@@ -54,13 +54,59 @@ function colourSeam({ mesh, joint, index, cut, pose }) {
   }
 }
 
-// The open edge of the left sleeve as a closed line of vertices.
-function hemLine({ index, cut, count, joint }) {
-  const first = new Map(), same = Array.from({ length: count }, (_, i) => {
+// The same seam as lines of points: where the dye of the body meets the thread.
+function seamLines({ mesh, joint, index, cut, count }) {
+  const { color } = mesh.geometry.attributes, same = welded(cut, count), links = new Map();
+  if (!color) return [];
+  const dye = i => [color.getX(i), color.getY(i), color.getZ(i)].map(c => c.toFixed(2)).join();
+  const chest = Map.groupBy(Array.from({ length: count }, (_, i) => i).filter(i => cut(i).x > 0 && cut(i).x < .6 * joint.x), dye);
+  const [[body]] = [...chest].sort(([, a], [, b]) => b.length - a.length);
+  for (let k = 0; k < index.length; k += 3) {
+    const corners = [...index.subarray(k, k + 3)], p = cut(corners[0]);
+    if (p.x < .35 * joint.x || p.distanceTo(joint) > .17) continue;
+    const crossed = corners.map((a, j) => [a, corners[(j + 1) % 3]]).filter(([a, b]) => (dye(a) === body) !== (dye(b) === body));
+    if (crossed.length !== 2) continue;
+    const [a, b] = crossed.map(edge => edge.map(i => same[i]).sort((a, b) => a - b).join());
+    links.set(a, [...links.get(a) ?? [], b]);
+    links.set(b, [...links.get(b) ?? [], a]);
+  }
+  const left = new Set([...links.keys()].sort((a, b) => links.get(a).length - links.get(b).length)), lines = [];
+  for (const start of left) {
+    const line = [];
+    for (let at = start; at; at = links.get(at).find(edge => left.has(edge))) {
+      left.delete(at);
+      line.push(at.split(',').map(Number));
+    }
+    if (line.length > 12) lines.push(line);
+  }
+  return lines;
+}
+
+// Where such a line may bend it does so in the cut already. A raglan seam in
+// teeth of 16 mm strays 6 mm more.
+function evenSeam(cloth) {
+  const lines = seamLines(cloth), worst = arm => {
+    const at = cloth.pose(arm);
+    return lines.map(line => ragged(line.map(([a, b]) => at(a).lerp(at(b), .5)), { closed: false }));
+  };
+  const rest = worst(lowered);
+  for (const arm of [...raised, { abduct: 150 }]) worst(arm).forEach((now, n) => {
+    assert.ok(now < rest[n] + 2.5, `the seam strays ${now.toFixed(1)} mm at ${JSON.stringify(arm)}, ${rest[n].toFixed(1)} with the arm down`);
+  });
+}
+
+// Vertices in the same place count as one.
+function welded(cut, count) {
+  const first = new Map();
+  return Array.from({ length: count }, (_, i) => {
     const key = cut(i).toArray().map(v => Math.round(v * 1e6)).join();
     return first.get(key) ?? (first.set(key, i), i);
   });
-  const open = new Map();
+}
+
+// The open edge of the left sleeve as a closed line of vertices.
+function hemLine({ index, cut, count, joint }) {
+  const same = welded(cut, count), open = new Map();
   for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
     const a = same[index[k + j]], b = same[index[k + (j + 1) % 3]];
     if (!open.delete(b + '_' + a)) open.set(a + '_' + b, [a, b]);
@@ -80,20 +126,20 @@ function hemLine({ index, cut, count, joint }) {
   return longest;
 }
 
-// Millimetres that a closed line strays from itself averaged over 12 mm to either side.
-function ragged(points) {
-  const steps = points.map((p, i) => p.distanceTo(points[(i + 1) % points.length])), length = steps.reduce((a, b) => a + b);
-  const n = Math.ceil(length / .002), even = [];
+// Millimetres that a line strays from itself averaged over a reach to either side.
+function ragged(points, { closed = true, reach = .012 } = {}) {
+  const ends = closed ? points : points.slice(0, -1), steps = ends.map((p, i) => p.distanceTo(points[(i + 1) % points.length]));
+  const length = steps.reduce((a, b) => a + b), n = Math.ceil(length / .002), wide = Math.round(reach / .002), even = [];
   for (let k = 0, i = 0, from = 0; k < n; k++) {
     const s = length * k / n;
     while (i < steps.length - 1 && from + steps[i] < s) from += steps[i++];
     even.push(points[i].clone().lerp(points[(i + 1) % points.length], (s - from) / (steps[i] || 1)));
   }
   let worst = 0;
-  for (let k = 0; k < n; k++) {
+  for (let k = closed ? 0 : wide; k < (closed ? n : n - wide); k++) {
     const mean = new Vector3();
-    for (let j = -6; j <= 6; j++) mean.add(even[(k + j + n) % n]);
-    worst = Math.max(worst, mean.divideScalar(13).distanceTo(even[k]));
+    for (let j = -wide; j <= wide; j++) mean.add(even[(k + j + n) % n]);
+    worst = Math.max(worst, mean.divideScalar(2 * wide + 1).distanceTo(even[k]));
   }
   return 1000 * worst;
 }
@@ -103,11 +149,15 @@ function ragged(points) {
 function evenHem(cloth) {
   const hem = hemLine(cloth);
   if (!hem.length) return;
-  const rest = ragged(hem.map(cloth.pose(lowered)));
-  for (const arm of raised) {
-    const now = ragged(hem.map(cloth.pose(arm)));
-    assert.ok(now < rest + 2, `the hem strays ${now.toFixed(1)} mm at ${JSON.stringify(arm)}, ${rest.toFixed(1)} with the arm down`);
-  }
+  // Spikes, and flaps as wide as three fingers.
+  const reaches = [[.012, 2], [.03, 6]], strays = arm => {
+    const line = hem.map(cloth.pose(arm));
+    return reaches.map(([reach]) => ragged(line, { reach }));
+  };
+  const rest = strays(lowered);
+  for (const arm of raised) strays(arm).forEach((now, n) => {
+    assert.ok(now < rest[n] + reaches[n][1], `the hem strays ${now.toFixed(1)} mm at ${JSON.stringify(arm)}, ${rest[n].toFixed(1)} with the arm down`);
+  });
 }
 
 // Collars, lapels, yokes and pockets lie on the cloth. A fold of the shoulder
@@ -130,8 +180,8 @@ function sewnPieces({ trims, joint, index, cut, pose }) {
     return { mesh, points };
   });
   const face = new Triangle(), foot = new Vector3(), normal = new Vector3();
-  // Metres above the nearest cloth no further than `reach`, negative below it.
-  function heights(at, reach = Infinity) {
+  // Metres above the nearest cloth, negative below it.
+  function heights(at) {
     const seen = new Map(), corner = i => seen.get(i) ?? (seen.set(i, at(i)), seen.get(i));
     return pieces.map(({ mesh, points }) => points.map(({ i, near }) => {
       const p = mesh.localToWorld(mesh.getVertexPosition(i, new Vector3()));
@@ -143,14 +193,16 @@ function sewnPieces({ trims, joint, index, cut, pose }) {
         if (distance < nearest - 1e-7 || Math.abs(above) > Math.abs(height)) height = above;
         nearest = Math.min(nearest, distance);
       }
-      return nearest < reach && height;
+      return height;
     }));
   }
-  // What stands further off is not sewn on: the shirt collar in the opening of a jacket.
-  const rest = heights(pose(lowered), .005).map(list => list.map(h => h > .0003));
+  // Lapels and collars stand off the cloth, so count them on their own.
+  const rest = heights(pose(lowered)), kinds = { 'lie on': h => h > .0003 && h < .005, 'stand off': h => h >= .005 };
   for (const arm of raised) heights(pose(arm)).forEach((list, piece) => {
-    const over = rest[piece].filter(Boolean).length, sunk = list.filter((h, k) => rest[piece][k] && h < -.002).length;
-    assert.ok(sunk <= .03 * over, `${sunk} of ${over} points of ${pieces[piece].mesh.name} lie inside the cloth at ${JSON.stringify(arm)}`);
+    for (const [how, kind] of Object.entries(kinds)) {
+      const over = rest[piece].filter(kind).length, sunk = list.filter((h, k) => kind(rest[piece][k]) && h < -.002).length;
+      assert.ok(sunk <= .03 * over, `${sunk} of ${over} points of ${pieces[piece].mesh.name} that ${how} the cloth lie inside it at ${JSON.stringify(arm)}`);
+    }
   });
 }
 
@@ -224,6 +276,7 @@ test('cloth round the armhole keeps its shape when the arm goes up', { skip }, a
       await t.test([file.slice(0, -9), garment.id ?? garment, garment.sleeve].filter(Boolean).join(' '), async t => {
         let cloth = dress(base, garment);
         await t.test('the colour seam stays a line', () => colourSeam(cloth));
+        await t.test('the seam has no teeth', () => evenSeam(cloth));
         await t.test('the hem stays even', () => evenHem(cloth));
         await t.test('nothing sewn on it sinks in', () => sewnPieces(cloth));
         await t.test('crests and pockets stay in sight', () => wholePieces(cloth));
