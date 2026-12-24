@@ -251,9 +251,9 @@ export function solveLips(level, weights, jaw, maps) {
     for (let k = SEAM - 2; k < SEAM + 6; k++) if (profile[slot(1, j, k) + 2] > profile[crest + 2]) crest = slot(1, j, k);
     const [a, h] = maps.upper.rim.at(profile[crest]);
     if (!(h < 9)) continue;
-    held[j] = min(1, tuck) * smooth(1, .72, abs(cos(PI * (j + .5) / COLUMNS)));
+    held[j] = min(1, 1.1 * tuck) * smooth(1, .72, abs(cos(PI * (j + .5) / COLUMNS)));
     // Only the front teeth bite. Towards the corners the lip stays outside.
-    back[j] = held[j] * smooth(15, 5, abs(profile[crest])) * min(5, max(-2, a + .3 - profile[crest + 1]));
+    back[j] = held[j] * smooth(15, 5, abs(profile[crest])) * min(7, max(-2, a + .3 - profile[crest + 1]));
     up[1][j] = held[j] * min(12, h + .15 - profile[crest + 2]);
   }
   for (let j = 0; j < COLUMNS; j++) for (const side of [0, 1]) {
