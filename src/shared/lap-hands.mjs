@@ -77,8 +77,9 @@ export function reach(chain, target, palm, release) {
 // has `settled`, from 0 to 1, goes on whatever else stays in.
 const counts = depth => MathUtils.smoothstep(depth, .0005, .0075), parts = 8;
 function wayOut(stops, depthAt, gain, settled = 0) {
+  // The first millimetre does not count, here or as the place to stop.
   const depths = [];
-  for (const stop of stops) if (depths.push(depthAt(stop)) && depths.at(-1) <= .001) break;
+  for (const stop of stops) if (depths.push(Math.max(0, depthAt(stop) - .001)) && !depths.at(-1)) break;
   const least = depths.map(d => (1 - settled) * d);
   for (let k = least.length - 1; k > 0; k--) least[k - 1] = Math.min(least[k - 1], least[k]);
   let held = counts(depths[0] - least[0]), way = 0;
@@ -91,7 +92,7 @@ function wayOut(stops, depthAt, gain, settled = 0) {
       held = still;
     }
   }
-  return Math.min(way, gain * Math.max(0, depths[0] - .001));
+  return Math.min(way, gain * depths[0]);
 }
 
 // Turn the elbow out about the line from shoulder to wrist until the forearm
@@ -173,16 +174,18 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
     })));
     palmGap = correct();
   };
-  // A finger past the edge of the lap does not close on what lies far below.
-  const near = gap => gap < .03 ? gap * (1 - MathUtils.smoothstep(gap, .012, .03)) : 0;
+  const FAR = .03, gapTo = key => Math.min(FAR, patchGap(skeleton, key, surface)), start = [...angles];
+  // A finger past the edge of the lap stays loose and does not close on what lies far below.
+  point();
+  const lands = keys.map(three => 1 - MathUtils.smoothstep(Math.min(...three.map(gapTo)), FAR / 3, FAR));
   // First how far each digit bends until its root lands. A gap divided by a lever
   // estimates the turn that closes it. The digits move the palm and so each other:
   // no bounds here, and the result stays a smooth function of the pose.
   for (let k = 0; k < 9; k++) {
-    point();
+    if (k) point();
     const turns = DIGITS.map((_, i) => {
       const from = angles[i];
-      angles[i] = clamp(from + near(patchGap(skeleton, keys[i][0], surface)) / (.05 * length), lowest, top[i]);
+      angles[i] = clamp(from + gapTo(keys[i][0]) / (.05 * length), lowest, top[i]);
       return Math.abs(angles[i] - from);
     });
     if (Math.max(...turns) < 1e-4) break;
@@ -195,7 +198,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
     point();
     done = true;
     DIGITS.forEach((_, i) => {
-      const gap = near(patchGap(skeleton, keys[i][1], surface, patchGap(skeleton, keys[i][2], surface))), end = gap > 0 ? 0 : 1;
+      const gap = Math.min(FAR, patchGap(skeleton, keys[i][1], surface, patchGap(skeleton, keys[i][2], surface))), end = gap > 0 ? 0 : 1;
       if (Math.abs(gap) < .00002) return;
       done = false;
       if (last[i] === end) gaps[i][1 - end] /= 2;
@@ -206,6 +209,10 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
       angles[i] = clamp(over && under ? lo + (hi - lo) * over / (over - under) : angles[i] + gap / (.095 * length), lo, hi);
     });
   }
+  lands.forEach((share, i) => {
+    angles[i] = MathUtils.lerp(start[i], angles[i], share);
+    rests[i] = MathUtils.lerp(start[i], rests[i], share);
+  });
   point();
   // Past the round of the thigh, where the middle joint lies, the last one curls
   // on to it. Over an edge, where a pad is either clear or deep, it stays straight.
