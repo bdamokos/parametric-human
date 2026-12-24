@@ -513,12 +513,12 @@ const fade = cut({
 const texturedCrop = cut({
   count: 5200, seed: 59, stray: .5, even: .5, wisps: 420, down: 900,
   // The nape is graduated down to stubble.
-  taper: .24, hem: d => 1 - .9 * nape(d), edge: a => .15 + .2 * smoothstep(-cos(a), .3, .8),
+  taper: .24, hem: d => 1 - .9 * nape(d), edge: a => .15 + (.24 + .06 * sin(13 * a) + .04 * sin(29 * a + 1)) * smoothstep(-cos(a), .3, .8),
   cover: field => {
     const cover = hairlineCover(field.outline);
     return Object.assign(d => cover(d) * lerp(1, .3 + .7 * smoothstep(field.inside(d), 0, .22), nape(d)), cover);
   },
-  density: (d, rim) => (1 - .5 * top(d)) * lerp(1, .02 + .98 * smoothstep(rim, 0, .36) ** 2, nape(d)),
+  density: (d, rim) => (1 - .5 * top(d)) * lerp(1, .04 + .96 * smoothstep(rim, 0, .3) ** 1.3, nape(d)),
   length: (d, rim) => lerp(graded(d, rim, 6, 17, .42), 36 + 5 * sin(9 * d.x + 7 * d.z), blend(d)),
   volume: (d, rim) => lerp(1 + .25 * graded(d, rim, 6, 17, .42), 9 - 2 * front(d), blend(d)),
   lift: d => lerp(.5, .6, top(d)),
