@@ -674,8 +674,8 @@ class Surface(Graph):
         """Break up a smooth map with what it is too coarse to hold.
 
         Everything is placed on the unposed skin in metres, so it stays put
-        while the figure moves: blotches of blood and pigment, small bumps
-        and folds, and pores about a millimetre apart.
+        while the figure moves: blotches of blood and pigment, small bumps,
+        pores of many sizes and the net of furrows between them.
 
         A `skinZone` attribute says where: the depth of its pores, a share for
         its furrows and how much oilier than average it is."""
@@ -692,13 +692,36 @@ class Surface(Graph):
         self.oil = self.ramp(self.noise(at, 55, 3), .3, .7, .35, .7)
         if zone:
             self.oil = self.math('MULTIPLY', self.oil, self.math('ADD', zone[2], 1))
-        pores = self.node('TexVoronoi', {'Vector': at, 'Scale': 950, 'Randomness': 1}).outputs['Distance']
-        cells = self.node('TexVoronoi', {'Vector': at, 'Scale': 1500, 'Randomness': 1}, feature='DISTANCE_TO_EDGE').outputs['Distance']
-        open_, height = self.ramp(self.noise(at, 60, 1), .35, .65, .35, 1), None
-        pit = self.math('MULTIPLY', self.ramp(pores, .04, .36, -1, 0), self.math('MULTIPLY', open_, zone[0]) if zone else open_)
-        for value, size in ((pit, .00011), (self.ramp(cells, 0, .3, -1, 0), .000014), (self.noise(at, 420, 3, .6), .00003)):
-            part = self.math('MULTIPLY', value, size)
-            height = part if height is None else self.math('ADD', height, part)
+        open_ = self.ramp(self.noise(at, 60, 1), .35, .65, .45, 1)
+        dense = self.math('MULTIPLY', open_, zone[0]) if zone else open_
+
+        def pits(scale, small, large):
+            # Points `1/scale` metres apart, each of its own size and depth. Where
+            # pores are weak fewer of them are open and those are smaller, so no
+            # patch of them has a border.
+            spot = self.node('TexVoronoi', {'Vector': at, 'Scale': scale, 'Randomness': 1}).outputs
+            lot = self.node('SeparateXYZ', {0: spot['Color']}).outputs
+            size = self.math('MULTIPLY', self.ramp(self.math('POWER', lot[0], 2), 0, 1, small, large, smooth=False), self.ramp(dense, 0, 1, .6, 1))
+            there = self.ramp(self.math('SUBTRACT', dense, lot[1]), -.1, .3)
+            return self.math('MULTIPLY', self.ramp(self.math('DIVIDE', spot['Distance'], size), .2, 1, -1, 0),
+                             self.math('MULTIPLY', there, self.ramp(lot[2], 0, 1, .3, 1)))
+
+        def net(scale, furrow, tilt):
+            # Skin is divided into small plates. Fine furrows run between them, and
+            # each lies a little askew, which breaks a highlight into grains.
+            grid = {'Vector': at, 'Scale': scale, 'Randomness': 1}
+            edge = self.node('TexVoronoi', grid, feature='DISTANCE_TO_EDGE').outputs['Distance']
+            plate = self.node('TexVoronoi', grid).outputs
+            lean = self.vector('DOT_PRODUCT', self.vector('SUBTRACT', at, plate['Position']), self.vector('SUBTRACT', plate['Color'], (.5, .5, .5)))
+            return self.math('ADD', self.math('MULTIPLY', self.ramp(edge, 0, .17, -1, 0), furrow),
+                             self.math('MULTIPLY', self.math('MULTIPLY', lean, self.ramp(edge, 0, .2)), 2*tilt))
+
+        pit = self.math('ADD', pits(1000, .09, .25), self.math('MULTIPLY', pits(2000, .1, .26), .5))
+        share = self.ramp(self.noise(at, 90, 2), .3, .7, .45, 1.15)
+        if zone:
+            share = self.math('MULTIPLY', share, zone[1])
+        fine = self.math('MULTIPLY', self.math('ADD', net(1050, .00003, .07), net(2500, .000012, .1)), share)
+        height = self.math('ADD', self.math('ADD', self.math('MULTIPLY', pit, .0001), fine), self.math('MULTIPLY', self.noise(at, 420, 3, .6), .00003))
         self.heights.append(height)
         # Little light finds its way out of a pore.
         base = self.vector('SCALE', base, self.math('MULTIPLY_ADD', pit, .22, 1))

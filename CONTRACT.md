@@ -391,6 +391,8 @@ export const hat = definePlugin({
 
 `install` runs in declaration order after `rebind` and before the first pose. `update`, `afterPose` and `setLOD` follow the same order. `dispose` runs in reverse. Register disposable resources with `own(resource)`.
 
+Figures of one base share the targets of their skin in graphics memory. The skin meshes need their `onBeforeRender`, `onAfterRender`, `onBeforeShadow` and `onAfterShadow` for that, so call the previous function from yours. Change the skin material in `install`. A material that you assign later, or give to several figures, is drawn correctly but takes about 90 MB more per figure.
+
 Use `addMesh(mesh, { lod, bone, space, socket })` to attach geometry.
 
 | Attachment | Mesh coordinates |

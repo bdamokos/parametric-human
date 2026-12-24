@@ -705,7 +705,7 @@ export function defineStyle(id, build, {
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
-      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit) });
+      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit), bare: detailed ? null : figure.skinHex });
       yield;
       const light = lightness(new Color(aged ? aged.root : color));
       material.userData.hair.light = light;
@@ -799,7 +799,8 @@ export function defineStyle(id, build, {
       }
       yield;
       generated.set(figure, meshes);
-      if (!detailed && meshes.length) return;
+      // The roots under a wig are out of sight.
+      if (options.wig || !detailed && meshes.length) return;
       const roots = yield* made(follicles({ fit, figure, options })), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
       const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
       return yield* follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });
