@@ -408,9 +408,10 @@ export function registerMotion(figure, clothes) {
     quietly,
     guard,
     // `pockets` of a pose. createPocketHands takes it up once it has been called.
-    reach(pockets) {
+    // Clothes that move with the joints alone stay `shut`.
+    reach(pockets, shut) {
       if (pockets && !state.reach) throw new TypeError('Call createPocketHands(human) once before a pose with pockets');
-      state.reach?.(pockets);
+      state.reach?.(pockets, shut);
     },
     // Folds of some poses ahead of time. Between the steps the figure stays as it is.
     * ready(poses) {

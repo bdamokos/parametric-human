@@ -376,6 +376,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         yield;
         if (still) {
           pose.settleArms(() => {});
+          motion.reach(entry.pockets, true);
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
           return figure.state;
         }
@@ -404,7 +405,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         if (hurried() && spent.push(performance.now() - start) > 5) spent.shift();
       }
       // Hands go into pockets from the finished pose, on the level in view.
-      if (!still) motion.reach(entry.pockets);
+      motion.reach(entry.pockets);
       return figure.state;
     };
     figure.setPose = entry => finish(posing(entry));
