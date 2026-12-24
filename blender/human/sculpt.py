@@ -1,4 +1,4 @@
-"""A smile and a laugh modelled as finished faces.
+"""A smile, a laugh and a polite smile modelled as finished faces.
 
 A table says where each part of the face goes. The lips are laid as bands round
 the arch of the teeth. The skin between bends as little as it can, with less
@@ -41,11 +41,13 @@ PARTS = {
 # opening, the corner (out, up, back), how far the lips go back in the middle,
 # and what is left of the red and of the thickness of the upper and lower lip.
 LIPS = {
+    'polite': dict(rise=2.6, gap=0, corner=(4.4, 6.2, 4.3), back=2.7, wide=.08, red=(.85, .9), thick=(.7, .85)),
     'smile': dict(rise=4.8, gap=5.6, corner=(5, 7, 4.9), back=2.8, wide=.10, red=(.65, .8), thick=(.42, .78)),
-    'laugh': dict(rise=5.8, gap=15.6, corner=(5.6, 6.8, 5.8), back=3.3, wide=.10, red=(.55, .8), thick=(.35, .75)),
+    'laugh': dict(rise=5.4, gap=15.2, corner=(5.6, 6.8, 5.8), back=3.3, wide=.10, red=(.55, .8), thick=(.35, .75)),
 }
-FORMS = {'smile': 1., 'laugh': 1.5}
-LIDS = {'smile': 1.75, 'laugh': 3.7}
+FORMS = {'polite': .6, 'smile': 1., 'laugh': 1.5}
+LIDS = {'polite': .7, 'smile': 1.75, 'laugh': 3.7}
+POLITE = .7  # how far the face goes along with a smile of the mouth alone, against the felt one
 
 
 def wall(q, hard):
@@ -208,7 +210,9 @@ class Sculptor:
         rear = v['back']*H+np.where(top, 0, jaw)
         e = edge.copy()
         e[:, 0] = edge[:, 0]*(1+v['wide']+(out/self.xc-v['wide'])*t**2)
-        e[:, 2] += lift+(up-lift)*np.where(top, t**4, 1-(1-t**3)**.52)-np.where(top, 4*H*t**4*(1-t**4), 0)
+        # Closed lips share one line. Open ones part most in the middle.
+        line = t**2.5 if pose == 'polite' else np.where(top, t**4, 1-(1-t**3)**.52)
+        e[:, 2] += lift+(up-lift)*line-np.where(top & (pose != 'polite'), 4*H*t**4*(1-t**4), 0)
         e[:, 1] += rear+(back-rear)*t**2
         off = np.column_stack((self.x, self.y, self.z))-edge
         k = smooth(1, .8, t)
@@ -226,7 +230,7 @@ class Sculptor:
         t = face.moves['expr_lid_tighten']
         low = self.z < 0
         outer = smooth(0, 9, self.x-face.eye)
-        size = np.where(low, k, {'smile': .45*outer, 'laugh': .7+.4*outer}[pose])*self.opening()
+        size = np.where(low, k, {'polite': 0*outer, 'smile': .45*outer, 'laugh': .7+.4*outer}[pose])*self.opening()
         wide = abs(self.x-face.eye)
         # Higher over the middle of the eye, so the lid makes an arch.
         move = t*(size*(1.32-.66*smooth(3, 12, wide)))[:, None]
@@ -269,6 +273,22 @@ class Sculptor:
         lid = smooth(-5*H, -7*H, self.z)*smooth(-22*H, -15*H, self.z)*smooth(14*H, 21*H, self.x)*smooth(58*H, 48*H, self.x)
         curve = np.where(lid > cheek, .012, np.where(lip > cheek, .008, curve))
         return curve, np.maximum(np.maximum(.9*cheek*young, .92*lip), .9*lid)*skin
+
+    def comb(self, u, loose):
+        """Even the movement out along the fold and keep it as it is across it.
+        Triangles that turn more than their neighbours would break the line."""
+        H, off, run = self.H, self.off, 58*self.H*self.along
+        share = smooth(9*H, 6*H, abs(off))*smooth(0, .06, self.along)*smooth(1, .9, self.along)*(self.skin & (self.front > 0) & loose & self.used)
+        out = u.copy()
+        for side in (1, -1):
+            near = np.flatnonzero((share > 0) & (self.face.p[:, 0]*side > 0))
+            db, dr = off[near]-off[near, None], run[near]-run[near, None]
+            weight = np.exp(-.5*((dr/(5*H))**2+(db/(1.8*H))**2))
+            basis = np.stack((np.ones_like(db), db, db**2, dr), axis=2)
+            left = np.einsum('ij,ijk,ijl->ikl', weight, basis, basis)+1e-6*np.eye(4)
+            fit = np.linalg.solve(left, np.einsum('ij,ijk,jc->ikc', weight, basis, u[near]))[:, 0]
+            out[near] += share[near, None]*(fit-u[near])
+        return out
 
     def clear(self, u, pose):
         """Keep the skin in front of the gums and the lining between the two."""
@@ -314,6 +334,8 @@ class Sculptor:
         a = self.x/H, self.z/H
         for box, *aims in PARTS.values():
             aim = aims[pose == 'laugh']
+            if pose == 'polite':
+                aim = [POLITE*v for v in aim]
             inside = (a[0] >= box[0]) & (a[0] <= box[1]) & (a[1] >= box[2]) & (a[1] <= box[3]) & (self.front > .1) & (face.d > 0) & ~hold & (self.y < 40)
             for s in (1, -1):
                 ids = np.flatnonzero(inside & (face.p[:, 0]*s > -.01))
@@ -332,10 +354,11 @@ class Sculptor:
         # The points along the fold lie unevenly. Take out the dents between them.
         share = .5*np.exp(-(self.off/(7*H))**2)*smooth(.1, .25, self.along)*(self.skin & (self.front > 0) & ~hold & self.used)
         u += face.even(face.p+u, share, 2)-face.p-u
+        u = self.comb(u, ~hold)
         return self.even_sides(self.clear(self.even_sides(u), pose))
 
 
 def poses(face):
-    """The finished open smile and laugh, as movements from rest."""
+    """The finished open smile, laugh and smile with closed lips, as movements from rest."""
     sculptor = Sculptor(face)
-    return sculptor.pose('smile'), sculptor.pose('laugh')
+    return [sculptor.pose(name) for name in ('smile', 'laugh', 'polite')]

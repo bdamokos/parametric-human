@@ -15,6 +15,7 @@ from .sculpt import poses
 SMILE = {'expr_smile_duchenne': 1.}
 LAUGH = {'expr_smile_duchenne': 1., 'expr_laugh': 1., 'expr_jaw_drop': .5}
 SPAN = 60.
+SIDE = .85  # each half of the polite smile at full strength
 
 
 def smooth(a, b, value):
@@ -106,15 +107,18 @@ def busy(face, weights):
     return out
 
 
-def targets(face, smile, laugh):
-    """The two targets whose sums are these finished expressions. `smile` and
-    `laugh` move every point of the face from rest."""
+def targets(face, smile, laugh, polite):
+    """The targets whose sums are these finished expressions. `smile`, `laugh`
+    and `polite` move every point of the face from rest."""
     out = {'expr_smile_duchenne': smile-busy(face, SMILE)}
     rest = LAUGH['expr_jaw_drop']*face.moves['expr_jaw_drop']+busy(face, {**LAUGH, 'expr_laugh': 0})
     out['expr_laugh'] = laugh-out['expr_smile_duchenne']-rest
     # Skin that moves by less than anyone can see stays where it is.
     size = np.linalg.norm(out['expr_laugh'], axis=1)
     out['expr_laugh'] *= smooth(.03, .08, size)[:, None]
+    out['smile'] = polite
+    left = smooth(-18*face.scale, 18*face.scale, face.x)[:, None]
+    out['expr_smile_social_l'], out['expr_smile_social_r'] = SIDE*left*polite, SIDE*(1-left)*polite
     return out
 
 
@@ -129,7 +133,7 @@ def posed(face, weights, moves=None):
 
 
 def design(face):
-    """The finished smile and laugh as movements from rest."""
+    """The finished smile, laugh and polite smile as movements from rest."""
     return poses(face)
 
 
@@ -144,8 +148,8 @@ def turns(face, smile, laugh):
 
 
 def draw(source, rest, eyes, chart, expression, bite, swing, scale, size=1.):
-    """Replace the felt smile, add the laugh, and return the normals of both for
-    the vertices of the body. `bite` holds the points of the upper and the lower
+    """Replace the smiles, add the laugh, and return the normals of the felt smile
+    and the laugh for the vertices of the body. `bite` holds the points of the upper and the lower
     teeth and gums, `swing(weights, points)` moves the lower ones, and `size` is
     the real size of a head that is built larger."""
     mm = 1000*size
@@ -167,8 +171,8 @@ def draw(source, rest, eyes, chart, expression, bite, swing, scale, size=1.):
     moves = {name: delta[source.body][ids]*mm for name, delta in expression.items()}
     jaw = lambda weights, points: place(swing(weights, points/mm+middle))
     face = Face(skin[ids], tri, d, across, up, eyes['l'][0][0]*mm, eyes['l'][1]*mm, *map(place, bite), jaw, moves, scale*size)
-    smile, laugh = design(face)
-    for name, move in targets(face, smile, laugh).items():
+    smile, laugh, polite = design(face)
+    for name, move in targets(face, smile, laugh, polite).items():
         whole = np.zeros_like(rest)
         whole[source.body[ids]] = move/mm
         expression[name] = whole

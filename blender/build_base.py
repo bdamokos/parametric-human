@@ -123,7 +123,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     flat = low_offsets.pop('chart')
     # Beside the corners of the mouth a smile would fold large triangles.
     corners = smooth(.09, .05, np.linalg.norm(np.abs(flat)-[.25, 0, 0], axis=1))*smooth(1, 1.03, 4*np.hypot(*flat[:, :2].T))
-    mesh.relax(low, {name: low_offsets[name] for name in ctx.expression if 'smile' in name}, corners)
+    mesh.relax(low, {name: low_offsets[name] for name in ctx.expression if 'smile' in name or 'laugh' in name}, corners)
     lips.write(low, flat)
     mesh.add_keys(body, offsets)
     mesh.add_keys(low, low_offsets)
