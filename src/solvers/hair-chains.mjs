@@ -89,6 +89,10 @@ export function createChainSolver(chains, {
   const widest = new Float64Array(m).fill(Infinity), spared = colliders.map(({ leaves = {} }) =>
     colliders.flatMap(({ name, radius }, k) => Object.hasOwn(leaves, name) ? [[6 * k, finite(radius) + finite(leaves[name])]] : []));
   const room = many(1).fill(-1), halfway = many(1).fill(-1), leeway = many(1), seen = many(3);
+  // How much closer to the surface each point started than it may come, and the
+  // point halfway to the one before. They ease out to their room over a fraction
+  // of a second instead of jumping there.
+  const owed = many(1), owedHalfway = many(1);
 
   chains.forEach(({ points, mobility, stiffness = 1, shape = 0, bend = .3, damping = 3, radius = 0, through, room: rooms }, c) => {
     let moving = 0;
@@ -395,7 +399,7 @@ export function createChainSolver(chains, {
       } else if (leeway[i] > rest[i] * s && leeway[i - 1] > rest[i] * s) continue;
       surface.toRest(x, y, z, at);
       surface.sample(at[0], at[1], at[2], field);
-      const margin = (middle ? halfway : room)[i] * s, gap = field[3] * s;
+      const margin = (middle ? halfway[i] - owedHalfway[i] : room[i] - owed[i]) * s, gap = field[3] * s;
       if (!middle) {
         leeway[i] = gap - margin;
         seen[a] = x; seen[a + 1] = y; seen[a + 2] = z;
@@ -650,7 +654,11 @@ export function createChainSolver(chains, {
     // towards the friction in equal parts.
     share = cut || !count ? 0 : 1 / count;
     if (count) tune(time / count);
-    for (let k = 0; k < count; k++) advance(1 / (count - k));
+    const ease = count ? Math.exp(-time / count / .12) : 1;
+    for (let k = 0; k < count; k++) {
+      for (const debt of [owed, owedHalfway]) for (let i = 0; i < n; i++) debt[i] = debt[i] > 1e-5 ? ease * debt[i] : 0;
+      advance(1 / (count - k));
+    }
     // With no time to move in, only fit the carried hair to its new place.
     if (!count) {
       now.set(capsules);
@@ -676,6 +684,15 @@ export function createChainSolver(chains, {
     now.set(capsules);
     widest.fill(Infinity);
     moved.fill(0);
+    const short = (least, a, b) => {
+      surface.toRest(.5 * (pos[a] + pos[b]), .5 * (pos[a + 1] + pos[b + 1]), .5 * (pos[a + 2] + pos[b + 2]), at);
+      surface.sample(at[0], at[1], at[2], field);
+      return Math.max(0, least - field[3]);
+    };
+    for (let i = 0; i < n; i++) {
+      owed[i] = surface && free[i] ? short(room[i], 3 * i, 3 * i) : 0;
+      owedHalfway[i] = surface && free[i] && free[i - 1] ? short(halfway[i], 3 * i, 3 * i - 3) : 0;
+    }
     report();
   }
 
@@ -735,6 +752,8 @@ export function createChainSolver(chains, {
   function settle(seconds = 1.5) {
     if (finite(seconds) < 0) throw RangeError('Expected nonnegative seconds');
     reset();
+    owed.fill(0);
+    owedHalfway.fill(0);
     const steps = Math.round(seconds / h);
     share = 0;
     leeway.fill(0);
