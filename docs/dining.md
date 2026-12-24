@@ -35,7 +35,7 @@ Use a figure facing +Z with ordinary world axes. Supply the chair and tabletop. 
 
 The `hand` option defaults to `right`. Use the same hand when creating the object so that a mug handle faces the intended side. The knife uses this hand during a cut. The fork uses the opposite hand.
 
-Leave space beside a drink for the lifting hand to rest on the table. The hand rises, closes around the vessel and returns to the same spot after setting it down. For a low pickup, a standing figure bends at the hips and knees, then straightens as the drink rises.
+Leave space beside a drink for the lifting hand to rest on the table. The hand rises, closes around the vessel and returns to the same spot after setting it down. When seated, the other hand draws in slightly as the drink rises. For a low pickup, a standing figure bends at the hips and knees, then straightens as the drink rises.
 
 The dish starts in front of the centre of the chest. The actor leans over it to meet the food. The planner checks the handle angle at the dish, through the lift and at the lips. To place the dish on your own table, set `position` to its centre at tabletop height.
 
@@ -59,7 +59,9 @@ Set `object.motion.course.servings` before planning to change the number of port
 
 `frame.meal.index` counts portions from zero. `frame.meal.remaining` measures what is still in the dish, in servings. `frame.eaten` goes from 0 to 1 during each bite. The food leaves the tool, the lips close, the jaw cycles and `frame.meal.swallow` rises and falls with the final head movement.
 
-For drinks, `frame.approach` reaches 1 during contact. A horizontal liquid surface in an open vessel responds to the tilt. Use `frame.fill` to read the fraction remaining. See [using objects](manipulation.md) for handles, motion parameters and disposal.
+For drinks, `frame.approach` reaches 1 during contact. The glass tips further as the level falls, then eases back as the actor swallows. The starting fill and the amount drunk determine how long the rim stays at the lips. Set `object.motion.seconds` to choose that duration yourself. The lift and return take additional time.
+
+A horizontal liquid surface in an open vessel responds to the tilt. Use `frame.fill` to read the fraction remaining. See [using objects](manipulation.md) for handles, motion parameters and disposal.
 
 For the last sip, set the starting fraction on the glass and give it enough tilt for the liquid to reach the rim. The chin lifts earlier to clear the far edge. Each glass has its own fill level.
 

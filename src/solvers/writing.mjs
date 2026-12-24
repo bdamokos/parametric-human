@@ -41,6 +41,19 @@ export function restOnTable(human, side, at, curl = 0) {
     for (let i = 0; i < values.length; i++) values[i] += curl * (rest[i] - values[i]);
   }
   poseSkin(skin, values);
+  if (curl) {
+    // Let the heel settle too. With a horizontal palm, curling the
+    // fingertips against the table props the whole wrist in the air.
+    const axis = direction.clone().cross(up), flat = turn.clone();
+    let low = 0, high = 25 * DEG;
+    for (let i = 0; i < 6; i++) {
+      const pitch = (low + high) / 2;
+      turn.setFromAxisAngle(axis, pitch).multiply(flat);
+      const { palm, y } = floor(skin, turn, scale);
+      if (palm - y > .002) low = pitch;
+      else high = pitch;
+    }
+  }
   const wrist = at.clone().addScaledVector(direction, -.8 * scale * skin.size);
   wrist.y -= floor(skin, turn, scale).y;
   return { side, model, values, target: { position: wrist, quaternion: turn } };

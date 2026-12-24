@@ -118,8 +118,16 @@ test('the glass keeps tipping as the level falls and the sip ends in a swallow',
   assert.ok(a.fill > b.fill && Math.abs(b.rotation.x) > Math.abs(a.rotation.x), 'glass frozen while draining');
   assert.ok(sip(.74).swallow > .5 && !sip(0).swallow && !sip(1).swallow);
   glass.motion.after += .06;
-  const [, , start, , end] = readObject(glass, 'left').checkpoints;
+  const smaller = readObject(glass, 'left');
+  const [, , start, , end] = smaller.checkpoints;
   assert.ok(end - start < leave - arrival, 'a smaller sip takes just as long');
+  // An authored sip length should extend the hold alone, leaving both
+  // the weighted lift and the return to the table unchanged.
+  glass.motion.seconds = 2;
+  const timed = readObject(glass, 'left');
+  assert.equal(timed.at(start + 1.99).approach, 1);
+  assert.ok(timed.at(start + 2.1).approach < 1);
+  assert.ok(Math.abs(timed.duration - smaller.duration - 2 + end - start) < 1e-8);
 });
 
 test('the slice comes free and the knife settles as the fork rises', () => {

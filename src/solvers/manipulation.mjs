@@ -487,8 +487,11 @@ export function planManipulation(human, object, options = {}) {
       // clears the neck, let it follow the hand without raising the elbow.
       const threaded = fit.braced && keep && move.lifted * object.motion.rise < clearance;
       const turning = wall && (!spec.highLock || progress === 1);
+      // The blade stays aligned with the cut and then rests near the
+      // plate. A small roll of the wrist lifts the thumb off the handle.
+      const knife = spec.style === 'cutting' && !spec.serving;
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress,
-        holdOrientation: !!writing || !held && (turning || sip || spec.pour || threaded) };
+        holdOrientation: !!writing || knife || !held && (turning || sip || spec.pour || threaded) };
       hands[side] = { open, values, part: spec.part.id };
     }
     if (support) {
@@ -500,6 +503,7 @@ export function planManipulation(human, object, options = {}) {
         const u = .62 * move.approach + .19 * (1 - Math.cos(1.7 * t));
         values = values.map((v, i) => v + u * (settled.values[i] - v));
         target.position = target.position.clone().lerp(settled.target.position, u);
+        target.quaternion = target.quaternion.clone().slerp(settled.target.quaternion, u);
         target.position.z -= .016 * u;
         target.position.x += sign * .007 * Math.sin(1.13 * t);
       }
