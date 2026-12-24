@@ -127,7 +127,7 @@ function top(full, jacket = false) {
       if (onArm(i)) return end;
       let depth = collar(p);
       if (depth > 0 && chin(i)) depth = -depth;
-      atCollar[i] = depth <= .006 ? 1 : depth <= underNeck ? 2 : 0;
+      atCollar[i] = depth <= .006 ? 1 : depth <= underNeck(p.z - neck.z) ? 2 : 0;
       return Math.min(p.y - hem, depth, end);
     }
     return { cover, atCollar, settle: !jacket, reserve: i => full && onArm(i) ? bared : 0 };
