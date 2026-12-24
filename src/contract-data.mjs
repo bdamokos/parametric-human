@@ -893,6 +893,7 @@ export default {
       "sampleHandTremor",
       "sampleGait",
       "conversationLookahead",
+      "handSpans",
       "planConversation",
       "sampleConversation",
       "claimConversation",
@@ -1030,6 +1031,7 @@ export default {
     ],
     "./solvers/conversation": [
       "conversationLookahead",
+      "handSpans",
       "planConversation",
       "sampleConversation"
     ],

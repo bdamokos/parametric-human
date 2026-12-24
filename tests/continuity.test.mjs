@@ -128,13 +128,14 @@ test('conversation passes the floor without a jump in the head, torso or balance
     ] }, { speaker: 'b', at: 3.17, words: [{ word: 'Okay.', start: 0, end: .44, stress: 1 }] }],
   });
   for (const id of ['a', 'b']) smooth('conversation ' + id, t => {
-    const { head, trunk, balance, brows, face, breath, rest, gesture } = sampleConversation(plan, id, t);
+    const { head, trunk, balance, brows, face, breath, rest, blink, shrug, hands: { l, r } } = sampleConversation(plan, id, t);
+    const hand = (it, from, to) => it ? it.pose.slice(from, to).map(x => x * it.share) : Array(to - from).fill(0);
     return {
       head: Object.values(head), torso: Object.values(trunk), shift: [balance.x, balance.z],
-      brows: Object.values(brows), face: [face.expr_smile_duchenne ?? 0, face.expr_lip_press ?? 0], breath, rest,
-      reach: gesture?.active ?? 0, stroke: (gesture?.active ?? 0) * (gesture?.extension ?? 0),
+      brows: Object.values(brows), face: [face.expr_smile_duchenne ?? 0, face.expr_lip_press ?? 0], breath, rest, blink, shrug,
+      place: [...hand(l, 0, 3), ...hand(r, 0, 3)], turn: [...hand(l, 3, 6), ...hand(r, 3, 6)], fingers: [...hand(l, 6, 13), ...hand(r, 6, 13)],
     };
-  }, { to: plan.to + .2, fastest: { head: 300, torso: 75, shift: .3, brows: 40, face: 40, rest: 3, breath: 12, reach: 30, stroke: 30 } });
+  }, { to: plan.to + .2, fastest: { head: 300, torso: 75, shift: .3, brows: 40, face: 40, rest: 3, breath: 12, blink: 60, place: 5, turn: 900, fingers: 15 } });
 });
 
 test('a dressed figure shows the same pose after any other, ready to draw', () => {
@@ -180,7 +181,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'makes the plan of a checked function another way': 'phoneUse prepareArmMotion',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels createChannelMixer',
-    'a relation between two quantities, or a measurement': `armPlane articulate assessLoad breathingRate childGait clavicleDelta compressSoftTissue directionAt gazeAnatomyOf gripStrength measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
+    'a relation between two quantities, or a measurement': `armPlane articulate assessLoad breathingRate childGait clavicleDelta compressSoftTissue directionAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue walkDuration`,
     'reads or writes data, builds a figure or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createHairSurface createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
       extractWornColliders hearSpeech packPeople poseSound readSpeech rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA`,
