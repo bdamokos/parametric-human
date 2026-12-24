@@ -137,7 +137,7 @@ export function veinLines(surface, { amount, seed }) {
 }
 
 /** One item of paint per vein, for `skinLayers`. `raise` is the height of a large vein in millimetres. */
-export function paintVeins(surface, { amount, seed, raise }) {
+export function paintVeins(surface, { amount, seed, raise, clear = 1 }) {
   return veinLines(surface, { amount, seed }).map(({ points, radius, depth, ends, show, phase }) => {
     const n = points.length, x = new Float64Array(3 * n), length = new Float64Array(n);
     points.forEach((p, i) => {
@@ -152,7 +152,7 @@ export function paintVeins(surface, { amount, seed, raise }) {
       const t = l / total, wave = .5 + .28 * sin(l / .023 + phase) + .22 * sin(l / .009 + 1.7 * phase);
       return (taper[0] ? smooth(0, taper[0], t) : 1) * (taper[1] ? smooth(1, 1 - taper[1], t) : 1) * (.6 + .4 * wave);
     };
-    const strong = show * min(1, .45 + .4 * radius) * exp(-.16 * depth), high = show * .001 * raise * min(1.25, radius / 1.6) * exp(-.35 * max(0, depth - .8)) * thin;
+    const strong = clear * show * min(1, .45 + .4 * radius) * exp(-.16 * depth), high = show * .001 * raise * min(1.25, radius / 1.6) * exp(-.35 * max(0, depth - .8)) * thin;
     return {
       spots: points.map((p, i) => [p.x, p.y, p.z, far + (i + 1 < n ? length[i + 1] - length[i] : 0)]),
       paint(p, normal, out, near) {

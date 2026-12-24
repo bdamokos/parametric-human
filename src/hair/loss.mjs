@@ -62,7 +62,8 @@ export function hairAfter(hair, loss) {
   if (!hair || hair.wig || !loss || !KINDS[loss.id].scalp || loss.months >= 4 || loss.strength < (loss.months ? .5 : VEIL)) return hair;
   const { color, mirror } = typeof hair === 'string' ? {} : hair, keep = { ...color && { color }, ...mirror && { mirror } };
   if (!loss.months) return { id: 'shaved', ...keep, length: 3 };
-  return loss.months < 1.6 ? { id: 'shaved', ...keep, length: clamp(10 * (loss.months - 1), 0, 3) } : { id: 'buzz', ...keep };
+  if (loss.months < 1.6) return { id: 'shaved', ...keep, length: clamp(10 * (loss.months - 1), 0, 3) };
+  return (hair.id ?? hair) === 'shaved' ? hair : { id: 'buzz', ...keep };
 }
 
 /** The share of hairs lost at a direction from the middle of the scalp, as a function, or null. */

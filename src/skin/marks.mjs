@@ -179,26 +179,28 @@ const KINDS = {
 
 /** Kinds of marks that a recipe can place. */
 export const skinMarkIds = Object.freeze(Object.keys(KINDS));
+// Scars and bruises alone change with time, and cloth has no strength.
+const takes = (id, key) => ({ months: /^(surgical|wide|burn)_scar$/, days: /^bruise$/, strength: /^(?!plaster)/, color: /^plaster$/ })[key]?.test(id) ?? true;
 const RANGE = { size: [1, 200], strength: [0, 1], turn: [-360, 360], months: [0, 1200], days: [0, 30], seed: [0, 2 ** 32] };
 /** Complete one entry of `skin.marks`. */
 export function skinMark(given, number) {
   const name = 'skin.marks[' + number + ']';
   if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected ' + name + ' as an object');
   if (!Object.hasOwn(KINDS, given.id)) throw new RangeError(name + '.id is ' + given.id + ', not one of ' + skinMarkIds.join(', '));
-  const kind = KINDS[given.id], mark = { id: given.id, at: null, side: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: 3 };
-  if (mark.id === 'plaster') mark.color = '#c99a76';
+  const kind = KINDS[given.id], mark = { id: given.id, at: null, side: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: 3 }, fields = ['at', 'side', 'shift', ...Object.keys(RANGE), 'color'].filter(key => takes(mark.id, key));
+  if (takes(mark.id, 'color')) mark.color = '#c99a76';
   for (const [key, value] of Object.entries(given)) {
     if (key === 'id') continue;
+    if (!fields.includes(key)) throw new RangeError('Unknown field ' + key + ' in ' + name + ', a ' + mark.id + ' takes ' + ['id', ...fields].join(', '));
     if (key === 'at') {
       if (![...middlePlaces, ...pairedPlaces].includes(value)) throw new RangeError(name + '.at is ' + value + ', not one of ' + [...middlePlaces, ...pairedPlaces].join(', '));
     } else if (key === 'side') {
       if (value !== 'left' && value !== 'right') throw new RangeError(name + '.side is ' + value + ', not one of left, right');
     } else if (key === 'shift') {
       if (!Array.isArray(value) || value.length !== 2 || !value.every(x => Number.isFinite(x) && abs(x) <= 200)) throw new RangeError('Expected ' + name + '.shift as two distances in millimetres');
-    } else if (key === 'color' && mark.id === 'plaster') {
+    } else if (key === 'color') {
       if (!/^#[0-9a-f]{6}$/i.test(value)) throw new TypeError('Expected ' + name + '.color as #rrggbb');
-    } else if (!Object.hasOwn(RANGE, key)) throw new RangeError('Unknown field ' + key + ' in ' + name + ', which takes ' + ['id', 'at', 'side', 'shift', ...Object.keys(RANGE), ...mark.color ? ['color'] : []].join(', '));
-    else if (!Number.isFinite(value) || value < RANGE[key][0] || value > RANGE[key][1]) throw new RangeError('Expected ' + name + '.' + key + ' from ' + RANGE[key].join(' to '));
+    } else if (!Number.isFinite(value) || value < RANGE[key][0] || value > RANGE[key][1]) throw new RangeError('Expected ' + name + '.' + key + ' from ' + RANGE[key].join(' to '));
     mark[key] = value;
   }
   if (mark.side && middlePlaces.includes(mark.at)) throw new RangeError(name + '.side has no meaning at ' + mark.at + ', which lies in the middle');

@@ -100,11 +100,12 @@ export function frameAt(surface, name, { shift = [0, 0], turn = 0 } = {}) {
   let point = typeof name === 'string' ? PLACES[name](surface) : name;
   if (!point) return null;
   const up = (point.up ?? UP).clone(), { points, normals, index } = surface, all = surface.all ??= Array.from({ length: index.count / 3 }, (_, i) => 3 * i);
+  // The mean slope of the skin within two centimetres, or as far as a coarse body needs.
   const normal = () => {
     const n = new Vector3();
-    for (let i = 0; i < points.length; i += 3) {
+    for (let far = 4e-4; far < 1 && !n.lengthSq(); far *= 2) for (let i = 0; i < points.length; i += 3) {
       const d = (points[i] - point.x) ** 2 + (points[i + 1] - point.y) ** 2 + (points[i + 2] - point.z) ** 2;
-      if (d < 4e-4) for (const [k, w] of [['x', 0], ['y', 1], ['z', 2]]) n[k] += normals[i + w] / (d + 1e-5);
+      if (d < far) for (const [k, w] of [['x', 0], ['y', 1], ['z', 2]]) n[k] += normals[i + w] / (d + 1e-5);
     }
     return n.normalize();
   };

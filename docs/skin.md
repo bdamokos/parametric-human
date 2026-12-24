@@ -124,7 +124,7 @@ const human = assembleHuman(base, {
 | `turn` | Degrees anticlockwise |
 | `size` | Longest side in millimetres |
 | `strength` | 0–1, 0.8 by default |
-| `months` | Age of a scar. It begins red and raised and is pale and flat after about two years. 48 by default |
+| `months` | Age of a surgical, wide or burn scar. It begins red and raised and is pale and flat after about two years. 48 by default |
 | `days` | Age of a bruise, 3 by default |
 | `seed` | Another shape of the same mark |
 
@@ -144,7 +144,7 @@ Conditions spread over the places where they are common, much the same on both s
 
 All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
-People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, plasters and tan lines are left to recipes.
+People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
 
 ## Quality
 

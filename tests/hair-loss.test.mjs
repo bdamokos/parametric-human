@@ -41,6 +41,7 @@ test('hair is as short as it has grown back, except a wig', () => {
   // Up to about a half the style stays and thins. Beyond that it is cut to fuzz.
   assert.deepEqual([.4, .7].map(strength => hairAfter(hair, readHairLoss({ id: 'chemotherapy', strength })).id), ['bob', 'shaved']);
   assert.equal(after(3).color, hair.color);
+  assert.equal(hairAfter('shaved', readHairLoss({ id: 'chemotherapy', months: 3 })), 'shaved');
   assert.equal(hairAfter({ ...hair, wig: true }, readHairLoss({ id: 'chemotherapy', months: 3 })).id, 'bob');
 });
 
@@ -67,6 +68,9 @@ if (folder) test('all hair goes at every level, and a wig hides it', async () =>
     const full = hairs({}), none = hairs({ hairLoss: 'alopecia_universalis' });
     assert.ok(full.drawn > 0);
     assert.deepEqual(none, { names: [], drawn: 0 }, family + ' at ' + level);
+    // Some of it goes at first, never all at once.
+    const some = [.2, .4].map(strength => hairs({ hairLoss: { id: 'chemotherapy', strength } }).drawn);
+    assert.ok(some.every(drawn => drawn > .4 * full.drawn), family + ' at ' + level + ' ' + some);
     assert.equal(hairs({ hairLoss: 'alopecia_totalis', hair: { id: 'short', wig: true } }).drawn, full.drawn);
   }
 });

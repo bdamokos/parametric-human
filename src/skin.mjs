@@ -111,15 +111,16 @@ export function installSkin(figure, { traits: given, identity, years }) {
   // Plasters copy the finished body, so they wait for the first pose.
   const strips = covers ? bodies.map(mesh => ({ mesh, rest: [...mesh.morphTargetInfluences ?? []], list: plasters(skinSurface(mesh, skeleton), traits.marks, traits.seed) })) : [];
   const cover = () => {
-    for (const { mesh, rest, list } of strips.splice(0)) lod.forEach((level, k) => level.includes(mesh) && list.forEach(({ mark, frame }) => {
-      const strip = plaster(mesh, frame, mark, rest, k ? .0014 : .0007);
-      if (!strip) return;
-      level.push(strip);
+    for (const { mesh, rest, list } of strips.splice(0)) for (const { mark, frame } of list) {
+      const strip = plaster(mesh, frame, mark, rest, lod[0].includes(mesh) ? .0007 : .0014);
+      if (!strip) continue;
+      strip.visible = mesh.visible;
+      for (const level of lod) if (level.includes(mesh)) level.push(strip);
       cleanup.push(() => {
         strip.geometry.dispose();
         strip.material.dispose();
       });
-    }));
+    }
   };
   if (!mapped) {
     for (const mesh of bodies) {
@@ -232,7 +233,8 @@ export function installSkin(figure, { traits: given, identity, years }) {
 function veins(surface, amount, seed, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0 }, old = 0) {
   if (amount <= .02) return [];
   const lean = Math.max(.15, Math.min(1.5, 1 - .8 * weight - .5 * body_fat_soft + .35 * Math.max(muscle, muscle_upper) + .35 * old));
-  return paintVeins(surface, { amount, seed, raise: .85 * amount * lean });
+  // Fat blurs their colour too, though the largest still show through.
+  return paintVeins(surface, { amount, seed, raise: .85 * amount * lean, clear: Math.min(1, .25 + .75 * lean) });
 }
 
 // What only a path tracer can use, made when an exporter asks for it.
