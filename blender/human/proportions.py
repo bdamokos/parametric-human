@@ -80,15 +80,12 @@ def wrist_girth(source, xyz):
 
 def wrist_offset(source):
     """What makes both wrists thicker. MakeHuman's slider swells the end of the
-    forearm into a tube. Here the forearm keeps its taper and the wrist stays flat."""
+    forearm into a tube. Here the forearm keeps its taper."""
     offset, x = source.mix({'hands/measure-wrist-circ-incr': 1.}), source.rest
     for s, side in (('l', x[:, 0] > 0), ('r', x[:, 0] < 0)):
-        wrist, elbow, first, last = (source.marker(x, f'joint-{s}-{name}') for name in ('hand', 'elbow', 'finger-2-1', 'finger-5-1'))
+        wrist, elbow = (source.marker(x, f'joint-{s}-{name}') for name in ('hand', 'elbow'))
         along = (wrist-elbow)/np.linalg.norm(wrist-elbow)
-        palm = np.cross(along, first-last)
-        palm /= np.linalg.norm(palm)
-        flat = offset-.25*(offset @ palm)[:, None]*palm
-        offset[side] = (flat*(.55+.45*smooth(-.07, 0, (x-wrist) @ along))[:, None])[side]
+        offset[side] *= .35+.65*smooth(-.06, .004, (x[side]-wrist) @ along)[:, None]
     return offset
 
 
