@@ -406,7 +406,8 @@ else if (mode === 'run') {
     console.log(`\n${minutes(took.reduce((sum, { seconds }) => sum + seconds, 0))} of tests${grown.length ? '. Grown since tests/timings.json:\n  ' + grown.map(([file, more]) => `+${minutes(more)}  ${file}`).join('\n  ') : '.'}`);
   }
   if (flags.record && mode === 'fast') chooseQuick(results);
-  else if (flags.record) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
+  // Half a run knows half the times.
+  else if (flags.record && !failures.some(({ lost }) => lost)) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
   console.log(`\n${failures.length ? '✖ ' + plural(failures.length, 'failure') : incomplete ? '✖ incomplete, no failures' : '✔ no failures'}: ${plural(count(results), 'test')} passed now, ${count(same.map(unit => found.get(unit)))} earlier on the same code, in ${minutes((Date.now() - began) / 1000)}.`);
   process.exitCode = failures.length || incomplete ? 1 : 0;
 } else {
