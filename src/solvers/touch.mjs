@@ -534,12 +534,11 @@ export function createTouch(figure) {
 
   // Pose the figure, solve, pose it again with the raised arm, because clothes
   // move with the arm. Three rounds settle it.
-  function solve({ side, grip, target, offset, nod }, under, { rounds = 3, over = false, before = null } = {}) {
+  function solve({ side, grip, target, offset, nod }, under, { rounds = 3, over = false, before = null, from = null } = {}) {
     const name = 'hand_' + side, pose = meetHand(under, nod, side);
     const place = () => { const at = resolve(target, side, grip); return offset ? along(at, offset, basis(at, side)) : at; };
-    let solved = rounds === 1 ? before : null, bars = null, sunk = 0, room = before?.spec.room ?? 0, entry = before ? { ...pose, hands: { ...pose.hands, [name]: before.spec } } : pose;
-    // A single round goes on from the contact before. A collar can go on moving
-    // with the arm, so look again until the hand fits.
+    let solved = from, bars = null, sunk = 0, room = before?.spec.room ?? 0, entry = before ? { ...pose, hands: { ...pose.hands, [name]: before.spec } } : pose;
+    // A collar can go on moving with the arm. Look again until the hand fits.
     for (let round = 0; round < rounds || (sunk = excess(side, grip, solved, place)) > .002 && round < rounds + 3; round++) {
       figure.setPose(entry);
       bars ??= trunk();
@@ -623,7 +622,10 @@ export function createTouch(figure) {
       const onArm = target.bone === 'lowerarm_' + other[side], over = partner >= 0 && (onArm ? ['hand'] : partner < i && folds(one, asked[partner]) && ['forearm', 'hand']);
       // Look at the moment when both have arrived.
       const both = partner < 0 ? time.contact : Math.min(time.release, Math.max(time.contact, asked[partner].time.contact));
-      const middle = solve(one, below(i)(both), { rounds: sweep === 2 && over ? 1 : sweep ? 2 : rounds, over, before: tracks[i]?.solved[0] });
+      const last = tracks[i]?.solved[0], look = from => solve(one, below(i)(both), { rounds: sweep === 2 && over ? 1 : sweep ? 2 : rounds, over, before: last, from });
+      let middle = look();
+      // A hand that got stuck on its way down goes on from where it lay.
+      if (last?.reached && !middle.reached) middle = look(last);
       let keys = [middle.spec];
       if (path && sweep === sweeps - 1) {
         const frame = basis(middle.at, side);
