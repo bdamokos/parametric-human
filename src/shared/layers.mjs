@@ -5,6 +5,7 @@
 // The solve starts from the posed pattern, so it depends on the pose alone.
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { poseShading } from './cloth-shading.mjs';
 import { incomplete } from './pose-grid.mjs';
 import { apart, lapShapes, limbs, seatedCloth } from './seated.mjs';
 
@@ -961,6 +962,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     }));
   }
 
+  const toFigure = new Matrix4();
+
   // The space to look for contact in.
   const box = new Float64Array(6);
   function around(p, k, margin) {
@@ -1502,7 +1505,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   }
   over.ready = baked.ready;
   return Object.assign(() => {
-    let active = false, held = false, laid = false, saved, met, settled, bare, hung;
+    let active = false, held = false, laid = false, saved, met, settled, bare, hung, light, lit = false;
     return {
       lay() {
         const shapes = baked();
@@ -1552,6 +1555,15 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         apply(moving && stands(moving));
         if (!moving) copy(met ??= buffer());
       },
+      // The light on a skirt as it lies. One that hangs from both legs at rest
+      // keeps the shading it was cut with.
+      shade() {
+        const share = smoothstep(sitting(), -.998, -.985);
+        if (!share) return;
+        light ??= poseShading(skirt.mesh, skirt.data.cloth);
+        light.on(toFigure.copy(figure.root.matrixWorld).invert(), share);
+        lit = true;
+      },
       // Whether the cloth lies in this pose already, clear of all that moves.
       stands(moving) {
         palette.read();
@@ -1578,6 +1590,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         held = false;
       },
       restore() {
+        if (lit) light.off();
+        lit = false;
         if (laid) copy(hung, true);
         else if (active) copy(saved, true);
         active = laid = false;
@@ -1630,6 +1644,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
       if (!incomplete()) states[key]?.settle(moving);
     },
     settled: level => Boolean(settled[level]),
+    shade(level) { if (!incomplete()) states[level + '-lap']?.shade(); },
     // Ask for the laps of the present pose without laying them.
     ask(level) {
       cast(level);

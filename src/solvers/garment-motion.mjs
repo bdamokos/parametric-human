@@ -2,6 +2,7 @@
 // starts with the original panels, even between two simulation steps.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
+import { laidOut } from '../shared/cloth-shading.mjs';
 import { cordMotion } from './garment-cords.mjs';
 import { skirtMotion } from './garment-skirt.mjs';
 import { trouserMotion } from './garment-trousers.mjs';
@@ -67,51 +68,6 @@ function motionFrame({ root, bones, skeleton }, controls) {
     centre.setFromMatrixPosition(bones.calf_r.matrixWorld);
     frame.stride = axis.sub(centre).applyQuaternion(inverse).z / scale.z;
     return frame;
-  };
-}
-
-// Where a stitch goes from one limb to the next, its blend stretches and turns
-// the cloth in a way that its pattern does not show. Lay the stitches out as
-// they are skinned, and take a normal found there back through the blend.
-function laidOut(cloth, { skeleton, geometry: { attributes: { position: { array: p }, skinIndex: { array: joints }, skinWeight: { array: weights } } } }) {
-  const used = [...new Set(joints.filter((_, k) => weights[k]))], blends = new Float64Array(12 * skeleton.bones.length), m = new Matrix4();
-  const places = new Float32Array(p.length), turns = new Float32Array(3 * p.length);
-  // Above the part that swings it goes from the pelvis to the thighs.
-  const between = new Uint8Array(p.length / 3);
-  for (const { id } of cloth) between[id] = +(Math.max(...weights.subarray(4 * id, 4 * id + 4)) < .98);
-  return {
-    places, between,
-    lay(touched, toPattern) {
-      for (const j of used) {
-        const { elements: e } = m.multiplyMatrices(toPattern, skeleton.bones[j].matrixWorld).multiply(skeleton.boneInverses[j]);
-        for (let c = 0, k = 12 * j; c < 16; c += 4) for (let i = c; i < c + 3; i++) blends[k++] = e[i];
-      }
-      for (let i = 0; i < touched.length; i++) {
-        if (!touched[i]) continue;
-        let a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, l = 0, X = 0, Y = 0, Z = 0;
-        for (let n = 4 * i; n < 4 * i + 4; n++) {
-          const w = weights[n], k = 12 * joints[n];
-          if (!w) continue;
-          a += w * blends[k]; b += w * blends[k + 1]; c += w * blends[k + 2];
-          d += w * blends[k + 3]; e += w * blends[k + 4]; f += w * blends[k + 5];
-          g += w * blends[k + 6]; h += w * blends[k + 7]; l += w * blends[k + 8];
-          X += w * blends[k + 9]; Y += w * blends[k + 10]; Z += w * blends[k + 11];
-        }
-        const k = 3 * i, t = 9 * i, x = p[k], y = p[k + 1], z = p[k + 2];
-        places[k] = a * x + d * y + g * z + X; places[k + 1] = b * x + e * y + h * z + Y; places[k + 2] = c * x + f * y + l * z + Z;
-        // The inverse up to its length, which a normal has no use for.
-        const A = e * l - f * h, B = f * g - d * l, C = d * h - e * g, s = Math.sign(a * A + b * B + c * C) || 1;
-        turns[t] = s * A; turns[t + 1] = s * B; turns[t + 2] = s * C;
-        turns[t + 3] = s * (c * h - b * l); turns[t + 4] = s * (a * l - c * g); turns[t + 5] = s * (b * g - a * h);
-        turns[t + 6] = s * (b * f - c * e); turns[t + 7] = s * (c * d - a * f); turns[t + 8] = s * (a * e - b * d);
-      }
-    },
-    back(i, sums) {
-      const k = 3 * i, t = 9 * i, x = sums[k], y = sums[k + 1], z = sums[k + 2];
-      sums[k] = turns[t] * x + turns[t + 1] * y + turns[t + 2] * z;
-      sums[k + 1] = turns[t + 3] * x + turns[t + 4] * y + turns[t + 5] * z;
-      sums[k + 2] = turns[t + 6] * x + turns[t + 7] * y + turns[t + 8] * z;
-    },
   };
 }
 

@@ -156,7 +156,7 @@ const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].inc
 const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
 
 // Clothes that have nothing to settle between them.
-const fitted = { cut: new Map(), prepare() {}, settle() {}, settled: () => true, stands: () => false, hold() {}, resume() {}, restore() {}, ask() {}, * ahead() {}, again: () => fitted };
+const fitted = { cut: new Map(), prepare() {}, settle() {}, settled: () => true, shade() {}, stands: () => false, hold() {}, resume() {}, restore() {}, ask() {}, * ahead() {}, again: () => fitted };
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
@@ -180,7 +180,10 @@ export function registerMotion(figure, clothes) {
       for (const hook of clothes) hook.drape?.(figure.state, level);
       state.pockets?.lay(level);
     }
+    const fresh = !layers.settled(level);
     layers.settle(level, undefined, state.pockets?.part(level));
+    // Motion lights what it moves by itself.
+    if (fresh && !state.owner) layers.shade(level);
     state.pockets?.show(level);
     return level;
   }

@@ -176,28 +176,41 @@ test('jogger cords have the same rest lengths when motion starts seated', () => 
   unchanged(run(createGarmentMotion(figure)), standing);
 });
 
+// How far each normal is from the cloth, in radians and from the least. Beside a
+// knee the blend of thigh and shin turns the cloth, which its pattern does not
+// show, so look at the faces as they lie on the wearer.
+function strayed(mesh) {
+  const { geometry } = mesh, { position, normal } = geometry.attributes, lying = geometry.clone(), p = new Vector3(), q = new Vector3(), n = new Vector3();
+  for (let i = 0; i < normal.count; i++) lying.attributes.position.setXYZ(i, ...mesh.getVertexPosition(i, p));
+  lying.setIndex(geometry.userData.sewnIndex ?? geometry.index);
+  lying.computeVertexNormals();
+  const apart = Float32Array.from({ length: normal.count }, (_, i) => {
+    mesh.applyBoneTransform(i, p.fromBufferAttribute(position, i));
+    mesh.applyBoneTransform(i, q.fromBufferAttribute(position, i).add(n.fromBufferAttribute(normal, i)));
+    return q.sub(p).angleTo(n.fromBufferAttribute(lying.attributes.normal, i));
+  }).sort();
+  lying.dispose();
+  return share => apart[Math.floor(share * apart.length)];
+}
+
 test('skirt normals follow a stride and restore the exact fitted shading', () => {
-  const figure = outfit(['maxi_skirt']), motion = createGarmentMotion(figure);
-  const { mesh } = motionPanels(figure).find(p => p.mesh.visible), { geometry } = mesh, { normal } = geometry.attributes;
+  const figure = outfit(['maxi_skirt']);
+  const { mesh } = motionPanels(figure).find(p => p.mesh.visible), { normal } = mesh.geometry.attributes;
+  const cut = normal.array.slice();
+  // Fault: a skirt held in a stride was lit as if it still hung straight.
+  figure.setPose(stride);
+  const held = strayed(mesh);
+  assert.ok(held(.95) < .25, `shading of a held stride strays by ${held(.95)}`);
+  figure.setPose({});
+  unchanged([normal.array], [cut]);
+  const motion = createGarmentMotion(figure);
   figure.setPose(stride);
   const still = normal.array.slice();
   motion.settle();
   accelerate(figure, motion);
-  // Beside a knee the blend of thigh and shin turns the cloth, which its pattern
-  // does not show. So look at the faces as they lie on the walker.
-  const lying = geometry.clone(), p = new Vector3(), q = new Vector3(), n = new Vector3();
-  for (let i = 0; i < normal.count; i++) lying.attributes.position.setXYZ(i, ...mesh.getVertexPosition(i, p));
-  lying.setIndex(geometry.userData.sewnIndex ?? geometry.index);
-  lying.computeVertexNormals();
-  const apart = Array.from({ length: normal.count }, (_, i) => {
-    mesh.applyBoneTransform(i, p.fromBufferAttribute(geometry.attributes.position, i));
-    mesh.applyBoneTransform(i, q.fromBufferAttribute(geometry.attributes.position, i).add(n.fromBufferAttribute(normal, i)));
-    return q.sub(p).angleTo(n.fromBufferAttribute(lying.attributes.normal, i));
-  });
-  apart.sort((a, b) => a - b);
-  assert.ok(apart[apart.length >> 1] < 1e-3, 'the swing kept its old shading');
-  assert.ok(apart[Math.floor(.95 * apart.length)] < .25 && apart[Math.floor(.99 * apart.length)] < .45, 'shading strays from the cloth');
-  lying.dispose();
+  const swung = strayed(mesh);
+  assert.ok(swung(.5) < 1e-3, 'the swing kept its old shading');
+  assert.ok(swung(.95) < .25 && swung(.99) < .45, 'shading strays from the cloth');
   motion.reset();
   unchanged([normal.array], [still]);
 });
