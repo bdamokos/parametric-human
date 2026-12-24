@@ -98,7 +98,7 @@ export function sew(ctx, decorate) {
   const point = projection(geometry), positions = [], uv = [], colors = [], indices = [];
   const cords = [], metals = [];
   // The dinner jacket's inserts and folded hood have their own cutting lines.
-  const rolled = !ctx.simple && !ctx.dinnerInsert && ['hopsack', 'melton', 'oxford'].includes(ctx.spec.weave);
+  const unrolled = !ctx.simple && !ctx.dinnerInsert;
   function grid(cols, rows, at, dye, { metalness = 0, skip, mirrored = false } = {}) {
     const start = positions.length / 3;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
@@ -113,7 +113,7 @@ export function sew(ctx, decorate) {
         indices.push(...mirrored ? [a, d, a + 1, a, d - 1, d] : [a, a + 1, d, a, d, d - 1]);
       }
     }
-    if (rolled && !metalness) panelGrain(positions, uv, start, cols, rows);
+    if (unrolled && !metalness) panelGrain(positions, uv, start, cols, rows);
   }
 
   // Parallel transport the section so a cord cannot twist at an inflection.
