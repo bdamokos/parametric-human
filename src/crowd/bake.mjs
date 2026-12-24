@@ -186,6 +186,7 @@ function setAside(human, things) {
 // metres that the surface is found with. `things` are objects that the person
 // carries, pushes or leans on: `pose` moves them too, and each keeps a joint.
 // `loose` picks the materials that lie over the rest and swing away from it.
+// Clothes that the clips move away from the body are found by themselves.
 // With `cloth` the folds of clips with a run-up come along, so the full figure
 // need not solve them. With `live` the result has `read()`, which gives the pose the figure is in
 // right now and keeps the figure in memory for that.
