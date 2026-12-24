@@ -45,7 +45,7 @@ function draw(seconds) {
 | `film` | Record one-handed in landscape by default. The index rests on the top edge and the little finger supports the lower edge. Use `orientation: 'portrait'` for an upright recording. |
 | `open` | Open the clamshell from 0 to 180 degrees between 0.12 and 0.72 seconds. Other modes use the flat display. |
 
-One hand holds the phone the way its width asks for. Round a phone that fits the hand, the index finger lies along the back, the middle and ring fingertips fold round the far edge and the little finger carries the lower one. On a phone wider than 95% of the palm's length the fingertips stay on the back. For two-thumb typing each hand holds its own half, and the fingers of the two hands stop at the middle. The skin rests on the case, and on the camera plate where a finger lands there. A hold is solved once for each hand and phone.
+One hand holds the phone the way its width asks for. Round a phone that fits the hand, the index finger lies along the back, the middle and ring fingertips fold round the far edge and the little finger carries the lower one. On a phone wider than 95% of the palm's length the fingertips stay on the back, and so do those with [long nails](hands.md#nails), whatever the phone. For two-thumb typing each hand holds its own half, and the fingers of the two hands stop at the middle. The skin rests on the case, and on the camera plate where a finger lands there. A hold is solved once for each hand and phone.
 
 `hand` is the active hand or the first typing thumb, either `right` or `left`. The physical camera control fixes the active hand to the right. Keep scrolling, typing and opening in portrait.
 
