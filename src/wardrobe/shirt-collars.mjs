@@ -66,8 +66,6 @@ export function collar(ctx, at, { dye, start, spread, length, tipping, buttonDow
   const edge = dye.clone().multiplyScalar(.69);
   const rows = level ? 6 : 10, cols = level ? 16 : 28;
   for (const side of [-1, 1]) {
-    // Both leaves show the same face of the cloth.
-    const mirrored = { mirrored: side > 0 };
     const leaf = (t, v, lift = 0) => {
       // Concentrate the subdivisions where the point turns back up.
       const u = t * (.45 + .55 * t);
@@ -88,10 +86,10 @@ export function collar(ctx, at, { dye, start, spread, length, tipping, buttonDow
       // Revere below the notch, with the upper leaf turned over it.
       grid(8, 5, (u, v) => at(side * (.036 + .35 * u + (.035 + .29 * u) * v),
         .003 + (.017 + .047 * u) * v, .003 + .003 * sin(PI * v)),
-      (u, v) => v === 1 || u === 1 ? trim : main, mirrored);
+      (u, v) => v === 1 || u === 1 ? trim : main);
     }
-    grid(cols, rows, leaf, (u, v) => v === 1 || u === 0 ? edge : dye, mirrored);
-    if (tipping) grid(cols, 1, (u, v) => leaf(u, .80 + .075 * v, .0013), tipping, mirrored);
+    grid(cols, rows, leaf, (u, v) => v === 1 || u === 0 ? edge : dye);
+    if (tipping) grid(cols, 1, (u, v) => leaf(u, .80 + .075 * v, .0013), tipping);
     if (buttonDown) {
       const tip = leaf(.05, .715);
       tip.z += .0028;

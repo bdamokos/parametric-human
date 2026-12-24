@@ -14,7 +14,7 @@ import { loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import {
-  appendInspection, appendReading, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor, createPhoneInteraction,
+  appendInspection, appendReading, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor, createPhoneInteraction, createPocketHands,
   createPortraitAttention, createRiderActor, describeRider, describeWalker, evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose,
   evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs,
   measureOutline, planAided, planArmMotion, planConversation, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail,
@@ -197,6 +197,23 @@ test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES && 'set
     smooth(JSON.stringify(options), t => (motion.sample(t), figure.root.updateMatrixWorld(true),
       Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: 2, step: 1 / 30, ...touching });
   }
+  figure.dispose();
+});
+
+// One hand goes in during the walk, the other is in from the start.
+test('hands and the cloth over them are continuous on the way into a pocket', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['jeans'], level: 'crowd' });
+  figure.setLOD(1);
+  const hands = createPocketHands(figure, { left: 'front', right: 'front' }), plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 4 } });
+  const arm = joints.filter(name => /hand|index|thumb|lowerarm/.test(name));
+  smooth('into a pocket', t => {
+    hands.set({ left: { depth: Math.min(1, t / 1.2) } });
+    evaluateLocomotionPose(figure.skeleton, plan, t);
+    hands.apply();
+    const at = Object.fromEntries(arm.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]));
+    for (const cloth of figure.lod[1]) if (cloth.name.startsWith('Pocket_')) for (let i = 0; i < cloth.geometry.attributes.position.count; i += 53) at[cloth.name + i] = cloth.getVertexPosition(i, new Vector3());
+    return at;
+  }, { to: 1.5, step: 1 / 30, ...touching });
   figure.dispose();
 });
 

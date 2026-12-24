@@ -101,7 +101,9 @@ else for (const [file, recipe, past = {}] of [
   // so the hand tips on to its fingers: the palm is 6.7 mm up, and 2.5 with a cuff
   // that ends 35 mm higher.
   ['male', { wardrobe: ['oxford_shirt', 'chinos', 'jacket'] }, { hand_l: .008, hand_r: .008 }],
-  ['female', { build: 'broad', wardrobe: ['hoodie', 'jeans'] }],
+  // The sleeve lies on the thigh behind the hand and carries the wrist, so the
+  // right palm is 4.7 mm up over the foot of the pouch. In a long_sleeve it is 4.9.
+  ['female', { build: 'broad', wardrobe: ['hoodie', 'jeans'] }, { hand_r: .006 }],
   // The left thumb reaches past the tail of this shirt and stays straight there.
   ['female', { wardrobe: ['oxford_shirt', 'pleated_skirt'] }, { thumb_03_l: .025 }],
 ]) test(`${file} in ${recipe.wardrobe.at(-1)} lays palms and fingers on the lap`, async t => {
