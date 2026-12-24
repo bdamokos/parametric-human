@@ -123,8 +123,11 @@ test('a hold through the body or behind it is refused, and so are numbers that a
   assert.throws(plan(pole(-.1, 1.2, .1)), /goes through the body/);
   assert.throws(plan(pole(-.3, 1.2, -.3)), /is behind it/);
   assert.doesNotThrow(plan(pole(-.3, 1.2, .3)));
+  assert.throws(plan(pole(.15, 1.2, .35)), /takes the right arm through the chest/);
   assert.throws(plan({ hold: { type: 'pole' } }), /a place `at`/);
   assert.throws(plan({ person: { weight: 70 } }), /part of a person weight\. Expected mass, strength/);
+  assert.throws(plan({ person: { mass: '70' } }), /number for the mass of a person/);
+  assert.throws(plan({ motion: { duration: 3, at: () => {} } }), /numbers from the motion at 0/);
   assert.throws(plan({ place: { yaw: 'left' } }), /number for the yaw of a place/);
   assert.throws(plan({ stance: { width: NaN } }), /number for the width of a stance/);
   assert.throws(plan({ motion: { duration: 3, at: () => ({ x: NaN }) } }), /numbers from the motion at 0/);

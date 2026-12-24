@@ -6,8 +6,9 @@ import test from 'node:test';
 import { AdditiveBlending, BackSide, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Raycaster, Scene, Skeleton, SkinnedMesh, SphereGeometry, SpotLight, TorusGeometry, Triangle, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
-import { bakePerson, createCrowd, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
+import { bakePerson, createCrowd, followTrack, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
+import { createMeetingActor, describeWalker, planPassing } from 'parametric-human/solvers';
 import { sendAhead } from '../src/crowd/ahead.mjs';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
 import { openPose } from '../src/crowd/bake.mjs';
@@ -18,6 +19,7 @@ import { shell } from '../src/crowd/shell.mjs';
 import { simplify } from '../src/crowd/simplify.mjs';
 import { gather } from '../src/crowd/soup.mjs';
 import { createTapes } from '../src/crowd/tape.mjs';
+import { passersby } from './support/passersby.mjs';
 import { createDetail } from '../src/crowd/detail.mjs';
 import { comb, thin } from '../src/crowd/thin.mjs';
 import { hairMaterial, sweep } from '../src/optics/fibres.mjs';
@@ -1438,3 +1440,41 @@ for (const file of folder ? await readdir(folder) : []) {
     human.dispose();
   });
 }
+
+test('a member walks a plan in the step of a full figure and turns the shoulders with it', () => {
+  const human = assembleHuman(syntheticHuman()), ada = bakePerson(human, { levels: small, clips: { walk: walkClip, stand: standClip } });
+  human.setPose({ surfaceY: 0 });
+  const person = describeWalker(human, passersby.woman.outline), plan = planPassing({ people: [{ ...person, seed: 3 }, { ...passersby.man, seed: 4, from: 'end', enter: .3 }], path: [{ x: 0, z: 0 }, { x: 0, z: 8 }], width: 1.1, duration: 14 });
+  const [track] = plan.people, crowd = createCrowd([ada], { members: 1 }), member = crowd.add(ada, { clip: 'walk' }), draw = followTrack(member, track), rest = human.bones, point = new Vector3(), up = new Vector3(0, 1, 0);
+  const actor = createMeetingActor(human, track, { people: plan.people }), times = Array.from({ length: 70 }, (_, i) => 1 + i / 10), feet = ['foot_l', 'foot_r'];
+  const drawn = times.map(t => {
+    actor(t);
+    human.root.updateMatrixWorld(true);
+    return feet.map(name => rest[name].getWorldPosition(new Vector3()));
+  });
+  human.setPose(openPose);
+  human.root.updateMatrixWorld(true);
+  // Where a joint of the member is in the world.
+  const at = name => {
+    const o = 12 * ada.joints.indexOf(name), m = member.pose.subarray(o, o + 12), p = rest[name].getWorldPosition(point).toArray();
+    return new Vector3(...[0, 4, 8].map(r => m[r] * p[0] + m[r + 1] * p[1] + m[r + 2] * p[2] + m[r + 3])).applyAxisAngle(up, member.heading).add(member.position);
+  };
+  const seen = [];
+  let apart = 0, turned = 0;
+  times.forEach((t, i) => {
+    draw(t);
+    seen.push([t, member.pose.slice()]);
+    const off = feet.map((name, k) => at(name).distanceTo(drawn[i][k])), a = at('upperarm_l').sub(at('upperarm_r'));
+    apart = Math.max(apart, ...off);
+    turned = Math.max(turned, Math.abs(Math.atan2(a.z, a.x)));
+    if (process.env.SHOW) console.log(t.toFixed(1), off.map(v => v.toFixed(2)).join(' '), Math.atan2(a.z, a.x).toFixed(2));
+  });
+  assert.ok(apart < .15, `a foot is ${apart} m off`);
+  assert.ok(turned > .6);
+  for (const [t, pose] of seen.reverse()) {
+    draw(t);
+    assert.deepEqual(member.pose, pose, `${t} s depends on what was asked before`);
+  }
+  human.dispose();
+  crowd.dispose?.();
+});

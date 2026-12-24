@@ -140,13 +140,13 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.66 + .34 * age) * traits.creases, 0) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
-    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .1 * dry, .07 + .16 * dry) },
+    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .2 * dry, .07 + .3 * dry) },
     // Sun spots, then tendons on the back of the hands.
     skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
     // Relief shows by its shine on dark skin, so the same depth would look coarser there.
-    skinWet: { value: new Vector3(traits.pores / (1 + .12 * tone.melanin), 2 * traits.oil, 1 / (1 + .2 * tone.melanin)) },
+    skinWet: { value: new Vector3(traits.pores * (1 + .5 * dry) / (1 + .12 * tone.melanin), 2 * traits.oil - .5 * dry, (1 + .8 * dry) / (1 + .2 * tone.melanin)) },
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
     skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + 1.6 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
@@ -154,10 +154,18 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   };
   const rich = [];
   let bald = null, white = null;
+  // The mesh keeps the shape of the base, but the joints have moved with the identity.
+  const { jointOffsets } = figure.meta, eyes = ['eye_l', 'eye_r'].flatMap(name => {
+    const bone = skeleton.bones.findIndex(b => b.name === name);
+    if (bone < 0) return [];
+    const at = new Vector3().setFromMatrixPosition(skeleton.boneInverses[bone].clone().invert());
+    for (const [target, share] of Object.entries(identity)) if (jointOffsets[target]?.[name]) at.addScaledVector(new Vector3().fromArray(jointOffsets[target][name]), -share);
+    return [at];
+  });
   for (const mesh of bodies) {
     yield;
     const { position, uv } = mesh.geometry.attributes;
-    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines.neck });
+    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines, eyes });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && visibleFar(traits)) stain(mesh, fields.tone);
     yield;

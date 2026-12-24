@@ -46,12 +46,16 @@ function landmarksOf(points, eye, chart) {
 const verticesOf = (points, landmarks) => Object.fromEntries(Object.entries(landmarks).map(([name, p]) => [name, points.indexOf(p)]));
 
 // The skull above the ears and behind them, in millimetres. Its width is taken
-// over the ears, its length from the forehead to the back. The ears stay. A
-// trait of one changes the head by this many metres.
-export const SKULLS = { skull_width: .01, skull_length: .014 };
-function vault(width, length, x, y, z) {
+// over the ears, its length from the forehead to the back, and fullness rounds
+// or squares the corners between, for the tape around it. The ears stay. A trait
+// of one changes its measure by this many metres.
+export const SKULLS = { skull_width: .016, skull_length: .026, skull_fullness: .02 };
+function vault(width, length, fullness, x, y, z) {
   const { smoothstep } = MathUtils, aside = smoothstep(y, 4, 42) * smoothstep(-z, 25, 85), behind = Math.max(0, -z - 108) / 70;
-  return [500 * SKULLS.skull_width * width * x / 76 * aside, -1000 * SKULLS.skull_length * length * behind ** 1.5 / (.4 + .6 * behind) * smoothstep(y, -75, -30)];
+  const across = x / 76, along = Math.min(0, z + 85) / 95, round = across * across + along * along;
+  // A quarter of the way round, from the ears to the back.
+  const corner = round && 1000 * SKULLS.skull_fullness * fullness * 2 / Math.PI * (2 * across * along) ** 2 / round * Math.min(1, 1 / round) * smoothstep(y, -55, 5);
+  return [500 * SKULLS.skull_width * width * across * aside + corner * across, -1000 * SKULLS.skull_length * length * behind ** 1.5 / (.4 + .6 * behind) * smoothstep(y, -75, -30) + corner * along];
 }
 
 // The rims of the left eye's lids, the lobe of the ear, the side of the skull
@@ -132,7 +136,7 @@ export function fields(value, uneven, marks, eye) {
     dz += 2.4 * v.brow_ridge * k;
     dy += (2.8 * v.brow_height + 1.1 * v.brow_tilt * toward) * k;
 
-    const [broader, longer] = vault(v.skull_width, v.skull_length, x * 1000, (y - eye.y) * 1000, (z - eye.z) * 1000);
+    const [broader, longer] = vault(v.skull_width, v.skull_length, v.skull_fullness, x * 1000, (y - eye.y) * 1000, (z - eye.z) * 1000);
     dx += broader;
     dz += longer;
 

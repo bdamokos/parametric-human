@@ -6,7 +6,7 @@ import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
-import { handModel } from './shared/hand-model.mjs';
+import { anglesOf, handModel } from './shared/hand-model.mjs';
 import { restingAngles } from './shared/hand-library.mjs';
 import { restingSteps } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
@@ -75,12 +75,13 @@ function hangingArm(chest, s, sign, offset = {}) {
   return { ['upperarm_' + s]: upperarm, ['lowerarm_' + s]: lowerarm, ['hand_' + s]: hand };
 }
 
-// Constant local rotations of the digits of a hanging hand.
+// A hanging hand: its joint angles and the constant local rotations of its digits.
 function* hangingHand(skeleton, side, near) {
   const model = skeleton && handModel(skeleton, side);
-  if (!model?.complete) return [];
-  model.solve(near ? yield* restingSteps(model) : restingAngles(model));
-  return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
+  if (!model?.complete) return { turns: [] };
+  const angles = near ? yield* restingSteps(model) : restingAngles(model);
+  model.solve(angles);
+  return { model, angles, turns: model.hinges.map(({ bone, local }) => [bone, local.clone()]) };
 }
 
 // Both hands as they hang, the left one first.
@@ -119,7 +120,7 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
   const girdle = shoulderGirdle(figure.skeleton ?? figure.lod[0].find(mesh => mesh.skeleton).skeleton);
   const armBones = sides.flatMap(([s], i) => [
     ...['clavicle_', 'scapula_', 'upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s]),
-    ...hands[i].map(([bone]) => bone)]).filter(Boolean);
+    ...hands[i].turns.map(([bone]) => bone)]).filter(Boolean);
   let world = new Quaternion(), hanging = null;
 
   function place(name, frame) {
@@ -127,6 +128,16 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     bone.quaternion.copy(worldRotation(bone.parent).invert()).multiply(world).multiply(frame).multiply(bind[name].q).normalize();
     finite(bone.quaternion.lengthSq(), 'rotation for ' + name);
     bone.updateWorldMatrix(false, false);
+  }
+
+  // Joint angles of the fingers by name, on top of the hand as it hangs.
+  function curl(side, angles) {
+    const i = ['left', 'right'].indexOf(side);
+    if (i < 0) throw new RangeError('Expected fingers for left or right');
+    const { model, angles: hung } = hands[i];
+    if (!model) return;
+    model.solve(anglesOf(model, angles, hung));
+    for (const { bone, local } of model.hinges) bone.quaternion.copy(local);
   }
 
   // Hardly anyone holds the head quite upright.
@@ -213,8 +224,9 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
       const name = s === 'l' ? 'left' : 'right';
       if (!free[name]) return;
       Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[name]));
-      for (const [bone, q] of hands[i]) bone.quaternion.copy(q);
+      for (const [bone, q] of hands[i].turns) bone.quaternion.copy(q);
     });
+    for (const [side, angles] of Object.entries(entry.fingers ?? {})) curl(side, angles);
     // `bend` leans the lower spine to one side while the chest stays as it is.
     const { bend = 0 } = joints.spine ?? {};
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share).premultiply(rz(-1.5 * bend * (1 - share))));
@@ -232,7 +244,7 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     driveHelpers();
     hanging = null;
     if (free.left || free.right) {
-      hanging = { free, seated: Boolean(entry.seat), offset: entry.armOffset ?? {}, chest, arms: armBones.map(b => b.quaternion.clone()) };
+      hanging = { free, seated: Boolean(entry.seat), rest: entry.handRest, offset: entry.armOffset ?? {}, chest, arms: armBones.map(b => b.quaternion.clone()) };
       sampleClothes(figure.skeleton);
       restArms();
     }
@@ -279,8 +291,8 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
     driveHelpers();
-    const { free, seated, offset } = hanging;
-    const lap = seated && findLap(figure.skeleton, ['left', 'right'].filter(side => free[side]));
+    const { free, seated, rest, offset } = hanging;
+    const lap = seated && findLap(figure.skeleton, ['left', 'right'].filter(side => free[side]), rest);
     if (lap) for (const side of ['left', 'right']) free[side] &&= lap.share[side] < 1;
     restArms();
     if (lap && (lap.share.left || lap.share.right)) {

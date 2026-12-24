@@ -19,7 +19,11 @@ const SLOPE = 2;           // steepest slope the map can hold
 export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
-const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.121, .572], [.124, .606]];
+// The smile fold and the fold below the corner of the mouth, on the flat map.
+export const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.1185, .57], [.12, .61]];
+export const CORNER = [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]];
+// The hollow a few millimetres beside the corner of the mouth, where the cheek holds it.
+const TUCK = [[.0635, .566], [.0665, .582], [.0645, .598]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its
@@ -28,8 +32,28 @@ const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.121, .
 // would break the line into pieces, so `by` alone says how far it opens.
 const PULLS = [
   { path: SMILE, from: .62, to: .56, by: { smile: .08, expr_smile_duchenne: .09, expr_smile_social: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
+  { path: TUCK, reach: [.022, .01], from: .64, to: .61, by: { smile: .14, expr_smile_duchenne: .2, expr_smile_social: .18, expr_dimpler_smirk: .2 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
   { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } },
 ];
+
+/**
+ * Shade in the folds beside the mouth, where the cheek keeps the light off: 0 to
+ * 1 beside a full smile fold and a full fold from the corner of the mouth. It is
+ * darkest in the crease and fades slowly up the cheek, quickly towards the lip.
+ */
+export function foldShade(s, y) {
+  return [[SMILE, [.6, 1, .9, .8, .55, .1]], [CORNER, [.3, 1, .8, 0]]].map(([path, deep]) => {
+    let near = Infinity, shade = 0;
+    for (let i = 0; i + 1 < path.length; i++) {
+      const [[a, b], [c, d]] = [path[i], path[i + 1]], x = abs(s) - a, z = y - b, t = max(0, min(1, (x * (c - a) + z * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
+      const p = x - t * (c - a), q = z - t * (d - b), far = hypot(p, q) * UNIT;
+      if (far >= near) continue;
+      near = far;
+      shade = (deep[i] + t * (deep[i + 1] - deep[i])) * exp(-((far / (p * (d - b) - q * (c - a) > 0 ? 6.5 : 2.2)) ** 2));
+    }
+    return shade;
+  });
+}
 
 /**
  * Pressure across the lines that run down the face which a target adds to what
@@ -39,14 +63,14 @@ export function foldPull(name, s, y) {
   const [, whole, side] = /^(.+?)(_[lr])?$/.exec(name);
   if (side && (side === '_l') !== s > 0) return [0, 0];
   let sum = 0, instead = 0;
-  for (const { path, from, to, by, led } of PULLS) if (by[whole]) {
+  for (const { path, reach = [.05, .02], from, to, by, led } of PULLS) if (by[whole]) {
     let near = Infinity;
     for (let i = 0; i + 1 < path.length; i++) {
       const [[a, b], [c, d]] = [path[i], path[i + 1]], t = max(0, min(1, ((abs(s) - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
       near = min(near, hypot(abs(s) - a - t * (c - a), y - b - t * (d - b)));
     }
-    sum += by[whole] * smooth(.05, .02, near) * smooth(from, to, y);
-    if (led?.includes(whole)) instead = max(instead, smooth(.05, .02, near));
+    sum += by[whole] * smooth(...reach, near) * smooth(from, to, y);
+    if (led?.includes(whole)) instead = max(instead, smooth(...reach, near));
   }
   return [sum, instead];
 }
@@ -60,9 +84,9 @@ function anatomy() {
   // the crease in a round edge of this height in millimetres, highest `turn`
   // millimetres away, and the inner side runs flat into it. `course` lists how
   // deep it is at even steps from its beginning to its end.
-  const line = (layer, depth, width, points, { both = true, wander = 1, ends = [.25, .3], broken = 0, swell = .42, soft = 0, roll = 0, turn = 3, course = null } = {}) => {
-    lines.push({ layer, depth, width, points, wander, ends, broken, swell, soft, roll, turn, course });
-    if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell, soft, roll, turn, course });
+  const line = (layer, depth, width, points, { both = true, wander = 1, ends = [.25, .3], broken = 0, swell = .42, soft = 0, roll = 0, turn = 3, step = 0, course = null } = {}) => {
+    lines.push({ layer, depth, width, points, wander, ends, broken, swell, soft, roll, turn, step, course });
+    if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell, soft, roll, turn, step, course });
   };
   // Forehead. Shallow wings over the brows, some across the whole forehead and
   // some over one brow only.
@@ -86,17 +110,17 @@ function anatomy() {
   line(across, .34, .8, [[.022, .347], [.038, .36], [.052, .381]]);
   line(across, .3, .8, [[.02, .368], [.036, .383], [.048, .405]]);
   line(across, .2, .7, [[.024, .392], [.035, .402], [.044, .42]]);
-  // Crow's feet fan out from a centimetre beside the corner of the eye. Each
+  // Crow's feet fan out from beside the corner of the eye. Each
   // starts at its own distance, the lowest bend a little towards the cheekbone, and
   // finer lines lie between.
-  for (const [angle, from, to, depth, bend] of [[-33, .034, .08, .34, -.18], [-16, .029, .097, .62, -.08], [3, .032, .102, .66, .05], [20, .029, .097, .6, .13], [37, .032, .088, .44, .2],
+  for (const [angle, from, to, depth, bend] of [[-33, .026, .08, .34, -.18], [-16, .02, .1, .62, -.08], [3, .022, .108, .66, .05], [20, .019, .102, .6, .13], [37, .023, .092, .44, .2],
     [-24, .058, .092, .15, -.1], [-7, .05, .088, .18, .02], [12, .061, .104, .17, .08], [28, .054, .085, .15, .15]]) {
     const points = [];
     for (let i = 0; i <= 4; i++) {
       const r = from + (to - from) * i / 4, a = angle * PI / 180 + bend * (i / 4) ** 2;
       points.push([.147 + r * cos(a), .347 + .9 * r * sin(a)]);
     }
-    line(across, depth, .5, points, { ends: [.35, .6], wander: 1.1, soft: .42, swell: .5 });
+    line(across, depth, .6, points, { ends: [.3, .6], wander: 1.1, soft: .5, swell: 0 });
   }
   // Under the eye: folds along the lid that part from each other outwards, and
   // the long one that ends the socket.
@@ -107,12 +131,8 @@ function anatomy() {
   // Smile: the fold from the wing of the nose past the corner of the mouth, one
   // narrow crease under the round edge of the cheek. It is deepest beside the
   // nose and again beside the mouth.
-  line(down, .8, .62, SMILE, { wander: .35, roll: 1.05, turn: 3.8, course: [.55, 1, .95, .8, .74, .8, .8, .55, .25, 0] });
-  line(down, .6, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .16, wander: .3, soft: .78 });
-  // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
-  for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
-    line(down, depth, 1.6, [[s + .012, top], [s + .004, (2 * top + bottom) / 3], [s - .006, (top + 2 * bottom) / 3], [s - .022, bottom]], { ends: [.35, .4], broken: .35, wander: 1.2, soft: .6 });
-  }
+  line(down, .62, 1.5, SMILE, { wander: .9, step: 4, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
+  line(down, .55, 1.4, CORNER, { ends: [.4, .55], wander: .6, step: 2.4 });
   // Fine lines standing round the lips.
   const next = random(47);
   for (let i = 0; i < 9; i++) {
@@ -137,6 +157,7 @@ function anatomy() {
     const s = .088 * (next() - .5), y = .662 + .045 * next(), a = 2 * PI * next(), r = .004 + .004 * next();
     line(across, .14 + .12 * next(), 1.6, [[s - r * cos(a), y - .6 * r * sin(a)], [s, y + .001], [s + r * cos(a), y + .6 * r * sin(a)]], { both: false, ends: [.4, .4] });
   }
+  line(down, .7, 1.8, TUCK, { ends: [.45, .45], swell: .35, wander: .2, soft: .8 });
   return lines;
 }
 
@@ -170,6 +191,31 @@ function trace({ points, wander, broken, ends, width, course }, next) {
   });
 }
 
+// Noise between 0 and 1 that is smooth over one unit each way.
+const table = (next => Float32Array.from({ length: 4096 }, next))(random(83));
+function noise(x, y) {
+  const i = floor(x), j = floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
+  const o = Math.imul(i, 157) + Math.imul(j, 1013), p = table[o & 4095], q = table[o + 1013 & 4095];
+  return (p + (table[o + 157 & 4095] - p) * u) * (1 - v) + (q + (table[o + 1170 & 4095] - q) * u) * v;
+}
+// Where fine lines show: all over the face but for the lips, the nose and most of the chin.
+const lined = (d, y) => smooth(.08, .13, y) * smooth(.73, .69, y) * smooth(.285, .25, d) * (1 - bell(y, .582, .034) * smooth(.1, .07, d)) * (1 - smooth(.085, .05, d) * smooth(.3, .34, y) * smooth(.5, .47, y)) * (1 - .5 * smooth(.6, .66, y));
+
+// Old skin is finely lined all over. The lines are the levels of a noise that is
+// long one way and short the other, so they wander, part and meet again. One set
+// runs with the smile fold, the other crosses it and lies level on the forehead.
+function crepe(s, y) {
+  const d = abs(s);
+  const face = lined(d, y);
+  if (!face) return [0, 0];
+  const cheek = smooth(.3, .42, y), stray = .012 * noise(40 * s + 9, 34 * y) + .004 * noise(130 * s, 120 * y + 5);
+  const line = (across, along, near, long, seed) => {
+    const wide = noise(across / near + seed, along / long + seed), fine = noise(across / near * 2.3 + seed + 31, along / long * 1.7 + seed), much = .35 + .9 * noise(across * 22 + seed, along * 22 + 3);
+    return -much * (exp(-(((wide - .5) / .075) ** 2)) + .5 * exp(-(((fine - .5) / .1) ** 2)));
+  };
+  return [face * .062 * line(y + .3 * cheek * d + stray, s, .0066, .05, 7), face * cheek * .068 * line(d - .42 * (y - .45) + stray, y, .0056, .045, s < 0 ? 57 : 19)];
+}
+
 let drawn;
 const traced = () => drawn ??= (() => {
   const next = random(11);
@@ -186,8 +232,8 @@ function* measuredCreases(size) {
   const texel = METRES * 1000 * WINDOW.size / size; // millimetres
   const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size), outer = new Float32Array(size * size), way = new Float32Array(size * size);
   let seen = 0;
-  for (const { layer, depth, width, swell, soft, roll, turn, path } of traced()) {
-    const reach = max((4.6 + 2.6 * soft) * width, roll && 5 * turn), touched = [];
+  for (const { layer, depth, width, swell, soft, roll, turn, step: slope, path } of traced()) {
+    const reach = max((4.6 + 2.6 * soft) * width, 3.2 * turn * (roll > 0), 4 * slope), touched = [];
     // Samples closer than a third of the half width add nothing. Each stands
     // for a short straight piece, so the floor of the crease stays even.
     const step = max(1, floor(width / 3 / .35)), half = .5 * step * .4;
@@ -226,9 +272,16 @@ function* measuredCreases(size) {
         // On the outer side the round edge drops into the crease, on the inner
         // side the skin runs down to it. The edge grows out of the flat skin at
         // the beginning and sinks back into it at the end.
-        const far = nearest[o] / turn, side = smooth(-.3 * width, .3 * width, outer[o]);
-        const flat = .7 * exp(-x / 1.1) + .3 * exp(-nearest[o] / 2.6), edge = depth * exp(-x) - roll * smooth(0, .24, way[o]) * smooth(1, .75, way[o]) * far * exp(1 - far) * smooth(5, 3.4, far);
+        const far = nearest[o] / turn, side = smooth(-.3 * width, .3 * width, outer[o]), up = hypot(far, .12) - .12;
+        const round = up * exp(1 - up) * smooth(3.2, 1.4, far) * smooth(0, .24, way[o]) * smooth(1, .75, way[o]);
+        const flat = .75 * exp(-.6 * x * x) + .25 * exp(-x * x / 6), edge = depth * exp(-.6 * x * x) - roll * round;
         h = -share[o] * (depth * flat + (edge - depth * flat) * side);
+      }
+      if (slope) {
+        // The cheek hangs over the lip: flat skin runs right up to the line on the
+        // inner side, on the outer side it climbs slowly out of the shade.
+        const d = Math.sqrt(nearest[o] ** 2 + .04) - .2, side = smooth(-.25 * width, .25 * width, outer[o]);
+        h = -share[o] * depth * smooth(4 * slope, 2.4 * slope, nearest[o]) * (exp(-1.4 * d / width) * (1 - side) + exp(-d / slope) * side);
       }
       // A line cuts through the swelling of another without a step.
       const old = out[o];
@@ -236,6 +289,14 @@ function* measuredCreases(size) {
       nearest[o] = Infinity;
     }
   }
+  yield* rows(size, j => {
+    for (let i = 0; i < size; i++) {
+      const o = j * size + i, [s, y] = chartAt(WINDOW.u + (i + .5) / size * WINDOW.size, WINDOW.v + (j + .5) / size * WINDOW.size), fine = crepe(s, y);
+      // The floor of a deep line has no room for finer ones.
+      layers[0][o] += fine[0] * smooth(-.5, 0, layers[0][o]);
+      layers[1][o] += fine[1] * smooth(-.5, 0, layers[1][o]);
+    }
+  });
   return layers;
 }
 
@@ -326,18 +387,20 @@ const groups = ['front', 'outer', 'under', 'frown', 'smile', 'mouth', 'lips', 'n
 export function lasting(s, y, age, own = () => 1) {
   const d = abs(s), here = own(s, y), L = typeof age === 'number' ? Object.fromEntries(groups.map(name => [name, name === 'neck' ? .5 * age : age])) : age;
   const all = groups.reduce((sum, name) => sum + L[name], 0) / groups.length;
-  const lips = bell(y, .582, .03) * smooth(.075, .05, d);
+  const lips = bell(y, .582, .03) * smooth(.062, .05, d); // they end at the corner
   const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y) * (1 - .5 * smooth(.49, .575, y));
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
   const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
-  const outer = smooth(.15, .17, d) * smooth(.25, .22, d) * bell(y, .35, .06);
+  const outer = smooth(.146, .164, d) * smooth(.25, .22, d) * bell(y, .35, .06);
   const front = smooth(.27, .24, y) * smooth(.09, .12, y);
   const frown = smooth(.06, .03, d) * smooth(.21, .24, y) * smooth(.34, .32, y);
   const around = smooth(.09, .06, d) * max(bell(y, .522, .022), bell(y, .634, .015)), bracket = smooth(.06, .072, d) * smooth(.12, .1, d) * smooth(.592, .61, y) * smooth(.73, .68, y);
-  const throat = smooth(.725, .765, y) * smooth(.24, .18, d), cheek = smooth(.105, .13, d) * smooth(.25, .22, d) * smooth(.42, .47, y) * smooth(.7, .65, y);
+  // The deeper lines have places of their own.
+  const fine = L.mouth * lined(d, y) * (.5 + .5 * here) * (1 - max(front, outer, socket, frown, chin));
+  const throat = smooth(.725, .765, y) * smooth(.24, .18, d);
   return [
-    min(1, .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .55 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
-    min(1, .6 * lips + min(.56, .04 + here * (.34 * L.smile + .22 * L.mouth)) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .8 * L.mouth ** 2 * cheek + .16 * all)),
+    min(1, .85 * fine + .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .8 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
+    min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + min(.56, .04 + here * (.34 * L.smile + .22 * L.mouth)) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .16 * all)),
   ];
 }
 
