@@ -51,6 +51,8 @@ Everybody rests on one leg, and the other foot points out further. The seed deci
 
 Where the ring has a wide gap, somebody who comes often just stands in it and nobody moves. Otherwise the others see them come and step aside one after the other, with real steps, before they arrive. Some look up. Where the ring is full, everybody first steps back. Now and then somebody stops behind the others for a few seconds and steps in once there is room.
 
+A wheelchair rolls in the way it will face and comes to rest once.
+
 Whoever leaves says so with the body first: half a step back and a turn away, the face still with the others. The ring closes a few seconds later.
 
 `plan.people[i].moves` lists the steps, `{ at, until, why }`, and `plan.late` whoever found no way in, out or past. In a narrow place, check `late` and take another seed or more room.

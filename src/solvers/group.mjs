@@ -288,8 +288,9 @@ export function planGroup(plan) {
     const track = tracks[m.i], from = tries ? { x: m.x, z: m.z } : m.person.from, radius = ring([...list, m]), angle = tries > 1 && part === 360 ? atan2(m.x - centre.x, m.z - centre.z) : gapFor(list, centre, { from, arc, open });
     Object.assign(m, onRing(centre, radius * 1.1, angle), { arrives: true });
     const found = (!tries && fits(list, m, angle, radius)) || shaped([...list, m], 1 + .06 * tries), place = found.places.at(-1);
-    // They come from outside the ring, not along the backs of the others.
-    const out = atan2(place.x - found.middle.x, place.z - found.middle.z), waypoints = around(from, clearOf(onRing(found.middle, radius + .75, out), m), found.middle, rim(list, m), null, m);
+    // They come from outside the ring, not along the backs of the others. A
+    // wheelchair rolls in the way it will face, so that it comes to rest once.
+    const out = atan2(place.x - found.middle.x, place.z - found.middle.z), before = m.wheels ? { x: place.x + .9 * sin(place.yaw), z: place.z - .9 * cos(place.yaw) } : onRing(found.middle, radius + .75, out), waypoints = around(from, clearOf(before, m), found.middle, rim(list, m), null, m);
     const first = waypoints[0] ?? place;
     if (!tries) Object.assign(track, createTrack(m.person, { x: from.x, z: from.z, yaw: atan2(from.x - first.x, first.z - from.z) }), { moves: [], free: 0 });
     const options = { targetPos: { x: place.x, z: place.z }, targetYaw: place.yaw, waypoints, speed: min(m.person.speed ?? 1.2, 1) }, trial = { ...track, walks: [...track.walks, planOnward(track, at, options)], placed: new Map() };

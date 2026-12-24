@@ -69,6 +69,14 @@ test('a wheelchair user and a child stand in the ring like everybody else', () =
   }
 });
 
+test('a wheelchair comes to rest once, facing the group', () => {
+  for (let seed = 1; seed < 7; seed++) {
+    const { moves, walks: [, { plan }] } = planGroup({ people: cast([man, woman, man, comes(chair, 4, -3.5, -2.2)]), duration: 16, seed }).people[3], stops = plan.sample(plan.arrival.start).yaw;
+    assert.equal(moves.length, 1);
+    assert.ok(Math.abs(plan.targetYaw - stops) % (2 * Math.PI) < .02, `it turns on the spot by ${((plan.targetYaw - stops) * 180 / Math.PI).toFixed(0)} degrees after it has come`);
+  }
+});
+
 test('neighbours leave each other room, and less of it in noise', () => {
   const apart = options => {
     const gaps = [];
