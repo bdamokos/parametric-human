@@ -45,7 +45,7 @@ function fail(kind) {
 // Every worker knows the work of all crews there are. Some bundlers mark
 // functions with their names.
 function hire() {
-  const source = `const __name = f => f, port = typeof require === 'function' ? require('node:worker_threads').parentPort : self, solvers = [];
+  const source = `const __name = f => f, port = globalThis.process?.getBuiltinModule?.('node:worker_threads').parentPort ?? self, solvers = [];
 const works = [${works.map(({ work }) => `() => (${work})()`).join(',\n')}];
 port.onmessage = ({ data: { kind, data } }) => port.postMessage((solvers[kind] ??= works[kind]()).solve(data));`;
   const member = { job: null, knows: works.length, worker: start(source, out => {
