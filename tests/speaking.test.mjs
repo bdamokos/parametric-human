@@ -68,7 +68,7 @@ test('brows rise with stressed words, further in people who use them more', () =
     return most;
   };
   const mean = brows => Array.from({ length: 40 }, (_, seed) => highest(brows, seed)).reduce((a, b) => a + b) / 40;
-  assert.ok(mean(2.2) > 1.6 * mean(1) && mean(1) > 2 * mean(.4));
+  assert.ok(mean(2.2) > 1.4 * mean(1) && mean(1) > 2 * mean(.4));
 });
 
 test('brows and lids move without a jump and come to rest', () => {

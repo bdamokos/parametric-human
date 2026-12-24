@@ -13,12 +13,12 @@ const ease = x => {
 const RISE = { ahead: .06, up: .28, hold: .08, down: .42 };  // Brows set off before the stressed vowel.
 const LASTS = RISE.up + RISE.hold + RISE.down;
 const OFTEN = { main: .55, first: .2, other: .12 };          // How many of these stresses a typical speaker marks with the brows.
-const SIZE = .42, INNER = .8, WIDE = .6;                     // Lift of the arch, and the share of it that inner ends and upper lids take.
+const SIZE = .5, INNER = .8, WIDE = .6;                     // Lift of the arch, and the share of it that inner ends and upper lids take.
 const APART = .5, BLINKS = 1, LONG = 1.3, LULL = [2, 4.2];   // Least time between two brow moves, two blinks, and before a blink within a phrase, and the time to one that nothing calls for.
-const STANCE = { ahead: .2, takes: .5, brows: .3, lids: .25 }; // How far brows and lower lids go from phrase to phrase at most, and how fast.
+const STANCE = { ahead: .2, takes: .5, brows: .35, lids: .3 }; // How far brows and lower lids go from phrase to phrase at most, and how fast.
 // Looks aside, about 17 a minute (30 speakers of BEAT): off between two phrases, and back in the next.
 const ASIDE = { often: .6, before: .25, lasts: .55, spread: .6, yaw: 8, up: 7, more: 5 };
-const SQUEEZE = .2;                                          // Lower lids rise with lips spread wide.
+const SQUEEZE = .45;                                         // Lower lids rise with lips spread wide.
 
 // Timed moves of brows and lids for `beats` and `phrases` of a plan. `brows` is
 // how much this speaker moves the brows, next to a typical one.
