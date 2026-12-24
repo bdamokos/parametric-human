@@ -62,7 +62,7 @@ export function tightness(weights) {
  * little there. `wall(v, x, h)` is where the gums lie behind point `v`: in the
  * smallest children they lie in front of the lining.
  */
-export function slackOf({ d, up, lining }, rest, deltas, wall = () => Infinity) {
+export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infinity) {
   const out = new Float32Array(d.length).fill(Infinity);
   for (const pose of STRETCHED) {
     const moves = Object.entries(pose).filter(([name]) => deltas.has(name)).map(([name, weight]) => [weight, deltas.get(name)]);
@@ -85,11 +85,12 @@ export function slackOf({ d, up, lining }, rest, deltas, wall = () => Infinity) 
     });
   }
   // The red part bends evenly: beside a point that has to stay, others stay as well.
-  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), own = out.slice();
-  for (const w of skin.filter(v => d[v] < RED && own[v] < TIGHT)) for (const v of skin) {
+  // Only the points of the plain body count, so that a subdivided one smiles alike.
+  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), first = out.slice();
+  for (const w of skin.filter(v => own[v] && d[v] < RED && first[v] < TIGHT)) for (const v of skin) {
     if (up[v] > 0 !== up[w] > 0) continue;
     const apart = hypot(...[0, 1, 2].map(c => rest[3 * v + c] - rest[3 * w + c]));
-    out[v] = min(out[v], own[w] + EVEN * apart);
+    out[v] = min(out[v], first[w] + EVEN * apart);
   }
   return out;
 }
