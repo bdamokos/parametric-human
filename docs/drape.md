@@ -27,7 +27,7 @@ The solve carries no velocity between poses, so seeking is repeatable. It ignore
 
 `setPose` also drapes the [wardrobe patterns](wardrobe.md) wherever `motion` is `settled`, which includes the `live` level. The result depends on the pose alone, so jumping to a frame gives the same folds as playing up to it.
 
-- Long sleeves fold over a closing elbow according to their cloth. A shirt breaks into thin, sharp folds, a knit into a few soft rolls, a tailored jacket into two to four crisp ones and heavy wool into one or two. Leather creases at angles, denim stacks and quilting bulges between its seams. Under a raised arm the cloth stretches from the ribs to the sleeve.
+- Long sleeves fold over a closing elbow according to their cloth. A shirt breaks into thin, sharp folds, a knit into a few soft rolls, a tailored jacket into two to four crisp ones and heavy wool into one or two. Leather creases at angles, denim stacks and quilting bulges between its seams. Under a raised arm the side of the garment and its hem rise, the armhole seam follows round the shoulder, and the cuff slides back: about 3 cm on a woven sleeve, 1 cm on a knit.
 - The body of a top or a coat is solved as a tube of cloth at a few bends and turns of the trunk and blended between them. Cloth keeps its length: it folds across the belly in a slouch, piles up on the short side of a weight shift and drags diagonally in a twist. Stiff cloth makes fewer and larger folds. Dresses follow the skin above the waist.
 - Skirts, coat tails and long tops are solved over the wearer's own legs and seat at a grid of hip and knee angles. Each lies on the lap at its cut length, tucks in beside the hips, falls over the edge of the seat beside the knees and drops behind the calves. A garment that starts to rise with the thighs hands over from hanging to lying between 20° and 45°. An undone blazer hangs from two free edges.
 - The trouser break is solved at a few leg and foot angles and blended between them.
@@ -54,6 +54,8 @@ await prepareClothes(figure, { signal }); // every other fold
 ```
 
 `poses` takes what `setPose` takes, or functions that pose the figure. For a movement, pass about twenty samples a second. Without `poses` every fold is solved, sleeves first and then the slightest bends of the trunk and the lap. `budget` is the time to spend in each slice, 5 milliseconds by default. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation.
+
+The folds over a lap, the largest part of the work, are solved by up to four workers, in the browser as in Node. The figure can be posed and drawn meanwhile. A pose that needs a fold before a worker has it solves that fold at once. There is no worker file to serve and nothing to set up in a bundler. Where workers can't start, the same work is done between frames and takes longer. A page with a content security policy lets them start with `worker-src blob:`.
 
 Computing time on a laptop, by outfit:
 

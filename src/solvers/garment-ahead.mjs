@@ -16,10 +16,19 @@ export async function prepareClothes(figure, { poses, budget = 5, signal, wait =
   if (!motionStates.has(figure)) throw new TypeError('Expected an assembled figure');
   if (!(budget > 0)) throw new RangeError('Expected a positive budget');
   const state = motionStates.get(figure), work = state.ahead(state.level(), poses);
-  for (let done = false; !done;) {
+  for (let done = false, busy; !done;) {
+    // Workers solve the largest part. Nothing else may be left to do meanwhile.
+    await busy;
     await wait();
     if (signal?.aborted || !motionStates.has(figure)) return false;
-    for (const end = performance.now() + budget; !done && performance.now() < end;) done = state.quietly(() => work.next().done);
+    busy = undefined;
+    state.quietly(() => {
+      try {
+        for (const end = performance.now() + budget; !done && !busy && performance.now() < end;) ({ done, value: busy } = work.next());
+      } finally {
+        state.back();
+      }
+    });
   }
   return true;
 }

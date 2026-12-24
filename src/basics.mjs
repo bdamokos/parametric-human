@@ -4,6 +4,7 @@ import { contract } from './contract.mjs';
 import { bindGarment, cutGarment, fittedPositions, hideCovered } from './garment.mjs';
 import { fabric, tailor } from './tailoring.mjs';
 import { worldPoint } from './math.mjs';
+import { trimColor } from './shared/trim.mjs';
 import { panelFit } from './drape.mjs';
 import { sleeveFit } from './sleeves.mjs';
 import { shoes } from './shoes.mjs';
@@ -31,7 +32,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
       const main = new Color(options.color ?? color);
       const simple = !figure.atLeast('cloth', 'woven');
       const material = fabric(slot, own, simple, simple ? main : 0xffffff);
-      const edging = trim ? new Color(options.trim ?? trim) : main.clone().multiplyScalar(.84);
+      const edging = trimColor(main, trim ? options : {}, { color, trim });
       const restore = [], fits = [[], []], arms = [[], []];
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);

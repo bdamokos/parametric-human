@@ -133,6 +133,26 @@ function cargo({ at, panel, stitch, main, trim, fit }) {
   }
 }
 
+// The opening of the front pocket on the pattern, from the end nearest the fly
+// to the outer one, and how the cloth over a hand behaves there.
+export function frontPocket({ waist, style }) {
+  if (style === 'denim') return {
+    name: 'front', heading: .30, sink: .012, cloth: { spread: .06, edge: 4 },
+    mouth: Array.from({ length: 13 }, (_, i) => {
+      const a = 1.51 * i / 12;
+      return [.047 + .81 * (1 - cos(a)) + .046 * cos(a), waist + .003 + .068 * sin(a)];
+    }),
+  };
+  if (['track', 'linen', 'dinner'].includes(style)) return null;
+  // Behind the welt of the slanted pocket, down to the side seam.
+  return {
+    name: 'front', heading: .38, sink: .021, cloth: { spread: .08, edge: 3, round: .011 },
+    mouth: Array.from({ length: 9 }, (_, i) => [.337 + .603 * i / 8 + .04, waist + .002 + .139 * i / 8]),
+    // Between the two pleats.
+    grain: style === 'pleated' ? Array.from({ length: 9 }, (_, i) => [.078, waist + .012 + .03 * i]) : undefined,
+  };
+}
+
 // All distances are on the pattern. Following the same grain lines as the
 // shell keeps the pocket corners and folded-over fly attached on a stride.
 export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waistWidth }) {
@@ -150,7 +170,7 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
   }
   function stitch(length, path, flip = false) {
     const count = Math.ceil(length / (coarse ? .012 : .0037)) * 2;
-    grid(1, count, (u, v) => {
+    return grid(1, count, (u, v) => {
       const crown = coarse || round(v * count) % 2;
       return path(u, v, crown ? thread : edge, crown ? .00064 : .00008);
     }, flip);
@@ -201,8 +221,10 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
       }
       if (leg.sign < 0) {
         const watch = (u, v, lift, color) => at(.224 + .275 * u, waist + .018 + .005 * u + .027 * v, lift, color);
-        panel(7, 5, (u, v) => watch(u, v, .0014 + .0018 * (1 - v), v ? light : dark));
-        stitch(.049, (u, v, color, lift) => watch(v, .12 + .035 * u, .0034 + lift, color));
+        const [first] = panel(7, 5, (u, v) => watch(u, v, .0014 + .0018 * (1 - v), v ? light : dark));
+        const [, end] = stitch(.049, (u, v, color, lift) => watch(v, .12 + .035 * u, .0034 + lift, color));
+        // It is sewn on the piece behind the hand.
+        leg.watch = [first, end];
       }
       // A shaped back yoke runs all the way to the centre seam.
       const yoke = (u, v, lift, color) => at(1 + 1.5 * v, waist + .026 + .031 * v + .006 * u, lift, color);

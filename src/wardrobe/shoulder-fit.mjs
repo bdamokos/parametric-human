@@ -569,6 +569,10 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
           for (const corner of unsolved(() => grid.around(turn, () => {}))) yield* corner;
         }
       },
+      ask(level) {
+        wanted = level;
+        grid.around(source.read(at), () => {});
+      },
       hang(level, lift) {
         wanted = level;
         parts[level] ??= tied[level].map(({ mesh, ids, slips, points }) => part(mesh, ids, true, slips, points));
@@ -746,9 +750,25 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     yield* arm.prepare(level, raised[i][level]);
     return arm;
   }));
-  const up = new Vector3(), along = new Vector3(), origin = new Vector3();
+  const trunk = new Vector3(), along = new Vector3(), origin = new Vector3();
   const point = (out, name) => out.setFromMatrixPosition(bones[name].matrixWorld);
   const active = [[], []];
+  // The arms that are raised in the present pose, with their side and how far
+  // they rise along the trunk. Those that are still to be cut out are left out
+  // while somebody only asks what is missing.
+  function up(level) {
+    point(trunk, 'neck_01').sub(point(origin, 'spine_01')).normalize();
+    return ['l', 'r'].flatMap((side, i) => {
+      const rise = trunk.dot(point(along, 'lowerarm_' + side).sub(point(origin, 'upperarm_' + side)).normalize());
+      if (!smoothstep(rise, -.86, -.42)) return [];
+      raised[i][level].push(poses[i].read([0, 0, 0]));
+      let arm;
+      patches[i].around([level], patch => { arm = patch; });
+      if (!arm) return [];
+      raised[i][level].length = 0;
+      return [[arm, side, rise]];
+    });
+  }
   return {
     // Solve the folds of both arms on their usual ways up, one at a time. The
     // rest of what a shoulder can do is solved as it comes up.
@@ -764,21 +784,13 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       for (const [arm] of active[level].reverse()) arm.release(level);
       active[level] = [];
     },
+    // Ask for the folds of the present pose without laying them.
+    ask(level) { for (const [arm] of up(level)) arm.ask(level); },
     hang(level) {
       still.multiplyMatrices(skeleton.bones[chest].matrixWorld, skeleton.boneInverses[chest]).invert();
       fresh.fill(0);
-      point(up, 'neck_01').sub(point(origin, 'spine_01')).normalize();
-      for (const [i, side] of ['l', 'r'].entries()) {
-        const rise = up.dot(point(along, 'lowerarm_' + side).sub(point(origin, 'upperarm_' + side)).normalize());
-        const lift = smoothstep(rise, -.86, -.42);
-        if (!lift) continue;
-        raised[i][level].push(poses[i].read([0, 0, 0]));
-        let arm;
-        patches[i].around([level], patch => { arm = patch; });
-        // Somebody only asks what is missing.
-        if (!arm) continue;
-        raised[i][level].length = 0;
-        arm.hang(level, lift);
+      for (const [arm, side, rise] of up(level)) {
+        arm.hang(level, smoothstep(rise, -.86, -.42));
         active[level].push([arm, side, smoothstep(rise, -.12, .12)]);
       }
     },
