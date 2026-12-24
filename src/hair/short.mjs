@@ -242,7 +242,9 @@ function coat(hair, field, low, studio, {
       station.inset = field.inside(station.d);
     }
     const full = strands(l), narrow = broad ? fine(root, rim) : 0;
-    const members = low ? 1 : studio ? full : Math.round(lerp(ceil(.6 * full), full, narrow)), wide = low ? 2.3 : studio ? 1 : lerp(full > 1 ? 2 : 1.6, 1, narrow), half = .5 * width(l) * wide, tone = 1 + (1 - calm) * .5 * (random() - .5);
+    const members = low ? 1 : studio ? full : Math.round(lerp(ceil(.6 * full), full, narrow)), wide = low ? 2.3 : studio ? 1 : lerp(full > 1 ? 2 : 1.6, 1, narrow), half = .5 * width(l) * wide;
+    // What lies deep in the coat gets less light. In fair hair that is all the depth there is.
+    const tone = (1 + (1 - calm) * .5 * (random() - .5)) * (low ? 1 : lerp(.7, 1.1, pick[2]));
     // A broad card lies as close to its neighbours as the narrow ones it replaces.
     const stand = low ? 1 : 1 / wide;
     for (let m = 0; m < members; m++) {
@@ -271,7 +273,7 @@ function coat(hair, field, low, studio, {
       // Light reaches the roots of hair this short. A card with a dark root and
       // a bright tip would lie on the next like a scale.
       const cropped = low ? 0 : 1 - smoothstep(l, 9, 24);
-      for (let c = start; c < cards.colors.length; c++) cards.colors[c] = gain * lerp(cards.colors[c], mean, .85 * cropped);
+      for (let c = start; c < cards.colors.length; c++) cards.colors[c] = gain * lerp(cards.colors[c], mean, .6 * cropped);
       for (let c = 2 * start / 3 + 1; c < cards.uv.length; c += 2) cards.uv[c] = lerp(.13 * cropped, 1, cards.uv[c]);
     }
   }
@@ -507,7 +509,9 @@ const parted = d => smoothstep(d.z, -.45, .05);
 // At the brow the shorter side turns back across the parting and closes it.
 const closing = (d, away, across) => mix(away, across, smoothstep(d.z, .68, .82));
 // How far a direction lies off a parting. Beyond its ends there is none.
-const off = line => d => abs(line(d)) + .3 * (1 - parted(d)) + .3 * smoothstep(-d.y, -.5, -.3);
+const off = line => d => abs(line(d)) + .3 * (1 - parted(d)) + .3 * smoothstep(-d.y, -.5, -.3) + .2 * smoothstep(d.z, .55, .8);
+// The hair beside it lies nearly flat and rises over a centimetre or two.
+const flat = (d, line) => 1 - .72 * parted(d) * (1 - smoothstep(abs(line(d)), .01, .16));
 const sidePart = cut({
   beside: off(parting),
   count: 4000, seed: 67, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.72, 1.04],
@@ -516,7 +520,7 @@ const sidePart = cut({
   length: (d, rim) => lerp(tapered(rim, 4, 26, .5), parting(d) < 0 ? 70 : lerp(46, 32, parted(d)), top(d)),
   volume: (d, rim) => lerp(1.2 + .15 * tapered(rim, 4, 26, .5),
     (4.5 + 1.5 * smoothstep(-parting(d), 0, .3) * (1 - smoothstep(-parting(d), .5, 1.1)) + 2.5 * front(d) * smoothstep(-parting(d), -.05, .25)) *
-      (1 - .3 * parted(d) * (1 - smoothstep(abs(parting(d)), 0, .05))) * (1 + .1 * sin(31 * d.z + 9 * d.y)), top(d)),
+      flat(d, parting) * (1 + .1 * sin(31 * d.z + 9 * d.y)), top(d)),
   lift: d => lerp(.5, .3 + .25 * front(d) * smoothstep(-parting(d), -.1, .02), top(d)),
   flow: (d, off) => mix(fall(d, .75), mix(from(d, off), parting(d) < 0 ? v(-1, .1, -.3 - .55 * front(d)) : closing(d, v(1, -.5, -.45), v(-1, .1, -.6)), parted(d)), top(d)),
 });
@@ -531,7 +535,7 @@ const crop = cut({
   density: d => 1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12),
   length: (d, rim) => lerp(tapered(rim, 5, 17, .45), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),
   volume: (d, rim) => lerp(1 + .18 * tapered(rim, 5, 17, .45),
-    (4.5 + 3 * front(d) * smoothstep(-cropParting(d), -.05, .25)) * (1 - .3 * parted(d) * (1 - smoothstep(abs(cropParting(d)), 0, .05))), top(d)),
+    (4.5 + 3 * front(d) * smoothstep(-cropParting(d), -.05, .25)) * flat(d, cropParting), top(d)),
   lift: d => lerp(.5, .3 + .35 * front(d) * smoothstep(-cropParting(d), -.1, .02), top(d)),
   flow: (d, off) => mix(fall(d, .6), mix(from(d, off), cropParting(d) < 0 ? v(1, .1, -.2 - .3 * front(d)) : closing(d, v(-1, -.5, -.4), v(1, .1, -.5)), parted(d)), top(d)),
 });
