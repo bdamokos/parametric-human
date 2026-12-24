@@ -91,6 +91,8 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 | `twin_braids` | Twin braids | `braid` | 45,500 | 202,400 | 12,700 | 35,800 | 13,300 |
 | `side_braid` | Side braid | `braid` | 37,900 | 151,700 | 8,100 | 27,800 | 11,100 |
 
+Dyed locs grow out for months before they are dyed again. On dark skin, light ones start with 2 to 4 cm of dark hair at the scalp. `hair: { id: 'locs', color: '#c9a56a', roots: '#5a3d2b' }` names another colour for the roots, and `roots` equal to `color` leaves them out.
+
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 
 ## Materials and export

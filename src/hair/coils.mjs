@@ -1,7 +1,7 @@
 // Curly and coily hair: an afro, short curls, a curly bob, long ringlets,
 // locs and a twist-out. The curl is in the geometry, as bands wound around
 // the centreline of each lock, and in the fibres of its own strand atlas.
-import { CatmullRomCurve3, MathUtils } from 'three';
+import { CatmullRomCurve3, Color, MathUtils } from 'three';
 import { catalog as eyewear } from '../accessories/eyewear.mjs';
 import { lift, measure, trace } from './drape.mjs';
 import { worldPoint } from '../math.mjs';
@@ -1043,12 +1043,21 @@ const longCurls = defineStyle('long_curls', function* ({ crown, lengths, fit, lo
   yield* springs(crown, figure, fit, low, generator(251), 9);
 }, { ...curly });
 
+// Locs take months to grow out a dye. On dark skin, light ones show dark hair at
+// the scalp, unless the recipe gives its colour.
+const hex = /^#[0-9a-f]{6}$/i, bright = c => .2126 * c.r + .7152 * c.g + .0722 * c.b;
+function grownOut({ color, figure, options: { roots, wig } }) {
+  if (roots !== undefined && !(typeof roots === 'string' && hex.test(roots))) throw new TypeError('Expected roots of the hair as #rrggbb');
+  if (roots || wig || figure.years?.grey > .3) return roots ?? color;
+  return bright(new Color(figure.skinHex)) < .16 && bright(new Color(color)) > .08 ? '#2b1e19' : color;
+}
+
 // Shoulder-length locs: over the shoulders at the back, to the collarbone in front.
 const locsStyle = defineStyle('locs', function* ({ lengths, fit, low, figure }) {
   const body = yield* settled(figure, fit);
   lengths.weight = drape(body);
   yield* locs(lengths, fit, low, generator(239), body, figure);
-}, { ...coily, strands: strands('matted'), cards: strandCards, * follicles({ figure, fit }) {
+}, { ...coily, options: ['roots'], grown: grownOut, strands: strands('matted'), cards: strandCards, * follicles({ figure, fit }) {
   const line = hairlineCover(yield* measureLine(figure, fit), { depth: 1, soft: .05 }), { cover } = yield* sections(figure, fit);
   return Object.assign(d => {
     const share = line(d);

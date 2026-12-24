@@ -39,6 +39,24 @@ test('hanging curls and locs follow a few shared guide chains', () => {
   }
 });
 
+// The dark roots end a few centimetres down, and nothing else of the style changes.
+test('light locs on dark skin show dark roots unless the recipe says otherwise', () => {
+  const base = syntheticHuman();
+  const colours = (skinHex, hair) => {
+    const human = assembleHuman(base, { skinHex, hair: { id: 'locs', color: '#c9a56a', ...hair } });
+    const { color, position } = meshes(human, 0).find(m => m.material.name.endsWith('_cards')).geometry.attributes, out = { values: color.array.slice(), heights: position.array.filter((_, i) => i % 3 === 1) };
+    human.dispose();
+    return out;
+  };
+  const even = colours('#e3c0a0'), dyed = colours('#7a4d35'), top = Math.max(...even.heights);
+  const change = even.values.map((value, i) => dyed.values[i] / value);
+  assert.ok(Math.min(...change) < .1 && change.every(share => share < 1.001), 'the roots are dark');
+  assert.ok(change.every((share, i) => share > .999 || even.heights[Math.floor(i / 3)] > top - .2), 'the lengths keep the dye');
+  assert.deepEqual(colours('#7a4d35', { roots: '#c9a56a' }).values, even.values);
+  assert.deepEqual(colours('#7a4d35', { wig: true }).values, even.values);
+  assert.throws(() => colours('#7a4d35', { roots: 'dark' }), /roots/);
+});
+
 // Curls only read as curls when the fibres themselves are curled: the centre
 // of the fibres in a lane has to wander from row to row of the atlas.
 test('curl cards carry coiled fibres and stay within the standard budgets', () => {
