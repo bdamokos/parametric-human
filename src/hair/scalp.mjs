@@ -205,7 +205,10 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
 
 // How far a direction lies inside a hairline, in units of the head's radius,
 // measured to the nearest point of the line: beside a sideburn that is
-// sideways. Negative outside.
+// sideways. Negative outside. A line that is a single height at every angle
+// cannot run back under itself. What juts out over it, such as the point of the
+// temple, comes as `outline.beyond`, a distance of its own, and runs into the
+// line over `outline.blend`.
 const lines = new WeakMap();
 export function insideDistance(outline) {
   if (lines.has(outline)) return lines.get(outline);
@@ -222,10 +225,14 @@ export function insideDistance(outline) {
     }
     return known[id] = inset > 0 ? sqrt(near) : inset;
   }
-  const inside = d => {
+  const line = d => {
     const x = (atan2(d.x, d.z) + PI) / step, y = (clamp(d.y, -1, 1) + 1) * rows / 2, i = min(n - 1, floor(x)), j = min(rows - 1, floor(y)), u = x - i, v = y - j;
     return (1 - v) * ((1 - u) * node(i, j) + u * node(i + 1, j)) + v * ((1 - u) * node(i, j + 1) + u * node(i + 1, j + 1));
   };
+  const { beyond, blend = .1 } = outline, inside = beyond ? d => {
+    const a = line(d), b = beyond(d);
+    return max(a, b) + max(0, blend - abs(a - b)) ** 2 / (4 * blend);
+  } : line;
   lines.set(outline, inside);
   return inside;
 }

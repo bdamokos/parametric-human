@@ -16,8 +16,13 @@ const { clamp, lerp, smoothstep, euclideanModulo } = MathUtils;
 // the fitted head over a grid of directions from the centre of the fit.
 const fields = new WeakMap(), bands = 72, sectors = 144;
 const give = 6;
-function skinField(figure, fit, seed) {
-  if (fields.has(fit)) return fields.get(fit);
+// Where sideburns end, as a share of the height of the ear.
+const sideburns = { short: .72, medium: .45, long: .1 };
+function skinField(figure, fit, seed, sideburn = 'medium') {
+  if (!Object.hasOwn(sideburns, sideburn)) throw new RangeError("Expected sideburn to be 'short', 'medium' or 'long'");
+  if (!fields.has(fit)) fields.set(fit, {});
+  const known = fields.get(fit);
+  if (known[sideburn]) return known[sideburn];
   const { centre, radii } = fit;
   const table = new Float32Array(bands * sectors), loose = new Float32Array(bands * sectors);
   const inner = new Float32Array(bands * sectors).fill(9);
@@ -69,18 +74,19 @@ function skinField(figure, fit, seed) {
     Object.assign(ear, { front: min(ear.front, a), back: max(ear.back, a), upper: max(ear.upper, y), lower: min(ear.lower, y) });
   }
   if (ear.back - ear.front < .15 || ear.upper - ear.lower < .2) Object.assign(ear, { front: 1.42, back: 1.72, upper: -.08, lower: -.58 });
-  // The hairline: brow, temple, a sideburn to the middle of the ear, an arc
+  // The hairline: brow, temple, a sideburn in front of the ear, an arc
   // a few millimetres outside the ear and a nape just under the lobes.
-  const { front, back, upper, lower } = ear, drop = upper - lower, level = lower + .45 * drop;
+  const { front, back, upper, lower } = ear, drop = upper - lower, level = lower + .45 * drop, burn = lower + sideburns[sideburn] * drop;
   const outline = [
-    [0, .45], [.44, .51], [.68, .47], [min(.88, front - .34), .30], [front - .2, level], [front - .07, level - .04 * drop],
+    [0, .45], [.44, .51], [.68, .48], [min(.88, front - .4), .42], [front - .18, burn], [front - .06, burn - .04 * drop],
     [back + .07, level], [back + .3, lower - .1], [PI - .4, lower - .15], [PI, lower - .08],
   ];
   function hairline(angle) {
     const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau)), k = outline.findIndex(([end]) => a <= end);
     if (k < 1) return outline[k < 0 ? outline.length - 1 : 0][1];
-    const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .16);
-    return max(lerp(y, next, smoothstep(a, start, end)), level + (upper + .076 - level) * sqrt(max(0, 1 - x * x)));
+    const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .12);
+    const foot = lerp(burn, level, smoothstep(a, front, back));
+    return max(lerp(y, next, smoothstep(a, start, end)), foot + (upper + .045 - foot) * sqrt(max(0, 1 - x * x)));
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
@@ -108,16 +114,27 @@ function skinField(figure, fit, seed) {
     // A level above the ears. The backing stays over it, out of the sideburns.
     shelf(angle) {
       const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau));
-      return upper + .12 - 1.3 * max(0, front - .45 - a, a - back - .25);
+      return upper + .08 - 1.3 * max(0, front - .45 - a, a - back - .25);
     },
     normal: d => d.clone().divide(radii).normalize(),
     at: (d, height) => d.clone().multiply(radii).multiplyScalar(sample(table, d)).add(centre)
       .addScaledVector(field.normal(d), height + give * sample(loose, d)),
     scale: d => d.clone().multiply(radii).length() * sample(table, d),
   };
+  // The point of the temple: over the sideburn the hair reaches forward to it
+  // from the side of the head, and falls back again below.
+  const from = [front - .1, upper + .32], to = [front - .41, upper + .16], run = [to[0] - from[0], to[1] - from[1]];
+  field.outline.beyond = d => {
+    const a = abs(atan2(d.x, d.z));
+    if (a > front) return -1;
+    // One side reaches a little further than the other.
+    const side = d.x > 0 ? 0 : .02, r = sqrt(1 - d.y * d.y), x = a - from[0] - side, y = d.y - from[1];
+    const t = clamp((x * run[0] * r * r + y * run[1]) / (run[0] * run[0] * r * r + run[1] * run[1]), 0, 1);
+    return lerp(.22, .06, t) - Math.hypot((x - t * run[0]) * r, y - t * run[1]);
+  };
+  field.outline.blend = .16;
   field.inside = insideDistance(field.outline);
-  fields.set(fit, field);
-  return field;
+  return known[sideburn] = field;
 }
 
 // Lays hair made for the convex envelope of a head on the skin itself towards
@@ -137,6 +154,9 @@ export function settle(points, figure, fit, room = 2) {
 
 // The outline of close-cut hair around the measured ears of a figure.
 export const clipperLine = (figure, fit, seed = 5) => skinField(figure, fit, seed).outline;
+// The measured scalp itself: `at(direction, height)`, and how far a direction
+// lies `inside` the hairline.
+export const scalpOf = (figure, fit) => skinField(figure, fit, 5);
 
 const turn = d => euclideanModulo(atan2(d.x, d.z), tau);
 // The top of the head, reaching down to the brow at the front.
@@ -313,8 +333,8 @@ const softNape = (field, cover) => Object.assign(d => lerp(cover(d), .7 * smooth
 // scalp and the softness of the hairline. Fine hairs cross the outline,
 // thinned by `hem`, `wisps` loose ones lift off the surface, and `free` adds loose locks.
 function cut({ field: reshape = field => field, ...spec }) {
-  const build = ({ crown, lengths, fit, low, studio, figure }) => {
-    const field = reshape(skinField(figure, fit, spec.seed)), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
+  const build = ({ crown, lengths, fit, low, studio, figure, options }) => {
+    const field = reshape(skinField(figure, fit, spec.seed, options.sideburn)), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
     const { length, edge = a => .15 + .1 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
     if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1), beside: spec.beside } : {
       edge: spec.solid ?? (() => .05),
@@ -331,6 +351,17 @@ function cut({ field: reshape = field => field, ...spec }) {
     if (spec.stubble) coat(crown, field, low, studio, spec.stubble);
     coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 20), ...spec, count: spec.count * (live ? 1.3 : 1), volume, density: spare, fine });
     if (low) return spec.free?.(lengths, field, low);
+    // No backing lies under the sideburns and round the ears, so the hair is
+    // denser there.
+    const { front, back, lower } = field.ear;
+    if (!spec.bare) coat(crown, field, low, studio, {
+      lane: (d, rim, i) => rim < .05 ? 3 : 1 + i % 2, ...spec, count: 1500, seed: spec.seed + 4, volume, strands: () => 1, fine: () => 1,
+      roots: (i, total, field, height, angle) => {
+        const a = lerp(front - .5, back + .35, angle), foot = max(lower - .1, field.outline(a) - .02);
+        return [i % 2 ? a : -a, lerp(foot, max(foot, field.shelf(a) + .1), height)];
+      },
+      density: (d, rim) => smoothstep(rim, -.02, .08),
+    });
     // Fine short hairs along the outline, sparser the further out they root.
     coat(crown, field, low, studio, {
       ...spec, count: down / .13, fine: () => 1, seed: spec.seed + 1, strands: () => 1, even: .8,
@@ -343,7 +374,6 @@ function cut({ field: reshape = field => field, ...spec }) {
     });
     // A final sparse layer following this cut's ear and nape fit. Keep
     // the clipped ends short even where the fade is down to stubble.
-    const { front, back } = field.ear;
     if (!spec.bare) fringe(crown, fit, low, {
       seed: spec.seed + 3, clip: { field, length }, flyaways: false,
       bands: { brow: [0, front - .34], sideburn: [front - .34, front - .13],
@@ -358,8 +388,8 @@ function cut({ field: reshape = field => field, ...spec }) {
     });
     spec.free?.(lengths, field, low);
   };
-  const follicles = ({ fit, figure }) => {
-    const field = reshape(skinField(figure, fit, spec.seed));
+  const follicles = ({ fit, figure, options }) => {
+    const field = reshape(skinField(figure, fit, spec.seed, options.sideburn));
     const cover = spec.cover ? spec.cover(field) : softNape(field, hairlineCover(field.outline));
     return spec.beside ? partedCover(cover, spec.beside) : cover;
   };
@@ -392,12 +422,10 @@ const buzz = cut({
 const fadeEdge = a => -.205 + .054 * sin(9 * abs(a) + 1.4) - .65 * smoothstep(abs(a), 1.5, 2.4);
 const fadeField = field => {
   const outline = a => max(field.outline(a), fadeEdge(a));
-  // The gradient is steeper over the ear, where there is less room for it.
-  const near = insideDistance(outline), steep = d => 1 + .5 * exp(-(((abs(atan2(d.x, d.z)) - 1.57) / .3) ** 2));
-  return { ...field, outline, inside: d => near(d) * steep(d) };
+  // The front line stays crisp from the brow to the sideburn. The clippers grade
+  // upwards from the ears and the nape.
+  return { ...field, outline, inside: d => min(3.2 * field.inside(d), d.y - fadeEdge(atan2(d.x, d.z))) };
 };
-// Over the temples the hair runs at full tone almost to the line.
-const edged = (d, rim) => rim * (1 + 3 * smoothstep(d.z, .16, .44) * smoothstep(d.y, .1, .34));
 const grade = (d, rim) => smoothstep(rim, .14, .68 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
 // The scissors take over from the clippers higher up, or the top would end in a ledge.
@@ -413,8 +441,8 @@ const fadeSides = {
     return [a, low + max(1.3 - .75 * smoothstep(cos(a), -.2, .5), .86 - low) * ((row + height) / ceil(total / around)) ** 1.1];
   },
   // Shorter stubble is part of the follicle layer.
-  length: (d, rim) => .86 + 8.6 * grade(d, edged(d, rim)),
-  volume: (d, rim) => .55 + 1.6 * grade(d, edged(d, rim)),
+  length: (d, rim) => .86 + 8.6 * grade(d, rim),
+  volume: (d, rim) => .55 + 1.6 * grade(d, rim),
   lift: () => .21,
   flow: d => fall(d, .24, .08),
   width: l => 1.2 + .3 * l,
@@ -422,10 +450,10 @@ const fadeSides = {
   strands: () => 1,
   stepsAt: l => l > 5 ? 2 : 1,
   density(d, rim) {
-    return smoothstep(edged(d, rim), .2, .62) * (1 - .7 * smoothstep(fadeBlend(d), .5, 1));
+    return smoothstep(rim, .18, .8) ** 1.6 * (1 - .7 * smoothstep(fadeBlend(d), .5, 1));
   },
   lane(d, rim, i) {
-    const level = 2.55 * smoothstep(edged(d, rim), .24, .62);
+    const level = 2.55 * smoothstep(rim, .24, .62);
     return 3 - Math.floor(level + (i * .61803398875) % 1);
   },
 };
