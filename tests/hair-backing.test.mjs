@@ -24,8 +24,9 @@ for (const file of files) for (const hair of file.startsWith('male') ? ['long'] 
       const from = 200 * MathUtils.DEG2RAD, { dark, shown } = backingShown(human, from), flat = backingShown(human, from, { depth: () => 0 }).shown, where = JSON.stringify(head);
       // Half a percent, scattered over the hair, already reads as tears.
       assert.ok(dark < .002, where + ' shows dark backing on ' + (100 * dark).toFixed(2) + '% of the hair');
-      // Drawn where it lies, it would cut through the strands.
-      assert.ok(shown < .8 * flat, where + ' shows the backing on ' + (100 * shown).toFixed(1) + '% of the hair, ' + (100 * flat).toFixed(1) + '% if it were not drawn deeper');
+      // Drawn where it lies, it would cut through the strands. Below half a
+      // percent there is nothing left to hide.
+      assert.ok(shown < Math.max(.005, .8 * flat), where + ' shows the backing on ' + (100 * shown).toFixed(1) + '% of the hair, ' + (100 * flat).toFixed(1) + '% if it were not drawn deeper');
     }
     physics.dispose();
     human.dispose();

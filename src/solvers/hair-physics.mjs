@@ -100,7 +100,8 @@ export function extractHairColliders(figure, meshes) {
     // The body is bound with its arms out. Hair is styled with them down: a
     // little back and against the body, however broad that is.
     const down = out => new Vector3(out * Math.sign(shoulder.x), -1, -hung.back).setLength(shoulder.distanceTo(elbow)).add(shoulder).toArray();
-    if (colliders.at(-1)?.name === 'upperarm_' + s) colliders.at(-1).hanging = [.1, .15].map(down);
+    // Raised beside the head they leave the hair on it some room.
+    if (colliders.at(-1)?.name === 'upperarm_' + s) Object.assign(colliders.at(-1), { hanging: [.1, .15].map(down), leaves: { skull: .04 } });
   }
   return [...colliders, ...extractWornColliders(figure)];
 }

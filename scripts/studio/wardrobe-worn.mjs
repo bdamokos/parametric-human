@@ -91,23 +91,23 @@ const outfits = {
   block_heel: ['pintuck_blouse', slate, 'block_heel'],
 };
 
-const model = (skinHex, id, color, irisHex, morphs) => ({ skinHex, hair: { id, color }, irisHex, morphs });
+const model = (skinHex, id, color, irisHex, morphs, age) => ({ skinHex, hair: { id, color }, irisHex, morphs, age });
 const cast = {
   female: [
     model('#cc9577', 'bob', '#743d26', '#547471', { face_narrow: .22 }),
     model('#89533d', 'bun', '#241e25', '#4b3127', { face_soft: .44 }),
     model('#dda982', 'ponytail', '#39241e', '#514133', { face_narrow: .56 }),
-    model('#b37759', 'short', '#261c1e', '#65432c', { adult_age: .45 }),
+    model('#b37759', 'short', '#261c1e', '#65432c', {}, 47),
     model('#deaa8d', 'bun', '#794b2a', '#45616f', { face_soft: .42 }),
     model('#985d45', 'ponytail', '#352125', '#56392c', { face_narrow: .27 }),
   ],
   male: [
     model('#996349', 'short', '#291f1d', '#564539', { face_narrow: .3 }),
-    model('#da9d7c', 'short', '#693a24', '#527472', { adult_age: .28 }),
+    model('#da9d7c', 'short', '#693a24', '#527472', {}, 39),
     model('#774330', 'short', '#201920', '#4e3827', { face_soft: .43 }),
     model('#d5a580', 'bun', '#392722', '#625441', { face_narrow: .58 }),
     model('#b5795a', 'short', '#4a3027', '#584c33', { face_soft: .52 }),
-    model('#c19273', 'short', '#70635a', '#576577', { adult_age: .72 }),
+    model('#c19273', 'short', '#4a3b30', '#576577', {}, 61),
   ],
 };
 

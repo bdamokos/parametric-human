@@ -71,7 +71,7 @@ export function createMouth(figure) {
       mesh.geometry = source;
       releaseShared(geometry, source);
     });
-    levels.push(prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level));
+    levels.push(prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level, maps));
   }
   filmMouth(lod[0]);
   const light = lightMouth(figure, toMouth, levels);
