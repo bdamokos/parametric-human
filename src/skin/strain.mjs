@@ -7,8 +7,8 @@
 // first layer of creases, across the second, and the change of area. The
 // shader and `sumStrain` add them up with the weights that move the face.
 import { DataTexture, DataUtils, HalfFloatType, NearestFilter, RGBAFormat } from 'three';
-import { openingAt } from './creases.mjs';
-import { onHead } from './chart.mjs';
+import { foldPull, openingAt } from './creases.mjs';
+import { chartAt, onHead } from './chart.mjs';
 import { contract } from '../contract.mjs';
 
 export const COLUMNS = 32; // vertices per row of the table
@@ -70,13 +70,17 @@ export function strainTable(mesh, names) {
     for (let j = 0; j < 3; j++) open[i + j] /= l;
   }
 
-  const rows = new Int32Array(count).fill(-1), used = [];
+  const rows = new Int32Array(count).fill(-1), used = [], spots = [];
   const rowOf = new Int32Array(places.size).fill(-1);
   for (let i = 0; i < count; i++) {
     if (place[i] < 0 || !area[place[i]]) continue;
-    if (rowOf[place[i]] < 0) rowOf[place[i]] = used.push(place[i]) - 1;
+    if (rowOf[place[i]] < 0) {
+      rowOf[place[i]] = used.push(place[i]) - 1;
+      spots.push(chartAt(uv.getX(i), uv.getY(i)));
+    }
     rows[i] = rowOf[place[i]];
   }
+  const nameOf = Object.fromEntries(names.map(name => [index[name], name]));
   const values = new Float32Array(4 * width * used.length), sum = new Float64Array(6 * places.size);
   for (const t of targets) {
     const d = deltas[t].array;
@@ -103,6 +107,7 @@ export function strainTable(mesh, names) {
     used.forEach((at, row) => {
       const o = 4 * (row * width + t - first);
       for (let j = 0; j < 3; j++) values[o + j] = sum[3 * at + j] / area[at];
+      values[o + 1] += foldPull(nameOf[t], ...spots[row]);
     });
   }
   const table = { first, width, targets, rows, values, count: used.length, texture: null };

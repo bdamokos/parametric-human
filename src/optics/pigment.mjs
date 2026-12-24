@@ -42,11 +42,11 @@ export function irisTone(hex) {
   return c;
 }
 
-// Pigment round the pupil and in the freckles: brown in a light eye, a deeper
+// Pigment round the pupil and in the freckles: brown in a light eye, a warmer
 // shade of the same brown in a dark one.
 export function pigmentTone(tone) {
   const light = .2126 * tone.r + .7152 * tone.g + .0722 * tone.b;
-  return new Color(.115, .066, .030).lerp(new Color(tone.r * .72, tone.g * .60, tone.b * .5), 1 - smoothstep(light, .05, .11));
+  return new Color(.115, .066, .030).lerp(new Color(tone.r * .95, tone.g * .78, tone.b * .55), 1 - smoothstep(light, .05, .11));
 }
 
 function tiled(frequency, random) {
@@ -123,7 +123,8 @@ export function stroma(width, height) {
       }
       let value = front.light[j] + open * (.4 * deep.light[i] - front.light[j]);
       value *= (1 + .14 * wide[x] + .09 * group[x]) * (1 - .2 * fold) * (1 - .14 * inside);
-      value += .11 * ridge * (1 - open);
+      // The stroma is thickest and palest round the collarette.
+      value = (value + .11 * ridge * (1 - open)) * (1.2 - .36 * smoothstep(t, .28, .85));
       const ruff = 1 - smoothstep(t, .012 + .010 * (1 + scallop[x]), .036 + .012 * (1 + scallop[x]));
       light[i] = value * (1 - .82 * ruff) * (1 - .6 * smoothstep(t + .012 * group[x], .80, .99));
       relief[i] = (1 - open) * (.6 + front.relief[j]) + open * .25 * deep.relief[i] + .75 * ridge - .3 * fold - .35 * inside;
@@ -168,6 +169,12 @@ export function mapped(data, width, height, name) {
   texture.generateMipmaps = texture.needsUpdate = true;
   return texture;
 }
+
+// Where the white slides over the edge of the cornea it hides the light behind
+// the iris: a soft dark ring, bluish on its outer side. RIM gives the start of
+// the ring as a share of the iris angle and its darkness, COOL the colour that
+// the white keeps at the very edge, HAZE how far that reaches in radians.
+export const RIM = [.76, .82], COOL = [.62, .74, .92], HAZE = .10;
 
 // The white of the eye, laid out by angle from the pupil up to SPAN with the
 // nose to the left. Red is blood in the fine vessels, green a diffuse flush,

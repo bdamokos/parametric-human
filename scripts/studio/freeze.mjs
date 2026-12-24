@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { Color, Vector3 } from 'three';
-import { eachSurface } from './surfaces.mjs';
+import { eachSurface, splitMetal } from './surfaces.mjs';
 
 const stored = new WeakMap();
 function save(out, texture) {
@@ -53,7 +53,7 @@ export function freeze(out, name, h, camera) {
         srgb: m.map.colorSpace === 'srgb', alpha: m.transparent && !m.userData.finish, cutoff: m.alphaTest, bump: m.bumpScale,
         fabric: m.map.name === 'Cotton' || ['knit', 'felt', 'fabric', 'leather'].includes(m.userData.finish), uv: [...g.attributes.uv.array] };
     }
-    meshes.push(surface);
+    meshes.push(...splitMetal(surface, mesh));
   });
   writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, level: h.level.name, ...camera }));
   console.log(name);

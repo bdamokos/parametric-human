@@ -600,7 +600,10 @@ function appraise(crew, g, { axes, outline }) {
   return angle => {
     const { elbow, strain, effort, w } = at(angle);
     let cost = preferred === undefined ? effort : .02 * effort + 3 * (1 - Math.cos(angle - preferred));
-    cost += 8 * strain + 400 * strain ** 2 + 2 * w.excess + 12 * w.excess ** 2;
+    // Even a small twist at a wrist limit can prise a key out of a
+    // pinch. Budget for it along the path while the grip bears weight.
+    const alignment = g.asked.holdOrientation ? 1 + 80 * g.contact : 1;
+    cost += 8 * strain + 400 * strain ** 2 + alignment * (2 * w.excess + 12 * w.excess ** 2);
     for (const t of [0, .35, .7]) {
       const depth = scale * thickness(radii.lower, t) - .004 - crew.body.distance(outline, p.copy(elbow).lerp(c.wrist, t), n);
       if (depth > 0) cost += 15 * depth + 4000 * depth ** 2;
