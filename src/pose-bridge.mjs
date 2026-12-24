@@ -13,6 +13,7 @@ import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation }
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces, motionStates } from './shared/cloth.mjs';
 import { findLap, restHands } from './shared/lap-hands.mjs';
+import { incomplete } from './shared/pose-grid.mjs';
 import { limitRoll, shoulderGirdle } from './shared/shoulder-girdle.mjs';
 import { checkPose } from './shared/pose-names.mjs';
 import { groundPose } from './support-fit.mjs';
@@ -260,6 +261,7 @@ export function createPoseBridge(figure, options = {}) {
   function settleArms(drapeClothes) {
     if (!hanging) return;
     const level = drapeClothes();
+    if (incomplete()) return;
     if (sampleClothes(figure.skeleton, level) < 1e-6 && !hanging.seated) return;
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
