@@ -58,7 +58,7 @@ export function tightness(weights) {
  * the lining of the lips at rest, in a full smile or in a laugh. A child has
  * little there.
  */
-export function slackOf({ d, up, lining }, rest, deltas) {
+export function slackOf({ d, up, lining, own }, rest, deltas) {
   const out = new Float32Array(d.length).fill(Infinity);
   const [felt, ...raise] = [FELT, 'expr_upper_lip_raise_l', 'expr_upper_lip_raise_r'].map(name => deltas.get(name));
   for (const [smiles, laughs] of [[0, 0], [1, 0], [1, .5]]) {
@@ -79,11 +79,12 @@ export function slackOf({ d, up, lining }, rest, deltas) {
     });
   }
   // The skin bends evenly: beside a point that has to stay, others stay as well.
-  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), tight = skin.filter(v => out[v] < TIGHT), own = out.slice();
+  // Only the points of the plain body count, so that a subdivided one smiles alike.
+  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), tight = skin.filter(v => own[v] && out[v] < TIGHT), first = out.slice();
   for (const v of skin) for (const w of tight) {
     if (up[v] > 0 !== up[w] > 0) continue;
     const apart = hypot(rest[3 * v] - rest[3 * w], rest[3 * v + 1] - rest[3 * w + 1], rest[3 * v + 2] - rest[3 * w + 2]);
-    out[v] = min(out[v], own[w] + EVEN * apart);
+    out[v] = min(out[v], first[w] + EVEN * apart);
   }
   return out;
 }
