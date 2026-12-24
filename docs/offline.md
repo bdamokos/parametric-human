@@ -71,7 +71,10 @@ Without `--turn` the script looks for a direction with the main light from the s
 Eyes at rest have the wide pupils of a dim room. Give the figure those of a bright day before you write it:
 
 ```js
-human.setPose({ ...pose, pupilSize: pupilSizeFor(pupilDiameter(3000)) }); // cd/m², from 'parametric-human/solvers'
+import { pupilDiameter, pupilSizeFor } from 'parametric-human/solvers';
+
+const pupilSize = pupilSizeFor(pupilDiameter(3000)); // cd/m²
+human.setPose({ surfaceY: 0, joints: { head: { yaw: 9 } }, pupilSize });
 ```
 
 ## Folds in clothes
@@ -85,6 +88,10 @@ Wear shows below the size of a fold. Shirts, trousers and coats get small dents 
 The clothes come to rest on the body, the shoes and everything else that is attached to `human.root` without following a joint, such as the seat:
 
 ```js
+import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three';
+
+const bench = new Mesh(new BoxGeometry(1.2, .05, .4), new MeshStandardMaterial());
+bench.position.set(0, .425, .05);
 human.setPose({ seat: true, surfaceY: .45, joints: { hip_l: { raise: 85 }, hip_r: { raise: 85 }, knee_l: { flex: 85 }, knee_r: { flex: 85 } } });
 human.root.attach(bench);
 writeFigure('figures/ada-sitting', describeFigure(human));
