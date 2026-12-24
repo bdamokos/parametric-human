@@ -1,7 +1,7 @@
 // Lay pattern pieces against the *finished* shell. Use a small 2D index
 // to trace through its panels, keeping seams and fasteners above wrinkles.
 import { BufferGeometry, Float32BufferAttribute, Triangle, Vector3 } from 'three';
-import { bindGarment, transferSkin } from '../garment.mjs';
+import { bindGarment, transferring } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { panelGrain } from './textiles.mjs';
@@ -197,7 +197,7 @@ export function* sew(ctx, decorate) {
   trim.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   if (metals.some(Boolean)) trim.setAttribute('metalness', new Float32BufferAttribute(metals, 1));
   const outward = new Float32Array(positions.length);
-  transferSkin(trim, mesh, { outward });
+  yield* transferring(trim, mesh, { outward });
   yield;
   faceOut(positions, indices, pieces, outward);
   trim.setIndex(indices);

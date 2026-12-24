@@ -44,7 +44,7 @@ function pattern(spec, decorate) {
       const material = textile('feet', own, simple, spec.weave ?? 'leather');
       if (spec.polished) polish(material);
       yield;
-      const mesh = bindGarment(figure, own(build.finish()), material);
+      const mesh = bindGarment(figure, own(yield* build.finish()), material);
       if (build.cords.length) motionPanel(figure, mesh, 'cords', build.cords);
       yield;
       const restore = figure.lod.map(meshes => {

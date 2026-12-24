@@ -4,6 +4,7 @@ import { withHardware } from './wardrobe/textiles.mjs';
 import { attachMesh } from './attach.mjs';
 import { triangleCells } from './shared/closest.mjs';
 import { plain, releaseShared, shareGeometry } from './geometry.mjs';
+import { finish } from './shared/pose-grid.mjs';
 
 // The whole body surface, also after hideCovered has left part of it out.
 const fullIndex = geometry => geometry.userData.fullIndex ?? geometry.index;
@@ -126,11 +127,13 @@ export function nearestSkin(bodyMesh, maxDistance = .15) {
 
 // Copy interpolated skin weights from the nearest point on the fitted body.
 // `outward` receives the way the body faces there, three numbers per vertex.
-export function transferSkin(geometry, bodyMesh, { maxDistance = .15, outward } = {}) {
+export const transferSkin = (...given) => finish(transferring(...given));
+export function* transferring(geometry, bodyMesh, { maxDistance = .15, outward } = {}) {
   const nearest = nearestSkin(bodyMesh, maxDistance), { position } = geometry.attributes;
   const joints = new Uint16Array(position.count * 4), weights = new Float32Array(position.count * 4);
   const p = new Vector3(), normal = new Vector3();
   for (let i = 0; i < position.count; i++) {
+    if (!(i % 512)) yield;
     const skin = nearest(p.fromBufferAttribute(position, i), outward && normal);
     if (!skin) throw new RangeError('Garment vertex ' + i + ' is more than ' + maxDistance + ' m from the body');
     if (outward) normal.toArray(outward, 3 * i);
@@ -206,7 +209,8 @@ function relaxFabric(geometry, around, inset, ease) {
 // Cut a close-fitting garment from the fitted body surface. cover(point, vertex)
 // returns how far inside the garment a vertex lies, in metres. Triangles are
 // trimmed where it reaches zero, so hems are clean at any level of detail.
-export function cutGarment(bodyMesh, cover, { thickness = .005, ease = 0 } = {}) {
+export const cutGarment = (...given) => finish(cutting(...given));
+export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0 } = {}) {
   const body = bodyMesh.geometry, points = fittedPositions(bodyMesh);
   let index = fullIndex(body);
   if (body.attributes.uv) {
@@ -222,6 +226,7 @@ export function cutGarment(bodyMesh, cover, { thickness = .005, ease = 0 } = {})
   const surface = new BufferGeometry().setAttribute('position', new BufferAttribute(points, 3)).setIndex(index);
   surface.computeVertexNormals();
   const normals = surface.attributes.normal, p = new Vector3(), n = new Vector3();
+  yield;
   const depth = Float64Array.from({ length: points.length / 3 }, (_, i) => cover(p.fromArray(points, 3 * i), i));
   const blendSkin = skinBlender(body.attributes), made = new Map(), position = [], joints = [], weights = [], inset = [], triangles = [];
   // A garment vertex on the body edge a-b, where t is the share of b.
@@ -241,6 +246,7 @@ export function cutGarment(bodyMesh, cover, { thickness = .005, ease = 0 } = {})
     return made.size - 1;
   }
   for (let k = 0; k < index.count; k += 3) {
+    if (!(k % 24576)) yield;
     const ids = [0, 1, 2].map(j => index.getX(k + j)), ring = [];
     ids.forEach((a, j) => {
       const b = ids[(j + 1) % 3];
@@ -252,7 +258,9 @@ export function cutGarment(bodyMesh, cover, { thickness = .005, ease = 0 } = {})
     for (let j = 2; j < ring.length; j++) triangles.push(ring[0], ring[j - 1], ring[j]);
   }
   if (!triangles.length) throw new RangeError('The garment covers no part of the body');
+  yield;
   const around = evenSkin(joints, weights, triangles, inset, made.size, 16);
+  yield;
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
   geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
   geometry.setAttribute('skinWeight', new BufferAttribute(new Float32Array(weights), 4));

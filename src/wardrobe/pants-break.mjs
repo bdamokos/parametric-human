@@ -246,20 +246,22 @@ export function trouserBreak(figure, fit, spec) {
       }
       return true;
     }
-    function measure() {
+    function* measure() {
       if (shapes) return;
       const meshes = figure.lod[0].filter(m => surfaces.includes(m.material.name)).map(mesh => ({
         mesh, ...mesh.geometry.attributes, position: fittedPositions(mesh), index: mesh.geometry.index.array }));
       const bow = motionPanels(figure).flatMap(({ mesh, kind, data }) => kind === 'cords' && mesh.material.name === surfaces[0]
         ? data.filter(cord => cord.foot === leg.sign).map(cord => ({ cord, mesh })) : []);
-      const colliders = footColliders(figure, meshes, leg, span, bow);
+      const colliders = yield* footColliders(figure, meshes, leg, span, bow);
+      // Someone may have finished it in the meantime.
+      if (shapes) return;
       flattenBow(bow, colliders.foot, leg);
       shell = legShell(leg, colliders, spec);
       refine(leg.draft, base);
       shapes = legShapes(shell, leg.lower.clone().invert());
     }
     function measured() {
-      if (!shapes && !missing(leg, 'shoe', function* () { measure(); })) measure();
+      if (!shapes && !missing(leg, 'shoe', measure)) finish(measure());
       return !!shapes;
     }
     leg.ask = () => {

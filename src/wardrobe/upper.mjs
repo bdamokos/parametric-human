@@ -16,7 +16,7 @@ import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
-import { finish } from '../shared/pose-grid.mjs';
+import { finish, made } from '../shared/pose-grid.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
@@ -63,7 +63,7 @@ export function upper(spec) {
           return Math.min(p.y - belt, collar);
         }
         const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder };
-        const { geometry, depth, inset, seam } = bodice(ctx, cover);
+        const { geometry, depth, inset, seam } = yield* bodice(ctx, cover);
         own(geometry);
         yield;
         Object.assign(ctx, { geometry, inset });
@@ -77,15 +77,15 @@ export function upper(spec) {
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
         yield;
-        const interior = tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
+        const interior = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
         yield;
         const mesh = bindGarment(figure, geometry, material, { lod: level });
         yield;
-        const tail = spec.extend?.({ ...ctx, mesh, inset: interior });
+        const tail = yield* made(spec.extend?.({ ...ctx, mesh, inset: interior }));
         if (tail) fits[level].push(tail);
         yield;
         const details = spec.decorate && (yield* sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate));
-        if (details) spec.finishDetails?.(details, ctx);
+        if (details) yield* made(spec.finishDetails?.(details, ctx));
         if (details) trimPockets(figure, slot, level, details);
         yield;
         garmentGrain(figure, mesh, 'bodice');
@@ -158,7 +158,7 @@ export function upper(spec) {
         const outer = slot === 'outerwear';
         if (!spec.waistRise && (outer || !coversTop(recipe))) {
           const own = figure.lod.map(level => level.filter(m => m.material.name === material.name));
-          trunk = trunkFit(figure, own, {
+          trunk = yield* trunkFit(figure, own, {
             belt, top: belt + .23, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
             stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, calmed: outer ? 0 : .5, heavy: outer ? 3 : 0, shares: Object.values(contract.pose.trunkShares),
             beneath: figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom', outer && 'Garment_top'].includes(m.material.name)),

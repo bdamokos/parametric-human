@@ -74,7 +74,7 @@ export function* createMouth(figure) {
       releaseShared(geometry, source);
     });
     yield;
-    levels.push(prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level, maps));
+    levels.push(yield* prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level, maps));
   }
   yield;
   filmMouth(lod[0]);

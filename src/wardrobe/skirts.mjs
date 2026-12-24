@@ -46,7 +46,7 @@ function skirt(pattern) {
       for (const level of [0, 1]) {
         yield;
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
-        pieces.push(skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
+        pieces.push(yield* skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
           pattern, design, top ? pattern.bodice.waistRise : 0));
       }
       if (top) pieces.unshift(top);

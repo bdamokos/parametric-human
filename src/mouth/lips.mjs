@@ -9,7 +9,7 @@ import { BufferAttribute, Vector3 } from 'three';
 import { plain } from '../geometry.mjs';
 import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
-import { slackOf, smile, smileOf, tightness } from './smile.mjs';
+import { measureSlack, smile, smileOf, tightness } from './smile.mjs';
 
 const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
@@ -39,7 +39,7 @@ export function chartAt(uv, i) {
 const charts = new WeakMap();
 
 // The columns as barycentric samples of the mesh, and the vertices around them.
-function readChart(geometry) {
+function* readChart(geometry) {
   const { uv1, position } = geometry.attributes;
   if (charts.has(uv1)) return charts.get(uv1);
   const ids = [], at = [], lookup = new Int32Array(position.count).fill(-1), flat = plain(uv1);
@@ -61,6 +61,7 @@ function readChart(geometry) {
   // A subdivided body closes its lips exactly like the plain one.
   const { array } = geometry.userData.sourceIndex ?? geometry.index, lining = new Map(), own = new Uint8Array(ids.length);
   const inner = v => at[v][0] < -2 && at[v][0] > -40;
+  yield;
   for (let f = 0; f < array.length; f += 3) {
     const a = lookup[array[f]], b = lookup[array[f + 1]], c = lookup[array[f + 2]];
     if (a < 0 && b < 0 && c < 0) continue;
@@ -87,9 +88,9 @@ function readChart(geometry) {
   return chart;
 }
 
-export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
+export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
   const press = PRESS[lod];
-  const chart = readChart(mesh.geometry), { ids } = chart, n = ids.length;
+  const chart = yield* readChart(mesh.geometry), { ids } = chart, n = ids.length;
   const rest = new Float64Array(3 * n), p = new Vector3(), m = toMouth.elements;
   ids.forEach((i, v) => p.fromArray(positions, 3 * i).applyMatrix4(toMouth).toArray(rest, 3 * v));
   // Morph targets that reach the mouth, turned into the same frame.
@@ -106,6 +107,7 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
     }
     if (size > .02) deltas.set(name, delta);
   }
+  yield;
   // Where each vertex sits between two columns, and how far a lip carries it.
   const place = new Float32Array(n), top = new Float32Array(n), flesh = new Float32Array(n);
   const wall = (v, x, h) => maps[w0(top[v]) ? 'lower' : 'upper'].wall.at(x, h);
@@ -122,9 +124,10 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
   const { uv1 } = mesh.geometry.attributes, distance = new Float32Array(uv1.count);
   for (let i = 0; i < distance.length; i++) distance[i] = chartAt(uv1, i)?.[0] ?? 99;
   mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
+  const slack = yield* measureSlack(chart, rest, deltas, wall);
   const level = {
     mesh, chart, rest, deltas, place, top, flesh, n, base: position.array.slice(),
-    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), slack: slackOf(chart, rest, deltas, wall), smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
+    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), slack, smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
     fit: null, hidden: new Float64Array(COLUMNS), open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
   // The fitted face at rest decides how far its lips are from meeting.

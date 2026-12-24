@@ -286,12 +286,12 @@ export function sewOxford(ctx, cut, dye, trim, buttoned) {
 // the head turns, with the points anchored to the chest.
 // A coat holds the lower half of the collar. Up to its roll line the shirt
 // reads the weights of the wool, so a turning head moves both as one.
-function collarWeights({ figure, neck, geometry, shoulder }, cut, mesh) {
+function* collarWeights({ figure, neck, geometry, shoulder }, cut, mesh) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const bones = figure.skeleton.bones;
   const chest = bones.indexOf(figure.bones.spine_03);
   const throat = bones.indexOf(figure.bones.neck_01);
-  const wool = cut.rolls && smoothSkin(geometry, mesh.geometry, neck, shoulder);
+  const wool = cut.rolls && (yield* smoothSkin(geometry, mesh.geometry, neck, shoulder));
   for (let i = 0; i < position.count; i++) {
     const z = position.getZ(i) - neck.z;
     const rise = position.getY(i) - neck.y + .15 * z;
@@ -328,7 +328,7 @@ export function* turndown(ctx, cut, dye, trim, buttoned, bind) {
       }
     });
     yield;
-    collarWeights(ctx, cut, mesh);
+    yield* collarWeights(ctx, cut, mesh);
     mesh.userData.shirtPart = piece === band ? 'stand' : 'fall';
   }
 }

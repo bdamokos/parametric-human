@@ -72,6 +72,7 @@ export function* installOptics(figure, recipe) {
     // Plugins can inspect the fitted surfaces before the first pose.
     update({});
     yield;
+    yield* lids?.contact.ready() ?? [];
     lids?.pose();
   } catch (error) {
     dispose();
@@ -81,6 +82,8 @@ export function* installOptics(figure, recipe) {
   return {
     // Put the lids back to the skin's own shape, as before the first pose.
     restore,
+    // Read the skin again once it is the one that will be drawn.
+    ready: () => lids?.contact.ready() ?? [],
     update(entry) {
       restore();
       return update(entry);

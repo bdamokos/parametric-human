@@ -116,10 +116,11 @@ function patches(next) {
  * Only `rich` meshes shade their hollows. `folds` is how far the folds of the
  * throat stand open.
  */
-export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, uneven = 0, folds = 0 }) {
+export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, uneven = 0, folds = 0 }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
+  yield;
   const names = skeleton.bones.map(b => b.name);
   const at = new Map();
   skeleton.bones.forEach((bone, i) => at.set(bone.name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())));
@@ -166,6 +167,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
   }
   const joints = ['index', 'middle', 'ring', 'pinky'].flatMap(f => [f + '_01', f + '_02', f + '_03']).concat('thumb_02', 'thumb_03');
   for (let i = 0; i < n; i++) {
+    if (!(i % 2048)) yield;
     p.fromBufferAttribute(position, i);
     m.fromBufferAttribute(normal, i);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0;

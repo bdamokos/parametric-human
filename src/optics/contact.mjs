@@ -1,4 +1,5 @@
 import { MathUtils, Triangle, Vector3 } from 'three';
+import { finish } from '../shared/pose-grid.mjs';
 import { upload } from '../shared/upload.mjs';
 import { sourceFaces } from './lidline.mjs';
 import { COLUMNS } from './material.mjs';
@@ -198,12 +199,13 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
 
   // A coarse skin has too few vertices to find its own way shut. Take the way
   // of the nearest point on the first skin, on the same side of the lid.
-  function trail(part, first) {
+  function* trail(part, first) {
     const { influences } = first, shut = new Float32Array(influences.length), way = new Float32Array(3 * part.n);
     shut[first.targets.find(t => t.name === 'blink').index] = 1;
     first.influences = shut;
     for (let e = 0; e < 2; e++) {
       Object.assign(first.eyes[e], { forward: new Vector3(0, 0, 1), weight: 1, closed: 1, sunk: 1, dip: 0 });
+      yield;
       solve(first, e);
       const faces = [], list = first.faces[e], at = k => new Vector3().fromArray(first.base, 3 * k);
       for (let j = 0; j < list.length; j += 3) {
@@ -212,6 +214,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       }
       const near = new Vector3(), share = new Vector3(), spot = new Vector3();
       for (let k = part.from[e]; k < part.from[e + 1]; k++) {
+        if (!(k % 64)) yield;
         const p = new Vector3().fromArray(part.base, 3 * k), normal = new Vector3().fromArray(part.baseNormal, 3 * k);
         let least = Infinity, ids;
         for (const f of faces) {
@@ -226,6 +229,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     }
     first.influences = influences;
     first.solved.fill(false);
+    yield;
     unturned(part, way);
     return way;
   }
@@ -384,8 +388,13 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     return out;
   }
 
-  function bind() {
-    bound = meshes().map((mesh, i) => bindMesh(mesh, eyes, lines[i]));
+  function* bind() {
+    const parts = [];
+    for (const [i, mesh] of meshes().entries()) {
+      parts.push(bindMesh(mesh, eyes, lines[i]));
+      yield;
+    }
+    bound = parts;
     for (const part of bound) {
       fit(part);
       // Margins at rest, before anything reads them.
@@ -409,8 +418,19 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
         own[e].margin = { upper, lower, across, step: heights[0].map((h, c) => heights[1][c] - h) };
         return own[e];
       });
-      prepare(part, part === bound[0] ? undefined : trail(part, bound[0]));
+      yield;
+      prepare(part, part === bound[0] ? undefined : yield* trail(part, bound[0]));
+      yield;
     }
+    stale = true;
+  }
+
+  // The parts are bound late because subdivision replaces the body geometry.
+  function* ready() {
+    if (bound?.every(({ mesh, geometry }) => mesh.geometry === geometry)) return;
+    if (bound) restore();
+    bound = undefined;
+    yield* bind();
   }
 
   // Decide where the lids of one eye meet.
@@ -785,16 +805,9 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
   return {
     // Whether each eye's lids moved since the caller last cleared its flag.
     moved,
-    // The parts are bound late because subdivision replaces the body geometry.
+    ready,
     apply(forward, weight, dip) {
-      if (bound && bound.some(({ mesh, geometry }) => mesh.geometry !== geometry)) {
-        restore();
-        bound = undefined;
-      }
-      if (!bound) {
-        bind();
-        stale = true;
-      }
+      finish(ready());
       let any = false;
       for (let e = 0; e < 2; e++) {
         if (!changed(e, forward[e], weight[e], dip[e])) continue;

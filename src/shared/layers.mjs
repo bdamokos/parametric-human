@@ -418,7 +418,8 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
   }
 
   function nearest(i) {
-    const away = Float64Array.from({ length: size }, (_, j) => Math.hypot(...[0, 1, 2].map(a => pattern[3 * j + a] - rest[i + a])));
+    const away = new Float64Array(size), x = rest[i], y = rest[i + 1], z = rest[i + 2];
+    for (let j = 0; j < size; j++) away[j] = Math.hypot(pattern[3 * j] - x, pattern[3 * j + 1] - y, pattern[3 * j + 2] - z);
     const least = Math.min(...away), first = away.indexOf(least) % cols;
     let sum = 0, turn = 0;
     away.forEach((d, j) => {
@@ -435,7 +436,7 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
   yield;
   const face = [], backing = [], taken = new Set(), tucked = new Float32Array(count), open = new Uint8Array(count);
   for (let i = 0; i < faced; i++) {
-    if (i % 1000 === 999) yield;
+    if (i % 250 === 249) yield;
     if (bodice[i] > .5) continue;
     const y = Math.max(0, Math.round((top - rest[3 * i + 1]) / fine)), c = Math.floor(angle[i]);
     const [a, b] = [c, c + 1].map(k => (k + cols) % cols).map(k => depth[k * levels + Math.min(y, hems[k])]), d = a > 0 && b > 0 ? lerp(a, b, angle[i] - c) : Math.max(a, b);
@@ -490,12 +491,13 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
 // Both the stitches and the triangles run from the top down, so that all above
 // a height come first. Sleeves go with the arms, which settle on this cloth
 // afterwards.
-function innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
+function* innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
   const parts = [], corners = [];
   let count = 0;
   for (const mesh of meshes) {
     const array = cut.get(mesh), index = only ?? (whole && mesh.geometry.userData.fullIndex?.array || cornersOf(mesh, array));
     const map = new Int32Array(array.length / 3).fill(-1), ids = [];
+    yield;
     for (let k = 0; k < index.length; k += 3) {
       const face = [index[k], index[k + 1], index[k + 2]];
       if (face.some(i => array[3 * i + 1] < low || array[3 * i + 1] > high || isArm(mesh, i))) continue;
@@ -508,7 +510,9 @@ function innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
     parts.push({ mesh, ids: Uint32Array.from(ids), at: 3 * count, heights: Float32Array.from(ids, i => array[3 * i + 1]), carry: carriersOf(mesh, ids) });
     count += ids.length;
   }
+  yield;
   corners.sort((a, b) => b.low - a.low);
+  yield;
   const points = new Float64Array(3 * count), faces = Uint32Array.from(corners.flatMap(({ face, map }) => face.map(i => map[i])));
   return { parts, points, lows: Float32Array.from(corners, f => f.low), field: whole ? null : triangleField(faces, points) };
 }
@@ -597,7 +601,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   if (!cloth) return null;
   yield;
   const { parts, count, faced: sewn, faces, rest, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, ring, cells } = cloth;
-  const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
+  const under = yield* innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
   if (!under.parts.length) return null;
   yield;
   // The hem of a top rides up over a lap. The allowance turned in at the waist
@@ -617,9 +621,12 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // A narrow skirt gives a little over two thighs side by side, and a wrap
   // opens. A coat leaves room for the skirt beneath it. The coarse level of
   // detail lies as the fine one does.
-  const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .018 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
+  const legwear = fine?.lap ? null : limbsOf(yield* innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton);
+  yield;
+  const lap = fine?.lap ?? (yield* seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .018 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
-  limbsOf(innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton), above?.over);
+  legwear, above?.over));
+  yield;
   // Both nets have the same columns, and their rows divide the same lengths.
   function onto(shape) {
     if (!shape || lap.rows === cloth.rows) return shape;
@@ -833,7 +840,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     skirt.data.bare?.(side);
     if (side && !shins.has(side)) {
       const [skin] = figure.lod[level].filter(isSkin), only = skirt.data.bare?.faces(side) ?? [];
-      shins.set(side, only.length ? innerSurface([skin], -Infinity, Infinity, cut, isArm, { only }) : null);
+      shins.set(side, only.length ? finish(innerSurface([skin], -Infinity, Infinity, cut, isArm, { only })) : null);
     }
     standing = shins.get(side) ?? null;
   }

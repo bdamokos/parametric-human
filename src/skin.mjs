@@ -156,13 +156,13 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   for (const mesh of bodies) {
     yield;
     const { position, uv } = mesh.geometry.attributes;
-    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines.neck });
+    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines.neck });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && visibleFar(traits)) stain(mesh, fields.tone);
     yield;
     const geometry = recolour(mesh, fields.tone);
     if (!lod[0].includes(mesh)) continue;
-    const table = strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
+    const table = yield* strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
     yield;
     for (let i = 0; i < position.count; i++) {
       const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines, folds) : [0, 0];
@@ -187,7 +187,9 @@ export function* installSkin(figure, { traits: given, identity, years }) {
       skinGrain: { value: fine ? grainTile().slopes : null }, skinPits: { value: fine ? grainTile().pits : null }, skinGradient: { value: maps.gradient } };
     const { material } = mesh, body = marked || spots.length || drawn > .02 ? skinSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots)] : [];
     yield;
-    const layers = body && skinLayers(body, [...items, ...veins(body, drawn, traits.seed, identity, years?.hands)]);
+    const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
+    yield;
+    const layers = body && skinLayers(body, [...items, ...vessels]);
     bald ??= body && baldness(body, items, position);
     if (layers) {
       const picture = { value: null }, size = fine ? 512 : 256;
@@ -234,10 +236,10 @@ export function* installSkin(figure, { traits: given, identity, years }) {
 }
 
 // Veins stand out on lean, muscular and older bodies. Fat hides them.
-function veins(surface, amount, seed, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0 }, old = 0) {
+function* veins(surface, amount, seed, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0 }, old = 0) {
   if (amount <= .02) return [];
   const lean = Math.max(.15, Math.min(1.5, 1 - .8 * weight - .5 * body_fat_soft + .35 * Math.max(muscle, muscle_upper) + .35 * old));
-  return paintVeins(surface, { amount, seed, raise: .85 * amount * lean });
+  return yield* paintVeins(surface, { amount, seed, raise: .85 * amount * lean });
 }
 
 // What only a path tracer can use, made when an exporter asks for it.

@@ -22,12 +22,12 @@ function pantsPattern(spec) {
       const shells = [];
       for (const [level, body] of bodies.entries()) {
         yield;
-        shells.push({ level, ...pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe) }) });
+        shells.push({ level, ...yield* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe) }) });
       }
       if (spec.style === 'dinner') {
         const satin = textile('bottom', own, simple, 'satin');
         for (const [level, body] of bodies.entries()) {
-          shells.push({ level, ...braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }) });
+          shells.push({ level, ...yield* braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }) });
         }
       }
       return {

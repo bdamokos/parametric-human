@@ -502,17 +502,16 @@ function probe(skin, samples, surface, reach, visit) {
 // Visit all near contacts of the posed hand. `reach` is the gap to report. A
 // survey is kept until the hand moves, and answers any shorter reach as well.
 export function contacts(skin, reach, visit, { palm = true } = {}) {
-  const found = skin.found ??= { pose: -1, reach: 0, count: 0, digits: 0, at: new Uint32Array(2048), values: new Float64Array(7 * 1024) };
-  if (found.pose !== skin.pose || found.reach < reach) survey(skin, reach, found);
-  const { at, values } = found;
+  const found = finish(looking(skin, reach)), { at, values } = found;
   for (let k = 0, end = palm ? found.count : found.digits; k < end; k++) {
     const v = 7 * k;
     if (values[v + 6] < reach) visit(at[2 * k], at[2 * k + 1], values[v], values[v + 1], values[v + 2], values[v + 3], values[v + 4], values[v + 5], values[v + 6]);
   }
 }
 
-function survey(skin, reach, found) {
-  const { members, outer, surfaces } = skin;
+function* looking(skin, reach) {
+  const { members, outer, surfaces } = skin, found = skin.found ??= { pose: -1, reach: 0, count: 0, digits: 0, at: new Uint32Array(2048), values: new Float64Array(7 * 1024) };
+  if (found.pose === skin.pose && found.reach >= reach) return found;
   Object.assign(found, { pose: skin.pose, reach, count: 0 });
   const keep = (i, face, ...rest) => {
     const k = found.count++;
@@ -534,11 +533,13 @@ function survey(skin, reach, found) {
   };
   for (const [a, b] of pairs) {
     if (apart(a, b)) continue;
+    yield;
     probe(skin, members[a], surfaces[b], reach, keep);
     probe(skin, members[b], surfaces[a], reach, keep);
   }
   found.digits = found.count;
   for (let d = 0; d < PALM; d++) if (!apart(d, PALM)) probe(skin, outer[d], surfaces[PALM], reach, keep);
+  return found;
 }
 
 // Deepest overlap between two digits, and between a digit and the palm. The
@@ -762,6 +763,7 @@ function* relaxing(skin, values, wish, goals = [], { steps = 10, loose = 1, palm
   };
   const x = new Float64Array(n), low = new Float64Array(n), high = new Float64Array(n), next = new Float64Array(n);
   poseSkin(skin, values);
+  yield* looking(skin, 0);
   const start = overlap(skin);
   const sunk = () => {
     let deep = 0;
@@ -946,7 +948,14 @@ function* fitting(model, name, values, goals = []) {
   const own = fits.get(model), known = own.get(name);
   if (known?.from.every((value, i) => value === values[i])) return known.to;
   const skin = yield* measured(model.skeleton, model.side), to = Float64Array.from(values);
-  if (skin?.members.every(list => list.length) && (goals.length || overlap(skin, values).digits > allowed.digits)) {
+  if (!skin?.members.every(list => list.length)) goals = null;
+  else if (!goals.length) {
+    yield;
+    poseSkin(skin, values);
+    yield* looking(skin, 0);
+    if (overlap(skin).digits <= allowed.digits) goals = null;
+  }
+  if (goals) {
     yield* relaxing(skin, to, values, goals.map(goal => ({ ...goal })), { steps: 20, loose: goals.length ? 1.8 : 1 });
   }
   own.set(name, { from: Float64Array.from(values), to });

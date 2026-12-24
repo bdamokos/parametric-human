@@ -19,7 +19,7 @@ const cache = new WeakMap();
  * Strain table of a body: `rows` gives each vertex its place or -1, `values`
  * holds [across first layer, across second layer, area, 0] per target.
  */
-export function strainTable(mesh, names) {
+export function* strainTable(mesh, names) {
   const { geometry, morphTargetDictionary: index } = mesh, deltas = geometry.morphAttributes.position;
   if (cache.has(deltas)) return cache.get(deltas);
   const { position: { array: p, count }, uv } = geometry.attributes, faces = geometry.index.array;
@@ -34,6 +34,7 @@ export function strainTable(mesh, names) {
     if (!places.has(key)) places.set(key, places.size);
     place[i] = places.get(key);
   }
+  yield;
   const moved = new Uint8Array(count);
   for (const t of targets) for (let i = 0, d = deltas[t].array; i < count; i++) {
     if (place[i] >= 0 && Math.abs(d[3 * i]) + Math.abs(d[3 * i + 1]) + Math.abs(d[3 * i + 2]) > 1e-6) moved[i] = 1;
@@ -41,6 +42,7 @@ export function strainTable(mesh, names) {
 
   // Resting frames of the triangles that any target moves, and the direction
   // of the creases at each vertex as tangents on the surface.
+  yield;
   const tris = [], open = new Float64Array(6 * places.size), area = new Float64Array(places.size);
   for (let k = 0; k < faces.length; k += 3) {
     const [a, b, c] = [faces[k], faces[k + 1], faces[k + 2]];
@@ -70,6 +72,7 @@ export function strainTable(mesh, names) {
     for (let j = 0; j < 3; j++) open[i + j] /= l;
   }
 
+  yield;
   const rows = new Int32Array(count).fill(-1), used = [], spots = [];
   const rowOf = new Int32Array(places.size).fill(-1);
   for (let i = 0; i < count; i++) {
@@ -83,6 +86,7 @@ export function strainTable(mesh, names) {
   const nameOf = Object.fromEntries(names.map(name => [index[name], name]));
   const values = new Float32Array(4 * width * used.length), sum = new Float64Array(6 * places.size);
   for (const t of targets) {
+    if (!(t % 8)) yield;
     const d = deltas[t].array;
     sum.fill(0);
     for (const { a, b, c, x, y, l, fx, fy, size } of tris) {

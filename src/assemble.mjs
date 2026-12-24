@@ -27,6 +27,7 @@ import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
+import { calibrate } from './shared/arm-clearance.mjs';
 import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { createSockets } from './sockets.mjs';
 
@@ -383,6 +384,8 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
     yield* settleOnce();
     for (const hook of clothes) yield* hook.fit?.() ?? [];
     for (const hook of installed) yield* hook.ready?.() ?? [];
+    // Arms are measured against the clothes as they were cut.
+    yield* calibrate(figure.skeleton);
     yield* settled(() => posing(r.pose ?? {}));
     yield;
     motion.guard();
