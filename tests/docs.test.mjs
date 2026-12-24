@@ -107,7 +107,7 @@ after(() => { process.chdir(home); fs.rmSync(work, { recursive: true }); });
 for (const page of pages) {
   const blocks = examples(await read(page));
   // Faces, fingers, phones in a hand and children need the skin of a built base, and rims the length of real arms.
-  const built = /hands|anthropometry|children|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
+  const built = /hands|anthropometry|children|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
   const skip = built && !folder && 'Set HUMAN_BASES to a folder with the adult bases' || young && 'HUMAN_BASES has no child bases';
   if (blocks.length) test(page + ' runs as it is written', { skip }, async () => run(page, blocks, built && await node.loadHuman(join(folder, 'female_base.glb'))));
 }
