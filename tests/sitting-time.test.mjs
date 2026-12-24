@@ -6,6 +6,10 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateSitToStandPose, planSitToStand, prepareClothes } from 'parametric-human/solvers';
 import { lapCrew } from '../src/shared/lap-solver.mjs';
+import { shoulderCrew } from '../src/wardrobe/shoulder-shell.mjs';
+import { tieCrew } from '../src/wardrobe/shoulder-ties.mjs';
+import { sleeveCrew } from '../src/wardrobe/sleeve-shell.mjs';
+import { trunkCrew } from '../src/wardrobe/trunk-solver.mjs';
 import { slowness, spent } from './support/work.mjs';
 
 const folder = process.env.HUMAN_BASES, file = folder && join(folder, 'female_base.glb');
@@ -15,10 +19,11 @@ const missing = folder ? await access(file).then(() => false, () => 'no female b
 // waits longer for the clothes, and a pose that asks for a fold holds up the
 // page for longer. The same goes for the search that lays the hands on them.
 test('a skirt under a jacket is ready to sit down in within its time, and the hands lie on it within a frame', { skip: missing }, async t => {
-  const figure = assembleHuman(await loadHuman(file), { family: 'female', build: 'athletic', wardrobe: ['oxford_shirt', 'blazer', 'pleated_skirt'] }), { send } = lapCrew;
-  t.after(() => { lapCrew.send = send; figure.dispose(); });
+  const figure = assembleHuman(await loadHuman(file), { family: 'female', build: 'athletic', wardrobe: ['oxford_shirt', 'blazer', 'pleated_skirt'] });
+  const crews = [lapCrew, shoulderCrew, sleeveCrew, tieCrew, trunkCrew], sent = crews.map(({ send }) => send);
+  t.after(() => { crews.forEach((crew, i) => { crew.send = sent[i]; }); figure.dispose(); });
   // All of it on this thread, whose time is counted.
-  lapCrew.send = () => null;
+  for (const crew of crews) crew.send = () => null;
   const plan = planSitToStand({ skeleton: figure.skeleton, direction: 'sit', assistance: 'thigh_push' });
   const poses = [.55, .75, 1].map(share => () => evaluateSitToStandPose(figure.skeleton, plan, share * plan.duration));
   // What is made once for a figure is not counted.

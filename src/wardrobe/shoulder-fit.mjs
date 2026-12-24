@@ -158,12 +158,10 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     // The hem of a short sleeve stays round the arm.
     const end = min(.24, sheet.ids.reduce((far, i) => sleeved(i) > .5 ? max(far, down(i)) : far, 0) - .02);
     // The collar and the waistband stay where they are sewn, and the end of the
-    // sheet with its sleeve. The front of the chest goes along with the skin, or
-    // the cloth a raised arm pushes together there folds over a crest or pocket.
-    const frame = frames(points, sheet.index), hold = Float64Array.from(sheet.ids, (i, n) => {
+    // sheet with its sleeve.
+    const hold = Float64Array.from(sheet.ids, (i, n) => {
       const x = side * P[3 * i], y = P[3 * i + 1];
-      const chest = smoothstep(frame.normal[3 * n + 2], .2, .7) * (1 - smoothstep(x / abs(joint.x), .6, 1)) * (1 - smoothstep(y - joint.y, .02, .07));
-      let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n], .7 * chest);
+      let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n]);
       if (y < belt + .1) h = max(h, (1 - sleeved(i)) * (grips ? 1 - smoothstep(y - belt, .02, .06) : .15));
       if (x > .9 * abs(joint.x)) h = max(h, sleeved(i) * smoothstep(down(i), end - .08, end));
       return h;
@@ -184,7 +182,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       && !share(skin.attributes, i, tips) && !(p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32 && share(skin.attributes, i, whole) > .3));
     yield;
     const carry = skinned(attributes, sheet.ids);
-    const { beside, cells, cell } = lattice({ points, index: sheet.index });
+    const frame = frames(points, sheet.index), { beside, cells, cell } = lattice({ points, index: sheet.index });
     // The stitches beside the seam round the armhole.
     const onSleeve = Uint8Array.from(sheet.ids, i => sleeved(i) > .5), seam = [...hold.keys()].filter(n => beside[n].some(m => onSleeve[m] !== onSleeve[n]));
     // The stitch nearest to a vertex of some pattern, or -1.

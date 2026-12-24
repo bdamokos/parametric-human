@@ -3,7 +3,7 @@
 // corners around it, so it costs a weighted sum and depends on the pose alone.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { bends, gap, lapCrew, lapSolver, linksOf, packed, step, straight, turns } from './lap-solver.mjs';
-import { poseGrid, shared } from './pose-grid.mjs';
+import { finish, poseGrid, shared } from './pose-grid.mjs';
 
 const { smoothstep, clamp, lerp, degToRad, radToDeg } = MathUtils;
 const X = new Vector3(1, 0, 0), DOWN = new Vector3(0, -1, 0), ONE = new Vector3(1, 1, 1);
@@ -159,7 +159,7 @@ function roomUnder({ rows, turns, step, room, hung }, t, u, v) {
   return (1 - m) * ((1 - f) * room[a] + f * room[b]) + m * ((1 - f) * room[a + turns] + f * room[b + turns]);
 }
 
-function tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over } = {}) {
+function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over } = {}) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
@@ -230,8 +230,10 @@ function tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over } 
   }
   const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5);
   tube('pelvis', middle.clone().setY(rest.spine_01.y + .3), middle, 0, .05, [.055, .055]);
+  yield;
   for (const s of sides) {
     tube('thigh_' + s, rest['thigh_' + s], rest['calf_' + s], .02, 0, [.055, .03]);
+    yield;
     tube('calf_' + s, rest['calf_' + s], rest['foot_' + s], 0, .02, [.045, .055]);
     tube('foot_' + s, rest['foot_' + s], rest['ball_' + s], .04, .08, [.03, .02]);
     // A bent knee fills the corner between its limbs. A tube lying across it
@@ -309,7 +311,7 @@ function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
 }
 
 export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false }, beneath, over) {
-  const { rest, frames, joints } = legsOf(figure), tubes = tubesOf(rest, beneath);
+  const { rest, frames, joints } = legsOf(figure), tubes = finish(tubesOf(rest, beneath));
   const hip = rest.thigh_l, knee = rest.calf_l;
   // Hand the cloth over from the pelvis to the thighs and on to the shins, and
   // from the left leg to the right across the lap.
@@ -415,7 +417,10 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     if (raise === knots.raise[0]) return {};
     // What lies on top comes first.
     if (over) yield* over.ready([raise, flex, lean]);
-    const set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, { ...beneath, points: beneath.pose(pose, raise, flex) }, set, tubes, { pad, over: one === undefined && roofOver(at) });
+    const set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), points = beneath.pose(pose, raise, flex);
+    yield;
+    const bent = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at) });
+    yield;
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: one === undefined ? seatFor(bent, set, raise, flex, lean) : null };
     // Knees up at the chest press the cloth into a narrow crease. Take the legs
     // there from the last pose before it, with the cloth as it lay.

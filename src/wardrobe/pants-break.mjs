@@ -7,7 +7,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { motionPanels } from '../shared/cloth.mjs';
-import { missing } from '../shared/pose-grid.mjs';
+import { finish, incomplete, missing } from '../shared/pose-grid.mjs';
 import { footColliders } from './pants-contact.mjs';
 import { cols, count, fine, layers, legShell, refine, rows, span } from './pants-sim.mjs';
 
@@ -66,18 +66,21 @@ function legShapes(shell, turn) {
     return last < 0 ? null : at.with(last, at[last] - sign(at[last] - home[last]));
   }
   // Work under way, by the same key. Asked for in full, it is finished at once.
+  // Nothing is handed back while somebody only asks what is missing.
   const jobs = new Map(), index = values => values.map((v, a) => axes[a].indexOf(v));
   function shape(at) {
     const key = at.join();
     if (!shapes.has(key)) {
-      const from = parent(at);
-      if (!from) shapes.set(key, shell.dress(made, pose(at.map((i, a) => axes[a][i]))));
-      else work(at, key, Infinity);
+      if (missing(shapes, key, () => solve(at))) return null;
+      work(at, key, Infinity);
     }
     return shapes.get(key);
   }
   function work(at, key, steps) {
-    if (!jobs.has(key)) jobs.set(key, shell.move(shape(parent(at)), pose(at.map((i, a) => axes[a][i]))));
+    if (!jobs.has(key)) {
+      const from = parent(at), to = pose(at.map((i, a) => axes[a][i]));
+      jobs.set(key, from ? shell.move(shape(from), to) : shell.dress(made, to));
+    }
     const found = jobs.get(key)(steps);
     if (!found) return;
     shapes.set(key, found);
@@ -108,9 +111,8 @@ function legShapes(shell, turn) {
   function extra(name, way) {
     const key = name + way;
     if (!slights.has(key)) {
-      const values = name === 'toes' ? pushing : axes.map(() => 0), from = shape(index(values));
-      const { x } = shell.move(from, pose(values, { [name]: way * slight[name] }))(Infinity);
-      slights.set(key, x.map((v, k) => v - from.x[k]));
+      if (missing(slights, key, () => solveExtra(name, way))) return null;
+      finish(solveExtra(name, way));
     }
     return slights.get(key);
   }
@@ -121,13 +123,12 @@ function legShapes(shell, turn) {
     for (; !shapes.has(key); yield) work(at, key, slice);
   }
   function* solveExtra(name, way) {
-    yield* solve(index(name === 'toes' ? pushing : axes.map(() => 0)));
-    extra(name, way);
-  }
-  // Ask for the shapes round a pose that are not solved yet.
-  function ask(values, extras) {
-    around(values, at => { if (!shapes.has(at.join())) missing(shapes, at.join(), () => solve(at)); });
-    for (const [name, way] of extras) if (!slights.has(name + way)) missing(slights, name + way, () => solveExtra(name, way));
+    const values = name === 'toes' ? pushing : axes.map(() => 0), at = index(values);
+    yield* solve(at);
+    const from = shape(at), move = shell.move(from, pose(values, { [name]: way * slight[name] }));
+    let found;
+    while (!(found = move(slice))) yield;
+    slights.set(name + way, found.x.map((v, k) => v - from.x[k]));
   }
   // Do a little of the work for a pose that is on its way.
   function prepare(values, steps) {
@@ -138,9 +139,13 @@ function legShapes(shell, turn) {
     work(next, next.join(), steps);
     return true;
   }
-  shape(home);
-  return { blend: (values, visit) => around(values, (at, weight) => visit(shape(at), weight)),
-    extra, prepare, ask, count: () => shapes.size + slights.size };
+  function blend(values, visit) {
+    around(values, (at, weight) => {
+      const found = shape(at);
+      if (found) visit(found, weight);
+    });
+  }
+  return { blend, extra, prepare, count: () => shapes.size + slights.size };
 }
 
 // Read both joints from the posed skeleton. Locomotion and IK can move
@@ -205,7 +210,7 @@ export function trouserBreak(figure, fit, spec) {
       const share = shareOf(angle);
       if (!share) return;
       const shift = shapes.extra(name, sign(share));
-      for (let k = 0; k < field.length; k++) field[k] += abs(share) * shift[k];
+      if (shift) for (let k = 0; k < field.length; k++) field[k] += abs(share) * shift[k];
     }
     // Where a pose lies between the solved ones, and the slight angles.
     function place(turn, toe, down, lift) {
@@ -217,6 +222,7 @@ export function trouserBreak(figure, fit, spec) {
       const toes = clamp(-vector(toe, tip).x / slight.toes, 0, 1.2);
       return { values: [lean, over, foot.x, lift].map((v, a) => ease(v, axes[a])), angles: { sway: clamp(side / slight.sway, -1, 1) * (1 - min(1, abs(over) / 90)), yaw, tilt, toes } };
     }
+    // False while a shape that it takes is missing.
     function shape(turn, toe, down, lift, ahead) {
       const { values, angles } = place(turn, toe, down, lift), { yaw, tilt, toes } = angles, before = shapes.count();
       values.forEach((v, a) => {
@@ -228,6 +234,7 @@ export function trouserBreak(figure, fit, spec) {
       near.fill(0);
       shapes.blend(at, gather);
       for (const name in angles) add(name, angles[name]);
+      if (incomplete()) return false;
       for (let k = 0; k < field.length; k++) field[k] -= leg.draft[k];
       refine(field, moving);
       // The solved clearances do not know about the turned foot and the toes.
@@ -237,30 +244,35 @@ export function trouserBreak(figure, fit, spec) {
       if (ahead && shapes.count() === before) {
         for (const frames of [1, 2, 3, 5]) if (shapes.prepare(at.map((v, a) => v + frames * rate[a]), slice)) break;
       }
+      return true;
+    }
+    function measure() {
+      if (shapes) return;
+      const meshes = figure.lod[0].filter(m => surfaces.includes(m.material.name)).map(mesh => ({
+        mesh, ...mesh.geometry.attributes, position: fittedPositions(mesh), index: mesh.geometry.index.array }));
+      const bow = motionPanels(figure).flatMap(({ mesh, kind, data }) => kind === 'cords' && mesh.material.name === surfaces[0]
+        ? data.filter(cord => cord.foot === leg.sign).map(cord => ({ cord, mesh })) : []);
+      const colliders = footColliders(figure, meshes, leg, span, bow);
+      flattenBow(bow, colliders.foot, leg);
+      shell = legShell(leg, colliders, spec);
+      refine(leg.draft, base);
+      shapes = legShapes(shell, leg.lower.clone().invert());
+    }
+    function measured() {
+      if (!shapes && !missing(leg, 'shoe', function* () { measure(); })) measure();
+      return !!shapes;
     }
     leg.ask = () => {
-      if (!shapes) return;
+      if (!measured()) return;
       const { values, angles } = place(turn, toe, sample(turn, toe), 0);
-      shapes.ask(values, Object.entries(angles).flatMap(([name, angle]) => shareOf(angle) ? [[name, sign(angle)]] : []));
+      shapes.blend(values, () => {});
+      for (const name in angles) if (shareOf(angles[name])) shapes.extra(name, sign(angles[name]));
     };
     leg.settle = (lift, animated) => {
-      if (!shell) {
-        const meshes = figure.lod[0].filter(m => surfaces.includes(m.material.name)).map(mesh => ({
-          mesh, ...mesh.geometry.attributes, position: fittedPositions(mesh), index: mesh.geometry.index.array }));
-        const bow = motionPanels(figure).flatMap(({ mesh, kind, data }) => kind === 'cords' && mesh.material.name === surfaces[0]
-          ? data.filter(cord => cord.foot === leg.sign).map(cord => ({ cord, mesh })) : []);
-        const colliders = footColliders(figure, meshes, leg, span, bow);
-        flattenBow(bow, colliders.foot, leg);
-        shell = legShell(leg, colliders, spec);
-        refine(leg.draft, base);
-        shapes = legShapes(shell, leg.lower.clone().invert());
-      }
+      if (!measured()) return result;
       const down = sample(turn, toe);
       const next = [...turn, ...toe, ...down, lift].map(n => n.toFixed(6)).join();
-      if (next !== key) {
-        shape(turn, toe, down, lift, animated);
-        key = next;
-      }
+      if (next !== key && shape(turn, toe, down, lift, animated)) key = next;
       result.lift = lift;
       if (!animated) { posed.set(moving); result.held = lift; }
       return result;
