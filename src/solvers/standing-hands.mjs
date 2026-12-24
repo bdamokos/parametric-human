@@ -420,8 +420,8 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   }
   // Hands with a longer way take longer over it: folded arms all the way, others
   // where they would be too quick.
-  function unhurried(list) {
-    const quick = speeds.slice(-(list.length - 1)).map(v => clamp(v / (folded ? 1.6 : 1.8), 1, 3));
+  function unhurried(list, most = 1.8) {
+    const quick = speeds.slice(-(list.length - 1)).map(v => clamp(v / most, 1, 3));
     speeds = []; last = null;
     if (folded) return { path: smooth(list), longer: Math.min(1.5, Math.max(...quick)) };
     const wide = quick.map((_, i) => Math.max(...quick.slice(Math.max(0, i - 1), i + 2))), slow = wide.map((x, i) => (2 * x + (wide[i - 1] ?? x) + (wide[i + 1] ?? x)) / 4), ends = [0];
@@ -470,7 +470,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
       if (!folded) [...all.keys()].reverse().forEach(i => { const { on, at, turned } = places[i]; reach(all[i].slice(2), on.localToWorld(at.clone()), worldRotation(on).multiply(turned)); });
     };
   }
-  const { path, longer } = unhurried(steady(track(0, seconds))), holds = folded && grip(1) === 'hold';
+  const { path, longer } = unhurried(steady(track(0, seconds)), folded ? 1.6 : 1.8), holds = folded && grip(1) === 'hold';
   // The hands settle where the arms come to rest, one that holds the other arm on
   // the sleeve where that is by then, and its fingers close round it.
   at(settles);
@@ -478,9 +478,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   if (holds) layOn(skeleton, side, wrap);
   const now = unwind([path.at(-1), { ...read(s), ...under && read(o) }])[1], settled = blend([now, path.at(-1)], [1, -1]), carry = carrying();
   path.forEach((joints, i) => { path[i] = blend([joints, settled], [1, ease((i / (path.length - 1) - .25) / .75)]); });
-  if (holds) {
-    wrap = laidRound(skeleton, side, wrap, loose);
-  }
+  if (holds) wrap = laidRound(skeleton, side, wrap, loose);
   // Where the lower one of two hands lies on the body, as it does at the end.
   const flat = under && plan.flat ? laidFlat(skeleton, other, outline) : null;
   // Arms that get into each other's way end up elsewhere than they were laid.
@@ -579,7 +577,7 @@ function laidRound(skeleton, side, shape, loose) {
   for (const f of [1, 2, 3, 2, 1, 0]) for (const g of [f - 1, f + 1]) if (g in closed) for (let l = 0; l < 3; l++) closed[f][l] = Math.min(closed[f][l], closed[g][l] + .35);
   // The thumb lies beside them, opened as far as the sleeve asks.
   shape = bent();
-  const open = { abduct: -28, flex: -20, roll: 0, mcp: 0, ip: 0 }, thumb = u => shape.map((value, i) => { const { digit, control } = model.angles[i]; return digit !== 'thumb' ? value : loose[i] + u * ((open[control] ?? 0) / degrees - loose[i]); });
+  const open = { abduct: -32, flex: -6, roll: 0, mcp: 0, ip: 0 }, thumb = u => shape.map((value, i) => { const { digit, control } = model.angles[i]; return digit !== 'thumb' ? value : loose[i] + u * ((open[control] ?? 0) / degrees - loose[i]); });
   let best = shape, most = -Infinity;
   for (let u = 0; u < 1.01 && most < 0; u += .125) {
     const tried = thumb(u);
