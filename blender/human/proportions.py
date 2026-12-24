@@ -1,10 +1,12 @@
 """Give a figure measured human proportions.
 
-MakeHuman draws some arms too short and puts its shoulder marker level with the
-armpit. The lengths come from contract.json, docs/anthropometry.md has the sources.
+MakeHuman draws some arms too short and wrists too thin, and puts its shoulder
+marker level with the armpit. The measures come from contract.json,
+docs/anthropometry.md has the sources.
 """
 import numpy as np
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import convex_hull_2d
 
 from .source import smooth
 
@@ -49,10 +51,56 @@ def apply(source, proportions):
             middle = .5*(low+high)
             low, high = (middle, high) if length(source, source.rest+middle*offset, segment) < target else (low, middle)
         source.rest = source.rest+high*offset
+    if 'wristGirth' in proportions:
+        wrists(source, proportions['wristGirth'])
     if 'cheekWidth' in proportions:
         face(source, proportions['cheekWidth'], proportions['jawWidth'])
     if 'headBreadth' in proportions:
         skull(source, proportions['headBreadth'], proportions['headLength'])
+
+
+def wrist_girth(source, xyz):
+    """A taut tape round the left wrist, square to the forearm at the joint."""
+    wrist, along = source.marker(xyz, 'joint-l-hand'), source.marker(xyz, 'joint-l-elbow')
+    along = (along-wrist)/np.linalg.norm(along-wrist)
+    p = xyz[source.body]-wrist
+    level = p @ along
+    flat = p-level[:, None]*along
+    a, b = source.edges[(np.linalg.norm(flat, axis=1) < .08)[source.edges].all(axis=1)].T
+    cut = (level[a] > 0) != (level[b] > 0)
+    a, b = a[cut], b[cut]
+    share = (level[a]/(level[a]-level[b]))[:, None]
+    ring = flat[a]*(1-share)+flat[b]*share
+    first = np.cross(along, [0, 1, 0])
+    first /= np.linalg.norm(first)
+    ring = ring @ np.stack([first, np.cross(along, first)], 1)
+    ring = ring[convex_hull_2d(ring.tolist())]
+    return np.linalg.norm(ring-np.roll(ring, 1, axis=0), axis=1).sum()
+
+
+def wrist_offset(source):
+    """What makes both wrists thicker. MakeHuman's slider swells the end of the
+    forearm into a tube. Here the forearm keeps its taper and the wrist stays flat."""
+    offset, x = source.mix({'hands/measure-wrist-circ-incr': 1.}), source.rest
+    for s, side in (('l', x[:, 0] > 0), ('r', x[:, 0] < 0)):
+        wrist, elbow, first, last = (source.marker(x, f'joint-{s}-{name}') for name in ('hand', 'elbow', 'finger-2-1', 'finger-5-1'))
+        along = (wrist-elbow)/np.linalg.norm(wrist-elbow)
+        palm = np.cross(along, first-last)
+        palm /= np.linalg.norm(palm)
+        flat = offset-.25*(offset @ palm)[:, None]*palm
+        offset[side] = (flat*(.55+.45*smooth(-.07, 0, (x-wrist) @ along))[:, None])[side]
+    return offset
+
+
+def wrists(source, girth):
+    """Bring the wrists to their measured girth."""
+    offset, low, high = wrist_offset(source), 0, 1.5
+    if not wrist_girth(source, source.rest) < girth < wrist_girth(source, source.rest+high*offset):
+        raise ValueError(f'wristGirth cannot reach {girth} m')
+    for _ in range(30):
+        middle = .5*(low+high)
+        low, high = (middle, high) if wrist_girth(source, source.rest+middle*offset) < girth else (low, middle)
+    source.rest = source.rest+high*offset
 
 
 def face(source, cheeks, jaw):
