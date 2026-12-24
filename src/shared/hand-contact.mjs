@@ -165,7 +165,7 @@ function build(model, mesh, plain) {
   const outer = members.map((list, r) => r === PALM ? [] : list.filter(i => /_03$/.test(model.hinges[link[i]].name) || r && /_02$/.test(model.hinges[link[i]].name)));
   const kin = kindred(count, faces, rest);
   // Neighbours in small groups, so that a search can skip most of them.
-  const leaf = 14;
+  const leaf = plain ? 14 : 40;
   const surfaces = members.map(list => {
     const chunks = [], split = part => {
       if (part.length < leaf) return chunks.push(part);

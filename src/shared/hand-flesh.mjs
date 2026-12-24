@@ -402,6 +402,7 @@ function deepest(skin) {
 
 // Squeezes the few points that every level of a figure has, carries their ways
 // to the many that are drawn, and lets those part what still presses.
+const spare = .0008;
 function pressing(coarse, skin) {
   const { count, posed, ids } = skin, { sourceEdges = [], sourceVertexCount: n } = skin.mesh.geometry.userData;
   const at = Int32Array.from(coarse.sources, i => ids[i]), has = new Uint8Array(count), between = [];
@@ -412,7 +413,8 @@ function pressing(coarse, skin) {
     has[id] = 1;
     between.push([id, ids[a], ids[b]]);
   });
-  const start = new Float64Array(3 * coarse.count), way = new Float64Array(3 * count), moved = new Float64Array(3 * count);
+  const start = new Float64Array(3 * coarse.count), way = new Float64Array(3 * count), moved = new Float64Array(3 * count), rooms = new Map();
+  const apart = (a, b) => Math.sqrt((posed[3 * a] - posed[3 * b]) ** 2 + (posed[3 * a + 1] - posed[3 * b + 1]) ** 2 + (posed[3 * a + 2] - posed[3 * b + 2]) ** 2);
   return eased => {
     at.forEach((k, i) => {
       for (let r = 0; r < 3; r++) {
@@ -432,8 +434,14 @@ function pressing(coarse, skin) {
       posed[i] += way[i];
     }
     skin.pose++;
-    deepest(skin);
-    const { round } = parting(skin, moved, strength);
+    // A point between two others has as much room as either, less the way there.
+    for (const [key, left] of coarse.left) {
+      if (!rooms.has(key)) rooms.set(key, new Float32Array(count));
+      const room = rooms.get(key);
+      at.forEach((k, i) => { room[k] = left[i] - spare; });
+      for (const [id, a, b] of between) room[id] = Math.max(0, a < 0 ? 0 : room[a] - apart(id, a), b < 0 ? 0 : room[b] - apart(id, b));
+    }
+    const { round } = parting(skin, moved, strength, rooms);
     // What still looks deep lies behind a fold.
     for (let pass = 0; pass < 3 && round(() => false); pass++);
     return moved;
@@ -446,7 +454,7 @@ function squeeze(skin, eased, strength, passes = 4) {
   const { posed, count } = skin, next = skin.next ??= neighbours(skin), moved = skin.moved ??= new Float64Array(3 * count);
   if (eased) moved.set(eased);
   else moved.fill(0);
-  const { round, went, forget } = parting(skin, moved, strength);
+  const { round, went, forget, left } = parting(skin, moved, strength);
   let any = false;
   for (let pass = 0; pass < passes && round(any ? within : () => true); pass++) any = true;
   if (!any) return eased;
@@ -457,12 +465,13 @@ function squeeze(skin, eased, strength, passes = 4) {
   forget();
   skin.pose++;
   for (let pass = 0; pass < 2 * passes && round(); pass++);
+  skin.left = left();
   return moved;
 }
 
 // One round at a time, moves the points that press into each other apart and
 // adds their ways to `moved`. Goes by what `deepest` has seen.
-function parting(skin, moved, strength) {
+function parting(skin, moved, strength, seen = skin.seen.room) {
   const { members, surfaces, posed, count, faces, region, outer, model } = skin, root = rooted(skin);
   const soft = skin.soft ??= softness(skin), next = skin.next ??= neighbours(skin);
   const push = skin.push ??= new Float64Array(3 * count), deep = skin.deep ??= new Float64Array(count);
@@ -497,7 +506,7 @@ function parting(skin, moved, strength) {
   const gone = new Float64Array(PALM + 1), room = new Map();
   const look = (a, b) => {
     const key = 8 * a + b, by = gone[a] + gone[b];
-    if (!room.has(key)) room.set(key, skin.seen.room.get(key).slice());
+    if (!room.has(key)) room.set(key, seen.get(key).slice());
     const left = room.get(key), list = (a === PALM || b !== PALM ? members[a] : outer[a]).filter(i => left[i] <= by);
     for (const i of list) left[i] = by + .0003;
     if (list.length) probe(skin, list, surfaces[b], reach, (i, face, u, v, w, nx, ny, nz, gap) => {
@@ -515,6 +524,8 @@ function parting(skin, moved, strength) {
   };
   return {
     went,
+    // The room that every point still has.
+    left: () => room.forEach((left, key) => { for (let i = 0; i < count; i++) left[i] -= gone[key >> 3] + gone[key & 7]; }) ?? room,
     // In a fold the nearest skin changes sides without any point going far.
     forget() { for (const left of room.values()) for (let i = 0; i < count; i++) if (root[i] || skin.folded?.[i] > .5) left[i] = 0; },
     // Asks `inside` whether a point that lies deep is in the other digit at all.
