@@ -10,8 +10,8 @@ const ease = x => {
 };
 
 const RISE = { ahead: .06, up: .28, hold: .08, down: .42 };  // Brows set off before the stressed vowel.
-const OFTEN = { main: .7, first: .35, other: .2 };           // How many of these stresses a typical speaker marks with the brows.
-const SIZE = .3, INNER = .8, LID = .3;                       // Lift of the arch, and the share of it that inner ends and upper lids take.
+const OFTEN = { main: .55, first: .2, other: .12 };          // How many of these stresses a typical speaker marks with the brows.
+const SIZE = .42, INNER = .8, LID = .3;                       // Lift of the arch, and the share of it that inner ends and upper lids take.
 const APART = .5, BLINKS = 1, LONG = 1.3;                    // Least time between two brow moves, two blinks, and before a blink within a phrase.
 const SQUEEZE = .2;                                          // Lower lids rise with lips spread wide.
 
@@ -32,8 +32,8 @@ export function planFace({ beats, phrases }, brows, seed) {
   phrases.forEach(({ start, end }, i) => {
     // In a long phrase the eyes close before the word that counts, and open with it.
     const main = beats.find(beat => beat.phrase === i && beat.strength === 1);
-    if (main && main.t - start > LONG) close(main.t - .3, .5, 2 * i);
-    close(end - .05 + .15 * draw(when, i), .8, 2 * i + 1);
+    if (main && main.t - start > LONG) close(main.t - .3, .35, 2 * i);
+    close(end - .05 + .15 * draw(when, i), .4, 2 * i + 1);
   });
   return { raises, blinks };
 }

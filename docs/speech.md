@@ -144,7 +144,7 @@ const plan = planSpeech(sounds, { speaking: human.recipe.speaking, seed: 7 });
 | `teeth` | 1 to 2 | 1 | The upper lip lifts and shows 0.7 mm more of the teeth on average, 1 mm in vowels |
 | `side` | −1 to 1 | 0 | The lower lip opens about a quarter further towards the right or left corner |
 | `brows` | 0.4 to 2.2 | 1 | The brows rest, or stress many words |
-| `tempo` | 0.85 to 1.2 | 1 | Slow or quick. It sets the pace where the text brings no times, in `readSpeech(text, { format: 'text', speaking })`. A recording keeps its own |
+| `tempo` | 0.85 to 1.2 | 1 | Slow or quick. It sets the pace where the text brings no times, in `readSpeech(text, { format: 'text', language: 'en', speaking })`. A recording keeps its own |
 
 A name or a value outside the table throws an error. `SPEAKING` lists the ranges and `readSpeaking` fills in what is missing. The effort multiplies `jaw`, `lips` and `round`. Contacts are complete with every manner. `effort: 'clear'` takes no notice of manners, so that everybody is equally easy to lip-read.
 
@@ -175,7 +175,7 @@ function draw(seconds) {
 
 With `undertone: .6`, a smile fades over the first words, and more than half of it stays in the corners of the mouth. In pauses longer than `pause` (default 0.8 s) the mouth goes back to the mood. `speech.release(seconds)` ends it early.
 
-The brows set off 0.06 s before a stressed vowel, as [Flecha-García (2010)](https://doi.org/10.1016/j.specom.2009.12.003) found in dialogue, and take 0.3 s to rise. A typical speaker marks two of three main words and few others. The eyes blink where a phrase ends, and in long phrases also before the main word. Together with the blinks of idle life that makes about 26 a minute, the mean in conversation ([Bentivoglio et al., 1997](https://pubmed.ncbi.nlm.nih.gov/9399231/)). Which words and phrases it is depends on the `seed` of the plan. `sampleUpperFace(plan, seconds)` returns these `morphs` for use without a mixer, and `claimSpeech(mixer, plan, { face: false })` leaves brows and eyelids alone, as a figure that signs needs them for grammar.
+The brows set off 0.06 s before a stressed vowel, as [Flecha-García (2010)](https://doi.org/10.1016/j.specom.2009.12.003) found in dialogue, and take 0.3 s to rise. A typical speaker marks about half of the main words and few others. The eyes blink where a phrase ends, and in long phrases also before the main word. Together with the blinks of idle life that makes 25 to 30 a minute, as in conversation ([Bentivoglio et al., 1997](https://pubmed.ncbi.nlm.nih.gov/9399231/)). Which words and phrases it is depends on the `seed` of the plan. `sampleUpperFace(plan, seconds)` returns these `morphs` for use without a mixer, and `claimSpeech(mixer, plan, { face: false })` leaves brows and eyelids alone, as a figure that signs needs them for grammar.
 
 For nods and gestures of your own, `plan.beats` lists the stressed syllables as `{ t, strength, word, phrase }` and `plan.phrases` the phrases as `{ start, end, final }`. The last full stress of each phrase has strength 1. `sampleEmphasis(plan, seconds)` returns `{ stress, phrase, progress }`: `stress` peaks on the stressed vowel, `progress` runs from 0 to 1 through a phrase, and `phrase` is −1 in a pause.
 
