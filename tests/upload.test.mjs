@@ -97,6 +97,7 @@ test('three.js makes no texture of its own for a body, except for those who read
 
   const [table, same] = [body, other].map(mesh => (draw(mesh), read.get(mesh.material).uniforms.morphTable.value));
   const outline = Object.assign(new Mesh(body.geometry, new MeshBasicMaterial()), { morphTargetInfluences: body.morphTargetInfluences });
+  draw(body);
   assert.ok(draw(outline) >= all, 'a second mesh over the body finds no targets');
   assert.ok(draw(body) >= all, 'the second mesh still needs them');
   assert.ok(draw(other) < all / 100);
