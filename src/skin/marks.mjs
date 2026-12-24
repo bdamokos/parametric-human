@@ -149,7 +149,7 @@ const KINDS = {
   } },
   // A small round scar: sunken lobes round a creased middle.
   bcg_scar: { size: 9, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), low = .26 + .14 * next(), light = 1 / (1 + 2.5 * skin.melanin), grain = .5 * (next() - .5);
+    const next = random(seed), light = 1 / (1 + 2.5 * skin.melanin), low = (.26 + .14 * next()) * (.45 + .55 * light), grain = .5 * (next() - .5);
     // On fair skin two of three stay pinkish brown. The others, and those on dark skin, are paler than the skin.
     const pink = next() < .65 ? light : .4 * light, count = 4 + floor(3.5 * next()), wide = next() < .3 ? .24 : .35, from = 2 * PI * next();
     // They lie in a broken ring or close together.
@@ -166,8 +166,8 @@ const KINDS = {
       }
       // Fine creases run across the arm through the middle.
       const crease = noise(x / 2.6, (y + grain * x) / .55, seed + 3);
-      put(out, core, { melanin: -(.03 + .4 * skin.melanin) * (1 - lobe), blood: -.03 * (1 - lobe), gloss: .25, plain: .75, height: .17 * crease * (1 - .5 * lobe) + .12 * (1 - lobe) });
-      put(out, strength * lobe, { blood: .2 * light + .85 * pink, vein: .3 * pink, melanin: .08 + .3 * pink, height: -low });
+      put(out, core, { melanin: -(.03 + .4 * skin.melanin) * (1 - lobe), blood: -.03 * (1 - lobe), gloss: .25 * light - .15 * (1 - light), plain: .6, height: .17 * crease * (.5 + .5 * light) * (1 - .5 * lobe) + .12 * (1 - lobe) });
+      put(out, strength * lobe, { blood: .2 * light + .85 * pink, vein: .3 * pink, melanin: .08 + .3 * pink + .1 * skin.melanin * (1 - light), height: -low });
     } };
   } },
   // A stamp of nine needles 4.5 mm apart, pressed twice, one above the other (Japan BCG Laboratory,
@@ -193,7 +193,7 @@ const KINDS = {
   } },
   // A sunken scar with an uneven, pitted floor. Folds run in from the skin around it.
   smallpox_scar: { size: 12, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), deep = .95 + .35 * next(), long = 1.05 + .3 * next(), many = 8 + floor(7 * next());
+    const next = random(seed), dark = skin.melanin / (1 + skin.melanin), calm = 1 - .45 * dark, deep = (.95 + .35 * next()) * calm, long = 1.05 + .3 * next(), many = 8 + floor(7 * next());
     const pits = Array.from({ length: 4 + floor(4 * next()) }, () => {
       const t = 2 * PI * next(), far = .3 * size * sqrt(next());
       return [far * cos(t), far * sin(t) / long, size * (.06 + .07 * next()), .4 + .6 * next()];
@@ -211,8 +211,8 @@ const KINDS = {
         const aside = atan2(sin(turn - at), cos(turn - at)) * far + .5 * noise(far / 1.8, at, seed + 2);
         fold = max(fold, high * smooth(1.6, 0, abs(aside) / wide) * smooth(from - .15, from + .3, r) * smooth(to + .3, to - .2, r));
       }
-      put(out, core, { melanin: -(.04 + .28 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .02 + .06 * pit, gloss: .15, plain: .7 });
-      put(out, strength, { height: -deep * (smooth(1.18, .6 + .2 * off * noise(1.7 * a + 1, 1.7 * b, seed + 9), r) * (1 + .4 * off * noise(1.2 * a + 6, 1.2 * b, seed + 3)) + .5 * pit) + .5 * fold + .2 * noise(x / 2.4, (y + .3 * x) / .7, seed + 4) * smooth(1.1, .7, r), blood: .16 * edge, melanin: (.14 + .1 * skin.melanin) * edge - (.05 + .1 * skin.melanin) * fold });
+      put(out, core, { melanin: -(.04 + .28 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .02 + .06 * pit, gloss: .15 - .3 * dark, plain: .55 });
+      put(out, strength, { height: -deep * (smooth(1.18, .6 + .2 * off * noise(1.7 * a + 1, 1.7 * b, seed + 9), r) * (1 + .4 * off * noise(1.2 * a + 6, 1.2 * b, seed + 3)) + .5 * pit) + (.5 * fold + .2 * noise(x / 2.4, (y + .3 * x) / .7, seed + 4)) * calm * smooth(1.1, .7, r), blood: .16 * edge, melanin: (.14 + .05 * skin.melanin) * edge - (.05 + .1 * skin.melanin) * fold });
     } };
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
