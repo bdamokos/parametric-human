@@ -20,7 +20,7 @@ const regions = {
   southAsia: { tones: [.5, 2.6, 5, 4, .8], fair: .01, coiled: .03, folded: .06, black: true },
   latinAmerica: { tones: [2, 4.8, 4.4, 1.2, .2], fair: .15, coiled: .3, folded: .12 },
   oceania: { tones: [.1, 1, 4.6, 4.4, 1.4], fair: 0, coiled: .5, folded: .1, black: true },
-  africa: { tones: [.01, .1, .9, 4.5, 6], fair: 0, coiled: .95, folded: .04, black: true },
+  africa: { tones: [.002, .03, .9, 4.5, 6], fair: 0, coiled: .95, folded: .04, black: true },
 };
 export const REGIONS = Object.freeze(Object.keys(regions));
 export const hasBlackHair = origin => !!regions[origin]?.black;

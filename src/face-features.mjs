@@ -90,11 +90,12 @@ export function featureFields(value, marks, centre) {
   function bridge(x, wide, y, z, out) {
     const side = sign(x), half = (tip[1] + root[1]) / 2, deep = (tip[2] + root[2]) / 2;
     out[0] += 2.9 * v.nose_tip * aside(x, 7) * hump((y - tip[1]) / 6.5, (z - tip[2] + 6) / 8);
+    out[1] += .22 * v.nose_tip * (y - tip[1] - 1) * hump(x / 9, (y - tip[1]) / 7, (z - tip[2] + 5) / 8);
     out[2] -= .5 * v.nose_tip * hump(x / 3, (y - tip[1]) / 5, (z - tip[2]) / 6);
 
     // The wings lie between their lower edge, 6.5 mm above the hollow under the nose, and the crease over them.
-    const edge = base[1] + 6.5, wings = v.nose_wings, round = hump((wide - 16) / 3.6, (y - edge - 6) / 4, (z - tip[2] + 15.5) / 6);
-    const above = hump((wide - 16) / 3.4, (y - edge - 14) / 3, (z - tip[2] + 15) / 6), behind = hump((wide - 20) / 2.2, (y - edge - 4) / 5, (z - tip[2] + 22) / 4);
+    const edge = base[1] + 6.5, wings = v.nose_wings, round = hump((wide - 16) / 3.6, (y - edge - 7) / 5, (z - tip[2] + 15.5) / 6);
+    const above = hump((wide - 16) / 3.4, (y - edge - 16) / 3, (z - tip[2] + 15) / 6), behind = hump((wide - 20) / 2.2, (y - edge - 4) / 5, (z - tip[2] + 22) / 4);
     out[0] += side * wings * (2.6 * round - .9 * above - .6 * behind);
     out[2] += wings * (.9 * round - .9 * above - 1.4 * behind);
 
@@ -103,9 +104,9 @@ export function featureFields(value, marks, centre) {
     out[0] += side * 1.2 * v.nostrils * rim * smoothstep(wide, 0, 4);
     // Where a wing ends on the cheek: its lower corner is round and tucked in, or square.
     const end = hump((wide - 18.5) / 5, (y - edge + 1) / 2.8, (z - tip[2] + 18.5) / 6), full = hump((wide - 17.5) / 4, (y - edge - 6) / 3, (z - tip[2] + 17) / 6);
-    out[0] += side * v.nose_base * (.6 * full - 3 * end);
+    out[0] += side * v.nose_base * (.5 * full - 2.4 * end);
     // The column between the nostrils hangs below the wings, or hides behind them.
-    out[1] -= 2.4 * v.nose_column * hump(x / 4.5, (y - edge) / 5, (z - tip[2] + 7) / 7);
+    out[1] -= (v.nose_column < 0 ? 1.3 : 2.4) * v.nose_column * hump(x / 4.5, (y - edge) / 5, (z - tip[2] + 7) / 7);
 
     out[2] += 3.3 * v.nose_hump * bell(x, 6.5) * (bell(y - half - 3.5, 5) - .35 * bell(y - tip[1], 5)) * bell(z - deep, 16);
     out[2] += (v.nose_root < 0 ? 3 : 4.2) * v.nose_root * hump(x / 6.5, (y - root[1] - 1) / 8.5, (z - root[2]) / 12);
@@ -124,7 +125,8 @@ export function featureFields(value, marks, centre) {
     out[1] += v.lip_seam * seam * (bell(wide - 13, 5) - 1.8 * bell(x, 6.5));
     const end = hump((wide - corner) / 7, h / 7, (z - parting[2] + 8) / 16);
     out[1] += 2.2 * v.mouth_corners * end;
-    out[2] += jut * hump(x / 25, h / 15, (z - parting[2]) / 24);
+    // The lips stand forward with the skin up to the nose, and carry the nose along.
+    out[2] += jut * hump(x / 25, h / (h > 0 ? 24 : 15), (z - parting[2]) / 24);
 
     // From the wing of the nose past the corner of the mouth.
     const from = [18.5, base[1] + 5], to = [corner + 9, parting[1] - 9], length = hypot(to[0] - from[0], to[1] - from[1]);
