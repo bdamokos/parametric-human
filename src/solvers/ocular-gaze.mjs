@@ -3,7 +3,7 @@
 // Eye angles are eye-in-head: yaw positive to the figure's left, pitch
 // positive down, as `setPose({ eyes })` reads them. Head angles are the
 // `joints.head` controls. Sources and constants: docs/ocular-gaze.md.
-import { sampleEyeLife } from './portrait-attention.mjs';
+import { blink as blinkShape, sampleEyeLife } from './portrait-attention.mjs';
 
 // The contract's pose limits (contract.pose.eyeAim, headAim, headShares).
 // Solvers stay independent of the assembly layer; a test keeps these equal.
@@ -705,14 +705,6 @@ function headAt(plan, k, t) {
   }
   return { yaw, pitch, moving };
 }
-
-const blinkShape = age => {
-  const ease = x => {
-    const u = clamp(x, 0, 1);
-    return u * u * (3 - 2 * u);
-  };
-  return ease(age / .068) * (1 - ease((age - .097) / .145));
-};
 
 // Fixational eye movements: slow drift and microsaccades of 0.1–0.5° about
 // 1–2 per second (Martinez-Conde et al. 2004; Rolfs 2009), reset by each

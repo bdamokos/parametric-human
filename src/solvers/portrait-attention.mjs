@@ -23,8 +23,9 @@ function noise(seed) {
   };
 }
 
-function blink(age) {
-  return ease(age / .068) * (1 - ease((age - .097) / .145));
+// Lids close quickly and open half as fast. Seconds since the start.
+export function blink(age) {
+  return ease(age / .1) * (1 - ease((age - .12) / .22));
 }
 
 export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1 } = {}) {

@@ -1,5 +1,6 @@
 // What brows and lids do while somebody talks. Brows rise with the words that carry
 // a phrase, and most blinks fall where a phrase ends. Seconds; sources: docs/speech.md.
+import { blink } from './portrait-attention.mjs';
 import { draw, keyOf } from './seeded.mjs';
 
 const { max, min, sqrt } = Math;
@@ -25,28 +26,25 @@ export function planFace({ beats, phrases }, brows, seed) {
     raises.from.push(from);
     raises.size.push(brows * (.75 + .5 * draw(size, i)) * (strength === 1 ? 1 : .65));
   });
-  const blink = (t, share, slot) => {
+  const close = (t, share, slot) => {
     if (draw(lids, slot) < share && t - (blinks.at(-1) ?? -Infinity) >= BLINKS) blinks.push(t);
   };
   phrases.forEach(({ start, end }, i) => {
     // In a long phrase the eyes close before the word that counts, and open with it.
     const main = beats.find(beat => beat.phrase === i && beat.strength === 1);
-    if (main && main.t - start > LONG) blink(main.t - .3, .5, 2 * i);
-    blink(end - .05 + .15 * draw(when, i), .8, 2 * i + 1);
+    if (main && main.t - start > LONG) close(main.t - .3, .5, 2 * i);
+    close(end - .05 + .15 * draw(when, i), .8, 2 * i + 1);
   });
   return { raises, blinks };
 }
 
-// Lids close quickly and open half as fast.
-export const blinkShape = age => ease(age / .1) * (1 - ease((age - .12) / .22));
-
 export function sampleFace({ raises: { from, size }, blinks }, spread, t) {
-  let lift = 0, blink = 0;
+  let lift = 0, shut = 0;
   for (let i = 0; i < from.length; i++) {
     const age = t - from[i];
     if (age > 0 && age < 1) lift = max(lift, size[i] * ease(age / RISE.up) * (1 - ease((age - RISE.up - RISE.hold) / RISE.down)));
   }
-  for (const at of blinks) if (t > at && t < at + .4) blink = max(blink, blinkShape(t - at));
+  for (const at of blinks) if (t > at && t < at + .4) shut = max(shut, blink(t - at));
   lift = min(1, SIZE * lift);
-  return { expr_brow_raise: lift, expr_inner_brow_raise: INNER * lift, expr_upper_lid_raise: LID * lift * (1 - blink), expr_lid_tighten: SQUEEZE * spread, blink };
+  return { expr_brow_raise: lift, expr_inner_brow_raise: INNER * lift, expr_upper_lid_raise: LID * lift * (1 - shut), expr_lid_tighten: SQUEEZE * spread, blink: shut };
 }
