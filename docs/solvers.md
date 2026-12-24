@@ -6,7 +6,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 
 | Function | Purpose |
 | --- | --- |
-| `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [22 facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
+| `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [Facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
 | `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from speech engines, aligners, text and recordings, in any language written in IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
@@ -46,7 +46,7 @@ Create a [helper driver](../CONTRACT.md#rig) once per figure and call it after t
 
 On an assembled figure, `human.setPose({})` lets the arms hang under their own weight, with the forearms near plumb, the elbows slightly bent and the fingers relaxed. Standing poses, including poses from `createIdleLife`, rest each arm against the body and the clothes as that pose drapes them. Every level gives the same arms.
 
-To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. With `seat: true`, free arms bring the hands to rest on the thighs, palms and fingers down on the clothes. A breath or a turn of the head leaves them where they lie, and `armOffset` lifts them off for a gesture. On a high perch, where the thighs slope steeply, the arms hang down instead. Floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang; sleeves and hands can still touch clothing while resting on or leaving the lap or armrests.
+To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. With `seat: true`, free arms bring the hands to rest on the thighs, palms and fingers down on the clothes. A breath or a turn of the head leaves them where they lie, and `armOffset` lifts them off for a gesture. On a high perch, where the thighs slope steeply, and where no lap is within reach, the arms hang down instead. Floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang.
 
 For custom animation, call `solveArmClearance(human.skeleton, { right: false })` once after sampling the arm rotations and before hand IK and the helper driver. Both sides default to enabled. Pass a number from 0 to 1 for a side to ease contact in, `swing: 1` for a full walking swing, and `up` when the whole figure is tilted. The result gives the added shoulder angles in radians as `{ left, right }`. The solver uses the fitted skin and garment shapes, before secondary cloth motion. It fades out for raised arms and returns zero on standalone skeletons without fitted surfaces.
 
@@ -56,6 +56,7 @@ Many elbow positions fit one wrist. `solveHandChain` picks the best one for a si
 
 ```js
 import { Vector3 } from 'three';
+import { createHelperDriver } from 'parametric-human';
 import { planArmMotion } from 'parametric-human/solvers';
 
 const ease = x => { const u = Math.min(1, Math.max(0, x)); return u * u * u * (10 + u * (6 * u - 15)); };
@@ -63,6 +64,7 @@ const chest = { position: new Vector3(.06, 1.25, .2), palmNormal: new Vector3(0,
 const targets = t => ({ left: { ...chest, weight: ease(t / .8) * (1 - ease((t - 1.6) / .8)) } });
 const pose = t => human.setPose({});
 const reach = planArmMotion(human.skeleton, targets, { to: 2.4, pose });
+const driveHelpers = createHelperDriver(human);
 
 function draw(seconds) {
   pose(seconds);
@@ -151,8 +153,8 @@ Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defau
 
 - Lengths are in metres. The seat height above the floor defaults to 53% of leg length and accepts 38–72%. The default armrest height above the seat is 26.5% and the centre-to-centre armrest width is 64%. Set `seatHeight`, `armrestHeight` and `armrestWidth` to match the furniture.
 - Duration defaults to 1.8 seconds at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
-- All three modes rest the hands on the thighs when seated. In `unassisted` (the default) the arms swing forward for balance when rising. On descent the arms reach less far, and the hands move back towards the lap before the hips touch down. In `thigh_push` the hands travel with the thighs past seat-off. In `armrest_push` they move to the rails and stay there through seat-off.
-- On assembled figures the solver fits the seat, palms and individual fingers to the posed LOD0 surfaces, including trousers. Each hand reports its wrist `position`, measured palm `gap` in metres and `contact` ('thigh', 'armrest' or null). An unreachable support has no contact. Without surface geometry the solver estimates the pose and returns null for gap and contact.
+- All three modes rest the hands on the thighs when seated. In `unassisted` (the default) the arms swing forward for balance when rising. On descent the arms reach less far, and the hands move back towards the lap before the hips touch down. In `thigh_push` the hands travel with the thighs past seat-off. In `armrest_push` they move to the rails and stay there through seat-off, sliding up to 3% of leg length outwards to pass a wide coat.
+- On assembled figures the solver fits the seat, palms and individual fingers to the posed LOD0 surfaces, including trousers and the lap of a skirt or coat as it is draped in that pose. The seat bears trousers, pressed flat under the thighs, and the legs inside a skirt, not loose hems. Elbows turn out until the sleeves clear the trunk and the lap, a cuff too thick to lie flat lifts the wrist on to the knuckles, and a belly on the lap sends the hands towards the knees. Each hand reports its wrist `position`, measured palm `gap` in metres and `contact` ('thigh', 'armrest' or null). An unreachable support has no contact. Without surface geometry the solver estimates the pose and returns null for gap and contact.
 
 The four phases follow [Schenkman et al. (1990)](https://doi.org/10.1093/ptj/70.10.638). During `flexion_momentum` the trunk leans over the feet. `momentum_transfer` starts at seat-off and ends at maximum ankle dorsiflexion. `extension` brings the hips and knees upright, then `stabilization` settles the posture. The return value includes `phase`, `seated`, `trunkLean` and `ankleDorsiflexion`. The phase timing and angles approximate an adult transfer for animation. Assistance changes the arm motion and support targets without estimating muscle forces.
 

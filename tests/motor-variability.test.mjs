@@ -85,6 +85,9 @@ test('a held hand drifts by about a millimetre and trembles near 9 Hz', () => {
   assert.ok(band(7.5, 11) > 20 * band(12, 15.5) && band(7.5, 11) > 3 * band(5.5, 7));
   const rested = Array.from({ length: 6000 }, (_, i) => sampleHandTremor(i / 100, { seed: 6, support: 1 }).position[1]);
   assert.ok(spread(rested) < .4 * spread(hand));
+  const y = side => sampleHandTremor(1, { seed: 6, side }).position[1];
+  assert.notEqual(y('left'), y('right'), 'each hand trembles in its own way');
+  assert.throws(() => y('l'), /left or right/);
 });
 
 // Detrended fluctuation analysis: .5 without a memory, 1 for pink noise.

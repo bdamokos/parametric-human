@@ -24,7 +24,7 @@ The same code runs in a browser. It needs only Three.js.
 | OpenUSD (`.usdz`) | `writeUSDZ` | Figure, expressions, all clips. One of them plays | Film and visualization pipelines, AR viewers |
 | BVH (`.bvh`) | `writeBVH` | One clip on a plain skeleton | Motion tools and retargeting |
 
-All of them start from the same rig, so they agree on joints, surfaces and timing. For a still image in a renderer, or for your own file format, use [`describeFigure`](studio.md) instead.
+All of them start from the same rig, so they agree on joints, surfaces and timing. For a still image in a renderer, or for your own file format, use [`describeFigure`](offline.md#export-a-figure) instead.
 
 What the files leave out:
 
@@ -67,17 +67,17 @@ const turn = { name: 'turn', duration: 2, pose: seconds => human.setPose({ joint
 bakeClip(human, rig, turn, { fps: 24 });
 ```
 
-Clothes follow the joints. When a pose also makes them settle, as a jacket does under a raised arm, the clip stores their exact shape at up to ten moments as morph targets and blends between them. The moments go where they help most. `cloth` sets their number, and 0 leaves the clothes to the joints. The lids go along with the gaze and slide over the eye in a blink, for which the rig has the morph targets `gaze_down`, `gaze_up`, `blink_halfway`, `blink_l_halfway` and `blink_r_halfway`. Clips set them. Bake every clip before you write the file, because these shapes belong to the rig.
+Clothes follow the joints. When a pose also makes them settle, as a jacket does under a raised arm, the clip stores their exact shape at up to 24 moments as morph targets and blends between them. The moments go where they help most, until everything is within a millimetre. A figure that stands up in a jacket and trousers needs about fifty for that. With 24, one point in fifty is off by more than a millimetre. Each moment adds about 0.6 MB. `cloth` sets the highest number, and 0 leaves the clothes to the joints. The lids go along with the gaze and slide over the eye in a blink, for which the rig has the morph targets `gaze_down`, `gaze_up`, `blink_halfway`, `blink_l_halfway` and `blink_r_halfway`. Clips set them. Bake every clip before you write the file, because these shapes belong to the rig.
 
 ## GLB
 
 ```js
 import { MeshoptEncoder } from 'meshoptimizer';
 
-const bytes = await writeGLB(rig, { clips, meshopt: MeshoptEncoder, encodeImage: toKTX2, copyright: 'CC0' });
+const bytes = await writeGLB(rig, { clips, meshopt: MeshoptEncoder, copyright: 'CC0' });
 ```
 
-- `meshopt` compresses geometry and clips to about two thirds of the size. The viewer needs a meshopt decoder.
+- `meshopt` compresses geometry and clips to about two thirds of the size, with the encoder of the `meshoptimizer` package. The viewer needs a meshopt decoder.
 - `encodeImage({ name, width, height, channels, data, use })` returns `{ mimeType, bytes }` in PNG, JPEG, WebP or KTX2, or nothing for the built-in PNG. `use` is `'color'`, `'normal'` or `'data'` (roughness and metalness). Only `'color'` is in sRGB.
 - `extend(gltf)` lets you add to the JSON before it is written.
 
@@ -105,8 +105,10 @@ const { scene: ada, animations } = await loader.loadAsync('ada.glb');
 scene.add(ada);
 const mixer = new AnimationMixer(ada), walk = animations.find(clip => clip.name === 'walk');
 mixer.clipAction(walk).play();
-// In the render loop, with the seconds since the last frame:
-mixer.update(delta);
+
+function frame(delta) { // seconds since the last frame
+  mixer.update(delta);
+}
 ```
 
 `walk.userData.speed` is the pace. Move `ada` forward by `speed * delta` to walk through the scene. KTX2 images need a `KTX2Loader` on the loader as well.
@@ -114,6 +116,8 @@ mixer.update(delta);
 ## VRM
 
 ```js
+import { writeVRM, writeVRMA } from 'parametric-human/export/formats';
+
 await writeFile('ada.vrm', await writeVRM(rig, { meta: { name: 'Ada', authors: ['Your studio'], commercialUsage: 'personalProfit' }, expressions: { smirk: { expr_dimpler_smirk_l: .8 } } }));
 await writeFile('walk.vrma', await writeVRMA(rig, clips[0]));
 ```
@@ -137,6 +141,8 @@ Unknown fields and values are errors. The bases, clothes and hair of this librar
 ## USDZ
 
 ```js
+import { writeUSDZ } from 'parametric-human/export/formats';
+
 await writeFile('ada.usdz', await writeUSDZ(rig, { clips, play: 'walk' }));
 ```
 

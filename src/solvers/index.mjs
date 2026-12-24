@@ -6,6 +6,7 @@ export { solveWholeBodyReach } from './whole-body-ik.mjs';
 export { planFootsteps, measureLegLength, measureLegs, evaluateLocomotionPose } from './footstep-pose.mjs';
 export { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 export { shoulderRhythm, armPlane, shoulderYield, clavicleDelta, scapulaDelta, SHOULDER_REST, SHOULDER_RAISED, SHOULDER_STRETCH } from '../shared/scapulohumeral.mjs';
+export { claspHands, planHandInHand, evaluateHandInHand } from './hand-holding.mjs';
 export { planSitToStand, evaluateSitToStandPose } from './sit-to-stand.mjs';
 export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
 export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './ground.mjs';
@@ -28,7 +29,7 @@ export { claimSpeech, planSpeech, poseSound, sampleEmphasis, sampleViseme, SPEEC
 export { readSpeech, SPEECH_FORMATS } from './speech-input.mjs';
 export { hearSpeech } from './speech-audio.mjs';
 export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
-export { sampleBreathing, stepBreathing } from './breathing.mjs';
+export { breathingRate, sampleBreathing, stepBreathing } from './breathing.mjs';
 export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,
@@ -49,6 +50,7 @@ export {
 } from './ocular-gaze.mjs';
 export { createClothSim, extractClothColliders, bakeCloth } from './cloth-drape.mjs';
 export { createGarmentMotion } from './garment-motion.mjs';
+export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';
 export { gripTarget } from './hand-ik.mjs';

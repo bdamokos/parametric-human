@@ -41,7 +41,7 @@ const segmentGap = (p0, p1, q0, q1) => {
 // first point pinned) marks how free each point is and `radius` is its
 // thickness against the colliders, capsules { a, b, radius, thin } in the
 // same rest space. A collider that rests elsewhere than it was measured gives
-// that end as `hanging`, to a few millimetres. `through` lists the colliders the
+// the places of that end as `hanging`, to a few millimetres. `through` lists the colliders the
 // chain ignores and `room` how far each point stays off the `surface`, a field
 // from createHairSurface. Before
 // every step the caller writes the pose into `targets`, `turns` (the rotation
@@ -124,7 +124,7 @@ export function createChainSolver(chains, {
           if (through?.includes(collider)) return;
           // Worn things meet the hair a lock at a time, not the whole curtain.
           const near = collider.kind ? Math.min(size, sheet) : size;
-          const b = collider.b ?? collider.a, hanging = collider.hanging ? toSegment(p, collider.a, collider.hanging) - .003 : Infinity;
+          const b = collider.b ?? collider.a, hanging = Math.min(...(collider.hanging ?? []).map(end => toSegment(p, collider.a, end) - .003));
           const limit = Math.min(finite(collider.radius) + near, Math.min(toSegment(p, collider.a, b), hanging) - 5e-4);
           if (limit > 1e-3) {
             pairCollider.push(k);

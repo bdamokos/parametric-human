@@ -5,7 +5,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { draftSole, tilt } from './ground.mjs';
-import { rollPoint } from './sole-profile.mjs';
+import { rollPoint } from '../shared/sole-profile.mjs';
 
 // How the hips depart from an even climb or descent, from walks on stairs and
 // ramps measured with markers (docs/solvers.md). Shares of the step's height,

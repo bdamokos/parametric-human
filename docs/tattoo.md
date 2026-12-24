@@ -6,7 +6,7 @@ The [tattoo plugin](../examples/plugins/tattoo.mjs) fits a geometric sprig to ei
 import { assembleHuman } from 'parametric-human';
 import { tattoo } from 'parametric-human/examples/tattoo';
 
-const human = assembleHuman(gltf, {
+const human = assembleHuman(base, {
   wardrobe: ['basic_top', 'trousers'],
   accessories: ['watch'],
 }, { plugins: [tattoo({ side: 'left', color: '#18343e' })] });
