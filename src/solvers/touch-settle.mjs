@@ -94,6 +94,19 @@ function handCells(skin, W) {
 
 const spot = new Vector3();
 const on = (W, [i, j, k], s, t, r) => spot.set(s * W[3 * i] + t * W[3 * j] + r * W[3 * k], s * W[3 * i + 1] + t * W[3 * j + 1] + r * W[3 * k + 1], s * W[3 * i + 2] + t * W[3 * j + 2] + r * W[3 * k + 2]);
+// Whether these triangles, seen from a point, mostly face away from it: the sum
+// of the angles they fill.
+function encloses(W, faces, list, x, y, z) {
+  let sum = 0;
+  for (const f of list) {
+    const [i, j, k] = faces[f];
+    a.fromArray(W, 3 * i);
+    b.fromArray(W, 3 * j).sub(a).cross(c.fromArray(W, 3 * k).sub(a));
+    const u = (W[3 * i] + W[3 * j] + W[3 * k]) / 3 - x, v = (W[3 * i + 1] + W[3 * j + 1] + W[3 * k + 1]) / 3 - y, w = (W[3 * i + 2] + W[3 * j + 2] + W[3 * k + 2]) / 3 - z;
+    sum += (b.x * u + b.y * v + b.z * w) / Math.max(1e-12, (u * u + v * v + w * w) ** 1.5);
+  }
+  return sum > 0;
+}
 function surfaceInHand(skin, W, part, box, reach, visit) {
   const { points } = part, { fans, faces } = skin;
   let cells = null;
@@ -127,19 +140,26 @@ function surfaceInHand(skin, W, part, box, reach, visit) {
     } };
     search(skin.rings[near] ?? fans[near]);
     if (own < 0) continue;
-    // In a crease the nearest triangle can belong to another corner than the
-    // nearest one, and face the other way.
-    if (least > 1e-6 && n.dot(c.set(x, y, z).sub(on(W, faces[own], s, t, r))) < 0) {
-      const wide = Math.sqrt(least) + .004, from = w => Math.floor((w - wide) / CELL) + 512, to = w => Math.floor((w + wide) / CELL) + 512, around = new Set();
-      for (let i = from(x); i <= to(x); i++) for (let j = from(y); j <= to(y); j++) for (let k = from(z); k <= to(z); k++) for (const v of cells.get((i * 1024 + j) * 1024 + k) ?? []) for (const f of fans[v]) around.add(f);
-      least = Infinity;
-      search(around);
-    }
-    const [i, j, k] = faces[own];
-    c.copy(on(W, faces[own], s, t, r));
+    on(W, faces[own], s, t, r);
     n.normalize();
-    const height = (x - c.x) * n.x + (y - c.y) * n.y + (z - c.z) * n.z, gap = height < 0 ? -Math.sqrt(least) : Math.sqrt(least);
+    let gap = Math.sqrt(least);
+    if (n.dot(c.set(x, y, z).sub(spot)) < 0) {
+      gap = -gap;
+      // In a crease, or where the skin tucks under a nail, the nearest triangle
+      // can face the wrong way. All the skin around the point cannot.
+      if (gap < -.001) {
+        const wide = .004 - gap, from = w => Math.floor((w - wide) / CELL) + 512, to = w => Math.floor((w + wide) / CELL) + 512, around = new Set();
+        for (let i = from(x); i <= to(x); i++) for (let j = from(y); j <= to(y); j++) for (let k = from(z); k <= to(z); k++) for (const v of cells.get((i * 1024 + j) * 1024 + k) ?? []) for (const f of fans[v]) around.add(f);
+        least = Infinity;
+        search(around);
+        on(W, faces[own], s, t, r);
+        gap = Math.sqrt(least) * (encloses(W, faces, around, x, y, z) ? -1 : 1);
+        n.set(x, y, z).sub(spot).divideScalar(gap || 1);
+      }
+    }
     if (gap >= reach) continue;
+    const [i, j, k] = faces[own];
+    c.copy(spot);
     // Seen from the surface, the hand moves against its own normal.
     visit(part, gap, n.negate(), p.copy(c), [[i, s], [j, t], [k, r]], v);
   }

@@ -2,10 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Ray, Triangle, Vector3 } from 'three';
+import { Box3, Quaternion, Ray, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createTissueMotion, createTouch, TOUCH_GRIPS, TOUCH_PLACES } from 'parametric-human/solvers';
+import { handSkin, poseSkin } from '../src/shared/hand-contact.mjs';
+import { meet } from '../src/solvers/touch-settle.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 test('places that a figure does not have are refused', () => {
@@ -150,6 +152,15 @@ test('every place finds skin on a real body', { skip: !folder }, async t => {
     for (const [other, p] of seen) assert.ok(at.distanceTo(p) > .012, `${place} is the same spot as ${other}`);
     seen.set(place, at);
   }
+  // Skin tucks under a nail and folds through itself there. Points in front of a
+  // fingertip counted as deep inside it, and the finger stopped short of the lips.
+  const hand = handSkin(human.skeleton, 'right'), box = new Box3(), spots = [], inside = [];
+  poseSkin(hand, hand.model.measure());
+  for (let i = 0; i < hand.count; i++) if (hand.model.hinges[hand.link[i]]?.name === 'index_03') box.expandByPoint(new Vector3().fromArray(hand.posed, 3 * i));
+  const { min, max } = box;
+  for (let x = 0; x <= 1; x += .1) for (let z = 0; z <= 1.4; z += .1) for (let up = -.004; up < .007; up += .001) if (up > 0 || z > 1) spots.push(min.x + x * (max.x - min.x), max.y + up, min.z + z * (max.z - min.z));
+  meet(hand, [{ kind: 'spots', points: spots, vertices: spots.slice(0, spots.length / 3).map((_, i) => i), cells: new Map(), seen: [] }], { p: new Vector3(), q: new Quaternion() }, 0, (part, gap) => inside.push(gap));
+  assert.equal(inside.length, 0, 'points in front of a fingertip count as inside it');
   // Two touches on one hand: that hand stays until the second one has gone.
   const both = touch.plan([{ hand: 'left', place: front, using: 'flat' }, { place: 'palm', using: 'flat', start: .5, hold: 2 }, { place: 'palm', using: 'flat', start: 3.2, hold: 2 }], { rounds: 1 }).tracks;
   assert.ok(both[0].release >= both[2].release, 'the hand below leaves while the other one rests on it');
