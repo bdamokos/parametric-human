@@ -137,6 +137,16 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
       test('waits', async () => { await new Promise(done => setTimeout(done, 200)); spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 200e3)'], { stdio: ['ignore', 'ignore', 'inherit'] }); });`);
     const hung = run({ HUMAN_PATIENCE: '1' });
     assert.equal(hung.status, 1, hung.stdout);
-    assert.match(hung.stdout, /hung: stopped after .* The last one reported before: passes/);
+    assert.match(hung.stdout, /hung: stopped after .* The last one before: passes/);
+    // Tests that never wait are heard of one by one: together they may take longer than the patience.
+    writeFileSync(at('tests/dies.test.mjs'), test + "for (let i = 0; i < 5; i++) test('busy ' + i, () => { for (const from = Date.now(); Date.now() - from < 800;); });");
+    const busy = run({ HUMAN_PATIENCE: '1' });
+    assert.equal(busy.status, 0, busy.stdout);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('few files run alone for watching the clock', () => {
+  // A clock read in code that every figure enters would mark them all, and whole runs would go one file at a time.
+  const timings = JSON.parse(readFileSync(new URL('timings.json', import.meta.url), 'utf8')), files = Object.keys(timings), alone = files.filter(file => timings[file].clock.length);
+  assert.ok(alone.length < files.length / 10, `${alone.length} of ${files.length} files: ${alone.slice(0, 5).join(', ')}…`);
 });

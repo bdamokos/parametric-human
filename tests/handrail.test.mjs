@@ -28,19 +28,19 @@ for (const base of ['female', 'male']) {
     const { skeleton } = human, bone = n => skeleton.getBoneByName(n), place = n => bone(n).getWorldPosition(new Vector3());
     const pose = () => skeleton.bones.map(b => b.quaternion.toArray()).flat();
     const same = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-6);
-    // One climbs with the right hand, the other descends with the left.
-    for (const [rise, x] of [base === 'female' ? [.17, -.36] : [-.17, .36]]) {
-      const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, seed: 2, ground: groundStairs({ rise, run: .29, count: 5, start: 1 }) });
+    // She climbs with the right hand. He descends with the left, sure of foot and with a weak leg.
+    for (const [rise, x, walker] of base === 'female' ? [[.17, -.36]] : [[-.17, .36], [-.17, .36, { age: 80, weaker: { side: 'left', strength: .4 } }]]) {
+      const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, seed: 2, walker, ground: groundStairs({ rise, run: .29, count: 5, start: 1 }) });
       const end = 2.16 + (rise < 0 ? .29 : 0), top = .9 + 5 * rise;
       const line = [[x, .9, .65], [x, .9 + Math.max(0, rise), 1], [x, top, end], [x, top, end + .4]].map(p => new Vector3(...p));
-      const rail = planHandrail({ skeleton, route, points: line, grip: 'hold' }), k = rail.key, holds = new Map();
+      const rail = planHandrail({ skeleton, route, points: line, grip: rise > 0 || walker ? undefined : 'hold' }), k = rail.key, holds = new Map(), closed = new Map();
       assert.equal(rail.side, x > 0 ? 'left' : 'right');
       assert.ok(rail.holds.length >= 3);
       const fromRail = p => Math.min(...line.slice(1).map((b, i) => {
         const d = b.clone().sub(line[i]), u = Math.min(1, Math.max(0, p.clone().sub(line[i]).dot(d) / d.lengthSq()));
         return p.distanceTo(line[i].clone().addScaledVector(d, u));
       }));
-      let before, speed = 0;
+      let before, speed = 0, bent, snap = 0;
       const bones = ['thumb', 'index', 'middle', 'ring', 'pinky'].map(f => [f + '_02_' + k, f + '_03_' + k]);
       for (let s = 0; s < route.duration; s += 1 / 30) {
         evaluateLocomotionPose(skeleton, route, s);
@@ -50,11 +50,15 @@ for (const base of ['female', 'male']) {
           const first = holds.get(r.hold) ?? hand;
           holds.set(r.hold, first);
           assert.ok(hand.distanceTo(first) < .001 && r.miss < .001, `the hand slides ${hand.distanceTo(first)} and misses ${r.miss} at ${s}`);
-          // Joints lie outside the rail, a finger's thickness from its surface.
-          for (const f of ['index_02_', 'index_03_', 'middle_02_', 'middle_03_']) {
-            const gap = fromRail(place(f + k)) - rail.radius;
-            assert.ok(gap > .005 && gap < .03, f + k + ' is ' + gap + ' m off the rail at ' + s);
+          // The middle joint, the last one and the tip of each finger lie outside
+          // the rail. In a closed hand they are a finger's thickness from it.
+          let widest = 0;
+          for (const [name, end] of bones.slice(1)) for (const p of [place(name), place(end), bone(end).localToWorld(bone(end).position.clone().multiplyScalar(.8))]) {
+            const gap = fromRail(p) - rail.radius;
+            assert.ok(gap > .005, name + ' is ' + gap + ' m off the rail at ' + s);
+            widest = Math.max(widest, gap);
           }
+          if (widest < .022) closed.set(r.hold, (closed.get(r.hold) ?? 0) + 1);
         }
         // Reaching, moving on and letting go, no finger passes through the rail.
         else if (r.weight) for (const [a, b] of bones) for (const u of [0, .5, 1]) {
@@ -63,13 +67,18 @@ for (const base of ['female', 'male']) {
         }
         if (before) speed = Math.max(speed, hand.distanceTo(before) * 30);
         before = hand;
+        const curl = bone('middle_02_' + k).quaternion.clone();
+        if (bent) snap = Math.max(snap, bent.angleTo(curl) * 30 * 180 / Math.PI);
+        bent = curl;
       }
+      assert.ok(snap < 400, 'the fingers snap at ' + snap + ' degrees a second');
       assert.equal(holds.size, rail.holds.length);
-      // The hand moves on while both feet are down, and over one leg only for a
-      // moment at either end of that.
+      // Every hold lasts long enough to be seen, with all four fingers round the rail.
+      for (const [i, { from, until }] of rail.holds.entries()) assert.ok(until - from > .25 && closed.get(i) >= 4, `hold ${i} lasts ${until - from} s, closed for ${closed.get(i)} frames`);
       for (const { from, move } of rail.holds.slice(1)) {
         const alone = route.steps.reduce((sum, step) => sum + Math.max(0, Math.min(from, step.land) - Math.max(from - move, step.lift)), 0);
-        assert.ok(alone < .3, 'the hand is away for ' + alone + ' s over one leg');
+        // Someone who needs the rail is back on it before long.
+        assert.ok(alone < (walker ? .3 : .5), 'the hand is away for ' + alone + ' s over one leg');
       }
       assert.ok(speed < 3.5, 'the hand moves at ' + speed + ' m/s');
       // A loose hand touches down once and runs along with the body.

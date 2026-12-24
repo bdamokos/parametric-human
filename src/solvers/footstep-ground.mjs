@@ -16,7 +16,7 @@ const UP = { base: 0, lift: .41, late: 0, full: .23, surge: .014 }, DOWN = { bas
 const sides = ['left', 'right'], up = new Vector3(0, 1, 0);
 
 // Height, lean and gaze of the body between two double supports.
-export function trend({ knots }, time) {
+export function trend({ knots, apa }, time) {
   let i = 0;
   while (i + 2 < knots.length && knots[i + 1].time < time) ++i;
   const a = knots[i], b = knots[i + 1] ?? a, dt = b.time - a.time, t = dt ? clamp((time - a.time) / dt) : 0;
@@ -28,7 +28,7 @@ export function trend({ knots }, time) {
   const bob = (g, v) => v / (1 + v / g.full) * (g.base + g.lift * Math.sin(Math.PI * t - g.late) ** 2), wave = bob(UP, up) + bob(DOWN, down);
   const surge = 5 * (UP.surge * up * Math.sin(turn - .3) + DOWN.surge * down * Math.sin(turn + .8));
   return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)) + wave,
-    dip: mix('dip'), lean: mix('lean'), look: mix('look'), edge, ahead: mix('ahead') + surge };
+    dip: mix('dip'), lean: mix('lean'), look: mix('look') * (apa ? smooth(time / .6) : 1), edge, ahead: mix('ahead') + surge };
 }
 // From the frame of a level foot to the resting plane, at yaw.
 function lay(rest, yaw, [x, y, z], origin, height, out) {
@@ -54,14 +54,28 @@ function depth(foot, step, prev, time) {
 // riser beside the shoe and not something it stands on.
 function touch(points, rest, foot, ground, height, ankle) {
   let gap = Infinity;
+  const at = points.map(q => {
+    const p = lay(rest, foot.yaw, rollPoint(q, foot.pitch, foot.toeBend), ankle, ankle.y, new Vector3()), h = ground.height(p.x, p.z);
+    if (h - height <= .07) gap = Math.min(gap, p.y - h);
+    return { p, h };
+  });
+  // Once the heel is well up, toes that roll off over an edge lie on it with the
+  // skin between two points: find it. It is up to half a millimetre rounder than
+  // a straight line.
+  if (foot.pitch > -.3) return gap === Infinity ? 0 : clamp(-gap, -.05, .05);
   const p = new Vector3();
-  for (const q of points) {
-    const local = rollPoint(q, foot.pitch, foot.toeBend);
-    lay(rest, foot.yaw, local, ankle, ankle.y, p);
-    const h = ground.height(p.x, p.z);
-    if (h - height > .07) continue;
-    gap = Math.min(gap, p.y - h);
-  }
+  points.forEach((q, i) => {
+    const a = at[i], b = at[q.behind];
+    if (!b || Math.abs(a.h - b.h) < .03) return;
+    const [upper, lower] = a.h > b.h ? [a, b] : [b, a];
+    if (upper.h - height > .07) return;
+    let on = 0, off = 1;
+    for (let k = 0; k < 6; k++) {
+      const u = (on + off) / 2, h = ground.height(p.lerpVectors(upper.p, lower.p, u).x, p.z);
+      if (upper.h - h < .03) on = u; else off = u;
+    }
+    gap = Math.min(gap, p.lerpVectors(upper.p, lower.p, on).y - upper.h + .0005);
+  });
   return gap === Infinity ? 0 : clamp(-gap, -.05, .05);
 }
 
@@ -109,17 +123,22 @@ function sample(e, x) {
 
 // How far a foot has travelled at a moment `t` of its swing, `s` along the way
 // and `fall` from one height to the other. A foot sets off at once. Going up it
-// rises first. Going down it passes over the edge early, then comes down.
-export function travel(step, t, delay = 1) {
+// rises first. Going down it passes over the edge early and comes down at a
+// steady pace, still sinking with the hips as it lands. Off the last tread it is
+// down early and then swings on low, as on the level.
+export function travel(step, t, { delay = 1, off = false } = {}) {
   const { down = 0, up = 0 } = step;
-  const s = smooth(Math.min(1, t / (1 - .24 * down)) ** (delay * (.85 + .15 * up)));
-  return { s, fall: mix(s, smooth(t), down) };
+  const s = smooth(Math.min(1, t / (1 - (off ? .08 : .29) * down)) ** (delay * (.85 + .15 * up)));
+  return { s, fall: mix(s, off ? smooth(t / .7) : smooth(t ** .8) - .35 * t * t * (1 - t), down) };
 }
 
-function carryFoot(foot, step, ends, extra) {
+function carryFoot(foot, step, ends, extra, { back = 0 } = {}) {
   const { from, to } = step, t = foot.swing, s = foot.progress;
   const rest = { across: mix(from.rest.across, to.rest.across, s), along: mix(from.rest.along, to.rest.along, s) };
-  const origin = foot.plant.position, level = foot.ankle.clone().sub(origin);
+  const origin = foot.plant.position.clone(), level = foot.ankle.clone().sub(origin);
+  // Toes close to a riser are first drawn back from it.
+  const drawn = back * smooth(t / .22) * (1 - smooth((t - .22) / .45));
+  origin.x -= Math.sin(foot.yaw) * drawn; origin.z -= Math.cos(foot.yaw) * drawn;
   // Over a real step the way over it sets the height, not the bend of a level
   // stride.
   const local = [0, foot.base + (level.y - foot.base) * (1 - .85 * step.edge), -level.x * Math.sin(foot.yaw) + level.z * Math.cos(foot.yaw)];
@@ -132,26 +151,38 @@ function carryFoot(foot, step, ends, extra) {
 // One swing. Where something is in the way the foot rises first and travels
 // after. Try a few timings and keep the one that asks for the calmest lift.
 function planSwing(rig, plan, step, prev, frame) {
+  const { side, down = 0 } = step;
   // The first edge up gets a generous lift. After two of them the feet know.
-  const fresh = step.edge * (1 - (step.down ?? 0)) * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
-  const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
+  const fresh = step.edge * (1 - down) * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
+  const leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
   rig.contacts.set(step, cache);
   const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
-  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + .02 * step.edge + .075 * fresh) * scale, wide = .018 * scale;
+  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + (.02 - .012 * down) * step.edge + .075 * fresh) * scale, wide = (.018 - .012 * down) * scale;
   const deep = Math.max(step.from.rest.sink, step.to.rest.sink), p = new Vector3();
-  const swings = Array.from({ length: PARTS + 1 }, (_, i) => i && i < PARTS ? frame(mix(step.lift, step.land, i / PARTS)).feet[side] : null);
+  const hips = [], swings = Array.from({ length: PARTS + 1 }, (_, i) => {
+    if (!i || i === PARTS) return null;
+    const { p, feet, center } = frame(mix(step.lift, step.land, i / PARTS)), foot = feet[side];
+    hips[i] = center.clone().add(foot.hip);
+    hips[i].x -= Math.sin(p.yaw) * p.ground.ahead; hips[i].z += Math.cos(p.yaw) * p.ground.ahead;
+    hips[i].y += p.ground.level - p.ground.dip;
+    return foot;
+  });
   const heel = foot => foot.ankle.clone().sub(foot.plant.position);
   let best;
-  for (const delay of step.edge > .05 ? [1, 1.25, 1.5, 1.8, 2.2, .85] : [1]) {
+  // Off the last tread, unless the foot comes down right beside it.
+  const low = Math.abs(step.ledge ?? 0) < .01, ways = (step.edge > .05 ? [1, 1.25, 1.5, 1.8, 2.2, 3, 4, 5.5, .85, .7, .5] : [1]).flatMap(delay => (low ? [true, false] : [false]).flatMap(off => (step.up > .05 ? [0, .03, .06] : [0]).map(back => ({ delay, off, back }))));
+  for (const way of ways) {
+    const { delay } = way, ankles = [];
     const need = swings.map((foot, i) => {
       if (!foot) return 0;
-      const t = i / PARTS, { s, fall } = travel(step, t, delay), yaw = mix(step.from.yaw, step.to.yaw, s), local = heel(foot);
+      const t = i / PARTS, { s, fall } = travel(step, t, way), yaw = mix(step.from.yaw, step.to.yaw, s), local = heel(foot);
       const turned = new Vector3(0, local.y, -local.x * Math.sin(foot.yaw) + local.z * Math.cos(foot.yaw));
       const moved = { ...foot, yaw, progress: s, fall, plant: { position: step.arc(s) } };
       moved.ankle = new Vector3(-Math.sin(yaw) * turned.z, turned.y, Math.cos(yaw) * turned.z).add(moved.plant.position);
-      const { ankle, rest } = carryFoot(moved, step, ends, 0);
-      const open = smooth(Math.min(t, 1 - t) / .22), margin = mix(-deep - .004, clear, open);
-      const dx = -Math.sin(yaw) * wide * open, dz = Math.cos(yaw) * wide * open;
+      const { ankle, rest } = carryFoot(moved, step, ends, 0, way);
+      ankles[i] = ankle;
+      const open = smooth(Math.min(t, 1 - t) / (.22 + Math.min(.2, 1.3 * deep))), margin = mix(-deep - .004, clear, open);
+      const room = wide * smooth(Math.min(t, 1 - t) / .5), dx = -Math.sin(yaw) * room, dz = Math.cos(yaw) * room;
       let lift = -Infinity;
       for (const q of points) {
         lay(rest, yaw, rollPoint(q, foot.pitch, foot.toeBend), ankle, ankle.y, p);
@@ -160,15 +191,22 @@ function planSwing(rig, plan, step, prev, frame) {
       }
       return lift;
     });
-    const lifts = above(need, 1e-3, { still: true });
-    let effort = .002 * (delay - 1) ** 2, clearance = Infinity;
+    const lifts = above(need, mix(1e-3, .05, down), { still: true });
+    let effort = (delay < 1 ? .02 : .002) * (delay - 1) ** 2 + .2 * way.back ** 2, clearance = Infinity;
+    // A foot that must be high at once, or until the last moment, jerks the knee.
+    if (lifts) effort += 4 * (lifts[1] ** 2 + lifts[PARTS - 1] ** 2);
     if (lifts) for (let i = 1; i < PARTS; i++) effort += (lifts[i - 1] - 2 * lifts[i] + lifts[i + 1]) ** 2 + 2e-3 * lifts[i] ** 2;
+    // Nor does it fold up as far as it can.
+    ankles.forEach((ankle, i) => { effort += .1 * Math.max(0, folded(leg, hips[i].distanceTo(ankle) - (lifts?.[i] ?? 0)) - 100 * degree) ** 2; });
     need.forEach((v, i) => { if (i > .22 * PARTS && i < .78 * PARTS) clearance = Math.min(clearance, clear + (lifts?.[i] ?? 0) - v); });
-    if (!best || effort < best.effort) best = { effort, delay, lifts, clearance };
+    if (!best || effort < best.effort) best = { effort, way, lifts, clearance };
   }
-  cache.delay = best.delay;
+  cache.way = best.way;
   cache.over = { ends, lifts: best.lifts, clearance: best.clearance };
 }
+
+// How far a knee bends over a distance from hip to ankle, in radians.
+const folded = ({ a, b }, d) => Math.acos(clamp((d * d - a * a - b * b) / (2 * a * b), -1, 1));
 
 // Highest hips a leg allows at a given bend of the knee.
 function reachOver(leg, foot, center, bend) {
@@ -184,7 +222,7 @@ function place(rig, plan, { p, feet, center }, soleOf = leg => leg.under) {
   center.z += Math.cos(p.yaw) * p.ground.ahead;
   for (const side of sides) {
     const foot = feet[side], over = !foot.planted && rig.contacts.get(step).over;
-    const placed = over ? carryFoot(foot, step, over.ends, sample(over.lifts, foot.swing * PARTS)) : plantFoot(rig[side], plan, foot, step, prev, time, soleOf(rig[side]));
+    const placed = over ? carryFoot(foot, step, over.ends, sample(over.lifts, foot.swing * PARTS), rig.contacts.get(step).way) : plantFoot(rig[side], plan, foot, step, prev, time, soleOf(rig[side]));
     const { rest } = placed;
     foot.ankle.copy(placed.ankle);
     foot.sunk = placed.sunk ?? 0;
@@ -193,7 +231,12 @@ function place(rig, plan, { p, feet, center }, soleOf = leg => leg.under) {
     foot.lay = new Quaternion().setFromUnitVectors(up, foot.normal);
   }
 }
-const excess = (rig, { feet, center }, bend) => center.y - Math.min(...sides.map(side => reachOver(rig[side], feet[side], center, bend)));
+// `leaving` is how much more a leg bends as its foot leaves the ground. On the
+// way up it pushes the body on to the next tread and stays nearly straight.
+const excess = (rig, { p, feet, center }, bend, leaving = 0) => center.y - Math.min(...sides.map(side => {
+  const { step } = p, off = leaving && step?.side === side && step.kind === 'walk' ? mix(1, .25, step.up) * smooth((p.time - step.lift) / .16 + 1) * (1 - smooth((p.time - step.lift) / .2)) : 0;
+  return reachOver(rig[side], feet[side], center, bend + leaving * off);
+}));
 
 // Look over the whole route once: how each foot swings, then how far the hips
 // must come down for both legs to reach, as one calm curve.
@@ -204,7 +247,7 @@ function prepare(rig, plan, frame) {
   for (let i = 0; i <= Math.ceil(plan.duration / TICK); i++) {
     const f = frame(Math.min(plan.duration, i * TICK));
     place(rig, plan, f, leg => draftSole(leg.under));
-    need.push(excess(rig, f, 4 + 8 * f.p.ground.edge));
+    need.push(excess(rig, f, 4 + 8 * f.p.ground.edge, 35));
   }
   rig.ready = { drop: above(need, 3e-4) };
 }
