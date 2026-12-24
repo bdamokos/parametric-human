@@ -4,7 +4,7 @@
 // worn-surface.mjs. Metres at the size of the base, in the surface's space.
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
-import { bary, closest, covered, found, nearest } from '../shared/worn-surface.mjs';
+import { bary, closest, covered, crossed, found, nearest } from '../shared/worn-surface.mjs';
 import { contacts, cornerAngle, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press } from '../shared/hand-contact.mjs';
 
 const DEG = Math.PI / 180;
@@ -195,6 +195,27 @@ export function sink(skin, parts, at) {
     if (-gap > worst.depth) Object.assign(worst, { depth: -gap, part, vertex: hand[0][0] });
   });
   return worst;
+}
+
+// The share of the hand that lies behind the hanging end of a scarf or another
+// loose piece, seen from outside along `out`.
+export function behind(skin, parts, { p: o, q }, out) {
+  const loose = parts.filter(part => part.loose);
+  if (!loose.length) return 0;
+  let count = 0, all = 0;
+  for (let i = 0; i < skin.count; i += 5) {
+    p.fromArray(skin.posed, 3 * i).applyQuaternion(q).add(o);
+    all++;
+    if (loose.some(part => covered(part, p.x, p.y, p.z, out, .08))) count++;
+  }
+  return count / all;
+}
+
+// Whether a loose piece runs right through the hand: across a line from the
+// wrist to a knuckle or along a digit.
+export function pierced(skin, parts, { p: o, q }) {
+  const loose = parts.filter(part => part.loose), { hinges } = skin.model, at = hinge => (hinge ? hinge.p.clone() : new Vector3()).applyQuaternion(q).add(o);
+  return loose.length > 0 && hinges.some(hinge => loose.some(part => crossed(part, at(hinges[hinge.parent]), at(hinge))));
 }
 
 // The turn from one orientation to another: its axis, as long as its angle.
