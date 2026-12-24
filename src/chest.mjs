@@ -75,8 +75,8 @@ const sampler = (grid, { low, high }) => (turn, y) => {
 
 // The reach of the soft tissue round its middle, in metres on a trunk with `size`
 // one: towards the breastbone, the arm, up and down. The upper end thins out
-// slowly, the lower one ends in the fold.
-const REACH = { in: .078, out: .078, up: .108, down: .064 };
+// slowly, the lower one ends in the fold, which lies at the edge of the muscle in men.
+const REACH = { female: { in: .078, out: .078, up: .108, down: .064 }, male: { in: .080, out: .078, up: .098, down: .082 } };
 const roundOf = (u, v, reach) => {
   const across = u * lerp(1 / reach.in, 1 / reach.out, smoothstep(u, -.03, .03)), along = v * lerp(1 / reach.down, 1 / reach.up, smoothstep(v, -.03, .03));
   return hypot(across, along);
@@ -84,10 +84,10 @@ const roundOf = (u, v, reach) => {
 
 // The ribs under the tissue: what lies round it, drawn on like a skin over a drum.
 function wallOf(front, frame, middles) {
-  const { low, high, size, radius } = frame, wall = Float64Array.from(front), inside = [];
+  const { low, high, size, radius, soft } = frame, wall = Float64Array.from(front), inside = [];
   // Where no skin of the trunk lies, it goes on as its neighbours do.
   for (let j = 0; j < ROWS; j++) for (let i = (COLUMNS >> 1) + 1; i < COLUMNS; i++) for (const [at, from] of [[i, i - 1], [COLUMNS - 1 - i, COLUMNS - i]]) if (Number.isNaN(wall[j * COLUMNS + at])) wall[j * COLUMNS + at] = wall[j * COLUMNS + from];
-  const filled = Float64Array.from(wall), reach = Object.fromEntries(Object.entries(REACH).map(([k, v]) => [k, 1.06 * size * v]));
+  const filled = Float64Array.from(wall), reach = Object.fromEntries(Object.entries(soft).map(([k, v]) => [k, 1.06 * size * v]));
   for (let j = 1; j < ROWS - 1; j++) for (let i = 1; i < COLUMNS - 1; i++) {
     const turn = -TURN + 2 * TURN * i / (COLUMNS - 1), y = low + (high - low) * j / (ROWS - 1), middle = middles[turn < 0 ? 'r' : 'l'];
     if (roundOf((abs(turn) - abs(middle.turn)) * radius, y - middle.y, reach) < 1) inside.push(j * COLUMNS + i);
@@ -103,11 +103,11 @@ function wallOf(front, frame, middles) {
 const placeOf = (points, { ids, share }) => ids.reduce((p, i, k) => p.add(new Vector3().fromArray(points, 3 * i).multiplyScalar(share[k])), new Vector3());
 
 // Where the frame of the trunk lies: from the lowest rib to the neck.
-function frameOf(place) {
+function frameOf(place, family) {
   const ribs = place('spine_03'), neck = place('neck_01'), arm = place('upperarm_l');
   const size = (neck.y - ribs.y) / .33;
   // Below the breast lies some belly, which a drooping one comes to rest on.
-  return { size, low: ribs.y - .21 * size, high: neck.y - .03 * size, axis: arm.z - .07 * size, radius: .2 * size, ribs: ribs.y };
+  return { size, low: ribs.y - .21 * size, high: neck.y - .03 * size, axis: arm.z - .07 * size, radius: .2 * size, ribs: ribs.y, soft: REACH[family] ?? REACH.female };
 }
 
 /**
@@ -121,7 +121,7 @@ export function* chestApex(mesh, place, family) {
   if (apexes.has(key)) return apexes.get(key);
   apexes.set(key, null);
   if (!mesh.geometry.index || !mesh.geometry.attributes.uv) return null;
-  const points = plain(mesh.geometry.attributes.position), frame = frameOf(place), { size, radius, low, high } = frame;
+  const points = plain(mesh.geometry.attributes.position), frame = frameOf(place, family), { size, radius, low, high } = frame;
   const front = yield* frontOf(mesh, points, frame), found = {};
   // First guess: a third of the way from the ribs to the neck. Men have it a little higher and further out.
   const guess = family === 'male' ? { turn: .105 * size / radius, y: frame.ribs + .150 * size } : { turn: .092 * size / radius, y: frame.ribs + .108 * size };
@@ -144,6 +144,7 @@ export function* chestApex(mesh, place, family) {
     middle = { turn: turn / sum, y: y / sum };
   }
   if (family === 'male') middle = { turn: lerp(middle.turn, guess.turn, .6), y: lerp(middle.y, guess.y, .3) };
+  else middle.turn = lerp(middle.turn, guess.turn, .6);
   const { index } = mesh.geometry, share = armShares(mesh);
   for (const [side, way] of Object.entries(sides)) {
     let best = -Infinity;
@@ -169,7 +170,10 @@ export function* chestApex(mesh, place, family) {
 function dome(reach, { up, down }) {
   return (u, v) => {
     const r = roundOf(u, v, reach);
-    return r < 1 ? (1 - r * r) ** lerp(down, up, smoothstep(v / reach.up, -.35, .55)) : 0;
+    if (r >= 1) return 0;
+    // Below an exponent of one the edge would stand upright, so it starts with a slope.
+    const w = 1 - r * r, by = lerp(down, up, smoothstep(v / reach.up, -.35, .55));
+    return by < 1 ? w * ((w + .07) / 1.07) ** (by - 1) : w ** by;
   };
 }
 // The chest muscle: a broad plate with a firm lower edge.
@@ -177,6 +181,14 @@ const plate = size => (u, v) => {
   const x = u / (u < 0 ? .088 : .072) / size, y = v / (v < 0 ? .050 : .098) / size, r = (abs(x) ** 2.6 + abs(y) ** 2.6) ** (1 / 2.6);
   return r < 1 ? (1 - r * r) ** (v < 0 ? 1.4 : 1.7) : 0;
 };
+// Tissue that sinks bends down like a loaded beam and keeps its thickness: a layer
+// at the share `p` of the full height turns by `turn * p`. It can't turn so far that
+// the lower side meets the ribs, and what is missing then slides down along them.
+function bendOf(sunk, top, reach) {
+  const turn = min(.9 * sunk, .6 * top / reach.down, 1.1), low = abs(turn) < 1e-3 ? 0 : (1 - cos(turn)) / turn;
+  const slide = max(0, 1.05 * sunk - low);
+  return { turn, slide };
+}
 const integrate = (field, size) => {
   const step = .004 * size;
   let sum = 0;
@@ -185,28 +197,31 @@ const integrate = (field, size) => {
 };
 
 // The ribs, the tissue on them and its volume on each side in cubic metres.
-const usualReach = (size, far) => ({ in: min(REACH.in * size, .97 * far), out: REACH.out * size, up: REACH.up * size, down: REACH.down * size });
-function* measureTrunk(mesh, points, place, apex) {
-  const frame = frameOf(place), { axis, size, radius } = frame, middles = {}, held = {};
+const usualReach = ({ size, soft }, far) => ({ in: min(soft.in * size, .97 * far), out: soft.out * size, up: soft.up * size, down: soft.down * size });
+function* measureTrunk(mesh, points, place, apex, family) {
+  const frame = frameOf(place, family), { axis, size, radius } = frame, middles = {}, held = {};
   for (const side in sides) {
     const p = placeOf(points, apex[side]);
     middles[side] = { turn: atan2(p.x, p.z - axis), y: p.y };
   }
   const { wall, front } = wallOf(yield* frontOf(mesh, points, frame), frame, middles);
   for (const [side, way] of Object.entries(sides)) {
-    const { turn, y } = middles[side], far = abs(turn) * radius, reach = usualReach(size, far);
+    const { turn, y } = middles[side], far = abs(turn) * radius, reach = usualReach(frame, far);
     held[side] = integrate((u, v) => roundOf(u, v, reach) < 1 ? max(0, front(way * (far + u) / radius, y + v) - wall(way * (far + u) / radius, y + v)) : 0, size);
   }
   return { frame, middles, wall, front, held };
 }
 
-/** What a woman's and a man's chest do over the range of a trait. */
-const KIND = {
-  // Volumes from about a quarter to three and a half times that of the base. The base
-  // has 0.35 l on each side, and 97 women of 26 years had 0.37 (Coltman et al. 2022).
-  female: { volume: (own, size) => own * exp(size < 0 ? 1.35 * size : 1.25 * size), plate: .010, soft: 1 },
-  // Fat and gland that lie on the muscle, up to a third of a litre (grade II of Simon et al. 1973).
-  male: { volume: (own, size) => max(0, size) ** 1.2 * 3.3e-4, plate: .015, soft: 0 },
+/**
+ * The volume of one side in cubic metres over the range of `size`, from what the
+ * base has. Both bases reach a flat chest at one end and full breasts at the other,
+ * so that either can stand for anybody.
+ */
+export const chestVolume = {
+  // The base has .36 l on each side, and 97 women of 26 years had .37 (Coltman et al. 2022).
+  female: (own, size) => own * (size < 0 ? (1 + size) ** 1.4 : exp(1.25 * size)),
+  // What lies on the muscle: a third of a litre halfway.
+  male: (own, size) => 9.5e-4 * max(0, size) ** 1.5,
 };
 
 /**
@@ -219,7 +234,7 @@ export function* applyChest({ root, bones, meshes }, meta, identity, value, { dr
   const wanted = value && readChest(value);
   if (!wanted && droop < .02 && !uneven) return null;
   root.updateMatrixWorld(true);
-  const t = { ...Object.fromEntries(traits.map(name => [name, 0])), ...wanted }, kind = KIND[meta.family] ?? KIND.female;
+  const t = { ...Object.fromEntries(traits.map(name => [name, 0])), ...wanted }, soft = meta.family !== 'male';
   const bodies = meshes.filter(mesh => mesh.material.name === contract.asset.materials.skin), finest = bodies.find(mesh => /^LOD0_/.test(mesh.name) || /^LOD0_/.test(mesh.parent?.name ?? ''));
   const bound = name => new Vector3().setFromMatrixPosition(bones[name].matrixWorld);
   const place = name => Object.entries(meta.jointOffsets).reduce((p, [target, offsets]) => identity[target] && offsets[name] ? p.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : p, bound(name));
@@ -235,42 +250,43 @@ export function* applyChest({ root, bones, meshes }, meta, identity, value, { dr
   };
   const points = now(finest);
   yield;
-  const { frame, middles, wall, front, held: volumes } = yield* measureTrunk(finest, points, place, apex), { axis, size, radius } = frame;
+  const { frame, middles, wall, front, held: volumes } = yield* measureTrunk(finest, points, place, apex, meta.family), { axis, size, radius } = frame;
   yield;
 
   const shape = {}, volume = {};
   for (const [side, way] of Object.entries(sides)) {
     const middle = middles[side], far = abs(middle.turn) * radius, reach = by => ({ in: min(by.in, .97 * far), out: by.out, up: by.up, down: by.down });
     const depth = (u, v) => front(way * (far + u) / radius, middle.y + v) - wall(way * (far + u) / radius, middle.y + v);
-    const usual = usualReach(size, far), first = dome(usual, { up: 2, down: 1.35 });
+    const usual = usualReach(frame, far), first = dome(usual, { up: 2, down: 1.35 });
     const inside = (u, v) => roundOf(u, v, usual) < 1 ? max(0, depth(u, v)) : 0, held = volumes[side];
-    const before = kind.soft ? held / integrate(first, size) : 0;
+    const before = soft ? held / integrate(first, size) : 0;
     // Both sides together keep their volume. The larger one hangs a little lower.
-    const goal = kind.volume(held, t.size) * (1 + .17 * way * uneven), grow = (max(goal, 1e-6) / (kind.soft ? held : 2.2e-4 * size ** 3)) ** .235;
-    const narrow = exp(-.11 * t.projection), wide = clamp(grow, kind.soft ? .84 : .95, 1.45) * narrow;
+    const goal = chestVolume[soft ? 'female' : 'male'](held, t.size) * (1 + .17 * way * uneven), grow = (max(goal, 1e-6) / (soft ? held : 3e-4 * size ** 3)) ** .235;
+    const narrow = exp(-.11 * t.projection), wide = clamp(grow, soft ? .84 : .95, 1.45) * narrow;
     const next = reach({ in: usual.in * wide * (1 - .1 * t.spacing), out: usual.out * wide, up: usual.up * wide ** .7 * (1 + .1 * t.fullness), down: usual.down * wide ** .8 });
     // Weight alone lowers a large breast.
-    const sunk = clamp(1.25 * t.droop + droop + .3 * max(0, t.size), -.2, 1.8), empty = max(0, sunk);
-    const form = dome(next, { up: clamp((kind.soft ? 2 : 1.7) - (t.fullness > 0 ? .75 : .45) * t.fullness + .3 * empty, 1.15, 3), down: 1.35 - .12 * t.fullness - .25 * min(1, empty) });
-    const high = goal ? goal / integrate(form, size) : 0, keep = kind.soft ? clamp(high / before, .25, 1) : (1 + .5 * min(0, t.size) + .35 * min(0, t.pectoral)) * (1 + .17 * way * uneven);
-    const muscle = plate(size), firm = kind.plate * size * (kind.soft ? t.pectoral : max(0, t.pectoral));
+    const sunk = clamp(1.1 * t.droop + droop + .3 * max(0, t.size), -.2, 1.6), empty = max(0, sunk);
+    const form = dome(next, { up: clamp((soft ? 2 : lerp(1.6, 2, smoothstep(t.size, .2, .8))) - (t.fullness > 0 ? .75 : .45) * t.fullness + .3 * empty, 1.15, 3), down: 1.4 - .12 * t.fullness - .75 * min(1, 1.4 * empty) });
+    const sum = integrate(form, size), bend = bendOf(sunk, goal / sum, next), lean = (u, v) => bend.turn * v * form(u, v), high = goal ? (goal - integrate(lean, size)) / sum : 0, keep = soft ? clamp(1.6 * high / before, 0, 1) : (1 + .5 * min(0, t.size) + .35 * min(0, t.pectoral)) * (1 + .17 * way * uneven);
+    const muscle = plate(size), firm = size * (soft ? t.pectoral < 0 ? .006 : .012 : t.pectoral < 0 ? 0 : .015) * t.pectoral;
     // Shift the whole along the ribs. Skin within its reach goes along and evens out beyond.
     const aside = .013 * size * t.spacing, lower = -.004 * size * way * uneven;
-    shape[side] = { middle, way, far, first, form, muscle, before, high, keep, firm, sunk, aside, lower, splay: .55 * t.splay };
-    volume[side] = max(0, integrate((u, v) => roundOf(u, v, usual) < 1.3 ? max(0, high * form(u, v) + firm * muscle(u, v) + keep * (inside(u, v) - before * first(u, v))) : 0, size));
+    shape[side] = { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay: .55 * t.splay - .3 * max(0, t.size) };
+    volume[side] = max(0, integrate((u, v) => roundOf(u, v, usual) < 1.3 ? max(0, high * form(u, v) + lean(u, v) + firm * muscle(u, v) + keep * (inside(u, v) - before * first(u, v))) : 0, size));
   }
 
   // Where a point of the skin goes: along the ribs, off them, and down.
   const move = (x, y, z, out) => {
-    const turn = atan2(x, z - axis), { middle, way, far, first, form, muscle, before, high, keep, firm, sunk, aside, lower, splay } = shape[turn < 0 ? 'r' : 'l'];
+    const turn = atan2(x, z - axis), { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay } = shape[turn < 0 ? 'r' : 'l'];
     const u = way * turn * radius - far, v = y - middle.y, r = hypot(x, z - axis), near = 1 - smoothstep(roundOf(u, v, { in: 1.05 * far, out: .15 * size, up: .16 * size, down: .13 * size }), .2, 1);
     if (!near) return out.set(0, 0, 0);
-    const base = wall(turn, y), had = r - base, a = first(u, v), b = form(u, v), deep = had + high * b - before * a + firm * muscle(u, v) + (keep - 1) * (kind.soft ? (had - before * a) * near * smoothstep(near, 0, .4) : max(0, had) * smoothstep(near, .1, .6));
+    const base = wall(turn, y), had = r - base, a = first(u, v), b = form(u, v), deep = had + high * b - before * a + firm * muscle(u, v) + (keep - 1) * (soft ? (had - before * a) * near * smoothstep(near, 0, .4) : max(0, had) * smoothstep(near, .1, .6));
     // The tissue sinks by how far it stands off the ribs, and turns with it.
-    const off = max(0, max(high * b, kind.soft ? 0 : .5 * deep * muscle(u, v))), top = max(high, 1e-4);
-    const part = min(1, off / top), fall = sunk * top * (.45 * part + .55 * (1 - (1 - part) ** 2)), out_ = splay * off + aside * near;
+    const off = max(0, max(high * b, soft ? 0 : .5 * deep * muscle(u, v))), top = max(high, 1e-4);
+    const angle = bend.turn * min(1, off / top), long = abs(bend.turn) < 1e-3 ? off : top * sin(angle) / bend.turn + max(0, off - top), arc = abs(bend.turn) < 1e-3 ? 0 : top * (1 - cos(angle)) / bend.turn;
+    const stands = long + v * sin(angle), fall = arc + v * (1 - cos(angle)) + bend.slide * max(0, stands), out_ = splay * off - .2 * max(0, fall) + aside * near;
     const to = way * max(0, far + u + out_ * smoothstep(far + u, 0, .03)) / radius, down = y - fall + lower * near;
-    const rest = down < y ? wall(to, down) : wall(to, down), s = rest + deep;
+    const s = wall(to, down) + deep + stands - off;
     return out.set(s * sin(to) - x, down - y, s * cos(to) + axis - z);
   };
 
@@ -330,7 +346,7 @@ export function createChest(figure, template, volume) {
       const { proportions: { chest = 1 } = {} } = figure.recipe, by = axis => typeof chest === 'number' ? chest : chest[axis] ?? 1;
       const scale = 1000 * figure.root.scale.x ** 3;
       if (volume) return own = Object.fromEntries(Object.entries(volume).map(([side, v]) => [side, scale * v * by('height') * by('width') * by('depth')]));
-      return own = Object.fromEntries(Object.entries(finish(measureTrunk(skin, fittedPositions(skin), name => centre[name].clone(), anchor())).held).map(([side, v]) => [side, scale * v]));
+      return own = Object.fromEntries(Object.entries(finish(measureTrunk(skin, fittedPositions(skin), name => centre[name].clone(), anchor(), family)).held).map(([side, v]) => [side, scale * v]));
     },
     /** Where the apex lies on the fitted skin before it is posed. */
     middle,

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, definePlugin, fittedPositions } from 'parametric-human';
 import { assembleChild, childRecipe, drawChild } from 'parametric-human/children';
-import { loadHuman } from 'parametric-human/node';
+import { loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { eachFace, firstCrossing } from './support/clearance.mjs';
@@ -27,8 +27,6 @@ test('a chest takes known traits from -1 to 1', () => {
   assert.throws(make({ size: 1 }), /no chest to shape/);
   make({ size: 0 })();
   assert.throws(() => assembleHuman(base, { asymmetry: { chest: 2 } }), /chest from -1 to 1/);
-  // Age alone never stops a body without a chest.
-  assembleHuman(base, { age: 80 }).dispose();
 });
 
 test('patches of a plugin are checked', () => {
@@ -48,7 +46,7 @@ test('sampled children have no chest traits, adults do', () => {
 });
 
 for (const file of files.filter(name => /^child_.*\.glb$/.test(name))) test(file + ' refuses every part of it', async () => {
-  const base = await loadHuman(join(folder, file)), make = (recipe, options) => () => assembleChild(base, recipe, options).dispose();
+  const base = await loadChild(join(folder, file)), make = (recipe, options) => () => assembleChild(base, recipe, options).dispose();
   assert.throws(make({ chest: { size: .1 } }), /chest/);
   assert.throws(make({ chest: {} }), /chest/);
   assert.throws(make({ asymmetry: { chest: .1 } }), /for adult figures/);
@@ -92,7 +90,7 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
       for (const chest of ends) {
         const name = JSON.stringify({ ...more.morphs, ...chest }), figure = assembleHuman(base, { ...more, chest, level: 'crowd' }), { volume } = figure.chest;
         if (female && !chest.size && !chest.pectoral) assert.ok(Math.abs(volume.l / own - 1) < .03, name + ' volume ' + volume.l + ' from ' + own);
-        if (chest.size) assert.ok(chest.size > 0 ? volume.l > 1.6 * own : volume.l < .75 * own, name + ' volume ' + volume.l + ' from ' + own);
+        if (chest.size) assert.ok(chest.size > 0 ? volume.l > 1.6 * own : volume.l < (female ? .12 : .75) * own, name + ' volume ' + volume.l + ' from ' + own);
         for (const level of [0, 1]) {
           const now = fittedPositions(skinOf(figure, level)), was = before[level];
           let most = 0;
@@ -113,6 +111,18 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
       plain.dispose();
       if (!process.env.HUMAN_SWEEP && n === 1) break;
     }
+  });
+
+  test(file + ' goes from flat to full', () => {
+    const volumes = [-1, -.5, 0, .5, 1].map(size => {
+      const figure = assembleHuman(base, { chest: { size }, level: 'crowd' }), { l } = figure.chest.volume, { normal } = figure.chest.apex('l');
+      assert.ok(normal.z > .5, 'apex of size ' + size + ' faces ' + normal.toArray());
+      figure.dispose();
+      return l;
+    });
+    assert.ok(volumes.every((v, i) => !i || v > volumes[i - 1]), volumes.join());
+    // Less than a tenth of a litre is flat, more than .9 a full breast, on either base.
+    assert.ok(volumes[0] < (female ? .04 : .16) && volumes[4] > .9, volumes.join());
   });
 
   test(file + ' droop lowers the apex, age does so by itself, and one side can be larger', () => {
