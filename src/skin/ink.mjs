@@ -259,7 +259,7 @@ export function clearInk(grid, removal, seed = 0) {
     if (!a) continue;
     const x = i * cell, y = j * cell, [r, g, b] = [0, 1, 2].map(c => data[o + c] / a), hue = .12 * smooth(.02, .12, max(g, b) - r) + .22 * smooth(.2, .5, g);
     const patchy = .15 * noise(x / 9, y / 9, seed + 11) + .13 * noise(x / 3, y / 3, seed + 12), row = floor(y / 3.6), spot = hypot((x / 4 + .5 * (row & 1)) % 1 - .5, (y / 3.6) % 1 - .5);
-    const lasts = min(.97, max(.12, .34 + .42 * smooth(.08, .62, near[o + 3]) + hue + patchy + .07 * smooth(.35, .55, spot))), kept = max(0, 1 - (removal / lasts) ** 2.2);
+    const lasts = min(.97, max(.12, .34 + .42 * smooth(.08, .62, near[o + 3]) + hue + patchy + .025 * smooth(.35, .55, spot))), kept = max(0, 1 - (removal / lasts) ** 2.2);
     for (let c = 0; c < 4; c++) out[o + c] = data[o + c] * kept;
   }
   return { ...grid, data: out };
