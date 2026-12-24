@@ -104,6 +104,6 @@ else test('people lean on a backrest without sinking into it, and cross their an
       return gap;
     });
     const told = `${sex}: the back is ${gaps.map(g => Math.round(1000 * g)).join(', ')} mm off the backrest`;
-    assert.ok(gaps.every(gap => gap > -.012) && gaps.filter(gap => gap < .02).length > 3, told);
+    assert.ok(gaps.every(gap => gap > -.008) && gaps.filter(gap => gap < .02).length > 3, told);
   }
 });
