@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MathUtils,
+  BufferAttribute, DataTexture, DoubleSide, Line3, LinearFilter, LinearMipmapLinearFilter, MathUtils,
   MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { skinBlender } from './garment.mjs';
@@ -197,6 +197,17 @@ function joinPanels(points, triangles) {
   return out;
 }
 
+const near = new Vector3();
+// The open edges of a cloth between vertices that pass the test.
+function rimOf(index, vertices, test) {
+  const open = new Map();
+  for (let k = 0; k < index.length; k++) {
+    const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1];
+    if (!open.delete(b * vertices.length + a) && test(vertices[a]) && test(vertices[b])) open.set(a * vertices.length + b, new Line3(vertices[a].p, vertices[b].p));
+  }
+  return [...open.values()];
+}
+
 // Cut the colour boundaries into the triangles. A narrow zip or cuff could
 // otherwise disappear between adjacent vertices on the coarser mesh.
 export function tailor(figure, geometry, inset, level, slot, main, trim, full, finish) {
@@ -211,8 +222,16 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full, f
     main.clone().multiplyScalar(.62), main.clone().lerp(trim, .19), trim.clone().multiplyScalar(.54)];
   const vertices = Array.from({ length: position.count }, (_, i) => ({
     p: new Vector3().fromBufferAttribute(position, i), n: new Vector3().fromBufferAttribute(normal, i),
-    depth: inset[i], parts: [[i, 1]], seam: finish?.seam?.[i],
+    depth: inset[i], rim: inset[i], parts: [[i, 1]], seam: finish?.seam?.[i],
   }));
+  const waist = ({ p }) => p.y < belt + .09 && Math.abs(p.x) < shoulder.x * 1.4;
+  const throat = ({ p }) => p.y > shoulder.y - .12 && Math.abs(p.x) < shoulder.x;
+  // A knitted neckband is equally wide all round. The depth below the neckline
+  // follows the relief of the collarbones, so measure from the edge of the cloth.
+  if (slot !== 'bottom' && !finish) {
+    const collar = vertices.filter(throat), edge = rimOf(geometry.index.array, vertices, v => throat(v) && v.depth < 1e-6);
+    if (edge.length) for (const v of collar) v.rim = Math.sqrt(edge.reduce((least, line) => Math.min(least, line.closestPointToPoint(v.p, true, near).distanceToSquared(v.p)), 1));
+  }
   const edges = new Map();
   function between(a, b, d, e) {
     const t = d / (d - e);
@@ -220,7 +239,7 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full, f
     const key = p.toArray().map(x => Math.round(x * 1e8)).join(',');
     if (edges.has(key)) return edges.get(key);
     const cut = {
-      p, n: a.n.clone().lerp(b.n, t), depth: MathUtils.lerp(a.depth, b.depth, t),
+      p, n: a.n.clone().lerp(b.n, t), depth: MathUtils.lerp(a.depth, b.depth, t), rim: MathUtils.lerp(a.rim, b.rim, t),
       seam: finish?.seam && MathUtils.lerp(a.seam, b.seam, t),
       parts: [...a.parts.map(([i, w]) => [i, w * (1 - t)]), ...b.parts.map(([i, w]) => [i, w * t])],
     };
@@ -295,33 +314,31 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full, f
       if (ring.some(v => v.p.y > belt - .17) && ring.every(v => v.p.z > .05)) {
         const [below, above] = split(ring, v => v.p.y - belt + .17);
         cloth(below);
-        stripes(above, pocket, [[-.004], [.003, 4], [.006, 6]], cloth);
+        stripes(above, pocket, [[-.004], [.003, 4], [.006, 6], [.0069]], cloth);
       } else if (ring.some(v => Math.abs(v.p.x) > .16) && ring.some(v => Math.abs(seam(v)) < .023)) {
         stripes(ring, seam, [[-.003], [.001, 4], [.003, 5]], cloth);
       } else cloth(ring);
     }
   }
-  const waist = ({ p }) => p.y < belt + .09 && Math.abs(p.x) < shoulder.x * 1.4;
-  const throat = ({ p }) => p.y > shoulder.y - .12 && Math.abs(p.x) < shoulder.x;
   function bands(ring) {
     if (ring.length < 3) return;
     const rib = zip ? .037 : full ? .030 : .016;
     // Cloth sewn on below the waist replaces the rib there. Keep its courses
     // whole: a strip cut from a coarse chord would pucker as the seam is shaped.
-    if (ring.every(v => v.depth > rib + .003) || (finish?.sewn && ring.every(waist))) return panel(ring);
+    if (ring.every(v => v.rim > rib + .003) || (finish?.sewn && ring.every(waist))) return panel(ring);
     // A collar brings its own seam, so the cloth below it has none.
     const plain = finish?.collared && ring.every(throat);
     const edges = [[.002, 6], [rib - .004, 1], [rib - .002, 6], [rib, 1]].map(([edge, color]) => [edge, plain ? 0 : color]);
     // A close parallel row confines the transition from rib to body dye
     // to the actual stitch width, even on a large coarse triangle.
     edges.push([rib + .0009]);
-    stripes(ring, v => v.depth, edges, panel);
+    stripes(ring, v => v.rim, edges, panel);
   }
   const { array } = geometry.index;
   for (let i = 0; i < array.length; i += 3) {
     let ring = [vertices[array[i]], vertices[array[i + 1]], vertices[array[i + 2]]];
     if (zip && ring.every(v => v.p.z > .025) && ring.some(v => v.p.x < .009) && ring.some(v => v.p.x > -.009)) {
-      for (const [x, color] of [[-.009], [-.002, 2], [.002, 3], [.009, 2]]) {
+      for (const [x, color] of [[-.009], [-.0081, 2], [-.002, 2], [.002, 3], [.009, 2], [.0099]]) {
         const [left, right] = split(ring, v => v.p.x - x);
         if (color == null) bands(left);
         else paint(left, color);
