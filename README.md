@@ -61,6 +61,8 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 | `preview` | WebGL stills, or Cycles in seconds |
 | `still`, `film` | [Cycles](docs/offline.md), minutes to hours |
 
+Offline, a figure can [stand in a real place](docs/offline.md#stand-in-a-real-place), lit by its panorama and dressed in clothes that fall as cloth.
+
 ![Three hundred different people on a square](docs/media/crowd.webp)
 
 A bare figure has about 29,000 triangles at `crowd`, 121,000 at `live` and 223,000 from `preview` up. `human.setLOD(1)` switches to a [mesh of 16,000](docs/building.md) for the distance, and `human.refinePaused()` sharpens a WebGL still after the last pose or solver update.

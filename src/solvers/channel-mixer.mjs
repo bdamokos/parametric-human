@@ -198,10 +198,13 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
 
   for (const { frame, mode, weight, undertone = 0 } of steps) {
     const adds = mode === 'add', above = frame.joints ?? {};
+    // Lips that round draw the corners in, against the smile. A felt smile stays,
+    // or the lower lids would twitch with every round vowel.
+    const round = .75 * clamp(1.6 * ((frame.morphs?.expr_lip_pucker ?? 0) + (frame.morphs?.expr_lip_funnel ?? 0)), 0, 1);
     for (const name of targets) {
       const w = weight(name, regionOf(name)), below = morphs[name] ?? 0, value = frame.morphs?.[name] ?? 0;
       // The smile comes from the mood, so sentences in a row do not wear it down.
-      const through = undertone && undertones.test(name) ? undertone * (mood[name] ?? 0) * (1 - clamp(value, 0, 1)) : 0;
+      const through = undertone && undertones.test(name) ? undertone * (mood[name] ?? 0) * (1 - clamp(value, 0, 1)) * (name === 'expr_smile_duchenne' ? 1 : 1 - round) : 0;
       if (!w) continue;
       morphs[name] = adds ? below + w * value : mix(below, value + through, w);
       if (!undertone) mood[name] = adds ? (mood[name] ?? 0) + w * value : mix(mood[name] ?? 0, value, w);
