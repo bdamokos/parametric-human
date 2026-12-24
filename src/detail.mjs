@@ -73,18 +73,22 @@ function bentHead({ skeleton }, eyes, least) {
 
 // Curved edge subdivision: once over the whole body or the vertices that
 // `hands(i)` picks, then wherever the head still bends within an edge or
-// `also(attributes)(i, j)` asks for it. Keep the original vertices
+// `also(attributes)(i, j)` asks for it. `three(attributes)(i, j)` asks in every
+// round, the first one too. Keep the original vertices
 // (including the attachment samples) and the existing pose basis. Project new
 // midpoints using the two tangent planes, avoiding changes to the eyelid
 // clearance.
-export function* refineSkin(mesh, eyes, { all = true, hands, also, least = 5e-5, passes = 2 } = {}) {
+export function* refineSkin(mesh, eyes, { all = true, hands, also, three, least = 5e-5, passes = 2 } = {}) {
   const source = mesh.geometry, n = source.attributes.position.count, bent = bentHead(mesh, eyes, least), rounds = [];
   if (all) rounds.push(null);
-  else if (hands) rounds.push(() => (a, b) => hands(a) && hands(b));
+  else if (hands) rounds.push(now => {
+    const asked = three?.(now);
+    return (a, b) => hands(a) && hands(b) || !!asked?.(a, b);
+  });
   // The head comes out the same whatever is worn.
   for (let pass = 0; pass < passes; pass++) rounds.push(now => {
-    const bends = bent(now), asked = also?.(now);
-    return (a, b) => bends(a, b) || !!asked?.(a, b);
+    const bends = bent(now), asked = also?.(now), always = three?.(now);
+    return (a, b) => bends(a, b) || !!asked?.(a, b) || !!always?.(a, b);
   });
   const { geometry, edges } = yield* divide(source, eyes, rounds);
   geometry.userData.sourceVertexCount = n;

@@ -1,0 +1,295 @@
+// The navel: a rim of skin round a cup with the stump of the cord on its floor.
+// The skin of the middle of the belly is laid along one profile that runs from
+// the belly over the rim and down the wall to the floor. The profile may turn
+// back under itself, so a fold can hang over the opening. Applied to the skin as
+// it is drawn, after subdivision, so it adds no target and no texture.
+//
+// Sizes follow measurements of adults: 23 by 21 mm across the rim (Yu et al. 2016,
+// Ann Plast Surg 76:346) and 15 mm deep, deeper and lower with more weight
+// (Delpierre et al. 2012, Ann Chir Plast Esthet 57:14).
+import { Color, MathUtils, Vector3 } from 'three';
+import { contract } from './contract.mjs';
+import { fittedPositions } from './garment.mjs';
+import { plain } from './geometry.mjs';
+import { finite } from './math.mjs';
+
+const { abs, atan2, cos, exp, hypot, max, min, PI, sin, sqrt } = Math, { lerp, smoothstep } = MathUtils;
+const { ranges } = contract.navel;
+// Every base has the same UV layout, with the navel here. Its rings of vertices are taller than wide.
+const AT = [.3805, .4363], TALL = 1.45;
+// Rings of the profile, this many millimetres of the resting skin apart.
+const STEP = 3, RINGS = 8, REACH = STEP * RINGS;
+
+// What most people have: a round opening under a slight fold, a little upright in women.
+const USUAL = { female: { aspect: .25, hood: .4 }, male: { aspect: -.1, hood: .4 } };
+
+/** `{ size: .3 }` checked and completed. `false` keeps the smooth belly of the base. */
+export function readNavel(value = {}, sex) {
+  if (value === false) return null;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected navel as an object of traits, or false');
+  const traits = { ...Object.fromEntries(Object.keys(ranges).map(name => [name, 0])), ...USUAL[sex] };
+  for (const [name, v] of Object.entries(value)) {
+    if (!Object.hasOwn(ranges, name)) throw new RangeError('Unknown navel trait ' + name + ', not one of ' + Object.keys(ranges).join(', '));
+    const [low, high] = ranges[name];
+    if (finite(v, 'navel.' + name) < low || v > high) throw new RangeError('Expected navel.' + name + ' from ' + low + ' to ' + high);
+    traits[name] = v;
+  }
+  return traits;
+}
+
+/** Traits to millimetres, on a body with this much fat (0 to 1) and slack skin (0 to 1). */
+export function navelShape({ size, aspect, depth, button, hood, bar, height, turn }, { fat = 0, slack = 0 } = {}) {
+  const across = 14.5 * 1.38 ** size * (1 + .12 * fat), ratio = 3.4 ** (aspect - .25 * slack * (1 - abs(aspect)));
+  return {
+    a: .5 * across * ratio ** (ratio > 1 ? -.62 : -.36), b: .5 * across * ratio ** (ratio > 1 ? .36 : .62),
+    depth: (11 + 6 * fat) * 1.75 ** depth, button, hood: max(-1, min(1, hood + .3 * slack)), bar,
+    // The skin sinks towards the opening from two centimetres away, and fat stands up round it.
+    dish: 1.7 + 2.6 * fat, rim: .25 + .9 * fat + .4 * slack,
+    // Down on heavy and older bodies.
+    shift: 12 * height - 5 * fat - 4 * slack, turn: turn * PI / 9,
+  };
+}
+
+const bump = (x, at, size) => exp(-.5 * ((x - at) / size) ** 2);
+const wrap = x => atan2(sin(x), cos(x));
+const mostCover = b => min(8, .85 * b);
+
+// The opening as a distance from its middle in the direction f, in millimetres.
+function outline({ a, b, bar, hood }, f) {
+  const up = hood < 0 ? -1 : 1, oval = (1 - .3 * bar * bump(wrap(f - up * PI / 2), 0, .5)) / hypot(cos(f) / a, sin(f) / b);
+  if (!bar) return oval;
+  // The two arms of a T, level with the lower edge of the fold.
+  const wing = (a + 6) * bar * max(bump(wrap(f - up * .3), 0, .34), bump(wrap(f - up * (PI - .3)), 0, .34));
+  return (oval ** 4 + wing ** 4) ** .25;
+}
+
+// The rings of the profile in the direction f: [to the side, up, out], in millimetres.
+// `ring` is the distance between them on a body of this size.
+function rings(shape, f, ring, seed) {
+  const { a, b, depth, button: p, hood, rim } = shape, c = cos(f), s = sin(f), A = outline(shape, f), free = ring / hypot(c, s / TALL), end = RINGS * free;
+  const up = hood < 0 ? -1 : 1, above = r => smoothstep(up * s * r / b, -.6, 1), cover = abs(hood) * mostCover(b), over = above(A), low = smoothstep(-up * s, -.5, .9);
+  // Folds of the scar run up the walls from the floor.
+  const knot = .6 * cos(2 * f + seed) + .5 * cos(3 * f + 2.3 * seed), folds = 1 + .07 * cos(3 * f + 1.7 * seed) + .05 * cos(5 * f + .6 * seed);
+  // A slit opens into a rounder pocket.
+  const pocket = folds * lerp(A, 1 / hypot(c / max(a, .62 * b), s / max(.8 * b, .7 * a)), .75), lift = .22 * b * up;
+  // Above, the skin turns in sharply. Below, it slopes in.
+  const cup = [[0, lift, 2.2 - depth], [.4 * pocket, lift, 1.1 * knot + .4 - depth], [.88 * pocket, .7 * lift, (.16 * low - .95) * depth], [1.02 * lerp(A, pocket, .6), .1 * lift, (.2 * low - .6) * depth],
+    [A, 0, -(.16 + .05 * low) * depth - .4], [A + 2.2, 0, rim - .9 - .5 * low]];
+  const wide = max(4.4, .9 * A), uneven = 1 + .1 * cos(f + 1.3 * seed), dome = 1 + 3.8 * p;
+  const out = [[0, 0, .86 * dome], [.44 * wide * uneven, 0, .9 * dome + .8 * knot], [.84 * wide * uneven, 0, .5 * dome + .7 * knot], [1.04 * wide, 0, -.9], [1.2 * wide + .4, 0, -1.9], [1.35 * wide + 2.2, 0, -.5]];
+  const k = smoothstep(p, 0, 1), list = cup.map((ring, i) => ring.map((v, j) => lerp(v, out[i][j], k)));
+  const last = max(list[5][0] + 3.4, lerp(list[5][0], end, .3));
+  list.push([last, 0, rim * (.8 + .2 * over)], [lerp(last, end, .52), 0, .5 * rim]);
+  // The fold hangs over the opening and keeps its thickness.
+  [0, 0, .04, .22, .95, .85, .3, 0].forEach((share, i) => {
+    const held = cover * above(list[i][0]);
+    list[i][1] -= up * share * held * (1 - .6 * k);
+    list[i][2] += [0, 0, 0, 0, .1, .22, .12, 0][i] * held;
+  });
+  const place = ([r, v, h]) => [r * c, r * s + v, h], at = list.map(place), far = i => [i * free * c, i * free * s, 0];
+  // Through the middle to the ring on the other side.
+  at.unshift(place([-list[1][0], list[1][1], list[1][2]]));
+  at.push(far(8), far(9), far(10));
+  return at;
+}
+
+// The skin of the belly round one navel, as functions on its own tangent frame in millimetres.
+export function field(shape, ring, seed) {
+  const { shift, turn, dish } = shape, spread = 62, C = cos(turn), S = sin(turn);
+  return (u, v, out) => {
+    const rho = hypot(u, v / TALL) / ring;
+    let x = u, y = v, h = 0;
+    if (rho < RINGS + 1) {
+      const at = rings(shape, atan2(v, u), ring, seed), i = min(RINGS, Math.floor(rho)), t = rho - i, q = 1 - t;
+      const w = [q * q * q / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6];
+      x = y = 0;
+      for (let k = 0; k < 4; k++) {
+        const p = at[i + k];
+        x += w[k] * p[0];
+        y += w[k] * p[1];
+        h += w[k] * p[2];
+      }
+      // Turned in the middle and level at the edge.
+      const k = 1 - smoothstep(rho, 4, RINGS), cs = lerp(1, C, k), sn = S * k, px = x;
+      x = cs * x - sn * y;
+      y = sn * px + cs * y;
+    }
+    if (rho < 11) h -= dish * exp(-((rho / 5) ** 2)) * (1 - smoothstep(rho, 6, 11));
+    const slide = 1 - min(1, (u * u + v * v) / spread ** 2);
+    out[0] = x;
+    out[1] = y + shift * slide * slide;
+    out[2] = h;
+    return out;
+  };
+}
+
+const centreOf = uv => {
+  let best = Infinity, at = -1;
+  for (let i = 0; i < uv.count; i++) {
+    const d = (uv.getX(i) - AT[0]) ** 2 + (uv.getY(i) - AT[1]) ** 2;
+    if (d < best) [best, at] = [d, i];
+  }
+  return best < 1e-4 ? at : -1;
+};
+
+/** Picks the edges round the navel of the resting base that are too long for its shape. */
+export function navelEdges({ geometry }) {
+  const { uv } = geometry.attributes, at = uv ? centreOf(uv) : -1;
+  if (at < 0) return null;
+  const c = new Vector3().fromBufferAttribute(geometry.userData.fullPosition ?? geometry.attributes.position, at);
+  return ({ position }) => (i, j) => {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i), a = position.getX(j), b = position.getY(j), d = position.getZ(j);
+    if (abs(.5 * (z + d) - c.z) > .04) return false;
+    const rho = 1000 * hypot(.5 * (x + a) - c.x, (.5 * (y + b) - c.y) / TALL), most = rho < 15 ? 1.5 : rho < 21 ? 2.6 : rho < 27 ? 4.5 : Infinity;
+    return 1000 * hypot(x - a, y - b, z - d) > most;
+  };
+}
+
+// The least-squares surface w = Q(u, v) through points, of the third degree.
+const terms = (u, v) => [1, u, v, u * u, u * v, v * v, u * u * v, v * v * v];
+function surfaceThrough(points) {
+  const n = 8, m = Array.from({ length: n }, () => new Float64Array(n + 1));
+  for (const [u, v, w] of points) {
+    const t = terms(u / 40, v / 40);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) m[i][j] += t[i] * t[j];
+      m[i][n] += t[i] * w;
+    }
+  }
+  for (let i = 0; i < n; i++) m[i][i] += 1e-6 * points.length;
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let r = i + 1; r < n; r++) if (abs(m[r][i]) > abs(m[p][i])) p = r;
+    [m[i], m[p]] = [m[p], m[i]];
+    for (let r = 0; r < n; r++) if (r !== i) {
+      const f = m[r][i] / m[i][i];
+      for (let k = i; k <= n; k++) m[r][k] -= f * m[i][k];
+    }
+  }
+  const k = m.map((row, i) => row[n] / row[i]);
+  return (u, v) => terms(u / 40, v / 40).reduce((sum, t, i) => sum + t * k[i], 0);
+}
+
+// How much of the sky a point in the cup sees through the opening. `n` is its
+// normal. Rooms and skies are brighter above, so it is darkest under the fold.
+const SKY = Array.from({ length: 24 }, (_, i) => [sqrt((i + .5) / 24), i * 2.399963]);
+export function opening(shape, x, y, h, n) {
+  const { a, b, hood, bar } = shape, shut = abs(hood) * mostCover(b), tall = max(.8, b - .5 * shut), wide = a + 1.5 * bar, plane = .4 - .85 * shape.dish, mid = -.5 * hood * mostCover(b);
+  let sum = 0;
+  for (const [r, f] of SKY) {
+    const dx = r * wide * cos(f) - x, dy = mid + r * tall * sin(f) - y, dz = plane - h, d = dx * dx + dy * dy + dz * dz;
+    sum += max(0, n[0] * dx + n[1] * dy + n[2] * dz) * dz / (d * d + 4) * (1 + .8 * dy / sqrt(d));
+  }
+  return min(1, sum * wide * tall / SKY.length * 1.15);
+}
+
+// Film rounds a body from the corners it was modelled with, which are too few for
+// a navel. These are its faces with those round the navel divided as on the
+// screen. `inside(i, j)` tells the edges to divide.
+function filmFaces({ sourceIndex, sourceEdges, sourceVertexCount }, inside) {
+  const middles = new Map(), out = [], key = (i, j) => min(i, j) * 4194304 + max(i, j);
+  sourceEdges.forEach(([i, j], k) => {
+    if (i >= sourceVertexCount || j >= sourceVertexCount || inside(i, j)) middles.set(key(i, j), sourceVertexCount + k);
+  });
+  const add = (a, b, c) => {
+    let ab = middles.get(key(a, b)), bc = middles.get(key(b, c)), ca = middles.get(key(c, a));
+    const parts = !!ab + !!bc + !!ca;
+    if (!parts) return void out.push(a, b, c);
+    while (!ab || parts === 2 && !bc) [a, b, c, ab, bc, ca] = [b, c, a, bc, ca, ab];
+    add(a, ab, parts === 3 ? ca : c);
+    if (parts === 1) add(ab, b, c);
+    else if (parts === 2) {
+      add(ab, bc, c);
+      add(ab, b, bc);
+    } else {
+      add(ab, b, bc);
+      add(ca, bc, c);
+      add(ab, bc, ca);
+    }
+  };
+  for (let k = 0; k < sourceIndex.count; k += 3) add(sourceIndex.getX(k), sourceIndex.getX(k + 1), sourceIndex.getX(k + 2));
+  return Uint32Array.from(out);
+}
+
+/**
+ * Shape the skin of a figure in its bind pose. `colour` is the colour of the
+ * skin, which light takes on between the walls. Returns the vertices that it moved.
+ */
+export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour = '#c69076' } = {}) {
+  const { geometry } = mesh, { position, normal, uv, color } = geometry.attributes, { fullPosition: full, sourceVertexCount } = geometry.userData, middle = traits && uv ? centreOf(uv) : -1;
+  if (middle < 0) return [];
+  const points = fittedPositions(mesh), bind = plain(full ?? position), at = (from, i, to) => to.fromArray(from, 3 * i);
+  const c = at(points, middle, new Vector3()), rest = at(bind, middle, new Vector3()), p = new Vector3(), q = new Vector3(), near = [], x = new Vector3(), y = new Vector3(), n = new Vector3();
+  for (let i = 0; i < position.count; i++) if (abs(points[3 * i] - c.x) < .1 && abs(points[3 * i + 1] - c.y) < .1 && abs(points[3 * i + 2] - c.z) < .06 && normal.getZ(i) > 0) near.push(i);
+  // Clothes over it hide what it would show.
+  const { array } = geometry.index, close = new Set(near.filter(i => at(points, i, p).distanceTo(c) < .02));
+  if (!array.some(i => close.has(i))) return [];
+  // The belly round the navel as a smooth surface over the plane that touches it.
+  const ringed = list => list.filter(([u, v]) => hypot(u, v / TALL) > 13 && hypot(u, v) < 52);
+  x.set(1, 0, 0);
+  y.set(0, 1, 0);
+  n.set(0, 0, 1);
+  const local = i => (at(points, i, p).sub(c), [1000 * p.dot(x), 1000 * p.dot(y), 1000 * p.dot(n)]);
+  // Midpoints of subdivision crowd round the navel, so the vertices of the base decide.
+  const ours = near.filter(i => i < (sourceVertexCount ?? position.count));
+  let Q = surfaceThrough(ringed(ours.map(local)));
+  n.set(-(Q(.5, 0) - Q(-.5, 0)), -(Q(0, .5) - Q(0, -.5)), 1).normalize();
+  y.addScaledVector(n, -y.dot(n)).normalize();
+  x.crossVectors(y, n);
+  Q = surfaceThrough(ringed(ours.map(local)));
+  // The size of this body against the base, from the skin round the navel.
+  let wider = 0, count = 0;
+  for (const i of ours) {
+    const d = at(bind, i, p).distanceTo(rest);
+    if (d < .014 || d > .04) continue;
+    wider += at(points, i, q).distanceTo(c) / d;
+    count++;
+  }
+  const shape = navelShape(traits, { fat, slack }), ring = STEP * wider / count, map = field(shape, ring, seed % 6.283), o = [0, 0, 0], e = .02, moved = [];
+  const surface = (u, v, out) => {
+    map(u, v, o);
+    return out.set(o[0], o[1], Q(o[0], o[1]) + o[2]);
+  };
+  const beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
+  for (const i of near) {
+    const [u, v, w] = local(i), rho = hypot(u, v / TALL) / ring;
+    if (rho > 11 && hypot(u, v) > 62) continue;
+    // Small forms of the belly stay outside the rim. The base has a shallow dent within it.
+    const own = (w - Q(u, v)) * smoothstep(rho, 4.5, RINGS + 1);
+    surface(u, v, m);
+    surface(u + e, v, du).sub(m);
+    surface(u, v + e, dv).sub(m);
+    const [a, b, h] = map(u, v, inner), before = Q(u, v);
+    // Turn the normal of the vertex as far as the smooth surface turns.
+    was.set(-(Q(u + e, v) - before) / e, -(Q(u, v + e) - before) / e, 1).normalize();
+    du.cross(dv).normalize();
+    p.set(m.x - u, m.y - v, m.z + own - w);
+    if (p.lengthSq() < 1e-8) continue;
+    q.set(0, 0, 0).addScaledVector(x, .001 * p.x).addScaledVector(y, .001 * p.y).addScaledVector(n, .001 * p.z);
+    for (const to of full && full !== position ? [position, full] : [position]) to.setXYZ(i, to.getX(i) + q.x, to.getY(i) + q.y, to.getZ(i) + q.z);
+    const keep = smoothstep(rho, 5, RINGS + 1), length = p.fromBufferAttribute(normal, i).length() || 1;
+    p.divideScalar(length);
+    q.set(p.dot(x), p.dot(y), p.dot(n)).sub(was).multiplyScalar(keep).add(du).normalize();
+    p.set(0, 0, 0).addScaledVector(x, q.x).addScaledVector(y, q.y).addScaledVector(n, q.z);
+    normal.setXYZ(i, p.x, p.y, p.z);
+    moved.push(i);
+    const deep = -h - .85 * shape.dish;
+    if (!shade || deep < .1) continue;
+    // Light that reaches the wall is passed on between the walls, and gets redder each time.
+    const sky = lerp(1, max(.07, opening(shape, a, b, h, du.toArray())), smoothstep(deep, .1, 2.4));
+    [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * sky / (1 - min(.75, .85 * skin[k]) * (1 - sky))));
+    shade.changed = true;
+  }
+  position.needsUpdate = normal.needsUpdate = true;
+  if (full) full.needsUpdate = true;
+  if (moved.length && sourceVertexCount) geometry.userData.filmIndex = filmFaces(geometry.userData, (i, j) => {
+    const [a, b] = local(i), [d, f] = local(j);
+    return hypot(.5 * (a + d), .5 * (b + f) / TALL) < (RINGS + 1) * ring && beside.has(i);
+  });
+  // A path tracer finds the shade by itself.
+  if (shade?.changed) {
+    color.needsUpdate = true;
+    geometry.userData.openColor = shade.color;
+  }
+  return moved;
+}

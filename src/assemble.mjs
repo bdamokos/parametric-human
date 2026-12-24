@@ -12,6 +12,7 @@ import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
+import { navelEdges, readNavel, seatNavel } from './navel.mjs';
 import { installOptics } from './optics.mjs';
 import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
@@ -114,6 +115,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
   const brows = readBrows(r.brows);
+  // Children stay as smooth as their bases.
+  if (meta.stage !== 'adult' && r.navel !== undefined) throw new RangeError('Only adult figures have a navel to shape');
+  const navel = meta.stage === 'adult' ? readNavel(r.navel, meta.family) : null;
 
   let drawn;
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
@@ -319,12 +323,13 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && (yield* nailEdges(base)) }));
-      else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
+      if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && (yield* nailEdges(base)), three: meta.stage === 'adult' && navelEdges(base) || undefined }));
+      else if (nails.seats || navel) ownPoints(skin, release => cleanup.push(release));
       yield;
       refineHandRelief(skin.geometry);
       yield;
       yield* seatNails(skin, nails.seats);
+      if (navel) seatNavel(skin, navel, { fat: Math.max(0, Math.min(1, .75 * (identity.weight ?? 0) + .35 * (identity.body_fat_soft ?? 0))), slack: years ? Math.min(1, years.sag) : 0, seed: traits.seed, colour: drawn });
     };
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();

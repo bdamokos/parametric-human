@@ -765,6 +765,7 @@ export default {
     "skin",
     "proportions",
     "face",
+    "navel",
     "asymmetry",
     "level",
     "pupilSize"
@@ -1581,6 +1582,42 @@ export default {
       "skull_fullness",
       "brow_slant"
     ]
+  },
+  "navel": {
+    "ranges": {
+      "size": [
+        -1,
+        1
+      ],
+      "aspect": [
+        -1,
+        1
+      ],
+      "depth": [
+        -1,
+        1
+      ],
+      "button": [
+        0,
+        1
+      ],
+      "hood": [
+        -1,
+        1
+      ],
+      "bar": [
+        0,
+        1
+      ],
+      "height": [
+        -1,
+        1
+      ],
+      "turn": [
+        -1,
+        1
+      ]
+    }
   },
   "asymmetry": {
     "ranges": {
