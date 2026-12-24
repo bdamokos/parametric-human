@@ -1342,6 +1342,77 @@ test('a leg counts as covered where a jacket hangs over it, and only there', () 
   assert.ok(Math.min(...seen) > 200, `${seen}`);
 });
 
+test('a jacket that rests on the trousers comes away from them at its hem', () => {
+  // Shells that made one surface of both drew triangles 15 cm long from the hem
+  // to the thigh as soon as the leg swung forward.
+  const jacket = definePlugin({
+    id: 'jacket',
+    install({ addMesh, own }) {
+      const tube = (name, bone, r, top, low) => addMesh(new Mesh(own(new CylinderGeometry(r, r, top - low, 48, 24, true).translate(.1, (top + low) / 2, 0)), own(new MeshStandardMaterial({ name, side: DoubleSide }))), { bone, space: 'template' });
+      tube('Trousers', 'thigh_l', .09, .9, .55);
+      tube('Jacket', 'pelvis', .094, 1, .7);
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [jacket] }), step = { duration: 1, frames: 4, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { raise: 60 * t } } }) };
+  const { levels: [{ position, index, joints, weights }], clips: { step: { data, frames } } } = bakePerson(human, { levels: [{ ...small[0], texels: 128, size: .025 }], clips: { step } }), size = data.length / frames;
+  human.dispose();
+  const place = v => [0, 1, 2].map(row => [0, 1, 2, 3].reduce((sum, k) => sum + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((all, c) => all + data[(frames - 1) * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0), 0));
+  const inLeg = v => Math.hypot(position[3 * v] - .1, position[3 * v + 2]) < .12 && Math.abs(position[3 * v + 1] - .7) < .1, long = (a, b, at) => { const [p, q] = [at(a), at(b)]; return Math.hypot(...p.map((x, k) => x - q[k])); }, still = v => position.subarray(3 * v, 3 * v + 3);
+  let most = 0, top = 0;
+  for (let k = 0; k < index.length; k++) {
+    const [a, b] = [index[k], index[k % 3 === 2 ? k - 2 : k + 1]];
+    if (inLeg(a) && inLeg(b)) most = Math.max(most, long(a, b, place) - long(a, b, still));
+  }
+  // The trousers go on under the hem, so nobody looks into the leg.
+  for (let v = 0; v < position.length / 3; v++) if (inLeg(v) && Math.hypot(place(v)[1] - position[3 * v + 1], place(v)[2] - position[3 * v + 2]) > .05) top = Math.max(top, position[3 * v + 1]);
+  assert.ok(most < .02, `triangles at the hem grow by ${most} m`);
+  assert.ok(top > .75, `the leg ends at ${top} m, the jacket at .7 m`);
+});
+
+test('no point of a baked person stays behind when clothes on clothes swing', () => {
+  // The jacket under a pouch was filled with all that clothes and skin hide,
+  // down to the feet, and stood as a stiff second body around whoever walked.
+  const clothes = definePlugin({
+    id: 'clothes',
+    install({ addMesh, own }) {
+      const tube = (name, bone, r, top, low) => addMesh(new Mesh(own(new CylinderGeometry(r, r, top - low, 32, 24, true).translate(.1, (top + low) / 2, 0)), own(new MeshStandardMaterial({ name, side: DoubleSide }))), { bone, space: 'template' });
+      tube('Trousers', 'thigh_l', .09, .9, .55);
+      tube('Jacket', 'pelvis', .094, 1, .7);
+      tube('Pouch', 'thigh_l', .1, .84, .74);
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [clothes] }), step = { duration: 1, frames: 2, loop: false, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { raise: 60 * t }, hip_r: { raise: -30 * t } } }) };
+  const { levels: [{ position, joints, weights }], clips: { step: { data, frames } } } = bakePerson(human, { levels: [{ ...small[0], texels: 128, size: .025 }], clips: { step } }), size = data.length / frames, reach = .05, full = new Map(), at = new Vector3(), cell = (x, y, z) => (Math.floor(x / reach) + 100) * 1e6 + (Math.floor(y / reach) + 100) * 1e3 + Math.floor(z / reach) + 100;
+  step.pose(human, 1);
+  human.root.updateMatrixWorld(true);
+  for (const mesh of human.lod[0]) for (let v = 0; v < mesh.geometry.attributes.position.count; v++) {
+    const point = mesh.getVertexPosition(v, new Vector3()).applyMatrix4(mesh.matrixWorld), key = cell(...point);
+    full.get(key)?.push(point) ?? full.set(key, [point]);
+  }
+  human.dispose();
+  let behind = 0;
+  for (let v = 0; v < position.length / 3; v++) {
+    at.set(0, 0, 0);
+    for (let k = 0; k < 4; k++) for (let row = 0; row < 3; row++) at.setComponent(row, at.getComponent(row) + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((sum, c) => sum + data[(frames - 1) * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0));
+    const around = [-reach, 0, reach], close = around.some(x => around.some(y => around.some(z => full.get(cell(at.x + x, at.y + y, at.z + z))?.some(point => point.distanceTo(at) < reach))));
+    if (!close) behind++;
+  }
+  assert.equal(behind, 0, `${behind} of ${position.length / 3} points are more than 5 cm from the figure`);
+});
+
+test('a clip of a crowd is recorded as if there were no others', () => {
+  // All clips are looked at before the first one is recorded. What a clip leaves
+  // alone, such as a bag, must not stay where a later one has put it.
+  const still = figure => { figure.setPose({ surfaceY: 0 }); return { duration: 1, frames: 2, pose() {} }; }, reach = { duration: 1, frames: 2, pose: figure => figure.setPose({ surfaceY: 0, joints: { shoulder_l: { raise: 90 } } }) };
+  const [alone, among] = [{ still }, { still, reach }].map(clips => {
+    const human = assembleHuman(syntheticHuman()), baked = bakePerson(human, { levels: [{ ...small[0], texels: 64, size: .03 }], clips });
+    human.dispose();
+    return baked;
+  });
+  const arm = ({ joints, clips: { still: { data } } }) => { const at = 12 * joints.indexOf('upperarm_l'); return data.slice(at, at + 12); }, [here, there] = [alone, among].map(arm);
+  assert.ok(here.every((v, i) => Math.abs(v - there[i]) < .02), `the arm is at ${there}, not at ${here}`);
+});
+
 test('a sheet hung between two joints learns to run evenly from one to the other', () => {
   // Every point starts on one joint or the other, with a tear in the middle.
   const { attributes: { position }, index } = new PlaneGeometry(.4, .4, 16, 16), n = position.count, limit = 3, weights = new Float32Array(n * limit);
