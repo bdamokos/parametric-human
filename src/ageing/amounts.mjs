@@ -28,8 +28,8 @@ export function readAgeing(value = {}, age) {
   return out;
 }
 
-// The shape of a face from 25 on, one at 75. A woman's changes twice as fast as
-// a man's, and three times as fast between 50 and 60 (Windhager et al. 2019).
+// The shape of a face from 25 on, one at 75 in both sexes. A woman's changes
+// fastest between 50 and 60 (Windhager et al. 2019).
 export function faceClock(age, sex) {
   if (sex === 'male') return max(0, (age - 25) / 50);
   const x = max(age, 25);
@@ -75,7 +75,7 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     hands: from25(age + 10 * own.hands, 52, 9),
     // Zappala et al. 2021: 26 degrees before 40, 33 after 60. Head: 1.6 degrees a decade.
     stoop: (1.5 * ramp(age, 25, 45) + 5.5 * ramp(age, 45, 72) + 3 * ramp(age, 72, 90)) * (1 + (own.stoop > 0 ? 1.4 : 1) * own.stoop), headForward: .16 * max(0, age - 25) * (1 + own.stoop),
-    // Sorkin et al. 1999: women lose 8 cm of height by 80 and men 5. The stoop takes part of it, the knees and feet another.
+    // What the discs lose. The stoop takes a little more height. Sorkin et al. 1999 found 8 cm in all in women by 80 and 5 in men, more than here.
     shorter: (male ? 22 : 35) * ramp(age, 35, 80) ** 1.6 * (1 + .5 * own.stoop),
     // Panhard et al. 2012, 4,192 people: 27 % of the hair on average from 45 to 65.
     grey: clamp(from25(grey, male ? 60 : 63, 8), 0, 1), thinning: male ? .75 * from25(thin, 58, 13) : .3 * from25(thin, 68, 9),
