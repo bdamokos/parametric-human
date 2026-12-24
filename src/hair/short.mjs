@@ -86,7 +86,7 @@ function skinField(figure, fit, seed, sideburn = 'medium') {
     if (k < 1) return outline[k < 0 ? outline.length - 1 : 0][1];
     const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .12);
     const foot = lerp(burn, level, smoothstep(a, front, back));
-    return max(lerp(y, next, smoothstep(a, start, end)), foot + (upper + .045 - foot) * sqrt(max(0, 1 - x * x)));
+    return max(lerp(y, next, smoothstep(a, start, end)), foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
@@ -369,7 +369,7 @@ function cut({ field: reshape = field => field, ...spec }) {
     });
     // Along a parting roots stand close on both sides, up to the brow.
     if (spec.line) coat(crown, field, low, studio, {
-      ...spec, count: 1100, seed: spec.seed + 5, volume, strands: () => 1, fine: () => 1, lane: (d, rim, i) => rim < .04 ? 3 : 1 + i % 2,
+      ...spec, count: 800, seed: spec.seed + 5, volume, strands: () => 1, fine: () => 1, lane: (d, rim, i) => rim < .04 ? 3 : 1 + i % 2,
       roots: (i, total, field, height, angle) => {
         const z = lerp(.94, -.35, (i + angle) / total), x = spec.line(z) + (i % 2 ? 1 : -1) * (.005 + .055 * height ** 1.5);
         return [atan2(x, z), sqrt(max(0, 1 - x * x - z * z))];
@@ -542,7 +542,7 @@ const off = line => d => abs(line(d)) + .3 * (1 - parted(d)) + .3 * smoothstep(-
 const flat = (d, line) => 1 - .72 * parted(d) * (1 - smoothstep(abs(line(d)), .01, .16));
 const sidePart = cut({
   beside: off(parting), line: z => -parting(v(0, 0, z)),
-  count: 4000, seed: 67, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.72, 1.04],
+  count: 3850, seed: 67, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.72, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(parting(d)), .01, .1)),
   density: (d, rim) => (1 - .42 * top(d) * smoothstep(abs(parting(d)), .03, .12)) * thinned(d, rim),
   length: (d, rim) => lerp(graded(d, rim, 4, 26, .5), parting(d) < 0 ? 70 : lerp(46, 32, parted(d)), top(d)),

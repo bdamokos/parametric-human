@@ -429,7 +429,7 @@ export function openParting({ positions, triangles }, { centre, radii }, beside,
   for (const i of moved) seat(near(i).edge).toArray(positions, 3 * i);
 }
 // The follicles of a hairline `cover`, sparser along that line.
-export const partedCover = (cover, beside) => Object.assign(d => cover(d) * (.4 + .6 * smoothstep(beside(d), .008, .03)), cover);
+export const partedCover = (cover, beside) => Object.assign(d => cover(d) * (.55 + .45 * smoothstep(beside(d), .008, .03)), cover);
 
 // Where the hair meets the skin it thins out into fine, short baby hairs
 // instead of ending at the edge of the cap: along the brow and temples, down
@@ -748,7 +748,7 @@ export function defineStyle(id, build, {
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
       const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit) });
-      const light = lightness(new Color(aged ? aged.root : color));
+      const tone = new Color(aged ? aged.root : color), light = lightness(tone);
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
       // A hat holds the hair above its rim.
@@ -774,7 +774,7 @@ export function defineStyle(id, build, {
           }
           return moved;
         });
-        depthShade(parts, fit, detailed ? light : 0);
+        depthShade(parts, fit, detailed ? light : 0, detailed ? tone : undefined);
         // Flattened hair has all its layers at the surface, in the light. They
         // lie within a millimetre and cut through each other, so they take the
         // tone and the slope of the surface, or the cuts show as patches.

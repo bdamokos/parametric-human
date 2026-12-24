@@ -95,7 +95,7 @@ export function trim({ positions: p, uv }, tip) {
 }
 
 // Drops the rows and the middles of cards that the shape does without. Free hair
-// keeps enough rows to bend between.
+// keeps enough rows to bend between, most at its ends, which slip over a shoulder.
 export function simplify(part) {
   const { positions: p, colors, uv, bind, temples = [] } = part, kept = [], triangles = [];
   let loose = slack;
@@ -118,7 +118,7 @@ export function simplify(part) {
     const last = across - 1, at = [0], free = bind[2 * start] >= 0;
     const fits = (from, to) => {
       const a = start + from * across, b = start + to * across, t = uv[2 * a + 1], whole = uv[2 * b + 1] - t;
-      if (free && hypot(p[3 * b] - p[3 * a], p[3 * b + 1] - p[3 * a + 1], p[3 * b + 2] - p[3 * a + 2]) > stride) return false;
+      if (free && hypot(p[3 * b] - p[3 * a], p[3 * b + 1] - p[3 * a + 1], p[3 * b + 2] - p[3 * a + 2]) > (uv[2 * b + 1] > .95 ? .55 * stride : stride)) return false;
       for (let row = from + 1; row < to; row++) {
         const i = start + row * across, f = (uv[2 * i + 1] - t) / whole;
         if (abs(colors[3 * i + 1] - (1 - f) * colors[3 * a + 1] - f * colors[3 * b + 1]) > .07) return false;
