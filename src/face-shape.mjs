@@ -209,19 +209,19 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
   const known = Object.fromEntries(Object.entries(faceVertices).map(([name, i]) => [name, skin.points[i]]));
   const landmark = id => Object.entries(meta.landmarks[id].offsets).reduce((p, [target, by]) => identity[target] ? p.addScaledVector(new Vector3(...by), identity[target]) : p, new Vector3(...meta.landmarks[id].position)).divideScalar(size);
   const shape = build(known, eye, { ...skin, chart: uv1, landmark });
-  const { globe = () => 0, level = () => 0, arch = () => 0, lining = () => 1, sunk = 0, jut = 0, move, coarse = move, lay } = shape;
+  const { globe = () => 0, level = () => 0, arch = () => 0, lining, sunk = 0, jut = 0, move, coarse = move, lay } = shape;
 
   const d = new Vector3(), n = new Vector3(), step = .0001, along = new Vector3(), across = new Vector3(), ahead = new Vector3(), b = new Vector3(), turned = new Vector3();
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
     const field = /^LOD1_/.test(mesh.name) || /^LOD1_/.test(mesh.parent?.name ?? '') ? coarse : move;
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
-    const { uv1 } = mesh.geometry.attributes, behind = i => uv1 && !inner ? -(chartAt(uv1, i)?.[0] ?? 0) : 0;
+    const { uv1 } = mesh.geometry.attributes, behind = i => uv1 ? -(chartAt(uv1, i)?.[0] ?? 0) : 0;
     const laid = lay && /_brows$/.test(mesh.name) ? lay(points) : points;
     laid.forEach(([x, y, z], i) => {
       if (rigid) moved.set([size * globe(x), size * level(x), size * sunk], 3 * i);
       if (inner) moved.set([size * arch(x, z), 0, size * jut], 3 * i);
       if (rigid || inner || y < low || z < back) return;
-      const share = lining(Math.max(0, behind(i) / size));
+      const share = lining ? lining(Math.max(0, behind(i) / size)) : 1;
       d.copy(field(x, y, z, b)).multiplyScalar(share);
       if (laid !== points) d.set(d.x + x - points[i][0], d.y + y - points[i][1], d.z + z - points[i][2]);
       moved.set([size * d.x, size * d.y, size * d.z], 3 * i);
@@ -234,12 +234,11 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
       // Two directions along the skin follow the field. The normal stays square
       // to both of them, also where the skin folds.
       const long = n.length();
-      along.set(...Math.abs(n.y) < .7 * long ? [n.z, 0, -n.x] : [0, -n.z, n.y]).normalize();
+      if (Math.abs(n.y) < .7 * long) along.set(n.z, 0, -n.x).normalize();
+      else along.set(0, -n.z, n.y).normalize();
       across.crossVectors(n, along).divideScalar(long);
-      for (const way of [along, across]) {
-        field(x + step * way.x, y + step * way.y, z + step * way.z, ahead).sub(b).multiplyScalar(share / step);
-        way.add(ahead);
-      }
+      along.add(field(x + step * along.x, y + step * along.y, z + step * along.z, ahead).sub(b).multiplyScalar(share / step));
+      across.add(field(x + step * across.x, y + step * across.y, z + step * across.z, ahead).sub(b).multiplyScalar(share / step));
       turned.crossVectors(along, across);
       turned.setLength(long).sub(n).toArray(tilt, 3 * i);
     });

@@ -4,6 +4,7 @@
 // measured ranges: docs/life.md.
 import { sin } from './exact-math.mjs';
 import { draw, keyOf } from './seeded.mjs';
+import { handSide } from './vectors.mjs';
 
 function finite(x) {
   if (!Number.isFinite(x)) throw TypeError('Expected a finite number');
@@ -93,9 +94,9 @@ export function sampleStance(t, { seed = 0, restlessness = 1.8, habit = 0 } = {}
 // A hand held in the air. Slow drift, corrections at 2–4 Hz and the 8–10 Hz
 // physiological tremor, as offsets in metres and radians. Resting the elbow or
 // the hand on something (`support` 1) removes most of the drift.
-export function sampleHandTremor(t, { seed = 0, side = 'r', load = 0, support = 0, amount = 1 } = {}) {
+export function sampleHandTremor(t, { seed = 0, side = 'right', load = 0, support = 0, amount = 1 } = {}) {
   finite(t);
-  const mass = clamp(finite(load), 0, 5), free = 1 - .8 * clamp(finite(support), 0, 1), base = side === 'l' ? 20 : 40;
+  const mass = clamp(finite(load), 0, 5), free = 1 - .8 * clamp(finite(support), 0, 1), base = handSide(side) === 'left' ? 20 : 40;
   const effort = finite(amount) * (1 + .35 * mass);
   // A heavier hand swings more slowly.
   const beat = (9.4 - .5 * mass) * (.95 + .1 * draw(keyOf(seed, base), 0));

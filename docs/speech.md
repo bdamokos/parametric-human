@@ -64,8 +64,12 @@ Time that no sound claims is a pause, and the mouth rests.
 People see a *p*, *b* or *m* most clearly when the lips part, and that is the moment the sound bursts out. Engines and aligners put the end of these sounds up to 0.06 s later. If you have the sound as well as its times, let `hearSpeech` find the burst in it:
 
 ```js
-const segments = readSpeech(response.alignment, { format: 'elevenlabs', language: 'en' });
-planSpeech(hearSpeech(samples, { sampleRate, segments }));
+import { hearSpeech, planSpeech, readSpeech } from 'parametric-human/solvers';
+
+function planVoice({ alignment }, samples, sampleRate) {
+  const segments = readSpeech(alignment, { format: 'elevenlabs', language: 'en' });
+  return planSpeech(hearSpeech(samples, { sampleRate, segments }));
+}
 ```
 
 It returns the same segments, with a `burst` in seconds for each *p*, *b* and *m* whose release it can hear. You can also set `burst` yourself. Without one, the lips part at 72% of a *p* or *b* and at 90% of an *m*. A recording fitted to its text gets its bursts by itself.
