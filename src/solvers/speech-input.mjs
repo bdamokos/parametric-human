@@ -2,7 +2,7 @@
 // Every reader returns segments for planSpeech: { phoneme, start, end, word }
 // in the International Phonetic Alphabet and seconds.
 import { parseIpa, toIpa } from './phonemes.mjs';
-import { readSpeaking } from './speaking.mjs';
+import { readSpeaking } from '../shared/speaking.mjs';
 import { spell } from './spelling.mjs';
 
 const { max } = Math;

@@ -1,12 +1,12 @@
-// How sampled people speak. The spreads of jaw, lips, rounding and teeth are those
+// How sampled people speak. The spreads of jaw, lips, rounding, teeth and brows are those
 // between the 30 speakers of BEAT (Liu 2022), without what one person varies from
 // text to text, and tempo is that of 192 speakers (Jacewicz 2010). Men open the
 // right side further more often, women either side (Hausmann 1998); by how much is
 // our estimate.
-import { SPEAKING } from '../solvers/speaking.mjs';
+import { SPEAKING } from '../shared/speaking.mjs';
 import { normalPoint } from './math.mjs';
 
-const SPREADS = { jaw: .36, lips: .23, round: .42, teeth: .52, tempo: .12 };
+const SPREADS = { jaw: .36, lips: .23, round: .42, teeth: .52, brows: .5, tempo: .12 };
 const TOGETHER = .55;  // Who opens the jaw far opens the lips a little further too: .3 within the ranges.
 const SIDE = { female: 0, male: -.1 }, SIDED = .35;
 
@@ -23,6 +23,6 @@ export function speakingOf(sex, random) {
   const factor = name => within(name, z => Math.exp(SPREADS[name] * z))[0];
   return {
     jaw, lips: within('lips', z => Math.exp(SPREADS.lips * (TOGETHER * shared + own * z)))[0],
-    round: factor('round'), teeth: factor('teeth'), side: within('side', z => SIDE[sex] + SIDED * z)[0], tempo: factor('tempo'),
+    round: factor('round'), teeth: factor('teeth'), side: within('side', z => SIDE[sex] + SIDED * z)[0], tempo: factor('tempo'), brows: factor('brows'),
   };
 }

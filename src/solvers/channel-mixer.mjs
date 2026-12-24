@@ -199,8 +199,9 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       // The smile comes from the mood, so sentences in a row do not wear it down.
       const through = undertone && undertones.test(name) ? undertone * (mood[name] ?? 0) * (1 - clamp(value, 0, 1)) * (name === 'expr_smile_duchenne' ? 1 : 1 - round) : 0;
       if (!w) continue;
-      morphs[name] = adds ? below + w * value : mix(below, value + through, w);
-      if (!undertone) mood[name] = adds ? (mood[name] ?? 0) + w * value : mix(mood[name] ?? 0, value, w);
+      // Two blinks at once close the lids once.
+      morphs[name] = adds ? Math.min(1, below + w * value) : mix(below, value + through, w);
+      if (!undertone) mood[name] = adds ? Math.min(1, (mood[name] ?? 0) + w * value) : mix(mood[name] ?? 0, value, w);
     }
     const spoken = weight('tongue', 'mouth');
     if (spoken && (tongue || frame.tongue)) tongue = (adds ? addControls : mixControls)(tongue, frame.tongue, spoken);

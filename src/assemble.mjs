@@ -29,7 +29,7 @@ import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { createSockets } from './sockets.mjs';
-import { readSpeaking } from './solvers/speaking.mjs';
+import { readSpeaking } from './shared/speaking.mjs';
 
 const { asset } = contract;
 

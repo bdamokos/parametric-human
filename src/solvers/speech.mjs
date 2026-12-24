@@ -3,7 +3,8 @@
 // a lip on the teeth and a tongue against the palate are gestures of their own:
 // they always arrive, and stay long enough for a film frame to show them.
 import { parseIpa, toIpa } from './phonemes.mjs';
-import { readSpeaking } from './speaking.mjs';
+import { readSpeaking } from '../shared/speaking.mjs';
+import { planFace, sampleFace } from './speech-face.mjs';
 
 const { abs, max, min } = Math;
 // Quintic, so speed and acceleration start and end at rest.
@@ -290,16 +291,17 @@ function phrasing(sounds) {
 // worker and sampled at any second in any order.
 // `speaking` is the manner of one person. Clear speech is for viewers who read the
 // lips, so it has no manners.
-export function planSpeech(segments, { effort = 'normal', notation = 'ipa', speaking } = {}) {
+export function planSpeech(segments, { effort = 'normal', notation = 'ipa', speaking, seed = 0 } = {}) {
   if (!Array.isArray(segments)) throw new TypeError('Expected a list of timed sounds');
   const habits = readSpeaking(speaking), own = effort === 'clear' ? readSpeaking() : habits, chosen = effortOf(effort), sounds = soundsOf(segments, notation);
   for (const name of ['jaw', 'round']) chosen[name] = min(2, chosen[name] * own[name]);
   const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }) => lips ? Infinity : vowel ? max(QUICK, end - start) : teeth ? max(HISS, .5 * (end - start)) : Infinity });
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
   const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07);
+  const phrased = phrasing(sounds);
   return {
     start: sounds[0]?.start ?? 0, end: sounds.at(-1)?.end ?? 0,
-    tracks: averages(sounds, chosen, own), side: own.side, gestures: { lips, tongue, teeth, clicks: clickMoves(sounds) }, ...phrasing(sounds),
+    tracks: averages(sounds, chosen, own), side: own.side, gestures: { lips, tongue, teeth, clicks: clickMoves(sounds) }, ...phrased, face: planFace(phrased, own.brows, seed),
     sounds: sounds.map(({ symbol, start, end, word, stress }) => ({ symbol, start, end, word, stress })),
   };
 }
@@ -374,6 +376,12 @@ export function sampleViseme(timeline, t) {
   return { morphs, tongue };
 }
 
+// Brows and lids at second t, as `morphs` to add to those of the mood.
+export function sampleUpperFace(timeline, t) {
+  if (!Number.isFinite(t)) throw new TypeError('Expected finite time');
+  return { morphs: sampleFace(timeline.face, average(timeline.tracks.lips, t)[0], t) };
+}
+
 // One sound held still, such as 'y' or 'ʃ'.
 export function poseSound(phoneme, options) {
   return sampleViseme(planSpeech([{ phoneme, start: 0, end: 1 }], options), .5);
@@ -394,13 +402,19 @@ export function sampleEmphasis({ beats, phrases }, t) {
 }
 
 // Give the mouth to speech while it talks, and back to the mood in the pauses.
-// `at` is the second of the scene at which the timeline starts.
-export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause = .8, ...options } = {}) {
+// `at` is the second of the scene at which the timeline starts. With `face`, brows
+// and lids speak along on top of the mood.
+export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause = .8, face = true, ...options } = {}) {
   const spans = [];
   for (const { start, end } of timeline.phrases) {
     if (spans.length && start - spans.at(-1).end < pause) spans.at(-1).end = end;
     else spans.push({ start, end });
   }
   const claims = spans.map(({ start, end }) => mixer.claim(layer, { channels: ['mouth'], at: at + start - .32, until: at + end + .08, fadeOut: .5, ...options }));
-  return { claims, frame: t => sampleViseme(timeline, t - at), release: (t, how) => claims.forEach(claim => claim.release(t, how)) };
+  if (face) claims.push(...spans.map(({ start, end }) => mixer.claim(layer, { ...options, channels: ['brows', 'eyelids'], at: at + start - .32, until: at + end + .3, fadeOut: .5, mode: 'add' })));
+  const frame = t => {
+    const mouth = sampleViseme(timeline, t - at);
+    return face ? { ...mouth, morphs: { ...mouth.morphs, ...sampleUpperFace(timeline, t - at).morphs } } : mouth;
+  };
+  return { claims, frame, release: (t, how) => claims.forEach(claim => claim.release(t, how)) };
 }
