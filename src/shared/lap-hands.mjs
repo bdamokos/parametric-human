@@ -16,7 +16,7 @@ const sign = side => side === 'left' ? 1 : -1;
 // Where a hand rests between the hip and the knee.
 const lapReach = .62;
 // How far its fingers turn to the inside, in degrees.
-const lapTurn = 11.5;
+const lapTurn = 11.46;
 
 function palmFrame(link, direction, normal) {
   const basis = (a, b) => new Quaternion().setFromRotationMatrix(
@@ -151,9 +151,9 @@ export function relaxFingers(skeleton, side) {
   model.hand.updateWorldMatrix(false, true);
 }
 
-// How far the fingers fan out on a support, in radians towards the little
-// finger, so that each lies beside the next.
-const fan = [0, -.03, -.008, .045, .08];
+// How far the fingers fan out on a rail and on a lap, in radians towards the
+// little finger, so that each lies beside the next.
+const railFan = [0, -.055, -.015, .08, .14], lapFan = [0, -.03, -.008, .045, .08];
 
 // The palm and distal pads do not lie in a plane. Start with a relaxed
 // arch, then close each ray independently until the first skin contact.
@@ -164,7 +164,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   const lowest = -.18 - tip, limits = DIGITS.map((_, i) => [lowest, i ? 1.05 : 1.26]);
   const top = limits.map(([, high]) => high), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
   const keys = DIGITS.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
-  const dir = sign(side), gaps = DIGITS.map(() => [0, 0]), open = DIGITS.map(() => false);
+  const fan = rail ? railFan : lapFan, dir = sign(side), gaps = DIGITS.map(() => [0, 0]), open = DIGITS.map(() => false);
   const point = () => pointFingers(skeleton, side, angles.flatMap((angle, i) => [0, 1, 2].map(j => {
     const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * DEG + (j === 2 ? tips[i] : 0);
     const spread = dir * (i ? fan[i] : -[.56, .28, .08][j]);
