@@ -19,11 +19,11 @@ export function* roundHands(figure, mesh) {
   const { position, normal, skinIndex, skinWeight } = geometry.attributes, { skeleton } = figure, joints = plain(skinIndex), shares = plain(skinWeight), size = skinIndex.itemSize;
   const hands = [];
   for (const side of ['l', 'r']) if (figure.bones['hand_' + side]) {
-    hands.push(build(side));
+    hands.push(yield* build(side));
     yield;
   }
 
-  function build(side) {
+  function* build(side) {
     const arm = figure.bones['lowerarm_' + side], below = bone => { while (bone && bone !== arm) bone = bone.parent; return !!bone; };
     const ofHand = new RegExp('^(?:hand|(?:thumb|index|middle|ring|pinky)_\\w+)_' + side + '$'), ownBones = skeleton.bones.map(({ name }) => ofHand.test(name)), away = skeleton.bones.map(bone => !below(bone));
     const slots = new Map(), slot = bone => slots.get(bone) ?? slots.set(bone, slots.size).get(bone);
@@ -40,7 +40,7 @@ export function* roundHands(figure, mesh) {
       }
       return points.get(i);
     }
-    sourceEdges.forEach(([a, b], k) => {
+    const take = ([a, b], k) => {
       if (!held(a, ownBones) && !held(b, ownBones) || held(a, away) || held(b, away)) return;
       const one = weigh(a), two = weigh(b), share = new Map(one);
       for (const [bone, w] of two) share.set(bone, (share.get(bone) ?? 0) - w);
@@ -53,7 +53,12 @@ export function* roundHands(figure, mesh) {
       if (p.lerp(q, .5).addScaledVector(n.add(next).normalize(), sag).distanceTo(morphed(id)) > 1.5e-4) return;
       edges.push({ id, a: point(a), b: point(b), weights: weigh(id).map(([bone, w]) => [slot(bone), w]), at: morphed(id), own: new Vector3().fromBufferAttribute(position, id),
         whole: whole && new Vector3().fromBufferAttribute(whole, id) });
-    });
+    };
+    for (let k = 0; k < sourceEdges.length; k++) {
+      if (k % 2048 === 2047) yield;
+      take(sourceEdges[k], k);
+    }
+    yield;
     const bones = [...slots.keys()], count = list.length;
     return { arm, bones, edges, list, posed: new Float64Array(3 * count), turned: new Float64Array(3 * count),
       frames: new Float64Array(12 * bones.length), before: new Float64Array(12 * bones.length).fill(NaN),

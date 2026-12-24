@@ -272,9 +272,10 @@ function forepart(ctx, cut, pattern, height, dye, trim) {
   }
 }
 
-export function sewOxford(ctx, cut, dye, trim, buttoned) {
+export function* sewOxford(ctx, cut, dye, trim, buttoned) {
   const height = necklineHeight(ctx, cut);
   for (const s of sides) {
+    yield;
     const pattern = bandPattern(ctx, cut, s, buttoned);
     forepart(ctx, cut, pattern, height, dye, trim);
   }
@@ -321,8 +322,9 @@ function* collarWeights({ figure, neck, geometry, shoulder }, cut, mesh) {
 export function* turndown(ctx, cut, dye, trim, buttoned, bind) {
   const patterns = sides.map(s => bandPattern(ctx, cut, s, buttoned));
   for (const piece of [band, collarLeaf]) {
-    const mesh = yield* bind(panel => {
+    const mesh = yield* bind(function* (panel) {
       for (const pattern of patterns) {
+        yield;
         if (piece === band) band(panel, pattern, dye, trim);
         else collarLeaf(panel, cut, pattern, dye, trim);
       }

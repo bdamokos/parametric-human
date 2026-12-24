@@ -224,15 +224,17 @@ export function* oxford(ctx, cut, cuffs) {
   const shirt = selected(ctx.recipe, 'oxford_shirt');
   const dye = new Color(linen(ctx.recipe, cut.peak));
   const trim = shirt?.trim == null ? shade(dye, cut.peak ? .79 : .86) : new Color(shirt.trim);
-  const insert = yield* sew(ctx, inset => {
+  const insert = yield* sew(ctx, function* (inset) {
     if (cut.peak) {
       bib(inset, cut, dye, trim);
       collar(inset, cut, dye, trim);
     } else {
-      sewOxford(inset, cut, dye, trim, shirt?.buttoned ?? false);
+      yield* sewOxford(inset, cut, dye, trim, shirt?.buttoned ?? false);
+      yield;
       shirtExtension(inset, cut, dye, trim);
       cut.square(inset);
     }
+    yield;
     const hem = [[.006, -.003], [-.006, -.002], [-.007, -.0023], [-.008, -.002],
       [-.010, -.002], [-.011, -.0026], [-.011, -.0037], [-.009, -.0044]];
     for (const wrist of cuffs) inset.grid(ctx.level ? 28 : 48, hem.length - 1, (u, v) => {

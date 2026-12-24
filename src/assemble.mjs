@@ -302,12 +302,13 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const refine = function* () {
       if (refined) return;
       refined = true;
-      installed.push(installHandRelief(figure));
+      installed.push(yield* installHandRelief(figure));
+      yield;
       optics.restore();
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && nailEdges(base) }));
+      if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && (yield* nailEdges(base)) }));
       else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
       yield;
       refineHandRelief(skin.geometry);

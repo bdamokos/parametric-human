@@ -31,7 +31,7 @@ const defineStyle = (id, build, options) => define(id, build, { ...options, * fo
 // cells. Triangles of the torso are large, so sample their edges and centres
 // as well as their corners.
 const bodies = new WeakMap(), cell = 30;
-function body(figure, fit) {
+function* body(figure, fit) {
   if (bodies.has(fit)) return bodies.get(fit);
   const slot = (x, y, z) => ((Math.floor(x / cell) + 128) * 256 + Math.floor(y / cell) + 128) * 256 + Math.floor(z / cell) + 128;
   const flank = [], patch = 10, corners = [], normals = [], worn = [], { centre } = fit;
@@ -55,6 +55,7 @@ function body(figure, fit) {
     const bare = mesh.material.name === contract.asset.materials.skin;
     if (!bare && !(mesh.isSkinnedMesh && mesh.material.name.startsWith('Garment_'))) continue;
     const points = Float64Array.from(fittedPositions(mesh)), { index: { array }, userData: { sourceIndex, fullIndex } } = mesh.geometry, own = { points, array, bare };
+    yield;
     for (let k = 0; k < points.length; k += 3) {
       points[k] = (points[k] - fit.origin.x) * 1000;
       points[k + 1] = (points[k + 1] - fit.origin.y) * 1000;
@@ -64,10 +65,13 @@ function body(figure, fit) {
     if (!bare) continue;
     // The bare triangles, for foot().
     const face = [v(), v(), v()], [a, b, c] = face;
-    for (let k = 0; k < array.length; k += 3) if (read(own, array, k, face)) {
+    for (let k = 0; k < array.length; k += 3) {
+      if (k % 24576 === 24573) yield;
+      if (!read(own, array, k, face)) continue;
       corners.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
       normals.push(b.clone().sub(a).cross(c.sub(a)).normalize());
     }
+    yield;
     // The ears are looked for on the faces of the base, so the hairline stays where it is when the head is subdivided.
     const beside = (axis, middle, reach) => (a, b, c) => Math.min(a[axis], b[axis], c[axis]) - middle < reach && Math.max(a[axis], b[axis], c[axis]) - middle > -reach;
     const level = beside('y', centre.y - 22, 53), across = beside('z', centre.z, 56);
@@ -75,6 +79,7 @@ function body(figure, fit) {
       if (abs(found.p.y - centre.y + 22) < 52 && abs(found.p.z - centre.z) < 55) flank.push(found);
     });
   }
+  yield;
   // The samples in their cells, once hair that hangs asks for them.
   let cells = null;
   function sorted() {
@@ -749,7 +754,7 @@ const off = room => t => 5 + (room - 5) * smoothstep(t, 0, .1) + 10 * smoothstep
 
 export const styles = {
   low_ponytail: defineStyle('low_ponytail', function* ({ crown, lengths, fit, low, figure, studio }) {
-    const tie = behind(-.34), skin = body(figure, fit);
+    const tie = behind(-.34), skin = yield* body(figure, fit);
     yield* groom(crown, fit, low, [tie], skin, { studio });
     const frame = hang(skin, fit.offset(tie, 8),
       t => v(.03, -lerp(.35, 1, smoothstep(t, 0, .16)), -lerp(1, .04, smoothstep(t, 0, .22))), 285,
@@ -758,13 +763,13 @@ export const styles = {
   }, { structure: 'tail', weight: fall(-10, 115) }),
 
   chignon: defineStyle('chignon', function* ({ crown, fit, low, figure, studio }) {
-    yield* groom(crown, fit, low, [behind(-.36)], body(figure, fit), { studio });
+    yield* groom(crown, fit, low, [behind(-.36)], yield* body(figure, fit), { studio });
     const anchor = fit.offset(behind(-.38), 5);
     coil(crown, low, anchor, anchor.clone().sub(fit.centre).normalize(), { radius: 28, rope: 13, turns: 1.75, rise: 15, squash: 1.25, start: -2.2, strands: 12 });
   }),
 
   pigtails: defineStyle('pigtails', function* ({ crown, lengths, fit, low, figure, studio }) {
-    const skin = body(figure, fit);
+    const skin = yield* body(figure, fit);
     yield* groom(crown, fit, low, sides, skin, { parting: -.04, seed: 11, studio });
     // Two short tails on the route of the plaits, one a little fuller and longer.
     sides.forEach((tie, k) => {
@@ -775,7 +780,7 @@ export const styles = {
   }, { structure: 'tail', weight: fall(-6, 30) }),
 
   twin_braids: defineStyle('twin_braids', function* ({ crown, lengths, fit, low, figure, studio }) {
-    const skin = body(figure, fit);
+    const skin = yield* body(figure, fit);
     yield* groom(crown, fit, low, sides, skin, { parting: .05, studio });
     // The two plaits differ a little in weight, weave and length.
     sides.forEach((tie, k) => {
@@ -785,7 +790,7 @@ export const styles = {
   }, { structure: 'braid', weight: fall(-6, 30) }),
 
   side_braid: defineStyle('side_braid', function* ({ crown, lengths, fit, low, figure, studio }) {
-    const tie = v(.7, -.44, -.56), skin = body(figure, fit);
+    const tie = v(.7, -.44, -.56), skin = yield* body(figure, fit);
     yield* groom(crown, fit, low, [tie], skin, { studio });
     const frame = hang(skin, fit.offset(tie, 8), forward(1), 340, off(19), 18);
     plait(lengths, low, frame, 'plait', { width: 10.5, turns: 6, studio });
@@ -795,7 +800,7 @@ export const styles = {
 // The three tied styles of the first release, on the same groom.
 export const classics = {
   ponytail: defineStyle('ponytail', function* ({ crown, lengths, fit, low, figure, studio }) {
-    const tie = behind(.32), skin = body(figure, fit);
+    const tie = behind(.32), skin = yield* body(figure, fit);
     yield* groom(crown, fit, low, [tie], skin, { seed: 17, studio });
     // The tail springs back off the crown before it falls.
     // Keep the cross-section facing up and back as the tail falls.
@@ -808,7 +813,7 @@ export const classics = {
   }, { structure: 'tail', weight: fall(-10, 115) }),
 
   braid: defineStyle('braid', function* ({ crown, lengths, fit, low, figure, studio }) {
-    const tie = behind(-.4), skin = body(figure, fit);
+    const tie = behind(-.4), skin = yield* body(figure, fit);
     yield* groom(crown, fit, low, [tie], skin, { seed: 19, studio });
     const frame = hang(skin, fit.offset(tie, 8), t => v(-.02, -1, -lerp(.7, .03, smoothstep(t, 0, .18))), 335,
       t => 5 + 15 * smoothstep(t, 0, .1));
@@ -817,7 +822,7 @@ export const classics = {
 
   bun: defineStyle('bun', function* ({ crown, fit, low, figure, studio }) {
     const tie = behind(.6);
-    yield* groom(crown, fit, low, [tie], body(figure, fit), { seed: 23, studio });
+    yield* groom(crown, fit, low, [tie], yield* body(figure, fit), { seed: 23, studio });
     const anchor = fit.offset(tie, 4);
     coil(crown, low, anchor, anchor.clone().sub(fit.centre).normalize(), { radius: 32, rope: 15, turns: 1.9, rise: 21, squash: 1.1, start: -1.4, strands: 12, seed: 29 });
   }),

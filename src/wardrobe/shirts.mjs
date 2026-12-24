@@ -123,7 +123,7 @@ export const shirts = {
       const low = buttoned ? Math.min(.423, edge) : edge;
       const cut = { at, sx, sy, belt, low, face: details(ctx).face, hand: overlapSide(ctx),
         stand: oxfordStand(ctx, at, low) };
-      sewOxford(ctx, cut, main, trim, buttoned);
+      yield* sewOxford(ctx, cut, main, trim, buttoned);
       yield;
       yield* turndown(ctx, cut, main, trim, buttoned, function* (make) {
         const part = yield* sew(ctx, make);

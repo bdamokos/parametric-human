@@ -235,7 +235,8 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   // Sew to one waist. Below the sash the two fronts have independent
   // free edges. Share their final pinned stitch, then overlap the panels.
   let previous;
-  for (const row of rows) {
+  for (const [n, row] of rows.entries()) {
+    if (n % 6 === 5) yield;
     const current = [];
     for (const column of columns) {
       if (column.split && row.d <= pattern.band) current.push(current.at(-1));

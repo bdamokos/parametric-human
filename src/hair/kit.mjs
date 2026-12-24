@@ -26,7 +26,8 @@ export const tau = PI * 2;
 // A convex envelope of the scalp. Work in a unit ball first, so that a
 // support plane at the temples doesn't widen the crown. Leave the ears and
 // brow out of the fit. Use the same envelope for both levels of detail.
-export function scalp(figure) {
+export const scalp = figure => finish(measureScalp(figure));
+export function* measureScalp(figure) {
   const origin = worldPoint(figure.socket('head'));
   const eye = worldPoint(figure.bones.eye_l).sub(origin).multiplyScalar(1000);
   const centre = v(0, eye.y + 16, -2);
@@ -43,6 +44,7 @@ export function scalp(figure) {
     crown.push(p);
   }
   for (const p of [...crown, ...sides]) p.divide(radii);
+  yield;
   // A support plane stands off the skin wherever the head is flatter than
   // the ball, by a centimetre above some foreheads. Measure that gap on a
   // map of directions around the crown and keep the least of each
@@ -61,7 +63,8 @@ export function scalp(figure) {
   };
   // Only the few vertices that stand out furthest around a direction can carry
   // its support plane.
-  const flat = Float64Array.from(crown.flatMap(p => p.toArray())), furthest = Array.from(gaps, (_, k) => {
+  const flat = Float64Array.from(crown.flatMap(p => p.toArray())), furthest = [];
+  const outermost = k => {
     const x = (k % size + .5) / size - .5, z = (floor(k / size) + .5) / size - .5, r = Math.min(.5, Math.hypot(x, z)), a = Math.atan2(x, z);
     const dx = sin(tau * r) * sin(a), dy = cos(tau * r), dz = sin(tau * r) * cos(a);
     let best = 0, support = -Infinity;
@@ -70,7 +73,12 @@ export function scalp(figure) {
       if (reach > support) { support = reach; best = i; }
     }
     return best;
-  });
+  };
+  for (let k = 0; k < gaps.length; k++) {
+    if (k % 512 === 511) yield;
+    furthest.push(outermost(k));
+  }
+  yield;
   const near = furthest.map((_, k) => {
     const found = new Set();
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) found.add(furthest[MathUtils.clamp(k % size + a, 0, size - 1) + size * MathUtils.clamp(floor(k / size) + b, 0, size - 1)]);
@@ -87,6 +95,7 @@ export function scalp(figure) {
     const k = MathUtils.clamp(i, 0, size - 1) + size * MathUtils.clamp(j, 0, size - 1);
     gaps[k] = Math.min(gaps[k], reach(d) - length);
   }
+  yield;
   // Close the holes between vertices. Directions without skin, such as the
   // face and below the nape, keep the plane.
   for (let pass = 0; pass < 2; pass++) gaps.set(Array.from(gaps, (gap, k) => {
@@ -688,7 +697,7 @@ export function defineStyle(id, build, {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
     * install({ figure, options, addMesh, own }) {
-      const fit = scalp(figure), meshes = [];
+      const fit = yield* measureScalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
       const material = bodyMaterial(id, color, own, roughness, detailed);

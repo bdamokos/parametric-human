@@ -435,8 +435,12 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
   // place on the edge between two stitches.
   yield;
   const face = [], backing = [], taken = new Set(), tucked = new Float32Array(count), open = new Uint8Array(count);
+  let asked = 0;
   for (let i = 0; i < faced; i++) {
-    if (i % 250 === 249) yield;
+    if (i % 250 === 249 || asked > 24) {
+      asked = 0;
+      yield;
+    }
     if (bodice[i] > .5) continue;
     const y = Math.max(0, Math.round((top - rest[3 * i + 1]) / fine)), c = Math.floor(angle[i]);
     const [a, b] = [c, c + 1].map(k => (k + cols) % cols).map(k => depth[k * levels + Math.min(y, hems[k])]), d = a > 0 && b > 0 ? lerp(a, b, angle[i] - c) : Math.max(a, b);
@@ -444,6 +448,7 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
     // it, clear of the fold where the wearer sits.
     const y0 = rest[3 * i + 1], turned = d > 0 ? smoothstep(d - radius(i), .015, .045) * smoothstep(y0 - belt, -.05, -.02) : 0;
     if (turned) {
+      asked++;
       const share = tucked[i] = turned;
       const aside = (nearest(3 * i) - angle[i] + 1.5 * cols) % cols - .5 * cols;
       bind(i, (angle[i] + share * aside + cols) % cols, lerp(y0, Math.max(belt + .05, y0), share));
@@ -499,6 +504,7 @@ function* innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
     const map = new Int32Array(array.length / 3).fill(-1), ids = [];
     yield;
     for (let k = 0; k < index.length; k += 3) {
+      if (k % 24576 === 24573) yield;
       const face = [index[k], index[k + 1], index[k + 2]];
       if (face.some(i => array[3 * i + 1] < low || array[3 * i + 1] > high || isArm(mesh, i))) continue;
       for (const i of face) if (map[i] < 0) { map[i] = 0; ids.push(i); }
@@ -507,6 +513,7 @@ function* innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
     if (!ids.length) continue;
     ids.sort((i, j) => array[3 * j + 1] - array[3 * i + 1]);
     ids.forEach((i, n) => { map[i] = count + n; });
+    yield;
     parts.push({ mesh, ids: Uint32Array.from(ids), at: 3 * count, heights: Float32Array.from(ids, i => array[3 * i + 1]), carry: carriersOf(mesh, ids) });
     count += ids.length;
   }
@@ -514,6 +521,7 @@ function* innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
   corners.sort((a, b) => b.low - a.low);
   yield;
   const points = new Float64Array(3 * count), faces = Uint32Array.from(corners.flatMap(({ face, map }) => face.map(i => map[i])));
+  yield;
   return { parts, points, lows: Float32Array.from(corners, f => f.low), field: whole ? null : triangleField(faces, points) };
 }
 // How many of these falling heights lie above one.

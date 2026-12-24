@@ -23,7 +23,9 @@ function* measureFace({ local, surfaces }) {
   const eye = local('eye_l').lerp(local('eye_r'), .5);
   const near = p => p.y > eye.y - 62 && p.y < eye.y + 42;
   const ahead = columns(surfaces, ['x', 'y', 'z'], p => near(p) && p.z > eye.z - 45);
+  yield;
   const across = columns(surfaces.filter(s => s.material === 'Human_skin'), ['z', 'y', 'x'], near);
+  yield;
   // The foremost surface on either side of the midline.
   const front = (x, y) => max(...ahead(x, eye.y + y), ...ahead(-x, eye.y + y));
   // The detailed skin comes first. The coarse one lies up to 2 mm further out
@@ -166,7 +168,9 @@ function* frontOutline(loop, { rim: widths, bridge, lug, fillet = 5, bevel = .8 
     while (field(0, y) > 0) y += step;
     return y;
   };
-  const top = cross(high + 12, -.02), bottom = cross(low - 12, .02);
+  const top = cross(high + 12, -.02);
+  yield;
+  const bottom = cross(low - 12, .02);
   yield;
   const path = yield* walk(field, { at: [0, top], normal: [0, 1] }, x => x < .6);
   path.push({ at: [0, bottom], normal: [0, -1] });

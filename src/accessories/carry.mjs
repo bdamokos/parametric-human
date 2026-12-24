@@ -454,11 +454,16 @@ function* wearer(figure) {
   };
   // The coarse clothes stand out further in places. Find out where, while all
   // of them lie as they were cut, and leave room for either level from then on.
-  const own = contour(body.pose()).map;
+  body.pose();
+  yield;
+  const own = contour(body).map;
   const loose = [];
   for (const mesh of far.filter(folds)) loose.push(yield* layerOf(mesh));
   body.layers = [...layers, ...loose];
-  const both = contour(body.pose()).map;
+  body.pose();
+  yield;
+  const both = contour(body).map;
+  yield;
   body.layers = layers;
   const out = both.map((r, cell) => Math.min(.006, Math.max(0, r - own[cell])));
   // Joints carry such a place a little way over the map.

@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { motionPanel } from '../shared/cloth.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { shade } from './coat-details.mjs';
 import { dart } from './coat-lapel.mjs';
 import { buttonhole, cuff } from './coat-lapel-buttons.mjs';
@@ -81,12 +82,12 @@ function* insert(ctx, weave, make) {
     material.sheenColor.set('#c5c7ce');
   }
   const pieces = [];
-  const panel = yield* sew({ ...ctx, dinnerInsert: true }, piece => {
+  const panel = yield* sew({ ...ctx, dinnerInsert: true }, function* (piece) {
     const grid = piece.grid;
-    make({ ...piece, grid(cols, rows, at, dye, options) {
+    yield* made(make({ ...piece, grid(cols, rows, at, dye, options) {
       pieces.push([cols + 1, rows + 1, options?.grain]);
       grid(cols, rows, at, dye, options);
-    } });
+    } }));
   });
   if (!ctx.simple) grain(panel.geometry.attributes, pieces, weave === 'satin');
   panel.material = withHardware(panel.geometry, material);
@@ -119,8 +120,12 @@ function* decorate({ face, reverse, strip, main }, ctx) {
     shirt(cotton, cut, cuffs);
     square(cotton);
   });
-  yield* insert(ctx, 'satin', silk => {
-    for (const s of [-1, 1]) shawl(silk, cut, s);
+  yield* insert(ctx, 'satin', function* (silk) {
+    for (const s of [-1, 1]) {
+      yield;
+      shawl(silk, cut, s);
+    }
+    yield;
     shank(silk, (x, y, h) => face(x, button + y, .0036 + h), .0104);
     for (const wrist of cuffs) for (let i = 0; i < 4; i++) {
       shank(silk, (x, y, h) => wrist(.73 + x / .05, .021 + .0142 * i + y, .0013 + h), .0068);

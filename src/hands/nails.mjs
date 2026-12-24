@@ -78,18 +78,22 @@ export function outline(bed) {
 }
 
 // The ten beds on a body, each with the way into the frame of its hand.
-function nailSeats(body) {
-  const fitted = fittedPositions(body);
-  return ['left', 'right'].flatMap(side => {
+function* nailSeats(body) {
+  const fitted = fittedPositions(body), seats = [];
+  for (const side of ['left', 'right']) {
+    yield;
     const surface = handSurface(body, side, fitted), toHand = surface.model.toHand.clone().multiply(body.bindMatrix), back = toHand.clone().invert();
-    return nailBeds(surface).map(bed => ({ bed, unit: surface.unit, toHand, back }));
-  });
+    yield;
+    seats.push(...nailBeds(surface).map(bed => ({ bed, unit: surface.unit, toHand, back })));
+  }
+  yield;
+  return seats;
 }
 
 // Picks the edges of the skin along the outlines of the nails that are still
 // too long to follow them.
-export function nailEdges(body) {
-  const own = new Map(nailSeats(body).map(nail => [nail.bed.joint.hinge.index, { ...nail, outside: outline(nail.bed) }])), p = [new Vector3(), new Vector3()];
+export function* nailEdges(body) {
+  const own = new Map((yield* nailSeats(body)).map(nail => [nail.bed.joint.hinge.index, { ...nail, outside: outline(nail.bed) }])), p = [new Vector3(), new Vector3()];
   return ({ position, skinIndex, skinWeight }) => (...ends) => {
     let nail;
     for (const i of ends) for (let k = 0; k < 4 && !nail; k++) if (skinWeight.getComponent(i, k) > .5) nail = own.get(skinIndex.getComponent(i, k));
@@ -191,7 +195,8 @@ function* smoothNormals({ index, attributes: { position, normal } }, moved) {
   for (const i of moved) marked[i] = 1;
   for (let k = 0; k < corners.length; k += 3) if (marked[corners[k]] || marked[corners[k + 1]] || marked[corners[k + 2]]) faces.push([corners[k], corners[k + 1], corners[k + 2]]);
   yield;
-  for (const f of faces) {
+  for (const [n, f] of faces.entries()) {
+    if (n % 2048 === 2047) yield;
     corner.forEach((v, j) => v.fromBufferAttribute(position, f[j]));
     const face = corner[1].sub(corner[0]).cross(corner[2].sub(corner[0]));
     for (const i of f) sums.get(at(i))?.add(face);
@@ -274,7 +279,7 @@ export function* installNails(figure, options) {
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
   const fine = figure.atLeast('body', 'smooth');
   const across = fine ? 21 : 13, along = fine ? 26 : 15;
-  const position = [], uv = [], index = [], joint = [], p = new Vector3(), seats = nailSeats(body), sample = seats.slice(0, DIGITS.length).map(({ bed }) => bed);
+  const position = [], uv = [], index = [], joint = [], p = new Vector3(), seats = yield* nailSeats(body), sample = seats.slice(0, DIGITS.length).map(({ bed }) => bed);
   for (const [k, { bed, unit, back }] of seats.entries()) {
     const { points, uv: own, index: faces } = plate(bed, length / (1e3 * unit), across, along), first = position.length / 3;
     for (const [x, y, z] of points) {

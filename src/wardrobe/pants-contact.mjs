@@ -10,7 +10,7 @@ const cell = .0055, gap = 3;
 // Sample every triangle more finely than the lattice. The closest sample
 // on the outside of the solid stands in for the surface. `w` is a share that
 // goes along with each point.
-function sample(points, faces) {
+function* sample(points, faces) {
   const list = [], share = [], fine = (.8 * cell) ** 2;
   function split(ax, ay, az, aw, bx, by, bz, bw, cx, cy, cz, cw, depth) {
     const ab = (ax - bx) * (ax - bx) + (ay - by) * (ay - by) + (az - bz) * (az - bz);
@@ -33,12 +33,15 @@ function sample(points, faces) {
       split(x, y, z, w, bx, by, bz, bw, cx, cy, cz, cw, depth + 1);
     }
   }
-  for (const [i, j, k] of faces) {
+  for (const [n, [i, j, k]] of faces.entries()) {
+    if (n % 1024 === 1023) yield;
     const a = points[i], b = points[j], c = points[k];
     split(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, 0);
   }
   for (const p of points) if (p) { list.push(p.x, p.y, p.z); share.push(p.w); }
+  yield;
   span(list, share);
+  yield;
   return { at: Float32Array.from(list), share };
 }
 
@@ -76,7 +79,7 @@ function span(list, share) {
 }
 
 export function* distanceField(points, faces) {
-  const { at, share } = sample(points, faces), count = at.length / 3;
+  const { at, share } = yield* sample(points, faces), count = at.length / 3;
   if (!count) return null;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < at.length; i++) {
@@ -104,6 +107,7 @@ export function* distanceField(points, faces) {
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = first[z * ny + y]; x <= last[z * ny + y]; x++) {
     if (z >= heel[y * nx + x] && z <= toe[y * nx + x]) solid[x + row * y + slab * z] = 1;
   }
+  yield;
   const nearest = new Int32Array(size).fill(-1), distance = new Float32Array(size).fill(Infinity), from = new Float64Array(3 * count);
   for (let i = 0; i < 3 * count; i++) from[i] = at[i] - low[i % 3];
   // Whether sample `i` is the closest so far to a node of the lattice.

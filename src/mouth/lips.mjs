@@ -47,6 +47,7 @@ function* readChart(geometry) {
   for (let i = 0; i < position.count; i++) {
     // Most of the body lies far off the chart.
     if (abs(flat[2 * i] - .5) > .65 || abs(.5 - flat[2 * i + 1]) > .65) continue;
+    if (ids.length % 1024 === 1023) yield;
     const c = chartAt(uv1, i);
     if (!c || c[0] > REACH || c[0] < -45) continue;
     lookup[i] = ids.length;
@@ -64,6 +65,7 @@ function* readChart(geometry) {
   const inner = v => at[v][0] < -2 && at[v][0] > -40;
   yield;
   for (let f = 0; f < array.length; f += 3) {
+    if (!(f % 49152)) yield;
     const a = lookup[array[f]], b = lookup[array[f + 1]], c = lookup[array[f + 2]];
     if (a < 0 && b < 0 && c < 0) continue;
     for (const v of [a, b, c]) if (v >= 0) own[v] = 1;
@@ -107,6 +109,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
       for (let c = 0; c < 3; c++) size = max(size, abs(delta[3 * v + c] = m[c] * x + m[4 + c] * y + m[8 + c] * z));
     }
     if (size > .02) deltas.set(name, delta);
+    if (deltas.size % 8 === 7) yield;
   }
   yield;
   // Where each vertex sits between two columns, and how far a lip carries it.
@@ -121,6 +124,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
     const room = wall(v, rest[3 * v], rest[3 * v + 2]) - SKIN - rest[3 * v + 1];
     flesh[v] = smooth(3, 8, chart.d[v]) * smooth(27, 17, chart.d[v]) * (room < FLESH ? room : FLESH);
   }
+  yield;
   const position = mesh.geometry.attributes.position;
   const { uv1 } = mesh.geometry.attributes, distance = new Float32Array(uv1.count);
   for (let i = 0; i < distance.length; i++) distance[i] = chartAt(uv1, i)?.[0] ?? 99;

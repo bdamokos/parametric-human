@@ -31,7 +31,7 @@ function gap(y) {
   return .056 - .024 * smoothstep(y, .01, .235);
 }
 
-export function releasePattern(ctx, cut) {
+export function* releasePattern(ctx, cut) {
   const { hand, sx, sy, belt, face, panels, forepart, start, buttons, opening, gorge } = cut;
   const wool = [], cotton = [], lips = [];
   function move(i, p, x, y, height, grip = 0) {
@@ -53,6 +53,7 @@ export function releasePattern(ctx, cut) {
     }
   }
   const { first, rows, cols, waistRows, left, right } = forepart;
+  yield;
   for (let j = 0; j <= rows; j++) {
     const row = first + j * (cols + 1), edge = hand * ctx.vertexAt(row).x;
     const span = hand * ctx.vertexAt(row + cols).x - edge;

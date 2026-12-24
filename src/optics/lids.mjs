@@ -163,11 +163,13 @@ function surface(mesh) {
   return { anchor, refresh };
 }
 
-function fitBrows(card, body, family, { tint, density, grey }, dense, { add }, bald, lost = 0) {
+function* fitBrows(card, body, family, { tint, density, grey }, dense, { add }, bald, lost = 0) {
   const skin = surface(body), brow = surface(card), random = randomSource(3301), fallen = randomSource(4519);
   const root = rootOnSkin(card, body, skin.anchor);
   card.renderOrder = -4;
-  let hairs = [1, -1].flatMap(sign => brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density)), fresh = false;
+  let hairs = [], fresh = false;
+  for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density));
+  yield;
   if (bald || lost) for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
   if (lost) hairs = hairs.filter(() => fallen() >= lost);
   if (bald) {
@@ -242,7 +244,7 @@ export function* fitLids(figure, shape, uniforms, tools) {
       });
     }
     if (find('brows')) {
-      arch = fitBrows(find('brows'), body, meta.family, brow, dense, tools, figure.skin?.bald, bare);
+      arch = yield* fitBrows(find('brows'), body, meta.family, brow, dense, tools, figure.skin?.bald, bare);
       // Far away the card is the brow. The coarser skin may rise through it.
       lod[1].push(find('brows'));
       Object.assign(find('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });

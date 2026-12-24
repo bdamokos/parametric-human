@@ -346,7 +346,7 @@ function* panel(ctx, style, extras) {
     return { first: start, cols, rows };
   }
   const shellFaces = indices.length, pieces = [];
-  const forepart = finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
+  const forepart = yield* finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
     const { first, cols, rows } = forepart, hand = figure.meta.family === 'female' ? -1 : 1;
