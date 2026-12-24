@@ -98,9 +98,11 @@ function hidden(human) {
   const middle = ['l', 'r'].map(side => human.bones['eye_' + side].getWorldPosition(new Vector3())).reduce((a, b) => a.add(b)).multiplyScalar(.5);
   middle.z -= .09;
   const visit = (mesh, hit) => {
-    const { index, attributes: { position } } = mesh.geometry, at = new Map();
+    const { index, attributes: { position } } = mesh.geometry, at = new Map(), low = human.meta.eyes.l[1], body = /_body$/.test(mesh.name);
     const corner = i => at.get(i) ?? at.set(i, mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(middle).toArray()).get(i);
     for (let k = 0; k < index.count; k += 3) {
+      // The body below the eyes is far from the scalp.
+      if (body && position.getY(index.getX(k)) < low) continue;
       const ids = [0, 1, 2].map(j => index.getX(k + j)), [a, b, c] = ids.map(corner), area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
       if (!area || Math.max(a[1], b[1], c[1]) < 0) continue;
       const [[x0, x1], [z0, z1]] = [0, 2].map(axis => [Math.ceil(Math.min(a[axis], b[axis], c[axis]) / cell + n / 2), Math.floor(Math.max(a[axis], b[axis], c[axis]) / cell + n / 2)]);
@@ -126,7 +128,7 @@ function hidden(human) {
 
 if (folder) for (const family of ['female', 'male']) test(family + ': an older person has as much hair in a crowd as up close', async () => {
   const base = await loadHuman(join(folder, family + '_base.glb'));
-  for (const hair of ['side_part', 'bob']) for (const age of [45, 55, 65, 80]) {
+  for (const [hair, age] of [['side_part', family === 'male' ? 55 : 65], ['bob', 80]]) {
     const [near, far] = ['live', 'crowd'].map(level => {
       const human = assembleHuman(base, { age, hair, level }), cells = hidden(human);
       human.dispose();

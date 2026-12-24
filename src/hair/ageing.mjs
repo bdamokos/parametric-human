@@ -107,7 +107,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     const plain = alone && !part.uv, solid = plain || !part.uv && !part.guides?.length;
     // Where this much is lost, nothing but skin shows between cards. Long and
     // coiled ones start from fewer roots.
-    const bareAt = long || standing ? .5 : .7, cut = solid && gone?.edge, even = solid ? gone?.even ?? 0 : 0;
+    const bareAt = long || standing ? .48 : .7, cut = solid && gone?.edge, even = solid ? gone?.even ?? 0 : 0;
     // Long hair is combed over the patches further in, so its backing stays there.
     if (cut) cutAlong(part, q => gone.edge * gone(at(q, d)) * (long && !tied ? 1 - smoothstep(d.y - hairline(atan2(d.x, d.z)), .12, .3) : 1));
     // A solid lock falls over a bare place from a root beside it, and ends there
