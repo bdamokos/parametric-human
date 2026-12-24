@@ -31,7 +31,7 @@ test('a ride gets to its speeds and comes to a stop', () => {
 });
 
 test('people face to the left with a yaw of 90 and lean to their right in degrees, and a wrong name is told', () => {
-  const plan = planPassenger({ human, motion: push(.8), place: { yaw: 90 } }), { lean } = evaluatePassenger(human, plan, 2.6);
+  const plan = planPassenger({ human, motion: push(.8), place: { yaw: 90 } }), { lean } = evaluatePassenger(human, plan, 3.4);
   assert.ok(at(human.bones.foot_l).z < at(human.bones.foot_r).z, 'the left foot is on the side of the rear');
   assert.ok(-lean.x > .2 && Math.abs(lean.z) < .01, 'leans ' + JSON.stringify(lean));
   assert.throws(() => planPassenger({ human, motion: push(1), holds: 'pole' }), /Unknown option for a passenger holds\. Expected human, motion, hold,/);
@@ -59,8 +59,8 @@ test('the body leans into a push, takes a hold for more, and steps before it fal
 });
 
 // Catches a person without a hold who sways on the edge of the shoes and steps
-// again and again in a push that lasts, stays bent after the step, or falls over
-// in an ordinary ride.
+// again and again in a push that lasts, stays bent after the step, crosses the
+// feet or closes them while the floor pushes, or falls over in an ordinary ride.
 test('one step is enough for a push that lasts, and people without a hold stand through ordinary rides', () => {
   for (const size of [-1.8, -1.4, 1.4, 1.8]) {
     const plan = planPassenger({ human, motion: { duration: 7, at: t => ({ z: size * Math.min(1, Math.max(0, 2 * t - 2)) }) }, hold: null }), { steps } = plan;
@@ -69,7 +69,18 @@ test('one step is enough for a push that lasts, and people without a hold stand 
     const { lean } = evaluatePassenger(human, plan, 5);
     assert.ok(lean.z * Math.sign(size) > 0 && Math.abs(lean.z) < 12, `leans ${lean.z}° at ${size}`);
   }
-  for (const kind of ['bus', 'tram', 'metro']) for (let seed = 0; seed < 24; seed++) planPassenger({ human, motion: vehicleMotion(kind, { seed }), hold: null, place: { yaw: [0, -60, 90][seed % 3] } });
+  const wide = ({ left, right }) => Math.hypot(left.x - right.x, left.z - right.z);
+  let narrowed = 0;
+  for (const kind of ['bus', 'tram', 'metro']) for (let seed = 0; seed < 24; seed++) {
+    const motion = vehicleMotion(kind, { seed }), { steps, balance } = planPassenger({ human, motion, hold: null, place: { yaw: [0, -60, 90][seed % 3] } });
+    for (const { lift, land, back } of steps) {
+      const feet = balance.feet(land), { x, z } = motion.at((lift + land) / 2), what = `${kind} ${seed}, step at ${lift.toFixed(1)} s: `;
+      assert.ok(feet.left.x - feet.right.x > .1, what + 'the feet cross');
+      assert.ok(wide(feet) < .75, what + `the feet are ${wide(feet)} m apart`);
+      if (!back && Math.hypot(x, z) > .5 && wide(feet) < wide(balance.feet(lift)) - .03) narrowed++;
+    }
+  }
+  assert.ok(narrowed < 4, narrowed + ' steps bring the feet together while the floor still pushes');
   // A push that ends while the foot is in the air.
   for (const size of [-2, 2]) for (const seconds of [.3, .6, 1]) for (const way of ['x', 'z']) planPassenger({ human, motion: { duration: 6, at: t => ({ [way]: size * (smooth((t - 1) / .4) - smooth((t - 1 - seconds) / .4)) }) }, hold: null });
 });
@@ -99,6 +110,19 @@ test('the hand stays on its hold, the soles on the floor, and nothing jumps', ()
   }
 });
 
+// Catches a body that hangs backwards when a hard brake ends, and steps on a bus
+// that has long stood still.
+test('who caught a brake catches the stop too, and then stands', () => {
+  for (const [braking, yaw, seed] of [[1.2, 0, 4], [1.4, 62, 4], [2, 20, 1]]) {
+    const motion = vehicleMotion('bus', { seed, braking, legs: [{ speed: 5, seconds: 6 }, { speed: 0, seconds: 8 }] }), { steps, balance } = planPassenger({ human, motion, hold: null, place: { yaw } });
+    let stop = 6, back = 0;
+    while (motion.speed(stop) > .02) stop += .02;
+    for (let t = 0; t < 14; t += .02) back = Math.max(back, -balance.sample(t).lean.z * 180 / Math.PI);
+    assert.ok(back < 18, `leans ${back}° back at ${braking} m/s²`);
+    assert.ok(steps.length > 0 && steps.every(s => s.back || s.lift < stop + 1), `a catch ${steps.at(-1).lift - stop} s after the stop`);
+  }
+});
+
 // Catches a hand that lets go and jumps back when the body goes far to one side,
 // with a step or without.
 test('pushed hard from the side the hand stays on its hold and the elbow follows evenly, or the ride is refused', () => {
@@ -123,8 +147,11 @@ test('a hold through the body or behind it is refused, and so are numbers that a
   assert.throws(plan(pole(-.1, 1.2, .1)), /goes through the body/);
   assert.throws(plan(pole(-.3, 1.2, -.3)), /is behind it/);
   assert.doesNotThrow(plan(pole(-.3, 1.2, .3)));
+  assert.throws(plan(pole(.15, 1.2, .35)), /takes the right arm through the chest/);
   assert.throws(plan({ hold: { type: 'pole' } }), /a place `at`/);
   assert.throws(plan({ person: { weight: 70 } }), /part of a person weight\. Expected mass, strength/);
+  assert.throws(plan({ person: { mass: '70' } }), /number for the mass of a person/);
+  assert.throws(plan({ motion: { duration: 3, at: () => {} } }), /numbers from the motion at 0/);
   assert.throws(plan({ place: { yaw: 'left' } }), /number for the yaw of a place/);
   assert.throws(plan({ stance: { width: NaN } }), /number for the width of a stance/);
   assert.throws(plan({ motion: { duration: 3, at: () => ({ x: NaN }) } }), /numbers from the motion at 0/);

@@ -1,0 +1,144 @@
+// Ordinary ways to stand: feet that stay where they are put, and hands that
+// stay on what they hold while the weight moves.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Quaternion, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createChannelMixer, createIdleLife, planStanding } from 'parametric-human/solvers';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const at = (human, name) => human.bones[name].getWorldPosition(new Vector3()), turned = (human, name) => human.bones[name].getWorldQuaternion(new Quaternion());
+const show = (human, pose) => (human.setPose(pose), human.root.updateMatrixWorld(true));
+const human = assembleHuman(syntheticHuman());
+
+test('everybody stands in a way of their own and keeps it', () => {
+  const plans = Array.from({ length: 300 }, (_, seed) => planStanding(human, { seed, uses: 0 }));
+  assert.deepEqual(planStanding(human, { seed: 7, uses: 0 }), plans[7]);
+  assert.equal(new Set(plans.map(p => JSON.stringify(p.feet))).size, 300);
+  // 262 people who were asked to stand for a measurement: 17 cm between the heels
+  // and 14 degrees between the feet. People who wait stand a little less evenly.
+  const size = (plans[0].legs.thigh + plans[0].legs.shank) / .86, gap = plans[0].legs.hips.l[0] - plans[0].legs.hips.r[0], mean = f => plans.reduce((sum, p) => sum + f(p), 0) / 300;
+  const width = mean(({ feet: { left, right } }) => gap + left.x - right.x) / size, open = mean(({ feet: { left, right } }) => left.turn - right.turn);
+  assert.ok(width > .17 && width < .2 && open > 14 && open < 26, `${width} m and ${open} degrees`);
+  const carried = plans.filter(p => p.habit > 0).length;
+  assert.ok(carried > 110 && carried < 190, carried + ' of 300 favour the left leg');
+});
+
+test('soles stay flat and still where they were put, whichever leg carries', () => {
+  show(human, { surfaceY: 0 });
+  const rest = ['foot_l', 'foot_r'].map(name => ({ p: at(human, name), q: turned(human, name) }));
+  for (const seed of [1, 2, 3]) {
+    const standing = planStanding(human, { seed, uses: 0 }), idle = createIdleLife({ seed, standing });
+    const loads = [];
+    for (let t = 0; t < 60; t += .9) {
+      const { pose, shift } = idle.sample(t, { pose: { root: { x: .2 } } });
+      show(human, pose);
+      loads.push(shift);
+      ['left', 'right'].forEach((side, i) => {
+        const { x, z, turn } = standing.feet[side], name = 'foot_' + side[0];
+        const p = rest[i].p.clone().add(new Vector3(x + .2, 0, z)), q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), turn * Math.PI / 180).multiply(rest[i].q);
+        const off = at(human, name).setY(0).distanceTo(p.setY(0)), tilt = turned(human, name).angleTo(q) * 180 / Math.PI;
+        assert.ok(off < 2e-4 && tilt < .05, `${name} of ${seed} is ${1000 * off} mm and ${tilt} degrees off at ${t} s`);
+      });
+    }
+    assert.ok(Math.max(...loads) - Math.min(...loads) > .02, 'the hips never moved');
+  }
+});
+
+test('each sole lies on its own ground, on a ramp, across a slope and on a kerb', async () => {
+  // The sole of a shoe is flat. The bare foot of the stand-in is a little round.
+  const shod = process.env.HUMAN_BASES, human = shod ? assembleHuman(await loadHuman(join(shod, 'female_base.glb')), { level: 'crowd', wardrobe: ['jeans', 'derby'] }) : assembleHuman(syntheticHuman());
+  const slope = (pitch, roll) => (x, z) => Math.tan(pitch / 57.29578) * z + Math.tan(roll / 57.29578) * x, kerb = (x, z) => z > .3 ? .15 : 0;
+  show(human, { surfaceY: 0 });
+  const up = side => turned(human, 'foot_' + side).invert(), flat = { l: up('l'), r: up('r') }, ankle = at(human, 'foot_l').y;
+  for (const [ground, normal, options] of [
+    [slope(9, 0), [0, 1, -Math.tan(9 / 57.29578)]], [slope(-6, 7), [-Math.tan(7 / 57.29578), 1, Math.tan(6 / 57.29578)]],
+    [kerb, [0, 1, 0], { leftFoot: { position: { x: .4, z: .45 }, yaw: 0 } }],
+  ]) {
+    const mark = { root: { x: .3, z: 0, yaw: options ? 0 : .5 }, surfaceY: ground(.3, 0) }, standing = planStanding(human, { seed: 4, uses: 0, ground, mark, ...options }), idle = createIdleLife({ seed: 4, standing });
+    const first = {};
+    for (let t = 0; t < 40; t += 4) {
+      show(human, idle.sample(t, { pose: mark }).pose);
+      for (const side of ['l', 'r']) {
+        const p = at(human, 'foot_' + side), lean = new Vector3(0, 1, 0).applyQuaternion(turned(human, 'foot_' + side).multiply(flat[side]));
+        const n = new Vector3(...normal).normalize(), over = (p.y - ground(p.x, p.z)) * n.y;
+        assert.ok(lean.angleTo(n) < (shod ? .02 : .08), `foot_${side} leans ${lean.angleTo(n) * 57.3} degrees off the ground`);
+        assert.ok(Math.abs(over - ankle) < .002, `foot_${side} hovers ${1000 * (over - ankle)} mm`);
+        assert.ok(p.setY(0).distanceTo(first[side] ??= p) < 2e-4, `foot_${side} slides`);
+      }
+    }
+    if (options) assert.ok(standing.habit < 0, 'the leg on the kerb carries');
+  }
+  // Half of a sole over an edge: the foot looks for a place that holds it.
+  const { feet } = planStanding(human, { seed: 4, uses: 0, ground: (x, z) => z > .05 ? -.12 : 0, mark: { surfaceY: 0 } });
+  assert.ok(Math.abs(feet.left.y - feet.right.y) < .01 && Math.abs(feet.left.z) > .05, JSON.stringify(feet));
+});
+
+test('hands have something to do until somebody needs an arm', () => {
+  const standing = planStanding(human, { seed: 3, uses: ['hip'] }), mixer = createChannelMixer({ layers: { wave: {} } }), idle = createIdleLife({ seed: 3, standing, way: 1 });
+  const [side] = standing.ways[1].sides, s = side[0], o = s === 'l' ? 'r' : 'l';
+  mixer.claim('wave', { channels: ['arm_' + o], at: 2, until: 4 });
+  const frame = t => idle.sample(t, { mixer, layers: { wave: () => ({ joints: { ['shoulder_' + o]: { abduct: 70 }, ['elbow_' + o]: { flex: 90 } } }) } }).pose;
+  assert.ok(frame(0).joints['elbow_' + s].flex > 40 && (frame(0).armShare?.[side] ?? 1) === 1);
+  assert.ok(Math.abs(frame(3.2).joints['shoulder_' + o].abduct - 70) < 1 && !((frame(3.2).armShare?.[side] ?? 0) > .01), 'the hand stays on the hip while the other arm waves');
+  assert.deepEqual(Object.keys(idle.sample(0, { pose: { joints: { elbow_l: { flex: 30 } } } }).pose.joints).filter(name => /shoulder/.test(name)), []);
+  assert.throws(() => planStanding(human, { uses: ['juggling'] }), /Expected .*crossed/);
+});
+
+const bases = process.env.HUMAN_BASES;
+if (!bases) test('hands stay on what they hold', { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
+else for (const [file, uses, recipe] of [
+  ['female', ['wrist', 'strap'], { wardrobe: ['blazer', 'oxford_shirt', 'trousers', 'derby'], accessories: ['messenger_bag'] }],
+  ['male', ['crossed', 'pocket'], { build: 'broad', wardrobe: ['hoodie', 'jeans', 'court_sneaker'] }],
+]) test(`${file} in ${recipe.wardrobe[0]}: ${uses.join(' and ')} hold while the weight moves, and come and go smoothly`, async t => {
+  const human = assembleHuman(await loadHuman(join(bases, file + '_base.glb')), { level: 'crowd', ...recipe });
+  t.after(() => human.dispose());
+  const standing = planStanding(human, { seed: 5, uses });
+  uses.forEach((use, k) => {
+    const idle = createIdleLife({ seed: 5, standing, way: k + 1 }), [side, other] = standing.ways[k + 1].sides, on = use === 'wrist' ? 'hand_' + other[0] : use === 'pocket' ? 'pelvis' : 'spine_03', places = [];
+    for (let s = 0; s < 60; s += 10) {
+      show(human, idle.sample(s, { pose: { surfaceY: 0 } }).pose);
+      places.push(human.bones[on].worldToLocal(at(human, 'hand_' + side[0])));
+      for (const a of use === 'strap' ? [] : ['l', 'r']) assert.ok(at(human, 'upperarm_' + a).y - at(human, 'lowerarm_' + a).y > .15, `${use}: an elbow comes up at ${s} s`);
+    }
+    const middle = places.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(places.length), off = Math.max(...places.map(p => p.distanceTo(middle)));
+    assert.ok(off < .01, `${use}: the hand slips ${1000 * off} mm on ${on}`);
+  });
+  // At the end of the way there and at the start of the way back.
+  const idle = createIdleLife({ seed: 5, standing }), names = ['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r'], { every, ways } = standing, begin = 3.5 - standing.first;
+  let jolt = 0;
+  for (const start of [begin * every + ways[1].seconds - .4, (begin + 1) * every - .1]) for (let i = 0, before = null, speed = null; i < 48; i++) {
+    show(human, idle.sample(start + i / 60, { pose: { surfaceY: 0 } }).pose);
+    const now = names.map(name => at(human, name)), moved = before && now.map((p, k) => p.clone().sub(before[k]));
+    if (speed) jolt = Math.max(jolt, ...moved.map((d, k) => d.distanceTo(speed[k])));
+    [before, speed] = [now, moved];
+  }
+  assert.ok(jolt < .005, `a hand or an elbow jolts by ${1000 * jolt} mm between pictures`);
+});
+
+if (bases) test('people of any build fold their arms one way or another, elbows at their sides', async () => {
+  const base = await loadHuman(join(bases, 'male_base.glb')), seen = new Set();
+  for (const [build, seeds] of [['lean', [1, 3]], ['broad', [4, 7]]]) {
+    const human = assembleHuman(base, { build, level: 'crowd', wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
+    for (const seed of seeds) {
+      const standing = planStanding(human, { seed, uses: ['crossed'] }), { manner, sides: [over, under] } = standing.ways[1];
+      seen.add(manner);
+      show(human, createIdleLife({ seed, standing, way: 1 }).sample(0, { pose: { surfaceY: 0 } }).pose);
+      const [chest, left, right] = ['spine_03', 'lowerarm_l', 'lowerarm_r'].map(name => at(human, name)), across = left.x - right.x, label = `${build} ${seed} ${manner}`;
+      assert.ok(across > .25 && Math.abs(chest.y - (left.y + right.y) / 2) < .1, `${label}: elbows ${across} m apart, ${left.y} and ${right.y} m high`);
+      const hands = [over, under].map(side => at(human, 'hand_' + side[0])), sign = over === 'left' ? -1 : 1;
+      assert.ok(sign * (hands[0].x - hands[1].x) > .05, `${label}: the forearms do not cross`);
+      assert.ok(hands[0].z > hands[1].z - .02, `${label}: the wrong arm is on top`);
+      // The inner hand is beside or behind the outer arm, the outer one in front of the arm it holds.
+      const along = (side, u) => at(human, 'lowerarm_' + side[0]).lerp(at(human, 'upperarm_' + side[0]), u), nearest = (p, side) => Math.min(...[.2, .3, .4, .5, .6, .7].map(u => p.distanceTo(along(side, u))));
+      const knuckle = side => at(human, 'middle_01_' + side[0]), tip = at(human, 'middle_03_' + under[0]);
+      assert.ok(tip.z < along(over, .4).z && nearest(tip, over) < .16, `${label}: the inner hand is not under the arm`);
+      if (manner === 'tucked') assert.ok(nearest(knuckle(over), under) < .12 && knuckle(over).z > along(under, .3).z, `${label}: the outer hand does not hold the arm`);
+      for (const side of ['left', 'right']) assert.ok(at(human, 'lowerarm_' + side[0]).z - at(human, 'upperarm_' + side[0]).z < .27, `${label}: the ${side} elbow is in front of the chest`);
+    }
+    human.dispose();
+  }
+  assert.ok(seen.size > 1, [...seen].join());
+});

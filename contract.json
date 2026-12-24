@@ -782,6 +782,7 @@
     "joints",
     "armShare",
     "armOffset",
+    "fingers",
     "surfaceY",
     "seat",
     "base",
@@ -794,6 +795,7 @@
     "pupilSize",
     "hands",
     "handForce",
+    "handRest",
     "dominantHand"
   ],
   "exports": {
@@ -858,6 +860,20 @@
       "hardwarePresets",
       "solveWholeBodyReach",
       "planFootsteps",
+      "measureOutline",
+      "withThings",
+      "riderOutline",
+      "outlineGap",
+      "trackAt",
+      "planQueue",
+      "closestPair",
+      "planPassing",
+      "yieldTo",
+      "describeWalker",
+      "createMeetingActor",
+      "describeRider",
+      "createRiderActor",
+      "thingAt",
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
@@ -924,7 +940,15 @@
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation",
+      "claimConversation",
+      "measureConversationRig",
       "createIdleLife",
+      "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",
@@ -1036,6 +1060,8 @@
       "closeLevel",
       "createCrowd",
       "crowdLevels",
+      "followTrack",
+      "personClips",
       "glance",
       "packPeople",
       "standClip",
@@ -1073,6 +1099,14 @@
       "readAid",
       "createAid",
       "wearAid",
+      "moveAid",
+      "strapIn"
+    ],
+    "./props/luggage": [
+      "createTravelPack",
+      "createTrolleyCase",
+      "travelPack",
+      "trolleyCase",
       "moveAid"
     ],
     "./props/holds": [
@@ -1128,6 +1162,16 @@
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
+    ],
+    "./solvers/conversation": [
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation"
+    ],
+    "./solvers/conversation-rig": [
+      "claimConversation",
+      "measureConversationRig"
     ],
     "./solvers/idle-life": [
       "createIdleLife"
@@ -1522,9 +1566,8 @@
       "forehead_width",
       "skull_width",
       "skull_length",
-      "brow_slant",
-      "nose_base",
-      "nose_column"
+      "skull_fullness",
+      "brow_slant"
     ]
   },
   "asymmetry": {

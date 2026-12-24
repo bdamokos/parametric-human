@@ -214,6 +214,9 @@ function compile(shader) {
 
 function shaded(material, hair) {
   material.userData.hair = hair;
+  // A plain surface with this much shine returns as much light as the strands,
+  // for whoever draws them as one.
+  material.userData.shine = .3;
   material.onBeforeCompile = compile;
   material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '') + (hair.white ? 'w' : '') + (hair.parted ? 'p' : '');
   return material;

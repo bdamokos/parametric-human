@@ -10,7 +10,7 @@ import { assembleChild } from 'parametric-human/children';
 import { standClip, walkClip } from 'parametric-human/crowd';
 import { chairTransfer, gesture, gestureNames, idling, walking } from 'parametric-human/export/formats';
 import { loadChild, loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, evaluateSitToStandPose, planArmMotion, planFootsteps, planHandTransition, planSitToStand } from 'parametric-human/solvers';
+import { createIdleLife, evaluateLocomotionPose, evaluateSitToStandPose, planArmMotion, planFootsteps, planHandTransition, planSitting, planSitToStand, planStanding } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
 import { daily, places, posing, smooth, touching, walking as onFoot } from './support/continuity.mjs';
 import { seed } from './support/cover.mjs';
@@ -19,7 +19,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES, base = folder && join(folder, 'female_base.glb'), child = folder && join(folder, 'child_07.glb');
 const human = assembleHuman(base ? await loadHuman(base) : syntheticHuman()), { skeleton, bones } = human, posed = posing(human);
-// An arm that shoots up takes the fingertips along. On real skin a thumb finds
+// An arm that shoots up in a gesture takes the fingertips along. On real skin a thumb finds
 // its place on a thigh to within half a millimetre.
 const brisk = { fastest: 4 }, settling = { ...touching, memory: 5e-4 };
 const label = (name, task) => `HUMAN_SEED=${seed}, ${name} ${JSON.stringify(task)}`;
@@ -39,7 +39,14 @@ test('an errand of one or both hands is continuous', () => {
   human.setPose({});
   const out = Math.sign(places(human).hand_l.x), sides = pick([['left'], ['right'], ['left', 'right'], ['left', 'right']]), tasks = sides.map(side => [side, errand(side === 'left' ? out : -out)]);
   const plan = planArmMotion(skeleton, t => Object.fromEntries(tasks.map(([side, { target }]) => [side, target(t)])), { to: 3.4, pose: () => human.setPose({}) });
-  smooth(label('errand', tasks), posed(t => (human.setPose({}), plan.solve(t))), { to: 3.4, step: 1 / 30, ...brisk });
+  smooth(label('errand', tasks), posed(t => (human.setPose({}), plan.solve(t))), { to: 3.4, step: 1 / 30, ...daily, fastest: 3.3 });
+});
+
+// A stretch in which the hands find something else to do.
+test('a way to stand or to sit is continuous', () => {
+  const standing = createIdleLife({ seed, standing: planStanding(human, { seed, uses: 1 }) }), sitting = createIdleLife({ seed }), { pose } = planSitting(human, { seed, hands: 'lap' });
+  smooth(label('standing'), posed(t => human.setPose(standing.sample(t).pose)), { from: 8, to: 24, step: 1 / 10, ...daily });
+  smooth(label('sitting'), posed(t => human.setPose(sitting.sample(t, { pose }).pose)), { to: 3, step: 1 / 10, ...daily });
 });
 
 test('any chair is continuous', { todo: 'planSitToStand drops the pelvis by millimetres as skin crosses the edge of the seat, and bends wrists on armrests beyond 95 degrees' }, () => {

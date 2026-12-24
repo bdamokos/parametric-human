@@ -309,6 +309,21 @@ function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
   };
 }
 
+// Up close every fibre has an edge. From further off its texels average with the
+// gaps beside it: most would fall below the cut, and a moustache would vanish
+// some metres away. There the average itself says how much of a pixel is hair.
+// A tuft is 128 texels wide, and `hairs` counts those in one pixel.
+function thicken(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
+    #ifdef ALPHA_TO_COVERAGE
+      float hairs = fwidth( vMapUv.x ) * float( textureSize( map, 0 ).x );
+      diffuseColor.a = mix( smoothstep( alphaTest, alphaTest + fwidth( diffuseColor.a ), diffuseColor.a ), saturate( 2.2 * diffuseColor.a ), smoothstep( 40.0, 160.0, hairs ) );
+      if ( diffuseColor.a < .03 ) discard;
+    #else
+      #include <alphatest_fragment>
+    #endif`);
+}
+
 function attach({ figure, meta, own, addMesh }, material, profile, lod, grey) {
   const body = figure.lod[lod].find(mesh => mesh.material.name === contract.asset.materials.skin);
   const mesh = new Mesh(own(new BufferGeometry()), material);
@@ -340,6 +355,7 @@ function install(id, context) {
     ...(fine ? { map: own(fibres(new Color(mixed ? color : '#ffffff'), mixed)), alphaTest: .35, alphaToCoverage: true,
       blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor } : {}),
   }));
+  if (fine) material.onBeforeCompile = thicken;
   const meshes = [0, 1].map(lod => attach(context, material, profiles[id], lod, grey));
   return { afterPose() { for (const update of meshes) update(); } };
 }

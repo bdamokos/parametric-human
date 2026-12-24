@@ -33,7 +33,7 @@ function draw(seconds) {
 }
 ```
 
-`sample(t, options)` seeks to absolute seconds. `step(dt, options)` advances from the last sample by a nonnegative interval. Both accept per-frame overrides of the constructor defaults. Pass an original body `pose` when you need a seated stance or root transform. The solver applies the pose, directs the gaze, solves the arms and fingers, and parents the phone to the holding wrist. Calling `human.setPose` afterwards resets the solved joints. Run helper bones after the solve.
+`sample(t, options)` seeks to absolute seconds. `step(dt, options)` advances from the last sample by a nonnegative interval. Both accept per-frame overrides of the constructor defaults. Pass an original body `pose` when you need a seated stance or root transform, or `standing` from [`planStanding`](life.md#ordinary-ways-to-stand) to the constructor for somebody who stands at ease. The solver applies the pose, directs the gaze, solves the arms and fingers, and parents the phone to the holding wrist. Calling `human.setPose` afterwards resets the solved joints. Run helper bones after the solve.
 
 | Mode | Action |
 | --- | --- |
