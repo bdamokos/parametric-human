@@ -171,7 +171,32 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
     return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
   })));
   let palmGap;
-  for (let k = 0; k <= 12; k++) {
+  // A rail is flat: first see how far each digit bends until its root lands,
+  // then close the outer joints on. Either end is a smooth function of the pose.
+  if (rail) {
+    const find = (values, most, gapOf, lever) => {
+      const low = DIGITS.map(() => lowest), high = most.slice(), under = DIGITS.map(() => 0), over = DIGITS.map(() => 0);
+      for (let k = 0; k < 9; k++) {
+        point();
+        palmGap = correct();
+        let done = true;
+        DIGITS.forEach((_, i) => {
+          const gap = gapOf(i);
+          if (!Number.isFinite(gap) || Math.abs(gap) < .00002) return;
+          if (gap > 0) { low[i] = values[i]; over[i] = gap; } else { high[i] = values[i]; under[i] = gap; }
+          const next = values[i] + gap / (lever * length), between = over[i] && under[i] ? low[i] + (high[i] - low[i]) * over[i] / (over[i] - under[i]) : next;
+          values[i] = clamp(k % 3 === 2 && over[i] && under[i] ? (low[i] + high[i]) / 2 : between, low[i], high[i]);
+          done = false;
+        });
+        if (done) break;
+      }
+    };
+    find(angles, top, i => patchGap(skeleton, keys[i][0], surface), .05);
+    angles.forEach((angle, i) => { rests[i] = angle; });
+    find(angles, top, i => Math.min(...keys[i].slice(1).map(key => patchGap(skeleton, key, surface))), .095);
+    point();
+    palmGap = correct();
+  } else for (let k = 0; k <= 12; k++) {
     // At the edge of a fold a pad is either clear or deep. End short of it by
     // as much as it would drop there.
     if (k === 12) open.forEach((still, i) => { if (still) angles[i] = Math.max(lowest, limits[i][0] - (gaps[i][0] - gaps[i][1]) / (.095 * length)); });
@@ -212,7 +237,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   // Past the round of the thigh, where the middle joint lies, the last one curls
   // on to it. Over an edge, where a pad is either clear or deep, it stays straight.
   const clear = DIGITS.map(() => 0), below = DIGITS.map(() => 0);
-  const deep = keys.map(([, middle]) => patchGap(skeleton, middle, surface) < .002 ? .8 : 0);
+  const deep = keys.map(([, middle]) => .8 * (1 - MathUtils.smoothstep(patchGap(skeleton, middle, surface), .001, .004)));
   for (let k = 0; k <= 6; k++) {
     let done = true;
     DIGITS.forEach((_, i) => {
@@ -360,8 +385,9 @@ export function heldFingers(skeleton, side) {
 
 // The way of a hand between its rest and the pose of a hanging arm, for a
 // release from 0 to 1: up, round what is in the way and down at the side. Turn
-// the palm and drape the fingers ahead of contact, by `turned`.
-export function letGo(skeleton, side, chain, clothes, start, { release, turned = release, target, palm, away, lift }) {
+// the palm and drape the fingers ahead of contact, by `turned`. `under` is how
+// far it is under way, if that began before the release.
+export function letGo(skeleton, side, chain, clothes, start, { release, turned = release, under = release, target, palm, away, lift }) {
   const blend = heldFingers(skeleton, side);
   relaxFingers(skeleton, side);
   blend(turned);
@@ -370,9 +396,10 @@ export function letGo(skeleton, side, chain, clothes, start, { release, turned =
   if (palm) hand.premultiply(palm);
   // The rest of the way the free arm clears the clothes by itself.
   chain.swing = start.swing * (1 - release);
-  const ease = smooth(release / .14);
+  // At the moment it leaves, the arm lies as it did.
+  const ease = smooth(release / .14), begun = smooth(under / .1);
   return clearArm(skeleton, chain, clothes, side, away,
-    raise => reach(chain, target.clone().addScaledVector(away, ease * raise), hand, release), ease, 1 - smooth((release - .85) / .15));
+    raise => reach(chain, target.clone().addScaledVector(away, ease * raise), hand, release), ease, begun * (1 - smooth((release - .85) / .15)));
 }
 // Leaving the thigh, a hand goes round it to hang at the side.
 export const roundThigh = ({ normal }, { across }) => normal.clone().addScaledVector(across, .8).normalize();
