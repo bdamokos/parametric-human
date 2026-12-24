@@ -165,6 +165,8 @@ export function skinReach(fit) {
       if (abs(di) < 2 && abs(dj) < 2) most = Math.max(most, table[b * sectors + s]);
       free = Math.max(free, slack[b * sectors + s]);
     }
+    // At the pole the cells are too narrow to hold a sample each.
+    if (!most && i < 2) most = Math.max(...table.subarray(0, 3 * sectors));
     return most ? { reach: most, free } : null;
   }
   reaches.set(fit, sample);
@@ -690,7 +692,7 @@ export function defineStyle(id, build, {
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
-      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit), bare: detailed ? null : figure.skinHex });
+      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit), alone: !detailed, scalp: figure.skinHex });
       const light = lightness(new Color(aged ? aged.root : color));
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });

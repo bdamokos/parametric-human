@@ -64,6 +64,7 @@ ageAmounts({ age: 75, sex: 'male' }).stoop; // degrees more than at 25
 ## With other parts
 
 - **Stance.** The stance belongs to the figure at rest. Gaits, seats, sticks and frames start from it, and `nativeHeight` is the height of the person as they stand.
+- **Walking.** `walking(human)` from the [export tools](exports.md#motion) keeps the pace of the figure's age. Give the solvers that age as [`walker: { age: 80 }`](walking.md#the-walker).
 - **Proportions.** [`fitPerson`](anthropometry.md) counts the shorter spine in, so a sampled person of 80 has the measured stature, sitting height and reach.
 - **Expressions and speech.** Lids still close, and lips still meet and rest on the teeth. Lines deepen with the [expression](skin.md#folds).
 - **Hair.** Any style can turn grey and thin, hair by hair. `hair: { id: 'shaved', length: 1 }` is a shaved head with the same receding outline, up to 3 mm long. Without `hair` the head is bare. Hats, glasses and hearing aids sit on the changed head.

@@ -1,5 +1,5 @@
 import { Color, Vector3 } from 'three';
-import { AGED, STANCE, ageAmounts, applyAge, applyStance } from './ageing.mjs';
+import { AGED, STANCE, ageAmounts, applyAge, applyStance, readAgeing } from './ageing.mjs';
 import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
 import { paintBrows, readBrows } from './brows.mjs';
@@ -81,6 +81,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
+  if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
   const years = r.age === undefined ? null : ageAmounts({ age: r.age, sex: meta.family, ageing: r.ageing });
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.

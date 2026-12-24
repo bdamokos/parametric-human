@@ -8,14 +8,15 @@ import { evaluateSitToStandPose, planSitToStand } from '../solvers/sit-to-stand.
 
 /**
  * One stride at a steady pace, as a loop. `speed` in m/s defaults to the
- * figure's own. The figure walks in place, over a root joint that stays at the
+ * figure's own and `walker` to somebody of its age. The figure walks in place, over a root joint that stays at the
  * origin, and `extras.speed` says how fast the floor passes. With `travel` the
  * root joint carries it forward from the origin.
  */
 export function walking(human, { name = 'walk', speed, walker, travel = false } = {}) {
   human.setPose({ surfaceY: 0 });
   const at = new Vector3(), { skeleton, root } = human, helpers = createHelperDriver(human), carrier = skeleton.bones.find(bone => !bone.parent?.isBone);
-  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, variability: 0, ...speed && { speed }, ...walker && { walker } });
+  const { age } = human.recipe, able = age === undefined ? walker : { age, ...walker };
+  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, variability: 0, ...speed && { speed }, ...able && { walker: able } });
   const sample = t => { evaluateLocomotionPose(skeleton, plan, t); helpers(); root.updateMatrixWorld(true); };
   const put = (joint, place) => {
     joint.position.copy(joint.parent.worldToLocal(place));

@@ -54,7 +54,7 @@ The detail comes from the [level](levels.md) of the figure. Choose it with `leve
 
 | Motion | Options |
 | --- | --- |
-| `walking(human, …)` | `speed`, [`walker`](walking.md#the-walker), `travel`. One even stride that loops. The figure walks in place with its root joint at the origin, and `extras.speed` in m/s tells how fast the floor passes. With `travel: true` the root joint carries it forward from the origin by `extras.stride` metres |
+| `walking(human, …)` | `speed`, [`walker`](walking.md#the-walker), by default of the figure's [age](ageing.md), `travel`. One even stride that loops. The figure walks in place with its root joint at the origin, and `extras.speed` in m/s tells how fast the floor passes. With `travel: true` the root joint carries it forward from the origin by `extras.stride` metres |
 | `chairTransfer(human, …)` | `direction: 'rise'` or `'sit'`, `hold`, and the options of [`planSitToStand`](solvers.md) |
 | `phoneUse(human, interaction, …)` | `mode`, `duration`. Attach the phone before you make the rig, see [phones](phones.md) |
 | `gesture(human, kind, …)` | `'wave'`, `'point'`, `'explain'` or `'nod'`, with `side: 'left'` or `'right'` |
