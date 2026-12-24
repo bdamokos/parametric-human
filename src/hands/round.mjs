@@ -23,7 +23,8 @@ const smooth = (a, b, x) => {
 const shortest = .0022;
 // Radians that a joint may turn before the skin over it is worked out again.
 // That moves no point by more than a few hundredths of a millimetre. A figure
-// far away can do with more: set `userData.stillness` of its skin.
+// far away can do with more: set `userData.stillness` of its skin. With Infinity
+// the hands rest until it is set back.
 const fine = .003;
 
 // Picks the edges of the skin round the joints that are still long enough to

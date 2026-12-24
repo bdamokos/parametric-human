@@ -112,7 +112,7 @@ Flesh gives where a hand presses on itself. Fingers that lean on each other flat
 | `body: 'round'` | A finer mesh over the hand | |
 | `body: 'smooth'` | Finer nail plates | |
 
-[Levels](levels.md) picks the steps. The folds and creases are drawn once for each base and size, when a figure first needs them. That takes about 1 s for `mapped` and 3 s for `layered`. A close-up of one hand at 1080² then costs the graphics card about 4 ms more a frame with `mapped` skin and 5 ms with `layered` skin, measured on an Intel Arc of a Core Ultra 9 185H.
+[Levels](levels.md) picks the steps. The folds and creases are drawn once for each base and size, when a figure is first drawn. That takes about 0.7 s for `mapped` and 2 s for `layered`. Call `await renderer.compileAsync(scene, camera)` while your page still shows that it is loading, and the first picture comes without that wait. A close-up of one hand at 1080² then costs the graphics card about 4 ms more a frame with `mapped` skin and 5 ms with `layered` skin, measured on an Intel Arc of a Core Ultra 9 185H.
 
 No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. Fine furrows divide the back of the hand into small cells, drawn out across the fingers, and short wrinkles lie over the knuckles of a flat hand. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
 
