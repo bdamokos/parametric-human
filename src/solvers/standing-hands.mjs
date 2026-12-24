@@ -320,10 +320,16 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   };
   const track = (from, long) => { const n = Math.round(long * 20); return Array.from({ length: n + 1 }, (_, i) => at(from + long * i / n)); };
   const path = smooth(unwind(track(0, seconds))), rest = path.at(-1), { bodyClearance, armClearance } = result;
-  // Arms that get into each other's way end up elsewhere than they were laid.
-  if (folded) {
-    at(seconds);
-    about.strain = Math.max(about.strain, ...[o, s].map((a, i) => point('lowerarm_' + a).distanceTo(body.elbows[i]) / scale - .03));
+  // Arms that get into each other's way end up elsewhere than they were laid,
+  // at once or as the weight goes from leg to leg.
+  if (body.elbows) {
+    posed(0, 1);
+    const laid = body.elbows.map((_, i) => bone(seat).worldToLocal(v(sign * body.elbows[i].x, body.elbows[i].y, body.elbows[i].z)));
+    for (const t of seated ? [seconds] : [seconds, there, there + .25, there + .5, there + .75, there + 1]) {
+      at(t);
+      const off = [o, s].map((a, i) => worldPoint(bone('lowerarm_' + a)).distanceTo(bone(seat).localToWorld(laid[i].clone())) / scale);
+      about.strain = Math.max(about.strain, ...off.map(x => x - .03));
+    }
   }
   // Whoever sits does not shift weight, and takes the end alone.
   if (seated) return { ...about, joints: rest, fingers: fingers(1) };

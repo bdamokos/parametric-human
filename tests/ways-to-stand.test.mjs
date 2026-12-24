@@ -98,6 +98,7 @@ else for (const [file, uses, recipe] of [
     for (let s = 0; s < 60; s += 10) {
       show(human, idle.sample(s, { pose: { surfaceY: 0 } }).pose);
       places.push(human.bones[on].worldToLocal(at(human, 'hand_' + side[0])));
+      for (const a of use === 'strap' ? [] : ['l', 'r']) assert.ok(at(human, 'upperarm_' + a).y - at(human, 'lowerarm_' + a).y > .15, `${use}: an elbow comes up at ${s} s`);
     }
     const middle = places.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(places.length), off = Math.max(...places.map(p => p.distanceTo(middle)));
     assert.ok(off < .008, `${use}: the hand slips ${1000 * off} mm on ${on}`);
