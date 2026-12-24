@@ -145,7 +145,7 @@ test('a child waits beside a parent and passes a stranger in a corridor', option
     corridor: planPassing({ people: cast([{}, { from: 'end' }, { enter: 2 }]), path: [{ x: 0, z: 0 }, { x: 0, z: 8 }], width: 1.3, duration: 12 }),
   };
   for (const [name, plan] of Object.entries(plans)) {
-    const actors = humans.map((human, i) => createMeetingActor(human, plan.people[i], { people: plan.people }));
+    const actors = humans.map((human, i) => createMeetingActor(human, plan.people[i], { people: plan.people, phone: createPhone('smartphone') }));
     for (const other of [0, 2]) {
       const { gap, time } = closestPair({ ...plan, people: [plan.people[1], plan.people[other]] });
       // Those who belong together may brush sleeves.

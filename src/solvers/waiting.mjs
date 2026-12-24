@@ -28,13 +28,14 @@ const TURN = .24, TILT = .17;
 
 /**
  * Where both hands are in a stance, in metres from the middle of the hips,
- * forward (z) and to the left (x), and how high they reach. `alone` is for
+ * forward (z) and to the left (x), how high they reach, and how far the elbow
+ * comes forward. `alone` is for
  * somebody whose other hand is busy.
  */
 export function handsOf(kind, side, { trunk, hips, arm, forearm }, alone) {
   if (kind === 'phone') {
     const k = side === 'left' ? 1 : -1;
-    return { [side]: [k * .1, arm.z + .6 * (arm.upper + forearm.lower) + .03], high: arm.high };
+    return { [side]: [k * .1, arm.z + .6 * (arm.upper + forearm.lower) + .03], high: arm.high, elbow: .3 * arm.upper };
   }
   if (kind === 'watch') return { [side]: [side === 'left' ? -.02 : .02, trunk.z + trunk.r + .11], high: arm.high };
   const z = kind === 'behind' ? hips.z - hips.r - .05 : kind === 'belly' ? trunk.z + trunk.r + .05 : hips.z + hips.r + .05;
@@ -63,13 +64,22 @@ function stands(track, duration) {
 // Add something to a list of a track if nobody comes too close for it.
 function fits(track, near, list, wait) {
   const ticks = [Math.max(0, Math.floor(wait.from / TICK)), Math.ceil(wait.until / TICK)], forget = () => { for (let n = ticks[0]; n <= ticks[1]; n++) track.placed.delete(n); };
-  list.push(wait);
-  forget();
-  if (closest(track, near, ...ticks).gap >= CLEAR) return true;
-  list.pop();
-  forget();
-  return false;
+  // Whoever reads a phone may be drawn without one.
+  for (const way of new Set([withoutPhone(wait), wait])) {
+    list.push(way);
+    forget();
+    if (closest(track, near, ...ticks).gap < CLEAR) {
+      list.pop();
+      forget();
+      return false;
+    }
+    if (way !== wait) list.pop();
+  }
+  return true;
 }
+// Without a phone, hands that would hold one come together, or the free one
+// lies on the belly.
+export const withoutPhone = wait => (wait.kind === 'phone' ? { ...wait, kind: wait.alone ? 'belly' : 'clasp' } : wait);
 
 // Those further back look past the line at what goes on at the counter, `to`,
 // a while after it last moved: to the side on which they see it, or else to the

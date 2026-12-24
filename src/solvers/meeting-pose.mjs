@@ -11,7 +11,7 @@ import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, s
 import { timeInto, trackAt, walkAt, whileThere } from './track.mjs';
 import { naturalSpeed } from './walker.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
-import { lookAround, peekAt, standing, waitAt } from './waiting.mjs';
+import { lookAround, peekAt, standing, waitAt, withoutPhone } from './waiting.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
 const spine = ['spine_01', 'spine_02', 'spine_03'], degree = Math.PI / 180;
@@ -152,8 +152,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
   const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, restlessness: track.person.restlessness, ...habit !== undefined && { habit } });
   const { aid, bag, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
-  // Without a phone, hands that would hold one come together.
-  const waits = (track.waits ?? []).map(wait => (wait.kind === 'phone' && !phone ? { ...wait, kind: 'clasp' } : wait));
+  const waits = phone ? track.waits ?? [] : (track.waits ?? []).map(withoutPhone);
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
   const facing = new Vector3(0, 0, 1).applyQuaternion(human.bones.head.getWorldQuaternion(new Quaternion()).invert());
