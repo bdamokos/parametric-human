@@ -133,11 +133,11 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
   const quaternion = face(-plan.place.yaw * degree), position = new Vector3(plan.place.x, 0, plan.place.z);
   if (vehicle) { quaternion.premultiply(vehicle.quaternion); position.applyQuaternion(vehicle.quaternion).add(vehicle.position); }
-  if (plan.fit) return evaluateSeated(human, plan, clamp(t, 0, plan.duration), { position, quaternion, pose, life });
+  if (plan.fit) return evaluateSeated(human, plan, clamp(t, 0, plan.duration), { position, quaternion, pose, life, clock: t });
   const { skeleton, root } = human, { balance, arms, hold, stood } = plan, time = clamp(t, 0, plan.duration), now = { ...balance.sample(time), busy: stepping(plan.steps, time) }, feet = balance.feet(time);
   // Eyes that look at a point in the world need the person in their place.
   const ahead = Z.clone().applyQuaternion(quaternion), entry = { ...pose, surfaceY: 0, root: { x: position.x, z: position.z, yaw: Math.atan2(ahead.x, ahead.z) } };
-  human.setPose(life ? life.sample(time, { pose: entry, stance: false }).pose : entry);
+  human.setPose(life ? life.sample(t, { pose: entry, stance: false }).pose : entry);
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw RangeError('Replan for this skeleton scale');
   root.position.set(0, 0, 0); root.quaternion.identity(); root.updateMatrixWorld(true);
