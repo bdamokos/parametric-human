@@ -46,6 +46,7 @@ Textured bases add 17,960 triangles at LOD0 for brows, lashes, teeth, gums, tong
 - [Skin baking](../blender/human/skin.py) masks CC0 pigment to the face, upper neck and hands. Studio combines resampled 2K pigment with 4K grain, tangent normals and roughness. The builder measures ear occlusion.
 - [Brows and lashes](../blender/human/features.py) follow the fitted head and expression targets.
 - The [mouth](mouth.md) is procedural: [`teeth.py`](../blender/human/teeth.py), [`tongue.py`](../blender/human/tongue.py) and [`oral.py`](../blender/human/oral.py) place it behind the lips, and [`oral_maps.py`](../blender/human/oral_maps.py) paints it. [`lips.py`](../blender/human/lips.py) lays a chart around the mouth, shapes the lips on it and stores it as the second UV set.
+- [`sculpt.py`](../blender/human/sculpt.py) models the smiles and the laugh as finished faces: a table says where each part goes, the lips lie on the teeth, and the skin between bends as little as it can. [`whole.py`](../blender/human/whole.py) takes away what the runtime adds and stores the rest as targets.
 
 ## Verification
 

@@ -75,6 +75,8 @@ class Sculptor:
         middle = np.flatnonzero((self.x < 3) & (self.z > -140) & (self.y < 20) & ((face.d > 0) | (face.d > 90)))
         self.H = -self.z[middle[np.argmax(-self.z[middle]-.25*self.y[middle])]]/100
         self.xc, self.yc, self.zc = face.corner
+        # Between the big eyes and the mouth of the smallest a cheek has less way to go.
+        self.grown = .7+.3*float(smooth(.7, .8, self.H))
         self.front = -face.normal[:, 1]
         self.mirror()
         self.fold_line()
@@ -257,7 +259,7 @@ class Sculptor:
         """What lies on the moved skin, along its normal."""
         face, H, s = self.face, self.H, FORMS[pose]
         ball = np.exp(-(((self.x-face.eye-3*H)/(14*H))**2+((self.z+37*H)/(12*H))**2))
-        return s*H**2*1.8*ball*self.skin
+        return s*self.grown*H**2*1.8*ball*self.skin
 
     def round(self):
         """How round the skin should be in the finished face, one over the radius,
@@ -272,7 +274,7 @@ class Sculptor:
         lip = smooth(1, -2, off)*smooth(38, 30, self.face.d)*(self.face.up > .1)*(self.z < -40*H)*(self.front > .3)
         lid = smooth(-5*H, -7*H, self.z)*smooth(-22*H, -15*H, self.z)*smooth(14*H, 21*H, self.x)*smooth(58*H, 48*H, self.x)
         curve = np.where(lid > cheek, .012, np.where(lip > cheek, .008, curve))
-        return curve, np.maximum(np.maximum(.9*cheek*young, .92*lip), .9*lid)*skin
+        return curve, np.maximum(np.maximum(.9*cheek*young, .92*lip), .9*lid*smooth(.68, .85, H))*skin
 
     def comb(self, u, loose):
         """Even the movement out along the fold and keep it as it is across it.
@@ -334,8 +336,8 @@ class Sculptor:
         a = self.x/H, self.z/H
         for box, *aims in PARTS.values():
             aim = aims[pose == 'laugh']
-            if pose == 'polite':
-                aim = [POLITE*v for v in aim]
+            if aim:
+                aim = [(POLITE if pose == 'polite' else 1)*(1 if box[2] < -74 else self.grown)*v for v in aim]
             inside = (a[0] >= box[0]) & (a[0] <= box[1]) & (a[1] >= box[2]) & (a[1] <= box[3]) & (self.front > .1) & (face.d > 0) & ~hold & (self.y < 40)
             for s in (1, -1):
                 ids = np.flatnonzero(inside & (face.p[:, 0]*s > -.01))
