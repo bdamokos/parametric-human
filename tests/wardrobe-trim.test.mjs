@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Color } from 'three';
+import { Color, Triangle } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { trimColor } from '../src/shared/trim.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -31,4 +31,28 @@ test('a trim is a darker or lighter tone as in the design, and the one that is a
   assert.ok(sum(trimColor(pale, { color: pale }, light)) < .9 * sum(pale));
   assert.equal(trimColor(pale, {}, dark).getHexString(), '382932');
   assert.equal(trimColor(pale, { color: pale, trim: '#ff0000' }, dark).getHexString(), 'ff0000');
+});
+
+// Fault: the dark neckband of a jumper ran out into fringes, as long as the
+// triangles of the cloth beside it.
+test('the dye of a band ends at its seam', () => {
+  const dye = new Color(), face = new Triangle(), trim = new Color('#101010'), main = '#ff2020';
+  for (const id of ['long_sleeve', 'jacket', 'trousers']) {
+    const figure = assembleHuman(syntheticHuman(), { level: 'live', wardrobe: [{ id, color: main, trim: '#101010' }] });
+    let seams = 0, widest = 0;
+    for (const { material, geometry: { index, attributes: { color, position } } } of figure.lod.flat()) {
+      if (!material.name.startsWith('Garment') || !color) continue;
+      for (let k = 0; k < index.count; k += 3) {
+        const ids = [0, 1, 2].map(c => index.getX(k + c)), dark = ids.map(i => dye.fromBufferAttribute(color, i).r <= trim.r + 1e-4), count = dark.filter(Boolean).length;
+        if (!count || count === 3) continue;
+        // The dye spreads over the whole triangle, so over its narrowest width.
+        const { a, b, c } = face.setFromAttributeAndIndices(position, ...ids);
+        widest = Math.max(widest, 2 * face.getArea() / Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)));
+        seams++;
+      }
+    }
+    assert.ok(seams > 20, id);
+    assert.ok(widest < .0075, `${id}: its dye runs ${(1000 * widest).toFixed(1)} mm into the cloth`);
+    figure.dispose();
+  }
 });

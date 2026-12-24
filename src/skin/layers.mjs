@@ -4,16 +4,19 @@
 // something get a picture, in one array texture with two layers for each part.
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, Matrix4, RGBAFormat, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD } from './tone.mjs';
 
-const { exp, floor, hypot, max, min, round } = Math;
+const { abs, exp, floor, hypot, max, min, round } = Math;
 export const PARTS = 12;    // most parts of the map that one figure can use
 export const PIGMENT = 3;  // most melanin that a texel adds or takes away
-export const SLOPE = .8;    // metres of height to one unit of UV, at full scale
+// Metres of height to one unit of UV at full scale. Each part takes what its steepest place needs.
+const SLOPE = .8, STEEPEST = 3;
 
 /** The fitted skin in its bind pose: points, smooth normals, joints and what each bone holds. */
-export function skinSurface(mesh, skeleton) {
+export const skinSurface = (mesh, skeleton) => finish(readSurface(mesh, skeleton));
+export function* readSurface(mesh, skeleton) {
   const { index, attributes: { position, uv, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), n = position.count;
   const weld = new Map(), same = Int32Array.from({ length: n }, (_, i) => {
     const key = [0, 1, 2].map(k => round(1e6 * position.getComponent(i, k))).join();
@@ -22,6 +25,7 @@ export function skinSurface(mesh, skeleton) {
   });
   const normals = new Float32Array(3 * n), [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
   for (let f = 0; f < index.count; f += 3) {
+    if (f % 24576 === 0) yield;
     const t = [0, 1, 2].map(k => index.getX(f + k));
     a.fromArray(points, 3 * t[0]);
     b.fromArray(points, 3 * t[1]).sub(a);
@@ -29,6 +33,7 @@ export function skinSurface(mesh, skeleton) {
     b.cross(c);
     for (const i of t) for (let k = 0; k < 3; k++) normals[3 * same[i] + k] += b.getComponent(k);
   }
+  yield;
   for (let i = 0; i < n; i++) (same[i] === i ? a.fromArray(normals, 3 * i).normalize() : a.fromArray(normals, 3 * same[i])).toArray(normals, 3 * i);
   const toMesh = mesh.bindMatrix.clone().invert(), joints = new Map(skeleton.bones.map((bone, i) =>
     [bone.name, new Vector3().setFromMatrixPosition(new Matrix4().copy(skeleton.boneInverses[i]).invert().premultiply(toMesh))]));
@@ -72,7 +77,8 @@ export function exit({ points, index }, faces, from, way) {
  * that cover it, and `paint(p, n, out, near)`, which adds to `out`: melanin, blood,
  * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`.
  */
-export function skinLayers(surface, items) {
+export const skinLayers = (surface, items) => finish(layering(surface, items));
+export function* layering(surface, items) {
   if (!items.length) return null;
   const { points, normals, uv, index } = surface, cell = .02, grid = new Map(), id = (x, y, z) => (x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0;
   items.forEach((item, k) => item.spots.forEach(([x, y, z, reach], spot) => {
@@ -93,12 +99,14 @@ export function skinLayers(surface, items) {
     return i;
   };
   for (let f = 0; f < index.count; f += 3) {
+    if (f % 24576 === 0) yield;
     const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], p = t.map(i => points.subarray(3 * i, 3 * i + 3));
     if (!p.some(q => at(...q)) && !at(...[0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3))) continue;
     faces.push(...t);
     t.forEach(i => parent.has(i) || parent.set(i, i));
     for (const i of t.slice(1)) parent.set(root(i), root(t[0]));
   }
+  yield;
   const boxes = new Map();
   for (const i of parent.keys()) {
     const key = root(i), u = uv.getX(i), v = uv.getY(i), box = boxes.get(key) ?? [1, 1, 0, 0];
@@ -151,11 +159,12 @@ const code = (x, span) => round(127.5 + 127.5 * max(-1, min(1, x / span)));
 /**
  * The picture for the shader: colour and gloss in the even layers, slopes and lost
  * pores in the odd ones. `raise` makes up for shadows that only a finer level casts.
+ * `slopes` tells the full scale of the slopes in each part.
  */
 export function layerTexture({ windows, scan }, width, raise = 1) {
-  const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), seen = new Uint8Array(texels);
-  windows.forEach((window, part) => {
-    const first = 8 * texels * part, second = first + 4 * texels, span = 2 * window.size / width * SLOPE;
+  const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), rise = new Float32Array(2 * texels), seen = new Uint8Array(texels);
+  const slopes = windows.map((window, part) => {
+    const first = 8 * texels * part, second = first + 4 * texels, step = 2 * window.size / width;
     for (let i = 0; i < 4 * texels; i++) data[first + i] = i % 4 === 2 ? 0 : 128;
     for (let i = 0; i < 4 * texels; i++) data[second + i] = i % 4 < 2 ? 128 : 0;
     height.fill(0);
@@ -172,14 +181,20 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
       data[second + 4 * i + 2] = round(255 * max(0, min(1, out[5])));
       height[i] = raise * out[3];
     });
+    let most = 0;
+    rise.fill(0);
     for (let j = 0; j < width; j++) for (let i = 0; i < width; i++) {
       const o = j * width + i;
       if (!seen[o]) continue;
       const own = height[o], right = i < width - 1 && seen[o + 1] ? height[o + 1] : own, left = i && seen[o - 1] ? height[o - 1] : own;
       const above = j < width - 1 && seen[o + width] ? height[o + width] : own, below = j && seen[o - width] ? height[o - width] : own;
-      if (right !== left) data[second + 4 * o] = code(right - left, span);
-      if (above !== below) data[second + 4 * o + 1] = code(above - below, span);
+      rise[2 * o] = (right - left) / step;
+      rise[2 * o + 1] = (above - below) / step;
+      most = max(most, abs(rise[2 * o]), abs(rise[2 * o + 1]));
     }
+    const span = max(SLOPE, min(STEEPEST, most));
+    for (let o = 0; o < 2 * texels; o++) if (rise[o]) data[second + 4 * (o >> 1) + o % 2] = code(rise[o], span);
+    return span;
   });
   const texture = new DataArrayTexture(data, width, width, 2 * windows.length);
   texture.format = RGBAFormat;
@@ -188,5 +203,5 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
   texture.generateMipmaps = true;
   texture.anisotropy = 4;
   texture.needsUpdate = true;
-  return texture;
+  return { texture, slopes };
 }

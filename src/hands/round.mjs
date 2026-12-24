@@ -5,6 +5,7 @@
 // describes. It goes by the joints alone, whoever turned them, and looks when
 // the scene brings its matrices up to date before it is drawn.
 import { Matrix4, Vector3 } from 'three';
+import { plain } from '../geometry.mjs';
 import { upload } from '../shared/upload.mjs';
 
 // Metres that a point may stand out over a bend, and lie deeper in a fold.
@@ -12,18 +13,26 @@ const out = .0025, into = .0004;
 // Shorter edges make no corner that shows.
 const shortest = .0022;
 
-export function roundHands(figure, mesh) {
+export function* roundHands(figure, mesh) {
   const { geometry } = mesh, { sourceEdges, sourceVertexCount, fullPosition: whole } = geometry.userData;
   if (!sourceEdges) return;
-  const { position, normal, skinIndex, skinWeight } = geometry.attributes, { skeleton } = figure;
-  const hands = ['l', 'r'].filter(side => figure.bones['hand_' + side]).map(side => build(side));
+  const { position, normal, skinIndex, skinWeight } = geometry.attributes, { skeleton } = figure, joints = plain(skinIndex), shares = plain(skinWeight), size = skinIndex.itemSize;
+  const hands = [];
+  for (const side of ['l', 'r']) if (figure.bones['hand_' + side]) {
+    hands.push(yield* build(side));
+    yield;
+  }
 
-  function build(side) {
+  function* build(side) {
     const arm = figure.bones['lowerarm_' + side], below = bone => { while (bone && bone !== arm) bone = bone.parent; return !!bone; };
-    const ownBones = new Set(skeleton.bones.flatMap(({ name }, i) => new RegExp('^(?:hand|(?:thumb|index|middle|ring|pinky)_\\w+)_' + side + '$').test(name) ? [i] : []));
+    const ofHand = new RegExp('^(?:hand|(?:thumb|index|middle|ring|pinky)_\\w+)_' + side + '$'), ownBones = skeleton.bones.map(({ name }) => ofHand.test(name)), away = skeleton.bones.map(bone => !below(bone));
     const slots = new Map(), slot = bone => slots.get(bone) ?? slots.set(bone, slots.size).get(bone);
     const points = new Map(), list = [], edges = [];
-    const weigh = i => Array.from({ length: skinIndex.itemSize }, (_, k) => [skinIndex.getComponent(i, k), skinWeight.getComponent(i, k)]).filter(([, w]) => w > 0);
+    const weigh = i => Array.from({ length: size }, (_, k) => [joints[size * i + k], shares[size * i + k]]).filter(([, w]) => w > 0);
+    const held = (i, bones) => {
+      for (let k = size * i; k < size * i + size; k++) if (shares[k] > 0 && bones[joints[k]]) return true;
+      return false;
+    };
     function point(i) {
       if (!points.has(i)) {
         points.set(i, list.length);
@@ -31,21 +40,25 @@ export function roundHands(figure, mesh) {
       }
       return points.get(i);
     }
-    sourceEdges.forEach(([a, b], k) => {
-      const one = weigh(a), two = weigh(b);
-      if (![...one, ...two].some(([bone]) => ownBones.has(bone)) || ![...one, ...two].every(([bone]) => below(skeleton.bones[bone]))) return;
-      const share = new Map(one);
+    const take = ([a, b], k) => {
+      if (!held(a, ownBones) && !held(b, ownBones) || held(a, away) || held(b, away)) return;
+      const one = weigh(a), two = weigh(b), share = new Map(one);
       for (const [bone, w] of two) share.set(bone, (share.get(bone) ?? 0) - w);
       if ([...share.values()].reduce((sum, w) => sum + Math.abs(w), 0) < .1) return;
       const id = sourceVertexCount + k, p = morphed(a), q = morphed(b);
       if (p.distanceTo(q) < shortest) return;
       // Leave alone what was shaped by other hands, such as the folds of a nail.
-      const n = new Vector3().fromBufferAttribute(normal, a), away = new Vector3().fromBufferAttribute(normal, b);
-      const sag = Math.max(-.001, Math.min(.001, q.clone().sub(p).dot(away.clone().sub(n)) / 8));
-      if (p.lerp(q, .5).addScaledVector(n.add(away).normalize(), sag).distanceTo(morphed(id)) > 1.5e-4) return;
+      const n = new Vector3().fromBufferAttribute(normal, a), next = new Vector3().fromBufferAttribute(normal, b);
+      const sag = Math.max(-.001, Math.min(.001, q.clone().sub(p).dot(next.clone().sub(n)) / 8));
+      if (p.lerp(q, .5).addScaledVector(n.add(next).normalize(), sag).distanceTo(morphed(id)) > 1.5e-4) return;
       edges.push({ id, a: point(a), b: point(b), weights: weigh(id).map(([bone, w]) => [slot(bone), w]), at: morphed(id), own: new Vector3().fromBufferAttribute(position, id),
         whole: whole && new Vector3().fromBufferAttribute(whole, id) });
-    });
+    };
+    for (let k = 0; k < sourceEdges.length; k++) {
+      if (k % 2048 === 2047) yield;
+      take(sourceEdges[k], k);
+    }
+    yield;
     const bones = [...slots.keys()], count = list.length;
     return { arm, bones, edges, list, posed: new Float64Array(3 * count), turned: new Float64Array(3 * count),
       frames: new Float64Array(12 * bones.length), before: new Float64Array(12 * bones.length).fill(NaN),

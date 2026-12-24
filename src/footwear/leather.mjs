@@ -5,7 +5,7 @@ const { PI, sin, cos } = Math;
 const { lerp } = MathUtils;
 const mirrored = [-1, 1];
 
-export function derby(ctx, colors) {
+export function* derby(ctx, colors) {
   const { main, panel: hide, trim, shade, thread } = colors;
   const { simple, eyelet, panel, stitches, cord } = ctx;
   const cap = overlay(ctx, 0, 1.14, x => 4.86 - 4.68 * x ** 2, hide, thread, .00142);
@@ -20,6 +20,7 @@ export function derby(ctx, colors) {
     }
   }
   for (const s of mirrored) {
+    yield;
     for (let j = s > 0 ? 1 : 0; j < 6; j++) {
       const t = (j + .5) / 6;
       eyelet([s * .47 * t, 3.91 - .41 * sin(1.34 * PI * t) - .8 * t], .00164, .00166, main, shade, .0003);
@@ -35,6 +36,7 @@ export function derby(ctx, colors) {
     cord(u => facing(u, .994), 30, hide, .00135, .00102, .00069);
   }
   overlay(ctx, PI, 1.03, x => 6.96 - 6.62 * x ** 2, hide, thread);
+  yield;
   backSeam(ctx, main, thread, .12);
   laceUp(ctx, colors, {
     eyes: [[.21, 6.03], [.236, 6.85], [.267, 7.59], [.295, 8.38], [.326, 9.16]],
@@ -42,7 +44,7 @@ export function derby(ctx, colors) {
   });
 }
 
-export function loafer(ctx, colors) {
+export function* loafer(ctx, colors) {
   const { main, trim, panel: hide, thread, shade } = colors;
   const { panel, cord, stitches } = ctx;
   // Turn the raised apron all the way around the ball of the foot.
@@ -63,6 +65,7 @@ export function loafer(ctx, colors) {
   };
   panel((u, t) => saddle(.38 + .24 * u, .27 + .46 * t), 12, 4, shade, .00375);
   for (const s of mirrored) {
+    yield;
     panel((u, t) => {
       const lip = Math.max(0, 1 - ((u - .5) / .116) ** 2);
       return saddle(u, .5 + s * lerp(.15 * lip, .5, t));
@@ -71,13 +74,15 @@ export function loafer(ctx, colors) {
   for (const t of [.11, .89]) stitches(u => saddle(u, t), 47, thread, .00482);
   for (const u of [.022, .978]) stitches(t => saddle(u, t), 8, thread, .0048);
   cord(t => [lerp(.75, PI * 2 - .75, t), 9.65], 54, trim, .00117, .00138);
+  yield;
   backSeam(ctx, main, thread);
 }
 
-export function chelsea(ctx, colors) {
+export function* chelsea(ctx, colors) {
   const { main, trim, shade, panel: hide, thread, welt } = colors;
   const { simple, panel, stitches, cord } = ctx;
   for (const s of mirrored) {
+    yield;
     // Stretch gores run almost to the opening. The rounded lower edge
     // spreads the tension of the vertical ribs across the quarter.
     const gore = (u, t) => {
@@ -98,6 +103,7 @@ export function chelsea(ctx, colors) {
     stitches(t => gore(t, .013), 15, thread, .00314);
   }
   overlay(ctx, PI, 1.02, x => 5.84 - 5.54 * x ** 2, hide, thread);
+  yield;
   backSeam(ctx, main, thread, .19);
   pullTab(ctx, trim, welt);
   stitches(t => [2 * PI * t, 14.72], 73, thread, .00063);

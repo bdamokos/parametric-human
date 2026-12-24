@@ -797,6 +797,7 @@ export default {
   "exports": {
     ".": [
       "assembleHuman",
+      "prepareHuman",
       "createPoseBridge",
       "groundPose",
       "hairStrands",
@@ -942,6 +943,9 @@ export default {
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "createTouch",
+      "TOUCH_GRIPS",
+      "TOUCH_PLACES",
       "prepareClothes",
       "CHANNEL_REGIONS",
       "channelRegion",
@@ -1151,6 +1155,9 @@ export default {
       "extractClothColliders",
       "bakeCloth"
     ],
+    "./solvers/touch": [
+      "createTouch"
+    ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
     ],
@@ -1217,6 +1224,7 @@ export default {
       "childStature",
       "childGait",
       "assembleChild",
+      "prepareChild",
       "measureChild",
       "pressButton",
       "childBase",
@@ -1524,7 +1532,8 @@ export default {
       "forehead_slope",
       "forehead_width",
       "skull_width",
-      "skull_length"
+      "skull_length",
+      "brow_slant"
     ]
   },
   "asymmetry": {

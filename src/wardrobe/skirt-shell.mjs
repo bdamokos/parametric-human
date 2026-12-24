@@ -1,9 +1,9 @@
-import { garmentGrain } from './grain.mjs';
+import { layGrain } from './grain.mjs';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
-import { bindGarment, cutGarment, fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
+import { bindGarment, cutting, fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { relaxSkirt } from './cloth-settle.mjs';
+import { relaxingSkirt } from './cloth-settle.mjs';
 import { bareLegs } from './bare-legs.mjs';
 import { armTest, waist } from './patterns.mjs';
 import { panelGrain } from './textiles.mjs';
@@ -17,8 +17,8 @@ const yoke = .12;
 
 // Cut both edges of the yoke on the actual body. In particular, keep *all*
 // the corners of the top edge, with the same offset and weights as the shirt.
-function waistline(body, belt, arm) {
-  const { geometry, inset } = cutGarment(body, (p, i) => arm(i) ? -1 : min(belt - p.y, p.y - belt + yoke),
+function* waistline(body, belt, arm) {
+  const { geometry, inset } = yield* cutting(body, (p, i) => arm(i) ? -1 : min(belt - p.y, p.y - belt + yoke),
     { thickness: .008 });
   const { position } = geometry.attributes, blend = skinBlender(geometry.attributes);
   const top = [], bottom = [];
@@ -154,7 +154,7 @@ function turnHem(grid, { roll, facing, finish }) {
 // Work in the straightened frame of the legs. Only the top edge of the
 // band follows the irregular body cut exactly. Fair the lower seam while
 // it is still supported, then hang one continuous panel from that seam.
-function hangSkirt(figure, draft, waist, fit, pattern) {
+function* hangSkirt(figure, draft, waist, fit, pattern) {
   const { columns, start, panel, edge } = draft;
   const band = draft.waist.map(() => []);
   const anchors = columns.map(({ a }) => waist.at(a, start));
@@ -179,7 +179,7 @@ function hangSkirt(figure, draft, waist, fit, pattern) {
     });
   }
   const grid = Array.from({ length: draft.rows + 1 }, (_, j) => columns.map(c => panel(c, j / draft.rows)));
-  relaxSkirt(grid, fit, pattern, .022 + PI * draft.roll);
+  yield* relaxingSkirt(grid, fit, pattern, .022 + PI * draft.roll);
   turnHem(grid, draft);
   const rows = [...band, ...grid];
   function point({ i }, row) {
@@ -200,10 +200,11 @@ function hangSkirt(figure, draft, waist, fit, pattern) {
 
 const highest = points => points.reduce((y, v, k) => k % 3 === 1 && v > y ? v : y, -Infinity);
 
-export function skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0) {
+export function* skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0) {
   const points = fittedPositions(body), arm = armTest(figure, body);
   const fit = measure(figure, points, arm, pattern, waistRise), { belt, length } = fit;
-  const waist = waistline(body, belt, arm), bind = legFit(figure, fit);
+  yield;
+  const waist = yield* waistline(body, belt, arm), bind = legFit(figure, fit);
   const positions = [], colors = [], uv = [], joints = [], weights = [], indices = [], cloth = [];
   function vertex({ p, skin }, color) {
     const id = positions.length / 3;
@@ -217,7 +218,7 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
     return id;
   }
   const draft = design(fit, level);
-  const { rows, columns, point, edge, details } = draft.panel ? hangSkirt(figure, draft, waist, fit, pattern) : draft;
+  const { rows, columns, point, edge, details } = draft.panel ? yield* hangSkirt(figure, draft, waist, fit, pattern) : draft;
   function stitch(v) {
     const { a, d, color, lift } = v;
     let anchor = v.anchor;
@@ -234,7 +235,8 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
   // Sew to one waist. Below the sash the two fronts have independent
   // free edges. Share their final pinned stitch, then overlap the panels.
   let previous;
-  for (const row of rows) {
+  for (const [n, row] of rows.entries()) {
+    if (n % 6 === 5) yield;
     const current = [];
     for (const column of columns) {
       if (column.split && row.d <= pattern.band) current.push(current.at(-1));
@@ -253,6 +255,7 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
     }
     previous = current;
   }
+  yield;
   // Fastenings and appliqués share the panel's fit and pose corrections.
   const wrap = pattern.cut === 'wrap', ties = [], tails = [];
   details((cols, rows, at, tailLength) => {
@@ -265,6 +268,7 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
       if (i && j) indices.push(id - cols - 2, id - 1, id, id - cols - 2, id, id - cols - 1);
     }
   });
+  yield;
   const geometry = own(new BufferGeometry());
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
@@ -274,7 +278,8 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, material, { lod: level });
-  garmentGrain(figure, mesh, 'skirt');
+  yield;
+  yield* layGrain(figure, mesh, 'skirt');
   // The hanging ends of a sash give way to an arm.
   mesh.userData.yields = tails.map(({ start, cols, rows }) => [start, start + (cols + 1) * (rows + 1)]);
   // The sash turns back on itself. Unroll the knot and its ends along
@@ -288,6 +293,7 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
     shoes ??= Math.max(-Infinity, ...figure.lod[level].filter(m => m.material.name === 'Garment_feet').map(m => highest(m.geometry.attributes.position.array)));
     return depth(i) > fit.rise + fit.thigh - .22 && points[3 * i + 1] > shoes && !arm(i) ? Math.sign(points[3 * i]) : 0;
   });
+  yield;
   motionPanel(figure, mesh, 'skirt', { fit, cloth, tails, flare: pattern.flare, flared: Boolean(draft.panel), bare });
   const restore = hideCovered(body, i => !arm(i) && depth(i) > (paired ? -.08 : 0) && depth(i) < opening, {
     tuck: i => clamp(depth(i) * .5, 0, .012),

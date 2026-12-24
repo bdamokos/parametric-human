@@ -3,6 +3,7 @@
 // clothes. The result depends on the pose alone, never on the frame before.
 import { MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { contactSurfaces, wornLevels } from './cloth.mjs';
+import { finish } from './pose-grid.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const profiles = new WeakMap();
@@ -57,7 +58,7 @@ function table(samples) {
 // extra points between their ends.
 // Selected once from the fitted detailed meshes, so the LOD, the first pose
 // and the rendering tier make no difference.
-function calibrate(skeleton, surfaces) {
+export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
   const { bones, boneInverses } = skeleton;
   const bind = bones.map((_, i) => new Vector3().setFromMatrixPosition(boneInverses[i].clone().invert()));
   const segment = bones.map(b => segmentOf(b.name));
@@ -75,8 +76,11 @@ function calibrate(skeleton, surfaces) {
   const arms = { l: new Map(), r: new Map() }, trunks = { l: new Map(), r: new Map() };
   const shoulder = at('upperarm_l').clone().lerp(at('upperarm_r'), .5), length = at('upperarm_l').distanceTo(at('lowerarm_l'));
   const p = new Vector3(), q = new Vector3(), from = new Vector3(), to = new Vector3();
-  function keep(cells, key, reach, joints, source) {
-    if (reach > (cells.get(key)?.reach ?? 0)) cells.set(key, { reach, joints, source, p: p.clone() });
+  // The joints of the point in hand, the heaviest first.
+  const held = new Uint16Array(9), shares = new Float64Array(9);
+  let holding = 0;
+  function keep(cells, key, reach, source) {
+    if (reach > (cells.get(key)?.reach ?? 0)) cells.set(key, { reach, joints: Array.from({ length: holding }, (_, j) => [held[j], shares[j]]), source, p: p.clone() });
   }
   for (const mesh of surfaces) {
     // Coat tails count here even when excluded from seat and floor contact.
@@ -84,18 +88,42 @@ function calibrate(skeleton, surfaces) {
     const { index, userData, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
     const count = userData.sourceVertexCount ?? position.count, used = new Uint8Array(position.count);
     if (index) for (const i of index.array) used[i] = 1;
-    const at = (i, out) => Mesh.prototype.getVertexPosition.call(mesh, i, out).applyMatrix4(mesh.bindMatrix);
-    const blend = new Map();
-    function landmark(i, end, t) {
-      blend.clear();
-      let arm = 0, main = 0, most = 0;
-      for (const [v, share] of t ? [[i, 1 - t], [end, t]] : [[i, 1]]) for (let j = 0; j < 4; j++) {
-        const b = skinIndex.getComponent(v, j), w = share * skinWeight.getComponent(v, j);
-        if (w) blend.set(b, (blend.get(b) ?? 0) + w);
+    // Many edges share a vertex, and each one goes through all the shapes of the mesh.
+    const places = new Float64Array(3 * position.count).fill(NaN), bound = new Float64Array(4 * position.count), bone = new Uint16Array(4 * position.count);
+    for (let i = 0; i < position.count; i++) for (let j = 0; j < 4; j++) {
+      bound[4 * i + j] = skinWeight.getComponent(i, j);
+      bone[4 * i + j] = skinIndex.getComponent(i, j);
+    }
+    const at = (i, out) => {
+      if (places[3 * i] === places[3 * i]) return out.fromArray(places, 3 * i);
+      Mesh.prototype.getVertexPosition.call(mesh, i, out).applyMatrix4(mesh.bindMatrix).toArray(places, 3 * i);
+      return out;
+    };
+    function add(v, part) {
+      for (let k = 4 * v; k < 4 * v + 4; k++) {
+        const w = part * bound[k];
+        if (!w) continue;
+        let j = 0;
+        while (j < holding && held[j] !== bone[k]) j++;
+        if (j === holding) [held[holding], shares[holding++]] = [bone[k], 0];
+        shares[j] += w;
       }
-      const joints = [...blend].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = joints.reduce((total, [, w]) => total + w, 0);
-      for (const joint of joints) {
-        const [b] = joint, w = joint[1] /= sum;
+    }
+    function landmark(i, end, t) {
+      let arm = 0, main = 0, most = 0, sum = 0;
+      holding = 0;
+      add(i, t ? 1 - t : 1);
+      if (t) add(end, t);
+      for (let k = 1; k < holding; k++) {
+        const b = held[k], w = shares[k];
+        let j = k;
+        for (; j && shares[j - 1] < w; j--) [held[j], shares[j]] = [held[j - 1], shares[j - 1]];
+        [held[j], shares[j]] = [b, w];
+      }
+      holding = Math.min(holding, 4);
+      for (let j = 0; j < holding; j++) sum += shares[j];
+      for (let j = 0; j < holding; j++) {
+        const b = held[j], w = shares[j] /= sum;
         if (segment[b] >= 0) arm += w;
         if (w > most) [main, most] = [b, w];
       }
@@ -109,21 +137,24 @@ function calibrate(skeleton, surfaces) {
         const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / ring);
         const fine = segment[main] < 3 ? 1 : 2; // a hand is slim
         const sector = fine * Math.round(Math.atan2(b, a) * 10 / Math.PI / fine), angle = sector * Math.PI / 10;
-        keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle), joints);
+        keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle));
       } else {
         q.copy(p).sub(shoulder);
         if (-q.y < armhole * length || -q.y > 4 * length) return;
         const column = Math.round(q.z / .02);
-        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 64 + column, Math.abs(q.x), joints, { mesh, i, end, t });
+        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 64 + column, Math.abs(q.x), { mesh, i, end, t });
       }
     }
-    for (let i = 0; i < count; i++) if (!index || used[i]) {
+    for (let i = 0; i < count; i++) {
+      if (!(i % 2048)) yield;
+      if (index && !used[i]) continue;
       at(i, p);
       landmark(i);
     }
     // A refined mesh remembers the triangles it divided.
     const faces = (userData.sourceIndex ?? index)?.array ?? [];
     for (let k = 0; k < faces.length; k++) {
+      if (!(k % 6144)) yield;
       const a = faces[k], b = faces[k % 3 === 2 ? k - 2 : k + 1], i = Math.min(a, b), end = Math.max(a, b);
       const pieces = Math.ceil(at(i, from).distanceTo(at(end, to)) / strip);
       for (let n = 1; n < pieces; n++) {
@@ -317,19 +348,35 @@ function shares({ rest, bone, weight }, i, matrices, segment, part, o) {
   }
 }
 
+// The frame of one arm: metres of the fitted figure from the shoulder, with x outwards.
+function frameOf({ sign, upper, lower, hand }, turned, scale) {
+  const frame = new Matrix4().makeRotationFromQuaternion(turned)
+    .multiply(new Matrix4().makeScale(sign * scale, scale, scale)).setPosition(new Vector3().setFromMatrixPosition(upper.matrixWorld)).invert();
+  const joint = b => new Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(frame);
+  return { frame, elbow: joint(lower), wrist: joint(hand) };
+}
+
+// The turns of the upper arm, its second joint, the forearm and the hand.
+function turnsOf(along, fore, lift, tilt) {
+  const raised = rotation(Z, lift), hung = rotation(Z, tilt), axis = along.clone().applyQuaternion(raised);
+  // Roll towards the plane through the new forearm. The slack of the elbow
+  // takes up the other half. A straight elbow has no plane and keeps its roll.
+  const a = fore.clone().applyQuaternion(raised).projectOnPlane(axis), b = fore.clone().applyQuaternion(hung).projectOnPlane(axis);
+  const roll = .5 * Math.atan2(a.clone().cross(b).dot(axis), a.dot(b) + .004);
+  const shoulder = raised.multiply(rotation(along, roll));
+  return [shoulder, new Quaternion().slerp(shoulder, .5), hung.clone().multiply(rotation(fore, (1 - share) * roll)), hung];
+}
+
 // Find the balance of one arm, a pendulum of two links. Lift swings the upper
 // arm out from the shoulder and tilt the forearm out from plumb. The elbow is
 // a hinge, so where they differ the upper arm also rolls inwards and the elbow
 // bends. Work in metres of the fitted figure with x pointing outwards from the
 // shoulder, so both sides share the geometry.
-function settle(side, trunk, profile, turned, scale, swing, amount) {
-  const { sign, arm, parts, slopes, live, upper, half, lower, hand } = side, { skeleton, segment, matrices, length, gap, sink } = profile;
-  const origin = new Vector3().setFromMatrixPosition(upper.matrixWorld);
-  const frame = new Matrix4().makeRotationFromQuaternion(turned)
-    .multiply(new Matrix4().makeScale(sign * scale, scale, scale)).setPosition(origin).invert();
-  const joint = b => new Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(frame);
-  const elbow = joint(lower), wrist = joint(hand), gain = amount * smoothstep(-elbow.y / length, .5, .8);
-  if (!gain) return 0;
+// Returns { lift, tilt } in radians, or null for an arm that doesn't hang.
+function weigh(side, trunk, profile, turned, scale, swing, amount) {
+  const { arm, parts, slopes, live } = side, { skeleton, segment, matrices, length, gap, sink } = profile;
+  const { frame, elbow, wrist } = frameOf(side, turned, scale), gain = amount * smoothstep(-elbow.y / length, .5, .8);
+  if (!gain) return null;
   skeleton.bones.forEach((b, i) => matrices[i].multiplyMatrices(b.matrixWorld, skeleton.boneInverses[i]).premultiply(frame));
   // Keep the samples on the near side of the arm. The far side follows them.
   let near = 0, lift = 0, front = -Infinity, back = Infinity, low = Infinity;
@@ -367,17 +414,10 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
   const shifts = new Float64Array(20), m = [0, 1, 2, 3, 4].map(() => new Matrix4()), v = new Vector3();
   // Stiff cloth answers to the order of magnitude, hence the steep power.
   const k = contact.stiffness * gain ** 4;
-  let tilt = lift, turns;
+  let tilt = lift;
   for (let i = 0; i < near; i++) live[i] = 20 * i;
-  for (let pass = 0; ; pass++) {
-    const raised = rotation(Z, lift), hung = rotation(Z, tilt), axis = along.clone().applyQuaternion(raised);
-    // Roll towards the plane through the new forearm. The slack of the elbow
-    // takes up the other half. A straight elbow has no plane and keeps its roll.
-    const a = fore.clone().applyQuaternion(raised).projectOnPlane(axis), b = fore.clone().applyQuaternion(hung).projectOnPlane(axis);
-    const roll = .5 * Math.atan2(v.crossVectors(a, b).dot(axis), a.dot(b) + .004);
-    const shoulder = raised.multiply(rotation(along, roll));
-    turns = [shoulder, new Quaternion().slerp(shoulder, .5), hung.clone().multiply(rotation(fore, (1 - share) * roll)), hung];
-    if (pass === passes) break;
+  for (let pass = 0; pass < passes; pass++) {
+    const turns = turnsOf(along, fore, lift, tilt), [shoulder, , , hung] = turns;
     // Rigid motion of each share about its own joint.
     const e = elbow.clone().applyQuaternion(shoulder), w = wrist.clone().sub(elbow).applyQuaternion(hung).add(e);
     [[zero, zero], [zero, zero], [elbow, e], [wrist, w]].forEach(([from, to], i) => {
@@ -437,8 +477,14 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
     lift += clamp(ease * da, -.4, .4);
     tilt += clamp(ease * db, -.4, .4);
   }
+  return { lift, tilt };
+}
+
+// Take the arm to that balance.
+function hangArm(side, turned, scale, { lift, tilt }) {
+  const { sign, upper, half, lower, hand } = side, { elbow, wrist } = frameOf(side, turned, scale);
+  const turns = turnsOf(elbow.clone().normalize(), wrist.sub(elbow).normalize(), lift, tilt), inverse = turned.clone().invert();
   // Mirror the turns back and apply them from the hand up, in world space.
-  const inverse = turned.clone().invert();
   const world = q => new Quaternion(q.x, sign * q.y, sign * q.z, q.w).premultiply(turned).multiply(inverse);
   const placed = [upper, half, lower, hand].map((b, i) => b && world(turns[i]).multiply(b.getWorldQuaternion(new Quaternion())));
   [upper, half, lower, hand].forEach((b, i) => {
@@ -446,26 +492,48 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
     b.quaternion.copy(b.parent.getWorldQuaternion(new Quaternion()).invert()).multiply(placed[i]).normalize();
     b.updateWorldMatrix(false, i > 0);
   });
-  return lift;
 }
 
 // Up is the direction the arms hang from. Pass the figure's own when it lies
 // or tilts as a whole. A side takes a number from 0 to 1 to ease contact in,
 // or false to leave that arm alone. Swing is 1 for a full walking arm swing.
 export function solveArmClearance(skeleton, enabled = {}) {
-  const surfaces = contactSurfaces.get(skeleton), result = { left: 0, right: 0 };
-  if (!surfaces || enabled === false || (enabled.left === false && enabled.right === false)) return result;
-  const profile = profiles.get(skeleton) ?? calibrate(skeleton, surfaces);
-  skeleton.getBoneByName('pelvis').updateWorldMatrix(true, true);
+  const angles = weighArms(skeleton, enabled), result = { left: 0, right: 0 };
+  hangArms(skeleton, enabled, angles);
+  for (const side in angles) result[side] = angles[side].lift;
+  return result;
+}
+
+function chestOf(skeleton, profile, up = Y) {
   // Upright axes that turn with the chest: its rotation less the shortest
   // swing that brings it upright, which holds through any lean.
-  const up = enabled.up ?? Y, chest = skeleton.getBoneByName('spine_03');
+  const chest = skeleton.getBoneByName('spine_03');
   const turned = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(chest.matrixWorld.clone().multiply(profile.inverse)));
   turned.premultiply(new Quaternion().setFromUnitVectors(Y.clone().applyQuaternion(turned), up));
-  const scale = chest.matrixWorld.getMaxScaleOnAxis() / profile.inverse.clone().invert().getMaxScaleOnAxis();
+  return { turned, scale: chest.matrixWorld.getMaxScaleOnAxis() / profile.inverse.clone().invert().getMaxScaleOnAxis() };
+}
+
+// The balance of the arms in the present pose, without moving them, as
+// { left: { lift, tilt }, right }. An arm that doesn't hang freely is missing.
+export function weighArms(skeleton, enabled = {}) {
+  const surfaces = contactSurfaces.get(skeleton), angles = {};
+  if (!surfaces || enabled === false || (enabled.left === false && enabled.right === false)) return angles;
+  const profile = profiles.get(skeleton) ?? finish(calibrate(skeleton, surfaces));
+  skeleton.getBoneByName('pelvis').updateWorldMatrix(true, true);
+  const { turned, scale } = chestOf(skeleton, profile, enabled.up);
   for (const side of ['left', 'right']) {
     const trunk = enabled.posed ? profile[side].posed : profile[side].trunk;
-    result[side] = settle(profile[side], trunk, profile, turned, scale, clamp(enabled.swing ?? 0, 0, 1), Number(enabled[side] ?? 1));
+    const found = weigh(profile[side], trunk, profile, turned, scale, clamp(enabled.swing ?? 0, 0, 1), Number(enabled[side] ?? 1));
+    if (found) angles[side] = found;
   }
-  return result;
+  return angles;
+}
+
+// Turn the arms of the present pose by the angles of `weighArms`.
+export function hangArms(skeleton, { up } = {}, angles = {}) {
+  const profile = profiles.get(skeleton);
+  if (!profile || !(angles.left || angles.right)) return;
+  skeleton.getBoneByName('pelvis').updateWorldMatrix(true, true);
+  const { turned, scale } = chestOf(skeleton, profile, up);
+  for (const side in angles) hangArm(profile[side], turned, scale, angles[side]);
 }

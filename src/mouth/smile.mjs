@@ -5,6 +5,7 @@
 // corners into the cheek keep their hold while the jaw drops, and pull them
 // further out. The jaw target alone would drag them down and in, and a laugh
 // would look like a shout.
+import { finish } from '../shared/pose-grid.mjs';
 import { smooth } from './lips.mjs';
 
 const { abs, hypot, max, min } = Math;
@@ -62,34 +63,43 @@ export function tightness(weights) {
  * little there. `wall(v, x, h)` is where the gums lie behind point `v`: in the
  * smallest children they lie in front of the lining.
  */
-export function slackOf({ d, up, lining }, rest, deltas, wall = () => Infinity) {
+export const slackOf = (...given) => finish(measureSlack(...given));
+export function* measureSlack({ d, up, lining, own }, rest, deltas, wall = () => Infinity) {
   const out = new Float32Array(d.length).fill(Infinity);
   for (const pose of STRETCHED) {
     const moves = Object.entries(pose).filter(([name]) => deltas.has(name)).map(([name, weight]) => [weight, deltas.get(name)]);
-    const at = i => moves.reduce((sum, [weight, delta]) => sum + weight * delta[i], rest[i]);
-    const sheet = lining.map(([v, w]) => [0, 1, 2].map(c => (at(3 * v + c) + at(3 * w + c)) / 2));
-    d.forEach((away, v) => {
-      if (away < 2 || away > 36) return;
+    const at = i => {
+      let sum = rest[i];
+      for (const [weight, delta] of moves) sum += weight * delta[i];
+      return sum;
+    };
+    const across = new Float64Array(lining.length), behind = new Float64Array(lining.length), high = new Float64Array(lining.length);
+    lining.forEach(([v, w], k) => [across, behind, high].forEach((list, c) => { list[k] = (at(3 * v + c) + at(3 * w + c)) / 2; }));
+    for (let v = 0; v < d.length; v++) {
+      if (!(v % 512)) yield;
+      if (d[v] < 2 || d[v] > 36) continue;
       const x = at(3 * v), h = at(3 * v + 2);
       let sum = 0, total = 0, beside = Infinity;
-      for (const [x1, a1, h1] of sheet) {
-        const gap = (x1 - x) ** 2 + (h1 - h) ** 2, w = 1 / (gap + .1) ** 3;
-        sum += w * a1;
+      for (let k = 0; k < across.length; k++) {
+        const dx = across[k] - x, dh = high[k] - h, gap = dx * dx + dh * dh, soft = gap + .1, w = 1 / (soft * soft * soft);
+        sum += w * behind[k];
         total += w;
-        beside = min(beside, gap);
+        if (gap < beside) beside = gap;
       }
       // Beyond the edge of the lining only the gums are in the way.
       const gums = wall(v, x, h) - at(3 * v + 1) - THICK;
       out[v] = min(out[v], max(0, sum / total - at(3 * v + 1) - THICK) + 9 * smooth(2.5, 5, beside ** .5));
       if (gums < out[v]) out[v] = max(0, gums);
-    });
+    }
   }
+  yield;
   // The red part bends evenly: beside a point that has to stay, others stay as well.
-  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), own = out.slice();
-  for (const w of skin.filter(v => d[v] < RED && own[v] < TIGHT)) for (const v of skin) {
+  // Only the points of the plain body count, so that a subdivided one smiles alike.
+  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), first = out.slice();
+  for (const w of skin.filter(v => own[v] && d[v] < RED && first[v] < TIGHT)) for (const v of skin) {
     if (up[v] > 0 !== up[w] > 0) continue;
-    const apart = hypot(...[0, 1, 2].map(c => rest[3 * v + c] - rest[3 * w + c]));
-    out[v] = min(out[v], own[w] + EVEN * apart);
+    const apart = hypot(rest[3 * v] - rest[3 * w], rest[3 * v + 1] - rest[3 * w + 1], rest[3 * v + 2] - rest[3 * w + 2]);
+    out[v] = min(out[v], first[w] + EVEN * apart);
   }
   return out;
 }

@@ -200,7 +200,7 @@ Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The 
 | `tones` | Shares of five skin tones from light to dark, such as `[5.4, 4.9, 1.7, .6, .6]` for Europe. Only their ratio counts |
 | `fair` | Share of light-skinned people with hair lighter than dark brown, often with light eyes |
 | `coiled` | Share of dark-skinned people with tightly curled hair |
-| `folded` | Share of people with straight dark hair who have a fold over the inner corner of the eye. Studies count it in 40 to 90% of East Asian groups and 2 to 5% elsewhere ([Shin et al. 2017](https://doi.org/10.1371/journal.pone.0187690)) |
+| `folded` | Share of people with straight dark hair who have a fold over the inner corner of the eye. Studies count it in 40 to 90% of East Asian groups and 2 to 5% elsewhere ([Shin et al. 2017](https://doi.org/10.1371/journal.pone.0187690)). For every ten of them, four more people share their near-black hair, dark eyes and `broad` face |
 
 ```js
 import { definePopulation } from 'parametric-human/population';
@@ -250,7 +250,7 @@ vaccineScarRates({ country: 'JPN', born: 1960 }); // null for each: nobody count
 
 The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 
-`face` in a recipe holds up to 52 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Two looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A folded eye goes with a plainer lid, shorter eyes that lie further apart, wider cheekbones and a broader, flatter nose, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). It also lies less deep. The amounts for the folded eye are our estimate. Everybody keeps the full spread, so the groups overlap widely. The traits:
+`face` in a recipe holds up to 53 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Three looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A `broad` face has a lower root and bridge of the nose with wider wings, wider cheekbones, and eyes that lie further apart and less deep under a plainer lid, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). A `folded` eye is a little shorter and its lid plainer still. The amounts for these two are our estimate. Everybody keeps the full spread, so the groups overlap widely. The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -263,7 +263,7 @@ The colours of hair, beard and brows are those of youth, and [age](ageing.md) tu
 | Kind of lips | `lip_balance` thin or full upper lip, `lip_bow` flat or peaked, `lip_seam` straight or curved |
 | Brow and eyes | `brow_ridge`, `brow_height`, `brow_tilt`, `eye_distance`, `eye_tilt`, `eye_opening`, `eye_width`, `eye_depth` |
 | Lids | `lid_crease`, `lid_hood` over the lid, `inner_fold` over the inner corner |
-| Hair of the brows | `brow_thickness`, `brow_arch`, `brow_gap` |
+| Hair of the brows | `brow_thickness`, `brow_arch`, `brow_gap`, `brow_slant` with the outer ends low or high |
 | Ears | `ear_size`, `ear_angle` close to the head or standing out, `ear_lobe` |
 | Forehead | `forehead_slope`, `forehead_width` |
 | Skull | `skull_width`, `skull_length` |

@@ -151,6 +151,54 @@ test('soft ground gives way under the weight and keeps the prints', () => {
   human.dispose();
 });
 
+test('on a stair the trunk comes over the leg that carries it, also when the other foot only joins', () => {
+  const { skeleton } = assembleHuman(syntheticHuman()), at = n => skeleton.getBoneByName(n).getWorldPosition(new Vector3());
+  for (const [rise, walker] of [[.17], [-.17, { weaker: { side: 'left', strength: .4 } }]]) {
+    const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.5 }, walker, ground: groundStairs({ rise, run: .29, count: 4, start: 1 }) });
+    // Steps from one tread to the next.
+    for (const { side, lift, land, to } of plan.steps.filter(({ to }) => to.position.z > 1.2 && to.position.z < 1.9)) {
+      evaluateLocomotionPose(skeleton, plan, (lift + land) / 2);
+      const up = at('upperarm_l').add(at('upperarm_r')).sub(at('thigh_l')).sub(at('thigh_r')), over = Math.atan2(up.x, up.y) * deg * (side === 'left' ? -1 : 1);
+      assert.ok(over > .8 && over < 5, `the trunk leans ${over} degrees over the other leg above ${to.position.z}`);
+    }
+  }
+});
+
+const bases = process.env.HUMAN_BASES && ['female', 'male'].map(name => join(process.env.HUMAN_BASES, name + '_base.glb'));
+test('the foot that starts up a stair neither kicks back behind the body nor shoots off the ground', { skip: !bases?.every(existsSync) && 'set HUMAN_BASES to the folder with the GLB files' }, async t => {
+  for (const [file, climbs] of [[bases[0], [[.17, .29, 4, 2], [.17, .29, 4, 6], [.18, .28, 3.65, 1]]], [bases[1], [[.18, .28, 3.95, 1], [.17, .29, 4, 0]]]]) {
+    const human = assembleHuman(await loadHuman(file), { wardrobe: ['oxford_shoes'] });
+    t.after(() => human.dispose());
+    const { skeleton } = human, at = n => skeleton.getBoneByName(n).getWorldPosition(new Vector3());
+    for (const [rise, run, z, seed] of climbs) {
+      const plan = planFootsteps({ skeleton, targetPos: { x: 0, z }, seed, armSwing: false, ground: groundStairs({ rise, run, count: 5, start: 1 }) });
+      const { side: [k], lift, land } = plan.steps.find(({ to }) => to.position.z > 1), knees = [], D = 1 / 60;
+      let shins = 0, off = 0;
+      for (let s = lift - 3 * D; s < land + 3 * D; s += D) {
+        evaluateLocomotionPose(skeleton, plan, s);
+        const knee = at('calf_' + k), shin = knee.clone().sub(at('foot_' + k));
+        shins = Math.max(shins, Math.atan2(shin.z, shin.y) * deg);
+        knees.push(knee);
+        // How far the knee is from where it would be, had it gone on evenly.
+        if (knees.length > 2) off = Math.max(off, 1000 * knee.clone().add(knees.at(-3)).addScaledVector(knees.at(-2), -2).length());
+      }
+      const climb = `${rise} x ${run} m, z ${z}, seed ${seed}`;
+      assert.ok(shins < 68, `the shin swings ${shins} degrees back: ${climb}`);
+      assert.ok(off < 25, `the knee jumps ${off} mm out of its way: ${climb}`);
+    }
+  }
+});
+
+test('someone who brings both feet on to every tread does not go down like clockwork', () => {
+  const route = variability => planFootsteps({ legLength, targetPos: { x: 0, z: 4 }, seed: 2, variability, walker: { age: 80, weaker: { side: 'left', strength: .4 } }, ground: groundStairs({ rise: -.17, run: .29, count: 5, start: 1 }) });
+  const spread = ({ steps }) => {
+    const down = steps.filter(({ side, to }) => side === 'left' && to.position.z > 1.2 && to.position.z < 2.4), times = down.slice(1).map((step, i) => step.lift - down[i].lift);
+    return (Math.max(...times) - Math.min(...times)) / Math.min(...times);
+  };
+  assert.ok(spread(route(0)) < .02, 'even steps differ by ' + spread(route(0)));
+  assert.ok(spread(route(1)) > .05 && spread(route(1)) < .5, 'steps differ by ' + spread(route(1)));
+});
+
 test('a route report grows with the climb, names what is high and leaves the figure alone', () => {
   const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
   const report = (rise, walker) => assessRoute(skeleton, planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, variability: 0, walker, ground: groundStairs({ rise, run: .3, count: 4 }) }));
