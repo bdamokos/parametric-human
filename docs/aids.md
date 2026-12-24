@@ -49,21 +49,25 @@ The power chair and the three-wheel scooter reach 1.79 m/s and the four-wheel sc
 ## Describe your own
 
 ```js
+import { planPush } from 'parametric-human/solvers';
+
 const trolley = {
   schema: 1, id: 'trolley', label: 'Trolley', mass: 20, size: [.6, 1.05, .95],
   wheels: { fixed: { x: .24, z: -.3, r: .06 }, casters: { x: .2, z: .3, r: .06, trail: .03 }, rolling: .02 },
   handles: { type: 'bar', x: .18, y: 1.02, z: -.5, radius: .015, pace: .85 },
   solid: [[[-.25, .1, -.3], [.25, .3, .4]]],
 };
-planPush({ skeleton, thing: trolley, load: 25, route });
+planPush({ skeleton: human.skeleton, thing: trolley, load: 25, route: [[0, 0], [0, 4]] });
 ```
 
 Or change a built-in one:
 
 ```js
+import { planAided } from 'parametric-human/solvers';
+
 const folding = { ...aids.stick, id: 'folding_stick', label: 'Folding stick', mass: .28,
   support: { ...aids.stick.support, elbow: 22 } };
-planAided({ human, aid: folding, route });
+planAided({ human, aid: folding, route: [[0, 0], [0, 4]] });
 ```
 
 ## Models
@@ -92,8 +96,9 @@ From the `preview` level up, light models have their small parts too: seams and 
 `wearAid(model, { wear, seed })` does the same for a [built model](#built-models), or changes the wear of a light one:
 
 ```js
-import { wearAid } from 'parametric-human/props/aids';
+import { createAid, wearAid } from 'parametric-human/props/aids';
 
+const chair = createAid('wheelchair');
 wearAid(chair, { wear: .6, seed: 4 });
 ```
 
@@ -104,9 +109,16 @@ wearAid(chair, { wear: .6, seed: 4 });
 For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. The power chair comes with the joystick on the right, and on the left as `power_chair_left.glb`. Each is a GLB of 250,000 to 400,000 triangles, such as `build/aids/wheelchair.glb`:
 
 ```js
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { evaluatePropel, planPropel } from 'parametric-human/solvers';
+
 const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchair.glb');
+const plan = planPropel({ rider: human, chair: 'wheelchair', route: [[0, 0], [0, 4]] });
 wearAid(chair);
-moveAid(chair, evaluatePropel(human, plan, seconds).thing);
+
+function draw(seconds) {
+  moveAid(chair, evaluatePropel(human, plan, seconds).thing);
+}
 ```
 
 They have more parts for you to turn, each with its origin on its hinge or pivot:
