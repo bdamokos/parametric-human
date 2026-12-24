@@ -521,6 +521,18 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   const along = flat ? new Vector3(1, 0, 0) : skin.model.palm.along.clone().applyQuaternion(turn);
   const across = flat ? new Vector3(0, 0, 1) : skin.model.palm.normal.clone().applyQuaternion(turn);
   if (spec.style === 'cap') across.cross(along);
+  if (fit.narrow) {
+    // Keep the fitted curl and slide parallel to the cap, towards the
+    // pads that missed. A sideways correction alone misses the far rim.
+    wish = values.slice();
+    across.set(0, 0, 0);
+    for (const i of held) {
+      const pad = patchPoint(skin, patch(skin, DIGITS[i] + '.pad')).applyQuaternion(turn)
+        .multiplyScalar(scale).add(wrist).sub(vec(spec.part.center ?? [0, 0, 0]));
+      across.addScaledVector(pad.setY(0).normalize(), -contact[i]);
+    }
+    across.normalize();
+  }
   const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]));
   const original = wrist.clone(), start = fit.wish ? values.slice() : wish;
   let best = { contact, wrist: original, values: values.slice() };
