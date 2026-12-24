@@ -15,7 +15,7 @@ const wear = ids => ids.flatMap(id => [id, { id, socket: 'ear_r' }]);
 const find = (human, name) => human.lod[0].find(mesh => mesh.name === 'Accessory_' + name);
 const hung = mesh => new Vector3(0, -1, 0).transformDirection(mesh.matrixWorld).angleTo(down) * degrees;
 const still = mesh => [...mesh.position, ...mesh.quaternion];
-const attitudes = { upright: {}, supine: { pitch: -90 }, prone: { pitch: 90 }, side: { roll: 90 } };
+const attitudes = { upright: {}, supine: { pitch: -90 }, prone: { pitch: 90 }, side: { pitch: -90, roll: 90 } };
 
 for (const file of adults) {
   test(file + ' earrings come to rest after every pose', async () => {

@@ -346,6 +346,21 @@ The three digital watches sit over a long sleeve. Wear `gmt_watch`, `saxon_watch
 
 After [building both bases](building.md), run `HUMAN_BASES=build node --test tests/accessories*.test.mjs`. The suites check attachment, disposal, fit and intersections on both bases and LODs.
 
+## What hangs loose
+
+`hoop_large`, `huggie` and `pearl_drop` hang by gravity on adult figures and come to rest after every `setPose`. If you turn or lay down the figure through its parent or root afterwards, call `settleHanging(figure)`. For a swing, pose the figure and then update the motion once a frame:
+
+```js
+import { createHangingMotion } from 'parametric-human/solvers';
+
+const swing = createHangingMotion(figure);
+figure.setPose({ joints: { head: { pitch: 20 } } });
+swing.update(1 / 60);
+swing.dispose(); // back to rest after every pose
+```
+
+For a film that can start anywhere, `swing.seek(time, poseAt)` replays the 1.5 seconds before `time`.
+
 ## Jewellery set
 
 `jewellery()` adds two studs, a ring and a bracelet. `side` (`'l'` or `'r'`) selects the ring and bracelet sockets. The plugin skips occupied sockets, so the watch below takes the bracelet’s place.
@@ -367,3 +382,5 @@ Name the `socket` of your own pieces, even the default one. The plugin knows the
 [Register custom accessories](../CONTRACT.md#library) in `library.accessories` and pass `addMesh` a mesh in socket coordinates.
 
 To let `setWatchTime` drive a custom watch, give a mesh a `userData.setTime(clock, readings)` function. `clock` holds the fields of the time above and the clockwise angles `hour`, `minute`, `second` and `day24` in radians from twelve. `readings` is whatever the caller passed, or `undefined`.
+
+Let a part of your own hang with `hangs(figure, { socket, meshes, pivot, down, length, limits, damping })` in its `install`, in metres and radians of the socket. `pivot` is the point it hangs from, and `length` the way from there to its centre of mass. Pass the result as `parent` to hang a second piece below the first. `contact: { reach }` lets it rest on skin and clothes within that distance.

@@ -221,11 +221,17 @@ export function createHangingSolver({ gravity = [0, -9.81, 0] } = {}) {
       local.copy(body.down).multiplyScalar(Math.cos(x) * Math.cos(flat)).addScaledVector(body.side, Math.cos(x) * Math.sin(flat)).addScaledVector(body.axis, Math.sin(x));
       body.d.copy(local).applyQuaternion(body.frameTurn).normalize();
       orient(body);
+      // If something is in the way there, swing over from the rest, which is
+      // free, so that the part stays on its own side of what it meets.
+      if (touch(body, false)) {
+        body.d.copy(body.down).applyQuaternion(body.frameTurn);
+        orient(body);
+      }
       const omega = rate(body);
       for (let i = 0; i < 120; i++) {
         body.before.copy(body.d);
         const stiff = pullOf(body, omega);
-        body.d.addScaledVector(force, .7 / stiff).normalize();
+        body.d.add(force.multiplyScalar(.7 / stiff).clampLength(0, .12)).normalize();
         orient(body);
         const touched = touch(body, false);
         if (body.before.distanceToSquared(body.d) < (touched ? 1e-10 : 1e-14)) break;
