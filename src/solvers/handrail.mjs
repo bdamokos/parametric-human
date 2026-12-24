@@ -206,7 +206,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   const onwards = (i, end, s) => {
     if (climbs && sure) return [end, end + Math.round(moving(s, end * STEP + .5) / STEP)];
     const all = both.filter(([a, b]) => (a + b) / 2 / STEP > i && a / STEP < end + 10).map(pair => span(pair, s)).filter(([out, on]) => out <= end && forward * ((ahead(on) ?? s) - s) > .05);
-    return all.findLast(([out]) => out >= i + HOLD && (climbs || !passed(out, s, .25))) ?? all.findLast(([out]) => out >= i + HOLD) ?? all.findLast(([out]) => out >= i + 7);
+    return all.findLast(([out]) => out >= i + HOLD && (climbs || !passed(out, s, .25))) ?? all.findLast(([out]) => out >= i + HOLD) ?? all.findLast(([out]) => out >= i + 8);
   };
   // The last hold ends beside the body, where the arm hangs down, and with both
   // feet down for someone who needs it.

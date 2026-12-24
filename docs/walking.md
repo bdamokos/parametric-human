@@ -99,7 +99,7 @@ function holdRail(seconds) {
 }
 ```
 
-Up a stair the hand comes to the rail beside the walking body, glides on with it and closes. It holds while the body climbs past, then lifts about 3 cm and takes the next hold in 0.5 to 0.65 s, with the elbow well bent. Down a stair and on the level a loose hand runs along the rail a little ahead of the body. As a foot lets the body down the hand slows and closes, harder for someone who needs the rail. No two holds are quite alike.
+Up a stair the hand comes to the rail beside the walking body, glides on with it and closes. It holds while the body climbs past, then lifts about 3 cm and takes the next hold in 0.4 to 0.6 s, with the elbow well bent. Down a stair and on the level a loose hand runs along the rail a little ahead of the body. As a foot lets the body down the hand slows and closes, harder for someone who needs the rail. No two holds are quite alike.
 
 During a hold the wrist stays where it is. All four fingers close until they touch the rail, and loosen as the hand moves on. Someone with a weak leg or poor balance moves the hand while both feet are down. The last hold ends beside the body, and the hand goes straight into its swing. The feet, trunk and other arm are untouched.
 
@@ -176,7 +176,7 @@ Processor time for a dressed figure on an Intel Core Ultra 9 185H, routes of 4 t
 | `evaluateLocomotionPose`, first call on a route | 40 to 330 ms |
 | `evaluateLocomotionPose`, any later call | 5 to 10 ms, nearly all to keep the arms clear of the clothes. 0.2 to 0.4 ms with `armSwing: false`. |
 | `evaluateHandrail` | 2 ms |
-| `planHandrail` | 200 to 450 ms |
+| `planHandrail` | 100 to 450 ms |
 | `assessRoute` | 80 to 280 ms |
 
 Plan and assess before the walk starts, not between two frames. A plan holds functions and belongs to one skeleton, so pose it in the thread that made it. The solver moves the skeleton, so every level of detail and every garment follows the same steps.
