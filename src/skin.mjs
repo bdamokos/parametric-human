@@ -109,10 +109,13 @@ export function installSkin(figure, { traits: given, identity, years }) {
     return geometry;
   };
   // Plasters copy the finished body, so they wait for the first pose.
-  const strips = covers ? bodies.map(mesh => ({ mesh, rest: [...mesh.morphTargetInfluences ?? []], list: plasters(skinSurface(mesh, skeleton), traits.marks, traits.seed) })) : [];
+  const strips = covers ? bodies.map(mesh => {
+    const surface = skinSurface(mesh, skeleton);
+    return { mesh, points: surface.points, list: plasters(surface, traits.marks, traits.seed) };
+  }) : [];
   const cover = () => {
-    for (const { mesh, rest, list } of strips.splice(0)) for (const { mark, frame } of list) {
-      const strip = plaster(mesh, frame, mark, rest, lod[0].includes(mesh) ? .0007 : .0014);
+    for (const { mesh, points, list } of strips.splice(0)) for (const { mark, frame } of list) {
+      const strip = plaster(mesh, frame, mark, points, lod[0].includes(mesh) ? .0007 : .0014);
       if (!strip) continue;
       strip.visible = mesh.visible;
       for (const level of lod) if (level.includes(mesh)) level.push(strip);

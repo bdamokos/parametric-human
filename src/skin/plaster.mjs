@@ -1,10 +1,9 @@
 // A sticking plaster: a strip of cloth that copies the skin below it, with its
 // joints and expressions, a little above the surface.
 import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, SkinnedMesh, SRGBColorSpace, Vector3 } from 'three';
-import { fittedPositions } from '../garment.mjs';
 import { smooth } from './chart.mjs';
 
-const { abs, hypot, max, min, round, sign } = Math;
+const { abs, hypot, max, min, round, sign, sqrt } = Math;
 const WIDE = 19 / 72, W = 256, H = 72;
 let cloth;
 // Rounded ends, air holes in the strip and the outline of the pad below.
@@ -25,8 +24,8 @@ function weave() {
 
 // The skin along the middle of the strip as steps of `[u, h, s]`: to the right of
 // the frame, out of the skin, and the way walked from the middle. A strip that
-// comes round to itself, as on a finger, has a `loop`, the way all round.
-function section(corners, faces, far) {
+// comes round to itself, as on an arm, has a `loop`, the way all round.
+function section(corners, faces) {
   const links = new Map(), start = { d: Infinity };
   for (const t of faces) {
     const ends = [];
@@ -48,34 +47,36 @@ function section(corners, faces, far) {
   const walk = end => {
     const out = [mid];
     let step = start.step, at = end;
-    for (;;) {
+    while (out.length <= faces.length) {
       const [u, h, s] = out.at(-1), way = s + hypot(at.u - u, at.h - h);
       out.push([at.u, at.h, way]);
       const next = links.get(at.key).find(other => other !== step);
-      if (way > far || !next) return { out };
+      if (!next) break;
       if (next === start.step) return { out, round: true };
       at = next.ends.find(e => e.key !== at.key);
       step = next;
     }
+    return { out };
   };
   const on = walk(right), back = walk(left);
-  // Both ways round meet, so each takes its half.
-  const loop = on.round ? on.out.at(-1)[2] + hypot(left.u - mid[0], left.h - mid[1]) : on.out.at(-1)[2] + back.out.at(-1)[2];
-  const line = on.round ? [...on.out, [...mid.slice(0, 2), loop]] : [...back.out.slice(1).reverse().map(([u, h, s]) => [u, h, -s]), ...on.out];
-  return { line, loop: on.round ? loop : null, first: start.step.t };
+  // One way round is enough when it comes back.
+  const loop = on.round ? on.out.at(-1)[2] + hypot(left.u - mid[0], left.h - mid[1]) : null;
+  const line = loop ? [...on.out, [...mid.slice(0, 2), loop]] : [...back.out.slice(1).reverse().map(([u, h, s]) => [u, h, -s]), ...on.out];
+  return { line, loop, first: start.step.t };
 }
 
-// How far along the line a point of the skin lies. Beyond its ends the line goes on straight.
+// How far along the line a point of the skin lies, and the way out of the skin
+// there. Beyond its ends the line goes on straight.
 function alongLine({ line, loop }, u, h) {
-  let best = Infinity, s = 0;
+  let best = Infinity, s = 0, out;
   for (let i = 0; i + 1 < line.length; i++) {
     const [a, b, from] = line[i], [c, d, to] = line[i + 1], long = (c - a) ** 2 + (d - b) ** 2;
     if (!long) continue;
     const w = max(!loop && !i ? -Infinity : 0, min(!loop && i + 2 === line.length ? Infinity : 1, ((u - a) * (c - a) + (h - b) * (d - b)) / long));
     const off = (u - a - w * (c - a)) ** 2 + (h - b - w * (d - b)) ** 2;
-    if (off < best) [best, s] = [off, from + w * (to - from)];
+    if (off < best) [best, s, out] = [off, from + w * (to - from), [(b - d) / sqrt(long), (c - a) / sqrt(long)]];
   }
-  return loop && s > loop / 2 ? s - loop : s;
+  return { s: loop && s > loop / 2 ? s - loop : s, out };
 }
 
 // Whether a triangle on the flat strip covers any of it.
@@ -88,38 +89,42 @@ function touches([a, b, c], long, wide) {
 }
 
 /**
- * The plaster as a mesh. `rest` holds the weights that `frame` was found with.
+ * The plaster as a mesh. `points` are the vertices that `frame` was found on.
  * It takes every triangle that the strip touches, and its picture is clear
  * beyond the edges of the strip.
  */
-export function plaster(body, frame, { size, color }, rest, lift) {
-  const { geometry } = body, { index, attributes, morphAttributes, morphTargetsRelative } = geometry, points = fittedPositions({ geometry, morphTargetInfluences: rest });
-  const long = .5 * size * 74 / 72, wide = .5 * size * WIDE * 21 / 19, seams = new Map(), own = new Map(), corners = [], p = new Vector3();
+export function plaster(body, frame, { size, color }, points, lift) {
+  const { geometry } = body, { index, attributes, morphAttributes, morphTargetsRelative } = geometry;
+  const long = .5 * size * 74 / 72, wide = .5 * size * WIDE * 21 / 19, seams = new Map(), own = new Int32Array(points.length / 3).fill(-1), corners = [], p = new Vector3(), far = (.004 * long + .06) ** 2;
   // Corners in millimetres on the frame, one for all the vertices of a seam.
   const corner = i => {
-    if (own.has(i)) return own.get(i);
+    if (own[i] >= 0) return own[i];
     p.fromArray(points, 3 * i);
     const key = [p.x, p.y, p.z].map(x => round(1e6 * x)).join();
     p.sub(frame.point).multiplyScalar(1000);
     if (!seams.has(key)) seams.set(key, corners.push([p.dot(frame.x), p.dot(frame.y), p.dot(frame.n)]) - 1);
-    return own.set(i, seams.get(key)).get(i);
+    return own[i] = seams.get(key);
   };
   const faces = [], beside = new Map();
   for (let f = 0; f < index.count; f += 3) {
+    const i = 3 * index.getX(f);
+    if ((points[i] - frame.point.x) ** 2 + (points[i + 1] - frame.point.y) ** 2 + (points[i + 2] - frame.point.z) ** 2 > far) continue;
     const at = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], t = at.map(corner);
-    if (t.every(k => hypot(...corners[k]) > 4 * long + 60)) continue;
     faces.push(Object.assign(t, { at }));
     for (const k of t) beside.set(k, [...beside.get(k) ?? [], t]);
   }
-  const middle = section(corners, faces, 2.4 * long);
+  const middle = section(corners, faces);
   if (!middle) return null;
-  const flat = corners.map(([u, v, h]) => [alongLine(middle, u, h), v]), seen = new Set([middle.first]), use = new Map(), out = [];
+  const lies = corners.map(([u, , h]) => alongLine(middle, u, h)), flat = lies.map(({ s }, k) => [s, corners[k][1]]), seen = new Set([middle.first]), use = new Map(), out = [];
   // From the triangle under the middle outwards, so that no other limb gets any.
   for (const t of seen) {
     const q = t.map(k => flat[k]), high = max(...q.map(x => x[0]));
     // Behind a finger the two ends meet.
     const lap = middle.loop && high - min(...q.map(x => x[0])) > middle.loop / 2 ? q.map(([s, v]) => [s < 0 ? s + middle.loop : s, v]) : q;
     if (t !== middle.first && !touches(lap, long, wide)) continue;
+    // The inside of a lip lies behind the outside.
+    const [a, b, c] = t.map(k => corners[k]), u = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), h = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), { out: way } = lies[t[0]];
+    if (u * way[0] + h * way[1] < 0) continue;
     t.at.forEach((i, k) => {
       const key = i + ' ' + round(1e3 * lap[k][0]);
       if (!use.has(key)) use.set(key, { i, uv: [.5 + .5 * lap[k][0] / long, .5 + .5 * lap[k][1] / wide], id: use.size });

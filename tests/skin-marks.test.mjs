@@ -136,12 +136,12 @@ if (folder) test('veins and marks on a real base', async t => {
           const [[a, b], [c, d], [e, g]] = [0, 1, 2].map(j => [uv.getX(index.getX(f + j)), uv.getY(index.getX(f + j))]), size = (d - g) * (a - e) + (e - c) * (b - g);
           grid.forEach((_, i) => {
             const x = (i % 40 + .5) / 40 - e, y = (Math.floor(i / 40) + .5) / 10 - g, u = ((d - g) * x + (e - c) * y) / size, v = ((g - b) * x + (a - e) * y) / size;
-            if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) grid[i] = 1;
+            if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) grid[i]++;
           });
         }
         // Round a finger it closes to a ring.
-        const share = grid.reduce((sum, x) => sum + x, 0) / grid.length;
-        assert.ok(share > (finger ? .5 : .97), Object.values(places[k]).join(' ') + ' ' + share);
+        const [share, twice] = [1, 2].map(n => grid.filter(x => x >= n).length / grid.length);
+        assert.ok(share > (finger ? .5 : .97) && twice < (finger ? .3 : .03), Object.values(places[k]).join(' ') + ' ' + share + ', twice ' + twice);
       });
     }
     figure.dispose();
