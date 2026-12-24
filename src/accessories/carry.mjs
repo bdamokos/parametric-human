@@ -80,7 +80,7 @@ function swatch(name) {
 
 const brass = { color: gold, metalness: .9, roughness: .27 }, nickel = { color: '#8f9193', metalness: .95, roughness: .32 };
 const paint = color => ({ color: dark(color, .4), roughness: .42, kind: 'leather' });
-const thread = color => ({ color, roughness: .8 });
+const thread = color => ({ color, roughness: .8, kind: 'fabric' });
 // Waxed thread a little lighter than the leather, and closer to it on dark hides.
 const matched = color => thread(new Color(color).lerp(new Color('#f0dcc0'), .1 + Math.min(.32, 1.2 * new Color(color).getHSL({}).l)));
 

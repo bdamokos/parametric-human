@@ -536,8 +536,8 @@ function dress({ skin, side, color = '#5f3421', options, place, finish }) {
   const hide = finish('strap', color, leather, 0, .62, { kind: 'leather', uv: true, map, bumpScale: .00012 });
   // One texture serves both slots, so only `map` is handed over for disposal.
   hide.material.bumpMap = map;
-  finish('stitching', shade(color, .26, -.22), stitches(path, strap), 0, .75);
-  finish('holes', '#1d120c', strap.holes, 0, .9);
+  finish('stitching', shade(color, .26, -.22), stitches(path, strap), 0, .75, { kind: 'fabric' });
+  finish('holes', '#1d120c', strap.holes, 0, .9, { kind: 'leather' });
 
   const onion = turn([[0, 0], [1, 0], [1, .5], [1.9, .7], [2.6, 1.5], [2.7, 2.3], [2.2, 3.2], [1.2, 3.8], [0, 4]], 36, .085);
   const bodywork = [

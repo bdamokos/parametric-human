@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Box3, Quaternion, Ray, Triangle, Vector3 } from 'three';
+import { Box3, Quaternion, Ray, Raycaster, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createTissueMotion, createTouch, TOUCH_GRIPS, TOUCH_PLACES } from 'parametric-human/solvers';
@@ -140,6 +140,21 @@ for (const [family, recipe, touches] of folder ? [
     human.setPose(plan.pose(plan.duration + 1));
     same(state(), before, name + ' leaves a trace');
   }
+});
+
+// A headscarf counted as hard, and the hand stopped in the air over it. The hand
+// at the throat went behind the hanging ends of a scarf, and they ran through it.
+test('a hand lies on a headscarf and in front of a scarf', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft', wardrobe: ['hoodie', 'chinos'], accessories: ['headscarf', 'knit_scarf'] }), touch = createTouch(human);
+  t.after(() => human.dispose());
+  const crown = touch.hold({ place: 'crown', using: 'palm' }, { pose: {} });
+  assert.ok(crown.reached && crown.at.kind === 'cloth', 'the hand does not rest on the headscarf');
+  const throat = touch.hold({ place: 'throat' }, { pose: {} }), scarf = human.lod[0].filter(mesh => /knit_scarf/.test(mesh.material.name));
+  human.setPose(throat.pose);
+  human.root.updateMatrixWorld(true);
+  const ahead = human.bones.spine_03.getWorldDirection(new Vector3()).setY(0).normalize();
+  const hidden = Object.values(human.bones).filter(bone => /^(hand|(index|middle|ring|pinky|thumb)_0\d)_r$/.test(bone.name) && new Raycaster(bone.getWorldPosition(new Vector3()), ahead, 0, .1).intersectObjects(scarf).length);
+  assert.ok(throat.reached && !hidden.length, `behind the scarf: ${hidden.map(bone => bone.name).join(', ')}`);
 });
 
 test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASES' }, async t => {

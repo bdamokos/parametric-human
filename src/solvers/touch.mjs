@@ -8,7 +8,7 @@ import { locate, PLACES, readPlace } from '../shared/touch-places.mjs';
 import { createSurfaceReader, found, leave, nearest } from '../shared/worn-surface.mjs';
 import { fittedPoints, handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { solveHandChain } from './hand-ik.mjs';
-import { clearanceOf, contactPatch, meet, settle, sink, turnTo } from './touch-settle.mjs';
+import { behind, clearanceOf, contactPatch, meet, pierced, settle, sink, turnTo } from './touch-settle.mjs';
 import { createDents, dentOf } from './touch-dent.mjs';
 import { GRIPS } from './touch-grips.mjs';
 import { LINGER, spread, STEPS, timing } from './touch-timing.mjs';
@@ -30,7 +30,8 @@ const sideOf = side => {
   throw new RangeError('Expected the left or right hand');
 };
 // How far from the skin a garment still counts as worn over it.
-const thick = bone => bone === 'head' ? .012 : bone === 'neck_01' ? .05 : .09;
+// On top of the head a hat has room under it.
+const thick = (bone, up) => bone === 'head' ? up > .5 ? .06 : .012 : bone === 'neck_01' ? .05 : .09;
 const digitOf = /^(palm|(?:thumb|index|middle|ring|pinky)\.)/;
 
 // Head and trunk come to meet the hand. Degrees: the head bows by `pitch` and
@@ -181,7 +182,7 @@ export function createTouch(figure) {
     a.fromArray(points, 3 * target.ids[0]);
     const flat = b.fromArray(points, 3 * target.ids[1]).sub(a).cross(c.fromArray(points, 3 * target.ids[2]).sub(a)).normalize().clone();
     const out = smoothNormal(points, triangles(), p, flat, wide), parts = reader.around(target.bone, p, radius, own[side]);
-    const cover = leave(parts, p, out, thick(target.bone), carries), hair = leave(parts, p, out, .05, part => part.kind === 'hair')?.t ?? 0;
+    const cover = leave(parts, p, out, thick(target.bone, out.dot(v(0, 1, 0).applyQuaternion(upright(target.bone)))), carries), hair = leave(parts, p, out, .05, part => part.kind === 'hair')?.t ?? 0;
     const base = { parts, wide, bone: target.bone, follow: /_[lr]$/.test(target.bone) ? null : target, lift: Math.min(.35 * Math.max(0, hair - (cover?.t ?? 0)), .007) };
     return cover ? spot(cover, base) : { ...base, point: p, normal: out, kind: 'skin' };
   }
@@ -357,17 +358,22 @@ export function createTouch(figure) {
     poseSkin(skin, values);
     // Straight off the surface, or from the front where that way is blocked.
     let top = start ? .004 : .02, way = start?.way ?? first.way, least = Infinity;
+    // In front of the ends of a scarf, not behind them.
+    const free = (height, way) => {
+      const spot = above(height, way), lid = behind(skin, at.parts, spot, way);
+      return sink(skin, at.parts, spot).depth + (lid && .02 + .02 * lid);
+    };
     if (!way) {
       const ahead = v(0, 0, 1).applyQuaternion(upright(at.bone)), ways = [at.normal, at.normal.clone().add(ahead).normalize(), at.normal.clone().addScaledVector(ahead, 3).normalize()];
       for (const [i, tried] of ways.entries()) for (let height = .02; height < .08 && least > .001; height += .01) {
         at.parts.out = tried;
-        const { depth } = sink(skin, at.parts, above(height, tried));
+        const depth = free(height, tried);
         if (depth < least - .001 * i) { least = depth; top = height; way = tried; }
       }
       first.way = way;
     } else for (let height = top; height < .08 && least > .001; height += .01) {
       at.parts.out = way;
-      const { depth } = sink(skin, at.parts, above(height, way));
+      const depth = free(height, way);
       if (depth < least - 1e-4) { least = depth; top = height; }
     }
     at.parts.out = way;
@@ -529,6 +535,7 @@ export function createTouch(figure) {
     if (arm.positionError > .003 || arm.orientationError > .03 || at.blocked) return false;
     if (at.kind === 'air') return true;
     poseSkin(skins[side], values);
+    if (pierced(skins[side], at.parts, { p, q })) return false;
     // Lying on the thigh is not touching the knee: the place has to be under the palm.
     const aside = patchPoint(skins[side], patch(skins[side], grip.patch), v()).applyQuaternion(q).add(p).sub(at.point);
     if (aside.addScaledVector(at.normal, -aside.dot(at.normal)).length() > (grip.patch === 'palm' ? .055 : .04)) return false;
