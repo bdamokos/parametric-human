@@ -66,11 +66,15 @@ test('the tables on the card move and tilt every vertex as the targets in the pa
 // Three.js keeps a texture of 80 MB for each body unless it finds a small one when
 // it looks. Should it look another way one day, no picture would tell.
 test('three.js makes no texture of its own for a body, except for a material that reads it', () => {
-  const base = syntheticHuman(), [one, two] = [0, 1].map(() => assembleHuman(base, { level: 'preview' })), camera = new PerspectiveCamera(), read = new WeakMap(), sent = [];
+  const base = syntheticHuman(), [one, two] = [0, 1].map(() => assembleHuman(base, { level: 'preview' })), camera = new PerspectiveCamera(), read = new WeakMap(), sent = [], seen = new Set();
   const morphs = WebGLMorphtargets({}, { maxTextureSize: 4096 }), uniforms = { setValue: (gl, name, value) => { if (name === 'morphTargetsTexture') sent.push(value.image.data.length); } };
   const renderer = {
-    isWebGLRenderer: true, properties: { get: material => read.get(material) ?? read.set(material, compiled(material)).get(material) },
-    renderBufferDirect: (camera, scene, geometry, material, object) => morphs.update(object, geometry, { getUniforms: () => uniforms }),
+    isWebGLRenderer: true, properties: { get: material => read.get(material) ?? {} },
+    renderBufferDirect(camera, scene, geometry, material, object) {
+      if (!read.has(material)) read.set(material, compiled(material));
+      morphs.update(object, geometry, { getUniforms: () => uniforms });
+      seen.add(read.get(material).uniforms.morphTable?.value);
+    },
   };
   const draw = (mesh, material = mesh.material) => {
     mesh.onBeforeRender(renderer, {}, camera, mesh.geometry, material, null);
@@ -78,7 +82,11 @@ test('three.js makes no texture of its own for a body, except for a material tha
     return sent.at(-1);
   };
   const [body, other] = [one, two].map(skinOf), { position } = body.geometry.morphAttributes, all = 4 * position.length * position[0].count;
-  assert.ok(draw(body) < all / 100, 'the first draw made ' + draw(body) + ' numbers');
+  // The shadow comes first, when the renderer does not know the skin yet.
+  body.onBeforeShadow(renderer, body, camera, camera, body.geometry, body.customDepthMaterial, null);
+  renderer.renderBufferDirect(camera, null, body.geometry, body.customDepthMaterial, body, null);
+  assert.ok(draw(body) < all / 100, 'the first draws made ' + Math.max(...sent) + ' numbers');
+  assert.equal(seen.size, 1, 'the first draws read another table');
   assert.equal(body.geometry.morphAttributes.position, position);
   assert.ok(draw(body, new MeshBasicMaterial()) >= all, 'another material finds no targets');
   assert.ok(draw(body) >= all, 'the other material still needs them');

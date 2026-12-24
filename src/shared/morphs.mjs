@@ -90,6 +90,9 @@ function take(fill, position, normal) {
 
 const plain = a => a.array instanceof Float32Array && a.itemSize === 3 && !a.isInterleavedBufferAttribute;
 
+// The targets of a geometry while `spare` shows three.js others.
+let hidden = null;
+
 // What the materials of a body read. A solver may give the body another geometry
 // later, so look again whenever its targets are others.
 function reader(mesh, base) {
@@ -99,9 +102,9 @@ function reader(mesh, base) {
     known = null;
   };
   const at = k => {
-    const { morphAttributes } = mesh.geometry;
-    if (known !== morphAttributes) {
-      const { position, normal } = known = morphAttributes, before = held;
+    const now = hidden ?? mesh.geometry.morphAttributes;
+    if (known !== now) {
+      const { position, normal } = known = now, before = held;
       held = [take(sparse, position.slice(0, base), normal?.slice(0, base))];
       if (position.length > base) held.push(take(dense, position.slice(base), normal?.slice(base)));
       before.forEach(table => table.release());
@@ -193,10 +196,14 @@ function spare(renderer, scene, camera, geometry, material, object, group) {
     const known = new WeakMap();
     small.set(properties, { known, forget: ({ target }) => known.delete(target) });
   }
-  const { known, forget } = small.get(properties);
-  if (!known.has(geometry)) {
+  const { known, forget } = small.get(properties), compiled = () => properties.get(material).uniforms;
+  // Whether a material reads the tables shows only once it is compiled.
+  if (!known.has(geometry) || reads && !compiled()) {
+    // The material's values are sent now, so they have to be current.
+    if (scene) material.onBeforeRender(renderer, scene, camera, geometry, object, group);
     const { attributes, morphAttributes, drawRange } = geometry;
     let free = null;
+    hidden = morphAttributes;
     geometry.attributes = { ...attributes, position: { count: 1 } };
     geometry.morphAttributes = Object.fromEntries(Object.entries(morphAttributes).map(([name, list]) => [name, list.map(() => nothing)]));
     geometry.drawRange = { start: 0, count: -1 };
@@ -204,17 +211,16 @@ function spare(renderer, scene, camera, geometry, material, object, group) {
       free = listener;
       BufferGeometry.prototype.addEventListener.call(geometry, type, listener);
     };
-    // The material's values are sent now, so they have to be current.
-    if (scene) material.onBeforeRender(renderer, scene, camera, geometry, object, group);
     try { renderer.renderBufferDirect(camera, scene, geometry, material, object, group); } finally {
       Object.assign(geometry, { attributes, morphAttributes, drawRange });
       delete geometry.addEventListener;
+      hidden = null;
     }
-    known.set(geometry, free);
+    known.set(geometry, free ?? known.get(geometry) ?? null);
     geometry.addEventListener('dispose', forget);
   }
   // Somebody else's material reads the texture of three.js, so that has to be whole.
-  if (known.get(geometry) && !(reads && properties.get(material).uniforms?.morphTable)) {
+  if (known.get(geometry) && !(reads && compiled()?.morphTable)) {
     known.get(geometry)();
     known.set(geometry, null);
   }
