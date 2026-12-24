@@ -131,7 +131,7 @@ function decorate({ face, reverse, strip, main }, ctx) {
 }
 
 export const dinnerJacket = coat({
-  color: '#0e192c', weave: 'hopsack', ease: .009, neck: -.017,
+  color: '#0e192c', weave: 'hopsack', ease: .009, sleeve: .92, neck: -.017,
   extend: tails('blazer'), dinner: jets, decorate,
   cut: (x, y) => .0036 * bell((x - .167) / .064) * smoothstep(y, .335, .423)
     + .0028 * bell((y - .26) / .086) * bell(x / .145),
