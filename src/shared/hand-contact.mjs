@@ -76,7 +76,7 @@ function kindred(count, faces, rest) {
 // a refined tip is rounder and stands up to a millimetre further out. Points
 // added elsewhere only round the picture.
 function* triangles(mesh) {
-  const { userData, index } = mesh.geometry, { array } = userData.fullIndex ?? userData.sourceIndex ?? index, n = userData.sourceVertexCount;
+  const { userData, index } = mesh.geometry, { array } = userData.sourceFullIndex ?? userData.sourceIndex ?? userData.fullIndex ?? index, n = userData.sourceVertexCount;
   const tip = userData.sourceEdges && onFingertip(mesh), between = new Map();
   // Later edges end on added points and only follow the nails.
   userData.sourceEdges?.forEach(([a, b], k) => { if (a < n && b < n && tip(a) && tip(b)) between.set(Math.min(a, b) * n + Math.max(a, b), n + k); });
