@@ -386,8 +386,20 @@ function stoop(rig, plan, step, time) {
 }
 const tall = (rig, center) => center.y + (rig.left.height + rig.right.height) / 2 + rig.legLength * .995;
 
-// Height the two knees ask for at one moment. Also carries the hips over the feet.
+// The last foot of a stance often stands lower than the other one, or away from
+// the hips. They come down for it all through its step.
 function wantedHeight(rig, plan, frame) {
+  const height = kneeHeight(rig, plan, frame), step = plan.standing && plan.steps.at(-1), { time } = frame.p;
+  if (!step || time <= step.lift) return height;
+  const sample = contact(rig, step);
+  if (sample.sink === undefined) {
+    const last = frameAt(rig, plan, step.land), wish = kneeHeight(rig, plan, last);
+    sample.sink = Math.max(0, wish - Math.min(...sides.map(side => heightAt(rig[side], last.feet[side], last.center, 5))));
+  }
+  return height - sample.sink * smooth((time - step.lift) / (step.land - step.lift)) * (1 - smooth((time - step.land) / step.duration));
+}
+// Height the two knees ask for at one moment. Also carries the hips over the feet.
+function kneeHeight(rig, plan, frame) {
   const { p, feet, center } = frame;
   if (!p.step) return tall(rig, center);
   const { t, gait, drive } = p, walks = smooth(drive / .6);

@@ -88,9 +88,10 @@ export function createArrival(human, { route, seed = 0, ...options }) {
       const leg = rig[side], foot = feet[side];
       return { leg, foot, side, hip: leg.offset.clone().applyQuaternion(q.clone().multiply(rig.pelvis.q.clone().invert())), ankle: foot.ankle.clone().lerp(stood[side].at, settled) };
     });
-    // Hips on their way stay within reach of both feet.
+    // Hips on their way stay within reach of both feet, with a knee that gives a
+    // little until they are there.
     for (const { leg, hip, ankle } of legs) {
-      const dx = p.x + hip.x - ankle.x, dz = p.z + hip.z - ankle.z, most = .9995 * (leg.a + leg.b);
+      const dx = p.x + hip.x - ankle.x, dz = p.z + hip.z - ankle.z, most = (1 - .0005 * (1 - settled)) * (leg.a + leg.b);
       p.y = Math.min(p.y, ankle.y - hip.y + Math.sqrt(Math.max(0, most * most - dx * dx - dz * dz)));
     }
     pelvis.position.copy(pelvis.parent.worldToLocal(p.clone()));
