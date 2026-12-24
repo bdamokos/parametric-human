@@ -134,7 +134,7 @@ export function seatNails(mesh, nails) {
     }
     // The fold beside the plate ends before the free edge, where the skin dives under it.
     const lip = y => {
-      return .5 - .06 * smooth(0, .45, (y - bed.base) / (bed.edge - bed.base)) - .9 * smooth(rim(1) - 1.5, rim(1) + 1.5, y);
+      return .5 - .06 * smooth(0, .45, (y - bed.base) / (bed.edge - bed.base)) - .9 * smooth(rim(1) - 2.8, rim(1) + 1.4, y);
     };
     for (const [i, at] of near) if (snap.has(place(i)) && lip(at.y) > .05) {
       const { x, y } = at, e = .05, gx = (outside(x + e, y) - outside(x - e, y)) / (2 * e), gy = (outside(x, y + e) - outside(x, y - e)) / (2 * e), g = max(.5, gx * gx + gy * gy);
@@ -160,7 +160,7 @@ export function seatNails(mesh, nails) {
         const above = z - target + .1 * max(0, past) ** 2 - (out > 0 ? min(0, rise) : 0);
         target = above > 0 ? z - above * (1 - .4 * smooth(0, .5, out)) : z;
       }
-      const deep = target - z, reach = 5 - 1.8 * side;
+      const deep = target - z, reach = 5 - 1.8 * side - 2.8 * (1 - side) * c ** 4;
       const amount = (1 - smooth(.8 + side, reach, out)) * (1 - smooth(0, 1.5, beyond)) * (1 - smooth(1.2, 3, deep)) * (1 - side * smooth(.7, 1.6, out) * (1 - smooth(0, .6, up)));
       at.to = [X, Y, z + max(-1.4, min(1.4, target - z)) * amount];
       const roll = smooth(0, .3, rise);
