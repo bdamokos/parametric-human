@@ -97,7 +97,7 @@ for (const age of childAges) test('at ' + age + ' a child is dressed, true to th
 
 // With the head of the brow above its arch every child looks worried.
 test('the brows of a child at rest rise from the nose to the arch', { skip: without(2) }, async () => {
-  const child = assembleChild(await loadChild(file(2)), {}, { lod: 'preview' }), brows = child.lod[0].find(mesh => mesh.name === 'LOD0_brows');
+  const child = assembleChild(await loadChild(file(2)), { level: 'preview' }), brows = child.lod[0].find(mesh => mesh.name === 'LOD0_brows');
   const points = Array.from({ length: brows.geometry.attributes.position.count }, (_, i) => brows.getVertexPosition(i, new Vector3())), wide = points.map(p => Math.abs(p.x));
   const start = Math.min(...wide), size = Math.max(...wide) - start;
   const height = (from, to) => {
@@ -124,6 +124,19 @@ test('a lost tooth leaves one gap, on its own side of its own jaw', { skip: with
   }
   whole.dispose();
   assert.throws(() => assembleChild(base, { lostTooth: 'left' }), /lostTooth/);
+});
+
+test('the hair of a child grows further down at the temples and leaves that of adults alone', { skip: without(7) }, async () => {
+  const adult = await loadHuman(join(folder, 'female_base.glb')), recipe = { hair: 'bob', level: 'live' };
+  // How much of the head the roots cover, all directions together.
+  const covered = figure => {
+    const { data } = figure.lod[0].find(mesh => mesh.material.userData.follicles).material.userData.follicles.cover.image;
+    figure.dispose();
+    return data.reduce((sum, value, i) => sum + (i % 4 === 3 && value > 60), 0);
+  };
+  const before = covered(assembleHuman(adult, recipe)), child = covered(assembleChild(await loadChild(file(7)), recipe));
+  assert.equal(covered(assembleHuman(adult, recipe)), before);
+  assert.ok(child > 1.01 * before, 'the roots cover ' + child / before + ' of what they cover on an adult');
 });
 
 test('a child and an adult walk hand in hand', { skip: without(7) || without(10) }, async () => {

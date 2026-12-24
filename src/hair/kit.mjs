@@ -284,24 +284,33 @@ export const outline = [
   [1.66, .04], [1.86, -.1], [1.97, -.38], [2.1, -.58],
   [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
-export function elevation(angle) {
+// A child's hair grows further down at the temples, in one round line.
+const round = [[0, .43], [.44, .43], [.68, .36], [.88, .24], [1.01, .17], ...outline.slice(5)];
+export function elevation(angle, along = outline) {
   const a = Math.min(angle, tau - angle);
-  const k = outline.findIndex(([end]) => a <= end);
-  if (!k) return outline[0][1];
-  const [start, y] = outline[k - 1], [end, next] = outline[k];
+  const k = along.findIndex(([end]) => a <= end);
+  if (!k) return along[0][1];
+  const [start, y] = along[k - 1], [end, next] = along[k];
   return lerp(y, next, smoothstep(a, start, end));
 }
 
 // Average neighbouring samples around the corners of the sideburns.
 // Adjacent cards can then fan out over the ear without folding back.
-const heights = Float64Array.from({ length: 4097 }, (_, k) => {
-  const at = delta => elevation(MathUtils.euclideanModulo(tau * k / 4096 + delta, tau));
-  return .4 * at(0) + .2 * (at(-.05) + at(.05)) + .1 * (at(-.10) + at(.10));
-});
-export function hairlineHeight(angle) {
-  const at = MathUtils.euclideanModulo(angle, tau) / tau * 4096, k = Math.min(4095, floor(at));
-  return lerp(heights[k], heights[k + 1], at - k);
-}
+const hairline = along => {
+  const heights = Float64Array.from({ length: 4097 }, (_, k) => {
+    const at = delta => elevation(MathUtils.euclideanModulo(tau * k / 4096 + delta, tau), along);
+    return .4 * at(0) + .2 * (at(-.05) + at(.05)) + .1 * (at(-.10) + at(.10));
+  });
+  return angle => {
+    const at = MathUtils.euclideanModulo(angle, tau) / tau * 4096, k = Math.min(4095, floor(at));
+    return lerp(heights[k], heights[k + 1], at - k);
+  };
+};
+const grown = hairline(outline), young = hairline(round);
+// The line of the figure whose hair is being made: styles read it while they
+// are installed, and covers keep the one that was current when they were made.
+let current = grown;
+export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
 
 // The close layer over the scalp, from the crown to the hairline, and the
 // comb of fine cards that breaks up its edge. `axis` is the height of the
@@ -739,6 +748,7 @@ export function defineStyle(id, build, {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
     install({ figure, options, addMesh, own }) {
+      current = figure.meta.kind === 'child' ? young : grown;
       const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
