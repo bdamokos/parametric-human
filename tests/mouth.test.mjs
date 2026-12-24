@@ -7,6 +7,7 @@ import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { articulate, createTissueMotion, FACIAL_EMOTIONS, planFacialExpression, sampleFacialExpression, VISEMES } from 'parametric-human/solvers';
 import { band, body, depth, distance, named, seen, surface, through } from './support/mouth.mjs';
+import { random } from './support/speech.mjs';
 
 test('fifteen speech shapes use contract targets and blend over an expression', () => {
   assert.equal(Object.keys(VISEMES).length, 15);
@@ -38,6 +39,18 @@ for (const file of files) {
       for (const morphs of [{}, { expr_lip_press: 1 }, { expr_smile_social_l: .6, expr_smile_social_r: .6 }, { expr_lip_roll: 1 }, { jaw_open: .2, expr_lip_seal: 1 }]) {
         human.setPose({ morphs });
         for (const level of [0, 1]) assert.deepEqual(seen(human, level), ['skin'], JSON.stringify([recipe, morphs, level]));
+      }
+      human.dispose();
+    }
+  });
+
+  test(file + ' the lips of any face meet at rest and in a faint smile', async () => {
+    const base = await loadHuman(join(folder, file)), next = random(5), mouth = contract.face.traits.filter(name => /^(lip|mouth|jaw|chin)/.test(name));
+    for (let i = 0; i < 6; i++) {
+      const face = Object.fromEntries(mouth.map(name => [name, 2 * next() - 1])), human = assembleHuman(base, { face, morphs: { adult_age: next() } });
+      for (const morphs of [{}, { expr_smile_social_l: .1, expr_smile_social_r: .1, expr_lip_pucker: .03 }]) {
+        human.setPose({ morphs });
+        assert.ok(!human.mouth || human.mouth.opening < .1, human.mouth?.opening + ' mm open: ' + JSON.stringify(face));
       }
       human.dispose();
     }
