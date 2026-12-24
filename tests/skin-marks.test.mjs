@@ -11,7 +11,7 @@ import { skinDefaults, skinTraits } from '../src/skin.mjs';
 import { skinLayers, skinSurface } from '../src/skin/layers.mjs';
 import { paintedSkin } from '../src/skin/film.mjs';
 import { paintConditions, paintMarks, skinConditions, skinMarkIds } from '../src/skin/marks.mjs';
-import { frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
+import { face, frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
 import { pigments } from '../src/skin/tone.mjs';
 import { paintVeins, veinLines } from '../src/skin/veins.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -157,6 +157,26 @@ if (folder) test('marks and plasters show on the figure', async t => {
       ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .1, 1e4],
       ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, .1], ['veins', veins(1), VEIN, 40, 1e5],
     ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
+  });
+  await t.test('vitiligo never draws a white mask round the eyes and mouth', () => {
+    const at = face(surface), out = new Float64Array(7), dark = { melanin: 2.8, blood: .4 };
+    // The share of a line round each eye and the mouth that has lost its colour.
+    const rings = [[.105, .345, .055, .04], [-.105, .345, .055, .04], [0, .585, .08, .05]].map(([s, y, wide, tall]) => Array.from({ length: 24 }, (_, i) => {
+      const { point, n } = frameAt(surface, at([s + wide * Math.cos(i * Math.PI / 12), y + tall * Math.sin(i * Math.PI / 12)]));
+      return [point.toArray(), n.toArray()];
+    }));
+    let reached = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const items = paintConditions(surface, { vitiligo: 1 }, { seed, skin: dark });
+      const [left, right, mouth] = rings.map(ring => ring.filter(([p, n]) => {
+        out.fill(0);
+        for (const { paint } of items) paint(p, n, out);
+        return out[0] < -.5 * dark.melanin;
+      }).length / ring.length);
+      assert.ok(Math.min(left, right) < .5 && Math.max(left, right) < .95 && mouth < .7, `person ${seed}: ${[left, right, mouth]}`);
+      reached = Math.max(reached, Math.min(mouth, Math.max(left, right)));
+    }
+    assert.ok(reached > .25, 'the lines lie where the patches are ' + reached);
   });
   await t.test('fat blurs the veins', () => {
     const colour = morphs => {

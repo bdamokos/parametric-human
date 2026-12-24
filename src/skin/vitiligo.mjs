@@ -1,0 +1,126 @@
+// Skin that has lost its pigment (Ezzedine et al. 2012, Pigment Cell Melanoma
+// Res 25:E1). Spots of different age spread from a few places and grow into
+// each other on the skin itself, so a patch follows the body and its border is
+// scalloped. Left and right have the same kinds of places but patches of their own.
+import { Vector3 } from 'three';
+import { random, smooth, UNIT } from './chart.mjs';
+import { noise, rough } from './noise.mjs';
+import { face, limb } from './places.mjs';
+
+const { abs, cos, exp, floor, hypot, log, max, min, PI, sin } = Math, FRONT = new Vector3(0, 0, 1);
+const lerp = (a, b, t) => a + (b - a) * t;
+const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+// Where it begins on a face, on the figure's left: place on the flat map, the way it spreads and how often.
+const ROOTS = { eye: [.05, .335, 1.1, .75], mouth: [.082, .592, 1.2, .8], nostril: [.052, .47, .6, .3], chin: [.045, .69, 1.6, .35], cheek: [.16, .5, .9, .35], brow: [.13, .25, -1.4, .3], hairline: [.1, .1, 0, .25], temple: [.25, .3, 1.4, .25], jaw: [.2, .64, 1.8, .3] };
+const EYE = [.105, .345], LIPS = [.55, .628];
+
+/**
+ * Items of paint for `skinLayers`. White round both eyes and the whole mouth
+ * would look like a mask: one eye stays free, the outer corner of the other keeps
+ * its colour, and so does one half of the lips.
+ */
+export function vitiligo(surface, strength, { seed, skin }) {
+  const next = random(seed), either = () => next() < .5 ? -1 : 1, items = [];
+  const add = seeds => { if (seeds.length) items.push(patch(seeds, floor(1e6 * next()), strength, skin)); };
+  add(onFace(surface, strength, next, either));
+  // Both hands have the same kind, one of them more of it.
+  const kind = next(), more = either();
+  for (const [side, way] of [['l', 1], ['r', -1]]) {
+    const power = strength * (way === more ? 1 : .35 + .5 * next());
+    add(onHand(surface, side, power, kind, next));
+    for (const [chain, t, angle, wide, chance] of [['arm', 1, -15, 22, .7], ['arm', 1.6, 25, 14, .4], ['leg', 1, 0, 26, .7], ['leg', 1.5, 10, 18, .4], ['leg', 2.5, 0, 18, .5], ['trunk', 4.35, 45 * way, 15, .45]]) {
+      const seeds = [], chief = limb(surface, chain, chain === 'trunk' ? '' : side), go = next() < chance * (.4 + strength), size = 1.2 * wide * (.3 + .9 * strength) * (.45 + .8 * next());
+      if (go && chief) grow(size, 3 + 5 * next(), 2 * PI * next(), next, (x, y, r) => {
+        const point = chief([t + x / 260, angle + y * 1.3]);
+        return point && seeds.push({ point, r });
+      });
+      add(seeds);
+    }
+  }
+  return items;
+}
+
+/** A root and what grows from it, one from the other: `put(x, y, radius)` in millimetres returns whether there was room. */
+function grow(size, count, way, next, put) {
+  const grown = [];
+  if (put(0, 0, .45 * size)) grown.push([0, 0, .45 * size]);
+  for (let i = 0, turn = way; i < count; i++) {
+    const [x, y, r] = grown[floor(grown.length * next() ** 1.3)] ?? [0, 0, .3 * size], young = size * (.1 + .45 * next() ** 1.2);
+    turn = way + 2.6 * (next() + next() - 1);
+    const far = (r + young) * (.55 + .4 * next()), to = [x + far * cos(turn), y + far * sin(turn), young];
+    if (put(...to)) grown.push(to);
+  }
+  // A few young spots near it.
+  for (let i = 0; i < 1 + 4 * next(); i++) {
+    const turn = way + 3 * (next() + next() - 1), far = size * (.9 + 1.1 * next());
+    put(far * cos(turn), far * sin(turn), .5 + 2.2 * next() ** 2);
+  }
+}
+
+function onFace(surface, strength, next, either) {
+  const at = face(surface), eye = either(), corner = either(), seeds = [];
+  const room = (s, y, r) => {
+    const near = (a, b, wide, tall) => hypot((s - a) / (wide + r), (y - b) / (tall + r)) < 1;
+    if (near(-eye * EYE[0], EYE[1], .05, .03) || near(eye * .152, .35, .012, .016)) return false;
+    return !(s * corner - r < -.004 && y + r > LIPS[0] && y - r < LIPS[1]);
+  };
+  for (const [name, [s, y, way, chance]] of Object.entries(ROOTS)) for (const side of [1, -1]) {
+    const go = next() < chance * (.35 + strength), size = (8 + 24 * strength) * (.35 + .9 * next() ** 1.3), count = 5 + 8 * next();
+    if (!go || (name === 'eye' && side !== eye) || (name === 'mouth' && side !== corner)) continue;
+    grow(size, count, way, next, (a, b, r) => {
+      const place = [side * (s + a / UNIT), y + b / UNIT];
+      if (!room(...place, r / UNIT)) return false;
+      const point = at(place);
+      return point && seeds.push({ point, r });
+    });
+  }
+  return seeds;
+}
+
+// Scattered patches, white ends of the fingers, or most of the hand.
+function onHand(surface, side, power, kind, next) {
+  const back = limb(surface, 'arm', side), fingers = FINGERS.map(name => limb(surface, name, side)), seeds = [];
+  if (!back) return seeds;
+  const put = (point, r, tip) => point && seeds.push({ point, r, tip }), scattered = kind < .5, whole = kind > .84;
+  const spread = (t, beside, size, count) => grow(size, count, 2 * PI * next(), next, (x, y, r) => put(back([t + x / 95, 0, max(-36, min(36, beside + y))]), r));
+  for (let i = 0; i < (scattered ? 1 + 3 * power : whole ? 3 + 3 * power : 1.5 * next()); i++) spread(1.85 + 1.15 * next(), 56 * (next() - .5), (whole ? 24 : 17) * (.4 + .7 * power) * (.4 + .9 * next()), 4 + 6 * next());
+  fingers.forEach(finger => {
+    if (!finger) return;
+    // Knuckles and the sides of the fingers.
+    for (const joint of [0, 1, 2]) if (next() < (scattered ? .3 : .18) * (.4 + power)) grow(4 + 6 * power * next(), 1 + 3 * next(), 2 * PI * next(), next, (x, y, r) => put(finger([max(0, joint + x / 28), 50 * (next() - .5) + 7 * y]), r));
+    // From the tip and the skin around the nail, on each finger as far as it has come.
+    if (scattered ? next() < .15 : next() < .55 + .4 * power) {
+      const come = (.25 + 1.8 * power * next() ** 1.2) * (whole ? 1.3 : 1);
+      for (const angle of [0, 90, 180, 270]) for (let t = 3.05, to = 3.05 - come * (.45 + .9 * next()); t > to; t -= .2) if (next() < .9) put(finger([max(0, t), angle + 40 * (next() - .5)]), 4 + 4 * next(), true);
+    }
+  });
+  return seeds;
+}
+
+function patch(seeds, seed, strength, { melanin, blood }) {
+  const BAND = 7, FLOW = 1.5, spots = seeds.map(({ point, r }) => [point.x, point.y, point.z, .001 * (r + BAND)]), chief = seeds.reduce((a, b) => b.r > a.r ? b : a);
+  const pale = min(.34, .8 * blood), bare = min(.1, .4 * melanin), edge = random(seed), returns = edge() < .5;
+  // Colour comes back round a few hairs of the older patches, never at the tips of the fingers, which have none.
+  const back = returns ? seeds.filter(({ r, tip }) => r > 5 && !tip).flatMap(({ point, r }) => Array.from({ length: 3 * edge() }, () => [point.x + .0012 * r * (edge() - .5), point.y + .0012 * r * (edge() - .5), point.z, .5 + .9 * edge() ** 2])) : [];
+  return {
+    point: chief.point, n: FRONT, spots, white: true, large: strength > .3,
+    paint(p, n, out, near) {
+      // Two coordinates that change along any skin, for the noise.
+      const u = 1000 * (p[0] + .8 * p[2]), v = 1000 * (p[1] - .6 * p[2]);
+      const a = p[0] + .0042 * noise(u / 15, v / 15, seed) + .0009 * noise(u / 4, v / 4, seed + 1), b = p[1] + .0042 * noise(u / 15 + 9, v / 15, seed) + .0009 * noise(u / 4 + 9, v / 4, seed + 1);
+      // Spots that meet flow into each other, and the border wanders by itself.
+      let sum = 0;
+      const test = i => { sum += exp((1000 * (spots[i][3] - hypot(a - spots[i][0], b - spots[i][1], p[2] - spots[i][2])) - BAND) / FLOW); };
+      if (near) near.forEach(test); else for (let i = 0; i < spots.length; i++) test(i);
+      const deep = FLOW * log(sum) + 1.7 * noise(u / 6, v / 6, seed + 2) + .7 * noise(u / 2.3, v / 2.3, seed + 3);
+      if (!(deep > 1 - BAND)) return;
+      // Along parts of the border a band has lost half its colour.
+      const band = 1.6 * (.4 + 1.6 * noise(u / 14 + .3, v / 14 + .6, seed + 5)), half = band < .2 ? 0 : (.36 + .2 * noise(u / 5, v / 5, seed + 7)) * smooth(-1.4 * band - .3, -.5 * band, deep);
+      let all = max(smooth(-.45, .45, deep), half);
+      for (const [x, y, z, r] of back) if (abs(p[1] - y) < .005) all *= 1 - .8 * exp(-((1000 * hypot(p[0] - x, p[1] - y, .5 * (p[2] - z)) / r) ** 3));
+      out[0] = lerp(out[0], bare * (1 + .7 * rough(u / 7, v / 7, seed + 9)) - melanin, all);
+      out[1] = lerp(out[1], pale + .15 * rough(u / 11, v / 11, seed + 8) - blood, all);
+      out[6] = max(out[6], all);
+    },
+  };
+}

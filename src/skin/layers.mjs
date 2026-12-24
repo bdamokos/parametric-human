@@ -146,8 +146,8 @@ export function* layering(surface, items) {
 /** The colour factor of the paint at every vertex, for a body too coarse for pictures of its own. */
 export function vertexPaint({ points, normals }, items, colour, tint, filter) {
   const out = new Float64Array(6);
-  for (const { spots, paint } of items) for (const [x, y, z, reach] of spots) for (let i = 0; i < points.length; i += 3) {
-    if ((points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2 > reach * reach) continue;
+  for (const { spots, paint } of items) for (let i = 0; i < points.length; i += 3) {
+    if (!spots.some(([x, y, z, reach]) => (points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2 <= reach * reach)) continue;
     out.fill(0);
     paint(points.subarray(i, i + 3), normals.subarray(i, i + 3), out);
     for (let c = 0; c < 3; c++) colour[i + c] *= exp(-out[0] * filter[c] - out[1] * BLOOD[c] - out[2] * tint[c]);

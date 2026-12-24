@@ -5,22 +5,12 @@
 // brown or purple on dark skin, and it can have height, shine and lost pores.
 import { expectOptions } from '../shared/options.mjs';
 import { random, smooth } from './chart.mjs';
+import { hash, noise, rough } from './noise.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
+import { vitiligo } from './vitiligo.mjs';
 
 const { abs, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
-
-// Smooth noise around zero, without a grid to store.
-const hash = (x, y, seed) => {
-  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177);
-  h = Math.imul(h ^ h >>> 13, 1103515245);
-  return ((h ^ h >>> 16) >>> 0) / 2147483648 - 1;
-};
-function noise(x, y, seed) {
-  const a = floor(x), b = floor(y), u = smooth(0, 1, x - a), v = smooth(0, 1, y - b);
-  return lerp(lerp(hash(a, b, seed), hash(a + 1, b, seed), u), lerp(hash(a, b + 1, seed), hash(a + 1, b + 1, seed), u), v);
-}
-const rough = (x, y, seed) => .57 * noise(x, y, seed) + .28 * noise(2.1 * x + 7, 2.1 * y, seed + 1) + .15 * noise(4.3 * x, 4.3 * y + 3, seed + 2);
 
 // Round dots in a share of the cells of a grid, each at a place and of a size of its own.
 function dots(x, y, seed, share) {
@@ -362,54 +352,7 @@ const SPREAD = {
       }];
     });
   },
-  // Skin without pigment, much the same on both sides (Ezzedine et al. 2012, Pigment
-  // Cell Melanoma Res 25:E1). Round spots grow together, so the border is scalloped, a
-  // narrow band around it has lost half its colour, and new spots lie scattered outside.
-  vitiligo(strength, next, { melanin, blood }) {
-    const list = [], spots = [['back_of_hand', 24], ['eye', 17, 1.35], ['mouth', 17, 1.75], ['wrist', 20], ['elbow', 26], ['knee', 32], ['foot', 30], ['index_finger', 15], ['ring_finger', 13], ['middle_finger', 14], ['pinky_finger', 12], ['thumb', 13], ['neck', 24], ['shin', 26], ['forearm', 22]];
-    for (const [name, wide, broad = 1] of spots) {
-      if (next() > .3 + .9 * strength) continue;
-      const share = .35 + .9 * strength * (.6 + .6 * next()), returns = next() < .5;
-      // A few large spots in the middle, and small ones along their common edge.
-      const heart = Array.from({ length: 4 }, (_, i) => [2 * PI * (i + next()) / 4, .15 + .3 * next(), .3 + .2 * next()]), rim = Array.from({ length: 13 + floor(9 * next()) }, () => [2 * PI * next(), .07 + .15 * next() ** 1.6]);
-      (name === 'mouth' ? ['m'] : ['l', 'r']).forEach(side => {
-        const way = side === 'r' ? -1 : 1, at = name === 'eye' ? [way * .105, .345] : name === 'mouth' ? [0, .585] : name + '_' + side, ahead = name === 'mouth', size = wide * share * (.88 + .24 * next()), seed = floor(1e6 * next());
-        // The other side has the same patch, a little different.
-        const polar = (angle, far, r) => [way * broad * size * far * cos(angle), size * far * sin(angle), size * r], near = x => x * (.85 + .3 * next());
-        const lobes = [...broad > 1 ? [[0, 0, .6 * size], [(.7 * broad - .42) * size, 0, .5 * size], [(.42 - .7 * broad) * size, 0, .5 * size]] : [[0, 0, .4 * size]], ...heart.map(([angle, far, r]) => polar(angle, near(far), near(r)))];
-        const edge = lobes.slice();
-        for (const [given, r] of rim) {
-          const angle = given + .3 * (next() - .5);
-          let far = .2;
-          while (far < 1.4 && within(edge, ...polar(angle, far, 0)) > 0) far += .02;
-          lobes.push(polar(angle, far - .4 * r, r));
-        }
-        const back = returns ? Array.from({ length: 6 + floor(7 * next()) }, () => polar(PI * (.2 + .7 * next()), .45 + .4 * next(), (.7 + .7 * next()) / size)) : [];
-        // `soft` is the band that has lost half its colour, in millimetres.
-        const bleach = (shape, soft, back) => (x, y, out) => {
-          const deep = within(shape, x + .6 * noise(x / 2.4, y / 2.4, seed) + .25 * noise(x / .9, y / .9, seed + 3), y + .6 * noise(x / 2.4, y / 2.4, seed + 1));
-          if (deep < -4) return;
-          const band = soft * (.55 + .9 * noise(x / 8, y / 8, seed + 5)), half = band < .15 ? 0 : (.26 + .2 * noise(x / 5, y / 5, seed + 7)) * smooth(-1.4 * band - .3, -.5 * band, deep + .5 * noise(x / 3, y / 3, seed + 2));
-          let all = max(smooth(-.45, .45, deep), half);
-          if (back) all = max(all, .7 * dots(x / 2.2, y / 2.2, seed + 6, .16) * smooth(-3.8, -1.5, deep));
-          // Colour comes back as soft specks round a few hairs.
-          if (back) for (const [a, b, r] of back) all *= 1 - .6 * exp(-(((x - a) ** 2 + (y - b) ** 2) / (r * r)));
-          // White without its pigment, and pink where the blood shows through.
-          out[0] = lerp(out[0], .09 + .05 * noise(x / 6, y / 6, seed + 9) - melanin, all);
-          out[1] = lerp(out[1], .35 + .3 * rough(x / 9, y / 9, seed + 8) - blood, all);
-          out[6] = max(out[6], all);
-        };
-        list.push([{ on: at, ahead }, (.5 + broad) * size + 3, bleach(lobes, .9, back), 1.15]);
-        // Spots outside have a place of their own, so that a curve of the body doesn't stretch them.
-        for (let i = 0, n = 7 + 10 * strength; i < n; i++) {
-          const [a, b] = polar(2 * PI * next(), 1.05 + .7 * next() ** 1.5, 0), r = .5 + 2.6 * next() ** 3, soft = next() < .4 ? .5 : .1;
-          const shape = Array.from({ length: 1 + floor(3 * next()) }, (_, k) => k ? [1.5 * r * (next() - .5), 1.8 * r * (next() - .5), r * (.4 + .5 * next())] : [0, 0, r]);
-          list.push([{ on: at, ahead, shift: [a, b] }, 2 * r + 3, bleach(shape, soft), 1.15]);
-        }
-      });
-    }
-    return list;
-  },
+  vitiligo: null, // a field on the skin, in vitiligo.mjs
   // Fine tears in the deep skin that run across the pull. Old ones are pale and thin.
   stretch_marks(strength, next, { melanin }) {
     const list = [];
@@ -436,8 +379,8 @@ export const visibleFar = traits => traits.marks.some(({ size }) => size >= LARG
 
 /** Items of paint for conditions with a strength above zero. */
 export function paintConditions(surface, traits, { seed, skin }) {
-  return Object.entries(SPREAD).flatMap(([name, make], k) => !traits[name] ? [] : make(traits[name], random((seed ^ 0x51a7 * (k + 1)) >>> 0), skin).map(([at, reach, paint, stretch]) => {
+  return Object.entries(SPREAD).flatMap(([name, make], k) => !traits[name] ? [] : !make ? vitiligo(surface, traits[name], { seed: (seed ^ 0x51a7 * (k + 1)) >>> 0, skin }) : make(traits[name], random((seed ^ 0x51a7 * (k + 1)) >>> 0), skin).map(([at, reach, paint, stretch]) => {
     const on = at.on ?? at, frame = frameAt(surface, Array.isArray(on) ? face(surface)(on) : on, at.on ? at : {});
-    return frame && Object.assign(item(frame, { reach, paint, stretch }), { large: reach >= 30, white: name === 'vitiligo' });
+    return frame && Object.assign(item(frame, { reach, paint, stretch }), { large: reach >= 30 });
   }).filter(Boolean));
 }
