@@ -15,6 +15,8 @@ const TAKE = .9, CLEAR = .03;
 const SHORT = 1.3;
 // How common each stance is. The rest of the time the arms hang.
 const COMMON = { clasp: 3, belly: 1.5, behind: 2, phone: 3.5, hang: 1.5 };
+// How many have a phone out. It stays in the hand, so their hands don't meet.
+const READERS = .45;
 // Seconds that a look at the watch and one past the line take.
 const WATCH = 3.6, PEEK = 2.8;
 // How far the shoulders turn and the trunk leans for a look past the line.
@@ -100,7 +102,8 @@ export function planWaits(tracks, duration, to) {
     if (outline.rides || outline.grips || hand || support || outline.things?.some(({ trail }) => trail) || allowed && !allowed.length) return;
     const { trunk, hips } = outline, back = trunk.z - trunk.r < hips.z - hips.r - .06 || outline.things?.some(({ boxes }) => boxes.some(([low]) => low[2] < -.2)), side = draw(seed, 211) < .12 ? 'left' : 'right';
     // Everybody has a few habits of their own.
-    const liking = Object.entries(COMMON).filter(([kind]) => (allowed ?? Object.keys(COMMON)).includes(kind) && !(back && kind === 'behind')).map(([kind, share], k) => [kind, share * draw(seed, 212 + k) ** 2]);
+    const kinds = allowed ?? Object.keys(COMMON), meet = kinds.some(kind => kind !== 'watch' && kind !== 'phone'), reads = kinds.includes('phone') && (!meet || draw(seed, 210) < READERS);
+    const liking = Object.entries(COMMON).filter(([kind]) => kinds.includes(kind) && (kind === 'hang' || reads === (kind === 'phone')) && !(back && kind === 'behind')).map(([kind, share], k) => [kind, share * draw(seed, 212 + k) ** 2]);
     for (const { a, b } of stands(track, duration)) for (let t = a > 0 ? a + .4 + 2 * draw(seed, 220, a) : a - 5, k = 0; t < b - 4; k++) {
       const until = Math.min(b, t + 14 + 40 * draw(seed, 221, t)), order = liking.map(([kind, share]) => [kind, share * (.3 + draw(seed, 222 + k, t))]).sort((p, q) => q[1] - p[1]);
       for (const [kind] of order) {
@@ -109,11 +112,10 @@ export function planWaits(tracks, duration, to) {
         const wait = { kind, side: kind === 'phone' || draw(seed, 230, t) < .7 ? side : side === 'left' ? 'right' : 'left', from: t, until };
         if (kind === 'hang' || fits(track, near, track.waits, wait)) break;
       }
-      const last = track.waits.at(-1)?.until === until ? track.waits.at(-1).kind : 'hang';
       t = until + 1 + 5 * draw(seed, 223, t);
-      // Now and then the time, for those who haven't just seen it on the phone.
+      // Now and then the time, for those who don't see it on a phone.
       const wrist = side === 'left' ? 'right' : 'left', watch = { kind: 'watch', side: wrist, from: until + .3, until: until + .3 + WATCH };
-      if (last !== 'phone' && (allowed ?? ['watch']).includes('watch') && draw(seed, 231, t) < .5 && watch.until < b - 1 && !(track.served && watch.until > track.served[0]) && fits(track, near, track.waits, watch)) t = Math.max(t, watch.until + .6);
+      if (!reads && (allowed ?? ['watch']).includes('watch') && draw(seed, 231, t) < .5 && watch.until < b - 1 && !(track.served && watch.until > track.served[0]) && fits(track, near, track.waits, watch)) t = Math.max(t, watch.until + .6);
     }
     }
   });

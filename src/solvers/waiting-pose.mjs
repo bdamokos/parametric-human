@@ -44,7 +44,8 @@ function together(human, kind, under, { trunk, hips, head }) {
 
 /**
  * Stances of `human` for a list of waits. Comes back as `pose(wait)`, called on
- * the posed figure. `phone` is a phone as from `createPhone`, or null.
+ * the posed figure. `phone` is a phone as from `createPhone`, or null. Whoever
+ * reads it at some time has it in that hand all along.
  */
 export function createWaitingHands(human, outline, waits, { phone = null, seed = 0 } = {}) {
   const arms = [];
@@ -62,15 +63,17 @@ export function createWaitingHands(human, outline, waits, { phone = null, seed =
     }
     kept.set(key(wait), { turns: arms.map(bone => bone.quaternion.clone()), centre: centre?.clone() });
   }
-  if (phone) phone.root.visible = false;
+  const reads = phone && waits.find(({ kind }) => kind === 'phone'), grip = new Set();
+  if (reads) for (const finger of human.bones['hand_' + reads.side[0]].children) finger.traverse(bone => { if (bone.isBone) grip.add(bone); });
+  if (phone) phone.root.visible = Boolean(reads);
   return {
     // Where the eyes find the phone or the watch, seen from the place of the figure.
     eyesOn: wait => wait && kept.get(key(wait))?.centre,
     pose(wait) {
       const stance = wait && kept.get(key(wait));
-      if (phone) phone.root.visible = wait?.kind === 'phone' && Boolean(stance) && wait.weight > .3;
-      if (!stance) return;
-      arms.forEach((bone, i) => bone.quaternion.slerp(stance.turns[i], wait.weight));
+      if (!stance && !reads) return;
+      if (stance) arms.forEach((bone, i) => bone.quaternion.slerp(stance.turns[i], wait.weight));
+      if (reads) arms.forEach((bone, i) => { if (grip.has(bone)) bone.quaternion.copy(kept.get(key(reads)).turns[i]); });
       human.root.updateMatrixWorld(true);
     },
   };

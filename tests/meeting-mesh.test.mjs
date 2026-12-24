@@ -7,6 +7,7 @@ import { assembleHuman } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { createAid, moveAid } from 'parametric-human/props/aids';
+import { createPhone } from 'parametric-human/props/phones';
 import { closestPair, createMeetingActor, describeRider, describeWalker, measureOutline, outlineGap, planPassing, planQueue, trackAt } from 'parametric-human/solvers';
 import { placeBars, placeOutline } from '../src/solvers/outline.mjs';
 import { outlineAt, TICK } from '../src/solvers/track.mjs';
@@ -55,6 +56,26 @@ test('people who turn past each other stay inside their outlines', options, asyn
       assert.ok(most < .045, `${where} is ${(100 * most).toFixed(1)} cm outside the outline at ${seconds.toFixed(1)} s`);
     });
   }
+});
+
+test('a phone stays in the hand that reads it, clear of the clothes', options, async () => {
+  const humans = await figures(2), [woman, man] = humans.map(human => describeWalker(human, measureOutline(human), { room: 1, waits: ['phone'] }));
+  // Whoever is served has no eyes for a phone.
+  const { people: [, ...tracks] } = planQueue({ people: [woman, woman, man], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], exit: [{ x: -1.2, z: .2 }, { x: -5, z: -2 }], service: 14, duration: 60 });
+  humans.forEach((human, i) => {
+    const track = tracks[i], phone = createPhone('smartphone'), act = createMeetingActor(human, track, { phone }), wait = track.waits.at(-1), out = track.moves.at(-1).start, parts = [];
+    assert.ok(wait, `${i} reads no phone`);
+    phone.root.traverse(part => part.isMesh && parts.push(part));
+    const { bones } = human, tip = () => bones['thumb_03_' + wait.side[0]].getWorldPosition(new Vector3()).distanceTo(phone.root.getWorldPosition(new Vector3()));
+    act((Math.max(0, wait.from) + wait.until) / 2);
+    const held = tip();
+    for (const t of [wait.until - .45, wait.until + .1, out + .6, out + 1, out + 1.4, out + 1.8]) {
+      act(t);
+      human.root.updateMatrixWorld(true);
+      assert.ok(phone.root.visible && Math.abs(tip() - held) < .002, `${i} lets go of the phone at ${t.toFixed(1)} s`);
+      assert.ok(!crossingTest(human.lod[0].filter(({ material }) => material.name.startsWith('Garment_')))(parts), `the phone of ${i} is in the clothes at ${t.toFixed(1)} s`);
+    }
+  });
 });
 
 test('sixty people in a queue and sixty in a corridor never touch', options, async () => {

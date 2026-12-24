@@ -133,13 +133,15 @@ function wander({ head: { high } }, { x, z, yaw }, phone, wait, peek, look, rest
  * Draw `human` as the person `track` of a plan. `people`, all tracks of the
  * plan, lets them look at whom they meet. What they ride or push comes back as
  * `thing` and a stick as `aids.left` or `aids.right`, for `moveAid`. With a
- * `phone` from `createPhone`, they read it while they wait in a queue.
+ * `phone` from `createPhone`, those who read one in a queue have it in the hand.
  */
 export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [], phone } = {}) {
   const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, restlessness: track.person.restlessness, ...habit !== undefined && { habit } });
   const { aid, bag, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
-  const { knees, ankles } = softKnees(human, track.walks[0].plan), stands = [0, ...track.walks.map(({ plan }) => plan.apart ?? 0)].map(apart => ({ apart, joints: knees(apart) })), mixer = createChannelMixer({ layers: { walk: { priority: 1 } } }), hands = createWaitingHands(human, outline, track.waits ?? [], { phone, seed });
+  // Without a phone, hands that would hold one come together.
+  const waits = (track.waits ?? []).map(wait => (wait.kind === 'phone' && !phone ? { ...wait, kind: 'clasp' } : wait));
+  const { knees, ankles } = softKnees(human, track.walks[0].plan), stands = [0, ...track.walks.map(({ plan }) => plan.apart ?? 0)].map(apart => ({ apart, joints: knees(apart) })), mixer = createChannelMixer({ layers: { walk: { priority: 1 } } }), hands = createWaitingHands(human, outline, waits, { phone, seed });
   for (const { start, plan, late } of track.walks) if (start > -Infinity) {
     // Both feet carry again before the first step.
     const at = Math.max(0, start - .7), fadeIn = Math.max(0, start - at), until = start + plan.duration + (late?.(Infinity) ?? 0);
@@ -151,7 +153,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     const walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
     const early = walking && time < .5 * plan.duration, stood = stands[track.walks.indexOf(walk) + !early], place = early ? plan.apa.rest.center : plan.targetPos;
     const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) };
-    const seen = walking && glance(track, people, t), wait = waitAt(track, t), peek = peekAt(track, t);
+    const seen = walking && glance(track, people, t), wait = waitAt({ waits }, t), peek = peekAt(track, t);
     let look = track.waits && !walking ? wander(outline, root, hands.eyesOn(wait), wait, peek, wait?.kind === 'watch' ? null : lookAround(track, t), rested(track, walk, t), surfaceY) : {};
     const lookAt = (other, eyes, weight) => {
       // The bridge aims from where the figure stands before the walk is posed.
