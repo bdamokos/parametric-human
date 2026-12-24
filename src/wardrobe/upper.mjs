@@ -58,7 +58,7 @@ export function upper(spec) {
           let collar = height - p.y - .35 * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
           if (collar > 0 && chin(i)) collar = -collar;
           // The sides of a V are steep: the same way under the cloth is a longer way down.
-          const steep = Math.abs(p.x) < (spec.veeWidth ?? .075) + underNeck ? Math.hypot(1, opening / (spec.veeWidth ?? .075)) : 1;
+          const steep = plunge > 0 ? Math.hypot(1, opening / (spec.veeWidth ?? .075)) : 1;
           atNeck[i] = collar <= .006 ? 1 : collar <= underNeck * steep ? 2 : 0;
           return Math.min(p.y - belt, collar);
         }
