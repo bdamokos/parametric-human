@@ -45,7 +45,7 @@ const HANDS = {
 function settleBack(human, pose, { lean, behind }, rests) {
   const { x = 0, z = 0, yaw = 0 } = pose.root, s = Math.sin(yaw), c = Math.cos(yaw), slope = Math.tan(lean / degrees), n = new Vector3(), p = new Vector3();
   const worn = drapes.has(human.skeleton), out = new Vector3(-s, -slope, -c).normalize();
-  for (let pass = 0, moved = 0; pass < (worn ? 5 : 4); pass++) {
+  for (let pass = 0, moved = 0; pass < (worn ? 6 : 4); pass++) {
     human.setPose(pose);
     human.root.updateMatrixWorld(true);
     const on = (up, aside) => { const back = -behind - up * slope; return p.set(x + aside * c + back * s, pose.surfaceY + up, z - aside * s + back * c); };
@@ -56,8 +56,8 @@ function settleBack(human, pose, { lean, behind }, rests) {
       const body = createBodyEnvelope(human.skeleton), outline = body.read([], 1, { legs: false });
       for (let up = .06; up < .5; up += .04) for (const aside of [-.1, 0, .1]) gap = Math.min(gap, body.distance(outline, on(up, aside), n));
     } else {
-      const cloth = clothedBody(human.skeleton).thigh(on(.32, 0).clone().addScaledVector(out, -.1), out, .86);
-      for (let up = .06; up < .6; up += .025) for (let aside = -.2; aside < .21; aside += .025) gap = Math.min(gap, cloth(on(up, aside)) * Math.hypot(1, slope));
+      const cloth = clothedBody(human.skeleton).thigh(on(.32, 0).clone().addScaledVector(out, -.1), out, 1.15);
+      for (let up = .06; up < .6; up += .0125) for (let aside = -.2; aside < .21; aside += .0125) gap = Math.min(gap, cloth(on(up, aside)) * Math.hypot(1, slope));
       if (!Number.isFinite(gap)) break;
     }
     moved -= rests ? gap : Math.min(0, gap - .04);
