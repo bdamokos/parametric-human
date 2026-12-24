@@ -23,7 +23,7 @@ human.setPose(scratch.pose(.9)); // any second, in any order
 | `hand` | `'right'` (default) or `'left'` |
 | `place` | [A name](#places), a point `[x, y, z]` in metres on the skin of the figure in its bind pose, or a spot in the air, `{ before, distance, at, facing }` |
 | `using` | [What touches](#ways-to-touch), default `'fingers'` |
-| `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. |
+| `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. On an arm up means towards the shoulder, and across towards the front of the arm. |
 | `path` | A list of such offsets to stroke along. The stroke is shorter where the wrist cannot follow. Glasses, and cloth in a `pinch`, go with the hand. |
 | `cycles`, `period`, `loop` | How often the stroke runs (2), seconds for one on average (0.5; no two strokes are quite alike), and `loop: true` to go round instead of back and forth |
 | `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.8), at rest there (0.4, or 0 after a stroke) and to leave (0.9) |

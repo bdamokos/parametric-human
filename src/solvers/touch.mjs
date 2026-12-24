@@ -213,10 +213,19 @@ export function createTouch(figure) {
   }
 
   // Along the surface from a place: metres outwards from the hand's own side
-  // and up. On a level surface up means forward.
+  // and up. On a level surface up means forward. On an arm, however it is
+  // raised, up runs towards the shoulder and the other way to its front.
   function basis(at, side) {
-    const q = upright(at.bone), up = v(0, 1, 0).applyQuaternion(q), out = v(side === 'l' ? 1 : -1, 0, 0).applyQuaternion(q);
-    if (Math.abs(up.dot(at.normal)) > .8) up.set(0, 0, 1).applyQuaternion(q);
+    const [, part, own] = /^(upper|lower)arm_.*([lr])$/.exec(at.bone) ?? [], up = v(0, 1, 0), out = v(side === 'l' ? 1 : -1, 0, 0), ahead = v(0, 0, 1);
+    let q;
+    if (part) {
+      bind(at.bone).decompose(v(), q = new Quaternion(), v());
+      q.invert();
+      up.copy(joint(at.bone)).sub(joint(part === 'upper' ? 'lowerarm_' + own : 'hand_' + own)).normalize();
+      if (Math.abs(ahead.clone().applyQuaternion(q).dot(at.normal)) < .8) out.copy(ahead);
+    } else q = upright(at.bone);
+    for (const way of [up, out, ahead]) way.applyQuaternion(q);
+    if (Math.abs(up.dot(at.normal)) > .8) up.copy(ahead);
     up.addScaledVector(at.normal, -up.dot(at.normal)).normalize();
     const across = up.clone().cross(at.normal);
     return { up, across: across.dot(out) < 0 ? across.negate() : across };
