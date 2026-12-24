@@ -17,6 +17,8 @@
     "./children/sample": "./src/children/sample.mjs",
     "./props/phone-screen": "./src/props/phone-screen.mjs",
     "./props/phones": "./src/props/phones.mjs",
+    "./props/aids": "./src/props/aids.mjs",
+    "./props/holds": "./src/props/holds.mjs",
     "./solvers/hand-holding": "./src/solvers/hand-holding.mjs",
     "./solvers/sit-to-stand": "./src/solvers/sit-to-stand.mjs",
     "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
@@ -26,8 +28,8 @@
     "./export/formats": "./src/export/index.mjs",
     "./crowd": "./src/crowd/index.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",
-    "./examples/facial-hair": "./examples/plugins/facial-hair.mjs",
     "./contract.json": "./contract.json",
+    "./aid.schema.json": "./aid.schema.json",
     "./solvers/facial-expression": "./src/solvers/facial-expression.mjs",
     "./solvers/articulation": "./src/solvers/articulation.mjs",
     "./solvers/speech": "./src/solvers/speech.mjs",
@@ -62,6 +64,7 @@
     "!**/__pycache__",
     "docs",
     "contract.json",
+    "aid.schema.json",
     "CONTRACT.md",
     "LICENSE",
     "LICENSE-CC0",
@@ -75,7 +78,8 @@
     "test:changed": "node scripts/test.mjs changed",
     "test:all": "node scripts/test.mjs all",
     "build:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- --out build",
-    "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build"
+    "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build",
+    "build:aids": "blender --background --factory-startup --python-exit-code 1 --python blender/build_aids.py -- --out build/aids"
   },
   "peerDependencies": {
     "three": "^0.187.0"

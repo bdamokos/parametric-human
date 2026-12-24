@@ -989,9 +989,9 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
                     under.add(name[:-6])
         groomed = {spec['name'] for i, (_, spec, _, _) in enumerate(parts) if i in replaced}
         if not groomed & {'Human_brow_fibres', 'Human_lash_fibres'}:
-            for name, (size, points, radius, tint) in tools['face_groom']({'meshes': flat}).items():
-                if name == 'Human_brow_fibres':
-                    size, points, radius, tint = threads(next(m for m in flat if m['material'] == name), 6)
+            face = tools['face_groom']({'meshes': flat}, ['Human_lash_fibres'])
+            face |= {name: threads(m, 6) for m in flat if (name := m['material']) == 'Human_brow_fibres' and len(m['positions'])}
+            for name, (size, points, radius, tint) in face.items():
                 dye = np.asarray(next(s for s in specs if s['name'] == name)['surface']['base_color'])
                 # Light that passes through a single hair takes on more colour than a full head of them shows.
                 tint = tint*np.minimum(.9, .22*(.6*dye+.4*dye.mean()))
