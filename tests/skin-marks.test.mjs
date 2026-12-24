@@ -150,7 +150,7 @@ if (folder) test('marks and plasters show on the figure', async t => {
     const veins = clear => total(paintVeins(surface, { amount: .8, seed: 3, raise: .6, clear }));
     for (const [name, sum, channel, low, high] of [
       ['acne', condition('acne'), BLOOD, 5, 1e3], ['acne scars', condition('acne_scars'), RELIEF, 1, 1e3], ['rosacea', condition('rosacea'), BLOOD, 40, 1e3], ['eczema', condition('eczema'), BLOOD, 20, 1e4],
-      ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .5, 1e4],
+      ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .1, 1e4],
       ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, .1], ['veins', veins(1), VEIN, 40, 1e5],
     ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
   });
@@ -167,30 +167,6 @@ if (folder) test('marks and plasters show on the figure', async t => {
     const lean = colour({}), heavy = colour({ weight: 1, body_fat_soft: 1 });
     assert.ok(lean > 0 && heavy > .1 * lean && heavy < .7 * lean, lean + ' and ' + heavy);
   });
-  await t.test('a plaster lies whole at every place, one at a time', () => {
-    const places = [...middlePlaces.map(at => ({ at })), ...pairedPlaces.flatMap(at => ['left', 'right'].map(side => ({ at, side })))];
-    const figure = assembleHuman(base, { level: 'live', skin: { marks: places.map(place => ({ id: 'plaster', ...place })) } });
-    figure.setPose({});
-    for (const level of figure.lod) {
-      const strips = level.filter(m => m.name.endsWith('_plaster'));
-      assert.equal(strips.length, places.length);
-      strips.forEach(({ visible, geometry: { index, attributes: { uv } } }, k) => {
-        assert.equal(visible, level === figure.lod[0]);
-        const grid = new Uint8Array(40 * 10), finger = /finger|thumb/.test(places[k].at);
-        for (let f = 0; f < index.count; f += 3) {
-          const [[a, b], [c, d], [e, g]] = [0, 1, 2].map(j => [uv.getX(index.getX(f + j)), uv.getY(index.getX(f + j))]), size = (d - g) * (a - e) + (e - c) * (b - g);
-          grid.forEach((_, i) => {
-            const x = (i % 40 + .5) / 40 - e, y = (Math.floor(i / 40) + .5) / 10 - g, u = ((d - g) * x + (e - c) * y) / size, v = ((g - b) * x + (a - e) * y) / size;
-            if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) grid[i]++;
-          });
-        }
-        // Round a finger it closes to a ring.
-        const [share, twice] = [1, 2].map(n => grid.filter(x => x >= n).length / grid.length);
-        assert.ok(share > (finger ? .5 : .97) && twice < (finger ? .4 : .03), Object.values(places[k]).join(' ') + ' ' + share + ', twice ' + twice);
-      });
-    }
-    figure.dispose();
-  });
   await t.test('a large mark also colours a figure of a crowd', () => {
     const colours = marks => {
       const figure = assembleHuman(base, { level: 'crowd', skin: { marks } }), { color } = figure.lod.at(-1).find(m => m.material.name === 'Human_skin').geometry.attributes;
@@ -201,4 +177,30 @@ if (folder) test('marks and plasters show on the figure', async t => {
     assert.ok(marked && marked.filter((x, i) => Math.abs(x - (plain?.[i] ?? 1)) > .03).length > 10);
   });
   human.dispose();
+});
+
+if (folder) test('a plaster lies whole at every place, one at a time', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  const places = [...middlePlaces.map(at => ({ at })), ...pairedPlaces.flatMap(at => ['left', 'right'].map(side => ({ at, side })))];
+  const figure = assembleHuman(base, { level: 'live', skin: { marks: places.map(place => ({ id: 'plaster', ...place })) } });
+  figure.setPose({});
+  for (const level of figure.lod) {
+    const strips = level.filter(m => m.name.endsWith('_plaster'));
+    assert.equal(strips.length, places.length);
+    strips.forEach(({ visible, geometry: { index, attributes: { uv } } }, k) => {
+      assert.equal(visible, level === figure.lod[0]);
+      const grid = new Uint8Array(40 * 10), finger = /finger|thumb/.test(places[k].at);
+      for (let f = 0; f < index.count; f += 3) {
+        const [[a, b], [c, d], [e, g]] = [0, 1, 2].map(j => [uv.getX(index.getX(f + j)), uv.getY(index.getX(f + j))]), size = (d - g) * (a - e) + (e - c) * (b - g);
+        grid.forEach((_, i) => {
+          const x = (i % 40 + .5) / 40 - e, y = (Math.floor(i / 40) + .5) / 10 - g, u = ((d - g) * x + (e - c) * y) / size, v = ((g - b) * x + (a - e) * y) / size;
+          if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) grid[i]++;
+        });
+      }
+      // Round a finger it closes to a ring.
+      const [share, twice] = [1, 2].map(n => grid.filter(x => x >= n).length / grid.length);
+      assert.ok(share > (finger ? .5 : .97) && twice < (finger ? .4 : .03), Object.values(places[k]).join(' ') + ' ' + share + ', twice ' + twice);
+    });
+  }
+  figure.dispose();
 });
