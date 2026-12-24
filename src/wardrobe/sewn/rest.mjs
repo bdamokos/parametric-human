@@ -51,7 +51,7 @@ export function comeToRest(figure, garment, belt) {
   };
   const high = belt + .10, own = trousers.geometry.attributes.position;
   const joint = name => names.indexOf(name), left = Math.sign(new Matrix4().copy(figure.skeleton.boneInverses[joint('thigh_l')]).invert().elements[12]);
-  const place = j => new Matrix4().copy(figure.skeleton.boneInverses[j]).invert().elements.slice(12, 15);
+  const place = j => new Matrix4().copy(figure.skeleton.boneInverses[j]).invert().elements.slice(12, 15), middle = place(joint('pelvis'))[2];
   function outwards(chain) {
     const joints = chain.map(place), segments = new Map(), ends = new Float64Array(6);
     const along = (x, y, z, [a, b, c], [d, e, f]) => MathUtils.clamp(((x - a) * (d - a) + (y - b) * (e - b) + (z - c) * (f - c)) / ((d - a) ** 2 + (e - b) ** 2 + (f - c) ** 2), 0, 1);
@@ -84,11 +84,11 @@ export function comeToRest(figure, garment, belt) {
     // upwards from the lap of someone seated.
     turn(way, o, i) {
       const pelvis = 12 * joint('pelvis') + 6, ahead = way[o] * bones[pelvis] + way[o + 1] * bones[pelvis + 1] + way[o + 2] * bones[pelvis + 2];
-      const much = 1.6 * Math.max(0, ahead) * (1 - MathUtils.smoothstep(rest[3 * i + 1], belt, high));
-      if (!much) return 0;
+      const low = 1 - MathUtils.smoothstep(rest[3 * i + 1], belt, high), much = 1.6 * Math.max(0, ahead) * low, front = low * MathUtils.smoothstep(rest[3 * i + 2] - middle, .02, .07);
+      if (!much) return front;
       const l = 12 * joint('thigh_l') + 6, r = 12 * joint('thigh_r') + 6, share = MathUtils.smoothstep(left * rest[3 * i], -.05, .05);
       for (let a = 0; a < 3; a++) way[o + a] += much * (share * bones[l + a] + (1 - share) * bones[r + a]);
-      return Math.min(1, much);
+      return Math.max(front, Math.min(1, much));
     },
     beneath: i => own.getY(i) > belt - .34 && own.getY(i) < high + .03,
     // Hanging sleeves reach as low as the hem.
