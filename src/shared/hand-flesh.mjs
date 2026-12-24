@@ -44,7 +44,7 @@ export function handFlesh(skeleton, side) {
   const shared = drawnHandSkin(skeleton, side);
   if (!shared?.members.every(list => list.length)) return null;
   // Solvers pose the shared skins, so these have points of their own.
-  const own = shared => ({ ...shared, posed: new Float64Array(3 * shared.count), matrices: shared.matrices.map(m => m.slice()), pose: 0, found: undefined,
+  const own = shared => ({ ...shared, nails: null, posed: new Float64Array(3 * shared.count), matrices: shared.matrices.map(m => m.slice()), pose: 0, found: undefined,
     surfaces: shared.surfaces.map(s => ({ ...s, boxes: s.boxes.slice(), whole: s.whole.slice(), pose: -1, last: new Int32Array(shared.count).fill(-1) })) });
   const skin = own(shared), press = pressing(own(handSkin(skeleton, side)), skin);
   const { model, matrices, slot, weight, count } = skin, n = model.hinges.length, bones = [];

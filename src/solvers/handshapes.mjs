@@ -2,6 +2,7 @@
 import { HANDSHAPES, LETTERS, makeRoom, nearestHand, preparedHandshape } from '../shared/hand-library.mjs';
 import { handModel, anglesOf, namedAngles, DIGITS, FINGERS } from '../shared/hand-model.mjs';
 import { handSkin, overlap, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
+import { anyLongNails } from '../shared/nail-reach.mjs';
 
 const DEG = Math.PI / 180;
 // Hands whose bones differ less than this share the stored angles.
@@ -69,13 +70,25 @@ export function planWrap(skeleton, side, radius, thinner) {
 // be applied, blended or stored. It depends on the shape and the figure alone.
 // More `tries` start from neighbouring thumbs and keep the best meeting.
 export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
+  // Working round long nails takes seconds, so those plans are kept.
+  if (!anyLongNails(skeleton, side[0])) return findHandshape(skeleton, side, shape, tries);
+  const model = handModel(skeleton, side), key = readHandshape(shape);
+  if (!kept.has(model)) kept.set(model, new WeakMap());
+  const own = kept.get(model);
+  if (!own.get(key)?.[tries]) own.set(key, { ...own.get(key), [tries]: findHandshape(skeleton, side, shape, tries) });
+  const plan = own.get(key)[tries];
+  return { ...plan, values: plan.values.slice() };
+}
+
+const kept = new WeakMap();
+function findHandshape(skeleton, side, shape, tries) {
   const { angles = {}, contacts: wanted = [], lead, press } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
   const stored = preparedHandshape(model, shape);
   if (stored?.difference < SAME) {
     const values = roomFor(model, stored.values, wanted);
-    return { model, values, ...report(skin, values, wanted) };
+    if (!skin.nails || makeWay(skin, values, wanted, press)) return { model, values, ...report(skin, values, wanted) };
   }
   let best = null;
   for (const change of detours.slice(0, tries)) {
@@ -97,6 +110,16 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
     if (!best || miss < best.miss) best = { plan, miss };
   }
   return best.plan;
+}
+
+// The stored angles are those of short nails. Long ones that only graze the
+// skin get out of its way from there. False if they went in too deep for that.
+const SCRATCH = .0002;
+function makeWay(skin, values, wanted, { digits = 0, palm = 0 } = {}) {
+  if (overlap(skin, values).nails <= SCRATCH) return true;
+  relax(skin, values, values.slice(), wanted.map(goal => ({ ...goal })), { steps: 40, loose: 1.8, press: { digits, palm } });
+  const { contacts, overlap: left } = report(skin, values, wanted);
+  return left.nails <= SCRATCH && left.digits < digits + .0005 && contacts.every(({ gap }, i) => Math.abs(gap - (wanted[i].gap ?? 0)) < digits + .001);
 }
 
 const detours = [{}, { abduct: 8 }, { abduct: -8 }, { flex: 8 }, { flex: -8 }, { roll: 12 }, { roll: -12 }, { mcp: 14, ip: -14 }, { mcp: -14, ip: 14 },

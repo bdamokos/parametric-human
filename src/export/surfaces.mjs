@@ -154,23 +154,25 @@ export function standardSurfaces({ parts, materials, textures }) {
         return { name: source.name || material.name, width, height, channels, data: see ? fillClear(pixels, width, height) : pixels, use: 'color' };
       }));
     }
-    // Roughness in green, metalness in blue.
-    const rough = s.specular_roughness, metal = s.base_metalness;
+    // Roughness in green, metalness in blue, and in red a coat drawn with them.
+    const rough = s.specular_roughness, metal = s.base_metalness, coat = s.coat_weight;
     result.metalness = factorOf(metal);
     result.roughness = factorOf(rough);
     if (textured(rough) || textured(metal)) {
       const main = textured(rough) ? rough : metal, source = textures[main.texture], n = size(source), whole = source.data instanceof Float32Array;
       const both = textured(rough) && textured(metal) && metal.texture === rough.texture;
       if (textured(rough) && textured(metal) && !both) throw new RangeError('Metalness and roughness of ' + material.name + ' need one texture');
-      result.surfaceImage = reference(main, image(['surface', main.texture, both, textured(rough) ? rough.channels : '', textured(metal) ? metal.channels : ''].join(), () => {
+      const coated = textured(coat) && coat.texture === main.texture;
+      result.surfaceImage = reference(main, image(['surface', main.texture, both, coated, textured(rough) ? rough.channels : '', textured(metal) ? metal.channels : ''].join(), () => {
         const { width, height, data } = source, pixels = new Uint8Array(3 * width * height), read = (i, channel) => (whole ? byte(255 * data[i * n + place[channel]]) : data[i * n + place[channel]]);
         for (let i = 0; i < width * height; i++) {
-          pixels[3 * i] = 255;
+          pixels[3 * i] = coated ? read(i, coat.channels) : 255;
           pixels[3 * i + 1] = textured(rough) ? read(i, rough.channels) : 255;
           pixels[3 * i + 2] = textured(metal) ? read(i, metal.channels) : 255;
         }
         return { name: source.name || material.name + ' roughness', width, height, channels: 3, data: pixels, use: 'data' };
       }));
+      if (coated) result.coatImage = result.surfaceImage;
     }
     // Relief. In three.js a map drawn for v downwards has a negative y scale.
     if (s.geometry_normal) {
