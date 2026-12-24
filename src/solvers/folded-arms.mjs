@@ -15,8 +15,8 @@ function bend(forearm, hand) {
 }
 // Directions to begin with, inner arm first: the upper arm out and ahead, then
 // up and ahead for the forearm and for the hand.
-const starts = [[.05, .5, .2, .05, .2, -.45, .02, .55, .25, .25, .1, -.15], [.1, .4, .45, .1, .2, -.4, .1, .5, .35, .4, .1, -.4],
-  [.1, .3, .1, -.1, .3, -.5, .1, .7, .4, .2, .1, -.2], [0, .7, .35, 0, .1, -.5, 0, .4, .1, .45, .3, -.3]];
+const starts = [[-.2, .78, .01, -.28, .7, -1.1, -.05, .8, .38, .01, .44, -.06], [-.1, .9, .6, -.2, .2, -.6, -.1, .7, .45, .03, .9, 0],
+  [-.05, .7, .33, -.1, -.3, -.95, .02, .65, .3, .2, .25, -1.05], [.1, .7, .6, .05, -.28, -.3, -.1, .85, .1, 0, .55, -1]];
 
 // `shoulders` holds the inner arm, on the left, and the outer one. `gap(p)`
 // gives the distance { gap } of a point from the trunk and `radii` how thick each
@@ -39,17 +39,22 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, scale: k, 
   };
   const bar = thickness(radii[0].upper, .6) + .017 * k, middle = arm => arm.wrist.clone().lerp(arm.knuckle, .95);
   const slack = (arm, other) => middle(arm).distanceTo(beside(other, middle(arm), .5)) - bar;
+  // How far the fingertips are from the middle of the arm they go under.
+  const under = (arm, other, out) => {
+    const tips = arm.wrist.clone().lerp(arm.knuckle, 1.7), q = beside(other, tips, .7);
+    return { tips, q, short: out * (q.x - tips.x) - .015 * k };
+  };
   function cost(x) {
     const arms = build(x), [a, b] = arms, trunk = (p, r) => r - gap(p).gap;
     let sum = 0;
     const parts = arms.map((arm, i) => {
-      const { upper, lower } = radii[i], fore = along(arm.elbow, arm.wrist, 7, t => thickness(lower, t)), hand = along(arm.wrist, arm.knuckle, 3, () => .018 * k), high = along(arm.shoulder, arm.elbow, 7, t => thickness(upper, t));
+      const { upper, lower } = radii[i], fore = along(arm.elbow, arm.wrist, 7, t => thickness(lower, t)), hand = along(arm.wrist, arm.wrist.clone().lerp(arm.knuckle, 1.6), 5, t => (.02 - .008 * t) * k), high = along(arm.shoulder, arm.elbow, 7, t => thickness(upper, t));
       for (const { p, r } of fore) {
         const into = trunk(p, r);
         // Touch the trunk, but do not press into it. The outer arm lies on the inner one.
         sum += 3 / 7 * over(into) + .3 / 7 * over(-into - (i ? .045 * k : .005));
       }
-      for (const { p, r } of hand) sum += over(trunk(p, r));
+      for (const { p, r } of hand) sum += 3 / 5 * over(trunk(p, r));
       for (const { p, r } of high.slice(3)) sum += 3 / 4 * over(trunk(p, r - .02));
       return { fore, hand, high };
     });
@@ -82,16 +87,17 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, scale: k, 
     };
     // The other one goes on between that arm and the ribs.
     const tuck = (arm, other, out) => {
-      const tips = arm.wrist.clone().lerp(arm.knuckle, 1.7), q = beside(other, tips, .7);
-      return over(tips.z + .02 * k - q.z) + .5 * over(out * (q.x - tips.x) - .015 * k) + over(other.elbow.y + .25 * upper - arm.knuckle.y);
+      const { tips, q, short } = under(arm, other, out);
+      return over(tips.z + .02 * k - q.z) + over(short) + over(other.elbow.y + .25 * upper - arm.knuckle.y);
     };
     sum += tuck(a, b, -1) + (holds ? hold : tuck)(b, a, 1);
-    sum *= 1e4;
+    sum *= 2e4;
     for (const [i, arm] of arms.entries()) {
       sum += ((x[6 * i] - .05) / .1) ** 2 + ((x[6 * i + 1] - .15) / .15) ** 2;
       // Up and down a wrist gives little.
       const [turn, rise] = bend(arm.wrist.clone().sub(arm.elbow), arm.knuckle.clone().sub(arm.wrist));
-      sum += .5 * (turn / 18) ** 2 + .5 * (rise / 9) ** 2;
+      // Inwards, round what it holds, it gives more.
+      sum += .5 * (turn / 25) ** 2 + .5 * (rise / 12) ** 2 + ((x[6 * i + 2] - .2) / .2) ** 2;
     }
     return sum;
   }
@@ -106,7 +112,7 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, scale: k, 
       }
       if (!better) step /= 2;
     }
-    if (now < best) { x = at; best = now; }
+    if (now < best && at[1] > 0 && at[7] > 0) { x = at; best = now; }
   }
   const arms = build(x), [a, b] = arms;
   const goal = (arm, to) => {
@@ -116,5 +122,5 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, scale: k, 
   // The forearm stays as it is between palm up and palm down.
   const round = (arm, other) => goal(arm, beside(other, middle(arm), .5).sub(middle(arm)).setY(0));
   const tucked = arm => goal(arm, gap(arm.knuckle).out.clone().negate().setY(0));
-  return { elbows: [a.elbow, b.elbow], hands: [tucked(a), holds ? round(b, a) : tucked(b)], strain: holds ? slack(b, a) : 0 };
+  return { elbows: [a.elbow, b.elbow], hands: [tucked(a), holds ? round(b, a) : tucked(b)], strain: Math.max(under(a, b, -1).short, holds ? slack(b, a) : under(b, a, 1).short) };
 }

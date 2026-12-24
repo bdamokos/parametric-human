@@ -59,7 +59,7 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
     left[use] = 0;
     const way = plan(use, k);
     // Arms that do not reach round the chest, or press into it, do something else.
-    if (way.strain < .2 && way.clearance.body > -.03 * scale) ways.push(way);
+    if (way.strain < (use === 'crossed' ? .03 : .2) && way.clearance.body > -.03 * scale) ways.push(way);
   }
   return { ...stance, ways: [null, ...ways], first: Math.floor(chance(20) * (ways.length + 1)), every: 24 + 14 * chance(21) };
 }
