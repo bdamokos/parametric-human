@@ -25,7 +25,7 @@ export const postures = {
   retroflex: { path: [[62, -9], [47.5, -1.5], [32, -1.6], [19.4, 4.2], [22.4, 14.4]], touch: [4, 0] },
   click: { path: [[63, -5], [47, 8], [32, 3], [18, 2], [10.8, 9]], touch: [[1, 0], [4, 0]] },
   click_dental: { path: [[63, -5], [47, 8], [31, 4], [15, 0], [3, .5]], touch: [1, -1.2] },
-  low: { path: [[63, -11], [48.5, -6.4], [31, -6.8], [17.2, -6.6], [9.4, -5.4]], free: 1 },
+  low: { path: [[63, -12], [49, -9.4], [33, -10.8], [20.4, -10.2], [13, -8]], free: 1 },
   back: { path: [[65, -6], [51.5, 4.4], [35, .4], [21, -4.6], [13.2, -5.4]], free: .6 },
   out: { path: [[54, -8], [33, -1.6], [11, -1.4], [-8, -3.4], [-18.5, -8.6]], free: .25 },
 };
@@ -114,7 +114,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       total += w;
     }
     // A tongue with nothing to do sinks behind the lower teeth of a wide mouth.
-    const sunk = smooth(.1, .3, Math.atan2(abs(s), c)) * max(0, 1 - total);
+    const sunk = smooth(.05, .2, Math.atan2(abs(s), c)) * max(0, 1 - total);
     const posture = sunk ? { ...asked, low: (asked.low ?? 0) + sunk } : asked;
     total += sunk;
     const share = total > 1 ? 1 / total : 1, points = line.map(p => onJaw(p).map(v => v * max(0, 1 - total)));
@@ -180,7 +180,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
         }
         const [oy, oz] = own(y, nz), low = wall(walls.lower, oy);
         let bed = oy < 52 ? ridges.lower.at(nx, oy) : NaN;
-        const inwards = smooth(3, 6, oy) * smooth(low - 3, low, abs(nx)) * smooth(YIELD - SLIDE / 2, YIELD + SLIDE / 2, bed - oz);
+        const inwards = smooth(3, 6, oy) * smooth(low - 4.5, low - 2, abs(nx)) * smooth(YIELD - SLIDE / 2, YIELD + SLIDE / 2, bed - oz);
         if (inwards) {
           const free = side * min(abs(nx), low), floor = maps.lower.edge.at(free, oy);
           nx += inwards * (free - nx);

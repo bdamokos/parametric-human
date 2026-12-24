@@ -231,10 +231,10 @@ def clear_curves(tree, points, radii):
     return keep
 
 
-def face_groom(frame):
+def face_groom(frame, names=('Human_brow_fibres', 'Human_lash_fibres')):
     """Comb the posed four-sided tubes from optics/fibres.mjs into Cycles curves."""
     parts = {m['material']: m for m in frame['meshes']}
-    required = {'Human_skin', 'Human_sclera', 'Human_cornea', 'Human_lash_fibres', 'Human_brow_fibres'}
+    required = {'Human_skin', 'Human_sclera', 'Human_cornea', *names}
     if not required.issubset(parts):
         return {}
     skin = parts['Human_skin']
@@ -267,8 +267,14 @@ def face_groom(frame):
         if brow:
             # Outer guides are longer and converge along the narrower
             # tail. Thin their follicles as the projected area shrinks.
-            half = len(guides)//2
-            u = (np.arange(len(guides)) % half) / (half-1)
+            # One brow follows the other in the list. A scar or a bald
+            # patch can leave them with different numbers of hairs.
+            leap = np.linalg.norm(np.diff(guides[:, 0], axis=0), axis=1)
+            first = int(leap.argmax()) + 1 if leap.max(initial=0) > .03 else len(guides)
+            each = np.arange(len(guides))
+            start = np.where(each < first, 0, first)
+            size = np.where(each < first, first, len(guides)-first)
+            u = (each-start) / np.maximum(size-1, 1)
             arch = np.clip((u-.35)/.56, 0, 1)
             density = 4 - 2.85*arch*arch*(3-2*arch)
             count = np.floor(density + random.random(len(guides))).astype(int)
@@ -284,7 +290,7 @@ def face_groom(frame):
             # Follow a local average of neighbouring guides. Roots come in
             # order from nose to temple on each side. Their spread across
             # the ridge sets the width, narrowing towards the tail.
-            around = np.clip(index[:, None] % half + np.arange(-22, 23), 0, half-1) + (index//half*half)[:, None]
+            around = np.clip((index-start[index])[:, None] + np.arange(-22, 23), 0, size[index][:, None]-1) + start[index][:, None]
             arch = np.average(guides[around], axis=1, weights=np.hanning(around.shape[1]))
             tangent = arch[:, -1]-arch[:, 0]
             cross = np.cross(forward, tangent)
@@ -360,10 +366,7 @@ def face_groom(frame):
         keep = clear_curves(obstacles, path, radius)
         return steps, path[keep], radius[keep], tone[keep].astype(np.float32)
 
-    return {
-        'Human_brow_fibres': fan(parts['Human_brow_fibres'], 6, brow=True),
-        'Human_lash_fibres': fan(parts['Human_lash_fibres'], 8, brow=False),
-    }
+    return {name: fan(parts[name], 6 if 'brow' in name else 8, brow='brow' in name) for name in names if len(parts[name]['positions'])}
 
 
 def strand_material(name, roughness):
