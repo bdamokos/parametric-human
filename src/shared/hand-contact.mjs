@@ -412,13 +412,13 @@ export function cornerAngle(P, face, k) {
 
 // Every sample of one surface that lies closer than `reach` to the other, with
 // the signed gap (negative inside), the normal and the triangle it belongs to.
-function probe(skin, samples, surface, reach, visit) {
+function probe(skin, samples, surface, reach, visit, beside, from, to) {
   const P = skin.posed, { rings, fans, faces, region, kin } = skin;
   const { chunks, whole, last } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
   // The nearest corner is at most .58 of an edge from the nearest point.
   const limit = Math.max(reach, .004) ** 2 + .0062 ** 2;
   // Only a few groups of the surface lie near a group of samples.
-  const theirs = samples.length ? bounds(skin, skin.surfaces[region[samples[0]]]) : null, beside = [];
+  const theirs = samples.length ? bounds(skin, skin.surfaces[region[samples[0]]]) : null;
   const nearby = at => {
     const list = [];
     for (let c = 0; c < chunks.length; c++) {
@@ -428,8 +428,8 @@ function probe(skin, samples, surface, reach, visit) {
     }
     return list;
   };
-  for (const i of samples) {
-    const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
+  for (let s = from; s < to; s++) {
+    const i = samples[s], x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
     if (x < whole[0] - reach || y < whole[1] - reach || z < whole[2] - reach || x > whole[3] + reach || y > whole[4] + reach || z > whole[5] + reach) continue;
     let best = limit, near = -1;
     // Start from the corner that was nearest before: most groups drop out at once.
@@ -502,6 +502,14 @@ function probe(skin, samples, surface, reach, visit) {
   }
 }
 
+function* probing(skin, samples, surface, reach, visit) {
+  const beside = [];
+  for (let from = 0; from < samples.length; from += 256) {
+    yield;
+    probe(skin, samples, surface, reach, visit, beside, from, Math.min(from + 256, samples.length));
+  }
+}
+
 // Visit all near contacts of the posed hand. `reach` is the gap to report. A
 // survey is kept until the hand moves, and answers any shorter reach as well.
 export function contacts(skin, reach, visit, { palm = true } = {}) {
@@ -536,12 +544,11 @@ function* looking(skin, reach) {
   };
   for (const [a, b] of pairs) {
     if (apart(a, b)) continue;
-    yield;
-    probe(skin, members[a], surfaces[b], reach, keep);
-    probe(skin, members[b], surfaces[a], reach, keep);
+    yield* probing(skin, members[a], surfaces[b], reach, keep);
+    yield* probing(skin, members[b], surfaces[a], reach, keep);
   }
   found.digits = found.count;
-  for (let d = 0; d < PALM; d++) if (!apart(d, PALM)) probe(skin, outer[d], surfaces[PALM], reach, keep);
+  for (let d = 0; d < PALM; d++) if (!apart(d, PALM)) yield* probing(skin, outer[d], surfaces[PALM], reach, keep);
   return found;
 }
 

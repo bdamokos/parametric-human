@@ -288,7 +288,11 @@ function torso(figure, fit) {
 }
 
 // The torso with the surface that hanging locks lie on.
-const settled = (figure, fit) => ({ ...measure(figure, fit), ...torso(figure, fit) });
+function* settled(figure, fit) {
+  const body = yield* measure(figure, fit);
+  yield;
+  return { ...body, ...torso(figure, fit) };
+}
 
 // The centreline of a lock rooted at `turn` and `t` on the scalp. It lies
 // over the head, at least `rest` millimetres off the scalp beyond its root,
@@ -821,7 +825,7 @@ const twistOut = defineStyle('twist_out', function* ({ crown, fit, low }) {
 }, coily);
 
 const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low, figure }) {
-  const body = settled(figure, fit);
+  const body = yield* settled(figure, fit);
   yield* cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   underlay(crown, fit, low);
   yield* ringlets(lengths, fit, low, generator(229), body, {
@@ -831,7 +835,7 @@ const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low,
 }, { ...curly, weight: (x, y) => smoothstep(-y, 40, 150) });
 
 const longCurls = defineStyle('long_curls', function* ({ crown, lengths, fit, low, figure }) {
-  const body = settled(figure, fit);
+  const body = yield* settled(figure, fit);
   yield* cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   lengths.weight = drape(body);
   underlay(crown, fit, low);
@@ -844,7 +848,7 @@ const longCurls = defineStyle('long_curls', function* ({ crown, lengths, fit, lo
 
 // Shoulder-length locs: over the shoulders at the back, to the collarbone in front.
 const locsStyle = defineStyle('locs', function* ({ lengths, fit, low, figure }) {
-  const body = settled(figure, fit);
+  const body = yield* settled(figure, fit);
   lengths.weight = drape(body);
   yield* locs(lengths, fit, low, generator(239), body);
 }, { ...coily, strands: strands('matted'), cards: strandCards, follicles() {

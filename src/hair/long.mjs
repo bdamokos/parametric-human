@@ -447,7 +447,7 @@ const original = { seed: 17, hem: 415, front: 335, part: .13 };
 
 function style(id, look = looks[id]) {
   return defineStyle(id, function* (build) {
-    const body = measure(build.figure, build.fit);
+    const body = yield* measure(build.figure, build.fit);
     build.lengths.weight = weigh(body);
     yield;
     // Loose lengths hide the nape and the ears.

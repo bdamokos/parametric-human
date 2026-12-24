@@ -19,7 +19,7 @@ import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from '.
 import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
-import { paintVeins } from './skin/veins.mjs';
+import { paintingVeins } from './skin/veins.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
 
 const { asset, targets } = contract;
@@ -243,7 +243,7 @@ function* veins(surface, amount, seed, { weight = 0, muscle = 0, muscle_upper = 
   if (amount <= .02) return [];
   const lean = Math.max(.15, Math.min(1.5, 1 - .8 * weight - .5 * body_fat_soft + .35 * Math.max(muscle, muscle_upper) + .35 * old));
   // Fat blurs their colour too, though the largest still show through.
-  return yield* paintVeins(surface, { amount, seed, raise: .85 * amount * lean, clear: Math.min(1, .25 + .75 * lean) });
+  return yield* paintingVeins(surface, { amount, seed, raise: .85 * amount * lean, clear: Math.min(1, .25 + .75 * lean) });
 }
 
 // What only a path tracer can use, made when an exporter asks for it.

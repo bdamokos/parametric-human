@@ -148,7 +148,8 @@ function* drawVeins(surface, { amount, seed }) {
 }
 
 /** One item of paint per vein, for `skinLayers`. `raise` is the height of a large vein in millimetres. */
-export function* paintVeins(surface, { amount, seed, raise, clear = 1 }) {
+export const paintVeins = (surface, options) => finish(paintingVeins(surface, options));
+export function* paintingVeins(surface, { amount, seed, raise, clear = 1 }) {
   return (yield* drawVeins(surface, { amount, seed })).map(({ points, radius, depth, ends, show, phase }) => {
     const n = points.length, x = new Float64Array(3 * n), length = new Float64Array(n);
     points.forEach((p, i) => {
