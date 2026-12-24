@@ -524,7 +524,9 @@ function sampleConversationTrack(person, t) {
     speaking: !!turn && t < turn.to,
     gesture: g && t < g.to ? g : null,
     hands,
-    shrug: g?.kind === 'shrug' ? person.size * rise(t, g.stroke - .08, g.apex) * (1 - rise(t, g.apex + .22, g.apex + .8)) : 0,
+    // The shoulders are still coming down when the next gesture starts.
+    shrug: person.gestures.reduce((most, { kind, stroke, apex }) => kind !== 'shrug' ? most :
+      Math.max(most, person.size * rise(t, stroke - .08, apex) * (1 - rise(t, apex + .22, apex + .8))), 0),
     head: { pitch: clamp(pitch, -13, 15), yaw, tilt: clamp(tilt, -11, 11) },
     brows: { expr_brow_raise: clamp(brow, 0, 1), expr_inner_brow_raise: clamp(brow * .72, 0, 1), expr_brow_furrow: furrow },
     lips: { expr_lip_part: lips },

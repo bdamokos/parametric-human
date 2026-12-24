@@ -203,12 +203,13 @@ export function claimConversation(mixer, plan, id, options = {}) {
     if (chest) Object.assign(aim, { frame: 'spine_03', position: position.applyMatrix4(chest).toArray(),
       palmNormal: palmNormal.transformDirection(chest).toArray(), fingerDir: fingerDir.transformDirection(chest).toArray() });
     else Object.assign(aim, { position: position.toArray(), palmNormal: palmNormal.toArray(), fingerDir: fingerDir.toArray() });
-    const point = pointing[side].findLast(({ from, to }) => t >= from && t < to);
-    if (!point) return aim;
-    const { g, from, up, down, to } = point;
-    const share = (up === null ? 1 : conversationEase((t - from) / (up - from))) * (down === null ? 1 : 1 - conversationEase((t - down) / (to - down)));
-    const goal = { ...pointAt(g, side, rig, t), grasp: aim.grasp };
-    return share === 1 ? goal : share ? { ...goal, share, over: { ...aim, weight: 1 } } : aim;
+    // Two targets in a row overlap: the next one blends in over what is left of the last.
+    return pointing[side].reduce((below, { g, from, up, down, to }) => {
+      if (t < from || t >= to) return below;
+      const share = (up === null ? 1 : conversationEase((t - from) / (up - from))) * (down === null ? 1 : 1 - conversationEase((t - down) / (to - down)));
+      const goal = { ...pointAt(g, side, rig, t), grasp: aim.grasp };
+      return share === 1 ? goal : share ? { ...goal, share, over: { ...below, weight: 1 } } : below;
+    }, aim);
   }
 
   const layers = {

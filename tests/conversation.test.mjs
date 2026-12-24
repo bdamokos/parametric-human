@@ -282,6 +282,55 @@ test('the chest turns back from a target without a snap when the talk goes on', 
   }
 });
 
+// Two targets for the same hand, `gap` seconds apart and `angle` degrees to the left.
+function pointTwice(seed, rig, gap, angles) {
+  const count = Math.round((6 + gap) / .42), [first, second] = angles.map(angle => new Vector3(...rig.forward)
+    .applyAxisAngle(new Vector3(0, 1, 0), angle * Math.PI / 180).multiplyScalar(2).add(new Vector3(...rig.eye)).add(new Vector3(0, -.3, 0)).toArray());
+  return planConversation({ seed, participants: [{ id: 'a', eye: rig.eye }], turns: [{ speaker: 'a',
+    words: Array.from({ length: count }, (_, i) => ({ word: 'other', start: i * .42, end: i * .42 + .36 })),
+    cues: [{ kind: 'point', t: 3, target: first, hand: 'r' }, { kind: 'point', t: 3 + gap, target: second, hand: 'r' }] }] });
+}
+
+test('the goal of a wrist passes from one target to the next without a jump', () => {
+  const arm = x => ({ shoulder: [x, 1.4, 0], length: .54, upper: .28 });
+  const rig = { eye: [0, 1.6, 0], forward: [0, 0, 1], left: [1, 0, 0], seated: false, arms: { l: arm(.18), r: arm(-.18) } };
+  const place = ({ position, share = 1, over }) => over ? place(over).lerp(new Vector3(...position), share) : new Vector3(...position);
+  for (const gap of [1, 1.5, 3]) for (const angles of [[-30, 30], [-60, 60]]) for (let seed = 0; seed < 6; seed++) {
+    const hands = claimConversation(createChannelMixer(), pointTwice(seed, rig, gap, angles), 'a', { rig })['conversation:hands'];
+    let before = null, path = 0;
+    for (let t = 2.8; t < 3.2 + gap; t += 1 / 120) {
+      const goal = hands(t).hands.hand_r, now = goal && place(goal);
+      if (now && before) {
+        const speed = now.distanceTo(before) * 120;
+        assert.ok(speed < 6, seed + ': ' + speed.toFixed(1) + ' m/s, ' + gap + ' s apart, at ' + t.toFixed(2) + ' s');
+        path += speed / 120;
+      }
+      before = now;
+    }
+    assert.ok(path > .3, 'the hand goes to the second target');
+  }
+});
+
+test('the wrist itself swings from one target to the next', t => {
+  const human = assembleHuman(syntheticHuman(), { level: 'live' }), rig = measureConversationRig(human), fps = 60;
+  t.after(() => human.dispose());
+  for (const gap of [1, 1.5, 3]) {
+    const plan = pointTwice(2, rig, gap, [-60, 60]), mixer = createChannelMixer(), layers = claimConversation(mixer, plan, 'a', { rig });
+    const frame = t => mixer.mix(t, { surfaceY: 0 }, layers), show = t => human.setPose(frame(t)), from = 2, to = 3.3 + gap;
+    const arm = planArmMotion(human.skeleton, t => frame(t).hands, { from, to, pose: show, spine: false });
+    let before = null, fastest = 0;
+    for (let t = from; t < to; t += 1 / fps) {
+      show(t);
+      arm.solve(t);
+      human.root.updateMatrixWorld(true);
+      const now = human.bones.hand_r.getWorldPosition(new Vector3());
+      if (before) fastest = Math.max(fastest, now.distanceTo(before) * fps);
+      before = now;
+    }
+    assert.ok(fastest > .8 && fastest < 4, fastest.toFixed(2) + ' m/s with ' + gap + ' s between the targets');
+  }
+});
+
 test('finger counting changes the intended digit and blends the next count in on the beat', () => {
   function frame(countFrom) {
     const plan = planConversation({ participants: [{ ...participants[0], countFrom }], turns: [{
@@ -297,6 +346,20 @@ test('finger counting changes the intended digit and blends the next count in on
   assert.ok(one.thumb.flex < 0 && one.index.mcp > 55);
   assert.ok(two.index.mcp < 5 && two.middle.mcp > 55);
   assert.ok(other.index.mcp < 5 && other.thumb.flex > 16);
+});
+
+test('the shoulders come down from a shrug smoothly when another gesture follows at once', () => {
+  const speech = Array.from({ length: 14 }, (_, i) => ({ word: 'other', start: i * .42, end: i * .42 + .36 }));
+  for (const gap of [.45, .6, .9]) for (let seed = 0; seed < 8; seed++) {
+    const plan = planConversation({ seed, participants: [participants[1]], turns: [{ speaker: 'b', words: speech, cues: [{ kind: 'shrug', t: 2 }, { kind: 'beat', t: 2 + gap }] }] });
+    let before = 0, most = 0;
+    for (let t = 1; t < 4.5; t += 1 / 120) {
+      const { shrug } = sampleConversation(plan, 'b', t);
+      assert.ok(Math.abs(shrug - before) < .08, seed + ': ' + before.toFixed(2) + ' to ' + shrug.toFixed(2) + ' at ' + t.toFixed(2) + ' s');
+      most = Math.max(most, before = shrug);
+    }
+    assert.ok(most > .5);
+  }
 });
 
 test('a shrug lifts both shoulders while both hands stay with their props', () => {
