@@ -354,7 +354,7 @@ export function lasting(s, y, age, own = () => 1) {
   const throat = smooth(.725, .765, y) * smooth(.24, .18, d), cheek = smooth(.105, .13, d) * smooth(.25, .22, d) * smooth(.42, .47, y) * smooth(.7, .65, y);
   return [
     min(1, .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .8 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .5 * L.mouth * skin * (1 - front) + .14 * all)),
-    min(1, .6 * lips + min(.56, .04 + here * (.34 * L.smile + .22 * L.mouth)) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .6 * L.mouth * skin * (1 - max(smile, bracket)) + .8 * L.mouth ** 2 * cheek + .16 * all)),
+    min(1, .6 * lips + min(.56, .04 + here * (.34 * L.smile + .22 * L.mouth)) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .6 * L.mouth * skin * (1 - max(min(1, 2 * smile), bracket)) + .8 * L.mouth ** 2 * cheek + .16 * all)),
   ];
 }
 
