@@ -271,7 +271,7 @@ function cut(spec, levels) {
       // as it must to pass. Where it cannot pass, it ends on the shoulder.
       const way = abs(angle) < 1.72 ? 1 : -1, blocked = (p, shift) => p.y < m.top(p.x, p.z + way * shift) + 24 + (spec.rigid ? 30 * smoothstep(-p.z, 20, 70) : 0);
       // At the back even a short cut lies over the slope of the neck.
-      const most = falls ? 84 : abs(angle) > 2.2 ? 36 : 0, need = fall.map(p => {
+      const most = falls ? 84 : abs(angle) > 2.2 ? 24 : 0, need = fall.map(p => {
         for (let shift = 0; shift <= most; shift += 6) if (!blocked(p, shift)) return shift;
         return Infinity;
       });
