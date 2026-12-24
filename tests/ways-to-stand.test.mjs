@@ -7,6 +7,7 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createIdleLife, planStanding } from 'parametric-human/solvers';
+import { createBodyEnvelope } from '../src/shared/body-envelope.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3()), turned = (human, name) => human.bones[name].getWorldQuaternion(new Quaternion());
@@ -129,6 +130,23 @@ test('who waits looks from place to place and rests on each, and a portrait keep
   const waits = look({ standing }), sits = look({});
   assert.ok(waits.round > 8 && waits.round < 30 && waits.rests > .8, JSON.stringify(waits));
   assert.ok(sits.round < 8, JSON.stringify(sits));
+});
+
+test('elbows stay beside the trunk while clasped hands go with the weight', () => {
+  const body = createBodyEnvelope(human.skeleton), out = new Vector3();
+  let least = Infinity, where;
+  for (const seed of [101, 12]) {
+    const standing = planStanding(human, { seed, uses: ['clasp'] }), idle = createIdleLife({ seed, standing, way: 1 });
+    for (let t = 0; t < 40; t += 4) {
+      show(human, idle.sample(t, { pose: { surfaceY: 0 } }).pose);
+      const trunk = body.read([], 1);
+      for (const a of ['l', 'r']) for (const u of [0, .25]) {
+        const gap = body.distance(trunk, at(human, 'lowerarm_' + a).lerp(at(human, 'hand_' + a), u), out);
+        if (gap < least) [least, where] = [gap, `${a} of ${seed} at ${t} s`];
+      }
+    }
+  }
+  assert.ok(least > .015, `the middle of an arm is ${1000 * least} mm from the trunk: ${where}`);
 });
 
 test('misspelt options and ways that do not exist are refused', () => {
