@@ -407,7 +407,7 @@ function cut({ field: reshape = field => field, ...spec }) {
     const cover = spec.cover ? spec.cover(field) : softNape(field, hairlineCover(field.outline));
     return spec.beside ? partedCover(cover, spec.beside) : cover;
   };
-  return { build, follicles };
+  return { build, follicles, options: ['sideburn'] };
 }
 // Short ends point every way, which spreads their highlights.
 const strands = (id, color, studio, own) => strandMaterial(id, color, studio, own, { width: .5 });
