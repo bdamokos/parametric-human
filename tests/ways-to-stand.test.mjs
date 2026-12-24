@@ -188,12 +188,13 @@ else for (const [file, uses, recipe] of [
   assert.ok(jolt < .005, `${when} jolts by ${1000 * jolt} mm between pictures`);
   if (uses[0] !== 'crossed') return;
   // Each arm goes in one go, there and back, and takes another way back: both
-  // let go at once and fall apart sooner than they folded.
+  // let go at once and fall apart sooner than they folded. Then one goes on to the
+  // pocket.
   const { lead, seconds, leaves, sides } = ways[1], chest = human.bones.spine_03, take = (from, long) => {
     const path = Array.from({ length: Math.ceil(30 * long) }, (_, i) => { show(human, idle.sample(from + i / 30, { pose: { surfaceY: 0 } }).pose); return sides.map(side => chest.worldToLocal(at(human, 'hand_' + side[0]))); });
     return sides.map((_, k) => path.map(hands => hands[k]));
   };
-  const there = take(begin * every, lead + seconds + .3), back = take((begin + 1) * every, leaves + .3);
+  const there = take(begin * every, lead + seconds + .3), back = take((begin + 1) * every, leaves);
   assert.ok(leaves < .8 * seconds, `opening takes ${leaves} s, folding ${seconds} s`);
   for (const [k, side] of sides.entries()) {
     for (const [name, path] of [['folds', there[k]], ['opens', back[k]]]) {
