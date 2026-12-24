@@ -125,7 +125,7 @@ export function vaccineScars({ country, born, age, tone = 3 }, hash) {
   const spread = Array.from({ length: 5 }, next), about = (middle, wide, x) => Math.round(middle + wide * (2 * x - 1)), side = TABLE[country]?.bcg?.side ?? 'left', seed = Math.floor(1e6 * next());
   const single = u < rates.bcg_scar, stamp = !single && u < rates.bcg_scar + rates.bcg_multipuncture_scar;
   // Where the deltoid ends. Smallpox lies higher, so that both have room.
-  if (single) marks.push({ id: over ? 'keloid' : 'bcg_scar', at: 'upper_arm', side, size: over ? about(14, 4, spread[0]) : about(6, 1.6, spread[0]), shift: [about(0, 5, spread[1]), about(4, 6, spread[2])], turn: about(0, 40, spread[3]), seed });
+  if (single) marks.push({ id: over ? 'keloid' : 'bcg_scar', at: 'upper_arm', side, size: over ? about(14, 4, spread[0]) : about(7.5, 1.6, spread[0]), shift: [about(0, 5, spread[1]), about(4, 6, spread[2])], turn: about(0, 40, spread[3]), seed });
   if (stamp) marks.push({ id: 'bcg_multipuncture_scar', at: 'upper_arm', side, size: about(28, 1, spread[0]), shift: [about(0, 5, spread[1]), about(-4, 5, spread[2])], turn: about(0, 8, spread[3]), seed });
   if (v < rates.smallpox_scar) marks.push({ id: 'smallpox_scar', at: 'upper_arm', side: 'left', size: about(12, 3, spread[4]), shift: [about(2, 6, spread[3]), about(30, 5, spread[0])], turn: about(0, 170, spread[1]), seed: seed + 1 });
   return marks;

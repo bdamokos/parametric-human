@@ -149,11 +149,11 @@ const KINDS = {
   } },
   // A small round scar, a little raised, with a puckered middle.
   bcg_scar: { size: 7, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), low = .3 + .2 * next(), long = 1 + .35 * next(), light = 1 / (1 + 2.5 * skin.melanin);
+    const next = random(seed), low = .42 + .22 * next(), long = 1 + .35 * next(), light = 1 / (1 + 2.5 * skin.melanin);
     // On fair skin two of three stay pinkish brown. The others, and those on dark skin, are paler than the skin.
-    const pink = next() < .65 ? light : .25 * light, count = 3 + floor(4 * next()), dents = Array.from({ length: count }, (_, i) => {
+    const pink = next() < .65 ? light : .25 * light, count = 3 + floor(4 * next()), off = .16 * size * (next() - .5), dents = Array.from({ length: count }, (_, i) => {
       const t = 2 * PI * (i + .7 * next()) / count, far = size * (.12 + .18 * next());
-      return [far * cos(t), far * sin(t) / long, size * (.13 + .09 * next()), .5 + .5 * next()];
+      return [far * cos(t) + off, far * sin(t) / long - off, size * (.11 + .13 * next()), .4 + .6 * next()];
     });
     return { reach: 1.1 * size, paint(x, y, out) {
       // A few dents run together, with paler strands between them.
@@ -161,7 +161,7 @@ const KINDS = {
       const r = far / (.5 * size) + .26 * smooth(.1 * size, .5 * size, far) * noise(1.6 * a + 3, 1.6 * b, seed) + .2 * noise(x / (.3 * size) + 5, y / (.3 * size), seed + 9), core = strength * smooth(1.35, .65, r);
       let dent = 0;
       for (const [u, v, wide, deep] of dents) dent = max(dent, deep * smooth(1.5, .2, hypot(x - u, y - v) / wide + .3 * noise(x, y, seed + 8)));
-      put(out, core, { blood: pink * (.14 + .34 * dent), melanin: pink * (.02 + .14 * dent) - (1 - pink) * (.1 + .32 * skin.melanin) * (1 - .55 * dent), gloss: .25, plain: .5 });
+      put(out, core, { blood: pink * (.26 + .4 * dent), melanin: pink * (.07 + .2 * dent) - (1 - pink) * (.1 + .32 * skin.melanin) * (1 - .55 * dent), gloss: .3, plain: .75 });
       put(out, strength, { height: .12 * bell(r, 1, .28) - low * dent * smooth(1.2, .8, r) });
     } };
   } },
@@ -188,7 +188,7 @@ const KINDS = {
   } },
   // A sunken scar with an uneven, pitted floor. Folds run in from the skin around it.
   smallpox_scar: { size: 12, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), deep = .75 + .4 * next(), long = 1.05 + .3 * next(), many = 8 + floor(7 * next());
+    const next = random(seed), deep = .95 + .35 * next(), long = 1.05 + .3 * next(), many = 8 + floor(7 * next());
     const pits = Array.from({ length: 4 + floor(4 * next()) }, () => {
       const t = 2 * PI * next(), far = .3 * size * sqrt(next());
       return [far * cos(t), far * sin(t) / long, size * (.06 + .07 * next()), .4 + .6 * next()];
