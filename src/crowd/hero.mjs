@@ -48,6 +48,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // The skin of a hand seen from afar can wait until its fingers have turned a
   // little further: this many radians for a figure one pixel tall.
   const bends = 70, hands = human.lod.flat().filter(({ geometry }) => geometry?.userData.rounded);
+  let stillness = 0;
   const cast = on => { for (const mesh of casters) mesh.castShadow = on; };
   cast(false);
 
@@ -102,8 +103,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
     if (seconds >= start) return spot.lerpVectors(was, member.position, (seconds - start) / (end - start));
     return spot.set(0, 0, (seconds - end) * member.person.clips[member.clip].speed * member.rate).applyAxisAngle(up, member.heading).add(member.position);
   };
-  function put(seconds) {
+  function put(seconds, seen = true) {
     const list = plays(seconds);
+    for (const { userData } of hands) userData.stillness = seen ? stillness : Infinity;
     // Solvers for the feet work in world space, so pose the figure on its own.
     human.root.removeFromParent();
     for (const { holder } of holders) {
@@ -172,6 +174,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // Cloth and hair have to swing for `settles` seconds before anybody sees them.
   // They start that long ago and catch up, so it doesn't take that long.
   function catchUp(seconds, dt) {
+    hero.swung = seconds;
     if (Number.isNaN(run)) {
       flow.restart();
       flow.step(run = seconds - settles, true, 0, false);
@@ -242,7 +245,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     human, seat,
     // For the crowd: whether the cloth has to be solved, how many milliseconds
     // that takes, when it was last done, and whether the GPU has everything.
-    waits: false, cost: 0, solved: -Infinity,
+    waits: false, cost: 0, solved: -Infinity, swung: NaN,
     get sent() { return sent; },
     get shown() { return cover > 0; },
     get behind() { return !Number.isNaN(run); },
@@ -282,6 +285,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (!near || !able || !inView || wait && !target) return 0;
       const gap = seconds - last, dt = gap >= 0 && gap < 1 ? gap : 0;
       last = seconds;
+      for (const { userData } of hands) userData.stillness = stillness = bends / pixels;
       if (read) {
         // Whoever moves the figure may move it about, too, and on its own: poses
         // are made in world space. The crowd says where it stands.
@@ -317,7 +321,6 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (cover < 0) cover = 0;
       seat.visible = cover > 0;
       detail.fit(member.person.height / pixels);
-      for (const { userData } of hands) userData.stillness = bends / pixels;
       cast(cover >= .5);
       veil.draw(1 - cover, seat, human.skeleton, pixels / member.person.height);
       return cover;

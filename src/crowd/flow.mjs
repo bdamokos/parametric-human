@@ -6,7 +6,7 @@ import { createHairPhysics } from '../solvers/hair-physics.mjs';
 // Longer than this between two moments is a cut: cloth and hair start afresh.
 export const cut = .25;
 
-// `move(t)` puts the figure where it is at a moment, in seconds, with its
+// `move(t, seen)` puts the figure where it is at a moment, in seconds, with its
 // matrices up to date. Without `dressed` only the hair moves.
 export function createFlow(human, move, dressed = true) {
   const cloth = dressed && createGarmentMotion(human), hair = createHairPhysics(human), lead = cloth || hair, last = new Map([cloth, hair].filter(Boolean).map(part => [part, NaN]));
@@ -23,7 +23,7 @@ export function createFlow(human, move, dressed = true) {
   // being laid on the figure, which is most of the work.
   function step(t, drape = true, rate = 60, seen = true) {
     const gap = t - last.get(hair), half = gap <= cut && gap * rate > 1.5 ? step(t - gap / 2, drape, 0, false) : 0;
-    move(t);
+    move(t, seen);
     const swung = drape && cloth ? swing(cloth, t, seen) : 0;
     swing(hair, t, seen);
     return half + swung;

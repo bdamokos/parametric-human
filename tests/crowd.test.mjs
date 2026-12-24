@@ -628,8 +628,10 @@ test('while a figure takes over it is hidden in the part of a pixel that its dou
 
 test('a figure gets ready behind its double in a few pictures, and keeps moving when the clip starts over', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
+  // The skin of the hands is most of a step, so it waits until somebody sees it.
+  const [hand] = human.lod[0].filter(({ geometry }) => geometry?.userData.rounded), idle = [];
   let steps = 0;
-  const release = crowd.promote(member, human, { clips: { nod: { ...nod, settle: 1, pose(h, t) { steps++; nod.pose(h, t); } } }, at: 420 }), { seat } = member.hero, seen = [];
+  const release = crowd.promote(member, human, { clips: { nod: { ...nod, settle: 1, pose(h, t) { steps++; idle.push(hand.userData.stillness === Infinity); nod.pose(h, t); } } }, at: 420 }), { seat } = member.hero, seen = [];
   let before = 0;
   for (let f = 0; f < 200; f++) {
     steps = 0;
@@ -644,6 +646,8 @@ test('a figure gets ready behind its double in a few pictures, and keeps moving 
   const first = seen.findIndex(v => v >= 0);
   assert.ok(first < 59 && seen.indexOf(1) - first > 50 && seen.slice(125).every(v => v === 1), seen.join(' '));
   assert.ok(before > 40, `${before} steps before it shows`);
+  const looks = idle.indexOf(false);
+  assert.ok(looks >= before - 1 && !idle.slice(looks).some(Boolean), idle.map(Number).join(''));
   // Longer steps would throw cloth and hair further, so it takes two of them.
   const count = [1 / 30, 1 / 20, 1 / 12].map(later => { steps = 0; crowd.update(camera, 199 / 60 + later, { height: 1080 }); return steps; });
   assert.deepEqual(count, [2, 1, 2]);
