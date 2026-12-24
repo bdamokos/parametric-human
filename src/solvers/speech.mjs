@@ -338,9 +338,11 @@ export function sampleViseme(timeline, t) {
   const raise = upper * free * flat;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
   const shut = even(seal, .25), bitten = even(bite, .2);
+  // Everyday p, b and m roll the lips in. Pressing them hard would raise the corners
+  // and fold the cheeks.
   const morphs = {
     jaw_open: jaw * (1 - .93 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
-    expr_lip_seal: 1 - (1 - shut) * (1 - narrow * (1 - .8 * bite)), expr_lip_press: .6 * seal ** 3, expr_lip_roll: .6 * seal ** 3 * flat, expr_lip_tuck: bitten,
+    expr_lip_seal: 1 - (1 - shut) * (1 - narrow * (1 - .8 * bite)), expr_lip_press: .15 * seal ** 3, expr_lip_roll: .5 * seal ** 3 * flat, expr_lip_tuck: bitten,
     expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: part * free, expr_lower_lip_depress: lower * free * flat,
     expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
     expr_lip_pucker: pucker * (1 - .7 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),

@@ -13,20 +13,21 @@ const CHAIN = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
 // Joints from the root to the tip as [backwards from the upper incisors, up from
 // their edge] in mm. `touch` places the back of the tongue at one or more
 // points of the curve that far below the roof of the mouth. A `free` posture
-// rides on the jaw by that share, the others are held to the skull.
+// rides on the jaw by that share, or by one for each joint, the others are held to
+// the skull. A tip with no work of its own rests behind the lower teeth.
 // Articulation places follow Ladefoged and Johnson, A Course in Phonetics.
 export const postures = {
   dental: { path: [[60, -9], [42, -1], [25, -1.6], [8, -4.6], [-5, -3.4]], touch: [4, 1.8, 1.5] },
   alveolar: { path: [[61, -9], [45, -2], [29, -2], [15, -1], [8, 5.6]], touch: [4, 0] },
   sibilant: { path: [[61, -9], [46, .5], [30.5, 4.6], [16.8, 8.4], [9.6, 5]], touch: [3, 1.1] },
   postalveolar: { path: [[62, -8.5], [47.5, 1.5], [32.5, 8], [20.5, 10.6], [12.6, 6.4]], touch: [3, 1.6] },
-  palatal: { path: [[60, -8], [45, 4.4], [29.5, 9.6], [16.8, 3.4], [9, -1.8]], touch: [2, 2] },
-  velar: { path: [[63, -5], [47, 8], [31.5, 3], [19, -2.6], [11.4, -4.6]], touch: [1, 0] },
+  palatal: { path: [[60, -8], [45, 4.4], [29.5, 9.6], [17.4, 2.6], [9.8, -5.4]], touch: [2, 2], free: [0, 0, 0, .4, 1] },
+  velar: { path: [[63, -5], [47, 8], [31.5, 3], [18.6, -2.6], [10.4, -5.6]], touch: [1, 0], free: [0, 0, 0, .6, 1] },
   retroflex: { path: [[62, -9], [47.5, -1.5], [32, -1.6], [19.4, 4.2], [22.4, 14.4]], touch: [4, 0] },
   click: { path: [[63, -5], [47, 8], [32, 3], [18, 2], [10.8, 9]], touch: [[1, 0], [4, 0]] },
   click_dental: { path: [[63, -5], [47, 8], [31, 4], [15, 0], [3, .5]], touch: [1, -1.2] },
-  low: { path: [[63, -12], [49, -9.4], [33, -10.8], [20.4, -10.2], [13, -8]], free: 1 },
-  back: { path: [[65, -6], [51.5, 4.4], [35, .4], [21, -4.6], [13.2, -5.4]], free: .6 },
+  low: { path: [[63, -12], [48.5, -9], [32.5, -8.2], [18.5, -6], [10, -6.8]], free: 1 },
+  back: { path: [[65, -6], [51.5, 4.4], [35, .4], [20.4, -4.6], [12, -6]], free: [.6, .6, .6, .8, 1] },
   out: { path: [[54, -8], [33, -1.6], [11, -1.4], [-8, -3.4], [-18.5, -8.6]], free: .25 },
 };
 
@@ -52,7 +53,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       if (height === height) own[k][1] = height - above[k] - gap;
       else own[k][1] = -above[k] - gap;
     }
-    return [name, { path: own, free }];
+    return [name, { path: own, free: own.map((_, k) => free[k] ?? free) }];
   }));
 
   const cleanup = [], meshes = [];
@@ -122,8 +123,8 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       const w = posture[name] * share, { path, free } = shapes[name];
       if (w) path.forEach((p, k) => {
         const q = onJaw(p);
-        points[k][0] += w * (p[0] + free * (q[0] - p[0]));
-        points[k][1] += w * (p[1] + free * (q[1] - p[1]));
+        points[k][0] += w * (p[0] + free[k] * (q[0] - p[0]));
+        points[k][1] += w * (p[1] + free[k] * (q[1] - p[1]));
       });
     }
     // The root hangs on the jaw, whatever the front of the tongue does.

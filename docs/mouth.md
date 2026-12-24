@@ -41,11 +41,11 @@ Weights run from 0 to 1 and add up. [Facial expression](facial-expression.md) dr
 | `alveolar` | Tip on the ridge behind the upper teeth, as in *t*, *d*, *n* and *l* |
 | `sibilant` | Blade just short of that ridge with the tip low, as in *s* |
 | `postalveolar` | Blade raised behind the ridge, as in *sh* |
-| `palatal` | Middle close to the hard palate, as in *ee* |
+| `palatal` | Middle close to the hard palate, tip behind the lower teeth, as in *ee* |
 | `velar` | Back on the soft palate, as in *k* and *g*, and to start a swallow |
 | `retroflex` | Tip curled up and back towards the palate, as in some kinds of *r* |
 | `click`, `click_dental` | Held at the back and at the tip, on the ridge or the teeth, with a hollow between, as in [clicks](speech.md#clicks) |
-| `low` | Flat behind the lower teeth, as in *ah* and a yawn |
+| `low` | Flat, level with the lower teeth and with the tip behind them, as in *ah* and a yawn |
 | `back` | Drawn back and bunched, as in *oo* |
 | `out` | Resting over the lower lip, beyond the teeth |
 
