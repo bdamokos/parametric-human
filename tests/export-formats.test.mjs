@@ -185,7 +185,7 @@ test('eyes keep their pupil, iris and white in the files, from the lightest leve
     const human = assembleHuman(syntheticHuman(), { level, irisHex: '#4a7fc0' }), rig = rigFigure(human, { include: mesh => /eyes/.test(mesh.name) && mesh.visible, expressions: false });
     for (const [format, eyes] of [['GLB', eyesOfGLB(await writeGLB(rig))], ['USDZ', eyesOfUSDZ(await writeUSDZ(rig))]]) {
       // For a crowd the synthetic eye has few triangles: one ring holds pupil and iris.
-      const coarse = level === 'crowd', [pupil, iris, white] = [[0, .2], coarse ? [0, .2] : [.32, .44], [.62, .9]].map(([from, to]) => {
+      const coarse = level === 'crowd', [pupil, iris, white] = [[0, coarse ? .2 : .15], coarse ? [0, .2] : [.32, .44], [.62, .9]].map(([from, to]) => {
         const own = eyes.filter(e => e.angle > from && e.angle < to);
         assert.ok(own.length, level + ' ' + format + ' has triangles from ' + from);
         return [0, 1, 2].map(c => own.reduce((sum, e) => sum + e.color[c], 0) / own.length);
@@ -224,7 +224,8 @@ test('a walk stays at the origin, or starts there and travels', needsBases, asyn
       assert.ok(Math.hypot(pelvis.x, pelvis.z) < .1, 'the hips stay over the root');
     }
     // Both ends of the loop show the same body.
-    for (let k = 4; k < 4 * n; k++) assert.ok(Math.abs(clip.rotations[k] - clip.rotations[4 * last * n + k]) < .02, rig.joints[k >> 2].name);
+    for (let k = 4; k < 4 * n; k++) assert.ok(Math.abs(clip.rotations[k] - clip.rotations[4 * last * n + k]) < 1e-3, rig.joints[k >> 2].name);
+    for (let k = 3; k < 3 * n; k++) assert.ok(Math.abs(clip.translations[k] - clip.translations[3 * last * n + k]) < 1e-3, rig.joints[Math.floor(k / 3)].name);
     human.setPose({});
     assert.ok(human.bones.pelvis.getWorldPosition(new Vector3()).setY(0).length() < .1, 'the figure is back');
     const usdz = await writeUSDZ(rig, { clips: [clip] }), view = new DataView(usdz.buffer, usdz.byteOffset), start = 30 + view.getUint16(26, true) + view.getUint16(28, true);

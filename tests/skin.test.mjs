@@ -118,7 +118,7 @@ if (folder) test('living skin on a real base', async t => {
 
   await t.test('folds open where an expression presses the skin, and only there', async () => {
     // A layer of lines, across the face (0) or down it (1), and a box of the face map.
-    const places = { forehead: [0, [0, .15], [.1, .25]], frown: [1, [0, .035], [.24, .32]], eye: [0, [.165, .22], [.3, .4]], fold: [1, [.07, .14], [.46, .56]], lips: [1, [0, .05], [.5, .62]] };
+    const places = { forehead: [0, [0, .15], [.1, .25]], frown: [1, [0, .035], [.24, .32]], eye: [0, [.165, .22], [.3, .4]], fold: [1, [.06, .14], [.46, .56]], lips: [1, [0, .05], [.5, .62]] };
     const own = { expr_brow_raise: ['forehead'], expr_brow_furrow: ['frown'], expr_lip_pucker: ['lips', 'fold'], expr_nose_wrinkle: ['fold'], expr_smile_duchenne: ['fold', 'eye'], expr_upper_lip_raise_l: ['fold'] };
     for (const source of [base, await loadHuman(join(folder, 'male_base.glb'))]) {
       const h = assembleHuman(source, { level: 'live', wardrobe: ['basic_top', 'trousers'] }), { uv } = bodyOf(h).geometry.attributes;

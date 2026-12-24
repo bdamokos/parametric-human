@@ -74,7 +74,7 @@ Only the level on display is solved. The first pose after `setLOD(0)` brings the
 | `expr_brow_furrow` | Corrugator (AU4) | Brows down and together |
 | `expr_smile_duchenne` | Zygomaticus and orbicularis (AU12 + AU6) | Corners of the mouth, cheeks and lower lids |
 
-Use both raises together for surprise or interest. The inner raise alone looks sad or worried, and the outer raise alone sceptical. Skin slides over the forehead as the brows rise. In a full smile the lower lid straightens and rises over the edge of the iris, and the upper lid comes down a little. However many targets pull at it, the lower lid closes at most 54% of the opening.
+Use both raises together for surprise or interest. The inner raise alone looks sad or worried, and the outer raise alone sceptical. Skin slides over the forehead as the brows rise. In a full felt smile the lower lid straightens and rises over the edge of the iris, and the upper lid stays where it is. However many targets pull at it, the lower lid closes at most 54% of the opening.
 
 ## Rendering offline
 

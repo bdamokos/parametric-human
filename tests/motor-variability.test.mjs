@@ -121,9 +121,10 @@ test('a varied walk still ends on its mark, on feet that stay put', () => {
   const route = { targetPos: { x: 1.5, z: 9 }, targetYaw: .3 };
   const human = assembleHuman(syntheticHuman());
   const plan = options => planFootsteps({ skeleton: human.skeleton, ...route, ...options });
-  const even = plan(), varied = plan({ variability: 1, seed: 4 });
+  const even = plan({ variability: 0 }), varied = plan({ variability: 1, seed: 4 });
   const numbers = p => JSON.stringify(p);
   assert.equal(numbers(plan({ variability: 0, seed: 4 })), numbers(even));
+  assert.equal(numbers(plan()), numbers(plan({ variability: 1, seed: 0 })));
   assert.equal(numbers(plan({ variability: 1, seed: 4 })), numbers(varied));
   assert.equal(varied.steps.length, even.steps.length);
   for (const side of ['left', 'right']) {

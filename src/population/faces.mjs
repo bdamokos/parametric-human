@@ -18,12 +18,12 @@ const OWN = ['nose_tilt', 'lips', 'brow_height', 'eye_tilt'], UNEVEN = ['nose_si
 // two bases have. Set so that sampled people have the face length, jaw, nose
 // and mouth widths of the NIOSH survey.
 const SEX = {
-  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: .4, jaw_width: -.05, chin_width: -.3, mouth_width: .45, eye_distance: .45, brow_height: .5, brow_ridge: -.75 },
-  male: { nose_width: .1, jaw_width: -.7, chin_width: .25, cheekbones: .35, mouth_width: .75, brow_height: .05, brow_ridge: .5 },
+  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: -.05, jaw_width: -.25, chin_width: -.5, mouth_width: .45, eye_distance: .45, brow_height: .5, brow_ridge: -.75 },
+  male: { nose_width: .1, lips: -.55, jaw_width: -.7, chin_width: .25, cheekbones: .35, mouth_width: .75, brow_height: .05, brow_ridge: .5 },
 };
 // One standard deviation in units of a trait, from the same survey where it
 // measures the trait. Large ones level off towards the end of the range.
-const SPREAD = { lips: .8, brow_height: .7, mouth_width: .5, jaw_width: .5, chin_height: .6, nose_width: .6, nose_length: .75, nose_projection: .75, eye_distance: .65, usual: .55 };
+const SPREAD = { lips: .8, brow_height: .7, mouth_width: .5, jaw_width: .5, chin_height: .6, nose_width: .6, nose_length: .75, nose_projection: .75, eye_distance: .65, eye_tilt: .7, usual: .55 };
 const levelled = x => x / (1 + x ** 4) ** .25;
 // `face_narrow` by sex: mean at a body mass index of 25, change with every
 // point of it, and spread. Cheeks and jaw widen with body mass as they do in
@@ -34,10 +34,11 @@ const NARROW = { female: [.25, -.055, .25], male: [.45, -.06, .25] };
 // about half of what direct measurements found between Kenyans or African Americans
 // and white North Americans (Virdi 2019): a nose 8 to 9 mm wider and 3 to 4 mm
 // shorter, lips 4 to 6 mm higher each, eyes 3 mm longer. Eyes with a fold often have
-// a plain lid, and the nose is broader and flatter than in white North Americans
-// (Jayaratne 2014, Farkas 2005). The spread stays as wide as everybody's.
+// a plain lid and lie further apart and less deep, and the nose is broader and flatter
+// than in white North Americans (Jayaratne 2014, Farkas 2005, Le 2002). The spread
+// stays as wide as everybody's.
 const LOOK = {
-  folded: { inner_fold: 1.25, lid_crease: -.55, lid_hood: .3, nose_root: -.5, nose_projection: -.35, nose_width: .35, brow_ridge: -.3, cheekbones: .25 },
+  folded: { inner_fold: 1.35, lid_crease: -.8, lid_hood: .3, eye_depth: -.6, eye_distance: .4, eye_width: -.3, eye_tilt: .35, nose_root: -.6, nose_projection: -.35, nose_width: .45, brow_ridge: -.4, cheekbones: .35 },
   coiled: { nose_width: .8, nose_length: -.5, nose_root: -.3, nose_wings: .3, lips: .8, lip_balance: .3, mouth_projection: .3, eye_width: .4 },
 };
 function meansOf(own, { folded, coiled }, weight) {
@@ -79,18 +80,19 @@ const KIND = {
 };
 const KINDS = ['inner_fold', 'brow_arch', 'lip_balance', 'mouth_corners', 'ear_angle', 'forehead_slope', 'cheek_fold'];
 const KIND_MEAN = {
-  female: { lid_crease: .3, brow_thickness: -.55, brow_arch: .4, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.45, ear_size: -.25, lip_bow: .1 },
-  male: { lid_crease: .15, lid_hood: .15, brow_thickness: .4, brow_arch: -.15, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
+  female: { eye_opening: .45, lid_crease: .3, brow_thickness: -.55, brow_arch: .4, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.7, ear_size: -.25, lip_bow: .1 },
+  male: { eye_opening: .25, lid_crease: .15, lid_hood: .15, brow_thickness: .4, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
 };
-const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .8, lip_balance: .8, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
+const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .8, lip_balance: .8, eye_opening: .85, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
 // Expressions a face has at rest: the two ends of a pair, how strong each of
 // them gets, and the mean between them. A face at rest looks calm, not cross, so a
-// hint of a smile, raised inner brows and open eyes are more frequent than their opposites.
+// hint of a smile, raised brows and open eyes are more frequent than their opposites.
+// Inner brows that rise further than this look worried.
 const REST = [
   [['expr_smile_social_l', 'expr_smile_social_r'], .24, [], 0, .5],
-  [['expr_brow_raise'], .3, ['expr_brow_furrow'], .1, .5],
-  [['expr_inner_brow_raise'], .3, [], 0, .4],
-  [['expr_upper_lid_raise'], .3, ['expr_lid_tighten'], .2, .25],
+  [['expr_brow_raise'], .22, ['expr_brow_furrow'], .1, .4],
+  [['expr_inner_brow_raise'], .14, [], 0, 0],
+  [['expr_upper_lid_raise'], .2, ['expr_lid_tighten'], .2, .15],
   [['expr_lip_pucker'], .08, ['expr_lip_press'], .16, 0],
 ];
 

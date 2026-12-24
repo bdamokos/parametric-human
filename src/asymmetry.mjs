@@ -42,7 +42,8 @@ export function unevenFace({ face, seed }) {
 
 // A smile that starts on both sides ends up weaker on one of them. The stronger
 // side goes no further than before, so its lips stay off the teeth.
-export function pullSmile(frame, pull) {
+// Written as `function pullSmile`, it gets lost in the minifier of webpack 5.114.
+export const pullSmile = (frame, pull) => {
   const name = 'expr_smile_social_' + (pull > 0 ? 'l' : 'r'), share = .35 * Math.abs(pull);
   if (!share || !(name in frame)) return frame;
   for (const both of ['smile', 'expr_smile_duchenne']) {
@@ -51,4 +52,4 @@ export function pullSmile(frame, pull) {
     frame[both] *= 1 - share;
   }
   return frame;
-}
+};

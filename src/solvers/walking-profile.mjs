@@ -1,6 +1,8 @@
-// Adult level walking. Shape parameters use dimensionless speed, geometry
-// uses metres. Keep these timing and amplitude choices out of the IK.
-export const naturalSpeed = (length, profile) => Math.sqrt((profile === 'child' ? .245 : .22) * 9.81 * length);
+// How a person walks at a given speed. Shape parameters use dimensionless
+// speed, geometry uses metres. Keep these choices out of the leg solver.
+import { naturalSpeed } from './walker.mjs';
+
+export { naturalSpeed };
 
 // Children walk a little faster than adults for their legs, with longer steps.
 // Leg length stands for age: [leg, step / leg] at comfortable pace for ages
@@ -12,44 +14,48 @@ function childStep(length) {
   return low + (high - low) * Math.min(1, Math.max(0, (length - a) / (b - a)));
 }
 
-export function walkingProfile(length, speed, profile = 'adult') {
-  if (!['adult', 'older_adult', 'child'].includes(profile)) throw RangeError('Unknown walking profile');
+// `caution` from 0 to 1 is the careful walk of ice, darkness or poor balance:
+// shorter steps, a flatter foot, longer on both feet.
+export function walkingProfile(length, speed, { caution = 0, profile = 'adult' } = {}) {
+  if (profile !== 'adult' && profile !== 'child') throw RangeError("Expected the profile 'adult' or 'child'");
   const ratio = speed / naturalSpeed(length, profile);
   const pace = Math.min(1.4, Math.max(.35, ratio));
   const stepScale = Math.min(1.14, Math.max(.52, Math.sqrt(ratio)));
-  const pushScale = Math.min(1, stepScale);
-  const adult = {
-    // Share of a step on each side of the double-support midpoint.
-    transfer: .11,
-    stepLength: .78 * length * stepScale,
+  const pushScale = Math.min(1, stepScale) ** .4;
+  return {
+    // Share of a step on each side of the double-support midpoint: longer
+    // on both feet the slower the walk.
+    transfer: .13 + .08 * (1 - pace) + .04 * caution,
+    stepLength: (profile === 'child' ? childStep(length) : .78) * length * stepScale,
     stepScale,
     // Short steps delay heel rise and need less push at toe-off.
-    pushExponent: 3.2 / stepScale ** 1.65,
+    pushExponent: 2.4 / stepScale ** .8 * (1 - .25 * caution),
     pace,
     // Peak angles in degrees. The ankle value is the absolute foot
     // inclination to the floor, not the angle relative to the tibia.
-    heelStrike: 13 + 6 * pace,
-    toeOff: (33 + 17 * pace) * pushScale,
-    loading: 16.5 + 11 * (pace - 1),
-    preSwing: 32.5 + 9 * (pace - 1),
-    swing: 60 + 9 * (pace - 1),
-    obliquity: 3.4 + 1.8 * (pace - 1),
-    pelvis: 2 + 3 * pace,
-    thorax: 2 + 2 * pace,
-    shoulder: 5 + 10 * pace,
+    heelStrike: (12 + 5.5 * pace) * (1 - .7 * caution),
+    toeOff: (42 + 19 * pace) * pushScale * (1 - .2 * caution),
+    loading: 17.5 + 11 * (pace - 1) + 4 * caution,
+    preSwing: 37 + 9 * (pace - 1) - 4 * caution,
+    swing: 60 + 9 * (pace - 1) + 3 * caution,
+    obliquity: (3.6 + 1.8 * (pace - 1)) * (1 - .7 * caution),
+    pelvis: (2 + 3 * pace) * (1 - .7 * caution),
+    thorax: (2 + 2 * pace) * (1 - .5 * caution),
+    shoulder: (5 + 10 * pace) * (1 - .4 * caution),
+    lean: 7 * caution,
+    // Knees kept a little bent and arms held out, ready for a slip.
+    soft: 9 * caution,
+    guard: caution,
+    // Lean of the trunk over a leg that is spared, filled in per step.
+    limp: 0,
   };
-  if (profile === 'child') return { ...adult, stepLength: childStep(length) * length * stepScale };
-  if (profile === 'adult') return adult;
-  // Fukuchi comfortable overground trials. Retain the requested speed
-  // and stature scaling. The older cohort had a smaller foot angle at
-  // toe-off and a little more knee flexion at both peaks.
-  return {
-    ...adult,
-    loading: adult.loading + 1.5,
-    preSwing: adult.preSwing - 1.4,
-    swing: adult.swing + 2,
-    toeOff: adult.toeOff - 2 * pushScale,
-    obliquity: .90 * adult.obliquity,
-    pelvis: .88 * adult.pelvis,
-  };
+}
+
+// Between two steps the walk changes from one into the other.
+export function mixGait(a, b, t) {
+  if (a === b || t <= 0) return a;
+  if (t >= 1) return b;
+  const gait = {};
+  for (const key in a) gait[key] = a[key] + (b[key] - a[key]) * t;
+  return gait;
 }
