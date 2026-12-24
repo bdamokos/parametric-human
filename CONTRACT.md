@@ -42,6 +42,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`, `towards`, `glance`, `followTrack`, `personClips`. See [Crowds](docs/crowd.md) |
 | `parametric-human/children` | `assembleChild`, `prepareChild`, `childOutfits`, `childHair`, `childGait`, `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`, `survey`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
 | `parametric-human/children/sample` | `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`. No Three.js |
+| `parametric-human/babies` | `assembleBaby`, `prepareBaby`, `babyOutfits`, `babyExpressions`, `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `BABY_MODES`, `BABY_MONTHS`, `survey`, `fitBabyInPram`, `evaluateBabyInPram`, `fitBabyInPushchair`, `planBabyHold`, `evaluateBabyHold`, `planBabySling`, `createCarrier`, `wearCarrier`, `evaluateBabySling`. Dressed babies from 3 to 12 months |
+| `parametric-human/babies/sample` | `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `weightAt`, `checkMonths`, `BABY_MODES`, `BABY_MONTHS`. No Three.js |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
@@ -61,7 +63,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
 | `parametric-human/solvers/scapulohumeral` | `shoulderRhythm`, `armPlane`, `shoulderYield`, `clavicleDelta`, `scapulaDelta`, `SHOULDER_REST`, `SHOULDER_RAISED`, `SHOULDER_STRETCH`. No imports |
-| `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, [`loadChild(path)`](docs/children.md), `verifyAsset(bytes, options)`, [`writeFigure(figure, folder)`](docs/offline.md). Pass `{ extensions: true }` for bases with extra targets |
+| `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, [`loadChild(path)`](docs/children.md), `loadBaby(path)`, `verifyAsset(bytes, options)`, [`writeFigure(figure, folder)`](docs/offline.md). Pass `{ extensions: true }` for bases with extra targets |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
 | `parametric-human/aid.schema.json` | JSON schema of [an aid of your own](docs/aids.md#describe-your-own) |
 
