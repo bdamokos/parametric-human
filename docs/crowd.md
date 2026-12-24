@@ -154,7 +154,7 @@ Once a clip has gone round, the figure shows the cloth of that round again, whic
 
 You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures.
 
-On the laptop above, one full figure among 300 people keeps 60 frames a second, through the hand-over and every change of clip. Five add 14 ms of graphics time and 7 ms of processor time, so some frames take two turns of the screen.
+The first steps with new clothes hold pictures up, because each fold is solved when a pose first needs it. [`prepareClothes`](drape.md#solve-folds-before-they-are-needed) does that ahead of time, before somebody walks up.
 
 To drive the figure yourself, bake with `live: true` and keep `read`. The member then copies the pose of the figure, whatever moved it. Move it in the function that you hand over: while that runs the figure stands on its own, as `setPose` and the solvers expect, and then the crowd puts it in the place of its member. `read` holds on to the figure and to what the bake found out about it, about 100 MB, so ask for it only for people you drive:
 
@@ -164,4 +164,4 @@ const crowd = createCrowd([ada]), member = crowd.add(ada);
 crowd.promote(member, human, { read: () => { human.setPose({ surfaceY: 0 }); return ada.read(); } });
 ```
 
-`release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds and `promote` one or two more, to solve the poses of the clips. The page waits for both, so do it before the walk begins.
+`release()` hands the member back to the crowd. Assembling a dressed figure takes some seconds and `promote` up to five more, to solve the poses of the clips. The page waits for both, so do it before the walk begins.
