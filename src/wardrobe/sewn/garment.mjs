@@ -7,8 +7,8 @@ import { bindGarment, fittedPositions, hideCovered } from '../../garment.mjs';
 import { motionStates } from '../../shared/cloth.mjs';
 import { waist } from '../patterns.mjs';
 import { textile } from '../textiles.mjs';
-import { hemRest } from './hem.mjs';
 import { motions } from './motions.mjs';
+import { comeToRest } from './rest.mjs';
 
 const views = { f32: Float32Array, u32: Uint32Array, u16: Uint16Array, i16: Int16Array, u8: Uint8Array, i8: Int8Array };
 
@@ -79,19 +79,28 @@ export function sewn({ kind, weave, color, motion: usual = 'shapes', long = fals
       const garment = { mesh, header, arrays, rest: arrays.position, restNormal: arrays.normal, long, cloth: drawn };
       const motion = motions[options.motion ?? usual]?.(figure, garment);
       mesh.userData.sewn = true;
-      const { position, normal } = geometry.attributes, rests = motion?.rests ?? true;
-      let hem;
-      // Runs when the arms are in place and the trousers lie as they will be drawn.
+      const { position, normal } = geometry.attributes, rests = motion?.rests ?? true, state = motionStates.get(figure);
+      let settle, posed;
+      function comeDown() {
+        if (rests) (settle ??= comeToRest(figure, garment, waist(figure)))();
+        position.needsUpdate = normal.needsUpdate = true;
+      }
+      // Runs when the arms are in place. In motion the trousers still move
+      // after that, and the cloth comes to rest on them at the end of the step.
       function hang() {
         position.array.set(garment.rest);
         normal.array.set(garment.restNormal);
         motion?.pose(0);
-        if (rests) (hem ??= hemRest(figure, garment, waist(figure)))();
-        position.needsUpdate = normal.needsUpdate = true;
+        posed ??= [position, normal].map(({ array }) => new Float32Array(array.length));
+        posed[0].set(position.array);
+        posed[1].set(normal.array);
+        if (!state.owner) comeDown();
       }
-      if (motion?.step) motionStates.get(figure).swing = (seconds, settle) => {
-        motion.step(seconds, settle);
-        position.needsUpdate = normal.needsUpdate = true;
+      state.swing = (seconds, still) => {
+        position.array.set(posed[0]);
+        normal.array.set(posed[1]);
+        motion?.step?.(seconds, still);
+        comeDown();
       };
       figure.sewn = { garment, motion };
       return {

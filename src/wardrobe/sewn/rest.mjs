@@ -1,0 +1,277 @@
+// Keeps the lower part of a sewn top off the trousers and the ends of its
+// sleeves off the arms. Each spot of the cloth looks outwards, along its own
+// normal, for the highest support beneath it, as a ball rolled over the body
+// would find it. So the cloth bridges the crease at the hips of someone
+// seated, and comes to rest without a jump. What it does depends on the pose
+// alone.
+import { MathUtils, Matrix4 } from 'three';
+import { contract } from '../../contract.mjs';
+
+const ball = 1 / (2 * .03), blur = .0025, slots = 4;
+
+// Bone matrices from the bind pose to the pose, in the frame of the root.
+export function palette({ skeleton, root }, out) {
+  const r = root.matrixWorld.clone().invert(), m = r.clone();
+  skeleton.bones.forEach((bone, j) => {
+    const e = m.multiplyMatrices(r, bone.matrixWorld).multiply(skeleton.boneInverses[j]).elements;
+    for (let k = 0; k < 12; k++) out[12 * j + k] = e[k + Math.floor(k / 3)];
+  });
+  return out;
+}
+
+const blend = new Float64Array(12);
+export function blended(bones, joints, weights, i) {
+  blend.fill(0);
+  for (let j = 4 * i; j < 4 * i + 4; j++) {
+    const w = weights[j], b = 12 * joints[j];
+    if (w) for (let k = 0; k < 12; k++) blend[k] += w * bones[b + k];
+  }
+  return blend;
+}
+
+// One point of a surface for each cube of this size: the one that stands out
+// furthest, such as a button, where that is asked for.
+function thin(points, size, use, count = points.length / 3, far = () => 0) {
+  const taken = new Map();
+  for (let i = 0; i < count; i++) {
+    const key = Math.round(points[3 * i] / size) + '_' + Math.round(points[3 * i + 1] / size) + '_' + Math.round(points[3 * i + 2] / size), known = taken.get(key);
+    if (known !== undefined && far(i) <= far(known) || !use(i)) continue;
+    taken.set(key, i);
+  }
+  return Int32Array.from(taken.values());
+}
+
+export function comeToRest(figure, garment, belt) {
+  const { mesh, arrays: { position: rest, inset } } = garment, { skinIndex, skinWeight } = mesh.geometry.attributes, names = figure.skeleton.bones.map(b => b.name);
+  const bones = new Float64Array(12 * names.length), skin = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin), trousers = figure.lod[0].find(m => m.isSkinnedMesh && m.material.name === 'Garment_bottom') ?? skin;
+  const arm = (attributes, i, side) => {
+    let share = 0;
+    for (let k = 0; k < 4; k++) if (/^(upper|lower)arm/.test(names[attributes.skinIndex.getComponent(i, k)]) && names[attributes.skinIndex.getComponent(i, k)].endsWith(side)) share += attributes.skinWeight.getComponent(i, k);
+    return share;
+  };
+  const high = belt + .10, own = trousers.geometry.attributes.position;
+  const joint = name => names.indexOf(name), left = Math.sign(new Matrix4().copy(figure.skeleton.boneInverses[joint('thigh_l')]).invert().elements[12]);
+  const place = j => new Matrix4().copy(figure.skeleton.boneInverses[j]).invert().elements.slice(12, 15);
+  function outwards(chain) {
+    const joints = chain.map(place), segments = new Map(), ends = new Float64Array(6);
+    const along = (x, y, z, [a, b, c], [d, e, f]) => MathUtils.clamp(((x - a) * (d - a) + (y - b) * (e - b) + (z - c) * (f - c)) / ((d - a) ** 2 + (e - b) ** 2 + (f - c) ** 2), 0, 1);
+    const off = (point, s) => {
+      const u = along(...point, joints[s], joints[s + 1]);
+      return Math.hypot(...point.map((v, a) => v - joints[s][a] - u * (joints[s + 1][a] - joints[s][a])));
+    };
+    return (way, o, i, spots) => {
+      if (!segments.has(i)) {
+        const point = [...rest.subarray(3 * i, 3 * i + 3)];
+        segments.set(i, off(point, 0) < off(point, 1) ? 0 : 1);
+      }
+      const s = segments.get(i);
+      for (let e = 0; e < 2; e++) for (let a = 0; a < 3; a++) {
+        const [x, y, z] = joints[s + e], b = 12 * chain[s] + a;
+        ends[3 * e + a] = bones[b] * x + bones[b + 3] * y + bones[b + 6] * z + bones[b + 9];
+      }
+      const u = along(spots[o], spots[o + 1], spots[o + 2], ends.subarray(0, 3), ends.subarray(3));
+      for (let a = 0; a < 3; a++) way[o + a] = spots[o + a] - ends[a] - u * (ends[3 + a] - ends[a]);
+    };
+  }
+  const layers = [layer(garment, bones, trousers, {
+    gap: .0035,
+    depth: .13,
+    // In front, the way out turns with the thighs: forwards when standing,
+    // upwards from the lap of someone seated.
+    turn(way, o, i) {
+      const pelvis = 12 * joint('pelvis') + 6, ahead = way[o] * bones[pelvis] + way[o + 1] * bones[pelvis + 1] + way[o + 2] * bones[pelvis + 2];
+      const much = 1.6 * Math.max(0, ahead) * (1 - MathUtils.smoothstep(rest[3 * i + 1], belt, high));
+      if (!much) return;
+      const l = 12 * joint('thigh_l') + 6, r = 12 * joint('thigh_r') + 6, share = MathUtils.smoothstep(left * rest[3 * i], -.05, .05);
+      for (let a = 0; a < 3; a++) way[o + a] += much * (share * bones[l + a] + (1 - share) * bones[r + a]);
+    },
+    beneath: i => own.getY(i) > belt - .34 && own.getY(i) < high + .03,
+    hold: i => 1 - MathUtils.smoothstep(rest[3 * i + 1], belt + .02, high),
+  })];
+  for (const side of ['_l', '_r']) layers.push(layer(garment, bones, skin, {
+    gap: .0025,
+    depth: .03,
+    // Straight away from the bone, whichever way a folded cuff faces.
+    turn: outwards(['upperarm', 'lowerarm', 'hand'].map(name => joint(name + side))),
+    beneath: i => arm(skin.geometry.attributes, i, side) > .6,
+    hold: i => inset[3 * i + 1] < .14 && arm({ skinIndex, skinWeight }, i, side) > .3 ? 1 - MathUtils.smoothstep(inset[3 * i + 1], .09, .14) : 0,
+  }));
+  const hang = carried(garment, bones, names);
+  return function settle() {
+    palette(figure, bones);
+    hang();
+    for (const lay of layers) lay();
+  };
+}
+
+function unit(list, o) {
+  const length = Math.sqrt(list[o] ** 2 + list[o + 1] ** 2 + list[o + 2] ** 2) || 1;
+  for (let a = 0; a < 3; a++) list[o + a] /= length;
+}
+
+// The way of a point in the pose, taken back into the bind pose through the
+// inverse of its blend of bones.
+function shift(p, q, m, u, v, w) {
+  const A = m[4] * m[8] - m[7] * m[5], B = m[7] * m[2] - m[1] * m[8], C = m[1] * m[5] - m[4] * m[2], D = m[0] * A + m[3] * B + m[6] * C;
+  if (Math.abs(D) < .02) return;
+  p[q] += (A * u + (m[6] * m[5] - m[3] * m[8]) * v + (m[3] * m[7] - m[6] * m[4]) * w) / D;
+  p[q + 1] += (B * u + (m[0] * m[8] - m[6] * m[2]) * v + (m[6] * m[1] - m[0] * m[7]) * w) / D;
+  p[q + 2] += (C * u + (m[3] * m[2] - m[0] * m[5]) * v + (m[0] * m[4] - m[3] * m[1]) * w) / D;
+}
+
+// Below the waist the cloth hangs from the pelvis. A walking leg hardly takes
+// it along; the thigh of someone seated carries it.
+function carried({ mesh }, bones, names) {
+  const { skinIndex, skinWeight } = mesh.geometry.attributes, pelvis = 12 * names.indexOf('pelvis');
+  const sides = ['_l', '_r'].map(side => {
+    const ids = [], share = [], own = names.map(name => /^(thigh|calf)/.test(name) && name.endsWith(side));
+    for (let i = 0; i < skinIndex.count; i++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) if (own[skinIndex.getComponent(i, k)]) sum += skinWeight.getComponent(i, k);
+      if (sum > .002) { ids.push(i); share.push(sum); }
+    }
+    return { ids, share, thigh: 12 * names.indexOf('thigh' + side) };
+  });
+  return function hang() {
+    const p = mesh.geometry.attributes.position.array;
+    for (const { ids, share, thigh } of sides) {
+      // How far the thigh points forward, seen from the pelvis.
+      let down = 0, forward = 0;
+      for (let a = 0; a < 3; a++) {
+        down += bones[thigh + 3 + a] * bones[pelvis + 3 + a];
+        forward -= bones[thigh + 3 + a] * bones[pelvis + 6 + a];
+      }
+      const free = .8 * (1 - MathUtils.smoothstep(Math.atan2(forward, down), .3, 1.25));
+      if (!free) continue;
+      for (let k = 0; k < ids.length; k++) {
+        const i = ids[k], q = 3 * i, x = p[q], y = p[q + 1], z = p[q + 2], d = [0, 0, 0];
+        for (let a = 0; a < 3; a++) {
+          const P = pelvis + a, T = thigh + a;
+          d[a] = free * share[k] * ((bones[P] - bones[T]) * x + (bones[P + 3] - bones[T + 3]) * y + (bones[P + 6] - bones[T + 6]) * z + bones[P + 9] - bones[T + 9]);
+        }
+        shift(p, q, blended(bones, skinIndex.array, skinWeight.array, i), ...d);
+      }
+    }
+  };
+}
+
+function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, beneath, hold, turn }) {
+  // Cloth further in than the depth is taken out only part of the way.
+  const middle = depth / 2, reach = .035 + middle, deepest = depth + .02;
+  const { skinIndex: { array: ownJoints }, skinWeight: own } = under.geometry.attributes, ownWeights = Float32Array.from({ length: 4 * own.count }, (_, k) => own.getComponent(k >> 2, k & 3)), source = () => under.geometry.userData.fullPosition ?? under.geometry.attributes.position;
+  const ids = [], eased = [], around = [], share = [], held = Float32Array.from({ length: rest.length / 3 }, (_, i) => hold(i)), nodes = thin(rest, .02, i => held[i] > 0, cloth), size = nodes.length;
+  // Each stitch takes the surface beneath it from the four nodes around it.
+  for (let i = 0; i < held.length; i++) {
+    if (!held[i]) continue;
+    const [x, y, z] = rest.subarray(3 * i, 3 * i + 3), best = Array.from({ length: slots }, () => [Infinity, 0]);
+    for (let k = 0; k < size; k++) {
+      const n = 3 * nodes[k], d = (rest[n] - x) ** 2 + (rest[n + 1] - y) ** 2 + (rest[n + 2] - z) ** 2;
+      if (d >= best[slots - 1][0]) continue;
+      let at = slots - 1;
+      while (at && best[at - 1][0] > d) best[at] = best[--at];
+      best[at] = [d, k];
+    }
+    const w = best.map(([d]) => 1 / (d + 4e-5)), sum = w.reduce((a, b) => a + b);
+    ids.push(i);
+    eased.push(held[i]);
+    best.forEach(([, k], j) => { around.push(k); share.push(w[j] / sum); });
+  }
+  const pose = (m, x, y, z, a) => m[a] * x + m[3 + a] * y + m[6 + a] * z;
+  // What lies beneath, in the pose, sorted into cubes of the reach.
+  const first = source().array, taken = thin(first, .012, beneath, first.length / 3, i => first[3 * i] ** 2 + first[3 * i + 2] ** 2), count = taken.length, points = new Float32Array(3 * count), normals = new Float32Array(3 * count);
+  const buckets = 4096, start = new Int32Array(buckets + 1), next = new Int32Array(buckets), sorted = new Int32Array(count), bucket = new Int32Array(count), cells = new Int32Array(27);
+  const hash = (x, y, z) => ((x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0) % buckets, at = v => Math.floor(v / reach);
+  function gather() {
+    const p = source().array, n = under.geometry.attributes.normal.array;
+    start.fill(0);
+    for (let k = 0; k < count; k++) {
+      const i = taken[k], q = 3 * i, m = blended(bones, ownJoints, ownWeights, i);
+      for (let a = 0; a < 3; a++) {
+        points[3 * k + a] = pose(m, p[q], p[q + 1], p[q + 2], a) + m[9 + a];
+        normals[3 * k + a] = pose(m, n[q], n[q + 1], n[q + 2], a);
+      }
+      start[1 + (bucket[k] = hash(at(points[3 * k]), at(points[3 * k + 1]), at(points[3 * k + 2])))]++;
+    }
+    for (let s = 0; s < buckets; s++) next[s] = start[s + 1] += start[s];
+    for (let k = count; k--;) sorted[--next[bucket[k]]] = k;
+  }
+  // Neighbouring nodes look the same way, whatever fold they lie in.
+  const beside = Array.from(nodes, i => Int32Array.from(nodes.keys()).filter(l => {
+    const j = nodes[l];
+    return Math.hypot(rest[3 * i] - rest[3 * j], rest[3 * i + 1] - rest[3 * j + 1], rest[3 * i + 2] - rest[3 * j + 2]) < .045;
+  }));
+  // For each node: how far out the support lies, and how that changes sideways.
+  const spots = new Float64Array(3 * size), facing = new Float64Array(3 * size), way = new Float64Array(3 * size), support = new Float64Array(size), slope = new Float64Array(3 * size), found = new Float64Array(4 * count);
+  function look(k) {
+    const o = 3 * k, X = spots[o], Y = spots[o + 1], Z = spots[o + 2], u = way[o], v = way[o + 1], w = way[o + 2];
+    const cx = at(X + middle * u), cy = at(Y + middle * v), cz = at(Z + middle * w);
+    let seen = 0, n = 0, top = -1;
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
+      const s = hash(cx + a, cy + b, cz + c);
+      let known = false;
+      for (let j = 0; j < seen; j++) if (cells[j] === s) known = true;
+      if (known) continue;
+      cells[seen++] = s;
+      for (let j = start[s]; j < start[s + 1]; j++) {
+        const l = 3 * sorted[j], dx = points[l] - X, dy = points[l + 1] - Y, dz = points[l + 2] - Z, out = dx * u + dy * v + dz * w, aside = dx * dx + dy * dy + dz * dz - out * out;
+        // Only what faces the way the cloth does lies beneath it.
+        const away = Math.max(0, .35 - normals[l] * u - normals[l + 1] * v - normals[l + 2] * w);
+        const height = out - ball * aside - .3 * away * away - 2 * Math.max(0, out - depth);
+        if (height < top - 6 * blur) continue;
+        if (height > top) top = height;
+        found[n++] = height;
+        found[n++] = dx - out * u;
+        found[n++] = dy - out * v;
+        found[n++] = dz - out * w;
+      }
+    }
+    let total = 0, height = 0, a = 0, b = 0, c = 0;
+    for (let j = 0; j < n; j += 4) {
+      const part = Math.exp((found[j] - top) / blur);
+      total += part;
+      height += part * found[j];
+      a += part * found[j + 1]; b += part * found[j + 2]; c += part * found[j + 3];
+    }
+    support[k] = n ? height / total : -1;
+    const steep = n ? 2 * ball / total : 0;
+    slope[o] = steep * a; slope[o + 1] = steep * b; slope[o + 2] = steep * c;
+  }
+  return function lay() {
+    const { position: { array: p }, normal: { array: n }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
+    gather();
+    for (let k = 0; k < size; k++) {
+      const q = 3 * nodes[k], m = blended(bones, joints, weights, nodes[k]);
+      for (let a = 0; a < 3; a++) {
+        spots[3 * k + a] = pose(m, p[q], p[q + 1], p[q + 2], a) + m[9 + a];
+        facing[3 * k + a] = pose(m, n[q], n[q + 1], n[q + 2], a);
+      }
+    }
+    for (let k = 0; k < size; k++) {
+      let u = 0, v = 0, w = 0;
+      for (const l of beside[k]) { u += facing[3 * l]; v += facing[3 * l + 1]; w += facing[3 * l + 2]; }
+      const o = 3 * k;
+      way[o] = u; way[o + 1] = v; way[o + 2] = w;
+      unit(way, o);
+      if (turn) {
+        turn(way, o, nodes[k], spots);
+        unit(way, o);
+      }
+      look(k);
+    }
+    for (let k = 0; k < ids.length; k++) {
+      const i = ids[k], q = 3 * i, m = blended(bones, joints, weights, i), x = p[q], y = p[q + 1], z = p[q + 2];
+      const X = pose(m, x, y, z, 0) + m[9], Y = pose(m, x, y, z, 1) + m[10], Z = pose(m, x, y, z, 2) + m[11];
+      let u = 0, v = 0, w = 0;
+      for (let j = slots * k; j < slots * (k + 1); j++) {
+        const l = around[j], o = 3 * l, dx = X - spots[o], dy = Y - spots[o + 1], dz = Z - spots[o + 2], out = dx * way[o] + dy * way[o + 1] + dz * way[o + 2];
+        // The slope lies across the way out, so the height of the stitch above the node drops out of it.
+        const push = gap + (lift?.[i] ?? 0) + support[l] + slope[o] * dx + slope[o + 1] * dy + slope[o + 2] * dz - out;
+        if (push <= 0) continue;
+        const s = share[j] * Math.min(deepest, push);
+        u += s * way[o]; v += s * way[o + 1]; w += s * way[o + 2];
+      }
+      u *= eased[k]; v *= eased[k]; w *= eased[k];
+      if (u || v || w) shift(p, q, m, u, v, w);
+    }
+  };
+}

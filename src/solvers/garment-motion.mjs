@@ -205,7 +205,6 @@ export function createGarmentMotion(figure) {
     const frame = sample(seconds, settle);
     const level = state.level();
     state.follow(level);
-    state.swing?.(seconds, settle);
     // Where nothing swings near the layers, those of the still pose stand.
     const stands = !progress && still.stands(level, stitches);
     if (!stands) still.hold(level);
@@ -226,6 +225,7 @@ export function createGarmentMotion(figure) {
     }
     // Halfway through the action the fronts no longer overlap.
     if (!stands) layers.settle(level, stitches, fastening?.open > .5 ? button.part : null);
+    state.swing?.(seconds, settle);
     fresh = false;
     return fastening;
   }
