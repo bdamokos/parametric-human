@@ -49,6 +49,7 @@ test('a part takes only the options that it lists', () => {
     const given = { id, [option + 's']: 1 };
     assert.throws(() => assembleHuman(base, { [kind]: kind === 'hair' ? given : [given] }), new RegExp('^RangeError: Unknown ' + option + 's in ' + id + '\\. Use '));
   }
+  make({ hair: { id: 'bun', color: undefined } });
   assert.throws(() => own.hair.register('plait', { options: 'color', install() {} }), TypeError);
 });
 
