@@ -375,7 +375,7 @@ function evaluate(plan, elapsed, from) {
     // At the end of a laugh the jaw closes first, then lids and cheeks ease
     // down to a warm 18-24% afterglow over several seconds with a soft exhale
     // and a brief glance away and back.
-    const laughGlow = fromLaugh ? from.breathCue.laugh * glow : 0;
+    const laughGlow = fromLaugh ? from.breathCue.laugh * Math.min(1, 2.5 * from.expressions.expr_laugh) * ramp(0, .45, t) * glow : 0;
     for (const k of FACIAL_EXPRESSION_KEYS) {
       let keep = opening.has(k) ? ajar : carry;
       if (fromLaugh) {
