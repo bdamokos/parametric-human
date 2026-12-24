@@ -131,10 +131,12 @@ export function mealPath(motion, hand, ease) {
   // A tender piece takes the points as far as its middle.
   const middle = course && !spoon ? .007 + course.piece[1] : 0;
   // The slanting points go in at the middle of the top.
-  const pierce = new Vector3(serving * .001, cut ? .0198 : middle - .003, cut ? 0 : .0045);
+  const pierce = new Vector3(serving * .001, cut ? .0198 : middle - .003, cut ? 0 : .0025);
   const pin = course && !spoon && { start, offset: new Vector3(0, middle, 0).sub(pierce) };
   const depth = pin ? Math.hypot(...course.piece) + .003 : spoon ? .030 : 0;
-  const arc = new Vector3(serving * .016, cut ? .023 : .076, cut ? -.078 : -.025);
+  // As the handle swings round, the working end gives way inwards. The
+  // hand comes up on a short line instead of a detour to the side.
+  const arc = cut ? new Vector3(serving * .016, .023, -.078) : new Vector3(-serving * .035, .048, -.020);
   const checks = cut ? [0, ...[1, 3, 5, 6, 7, 9, 11].map(i => sawing * i / 12), sawing] : [0];
   const bites = cut && !course ? [] : rounds.map(r => r.arrival);
   // The first and last piece bracket the lateral travel across the plate.

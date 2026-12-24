@@ -66,7 +66,7 @@ export function sipPath(motion, parts, weight, ease) {
       const early = .20 * ease((fill - .55) / .33);
       const rise = .52 * ease((t - lift + early) / (.40 * drink + early)) + .48 * ease(u / .76);
       const remaining = lift + drink - t;
-      const back = Math.min(.60, .33 * drink);
+      const back = Math.min(.60, .44 * drink);
       const tip = rise * ease(remaining / back);
       const headTip = rise * ease((remaining + .19) / back);
       const swallow = ease((u - .59) / .13) * ease((.94 - u) / .17);

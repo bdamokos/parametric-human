@@ -32,7 +32,7 @@ function vessel(name, sign) {
   }
   return { massKg: mug ? .44 : bottle ? .39 : .29, parts, handles: [handle],
     // A sip from a tall glass takes less out of it, so the elbow stays down.
-    motion: { type: 'sip', rim, tiltDeg: bottle ? 67 : mug ? 44 : 47, after: name === 'glass' ? .73 : .67 } };
+    motion: { type: 'sip', rim, tiltDeg: bottle ? 67 : mug ? 44 : 43, after: name === 'glass' ? .755 : .67 } };
 }
 
 function cutlery(name) {
@@ -58,7 +58,7 @@ function cutlery(name) {
   const bowl = name === 'spoon';
   const course = food ? undefined : { bowl, sliced: name === 'fork', servings: 3, width: .024,
     // Half extents of one mouthful. It has to pass between the teeth whole.
-    ...!bowl && { piece: name === 'fork' ? [.0103, .007, .009] : [.012, .009, .012] } };
+    ...!bowl && { piece: name === 'fork' ? [.0105, .007, .0105] : [.012, .009, .012] } };
   if (!food) parts.push(box('bite', bowl ? [.011, .012, .0045] : [.012, .012, .009], [0, .013, bowl ? -.002 : 0],
     { color: bowl ? '#dc812b' : '#d27a4b', morsel: true, fixed: knife }));
   const motion = knife ? { type: 'cut', held: true, seconds: 2.4, course }

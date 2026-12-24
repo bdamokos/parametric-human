@@ -170,6 +170,8 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail) {
         // The pinning grip cannot turn in the hand. Favour a side
         // approach when coming straight in would fold the wrist back.
         if (spec.serving && spec.style === 'cutting') cost += 5 * (arm.wristFlex ** 2 + arm.wristDeviation ** 2);
+        // An elbow that swings out during a sip shows more than a bent wrist.
+        if (spec.glass) cost += 60 * Math.max(0, .65 + (arm.elbow.y - arm.shoulder.y) / arm.elbow.distanceTo(arm.shoulder)) ** 2;
         option.cost = Math.max(option.cost, cost);
         if (elbowPole && (move.approach === 1 || move.stream > 0 || Math.abs(q.z) > .4))
           option.work = Math.max(option.work, cost);
@@ -323,7 +325,7 @@ export function planManipulation(human, object, options = {}) {
       const x = (side === 'right' ? -1 : 1) * (.12 + width);
       pickup[side] = restOnTable(human, side, start.clone().add(new Vector3(x, path.baseY, -.015)));
       // After a drink the hand comes to lie nearer the body, half closed.
-      if (sip) putdown[side] = restOnTable(human, side, start.clone().add(new Vector3(.86 * x, path.baseY, -.085)), .45);
+      if (sip) putdown[side] = restOnTable(human, side, start.clone().add(new Vector3(1.16 * x, path.baseY, -.115)), .45);
     }
   }
   function prepare(seconds) {

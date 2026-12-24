@@ -8,7 +8,7 @@ import { clamp } from './vectors.mjs';
 
 const LIFT = 1.20;
 // Seconds after the food has arrived between the teeth.
-const SINK = [-.10, .22], TEAR = .27, PULL = .32, SHUT = .52, LEAVE = .50, BACK = 1.20, REST = 1.4;
+const SINK = [-.10, .22], TEAR = .31, PULL = .30, SHUT = .60, LEAVE = .54, BACK = 1.20, REST = 1.4;
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const turned = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle);
 
@@ -34,7 +34,7 @@ export function handBite(motion, part, hand, ease) {
       const sunk = ease((close - SINK[0]) / (SINK[1] - SINK[0]));
       const pull = ease((close - TEAR) / PULL) * travel;
       const { jaw, sway, clench, cheek, full, swallow } = chew.at(since);
-      const gape = .84 * ease((close + .55) / .42) * (1 - .86 * sunk) * (1 - ease((close - TEAR - .05) / .2));
+      const gape = .84 * ease((close + .55) / .42) * (1 - .60 * sunk) * (1 - ease((close - TEAR - .10) / .2));
       const seal = ease((close - TEAR - .05) / (SHUT - TEAR - .07)) * (1 - ease((t - swallowed) / .3));
       const rotation = start.clone().slerp(end, travel), along = Y.clone().applyQuaternion(rotation);
       const idle = ease((close - LEAVE - .45) / (BACK - .30));
@@ -48,9 +48,9 @@ export function handBite(motion, part, hand, ease) {
       return {
         approach: travel, ready, bow: 1, gape, wide: 1 - sunk, strip: 0, jaw, sway, clench, cheek, full, swallow, seal, handheld: true,
         // The head holds against the pull and nods once as the food gives.
-        brace: Math.sin(Math.PI * clamp((close - TEAR + .10) / .50, 0, 1)) ** 2,
+        brace: Math.sin(Math.PI * clamp((close - TEAR + .22) / .52, 0, 1)) ** 2,
         regard: look(t), shift: shifting(t), glance: ease((close - SHUT - .2) / .7), eaten: Number(close >= SHUT), rotation, offset, tug,
-        mouthful: { cut, squeeze: .46 * sunk * (1 - .75 * ease((close - TEAR) / .13)), torn: close >= TEAR, rotation: whole.toArray() },
+        mouthful: { cut, squeeze: .36 * sunk * (1 - .75 * ease((close - TEAR) / .13)), torn: close >= TEAR, rotation: whole.toArray() },
       };
     },
   };

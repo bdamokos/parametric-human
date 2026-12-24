@@ -152,7 +152,7 @@ test('the glass keeps tipping as the level falls and the sip ends in a swallow',
   };
   const delay = halfway('headTip') - halfway('tip');
   assert.ok(delay > .15 && delay < .25, 'chin comes down with the glass');
-  glass.motion.after += .03;
+  glass.motion.after += .015;
   const smaller = readObject(glass, 'left');
   const [, , start, , end] = smaller.checkpoints;
   assert.ok(end - start < leave - arrival, 'a smaller sip takes just as long');
