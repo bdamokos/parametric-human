@@ -33,7 +33,7 @@ const STRETCH = .92;
 const IDLE = { x: .016, z: .008 };
 // How far the knees let the body down while the hands take load, as a share of the
 // leg. An arm that hangs on a strap straightens with it.
-const BRACE = .05;
+const BRACE = .035;
 // What a catching step does to the rest of the body: degrees that the arms go out
 // and forward and bend, that the head nods and the eyes drop, and the share of the
 // lean that the neck and the head take back, less by `loose`.
