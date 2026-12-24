@@ -109,8 +109,8 @@ export function seen(human, level) {
 }
 
 // Millimetres by which the lining, the gums or the teeth stand in front of the
-// skin around the lips.
-export function through(human) {
+// skin around the lips, from `start` mm beyond the line between them.
+export function through(human, start = 5) {
   const mesh = body(human), { uv1, normal } = mesh.geometry.attributes, { points, faces } = surface(mesh), d = [];
   for (let i = 0; i < uv1.count; i++) d.push(60 * (Math.hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i)) - 1));
   const id = new Map(points.map((p, i) => [p, i])), ray = new Ray(), covers = [];
@@ -119,7 +119,7 @@ export function through(human) {
   const boxes = covers.map(face => new Box3().setFromPoints(face));
   let worst = 0;
   points.forEach((p, i) => {
-    if (d[i] < 5 || d[i] > 40) return;
+    if (d[i] < start || d[i] > 40) return;
     // Straight out of the face, which curves back around the mouth.
     ray.set(p, new Vector3(normal.getX(i), 0, Math.max(.3, normal.getZ(i))).normalize());
     covers.forEach((face, k) => {
