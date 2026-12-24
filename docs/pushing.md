@@ -43,19 +43,27 @@ Lengths are in metres, masses in kilograms, forces in newtons and times in secon
 
 ### Keep a hand free
 
-With `hands: 'right'` the left arm belongs to you. `chestTarget` puts it in front of the chest, and `look` turns the head to what it holds:
+With `hands: 'right'` the left arm belongs to you. `chestTarget` puts it in front of the chest. Pass `{ look }` to `evaluatePush` to turn the head to a point in the world, such as a phone in that hand.
 
 ```js
-const plan = planPush({ skeleton, thing: 'pushchair', hands: 'right', route });
-evaluatePush(skeleton, plan, t, { look: phone.position });
-const hand = solveHandChain(skeleton, 'left', chestTarget(skeleton, 'left'), { spine: false });
+import { chestTarget, solveHandChain } from 'parametric-human/solvers';
+
+const { skeleton } = human, plan = planPush({ skeleton, thing: 'pushchair', hands: 'right', route: [[0, 0], [0, 4]] });
+
+function draw(seconds) {
+  evaluatePush(skeleton, plan, seconds);
+  solveHandChain(skeleton, 'left', chestTarget(skeleton, 'left'), { spine: false });
+}
 ```
 
 ## Seat a passenger
 
 ```js
+import { assembleHuman } from 'parametric-human';
 import { createIdleLife, evaluateRide, fitRider, rideAlong } from 'parametric-human/solvers';
 
+const passenger = assembleHuman(bases.male);
+const plan = planPush({ skeleton: human.skeleton, thing: 'wheelchair', load: 75, route: [[0, 0], [0, 4], [3, 4]] });
 const fit = fitRider(passenger, plan.thing), ride = rideAlong(plan, { seed: 2 });
 const life = createIdleLife({ seed: 4, seekable: true });
 
@@ -80,6 +88,8 @@ For a car or a tram, call `planRide` with your own `motion(t)`, which returns `{
 ## Ask whether it can be done
 
 ```js
+import { assessCorner, assessKerb, assessPush } from 'parametric-human/solvers';
+
 assessPush({ thing: 'wheelchair', load: 75, slope: 4.8 });
 // force 89 N, margins.push 0.01, steepest 4.8°, 3 of 5 measured attendants can hold it
 assessKerb({ thing: 'wheelchair', load: 75, height: .1 });
