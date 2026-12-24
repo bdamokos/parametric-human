@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -8,7 +9,7 @@ import { prepareClothes } from 'parametric-human/solvers';
 import { motionStates } from '../src/shared/cloth.mjs';
 import { crewOf } from '../src/shared/crew.mjs';
 import { lapCrew, lapSolver } from '../src/shared/lap-solver.mjs';
-import { poseGrid } from '../src/shared/pose-grid.mjs';
+import { poseGrid, unsolved } from '../src/shared/pose-grid.mjs';
 import { shoulderCrew } from '../src/wardrobe/shoulder-shell.mjs';
 import { tieCrew } from '../src/wardrobe/shoulder-ties.mjs';
 import { sleeveCrew } from '../src/wardrobe/sleeve-shell.mjs';
@@ -41,6 +42,35 @@ test('nobody waits for work that somebody else has done or that no worker can do
   await Promise.all(failing.map(job => job.settled));
   assert.equal(failing[0].result, null);
   assert.equal(adds.send({ list: [1] }), null, 'a crew that failed is asked again');
+});
+
+// One that ran out of memory reports an error and then leaves, one that is
+// stopped from outside only leaves. Whoever had sent it work waited for ever,
+// or a second report took a sound worker out of the crew.
+test('a worker that fails or leaves frees whoever waits and nobody else from the crew', async t => {
+  const threads = process.getBuiltinModule('node:worker_threads'), { Worker } = threads, workers = [];
+  threads.Worker = class extends EventEmitter {
+    constructor() { super(); workers.push(this); }
+    postMessage({ data }) { this.data = data; }
+    ref() {}
+    unref() {}
+    terminate() { this.emit('exit', 1); }
+  };
+  Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true });
+  t.after(() => { threads.Worker = Worker; delete navigator.hardwareConcurrency; });
+  const { crewOf } = await import('../src/shared/crew.mjs?alone'), sound = crewOf('work');
+  for (const event of ['error', 'messageerror', 'exit']) {
+    const lost = crewOf('work').send(event), kept = sound.send('sound');
+    const [bad, good] = [event, 'sound'].map(data => workers.findLast(worker => worker.data === data));
+    bad.emit(event);
+    assert.ok(lost.done && lost.result === null, 'nobody hears of ' + event);
+    good.emit('message', event);
+    assert.equal(kept.result, event);
+    const before = workers.length, again = sound.send('more');
+    assert.equal(workers.length, before, 'a sound worker is gone after ' + event);
+    good.emit('message', 1);
+    assert.equal(again.result, 1);
+  }
 });
 
 // A loop without a pause never hears from a worker. It went on asking whether
@@ -155,6 +185,51 @@ test('a skirt that got ready for a stride has the folds between two of its poses
     motionStates.get(figure).follow(0);
     assert.equal(asked.length, 0, `a fold was not ready at ${k} of 16`);
   }
+});
+
+// A quick arm turns by more than 20 degrees from one pose to the next and goes
+// through folds that neither calls for. A coat solved them in the middle of
+// sitting down, for most of a second.
+test('a shirt that got ready for a quick arm has the folds between two of its poses too', async t => {
+  const [figure, guide] = [['oxford_shirt'], []].map(wardrobe => assembleHuman(syntheticHuman(), { wardrobe }));
+  t.after(() => { figure.dispose(); guide.dispose(); });
+  const turn = share => {
+    guide.setPose({ joints: { shoulder_l: { abduct: 40 + 22 * share, raise: 10 * share } } });
+    figure.skeleton.bones.forEach((bone, i) => bone.quaternion.copy(guide.skeleton.bones[i].quaternion));
+  };
+  await prepareClothes(figure, { poses: [() => turn(0), () => turn(1)] });
+  for (let k = 0; k <= 8; k++) assert.equal(unsolved(() => {
+    turn(k / 8);
+    figure.root.updateMatrixWorld(true);
+    motionStates.get(figure).follow(0);
+  }).length, 0, `a fold was not ready at ${k} of 8`);
+});
+
+// A misspelt `poses` solved every fold there is. A call that was stopped before
+// it began ended the one under way, and one stopped later went on waiting for a
+// worker or a frame that might never come.
+test('getting ready names an unknown option and stops at once, by itself', async t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), { send } = lapCrew, never = new Promise(() => {});
+  t.after(() => { lapCrew.send = send; figure.dispose(); });
+  const poses = [{ joints: { hip_l: { raise: 60 }, hip_r: { raise: 60 } } }];
+  await assert.rejects(prepareClothes(figure, { pose: poses }), /Unknown option pose\b/);
+  // Get ready until a worker is asked, and until a frame is due.
+  let asked, due, frames = 0;
+  const worker = new Promise(resolve => { asked = resolve; }), frame = new Promise(resolve => { due = resolve; });
+  lapCrew.send = () => { asked(); return { settled: never, done: false, drop() {} }; };
+  for (const [until, wait] of [[worker, async () => {}], [frame, () => { due(); return never; }]]) {
+    const stop = new AbortController(), work = prepareClothes(figure, { poses, signal: stop.signal, wait });
+    await until;
+    stop.abort();
+    assert.equal(await work, false);
+  }
+  const stop = new AbortController(), work = prepareClothes(figure, { signal: stop.signal, wait: async () => {
+    if (++frames === 1) assert.equal(await prepareClothes(figure, { poses, signal: AbortSignal.abort() }), false);
+    else stop.abort();
+    return { didTimeout: false, timeRemaining: () => 0 };
+  } });
+  assert.equal(await work, false);
+  assert.equal(frames, 2, 'the call under way was stopped');
 });
 
 test('figures that get ready together share the spare time of a frame and stop when it is over', async t => {

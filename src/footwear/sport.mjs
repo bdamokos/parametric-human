@@ -5,13 +5,14 @@ const { PI, sin, cos } = Math;
 const { lerp } = MathUtils;
 const mirrored = [-1, 1];
 
-export function court(ctx, colors) {
+export function* court(ctx, colors) {
   const { main, trim, shade, panel: leather, thread, sole, steel } = colors;
   const { panel, stitches, eyelet, cord, simple } = ctx;
   const cap = overlay(ctx, 0, 1.16, x => 3.26 - 3 * x ** 2, leather, thread);
   stitches(u => cap(.10 + .8 * u, .844), 34, thread, .00199);
   overlay(ctx, PI, 1.14, x => 6.65 - 6.45 * x ** 2, leather, thread);
   for (const s of mirrored) {
+    yield;
     // Swept quarters, double topstitching and two banks of side vents.
     const quarter = (u, t) => [
       s * lerp(.46 + .74 * (1 - t) ** 2, 2.45 + .22 * t, u),
@@ -32,13 +33,14 @@ export function court(ctx, colors) {
   for (let j = 0; j < 3; j++) for (let i = j - 4; i <= 4 - j; i++) {
     eyelet([.094 * i, 3.57 + .465 * j + .011 * i ** 2], .00166, .00017, leather, shade, .00039);
   }
+  yield;
   laceUp(ctx, colors, {
     eyes: [[.27, 5.29], [.32, 6.07], [.36, 6.78], [.41, 7.52], [.46, 8.29], [.51, 9.07]],
     stay: leather, tongue: main, laces: sole, metal: steel, badge: trim,
   });
 }
 
-export function running(ctx, colors) {
+export function* running(ctx, colors) {
   const { trim, panel: suede, shade, thread, sole, steel, lining } = colors;
   const { panel, stitches, cord } = ctx;
   // A light bonded toe film and an upturned heel stabiliser.
@@ -49,6 +51,7 @@ export function running(ctx, colors) {
   panel(clip, 42, 6, trim, .0031);
   // Three light ribs fan out from the waist to support the eyestay.
   for (const s of mirrored) {
+    yield;
     for (let i = 0; i < 3; i++) {
       const rib = (u, t) => [
         s * (lerp(1.13 + .42 * i, .43 + .085 * i, t) + (u - .5) * (.135 + .1 * t) + .17 * sin(PI * t)),
@@ -62,18 +65,20 @@ export function running(ctx, colors) {
     stitches(u => sling(u, .52), 33, thread, .00174);
   }
   cord(t => [PI, 3.85 + 6.06 * t], 18, trim, t => .003 + .011 * sin(PI * t) ** 3, .006, .0013);
+  yield;
   laceUp(ctx, colors, {
     eyes: [[.29, 4.65], [.345, 5.58], [.395, 6.46], [.47, 7.31], [.55, 8.25], [.56, 9.15]],
     stay: lining, tongue: suede, laces: sole, metal: trim, badge: trim,
   });
 }
 
-export function highTop(ctx, colors) {
+export function* highTop(ctx, colors) {
   const { panel, stitches, eyelet, cord, last } = ctx;
   const { main, trim, thread, sole, steel, shade, panel: canvas } = colors;
   const cap = overlay(ctx, 0, 1.14, x => 4.06 - 3.76 * x ** 2, sole);
   cord(t => cap(t, .93), 36, trim, .00192, .00085);
   for (const s of mirrored) {
+    yield;
     const quarter = (u, t) => [
       s * lerp(1.07 - .55 * sin(PI * t * .63), PI, u),
       .08 + t * (14.69 - 1.27 * sin(u * PI)),
@@ -87,6 +92,7 @@ export function highTop(ctx, colors) {
     }
   }
   cord(t => [lerp(.57, 2 * PI - .57, t), 14.86], 56, trim, .00125, .00155);
+  yield;
   backSeam(ctx, main, thread, .21);
   laceUp(ctx, colors, {
     eyes: [[.285, 5.27], [.36, 6.35], [.42, 7.39], [.48, 8.5], [.53, 9.69],
@@ -95,7 +101,7 @@ export function highTop(ctx, colors) {
   });
 }
 
-export function hiking(ctx, colors) {
+export function* hiking(ctx, colors) {
   const { panel, stitches, cord } = ctx;
   const { main, trim, lining, rubber, shade, panel: suede, thread, brass } = colors;
   // A continuous rubber rand, rising over the toe and around the heel.
@@ -106,6 +112,7 @@ export function hiking(ctx, colors) {
   panel(rand, 72, 8, rubber, .00285);
   cord(t => rand(t, .98), 72, shade, .00287, .00107);
   for (const s of mirrored) {
+    yield;
     const quarter = (u, t) => [s * lerp(.58 + .78 * (1 - t) ** 2, 2.89, u),
       .56 + t * (11.8 - 3 * sin(PI * u) + 2.13 * u)];
     panel(quarter, 29, 24, suede, .00138, s < 0);
@@ -118,6 +125,7 @@ export function hiking(ctx, colors) {
   panel(pad, 48, 8, lining, (u, t) => .0025 + .0034 * sin(t * PI));
   stitches(t => pad(t, .03), 55, thread, .0032);
   overlay(ctx, PI, 1.11, x => 8.92 - 7.92 * x ** 2, main, thread, .0023);
+  yield;
   backSeam(ctx, lining, thread, .25);
   pullTab(ctx, lining, trim);
   laceUp(ctx, colors, {

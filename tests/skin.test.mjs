@@ -7,7 +7,9 @@ import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
 import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
-import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { chartAt, onHead, uvAt, WINDOW } from '../src/skin/chart.mjs';
+import { ageAmounts } from '../src/ageing/amounts.mjs';
+import { creaseHeights, isFirm, lasting } from '../src/skin/creases.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
 import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
@@ -31,6 +33,28 @@ test('freckles and moles belong to the person, unless a seed says otherwise', ()
     { age: 44, morphs: { ...recipe.morphs, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 72 }]) assert.equal(seed(same), one, JSON.stringify(same));
   for (const other of [{ skinHex: '#e8b99d' }, { variant: 'male' }, { face: { nose_width: .4 } }, { morphs: { curvy: .3 } }, { asymmetry: { seed: 4 } }]) assert.notEqual(seed(other), one, JSON.stringify(other));
   assert.equal(skinTraits({ seed: 7 }, 'anyone').seed, 7);
+});
+
+test('the smile fold of a relaxed face is hardly there in the young and deepens with age', () => {
+  const [young, middle, old] = [19, 50, 75].map(age => lasting(.09, .53, ageAmounts({ age }).lines)[1]);
+  assert.ok(young < .07 && middle > 3 * young && old > 1.3 * middle && old < .7, [young, middle, old].join());
+});
+
+test('a young smile folds softly beside the mouth, without the fine lines of old skin', () => {
+  assert.deepEqual([19, 25, 30, 45, 70].map(age => isFirm(ageAmounts({ age })?.lines)), [true, true, true, false, false]);
+  const size = 512, heights = firm => {
+    const [across, down] = creaseHeights(size, firm), at = (s, y) => {
+      const [u, v] = uvAt(s, y);
+      return Math.floor((v - WINDOW.v) / WINDOW.size * size) * size + Math.floor((u - WINDOW.u) / WINDOW.size * size);
+    };
+    let rough = 0;
+    // The middle of the cheek, away from every fold.
+    for (let s = .16; s < .2; s += .002) for (let y = .45; y < .52; y += .002) rough = Math.max(rough, Math.abs(across[at(s, y)]), Math.abs(down[at(s, y)]));
+    return { rough, beside: Math.min(...[.106, .11, .114, .118].map(s => down[at(s, .55)])) };
+  };
+  const young = heights(true), old = heights(false);
+  assert.ok(young.rough < .01 && old.rough > .03, 'fine lines on the cheek: ' + [young.rough, old.rough]);
+  assert.ok(young.beside < -.15 && young.beside > old.beside, 'a softer fold beside the mouth: ' + [young.beside, old.beside]);
 });
 
 test('two pigments rebuild every skin tone, and palms stay natural without melanin', () => {
@@ -97,6 +121,22 @@ if (folder) test('living skin on a real base', async t => {
     const h = make({ level: 'crowd' }), body = bodyOf(h);
     assert.equal(h.skin, undefined);
     assert.ok(!Object.keys(body.geometry.attributes).some(name => /^skin(Zone|Fold|Flow|Mark|Place)$/.test(name)));
+    h.dispose();
+  });
+
+  await t.test('the skin of the head runs into that of the neck where their maps are cut', () => {
+    const h = make({ level: 'live', skinHex: '#d9a588' }), { position, uv, color, skinZone, skinFlow } = bodyOf(h).geometry.attributes, heads = new Map();
+    const key = i => [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)).join();
+    const face = i => onHead(uv.getX(i), uv.getY(i)), inMouth = i => uv.getX(i) > .75 && uv.getY(i) > .86;
+    for (let i = 0; i < position.count; i++) if (face(i)) heads.set(key(i), i);
+    let met = 0;
+    for (let i = 0; i < position.count; i++) {
+      const other = !face(i) && !inMouth(i) ? heads.get(key(i)) : undefined;
+      if (other === undefined) continue;
+      met++;
+      for (const a of [color, skinZone, skinFlow]) for (let c = 0; c < a.itemSize; c++) close(a.getComponent(i, c), a.getComponent(other, c), .004);
+    }
+    assert.ok(met > 100, met + ' vertices on the cut');
     h.dispose();
   });
 
@@ -215,9 +255,9 @@ if (folder) test('living skin on a real base', async t => {
     twins[0].dispose();
     assert.equal(alive.size, count, 'the twin still needs its texture');
     twins[1].dispose();
-    assert.equal(alive.size, count - 1);
+    assert.equal(alive.size, count - 2, 'the picture of the skin and the table of its targets go with the last twin');
     for (const nose_width of [-.4, .2, .8]) visit({ nose_width }).dispose();
-    assert.equal(alive.size, count - 1);
+    assert.equal(alive.size, count - 2);
   });
 
   await t.test('blood moves the uniforms of one figure and rests by default', () => {
@@ -237,7 +277,7 @@ if (folder) test('living skin on a real base', async t => {
     const rest = pressed();
     h.setPose({ morphs: { expr_smile_duchenne: 1 } });
     const folds = pressed(), at = folds.reduce((least, v, i) => v < folds[least] ? i : least, 0);
-    assert.ok(folds[at] < -.0003 && folds[at] > -.0015 && folds[at] < 3 * rest[at], 'a smile presses folds of about half a millimetre: ' + [rest[at], folds[at]]);
+    assert.ok(folds[at] < -.0001 && folds[at] > -.0015 && folds[at] < 3 * rest[at], 'a smile presses folds of a fraction of a millimetre into young skin: ' + [rest[at], folds[at]]);
     const calm = film.surface;
     assert.equal(film.surface, calm);
     h.setPose({ blood: { blush: 1 } });

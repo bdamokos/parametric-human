@@ -31,8 +31,10 @@ const tissue = {
   // times as far as blue (Jensen et al. 2001). The coat is the oil on top.
   skin: () => ({ specular_ior: 1.4, specular_weight: 1, subsurface_weight: 1, subsurface_radius: .0032, subsurface_radius_scale: [1, .36, .19],
     coat_weight: .22, coat_roughness: .3, coat_ior: 1.44 }),
-  // A white without a highlight of its own lies under a separate film of tears.
-  sclera: m => ({ subsurface_weight: .7, subsurface_radius: .0021, subsurface_radius_scale: [1, .62, .5],
+  // The white is half a millimetre thick over a dark layer, so light does not
+  // travel far in it and the shade of the lid stays. A white without a highlight
+  // of its own lies under a separate film of tears.
+  sclera: m => ({ subsurface_weight: .7, subsurface_radius: .0008, subsurface_radius_scale: [1, .62, .5],
     ...(m.specularIntensity !== 0 && { coat_weight: 1, coat_roughness: .03, coat_ior: 1.336 }) }),
   iris: () => ({ base_diffuse_roughness: .4 }),
   // Clear tissue with a wet, optically smooth front. The shape of the surface
@@ -359,7 +361,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     const { sourceIndex, sourceVertexCount } = g.userData, modelled = detailed && sourceIndex && sourceVertexCount;
     const index = Uint32Array.from(modelled ? shownFaces(sourceIndex, triangles) : triangles);
     const full = modelled ? g.userData.sourceFull : g.userData.fullIndex, covered = detailed && full && coveredFaces(full, index);
-    if (flipped) for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2], index[k + 1]];
+    if (flipped) for (const faces of [index, covered || []]) for (let k = 0; k < faces.length; k += 3) [faces[k + 1], faces[k + 2]] = [faces[k + 2], faces[k + 1]];
     const picture = whole && mesh.userData.wholeColour?.(detailed ? 4096 : 2048);
     const part = { name, material: describeMaterial(material, film?.surface, picture), index, position: surface.position, normal: surface.normal };
     if (material.side === BackSide) part.normal.forEach((v, i, a) => { a[i] = -v; });

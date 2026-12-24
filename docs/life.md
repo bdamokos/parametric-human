@@ -26,7 +26,7 @@ Measure the legs at playback scale, once. The weight then moves from leg to leg 
 - `habit` gives the figure a favourite leg, from −1 (right) to 1 (left). It puts less weight on the other one, or none at the ends of the range. Pass `recipe.asymmetry.stance`; the default 0 favours neither.
 - `lean: seconds => ({ x, z })` moves the weight when you want it, such as towards a partner on taking the floor. It is in metres in the figure’s own directions (x to its left, z forward) and adds to the shifts. The soles stay planted, and chest and head follow the hips. Ease it over about a second. 1 to 2.5 cm forward or 2 to 4 cm sideways reads as a shift; more than about 5 cm is held back.
 - `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
-- Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
+- Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this. For a wrist target on a joint, such as a touch, it needs `legs` from `measureLegs` or a `standing` plan.
 - An arm with shoulder, elbow or wrist controls holds its pose. When it is raised, the hand wanders by just under a centimetre, as nobody holds an arm quite still. `unsteadiness` scales this (default 1). Set it to 0 for a hand posed on a table or a rail. Seated and kneeling arms stay where they rest.
 - Use `stance: false` when something else places the feet, or let a mixer [hand over from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
@@ -50,9 +50,9 @@ The same seed always stands the same way: how far apart the feet are, how much t
 | Use | Hands | Picked |
 | --- | --- | --- |
 | `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often |
-| `clasp` | One hand on the back of the other, in front of the lap | |
-| `wrist` | One hand round the other wrist, in front of the lap | |
-| `behind` | The same behind the back | Without a bag |
+| `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag or a wrap dress |
+| `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
+| `behind` | The same behind the back | Only by name |
 | `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
@@ -63,7 +63,7 @@ The arms hang, take up the first use for about half a minute, hang again, and so
 
 For a phone in the hand, give the plan to the phone: [`createPhoneInteraction(human, phone, { seed: 12, standing })`](phones.md). It holds the phone, looks at it and stands the same way.
 
-The hands hold on while the figure breathes and shifts its weight. Once the pose or a mixer needs an arm, or the feet, they let go by themselves. Fingers come along in the pose as `fingers`.
+The hands hold on while the figure breathes and shifts its weight. Once a [mixer](#share-the-figure-between-layers) needs an arm, or the feet, they let go by themselves in about a second. With a claim made ahead of time they start early, so the arm is free when the claim has faded in. In a live session they start with the claim, and a reach waits until its hand is clear of the other arm, out from behind the back or out of the pocket. A wrist target or arm controls in the pose itself take the arm as far as the target's `weight` or `armShare` says, so fade those in. Fingers come along in the pose as `fingers`.
 
 ### On a ramp, a kerb or a stair
 
@@ -103,7 +103,7 @@ function draw(seconds) {
 }
 ```
 
-`seat` is the height of the seat in metres. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
+`seat` is the height of the seat in metres above the floor, which lies at height 0. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
 
 | `hands` | | Picked |
 | --- | --- | --- |

@@ -212,4 +212,4 @@ const crowd = createCrowd([ada]), member = crowd.add(ada);
 crowd.promote(member, human, { read: () => { human.setPose({ surfaceY: 0 }); return ada.read(); } });
 ```
 
-`release()` hands the member back to the crowd. Assembling a dressed figure takes some seconds and `promote` up to one more, or several if it has to solve the poses of `clips`. The page waits for both, so do it before the walk begins.
+`release()` hands the member back to the crowd. `await prepareHuman(base, recipe)` assembles a dressed figure while the page goes on drawing. `promote` takes up to one more second, or several if it has to solve the poses of `clips`, and the page waits for it, so do it before the walk begins.

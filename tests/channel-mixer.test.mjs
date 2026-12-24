@@ -495,6 +495,13 @@ test('after seeking back, a live claim starts from the frame on screen', () => {
   assert.equal(mixer.log[0].at, 5);
 });
 
+test('an arm without a share hangs on while a layer takes the other one', () => {
+  const pose = { joints: { shoulder_r: { raise: 40 }, elbow_r: { flex: 90 } }, armShare: { right: 0 } }, mixer = createChannelMixer({ layers });
+  mixer.claim('task', { channels: ['hand_l'], at: 0, fadeIn: 0 });
+  const { joints, armShare } = mixer.mix(1, pose, { task: { hands: { hand_l: { position: [0, 1, .3] } } } });
+  assert.ok(armShare?.right === 0 || !joints.shoulder_r && !joints.elbow_r, JSON.stringify({ joints, armShare }));
+});
+
 test('every region has a fade', () => {
   for (const name of [...expression, 'gaze', 'root', 'head', 'neck', 'spine', 'pelvis', 'hip_l', 'wrist_r', 'hand_l']) {
     assert.ok(CHANNEL_REGIONS[channelRegion(name)] > 0, name);

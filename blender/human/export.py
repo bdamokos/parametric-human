@@ -4,6 +4,50 @@ import json
 import struct
 
 import bpy
+import numpy as np
+
+
+class Turns:
+    """Normals of targets that have to differ from those of their own shapes.
+    `points` are the vertices of one mesh, `chart` their second texture
+    coordinates, which tell the lips apart where they touch, and `moves` the
+    change of each normal for every target."""
+
+    def __init__(self, mesh, points, chart, moves):
+        self.mesh, self.points, self.chart, self.moves = mesh, points, chart, moves
+
+    def write(self, document, binary):
+        node = next(n for n in document['nodes'] if n.get('name') == self.mesh and 'mesh' in n)
+        entry = document['meshes'][node['mesh']]
+        names = entry['extras']['targetNames']
+
+        def values(index):
+            accessor = document['accessors'][index]
+            view = document['bufferViews'][accessor['bufferView']]
+            size = {'VEC2': 2, 'VEC3': 3}[accessor['type']]
+            if accessor['componentType'] != 5126 or view.get('byteStride', 4*size) != 4*size or 'sparse' in accessor:
+                raise ValueError(f'{self.mesh}: unexpected layout of the vertices')
+            start = view.get('byteOffset', 0)+accessor.get('byteOffset', 0)
+            return np.frombuffer(binary, np.float32, size*accessor['count'], start).reshape(-1, size), accessor
+
+        # glTF counts the second coordinate from the top.
+        own = np.column_stack((self.points[:, 0], self.points[:, 2], -self.points[:, 1], .01*self.chart[:, 0], .01*(1-self.chart[:, 1])))
+        for primitive in entry['primitives']:
+            attrs = primitive['attributes']
+            # Without a texture the chart is the only set.
+            chart = values(attrs.get('TEXCOORD_1', attrs['TEXCOORD_0']))[0]
+            there = np.column_stack((values(attrs['POSITION'])[0], .01*chart))
+            which = np.concatenate([((there[i:i+256, None]-own[None])**2).sum(axis=2).argmin(axis=1) for i in range(0, len(there), 256)])
+            far = np.linalg.norm(there-own[which], axis=1).max()
+            if far > 1e-5:
+                raise ValueError(f'{self.mesh}: a vertex lies {1000*far:.3f} mm from the source')
+            for name, turn in self.moves.items():
+                out, accessor = values(primitive['targets'][names.index(name)]['NORMAL'])
+                x, y, z = turn[which].T
+                out[:] = np.column_stack((x, z, -y))
+                for key, pick in (('min', np.min), ('max', np.max)):
+                    if key in accessor:
+                        accessor[key] = pick(out, axis=0).tolist()
 
 
 def socket(armature, bone):
@@ -12,7 +56,7 @@ def socket(armature, bone):
     return hashlib.sha256(json.dumps(values).encode()).hexdigest()
 
 
-def write(path, objects, key, metadata):
+def write(path, objects, key, metadata, turns=None):
     bpy.ops.object.select_all(action='DESELECT')
     for obj in objects:
         obj.select_set(True)
@@ -24,7 +68,9 @@ def write(path, objects, key, metadata):
         export_texcoords=True, export_extras=False, export_attributes=False)
     raw = path.read_bytes()
     size = int.from_bytes(raw[12:16], 'little')
-    document, binary = json.loads(raw[20:20+size]), raw[20+size:]
+    document, binary = json.loads(raw[20:20+size]), bytearray(raw[20+size:])
+    if turns:
+        turns.write(document, memoryview(binary)[8:])
     # A multiply node may insert a constant white channel ahead of the
     # painted colours of the eyes and mouth. Three.js reads COLOR_0 as the material tint.
     for entry in document['meshes']:

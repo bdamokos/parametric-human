@@ -26,15 +26,16 @@ function turned(open, swing, turn, across, along, sign) {
 
 // `legs` comes from measureLegs, or is a bare length: then the knees stay
 // straight and the pelvis level. `ease` is how far, in metres, the pelvis
-// stays below the height that would lock a knee. `feet` gives each foot a
-// place of its own, as { left, right } with { x, y, z, turn, across, along }:
-// metres from where it stands at rest, degrees turned to the left, and how the
-// ground under it rises to its left and to its front. It needs measured legs.
-export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, feet = {} } = {}) {
+// stays below the height that would lock a knee. `apart` is how far the left
+// foot stands ahead of the right one. `feet` gives each foot a place of its
+// own, as { left, right } with { x, y, z, turn, across, along }: metres from
+// where it stands at rest, degrees turned to the left, and how the ground under
+// it rises to its left and to its front. It needs measured legs.
+export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, apart = 0, feet = {} } = {}) {
   const measured = typeof legs === 'object';
   const parts = [['l', 1], ['r', -1]].map(([name, sign]) => {
     const { thigh, shank } = measured ? legs : { thigh: straight.thigh * legs, shank: straight.shank * legs };
-    let dx = x, dy = 0, dz = z, turn = 0, across = 0, along = 0;
+    let dx = x, dy = 0, dz = z - sign * apart / 2, turn = 0, across = 0, along = 0;
     if (measured) {
       const foot = feet[sign > 0 ? 'left' : 'right'];
       const hip = legs.hips[name], moved = tilt(hip, pelvis);
@@ -106,8 +107,9 @@ function through(keys, u) {
 // The arms on their way, from 0, hanging, to 1. `left` goes from 0 to 1 on the
 // way back, whatever `u` was before. `load` is the weight from the right leg
 // (-1) to the left one. `bent` is how much of what the use asks of the rest of
-// the body is there.
-export function sampleHandUse({ sides, keys, back, shifts, body }, u, load = 0, left = 0) {
+// the body is there. `leaves` is how much somebody else may have of each arm:
+// nothing before it has come `clear` of what it is about.
+export function sampleHandUse({ sides, keys, back, shifts, body, clear: [from, to] = [0, 0] }, u, load = 0, left = 0) {
   const step = (a, b) => { const x = clamp((u * (1 - left) - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
   let at = through(keys, u);
   if (left) at = blend([through(back, left), at, keys.at(-1)], [1, 1 - left, left - 1]);
@@ -120,7 +122,8 @@ export function sampleHandUse({ sides, keys, back, shifts, body }, u, load = 0, 
     const name = 'clavicle_' + side[0];
     out[name] = blend([out[name], hung[name]], [1, shares[side] - 1]);
   }
-  return { joints: out, fingers, body, bent, armShare: shares };
+  const off = 1 - u * (1 - left), leaves = to ? clamp((off - from) / (to - from), 0, 1) : 1, open = leaves * leaves * (3 - 2 * leaves);
+  return { joints: out, fingers, body, bent, armShare: shares, leaves: Object.fromEntries(sides.map(side => [side, open])) };
 }
 
 // Add to a pose what a use of the hands asks of the rest of the body.
@@ -133,6 +136,13 @@ export function joinBody(joints, body, share) {
   return out;
 }
 
+// How far on the way there somebody is, from 0 to 1. The last fifth of a second
+// brings the arms to rest, also where they push each other aside to the end.
+function arriving(since, seconds) {
+  const last = Math.min(.2, seconds / 2), u = clamp(since, 0, seconds), over = Math.max(0, u - seconds + last);
+  return (u - over * over / (2 * last)) / (seconds - last / 2);
+}
+
 // What the hands do at this moment. The figure goes from one way to the next,
 // lets the arms hang in between and stays for about half a minute. `way` holds
 // one of them. `free` from 1 to 0 lets go. `stir` from 0 to 1 moves the hands a
@@ -143,7 +153,7 @@ export function sampleWays({ ways, first, every }, t, { way, load, free = 1, sti
   const k = Math.floor(t / every + .5), since = t - (k - .5) * every, before = at(k - 1), now = at(k);
   if (n < 2) return null;
   if (before && since < before.leaves) return sampleHandUse(before, up(before), load, since / before.leaves);
-  return now && sampleHandUse(now, up(now) * clamp((since - (before?.leaves ?? 0) - now.lead) / now.seconds, 0, 1), load);
+  return now && sampleHandUse(now, up(now) * arriving(since - (before?.leaves ?? 0) - now.lead, now.seconds), load);
 }
 
 const soft = x => { const u = clamp(x, 0, 1); return u * u * u * (10 + u * (6 * u - 15)); };
@@ -153,27 +163,29 @@ const pulse = (t, from, top, to) => soft((t - from) / (top - from)) * (1 - soft(
 // do something with the hands: the trunk gives before the arms start, the chest
 // fills as they rise, the shoulders close round what the hands have found, and
 // a breath out lets them sink. The look goes elsewhere, twice, the eyes ahead of the
-// head, and the weight goes over to the other leg once. All of it ends with the
-// use. Degrees, `shift` from 0 to 1.
-function about({ use, lead, seconds, look, rest = 0 }, t, stays) {
+// head. Some of the weight goes over to the other leg, just before the arms set
+// out. All of it ends with the use. Then the arms swing on past where they hang
+// and come back. Degrees, `shift` from 0 to 1.
+function about({ use, lead, seconds, leaves, look, rest = 0 }, t, stays) {
   const there = lead + seconds, much = use === 'crossed' ? 1 : .35, gone = 1 - soft((t - stays) / 1.1), next = Math.min(there + 2.6 + 2 * rest, .55 * stays), last = Math.min(next + 5 + 4 * rest, stays - 1);
   const [first, second] = look, turned = t => { const one = soft((t - .1) / .7) - soft((t - next) / .8), two = soft((t - next) / .8) - soft((t - last) / 1); return [0, 1].map(k => first[k] * one + second[k] * two); };
   const [yaw, pitch] = turned(t), ahead = turned(t + .16);
-  const moved = Math.min(there + 1 + 2 * rest, .45 * stays);
+  const swing = late => { const u = t - stays - leaves + .3 - late; return u > 0 ? much * soft(u / .5) * Math.exp(-u / .45) * Math.sin(2 * Math.PI * u / 1.1) : 0; };
   return { lean: much * (2.6 * pulse(t, 0, lead + .25, there) + 1.8 * pulse(t, there - .3, there + .15, there + .9)),
     lift: much * (3 * pulse(t, .1, there - .35, there + .1) - gone * (2.6 * pulse(t, there - .2, there + .75, there + 3.4) + 1.2 * soft((t - there) / 1.5))),
     protract: much * 4 * pulse(t, there - .35, there + .12, there + 1),
     yaw, pitch, eyes: { yaw: 1.2 * (ahead[0] - yaw), pitch: 1.2 * (ahead[1] - pitch) },
-    shift: soft((t - moved) / 1.7) - soft((t - stays + .3) / 2), moved };
+    shift: soft((t - Math.max(0, lead - .15)) / 1.5) - soft((t - stays + .15) / 1.7), swing: [swing(0), swing(.07)] };
 }
 
-// The same from the clock of sampleWays, with the moment at which the weight moves.
+// The same from the clock of sampleWays, with the moment `since` which.
 export function sampleAbout({ ways, first, every }, t, way) {
   const n = ways?.length ?? 0;
   if (n < 2 || way != null) return null;
   const k = Math.floor(t / every + .5), at = k => ways[((first + k) % n + n) % n], from = k => (k - .5) * every;
-  const parts = [k - 1, k].filter(at).map(k => { const { moved, ...rest } = about(at(k), t - from(k), every); return { ...rest, moved: from(k) + moved }; });
+  const parts = [k - 1, k].filter(at).map(k => ({ ...about(at(k), t - from(k), every), since: from(k), sides: at(k).sides }));
   if (!parts.length) return null;
   const sum = key => parts.reduce((total, part) => total + part[key], 0);
-  return { lean: sum('lean'), lift: sum('lift'), protract: sum('protract'), yaw: sum('yaw'), pitch: sum('pitch'), eyes: { yaw: parts.reduce((x, part) => x + part.eyes.yaw, 0), pitch: parts.reduce((x, part) => x + part.eyes.pitch, 0) }, shifts: parts.filter(part => part.shift > 0) };
+  return { lean: sum('lean'), lift: sum('lift'), protract: sum('protract'), yaw: sum('yaw'), pitch: sum('pitch'), eyes: { yaw: parts.reduce((x, part) => x + part.eyes.yaw, 0), pitch: parts.reduce((x, part) => x + part.eyes.pitch, 0) }, shifts: parts.filter(part => part.shift > 0),
+    swing: Object.fromEntries(['left', 'right'].map(side => [side, parts.reduce((total, { sides, swing }) => total + (swing[sides.indexOf(side)] ?? 0), 0)])) };
 }

@@ -1,7 +1,8 @@
 // Absolute (seekable) floor locomotion for Three.Skeletons that use the
 // contract's joint names. Axes and layering: docs/solvers.md.
-import { Matrix4, Vector3 } from 'three';
-import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { hang, hangArms, solveArmClearance, weighArms } from '../shared/arm-clearance.mjs';
+import { wornLevels } from '../shared/cloth.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
@@ -22,11 +23,13 @@ export function measureLegLength(skeleton) {
   return rigFor(skeleton).legLength;
 }
 
-// Plain lengths for standing motion, in metres at the current scale.
+// Plain lengths for standing motion, in metres at the current scale. `joints`
+// holds the matrix of every joint at rest, from the middle between the feet.
 export function measureLegs(skeleton) {
-  const { left, right, legLength } = rigFor(skeleton);
+  const { left, right, legLength } = rigFor(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y;
+  const joints = Object.fromEntries(skeleton.bones.map((bone, i) => [bone.name, skeleton.boneInverses[i].clone().invert().premultiply(new Matrix4().makeScale(scale, scale, scale)).elements]));
   return { length: legLength, thigh: (left.a + right.a) / 2, shank: (left.b + right.b) / 2,
-    hips: { l: left.offset.toArray(), r: right.offset.toArray() } };
+    hips: { l: left.offset.toArray(), r: right.offset.toArray() }, joints };
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
@@ -363,6 +366,13 @@ function landingOffset(rig, plan, landing) {
 }
 const landingDrop = (rig, landing) => landing?.roll ? contact(rig, landing).drop ?? 0 : 0;
 
+// Carry the hips over the feet, by the correction of the last landing and the
+// next one.
+function carryOver(rig, plan, { t, gait, yaw, prev, step }, center) {
+  const shift = blend(landingOffset(rig, plan, prev), landingOffset(rig, plan, step), smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
+  center.addScaledVector(Z.clone().applyQuaternion(face(yaw)), shift);
+}
+
 // How far a body that hardly walks sinks for a small step on the level, so that
 // neither leg is stretched as the foot lands. It rises again right after.
 function stoop(rig, plan, step, time) {
@@ -376,17 +386,14 @@ function stoop(rig, plan, step, time) {
 }
 const tall = (rig, center) => center.y + (rig.left.height + rig.right.height) / 2 + rig.legLength * .995;
 
-// Height the two knees ask for at one moment. Also carries the hips over the
-// feet, by the correction of the last landing and the next one.
+// Height the two knees ask for at one moment. Also carries the hips over the feet.
 function wantedHeight(rig, plan, frame) {
   const { p, feet, center } = frame;
   if (!p.step) return tall(rig, center);
   const { t, gait, drive } = p, walks = smooth(drive / .6);
   const rest = tall(rig, center) - (walks < 1 ? Math.max(stoop(rig, plan, p.step, p.time), stoop(rig, plan, p.prev, p.time)) : 0);
   const stance = p.step.side === 'left' ? 'right' : 'left';
-  const shift = blend(landingOffset(rig, plan, p.prev), landingOffset(rig, plan, p.step),
-    smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
-  center.addScaledVector(Z.clone().applyQuaternion(face(p.yaw)), shift);
+  carryOver(rig, plan, p, center);
   let height = heightAt(rig[stance], feet[stance], center, supportFlex(t, gait))
     - landingDrop(rig, p.step) * smooth((t - .25) / (.75 - gait.transfer));
   if (t <= gait.transfer || t >= 1 - gait.transfer) {
@@ -501,12 +508,49 @@ function poseUpper(skeleton, rig, plan, p, orient) {
       .multiply(rotation(Y, -dir * hang.roll));
     carryArm(skeleton, side, arm.arm, frame);
     // The elbow gives a little more on the forward swing. The hand trails.
-    frame.multiply(rotation(X, -hang.flex - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
+    frame.multiply(rotation(X, -hang.flex - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
     frame.multiply(rotation(X, hang.wrist + .045 * dir * p.swing)).multiply(rotation(Y, dir * hang.hand));
     setWorld(arm.hand, frame);
   }
   return chestYaw;
+}
+
+// Legs of ordinary proportions, for a plan without a figure.
+const plain = new WeakMap();
+function plainRig(plan) {
+  if (!plain.has(plan)) {
+    const L = plan.legLength, height = .115 * L;
+    const leg = k => ({ a: .49 * L, b: .51 * L, height, heel: new Vector3(0, -height, -.033 * L), ball: new Vector3(0, -.075 * L, .145 * L), offset: new Vector3(k * .128 * L, -.01 * L, 0) });
+    plain.set(plan, { legLength: L, breadth: .6, left: leg(1), right: leg(-1), contacts: new WeakMap() });
+  }
+  return plain.get(plan);
+}
+
+// Where the body, both feet and the arms are at one moment, from the plan alone.
+// Yaws in radians, to the right. `swing` is how far each arm hangs forward,
+// `bend` how much its elbow gives, `lean` how far the trunk tips forward.
+export function sampleWalk(plan, t, breadth = .6) {
+  const time = clamp(t, 0, plan.duration), p = phase(plan, time, { breadth }), turn = facing(plan, time);
+  const { step } = p, feet = {};
+  for (const side of sides) {
+    let { position, yaw } = plan.feet[side], swing = 0;
+    if (step && side !== step.side) ({ position, yaw } = step.support);
+    else if (step) {
+      const x = clamp((time - step.lift) / (step.land - step.lift)), { s } = travel(step, x);
+      position = x === 0 ? step.from.position : x === 1 ? step.to.position : step.arc(s);
+      yaw = blend(step.from.yaw, step.to.yaw, s);
+      swing = x === 1 ? 0 : x;
+    }
+    feet[side] = { x: position.x, z: position.z, yaw, swing };
+  }
+  if (step) carryOver(plainRig(plan), plan, p, p.center);
+  const { x, z } = p.center.addScaledVector(left(p.yaw), p.sway), carry = 1.8 * (p.carry ?? 0);
+  const arm = dir => dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + carry;
+  const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace;
+  return { x, z, yaw: p.yaw, lean: (p.carry ?? 0) + (p.brace ?? 0) + degree * (4 * p.drive * p.gait.pace + p.gait.lean), pelvis: turn.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist),
+    chest: turn.chest + p.gait.thorax * degree * (p.chest ?? p.twist), feet,
+    swing: { left: arm(1), right: arm(-1) }, bend: { left: elbow(1), right: elbow(-1) } };
 }
 
 // The body over its feet at one moment.
@@ -532,13 +576,59 @@ export function sampleHips(skeleton, plan, t, grounded = false) {
   return { position: frame.center, yaw: frame.p.yaw };
 }
 
+// Where the clothes hold the arms changes smoothly in a walk. Work it out about ARMS
+// seconds apart, a whole number of times in a stride so that a walk in a loop
+// closes, each moment once, and pass a cubic curve through the four around `t`.
+// Meanwhile the collarbones, which the walk leaves to others, are as they were
+// fitted, so an answer never depends on who asked first.
+// Returns null where only the pose itself will do.
+const ARMS = .1, girdles = new WeakMap();
+function asFitted(skeleton) {
+  if (!girdles.has(skeleton)) girdles.set(skeleton, skeleton.bones.flatMap((bone, i) => /^(clavicle|scapula|upperarm_half)_/.test(bone.name)
+    ? [[bone, new Quaternion().setFromRotationMatrix(new Matrix4().multiplyMatrices(skeleton.boneInverses[skeleton.bones.indexOf(bone.parent)], skeleton.boneInverses[i].clone().invert()))]] : []));
+  return girdles.get(skeleton);
+}
+function armsBeat({ steps }, wish) {
+  const lands = steps.filter(step => step.side === steps[0].side).map(step => step.land), i = lands.length >> 1, stride = lands[i + 1] - lands[i];
+  return stride > wish ? stride / Math.round(stride / wish) : wish;
+}
+function restingArms(skeleton, plan, t) {
+  if (!wornLevels.has(skeleton) || wornLevels.get(skeleton).fine?.()) return null;
+  const rig = walkingRig(skeleton, plan), h = rig.beat ??= armsBeat(plan, ARMS * rig.tempo), x = clamp(t, 0, plan.duration) / h, i = Math.floor(x), u = x - i;
+  rig.arms ??= new Map();
+  const at = k => {
+    if (!rig.arms.has(k)) {
+      const lent = asFitted(skeleton), now = lent.map(([bone]) => bone.quaternion.clone());
+      for (const [bone, fitted] of lent) bone.quaternion.copy(fitted);
+      rig.arms.set(k, poseWalk(skeleton, plan, clamp(k * h, 0, plan.duration), { arms: 'weigh' }));
+      lent.forEach(([bone], j) => bone.quaternion.copy(now[j]));
+    }
+    return rig.arms.get(k);
+  };
+  const near = [i - 1, i, i + 1, i + 2].map(at), rests = {};
+  for (const side of sides) {
+    const four = near.map(angles => angles[side]);
+    if (four.every(angles => !angles)) continue;
+    if (!four.every(Boolean)) return null;
+    rests[side] = {};
+    for (const key of ['lift', 'tilt']) {
+      const [a, b, c, d] = four.map(angles => angles[key]);
+      rests[side][key] = b + .5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
+    }
+  }
+  return rests;
+}
+
 export const evaluateLocomotionPose = (skeleton, plan, t) => poseWalk(skeleton, plan, t);
 
 // `arms: false` leaves the swinging arms where they are and does not rest them
 // against the clothes. That is most of the cost of a pose.
+// `arms: 'exact'` solves them for this very moment, and `'weigh'` returns what the solver
+// finds without moving them.
 export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
   giveBack(skeleton);
+  const swings = plan.armSwing !== false, rests = arms === true && swings ? restingArms(skeleton, plan, t) : null;
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);
   const frame = settled(rig, plan, time);
@@ -549,7 +639,10 @@ export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   setWorld(rig.pelvis, orient);
   for (const side of sides) poseLeg(rig[side], feet[side], p.yaw);
   const chestYaw = poseUpper(skeleton, rig, plan, p, orient);
-  if (arms && plan.armSwing !== false) solveArmClearance(skeleton, { ...plan.armSwing, swing: smooth(p.drive) });
+  const free = { ...plan.armSwing, swing: smooth(p.drive) };
+  if (arms === 'weigh') return weighArms(skeleton, free);
+  if (rests) hangArms(skeleton, free, rests);
+  else if (arms && swings) solveArmClearance(skeleton, free);
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,
     headYaw: plan.headLead === false ? chestYaw : p.facing.head, gazeYaw: p.facing.gaze,

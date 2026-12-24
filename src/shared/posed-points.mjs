@@ -86,7 +86,8 @@ export function skinner(mesh, ids) {
     shape = null;
     const middles = Float64Array.from({ length: 3 * n / unit }, (_, k) => rest[3 * unit * Math.floor(k / 3) + k % 3]);
     const lists = neighbours(middles, cell, 24 / unit).map(list => unit === 1 ? list : Uint32Array.from([...list].flatMap(i => Array.from({ length: unit }, (_, k) => unit * i + k))));
-    groups = { unit, lists, bones: lists.map(part.movers), boxes: new Float64Array(6 * lists.length), turned: new Float64Array(12 * used.length), first: 0 };
+    // One more group is all of them together.
+    groups = { unit, lists, bones: [...lists.map(part.movers), Uint16Array.from(used, (_, k) => 12 * k)], boxes: new Float64Array(6 * lists.length + 6), turned: new Float64Array(12 * used.length), first: 0, last: { m: new Float64Array(m.length) } };
     stale = true;
   }
   // The middle of some points at rest and how far they go from it.
@@ -100,6 +101,18 @@ export function skinner(mesh, ids) {
     }
     out[o] = (x0 + x1) / 2; out[o + 1] = (y0 + y1) / 2; out[o + 2] = (z0 + z1) / 2;
     out[o + 3] = (x1 - x0) / 2; out[o + 4] = (y1 - y0) / 2; out[o + 5] = (z1 - z0) / 2;
+  }
+  // The box round the first `count` boxes, after them.
+  function enclose(boxes, count) {
+    for (let a = 0, end = 6 * count; a < 3; a++) {
+      let low = Infinity, high = -Infinity;
+      for (let o = a; o < end; o += 6) {
+        if (boxes[o] - boxes[o + 3] < low) low = boxes[o] - boxes[o + 3];
+        if (boxes[o] + boxes[o + 3] > high) high = boxes[o] + boxes[o + 3];
+      }
+      boxes[end + a] = (low + high) / 2;
+      boxes[end + a + 3] = (high - low) / 2;
+    }
   }
   const part = { ids, points, some: list => skinner(mesh, list.map(k => ids[k])),
     pose() {
@@ -147,17 +160,50 @@ export function skinner(mesh, ids) {
       for (let j = starts[i]; j < starts[i + 1]; j++) for (let c = 0; c < 9; c++) e[c] += shares[j] * m[links[j] + c];
       return v.applyMatrix3(undo.invert());
     },
+    // Look at its points one after the other, but for the groups that `within` rules
+    // out by a ball round them.
+    visit(within, look) {
+      bind();
+      const { lists, bones, boxes } = groups;
+      if (stale) {
+        for (let g = 0; g < lists.length; g++) around(lists[g], boxes, 6 * g);
+        enclose(boxes, lists.length);
+      }
+      stale = false;
+      for (let g = 0; g < lists.length; g++) {
+        const o = 6 * g, own = bones[g], x = boxes[o], y = boxes[o + 1], z = boxes[o + 2], a = boxes[o + 3], b = boxes[o + 4], c = boxes[o + 5];
+        let X = 0, Y = 0, Z = 0, r = 0;
+        for (let n = 0; n < own.length; n++) {
+          const k = own[n], u = m[k] * x + m[k + 3] * y + m[k + 6] * z + m[k + 9], v = m[k + 1] * x + m[k + 4] * y + m[k + 7] * z + m[k + 10], w = m[k + 2] * x + m[k + 5] * y + m[k + 8] * z + m[k + 11];
+          const p = Math.abs(m[k]) * a + Math.abs(m[k + 3]) * b + Math.abs(m[k + 6]) * c, q = Math.abs(m[k + 1]) * a + Math.abs(m[k + 4]) * b + Math.abs(m[k + 7]) * c, s = Math.abs(m[k + 2]) * a + Math.abs(m[k + 5]) * b + Math.abs(m[k + 8]) * c;
+          const wide = Math.sqrt(p * p + q * q + s * s) + 1e-6 + (uneven + 2e-7) * (Math.abs(u) + Math.abs(v) + Math.abs(w));
+          if (!n) { X = u; Y = v; Z = w; r = wide; } else r = Math.max(r, Math.sqrt((u - X) ** 2 + (v - Y) ** 2 + (w - Z) ** 2) + wide);
+        }
+        if (within(X, Y, Z, r)) continue;
+        const list = lists[g];
+        for (let n = 0; n < list.length; n++) {
+          const i = list[n];
+          place(i);
+          look(i, points[3 * i], points[3 * i + 1], points[3 * i + 2]);
+        }
+      }
+    },
     // The bones that move any of some points.
     movers: list => Uint16Array.from(new Set([...list].flatMap(i => [...links.subarray(starts[i], starts[i + 1])]))),
     // The least of what `value` finds for its points, in units of as many as
-    // were grouped, if it is less than `least`. `floor` tells what a group can't
-    // go below by how it can lie along some `ways`, three at most, and those that can't matter
-    // are passed over.
-    lowest(least, ways, floor, value) {
+    // were grouped, if it is less than `least`. `near` returns what a group can't
+    // go below by how it can lie along some `ways`, three at most, and those that
+    // can't matter are passed over. Over the same `surface` a second look at points
+    // that have not moved finds what the first one did.
+    lowest(least, ways, near, value, surface) {
       bind();
-      const { unit, lists, bones, boxes, turned, first } = groups;
+      const { unit, lists, bones, boxes, turned, first, last } = groups, most = least;
       if (!lists.length) return least;
-      if (stale) for (let g = 0; g < lists.length; g++) around(lists[g], boxes, 6 * g);
+      if (surface && surface === last.surface && !stale && last.m.every((v, k) => v === m[k]) && (last.least < last.most || most <= last.most)) return Math.min(most, last.least);
+      if (stale) {
+        for (let g = 0; g < lists.length; g++) around(lists[g], boxes, 6 * g);
+        enclose(boxes, lists.length);
+      }
       stale = false;
       for (let k = 0, o = 0; k < m.length; k += 12) for (let w = 0; w < ways.length; w++) {
         const { x, y, z } = ways[w];
@@ -177,10 +223,11 @@ export function skinner(mesh, ids) {
         }
         out[0] = low; out[1] = high;
       };
+      const floor = near(reach, lists.length), none = floor(lists.length, least) >= least;
       // Where it was last time is a good place to start.
-      for (let k = -1; k < lists.length; k++) {
+      if (!none) for (let k = -1; k < lists.length; k++) {
         const g = k < 0 ? first : k;
-        if (k === first || floor(reach, g, least) >= least) continue;
+        if (k === first || floor(g, least) >= least) continue;
         const list = lists[g];
         for (let i = 0; i < list.length; i++) place(list[i]);
         for (let i = 0; i < list.length; i += unit) {
@@ -188,6 +235,8 @@ export function skinner(mesh, ids) {
           if (v < least) { least = v; groups.first = g; }
         }
       }
+      last.m.set(m);
+      Object.assign(last, { surface, most, least });
       return least;
     } };
   return Object.assign(part, { group(unit, cell) { gather(unit, cell); return part; } });

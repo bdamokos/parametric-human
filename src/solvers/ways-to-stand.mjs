@@ -8,6 +8,7 @@ import { measureLegs } from './footstep-pose.mjs';
 import { plainSole, readGround, restSole, tilt } from './ground.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { rigFor } from './locomotion-rig.mjs';
+import { checkObjectOptions } from './object-options.mjs';
 import { HAND_USES, planHandUse, strapSide } from './standing-hands.mjs';
 import { joinBody, settled, strideOf } from './standing.mjs';
 
@@ -16,10 +17,12 @@ const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 
 // How likely each use of the hands is on what this figure wears and carries.
+// `behind` waits to be asked for: arms need room to come back from there. A bag
+// or the panel of a wrap dress is in the way of hands before the lap.
 function choices({ recipe }) {
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
-  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/);
-  return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^(crossbody_bag|wrap_dress)$/);
+  return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
 }
 
 // One of the ways to do it. Two thirds of all people take the first.
@@ -68,7 +71,9 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
 }
 
 // Without hands and clothes: from the legs alone, at once.
-export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, rightFoot } = {}) {
+export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, rightFoot, ...unknown } = {}) {
+  checkObjectOptions(unknown, ['seed', 'habit', 'uses', 'ground', 'mark', 'leftFoot', 'rightFoot']);
+  for (const [name, foot] of Object.entries({ leftFoot, rightFoot })) if (foot && ![foot.position?.x, foot.position?.z].every(Number.isFinite)) throw new TypeError(`Expected ${name} as { position: { x, z }, yaw } in metres and radians`);
   const legs = measureLegs(skeleton), scale = (legs.thigh + legs.shank) / .86, gap = legs.hips.l[0] - legs.hips.r[0];
   // A bell curve between two limits, one per name.
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * sampleMotorNoise(0, { seed: 'stand ' + seed, channel }).value, low, high);
@@ -101,6 +106,7 @@ function footholds(skeleton, legs, own, { ground, mark: { root: { x: x0 = 0, z: 
     // Where the ankle stands in the world. Walks count turns to the right.
     const facing = asked ? asked.yaw ?? -yaw : -yaw - turn / 57.29577951308232;
     const [u, v] = [hipX + x, hipZ + z], from = asked?.position ?? { x: x0 + u * c + v * s, z: z0 - u * s + v * c };
+    if (asked && Math.hypot(from.x - x0 - hipX * c, from.z - z0 + hipX * s) > .8 * (legs.thigh + legs.shank)) throw new RangeError(`${name}Foot is out of reach of this figure`);
     let best = null;
     for (let ring = 0; ring <= (asked ? 0 : 12) && !(best?.good >= .97 - .012 * ring); ring++) for (let k = 0; k < (ring ? 12 : 1); k++) {
       const angle = facing + k * Math.PI / 6, away = .015 * ring, at = { x: from.x - away * Math.sin(angle), z: from.z + away * Math.cos(angle) };

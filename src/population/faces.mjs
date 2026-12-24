@@ -87,14 +87,15 @@ const KIND_MEAN = {
   male: { eye_opening: .25, lid_crease: .15, lid_hood: .15, brow_thickness: .4, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
 };
 const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .8, lip_balance: .8, eye_opening: .6, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
-// The brows of the male base fall towards their outer ends, which looks worried. Most men's run level.
-const SLANT = { female: .1, male: .55 };
+// How far brows rise outwards on average, and how much of that the base already has.
+const SLANT = { female: [.1, 0], male: [.55, .5] };
 // Expressions a face has at rest: the two ends of a pair, how strong each of
 // them gets, and the mean between them. A face at rest looks calm, not cross, so a
 // hint of a smile, raised brows and open eyes are more frequent than their opposites.
-// Inner brows that rise further than this look worried.
-const REST = [
-  [['expr_smile_social_l', 'expr_smile_social_r'], .24, [], 0, .5],
+// Inner brows that rise further than this look worried. The smile of the male base is wider.
+const SMILE = { female: .195, male: .175 };
+const restOf = sex => [
+  [['expr_smile_social_l', 'expr_smile_social_r'], SMILE[sex], [], 0, .5],
   [['expr_brow_raise'], .22, ['expr_brow_furrow'], .1, .4],
   [['expr_inner_brow_raise'], .14, [], 0, 0],
   [['expr_upper_lid_raise'], .2, ['expr_lid_tighten'], .2, .15],
@@ -114,11 +115,11 @@ export function kindOf(sex, random, bmi = 25, look = {}) {
     const own = Math.sqrt(1 - (known[name] ?? 0)) * normal();
     face[name] = +levelled((mean[name] ?? 0) + (KIND_SPREAD[name] ?? KIND_SPREAD.usual) * ((sum[name] ?? 0) + own)).toFixed(2);
   }
-  for (const [up, high, down, low, middle] of REST) {
+  for (const [up, high, down, low, middle] of restOf(sex)) {
     const x = middle + normal(), w = +((x > 0 ? high : low) * Math.min(abs(x) / 1.8, 1)).toFixed(3);
     for (const name of x > 0 ? up : down) if (w) morphs[name] = w;
   }
-  face.brow_slant = +levelled(SLANT[sex] + .5 * normal()).toFixed(2);
+  face.brow_slant = +Math.max(levelled(SLANT[sex][0] + .5 * normal()) - SLANT[sex][1], -1).toFixed(2);
   return { face, morphs };
 }
 
