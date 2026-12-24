@@ -142,8 +142,8 @@ for (const [family, recipe, touches] of folder ? [
   }
 });
 
-// A headscarf counted as hard, and the hand stopped in the air over it. The hand
-// at the throat went behind the hanging ends of a scarf, and they ran through it.
+// A headscarf counted as hard, and the hand stopped in the air over it. The ends
+// of a scarf hang before the throat: the hand belongs in front of them.
 test('a hand lies on a headscarf and in front of a scarf', { skip: !folder && 'set HUMAN_BASES' }, async t => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft', wardrobe: ['hoodie', 'chinos'], accessories: ['headscarf', 'knit_scarf'] }), touch = createTouch(human);
   t.after(() => human.dispose());
@@ -161,7 +161,9 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft' }), touch = createTouch(human);
   t.after(() => human.dispose());
   const seen = new Map();
+  assert.throws(() => touch.resolve(touch.anchor('glasses', 'r'), 'r'), /no glasses/);
   for (const place of TOUCH_PLACES) {
+    if (place === 'glasses') continue;
     const { point, normal, bone } = touch.resolve(touch.anchor(place, 'r'), 'r'), at = point.clone().applyMatrix4(human.bones[bone].matrixWorld);
     assert.ok(Math.abs(normal.length() - 1) < 1e-6, place);
     for (const [other, p] of seen) assert.ok(at.distanceTo(p) > .012, `${place} is the same spot as ${other}`);
@@ -179,9 +181,11 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
   // Two touches on one hand: that hand stays until the second one has gone.
   const both = touch.plan([{ hand: 'left', place: front, using: 'flat' }, { place: 'palm', using: 'flat', start: .5, hold: 2 }, { place: 'palm', using: 'flat', start: 3.2, hold: 2 }], { rounds: 1 }).tracks;
   assert.ok(both[0].release >= both[2].release, 'the hand below leaves while the other one rests on it');
-  // The next touch of a hand takes over on the way back from the one before.
+  // The next touch of a hand takes over on the way back from the one before, at
+  // 2.5 m/s. That is half a millimetre in .2 ms, and a whole one is a jump.
+  // The continuity test limits the speed itself.
   const plan = touch.plan([{ place: 'cheek', hold: .8 }, { place: 'sternum', using: 'palm', start: 1.9 }]), at = t => { human.setPose(plan.pose(t)); return human.bones.hand_r.getWorldPosition(new Vector3()); };
-  assert.ok(at(1.899).distanceTo(at(1.901)) < .004, 'the hand jumps where one touch takes over from another');
+  assert.ok(at(1.8999).distanceTo(at(1.9001)) < .001, 'the hand jumps where one touch takes over from another');
   assert.equal(createTouch(human), touch);
   assert.throws(() => touch.plan({ place: 'chin', holds: 2 }), /holds.*hold/);
   // A touch without a pose of its own goes on top of the one on show.

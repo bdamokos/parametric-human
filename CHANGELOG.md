@@ -22,7 +22,7 @@
 - Walks can vary from step to step and end in a living stance, and hands holding a phone tremble slightly
 - The same seed gives different idle motion than in 0.1.0
 - Posing dressed figures is up to five times faster, and assembling them takes a quarter less time
-- `prepareHuman` and `prepareChild` assemble a figure between frames, in steps of a few milliseconds, so a page goes on drawing. Sitting down takes a tenth less time per frame
+- `prepareHuman` and `prepareChild` assemble a figure between frames, in steps of a few milliseconds, so a page goes on drawing. Sitting down takes a tenth less time per frame, and a dressed figure that stands and talks takes half the time
 - `prepareClothes` gets clothes ready in workers while the figure stays usable: five dressed figures in about three seconds. `cloth.step(seconds, { seen: false })` runs cloth in before a figure appears
 - 55 garments and shoes, 34 hairstyles and 79 accessories, up from 18 in all. Loose hair and clothes can swing
 - Four phones with working screens, and hands that hold, tap, type and film with them
@@ -39,7 +39,7 @@
 - Heads have a smooth outline at the default level.
 - Groups of people with measured, correlated body dimensions, for 199 countries, by age and percentile, and bodies that have them
 - `proportions` sizes each body segment, with clothes, shoes, hair and solvers following
-- `face` shapes the face with 55 traits, and sampled people get faces, skin and hair of their own
+- `face` shapes the face with 54 traits, and sampled people get faces, skin and hair of their own
 - **Ages.** Any adult age from 18 to 95 (`age`, `ageing`): face, neck, hands, skin, hair and stance follow published measurements, with eight traits for how a person ages. See [Age](docs/ageing.md)
 - Hair thins hair by hair, down to a ring round the sides and back. New style `shaved`, a shaved head with 0 to 3 mm of hair
 - Hair loss from illness, chemotherapy and tight styles, with brows, lashes and beard, and regrowth
