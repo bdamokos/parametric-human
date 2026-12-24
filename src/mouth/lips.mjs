@@ -292,7 +292,7 @@ export function solveLips(level, weights, jaw, maps) {
   // The upper lip arches over a round opening, or its edge would stay a straight line.
   const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
   if (arch) for (let j = 0; j < COLUMNS; j++) {
-    const b = beside(j), bend = max(-.8 * open[j], arch * (1 - 1.8 * smooth(.1, .7, b)) * smooth(1, .8, b));
+    const b = beside(j), bend = max(-.8 * open[j], arch * (1 - 1.5 * smooth(.1, .75, b)) * smooth(1, .65, b));
     up[0][j] += bend;
     open[j] += bend;
   }

@@ -29,8 +29,8 @@ export function lightMouth(figure, toMouth, levels) {
   const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
-    const teeth = material.name === 'Human_teeth';
-    const before = material.onBeforeCompile, key = (lining ? 'lining:' : teeth ? 'teeth:' : 'mouth:') + material.customProgramCacheKey();
+    const teeth = material.name === 'Human_teeth', throat = material.name === 'Human_throat';
+    const before = material.onBeforeCompile, key = (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : 'mouth:') + material.customProgramCacheKey();
     material.userData.mouth = { opening: (teeth ? opening : gap).value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
@@ -74,7 +74,9 @@ export function lightMouth(figure, toMouth, levels) {
             reflectedLight.indirectSpecular *= kept;
             room *= kept;` : ''}
             // A little comes through the cheeks too, so no corner is black.
-            vec3 glow = dot(room, vec3(0.333)) * (0.4 + 0.6 * near) * vec3(0.42, 0.15, 0.125);
+            vec3 glow = dot(room, vec3(0.333)) * (0.4 + 0.6 * near) * vec3(0.42, 0.15, 0.125);${throat ? `
+            // Beside the back teeth the wall of the mouth shows, right behind the cheek.
+            glow = mix(glow, room / max(diffuseColor.rgb, vec3(0.02)) * vec3(0.11, 0.033, 0.029), smoothstep(9.0, 20.0, abs(vMouth.x)));` : ''}
             reflectedLight.indirectDiffuse = room * around + ${lining ? 'smoothstep(-3.0, -8.0, vMouth.w) * ' : ''}(1.0 - seen) * glow;
             reflectedLight.indirectSpecular *= seen;
             #ifdef USE_CLEARCOAT
