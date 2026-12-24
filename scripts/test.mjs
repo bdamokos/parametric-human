@@ -131,11 +131,12 @@ function run(unit) {
   return new Promise(done => {
     const child = spawn(process.execPath, [...args, here(file)], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'], detached: true });
     let errors = '', waited = 0, finished = 0, hung = false;
+    const ended = () => existsSync(out + '.ended') ? readFileSync(out + '.ended', 'utf8').split('\n').slice(0, -1) : [];
     groups.add(child);
     // Counted in ticks: a machine that slept has not waited.
     const watch = setInterval(() => {
-      const size = existsSync(out + '.lines') ? statSync(out + '.lines').size : 0;
-      if (size > finished) [finished, waited] = [size, 0];
+      const { length } = ended();
+      if (length > finished) [finished, waited] = [length, 0];
       if (++waited > patience(unit)) { hung = true; end(child); }
     }, 1000);
     child.stderr.on('data', data => errors = (errors + data).slice(-3000));
@@ -144,10 +145,10 @@ function run(unit) {
       groups.delete(child);
       const lines = existsSync(out + '.lines') ? readFileSync(out + '.lines', 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
       const failed = lines.filter(line => line.failed), result = { unit, hung, seconds: (Date.now() - from) / 1000, tests: lines.filter(line => !line.nesting).map(({ name, seconds, skipped, failed }) => ({ name, seconds, skipped, failed })), failed };
-      if (hung) failed.push({ name: only ?? file, message: `hung: stopped after ${minutes(waited)} in which no test finished. ${lines.length ? 'The last one reported before: ' + lines.at(-1).name : 'None was reported before'}` });
+      if (hung) failed.push({ name: only ?? file, message: `hung: stopped after ${minutes(waited)} in which no test finished. ${ended().length ? 'The last one before: ' + ended().at(-1) : 'None had finished before'}` });
       else if (status !== 0 && !failed.length) failed.push({ name: file, message: `stopped with ${signal ?? 'status ' + status}\n` + errors });
       if (existsSync(out + '.trace')) Object.assign(result, traced(unit, JSON.parse(readFileSync(out + '.trace', 'utf8')), result));
-      for (const kind of ['.lines', '.trace', '.known']) rmSync(out + kind, { force: true });
+      for (const kind of ['.lines', '.trace', '.ended', '.known']) rmSync(out + kind, { force: true });
       done(result);
     });
   });
@@ -261,11 +262,13 @@ function tellSkipped(results, missing) {
   const tests = results.flatMap(({ unit, file = unit.file, tests }) => tests.map(test => ({ ...test, id: file + ' › ' + test.name }))), skipped = tests.filter(test => test.skipped), seen = new Set(tests.map(test => test.id)), why = new Map();
   for (const { skipped: reason } of skipped) why.set(reason, (why.get(reason) ?? 0) + 1);
   if (skipped.length) console.log(`\n${skipped.length} skipped: ${[...why].sort((a, b) => b[1] - a[1]).map(([reason, n]) => reason + (why.size > 1 ? ` (${n})` : '')).join(', ')}`);
-  if (mode !== 'all' || !bases || words.length) return false;
+  const twins = [...new Set(tests.map(({ id }) => id).filter((id, i, ids) => ids.indexOf(id) !== i))];
+  if (twins.length) console.log(`\nTwo tests of a file with one name are run and timed as one. Rename:\n  ${twins.slice(0, 12).join('\n  ')}`);
+  if (mode !== 'all' || !bases || words.length) return twins.length > 0;
   const lost = Object.entries(timings).flatMap(([file, { slow }]) => Object.keys(slow).map(name => file + ' › ' + name)).filter(id => !seen.has(id));
   if (lost.length) console.log(`\nIn tests/timings.json, but not found any more:\n  ${lost.slice(0, 12).join('\n  ')}${lost.length > 12 ? `\n  and ${lost.length - 12} more` : ''}`);
   if (missing.length) console.log(`\nNot the whole suite: ${bases} has no ${missing.join(', ')}. The build makes ${missing.length === 1 ? 'it' : 'them'}.`);
-  return missing.length > 0;
+  return missing.length + twins.length > 0;
 }
 
 // Every module must at least load: a broken one can break a user before any test meets it.
@@ -405,7 +408,8 @@ else if (mode === 'run') {
     console.log(`\n${minutes(took.reduce((sum, { seconds }) => sum + seconds, 0))} of tests${grown.length ? '. Grown since tests/timings.json:\n  ' + grown.map(([file, more]) => `+${minutes(more)}  ${file}`).join('\n  ') : '.'}`);
   }
   if (flags.record && mode === 'fast') chooseQuick(results);
-  else if (flags.record) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
+  // Half a run knows half the times.
+  else if (flags.record && !failures.some(({ lost }) => lost)) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
   console.log(`\n${failures.length ? '✖ ' + plural(failures.length, 'failure') : incomplete ? '✖ incomplete, no failures' : '✔ no failures'}: ${plural(count(results), 'test')} passed now, ${count(same.map(unit => found.get(unit)))} earlier on the same code, in ${minutes((Date.now() - began) / 1000)}.`);
   process.exitCode = failures.length || incomplete ? 1 : 0;
 } else {

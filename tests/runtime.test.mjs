@@ -182,6 +182,15 @@ test('invalid recipes and frames throw', () => {
   assert.throws(() => human.setPose({ morphs: { weight: .5 } }), RangeError);
 });
 
+test('a played expression goes on top of the one at rest, and none wipes it', () => {
+  const human = assembleHuman(syntheticHuman(), { morphs: { smile: .2 } }), mesh = human.lod[0].find(m => 'smile' in (m.morphTargetDictionary ?? {}));
+  for (const [morphs, expected] of [[{}, .2], [{ smile: 0 }, .2], [{ smile: .5 }, .6], [{ smile: 1 }, 1]]) {
+    human.setPose({ morphs });
+    assert.ok(Math.abs(mesh.morphTargetInfluences[mesh.morphTargetDictionary.smile] - expected) < 1e-9, JSON.stringify(morphs));
+  }
+  human.dispose();
+});
+
 test('a wink adds to a blink without passing closed', () => {
   const human = assembleHuman(base), [mesh] = human.lod[0];
   human.setPose({ morphs: { blink: .7, blink_l: 1 } });
