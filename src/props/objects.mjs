@@ -197,7 +197,7 @@ export function createObjectProp(object, options = {}) {
       if (draw) draw(frame);
       setting?.apply(frame);
       for (const { whole, body, mouthful, apart } of rolls) {
-        const { squeeze = 0, torn, position, rotation } = frame.mouthful ?? {}, hold = torn ? { position, rotation } : frame.moving;
+        const { squeeze = 0, torn, position, rotation } = frame.mouthful ?? {}, hold = torn && !frame.eaten ? { position, rotation } : frame.moving;
         whole.visible = !torn;
         body.visible = !!torn;
         for (const piece of [whole, body, mouthful]) piece.userData.squeeze(squeeze);
