@@ -294,18 +294,20 @@ export function solveLips(level, weights, jaw, maps) {
       if (t >= 0 && t <= 1) bite = min(bite, abs(h - profile[q + 2] - t * (profile[q + 5] - profile[q + 2])));
     }
   }
-  // Rounded lips leave a small opening in the middle and stay together beside it,
-  // and a lip that bites draws close to the upper one on both sides of the front teeth.
+  // Rounded lips leave a small opening in the middle and stay together beside it. The
+  // higher it is, the wider: 12 mm at 3 mm and 15 mm at 5 mm (Bonneau et al. 2009).
+  // A lip that bites draws close to the upper one on both sides of the front teeth.
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0));
   const close = new Array(COLUMNS);
-  const beside = j => abs(cos(PI * (j + .5) / COLUMNS));
+  const beside = j => abs(cos(PI * (j + .5) / COLUMNS)), middle = (COLUMNS - 1) / 2;
+  const reach = .17 + .04 * max(0, gapAt(level, middle) + level.fit[middle]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap) * max(smooth(0, .5 * CLING, met[j]), smooth(0, .2, tuck));
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
-    const together = max(pursed * smooth(.5, .95, beside(j)), .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
+    const together = max(pursed * smooth(reach - .22, reach + .12, beside(j)), .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
     left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     // Beside the corners a child's lips are too short to hide the line between them.
