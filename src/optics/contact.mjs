@@ -584,8 +584,10 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
 
   // A large smile pushes the few vertices of a coarse lid past each other. The
   // corner across from the longest edge goes back over it, and no back shows.
-  function unfold({ posed, outer }, e) {
-    if (!outer) return;
+  function unfold({ posed, outer, eyes }, e) {
+    // Shut margins stay where they meet.
+    const most = outer ? .0012 * (1 - smoothstep(eyes[e].closed, .6, .9)) : 0;
+    if (!most) return;
     const { corners, copies } = outer[e];
     for (let pass = 0; pass < 3; pass++) for (let j = 0; j < corners.length; j += 3) {
       const a = 3 * corners[j], b = 3 * corners[j + 1], c = 3 * corners[j + 2];
@@ -593,7 +595,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       const area = ux * vy - vx * uy;
       if (area > -1e-8) continue;
       const wx = vx - ux, wy = vy - uy, u = ux * ux + uy * uy, v = vx * vx + vy * vy, w = wx * wx + wy * wy, long = max(u, v, w);
-      const [apex, x, y] = long === w ? [0, wx, wy] : long === v ? [1, -vx, -vy] : [2, ux, uy], by = min(-area / long, .0012 / sqrt(long));
+      const [apex, x, y] = long === w ? [0, wx, wy] : long === v ? [1, -vx, -vy] : [2, ux, uy], by = min(-area / long, most / sqrt(long));
       for (const k of copies[j + apex]) {
         posed[3 * k] -= by * y;
         posed[3 * k + 1] += by * x;
