@@ -71,6 +71,8 @@ if (folder) test('all hair goes at every level, and a wig hides it', async () =>
     // Some of it goes at first, never all at once.
     const some = [.2, .4].map(strength => hairs({ hairLoss: { id: 'chemotherapy', strength } }).drawn);
     assert.ok(some.every(drawn => drawn > .4 * full.drawn), family + ' at ' + level + ' ' + some);
+    // From far away a hole in the solid hair would look like broken geometry.
+    if (level === 'crowd') for (const id of ['alopecia_areata', 'traction_alopecia']) assert.equal(hairs({ hairLoss: { id, strength: 1 } }).drawn, full.drawn, id);
     assert.equal(hairs({ hairLoss: 'alopecia_totalis', hair: { id: 'short', wig: true } }).drawn, full.drawn);
   }
 });

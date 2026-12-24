@@ -149,10 +149,11 @@ const KINDS = {
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
   bruise: { size: 46, at: ['shin', 'thigh', 'forearm', 'upper_arm', 'knee'], days: 3, make: ({ size, strength, seed, days }) => {
-    const blue = smooth(0, 1.5, days) * smooth(10, 4, days), yellow = smooth(3, 7, days), fade = smooth(18, 9, days), fresh = smooth(3, 0, days);
-    return { reach: .95 * size, paint(x, y, out) {
-      const r = hypot(x, y * 1.15) / (.5 * size) + .4 * rough(x / (.4 * size), y / (.4 * size), seed), all = strength * fade * smooth(1.35, .35, r), rim = smooth(.35, .95, r), dots = .85 + .3 * noise(x / 4, y / 4, seed + 4);
-      put(out, all * dots, { blood: .8 * fresh + .75 * blue * (1 - .7 * rim) + .06, vein: blue * (1 - .4 * rim), melanin: .3 * blue + .42 * yellow * (.4 + .6 * rim) });
+    const blue = smooth(-.5, 1.5, days) * smooth(11, 4, days), yellow = smooth(1.5, 7, days), fade = smooth(18, 9, days), fresh = smooth(3, 0, days);
+    return { reach: 1.05 * size, paint(x, y, out) {
+      // Blood under the skin has no edge: a dark middle, patches of other depth, and a rim that turns yellow first.
+      const r = hypot(x, y * 1.15) / (.5 * size) + (.34 * noise(x / (.4 * size) + .4, y / (.4 * size) + .6, seed) + .14 * noise(x / (.15 * size) + .3, y / (.15 * size) + .7, seed + 2)), all = strength * fade * smooth(1.6, -.3, r), rim = smooth(.3, 1, r + .3 * noise(x / (.2 * size) + .5, y / (.2 * size) + .5, seed + 4));
+      put(out, all, { blood: .95 * fresh + .85 * blue * (1 - .9 * rim), vein: 1.95 * blue * (1 - .75 * rim) + .25 * yellow, melanin: .06 * blue + yellow * (.2 + .3 * rim), height: .5 * smooth(4, 0, days) * smooth(1.2, 0, r) });
     } };
   } },
   scrape: { size: 26, at: ['knee', 'elbow', 'forearm', 'shin', 'palm'], make: ({ size, strength, seed }) => ({
