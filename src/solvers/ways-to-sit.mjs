@@ -8,6 +8,7 @@ import { findLap, holdLap } from '../shared/lap-hands.mjs';
 import { clothedBody } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
+import { checkObjectOptions } from './object-options.mjs';
 import { planHandUse } from './standing-hands.mjs';
 import { bendLeg, joinBody } from './standing.mjs';
 
@@ -45,7 +46,7 @@ function settleBack(human, pose, { lean, behind }, rests) {
   for (let pass = 0, moved = 0; pass < 4; pass++) {
     human.setPose(pose);
     human.root.updateMatrixWorld(true);
-    const body = createBodyEnvelope(human.skeleton), outline = body.read([], .5, { legs: false });
+    const body = createBodyEnvelope(human.skeleton), outline = body.read([], 1, { legs: false });
     let gap = Infinity;
     for (let up = .06; up < .5; up += .04) for (const aside of [-.1, 0, .1]) {
       const back = -behind - up * slope;
@@ -63,7 +64,8 @@ function settleBack(human, pose, { lean, behind }, rests) {
 // gives the front of the top of each, as { left: [x, y, z], right } in the
 // world. `hands` and `legs` pick one of the ways instead of the seed.
 // Returns `pose`, the entry for setPose or for an idle life.
-export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = {}, hands, legs, root = {} } = {}) {
+export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = {}, hands, legs, root = {}, ...unknown } = {}) {
+  checkObjectOptions(unknown, ['seed', 'seat', 'backrest', 'armrests', 'hands', 'legs', 'root']);
   if (!(seat > .2 && seat < .9)) throw new RangeError('Expected a seat height from 0.2 to 0.9 m');
   for (const [given, known, what] of [[hands, HANDS, 'hands'], [legs, LEGS, 'legs']]) if (given != null && !known[given]) throw new RangeError(`Unknown ${what} ${given}. Expected ${Object.keys(known).join(', ')}`);
   const noise = channel => sampleMotorNoise(0, { seed: 'sit ' + seed, channel }).value, chance = channel => .5 + .5 * Math.tanh(.83 * noise(channel));

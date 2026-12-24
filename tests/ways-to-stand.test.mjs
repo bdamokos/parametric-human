@@ -87,6 +87,47 @@ test('hands have something to do until somebody needs an arm', () => {
   assert.throws(() => planStanding(human, { uses: ['juggling'] }), /Expected .*crossed/);
 });
 
+// A reach that starts behind the back goes round it, and the hands that nobody
+// asked for whip or twitch as a claim begins and ends.
+test('hands come from behind the back before one of them reaches, and nothing jumps', () => {
+  const standing = planStanding(human, { seed: 3, uses: ['behind'] }), idle = createIdleLife({ seed: 3, standing, way: 1 }), names = ['hand_l', 'hand_r'];
+  const layers = { task: { hands: { hand_l: { position: [.06, 1.25, .3], palmNormal: [0, 0, -1], fingerDir: [-1, .15, 0] } } } };
+  for (const live of [false, true]) {
+    const mixer = createChannelMixer({ layers: { task: {} }, live });
+    let before = null, most = 0, late = 0;
+    for (let i = 0; i < 540; i++) {
+      const t = 9 + i / 60;
+      if (i === (live ? 60 : 0)) mixer.claim('task', { channels: ['hand_l'], at: 10, until: 13 });
+      const { pose } = idle.sample(t, { pose: { surfaceY: 0 }, mixer, layers }), weight = pose.hands?.hand_l?.weight ?? 0;
+      show(human, pose);
+      const now = names.map(name => at(human, name));
+      if (weight > .05) assert.ok(now[0].z > at(human, 'pelvis').z - .1 * now[0].distanceTo(at(human, 'upperarm_l')), `the left hand is behind the back at ${t} s when it reaches with ${weight}`);
+      if (before) most = Math.max(most, ...now.map((p, k) => 60 * p.distanceTo(before[k])));
+      before = now;
+      if (weight > .99) late ||= t;
+    }
+    assert.ok(most < 3, `a hand goes at ${most} m/s`);
+    assert.ok(late && late < (live ? 12 : 10.75), `the hand is there at ${late} s`);
+  }
+});
+
+test('a wrist target in the pose takes its arm as far as its weight says', () => {
+  const standing = planStanding(human, { seed: 3, uses: ['clasp'] }), idle = createIdleLife({ seed: 3, standing, way: 1 }), places = [0, .001].map(weight => {
+    show(human, idle.sample(5, { pose: { surfaceY: 0, hands: { hand_l: { position: [.1, 1.4, .3], weight } } } }).pose);
+    return ['hand_l', 'hand_r'].map(name => at(human, name));
+  });
+  show(human, idle.sample(5, { pose: { surfaceY: 0 } }).pose);
+  for (const place of places) ['hand_l', 'hand_r'].forEach((name, k) => assert.ok(place[k].distanceTo(at(human, name)) < .002, name));
+});
+
+test('misspelt options and ways that do not exist are refused', () => {
+  const standing = planStanding(human, { uses: 0 });
+  assert.throws(() => planStanding(human, { sead: 3 }), /sead/);
+  assert.throws(() => planStanding(human, { leftFoot: { x: .1, z: .2 } }), /leftFoot/);
+  assert.throws(() => planStanding(human, { leftFoot: { position: { x: .1, z: 2 } } }), /out of reach/);
+  assert.throws(() => createIdleLife({ standing, way: 5 }), /way/);
+});
+
 const bases = process.env.HUMAN_BASES;
 if (!bases) test('hands stay on what they hold', { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
 else for (const [file, uses, recipe] of [
@@ -161,4 +202,22 @@ if (bases) test('people of any build fold their arms one way or another, elbows 
     human.dispose();
   }
   assert.ok(seen.size > 1, [...seen].join());
+});
+
+// A skirt in front of the lap hangs on the legs, and hands planned on the trunk
+// alone sink into it.
+if (bases) test('folded hands lie in front of a skirt', async t => {
+  const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { level: 'crowd', wardrobe: ['wrap_dress', 'evening_pump'] }), p = new Vector3();
+  t.after(() => human.dispose());
+  for (const use of ['clasp', 'wrist']) for (const seed of [-5, 12]) {
+    const standing = planStanding(human, { seed, uses: [use] });
+    show(human, createIdleLife({ seed, standing, way: 1 }).sample(8, { pose: { surfaceY: 0 } }).pose);
+    const joints = ['hand_', 'middle_01_', 'middle_03_'].flatMap(name => ['l', 'r'].map(s => at(human, name + s))), front = joints.map(() => -Infinity);
+    for (const mesh of human.lod[0]) if (mesh.material.name === 'Garment_bottom') for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      joints.forEach((q, k) => { if (Math.abs(q.x - p.x) < .012 && Math.abs(q.y - p.y) < .012) front[k] = Math.max(front[k], p.z); });
+    }
+    const deep = Math.max(...joints.map((q, k) => front[k] - q.z));
+    assert.ok(deep < .005, `${use} ${seed}: a hand is ${1000 * deep} mm in the skirt`);
+  }
 });

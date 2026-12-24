@@ -106,8 +106,9 @@ function through(keys, u) {
 // The arms on their way, from 0, hanging, to 1. `left` goes from 0 to 1 on the
 // way back, whatever `u` was before. `load` is the weight from the right leg
 // (-1) to the left one. `bent` is how much of what the use asks of the rest of
-// the body is there.
-export function sampleHandUse({ sides, keys, back, shifts, body }, u, load = 0, left = 0) {
+// the body is there. `leaves` is how much somebody else may have of each arm:
+// nothing before it has come `clear` of what it is about.
+export function sampleHandUse({ sides, keys, back, shifts, body, clear: [from, to] = [0, 0] }, u, load = 0, left = 0) {
   const step = (a, b) => { const x = clamp((u * (1 - left) - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
   let at = through(keys, u);
   if (left) at = blend([through(back, left), at, keys.at(-1)], [1, 1 - left, left - 1]);
@@ -120,7 +121,8 @@ export function sampleHandUse({ sides, keys, back, shifts, body }, u, load = 0, 
     const name = 'clavicle_' + side[0];
     out[name] = blend([out[name], hung[name]], [1, shares[side] - 1]);
   }
-  return { joints: out, fingers, body, bent, armShare: shares };
+  const off = 1 - u * (1 - left), leaves = to ? clamp((off - from) / (to - from), 0, 1) : 1, open = leaves * leaves * (3 - 2 * leaves);
+  return { joints: out, fingers, body, bent, armShare: shares, leaves: Object.fromEntries(sides.map(side => [side, open])) };
 }
 
 // Add to a pose what a use of the hands asks of the rest of the body.

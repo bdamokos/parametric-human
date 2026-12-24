@@ -63,7 +63,7 @@ The arms hang, take up the first use for about half a minute, hang again, and so
 
 For a phone in the hand, give the plan to the phone: [`createPhoneInteraction(human, phone, { seed: 12, standing })`](phones.md). It holds the phone, looks at it and stands the same way.
 
-The hands hold on while the figure breathes and shifts its weight. Once a mixer needs an arm, or the feet, they let go by themselves over about half a second. Fingers come along in the pose as `fingers`.
+The hands hold on while the figure breathes and shifts its weight. Once a [mixer](#share-the-figure-between-layers) needs an arm, or the feet, they let go by themselves in about a second. With a claim made ahead of time they start early, so the arm is free when the claim has faded in. In a live session they start with the claim, and a reach waits until its hand is clear of the other arm, out from behind the back or out of the pocket. A wrist target or arm controls in the pose itself take the arm as far as the target's `weight` or `armShare` says, so fade those in. Fingers come along in the pose as `fingers`.
 
 ### On a ramp, a kerb or a stair
 
@@ -103,7 +103,7 @@ function draw(seconds) {
 }
 ```
 
-`seat` is the height of the seat in metres. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
+`seat` is the height of the seat in metres above the floor, which lies at height 0. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
 
 | `hands` | | Picked |
 | --- | --- | --- |
