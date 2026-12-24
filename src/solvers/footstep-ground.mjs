@@ -184,7 +184,7 @@ function planSwing(rig, plan, step, prev, frame) {
       return lift;
     });
     const lifts = above(need, mix(1e-3, .05, down), { still: true });
-    let effort = .002 * (delay - 1) ** 2 + .2 * way.back ** 2, clearance = Infinity;
+    let effort = (delay < 1 ? .02 : .002) * (delay - 1) ** 2 + .2 * way.back ** 2, clearance = Infinity;
     // A foot that must be high at once, or until the last moment, jerks the knee.
     if (lifts) effort += 4 * (lifts[1] ** 2 + lifts[PARTS - 1] ** 2);
     if (lifts) for (let i = 1; i < PARTS; i++) effort += (lifts[i - 1] - 2 * lifts[i] + lifts[i + 1]) ** 2 + 2e-3 * lifts[i] ** 2;
@@ -218,9 +218,10 @@ function place(rig, plan, { p, feet, center }, soleOf = leg => leg.under) {
     foot.lay = new Quaternion().setFromUnitVectors(up, foot.normal);
   }
 }
-// `leaving` is how much more a leg bends as its foot leaves the ground.
+// `leaving` is how much more a leg bends as its foot leaves the ground. On the
+// way up it pushes the body on to the next tread and stays nearly straight.
 const excess = (rig, { p, feet, center }, bend, leaving = 0) => center.y - Math.min(...sides.map(side => {
-  const { step } = p, off = leaving && step?.side === side && step.kind === 'walk' ? smooth((p.time - step.lift) / .16 + 1) * (1 - smooth((p.time - step.lift) / .2)) : 0;
+  const { step } = p, off = leaving && step?.side === side && step.kind === 'walk' ? mix(1, .25, step.up) * smooth((p.time - step.lift) / .16 + 1) * (1 - smooth((p.time - step.lift) / .2)) : 0;
   return reachOver(rig[side], feet[side], center, bend + leaving * off);
 }));
 
