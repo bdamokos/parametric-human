@@ -117,7 +117,7 @@ function findHandshape(skeleton, side, shape, tries) {
 const SCRATCH = .0002;
 function makeWay(skin, values, wanted, { digits = 0, palm = 0 } = {}) {
   if (overlap(skin, values).nails <= SCRATCH) return true;
-  relax(skin, values, values.slice(), wanted.map(goal => ({ ...goal })), { steps: 40, loose: 1.8, press: { digits, palm } });
+  relax(skin, values, values.slice(), wanted.map(goal => ({ ...goal })), { steps: 40, loose: 1.8, hollow: palm > 0, press: { digits, palm } });
   const { contacts, overlap: left } = report(skin, values, wanted);
   return left.nails <= SCRATCH && left.digits < digits + .0005 && contacts.every(({ gap }, i) => Math.abs(gap - (wanted[i].gap ?? 0)) < digits + .001);
 }
@@ -139,7 +139,7 @@ function report(skin, values, goals) {
 }
 
 function close(skin, wish, wanted, lead, press) {
-  const { model } = skin, { angles } = model, goals = wanted.map(goal => ({ ...goal }));
+  const { model } = skin, { angles } = model, goals = wanted.map(goal => ({ ...goal })), hollow = !!press;
   const first = lead ?? DIGITS, open = Float64Array.from(wish), start = Float64Array.from(wish);
   // Begin with every digit clear of the others: fingers half open, thumb out.
   for (const a of angles) {
@@ -156,7 +156,7 @@ function close(skin, wish, wanted, lead, press) {
   const go = (from, to, count) => {
     for (let k = 1; k <= count; k++) {
       for (let i = 0; i < start.length; i++) start[i] = from[i] + (to[i] - from[i]) * k / count;
-      relax(skin, values, start, [], { steps: 6, loose: .6 });
+      relax(skin, values, start, [], { steps: 6, loose: .6, hollow });
     }
   };
   groups.forEach((group, g) => {
@@ -171,12 +171,12 @@ function close(skin, wish, wanted, lead, press) {
   });
   // Come in from above the place, then settle on it.
   if (goals.length) for (const [height, loose] of [[.022, 1.2], [.010, 1.5], [.002, 1.8]])
-    relax(skin, values, wish, goals.map(goal => ({ ...goal, gap: Math.max(height, goal.gap ?? 0) })), { steps: 30, loose });
-  relax(skin, values, wish, goals, { steps: 40, loose: goals.length ? 1.8 : 1 });
+    relax(skin, values, wish, goals.map(goal => ({ ...goal, gap: Math.max(height, goal.gap ?? 0) })), { steps: 30, loose, hollow });
+  relax(skin, values, wish, goals, { steps: 40, loose: goals.length ? 1.8 : 1, hollow });
   // A clenched hand squeezes its flesh.
   if (press) {
     const tight = anglesOf(model, press.angles ?? {}, wish);
-    for (const soft of [.5, 1]) relax(skin, values, tight, goals, { steps: 40, loose: goals.length ? 1.8 : 1, press: { digits: soft * press.digits, palm: soft * press.palm } });
+    for (const soft of [.5, 1]) relax(skin, values, tight, goals, { steps: 40, loose: goals.length ? 1.8 : 1, hollow, press: { digits: soft * press.digits, palm: soft * press.palm } });
   }
   return { values, goals };
 }

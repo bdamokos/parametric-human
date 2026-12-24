@@ -24,10 +24,10 @@ const smooth = (a, b, x) => {
 // Shorter edges make no corner that shows.
 const shortest = .0022;
 // Radians that a joint may turn before the skin over it is worked out again.
-// That moves no point by more than a few hundredths of a millimetre. A figure
+// That moves no point by more than about a hundredth of a millimetre. A figure
 // far away can do with more: set `userData.stillness` of its skin. With Infinity
 // the hands rest until it is set back.
-const fine = .003;
+const fine = .001;
 
 // Picks the edges of the skin round the joints that are still long enough to
 // show as corners when a hand closes.

@@ -831,13 +831,13 @@ export function press(A, b, near, low, high, x) {
 
 const DEG = Math.PI / 180;
 // How far each joint may leave the wish, one standard deviation in degrees.
-const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 3, abduct: 14, flex: 14, roll: 16, ip: 15 };
+const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 7, abduct: 14, flex: 14, roll: 16, ip: 15 };
 
 // One relaxation: keep close to `wish`, bring the goals together, stay apart
 // everywhere else. Starts from `values`, so the way in decides who is on top.
 // Flesh gives a little: how far two digits, or a digit and the palm, may sink in.
 const allowed = { digits: .00045, palm: .0012, object: .0005 }, target = { digits: -.0002, palm: -.0008, object: -.0003 };
-export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object, press: { digits = 0, palm: flesh = 0 } = {} } = {}) {
+export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object, hollow, press: { digits = 0, palm: flesh = 0 } = {} } = {}) {
   const { model, region, faces, members, link } = skin, { angles, hinges } = model, n = angles.length;
   const chains = skin.chains ??= hinges.map((_, i) => {
     const chain = [];
@@ -866,7 +866,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
     A.fill(0);
     b.fill(0);
     angles.forEach((a, i) => {
-      const w = 1 / ((stiff?.[i] ?? 1) * loose * give[a.control] * DEG) ** 2;
+      const w = 1 / ((stiff?.[i] ?? 1) * loose * (hollow && a.control === 'cup' ? 3 : give[a.control]) * DEG) ** 2;
       A[i * n + i] += w + 4;
       b[i] += w * (wish[i] - values[i]);
     });
@@ -878,10 +878,10 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
       row[p.index] = -.6;
       add(wish[d.index] - values[d.index] - .6 * (wish[p.index] - values[p.index]), w);
     }
-    // The hand hollows from its outer edge: the bone behind the ring finger
-    // follows the one behind the little finger, and never sinks on its own.
+    // A closing hand hollows from its outer edge: the bone behind the ring
+    // finger follows the one behind the little finger, and never sinks alone.
     const { 'ring.cup': ringCup, 'pinky.cup': pinkyCup } = model.find;
-    if (ringCup && pinkyCup) {
+    if (hollow && ringCup && pinkyCup) {
       row.fill(0);
       row[ringCup.index] = 1;
       row[pinkyCup.index] = -.4;
