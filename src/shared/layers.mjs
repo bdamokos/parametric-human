@@ -1558,7 +1558,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         if (skirt) show(0);
       },
     };
-  }, { over, lap, asked: baked, ahead: baked.ahead });
+  }, { over, lap, ask: baked.ask, ahead: baked.ahead });
 }
 
 // A level is settled once in each pose, when it is shown or read.
@@ -1603,10 +1603,11 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
       if (!incomplete()) states[key]?.settle(moving);
     },
     settled: level => Boolean(settled[level]),
-    // Ask for the laps of the present pose without laying them.
-    ask(level) {
+    // Ask for the laps of the present pose without laying them, and of the way to
+    // it from the last one.
+    ask(level, along) {
       cast(level);
-      for (const key of [level, level + '-lap']) nets[key]?.asked();
+      for (const key of [level, level + '-lap']) nets[key]?.ask(along);
     },
     stands: (level, moving) => !!states[level]?.stands(moving),
     hold(level) { states[level]?.hold(); },

@@ -99,6 +99,27 @@ test('a shirt that workers got ready lacks no fold and lies to the last digit as
   assert.ok(cloth.every((list, i) => list.every((v, k) => v === wanted[i][k])));
 });
 
+// Neither of the two poses needs a fold over the lap, but a few degrees on the
+// way do. It came up in the middle of a stride and held the page up for a second.
+test('a skirt that got ready for a stride has the folds between two of its poses too', async t => {
+  const [figure, guide] = [['a_line_skirt'], []].map(wardrobe => assembleHuman(syntheticHuman(), { wardrobe })), { ask } = lapCrew, asked = [];
+  t.after(() => { lapCrew.ask = ask; figure.dispose(); guide.dispose(); });
+  lapCrew.ask = function* ({ net, task }) { asked.push(task); return net.pattern.slice(); };
+  const turn = share => {
+    guide.setPose({ joints: { hip_l: { raise: 14.6 + 8.8 * share }, hip_r: { raise: 9 - 5.3 * share } } });
+    figure.skeleton.bones.forEach((bone, i) => bone.quaternion.copy(guide.skeleton.bones[i].quaternion));
+  };
+  await prepareClothes(figure, { poses: [() => turn(0), () => turn(1)] });
+  assert.ok(asked.length, 'the way needs no fold');
+  asked.length = 0;
+  for (let k = 0; k <= 16; k++) {
+    turn(k / 16);
+    figure.root.updateMatrixWorld(true);
+    motionStates.get(figure).follow(0);
+    assert.equal(asked.length, 0, `a fold was not ready at ${k} of 16`);
+  }
+});
+
 test('figures that get ready together share the spare time of a frame and stop when it is over', async t => {
   const asked = [], { requestIdleCallback } = globalThis;
   t.after(() => { globalThis.requestIdleCallback = requestIdleCallback; });

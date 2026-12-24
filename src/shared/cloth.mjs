@@ -258,25 +258,27 @@ export function registerMotion(figure, clothes) {
   // up to find them, and stays there until `back` returns it to its own pose.
   // Each look starts from that one, or what the figure went through before would
   // show in the skin of its hands. A brief look only asks, and leaves the clothes
-  // as they lie.
+  // as they lie. The first one at a pose also asks for the way there.
   const stem = skeleton.bones.filter(bone => !bone.parent?.isBone), turn = () => { for (const bone of stem) bone.updateWorldMatrix(true, true); };
-  function lacking(pose, level, brief) {
+  function lacking(look, level) {
+    const { pose, brief, seen } = look;
     if (own) stand(own.still);
     else own = { still: true, state: figure.state, joints: [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]),
       morphs: [...new Set(figure.lod.flat())].filter(mesh => mesh.morphTargetInfluences).map(mesh => [mesh, mesh.morphTargetInfluences.slice()]) };
     return unsolved(() => {
-      if (typeof pose !== 'function') return void figure.setPose(pose);
-      pose(figure);
+      if (typeof pose === 'function') pose(figure);
+      else figure.setPose(pose);
       if (incomplete()) return;
       if (brief) {
         turn();
         driveHelpers();
         for (const hook of clothes) hook.ask?.(level);
-        layers.ask(level);
-        return;
+      } else if (typeof pose === 'function') {
+        figure.root.updateMatrixWorld(true);
+        follow(level);
       }
-      figure.root.updateMatrixWorld(true);
-      follow(level);
+      layers.ask(level, !seen);
+      look.seen = true;
     });
   }
   function stand(brief) {
@@ -301,14 +303,15 @@ export function registerMotion(figure, clothes) {
   function* ahead(level, poses) {
     if (poses) {
       // Hands on a lap move the arms, so one fold can call for another.
-      const [first, ...others] = Array.from(poses, function* (pose, i) {
-        for (let works; (works = lacking(pose, level, i > 0)).length;) yield* together(works);
-      });
+      const [first, ...others] = poses, find = function* (pose, brief) {
+        for (let look = { pose, brief }, works; (works = lacking(look, level)).length;) yield* together(works);
+      };
       // The arms are measured against the clothes in the first pose they take,
       // and the layers get ready in it.
-      if (first) yield* first;
-      // While the folds of one pose are with the workers, look at the next.
-      yield* together(others, 4);
+      if (first) yield* find(first, false);
+      // While the folds of one pose are with the workers, look at the next. A
+      // movement may begin again where it ends.
+      if (others.length) yield* together([...others, first].map(pose => find(pose, typeof pose === 'function')), 4);
       return;
     }
     for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];

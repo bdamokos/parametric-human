@@ -538,8 +538,8 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       };
       // Each side of the cloth goes with its own leg.
       const pair = (all, take, share = 1) => all.forEach((at, i) => grid.around(at, (corner, weight) => take(corner, i ? 0 : share * weight, i ? share * weight : 0)));
-      const live = () => collect(take => {
-        const all = angles(), high = +(all[1][0] > all[0][0]), [most, least] = [all[high][0], all[1 - high][0]].map(raise => clamp((raise - lapOnset[0]) / (90 - lapOnset[0]), 0, 1));
+      const live = (all = angles()) => collect(take => {
+        const high = +(all[1][0] > all[0][0]), [most, least] = [all[high][0], all[1 - high][0]].map(raise => clamp((raise - lapOnset[0]) / (90 - lapOnset[0]), 0, 1));
         if (!most) return;
         const share = ones ? Math.max(smoothstep(least / most, 0, .8), 1 - smoothstep(all[high][0] - all[1 - high][0], 4, 12)) : 1;
         if (share) pair(all, take, share);
@@ -547,6 +547,18 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
         const [raise] = all[high], rest = (1 - share) * skirtOnset(raise, all[1 - high][0]) / ramp(raise, lapOnset);
         if (rest) ones[high].around(all[high].slice(0, 2), (corner, weight) => take(corner, rest * weight, rest * weight));
       });
+      // Ask for the shapes that a pose needs. A single leg can need one for a few
+      // degrees only, between two poses of a movement. So go `along` the way from
+      // the last pose, unless the two are far apart.
+      let last = null;
+      live.ask = along => {
+        const all = angles();
+        live(all);
+        if (!along) return;
+        const from = last ?? all, far = Math.max(...all.flatMap((leg, i) => leg.map((v, k) => Math.abs(v - from[i][k])))), steps = far < 25 ? Math.ceil(far / 1.5) : 0;
+        for (let n = 1; n < steps; n++) live(all.map((leg, i) => leg.map((v, k) => lerp(from[i][k], v, n / steps))));
+        last = all;
+      };
       live.at = angles => { const found = []; grid.around(angles, ({ moved }, weight) => { if (moved) found.push([moved, weight]); }); return found; };
       live.ready = grid.ready;
       live.ahead = function* () {
