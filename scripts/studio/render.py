@@ -127,6 +127,13 @@ def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=
                 link(alpha, fade.inputs[0])
                 link(paint.outputs['Alpha'], fade.inputs[1])
                 alpha = fade.outputs[0]
+            if maps.get('opacity', 1) < 1:
+                # Close up the card of a brow is only the down between its hairs.
+                thin = nodes.new('ShaderNodeMath')
+                thin.operation = 'MULTIPLY'
+                link(alpha, thin.inputs[0])
+                thin.inputs[1].default_value = maps['opacity']
+                alpha = thin.outputs[0]
             # Preserve the continuous opacity of fine brows and lashes.
             link(alpha, bs.inputs['Alpha'])
         if maps.get('normal'):
