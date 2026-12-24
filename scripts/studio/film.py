@@ -992,15 +992,24 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         folded = solid and bent(shape)
         if folded:
             true_normals(shape, 0 if role == 'skin' else 2)
-        if role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under:
+        fine = role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under
+        if fine:
             # A body exported smooth needs less, and so does cloth.
             rounded(shape, 2 if role == 'skin' and level['relief'] != 'map' and len(shape['faces']) < 40000 else 1)
-            # New points rise by what the normals say, so these have to fit.
-            true_normals(shape, 0 if role == 'skin' else 5)
+            true_normals(shape)
         if role == 'skin':
             shape['layers']['flesh'] = flesh(shape['position'], eyes)
+        elif folded:
+            # New points rise by the surface as it is. Light falls on a softer one.
+            soft = dict(shape)
+            true_normals(soft, 5 if fine else 2)
+            shape['layers']['soft'] = soft['normal']
+            true_normals(shape)
         if solid and spec['name'] not in under:
             refine(shape, sight, level['sag'], 2.2 if surface.moves else None)
+        if 'soft' in shape['layers']:
+            soft = shape['layers'].pop('soft')
+            shape['normal'] = soft/np.linalg.norm(soft, axis=1, keepdims=True).clip(1e-9)
         if spec['name'] in under:
             shape['position'] = sunk(shape, skin)
         data = build(mesh['name'] or spec['name'], shape, weld=surface.moves)
