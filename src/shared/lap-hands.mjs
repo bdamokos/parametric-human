@@ -208,9 +208,9 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip, front
   };
   const FAR = .045, start = [...angles], gapTo = key => Math.min(FAR, patchGap(skeleton, key, surface));
   const padGap = i => Math.min(FAR, patchGap(skeleton, keys[i][1], surface, patchGap(skeleton, keys[i][2], surface)));
-  // A finger past the edge of the lap, 3 cm and more above what lies there, does not close on it.
+  // The further above what lies there a finger past the edge of the lap is, from 2.6 to 3.6 cm, the less it closes on it.
   point();
-  const loose = DIGITS.map((_, i) => MathUtils.smoothstep(Math.min(gapTo(keys[i][0]), padGap(i)), .028, .0335));
+  const loose = DIGITS.map((_, i) => MathUtils.smoothstep(Math.min(gapTo(keys[i][0]), padGap(i)), .026, .036));
   // First how far each digit bends until its root lands. A gap divided by a lever
   // estimates the turn that closes it. The digits move the palm and so each other:
   // no bounds here, and the result stays a smooth function of the pose.
