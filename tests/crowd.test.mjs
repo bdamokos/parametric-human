@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, Skeleton, SkinnedMesh, SphereGeometry, TorusGeometry, Triangle, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Raycaster, Scene, Skeleton, SkinnedMesh, SphereGeometry, SpotLight, TorusGeometry, Triangle, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
@@ -828,6 +828,22 @@ test('figures that share a geometry get ready without taking it from each other'
   second.finish();
   assert.equal(both(), '96 96 96 96');
   assert.ok(!Object.hasOwn(a, 'onBeforeRender') && shared.drawRange.count === Infinity);
+});
+
+// Three.js asks for the shader of a shadow when it draws the first one, and the
+// picture waits for it.
+test('a figure asks for the shaders of its shadows ahead of time, too', () => {
+  const asked = [], scene = new Scene(), material = new MeshStandardMaterial({ alphaTest: .4 }), mesh = new Mesh(new PlaneGeometry(1, 1), material), quiet = new Mesh(new PlaneGeometry(1, 1), new MeshStandardMaterial()), fog = scene.fog = new Fog('#fff');
+  scene.add(...[new DirectionalLight(), new SpotLight(), new PointLight()].map(light => Object.assign(light, { castShadow: true })), new PointLight());
+  mesh.castShadow = true;
+  const renderer = { shadowMap: { enabled: true }, getRenderTarget: () => null, setRenderTarget(target) { this.target = target; }, render() {}, initTexture() {}, properties: { get: () => ({}) }, compile(object) {
+    asked.push({ object, material: object.material, fog: scene.fog, target: this.target });
+    return [object.material];
+  } }, sender = sendAhead([mesh, quiet]);
+  while (!sender.next({ renderer, scene, camera: null, target: null }));
+  const shades = asked.filter(({ target }) => target);
+  assert.deepEqual(shades.map(({ object, material: { type, side, alphaTest }, fog }) => [object === mesh, type, side, alphaTest, fog]), [[true, 'MeshDepthMaterial', BackSide, .4, null], [true, 'MeshDistanceMaterial', BackSide, .4, null]]);
+  assert.ok(asked.filter(({ target }) => !target).every(({ material, fog: seen }) => material.isMeshStandardMaterial && seen === fog) && mesh.material === material && scene.fog === fog);
 });
 
 test('a figure keeps its shape, its seams and its rims with fewer triangles', () => {

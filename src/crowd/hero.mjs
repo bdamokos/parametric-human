@@ -245,6 +245,8 @@ export function createHero(root, member, human, { clips, read, things, height, b
         // the hips of its double and too small to see.
         seat.matrix.makeScale(.001, .001, .001).setPosition(member.position.x, member.position.y + .5 * member.person.height, member.position.z);
         seat.updateWorldMatrix(false, true, true);
+        // With its shadow, which has shaders of its own.
+        cast(true);
         sent = sender.next(stage);
         cast(seat.visible = !sent);
         return 0;
@@ -278,7 +280,10 @@ export function createHero(root, member, human, { clips, read, things, height, b
       } else put(seconds);
       if (wait || !stage && ran >= settles) sent = true;
       if (sent) sender.finish();
-      else sent = !!stage && send && sender.next(stage);
+      else if (stage && send) {
+        cast(true);
+        sent = sender.next(stage);
+      }
       if (!sent) {
         cast(seat.visible = !!stage);
         return 0;
