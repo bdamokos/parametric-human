@@ -221,6 +221,8 @@ function cut(spec, levels) {
     // from point `a` to `b` its distance from the axis of the head is convex.
     const taut = (points, a, b) => {
       const out = p => Math.hypot(p.x - centre.x, p.z - centre.z), held = [];
+      // An end that flicks up stays as it is.
+      while (points.slice(a, b).some((p, i) => points[a + i + 1].y >= p.y)) b--;
       for (let i = a; i <= b; i++) {
         const next = { i, y: -points[i].y, r: out(points[i]) };
         while (held.length > 1) {
@@ -509,7 +511,7 @@ const specs = {
     layers: [
       { ...under, from: .30, hem: (a, m) => m.shoulder + 10, width: 17, taper: .6, turn: .8, ragged: 16, volume: 8.5 },
       { count: 15, first: .76, span: [.04, 1], hem: (a, m) => lerp(m.chin, m.shoulder, .45), width: 12, taper: .65, turn: i => i % 2 ? .9 : .3,
-        ragged: 20, steps: 19, lift: 2, fine, stray },
+        ragged: 20, steps: 19, lift: 2, fine: { ...fine, count: 3 }, stray },
       { count: 8, first: 1.0, span: [.3, 1], hem: (a, m) => m.chin + 34, width: 13, taper: .65, turn: .7, ragged: 14, volume: 20, lift: 4, steps: 13,
         fine: { ...fine, count: 3 }, stray },
     ],

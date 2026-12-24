@@ -957,7 +957,7 @@ const longCurls = defineStyle('long_curls', ({ crown, lengths, fit, low, figure 
   ringlets(lengths, fit, low, generator(233), body, {
     rings: [[.12, 9], [.3, 17], [.5, 24], [.7, 28], [.88, 30], [.97, 24]],
     tip: fall => body.shoulder - (abs(fall) < 1.45 ? 58 : 112 + 30 * smoothstep(abs(fall), 1.6, 2.6)),
-    volume: 30, flare: .1, radius: 9, sparse: 2.8,
+    volume: 30, flare: .1, radius: 9, sparse: 2.95,
   });
   springs(crown, figure, fit, low, generator(251), 9);
 }, { ...curly, weight: drape });
