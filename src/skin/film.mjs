@@ -3,7 +3,7 @@
 // the face as it is posed at that moment. Each is made when an exporter reads it.
 import { DataTexture, FloatType, LinearFilter, RedFormat, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector3 } from 'three';
 import { random, WINDOW } from './chart.mjs';
-import { creaseHeights } from './creases.mjs';
+import { creaseHeights, FULL, METRES, NARROW, SOFT } from './creases.mjs';
 import { MARKS, markFields } from './patterns.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD, MELANIN, veinTint } from './tone.mjs';
@@ -32,18 +32,68 @@ export function openings(strain, fold, give) {
   return out;
 }
 
+// The folds that run down the face with everything narrower than `soft` millimetres rounded off.
+function relaxed(soft, size = 512) {
+  const height = creaseHeights(size)[1], sigma = .5 * soft / (1000 * METRES * WINDOW.size / size), reach = Math.ceil(2.5 * sigma), weights = [];
+  for (let i = -reach; i <= reach; i++) weights.push(exp(-.5 * (i / sigma) ** 2));
+  const sum = weights.reduce((a, b) => a + b);
+  const pass = (from, stride, other) => {
+    const out = new Float32Array(size * size);
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      let h = 0;
+      for (let k = -reach; k <= reach; k++) h += weights[k + reach] * from[j * other + max(0, min(size - 1, i + k)) * stride];
+      out[j * other + i * stride] = h / sum;
+    }
+    return out;
+  };
+  const mild = pass(pass(height, 1, size), size, 1);
+  return (x, y) => {
+    const u = max(0, min(size - 1.001, x * size - .5)), v = max(0, min(size - 1.001, y * size - .5)), i = floor(u), j = floor(v), a = u - i, b = v - j, o = j * size + i;
+    return (1 - b) * ((1 - a) * mild[o] + a * mild[o + 1]) + b * ((1 - a) * mild[o + size] + a * mild[o + size + 1]);
+  };
+}
+
+// How far the creases stand open, evened out from vertex to vertex. A fold runs over
+// many small triangles, and steps between them would dent its edge like a chain.
+function evened({ geometry: { index, attributes: { position } } }, open, rounds = 5) {
+  const at = new Map(), own = Uint32Array.from({ length: position.count }, (_, i) => {
+    const key = [position.getX(i), position.getY(i), position.getZ(i)].map(x => round(2e4 * x)).join();
+    return at.get(key) ?? at.set(key, i).get(key);
+  });
+  let from = Float32Array.from(open);
+  for (let n = 0; n < rounds; n++) {
+    const sum = new Float32Array(from.length), count = new Float32Array(position.count);
+    for (let f = 0; f < index.count; f += 3) for (let k = 0; k < 3; k++) {
+      const a = own[index.getX(f + k)], b = own[index.getX(f + (k + 1) % 3)];
+      for (const [i, j] of [[a, b], [b, a]]) {
+        for (let c = 0; c < 2; c++) sum[2 * i + c] += from[2 * j + c];
+        count[i]++;
+      }
+    }
+    from = from.map((_, i) => {
+      const v = own[i >> 1];
+      return count[v] ? .4 * from[2 * v + (i & 1)] + .6 * sum[2 * v + (i & 1)] / count[v] : from[i];
+    });
+  }
+  return from;
+}
+
 /** Height of the open creases in metres. */
-export function foldRelief(mesh, open, melanin, width = 4096) {
-  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width), data = new Float32Array(width * width);
+export function foldRelief(mesh, opening, melanin, width = 4096) {
+  const open = evened(mesh, opening);
+  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width), soft = relaxed(SOFT), full = relaxed(3 * SOFT), data = new Float32Array(width * width);
   raster(uv, index.array, { ...WINDOW }, width, (at, t, w) => {
-    const [a, b] = layers;
-    if (!a[at] && !b[at]) return;
+    const [a, b] = layers, x = (at % width + .5) / width, y = (floor(at / width) + .5) / width, calm = soft(x, y);
+    if (!a[at] && !b[at] && abs(calm) < 1e-4) return;
     let first = 0, second = 0;
     for (let k = 0; k < 3; k++) {
       first += w[k] * open[2 * t[k]];
       second += w[k] * open[2 * t[k] + 1];
     }
-    data[at] = .001 * (a[at] * first + b[at] * second);
+    // As in the shader, a fold draws in as it is pressed.
+    const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first) * step(.054, .078, abs(y - .5));
+    // Rounding takes depth from a narrow valley, and none from the round edge of the cheek above it.
+    data[at] = .001 * (a[at] * first + (b[at] * (1 - wide) + (calm + FULL * (calm - full(x, y))) * wide) * second);
   });
   const map = image(data, width, RedFormat, FloatType);
   map.name = 'Skin_folds';

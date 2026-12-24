@@ -7,7 +7,7 @@
 import { ShaderChunk } from 'three';
 import { softShadow } from '../soft-shadow.mjs';
 import { BLOOD, MELANIN } from './tone.mjs';
-import { DEEP } from './creases.mjs';
+import { DEEP, FULL, NARROW, SOFT } from './creases.mjs';
 import { COLUMNS, TARGETS } from './strain.mjs';
 import { WINDOW } from './chart.mjs';
 import { PIGMENT, SLOPE } from './layers.mjs';
@@ -176,9 +176,14 @@ const relief = `
   // Millimetres of skin that a pixel covers. From far away no line is wide enough to see.
   float pixel = 1000.0 * max(length(dFdx(vSkinPlace.xyz)), length(dFdy(vSkinPlace.xyz))), close = 1.0 - smoothstep(1.0, 1.6, pixel);
   if (close > 0.0 && max(vSkinCrease.x, vSkinCrease.y) > 0.004 && face.x > 0.0 && face.x < 1.0 && face.y > 0.0 && face.y < 1.0) {
-    vec4 slope = (textureGrad(skinSlopes, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}) * 2.0 - 1.004) * vSkinCrease.xxyy * skinGradient * close;
+    // A fold down the face that is hardly pressed is a wide, soft valley. Pressing makes it narrow.
+    float calm = (1.0 - smoothstep(${f(NARROW[0])}, ${f(NARROW[1])}, vSkinCrease.y)) * smoothstep(0.0, 0.15, vSkinCrease.y - vSkinCrease.x)
+      * smoothstep(0.054, 0.078, abs(face.y - 0.5));
+    float wide = max(1.0, ${f(SOFT)} * calm / pixel) / ${f(WINDOW.size)};
+    vec2 open = vSkinCrease.xy * close;
+    vec4 slope = (textureGrad(skinSlopes, face, gx * wide, gy * wide) * 2.0 - 1.004) * open.xxyy * skinGradient * vec2(1.0, 1.0 + ${f(FULL)} * calm).xxyy;
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
-    vec2 low = (textureGrad(skinHeights, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}).xy * 2.0 - 1.004) * vSkinCrease.xy * close;
+    vec2 low = (textureGrad(skinHeights, face, gx * wide, gy * wide).xy * 2.0 - 1.004) * open;
     // Light still reaches a shallow valley. Only the line at the bottom is dark.
     float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));
     skinCavity = min(1.0, 0.12 * deep + 0.72 * deep * deep);

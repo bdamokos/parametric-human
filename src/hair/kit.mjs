@@ -659,6 +659,9 @@ function mirror(part) {
   for (const { points } of part.guides ?? []) for (const p of points) p.x *= -1;
 }
 
+// On its own, or it would hold on to every list the hair was built from.
+const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
+
 // A hairstyle for the library. `build` lays out one level of detail:
 //   build({ id, crown, lengths, fit, low, detailed, studio, options, figure })
 // `crown` rides on the head socket. Anything added to `lengths` is skinned
@@ -669,14 +672,15 @@ function mirror(part) {
 // the free hair behaves: straight, wavy, curly, coily, tail or braid.
 // `follicles` returns the share of the scalp that roots and stubble cover in a
 // direction, which draws the hairline, the partings and a fade on the skin. A
-// style can consist of that alone: then `build` adds nothing.
+// style can consist of that alone: then `build` adds nothing. `options` lists
+// what a recipe may set besides the names that every style takes.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight',
-  follicles = () => hairlineCover(hairlineHeight),
+  follicles = () => hairlineCover(hairlineHeight), options = [],
 } = {}) {
   return {
-    families,
+    families, options: ['color', 'mirror', 'wig', ...options],
     install({ figure, options, addMesh, own }) {
       const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
@@ -754,7 +758,7 @@ export function defineStyle(id, build, {
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
           // Vertex ranges of the fine transition hairs and the line of a
           // parting, in the space of the mesh, for tools that inspect them.
-          if (part.uv) mesh.userData.film = { strands: human => meshStrands(mesh, { human }) };
+          if (part.uv) mesh.userData.film = filmed(mesh);
           if (part.temples) mesh.userData.temples = part.temples;
           if (part.fine) mesh.userData.fine = { ...part.fine };
           if (part.parting) mesh.userData.parting = part.parting.map(p => p.clone().multiplyScalar(.001).toArray());

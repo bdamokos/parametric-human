@@ -6,6 +6,7 @@ import { assembleFigure } from '../assemble.mjs';
 import { contract } from '../contract.mjs';
 import { library as people } from '../library.mjs';
 import { finite } from '../math.mjs';
+import { expectNames } from '../shared/pose-names.mjs';
 import { textile } from '../wardrobe/textiles.mjs';
 import { childStature } from './sample.mjs';
 import survey from './survey-data.mjs';
@@ -36,6 +37,8 @@ export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', '
 const youngSkin = { oil: .15, pores: .4, creases: .6, moles: .1 };
 
 const own = (table, name) => Object.hasOwn(table, name);
+const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale'];
+const fields = ['outfit', 'colors', ...contract.recipe.filter(name => !adult.includes(name))], options = ['fitSupports', 'floorY', 'seatBox'];
 
 // Options of planFootsteps for the walk of a child of this age. Strides vary
 // more from one to the next than an adult's, most in the youngest.
@@ -51,12 +54,11 @@ function childMeta(base) {
 
 // One child of the age of the base. `stature` in metres scales the whole figure
 // and defaults to today's mean in high-income western countries.
-export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop', stature, skin, ...recipe } = {}, options = {}) {
+export function assembleChild(base, child = {}, fit = {}) {
   const { scene, meta } = childMeta(base);
-  for (const name of ['wardrobe', 'morphs', 'build', 'age', 'accessories']) {
-    if (recipe[name] !== undefined) throw new RangeError('A child figure takes no ' + name);
-  }
-  if (options.plugins?.length) throw new RangeError('A child figure takes no plugins');
+  expectNames(child, fields, 'the recipe of a child');
+  expectNames(fit, options, 'the options of a child');
+  let { outfit, colors = {}, hair = 'textured_crop', stature, skin, ...recipe } = child;
   outfit ??= meta.outfits[0];
   if (!meta.outfits.includes(outfit)) throw new RangeError('Unknown outfit ' + outfit + '. This base has ' + meta.outfits.join(', '));
   const cloth = childOutfits[outfit].cloth;
@@ -82,7 +84,7 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
   const registry = { variant: () => meta.variant, get: () => ({ stage: 'child' }) };
   const library = { wardrobe: people.wardrobe, resolve: r =>
     people.resolve({ hair: r.hair }).map(plugin => ({ ...plugin, families: null })) };
-  const figure = assembleFigure('child', dressed, { ...recipe, hair, skin: { ...youngSkin, ...skin }, heightScale: height / mean }, { ...options, registry, library });
+  const figure = assembleFigure('child', dressed, { ...recipe, hair, skin: { ...youngSkin, ...skin }, heightScale: height / mean }, { ...fit, registry, library });
   const resources = [], simple = !figure.atLeast('cloth', 'woven');
   const materials = {};
   for (const mesh of new Set(figure.lod.flat())) {

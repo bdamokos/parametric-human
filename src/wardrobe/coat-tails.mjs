@@ -1,13 +1,16 @@
 import { garmentGrain } from './grain.mjs';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
-import { bindGarment } from '../garment.mjs';
+import { bindGarment, skinBlender } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { shade } from './coat-details.mjs';
+import { overlapSide, shade } from './coat-details.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
-import { finish } from './coat-tails-trim.mjs';
+import { coatPocket, finish } from './coat-tails-trim.mjs';
+import { hangOver } from '../shared/pocket-aside.mjs';
+import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
+import { faceOut } from './notions.mjs';
 
-const { abs, sin, cos, PI, max, min } = Math;
+const { abs, sin, cos, hypot, PI, max, min } = Math;
 const { lerp, smoothstep } = MathUtils;
 const tau = 2 * PI;
 const bell = x => Math.exp(-x * x);
@@ -231,20 +234,21 @@ function panel(ctx, style, extras) {
   // The facing stays down at the original waist when the outer front
   // rides up over a bent thigh. Turn it back above the tucked skin edge.
   const lining = shade(main, .72), outside = fit.rim.filter(v => v.outside);
-  const waist = [], p = i => [position.getX(i), position.getY(i) - belt - .084, position.getZ(i)];
+  const waist = [], blend = skinBlender(upper.attributes), p = i => [position.getX(i), position.getY(i) - belt - .084, position.getZ(i)];
   for (let i = 0; i < upper.index.count; i++) {
     const from = upper.index.getX(i), to = upper.index.getX(i % 3 === 2 ? i - 2 : i + 1);
     const [x, y, z] = p(from), [X, Y, Z] = p(to);
     if (y > 0 || Y <= 0 || fit.sleeve(from)) continue;
     const t = y / (y - Y), at = [lerp(x, X, t), lerp(z, Z, t)];
-    waist.push({ a: fit.angle(...at), r: Math.hypot(...at) });
+    waist.push({ a: fit.angle(...at), r: Math.hypot(...at), skin: blend([[from, 1 - t], [to, t]]) });
   }
   waist.sort((a, b) => a.a - b.a);
-  // Keep the facing behind the narrowest part of the waist above it.
+  // Keep the facing behind the narrowest part of the waist above it, also when
+  // the back bends.
   const beneath = (a, x, z) => {
     const next = waist.findIndex(v => v.a > a), beside = [waist.at(next), waist.at(next - 1)];
     const room = min(...waist.filter(v => abs(v.a - a) < .12 || beside.includes(v)).map(v => v.r));
-    return min(1, (room - .006) / Math.hypot(x, z));
+    return [min(1, (room - .006) / Math.hypot(x, z)), beside[0].skin];
   };
   for (const v of outside) {
     const { x, y, z, a, skin } = v;
@@ -253,10 +257,10 @@ function panel(ctx, style, extras) {
     // side pleats where the skirt rises on a bent thigh.
     const dip = .0032 * smoothstep(cos(a), .32, .82);
     v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, edge, skin);
-    v.fold = vertex(x - dx, belt + .070, z - dz, lining, skin);
     const dart = fitted || style === 'peacoat' ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
-    const f = beneath(a, x - dart * dx, z - dart * dz);
-    v.lining = vertex(f * (x - dart * dx), belt + .084, f * (z - dart * dz), lining);
+    const [f, upright] = beneath(a, x - dart * dx, z - dart * dz);
+    v.fold = vertex(x - dx, belt + .070, z - dz, lining, upright);
+    v.lining = vertex(f * (x - dart * dx), belt + .084, f * (z - dart * dz), lining, upright);
   }
   for (let j = 1; j < outside.length; j++) {
     const a = outside[j - 1], b = outside[j];
@@ -323,8 +327,8 @@ function panel(ctx, style, extras) {
       * (1 - smoothstep(abs(a), -.20, 1.12))
       * (1 - .86 * smoothstep(abs(a), .02, .52) * (1 - smoothstep(d, .004, .076)));
   }
-  function grid(cols, rows, at, dye, { metalness = 0, mirrored = false } = {}) {
-    const start = points.length / 3;
+  function grid(cols, rows, at, dye, { metalness = 0 } = {}) {
+    const start = points.length / 3, from = indices.length;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
       const point = at(u, v);
@@ -332,11 +336,13 @@ function panel(ctx, style, extras) {
       if (opens && point.atX != null) laid.push(id);
       else if (opens && abs(point.a) < 1.12) quarters.push(id, spreadFront(point.a, point.d), 0, 0);
       const a = id - cols - 2;
-      if (i && j) indices.push(...mirrored ? [a, id, id - 1, a, a + 1, id] : [a, id - 1, id, a, id, a + 1]);
+      if (i && j) indices.push(a, id - 1, id, a, id, a + 1);
     }
+    pieces.push({ from, to: indices.length });
     if (metalness) metals.push([start, points.length / 3, metalness]);
     return { first: start, cols, rows };
   }
+  const shellFaces = indices.length, pieces = [];
   const forepart = finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
@@ -355,6 +361,9 @@ function panel(ctx, style, extras) {
       if (x > 0) quarters.push(i, 0, .0045 * (1 - smoothstep(x, .095, .125)), 0);
     }
   }
+  // Away from the middle of the hips.
+  const outward = Float32Array.from(points, (v, i) => i % 3 === 1 ? 0 : (i % 3 ? v - fit.hip.z : v) / hypot(points[i - i % 3], points[i - i % 3 + 2] - fit.hip.z));
+  faceOut(points, indices, pieces, outward);
   const geometry = own(new BufferGeometry());
   geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
@@ -370,6 +379,27 @@ function panel(ctx, style, extras) {
   geometry.computeVertexNormals();
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
   garmentGrain(figure, cloth, 'tails');
+  const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
+  // Which front a stitch belongs to where the two overlap.
+  const fronts = new Map();
+  for (let k = 0; k < quarters.length; k += 4) if (quarters[k + 1]) fronts.set(quarters[k], Math.sign(quarters[k + 1]));
+  if (pocket) for (const sign of pocket.shared ? [1] : [1, -1]) {
+    const beyond = i => !pocket.shared && fronts.get(i) === -sign;
+    const place = ([x, d]) => {
+      const { width, middle, depth } = section(fit, d), a = Math.asin(min(.995, x / width));
+      return [sign * x, belt - d, middle + depth * facing(a)];
+    };
+    declarePocket(figure, {
+      ...pocket, side: pocket.shared ? 'both' : sign > 0 ? 'l' : 'r', slot: ctx.spec.slot ?? 'top', level, shells: [{ mesh: cloth, faces: shellFaces, apart: beyond },
+        { mesh, faces: upper.index.count, apart: sleeved }], tucked: fit.flaps, inner: fit.shades,
+      // The upper front moves up to its edge, the one beneath stays under it.
+      ahead: pocket.shared ? undefined : sign === overlapSide(ctx) ? .115 : pocket.ahead,
+      lining: shade(main, .5), bag: pocket.bag ?? (length - pocket.mouth[4][1]) / cos(pocket.heading) - .022, axis: { x: pocket.shared ? 0 : sign * .03, z: fit.hip.z }, low: pocket.pouch && belt - length + pocket.pouch,
+      mouth: pocket.mouth.map(place),
+    });
+  }
+  const parting = pattern.vents?.find(v => !v.a);
+  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting), joined: parting && !opens ? parting.start * length : 0, quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);

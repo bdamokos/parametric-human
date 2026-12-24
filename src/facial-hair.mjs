@@ -327,8 +327,7 @@ function attach({ figure, meta, own, addMesh }, material, profile, lod) {
 }
 
 function install(id, context) {
-  const { options: { color = context.recipe.hair?.color ?? '#482f25', ...rest }, own } = context, [extra] = Object.keys(rest);
-  if (extra) throw new RangeError('Unknown facial hair option ' + extra + '. Expected color');
+  const { options: { color = context.recipe.hair?.color ?? '#482f25' }, own } = context;
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new TypeError('Expected facial hair color as #rrggbb');
   const fine = profiles[id].lods[0].shape === 'card';
   const material = own(new MeshStandardMaterial({
@@ -342,4 +341,4 @@ function install(id, context) {
   return { afterPose() { for (const update of meshes) update(); } };
 }
 
-export const facialHair = Object.fromEntries(Object.keys(profiles).map(id => [id, { families: ['male', 'female'], install: context => install(id, context) }]));
+export const facialHair = Object.fromEntries(Object.keys(profiles).map(id => [id, { families: ['male', 'female'], options: ['color'], install: context => install(id, context) }]));

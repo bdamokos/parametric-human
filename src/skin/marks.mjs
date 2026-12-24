@@ -99,7 +99,7 @@ const KINDS = {
       paint(x, y, out) {
         const bend = .015 * size * noise(y / (.4 * size), 3, seed) + .35 * noise(y / 5, 9, seed), along = smooth(.5 * size + 1, .5 * size - 5, abs(y));
         const w = wide * (.75 + .35 * noise(y / 11, 1, seed + 2)) * sqrt(along), d = abs(x - bend) / max(.3, w);
-        const core = strength * along * smooth(1.05, .7, d), rim = strength * along * smooth(2.8, 1.2, d) * (1 - core);
+        const core = strength * along * smooth(1.35, .45, d), rim = strength * along * smooth(2.8, 1.2, d) * (1 - core);
         put(out, core, { blood: .7 * red, melanin: -(.18 + .32 * skin.melanin) * pale, gloss: .5, plain: 1, height: .45 * red - .24 * pale + .06 * noise(y / 2.5, x, seed + 3) });
         put(out, rim, { blood: .3 * red, melanin: .1 * skin.melanin });
         // Hairs stay clear of it by a millimetre.
@@ -114,7 +114,7 @@ const KINDS = {
   wide_scar: { size: 34, at: ['knee', 'shin', 'elbow', 'forearm', 'chin'], make: ({ size, strength, seed, skin, months }) => {
     const red = redness(months), pale = paleness(months);
     return { reach: .75 * size, paint(x, y, out) {
-      const r = hypot(x * 1.9, y) / (.5 * size) + .36 * rough(x / (.3 * size), y / (.3 * size), seed), core = strength * smooth(1.04, .86, r), rim = strength * smooth(1.4, 1, r) * (1 - core);
+      const r = hypot(x * 1.9, y) / (.5 * size) + .36 * rough(x / (.3 * size), y / (.3 * size), seed), core = strength * smooth(1.22, .66, r), rim = strength * smooth(1.5, .95, r) * (1 - core);
       put(out, core, { blood: .75 * red + .06, melanin: -(.2 + .5 * skin.melanin) * pale * (.8 + .4 * noise(x / 4, y / 4, seed + 4)), gloss: .4, plain: 1, height: .35 * red - .28 * pale + .09 * noise(x / 1.1, y / 4, seed + 5) });
       put(out, rim, { melanin: .08 + .2 * skin.melanin, blood: .2 * red });
     } };
@@ -132,20 +132,19 @@ const KINDS = {
   // Scar tissue that grows out over the wound on all sides, in firm, shining lobes
   // with a steep round shoulder (Andrews et al. 2016, Matrix Biol 51:37).
   keloid: { size: 34, at: ['shoulder', 'breastbone', 'upper_back', 'jaw'], make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), count = 5 + floor(3 * next()), dark = skin.melanin / (1 + skin.melanin), tall = min(6, .15 * size);
+    const next = random(seed), count = 5 + floor(3 * next()), dark = skin.melanin / (1 + skin.melanin), tall = min(3.8, .15 * size);
     const lobes = Array.from({ length: count }, (_, i) => {
-      const t = 2 * i / (count - 1) - 1, r = size * (.25 - .08 * t * t) * (.75 + .5 * next());
-      return [(i % 2 ? 1 : -1) * size * (.05 + .11 * next()), t * (.5 * size - r), r];
+      const t = 2 * i / (count - 1) - 1, r = size * (.25 - .08 * t * t) * (.8 + .4 * next());
+      return [(i % 2 ? 1 : -1) * size * (.03 + .13 * next()), t * (.5 * size - r), r];
     });
     return { reach: .75 * size + 4, paint(x, y, out) {
       // Round lobes melt into each other, and rise from the skin like a drop.
       let sum = 0;
-      for (const [a, b, r] of lobes) sum += max(0, 1 - ((x - a) ** 2 + (y - b) ** 2) / (1.8 * r * r)) ** 2;
-      const deep = .16 * size * (sum + .05 * noise(x / 5, y / 5, seed + 3) - .2), core = smooth(-.4, .5, deep), rise = max(0, 1 - exp(-deep / (.13 * size))) ** .6 * (.45 + .9 * (1 - exp(-.9 * sum))), rim = smooth(-1.6, 0, deep) * (1 - core);
-      put(out, core, { blood: .62 * (1 - .75 * dark) + .1 * noise(x / 6, y / 6, seed + 4), melanin: .02 + .4 * dark, gloss: .7 - .25 * dark, plain: 1, height: strength * tall * rise * (1 + .12 * noise(x / 9, y / 9, seed + 5)) });
-      // The skin around it is stretched, and the end of the cut still shows.
-      put(out, rim, { blood: .12, melanin: .22 * dark, gloss: .2, plain: .6 });
-      put(out, .7 * smooth(1.1, .4, abs(x - .5 * noise(y / 6, 2, seed))) * smooth(.68 * size, .6 * size, abs(y)) * (1 - core), { blood: .2 * (1 - dark), melanin: -.1 - .14 * skin.melanin, gloss: .3, plain: .6 });
+      for (const [a, b, r] of lobes) sum += max(0, 1 - ((x - a) ** 2 + (y - b) ** 2) / (2.6 * r * r)) ** 2;
+      const deep = .16 * size * (sum + .16 * noise(x / (.17 * size), y / (.17 * size), seed + 3) - .34), core = smooth(-.05, .5, deep), rise = max(0, 1 - exp(-deep / (.17 * size))) ** .8 * (.55 + .6 * (1 - exp(-.8 * sum))), top = smooth(.2, 1.6, deep), far = lobes.reduce((least, [a, b, r]) => min(least, hypot(x - a, y - b) - 1.12 * r), Infinity) + .8 * noise(x / 4, y / 4, seed + 7), pulled = smooth(.16 * size + 2, 0, far) ** 2 * (1 - core);
+      put(out, core, { blood: .62 * (1 - .75 * dark) + .1 * noise(x / 6, y / 6, seed + 4), melanin: .02 + .2 * dark, gloss: (.8 - .3 * dark) * top, plain: 1, height: strength * tall * rise * (1 + .12 * noise(x / 9, y / 9, seed + 5)) });
+      // It pulls the skin around it up into a short slope, darker or redder than the rest.
+      put(out, strength * pulled, { blood: .3 * (1 - .6 * dark), melanin: .34 * dark, plain: .5, height: .09 * tall });
     } };
   } },
   // A small round scar, a little raised, with a puckered middle.
@@ -347,12 +346,14 @@ const SPREAD = {
     const list = [], { melanin } = skin, dark = melanin / (1 + melanin);
     const spot = kind => {
       const [s, y, a, b] = [[0, .69, .1, .06], [.15, .52, .07, .11], [-.15, .52, .07, .11], [0, .2, .17, .06], [.2, .64, .07, .08], [-.2, .64, .07, .08]][floor(6 * next())];
-      const at = [s + a * (next() + next() - 1), y + b * (next() + next() - 1)], size = kind > 1 ? .45 + .3 * (kind - 1) * next() : 1 + 1.5 * next() ** 1.5, tall = .5 + .5 * next(), white = next() < .28;
+      const at = [s + a * (next() + next() - 1), y + b * (next() + next() - 1)], size = kind > 1 ? .45 + .3 * (kind - 1) * next() : 1 + 1.5 * next() ** 1.5, tall = .5 + .5 * next(), white = next() < .28, own = floor(1e6 * next());
       list.push([at, 3.2 * size + 1, (x, z, out) => {
         const r = hypot(x, z) / size;
         if (kind === 0) {
-          put(out, smooth(1.25, .15, r), { ...flush(.55, skin), height: .3 * size * tall, gloss: .1, plain: .8 });
-          put(out, smooth(3, .8, r), flush(.36, skin));
+          const q = r * (1 + .35 * noise(x / size, z / size, own));
+          put(out, smooth(1.4, .2, q), { ...flush(.55, skin), plain: .4 });
+          put(out, smooth(1.7, 0, q), { height: .27 * size * tall });
+          put(out, smooth(3.4, .6, r), { ...flush(.36, skin), height: .05 * size * tall });
           if (white) put(out, smooth(.5, .3, r), { blood: -.75, melanin: -.12 - .6 * melanin, gloss: .2, height: .08 });
         } else if (kind === 1) put(out, smooth(1.5, .5, r), { blood: .38 * (1 - .7 * dark), melanin: .5 * dark });
         else if (kind === 2) put(out, smooth(1.1, .6, r), { melanin: .9, height: -.06 });
@@ -382,8 +383,14 @@ const SPREAD = {
       if (i < 3) put(out, strength * smooth(1.1, .5, r) * smooth(.07, .015, line) * smooth(-.1, .4, noise(x / 7, y / 7, seed + 50 + i)), { blood: .5 });
     }]);
     if (strength > .5) for (let i = 0; i < 60 * (strength - .5); i++) {
-      const way = next() < .5 ? -1 : 1, size = .8 + 1.1 * next();
-      list.push([[way * (.06 + .12 * next()), .4 + .12 * next()], 3 * size, (x, y, out) => put(out, smooth(1.6, .3, hypot(x, y) / size), { blood: .45, height: .32 * size, gloss: .1, plain: .6 })]);
+      // Most on the middle of the cheeks, some on the nose and the chin.
+      const way = next() < .5 ? -1 : 1, where = next(), size = .6 + 1.2 * next() ** 1.4, own = floor(1e6 * next());
+      const at = where < .72 ? [way * (.085 + .1 * next()), .41 + .13 * next()] : where < .88 ? [.07 * next() - .035, .37 + .08 * next()] : [.1 * next() - .05, .67 + .05 * next()];
+      list.push([at, 3 * size, (x, y, out) => {
+        const r = hypot(x, y) / size * (1 + .35 * noise(x / size, y / size, own));
+        put(out, smooth(1.6, .2, r), { blood: .45, plain: .3 });
+        put(out, smooth(1.8, 0, r), { height: .24 * size });
+      }]);
     }
     return list;
   },
@@ -416,10 +423,10 @@ const SPREAD = {
   // Cell Melanoma Res 25:E1). Round spots grow together, so the border is scalloped, a
   // narrow band around it has lost half its colour, and new spots lie scattered outside.
   vitiligo(strength, next, { melanin, blood }) {
-    const list = [], spots = [['back_of_hand', 30], ['eye', 17, 1.35], ['mouth', 17, 1.75], ['wrist', 20], ['elbow', 26], ['knee', 32], ['foot', 30], ['index_finger', 13], ['ring_finger', 13], ['neck', 24], ['shin', 26], ['forearm', 22]];
+    const list = [], spots = [['back_of_hand', 24], ['eye', 17, 1.35], ['mouth', 17, 1.75], ['wrist', 20], ['elbow', 26], ['knee', 32], ['foot', 30], ['index_finger', 15], ['ring_finger', 13], ['middle_finger', 14], ['pinky_finger', 12], ['thumb', 13], ['neck', 24], ['shin', 26], ['forearm', 22]];
     for (const [name, wide, broad = 1] of spots) {
       if (next() > .3 + .9 * strength) continue;
-      const share = .35 + .9 * strength * (.6 + .6 * next()), returns = next() < .3;
+      const share = .35 + .9 * strength * (.6 + .6 * next()), returns = next() < .5;
       // A few large spots in the middle, and small ones along their common edge.
       const heart = Array.from({ length: 4 }, (_, i) => [2 * PI * (i + next()) / 4, .15 + .3 * next(), .3 + .2 * next()]), rim = Array.from({ length: 13 + floor(9 * next()) }, () => [2 * PI * next(), .07 + .15 * next() ** 1.6]);
       (name === 'mouth' ? ['m'] : ['l', 'r']).forEach(side => {
@@ -439,20 +446,20 @@ const SPREAD = {
         const bleach = (shape, soft, back) => (x, y, out) => {
           const deep = within(shape, x + .6 * noise(x / 2.4, y / 2.4, seed) + .25 * noise(x / .9, y / .9, seed + 3), y + .6 * noise(x / 2.4, y / 2.4, seed + 1));
           if (deep < -4) return;
-          const band = soft * (.55 + .9 * noise(x / 8, y / 8, seed + 5)), half = band < .15 ? 0 : (.36 + .2 * noise(x / 5, y / 5, seed + 7)) * smooth(-1.4 * band - .3, -.5 * band, deep + .5 * noise(x / 3, y / 3, seed + 2));
+          const band = soft * (.55 + .9 * noise(x / 8, y / 8, seed + 5)), half = band < .15 ? 0 : (.26 + .2 * noise(x / 5, y / 5, seed + 7)) * smooth(-1.4 * band - .3, -.5 * band, deep + .5 * noise(x / 3, y / 3, seed + 2));
           let all = max(smooth(-.45, .45, deep), half);
           if (back) all = max(all, .7 * dots(x / 2.2, y / 2.2, seed + 6, .16) * smooth(-3.8, -1.5, deep));
           // Colour comes back as soft specks round a few hairs.
           if (back) for (const [a, b, r] of back) all *= 1 - .6 * exp(-(((x - a) ** 2 + (y - b) ** 2) / (r * r)));
-          // Chalk white. Without pigment to weigh it down, the blood shows through in places.
-          out[0] = lerp(out[0], .04 - melanin, all);
-          out[1] = lerp(out[1], .19 + .24 * rough(x / 9, y / 9, seed + 8) - blood, all);
+          // White without its pigment, and pink where the blood shows through.
+          out[0] = lerp(out[0], .09 + .05 * noise(x / 6, y / 6, seed + 9) - melanin, all);
+          out[1] = lerp(out[1], .35 + .3 * rough(x / 9, y / 9, seed + 8) - blood, all);
           out[6] = max(out[6], all);
         };
-        list.push([{ on: at, ahead }, (.5 + broad) * size + 3, bleach(lobes, 1.6, back), 1.15]);
+        list.push([{ on: at, ahead }, (.5 + broad) * size + 3, bleach(lobes, .9, back), 1.15]);
         // Spots outside have a place of their own, so that a curve of the body doesn't stretch them.
         for (let i = 0, n = 7 + 10 * strength; i < n; i++) {
-          const [a, b] = polar(2 * PI * next(), 1.05 + .7 * next() ** 1.5, 0), r = .5 + 2.6 * next() ** 3, soft = next() < .5 ? .9 : .2;
+          const [a, b] = polar(2 * PI * next(), 1.05 + .7 * next() ** 1.5, 0), r = .5 + 2.6 * next() ** 3, soft = next() < .4 ? .5 : .1;
           const shape = Array.from({ length: 1 + floor(3 * next()) }, (_, k) => k ? [1.5 * r * (next() - .5), 1.8 * r * (next() - .5), r * (.4 + .5 * next())] : [0, 0, r]);
           list.push([{ on: at, ahead, shift: [a, b] }, 2 * r + 3, bleach(shape, soft), 1.15]);
         }
