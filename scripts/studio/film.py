@@ -655,6 +655,20 @@ class Surface(Graph):
         put(pins['Normal'], normal)
         if 'geometry_coat_normal' in surface:
             put(pins['Coat Normal'], self.tangent_normal(surface['geometry_coat_normal']))
+        if spec.get('finish') == 'lens' and surface.get('geometry_thin_walled'):
+            self.lens(base, rough)
+
+    def lens(self, base, rough):
+        """Glass too thin to show how it bends light: spectacles, the crystal of
+        a watch. Light goes straight on and takes up the tint, half on each side.
+        Solid glass would put the eyes behind it in deep shade, because lamps
+        and windows only reach them by chance."""
+        front = self.math('SUBTRACT', 1, self.node('NewGeometry').outputs['Backfacing'])
+        # Both sides mirror, and the one in front stands for them.
+        shine = self.math('MULTIPLY', self.math('MULTIPLY', self.node('Fresnel', {'IOR': self.value('specular_ior', 1.5)}).outputs[0], 2), front, clamp=True)
+        clear = self.node('BsdfTransparent', {'Color': self.vector('POWER', base, (.5, .5, .5))}).outputs[0]
+        mirror = self.node('BsdfAnisotropic', {'Roughness': rough}).outputs[0]
+        self.set(self.output.inputs['Surface'], self.node('MixShader', {0: shine, 1: clear, 2: mirror}).outputs[0])
 
     def skin(self, base, rough):
         """Break up a smooth map with what it is too coarse to hold.

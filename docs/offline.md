@@ -78,7 +78,7 @@ human.setPose({ ...pose, pupilSize: pupilSizeFor(pupilDiameter(3000)) }); // cd/
 
 At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it was cut with, so a bent elbow or knee pushes it into folds. They hang freely below waistband and collar. A garment with canvas or padding inside, such as a blazer or a puffer jacket, keeps its shape on the trunk and folds along the arms. Garments say so with `userData.structured` on their meshes. Lapels, pockets, collars and plackets stay flat, and cloth stays put below straps, belts and bags.
 
-This takes about three minutes per figure at `still` and up to ten at `film`, where the triangles of the cloth are finer. The result is kept as `hung-….npz` in the figure folder, and the next picture of the same figure starts without it.
+This takes about five minutes per figure at `still` and a quarter of an hour at `film`, where the triangles of the cloth are finer. The result is kept as `hung-….npz` in the figure folder, and the next picture of the same figure starts without it.
 
 Wear shows below the size of a fold. Shirts, trousers and coats get small dents and creases, knits softer ones, and pressed wool hardly any. Denim pales along its seams and wherever it stands out, and shows threads that were never dyed.
 

@@ -46,10 +46,11 @@ const tissue = {
 };
 
 // The finishes that accessories name in `material.userData.finish`. A tinted
-// lens is clear glass whose colour deepens with the opacity WebGL gave it.
+// lens is clear glass whose colour deepens with the opacity WebGL gave it, and
+// more so in a solid piece than in a thin one, which doesn't write depth.
 const finishes = {
-  lens: ({ rgb, opacity }) => ({ transmission_weight: 1, specular_ior: 1.5, specular_roughness: .01,
-    base_color: rgb.map(c => c ** (1 + 4 * opacity)), geometry_opacity: 1 }),
+  lens: ({ rgb, opacity, thin }) => ({ transmission_weight: 1, specular_ior: 1.5, specular_roughness: .01,
+    base_color: rgb.map(c => c ** ((thin ? 0 : 1) + 4 * opacity)), geometry_opacity: 1, geometry_thin_walled: thin }),
   vinyl: ({ opacity }) => ({ transmission_weight: 1 - .45 * opacity, specular_ior: 1.47, specular_roughness: .12, coat_weight: .12, geometry_opacity: 1 }),
   gem: () => ({ transmission_weight: .9, specular_ior: 1.76, specular_roughness: .01 }),
   pearl: () => ({ coat_weight: 1, coat_roughness: .14, fuzz_weight: .2, subsurface_weight: .3, subsurface_radius: .0008, subsurface_radius_scale: [1, .85, .7] }),
@@ -288,7 +289,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     const cover = m.alphaMap ? texture(m.alphaMap, 'g', m.opacity) : m.map ? texture(m.map, 'a', m.opacity) : m.opacity;
     surface.geometry_opacity = seeThrough ? cover : 1;
     if (detailed) {
-      Object.assign(surface, tissue[role]?.(m), finishes[finish]?.({ rgb: rgb(m.color ?? 1), opacity: m.transparent ? m.opacity : 1 }));
+      Object.assign(surface, tissue[role]?.(m), finishes[finish]?.({ rgb: rgb(m.color ?? 1), opacity: m.transparent ? m.opacity : 1, thin: !m.depthWrite }));
       if (finish === 'screen') {
         // A lit display glows with its picture from under a glass coat.
         const lit = m.emissiveIntensity && (m.emissiveMap || m.emissive?.getHex());

@@ -115,6 +115,21 @@ test('film meshes stand in for the live ones, once, where their owner put them',
   assert.ok(live.every(mesh => find(plain, mesh.name)) && !find(plain, 'lens'));
 });
 
+test('spectacles are thin and clear, a solid piece of the same glass is neither', () => {
+  const human = assembleHuman(syntheticHuman()), [thin, solid] = [false, true].map(depthWrite => {
+    const mesh = new Mesh(new BoxGeometry(.01, .01, .01), new MeshPhysicalMaterial({ name: 'Glass', color: '#f3f8f8', transparent: true, opacity: .1, depthWrite }));
+    mesh.name = 'glass' + depthWrite;
+    mesh.material.userData.finish = 'lens';
+    human.bones.head.add(mesh);
+    return mesh;
+  });
+  const description = describeFigure(human), [one, other] = [thin, solid].map(mesh => description.materials[find(description, mesh.name).material].surface);
+  assert.deepEqual([one.geometry_thin_walled, other.geometry_thin_walled], [true, false]);
+  // Light crosses it twice on the way to an eye and back, so a tint counts double.
+  assert.ok(Math.min(...one.base_color) > .94, 'clear glass keeps only ' + one.base_color);
+  assert.ok(Math.max(...other.base_color) < Math.min(...one.base_color));
+});
+
 test('strands arrive as given in world space and follow the skin from the bind pose', () => {
   const human = assembleHuman(syntheticHuman());
   let body;
