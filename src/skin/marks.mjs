@@ -148,7 +148,7 @@ const KINDS = {
     } };
   } },
   // A small round scar, a little raised, with a puckered middle.
-  bcg_scar: { size: 7, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
+  bcg_scar: { size: 8, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
     const next = random(seed), low = .42 + .22 * next(), long = 1 + .35 * next(), light = 1 / (1 + 2.5 * skin.melanin);
     // On fair skin two of three stay pinkish brown. The others, and those on dark skin, are paler than the skin.
     const pink = next() < .65 ? light : .25 * light, count = 3 + floor(4 * next()), off = .16 * size * (next() - .5), dents = Array.from({ length: count }, (_, i) => {
@@ -161,7 +161,7 @@ const KINDS = {
       const r = far / (.5 * size) + .26 * smooth(.1 * size, .5 * size, far) * noise(1.6 * a + 3, 1.6 * b, seed) + .2 * noise(x / (.3 * size) + 5, y / (.3 * size), seed + 9), core = strength * smooth(1.35, .65, r);
       let dent = 0;
       for (const [u, v, wide, deep] of dents) dent = max(dent, deep * smooth(1.5, .2, hypot(x - u, y - v) / wide + .3 * noise(x, y, seed + 8)));
-      put(out, core, { blood: pink * (.26 + .4 * dent), melanin: pink * (.07 + .2 * dent) - (1 - pink) * (.1 + .32 * skin.melanin) * (1 - .55 * dent), gloss: .3, plain: .75 });
+      put(out, core, { blood: pink * (.42 + .5 * dent), melanin: pink * (.14 + .3 * dent) - (1 - pink) * (.1 + .32 * skin.melanin) * (1 - .55 * dent), gloss: .3, plain: .75 });
       put(out, strength, { height: .12 * bell(r, 1, .28) - low * dent * smooth(1.2, .8, r) });
     } };
   } },
@@ -198,6 +198,8 @@ const KINDS = {
     return { reach: 1.1 * size, paint(x, y, out) {
       const far = hypot(x, long * y), a = far ? x / far : 0, b = far ? y / far : 0, turn = atan2(b, a);
       const r = far / (.5 * size) + .16 * smooth(0, .4 * size, far) * noise(1.3 * a + 3, 1.3 * b, seed) + .1 * rough(x / 3.2, y / 3.2, seed + 1), core = strength * smooth(1.25, .6, r);
+      // More pigment along parts of the edge.
+      const edge = bell(r, 1.05, .16) * smooth(-.35, .35, noise(a + 4, b + 4, seed + 6));
       let pit = 0, fold = 0;
       for (const [u, v, wide, low] of pits) pit = max(pit, low * smooth(1.6, 0, hypot(x - u, y - v) / wide + .3 * noise(x / 1.5, y / 1.5, seed + 7)));
       for (const [at, wide, to, from, high] of folds) {
@@ -205,7 +207,7 @@ const KINDS = {
         fold = max(fold, high * smooth(1.6, 0, abs(off) / wide) * smooth(from - .15, from + .3, r) * smooth(to + .3, to - .2, r));
       }
       put(out, core, { melanin: -(.04 + .28 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .04 + .06 * pit, gloss: .25, plain: .7 });
-      put(out, strength, { height: -deep * (smooth(1.18, .72, r) + .3 * pit) + .34 * fold + .05 * noise(x / 1.1, y / 1.1, seed + 4) * smooth(1.2, .6, r), melanin: -(.05 + .1 * skin.melanin) * fold });
+      put(out, strength, { height: -deep * (smooth(1.18, .72, r) + .3 * pit) + .34 * fold + .05 * noise(x / 1.1, y / 1.1, seed + 4) * smooth(1.2, .6, r), blood: .1 * edge, melanin: (.09 + .1 * skin.melanin) * edge - (.05 + .1 * skin.melanin) * fold });
     } };
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
