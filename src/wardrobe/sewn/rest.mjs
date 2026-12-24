@@ -53,25 +53,21 @@ export function comeToRest(figure, garment, belt, hangs) {
   const high = belt + .10, own = trousers.geometry.attributes.position;
   const joint = name => names.indexOf(name), left = Math.sign(new Matrix4().copy(figure.skeleton.boneInverses[joint('thigh_l')]).invert().elements[12]);
   const place = j => new Matrix4().copy(figure.skeleton.boneInverses[j]).invert().elements.slice(12, 15), middle = place(joint('pelvis'))[2];
+  // Straight away from the bone between two joints.
   function outwards(chain) {
-    const joints = chain.map(place), segments = new Map(), ends = new Float64Array(6);
-    const along = (x, y, z, [a, b, c], [d, e, f]) => MathUtils.clamp(((x - a) * (d - a) + (y - b) * (e - b) + (z - c) * (f - c)) / ((d - a) ** 2 + (e - b) ** 2 + (f - c) ** 2), 0, 1);
-    const off = (point, s) => {
-      const u = along(...point, joints[s], joints[s + 1]);
-      return Math.hypot(...point.map((v, a) => v - joints[s][a] - u * (joints[s + 1][a] - joints[s][a])));
-    };
+    const joints = chain.map(place), ends = new Float64Array(6);
     return (way, o, i, spots) => {
-      if (!segments.has(i)) {
-        const point = [...rest.subarray(3 * i, 3 * i + 3)];
-        segments.set(i, off(point, 0) < off(point, 1) ? 0 : 1);
-      }
-      const s = segments.get(i);
+      let along = 0, length = 0;
       for (let e = 0; e < 2; e++) for (let a = 0; a < 3; a++) {
-        const [x, y, z] = joints[s + e], b = 12 * chain[s] + a;
+        const [x, y, z] = joints[e], b = 12 * chain[e] + a;
         ends[3 * e + a] = bones[b] * x + bones[b + 3] * y + bones[b + 6] * z + bones[b + 9];
       }
-      const u = along(spots[o], spots[o + 1], spots[o + 2], ends.subarray(0, 3), ends.subarray(3));
-      for (let a = 0; a < 3; a++) way[o + a] = spots[o + a] - ends[a] - u * (ends[3 + a] - ends[a]);
+      for (let a = 0; a < 3; a++) {
+        const d = ends[3 + a] - ends[a];
+        along += (spots[o + a] - ends[a]) * d;
+        length += d * d;
+      }
+      for (let a = 0; a < 3; a++) way[o + a] = spots[o + a] - ends[a] - along / length * (ends[3 + a] - ends[a]);
       return 0;
     };
   }
@@ -105,8 +101,7 @@ export function comeToRest(figure, garment, belt, hangs) {
     cell: .04,
     // At a bent elbow the skin that swells into the sleeve faces along the arm.
     facing: -1,
-    // Straight away from the bone, whichever way a fold faces.
-    turn: outwards(['upperarm', 'lowerarm', 'hand'].map(name => joint(name + side))),
+    turn: outwards(['upperarm', 'lowerarm'].map(name => joint(name + side))),
     beneath: i => arm(skin.geometry.attributes, i, side) > .6,
     hold: i => inset[3 * i + 1] < .14 && arm({ skinIndex, skinWeight }, i, side) > .3 ? 1 - MathUtils.smoothstep(inset[3 * i + 1], .09, .14) : 0,
   }));
