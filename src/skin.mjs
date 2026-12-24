@@ -15,11 +15,11 @@ import { regionFields } from './skin/regions.mjs';
 import { skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
 import { pigments, veinTint } from './skin/tone.mjs';
-import { layerTexture, skinLayers, skinSurface, vertexPaint } from './skin/layers.mjs';
-import { baldness, bareSpots, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
+import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from './skin/layers.mjs';
+import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
-import { paintVeins } from './skin/veins.mjs';
+import { paintingVeins } from './skin/veins.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
 
 const { asset, targets } = contract;
@@ -76,7 +76,7 @@ export function bloodFlow(given = {}) {
  * Prepare one skin mesh. `rich` meshes get the shader, others only the tone of
  * each region in their vertex colours.
  */
-export function installSkin(figure, { traits: given, identity, years }) {
+export function* installSkin(figure, { traits: given, identity, years }) {
   // Severe patchy loss also takes a part of the beard and of one brow.
   const { hairLoss: loss } = figure, traits = { ...given, fuzz: given.fuzz * (1 - (loss?.lost.down ?? 0)) };
   const spots = loss?.id === 'alopecia_areata' && loss.strength >= .6 ? ['l', 'r'].slice(loss.seed % 2).slice(0, 1).flatMap(side => [['jaw_' + side, 9 + 8 * loss.strength, [0, 0]], ['brow_' + side, 5 + 3 * loss.strength, [6, 0]]]) : [];
@@ -111,15 +111,16 @@ export function installSkin(figure, { traits: given, identity, years }) {
   // Plasters copy the finished body, so they wait for the first pose.
   const strips = covers ? bodies.map(mesh => ({ mesh, rest: [...mesh.morphTargetInfluences ?? []], list: plasters(skinSurface(mesh, skeleton), traits.marks, traits.seed) })) : [];
   const cover = () => {
-    for (const { mesh, rest, list } of strips.splice(0)) lod.forEach((level, k) => level.includes(mesh) && list.forEach(({ mark, frame }) => {
-      const strip = plaster(mesh, frame, mark, rest, k ? .0014 : .0007);
-      if (!strip) return;
-      level.push(strip);
+    for (const { mesh, rest, list } of strips.splice(0)) for (const { mark, frame } of list) {
+      const strip = plaster(mesh, frame, mark, rest, lod[0].includes(mesh) ? .0007 : .0014);
+      if (!strip) continue;
+      strip.visible = mesh.visible;
+      for (const level of lod) if (level.includes(mesh)) level.push(strip);
       cleanup.push(() => {
         strip.geometry.dispose();
         strip.material.dispose();
       });
-    }));
+    }
   };
   if (!mapped) {
     for (const mesh of bodies) {
@@ -139,28 +140,40 @@ export function installSkin(figure, { traits: given, identity, years }) {
     skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.66 + .34 * age) * traits.creases, 0) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
-    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .1 * dry, .07 + .16 * dry) },
+    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .2 * dry, .07 + .3 * dry) },
     // Sun spots, then tendons on the back of the hands.
     skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
     // Relief shows by its shine on dark skin, so the same depth would look coarser there.
-    skinWet: { value: new Vector3(traits.pores / (1 + .12 * tone.melanin), 2 * traits.oil, 1 / (1 + .2 * tone.melanin)) },
+    // What is left out of it spreads and dims the shine instead, or dark skin would look polished.
+    skinWet: { value: new Vector4(traits.pores * (1 + .5 * dry) / (1 + .12 * tone.melanin), 2 * traits.oil - .5 * dry, (1 + .8 * dry) / (1 + .2 * tone.melanin), .065 * Math.min(1, .55 * tone.melanin)) },
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
     skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + 1.6 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
     skinStrain: { value: null }, skinWork: { value: null }, skinTargets: { value: 0 }, skinGradient: { value: 1 },
   };
   const rich = [];
-  let bald = null;
+  let bald = null, white = null;
+  // The mesh keeps the shape of the base, but the joints have moved with the identity.
+  const { jointOffsets } = figure.meta, eyes = ['eye_l', 'eye_r'].flatMap(name => {
+    const bone = skeleton.bones.findIndex(b => b.name === name);
+    if (bone < 0) return [];
+    const at = new Vector3().setFromMatrixPosition(skeleton.boneInverses[bone].clone().invert());
+    for (const [target, share] of Object.entries(identity)) if (jointOffsets[target]?.[name]) at.addScaledVector(new Vector3().fromArray(jointOffsets[target][name]), -share);
+    return [at];
+  });
   for (const mesh of bodies) {
+    yield;
     const { position, uv } = mesh.geometry.attributes;
-    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines.neck });
+    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines, eyes });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && visibleFar(traits)) stain(mesh, fields.tone);
+    yield;
     const geometry = recolour(mesh, fields.tone);
     if (!lod[0].includes(mesh)) continue;
-    const table = strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
+    const table = yield* strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
+    yield;
     for (let i = 0; i < position.count; i++) {
       const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines, folds) : [0, 0];
       fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
@@ -175,20 +188,26 @@ export function installSkin(figure, { traits: given, identity, years }) {
     geometry.setAttribute('skinFold', new BufferAttribute(fold, 4));
     // The lips and lids move in `position`. Pores stay where they were.
     geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));
-    const maps = creaseMaps(fine ? 2048 : 1024);
+    yield;
+    const maps = yield* creaseMaps(fine ? 2048 : 1024), marks = yield* marksTile(), grain = fine ? yield* grainTile() : { slopes: null, pits: null };
+    yield;
     const strain = strainTexture(table), work = new Float32Array(2 * TARGETS);
     cleanup.push(strain.release);
     const own = { ...uniforms, skinStrain: { value: strain.texture }, skinTargets: { value: table.width }, skinWork: { get value() { return atWork(table, mesh.morphTargetInfluences, work); } },
-      skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marksTile() },
-      skinGrain: { value: fine ? grainTile().slopes : null }, skinPits: { value: fine ? grainTile().pits : null }, skinGradient: { value: maps.gradient } };
-    const { material } = mesh, body = marked || spots.length || drawn > .02 ? skinSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots)] : [];
-    const layers = body && skinLayers(body, [...items, ...veins(body, drawn, traits.seed, identity, years?.hands)]);
-    bald ??= body && baldness(body, items, position);
+      skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marks },
+      skinGrain: { value: grain.slopes }, skinPits: { value: grain.pits }, skinGradient: { value: maps.gradient } };
+    const { material } = mesh, body = marked || spots.length || drawn > .02 ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots)] : [];
+    yield;
+    const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
+    yield;
+    const layers = body && (yield* layering(body, [...items, ...vessels]));
+    bald ??= body && hairTest(body, items, position, 'bald');
+    white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
       const picture = { value: null }, size = fine ? 512 : 256;
       // Painted when the figure is first drawn.
       Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { value: layers.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
-        skinOwn: { get value() { return picture.value ??= layerTexture(layers, size); } } });
+        skinOwn: { get value() { return picture.value ??= layerTexture(layers, size, fine ? 1 : 1.8); } } });
       cleanup.push(() => picture.value?.dispose());
     }
     // The body is closed, so its inside is never in view.
@@ -197,6 +216,7 @@ export function installSkin(figure, { traits: given, identity, years }) {
     material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, layers });
+    yield;
     if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald }));
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
@@ -212,8 +232,8 @@ export function installSkin(figure, { traits: given, identity, years }) {
   const flow = { blush: 0, heat: 0, pallor: 0 };
   return {
     traits, tone, uniforms,
-    /** Whether a scar keeps hair away from a point, or null without scars. */
-    bald,
+    /** Whether a scar keeps hair away from a point, and whether hairs have lost their colour there, or null. */
+    bald, white,
     /** Strain per vertex of the finest body: pressure across the two layers of creases, and the change of area. */
     strain: () => rich.map(({ mesh, table }) => sumStrain(table, mesh.morphTargetInfluences)),
     update(entry) {
@@ -228,10 +248,11 @@ export function installSkin(figure, { traits: given, identity, years }) {
 }
 
 // Veins stand out on lean, muscular and older bodies. Fat hides them.
-function veins(surface, amount, seed, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0 }, old = 0) {
+function* veins(surface, amount, seed, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0 }, old = 0) {
   if (amount <= .02) return [];
   const lean = Math.max(.15, Math.min(1.5, 1 - .8 * weight - .5 * body_fat_soft + .35 * Math.max(muscle, muscle_upper) + .35 * old));
-  return paintVeins(surface, { amount, seed, raise: .85 * amount * lean });
+  // Fat blurs their colour too, though the largest still show through.
+  return yield* paintingVeins(surface, { amount, seed, raise: .85 * amount * lean, clear: Math.min(1, .25 + .75 * lean) });
 }
 
 // What only a path tracer can use, made when an exporter asks for it.

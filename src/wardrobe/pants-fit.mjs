@@ -162,25 +162,30 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     position.needsUpdate = normal.needsUpdate = true;
     active = false;
   }
+  function bendAll() {
+    const { toPelvis, angles, flex, lean } = bendsOf();
+    const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
+    const bend = flex.map(a => smoothstep(a, 46, 103));
+    if (!max(...lift, ...bend)) return false;
+    active = position.needsUpdate = true;
+    skin.pose(toPelvis);
+    fold(angles, flex, lift, bend, smoothstep(lean, 10, 34));
+    return true;
+  }
   function afterPose() {
     update();
-    const { toPelvis, angles, flex, lean: chest } = bendsOf();
-    const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
-    const lean = smoothstep(chest, 10, 34);
-    const bend = flex.map(a => smoothstep(a, 46, 103));
     if (cuffs) {
       for (const cuff of cuffs) cuff.apply(0);
       active = position.needsUpdate = true;
     }
-    if (!max(...lift, ...bend)) {
-      shadeCuffs?.();
-      return;
-    }
-    active = true;
-    skin.pose(toPelvis);
-    fold(angles, flex, lift, bend, lean);
-    position.needsUpdate = true;
-    shadeAll();
+    if (bendAll()) shadeAll();
+    else shadeCuffs?.();
+  }
+  // For a look at what lies on the seat, without the breaks at the feet and the
+  // shading.
+  function sit() {
+    update();
+    bendAll();
   }
   // The cut of these trousers for both legs raised and bent alike, with the
   // blend of every joint. The live cloth stays as it is.
@@ -235,5 +240,5 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
       skin.write(i, p.x - start.x, p.y - start.y, p.z - start.z, .26);
     }
   }
-  return { update, afterPose, rest, cuffs };
+  return { update, afterPose, sit, rest, cuffs };
 }

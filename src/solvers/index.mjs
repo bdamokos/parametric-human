@@ -13,6 +13,13 @@ export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './g
 export { footprintsAt, pressFootprints } from './footprints.mjs';
 export { assessRoute, ROUTE_REFERENCES } from './route-report.mjs';
 export { typicalWalker } from './walker.mjs';
+export { measureOutline, withThings, riderOutline, outlineGap } from './outline.mjs';
+export { trackAt } from './track.mjs';
+export { planQueue, closestPair } from './queue.mjs';
+export { planPassing, yieldTo } from './passing.mjs';
+export { describeWalker, createMeetingActor } from './meeting-pose.mjs';
+export { describeRider, createRiderActor } from './meeting-aids.mjs';
+export { thingAt } from './track-wheels.mjs';
 export { planHandrail, evaluateHandrail } from './handrail.mjs';
 export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
@@ -31,6 +38,8 @@ export {
 export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, createHairSurface, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
 export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
 export { createEmotionTimeline } from './emotion-timeline.mjs';
+export { planSitting } from './ways-to-sit.mjs';
+export { planStanding } from './ways-to-stand.mjs';
 export { sampleMotorNoise, samplePosturalSway, sampleStance, sampleHandTremor, sampleGait } from './motor-variability.mjs';
 export { createIdleLife } from './idle-life.mjs';
 export { planArmMotion, prepareArmMotion, createArmMotion } from './arm-motion.mjs';
@@ -44,6 +53,9 @@ export { createGarmentMotion } from './garment-motion.mjs';
 export { createPocketHands } from './pocket-hands.mjs';
 export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
+export { createTouch } from './touch.mjs';
+export { GRIPS as TOUCH_GRIPS } from './touch-grips.mjs';
+export { PLACE_NAMES as TOUCH_PLACES } from '../shared/touch-places.mjs';
 export { planDining } from './dining.mjs';
 export { planManipulation } from './manipulation.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';

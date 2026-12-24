@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
-import { skinBlender, transferSkin } from '../garment.mjs';
+import { skinBlender, transferring } from '../garment.mjs';
 
 const { cos, sin, PI } = Math;
 const { lerp, euclideanModulo, clamp, smoothstep } = MathUtils;
@@ -189,9 +189,9 @@ export function pair(body, simple) {
     return { last, simple, vertex, strip, face, panel, stitch, stitches, cord, eyelet, frame, surface, tube, cords };
   }
 
-  function finish() {
+  function* finish() {
     const samples = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(anchors, 3));
-    const attributes = transferSkin(samples, body).attributes;
+    const { attributes } = yield* transferring(samples, body);
     // Both adult bases have traces of the opposite ball joint on some
     // toes. Remove them here, before skinBlender normalises the mixture.
     const { skinWeight, skinIndex, position } = attributes;
@@ -202,6 +202,7 @@ export function pair(body, simple) {
         if (joint.name.endsWith(opposite)) skinWeight.setComponent(i, j, 0);
       }
     }
+    yield;
     const blend = skinBlender(attributes);
     const joints = new Uint16Array(bindings.length * 4), weights = new Float32Array(bindings.length * 4);
     bindings.forEach((at, i) => blend(at).forEach(([joint, weight], j) => {

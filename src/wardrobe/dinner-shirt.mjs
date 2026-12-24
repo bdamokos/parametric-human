@@ -93,8 +93,8 @@ function bib(ctx, cut) {
   }
 }
 
-export function collar(ctx, cut, bind) {
-  turndown(ctx, cut, white, edge, true, bind);
+export function* collar(ctx, cut, bind) {
+  yield* turndown(ctx, cut, white, edge, true, bind);
 }
 
 export function shirt(ctx, cut, cuffs) {

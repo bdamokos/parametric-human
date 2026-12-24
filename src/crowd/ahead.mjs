@@ -1,21 +1,23 @@
 // Sends shaders, textures and buffers of a figure to the GPU ahead of time, a
 // little per picture, so that it can appear without holding a picture up.
-import { MeshBasicMaterial, WebGLRenderTarget } from 'three';
+import { BackSide, DoubleSide, FrontSide, MeshBasicMaterial, MeshDepthMaterial, MeshDistanceMaterial, WebGLRenderTarget } from 'three';
+import { readMorphs } from '../shared/morphs.mjs';
 
 const plain = o => o.isMesh || o.isLine || o.isPoints || o.isSprite;
 // Milliseconds a picture that everything but the first job must stay within.
 const budget = 3;
 
-// A body with all its shapes is one buffer of tens of megabytes, which can't be
-// sent in parts, and a large texture takes longer than a picture has. Send
-// both at once, while the figure is loading or far away.
+// The shapes of a body are one buffer of megabytes, which can't be sent in parts,
+// and a large texture takes longer than a picture has. Send both at once, while
+// the figure is loading or far away.
 function sendLarge(list, textures, { renderer, camera }) {
-  const target = new WebGLRenderTarget(1, 1), cheap = new MeshBasicMaterial(), before = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
+  const target = new WebGLRenderTarget(1, 1), used = [], before = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
   renderer.setRenderTarget(target);
   renderer.shadowMap.autoUpdate = false;
   for (const { object } of list) {
     if (!object.morphTargetInfluences) continue;
-    const { material, frustumCulled } = object;
+    const { material, frustumCulled } = object, cheap = readMorphs(new MeshBasicMaterial(), object);
+    used.push(cheap);
     Object.assign(object, { material: cheap, frustumCulled: false });
     object.layers.mask = camera.layers.mask;
     renderer.render(object, camera);
@@ -26,7 +28,34 @@ function sendLarge(list, textures, { renderer, camera }) {
   renderer.shadowMap.autoUpdate = shadows;
   renderer.setRenderTarget(before);
   target.dispose();
-  cheap.dispose();
+  for (const cheap of used) cheap.dispose();
+}
+
+// What three.js draws the shadow of an object with, set up as it does when it
+// gets there. It asks for that shader only then and waits for it. A material of
+// the same kind finds the same shader.
+const behind = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
+function shadowOf(object, material, round) {
+  const shade = (round ? object.customDistanceMaterial : object.customDepthMaterial) ?? new (round ? MeshDistanceMaterial : MeshDepthMaterial)();
+  const { map, alphaMap, alphaToCoverage, alphaTest, displacementMap, wireframe, shadowSide, side } = material;
+  return Object.assign(shade, { map, alphaMap, alphaTest: alphaToCoverage ? .5 : alphaTest, displacementMap, wireframe, side: shadowSide ?? behind[side] });
+}
+
+// Ask for the shaders of an object's shadows, one for lamps that shine all
+// around and one for the others, and return their materials.
+function shadeAhead(object, { renderer, scene, camera }) {
+  if (!renderer.shadowMap.enabled || !object.castShadow) return [];
+  const lights = new Set(), { material } = object, { fog } = scene, made = [];
+  scene.traverseVisible(light => { if (light.isLight && light.castShadow) lights.add(!!light.isPointLight); });
+  scene.fog = null;
+  for (const round of lights) for (const each of [material].flat()) {
+    object.material = shadowOf(object, each, round);
+    made.push(object.material);
+    renderer.compile(object, camera, scene);
+  }
+  Object.assign(object, { material });
+  scene.fog = fog;
+  return made;
 }
 
 // Draw one triangle instead of a whole object, shadow included. Other figures
@@ -51,10 +80,12 @@ function trim(object) {
 // Until it is done, the figure is part of the scene but hardly drawn.
 // `stage` is a renderer with the scene and the camera, once there is one.
 export function sendAhead(roots) {
-  const list = [], textures = new Set(), jobs = [];
+  const list = [], textures = new Set(), jobs = [], map = new WebGLRenderTarget(1, 1);
   for (const root of roots) root.traverseVisible(object => {
     if (!plain(object) || !object.material) return;
-    list.push({ object, mask: object.layers.mask, whole: trim(object) });
+    list.push({ object, mask: object.layers.mask, culled: object.frustumCulled, whole: trim(object) });
+    // Shaders get finished out of view, too.
+    object.frustumCulled = false;
     // The renderer sorts by it and would find it in the first picture.
     if (object.isSkinnedMesh && !object.boundingSphere) object.computeBoundingSphere();
     for (const material of [object.material].flat()) for (const value of Object.values(material)) {
@@ -63,11 +94,17 @@ export function sendAhead(roots) {
   });
   for (const { object } of list) object.layers.mask = 0;
   // The driver compiles on the side. Ask for everything first.
-  const asked = new Set();
-  for (const { object } of list) jobs.push(({ renderer, scene, camera, target }) => {
-    const before = renderer.getRenderTarget();
+  const asked = new Set(), shades = new Set();
+  for (const { object } of list) jobs.push(stage => {
+    const { renderer, scene, camera, target } = stage, before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     for (const material of renderer.compile(object, camera, scene)) asked.add(material);
+    // Shadows go to a map, never to the screen.
+    renderer.setRenderTarget(map);
+    for (const shade of shadeAhead(object, stage)) {
+      asked.add(shade);
+      if (shade !== object.customDepthMaterial && shade !== object.customDistanceMaterial) shades.add(shade);
+    }
     renderer.setRenderTarget(before);
   });
   let shown = 0, over = false, large = true;
@@ -105,8 +142,11 @@ export function sendAhead(roots) {
     finish() {
       if (over) return;
       over = true;
-      for (const { object, mask, whole } of list) {
+      map.dispose();
+      for (const shade of shades) shade.dispose();
+      for (const { object, mask, culled, whole } of list) {
         object.layers.mask = mask;
+        object.frustumCulled = culled;
         whole();
       }
     },
