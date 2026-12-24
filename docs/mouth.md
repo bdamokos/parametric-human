@@ -114,7 +114,7 @@ After the weights are set, the runtime measures the lips of the posed figure at 
 
 - Lips lie in front of the teeth of both jaws.
 - Closed lips overlap by a quarter of a millimetre, so nothing shows between them, and by almost a millimetre under a full `expr_lip_seal`. As moist lips do, they cling together until the gap reaches about one millimetre.
-- A tucked lower lip rises or sinks until it touches the edges of the upper front teeth. Beside them both lips meet.
+- A tucked lower lip rises or sinks until it touches the edges of the upper front teeth. Beside them the lips draw close.
 - Rounded lips leave a small opening in the middle and stay together on both sides of it.
 - The tongue stays between the palate, the teeth and the floor.
 

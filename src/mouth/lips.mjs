@@ -274,7 +274,7 @@ export function solveLips(level, weights, jaw, maps) {
     }
   }
   // Rounded lips leave a small opening in the middle and stay together beside it,
-  // and a lip that bites meets the upper one on both sides of the front teeth.
+  // and a lip that bites draws close to the upper one on both sides of the front teeth.
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0));
   const close = new Array(COLUMNS);
   const beside = j => abs(cos(PI * (j + .5) / COLUMNS));
@@ -284,7 +284,7 @@ export function solveLips(level, weights, jaw, maps) {
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap) * max(smooth(0, .5 * CLING, met[j]), smooth(0, .2, tuck));
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
-    const together = max(pursed * smooth(.35, .85, beside(j)), min(1, tuck) * smooth(.4, .8, beside(j)));
+    const together = max(pursed * smooth(.35, .85, beside(j)), .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
     left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
@@ -292,8 +292,8 @@ export function solveLips(level, weights, jaw, maps) {
   const calm = close.map((v, j) => max(v, .25 * (close[j - 1] ?? v) + .5 * v + .25 * (close[j + 1] ?? v)));
   for (let j = 0; j < COLUMNS; j++) {
     const v = calm[j] - level.fit[j];
-    // A lip that is held under the teeth stays there. Beside them both lips move.
-    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck * (1 - .6 * smooth(.4, .8, beside(j))) + .2 * pursed * (1 - tuck);
+    // A lip that is held under the teeth stays there, so the upper one moves.
+    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck + .2 * pursed * (1 - tuck);
     up[0][j] -= share * v;
     up[1][j] += (1 - share) * v;
   }
