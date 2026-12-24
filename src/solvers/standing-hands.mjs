@@ -417,8 +417,8 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   }
   // Hands with a longer way take longer over it: folded arms all the way, others
   // where they would be too quick.
-  function unhurried(list) {
-    const quick = speeds.slice(-(list.length - 1)).map(v => clamp(v / (folded ? 1.6 : 1.8), 1, 3));
+  function unhurried(list, most = 1.8) {
+    const quick = speeds.slice(-(list.length - 1)).map(v => clamp(v / most, 1, 3));
     speeds = []; last = null;
     if (folded) return { path: smooth(list), longer: Math.min(1.5, Math.max(...quick)) };
     const wide = quick.map((_, i) => Math.max(...quick.slice(Math.max(0, i - 1), i + 2))), slow = wide.map((x, i) => (2 * x + (wide[i - 1] ?? x) + (wide[i + 1] ?? x)) / 4), ends = [0];
@@ -467,7 +467,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
       if (!folded) [...all.keys()].reverse().forEach(i => { const { on, at, turned } = places[i]; reach(all[i].slice(2), on.localToWorld(at.clone()), worldRotation(on).multiply(turned)); });
     };
   }
-  const { path, longer } = unhurried(steady(track(0, seconds))), holds = folded && grip(1) === 'hold';
+  const { path, longer } = unhurried(steady(track(0, seconds)), folded ? 1.6 : 1.8), holds = folded && grip(1) === 'hold';
   // The hands settle where the arms come to rest, one that holds the other arm on
   // the sleeve where that is by then, and its fingers close round it.
   at(settles);
