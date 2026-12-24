@@ -135,7 +135,8 @@ function phase(plan, time, rig) {
   const after = steps[i + 1];
   p.drop = tilt(step, knots[i], knots[i + 1], t) * (i ? 1 : smooth(t / .11)) + (after ? tilt(after, knots[i + 1], knots[i + 2], (time - after.start) / after.duration) : 0);
   // The shoulders lead the hips over the leg that carries.
-  p.over = p.drive * stance * Math.sin(Math.PI * (1 - (1 - t) ** 1.22));
+  p.weigh = stance * Math.sin(Math.PI * (1 - (1 - t) ** 1.22));
+  p.over = p.drive * p.weigh;
   p.sway = L * blend(plan.arrival && time > plan.arrival.start ? .031 : .041, (.0215 + .003 * breadth) * p.gait.pace ** -.7, drive) * shift;
   if (!i) {
     const load = apa ? minimumJerk(time / apa.end) : 0;
@@ -469,9 +470,12 @@ function body(rig, plan, frame) {
 
 function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
-  const lean = -.30 * p.drop - (.015 + p.gait.limp) * (p.over ?? 0);
-  // On a stair the steps are short, but shoulders and arms still go with the legs.
-  const free = 1 + .7 * (p.ground?.edge ?? 0), turn = free * (p.chest ?? p.twist);
+  // On a stair one leg lifts or lowers the whole body: the trunk comes over it,
+  // also where the other foot only joins it.
+  const edge = p.ground?.edge ?? 0;
+  const lean = -.30 * p.drop - (.015 + p.gait.limp) * (p.over ?? 0) - .055 * edge * (p.weigh ?? 0);
+  // The steps are short there, but shoulders and arms still go with the legs.
+  const free = 1 + 1.1 * edge, turn = free * (p.chest ?? p.twist);
   const chestYaw = p.facing.chest + p.gait.thorax * degree * turn;
   const carry = p.carry ?? 0, bow = carry + (p.brace ?? 0);
   const chest = face(chestYaw).multiply(rotation(Z, lean))
