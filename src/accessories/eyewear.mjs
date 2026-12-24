@@ -41,12 +41,15 @@ function measureFace({ local, surfaces }) {
     const y = p.y - eye.y;
     if (p.z > -35 && p.z < 22 && y > -50 && y < 14 && abs(p.x) > side(16, p.z) + 3) ear.push({ y, z: p.z });
   }
-  // The rim of a small ear hardly stands out from a wide head, but a line from
-  // the side meets skin behind it.
+  // The rim of a small ear hardly stands out from a wide head. There the skin
+  // steps outwards, or a line from the side meets skin behind it.
   const layers = columns(skin, ['z', 'y', 'x'], p => near(p) && p.z < 30);
-  const covers = (y, z) => [1, -1].some(s => (x => x.length && max(...x) - min(...x) > 1.5)(layers(z, eye.y + y).map(x => s * x).filter(x => x > 40)));
+  const covers = (y, z) => [1, -1].some(s => {
+    const [here, above] = [y, y + 1].map(h => layers(z, eye.y + h).map(x => s * x).filter(x => x > 40));
+    return here.length && above.length && max(...here) - min(...here, max(...above)) > 1.5;
+  });
   let top = ear.reduce((y, p) => max(y, p.y), ear.length ? -Infinity : 3);
-  for (let y = ceil(top); y < 18; y++) for (let z = -34; z < 24; z += 2) if (covers(y, z)) top = y;
+  for (let y = ceil(top); y < 18; y += .5) for (let z = -34; z < 24; z += 2) if (covers(y, z)) top = y;
   const half = side(6, eye.z - 30) || 68;
   return { eye, front, nose, side, ear, top, scale: clamp((half + 2.6) / 71, .82, 1.12) };
 }
@@ -715,7 +718,7 @@ export const glasses = part('glasses', ['head'], acetate({
   tint: ink, metalColor: brushed,
   lens: { width: 47, height: 42.5, corner: 2.25, taper: .1, lift: .7, bridge: 21, drop: 3 },
   rim: [3.1, 3.6, 2.8], bridge: [8.2, 2, .3, 4], lug: [[54, 9.5, 3.9], [67.5, 10.5, 3.3]], padAt: [10.5, -8],
-}), { measure: faceSurfaces });
+}), { measure: faceSurfaces, options: ['lens', 'pattern'] });
 
 // Refined forms of the original parts, by the id each one replaces.
 export const classics = { glasses };
@@ -940,7 +943,9 @@ function glassesChain(context) {
 const eyes = { at: 'eyes', offset: [0, -.012, -.03], az: 38, height: .22 }, profile = { ...eyes, az: 88, offset: [0, -.012, -.065] };
 const joint = { ...eyes, offset: [.05, 0, 0], az: 40, el: 8, height: .075 };
 const macro = { ...eyes, offset: [.012, -.004, .02], az: 24, height: .085 };
-export const parts = Object.fromEntries(Object.entries(frames).map(([id, make]) => [id, part(id, ['head'], make, { measure: faceSurfaces })]));
+// Only acetate takes a pattern.
+const acetates = ['rectangle_acetate', 'cat_eye', 'browline', 'bold_acetate'];
+export const parts = Object.fromEntries(Object.entries(frames).map(([id, make]) => [id, part(id, ['head'], make, { measure: faceSurfaces, options: acetates.includes(id) ? ['lens', 'pattern'] : ['lens'] })]));
 parts.glasses_chain = part('glasses_chain', ['head'], glassesChain, { measure: chainSurfaces });
 export const catalog = [
   ['glasses', 'Panto frames', 'female', [eyes, macro]],

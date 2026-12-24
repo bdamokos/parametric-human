@@ -238,13 +238,14 @@ test('refitting a sleeve without a new pose neither moves it nor marks the cut',
   }
 });
 
-test('a sleeve folds alike whether or not its bends were solved ahead', () => {
+test('a sleeve folds alike whether or not its bends were solved ahead', async () => {
   const [prepared, plain] = [0, 1].map(() => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
     release(figure);
     return figure;
   });
-  for (const _ of prepared.plugins.get('wardrobe/oxford_shirt').sleeves.ahead(0));
+  // Workers solve them while this waits.
+  for (const step of prepared.plugins.get('wardrobe/oxford_shirt').sleeves.ahead(0)) await step;
   const [now, then] = [prepared, plain].map(figure => {
     figure.setPose({ joints: { shoulder_r: { raise: 110 }, elbow_r: { flex: 95 } } });
     return sleeve(figure).mesh.geometry.attributes.position.array;

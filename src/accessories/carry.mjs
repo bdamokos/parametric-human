@@ -851,7 +851,7 @@ const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03'];
 // fit(body, map), which places them on the wearer in the current pose.
 function bag(id, sockets, design) {
   return {
-    sockets,
+    sockets, options: ['color', ...id === 'backpack' ? [] : ['side']],
     install({ figure, socket, options, own }) {
       const { skeleton } = figure, body = wearer(figure), finishes = new Map(), groups = [], straps = [];
       const joints = Object.fromEntries([...spine, 'clavicle_l', 'clavicle_r'].map(name => [name, skeleton.bones.indexOf(figure.bones[name])]));

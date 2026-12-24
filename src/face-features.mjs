@@ -161,23 +161,25 @@ export function featureFields(value, marks, centre) {
 
   // Every part fades out before its border: the normals would show the smallest step.
   const part = [0, 0, 0], fade = (d, size) => 1 - smoothstep(d, .75 * size, size);
+  const join = (share, out) => { out[0] += share * part[0]; out[1] += share * part[1]; out[2] += share * part[2]; };
   return { sunk, jut, add(x, y, z, out) {
-    const wide = abs(x), side = sign(x), a = wide - eye[0], b = y - eye[1], c = z - eye[2];
-    const join = share => part.forEach((d, k) => { out[k] += share * d; });
+    const wide = abs(x), a = wide - eye[0], b = y - eye[1], c = z - eye[2];
     if (eyes && abs(a) < 34 && abs(b) < 32) {
       lid(a, b, c, part.fill(0));
-      part[0] *= side;
-      join(1);
+      part[0] *= sign(x);
+      join(1, out);
     }
     const above = y - (root[1] + base[1]) / 2, tall = (root[1] - base[1]) / 2 + 26;
-    if (nose && wide < 34 && abs(above) < tall) {
+    // Nothing is left of the nose and the mouth at the back of the head.
+    const front = z > parting[2] - 110;
+    if (nose && front && wide < 34 && abs(above) < tall) {
       bridge(x, wide, y, z, part.fill(0));
-      join(fade(wide, 34) * fade(abs(above), tall));
+      join(fade(wide, 34) * fade(abs(above), tall), out);
     }
     const h = abs(y - parting[1]);
-    if (mouth && h < 48 && wide < 62) {
+    if (mouth && front && h < 48 && wide < 62) {
       lips(x, wide, y, z, part.fill(0));
-      join(fade(h, 48) * fade(wide, 62));
+      join(fade(h, 48) * fade(wide, 62), out);
     }
     if (ears || rest) outer(x, wide, y, z, out);
     return out;
