@@ -48,7 +48,9 @@ def prepare(ctx):
     """Fit the frame behind the lips, then measure how the jaw and the identity
     targets move it. Runs before the skeleton."""
     source = ctx.source
-    rest = ctx.rest = lips.close(source, ctx.rest)
+    level = lips.level(source, ctx.rest)
+    ctx.lowered = ctx.rest-level
+    rest = ctx.rest = lips.close(source, level)
     chart = ctx.lips = lips.Chart(source, rest)
     seam = rest[chart.ring][abs(rest[chart.ring, 0]) < .004]
     inner = chart.ids[(chart.upper > 0) & (chart.d < -3) & (chart.d > -14) & (abs(rest[chart.ids, 0]) < .004)]
