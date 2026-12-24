@@ -70,9 +70,9 @@ export function featureFields(value, marks, centre) {
     out[2] += down * max(.5, .75 * b / max(c, 6)) + .2 * max(0, down);
     out[2] -= 2 * v.eye_depth * bell(t - 7.5, 3.4) * front * along;
     // Beside the nose a shallow eye has no hollow under the brow.
-    out[2] += 4 * max(0, -v.eye_depth) * hump((a + 10) / 5.5, (b - 8) / 4) * face;
+    out[2] += 4.5 * max(0, -v.eye_depth) * hump((a + 10) / 5.5, (b - 8) / 4) * smoothstep(b, 2, 9) * face * near;
 
-    const inner = v.inner_fold * hump((a + 15.5) / 4.2, (b - 1.5) / 5) * near * face;
+    const inner = (v.inner_fold < 0 ? .6 : 1) * v.inner_fold * hump((a + 15.5) / 4.2, (b - 1.5) / 5) * near * face;
     out[0] += 4 * inner;
     out[1] -= 2.2 * inner;
     out[2] += 2.4 * inner;
