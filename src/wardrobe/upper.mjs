@@ -33,7 +33,8 @@ export function upper(spec) {
       const simple = !figure.atLeast('cloth', 'woven');
       const material = textile(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
-      const edge = options.trim ?? spec.trim, trim = edge == null ? main.clone().multiplyScalar(.84) : new Color(edge);
+      // Ribs and turned edges of the same yarn are a tone of its colour.
+      const edge = options.trim ?? spec.trim, trim = edge == null ? main.clone().multiplyScalar(spec.tone ?? .84) : new Color(edge);
       const neck = worldPoint(figure.bones.neck_01), shoulder = worldPoint(figure.bones.upperarm_l);
       const belt = waist(figure) + (spec.waistRise ?? 0);
       // A buttoned Oxford reaches the stand across the entire chest.

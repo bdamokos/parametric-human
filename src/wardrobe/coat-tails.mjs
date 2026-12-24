@@ -1,6 +1,6 @@
 import { garmentGrain } from './grain.mjs';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
-import { bindGarment } from '../garment.mjs';
+import { bindGarment, skinBlender } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { overlapSide, shade } from './coat-details.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
@@ -234,20 +234,21 @@ function panel(ctx, style, extras) {
   // The facing stays down at the original waist when the outer front
   // rides up over a bent thigh. Turn it back above the tucked skin edge.
   const lining = shade(main, .72), outside = fit.rim.filter(v => v.outside);
-  const waist = [], p = i => [position.getX(i), position.getY(i) - belt - .084, position.getZ(i)];
+  const waist = [], blend = skinBlender(upper.attributes), p = i => [position.getX(i), position.getY(i) - belt - .084, position.getZ(i)];
   for (let i = 0; i < upper.index.count; i++) {
     const from = upper.index.getX(i), to = upper.index.getX(i % 3 === 2 ? i - 2 : i + 1);
     const [x, y, z] = p(from), [X, Y, Z] = p(to);
     if (y > 0 || Y <= 0 || fit.sleeve(from)) continue;
     const t = y / (y - Y), at = [lerp(x, X, t), lerp(z, Z, t)];
-    waist.push({ a: fit.angle(...at), r: Math.hypot(...at) });
+    waist.push({ a: fit.angle(...at), r: Math.hypot(...at), skin: blend([[from, 1 - t], [to, t]]) });
   }
   waist.sort((a, b) => a.a - b.a);
-  // Keep the facing behind the narrowest part of the waist above it.
+  // Keep the facing behind the narrowest part of the waist above it, also when
+  // the back bends.
   const beneath = (a, x, z) => {
     const next = waist.findIndex(v => v.a > a), beside = [waist.at(next), waist.at(next - 1)];
     const room = min(...waist.filter(v => abs(v.a - a) < .12 || beside.includes(v)).map(v => v.r));
-    return min(1, (room - .006) / Math.hypot(x, z));
+    return [min(1, (room - .006) / Math.hypot(x, z)), beside[0].skin];
   };
   for (const v of outside) {
     const { x, y, z, a, skin } = v;
@@ -256,10 +257,10 @@ function panel(ctx, style, extras) {
     // side pleats where the skirt rises on a bent thigh.
     const dip = .0032 * smoothstep(cos(a), .32, .82);
     v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, edge, skin);
-    v.fold = vertex(x - dx, belt + .070, z - dz, lining, skin);
     const dart = fitted || style === 'peacoat' ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
-    const f = beneath(a, x - dart * dx, z - dart * dz);
-    v.lining = vertex(f * (x - dart * dx), belt + .084, f * (z - dart * dz), lining);
+    const [f, upright] = beneath(a, x - dart * dx, z - dart * dz);
+    v.fold = vertex(x - dx, belt + .070, z - dz, lining, upright);
+    v.lining = vertex(f * (x - dart * dx), belt + .084, f * (z - dart * dz), lining, upright);
   }
   for (let j = 1; j < outside.length; j++) {
     const a = outside[j - 1], b = outside[j];

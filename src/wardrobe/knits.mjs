@@ -227,19 +227,19 @@ function jersey(ctx) {
 
 export const knits = {
   cable_sweater: upper({
-    color: '#e5d6b8', trim: '#c4b391', weave: 'knit', long: true, ribbed: true, sleeve: .95, neck: -.018,
+    color: '#e5d6b8', tone: .68, weave: 'knit', long: true, ribbed: true, sleeve: .95, neck: -.018,
     ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
   }),
   rib_turtleneck: upper({
-    color: '#62384d', trim: '#512b40', weave: 'rib', long: true, ribbed: true, sleeve: .95, neck: .001,
+    color: '#62384d', tone: .65, weave: 'rib', long: true, ribbed: true, sleeve: .95, neck: .001,
     ease: .009, extend: tails('sweater'), decorate: foldedNeck,
   }),
   cardigan: upper({
-    color: '#587466', trim: '#365347', weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
+    color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
   }),
   hoodie: upper({
-    color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
+    color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
     ease: .013, extend: tails('hoodie', { trim: pouch }), decorate(ctx) { hoodie(ctx); pouch(ctx); }, finishDetails: fitHood,
   }),
   varsity_sweatshirt: upper({
