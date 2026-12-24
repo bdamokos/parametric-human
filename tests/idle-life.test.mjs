@@ -38,6 +38,17 @@ test('seekable idle motion preserves the caller’s authored pose and expression
   assert.notEqual(first.sway, createIdleLife({ seed: 9 }).sample(3).sway);
 });
 
+test('every burst of a laugh shakes both shoulders, and a smile does not', () => {
+  const shakes = emotion => {
+    const life = createIdleLife({ seed: 4 }), plan = planFacialExpression(emotion, 4);
+    const lifts = Array.from({ length: 130 }, (_, i) => life.sample(.3 + i / 100, { face: sampleFacialExpression(plan, .3 + i / 100) }).pose.joints);
+    return ['clavicle_l', 'clavicle_r'].map(name => lifts.filter((joints, i) => i > 4 && i < 125
+      && joints[name].lift > lifts[i - 1][name].lift && joints[name].lift >= lifts[i + 1][name].lift && joints[name].lift > lifts[i - 5][name].lift + .5).length);
+  };
+  for (const count of shakes('belly_laugh')) assert.ok(count >= 5, String(count));
+  assert.deepEqual(shakes('warm_affection'), [0, 0]);
+});
+
 test('world targets and authored legs keep control, even during attention', () => {
   const life = createIdleLife();
   life.setViewer(0, view);

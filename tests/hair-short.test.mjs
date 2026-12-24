@@ -4,12 +4,13 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { coverAt } from '../src/hair/scalp.mjs';
 import { catalog } from '../src/hair/short.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { hairSuite } from './support/catalog.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-const ids = catalog.map(entry => entry.id);
+const ids = catalog.map(entry => entry.id).filter(id => id !== 'shaved');
 const folder = process.env.HUMAN_BASES;
 const hair = meshes => meshes.filter(m => m.material.name.startsWith('Hair_'));
 function vertices(mesh) {
@@ -131,3 +132,21 @@ for (const family of folder ? ['female', 'male'] : []) {
     }
   });
 }
+
+// Without strands, a level that leaves out the layer would show a bald head.
+test('a shaved head keeps a shadow of its hair at every level, darker with its length', () => {
+  const tone = (style, level = 'live') => {
+    const human = assembleHuman(syntheticHuman(), { hair: style, level });
+    const tones = human.lod.map(meshes => {
+      assert.equal(hair(meshes).length, 0);
+      const layer = meshes.find(m => m.material.name === 'Human_scalp');
+      return Math.max(...Array.from(new Set(layer.geometry.index.array), i => coverAt(layer, i)));
+    });
+    human.dispose();
+    return tones;
+  };
+  for (const level of ['crowd', 'live', 'preview']) for (const share of tone('shaved', level)) assert.ok(share > .3 && share < .6, level + ' covers ' + share);
+  const [fresh, days] = [0, 3].map(length => tone({ id: 'shaved', length })[0]);
+  assert.ok(fresh > .1 && days > 2 * fresh, fresh + ' and ' + days);
+  assert.throws(() => tone({ id: 'shaved', length: 9 }), /0 to 3 mm/);
+});

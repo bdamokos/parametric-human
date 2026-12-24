@@ -1,3 +1,5 @@
+import { contract } from '../contract.mjs';
+
 // A misspelt control would do nothing without a word, so name the right ones.
 const trunk = ['lean', 'twist', 'side'], face = ['pitch', 'yaw', 'tilt'], ball = ['raise', 'abduct', 'twist'];
 export const SHOULDER_CONTROLS = Object.freeze(['lift', 'protract']);
@@ -10,6 +12,10 @@ const sides = ['left', 'right'];
 
 export function expectNames(given, names, label) {
   for (const name in given) if (!names.includes(name)) throw new RangeError('Unknown ' + name + ' in ' + label + '. Use ' + names.join(', '));
+}
+
+export function expectPoseNames(pose) {
+  expectNames(pose, contract.poseEntry, 'pose');
 }
 
 export function checkPose({ joints: given, handForce, dominantHand }) {

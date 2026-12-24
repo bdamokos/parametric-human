@@ -28,6 +28,7 @@ const letGo = region => returning[region] ?? 2 * CHANNEL_REGIONS[region];
 // and the jaw free, so a person can speak through a smile. Cheeks full of air or
 // sucked in belong to the lips that hold them.
 const undertones = /smile|smirk|dimpler|cheek(?!_(?:puff|suck))/;
+const SMILE = 1.6; // Seconds until a speaker's smile has gone down to its share.
 const slowest = Math.max(...Object.keys(CHANNEL_REGIONS).map(letGo));
 const groups = {
   face: ['mouth', 'brows', 'eyelids', 'nose', 'throat', 'blood'],
@@ -261,7 +262,7 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
     if (flush) out.blood = (adds ? addControls : mixControls)(out.blood, frame.blood, flush);
 
     if (frame.pupilSize !== undefined) {
-      const w = weight('pupilSize', 'gaze'), below = out.pupilSize ?? .45;
+      const w = weight('pupilSize', 'gaze'), below = out.pupilSize ?? .36;
       if (w) out.pupilSize = adds ? below + w * frame.pupilSize : mix(below, frame.pupilSize, w);
     }
     for (const [name, value] of Object.entries(frame.controls ?? {})) {
@@ -479,6 +480,19 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
     return shares;
   }
 
+  // Nobody drops a smile to speak. It fades to the share of the claim over the
+  // first words, from what an earlier sentence has left of it.
+  function smileShare(c, t) {
+    const gone = ease((t - c.at) / SMILE);
+    if (gone === 1) return c.undertone;
+    let from = 1;
+    for (const p of index.at(c.at)) {
+      if (p.at >= c.at || !p.undertone || p.mode !== 'replace' || !p.covers('smile', 'mouth')) continue;
+      from = Math.min(from, mixShare(smileShare(p, Math.min(c.at, p.until)), 1, ease((c.at - p.until) / (p.fadeOut ?? letGo('mouth')))));
+    }
+    return mixShare(from, c.undertone, gone);
+  }
+
   // `frames` holds a pose entry per layer or named frame, or a function of
   // time that is only called while something holds it. `ahead` looks that many
   // seconds past `t` without counting it as drawn.
@@ -505,7 +519,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
         weight = (name, region) => own(name, region) * (1 - before(name, region));
         added.set(source, (name, region) => 1 - (1 - before(name, region)) * (1 - own(name, region)));
       }
-      steps.push({ frame: read.get(source), mode: c.mode, weight, undertone: c.undertone });
+      steps.push({ frame: read.get(source), mode: c.mode, weight, undertone: c.undertone && smileShare(c, t) });
     }
     return composeChannels(pose, steps, { regions });
   }

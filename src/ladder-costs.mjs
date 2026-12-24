@@ -119,6 +119,7 @@ export default {
     baseball_cap: {"part":"trim","area":0.009,"light":[14,18.2],"steps":[[14,18.2],[14,18.2],[14,18.2]],"hook":2.9},
     fedora: {"part":"trim","area":0.013,"light":[6,22.9],"steps":[[6,22.9],[6,22.9],[6,22.9]],"hook":2.9},
     sun_hat: {"part":"trim","area":0.016,"light":[6,22],"steps":[[6,22],[6,22],[6,22]],"hook":1.0},
+    headscarf: {"part":"trim","area":0.008,"light":[2,8.2],"steps":[[2,8.2],[2,8.2],[2,8.2]],"hook":0.5},
     bucket_hat: {"part":"trim","area":0.012,"light":[8,17.9],"steps":[[8,17.9],[8,17.9],[8,17.9]],"hook":2.0},
     flat_cap: {"part":"trim","area":0.009,"light":[4,11],"steps":[[4,11],[4,11],[4,11]],"hook":0.2},
     headband: {"part":"trim","area":0,"light":[2,13.6],"steps":[[2,13.6],[2,13.6],[2,13.6]],"hook":1.5},
