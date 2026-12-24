@@ -76,9 +76,10 @@ export function exit({ points, index }, faces, from, way) {
  * Collect paint for a surface. Each item has `spots`, a list of `[x, y, z, reach]`
  * that cover it, and `paint(p, n, out, near)`, which adds to `out`: melanin, blood,
  * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`.
+ * Together they take away no more than the `melanin` that the skin has.
  */
-export const skinLayers = (surface, items) => finish(layering(surface, items));
-export function* layering(surface, items) {
+export const skinLayers = (surface, items, melanin) => finish(layering(surface, items, melanin));
+export function* layering(surface, items, melanin = PIGMENT) {
   if (!items.length) return null;
   const { points, normals, uv, index } = surface, cell = .02, grid = new Map(), id = (x, y, z) => (x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0;
   items.forEach((item, k) => item.spots.forEach(([x, y, z, reach], spot) => {
@@ -138,6 +139,7 @@ export function* layering(surface, items) {
     if (!near) return visit(texel, out, true);
     for (let k = 0; k < 3; k++) n[k] = w[0] * normals[3 * t[0] + k] + w[1] * normals[3 * t[1] + k] + w[2] * normals[3 * t[2] + k];
     for (const { paint, spots } of near) paint(p, n, out, spots);
+    out[0] = max(out[0], -melanin);
     visit(texel, out, false);
   });
   return { windows, scan };

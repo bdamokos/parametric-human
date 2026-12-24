@@ -200,7 +200,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
-    const layers = body && (yield* layering(body, [...items, ...vessels]));
+    const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin));
     bald ??= body && hairTest(body, items, position, 'bald');
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
