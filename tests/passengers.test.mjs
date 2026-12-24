@@ -69,7 +69,9 @@ test('one step is enough for a push that lasts, and people without a hold stand 
     const { lean } = evaluatePassenger(human, plan, 5);
     assert.ok(lean.z * Math.sign(size) > 0 && Math.abs(lean.z) < 12, `leans ${lean.z}° at ${size}`);
   }
-  for (const kind of ['bus', 'tram', 'metro']) for (let seed = 0; seed < 8; seed++) planPassenger({ human, motion: vehicleMotion(kind, { seed }), hold: null });
+  for (const kind of ['bus', 'tram', 'metro']) for (let seed = 0; seed < 24; seed++) planPassenger({ human, motion: vehicleMotion(kind, { seed }), hold: null, place: { yaw: [0, -60, 90][seed % 3] } });
+  // A push that ends while the foot is in the air.
+  for (const size of [-2, 2]) for (const seconds of [.3, .6, 1]) for (const way of ['x', 'z']) planPassenger({ human, motion: { duration: 6, at: t => ({ [way]: size * (smooth((t - 1) / .4) - smooth((t - 1 - seconds) / .4)) }) }, hold: null });
 });
 
 test('the hand stays on its hold, the soles on the floor, and nothing jumps', () => {
@@ -95,6 +97,37 @@ test('the hand stays on its hold, the soles on the floor, and nothing jumps', ()
     assert.ok(slide < .001, `${type}: a foot slides by ${slide}`);
     assert.ok(sharpest < 75, `${type}: a joint jerks at ${sharpest} m/s²`);
   }
+});
+
+// Catches a hand that lets go and jumps back when the body goes far to one side,
+// with a step or without.
+test('pushed hard from the side the hand stays on its hold and the elbow follows evenly, or the ride is refused', () => {
+  let ridden = 0;
+  for (const hold of holds) for (const hand of ['left', 'right']) for (const size of [2.1, -2.1, 2.4, -2.4]) {
+    let plan;
+    try { plan = planPassenger({ human, motion: push(size, 'x', 3), hold, hand }); } catch (error) { assert.match(error.message, /tears the hand off its hold|even with a hold/); continue; }
+    ridden++;
+    let last;
+    for (let i = 90; i <= 170; i++) {
+      const { positionError, elbow } = evaluatePassenger(human, plan, i / 60).hands[hand], what = `${hold}, ${hand} hand, ${size} m/s² at ${(i / 60).toFixed(2)} s: `;
+      assert.ok(positionError < .002, what + `off by ${positionError}`);
+      if (last) assert.ok(elbow.distanceTo(last) < .06, what + `the elbow jumps by ${elbow.distanceTo(last)}`);
+      last = elbow.clone();
+    }
+  }
+  assert.ok(ridden > 14, `only ${ridden} of 24 rides`);
+});
+
+test('a hold through the body or behind it is refused, and so are numbers that are none', () => {
+  const plan = options => () => planPassenger({ human, motion: push(1), ...options }), pole = (...at) => ({ hold: standHold(human, 'pole', { at }) });
+  assert.throws(plan(pole(-.1, 1.2, .1)), /goes through the body/);
+  assert.throws(plan(pole(-.3, 1.2, -.3)), /is behind it/);
+  assert.doesNotThrow(plan(pole(-.3, 1.2, .3)));
+  assert.throws(plan({ hold: { type: 'pole' } }), /a place `at`/);
+  assert.throws(plan({ person: { weight: 70 } }), /part of a person weight\. Expected mass, strength/);
+  assert.throws(plan({ place: { yaw: 'left' } }), /number for the yaw of a place/);
+  assert.throws(plan({ stance: { width: NaN } }), /number for the width of a stance/);
+  assert.throws(plan({ motion: { duration: 3, at: () => ({ x: NaN }) } }), /numbers from the motion at 0/);
 });
 
 test('with a pram, a rollator or a seat on wheels the hands stay on, and nothing jumps', () => {
@@ -135,7 +168,7 @@ test('a strap hangs in the hand, in a vehicle that stands anywhere', () => {
   strap.userData.dispose();
 });
 
-if (process.env.HUMAN_BASES) test('a hand rests on top of a coat, and behind a joystick', async () => {
+if (process.env.HUMAN_BASES) test('on a dressed person a hand rests on top of a coat and behind a joystick, and shoes step on the floor', async () => {
   const rider = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'male_base.glb')), { level: 'live', wardrobe: ['oxford_shirt', 'chinos', 'peacoat', 'derby'] }), { bones, skeleton } = rider, p = new Vector3();
   evaluatePassenger(rider, planPassenger({ human: rider, motion: push(0), seat: 'power_chair', hands: { left: 'lap', right: 'armrests' } }), 0);
   rider.root.updateMatrixWorld(true);
@@ -150,5 +183,18 @@ if (process.env.HUMAN_BASES) test('a hand rests on top of a coat, and behind a j
     }
   });
   assert.ok(at(bones.middle_03_r).z < aids.power_chair.joystick.at[2] - .01, 'the fingers reach ' + at(bones.middle_03_r).z);
+  // The lowest part of the shoes, while a foot is in the air.
+  const soles = [];
+  rider.setPose({});
+  rider.root.updateMatrixWorld(true);
+  rider.root.traverse(mesh => { if (mesh.isSkinnedMesh && mesh.visible) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) if (mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).y < .03) soles.push([mesh, i]); });
+  const plan = planPassenger({ human: rider, motion: push(-2.2), hold: 'pole' });
+  assert.ok(plan.steps.length > 1);
+  for (const { lift, land } of plan.steps) for (let t = lift; t < land; t += 1 / 60) {
+    evaluatePassenger(rider, plan, t);
+    rider.root.updateMatrixWorld(true);
+    const low = Math.min(...soles.map(([mesh, i]) => mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).y));
+    assert.ok(low > -.001, `a shoe is ${low} m in the floor at ${t} s`);
+  }
   rider.dispose();
 });

@@ -642,10 +642,71 @@ test('while a figure takes over it is hidden in the part of a pixel that its dou
   // A picture on its own may fall in the middle of it.
   crowd.update(camera, 2, { height: 1080, wait: true });
   assert.ok(veil.visible);
+  // Nothing of it stays behind for the pictures after one that is too small.
+  member.position.z *= 425 / 360;
+  crowd.update(camera, 2.1, { height: 1080, wait: true });
+  assert.ok(!member.hero.shown && !veil.visible && groups.every(([group, before]) => group.renderOrder === before));
+  member.position.z *= 360 / 425;
+  crowd.update(camera, 2.2, { height: 1080, wait: true });
+  assert.ok(veil.visible);
   release();
   assert.ok(groups.every(([group, before]) => group.renderOrder === before));
   crowd.dispose();
   human.dispose();
+});
+
+// Catches people who dissolve while they walk past: because the veil of another
+// figure reaches before them, because their double finds no place in the finest
+// level or is not loaded yet, or because it walks beside its figure.
+test('people who walk past together all keep one whole body while their figures take over', () => {
+  const humans = [0, 1].map(() => assembleHuman(syntheticHuman())), nodding = { nod: { ...nod, frames: 20, settle: .2, steps: 10 } }, zoom = camera.projectionMatrix.elements[5] * 540;
+  const person = bakePerson(humans[0], { levels: small, clips: nodding, name: 'a' }), two = [person, { ...person, name: 'b' }], rest = assembleHuman(syntheticHuman());
+  // Where the joints were when the bake began.
+  const [hips, head] = ['pelvis', 'head'].map(name => rest.bones[name].getWorldPosition(new Vector3())), points = [hips.sub(head).add(new Vector3(...person.looks.head.at)), new Vector3(...person.looks.head.at)];
+  for (const wait of [false, true]) {
+    const crowd = createCrowd(two, { ...options, slots: [1] }), shader = { uniforms: {}, vertexShader: '', fragmentShader: '' }, place = new Matrix4();
+    crowd.root.children.find(({ name }) => name === 'Crowd_0').material.onBeforeCompile(shader);
+    const { data } = shader.uniforms.crowdJoints.value.image;
+    const members = humans.map((human, i) => {
+      const member = crowd.add(two[i], { position: [0, 0, -5], heading: Math.PI / 2 });
+      crowd.promote(member, human, { clips: nodding, at: 420 });
+      return { member, human, veil: member.hero.seat.children.find(({ name }) => name === 'Crowd_veil') };
+    });
+    let together = 0;
+    for (let f = 0; f < 150; f++) {
+      // They come nearer as they go, the first one a little ahead.
+      members.forEach(({ member }, i) => member.position.set(1.4 * f / 60 - 1.5 + .6 * i, 0, -member.person.height * zoom / (400 + 30 * f / 60 - 6 * i)));
+      crowd.update(camera, f / 60, { height: 1080, wait });
+      const fading = members.filter(({ member, veil }) => member.hero.seat.visible && veil.visible), share = ({ veil }) => veil.material.uniforms.share.value;
+      assert.ok(crowd.stats.shown[0] + crowd.stats.shown[1] >= members.filter(({ member, veil }) => !member.hero.seat.visible || veil.visible).length, `picture ${f}: a double is missing`);
+      if (fading.length === 2 && Math.abs(share(fading[0]) - share(fading[1])) > .01) together++;
+      for (const one of fading) for (const other of fading) assert.ok(other.member.hero.seat.renderOrder >= one.member.hero.seat.renderOrder || share(other) <= share(one), `picture ${f}: a veil drawn before the figure hides ${share(other).toFixed(2)}, its double shows ${share(one).toFixed(2)}`);
+      for (const { member, human } of fading) {
+        assert.ok(human.lod[0].every(mesh => mesh.visible), `picture ${f}: part of the figure is missing`);
+        human.root.updateWorldMatrix(true, true);
+        place.makeRotationY(member.heading).setPosition(member.position);
+        ['pelvis', 'head'].forEach((name, k) => {
+          const { x, y, z } = points[k], o = 12 * (member.id * person.joints.length + person.joints.indexOf(name)), m = data.subarray(o, o + 12);
+          const apart = new Vector3(...[0, 4, 8].map(r => m[r] * x + m[r + 1] * y + m[r + 2] * z + m[r + 3])).applyMatrix4(place).distanceTo(human.bones[name].getWorldPosition(new Vector3()));
+          assert.ok(apart < .01, `picture ${f}: ${name} of the figure ${apart} m from that of its double`);
+        });
+      }
+    }
+    assert.ok(together > 20, `only ${together} pictures with both of them on their way`);
+    crowd.dispose();
+  }
+  // Somebody nearer is loaded first.
+  const crowd = createCrowd(two, { ...options, loads: 1 }), member = crowd.add(person, { position: [0, 0, -3] });
+  crowd.add(two[1], { position: [1, 0, -2.5] });
+  crowd.promote(member, humans[0], { clips: { nod }, at: 420 });
+  const { seat } = member.hero, veil = seat.children.find(({ name }) => name === 'Crowd_veil');
+  for (let f = 0; f < 4; f++) {
+    const { shown } = crowd.update(camera, f / 60, { height: 1080 });
+    if (seat.visible) assert.ok(shown[0] + shown[1] === 2 || !veil.visible, `picture ${f}: neither double nor figure is whole`);
+    else assert.equal(f, 0);
+  }
+  crowd.dispose();
+  for (const human of [...humans, rest]) human.dispose();
 });
 
 test('a figure gets ready behind its double in a few pictures, and keeps moving when the clip starts over', () => {
@@ -872,9 +933,9 @@ test('a figure that joins before the first picture goes to the GPU while it is f
 // picture waits for a shader afterwards, wherever the figures stand.
 test('figures out of view go to the GPU, too, and the crowd says how many are left', () => {
   const renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } };
-  const crowd = createCrowd(people, options), humans = [assembleHuman(syntheticHuman()), assembleHuman(syntheticHuman())];
+  const crowd = createCrowd(people, options), humans = [0, 1, 2].map(() => assembleHuman(syntheticHuman()));
   const members = humans.map((human, i) => {
-    const member = crowd.add(people[0], { position: [i, 0, i ? 5 : -60] });
+    const member = crowd.add(people[0], { position: [i, 0, [-60, 5, -3][i]] });
     crowd.promote(member, human, { clips: { nod } });
     return member;
   });
@@ -886,7 +947,7 @@ test('figures out of view go to the GPU, too, and the crowd says how many are le
     const { hero: { seat, human } } = members[1];
     if (seat.visible) assert.ok(human.lod[0].every(mesh => !mesh.frustumCulled), 'nothing is left out that stands behind the camera');
   }
-  assert.deepEqual([...new Set(counts)], [2, 1]);
+  assert.deepEqual([...new Set(counts)], [3, 2, 1]);
   assert.ok(members.every(({ hero }) => hero.sent && !hero.shown && !hero.seat.visible));
   crowd.dispose();
   for (const human of humans) human.dispose();

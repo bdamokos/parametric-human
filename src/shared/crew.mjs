@@ -15,13 +15,15 @@ function start(source, heard, failed) {
   if (threads) {
     const worker = new threads.Worker(source, { eval: true, execArgv: [] });
     worker.on('message', heard);
-    worker.on('error', failed);
+    // One that runs out of memory or is stopped from outside may only leave.
+    for (const event of ['error', 'messageerror', 'exit']) worker.on(event, failed);
     // A program ends when its own work is done.
     return { post(data) { worker.ref(); worker.postMessage(data); }, rest() { worker.unref(); }, stop() { worker.terminate(); } };
   }
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' })), worker = new Worker(url);
   worker.onmessage = ({ data }) => heard(data);
   worker.onerror = event => { event.preventDefault?.(); failed(); };
+  worker.onmessageerror = failed;
   return { post(data) { worker.postMessage(data); }, rest() {}, stop() { worker.terminate(); URL.revokeObjectURL(url); } };
 }
 
@@ -55,6 +57,8 @@ port.onmessage = ({ data: { kind, data } }) => port.postMessage((solvers[kind] ?
     if (job) end(job, out);
     next();
   }, () => {
+    // It may fail more than once, or leave because it was dismissed.
+    if (!members.includes(member)) return;
     const { job } = member;
     dismiss(member);
     if (job) {

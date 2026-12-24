@@ -539,8 +539,8 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   target.wrist.addScaledVector(target.up, .03 * risen);
   // It comes to the rail with the body, and slows down there if it is to stay.
   if (enter < 1) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulder), now.line ? 1 : 1 - ((time - now.touch) / now.move + 1) ** 3);
-  // A hand that has let go keeps up with the body.
-  if (leave > 0) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulderAfter), now.line ? 1 : smooth((time - now.until) / .35));
+  // A hand that has let go keeps up with the body. One that held still first gathers speed.
+  if (leave > 0) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulderAfter), now.slant === undefined ? 1 : smooth((time - now.until) / .35));
   // A travelling hand keeps clear of its own shoulder, by going round and not down.
   const goRound = share => {
     const arch = target.wrist.clone().sub(shoulder), close = .47 * plan.length - arch.length();
