@@ -116,10 +116,23 @@ function sleeve({ start, across, rows }, count, points, random, hairs, add, thic
   }
 }
 
+// Grey hair is white hairs among dark ones. For a grey `colour`, how much lighter
+// or darker each hair is, by its `rank` from 0 to 1. Together they keep the colour.
+function greying({ r, g, b }) {
+  const light = (r + g + b) / 3, dark = .09, white = .78, share = clamp((light - dark) / (white - dark), 0, 1);
+  const grey = 1 - smoothstep((Math.max(r, g, b) - min(r, g, b)) / (Math.max(r, g, b) || 1), .2, .4);
+  // Each kind varies as well, evenly about its own mean.
+  return rank => {
+    const pale = rank < share, place = pale ? rank / share : (rank - share) / (1 - share || 1);
+    return !grey || !share || share === 1 ? 1 : lerp(1, (pale ? white * (.85 + .3 * place) : dark * (.5 + place)) / light, .85 * grey);
+  };
+}
+
 // Every hair of the strand cards of one mesh.
 function cardStrands(mesh, { spacing, density, seed }) {
   const { hair } = mesh.material.userData, { uv, color, position, aged } = mesh.geometry.attributes, points = world(mesh);
   const random = generator(seed), base = mesh.material.color, tint = new Color(), widen = 1 / sqrt(density);
+  const mixed = aged && hair.white ? () => 1 : greying(base);
   const out = { points: [], counts: [], radius: [], color: [] };
   const { coil } = structures[hair.kind], turned = coil ? 7 : 0;
   const axis = new Vector3(), a = new Vector3(), b = new Vector3(), normal = new Vector3(), before = new Vector3();
@@ -148,6 +161,7 @@ function cardStrands(mesh, { spacing, density, seed }) {
       const share = aged.getX(row), pale = share * 1.0001 > rank ? 1 : 0;
       ['r', 'g', 'b'].forEach((c, k) => { tint[c] *= lerp(1, hair.white.getComponent(k), pale) / lerp(1, hair.white.getComponent(k), share); });
     }
+    tint.multiplyScalar(mixed(clamp(rank, 0, 1)));
     out.color.push(tint.r * strand.tone * strand.warm, tint.g * strand.tone, tint.b * strand.tone / strand.warm);
   }
   for (const card of cardsOf(uv.array)) {
@@ -259,7 +273,7 @@ function rooted(mesh) {
 const packed = 2.1e6;
 function follicleStrands(mesh, { spacing, seed, density }) {
   const { reach } = mesh.material.userData.follicles, { position, uv, color } = mesh.geometry.attributes;
-  const random = generator(seed + 7), points = world(mesh), { array } = mesh.geometry.index, base = mesh.material.color;
+  const random = generator(seed + 7), points = world(mesh), { array } = mesh.geometry.index, base = mesh.material.color, mixed = greying(base);
   const out = { points: [], counts: [], radius: [], color: [] }, whorl = new Vector3();
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), p = new Vector3(), normal = new Vector3(), lean = new Vector3(), side = new Vector3();
   const steps = max(3, ceil(1.2 * (.0009 + .0033 * reach) / spacing));
@@ -293,7 +307,7 @@ function follicleStrands(mesh, { spacing, seed, density }) {
       }
       out.counts.push(steps + 1);
       // The painted layer is darker than the hair to stand for its shadows.
-      const shade = (.75 + .5 * tone) / .7;
+      const shade = (.75 + .5 * tone) / .7 * mixed(grow);
       out.color.push(base.r * shade, base.g * shade, base.b * shade);
     }
   }

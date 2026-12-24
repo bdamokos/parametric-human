@@ -149,6 +149,8 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   });
   for (const object of remove) object.removeFromParent();
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
+  const settled = library.settle?.({ root, bones, meshes }, meta, identity, release => cleanup.push(release));
+  if (settled) meta = settled;
   const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
   if (faced) [meta, identity[FACE]] = [faced, 1];
   // Eyes that are narrow already have less to lose before the lid covers the pupil.

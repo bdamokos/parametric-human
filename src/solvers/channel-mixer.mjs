@@ -50,7 +50,7 @@ const plain = new Set(['blink', 'smile', 'pupilSize']);
 const face = [
   ['brows', /brow/i], ['eyelids', /blink|lid|squint|eyewide/i], ['gaze', /^(?:eyelook|pupil)/i], ['nose', /nose|nostril/i],
   ['throat', /neck|throat|swallow/i],
-  ['mouth', /mouth|lip|jaw|smile|smirk|dimpler|cheek|chin|tongue|teeth|tooth|viseme/i],
+  ['mouth', /mouth|lip|jaw|smile|laugh|smirk|dimpler|cheek|chin|tongue|teeth|tooth|viseme/i],
 ];
 export function channelRegion(name) {
   const side = arm.exec(name);

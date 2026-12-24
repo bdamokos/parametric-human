@@ -23,9 +23,11 @@ const CORNER = [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its
-// corner, the frown by the corrugators.
+// corner, the frown by the corrugators. Targets in `led` turn the cheek over the
+// whole fold at once. There the triangles beside it are pressed unevenly, which
+// would break the line into pieces, so `by` alone says how far it opens.
 const PULLS = [
-  { path: SMILE, from: .6, to: .54, by: { smile: .14, expr_smile_duchenne: .2, expr_smile_social: .15, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 } },
+  { path: SMILE, from: .62, to: .56, by: { smile: .08, expr_smile_duchenne: .09, expr_smile_social: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
   { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } },
 ];
 
@@ -48,20 +50,24 @@ export function foldShade(s, y) {
   });
 }
 
-/** Pressure across the lines that run down the face which a target adds to what the surface shows. */
+/**
+ * Pressure across the lines that run down the face which a target adds to what
+ * the surface shows, and the share of the surface's own that it replaces.
+ */
 export function foldPull(name, s, y) {
   const [, whole, side] = /^(.+?)(_[lr])?$/.exec(name);
-  if (side && (side === '_l') !== s > 0) return 0;
-  let sum = 0;
-  for (const { path, from, to, by } of PULLS) if (by[whole]) {
+  if (side && (side === '_l') !== s > 0) return [0, 0];
+  let sum = 0, instead = 0;
+  for (const { path, from, to, by, led } of PULLS) if (by[whole]) {
     let near = Infinity;
     for (let i = 0; i + 1 < path.length; i++) {
       const [[a, b], [c, d]] = [path[i], path[i + 1]], t = max(0, min(1, ((abs(s) - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
       near = min(near, hypot(abs(s) - a - t * (c - a), y - b - t * (d - b)));
     }
     sum += by[whole] * smooth(.05, .02, near) * smooth(from, to, y);
+    if (led?.includes(whole)) instead = max(instead, smooth(.05, .02, near));
   }
-  return sum;
+  return [sum, instead];
 }
 
 function anatomy() {
