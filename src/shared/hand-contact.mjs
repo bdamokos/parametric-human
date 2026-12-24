@@ -811,9 +811,10 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
     }
     // Digits that hold the object rest their nearest skin on it. A pad with a
     // place of its own goes there, exactly along the normal, roughly across it.
-    for (const d of object?.held ?? []) {
+    // Fingers that go round a bar rest their middle part on it too.
+    for (const d of object?.held ?? []) for (const part of object.round && DIGITS[d] !== 'thumb' ? ['_02', '_03'] : ['_03']) {
       let best = null;
-      for (const i of members[d]) if (/_03$/.test(hinges[link[i]].name)) {
+      for (const i of members[d]) if (hinges[link[i]].name.endsWith(part)) {
         const { gap, normal } = object.distance(skin.posed, 3 * i);
         if (!best || gap < best.gap) best = { gap, normal, i };
       }

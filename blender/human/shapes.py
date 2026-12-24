@@ -4,6 +4,7 @@ Each target is a weighted mix of MakeHuman targets, so it works for any build. A
 """
 import numpy as np
 
+from .proportions import cranium
 from .source import smooth
 
 FACE = 'expression/units/caucasian/'
@@ -27,7 +28,6 @@ PAIRS = {
               {'torso/measure-hips-circ-decr': .8, 'torso/measure-waist-circ-incr': .8}),
 }
 IDENTITY = {
-    'adult_age': {'head/head-age-incr': .85},
     'shoulder_width': {'torso/measure-shoulder-dist-incr': .65},
     'face_narrow': {'head/head-scale-horiz-decr': .6},
     'face_soft': {'head/head-fat-incr': .7, 'cheek/{s}-cheek-volume-incr': .4},
@@ -37,7 +37,7 @@ IDENTITY = {
     'muscle_lower': {'legs/{s}-upperleg-muscle-incr': .9, 'legs/{s}-lowerleg-muscle-incr': .9},
     'body_fat_soft': {'arms/{s}-upperarm-fat-incr': .7, 'arms/{s}-lowerarm-fat-incr': .6, 'legs/{s}-upperleg-fat-incr': .7,
                       'legs/{s}-lowerleg-fat-incr': .6, 'torso/measure-waist-circ-incr': .6,
-                      'torso/measure-hips-circ-incr': .5, 'head/head-fat-incr': .3},
+                      'torso/measure-hips-circ-incr': .5},
     'abdomen_tone': {'stomach/stomach-tone-incr': 1.},
 }
 EXPRESSION = {
@@ -142,6 +142,10 @@ def identity_targets(source, names):
             result[name] = .5*(source.mix(plus)-source.mix(minus))
         else:
             result[name] = source.mix(IDENTITY[name])
+    if 'face_narrow' in result:
+        # A face says little about the skull behind it: in ANSUR II the head
+        # gains .57 mm with every millimetre between the cheekbones.
+        result['face_narrow'] *= 1-.43*cranium(source)[:, None]
     return result
 
 

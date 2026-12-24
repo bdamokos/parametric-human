@@ -10,17 +10,18 @@
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
 - Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
+- Pupils rest at 36% of the visible iris (4.1 mm), as in a lit room
 - Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
 - Brows sit level at rest, stay at LOD1 and move the forehead. The Duchenne smile lifts the cheeks and narrows the eyes
 - Offline renderers get glass, iris and tear layers through `mesh.userData.film`
-- Soft shadow edges in the studio lights
+- Soft shadow edges in the studio lights, without a weave of dots on skin
 - Speech, gaze, gestures and ambient motion can share a figure through a channel mixer with smooth, seekable hand-over
 - Raised brows and smiles read as intended, and a smile can last through speech
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
 - Walks can vary from step to step and end in a living stance, and hands holding a phone tremble slightly
 - The same seed gives different idle motion than in 0.1.0
 - Posing dressed figures is up to five times faster
-- 55 garments and shoes, 33 hairstyles and 78 accessories, up from 18 in all. Loose hair and clothes can swing
+- 55 garments and shoes, 34 hairstyles and 79 accessories, up from 18 in all. Loose hair and clothes can swing
 - Four phones with working screens, and hands that hold, tap, type and film with them
 - Earrings are fitted about three times as fast
 - **Levels.** `level` replaces `quality` and `detail`: a name, or a budget in milliseconds that buys the best steps for every part of a figure. `figure.level` says what it bought, what it takes and what it left out.
@@ -32,8 +33,17 @@
 - Heads have a smooth outline at the default level.
 - Groups of people with measured, correlated body dimensions, for 199 countries, by age and percentile, and bodies that have them
 - `proportions` sizes each body segment, with clothes, shoes, hair and solvers following
-- `face` shapes the face with 21 traits, and sampled people get faces, skin and hair of their own
+- `face` shapes the face with 52 traits, and sampled people get faces, skin and hair of their own
+- **Ages.** Any adult age from 18 to 95 (`age`, `ageing`): face, neck, hands, skin, hair and stance follow published measurements, with eight traits for how a person ages. See [Age](docs/ageing.md)
+- Hair thins hair by hair, down to a ring round the sides and back. New style `shaved`, a shaved head with 0 to 3 mm of hair
+- Hair loss from illness, chemotherapy and tight styles, with brows, lashes and beard, and regrowth
+- Stubble, moustaches and beards through `facialHair` in a recipe
+- Skulls have the measured width and length, and every sampled person their own (`skull_width`, `skull_length`)
 - `asymmetry` makes the two sides of a figure differ, and sampled people have a little of it
+- **Mobility aids.** Sticks, crutches, walkers, rollators, prams, wheelchairs, power chairs and mobility scooters from `parametric-human/props/aids`, each a plain record that also takes [an aid of your own](docs/aids.md). `npm run build:aids` builds detailed models of the chairs and scooters
+- Figures [walk with a stick, crutches or a walker](docs/walking-aids.md), [drive a wheelchair by its rims](docs/wheelchair.md), and [push](docs/pushing.md) a wheelchair with a passenger, a pram or a rollator over slopes and kerbs
+- Figures [drive power chairs and scooters](docs/driving.md) with the hands on the joystick or the tiller, along a route or to a goal that the solver finds a way to
+- Passengers [ride in a bus, tram, metro, train or ferry](docs/passengers.md). They hold a pole, a rail or a strap, lean into the push and step before they fall, with a pram, a rollator or a seat on wheels too. `parametric-human/props/holds` has the pole, the rail and the strap
 - Sampled people can come with a stick, a rollator, a wheelchair or a pram, as often as surveys count them
 - `sitOnChair` seats a figure on a chair of any height with its feet on the floor
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
@@ -42,6 +52,8 @@
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck
 - Skin no longer shadows itself in rings under shadow-casting lights
 - [Skin](docs/skin.md) folds with the expression, blushes and pales, and has pores, oil, down, freckles and moles through `recipe.skin`
+- Veins that differ from person to person, on hands, arms and feet
+- Birthmarks, scars, bruises, plasters and skin conditions, on every skin tone. Sampled people carry them as often as surveys find them
 - `skinHex` draws the nearest colour that measured faces have, and `human.skinHex` tells which. Light behind an ear shines red through it
 - Exported figures keep their iris and pupil at every level, and GLB, VRM and USDZ files carry skin tone, freckles and moles in one colour map
 - Hair lies on shoulders, collars, hoods, scarves, straps and packs, and parts round them

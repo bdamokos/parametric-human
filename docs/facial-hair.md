@@ -1,16 +1,16 @@
 # Facial hair
 
-The [facial hair plugin](../examples/plugins/facial-hair.mjs) grows stubble, moustaches and beards on either base, independently of `hair`.
+`facialHair` in a recipe grows stubble, a moustache or a beard on either base, independently of `hair`.
 
 ```js
 import { assembleHuman } from 'parametric-human';
-import { facialHair } from 'parametric-human/examples/facial-hair';
 
 const human = assembleHuman(base, {
   skinHex: '#c28e72',
   hair: { id: 'short', color: '#382321' },
+  facialHair: { id: 'full_beard', color: '#4a3022' },
   wardrobe: ['long_sleeve', 'trousers'],
-}, { plugins: [facialHair({ style: 'full_beard', color: '#4a3022' })] });
+});
 
 scene.add(human.root);
 human.setPose({
@@ -19,34 +19,23 @@ human.setPose({
 });
 ```
 
+Pass a style ID or `{ id, color }`. Without a `color`, the beard has the colour of the hair. With [`age`](ageing.md) its hairs turn white one by one, about eight years before those on the head. [`appearanceOf`](anthropometry.md#hair-skin-and-faces) gives sampled men facial hair as often as men of their age wear it.
+
 ## Styles
 
-| `style` | Look | Triangles at LOD0 / LOD1 |
+| `id` | Look | Triangles at LOD0 / LOD1 |
 |---|---|---|
-| `trim` (default) | Close trimmed beard, sideburns and moustache | 30,100 / 7,100 |
+| `trim` | Close trimmed beard, sideburns and moustache | 30,100 / 7,100 |
 | `stubble` | A few days of short growth over the jaw, chin, upper lip and upper neck, fading out on the cheeks | 24,100 / 8,300 |
 | `moustache` | Natural moustache, parted under the nose and combed outwards | 9,200 / 1,200 |
 | `goatee` | Moustache joined to a chin beard, with clean cheeks | 35,500 / 4,300 |
 | `full_beard` | Medium-length beard with sideburns, longest at the chin | 58,500 / 8,100 |
 
-Counts are for the male base.
-
-- `style` is one of the ids above (default `'trim'`).
-- `color` takes a six-digit hex value (default `'#482f25'`). Vertex colours vary by strand and darken the roots.
-
-The module also exports `styles`, an array of `{ id, label, color }` in display order, for building a picker. Each `color` is a suggestion: pass it to `facialHair` to use it.
-
-```js
-import { facialHair, styles } from 'parametric-human/examples/facial-hair';
-
-const looks = styles.map(({ id, color }) => facialHair({ style: id, color }));
-```
-
-Use one facial hair plugin per figure. `human.dispose()` releases the material, its texture and both meshes.
+Counts are for the male base. `library.facialHair.ids()` lists the styles, and `library.facialHair.register(id, part)` adds one of your own. Vertex colours vary by strand and darken the roots.
 
 ## Fit and motion
 
-Each entry in `profiles` sets a style's strand shape, density and `grow()` function, which returns the length, comb direction and edge falloff at a point on the skin. It uses millimetres from the midpoint between the eyes. The plugin distributes roots by triangle area at the first pose, after studio subdivision.
+Each entry in `profiles` in [`facial-hair.mjs`](../src/facial-hair.mjs) sets a style's strand shape, density and `grow()` function, which returns the length, comb direction and edge falloff at a point on the skin. It uses millimetres from the midpoint between the eyes. Roots are spread by triangle area at the first pose, after studio subdivision.
 
 `trim` and `stubble` are solid tapered strands. The fuller styles use narrow cards that each carry a tuft of fine, curled fibres from a procedural texture, with sparser and shorter tufts towards the edge. Except for `trim`, the outline, density and growth direction vary between the two sides of the face.
 
