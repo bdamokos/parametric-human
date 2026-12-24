@@ -473,14 +473,19 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
       const work = (plan.release + plan.contact - path.duration) / 2;
       const turn = check(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
       assert.ok(turn.angleDeg > 0 && turn.angleDeg < object.motion.strokeDeg);
-      // The thumb base can touch the wall while the pad hooks away.
+      // The thumb base can touch while the pad hooks away. Check the
+      // curved surface of the distal pad on the posed mesh.
       const side = hand === 'left' ? 'right' : 'left';
       const skin = handSkin(human.skeleton, side);
-      poseSkin(skin, turn.hands[side].values);
-      const pad = patchPoint(skin, patch(skin, 'thumb.pad')).applyMatrix4(skin.model.hand.matrixWorld);
+      const pad = patch(skin, 'thumb.pad');
       const body = object.parts.find(p => p.id === 'body');
-      pad.sub(new Vector3().fromArray(turn.fixed.position));
-      assert.ok(Math.hypot(pad.x, pad.z) < body.radius + .002, 'holding thumb hooks away from bottle');
+      const centre = new Vector3().fromArray(turn.fixed.position).add(new Vector3().fromArray(body.center));
+      const point = new Vector3();
+      const touches = i => {
+        skin.mesh.getVertexPosition(skin.sources[i], point).applyMatrix4(skin.mesh.matrixWorld).sub(centre);
+        return Math.abs(point.y) < body.height / 2 && Math.abs(Math.hypot(point.x, point.z) - body.radius) < .001;
+      };
+      assert.ok(pad.ring.some(f => skin.faces[f].some(touches)), 'holding thumb hooks away from bottle');
       assert.ok(Math.abs(released.angleDeg - object.motion.angleDeg) < 1e-8, 'turn must report the full travel in degrees');
       // Check the first release as densely as the earlier transfer.
       for (let t = path.checkpoints[2]; t < path.duration; t += .005) {

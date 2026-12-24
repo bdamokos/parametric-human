@@ -102,6 +102,8 @@ function* purchases(human, side, handle, parts, motion) {
     : handle.style === 'press' ? [15, 30, 45, 0]
     : motion.type === 'sip' ? [-10, 0, 12, 20, 30]
     : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
+    // On a bottle the thumb needs space below the tapered shoulder.
+    : handle.steady && handle.style === 'wrap' ? [6, 12, -12]
     // Reaching across the body, the rail runs diagonally through the
     // hand. Rolling around it alone cannot relieve sideways wrist bend.
     : rail && motion.type === 'turn' ? [0, -15, -30, -45, 15, 30, 45]

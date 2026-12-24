@@ -147,7 +147,11 @@ function wrap({ skin, scale, size, side, spec }) {
   if (spec.shallow) return pull(skin, scale, centre, radius);
   const wrist = centre.clone().addScaledVector(along, -.9 * size).addScaledVector(normal, -radius - .23 * size);
   solveFingerGrasp(model.skeleton, side, { type: 'cylinder', radius });
-  const values = model.measure();
+  // When the wrist tips down, oppose the thumb before curling the
+  // fingers. Otherwise its base can wedge against the bottle first.
+  const values = spec.steady && spec.pitch > 0
+    ? anglesOf(model, { thumb: { abduct: 42, flex: 3, roll: 52, mcp: 10, ip: 40 } }, model.measure())
+    : model.measure();
   const held = [0, 1, 2, 3, 4];
   const retreat = normal.clone().multiplyScalar(-.042).addScaledVector(along, -.077);
   // Oppose the fingers across the wall. The thumb pad should come
@@ -155,7 +159,7 @@ function wrap({ skin, scale, size, side, spec }) {
   let spots;
   if (spec.steady || spec.glass) {
     const out = along.clone().negate().addScaledVector(normal, .34);
-    if (spec.glass) out.addScaledVector(radial, -out.dot(radial));
+    out.addScaledVector(radial, -out.dot(radial));
     out.normalize();
     const point = centre.addScaledVector(radial, .32 * size).addScaledVector(out, radius);
     spots = [{ place: 'thumb.pad', point, normal: out, slide: .7 }];
@@ -472,11 +476,11 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
     index: { mcp: 5, pip: 14, dip: 6, spread: 5 }, middle: { mcp: 7, pip: 12, dip: 8, spread: 1 },
     ring: { mcp: 9, pip: 17, dip: 8, spread: -4 }, pinky: { mcp: 11, pip: 23, dip: 12, spread: -12 } });
   const from = wrist.clone(), outside = surface(parts, from, turn, scale);
-  // The supporting thumb passes the protruding lid as it curls around
-  // the jar. Leave room for its arc between samples, tapering to zero
-  // as the hand takes the load.
-  const overhang = spec.style === 'wrap' && spec.part.fixed &&
-    parts.some(p => !p.fixed && p.radius > spec.part.radius);
+  // The supporting thumb passes the lid on a jar. With a tilted grip
+  // the little finger swings in beside the bottle. Leave room for
+  // these arcs between samples until the hand takes the load.
+  const support = spec.style === 'wrap' && spec.part.fixed &&
+    (spec.steady || parts.some(p => !p.fixed && p.radius > spec.part.radius));
   let clearance = 0;
   const distance = (points, i) => {
     const near = outside(points, i);
@@ -487,7 +491,7 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
   const steps = narrow || spec.thumbRest || spec.style === 'lateral' || spec.style === 'wrap' ? 16 : 8;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
-    if (overhang) clearance = .0015 * Math.min(1, 2 * u) / scale;
+    if (support) clearance = .0015 * Math.min(1, 2 * u) / scale;
     if (spec.style === 'lateral') clearance = .0008 * Math.min(1, 3 * u) / scale;
     // At halfway the fingers have just let go of a small cap. The
     // wrist rises with them so the bent index can clear the skirt.
