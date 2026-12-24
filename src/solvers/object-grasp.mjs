@@ -543,13 +543,21 @@ export function changePinch(fit, seconds) {
   });
   // Keep the thumb seated as the other fingers clear the neck. Use
   // neighbours as the preferred pose to avoid snapping over an edge.
-  for (const steps of [12, 5, 5]) {
+  for (const iterations of [12, 5, 5]) {
     const path = knots.map(k => k.digits);
-    for (let i = 1; i < knots.length - 1; i++) {
+    for (let i = 1; i < steps; i++) {
       const knot = knots[i], wish = mix(path[i - 1], path[i + 1], .5);
-      const distance = surface([neck], knot.position, knot.quaternion, scale);
+      // Interpolating two fits on opposite sides of the lip cuts
+      // across its corner. Lift the index alone while it rolls over.
+      const clearance = .0022 * Math.min(1, i / 3, (steps - i) / 3) / scale;
+      const outside = surface([neck], knot.position, knot.quaternion, scale);
+      function distance(points, offset) {
+        const near = outside(points, offset);
+        if (points === skin.posed && skin.region[offset / 3] === 1) near.gap -= clearance;
+        return near;
+      }
       knot.digits = wish.slice();
-      relax(skin, knot.digits, wish, [], { steps, stride: .09, object: { distance, held: [0] } });
+      relax(skin, knot.digits, wish, [], { steps: iterations, stride: .09, object: { distance, held: [0] } });
     }
   }
   const clock = pace(knots, seconds);

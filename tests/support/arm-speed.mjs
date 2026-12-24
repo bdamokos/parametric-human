@@ -36,9 +36,9 @@ export function checkGripTransitions(human, plan) {
     const time = Math.round(t * 1000) / 1000;
     checkElbows(human, plan, Math.max(0, time - .003), Math.min(duration, time + .003));
   }
-  // Chen & Chen, Human Hand: Kinematics, Statics, and Dynamics (2011),
-  // p. 9, report Darling's 10 rad/s peak for natural PIP motion. Use
-  // that as an animation budget for each control, including the thumb.
+  // Fai Chen Chen et al. (2011), doi:10.2514/6.2011-5249, section V,
+  // report Darling's 10 rad/s peak for natural PIP motion. Use that
+  // as an animation budget for each control, including the thumb.
   // Sample the delivered hand after blending with the resting posture.
   const changing = plan.fits.some(f => f.spec.style === 'cap' || f.spec.writing);
   for (const [from, to] of [[0, contact], [contact, changing ? release : contact], [release, duration]]) {
