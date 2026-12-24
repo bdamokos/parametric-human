@@ -5,19 +5,22 @@ import { Vector3 } from 'three';
 import { eachFace } from './clearance.mjs';
 
 const limb = /^(upperarm_half|lowerarm|hand|thumb|index|middle|ring|pinky)_.*([lr])$/, shoulder = /^(clavicle|upperarm)_/;
+const whole = /^(upperarm|upperarm_half|upperarm_twist_0[12]|lowerarm|hand|thumb|index|middle|ring|pinky)_.*([lr])$/;
 const ways = [[1, 0, 0], [0, 1, 0], [.6, .8, 0], [-.5, .85, 0], [0, .8, .6], [0, .8, -.6], [.7, 0, .7], [.7, 0, -.7],
   [0, .2, 1], [0, .96, .28], [0, .96, -.28], [.3, .95, 0]];
 const cell = .01, sheet = .015;
 const key = (u, v) => (Math.floor(u / cell) + 2048) * 4096 + Math.floor(v / cell) + 2048;
 
-export function sinking(human, level = 0) {
+// `upper` counts the arm from the shoulder down, not only from its middle.
+export function sinking(human, level = 0, { upper = false } = {}) {
+  const [arm, joint] = upper ? [whole, /^(clavicle|scapula)_/] : [limb, shoulder];
   human.root.updateMatrixWorld(true);
   const faces = [], points = new Map();
   for (const mesh of human.lod[level]) {
     const { name } = mesh.material;
     if (!mesh.isSkinnedMesh || !/^(Human_skin|Garment_(?!feet))/.test(name)) continue;
     const { skinIndex, skinWeight } = mesh.geometry.attributes;
-    const parts = mesh.skeleton.bones.map(b => limb.exec(b.name)?.[2] ?? (shoulder.test(b.name) ? 'joint' : 'trunk'));
+    const parts = mesh.skeleton.bones.map(b => arm.exec(b.name)?.[2] ?? (joint.test(b.name) ? 'joint' : 'trunk'));
     const kinds = Array.from({ length: skinIndex.count }, (_, i) => {
       const sum = { l: 0, r: 0, joint: 0, trunk: 0 };
       for (let k = 0; k < 4; k++) sum[parts[skinIndex.getComponent(i, k)]] += skinWeight.getComponent(i, k);

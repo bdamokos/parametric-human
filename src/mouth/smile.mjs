@@ -1,0 +1,112 @@
+// What a smile does to the lips beyond its targets, which are straight lines
+// from rest to full strength. A felt smile bares the upper teeth once it is
+// strong, and so does any smile on an open jaw: the upper lip draws up and
+// turns thin while the lower one stays behind. The muscles that pull the
+// corners into the cheek keep their hold while the jaw drops, and pull them
+// further out. The jaw target alone would drag them down and in, and a laugh
+// would look like a shout.
+import { smooth } from './lips.mjs';
+
+const { abs, hypot, max, min } = Math;
+// Targets that drop the jaw, and how far as a share of the first.
+const JAWS = Object.entries({ jaw_open: 1, expr_jaw_drop: .55, expr_lip_part: .14 });
+// Lips that close, fold or push forward are not free to part.
+const BUSY = ['expr_lip_seal', 'expr_lip_tuck', 'expr_lip_press', 'expr_lip_roll', 'expr_lip_funnel', 'expr_lip_pucker'];
+const FELT = 'expr_smile_duchenne';
+const HOLD = .8;         // share of the drop that a full smile takes back at the corner
+const SPREAD = 1.3;      // millimetres that the corners go further out on an open jaw, and as much back
+const RAISE = 2.7;       // millimetres that the edge of the upper lip rises to bare the teeth
+const STAY = 5;          // and that the lower lip stays behind
+const PART = [.2, .95];  // strengths of a felt smile between which the lips part
+const THICK = 1;         // millimetres of flesh that stay between the skin and the lining
+const TIGHT = 3;         // millimetres of room that are always enough
+const EVEN = .1;         // millimetres that the room may grow over one millimetre of skin
+const WIDE = .25;        // the opening of the jaw at which every smile bares the teeth
+
+/**
+ * What each vertex around the mouth takes part in: `hold` is the share of the
+ * drop it takes back, most at the corners and nothing on the chin, and `spread`
+ * the way out in millimetres. `rise` and `stay` are the ways up and down of the
+ * two lips, and `left` is how far it belongs to that side of the face.
+ */
+export function smileOf({ d, across, up }) {
+  const [hold, spread, rise, stay] = [1, 2, 3, 4].map(() => new Float32Array(d.length)), left = Float32Array.from(across, a => smooth(-.4, .4, a));
+  d.forEach((away, v) => {
+    const a = abs(across[v]), top = smooth(-.15, .15, up[v]), low = 1 - top, inner = smooth(-26, -8, away);
+    // The edge of a lip slides over its lining, which stays with the gums.
+    const edge = smooth(-16, -2, away);
+    // The lower lip lets go of the corner sooner than the cheek does.
+    const lip = low * smooth(26, 6, away);
+    hold[v] = HOLD * smooth(.3 + .35 * lip, .95 + .05 * lip, a) * smooth(58, 30, away) * inner;
+    spread[v] = Math.sign(across[v]) * SPREAD * hold[v] / HOLD;
+    rise[v] = RAISE * edge * top * (1 - .65 * smooth(0, 12, away) - .35 * smooth(12, 26, away)) * max(0, 1 - a * a) ** 1.5;
+    stay[v] = STAY * edge * low * smooth(26, 5, away) * (1 - a ** 3);
+  });
+  return { hold, spread, rise, stay, left };
+}
+
+const freeOf = weights => 1 - min(1, max(...BUSY.map(name => weights[name] ?? 0)));
+
+/** How tightly a smile stretches the lips over the teeth, from 0 to 1. */
+export function tightness(weights) {
+  const w = name => weights[name] ?? 0;
+  return freeOf(weights) * min(1, w('smile') + w(FELT) + .5 * (w('expr_smile_social_l') + w('expr_smile_social_r')));
+}
+
+/**
+ * How far each point of the skin can go back, in millimetres, before it reaches
+ * the lining of the lips at rest, in a full smile or in a laugh. A child has
+ * little there.
+ */
+export function slackOf({ d, up, lining }, rest, deltas) {
+  const out = new Float32Array(d.length).fill(Infinity);
+  const [felt, ...raise] = [FELT, 'expr_upper_lip_raise_l', 'expr_upper_lip_raise_r'].map(name => deltas.get(name));
+  for (const [smiles, laughs] of [[0, 0], [1, 0], [1, .5]]) {
+    const at = i => rest[i] + smiles * (felt?.[i] ?? 0) + laughs * ((raise[0]?.[i] ?? 0) + (raise[1]?.[i] ?? 0));
+    const sheet = lining.map(([v, w]) => [0, 1, 2].map(c => (at(3 * v + c) + at(3 * w + c)) / 2));
+    d.forEach((away, v) => {
+      if (away < 2 || away > 36) return;
+      const x = at(3 * v), h = at(3 * v + 2);
+      let sum = 0, total = 0, beside = Infinity;
+      for (const [x1, a1, h1] of sheet) {
+        const gap = (x1 - x) ** 2 + (h1 - h) ** 2, w = 1 / (gap + .1) ** 3;
+        sum += w * a1;
+        total += w;
+        beside = min(beside, gap);
+      }
+      // Beyond the edge of the lining nothing is in the way.
+      out[v] = min(out[v], max(0, sum / total - at(3 * v + 1) - THICK) + 9 * smooth(2.5, 5, beside ** .5));
+    });
+  }
+  // The skin bends evenly: beside a point that has to stay, others stay as well.
+  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), tight = skin.filter(v => out[v] < TIGHT), own = out.slice();
+  for (const v of skin) for (const w of tight) {
+    if (up[v] > 0 !== up[w] > 0) continue;
+    const apart = hypot(rest[3 * v] - rest[3 * w], rest[3 * v + 1] - rest[3 * w + 1], rest[3 * v + 2] - rest[3 * w + 2]);
+    out[v] = min(out[v], own[w] + EVEN * apart);
+  }
+  return out;
+}
+
+/** Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none. */
+export function smile({ deltas, smiling, n }, weights, out) {
+  const w = name => weights[name] ?? 0, both = w('smile') + w(FELT);
+  out.fill(0);
+  if (!both && !w('expr_smile_social_l') && !w('expr_smile_social_r')) return false;
+  const free = freeOf(weights), [l, r] = ['l', 'r'].map(side => free * min(1, both + w('expr_smile_social_' + side)));
+  const jaws = JAWS.filter(([name]) => w(name) && deltas.has(name)).map(([name]) => [w(name), deltas.get(name)]);
+  const open = smooth(0, WIDE, JAWS.reduce((sum, [name, share]) => sum + share * w(name), 0)), felt = free * smooth(...PART, w(FELT));
+  if (!open && !felt) return false;
+  // Lips that another target already draws apart need less.
+  const up = 1 - .8 * max(w('expr_upper_lip_raise_l'), w('expr_upper_lip_raise_r')), down = 1 - w('expr_lower_lip_depress');
+  const { hold, spread, rise, stay, left } = smiling;
+  for (let v = 0; v < n; v++) {
+    if (!hold[v] && !rise[v] && !stay[v]) continue;
+    const k = r + (l - r) * left[v], q = 3 * v;
+    for (const [drop, delta] of jaws) for (let i = q; i < q + 3; i++) out[i] -= k * drop * hold[v] * delta[i];
+    out[q] += k * open * spread[v];
+    out[q + 1] += k * open * abs(spread[v]);
+    out[q + 2] += max(felt, k * open) * (up * rise[v] - down * stay[v]);
+  }
+  return true;
+}

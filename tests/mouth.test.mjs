@@ -136,13 +136,13 @@ for (const file of files) {
     teeth.material.onBeforeCompile(shader, {});
     // The function is plain arithmetic, so it runs here as it does on the card.
     const source = shader.fragmentShader.match(/float mouthLight\(\) \{([\s\S]*?)\n\}/)[1].replaceAll('float ', 'const ');
-    const light = new Function('vMouth', 'mouthOpening', 'mouthPlane', 'mix', 'smoothstep', `const { max, sqrt } = Math; ${source}`);
+    const light = new Function('vMouth', 'mouthOpening', 'mouthGap', 'mouthPlane', 'mix', 'smoothstep', `const { max, sqrt } = Math; ${source}`);
     const mix = (a, b, t) => a + (b - a) * t, step = (a, b, x) => (x = Math.min(1, Math.max(0, (x - a) / (b - a)))) * x * (3 - 2 * x);
     const head = human.bones.head, p = new Vector3(), bind = head.matrixWorld.clone().invert().premultiply(human.skeleton.boneInverses[human.skeleton.bones.indexOf(head)].clone().invert());
     for (const morphs of [{ expr_smile_duchenne: 1, expr_lip_part: .6 }, { expr_smile_social_l: .8, expr_smile_social_r: .8, expr_lip_part: .5 }, articulate({ DD: 1 }).morphs]) {
       human.setPose({ morphs });
-      const { mouthOpening, mouthPlane, toMouth } = shader.uniforms;
-      const at = (...v) => light({ x: v[0], y: v[1], z: v[2] }, mouthOpening.value, mouthPlane.value, mix, step);
+      const { mouthOpening, mouthGap, mouthPlane, toMouth } = shader.uniforms;
+      const at = (...v) => light({ x: v[0], y: v[1], z: v[2] }, mouthOpening.value, mouthGap.value, mouthPlane.value, mix, step);
       const crowns = Array.from({ length: teeth.geometry.attributes.position.count }, (_, i) =>
         teeth.getVertexPosition(i, p).applyMatrix4(teeth.matrixWorld).applyMatrix4(bind).applyMatrix4(toMouth.value).toArray());
       for (const v of crowns) {

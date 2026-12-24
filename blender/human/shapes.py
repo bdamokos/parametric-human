@@ -37,7 +37,7 @@ IDENTITY = {
     'muscle_lower': {'legs/{s}-upperleg-muscle-incr': .9, 'legs/{s}-lowerleg-muscle-incr': .9},
     'body_fat_soft': {'arms/{s}-upperarm-fat-incr': .7, 'arms/{s}-lowerarm-fat-incr': .6, 'legs/{s}-upperleg-fat-incr': .7,
                       'legs/{s}-lowerleg-fat-incr': .6, 'torso/measure-waist-circ-incr': .6,
-                      'torso/measure-hips-circ-incr': .5, 'head/head-fat-incr': .3},
+                      'torso/measure-hips-circ-incr': .5},
     'abdomen_tone': {'stomach/stomach-tone-incr': 1.},
 }
 EXPRESSION = {

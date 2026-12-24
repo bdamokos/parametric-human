@@ -315,6 +315,15 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     }
     const over = [...covers.values()];
     part.covers = [0, 1].map(e => over.filter(([, b]) => owner[b] === e)).map(list => ({ ends: Uint16Array.from(list.flatMap(([a, b]) => [a, b])), thick: Float64Array.from(list, c => c[2]) }));
+    // Faces around the opening that look out of the face.
+    if (coarse) part.outer = part.faces.map(faces => {
+      const corners = [];
+      for (let j = 0; j < faces.length; j += 3) {
+        const ids = [...faces.subarray(j, j + 3)];
+        if (ids.every(k => part.restNormal[3 * k + 2] > .1) && ids.some(k => part.hold[k] > .5)) corners.push(...ids);
+      }
+      return { corners, copies: corners.map(k => [...part.weld.keys()].filter(i => part.weld[i] === part.weld[k])) };
+    });
     part.reaching = [0, 1].map(e => part.active.filter(t => t.moves[e]));
     for (const t of part.active) {
       t.height = new Float32Array(n);
@@ -568,8 +577,28 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       }
       if (pass === 3) break;
     }
+    unfold(part, e);
     clear(part, e);
     cover(part, e);
+  }
+
+  // A large smile pushes the few vertices of a coarse lid past each other. The
+  // corner across from the longest edge goes back over it, and no back shows.
+  function unfold({ posed, outer }, e) {
+    if (!outer) return;
+    const { corners, copies } = outer[e];
+    for (let pass = 0; pass < 3; pass++) for (let j = 0; j < corners.length; j += 3) {
+      const a = 3 * corners[j], b = 3 * corners[j + 1], c = 3 * corners[j + 2];
+      const ux = posed[b] - posed[a], uy = posed[b + 1] - posed[a + 1], vx = posed[c] - posed[a], vy = posed[c + 1] - posed[a + 1];
+      const area = ux * vy - vx * uy;
+      if (area > -1e-8) continue;
+      const wx = vx - ux, wy = vy - uy, u = ux * ux + uy * uy, v = vx * vx + vy * vy, w = wx * wx + wy * wy, long = max(u, v, w);
+      const [apex, x, y] = long === w ? [0, wx, wy] : long === v ? [1, -vx, -vy] : [2, ux, uy], by = min(-area / long, .0012 / sqrt(long));
+      for (const k of copies[j + apex]) {
+        posed[3 * k] -= by * y;
+        posed[3 * k + 1] += by * x;
+      }
+    }
   }
 
   // Raise the corners of any face whose middle or edges dip into the eye.
