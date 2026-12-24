@@ -216,7 +216,7 @@ function even({ posed, next }, points, way, passes) {
 // The palmar skin of a bent finger folds against itself. Where two of its links
 // come closer than their flesh is thick, both end halfway between their bones,
 // and meet there in one line.
-const thinnest = .0025;
+const thinnest = .0025, plumpest = .0042;
 function crease(skin, way) {
   const { model, rest, posed, count, region, matrices, link } = skin, next = skin.next ??= neighbours(skin), into = skin.into ??= new Float64Array(count), digits = skin.rays ??= DIGITS.map((digit, r) => {
     const links = skin.cores.filter(core => core.digit === r).map(({ hinge, end }) => {
@@ -239,6 +239,41 @@ function crease(skin, way) {
   };
   const sunk = [];
   let any = false;
+  // The pads of a finger that is rolled up squeeze out between its links and
+  // close the space that the bones leave there.
+  const plump = (links, own, by) => {
+    const full = skin.full ??= new Float64Array(count);
+    let most = 0;
+    for (const { i, at, share } of own) {
+      full[i] = 0;
+      if (at === 1) continue;
+      x.fromArray(posed, 3 * i);
+      nearest(links[at], x, foot);
+      nearest(links[2 - at], x, aim2);
+      const deep = x.distanceTo(foot), apart = x.distanceTo(aim2);
+      const faces = other.subVectors(x, foot).dot(aim.subVectors(aim2, x)) / (deep * apart), half = .5 * (apart - deep) / Math.max(.5, faces);
+      if (half > 0) most = Math.max(most, full[i] = by * share * smooth(.1, .6, faces) * Math.min(half, plumpest) * (1 - smooth(plumpest, 1.8 * plumpest, half)));
+    }
+    if (most < 1e-5) return;
+    if (!any) way ??= (skin.way ??= new Float64Array(3 * count)).fill(0);
+    any = true;
+    for (let pass = 0; pass < 2; pass++) {
+      const mean = own.map(({ i }) => .5 * full[i] + .5 * next[i].reduce((sum, j) => sum + full[j], 0) / next[i].length);
+      own.forEach(({ i }, k) => { full[i] = mean[k]; });
+    }
+    for (const { i, at } of own) {
+      if (full[i]) {
+        x.fromArray(posed, 3 * i);
+        nearest(links[at], x, foot);
+        aim.subVectors(x, foot).setLength(full[i]);
+        for (let k = 0; k < 3; k++) {
+          way[3 * i + k] += aim.getComponent(k);
+          posed[3 * i + k] += aim.getComponent(k);
+        }
+      }
+      full[i] = 0;
+    }
+  };
   for (const { links, own } of digits) {
     const bends = links.map(({ straight, bone }) => 2 * Math.acos(Math.min(1, Math.abs(straight.dot(bone.quaternion)))));
     const strength = smooth(.6, 1.1, Math.max(...bends.slice(1)));
@@ -247,6 +282,8 @@ function crease(skin, way) {
       place(matrices[1 + l.hinge], l.from, l.a);
       place(matrices[1 + l.hinge], l.to, l.b);
     }
+    const rolled = links.length === 3 && !/^thumb/.test(model.hinges[links[0].hinge].name) ? smooth(1.3, 1.75, bends[1]) : 0;
+    if (rolled) plump(links, own, rolled);
     for (const { i, at, share } of own) {
       x.fromArray(posed, 3 * i);
       nearest(links[at], x, foot);
