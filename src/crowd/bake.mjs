@@ -134,13 +134,15 @@ function reachOut(covered, { position, index }, free, by = .04) {
 function* glance(human, things, clips, count = 8) {
   for (const source of Object.values(clips)) {
     const clip = typeof source === 'function' ? source(human) : source;
+    let again = false;
     try {
       for (let i = 0; i < count; i++) {
         clip.pose(human, clip.duration * i / count);
         settle(human, things);
         yield;
       }
-    } finally { if (clip !== source) clip.dispose?.(); }
+      again = clip === source;
+    } finally { if (!again) clip.dispose?.(); }
   }
 }
 
