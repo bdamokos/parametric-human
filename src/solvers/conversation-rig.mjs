@@ -175,12 +175,13 @@ export function claimConversation(mixer, plan, id, { rig, eyes = {}, priority = 
   const sample = t => t === moment ? latest : (latest = sampleConversation(plan, id, moment = t));
   const body = name + ':body', hands = name + ':hands', gaze = name + ':look', blink = name + ':blink';
   const pointing = Object.fromEntries(sides.map(side => [side, pointingShares(person, side)]));
-  const chest = rig?.chest && new Matrix4().fromArray(rig.chest);
 
   function target(side, t) {
     const now = person.hands[side], n = lastAt(now, t);
     if (n < 0) return null;
     const pose = sample(t).hands[side]?.pose ?? sampleHand(now[n], t), { position, palmNormal, fingerDir } = wristOf(pose, side, rig, t, id);
+    // Whoever walks about brings the rig along, so read it anew.
+    const chest = rig.chest && new Matrix4().fromArray(rig.chest);
     const aim = { grasp: handShape(pose) };
     if (chest) Object.assign(aim, { frame: 'spine_03', position: position.applyMatrix4(chest).toArray(),
       palmNormal: palmNormal.transformDirection(chest).toArray(), fingerDir: fingerDir.transformDirection(chest).toArray() });

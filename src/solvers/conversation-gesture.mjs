@@ -312,7 +312,7 @@ export function planHands(person, strokes, { seed, restAt }) {
   // Hold the last stroke, then let the hands go in good time for the next one.
   function finish(next, random) {
     const talk = last.turn.to - last.at;
-    const hold = Math.min(clamp(.4 + .5 * random() + (talk < 1.2 ? .5 * Math.max(0, talk) : 0), .35, 1.5), next - last.at - 2.6);
+    const hold = Math.min(talk < 1.4 ? Math.max(.38, talk - .15 + .45 * random()) : .4 + .5 * random(), next - last.at - 2.6);
     let until = last.at + hold;
     for (const side of raised()) settle(side, until, random);
     // While the turn goes on, the hands wait at the waist before they drop.
@@ -415,11 +415,16 @@ export function planHands(person, strokes, { seed, restAt }) {
       if (joins) strike(mate, same, at, mine, from);
     }
     if (!joins && hands[mate].up) {
-      // The other hand goes along a little.
-      const way = .1 + .12 * random();
+      // The other hand goes along a little. After a stroke of its own it sinks
+      // to the waist first.
+      const hand = hands[mate], way = .1 + .12 * random();
+      if (unit.poses[mate] && random() < .85) {
+        const home = mix(hand.pose, waiting(random, { pair: true, over: false }), .8 + .2 * random()), from = start + .15 * random();
+        hand.move(from, from + seconds(hand.pose, home, .85), home);
+      }
       unit.poses[mate] = null;
-      hands[mate].move(Math.max(hands[mate].ready - .1, apex - .8 * times.stroke + late), apex + late + .06,
-        hands[mate].pose.map((x, i) => i < 3 ? x + way * (poses[1][i] - poses[0][i]) : x));
+      hand.move(Math.max(hand.ready - .1, apex - .8 * times.stroke + late), apex + late + .06,
+        hand.pose.map((x, i) => i < 3 ? x + way * (poses[1][i] - poses[0][i]) : x));
     } else if (!joins && pair) {
       const home = waiting(random, { pair: true, over: false }), from = Math.max(hands[mate].ready + .1, start + .04 + .18 * random());
       const length = fromRest(apex, home, .86 * tempo);

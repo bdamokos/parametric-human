@@ -131,7 +131,7 @@ function planSpeaker(person, turn, seed) {
     person.emphasis.push({ from: peak - .13 - .12 * random(), peak, to: peak + .24 + .3 * random(),
       pitch: nod * (random() < .24 ? -2.8 : beat.nuclear ? 5.2 : 4) * strength,
       tilt: (random() - .5) * 4 * strength, yaw: (random() - .5) * 3.4 * strength,
-      brow: (beat.nuclear ? .63 : .32) * strength });
+      brow: (beat.nuclear ? .6 : .42) * (random() < .45 ? 1.1 : .35) * strength });
   }
 
   for (let i = 0; i < turn.phrases.length; i++) {
@@ -145,23 +145,23 @@ function planSpeaker(person, turn, seed) {
 
   // Look away to plan the line, look back while speaking, and be back well
   // before the end. Without an addressee the listener is straight ahead.
-  const at = turn.addressee === undefined ? { ahead: true } : { person: turn.addressee };
-  const { from, to } = turn, back = Math.max(from, to - Math.min(1.9 + 1.1 * random(), .42 + .3 * (to - from)));
+  const gaze = randomOf(seed, person.id, turn.from, 'gaze'), at = turn.addressee === undefined ? { ahead: true } : { person: turn.addressee };
+  const { from, to } = turn, back = Math.max(from, to - Math.min(1.9 + 1.1 * gaze(), .42 + .3 * (to - from)));
   person.looks.push({ from: from - .08, to: to + .34, ...at, priority: 2 });
-  let free = from + .6 + 1.4 * random();
-  if (back - from > .49 && random() < .73) {
-    const until = Math.min(back, from + .35 + 1.1 * random());
-    person.looks.push({ from: Math.max(from - .25 - .75 * random(), (previous?.to ?? -Infinity) + .2), to: until, ...at, ...awayFrom(random), priority: 3 });
+  let free = from + .6 + 1.4 * gaze();
+  if (back - from > .49 && gaze() < .73) {
+    const until = Math.min(back, from + .35 + 1.1 * gaze());
+    person.looks.push({ from: Math.max(from - .25 - .75 * gaze(), (previous?.to ?? -Infinity) + .2), to: until, ...at, ...awayFrom(gaze), priority: 3 });
     free = until;
   }
   for (;;) {
-    let start = free + 2.4 + 4.2 * random();
+    let start = free + 2 + 3.8 * gaze();
     // A new thought often starts with a look away.
     const near = turn.phrases.find(phrase => Math.abs(phrase.from - .2 - start) < 1.1);
-    if (near) start = Math.max(free + 1.6, near.from - .1 - .3 * random());
-    const until = Math.min(back, start + .8 + 1.8 * random());
+    if (near) start = Math.max(free + 1.6, near.from - .1 - .3 * gaze());
+    const until = Math.min(back, start + .8 + 1.8 * gaze());
     if (until - start < .5) break;
-    person.looks.push({ from: start, to: until, ...at, ...awayFrom(random), priority: 3 });
+    person.looks.push({ from: start, to: until, ...at, ...awayFrom(gaze), priority: 3 });
     free = until;
   }
 }
@@ -176,9 +176,9 @@ function carry(person, floor, seed, from) {
     if (at < last + (talking ? .9 : 1.6)) return;
     const { x } = chain.at(-1)?.to ?? { x: 0 };
     const to = talking
-      ? { pitch: between(-3, 3.5), yaw: between(-4, 4), tilt: between(-5, 5), lean: between(1.2, 6.2), twist: 5 * lean + between(-5, 5), side: -1.6 * lean + between(-2, 2),
+      ? { pitch: between(-3.5, 4), yaw: between(-5, 5), tilt: between(-6, 6), lean: between(.8, 7), twist: 5 * lean + between(-5, 5), side: -1.6 * lean + between(-2, 2),
         x: .03 * lean + between(-.018, .018), z: between(.006, .024) }
-      : { pitch: between(-2, 4), yaw: between(-3.5, 3.5), tilt: between(-6.5, 6.5), lean: between(-2.6, 3.4), twist: between(-3.5, 3.5), side: between(-2.4, 2.4),
+      : { pitch: between(-3, 5), yaw: between(-4.5, 4.5), tilt: between(-7.5, 7.5), lean: between(-4.5, 5), twist: between(-5, 5), side: between(-3.5, 3.5),
         x: (x > 0 ? -1 : 1) * between(.004, .024), z: between(-.012, .009) };
     chain.push({ from: at, until: Math.max(at + length, (chain.at(-1)?.until ?? from) + .1), to });
     last = at;
