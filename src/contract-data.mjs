@@ -186,7 +186,7 @@ export default {
         ],
         "width": 58,
         "ease": 0.2,
-        "push": 0.045
+        "push": 0.06
       },
       "elbow": {
         "depth": 0.3,

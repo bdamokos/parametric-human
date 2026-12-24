@@ -34,6 +34,7 @@ KNEE = dict(
     bends=(25, 146),        # degrees from the resting pose
     crossing=2.5,           # a point beyond the plane counts more than one before it
     soft=.015, sink=.003,   # how gently the contact ends, and how far the sides may sink into each other
+    crook=(.015, .05),      # but not at the bottom of the fold, where the inside would show
     rounds=3)               # of evening out, which hides the step from one edge loop to the next
 # The forearm rests bent, so its crook is in front and its axis is known. The
 # twist joints of the upper arm share the skin above.
@@ -105,6 +106,8 @@ def share(hinge, f, flesh, size):
     h, g = (m.ravel() for m in np.meshgrid(tried, tried))
     h, g = h[h+g < 1+STEP/2], g[h+g < 1+STEP/2]
     y, cost = far[ids, None], .3*(h*h+g*g)+(50*np.maximum(half[ids, None]-h, 0))**2
+    clear = smooth(*hinge['crook'], y) if 'crook' in hinge else 1
+    sink, crossing = hinge['sink']*clear, hinge['crossing']*(1+4*(1-clear))
     for more in hinge['flesh']:
         d = np.maximum(-f.front[ids]+np.where(above[ids], *more)*smooth(0, .03, -f.front[ids]), 0)[:, None]
         for bend in np.radians(np.arange(*hinge['bends'], 7.5)):
@@ -112,9 +115,9 @@ def share(hinge, f, flesh, size):
             free = at(bend/2)
             place = h*y+g*at((1-fold_share(hinge['kind'], flesh+sum(more)*size/f.length, bend, f.rest))*bend/2)+(1-h-g)*free
             # Skin gives way a little before it touches, so the contact ends without a corner.
-            goal = (free+np.hypot(free, hinge['soft']))/2-hinge['sink']
-            floor = GAP-hinge['sink']
-            cost = cost+np.where(place < floor, hinge['crossing']*(100*(place-floor))**2, (100*(place-goal))**2)*(1 if bend < np.radians(131) else .5)
+            goal = (free+np.hypot(free, hinge['soft']))/2-sink
+            floor = GAP-sink
+            cost = cost+np.where(place < floor, crossing*(100*(place-floor))**2, (100*(place-goal))**2)*(1 if bend < np.radians(131) else .5)
     best = cost.argmin(axis=1)
     half[ids] = np.maximum(half[ids], h[best])
     fold[ids] = np.minimum(g[best], 1-half[ids])
@@ -146,6 +149,9 @@ def weights(hinge, w, p, edges, joints, column, side, size):
         return v*smooth(*hinge['reach'][::-1], abs(f.y))
 
     half, fold = even(half), even(fold)
+    if 'crook' in hinge:
+        half = np.maximum(half, np.where(near, smooth(hinge['side'], .003, abs(f.y)), 0))
+        fold = np.minimum(fold, 1-half)
     limb, above = np.maximum(1-half-fold, 0), f.y > 0
     parts = {helper: half, upper: limb*above*(1-turned.sum(axis=1)), lower: limb*~above}
     parts.update({i: limb*above*part for i, part in zip(twist, turned.T)})
