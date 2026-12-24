@@ -37,7 +37,7 @@ export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', '
   'ponytail', 'low_ponytail', 'twin_braids', 'side_braid', 'half_up', 'long_straight', 'short_curls', 'curly_bob', 'afro', 'twist_out']);
 
 // A child's skin has finer pores and less shine than an adult's, and round cheeks fold without a sharp line.
-const youngSkin = age => ({ oil: .15, pores: .4, creases: .15 + .45 * MathUtils.smoothstep(age, 3, 14), moles: .1 });
+const youngSkin = age => ({ oil: .15, pores: .4, creases: .05 + .1 * MathUtils.smoothstep(age, 3, 14), moles: .1 });
 
 const own = (table, name) => Object.hasOwn(table, name);
 const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale'];
