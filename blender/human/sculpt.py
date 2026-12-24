@@ -41,7 +41,7 @@ PARTS = {
 # opening, the corner (out, up, back), how far the lips go back in the middle,
 # and what is left of the red and of the thickness of the upper and lower lip.
 LIPS = {
-    'smile': dict(rise=4.8, gap=5.6, corner=(5, 7, 4.9), back=2.8, wide=.10, red=(.65, .85), thick=(.42, .78)),
+    'smile': dict(rise=4.8, gap=5.6, corner=(5, 7, 4.9), back=2.8, wide=.10, red=(.65, .8), thick=(.42, .78)),
     'laugh': dict(rise=5.8, gap=15.6, corner=(5.6, 6.8, 5.8), back=3.3, wide=.10, red=(.55, .8), thick=(.35, .75)),
 }
 FORMS = {'smile': 1., 'laugh': 1.5}
@@ -329,6 +329,9 @@ class Sculptor:
         crease = np.exp(-(self.off/(2.2*H))**2)*smooth(0, .15, self.along)*smooth(1, .72, self.along)*self.skin
         soft = 1-.88*crease*smooth(.6, 1.05, H)
         u = self.solve(given, hold, parts, shape, soft)+base
+        # The points along the fold lie unevenly. Take out the dents between them.
+        share = .5*np.exp(-(self.off/(7*H))**2)*smooth(.1, .25, self.along)*(self.skin & (self.front > 0) & ~hold & self.used)
+        u += face.even(face.p+u, share, 2)-face.p-u
         return self.even_sides(self.clear(self.even_sides(u), pose))
 
 
