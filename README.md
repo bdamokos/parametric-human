@@ -33,7 +33,7 @@ import { loadHuman } from 'parametric-human/node';
 
 const base = await loadHuman('build/female_base.glb');
 const human = assembleHuman(base, {
-  build: 'athletic', age: 'middle_age', stature: 'average',
+  build: 'athletic', age: 48, stature: 'average',
   hair: { id: 'bun', color: '#382321' },
   wardrobe: [{ id: 'jacket', color: '#157e80', trim: '#133b49' }, 'trousers', 'shoes'],
   accessories: ['glasses', 'stud', { id: 'stud', socket: 'ear_r' }, 'watch'],
@@ -85,7 +85,7 @@ The guides list every ID, and `library.wardrobe.ids()`, `library.hair.ids()` and
 
 ![A clean-shaven head, the same head with a short beard, and a geometric forearm tattoo](docs/media/plugins.webp)
 
-[Facial hair](docs/facial-hair.md), [tattoos](docs/tattoo.md) and a coordinated [jewellery set](docs/accessories.md#jewellery-set) are plugins, as are [your own](CONTRACT.md#plugins). Pass them as the third argument: `assembleHuman(base, recipe, { plugins: [facialHair(), tattoo()] })`.
+[Tattoos](docs/tattoo.md) and a coordinated [jewellery set](docs/accessories.md#jewellery-set) are plugins, as are [your own](CONTRACT.md#plugins). Pass them as the third argument: `assembleHuman(base, recipe, { plugins: [tattoo()] })`. [Facial hair](docs/facial-hair.md) is a field of the recipe: `facialHair: 'full_beard'`.
 
 ## Posing and motion
 
@@ -110,7 +110,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 ![Athletic, muscular, lean, soft and broad builds in identical sportswear, above three joint studies](docs/media/builds.webp)
 
-Set [`build`, `age` and `stature`](CONTRACT.md#families) independently. The five builds are artistic variations. Arm lengths and shoulders follow [de Leva and ANSUR II](docs/anthropometry.md), and `asymmetry` gives a figure an uneven face, a higher shoulder, a tilted head, a crooked smile and a favourite leg.
+Set [`build`, `stature`](CONTRACT.md#families) and the [`age`](docs/ageing.md) in years independently. The five builds are artistic variations. Arm lengths and shoulders follow [de Leva and ANSUR II](docs/anthropometry.md), and `asymmetry` gives a figure an uneven face, a higher shoulder, a tilted head, a crooked smile and a favourite leg.
 
 ![Three dressed figures at a fixed camera scale showing nominal statures of 1.58, 1.745 and 1.91 metres](docs/media/stature.webp)
 
