@@ -241,6 +241,12 @@ def respond(light, seed=0, grain=1):
     level = light @ luma
     # The dyes of film overlap, so no colour comes out as pure as it went in.
     light = light+(level[..., None]-light)*.18
+    # Stray light and open shade leave a veil. A print takes it off: the darkest
+    # hundredth of the picture comes out black, unless there is haze, and a
+    # face stays as bright as it was.
+    veil = min(.9*np.percentile(level, 1), .06)
+    light = np.maximum(light-veil, .05*light)*(.3/(.3-veil))
+    level = light @ luma
     # Film has more contrast around grey than the place itself, and holds back
     # what is much brighter than a face, such as a sunlit road.
     curve = (np.maximum(level, 1e-5)/.18)**.15
@@ -248,10 +254,10 @@ def respond(light, seed=0, grain=1):
     curve *= (1+(level/.62)**2)**-.22
     light, level = light*curve[..., None], level*curve
     # The view takes the first 4% of light for glare off a surface. Film sees
-    # into the shadows instead, so there it gets back most of what the view will take.
+    # into the shadows instead, so there it gets back part of what the view will take.
     least = light.min(2)
     taken = np.where(least < .04, (least.clip(0)/6.25)**.5-least, .04)
-    light = light+.65*(taken*np.clip((.3-level)/.24, 0, 1))[..., None]
+    light = light+.4*(taken*np.clip((.3-level)/.24, 0, 1))[..., None]
     # As strong to the eye on dark cloth as on a bright road.
     amount = grain*(.016+.007*np.exp(-level/.06))
     return (light*2**(noise*amount[..., None])).astype(np.float32)
