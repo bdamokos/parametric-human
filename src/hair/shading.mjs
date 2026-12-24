@@ -4,7 +4,7 @@
 // depth: less light reaches the strands below its surface.
 import { motionShader } from '../shared/hair-motion.mjs';
 import {
-  CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
+  CustomBlending, DoubleSide, MathUtils, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
 } from 'three';
 import { atlas, WARMTH } from './fibres.mjs';
 
@@ -421,6 +421,15 @@ export function shade(parts, { centre, radii }, light = 0, tint) {
         y = down * down - 1;
         z = normals[a + 2] * down;
         long = hypot(x, y, z) || 1;
+      }
+      if (uv && round === undefined) {
+        // A card that slants up through its neighbours lies in the same sheen as they
+        // do. Hair that stands off the head keeps its course.
+        const up = (normals[a] * x + normals[a + 1] * y + normals[a + 2] * z) / long, flat = .8 * long * up * (1 - MathUtils.smoothstep(abs(up), .35, .7));
+        x -= flat * normals[a];
+        y -= flat * normals[a + 1];
+        z -= flat * normals[a + 2];
+        long = hypot(x, y, z);
       }
       strand[4 * i] = x /= long;
       strand[4 * i + 1] = y /= long;
