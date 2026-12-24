@@ -128,8 +128,8 @@ function aimAt(look, eye, eyes, rig) {
   return ray.add(vector(eye)).toArray();
 }
 
-function bodyFrame(person, t, rig, { head: { ...head }, brows, lids, face, breath, gesture, trunk, shrug }) {
-  const joints = { head }, morphs = { ...brows, ...lids };
+function bodyFrame(person, t, rig, { head: { ...head }, brows, lids, lips, face, breath, gesture, trunk, shrug }) {
+  const joints = { head }, morphs = { ...brows, ...lids, ...lips };
   for (const [key, weight] of Object.entries(face)) morphs[key] = Math.max(morphs[key] ?? 0, weight);
   let { lean, twist, side } = trunk;
   lean -= 1.35 * breath;
@@ -222,7 +222,7 @@ export function claimConversation(mixer, plan, id, options = {}) {
   mixer.layer(body, { mode: 'add', priority: priority + .5 });
   const faceChannels = new Set(person.responses.flatMap(response => Object.keys(response.face)));
   mixer.claim(body, { channels: ['head', 'spine', 'clavicle_l', 'clavicle_r', 'expr_brow_raise', 'expr_brow_furrow',
-    'expr_inner_brow_raise', 'expr_nostril_flare', 'expr_upper_lid_raise', 'expr_lid_tighten', ...faceChannels],
+    'expr_inner_brow_raise', 'expr_nostril_flare', 'expr_upper_lid_raise', 'expr_lid_tighten', 'expr_lip_part', ...faceChannels],
     at: plan.from, until: plan.to, fadeIn: 0, fadeOut: 1.4 });
   mixer.layer(blink, { priority });
   mixer.claim(blink, { channels: ['blink'], at: plan.from, until: plan.to });
@@ -239,7 +239,7 @@ export function claimConversation(mixer, plan, id, options = {}) {
     if (!target) continue;
     const frame = gaze + ':' + frames.length;
     frames.push({ frame, look });
-    const headShare = look.aside ? .5 : .83;
+    const headShare = look.aside ? .36 : .83;
     layers[frame] = look.target ? { gaze: { target, headShare } } : t => ({ gaze: { target: fixate(target, eye, t, id), headTarget: target, headShare } });
   }
   mixer.layer(gaze, { priority, frames: frames.map(({ frame }) => frame) });
