@@ -34,7 +34,7 @@ export function handBite(motion, part, hand, ease) {
       const sunk = ease((close - SINK[0]) / (SINK[1] - SINK[0]));
       const pull = ease((close - TEAR) / PULL) * travel;
       const { jaw, sway, clench, cheek, full, swallow } = chew.at(since);
-      const gape = .84 * ease((close + .55) / .42) * (1 - .60 * sunk) * (1 - ease((close - TEAR - .10) / .2));
+      const gape = .84 * ease((close + .55) / .42) * (1 - .60 * sunk) * (1 - ease((close - TEAR - .06) / .18));
       const seal = ease((close - TEAR - .05) / (SHUT - TEAR - .07)) * (1 - ease((t - swallowed) / .3));
       const rotation = start.clone().slerp(end, travel), along = Y.clone().applyQuaternion(rotation);
       const idle = ease((close - LEAVE - .45) / (BACK - .30));
