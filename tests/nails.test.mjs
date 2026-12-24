@@ -181,8 +181,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     assert.equal(svg.match(/<path/g).length, 10);
     // An exported file keeps the picture, and the lacquer only where it lies.
     let kept;
-    const rig = rigFigure(human);
-    await writeGLB({ ...rig, parts: rig.parts.filter(({ material }) => material === mesh.material) }, { encodeImage: () => ({ mimeType: 'image/png', bytes: new Uint8Array(4) }), extend: gltf => { kept = gltf.materials.find(({ name }) => name === 'Human_nails'); } });
+    await writeGLB(rigFigure(human, { include: part => part === mesh, expressions: false }), { encodeImage: () => ({ mimeType: 'image/png', bytes: new Uint8Array(4) }), extend: gltf => { kept = gltf.materials.find(({ name }) => name === 'Human_nails'); } });
     assert.ok(kept.pbrMetallicRoughness.baseColorTexture && kept.extensions.KHR_materials_clearcoat.clearcoatTexture);
   });
 
