@@ -63,10 +63,10 @@ function cap({ skin, scale, size, spec }) {
     throw RangeError('Cap requires a round lid within hand span');
   if (part.radius < .28 * size) {
     // The two fingers bend over the cap and bring the palm close to it. The
-    // others fold away under the palm.
+    // others curl loosely above it.
     const values = anglesOf(model, { thumb: { abduct: 42, flex: 20, roll: 52, mcp: 4, ip: 10 },
       index: { mcp: 22, pip: 64, dip: 16, spread: 2 }, middle: { mcp: 26, pip: 66, dip: 16, spread: 0 },
-      ring: { mcp: 60, pip: 90, dip: 45, spread: -2, cup: 4 }, pinky: { mcp: 62, pip: 92, dip: 45, spread: -6, cup: 10 } });
+      ring: { mcp: 50, pip: 74, dip: 36, spread: -2, cup: 4 }, pinky: { mcp: 52, pip: 76, dip: 36, spread: -6, cup: 10 } });
     const gap = 2 * part.radius / scale;
     relax(skin, values, values.slice(), ['index', 'middle'].map(d => ({ a: 'thumb.pulp.pad', b: d + '.pulp.pad', slide: .2, face: .5, gap })),
       { steps: 24, loose: 2, stride: .055 });
