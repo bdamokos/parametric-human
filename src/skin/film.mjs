@@ -32,9 +32,9 @@ export function openings(strain, fold, give) {
   return out;
 }
 
-// The folds that run down the face as they lie in relaxed skin, wide and soft.
-function relaxed(size = 512) {
-  const height = creaseHeights(size)[1], sigma = .5 * SOFT / (1000 * METRES * WINDOW.size / size), reach = Math.ceil(2.5 * sigma), weights = [];
+// The folds that run down the face with everything narrower than `soft` millimetres rounded off.
+function relaxed(soft, size = 512) {
+  const height = creaseHeights(size)[1], sigma = .5 * soft / (1000 * METRES * WINDOW.size / size), reach = Math.ceil(2.5 * sigma), weights = [];
   for (let i = -reach; i <= reach; i++) weights.push(exp(-.5 * (i / sigma) ** 2));
   const sum = weights.reduce((a, b) => a + b);
   const pass = (from, stride, other) => {
@@ -46,18 +46,18 @@ function relaxed(size = 512) {
     }
     return out;
   };
-  const soft = pass(pass(height, 1, size), size, 1);
+  const mild = pass(pass(height, 1, size), size, 1);
   return (x, y) => {
     const u = max(0, min(size - 1.001, x * size - .5)), v = max(0, min(size - 1.001, y * size - .5)), i = floor(u), j = floor(v), a = u - i, b = v - j, o = j * size + i;
-    return (1 - b) * ((1 - a) * soft[o] + a * soft[o + 1]) + b * ((1 - a) * soft[o + size] + a * soft[o + size + 1]);
+    return (1 - b) * ((1 - a) * mild[o] + a * mild[o + 1]) + b * ((1 - a) * mild[o + size] + a * mild[o + size + 1]);
   };
 }
 
 /** Height of the open creases in metres. */
 export function foldRelief(mesh, open, melanin, width = 4096) {
-  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width), soft = relaxed(), data = new Float32Array(width * width);
+  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width), soft = relaxed(SOFT), full = relaxed(3 * SOFT), data = new Float32Array(width * width);
   raster(uv, index.array, { ...WINDOW }, width, (at, t, w) => {
-    const [a, b] = layers, calm = soft((at % width + .5) / width, (floor(at / width) + .5) / width);
+    const [a, b] = layers, x = (at % width + .5) / width, y = (floor(at / width) + .5) / width, calm = soft(x, y);
     if (!a[at] && !b[at] && abs(calm) < 1e-4) return;
     let first = 0, second = 0;
     for (let k = 0; k < 3; k++) {
@@ -65,8 +65,9 @@ export function foldRelief(mesh, open, melanin, width = 4096) {
       second += w[k] * open[2 * t[k] + 1];
     }
     // As in the shader, a fold draws in as it is pressed.
-    const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first) * step(.054, .078, abs((floor(at / width) + .5) / width - .5));
-    data[at] = .001 * (a[at] * first + (b[at] * (1 - wide) + calm * wide * (1 + FULL)) * second);
+    const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first) * step(.054, .078, abs(y - .5));
+    // Rounding takes depth from a narrow valley, and none from the round edge of the cheek above it.
+    data[at] = .001 * (a[at] * first + (b[at] * (1 - wide) + (calm + FULL * (calm - full(x, y))) * wide) * second);
   });
   const map = image(data, width, RedFormat, FloatType);
   map.name = 'Skin_folds';
