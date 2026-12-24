@@ -4,7 +4,7 @@
 // Works on the drawn skin as it is posed, in metres.
 import { Matrix4, Vector3 } from 'three';
 import { DIGITS } from './hand-model.mjs';
-import { drawnHandSkin, placeSkin, probe, within } from './hand-contact.mjs';
+import { drawnHandSkin, handSkin, placeSkin, probe, within } from './hand-contact.mjs';
 
 const PALM = DIGITS.length, pairs = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [1, 3], [2, 4]];
 const smooth = (a, b, x) => {
@@ -43,9 +43,10 @@ function neighbours({ faces, count }) {
 export function handFlesh(skeleton, side) {
   const shared = drawnHandSkin(skeleton, side);
   if (!shared?.members.every(list => list.length)) return null;
-  // Solvers pose the shared skin, so this one has points of its own.
-  const skin = { ...shared, posed: new Float64Array(3 * shared.count), matrices: shared.matrices.map(m => m.slice()), pose: 0, found: undefined,
-    surfaces: shared.surfaces.map(s => ({ ...s, boxes: s.boxes.slice(), whole: s.whole.slice(), pose: -1, last: new Int32Array(shared.count).fill(-1) })) };
+  // Solvers pose the shared skins, so these have points of their own.
+  const own = shared => ({ ...shared, posed: new Float64Array(3 * shared.count), matrices: shared.matrices.map(m => m.slice()), pose: 0, found: undefined,
+    surfaces: shared.surfaces.map(s => ({ ...s, boxes: s.boxes.slice(), whole: s.whole.slice(), pose: -1, last: new Int32Array(shared.count).fill(-1) })) });
+  const skin = own(shared), press = pressing(own(handSkin(skeleton, side)), skin);
   const { model, matrices, slot, weight, count } = skin, n = model.hinges.length, bones = [];
   model.hinges.forEach(({ bone, helper, pad }, i) => {
     bones.push([1 + i, bone]);
@@ -74,9 +75,9 @@ export function handFlesh(skeleton, side) {
     });
     placeSkin(skin);
     given.fill(0);
-    const eased = gather(skin, crease(skin, ease(skin))), moved = squeeze(skin, eased);
+    const bent = gather(skin, crease(skin, ease(skin))), moved = press(unfold(skin, bent));
     pressed = !!moved;
-    folds = !!eased;
+    folds = !!bent;
     if (moved) for (let i = 0; i < count; i++) {
       const x = moved[3 * i], y = moved[3 * i + 1], z = moved[3 * i + 2];
       if (!x && !y && !z) continue;
@@ -101,14 +102,12 @@ export function handFlesh(skeleton, side) {
 const rounds = 5, palmar = /^(index|middle|ring|pinky)_01/;
 function ease(skin) {
   const { model, rest, posed, count, matrices, slot, weight } = skin, next = skin.next ??= neighbours(skin);
-  const bends = model.hinges.map(({ name, rest: r, bone }) => smooth(...palmar.test(name) ? [.3, .9] : [.75, 1.35], 2 * Math.acos(Math.min(1, Math.abs(r.dot(bone.quaternion))))));
-  if (!bends.some(b => b > 0)) {
-    skin.folded?.fill(0);
-    return null;
-  }
+  const turns = model.hinges.map(({ rest: r, bone }) => 2 * Math.acos(Math.min(1, Math.abs(r.dot(bone.quaternion)))));
+  const bends = model.hinges.map(({ name }, h) => smooth(...palmar.test(name) ? [.3, .9] : [.75, 1.35], turns[h]));
+  const folded = (skin.folded ??= new Float64Array(count)).fill(0);
+  if (!bends.some(b => b > 0)) return null;
   // The share of every point in the bends beside it.
-  const near = skin.near ??= nearness(skin), amount = (skin.folded ??= new Float64Array(count)).fill(0);
-  near.forEach((list, i) => { for (const [h, w] of list) amount[i] = Math.max(amount[i], w * bends[h]); });
+  (skin.near ??= nearness(skin)).forEach((list, i) => { for (const [h, w] of list) folded[i] = Math.max(folded[i], w * bends[h]); });
   const blur = source => {
     let from = Float64Array.from(source);
     for (let pass = 0; pass < rounds; pass++) {
@@ -128,7 +127,7 @@ function ease(skin) {
   };
   const still = skin.still ??= blur(rest), now = blur(posed), way = skin.way ??= new Float64Array(3 * count);
   way.fill(0);
-  for (let i = 0; i < count; i++) if (amount[i] > 0) {
+  for (let i = 0; i < count; i++) if (folded[i] > 0) {
     const x = rest[3 * i] - still[3 * i], y = rest[3 * i + 1] - still[3 * i + 1], z = rest[3 * i + 2] - still[3 * i + 2];
     for (let r = 0; r < 3; r++) {
       let detail = 0;
@@ -136,10 +135,18 @@ function ease(skin) {
         const m = matrices[slot[k]];
         detail += weight[k] * (m[4 * r] * x + m[4 * r + 1] * y + m[4 * r + 2] * z);
       }
-      way[3 * i + r] = amount[i] * (now[3 * i + r] + detail - posed[3 * i + r]);
+      way[3 * i + r] = folded[i] * (now[3 * i + r] + detail - posed[3 * i + r]);
     }
   }
   for (let i = 0; i < 3 * count; i++) posed[i] += way[i];
+  // The fold between the palm and a clenched finger is wide.
+  const wide = [];
+  skin.near.forEach((list, i) => {
+    let most = 0;
+    for (const [h, w] of list) if (palmar.test(model.hinges[h].name)) most = Math.max(most, w * smooth(1.1, 1.4, turns[h]));
+    if (most > 0) wide.push(i, most);
+  });
+  even(skin, wide, way, 8);
   skin.pose++;
   return way;
 }
@@ -161,6 +168,23 @@ function nearness({ model, rest, region, count }) {
     }
     return list;
   });
+}
+
+// Takes points, each followed by its share, some way to the middle of their
+// neighbours.
+function even({ posed, next }, points, way, passes) {
+  const slip = new Float64Array(1.5 * points.length);
+  for (let pass = 0; pass < passes; pass++) {
+    for (let k = 0; k < points.length; k += 2) for (let r = 0, i = points[k], list = next[i]; r < 3; r++) {
+      let sum = 0;
+      for (const j of list) sum += posed[3 * j + r];
+      slip[1.5 * k + r] = .5 * points[k + 1] * (sum / list.length - posed[3 * i + r]);
+    }
+    for (let k = 0; k < points.length; k += 2) for (let r = 0, o = 3 * points[k]; r < 3; r++) {
+      way[o + r] += slip[1.5 * k + r];
+      posed[o + r] += slip[1.5 * k + r];
+    }
+  }
 }
 
 // The palmar skin of a bent finger folds against itself. Where two of its links
@@ -187,6 +211,7 @@ function crease(skin, way) {
     const t = Math.max(0, Math.min(1, to.subVectors(b, a).dot(aim.subVectors(p, a)) / to.lengthSq()));
     return to.multiplyScalar(t).add(a);
   };
+  const sunk = [];
   let any = false;
   for (const { links, own } of digits) {
     const bends = links.map(({ straight, bone }) => 2 * Math.acos(Math.min(1, Math.abs(straight.dot(bone.quaternion)))));
@@ -218,8 +243,10 @@ function crease(skin, way) {
     }
     if (!own.some(({ i }) => into[i] > 0)) continue;
     // Skin beside a deep point goes in with it, so that the line stays even.
-    const least = own.map(({ i }) => next[i].reduce((sum, j) => sum + into[j], 0) / next[i].length);
-    own.forEach(({ i }, k) => { into[i] = Math.max(into[i], least[k]); });
+    for (let pass = 0; pass < 4; pass++) {
+      const least = own.map(({ i }) => next[i].reduce((sum, j) => sum + into[j], 0) / next[i].length);
+      own.forEach(({ i }, k) => { into[i] = Math.max(into[i], least[k]); });
+    }
     if (!any) way ??= (skin.way ??= new Float64Array(3 * count)).fill(0);
     any = true;
     for (const { i, at, share } of own) {
@@ -228,15 +255,20 @@ function crease(skin, way) {
       nearest(links[at], x, foot);
       const deep = x.distanceTo(foot);
       aim.subVectors(foot, x).multiplyScalar(strength * share * Math.max(0, Math.min(deep - thinnest, into[i])) / deep);
-      into[i] = 0;
+      sunk.push(i, strength * share * smooth(0, .0006, into[i]));
       for (let k = 0; k < 3; k++) {
         const d = aim.getComponent(k);
         way[3 * i + k] += d;
         posed[3 * i + k] += d;
       }
     }
+    for (const { i } of own) into[i] = 0;
   }
-  if (any) skin.pose++;
+  if (any) {
+    // Both sides of the fold are smooth where they come out of it.
+    even(skin, sunk, way, 3);
+    skin.pose++;
+  }
   return way;
 }
 const aim2 = new Vector3();
@@ -270,12 +302,75 @@ function gather(skin, way) {
   return way;
 }
 
+// Skin turns no sharp corner outwards. Where the joints have pulled a web into
+// one, let the skin round it slip until it lies flat.
+const flat = [Math.cos(1.3), Math.cos(2.1)];
+function unfold(skin, way) {
+  const { rest, posed, count, corners } = skin, next = skin.next ??= neighbours(skin), faces = corners.length / 3, normals = skin.facing ??= new Float64Array(3 * faces);
+  const facing = (P, f, to) => {
+    const a = 3 * corners[3 * f], b = 3 * corners[3 * f + 1], c = 3 * corners[3 * f + 2];
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.sqrt(x * x + y * y + z * z) || 1;
+    to[3 * f] = x / l;
+    to[3 * f + 1] = y / l;
+    to[3 * f + 2] = z / l;
+  };
+  const between = (f, g) => normals[3 * f] * normals[3 * g] + normals[3 * f + 1] * normals[3 * g + 1] + normals[3 * f + 2] * normals[3 * g + 2];
+  // Pairs of triangles that lie side by side at rest, with the corner of the
+  // second that the first hasn't.
+  const pairs = skin.sides ??= (() => {
+    const seen = new Map(), list = [];
+    for (let f = 0; f < faces; f++) facing(rest, f, normals);
+    for (let f = 0; f < faces; f++) for (let k = 0; k < 3; k++) {
+      const a = corners[3 * f + k], b = corners[3 * f + (k + 1) % 3], key = Math.min(a, b) * count + Math.max(a, b);
+      if (!seen.has(key)) seen.set(key, f);
+      else if (between(f, seen.get(key)) > .6) list.push(seen.get(key), f, corners[3 * f + (k + 2) % 3], a);
+    }
+    return Int32Array.from(list);
+  })();
+  const loose = new Float64Array(count), slip = new Float64Array(3 * count);
+  let any = false;
+  for (let pass = 0; pass < 8; pass++) {
+    const points = new Set();
+    for (let f = 0; f < faces; f++) facing(posed, f, normals);
+    for (let k = 0; k < pairs.length; k += 4) {
+      const f = pairs[k], g = pairs[k + 1], turn = between(f, g);
+      if (turn > flat[0]) continue;
+      const o = 3 * pairs[k + 2], a = 3 * pairs[k + 3];
+      if ((posed[o] - posed[a]) * normals[3 * f] + (posed[o + 1] - posed[a + 1]) * normals[3 * f + 1] + (posed[o + 2] - posed[a + 2]) * normals[3 * f + 2] > 0) continue;
+      const by = smooth(0, 1, (flat[0] - turn) / (flat[0] - flat[1]));
+      for (const t of [f, g]) for (let c = 3 * t; c < 3 * t + 3; c++) {
+        loose[corners[c]] = Math.max(loose[corners[c]], by);
+        points.add(corners[c]);
+      }
+    }
+    if (!points.size) break;
+    if (!any && !way) way = (skin.way ??= new Float64Array(3 * count)).fill(0);
+    any = true;
+    for (const i of points) for (let k = 0; k < 3; k++) {
+      let sum = 0;
+      for (const j of next[i]) sum += posed[3 * j + k];
+      slip[3 * i + k] = loose[i] * (sum / next[i].length - posed[3 * i + k]);
+    }
+    for (const i of points) {
+      loose[i] = 0;
+      for (let k = 0; k < 3; k++) {
+        way[3 * i + k] += slip[3 * i + k];
+        posed[3 * i + k] += slip[3 * i + k];
+      }
+    }
+  }
+  if (any) skin.pose++;
+  return way;
+}
+
 // How deep the hand presses into itself. Most hands don't, and most of their
 // points are further from the next digit than they moved since the last look,
 // so only the others are looked at.
 const least = [.0002, .0007], reach = .005;
+const rooted = skin => skin.root ??= skin.link.map((k, i) => skin.region[i] && k >= 0 && /_01$/.test(skin.model.hinges[k].name));
 function deepest(skin) {
-  const { members, surfaces, posed, count, outer, region, root, faces } = skin;
+  const { members, surfaces, posed, count, outer, region, faces } = skin, root = rooted(skin);
   const seen = skin.seen ??= { posed: new Float64Array(3 * count).fill(NaN), room: new Map() }, travelled = new Float64Array(PALM + 1);
   for (let i = 0; i < count; i++) {
     const o = 3 * i, x = posed[o] - seen.posed[o], y = posed[o + 1] - seen.posed[o + 1], z = posed[o + 2] - seen.posed[o + 2], d = x * x + y * y + z * z;
@@ -305,17 +400,72 @@ function deepest(skin) {
   return most;
 }
 
+// Squeezes the few points that every level of a figure has, carries their ways
+// to the many that are drawn, and lets those part what still presses.
+function pressing(coarse, skin) {
+  const { count, posed, ids } = skin, { sourceEdges = [], sourceVertexCount: n } = skin.mesh.geometry.userData;
+  const at = Int32Array.from(coarse.sources, i => ids[i]), has = new Uint8Array(count), between = [];
+  for (const k of at) has[k] = 1;
+  sourceEdges.forEach(([a, b], k) => {
+    const id = ids[n + k];
+    if (id < 0 || has[id]) return;
+    has[id] = 1;
+    between.push([id, ids[a], ids[b]]);
+  });
+  const start = new Float64Array(3 * coarse.count), way = new Float64Array(3 * count), moved = new Float64Array(3 * count);
+  return eased => {
+    at.forEach((k, i) => {
+      for (let r = 0; r < 3; r++) {
+        coarse.posed[3 * i + r] = posed[3 * k + r];
+        start[3 * i + r] = eased ? eased[3 * k + r] : 0;
+      }
+      if (skin.folded) (coarse.folded ??= new Float64Array(coarse.count))[i] = skin.folded[k];
+    });
+    coarse.pose++;
+    const strength = smooth(...least, deepest(coarse)), pushed = strength && squeeze(coarse, eased && start, strength);
+    if (!pushed || pushed === start) return eased;
+    way.fill(0);
+    at.forEach((k, i) => { for (let r = 0; r < 3; r++) way[3 * k + r] = pushed[3 * i + r] - start[3 * i + r]; });
+    for (const [id, a, b] of between) for (let r = 0; r < 3; r++) way[3 * id + r] = .5 * ((a < 0 ? 0 : way[3 * a + r]) + (b < 0 ? 0 : way[3 * b + r]));
+    for (let i = 0; i < 3 * count; i++) {
+      moved[i] = way[i] + (eased ? eased[i] : 0);
+      posed[i] += way[i];
+    }
+    skin.pose++;
+    deepest(skin);
+    const { round } = parting(skin, moved, strength);
+    // What still looks deep lies behind a fold.
+    for (let pass = 0; pass < 3 && round(() => false); pass++);
+    return moved;
+  };
+}
+
 // Moves the posed points of the skin out of each other and returns how far, or
-// null when nothing presses. `skin.posed` then holds the squeezed hand.
-export function squeeze(skin, eased = null, passes = 4) {
-  const { members, surfaces, posed, count, faces, region, outer, model, link } = skin;
-  const root = skin.root ??= link.map((k, i) => region[i] && k >= 0 && /_01$/.test(model.hinges[k].name));
-  const soft = skin.soft ??= softness(skin), next = skin.next ??= neighbours(skin);
-  const moved = skin.moved ??= new Float64Array(3 * count), push = skin.push ??= new Float64Array(3 * count), deep = skin.deep ??= new Float64Array(count);
+// `eased` when nothing presses. `skin.posed` then holds the squeezed hand.
+function squeeze(skin, eased, strength, passes = 4) {
+  const { posed, count } = skin, next = skin.next ??= neighbours(skin), moved = skin.moved ??= new Float64Array(3 * count);
   if (eased) moved.set(eased);
   else moved.fill(0);
-  const strength = smooth(...least, deepest(skin));
-  if (!strength) return eased;
+  const { round, went, forget } = parting(skin, moved, strength);
+  let any = false;
+  for (let pass = 0; pass < passes && round(any ? within : () => true); pass++) any = true;
+  if (!any) return eased;
+  const before = posed.slice();
+  swell(skin, next, eased ? moved.map((v, i) => v - eased[i]) : moved, moved);
+  level(skin, next, eased, moved);
+  went(posed.map((v, i) => v - before[i]));
+  forget();
+  skin.pose++;
+  for (let pass = 0; pass < 2 * passes && round(); pass++);
+  return moved;
+}
+
+// One round at a time, moves the points that press into each other apart and
+// adds their ways to `moved`. Goes by what `deepest` has seen.
+function parting(skin, moved, strength) {
+  const { members, surfaces, posed, count, faces, region, outer, model } = skin, root = rooted(skin);
+  const soft = skin.soft ??= softness(skin), next = skin.next ??= neighbours(skin);
+  const push = skin.push ??= new Float64Array(3 * count), deep = skin.deep ??= new Float64Array(count);
   // Skin that lies in a fold has nowhere to go and leaves it to the other side.
   const bent = DIGITS.map(digit => model.hinges.find(h => h.digit === digit && /_01$/.test(h.name))).map(h => smooth(.5, 1.3, 2 * Math.acos(Math.min(1, Math.abs(h.rest.dot(h.bone.quaternion))))));
   const yields = soft.map((s, i) => s * (1 - Math.max(.85 * (skin.folded?.[i] ?? 0), root[i] ? .95 * bent[region[i]] : 0)));
@@ -327,12 +477,13 @@ export function squeeze(skin, eased = null, passes = 4) {
     push[3 * i + 1] = by * y;
     push[3 * i + 2] = by * z;
   };
+  let sure = within;
   const press = (i, face, u, v, w, nx, ny, nz, gap) => {
     if (gap >= 0) return;
     const [a, b, c] = faces[face];
     // The root of a finger folds onto the palm, that is one skin.
     if (region[i] === PALM && [a, b, c].some(k => root[k])) return;
-    if (any && gap < -.0005 && region[i] !== PALM && !within(skin, i, Math.min(region[a], region[b], region[c]))) return;
+    if (gap < -.0005 && region[i] !== PALM && !sure(skin, i, Math.min(region[a], region[b], region[c]))) return;
     // Each side gives by its softness. What a point takes from a triangle, the
     // corners of the triangle share, so a hard nail sinks between them.
     const other = u * yields[a] + v * yields[b] + w * yields[c], all = yields[i] + other || 1, whole = -strength * gap, theirs = whole * other / all / (u * u + v * v + w * w);
@@ -341,7 +492,6 @@ export function squeeze(skin, eased = null, passes = 4) {
     give(b, v * theirs, -nx, -ny, -nz);
     give(c, w * theirs, -nx, -ny, -nz);
   };
-  let any = false;
   // How far the skin of each digit went at most so far. Only a point with less
   // room than that needs another look.
   const gone = new Float64Array(PALM + 1), room = new Map();
@@ -363,38 +513,34 @@ export function squeeze(skin, eased = null, passes = 4) {
     }
     most.forEach((d, r) => { gone[r] += Math.sqrt(d); });
   };
-  const round = () => {
-    push.fill(0);
-    deep.fill(0);
-    for (const [a, b] of [...pairs, ...DIGITS.map((_, d) => [d, PALM])]) {
-      look(a, b);
-      look(b, a);
-    }
-    // A tenth of a millimetre is left alone, and what is hardly deeper gives a
-    // little, so that nothing jumps in a hand that closes slowly.
-    const share = Math.min(1, 1e4 * deep.reduce((most, d) => Math.max(most, d), 0) - 1);
-    if (share <= 0) return false;
-    drag(skin, next);
-    for (let i = 0; i < 3 * count; i++) push[i] *= share;
-    went(push);
-    for (let i = 0; i < 3 * count; i++) {
-      moved[i] += push[i];
-      posed[i] += push[i];
-    }
-    skin.pose++;
-    return any = true;
+  return {
+    went,
+    // In a fold the nearest skin changes sides without any point going far.
+    forget() { for (const left of room.values()) for (let i = 0; i < count; i++) if (root[i] || skin.folded?.[i] > .5) left[i] = 0; },
+    // Asks `inside` whether a point that lies deep is in the other digit at all.
+    round(inside = within) {
+      sure = inside;
+      push.fill(0);
+      deep.fill(0);
+      for (const [a, b] of [...pairs, ...DIGITS.map((_, d) => [d, PALM])]) {
+        look(a, b);
+        look(b, a);
+      }
+      // A tenth of a millimetre is left alone, and what is hardly deeper gives a
+      // little, so that nothing jumps in a hand that closes slowly.
+      const share = Math.min(1, 1e4 * deep.reduce((most, d) => Math.max(most, d), 0) - 1);
+      if (share <= 0) return false;
+      drag(skin, next);
+      for (let i = 0; i < 3 * count; i++) push[i] *= share;
+      went(push);
+      for (let i = 0; i < 3 * count; i++) {
+        moved[i] += push[i];
+        posed[i] += push[i];
+      }
+      skin.pose++;
+      return true;
+    },
   };
-  for (let pass = 0; pass < passes && round(); pass++);
-  if (!any) return eased;
-  const before = posed.slice();
-  swell(skin, next, eased ? moved.map((v, i) => v - eased[i]) : moved, moved);
-  level(skin, next, eased, moved);
-  went(posed.map((v, i) => v - before[i]));
-  // In a fold the nearest skin changes sides without any point going far.
-  for (const left of room.values()) for (let i = 0; i < count; i++) if (root[i] || skin.folded?.[i] > .5) left[i] = 0;
-  skin.pose++;
-  for (let pass = 0; pass < 2 * passes && round(); pass++);
-  return moved;
 }
 
 // Skin is one sheet: what is pushed takes its neighbours along, and goes a

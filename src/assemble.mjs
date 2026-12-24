@@ -290,10 +290,27 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
         const each = asked.map(ask => ask(attributes));
         return (a, b) => each.some(ask => ask(a, b));
       };
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also }));
-      else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
-      refineHandRelief(skin.geometry);
-      seatNails(skin, nails.seats);
+      const refine = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also });
+      if (reaches(detail, 'body', 'round')) {
+        installed.push(refinement = refine(reaches(detail, 'body', 'smooth')));
+        refineHandRelief(skin.geometry);
+        seatNails(skin, nails.seats);
+      } else if (nails.seats) {
+        // Seat them in the fine skin and keep what its own vertices do, so that
+        // hands are the same at every level.
+        const fine = refine(false);
+        seatNails(skin, nails.seats);
+        const { attributes: { position, normal }, userData: { fullPosition, nailFolds } } = skin.geometry;
+        fine.dispose();
+        ownPoints(skin, release => cleanup.push(release));
+        const { geometry } = skin, own = new Map([...nailFolds].filter(([i]) => i < geometry.attributes.position.count));
+        for (const i of own.keys()) {
+          geometry.attributes.position.copyAt(i, position, i);
+          geometry.attributes.normal.copyAt(i, normal, i);
+          if (geometry.userData.fullPosition && fullPosition) geometry.userData.fullPosition.copyAt(i, fullPosition, i);
+        }
+        geometry.userData.nailFolds = own;
+      }
     };
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) finish();

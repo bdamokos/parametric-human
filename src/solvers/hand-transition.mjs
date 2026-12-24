@@ -124,15 +124,19 @@ export function planHandTransition(skeleton, side, from, to) {
       return max(low, min(high, value));
     });
   };
+  // Fingers on their way into a fist press late: halfway they lie at another
+  // angle, where flesh gives less.
+  const tightest = max(...ends.map(end => end.at(-2)));
+  const soft = pose => tightest && pose.at(-2) ** 2 / tightest;
   // Part any two digits that still press into each other, there or halfway to
   // the next sample.
-  const deep = (half, i) => depths[half][i] ??= (pose => overlap(skin, pose).digits - pose.at(-2))(half ? curve(i, .5) : path[i]);
+  const deep = (half, i) => depths[half][i] ??= (pose => overlap(skin, pose).digits - soft(pose))(half ? curve(i, .5) : path[i]);
   if (skin) for (let round = 0; round < 3; round++) {
     const tight = path.map((p, i) => i > 0 && i < samples && deep(0, i) > .0003);
     for (let i = 0; i < samples; i++) if (deep(1, i) > .0004) tight[i] = tight[i + 1] = true;
     tight[0] = tight[samples] = false;
     if (!tight.some(Boolean)) break;
-    path = path.map((p, i) => tight[i] ? relax(skin, Float64Array.from(p), p, [], { steps: 4, press: { digits: p.at(-2), palm: p.at(-1) } }) : p);
+    path = path.map((p, i) => tight[i] ? relax(skin, Float64Array.from(p), p, [], { steps: 4, press: { digits: soft(p), palm: p.at(-1) } }) : p);
     // Only what moved, and the curve beside it, needs another look.
     tight.forEach((moved, i) => {
       if (!moved) return;
