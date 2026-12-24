@@ -1,0 +1,116 @@
+"""An infant's face for the shared eye, brow and mouth code, and a mouth without teeth.
+
+The survey gives real metres. `register` stores them at the working size.
+"""
+from functools import partial
+from types import SimpleNamespace
+
+import numpy as np
+
+from .. import brows, eyes, lids, mesh, oral, oral_maps, skin, teeth, tongue
+from ..source import smooth
+
+# How far to raise the drawn brow: a low, even arch, further above the large eye.
+BROW = ((8, 6.4), (20, 5.4), (30, 3.6), (43, 1.4), (52, 1.2), (58, 1.6))
+RIDGE = 3.2         # height of the bare gum ridge over the bite plane, in millimetres
+GLOBE = .0099       # radius of the eyeball, in metres
+CORNERS = -.0016, -.0008    # height of the inner and the outer corner of the eye over the pupil
+OPEN = 1.04         # reach of the lids past the middle of the eye, in radii: the globe fills the opening up to here
+EVEN = .62          # share of the adult blotches and shadows that is taken off the skin
+CALM = .20          # share of a blink in the settled face
+# The shapes an infant's face has.
+EXPRESSION = ('calm', 'blink', 'blink_l', 'blink_r', 'smile', 'jaw_open', 'expr_smile_duchenne', 'expr_brow_furrow', 'expr_brow_raise',
+              'expr_inner_brow_raise', 'expr_eye_wide', 'expr_upper_lid_raise', 'expr_lip_part', 'expr_lip_press', 'expr_lip_pucker',
+              'expr_lip_seal', 'expr_jaw_drop')
+
+
+def register(name, face, shrink):
+    """Add this figure to the tables that the shared code reads by family."""
+    lids.RADIUS = GLOBE/shrink
+    lids.FACE[name] = dict(corners=CORNERS, inner=face['innerCanthus']/2/shrink, outer=min(face['outerCanthus']/2, face['interpupillary']/2+OPEN*GLOBE)/shrink,
+                           pupil=face['interpupillary']/2/shrink, height=face['lidOpening']/shrink)
+    lids.IRIS = eyes.IRIS = float(np.arcsin(.5*face['irisDiameter']/shrink/lids.RADIUS))
+    brows.LEVEL[name] = BROW
+    oral.SHOW[name] = 2.2
+    oral.SIZE[name] = .92
+    teeth.row = ridge
+    skin._detail = partial(even, skin._detail)
+
+
+def even(detail, assets, asset, regions, gain=None):
+    """The pigment of the skin without an adult's blotches. Lips and ears keep theirs."""
+    out = detail(assets, asset, regions, gain)
+    keep = np.maximum(.6*regions[:, :, 1], .6*regions[:, :, 2])
+    share = EVEN+(.90-EVEN)*regions[:, :, 7]       # and most of it goes round the eyes
+    out[:, :, :3] *= (1-share*(1-np.clip(keep, 0, 1)))[:, :, None]
+    return out
+
+
+def ridge(jaw, scale, *, width, **_):
+    """Stands in for teeth.row: an arch of bare gum."""
+    sizes = teeth.UPPER if jaw > 0 else teeth.LOWER
+    total = sum(size[0] for size in sizes)*scale
+    ends = np.linspace(0, total, 9)
+    tilts = np.interp(np.linspace(0, 6, 8), range(7), teeth.TILT[jaw])
+    cells = [SimpleNamespace(start=a, end=b, size=np.array((b-a, RIDGE*scale, 7*scale)), seat=.2*7*scale, tilt=.5*tilt, fill=0., kind=None)
+             for a, b, tilt in zip(ends, ends[1:], tilts)]
+    return dict(points=np.zeros((0, 3)), teeth=[], curve=teeth.arch(total, width*scale), cells=cells)
+
+
+def mouth(ctx, quality):
+    """Gums, tongue and throat, then the light version of all three."""
+    objects = []
+    if quality != 'low':
+        maps = oral_maps.build(512)
+        parts, points = oral.gums(ctx, oral.arches(ctx, False))
+        shift = len(parts[0][0])
+        faces = parts[0][1]+[[i+shift for i in f] for f in parts[1][1]]
+        upper = (np.arange(len(points)) < shift).astype(float)
+        grey = lambda shade: np.repeat(shade[:, None], 3, axis=1)
+        objects.append(oral.surface(ctx, 'LOD0_gums', points, faces, oral_maps.material('gums', maps, .3), np.concatenate([p[2] for p in parts]),
+                                    grey(np.concatenate([p[3] for p in parts])), {'head': upper, 'jaw': 1-upper}))
+        points, faces, uv, shade, weights = tongue.build(24, 20)
+        objects.append(oral.surface(ctx, 'LOD0_tongue', points, faces, oral_maps.material('tongue', maps, .36),
+                                    oral.around_uv(faces, uv, 1.), grey(shade), weights))
+        points, faces, colour, drop = oral.throat(1)
+        mat = mesh.material('Human_throat', (.42, .115, .095), .38, vertex_color=True)
+        flat = np.column_stack((.5+points[:, 0]/60, .5+points[:, 2]/80))
+        objects.append(oral.surface(ctx, 'LOD0_throat', points, faces, mat, flat, colour, {'head': 1-drop, 'jaw': drop}))
+    return [*objects, oral.light(ctx)]
+
+
+def settle(expression, rest, chin, shrink):
+    """The shapes to keep, with the calm and the wide-eyed face. Skin inside the collar stays still."""
+    free = smooth(chin-.013/shrink, chin-.003/shrink, rest[:, 2])[:, None]
+    for name in expression:
+        expression[name] = expression[name]*free
+    expression['calm'] = CALM*expression['blink']
+    expression['expr_eye_wide'] = expression['expr_upper_lid_raise'].copy()
+    return {name: expression[name] for name in EXPRESSION}
+
+
+def soften(objects):
+    """An infant's brow is a faint, pale down."""
+    for obj in objects:
+        strength = {'LOD0_brows': (.45, .24, 1.35), 'LOD0_lashes': (.40, .24, 1.3)}.get(obj.name)
+        if not strength:
+            continue
+        keep, cover, power = strength
+        for node in obj.data.materials[0].node_tree.nodes:
+            if node.type != 'TEX_IMAGE':
+                continue
+            image = node.image
+            pixels = np.empty((image.size[1]*image.size[0], 4), np.float32)
+            image.pixels.foreach_get(pixels.ravel())
+            pixels[:, :3] = pixels[:, :3]*keep+(1-keep)*np.array([.62, .46, .34])
+            pixels[:, 3] = cover*pixels[:, 3]**power
+            image.pixels.foreach_set(pixels.ravel())
+            image.pack()
+
+
+def lean(images, size):
+    """Halve large skin maps. A small head and two hands need fewer texels."""
+    for image in images:
+        if image.name.startswith('Skin_') and image.size[0] > size:
+            image.scale(size, size)
+            image.pack()
