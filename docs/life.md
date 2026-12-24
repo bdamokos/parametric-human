@@ -57,7 +57,7 @@ The same seed always stands the same way: how far apart the feet are, how much t
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
 
-The seed also picks which arm is on top and how long it takes. One arm leads and the other follows, the upper back rounds as the arms fold, and now and then the hands shift a little. People whose arms do not reach round them do something else instead.
+The seed also picks which arm is on top and how long it takes. The trunk gives first, then one arm goes and the other starts before it has arrived. The upper back rounds, the shoulders close round what the hands have found, and a breath out lets them sink. To unfold, both forearms drop at once and swing apart, sooner than they came together. Meanwhile the figure looks somewhere else, eyes first, and moves its weight to the other leg. People whose arms do not reach round them do something else instead.
 
 The arms hang, take up the first use for about half a minute, hang again, and so on. Seeds start at different points, so a row of people does different things. `createIdleLife({ standing, way: 1 })` stays with the first use, `way: 0` lets the arms hang.
 

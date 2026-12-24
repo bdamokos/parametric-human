@@ -402,8 +402,9 @@ export function findLap(skeleton, wanted = sides, rest = {}) {
       return Math.sqrt(Math.max(0, b * b - (from.lengthSq() - length ** 2) / a)) - b;
     };
     // A breath or a nod leaves the hand where it is. Only a trunk that takes the
-    // shoulder out of reach draws it back.
-    const place = Math.min(lapReach + .6 * Math.max(0, slope), within(upright(arm.b), .96 * length), within(at(arm.b), .99 * length));
+    // shoulder out of reach draws it back. A place that was chosen for this way
+    // of sitting counts from the shoulder as it is, with the elbow a little bent.
+    const place = Math.min(Math.max(lapReach, wished) + .6 * Math.max(0, slope), rest[side] ? Infinity : within(upright(arm.b), .96 * length), within(at(arm.b), (rest[side] && !rest[side].held ? .95 : .99) * length));
     along[side] = Math.min(place, wished + .6 * Math.max(0, slope));
     // Hands that were given a place in the lap also lie near the hips.
     share[side] = smooth((place - .16) / (rest[side] ? .16 : .26)) * (1 - smooth((Math.abs(slope) - .5) / .47));

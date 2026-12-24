@@ -169,7 +169,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const owned = (name, at = t) => Math.max(mask?.(name) ?? 0, mixer?.owned(name, at) ?? 0);
     const gain = motion(finite(t), 'glance'), still = motion(t, 'stance'), view = attention.sample(t);
     const free = Math.min(1, 1 - Math.max(...taken.map(name => owned(name))));
-    const able = standing?.ways && stance && upright(given) && handsFree(given), busy = able ? sampleWays(standing, t, { way, free, load: free * still * stanceAt(t).load, stir: still * ease(.8 * sampleMotorNoise(t, { seed, channel: 98, slowest: .04, fastest: Math.max(.04, Math.min(.5, fastest)) }).value - .6) }) : null;
+    const able = standing?.ways && stance && upright(given) && handsFree(given), busy = able ? sampleWays(standing, t, { way, free, load: free * still * stanceAt(t).load, stir: still * ease(.5 + .5 * sampleMotorNoise(t, { seed, channel: 98, slowest: .04, fastest: Math.max(.04, Math.min(.5, fastest)) }).value) }) : null;
     const mood = able && sampleAbout(standing, t, way), minds = mood ? free * still : 0;
     // Folded arms ride on the chest, which lifts them with each breath.
     const rides = 1 + (busy?.body ? 1.8 * busy.bent * Math.min(...Object.values(busy.armShare)) : 0);

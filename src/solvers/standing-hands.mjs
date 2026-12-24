@@ -17,6 +17,9 @@ const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 const degrees = 180 / Math.PI, v = (...a) => new Vector3(...a), DOWN = v(0, -1, 0);
 const worldPoint = object => object.getWorldPosition(v()), worldRotation = object => object.getWorldQuaternion(new Quaternion());
 const ease = x => { const u = Math.min(1, Math.max(0, x)); return u * u * u * (10 + u * (6 * u - 15)); };
+// The way of a hand that knows where it goes: fastest early on, then a longer
+// slowing down.
+const swift = x => { const u = Math.min(1, Math.max(0, x)); return u * u * u * (20 - u * (45 - u * (36 - 10 * u))); };
 // Seconds by which a loose hand trails its forearm, and how far it bends at most.
 const TRAIL = .07, MOST = .45;
 
@@ -112,9 +115,9 @@ export const HAND_USES = {
     folds: true,
     shoulder: { lift: -3, protract: 11 },
     manners: { tucked: ['tuck', 'hold'], both: ['tuck', 'tuck'] },
-    seconds: 1.4,
+    seconds: 1.15,
     // Seconds in which the trunk gives before the arms start.
-    lead: .3,
+    lead: .2,
     // How far the arms loosen when they shift a little.
     stir: .05,
     // The upper back rounds and the head comes down with it.
@@ -308,21 +311,32 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // follows it there.
   if (folded && grip(1) === 'hold') {
     const at = (from, to) => from.clone().lerp(to, .67), meant = at(leaned(brought(0)), body.elbows[0]);
-    planArmMotion(skeleton, () => goals, { to: .1, pose: start, spine: false, laid: true }).solve(.1);
-    bone('pelvis').updateWorldMatrix(true, true);
+    const settled = () => { planArmMotion(skeleton, () => goals, { to: .1, pose: start, spine: false, laid: true }).solve(.1); bone('pelvis').updateWorldMatrix(true, true); };
+    settled();
     const aside = at(point('upperarm_' + o), point('lowerarm_' + o)).sub(meant);
     body.elbows[1].addScaledVector(aside, .5);
-    // The palm presses in the sleeve that is really there.
-    const deep = palmDepth(skeleton, side, wrap);
+    // The palm presses in the sleeve that is really there. The arms make room
+    // for each other as it does, so look again.
+    const press = deep => {
+      start();
+      goals[side] = { ...carried(flip({ ...over, position: over.position.clone().add(aside).addScaledVector(over.palmNormal, deep) })), ...pole(1) };
+      settled();
+      return palmDepth(skeleton, side, wrap);
+    };
+    let deep = palmDepth(skeleton, side, wrap), off = press(deep);
+    for (let pass = 0; pass < 3 && Math.abs(off) > .002; pass++) {
+      const next = clamp(deep + .7 * off, -.05, .05), left = press(next);
+      if (Math.abs(left) < Math.abs(off)) [deep, off] = [next, left]; else break;
+    }
+    press(deep);
     start();
-    goals[side] = { ...carried(flip({ ...over, position: over.position.clone().add(aside).addScaledVector(over.palmNormal, deep) })), ...pole(1) };
   }
   // On the way there one hand leads and the other follows. Once the hands are
   // there, the weight goes to one leg and then to the other. On the way back the
   // outer arm falls first. Folded arms just fall apart, sooner than they folded.
-  const there = seconds + .3, away = there + 1.4, leaves = (folded ? .62 : .72) * seconds, end = away + leaves;
-  const going = (t, name) => !under ? ease(t / leaves) : folded ? ease(Math.max(0, (t / leaves - (name === side ? 0 : .1)) / .9) ** .85) : name === side ? ease(t / leaves / .82) : ease((t / leaves - .16) / .84);
-  const weight = (t, name) => t > away ? 1 - going(t - away, name) : !under ? ease(t / seconds) : name === other ? ease(t / seconds / .8) : folded ? ease((t / seconds - .2) / .8) : ease((t / seconds - .15) / .85);
+  const there = seconds + .3, away = there + 1.4, leaves = (folded ? .7 : .72) * seconds, end = away + leaves;
+  const going = (t, name) => !under ? ease(t / leaves) : folded ? swift((t / leaves - (name === side ? 0 : .1)) / .9) : name === side ? ease(t / leaves / .82) : ease((t / leaves - .16) / .84);
+  const weight = (t, name) => t > away ? 1 - going(t - away, name) : !under ? ease(t / seconds) : folded ? swift(name === other ? t / seconds / .84 : (t / seconds - .14) / .86) : name === other ? ease(t / seconds / .8) : ease((t / seconds - .15) / .85);
   // Folding arms, the second one starts while the first is still on its way,
   // swings round it in front and lands on it. It keeps its distance in a way
   // that leaves its speed one peak. Unfolding is a movement of its own: both
