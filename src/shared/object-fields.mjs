@@ -37,7 +37,7 @@ export function checkObjectFields(object, { meshOnly = false } = {}) {
   if (!motion || !Object.hasOwn(motionFields, motion.type))
     throw TypeError('Expected motion.type to be one of ' + Object.keys(motionFields).join(', '));
   check(motion, 'motion', ['type', 'held', 'carry', ...motionFields[motion.type]]);
-  if (motion.course != null) check(motion.course, 'course', ['bowl', 'sliced', 'servings', 'width']);
+  if (motion.course != null) check(motion.course, 'course', ['bowl', 'sliced', 'servings', 'width', 'piece']);
   if (motion.paperDeg != null) check(motion.paperDeg, 'paperDeg', ['left', 'right']);
   if (Array.isArray(motion.poses)) motion.poses.forEach((key, i) =>
     check(key, 'poses[' + i + ']', ['offset', 'rotation', 'seconds', 'fill', 'pour']));

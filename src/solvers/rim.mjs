@@ -14,14 +14,18 @@ export function lipReader(human) {
     if (r >= .985 && r <= 1.15 && Math.abs(x) < .32) ids[Number(y < 0)].push(i);
   }
   if (ids.some(a => !a.length)) throw RangeError('Missing lip samples');
-  const point = new Vector3();
+  const point = new Vector3(), turn = new Quaternion();
+  // Straight into the mouth between the teeth, in the frame of the head.
+  const { head } = human.bones, { skeleton } = mesh, { tilt } = human.meta.mouth;
+  const inwards = new Vector3(0, Math.sin(tilt), -Math.cos(tilt))
+    .applyQuaternion(new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(head)]));
   return () => {
     const [upper, lower] = ids.map(row => {
       const centre = new Vector3();
       for (const i of row) centre.add(mesh.getVertexPosition(i, point));
       return centre.divideScalar(row.length).applyMatrix4(mesh.matrixWorld);
     });
-    return { upper, lower };
+    return { upper, lower, inward: inwards.clone().applyQuaternion(head.getWorldQuaternion(turn)) };
   };
 }
 

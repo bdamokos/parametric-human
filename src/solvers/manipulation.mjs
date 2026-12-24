@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { expectPoseNames } from '../shared/pose-names.mjs';
 import { fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
-import { eating, mealBearings, mealRotation, meetBite } from './meal-motion.mjs';
+import { eating, mealBearings, mealRotation, meetBite, pinned } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { lipReader, meetRim, sipping } from './rim.mjs';
 import { ease, readObject, vec } from './object-motion.mjs';
@@ -440,7 +440,9 @@ export function planManipulation(human, object, options = {}) {
     if (facing) move.rotation.multiply(facing);
     if (move.meal) {
       const tool = move.support ?? move;
-      tool.rotation = mealRotation(tool.rotation, move.approach, fits[servingHand].bearing);
+      const { bearing } = fits[servingHand];
+      tool.rotation = mealRotation(tool.rotation, move.approach, bearing);
+      if (move.meal.pin) move.meal.pin = pinned(move.meal.pin, bearing);
     }
     const targets = {}, hands = {};
     for (const fit of fits) {

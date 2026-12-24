@@ -3,6 +3,8 @@ import { clamp, positive } from './vectors.mjs';
 
 const down = new Vector3(0, -1, 0);
 const shaftAxis = new Vector3(0, 1, 0);
+// Seconds from the arrival of a mouthful until the lips have shut behind it.
+const SHUT = .13;
 
 // Turn an implement about its working end. At the dish the handle can
 // point back towards the elbow. Near the mouth keep the approach frontal.
@@ -28,6 +30,13 @@ export function mealBearings(style, side, tripod) {
     for (const lips of [0, .15, .29])
       choices.push({ dish: sign * dish, lips: sign * lips });
   return choices;
+}
+
+// The mouthful keeps the pose in which the points went into it, in the
+// frame of the fork. A bearing turns the fork at the dish.
+export function pinned({ start, offset }, bearing) {
+  const inverse = mealRotation(start.clone(), 0, bearing).invert();
+  return { start, offset, rotation: inverse.toArray(), position: offset.clone().applyQuaternion(inverse).toArray() };
 }
 
 export function mealRotation(rotation, approach, bearing) {
@@ -80,25 +89,24 @@ export function mealPath(motion, hand, ease) {
   const s = hand === 'right' ? -1 : 1, serving = cut ? -s : s;
   const sawing = cut ? positive(motion.seconds ?? 2.4, 'seconds') : 0;
   const lead = course ? sawing + .55 : 0;
-  const lift = 1.17, bite = .61, chew = cut && course ? 4.32 : 3.09;
+  const lift = 1.17, bite = handheld ? .61 : .30, chew = cut && course ? 4.32 : 3.09;
   const cycle = cut && !course ? sawing : lead + lift + bite + chew;
   // The last piece is loose. Take it straight to the mouth.
   const tail = cut && course ? sawing : 0;
   const duration = cycle * count - tail;
   const start = handheld ? new Quaternion() : cut ? pinningFork(serving, 0) : utensil(s * .75, .51, -.18);
   const end = handheld ? new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -1.02)
-    : utensil(serving * .29, -.36, .90);
+    : utensil(serving * .29, -.50, .90);
   // The portion stays flat against the plate until it separates. Record
   // its transform on the embedded tines at that instant, before lifting.
   // The pointed end curves about 2.5 mm below the origin. Embed it
   // 7–8 mm into the 18 mm portion, leaving the plate well clear.
-  const pierce = new Vector3(serving * .001, .0198, 0);
-  const inverse = start.clone().invert();
-  const pin = cut && course && {
-    rotation: inverse.toArray(),
-    position: new Vector3(0, .016, 0).sub(pierce).applyQuaternion(inverse).toArray(),
-  };
-  const arc = new Vector3(serving * .016, pin ? .023 : .076, pin ? -.078 : -.025);
+  // A tender piece takes the points as far as its middle.
+  const middle = course && !spoon ? .007 + course.piece[1] : 0;
+  const pierce = new Vector3(serving * .001, cut ? .0198 : middle - .003, 0);
+  const pin = course && !spoon && { start, offset: new Vector3(0, middle, 0).sub(pierce) };
+  const depth = pin ? Math.hypot(...course.piece) + .003 : spoon ? .030 : 0;
+  const arc = new Vector3(serving * .016, cut ? .023 : .076, cut ? -.078 : -.025);
   const checks = cut ? [0, ...[1, 3, 5, 6, 7, 9, 11].map(i => sawing * i / 12), sawing] : [0];
   if (!cut || course) checks.push(...[0, .35, .68, .94, lift, lift + bite, lift + bite + .35, lift + bite + .7].map(t => t + lead));
   const bites = cut && !course ? [] : Array.from({ length: count }, (_, i) =>
@@ -115,19 +123,20 @@ export function mealPath(motion, hand, ease) {
       const travel = ease(time / lift) * ease((lift + bite + 1.09 - time) / 1.09);
       const ready = ease(time / (lift - .12)) * ease((lift + bite + .69 - time) / .69);
       const close = time - lift;
-      const openJaw = ease((time - .39) / .64) * (1 - ease((close - (pin ? .15 : .23)) / .32));
-      // The lips strip the fork while the teeth still have room for the
-      // tines. Let the jaw follow only once the empty fork is on its way.
-      const strip = pin ? ease((close - .08) / .19) * (1 - ease((close - .35) / .24)) : 0;
-      const eaten = ease((close - .25) / .27);
+      const openJaw = handheld ? ease((time - .39) / .64) * (1 - ease((close - .23) / .32))
+        : ease((time - lift + .52) / .38) * (1 - ease((close + .04) / .19));
+      // The lips seal round the fork while the food still holds the teeth
+      // apart. The jaw follows once the empty tines are out.
+      const strip = handheld ? 0 : ease((close + .04) / .16) * (1 - ease((close - .38) / .26));
+      const eaten = handheld ? ease((close - .25) / .27) : Number(close >= SHUT);
       const cycles = clamp((time - lift - bite) / chew, 0, 1);
       // The first strokes are stronger. Let the jaw slow down unevenly
       // as it clears the bite, then pause before swallowing.
       const phase = Math.min(1, cycles / .80);
-      const beats = pin ? 7 * phase + .34 * Math.sin(Math.PI * phase) + .09 * Math.sin(6 * Math.PI * phase) : 4 * phase;
+      const beats = !handheld ? 7 * phase + .34 * Math.sin(Math.PI * phase) + .09 * Math.sin(6 * Math.PI * phase) : 4 * phase;
       const pulse = Math.sin(Math.PI * beats) ** 2 * (1 - .40 * cycles);
       const swallow = Math.sin(Math.PI * ease((cycles - .80) / .18)) ** 2;
-      const seal = (pin ? ease((close - .17) / .25) : eaten) * (1 - ease((cycles - .92) / .08));
+      const seal = (handheld ? eaten : ease((close + .02) / .15)) * (1 - ease((cycles - .92) / .08));
       const glance = ease((cycles - .18) / .15) * ease((.84 - cycles) / .20);
       const rotation = cut ? pinningFork(serving, travel) : start.clone().slerp(end, travel);
       if (handheld) rotation.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -.55 * s * travel));
@@ -152,20 +161,16 @@ export function mealPath(motion, hand, ease) {
         offset.x += pierce.x;
         offset.z += draw * (1 - reset);
         offset.y = .054 + (pierce.y - .054) * load;
-      } else if (course && !spoon) {
-        const centre = new Vector3(0, .013, 0).applyQuaternion(start);
-        offset.x -= centre.x;
-        offset.z -= centre.z;
       }
       offset.multiplyScalar(1 - travel).addScaledVector(arc, 4 * travel * (1 - travel));
-      const meal = course && { index, x, step: -serving * width, shift, draw, take, remaining: count - index - take, swallow, pin };
-      if (pin) {
-        // Bring the bite level with the lips before moving it in. Draw
-        // the tines out as the lips close, ahead of the downward stroke.
+      const meal = course && { index, x, step: -serving * width, shift, draw, take, remaining: count - index - take, swallow, depth,
+        pin: pin && pinned(pin) };
+      if (meal) {
+        // Bring the bite in front of the lips before moving it in along
+        // the handle. Draw the fork out the same way once they have shut.
         const entering = ease((time - .35) / .48) * ease((lift - time) / .31);
-        meal.transfer = ease((close + .015) / .19);
-        meal.withdrawal = .046 * ease((close - .18) / .37) * ease((lift + bite + .78 - time) / .54);
-        offset.z += .046 * entering + meal.withdrawal;
+        meal.withdrawal = .046 * ease((close - .11) / .27) * ease((lift + bite + .78 - time) / .54);
+        offset.addScaledVector(shaftAxis.clone().applyQuaternion(rotation), .046 * entering + meal.withdrawal);
       }
       const face = { approach: travel, ready, openJaw, strip, pulse, swallow, seal, glance, eaten, handheld, meal };
       if (!cut) return { ...face, rotation, offset };
@@ -194,26 +199,27 @@ export function eating(entry, move) {
   entry.gaze.weight *= tracking;
   entry.eyes = { yaw: 0, pitch: 19 * ready - 4 * glance };
   entry.joints.spine.lean += (meal ? 14 : 6) * ready;
-  entry.joints.head = { ...entry.joints.head, pitch: ready * (meal ? 15 : 9) + pulse * 1.9 - swallow * 4 };
+  entry.joints.head = { ...entry.joints.head, pitch: ready * (meal ? 8 : 9) + pulse * 1.9 - swallow * 4 };
   entry.tongue = { ...entry.tongue, low: .72 * openJaw, velar: .85 * swallow };
-  entry.morphs = { ...entry.morphs, jaw_open: .61 * openJaw + .15 * strip + (meal?.pin ? .27 : .20) * pulse,
+  entry.morphs = { ...entry.morphs, jaw_open: (meal ? .66 : .61) * openJaw + .24 * strip + (meal?.pin ? .27 : .20) * pulse,
     expr_lip_seal: move.seal, expr_lip_part: .25 * openJaw, expr_lip_press: .21 * strip,
     expr_cheek_puff_l: .26 * pulse, expr_cheek_puff_r: .12 * pulse,
     expr_lip_pucker: .22 * swallow };
 }
 
 export function meetBite(p, move, lips) {
-  const { lower, upper } = lips();
-  // The bite leaves the tines while the mouth is still open. Move the
-  // entire portion beyond both lip edges before the lips close on it.
-  if (move.meal?.pin && move.meal.transfer) {
-    const inside = lower.clone().lerp(upper, .5);
-    inside.z = Math.min(lower.z, upper.z) - Math.hypot(.5 * move.meal.step, .009, .012) - .002;
-    move.meal.inside = inside.toArray();
-  }
-  const point = lower.lerp(upper, .5);
+  const { lower, upper, inward } = lips();
+  const point = lower.clone().lerp(upper, .5);
   const tool = move.support ?? move;
-  if (move.handheld) point.sub(new Vector3(0, .133, 0).applyQuaternion(tool.rotation));
-  point.z -= move.handheld ? .003 : move.meal?.pin ? .006 : .015;
+  if (move.handheld) {
+    point.sub(new Vector3(0, .133, 0).applyQuaternion(tool.rotation));
+    point.z -= .003;
+  } else {
+    // The whole mouthful passes both lips before they close behind it.
+    const { depth, pin } = move.meal ?? { depth: .015 };
+    const edge = Math.abs(upper.sub(lower).dot(inward)) / 2;
+    point.addScaledVector(inward, edge + depth);
+    if (pin) point.sub(new Vector3().fromArray(pin.position).applyQuaternion(tool.rotation));
+  }
   p.sub(tool.offset).lerp(point, move.approach).add(tool.offset);
 }
