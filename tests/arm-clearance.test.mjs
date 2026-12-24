@@ -274,7 +274,7 @@ for (const file of folder ? await readdir(folder) : []) {
 // The crossing checks above leave out the upper arm, because it rests against the
 // side. This one says how deep it may lie there and how far it may stand off.
 for (const [family, build, wardrobe, widest] of [['female', undefined, ['basic_top', 'jeans'], 12], ['male', 'soft', ['basic_top', 'jeans'], 13], ['male', 'soft', ['peacoat', 'trousers'], 18]]) {
-  test(`the upper arm of a ${family} figure in a ${wardrobe[0]} rests against the side and hardly sinks in`, async () => {
+  test(`the upper arm of a ${family} figure in a ${wardrobe[0]} rests against the side and hardly sinks in`, { skip: !folder && 'set HUMAN_BASES' }, async () => {
     const h = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build, wardrobe, level: 'live' });
     release(h);
     const helpers = createHelperDriver(h), degrees = opening(h, 'l') * 180 / Math.PI;
