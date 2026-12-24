@@ -123,6 +123,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
+  yield;
 
   // Retain a continuous strip of calf well inside the opening even at
   // maximum pull, including on the higher and shorter boot patterns.
