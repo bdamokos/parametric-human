@@ -341,13 +341,21 @@ def targets(ctx):
     # Drawn together and forward, like the neck of a pouch. The jaw opens it.
     # At rest the corners lie higher than the middle. They come down level with
     # it, or the opening would be a half moon, and the upper lip covers the teeth.
-    near, wide = lip.near(12, 34), lip.near(14, 46)
+    # The pull inwards dies out below the nose, which stands on bone and gristle.
+    below = smooth(25, 3, (p[:, 2]-seam[2])/k)
+    near, wide = lip.near(12, 34), lip.near(13, 42)*below
     line = .5*(lip.column(p, 1)+lip.column(p, -1))[:, 2]/k
     level = line[np.argmin(abs(c.across)+abs(c.d)/9)]-line
     move = lip.push(near, forward=6.4*(.45+.55*soft))
-    move += lip.push(wide, wide=-.49)+lip.push(near, up=1.7*level-1.5)
-    move = lip.roll(move, -10, 1, near*soft)
-    move = lip.roll(move, -12, -1, near*soft)
+    # The upper lip comes down over its teeth, so the line between them sinks in the middle.
+    move += lip.push(wide, wide=-.43)+lip.push(near, up=1.7*level-1.5-1.8*lip.body(2))
+    # What the mouth loses in width the red gains in height, but only in the
+    # middle: seen from the front it is a lens that tapers to the corners.
+    red = smooth(0, 8, c.d)*smooth(26, 9, c.d)
+    side = smooth(.25, .75, abs(c.across))*smooth(1, .85, abs(c.across))
+    move += lip.push(red*(lip.body(2)-.75*side), up=2.4*lip.top-lip.low, forward=1.8*lip.top)
+    move = lip.roll(move, -18, 1, near*soft)
+    move = lip.roll(move, -10, -1, near*soft)
     ctx.expression['expr_lip_pucker'] = lip.full(lip.meet(move))
 
     # Undo what the jaw does to the lips. The runtime scales it to the opening.
@@ -361,8 +369,7 @@ def targets(ctx):
     move = lip.roll(zero, 27, -1, lower*middle)
     move += lip.push(lower*lip.low*middle, forward=-3.3, up=.8)
     move += lip.push(lower*corner, up=.9)
-    move += lip.push(upper*lip.top*soft, forward=.3, up=1.3)
-    move = lip.roll(move, -5, 1, upper*soft)
+    move += lip.push(upper*lip.top*soft, forward=.3, up=.2)
     # Beside the bite the lips stay together.
     move += (lip.meet(move)-move)*smooth(.45, .8, abs(c.across))[:, None]
     move += part*(gap*(.74*lip.low-.26*lip.top)[:, None]*near)
@@ -379,14 +386,14 @@ def targets(ctx):
     out['expr_lip_roll'] = lip.full(lip.meet(move))
 
     # Forward, open and flared, with the corners drawn in.
-    near, wide, broad = lip.near(12, 38), lip.near(14, 52), lip.body(4)
+    near, wide, broad = lip.near(12, 38), lip.near(13, 44)*below, lip.body(4)
     move = lip.push(near, forward=7.4*(.5+.5*soft))
     move += lip.push(wide, wide=-.40)
     move = lip.roll(move, -24, 1, near*soft)
     move = lip.roll(move, -26, -1, near*soft)
     # Round the opening: the lips give way most halfway to the corners.
     round_ = 4*c.across**2*(1-c.across**2)
-    move += lip.push(near, up=(1.5*broad+.5*round_)*lip.top-(2.0*broad+1.9*round_)*lip.low)
+    move += lip.push(near, up=(.5*round_-.6*broad)*lip.top-(2.0*broad+1.9*round_)*lip.low)
     out['expr_lip_funnel'] = lip.full(move)+.08*jaw
 
     # The lower lip alone, held down in a broad curve and against the lower teeth.
@@ -459,22 +466,32 @@ def line(ctx):
     ids = c.ids[c.inside]
     d = c.d[c.inside]
     x, a, h = frame.inverse(ctx.rest[ids]).T
-    # Distance in front of the upper arch, measured along its normal.
-    sizes = np.array(teeth.UPPER, float)
-    curve = teeth.arch(sizes[:, 0].sum(), oral.WIDTH[1])(np.linspace(0, sizes[:, 0].sum(), 400))
-    curve = np.concatenate((curve[:0:-1]*[-1, 1], curve))
-    normal = np.gradient(curve, axis=0)
-    normal = np.column_stack((normal[:, 1], -normal[:, 0]))/np.linalg.norm(normal, axis=1, keepdims=True)
+
+    def beside(jaw, flat):
+        """How far points lie in front of the crowns of a row, the way
+        out from there and how far along the row they are."""
+        sizes = np.array(teeth.UPPER if jaw > 0 else teeth.LOWER, float)
+        curve = teeth.arch(sizes[:, 0].sum(), oral.WIDTH[jaw])(np.linspace(0, sizes[:, 0].sum(), 400))
+        curve = np.concatenate((curve[:0:-1]*[-1, 1], curve))+[0, 0 if jaw > 0 else oral.OVERJET]
+        normal = np.gradient(curve, axis=0)
+        normal = np.column_stack((normal[:, 1], -normal[:, 0]))/np.linalg.norm(normal, axis=1, keepdims=True)
+        nearest = np.argmin(((flat[:, None]-curve[None])**2).sum(axis=-1), axis=1)
+        depth = np.abs(np.linspace(-1, 1, len(curve)))[nearest]
+        crown = np.interp(depth, (0, .2, .35, .48, 1), (1.9, 2.2, 3.2, 3.5, 4))
+        return ((flat-curve[nearest])*normal[nearest]).sum(axis=1)-crown, normal[nearest], depth
+
     flat = np.column_stack((x, a))
-    nearest = np.argmin(((flat[:, None]-curve[None])**2).sum(axis=-1), axis=1)
-    beyond = ((flat-curve[nearest])*normal[nearest]).sum(axis=1)
-    depth = np.abs(np.linspace(-1, 1, len(curve)))[nearest]
-    crown = np.interp(depth, (0, .2, .35, .48, 1), (1.9, 2.2, 3.2, 3.5, 4))
+    beyond, normal, depth = beside(1, flat)
     fold = smooth(9, 14, abs(h-1))*smooth(-9, -15, d)
-    need = crown+.35+fold*2.6
     sides = (depth < .96) & (a < 46)
-    lift = np.where(sides, np.maximum(0, need-beyond), 0)
-    flat = flat+lift[:, None]*normal[nearest]
+    flat = flat+np.where(sides, np.maximum(0, .35+fold*2.6-beyond), 0)[:, None]*normal
+    # Behind the corners the cheeks rest on the teeth, below the bite on the lower row.
+    # Level with the corners they keep room for a smile, which pulls them back.
+    room = .8+2.6*smooth(.5, .15, abs(c.upper[c.inside]))
+    for jaw, part in ((1, smooth(-4, 0, h)), (-1, smooth(0, -4, h))):
+        beyond, normal, depth = beside(jaw, flat)
+        rest = part*sides*(1-fold)*smooth(-4, -12, d)*smooth(.2, .4, depth)
+        flat = flat-(rest*np.maximum(0, beyond-room))[:, None]*normal
     # The folds end where the lips leave the jaws, a little beyond the gums.
     h = np.where(h > 17.5, 17.5+.25*(h-17.5), np.where(h < -19, -19+.4*(h+19), h))
     # Leave the lips their thickness.

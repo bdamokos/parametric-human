@@ -15,7 +15,7 @@ const SLOPE = 2;           // steepest slope the map can hold
 const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
-const SMILE = [[.05, .436], [.0585, .452], [.078, .498], [.1, .538], [.117, .572], [.122, .606]];
+const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.121, .572], [.124, .606]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its

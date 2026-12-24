@@ -19,6 +19,7 @@ RISE = 9.3     # travel of the cheek above the smile fold
 ROUND = 6      # how far it comes forward under the eye
 APPLE = 5.5    # how far the cheek stands out beside the smile fold
 DENT = 1.4     # and how deep the skin of the lip lies along it
+FOLD = 55      # length of that fold
 DIMPLE = 1.3   # depth of the pit beside the corner of the mouth
 NOOK = 1.4     # depth of the hollow that the corner itself lies in
 PRESS = 1.2    # and height of the roll of cheek that presses on it
@@ -31,6 +32,7 @@ FOLLOW = 32    # how far from the corner of the mouth the skin still goes along 
 TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
 FLESH = 2      # what stays between the skin around the lips and what lies behind it
 LAUGH = .3     # how far the upper lip is raised in a laugh
+OPEN = .5      # and how far the jaw drops
 CALM = .3      # share of a polite smile in the face at rest
 MUSCLE = .02   # and how firmly the muscle moves the cheek
 SHARE = {'expr_smile_duchenne': (1, 1), 'smile': (.6, 0), 'expr_smile_social_l': (.55, 0), 'expr_smile_social_r': (.55, 0)}
@@ -81,6 +83,20 @@ def fold(skin, front, cx, cz):
     run = np.gradient(curve, axis=0)[i]
     side = np.sign((flat[:, 1]-curve[i, 1])*run[:, 0]-(flat[:, 0]-curve[i, 0])*run[:, 1])
     return side*gap.min(axis=1), i/(len(t)-1)
+
+
+def comb(moved, beside, run, near):
+    """A movement of the skin evened out along the fold, and kept as it is across it.
+    A row of triangles pressed together more than the next would bend the line."""
+    out = np.zeros_like(moved)
+    for i in near:
+        db, dr = beside[i, None]-beside[i], run[i, None]-run[i]
+        weight = np.exp(-.5*((dr/5)**2+(db/2)**2))
+        basis = np.stack((np.ones_like(db), db, db**2, dr), axis=2)
+        left = np.einsum('ij,ijk,ijl->ikl', weight, basis, basis)+1e-6*np.eye(4)
+        right = np.einsum('ij,ijk,jc->ikc', weight, basis, moved[i])
+        out[i] = np.linalg.solve(left, right)[:, 0]
+    return out
 
 
 def plump(source, rest):
@@ -174,6 +190,9 @@ def lift(source, rest, eyes, chart, expression, gums):
     dent = np.exp(-.5*((beside+2.5)/3)**2)*np.interp(along, (0, .1, .5, .9, 1), (.2, .7, 1, .3, 0))
     pit = np.exp(-.5*(np.hypot(d-cx-10, z-cz-1)/4.2)**2)
     shape = (APPLE*swell-DENT*dent-DIMPLE*pit)*face*smooth(-9, -17, z)
+    run = along*FOLD
+    near = [np.flatnonzero((abs(beside) < 14) & (away > 2) & (face > .5) & (side*x > 0) & (along > 0) & (along < 1)) for side in (1, -1)]
+    line = smooth(7, 4, abs(beside))*smooth(0, .08, along)*smooth(1, .9, along)*smooth(5, 9, away)*face
     # The mouth ends in a hollow with a roll of cheek beside it, skin and lining alike.
     reach = np.hypot(d-cx, z-cz)
     nook = NOOK*np.exp(-.5*(reach/2.8)**2)-PRESS*np.exp(-.5*((reach-6)/2.2)**2)*smooth(-1, 4, d-cx)
@@ -193,6 +212,7 @@ def lift(source, rest, eyes, chart, expression, gums):
         new[close] += hold[:, None]*(expression[name][chart.ring[nearest]]/MM-new[close])
         new[:, 1] += cheek*half*nook
         new += WING*cheek*np.reshape(half, (-1, 1))*expression['expr_nostril_flare'][source.body]/MM
+        new += line[:, None]*(comb(new, beside, run, near)-new)
         # The ring round the eye draws both lids together, the lower one most.
         new[:, 2] += ring*(LID*lid-HOOD*hood)*face
         new[:, 1] -= ring*(.4*lid+ROLL*roll)*face
@@ -207,6 +227,10 @@ def lift(source, rest, eyes, chart, expression, gums):
     half = smooth(-8, 8, rest[:, :1]/MM)
     expression[left] += half*more
     expression[right] += (1-half)*more
+    # The open jaw draws the skin under the nose tight, close to what lies behind it.
+    laugh += LAUGH*more+OPEN*expression['expr_jaw_drop']
+    more = (cover(chart, rest, laugh, gums)-laugh)/OPEN
+    expression['expr_jaw_drop'][chart.ids] += smooth(0, .2, chart.upper)[:, None]*more[chart.ids]
 
 
 def calm(rest, expression):

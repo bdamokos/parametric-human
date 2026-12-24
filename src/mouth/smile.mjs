@@ -7,7 +7,7 @@
 // would look like a shout.
 import { smooth } from './lips.mjs';
 
-const { abs, max, min } = Math;
+const { abs, hypot, max, min } = Math;
 // Targets that drop the jaw, and how far as a share of the first.
 const JAWS = Object.entries({ jaw_open: 1, expr_jaw_drop: .55, expr_lip_part: .14 });
 // Lips that close, fold or push forward are not free to part.
@@ -19,6 +19,8 @@ const RAISE = 2.7;       // millimetres that the edge of the upper lip rises to 
 const STAY = 5;          // and that the lower lip stays behind
 const PART = [.2, .95];  // strengths of a felt smile between which the lips part
 const THICK = 1;         // millimetres of flesh that stay between the skin and the lining
+const TIGHT = 3;         // millimetres of room that are always enough
+const EVEN = .1;         // millimetres that the room may grow over one millimetre of skin
 const WIDE = .25;        // the opening of the jaw at which every smile bares the teeth
 
 /**
@@ -56,13 +58,12 @@ export function tightness(weights) {
  * the lining of the lips at rest, in a full smile or in a laugh. A child has
  * little there.
  */
-export function slackOf({ d, plain }, rest, deltas) {
-  const lining = [], out = new Float32Array(d.length).fill(Infinity);
-  d.forEach((away, v) => plain[v] && away < -2 && away > -40 && lining.push(3 * v));
+export function slackOf({ d, up, lining }, rest, deltas) {
+  const out = new Float32Array(d.length).fill(Infinity);
   const [felt, ...raise] = [FELT, 'expr_upper_lip_raise_l', 'expr_upper_lip_raise_r'].map(name => deltas.get(name));
   for (const [smiles, laughs] of [[0, 0], [1, 0], [1, .5]]) {
     const at = i => rest[i] + smiles * (felt?.[i] ?? 0) + laughs * ((raise[0]?.[i] ?? 0) + (raise[1]?.[i] ?? 0));
-    const sheet = lining.map(q => [at(q), at(q + 1), at(q + 2)]);
+    const sheet = lining.map(([v, w]) => [0, 1, 2].map(c => (at(3 * v + c) + at(3 * w + c)) / 2));
     d.forEach((away, v) => {
       if (away < 2 || away > 36) return;
       const x = at(3 * v), h = at(3 * v + 2);
@@ -76,6 +77,13 @@ export function slackOf({ d, plain }, rest, deltas) {
       // Beyond the edge of the lining nothing is in the way.
       out[v] = min(out[v], max(0, sum / total - at(3 * v + 1) - THICK) + 9 * smooth(2.5, 5, beside ** .5));
     });
+  }
+  // The skin bends evenly: beside a point that has to stay, others stay as well.
+  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), tight = skin.filter(v => out[v] < TIGHT), own = out.slice();
+  for (const v of skin) for (const w of tight) {
+    if (up[v] > 0 !== up[w] > 0) continue;
+    const apart = hypot(rest[3 * v] - rest[3 * w], rest[3 * v + 1] - rest[3 * w + 1], rest[3 * v + 2] - rest[3 * w + 2]);
+    out[v] = min(out[v], own[w] + EVEN * apart);
   }
   return out;
 }

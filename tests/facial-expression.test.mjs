@@ -117,15 +117,17 @@ test('the seed mirrors the leading corner, brow and head motion, with a delayed 
   assert.equal(sides.size, 2);
 });
 
-// A laugh that beats on without a breath, or beats in the jaw alone, looks like
-// a machine.
+// A laugh that beats on evenly, without a breath or in the jaw alone looks like a
+// machine.
 test('a laugh comes in groups of bursts, each on one breath, and every burst carries the whole face', () => {
   for (const name of ['belly_laugh', 'nervous_laughter']) for (const seed of [2, 7]) {
     const p = plan(name, seed), laugh = Array.from({ length: 1201 }, (_, i) => sample(p, i / 100));
     const pulse = laugh.map(f => f.breathCue.laughPulse), air = laugh.map(f => f.breathCue.laughAir);
     const peaks = pulse.flatMap((x, i) => i > 40 && x > .02 && x > pulse[i - 1] && x >= pulse[i + 1] ? [i] : []);
     const gaps = peaks.slice(1).map((i, n) => i - peaks[n]), breaths = gaps.filter(gap => gap > 40);
-    for (const gap of gaps) assert.ok(gap >= 16 && gap <= 27 || gap > 40, gap + ' ms / 10 between bursts');
+    for (const gap of gaps) assert.ok(gap >= 12 && gap <= 28 || gap > 40, gap + ' ms / 10 between bursts');
+    const beats = gaps.filter(gap => gap <= 28);
+    assert.ok(Math.max(...beats) > 1.25 * Math.min(...beats), 'even beats: ' + beats);
     between(breaths.length, 4, 6);
     peaks.slice(1).forEach((i, n) => {
       if (gaps[n] > 40) return assert.ok(air[i] > air[peaks[n]] + .4, 'a new breath');

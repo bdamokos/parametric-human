@@ -59,12 +59,12 @@ def enamel(size):
     u, v = grid((size, size))
     t = (v-.04)/.75
     face = np.exp(-((u-.25)/.2)**2)
-    body = mix((.885, .835, .735), (.80, .69, .53), smooth(.45, 1.05, t))
+    body = mix((.880, .820, .700), (.78, .66, .48), smooth(.30, 1.05, t))
     # The tip has no dentine behind it: cooler and darker against the open mouth.
     edge = smooth(.27, .02, t+.02*noise((size, size), 14, 3, (1, .15)))
     body = mix(body, (.745, .770, .775), .62*edge)
     halo = np.exp(-((t-.015)/.022)**2)
-    body = mix(body, (.87, .84, .77), .5*halo)
+    body = mix(body, (.86, .83, .75), .35*halo)
     streak = noise((size, size), 60, 5, (1, .06))
     cloud = noise((size, size), 9, 8)
     body *= (1+.010*streak*face+.014*cloud)[..., None]
@@ -112,19 +112,19 @@ def papillae(size):
     middle = np.exp(-((u-.25)/.10)**2)
     broad = noise(shape, 9, 21)
     velvet = noise(shape, 150, 22, (.7, 1))
-    colour = mix((.660, .290, .300), (.800, .455, .430), top)
+    colour = mix((.600, .245, .255), (.700, .355, .345), top)
     # A thin pale coat gathers in the middle and towards the back.
     coat = top*np.clip(.20+.62*middle*smooth(.98, .62, v)+.12*broad, 0, .85)
-    colour = mix(colour, (.835, .655, .600), .62*coat)
-    colour = mix(colour, (.735, .335, .325), .55*top*smooth(.80, .97, v))
+    colour = mix(colour, (.760, .530, .490), .5*coat)
+    colour = mix(colour, (.660, .280, .275), .55*top*smooth(.80, .97, v))
     spots = dots(shape, 1500*size//512, 3.1*size/512, 23, top*(.10+.9*smooth(.55, .95, v))*(1-.6*middle))
-    colour = mix(colour, (.720, .270, .265), .55*spots)
+    colour = mix(colour, (.640, .230, .230), .4*spots)
     veins = np.exp(-(np.abs(u-.75+.012*np.sin(9*v))/.020-3.1)**2)+np.exp(-(np.abs(u-.75+.01*np.sin(7*v+1))/.020-3.4)**2)
     colour = mix(colour, (.400, .200, .360), .30*np.clip(veins, 0, 1)*(1-top)*smooth(.95, .8, v))
     colour = colour*(1+.030*broad+.035*velvet*top)[..., None]
     groove = -np.exp(-((u-.25-.004*np.sin(23*v))/.006)**2)*smooth(.93, .75, v)
     height = 1.0*velvet*top*(.45+.55*coat)+2.0*spots+1.6*groove+.35*broad
-    return colour, relief(height, .42)
+    return colour, relief(height, .2)
 
 
 def build(size):
