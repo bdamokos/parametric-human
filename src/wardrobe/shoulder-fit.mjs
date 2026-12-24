@@ -176,8 +176,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const worn = Float64Array.from(sheet.ids, i => .03 * (1 - smoothstep(P[3 * i + 1] - belt, .04, .10)));
     const flesh = skin.points, body = half({ position: flesh, index: skin.index }, i => side * flesh[3 * i] > -.05 && flesh[3 * i + 1] > belt - .04
       && !share(skin.attributes, i, /^(hand|head)/) && !(p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32 && share(skin.attributes, i, limb) > .3));
-    const carry = skinned(attributes, sheet.ids);
-    const frame = frames(points, sheet.index), beside = around(sheet.index, hold.length), cells = new Map(), cell = v => floor(v / .05) + 512;
+    // The stitches beside the seam round the armhole.
+    const onSleeve = sheet.ids.map(i => sleeved(i) > .5), carry = skinned(attributes, sheet.ids);
+    const frame = frames(points, sheet.index), beside = around(sheet.index, hold.length), seam = [...hold.keys()].filter(n => beside[n].some(m => onSleeve[m] !== onSleeve[n])), cells = new Map(), cell = v => floor(v / .05) + 512;
     for (let v = 0; v < hold.length; v++) {
       const key = (cell(points[3 * v]) * 1024 + cell(points[3 * v + 1])) * 1024 + cell(points[3 * v + 2]);
       if (!cells.has(key)) cells.set(key, []);
@@ -212,9 +213,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       const over = under(C, i, .025);
       return over < 0 || collar[over] || sleeved(sheet.ids[over]) > .2 ? -1 : over;
     }, joint, side).map(list => [...new Set(list.flatMap(v => [v, ...beside[v]]))].filter(v => !collar[v]));
-    const solve = shoulderShell({ points, patches, index: sheet.index, skin: carry, hold, collar, lift, worn, high, sleeve: Uint8Array.from(sheet.ids, i => sleeved(i) > .5), fabric,
+    const solve = shoulderShell({ points, patches, index: sheet.index, skin: carry, hold, collar, lift, worn, high, sleeve: Uint8Array.from(onSleeve), fabric,
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
-    return { points, index: sheet.index, pit: { x: joint.x, y: joint.y - .13 }, beside, cells, hold, slip, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
+    return { points, index: sheet.index, pit: { x: joint.x, y: joint.y - .13 }, seam, beside, cells, hold, slip, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
   }
 
   // Stitches under each small piece sewn on, such as a crest or a pocket with
@@ -237,7 +238,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   }
 
   // Tie points of the cut to the net round them, given their normals.
-  function* tie(P, lit, { points, index, pit, beside, cells, hold, slip, low, side, deep, tight, slope, frame: { normal, first, second } }) {
+  function* tie(P, lit, { points, index, pit, seam, beside, cells, hold, slip, low, side, deep, tight, slope, frame: { normal, first, second } }) {
     const size = hold.length, step = new Int32Array(size).fill(-1), reach = .05, cell = v => floor(v / reach) + 512;
     const apart = new Float64Array(size), found = new Int32Array(size), reached = new Int32Array(size), ring = new Int32Array(size);
     const faces = beside.map(() => []), wall = new Triangle(), spot = new Vector3(), foot = new Vector3(), best = new Vector3(), flat = new Vector3(), out = new Vector3(), lean = new Vector3();
@@ -301,7 +302,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       const crease = edge ? 0 : smoothstep(bent, .02, .08) * (1 - smoothstep(hypot(x - pit.x, y - pit.y), .06, .10));
       // A raised arm draws the cloth round the armpit smooth. What gathers it in
       // the pattern, such as the groove of the seam, goes flat on the net.
-      const even = edge ? 0 : 1 - smoothstep(hypot(x - pit.x, y - pit.y), .09, .15);
+      let even = edge ? 0 : 1 - smoothstep(hypot(x - pit.x, y - pit.y), .09, .15);
+      if (even) even *= 1 - smoothstep(seam.reduce((d, n) => min(d, hypot(points[3 * n] - x, points[3 * n + 1] - y, points[3 * n + 2] - z)), 1), .03, .06);
       let least = Infinity, on = -1;
       if (crease) {
         spot.set(x, y, z);
