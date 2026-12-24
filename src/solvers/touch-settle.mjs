@@ -41,13 +41,14 @@ export function meet(skin, parts, at, reach, visit) {
     if ([0, 1, 2].some(k => B[k] - far > box[3 + k] || box[k] - far > B[3 + k])) continue;
     // A point that was far from the surface and has moved little is still far.
     let free = part.free?.get(skin);
-    if (!free) (part.free ??= new Map()).set(skin, free = { at: new Float64Array(3 * skin.count), far: new Float64Array(skin.count) });
+    if (!free) (part.free ??= new Map()).set(skin, free = { at: new Float64Array(3 * skin.count), far: new Float64Array(skin.count), face: new Int32Array(skin.count).fill(-1), near: new Map() });
     for (let i = 0; i < skin.count; i++) {
       const x = W[3 * i], y = W[3 * i + 1], z = W[3 * i + 2], u = x - free.at[3 * i], v = y - free.at[3 * i + 1], w = z - free.at[3 * i + 2];
       const rest = free.far[i] - reach;
       if (rest > 0 && u * u + v * v + w * w < rest * rest) continue;
       if (x < B[0] - far || y < B[1] - far || z < B[2] - far || x > B[3] + far || y > B[4] + far || z > B[5] + far) continue;
-      const hit = nearest(part, x, y, z, .02);
+      const hit = nearest(part, x, y, z, .02, free.face[i]);
+      if (hit) free.face[i] = found.face;
       free.far[i] = hit && found.gap < 0 ? 0 : found.far;
       free.at[3 * i] = x; free.at[3 * i + 1] = y; free.at[3 * i + 2] = z;
       if (!hit) continue;
@@ -66,7 +67,7 @@ export function meet(skin, parts, at, reach, visit) {
       visit(part, found.gap, n, p.set(x, y, z), [[i, 1]], -1);
     }
     // Points of the surface inside the hand: a rim, an ear, a nose.
-    surfaceInHand(skin, W, part, box, Math.min(reach, .003), visit);
+    surfaceInHand(skin, W, part, box, Math.min(reach, .003), free.near, visit);
   }
 }
 
@@ -107,7 +108,7 @@ function encloses(W, faces, list, x, y, z) {
   }
   return sum > 0;
 }
-function surfaceInHand(skin, W, part, box, reach, visit) {
+function surfaceInHand(skin, W, part, box, reach, last, visit) {
   const { points } = part, { fans, faces } = skin;
   let cells = null;
   for (const v of part.vertices) {
@@ -115,14 +116,19 @@ function surfaceInHand(skin, W, part, box, reach, visit) {
     if (x < box[0] - reach || y < box[1] - reach || z < box[2] - reach || x > box[3] + reach || y > box[4] + reach || z > box[5] + reach) continue;
     cells ??= handCells(skin, W);
     let best = .008 ** 2, near = -1;
-    const lo = t => Math.floor((t - .008) / CELL) + 512, hi = t => Math.floor((t + .008) / CELL) + 512;
+    const closer = i => {
+      const d = (W[3 * i] - x) ** 2 + (W[3 * i + 1] - y) ** 2 + (W[3 * i + 2] - z) ** 2;
+      if (d < best) { best = d; near = i; }
+    };
+    // Start from the point that was nearest before: most cells drop out at once.
+    if (last.has(v)) closer(last.get(v));
+    const lo = t => Math.floor((t - .008) / CELL), hi = t => Math.floor((t + .008) / CELL), off = (c, at) => Math.max(c * CELL - at, at - (c + 1) * CELL, 0) ** 2;
     for (let i = lo(x); i <= hi(x); i++) for (let j = lo(y); j <= hi(y); j++) for (let k = lo(z); k <= hi(z); k++) {
-      const list = cells.get((i * 1024 + j) * 1024 + k);
-      if (list) for (const i of list) {
-        const d = (W[3 * i] - x) ** 2 + (W[3 * i + 1] - y) ** 2 + (W[3 * i + 2] - z) ** 2;
-        if (d < best) { best = d; near = i; }
-      }
+      if (off(i, x) + off(j, y) + off(k, z) >= best) continue;
+      const list = cells.get(((i + 512) * 1024 + j + 512) * 1024 + k + 512);
+      if (list) for (const i of list) closer(i);
     }
+    if (near >= 0) last.set(v, near);
     if (near < 0) continue;
     let least = Infinity, own = -1, s = 0, t = 0, r = 0;
     n.set(0, 0, 0);

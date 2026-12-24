@@ -215,37 +215,63 @@ function region(r, kind, { centre, radius, skip, axes }) {
   return { ...part, open, cells, seen: new Uint32Array(count), stamp: 0 };
 }
 
+// The middle of every face and how far its corners are from it.
+function ballsOf({ faces, points: P }) {
+  const count = faces.length / 3, balls = new Float64Array(4 * count);
+  for (let f = 0; f < count; f++) {
+    const ids = [3 * faces[3 * f], 3 * faces[3 * f + 1], 3 * faces[3 * f + 2]], at = [0, 1, 2].map(k => (P[ids[0] + k] + P[ids[1] + k] + P[ids[2] + k]) / 3);
+    balls.set([...at, Math.max(...ids.map(i => Math.hypot(P[i] - at[0], P[i + 1] - at[1], P[i + 2] - at[2]))) + 1e-6], 4 * f);
+  }
+  return balls;
+}
+
 // The nearest face of one region: signed gap (negative inside), the point and
 // the outward normal. Returns false when nothing is within reach.
 // `far` is a distance that certainly holds no surface, also when it fails.
+// `hint` is a face that is probably near.
 export const found = { far: 0, gap: 0, face: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, w: 0 };
-export function nearest(part, x, y, z, reach) {
+export function nearest(part, x, y, z, reach, hint = -1) {
   const { cells, points: P, faces, normals, open, seen } = part, stamp = ++part.stamp;
+  // Fine skin has hundreds of faces in a cell. Most are ruled out by the ball
+  // around them, and more so when the search starts from a face close by.
+  const balls = part.balls ??= ballsOf(part);
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), cz = Math.floor(z / CELL), rings = Math.ceil(reach / CELL);
-  let least = reach * reach, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
+  let least = reach * reach, near = reach, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
+  const look = f => {
+    seen[f] = stamp;
+    const k = 4 * f, bx = balls[k] - x, by = balls[k + 1] - y, bz = balls[k + 2] - z, wide = near + balls[k + 3];
+    if (bx * bx + by * by + bz * bz > wide * wide) return;
+    const a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2];
+    closest(P, a, b, c, x, y, z);
+    const p = bary[0], q = bary[1], r = bary[2];
+    const dx = p * P[3 * a] + q * P[3 * b] + r * P[3 * c] - x, dy = p * P[3 * a + 1] + q * P[3 * b + 1] + r * P[3 * c + 1] - y, dz = p * P[3 * a + 2] + q * P[3 * b + 2] + r * P[3 * c + 2] - z;
+    const d = dx * dx + dy * dy + dz * dz;
+    if (d > least + 1e-13) return;
+    if (d < least - 1e-13 || face < 0) {
+      least = Math.min(d, least);
+      near = Math.sqrt(least) + 1e-6;
+      face = f; u = p; v = q; w = r;
+      nx = normals[3 * f]; ny = normals[3 * f + 1]; nz = normals[3 * f + 2];
+    } else {
+      nx += normals[3 * f]; ny += normals[3 * f + 1]; nz += normals[3 * f + 2];
+    }
+  };
+  if (hint >= 0) look(hint);
+  const off = (c, at) => Math.max(c * CELL - at, at - (c + 1) * CELL, 0);
   for (let ring = 0; ring <= rings; ring++) {
-    if (ring && (ring - 1) * CELL > Math.sqrt(least)) break;
-    for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
-      const shell = Math.max(Math.abs(i), Math.abs(j)) === ring;
-      for (let k = -ring; k <= ring; k += shell || !ring ? 1 : 2 * ring) {
-        const list = cells.get(key(cx + i, cy + j, cz + k));
-        if (!list) continue;
-        for (const f of list) {
-          if (seen[f] === stamp) continue;
-          seen[f] = stamp;
-          const a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2];
-          closest(P, a, b, c, x, y, z);
-          const p = bary[0], q = bary[1], r = bary[2];
-          const dx = p * P[3 * a] + q * P[3 * b] + r * P[3 * c] - x, dy = p * P[3 * a + 1] + q * P[3 * b + 1] + r * P[3 * c + 1] - y, dz = p * P[3 * a + 2] + q * P[3 * b + 2] + r * P[3 * c + 2] - z;
-          const d = dx * dx + dy * dy + dz * dz;
-          if (d > least + 1e-13) continue;
-          if (d < least - 1e-13 || face < 0) {
-            least = Math.min(d, least);
-            face = f; u = p; v = q; w = r;
-            nx = normals[3 * f]; ny = normals[3 * f + 1]; nz = normals[3 * f + 2];
-          } else {
-            nx += normals[3 * f]; ny += normals[3 * f + 1]; nz += normals[3 * f + 2];
-          }
+    if (ring && (ring - 1) * CELL > near) break;
+    for (let i = -ring; i <= ring; i++) {
+      const ex = off(cx + i, x);
+      if (ex > near) continue;
+      for (let j = -ring; j <= ring; j++) {
+        const ey = off(cy + j, y);
+        if (ex * ex + ey * ey > near * near) continue;
+        const shell = Math.max(Math.abs(i), Math.abs(j)) === ring;
+        for (let k = -ring; k <= ring; k += shell || !ring ? 1 : 2 * ring) {
+          const ez = off(cz + k, z);
+          if (ex * ex + ey * ey + ez * ez > near * near) continue;
+          const list = cells.get(key(cx + i, cy + j, cz + k));
+          if (list) for (const f of list) if (seen[f] !== stamp) look(f);
         }
       }
     }
