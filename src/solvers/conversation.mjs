@@ -27,7 +27,7 @@ function participant(input, seed) {
   if (!['thumb', 'index', 'pinky'].includes(countFrom)) throw new RangeError('Unknown finger counting style');
   const random = randomOf(seed, id, 'style');
   const hand = input.hand ?? (random() < .85 ? 'r' : 'l');
-  const rate = input.rate ?? 24 + 14 * random(), size = input.size ?? .76 + .46 * random();
+  const rate = input.rate ?? 28 + 14 * random(), size = input.size ?? .76 + .46 * random();
   const responsive = unit(input.responsive ?? .48 + .34 * random(), 'Responsiveness');
   if (!SIDES.includes(hand)) throw new RangeError('Expected preferred hand l or r');
   if (!Number.isFinite(rate) || rate < 0 || rate > 60) throw new RangeError('Gesture rate must be in [0, 60]');
@@ -44,6 +44,18 @@ function participant(input, seed) {
     id, eye: eye === undefined ? undefined : point(eye), root, hand, occupied: [...occupied], countFrom, rate, size, responsive, clasped,
     turns: [], gestures: [], hands: { l: [], r: [] }, emphasis: [], posture: [], responses: [], breaths: [], looks: [], blinks: [], rests: [],
   };
+}
+
+// How far a person can reach out before the hands meet somebody else's: half
+// the way to the nearest other person, and the direction of that person.
+function roomOf(person, people) {
+  const { root } = person;
+  let nearest;
+  for (const other of people) if (root && other !== person && other.root) {
+    const x = other.root.x - root.x, z = other.root.z - root.z, metres = .5 * Math.hypot(x, z);
+    if (!nearest || metres < nearest.metres) nearest = { metres, towards: Math.atan2(x, z) - root.yaw };
+  }
+  return nearest && { metres: nearest.metres, ahead: Math.cos(nearest.towards), left: Math.sin(nearest.towards) };
 }
 
 function stage(person, floor, members, opening, front) {
@@ -98,9 +110,9 @@ function strokesOf(person, turn, seed) {
   const loudest = accents.reduce((high, accent) => Math.max(high, accent.strength), 0);
   const quiet = loudest < .71 && randomOf(seed, person.id, from, 'still hands')() < .58;
   if (!person.rate || !person.size || quiet) return chosen;
-  const random = randomOf(seed, person.id, from, 'strokes'), liveliness = phrases.map(() => .6 * random());
+  const random = randomOf(seed, person.id, from, 'strokes'), liveliness = phrases.map(() => random());
   const budget = Math.max(1, Math.round(person.rate / 60 * (to - from) + random() - .5));
-  const scored = accents.map(accent => ({ accent, score: accent.strength + (accent.nuclear ? .16 : 0) + liveliness[accent.phrase] + .3 * random() }));
+  const scored = accents.map(accent => ({ accent, score: accent.strength + (accent.nuclear ? .16 : 0) + .6 * liveliness[accent.phrase] + .3 * random() }));
   scored.find(({ accent }) => accent.strength === loudest).score += 9;
   // Lively phrases get several strokes, but no long stretch stays without one.
   const alone = ({ t }) => Math.max(0, chosen.reduce((near, s) => Math.min(near, Math.abs(s.t - t)), 6) - 2.6);
@@ -111,7 +123,7 @@ function strokesOf(person, turn, seed) {
       return value > best.value ? { accent: entry.accent, value } : best;
     }, { value: -Infinity });
     if (!accent) break;
-    chosen.push({ ...accent, kind: 'accent', automatic: true, turn });
+    chosen.push({ ...accent, kind: 'accent', automatic: true, lively: liveliness[accent.phrase], turn });
   }
   const small = accents.filter(accent => accent.strength > .2 && !chosen.some(s => Math.abs(s.t - accent.t) < .4));
   return [...chosen, ...small.map(accent => ({ ...accent, automatic: true, small: true, turn }))].sort((a, b) => a.t - b.t);
@@ -355,6 +367,7 @@ export function planConversation({ participants, turns, seed = 0, opening = 110,
     for (const g of person.gestures) if (g.kind === 'point') {
       Object.assign(g, { lookFrom: g.from - .16, bodyFrom: g.from - .08 });
       person.looks.push({ from: g.lookFrom, to: g.release + .17, target: g.target, priority: 4 });
+    person.room = roomOf(person, people);
     }
     carry(person, floor, seed, from - 2);
     for (const track of [person.gestures, person.hands.l, person.hands.r, person.emphasis, person.posture, person.responses, person.breaths, person.looks, person.rests]) {

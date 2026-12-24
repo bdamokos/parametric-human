@@ -55,14 +55,15 @@ function handShape(pose) {
 
 // Turn a pose in arm lengths into a wrist, a palm and fingers in the world.
 function wristOf(pose, side, rig, t, seed) {
-  const { length, shoulder, upper = .53 * length } = rig.arms[side], [out, height, ahead, roll, flex, bend] = pose;
+  const { length, shoulder, upper = .53 * length } = rig.arms[side], [out, height, ahead, turned, bent, bend] = pose;
+  // A hand in the air is never quite still.
+  const stir = k => sampleMotorNoise(t, { seed, channel: (side === 'l' ? 210 : 220) + k, slowest: .16, fastest: 1.3 }).value;
+  const roll = turned + 3 * stir(2), flex = bent + 2.5 * stir(3);
   const forward = vector(rig.forward), outward = vector(rig.left).multiplyScalar(side === 'l' ? 1 : -1);
   // Seated hands stay clear of the lap.
   const up = rig.seated && height < -.5 ? -.5 - .08 * (1 - Math.exp((height + .5) / .08)) : height;
   const origin = vector(shoulder), arm = outward.clone().multiplyScalar(out).addScaledVector(Y, up).addScaledVector(forward, ahead);
-  // A hand in the air is never quite still.
-  const stir = k => .006 * sampleMotorNoise(t, { seed, channel: (side === 'l' ? 210 : 220) + k, slowest: .16, fastest: 1.3 }).value;
-  arm.addScaledVector(outward, stir(0)).addScaledVector(Y, stir(1)).multiplyScalar(length);
+  arm.addScaledVector(outward, .012 * stir(0)).addScaledVector(Y, .015 * stir(1)).multiplyScalar(length);
   const reach = clamp(arm.length(), .2 * length, .985 * length);
   arm.setLength(reach);
   // Where the elbow hangs: below the line to the wrist, a little out and back.
