@@ -171,7 +171,7 @@ function courtShoe(ctx, colors) {
 }
 
 export const eveningPump = {
-  slots: ['feet'],
+  slots: ['feet'], options: ['color', 'trim'],
   install({ figure, options, own }) {
     const body = skin(figure.lod[0]), points = fittedPositions(body);
     const simple = !figure.atLeast('cloth', 'woven'), build = pair(body, simple);

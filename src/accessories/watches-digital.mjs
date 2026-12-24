@@ -786,7 +786,7 @@ const worn = (id, make) => part(id, ['wrist_l', 'wrist_r'], ({ surfaces, side, o
   const turn = new Matrix4().makeBasis(point(0, side, 0), point(0, 0, -1), point(-side, 0, 0));
   make({ side, options, tier: tiers[figure.detail.trim] ?? 1, wrist: measure(surfaces, side),
     finish: (name, color, shapes, ...rest) => finish(name, color, shapes.map(shape => shape.applyMatrix4(turn)), ...rest) });
-}, { measure: dressedSurfaces });
+}, { measure: dressedSurfaces, options: ['time', 'readings'] });
 
 export const parts = {
   digital_watch: worn('digital_watch', everyday), steel_digital_watch: worn('steel_digital_watch', retro),
