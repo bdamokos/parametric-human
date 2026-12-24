@@ -105,14 +105,16 @@ Measured on the drawn meshes, every point of the hand against every surface arou
 - 34 places on head, trunk, arms, legs and the other hand, each once in light clothes and once in a shirt and coat with glasses and a hearing aid (the thigh with the trunk leaning 50°, the knee 85°);
 - eight whole gestures: chin on the fist, temple beside glasses, eye, heart over a coat, folded arms, praying hands, rubbing hands and a collar held with both hands.
 
-| At rest on the place | Typical | Worst case |
+| At rest on the place | Usual | Most |
 | --- | --- | --- |
-| Depth of the hand under skin, cloth or glasses | up to 1 mm | 2.4 mm, on the edge of a coat over the thigh |
-| Distance between the hand and what it touches | 0 mm | 0.4 mm |
+| Depth of the hand under skin, cloth or glasses | up to 1 mm | 2 mm |
+| Distance between the hand and what it touches | 0 mm | 0.2 mm |
 
-On the way there and back no gesture cuts in by more than 3 mm.
+One of the 816 touches goes deeper: the hand on the nape of an athletic woman in a peacoat has a fingertip 5 mm under the edge of the collar.
 
-`reached` is `false` where the arm is too short or the body in the way. In a coat that is the thigh of about half the figures at that lean, and the hanging upper arm (`biceps`) of a third.
+On the way there and back the hand cuts in by less than 3 mm. The exception is folding the arms, where the lower hand can brush up to 8 mm into the other sleeve as it passes.
+
+`reached` is `false` where the arm is too short or the body in the way, such as the hanging upper arm (`biceps`) of a broad figure in a coat.
 
 Straps, ears and hoods give up to 2 mm. The palm is hollow, so its middle stays clear while its rim rests.
 
@@ -126,7 +128,7 @@ A plan follows what happens under it later. A smile, a frown, a blink or a deep 
 | `preview`, `live` | Everything, in every frame. |
 | `crowd`, or `setLOD(1)` | The same arm and fingers, without the dents. [Bake a clip](crowd.md) with `pose: (human, t) => human.setPose(plan.pose(t))`. |
 
-Drawing a touch adds less than a millisecond to a frame. Planning takes 10 to 20 seconds for one hand and up to 50 for two, so plan ahead of time. A plan is worth keeping: its entries fit every figure with the same recipe at any level, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Hair is other hair at each level: it lies flat under a hand only at the level the plan was made at. Plans can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
+Drawing a touch adds less than a millisecond to a frame. Planning takes 10 to 20 seconds for one hand and up to about a minute for two, so plan ahead of time. A plan is worth keeping: its entries fit every figure with the same recipe at any level, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Hair is other hair at each level: it lies flat under a hand only at the level the plan was made at. Plans can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
 
 ## How it works
 
