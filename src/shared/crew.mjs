@@ -109,11 +109,11 @@ export function crewOf(work) {
       return job;
     },
     // The same in short steps, for a solver that is a generator. It hands back
-    // nothing when nobody can wait or there are no workers.
+    // nothing when there are no workers or whoever wants the result can't wait.
     * ask(data) {
       const job = hurried() ? null : crew.send(data);
       if (!job) return null;
-      while (!job.done && !hurried()) yield job.settled;
+      if (!job.done) yield job.settled;
       if (!job.done) job.drop();
       return job.result;
     },

@@ -97,7 +97,7 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
     }
     return [start, positions.length / 3];
   }
-  finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width });
+  finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width, paired });
   const geometry = own(new BufferGeometry());
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));

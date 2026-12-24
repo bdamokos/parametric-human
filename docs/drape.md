@@ -55,7 +55,7 @@ await prepareClothes(figure, { signal }); // every other fold
 
 `poses` takes what `setPose` takes, or functions that pose the figure. For a movement, pass about twenty samples a second. Without `poses` every fold is solved, sleeves first and then the slightest bends of the trunk and the lap. `budget` is the time to spend in each slice, 5 milliseconds by default. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation.
 
-The folds over a lap, the largest part of the work, are solved by up to four workers, in the browser as in Node. The figure can be posed and drawn meanwhile. A pose that needs a fold before a worker has it solves that fold at once. There is no worker file to serve and nothing to set up in a bundler. Where workers can't start, the same work is done between frames and takes longer. A page with a content security policy lets them start with `worker-src blob:`.
+The folds over a lap, the largest part of the work, are solved by up to eight workers, in the browser as in Node. The figure can be posed and drawn meanwhile. A pose that needs a fold before a worker has it solves that fold at once. There is no worker file to serve and nothing to set up in a bundler. Where workers can't start, the same work is done between frames and takes longer. A page with a content security policy lets them start with `worker-src blob:`.
 
 Computing time on a laptop, by outfit:
 
@@ -67,7 +67,7 @@ Computing time on a laptop, by outfit:
 
 At one slice per frame a walk is ready after 8 to 15 seconds and a chair after 16 to 30. Behind a loading screen, pass a `budget` of 50 or more. Some steps cannot be divided: cutting out the pattern when a joint first bends takes up to half a second. Do the preparation while a hitch does not matter.
 
-Only the level on display is prepared, so call it again after `setLOD`. Solved folds take up to 60 MB, belong to one figure and are released with it.
+Only the level on display is prepared, so call it again after `setLOD`. Solved folds take up to 60 MB, belong to one figure and are released with it. Prepare one figure with one call at a time: a new call stops the one before, which then resolves to `false`, and goes on from what that has begun.
 
 ## Animate fitted clothing
 
@@ -104,11 +104,16 @@ The controller follows the posed skeleton. When using `evaluateLocomotionPose`, 
 Both hands of a figure in a [single-breasted blazer](wardrobe.md) undo its button. One pinches the edge above the buttonhole and draws it forward, the other tips the button and sends it through, and both take the fronts apart before the arms go back to the pose.
 
 ```js
-figure.setPose(pose);
-cloth.unbutton(seconds / 3.4); // 0 is done up, 1 is open
+const guest = assembleHuman(base, { wardrobe: ['blazer', 'chinos'] });
+const jacket = createGarmentMotion(guest);
+
+function undo(part) {
+  guest.setPose({});
+  jacket.unbutton(part); // 0 is done up, 1 is open
+}
 ```
 
-Call it after each `setPose` while the hands work, instead of `step`. `cloth.fasten(t)` runs the same way back. About 3.4 seconds look unhurried. A jacket left at 1 stays open under `step` while the figure sits, walks or turns.
+Call it after each `setPose` while the hands work, instead of `step`. `jacket.fasten(t)` runs the same way back. From 0 to 1 in about 3.4 seconds looks unhurried. A jacket left at 1 stays open under `step` while the figure sits, walks or turns.
 
 ### Controlling motion
 
