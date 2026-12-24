@@ -1,9 +1,14 @@
-// Workers for long sums. A crew is made from the source of one function that
-// needs nothing from outside and returns `solve`, which takes plain data to a
-// typed array. So there is no file for a bundler or a page to find. Where
-// workers can't start, or fail, a crew hands nothing back, and whoever sent the
-// work does it.
-const most = 4, linger = 3000;
+// Workers for long sums, a few for all solvers together. A crew is made from the
+// source of one function that needs nothing from outside and returns `solve`,
+// which takes plain data and hands plain data back. So there is no file for a
+// bundler or a page to find. Where workers can't start, or a crew fails, it
+// hands nothing back, and whoever sent the work does it.
+import { hurried } from './pose-grid.mjs';
+
+const most = 8, linger = 3000;
+const works = [], members = [], queue = [];
+let idle;
+const cores = () => globalThis.navigator?.hardwareConcurrency ?? 1;
 
 function start(source, heard, failed) {
   const threads = globalThis.process?.getBuiltinModule?.('node:worker_threads');
@@ -20,56 +25,79 @@ function start(source, heard, failed) {
   return { post(data) { worker.postMessage(data); }, rest() {}, stop() { worker.terminate(); URL.revokeObjectURL(url); } };
 }
 
+function end(job, result) {
+  job.result = result;
+  job.done = true;
+  job.tell();
+}
+function dismiss(member) {
+  members.splice(members.indexOf(member), 1);
+  member.worker.stop();
+}
+// A crew that can't do its work is not asked again.
+function fail(kind) {
+  works[kind].able = false;
+  for (const job of queue.filter(job => job.kind === kind)) {
+    queue.splice(queue.indexOf(job), 1);
+    end(job, null);
+  }
+}
+// Every worker knows the work of all crews there are. Some bundlers mark
+// functions with their names.
+function hire() {
+  const source = `const __name = f => f, port = typeof require === 'function' ? require('node:worker_threads').parentPort : self, solvers = [];
+const works = [${works.map(({ work }) => `() => (${work})()`).join(',\n')}];
+port.onmessage = ({ data: { kind, data } }) => port.postMessage((solvers[kind] ??= works[kind]()).solve(data));`;
+  const member = { job: null, knows: works.length, worker: start(source, out => {
+    const { job } = member;
+    member.job = null;
+    member.worker.rest();
+    if (job) end(job, out);
+    next();
+  }, () => {
+    const { job } = member;
+    dismiss(member);
+    if (job) {
+      fail(job.kind);
+      end(job, null);
+    }
+    next();
+  }) };
+  members.push(member);
+  return member;
+}
+function next() {
+  clearTimeout(idle);
+  while (queue.length) {
+    const { kind, data } = queue[0], free = members.filter(({ job }) => !job);
+    let member = free.find(({ knows }) => knows > kind);
+    if (!member) {
+      if (members.length >= Math.min(most, Math.max(1, cores() - 2))) {
+        if (!free.length) return;
+        dismiss(free[0]);
+      }
+      try { member = hire(); } catch {
+        fail(kind);
+        continue;
+      }
+    }
+    member.job = queue.shift();
+    member.worker.post({ kind, data });
+  }
+  if (members.every(({ job }) => !job)) {
+    idle = setTimeout(() => { while (members.length) dismiss(members[0]); }, linger);
+    idle.unref?.();
+  }
+}
+
 export function crewOf(work) {
-  // Some bundlers mark functions with their names.
-  const source = () => `const __name = f => f, { solve } = (${work})(), port = typeof require === 'function' ? require('node:worker_threads').parentPort : self;
-port.onmessage = ({ data }) => { const out = solve(data); port.postMessage(out, [out.buffer]); };`;
-  const members = [], queue = [];
-  let idle, able = true;
-  function dismiss() {
-    for (const { worker } of members.splice(0)) worker.stop();
-  }
-  function end(job, result) {
-    job.result = result;
-    job.done = true;
-    job.tell();
-  }
-  function fail() {
-    able = false;
-    const left = [...members.flatMap(({ job }) => job ?? []), ...queue.splice(0)];
-    dismiss();
-    for (const job of left) end(job, null);
-  }
-  function hire() {
-    const member = { job: null, worker: start(source(), out => {
-      const { job } = member;
-      member.job = null;
-      member.worker.rest();
-      if (job) end(job, out);
-      next();
-    }, fail) };
-    members.push(member);
-    return member;
-  }
-  function next() {
-    clearTimeout(idle);
-    while (queue.length) {
-      const member = members.find(({ job }) => !job) ?? (members.length < Math.min(most, (globalThis.navigator?.hardwareConcurrency ?? 1) - 1) ? hire() : null);
-      if (!member) return;
-      member.job = queue.shift();
-      member.worker.post(member.job.data);
-    }
-    if (members.every(({ job }) => !job)) {
-      idle = setTimeout(dismiss, linger);
-      idle.unref?.();
-    }
-  }
-  return {
+  const kind = works.push({ work, able: true }) - 1;
+  const crew = {
     // A job, or nothing where there are no workers. `settled` is a promise that
     // it is done. Without a result the work is still to do.
     send(data) {
-      if (!able || !((globalThis.navigator?.hardwareConcurrency ?? 1) > 1)) return null;
-      const job = { data, done: false, result: null };
+      if (!works[kind].able || !(cores() > 1)) return null;
+      const job = { kind, data, done: false, result: null };
       job.settled = new Promise(resolve => { job.tell = resolve; });
       // Whoever can't wait does it, and tells the others who wait for it.
       job.drop = () => {
@@ -77,8 +105,18 @@ port.onmessage = ({ data }) => { const out = solve(data); port.postMessage(out, 
         end(job, null);
       };
       queue.push(job);
-      try { next(); } catch { fail(); }
+      next();
       return job;
     },
+    // The same in short steps, for a solver that is a generator. It hands back
+    // nothing when nobody can wait or there are no workers.
+    * ask(data) {
+      const job = hurried() ? null : crew.send(data);
+      if (!job) return null;
+      while (!job.done && !hurried()) yield job.settled;
+      if (!job.done) job.drop();
+      return job.result;
+    },
   };
+  return crew;
 }

@@ -3,7 +3,7 @@
 // corners around it, so it costs a weighted sum and depends on the pose alone.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { bends, gap, lapCrew, lapSolver, linksOf, packed, step, straight, turns } from './lap-solver.mjs';
-import { hurried, poseGrid, shared } from './pose-grid.mjs';
+import { poseGrid, shared } from './pose-grid.mjs';
 
 const { smoothstep, clamp, lerp, degToRad, radToDeg } = MathUtils;
 const X = new Vector3(1, 0, 0), DOWN = new Vector3(0, -1, 0), ONE = new Vector3(1, 1, 1);
@@ -298,12 +298,8 @@ function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
   const cloth = { ring, pattern, free, ...net.carriers[one ?? 'both'], slide, lead, wefts, cols, close, ends, links };
   const task = { ...scene, tubes: packed(tubes), bent: packed(bent), limbs: matrices, places, raise: degToRad(raise), flex: degToRad(flex), begin };
   // A worker does it as long as nobody waits for it.
-  const job = hurried() ? null : lapCrew.send({ net: cloth, task });
-  if (job) {
-    while (!job.done && !hurried()) yield job.settled;
-    if (job.result) return job.result;
-    job.drop();
-  }
+  const laid = yield* lapCrew.ask({ net: cloth, task });
+  if (laid) return laid;
   const solver = lapSolver(cloth, task);
   for (let k = solver.first; k < solver.steps; k++) {
     solver.advance(k);
