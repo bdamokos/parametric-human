@@ -149,6 +149,9 @@ test('a smile fades to its share over the first words, without touching jaw or l
   assert.equal(at(1.5).expr_lip_press, 0);
   assert.equal(at(1.5).expr_jaw_drop, 0);
   near(at(3, { expr_smile_duchenne: 1 }).expr_smile_duchenne, 1); // never past what the speaker asks for in full
+  const both = mixer.mix(3, { morphs: { expr_smile_social_l: .5, expr_smile_duchenne: .5 } }, { speech: { morphs: { expr_lip_pucker: .7 } } }).morphs;
+  assert.ok(both.expr_smile_social_l < .1, 'lips cannot round in a full smile');
+  near(both.expr_smile_duchenne, .3); // or the lids would move with every round vowel
   assert.equal(at(7.5).expr_smile_duchenne, 0);
   const jump = Math.max(...Array.from({ length: 60 }, (_, i) => Math.abs(at(8 + (i + 1) / 30).expr_smile_duchenne - at(8 + i / 30).expr_smile_duchenne)));
   assert.ok(jump < .04 && at(8.9).expr_smile_duchenne === .5, String(jump));
@@ -490,6 +493,13 @@ test('after seeking back, a live claim starts from the frame on screen', () => {
   mixer.mix(5);
   mixer.claim('task', { channels: ['head'], at: 4 });
   assert.equal(mixer.log[0].at, 5);
+});
+
+test('an arm without a share hangs on while a layer takes the other one', () => {
+  const pose = { joints: { shoulder_r: { raise: 40 }, elbow_r: { flex: 90 } }, armShare: { right: 0 } }, mixer = createChannelMixer({ layers });
+  mixer.claim('task', { channels: ['hand_l'], at: 0, fadeIn: 0 });
+  const { joints, armShare } = mixer.mix(1, pose, { task: { hands: { hand_l: { position: [0, 1, .3] } } } });
+  assert.ok(armShare?.right === 0 || !joints.shoulder_r && !joints.elbow_r, JSON.stringify({ joints, armShare }));
 });
 
 test('every region has a fade', () => {

@@ -8,25 +8,27 @@ import { smooth } from './lips.mjs';
 
 const { abs, max, min, hypot } = Math;
 const YIELD = 2.6, SLIDE = 1.2; // mm
+const UP = ['alveolar', 'sibilant', 'postalveolar', 'retroflex', 'click'];
 const CHAIN = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
 
 // Joints from the root to the tip as [backwards from the upper incisors, up from
 // their edge] in mm. `touch` places the back of the tongue at one or more
 // points of the curve that far below the roof of the mouth. A `free` posture
-// rides on the jaw by that share, the others are held to the skull.
+// rides on the jaw by that share, or by one for each joint, the others are held to
+// the skull. A tip with no work of its own rests behind the lower teeth.
 // Articulation places follow Ladefoged and Johnson, A Course in Phonetics.
 export const postures = {
-  dental: { path: [[60, -9], [42, -1], [25, -1.6], [8, -4.6], [-5, -3.4]], touch: [4, 1.8, 1.5] },
+  dental: { path: [[61, -9], [44, -3], [27, -5], [11, -6], [-1, -2]], touch: [4, .6, 1.5] },
   alveolar: { path: [[61, -9], [45, -2], [29, -2], [15, -1], [8, 5.6]], touch: [4, 0] },
   sibilant: { path: [[61, -9], [46, .5], [30.5, 4.6], [16.8, 8.4], [9.6, 5]], touch: [3, 1.1] },
   postalveolar: { path: [[62, -8.5], [47.5, 1.5], [32.5, 8], [20.5, 10.6], [12.6, 6.4]], touch: [3, 1.6] },
-  palatal: { path: [[60, -8], [45, 4.4], [29.5, 9.6], [16.8, 3.4], [9, -1.8]], touch: [2, 2] },
-  velar: { path: [[63, -5], [47, 8], [31.5, 3], [19, -2.6], [11.4, -4.6]], touch: [1, 0] },
+  palatal: { path: [[60, -8], [45, 4.4], [29.5, 9.6], [17.4, 2.6], [9.8, -5.4]], touch: [2, 2], free: [0, 0, 0, .4, 1] },
+  velar: { path: [[63, -5], [47, 8], [31.5, 3], [18.6, -2.6], [10.4, -5.6]], touch: [1, 0], free: [0, 0, 0, .6, 1] },
   retroflex: { path: [[62, -9], [47.5, -1.5], [32, -1.6], [19.4, 4.2], [22.4, 14.4]], touch: [4, 0] },
   click: { path: [[63, -5], [47, 8], [32, 3], [18, 2], [10.8, 9]], touch: [[1, 0], [4, 0]] },
   click_dental: { path: [[63, -5], [47, 8], [31, 4], [15, 0], [3, .5]], touch: [1, -1.2] },
-  low: { path: [[63, -12], [49, -9.4], [33, -10.8], [20.4, -10.2], [13, -8]], free: 1 },
-  back: { path: [[65, -6], [51.5, 4.4], [35, .4], [21, -4.6], [13.2, -5.4]], free: .6 },
+  low: { path: [[63, -12], [48.5, -9], [32.5, -8.2], [18.5, -6], [10, -6.8]], free: 1 },
+  back: { path: [[65, -6], [51.5, 4.4], [35, .4], [20.4, -4.6], [12, -6]], free: [.6, .6, .6, .8, 1] },
   out: { path: [[54, -8], [33, -1.6], [11, -1.4], [-8, -3.4], [-18.5, -8.6]], free: .25 },
 };
 
@@ -52,7 +54,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       if (height === height) own[k][1] = height - above[k] - gap;
       else own[k][1] = -above[k] - gap;
     }
-    return [name, { path: own, free }];
+    return [name, { path: own, free: own.map((_, k) => free[k] ?? free) }];
   }));
 
   const cleanup = [], meshes = [];
@@ -73,6 +75,10 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
         weights.push(...own);
       }
     }
+    // The chart runs around the tongue and along it, so it tells where the floor of
+    // the mouth is drawn up when the tip rises.
+    const { uv } = mesh.geometry.attributes, drawn = Float32Array.from(ids, i => mesh.material.name === 'Human_tongue'
+      ? smooth(.2, -.7, Math.sin(2 * Math.PI * uv.getX(i))) * smooth(.95, .8, 1.14 * (1 - uv.getY(i)) - .13) : 0);
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), positions = fitted(mesh);
     const base = source.attributes.position.array, position = new BufferAttribute(base.slice(), 3);
     geometry.setAttribute('position', position);
@@ -82,7 +88,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
     });
     const rest = new Float64Array(3 * ids.length), p = new Vector3();
     ids.forEach((i, v) => p.fromArray(positions, 3 * i).applyMatrix4(toMouth).toArray(rest, 3 * v));
-    meshes.push({ ids, weights: Float32Array.from(weights), rest, base, position });
+    meshes.push({ ids, drawn, weights: Float32Array.from(weights), rest, base, position });
   }
 
   const moves = CHAIN.map(() => new Matrix4()), linear = frame.elements;
@@ -122,8 +128,8 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       const w = posture[name] * share, { path, free } = shapes[name];
       if (w) path.forEach((p, k) => {
         const q = onJaw(p);
-        points[k][0] += w * (p[0] + free * (q[0] - p[0]));
-        points[k][1] += w * (p[1] + free * (q[1] - p[1]));
+        points[k][0] += w * (p[0] + free[k] * (q[0] - p[0]));
+        points[k][1] += w * (p[1] + free[k] * (q[1] - p[1]));
       });
     }
     // The root hangs on the jaw, whatever the front of the tongue does.
@@ -148,9 +154,10 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       // From the frame of the mouth to bind space.
       posed[CHAIN[k]].multiplyMatrices(frame, moves[k]).multiply(toMouth);
     }
+    const lifted = min(1, UP.reduce((sum, name) => sum + (posture[name] ?? 0), 0) * share);
     let contact = 0;
     for (const item of meshes) {
-      const { ids, weights, rest, base, position } = item, { array } = position;
+      const { ids, drawn, weights, rest, base, position } = item, { array } = position;
       let changed = false;
       for (let v = 0; v < ids.length; v++) {
         let ay = 0, az = 0, by = 0, bz = 0, y = 0, z = 0, sum = 0;
@@ -165,6 +172,11 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
           sum += w;
         }
         y /= sum; z /= sum;
+        const y0 = y, z0 = z, held = lifted * drawn[v];
+        if (held) {
+          y += held * (e[5] * ry + e[9] * rz + e[13] - y);
+          z += held * (e[6] * ry + e[10] * rz + e[14] - z);
+        }
         // Up to the side it gives way to a row of teeth, or it is squeezed flat
         // where only the tips of the teeth reach it.
         let nx = x, ny = y, nz = z;
@@ -194,14 +206,14 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
         }
         const i = 3 * ids[v];
         let dx = nx - wide, dy = 0, dz = 0;
-        if (ny !== y || nz !== z) {
+        if (ny !== y0 || nz !== z0) {
           // Undo the skinning of the correction.
-          const det = ay * bz - az * by, ey = ny - y, ez = nz - z;
+          const det = ay * bz - az * by, ey = ny - y0, ez = nz - z0;
           if (abs(det) > .05) {
             dy = (bz * ey - az * ez) / det * sum;
             dz = (ay * ez - by * ey) / det * sum;
           }
-          contact++;
+          if (ny !== y || nz !== z) contact++;
         }
         for (let q = 0; q < 3; q++) {
           const value = Math.fround(base[i + q] + linear[q] * dx + linear[4 + q] * dy + linear[8 + q] * dz);

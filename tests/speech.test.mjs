@@ -57,13 +57,36 @@ test('lips open in every vowel and in the middle of s or sh', () => {
       // Lips press only where they meet. Rounding narrows them without that.
       const closed = t => {
         const { expr_lip_press, expr_lip_tuck } = sampleViseme(plan, t).morphs;
-        return Math.max(expr_lip_press / .07, expr_lip_tuck / .3);
+        return Math.max(expr_lip_press / .2 / poseSound('m').morphs.expr_lip_press, expr_lip_tuck / .3);
       };
       // A short vowel is open for a moment only, a hiss in its middle.
       const least = Math.min(...(/[sʃ]/.test(symbol) ? [.5] : [.1, .3, .5, .7, .9]).map(x => closed(start + x * (end - start))));
       assert.ok(least < 1, [text, tempo, symbol, least].join(' '));
     }
   }
+});
+
+test('a short vowel opens the lips between two consonants that need them', () => {
+  // The vowel lasts less than three film frames.
+  for (const text of ['ðə bɹˈaʊn', 'ðə pˈaɪ', 'əv mˈʌni']) for (const tempo of [1, 1.5]) {
+    const plan = planSpeech(utter(text, { tempo })), vowel = plan.sounds.find(({ symbol }) => symbol === 'ə');
+    const at = x => sampleViseme(plan, vowel.start + x * (vowel.end - vowel.start)).morphs.expr_lip_press / poseSound('m').morphs.expr_lip_press;
+    assert.ok(at(.3) < .15 * tempo, [text, tempo, 'shuts its lips in the vowel', at(.3)].join(' '));
+    // And the closure after it holds for more than a frame.
+    const { start, end } = plan.sounds.find(({ symbol }) => /[pbm]/.test(symbol));
+    let held = 0;
+    for (let t = start - .1; t < end + .05; t += .001) held += sampleViseme(plan, t).morphs.expr_lip_press > .85 * poseSound('m').morphs.expr_lip_press ? .001 : 0;
+    assert.ok(held > 1 / 30, [text, tempo, 'holds for', held].join(' '));
+  }
+});
+
+test('lips wait for the end of ng, and the mouth is open soon after they part', () => {
+  const plan = planSpeech([['ŋ', 0, .07], ['b', .07, .1], ['ˈa', .1, .28], ['s', .28, .4]].map(([phoneme, start, end]) => ({ phoneme, start, end, ...phoneme === 'b' && { burst: .095 } })));
+  const at = t => sampleViseme(plan, t).morphs, times = Array.from({ length: 200 }, (_, i) => i / 500);
+  assert.ok(at(.035).expr_lip_seal < .3, 'closes in the middle of ng');
+  assert.ok(Math.max(...times.map(t => at(t).expr_lip_seal)) > .99, 'closes for b');
+  const open = t => at(t).jaw_open * (1 - at(t).expr_lip_seal), most = Math.max(...times.map(open));
+  assert.ok(open(.17) > .9 * most, ['opens late', open(.17), most].join(' '));
 });
 
 test('vowels open less when speech is fast or mumbled', () => {
@@ -249,15 +272,15 @@ test('sounds of a known text are found in a recording, and roughly without it', 
   assert.throws(() => hearSpeech(new Float32Array(91 * sampleRate), { sampleRate, ipa: 'a' }), /90 s/);
 });
 
-test('the moment the lips let go is heard, though the times of p, b and m are late', () => {
+test('times that are late move to where the recording has them, and the moment the lips let go is heard', () => {
   const parts = [[',', .2], ['a', .15], ['p', .08], ['a', .15], ['m', .09], ['i', .15], ['m', .1], [',', .3]];
   for (const room of [0, .01]) {
-    const { samples, starts } = sing(parts, { room }), late = parts.map(([phoneme, length], i) => ({ phoneme, start: starts[i] + 4.03, end: starts[i] + length + 4.03 }));
+    const { samples, starts } = sing(parts, { room }), late = parts.map(([phoneme, length], i) => ({ phoneme, start: starts[i] + 4.04, end: starts[i] + length + 4.04 }));
     const found = hearSpeech(samples, { sampleRate, segments: late, start: 4 });
     // Nothing tells when lips part that close before a pause.
     assert.deepEqual(found.map(({ burst }) => burst !== undefined), [false, false, true, false, true, false, false, false]);
     for (const i of [2, 4]) assert.ok(Math.abs(found[i].burst - 4 - starts[i + 1]) < .01, parts[i][0] + ' at ' + found[i].burst + ' for ' + (4 + starts[i + 1]));
-    assert.deepEqual(found.map(({ burst, ...rest }) => rest), late);
+    found.slice(1).forEach(({ phoneme, start }, i) => assert.ok(phoneme === parts[i + 1][0] && Math.abs(start - 4 - starts[i + 1]) < .025, phoneme + ' at ' + start + ' for ' + (4 + starts[i + 1])));
   }
 });
 
@@ -321,6 +344,59 @@ for (const [i, file] of files.entries()) {
         return human.mouth.opening;
       };
       for (const { phoneme, burst } of segments) if (burst) assert.ok(open(burst - 1 / 50) < .5 && open(burst + 1 / 30) > .5, [text, tempo, effort, phoneme, burst, open(burst - 1 / 50), open(burst + 1 / 30)].join(' '));
+    }
+    human.dispose();
+  });
+
+  test(file + ' opens its lips in a short vowel before p, b or m', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    const widest = (segments, effort, k) => {
+      const plan = planSpeech(segments, { effort }), { start, end } = segments[k];
+      return Math.max(...Array.from({ length: 13 }, (_, i) => {
+        human.setPose(sampleViseme(plan, start + (end - start) * i / 12));
+        return human.mouth?.opening ?? 1;
+      }));
+    };
+    for (const [text, symbol, least] of [['ə dʒˈɒb ɪz', 'ɒ', .5], ['ə tˈɛmpəl', 'ɛ', .75], ['tə ɹɪmˈɛmbɚ ðə', 'ɪ', .6], ['ðə əmˈaʊnt', 'ə', .6]]) {
+      for (const [effort, tempo] of [['normal', 1], ['normal', 1.5], ['clear', 1]]) {
+        const segments = utter(text, { tempo }), k = segments.findLastIndex(({ phoneme }, i) => phoneme === symbol && /[pbm]/.test(segments[i + 1]?.phoneme));
+        // Next to the same vowel before sounds that leave the lips alone.
+        const free = segments.map((s, i) => i > k && /[pbm]/.test(s.phoneme) ? { ...s, phoneme: 'd' } : s);
+        const share = widest(segments, effort, k) / widest(free, effort, k);
+        assert.ok(share > (tempo > 1 ? least : Math.max(.75, least)), [text, symbol, effort, tempo, share].join(' '));
+      }
+    }
+    // Between two closures it turns back on the way, or the mouth would snap open and shut.
+    const between = utter('ɹɪmˈɛmbɐ maɪ');
+    for (const [symbol, least, most] of [['ɛ', .3, .9], ['ɐ', .05, .6]]) {
+      const k = between.findIndex(({ phoneme }) => phoneme.endsWith(symbol)), free = between.map((s, i) => /[pbm]/.test(s.phoneme) ? { ...s, phoneme: 'd' } : s);
+      const share = widest(between, 'normal', k) / widest(free, 'normal', k);
+      assert.ok(share > least && share < most, ['remember my', symbol, share].join(' '));
+    }
+    human.dispose();
+  });
+
+  test(file + ' rounds its lips to a small opening in the middle', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    if (!named(human, 'LOD0_teeth')) return human.dispose();
+    const { uv1 } = body(human).geometry.attributes, columns = 24, edges = { up: [], low: [] }, p = new Vector3();
+    // The rims of both lips, from corner to corner.
+    for (let i = 0; i < uv1.count; i++) {
+      const u = 4 * uv1.getX(i) - 2, v = 2 - 4 * uv1.getY(i), r = Math.hypot(u, v), d = 60 * (r - 1);
+      if (Math.abs(d) < 5) (edges[v > 0 ? 'up' : 'low'][Math.round((u / r + 1) * columns / 2)] ??= []).push(i);
+    }
+    const height = i => 1000 * body(human).getVertexPosition(i, p).applyMatrix4(body(human).matrixWorld).y;
+    const measure = pose => {
+      human.setPose(pose);
+      const tops = edges.up.map(list => Math.min(...list.map(height))), open = tops.map((y, j) => edges.low[j] ? y - Math.max(...edges.low[j].map(height)) : 0);
+      return { share: open.filter(x => x > .6).length / open.length, middle: open[columns / 2], lip: tops[columns / 2], arch: tops[columns / 2] - (tops[columns / 4] + tops[3 * columns / 4]) / 2 };
+    };
+    const rest = measure({}), a = measure(poseSound('a'));
+    for (const [symbol, most] of [['u', .7], ['w', .7], ['ʃ', .75], ['ɔ', .85]]) {
+      const m = measure(poseSound(symbol));
+      assert.ok(m.middle > 1 && m.share < most * a.share, [symbol, 'opens', m.middle, 'mm over', m.share, 'of the lips, a over', a.share].join(' '));
+      if (symbol !== 'ʃ') assert.ok(m.lip < rest.lip, symbol + ' leaves the upper lip up');
+      if (/[uw]/.test(symbol)) assert.ok(m.arch > .5, [symbol, 'leaves a slot under a straight upper lip', m.arch].join(' '));
     }
     human.dispose();
   });

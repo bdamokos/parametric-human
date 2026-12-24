@@ -4,7 +4,7 @@ import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from '../helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';
 import { layerContact } from './layers.mjs';
-import { incomplete, together, unsolved } from './pose-grid.mjs';
+import { asking, finish, incomplete, together, unsolved } from './pose-grid.mjs';
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -158,7 +158,7 @@ const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].inc
 const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
 
 // Clothes that have nothing to settle between them.
-const fitted = { cut: new Map(), prepare() {}, settle() {}, settled: () => true, shade() {}, stands: () => false, hold() {}, resume() {}, restore() {}, ask() {}, * ahead() {}, again: () => fitted };
+const fitted = { cut: new Map(), prepare() {}, * measure() {}, settle() {}, * settling() {}, settled: () => true, shade() {}, stands: () => false, hold() {}, resume() {}, restore() {}, ask() {}, * ahead() {}, again: () => fitted };
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
@@ -169,7 +169,7 @@ export function registerMotion(figure, clothes) {
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
-  wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut, quietly });
+  wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut, quietly, fine: () => ['still', 'film'].includes(figure.level?.name) });
 
   // The built-in clothes fold on the level that is read or displayed. The other
   // stays as it was cut until it is shown. What hangs from the trunk and the
@@ -177,14 +177,19 @@ export function registerMotion(figure, clothes) {
   // once the arms have come to rest on it.
   // Last, a sleeve gives way under the other hand.
   const held = heldSleeves(figure), draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
-  function drape(level) {
+  const drape = level => finish(draping(level));
+  function* draping(level) {
     if (!draped.has(level)) {
       draped.add(level);
-      for (const hook of clothes) hook.drape?.(figure.state, level);
+      for (const hook of clothes) {
+        hook.drape?.(figure.state, level);
+        yield;
+      }
       state.pockets?.lay(level);
     }
     const fresh = !layers.settled(level);
-    layers.settle(level, undefined, state.pockets?.part(level));
+    yield* layers.settling(level, undefined, state.pockets?.part(level));
+    yield;
     // Motion lights what it moves by itself.
     if (fresh && !state.owner) layers.shade(level);
     state.pockets?.show(level);
@@ -284,34 +289,71 @@ export function registerMotion(figure, clothes) {
   // up to find them, and stays there until `back` returns it to its own pose.
   // Each look starts from that one, or what the figure went through before would
   // show in the skin of its hands. A brief look only asks, and leaves the clothes
-  // as they lie.
+  // as they lie. The first one at a pose also asks for the way there.
   const stem = skeleton.bones.filter(bone => !bone.parent?.isBone), turn = () => { for (const bone of stem) bone.updateWorldMatrix(true, true); };
-  function lacking(pose, level, brief) {
-    if (own) stand(own.still);
-    else own = { still: true, state: figure.state, joints: [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]),
-      morphs: [...new Set(figure.lod.flat())].filter(mesh => mesh.morphTargetInfluences).map(mesh => [mesh, mesh.morphTargetInfluences.slice()]) };
+  function lacking(look, level) {
+    const { pose, brief, seen, passing } = look;
+    if (own) stand(own, own.still);
+    else own = { still: true, state: figure.state, ...standing() };
     return unsolved(() => {
-      if (typeof pose !== 'function') return void figure.setPose(pose);
-      pose(figure);
+      if (typeof pose === 'function') pose(figure);
+      else figure.setPose(pose);
       if (incomplete()) return;
       if (brief) {
         turn();
         driveHelpers();
         for (const hook of clothes) hook.ask?.(level);
-        layers.ask(level);
-        return;
+      } else if (typeof pose === 'function') {
+        figure.root.updateMatrixWorld(true);
+        follow(level);
       }
-      figure.root.updateMatrixWorld(true);
-      follow(level);
+      layers.ask(level, !seen);
+      look.seen = true;
+      if (!passing) look.joints = Float64Array.from(own.joints.flatMap(([joint]) => [...joint.position.toArray(), ...joint.quaternion.toArray()]));
     });
   }
-  function stand(brief) {
-    for (const [joint, position, quaternion, scale] of own.joints) {
+  const standing = () => ({ joints: [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]),
+    morphs: [...new Set(figure.lod.flat())].filter(mesh => mesh.morphTargetInfluences).map(mesh => [mesh, mesh.morphTargetInfluences.slice()]) });
+  // The way from one of the poses to the next, in turns of a few degrees at most
+  // and on the curve that the poses before and after make of it. A limb in a hurry
+  // goes through folds there that neither of the two calls for. Poses far apart are
+  // not one movement.
+  function* between(looks) {
+    const turns = [Infinity], far = .8;
+    for (let i = 1; i < looks.length; i++) {
+      const { joints: a } = looks[i - 1], { joints: b } = looks[i];
+      let least = 1;
+      for (let j = 3; j < b.length; j += 7) {
+        const dot = a[j] * b[j] + a[j + 1] * b[j + 1] + a[j + 2] * b[j + 2] + a[j + 3] * b[j + 3];
+        // Both signs of a quaternion are the same turn.
+        if (dot < 0) for (let k = j; k < j + 4; k++) b[k] *= -1;
+        least = Math.min(least, Math.abs(dot));
+      }
+      turns.push(2 * Math.acos(least));
+    }
+    for (let i = 1; i < looks.length; i++) {
+      const steps = turns[i] < .045 || turns[i] > far ? 0 : Math.max(2, Math.ceil(turns[i] / .09)), from = looks[i - 1].joints, to = looks[i].joints;
+      const before = turns[i - 1] < far ? looks[i - 2].joints : null, after = turns[i + 1] < far ? looks[i + 1].joints : null, now = new Float64Array(from.length);
+      for (let step = 1; step < steps; step++) yield () => {
+        const s = step / steps;
+        for (let k = 0; k < now.length; k++) {
+          const a = from[k], b = to[k], p = before ? before[k] : 2 * a - b, q = after ? after[k] : 2 * b - a;
+          now[k] = a + .5 * s * (b - p + s * (2 * p - 5 * a + 4 * b - q + s * (3 * (a - b) + q - p)));
+        }
+        [figure.root, ...skeleton.bones].forEach((joint, j) => {
+          joint.position.fromArray(now, 7 * j);
+          joint.quaternion.fromArray(now, 7 * j + 3).normalize();
+        });
+      };
+    }
+  }
+  function stand({ joints, morphs }, brief) {
+    for (const [joint, position, quaternion, scale] of joints) {
       joint.position.copy(position);
       joint.quaternion.copy(quaternion);
       joint.scale.copy(scale);
     }
-    for (const [{ morphTargetInfluences: now }, before] of own.morphs) before.forEach((v, i) => { now[i] = v; });
+    for (const [{ morphTargetInfluences: now }, before] of morphs) before.forEach((v, i) => { now[i] = v; });
     if (brief) turn();
     else figure.root.updateMatrixWorld(true);
   }
@@ -319,7 +361,7 @@ export function registerMotion(figure, clothes) {
     if (!own) return;
     const { state, still } = own, posed = figure.state !== state;
     if (posed) figure.setPose(state.pose);
-    stand();
+    stand(own);
     own = null;
     if (posed ? trunk.turned() || arms.turned() : !still) lift();
   }
@@ -327,14 +369,18 @@ export function registerMotion(figure, clothes) {
   function* ahead(level, poses) {
     if (poses) {
       // Hands on a lap move the arms, so one fold can call for another.
-      const [first, ...others] = Array.from(poses, function* (pose, i) {
-        for (let works; (works = lacking(pose, level, i > 0)).length;) yield* together(works);
-      });
+      const [first, ...others] = poses, looks = [], find = function* (look) {
+        for (let works; (works = lacking(look, level)).length;) yield* together(works);
+      };
       // The arms are measured against the clothes in the first pose they take,
       // and the layers get ready in it.
-      if (first) yield* first;
-      // While the folds of one pose are with the workers, look at the next.
-      yield* together(others, 4);
+      if (first) yield* find(looks[0] = { pose: first });
+      // While the folds of one pose are with the workers, look at the next. A
+      // movement may begin again where it ends.
+      if (!others.length) return;
+      for (const pose of [...others, first]) looks.push({ pose, brief: typeof pose === 'function' });
+      yield* together(looks.slice(1).map(find), 4);
+      yield* together(Array.from(between(looks), pose => find({ pose, brief: true, seen: true, passing: true })), 4);
       return;
     }
     for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];
@@ -366,7 +412,35 @@ export function registerMotion(figure, clothes) {
       if (pockets && !state.reach) throw new TypeError('Call createPocketHands(human) once before a pose with pockets');
       state.reach?.(pockets);
     },
+    // Folds of some poses ahead of time. Between the steps the figure stays as it is.
+    * ready(poses) {
+      const level = shownLevel(figure), work = ahead(level, poses);
+      for (let step; ; yield step.value) {
+        step = quietly(() => {
+          try { return work.next(); } finally { back(); }
+        });
+        if (step.done) return;
+      }
+    },
+    // A pose of a figure in the making, which `laying` takes up in short steps:
+    // over and over from where it stands, until every fold of it is solved.
+    * first(laying) {
+      layers.prepare();
+      yield* layers.measure(shownLevel(figure));
+      const before = standing();
+      for (let works; (works = yield* asking(laying())).length;) {
+        stand(before);
+        yield* together(works);
+      }
+    },
     drape: quiet(drape),
+    // The same in short steps.
+    * draping(level) {
+      for (let step, work = draping(level); ; yield step.value) {
+        step = quietly(() => work.next());
+        if (step.done) return;
+      }
+    },
     sleeves: quiet(sleeves),
     // Return every garment to its cut before the next pose.
     restore: quiet(() => {

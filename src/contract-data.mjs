@@ -475,7 +475,8 @@ export default {
       "expr_lower_lip_depress",
       "expr_cheek_puff_l",
       "expr_cheek_puff_r",
-      "expr_cheek_suck"
+      "expr_cheek_suck",
+      "expr_laugh"
     ]
   },
   "families": {
@@ -512,6 +513,7 @@ export default {
             "upperarm": 0.2767,
             "lowerarm": 0.2658,
             "hand": 0.1876,
+            "wristGirth": 0.152,
             "cheekWidth": 0.137,
             "jawWidth": 0.1105,
             "headBreadth": 0.148,
@@ -560,6 +562,7 @@ export default {
             "upperarm": 0.2823,
             "lowerarm": 0.2695,
             "hand": 0.1889,
+            "wristGirth": 0.175,
             "cheekWidth": 0.1435,
             "jawWidth": 0.12,
             "headBreadth": 0.155,
@@ -800,6 +803,7 @@ export default {
   "exports": {
     ".": [
       "assembleHuman",
+      "prepareHuman",
       "createPoseBridge",
       "groundPose",
       "hairStrands",
@@ -858,6 +862,20 @@ export default {
       "hardwarePresets",
       "solveWholeBodyReach",
       "planFootsteps",
+      "measureOutline",
+      "withThings",
+      "riderOutline",
+      "outlineGap",
+      "trackAt",
+      "planQueue",
+      "closestPair",
+      "planPassing",
+      "yieldTo",
+      "describeWalker",
+      "createMeetingActor",
+      "describeRider",
+      "createRiderActor",
+      "thingAt",
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
@@ -947,6 +965,9 @@ export default {
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "createTouch",
+      "TOUCH_GRIPS",
+      "TOUCH_PLACES",
       "prepareClothes",
       "CHANNEL_REGIONS",
       "channelRegion",
@@ -1035,6 +1056,8 @@ export default {
       "closeLevel",
       "createCrowd",
       "crowdLevels",
+      "followTrack",
+      "personClips",
       "glance",
       "packPeople",
       "standClip",
@@ -1072,6 +1095,13 @@ export default {
       "readAid",
       "createAid",
       "wearAid",
+      "moveAid"
+    ],
+    "./props/luggage": [
+      "createTravelPack",
+      "createTrolleyCase",
+      "travelPack",
+      "trolleyCase",
       "moveAid"
     ],
     "./props/holds": [
@@ -1156,6 +1186,9 @@ export default {
       "extractClothColliders",
       "bakeCloth"
     ],
+    "./solvers/touch": [
+      "createTouch"
+    ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
     ],
@@ -1220,6 +1253,7 @@ export default {
       "childStature",
       "childGait",
       "assembleChild",
+      "prepareChild",
       "measureChild",
       "pressButton",
       "childBase",
@@ -1527,7 +1561,9 @@ export default {
       "forehead_slope",
       "forehead_width",
       "skull_width",
-      "skull_length"
+      "skull_length",
+      "skull_fullness",
+      "brow_slant"
     ]
   },
   "asymmetry": {

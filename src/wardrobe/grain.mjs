@@ -1,5 +1,6 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { worldPoint, Z } from '../math.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 
 const { abs, atan2, floor, hypot, max, min, sin } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -91,7 +92,7 @@ function armWeights(figure, { skinIndex, skinWeight }) {
 // opposite sides of the fold. Restore its area in pattern space, keeping
 // the orientation of each panel. Average the corrections by physical area
 // so the little triangles at cut edges cannot drag the surrounding cloth.
-function easeSeams({ attributes: { position, uv }, index }) {
+function* easeSeams({ attributes: { position, uv }, index }) {
   const ids = index.array;
   const area = new Float32Array(ids.length / 3), sum = new Float32Array(position.count);
   const a = new Vector3(), b = new Vector3(), c = new Vector3();
@@ -108,6 +109,7 @@ function easeSeams({ attributes: { position, uv }, index }) {
   }
   const du = new Float32Array(position.count), dv = new Float32Array(position.count);
   for (let pass = 0; pass < 6; pass++) {
+    if (pass % 2 === 0) yield;
     du.fill(0); dv.fill(0);
     for (let t = 0; t < ids.length; t += 3) {
       const i = ids[t], j = ids[t + 1], k = ids[t + 2];
@@ -133,7 +135,8 @@ function easeSeams({ attributes: { position, uv }, index }) {
 
 // Lay the grain once on the bind pattern. Printed colour (uv1) and the
 // optional hardware mask (uv2) retain their own coordinates.
-export function garmentGrain(figure, mesh, kind) {
+export const garmentGrain = (figure, mesh, kind) => finish(layGrain(figure, mesh, kind));
+export function* layGrain(figure, mesh, kind) {
   if (figure.detail?.cloth === 'plain') return;
   const { attributes } = mesh.geometry, { position, uv } = attributes;
   const arms = kind === 'bodice' ? armWeights(figure, attributes) : null;
@@ -157,6 +160,6 @@ export function garmentGrain(figure, mesh, kind) {
     }
     uv.setXY(i, u / pitch, v / pitch);
   }
-  easeSeams(mesh.geometry);
+  yield* easeSeams(mesh.geometry);
   uv.needsUpdate = true;
 }

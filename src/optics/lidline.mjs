@@ -1,12 +1,14 @@
 import { Vector3 } from 'three';
+import { plain } from '../geometry.mjs';
 
 const { abs, hypot, min, max } = Math;
 
 // Corners of every triangle before subdivision, which keeps the original
-// vertices and adds the new ones after them.
-export function sourceFaces({ index, userData: { fullIndex, sourceIndex } }) {
-  const full = sourceIndex ?? fullIndex ?? index, out = [];
-  for (let k = 0; k < full.count; k += 3) out.push([full.getX(k), full.getX(k + 1), full.getX(k + 2)]);
+// vertices and adds the new ones after them. `within` marks the vertices to stay
+// among.
+export function sourceFaces({ index, userData: { fullIndex, sourceIndex } }, within) {
+  const full = plain(sourceIndex ?? fullIndex ?? index), out = [];
+  for (let k = 0; k < full.length; k += 3) if (!within || within[full[k]] && within[full[k + 1]] && within[full[k + 2]]) out.push([full[k], full[k + 1], full[k + 2]]);
   return out;
 }
 
@@ -19,10 +21,13 @@ export function lidLine(body, centre, radius, sign, count = 41, level = .42) {
   const { position, normal } = body.geometry.attributes;
   const point = i => new Vector3().fromBufferAttribute(position, i).sub(centre);
   const key = p => Math.round(p.x * 2e6) + ',' + Math.round(p.y * 2e6) + ',' + Math.round(p.z * 2e6);
-  const nodes = new Map(), links = new Map();
-  for (const ids of sourceFaces(body.geometry)) {
+  const nodes = new Map(), links = new Map(), beside = new Uint8Array(position.count), at = plain(position);
+  for (let i = 0; i < beside.length; i++) {
+    const x = at[3 * i] - centre.x, y = at[3 * i + 1] - centre.y, z = at[3 * i + 2] - centre.z;
+    beside[i] = !(Math.sqrt(x * x + y * y + z * z) > 2.1 * radius || z < -.1 * radius);
+  }
+  for (const ids of sourceFaces(body.geometry, beside)) {
     const p = ids.map(point);
-    if (p.some(v => v.length() > 2.1 * radius || v.z < -.1 * radius)) continue;
     const ends = [];
     for (let j = 0; j < 3; j++) {
       const m = (j + 1) % 3, a = normal.getZ(ids[j]), b = normal.getZ(ids[m]);

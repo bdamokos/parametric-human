@@ -1,4 +1,5 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
+import { plain } from '../geometry.mjs';
 
 // A cuff is wider than the wrist in it. It drops until its upper side lies on
 // the wrist, and hangs open below. A hanging arm wears it evenly all round.
@@ -9,8 +10,10 @@ export const bared = .10;
 // Further in the arm is drawn a little thinner, so that it stays inside the
 // sleeve when the wrist bends or turns. `depth` is how far a vertex lies in it.
 export function slim({ geometry: { index, userData: { fullPosition }, attributes: { position, normal } } }, depth) {
-  const p = new Vector3(), n = new Vector3();
-  for (const i of new Set(index.array)) {
+  const p = new Vector3(), n = new Vector3(), used = new Uint8Array(position.count);
+  for (const i of index.array) used[i] = 1;
+  for (let i = 0; i < used.length; i++) {
+    if (!used[i]) continue;
     const by = .005 * smoothstep(depth(i), .012, .035) + .006 * smoothstep(depth(i), .030, .060);
     if (!by || position.getX(i) !== fullPosition.getX(i) || position.getY(i) !== fullPosition.getY(i)) continue;
     p.fromBufferAttribute(position, i).addScaledVector(n.fromBufferAttribute(normal, i), -by);
@@ -24,9 +27,10 @@ const sag = .35, deepest = .022;
 const heel = .034, highest = .030;
 
 // `drawn` says how far a watch holds the cuff of a side back.
-export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: { attributes, index }, drawn }) {
-  const p = new Vector3();
-  return panels[0].data.map(({ side, elbow, axis, cuff: sewn }, n) => {
+export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry: { attributes, index }, drawn }) {
+  const p = new Vector3(), rests = [];
+  for (const [n, { side, elbow, axis, cuff: sewn }] of panels[0].data.entries()) {
+    yield;
     const cuff = sewn - (drawn[side] ?? 0), across = new Vector3(0, 0, 1).cross(axis).normalize(), front = new Vector3().crossVectors(axis, across);
     const near = (array, i, from, to, wide) => {
       p.fromArray(array, 3 * i).sub(elbow);
@@ -71,25 +75,28 @@ export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: 
       .filter(({ joint, w }) => w && joints.set(joint, new Matrix4()));
     // The cuff itself with the heel of the hand, which a bent wrist brings back into
     // it, and the sleeve behind it, which goes only part of the way.
-    const stretches = [[-.025, .035, rim, 1], [-.060, -.025, ring(-.064, -.025), smoothstep(-.036, -reach, -.02)]].filter(([, , cloth]) => cloth.length).map(([low, high, cloth, share]) => {
-      const [from, to] = [cuff + low, cuff + high], along = new Map(), arm = [];
+    const stretches = [];
+    for (const [low, high, cloth, share] of [[-.025, .035, rim, 1], [-.060, -.025, ring(-.064, -.025), smoothstep(-.036, -reach, -.02)]]) {
+      if (!cloth.length) continue;
+      yield;
+      const [from, to] = [cuff + low, cuff + high], along = new Float64Array(points.length / 3).fill(NaN), arm = [], corners = plain(index);
       for (let i = 0; i < points.length / 3; i++) {
         const t = near(points, i, from - .05, to + .05, .06);
         if (t === null) continue;
-        along.set(i, t);
+        along[i] = t;
         if (t > from && t < to) arm.push(blend(i));
       }
-      for (let k = 0; k < index.count; k++) {
-        const a = index.getX(k), b = index.getX(k % 3 < 2 ? k + 1 : k - 2), s = along.get(a), t = along.get(b);
+      for (let k = 0; k < corners.length; k++) {
+        const a = corners[k], b = corners[k % 3 < 2 ? k + 1 : k - 2], s = along[a], t = along[b];
         if (s < t) for (const end of [from, to]) if (s < end && t > end) arm.push([...blend(a, (t - end) / (t - s)), ...blend(b, (end - s) / (t - s))]);
       }
-      return { arm, share, radius: lining(cloth), places: new Float64Array(3 * arm.length) };
-    });
+      stretches.push({ arm, share, radius: lining(cloth), places: new Float64Array(3 * arm.length) });
+    }
     const [{ arm: wrist, radius } = { arm: [] }] = stretches;
     const hand = skeleton.bones.indexOf(bones['hand_' + side]), wristAt = new Vector3().setFromMatrixPosition(skeleton.boneInverses[hand].clone().invert()).sub(elbow).dot(axis);
     const bind = new Matrix4(), turned = new Matrix4(), down = new Vector3(), sideways = new Vector3(), spot = new Vector3();
     let resting = false;
-    return {
+    rests.push({
       hang() {
         bind.multiplyMatrices(skeleton.bones[lower].matrixWorld, skeleton.boneInverses[lower]).invert();
         down.set(0, -1, 0).transformDirection(root.matrixWorld).transformDirection(bind);
@@ -171,6 +178,7 @@ export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: 
           position.needsUpdate = true;
         }
       },
-    };
-  });
+    });
+  }
+  return rests;
 }

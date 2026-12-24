@@ -19,7 +19,7 @@ function check(f) {
 
 test('all engine channels are present on the bases, active and neutral at rest', () => {
   for (const name of keys) assert.ok(contract.targets.expression.includes(name), name);
-  assert.equal(new Set(keys).size, 26);
+  assert.equal(new Set(keys).size, 27);
   assert.ok(Object.values(frame({}).expressions).every(x => x === 0));
   const vectors = names.map(name => frame(name, name === 'startled_shock' ? .15 : 2.45).expressions);
   const reachable = [...vectors, ...names.flatMap(name => [frame(name, 2.45, 12), frame(name, 1.1)].map(f => f.expressions))];
@@ -133,8 +133,8 @@ test('a laugh comes in groups of bursts, each on one breath, and every burst car
       if (gaps[n] > 40) return assert.ok(air[i] > air[peaks[n]] + .4, 'a new breath');
       assert.ok(air[i] < air[peaks[n]], 'the air runs out');
       const trough = pulse.indexOf(Math.min(...pulse.slice(peaks[n], i)), peaks[n]), loud = laugh[i], soft = laugh[trough];
-      for (const key of ['jaw_drop', 'smile_duchenne', 'lip_part']) assert.ok(loud.expressions['expr_' + key] > soft.expressions['expr_' + key], key);
-      if (name === 'belly_laugh') for (const key of ['lid_tighten', 'nose_wrinkle']) assert.ok(loud.expressions['expr_' + key] > 1.1 * soft.expressions['expr_' + key], key);
+      for (const key of ['jaw_drop', 'smile_duchenne', name === 'belly_laugh' ? 'laugh' : 'lip_part']) assert.ok(loud.expressions['expr_' + key] > soft.expressions['expr_' + key], key);
+      if (name === 'belly_laugh') assert.ok(loud.expressions.expr_laugh > 1.1 * soft.expressions.expr_laugh, 'cheeks and eyes tighten with every burst');
       assert.ok(loud.headNodDeg > soft.headNodDeg);
     });
   }

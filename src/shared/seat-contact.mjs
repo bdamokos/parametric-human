@@ -65,7 +65,7 @@ function sort(skeleton, meshes, cut) {
       for (let i = 0; i < corners.length; i += 3) if ([0, 1, 2].every(k => map.has(corners[i + k]))) for (let k = 0; k < 3; k++) faces.push(map.get(corners[i + k]));
       result.hands[s].push({ ...skinner(mesh, sleeves[s]), ids: Uint32Array.from(sleeves[s].keys()), flat: new Float64Array(3 * sleeves[s].length), faces: Uint32Array.from(faces) });
     }
-    for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...skinner(mesh, sleeves[s]), cloth: name?.startsWith('Garment_') });
+    for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...skinner(mesh, sleeves[s]).group(1, .008), cloth: name?.startsWith('Garment_') });
     for (const [key, ids] of own) {
       if (!result.patches.has(key)) result.patches.set(key, []);
       result.patches.get(key).push(skinner(mesh, ids).group(1, .006));
@@ -99,19 +99,24 @@ const ups = [new Vector3(0, 1, 0)], span = new Float64Array(2);
 // rim, so cloth that slides past it lets the sitter down smoothly.
 export function seatBottom(skeleton, seat, forward, length) {
   let low = Infinity;
-  const at = seat.dot(forward);
+  const at = seat.dot(forward), ways = [ups[0], forward];
+  const falls = away => {
+    const past = away / length - .2;
+    return past > 0 ? 11 * length * past * past : 0;
+  };
   for (const part of regions(skeleton).seat) {
-    low = part.lowest(low, ups, (reach, g) => { reach(g, 0, span); return span[0]; }, (p, i) => {
-      if (p[i + 1] >= low) return Infinity;
-      const past = Math.abs(p[i] * forward.x + p[i + 1] * forward.y + p[i + 2] * forward.z - at) / length - .2;
-      return p[i + 1] + (past > 0 ? 11 * length * past * past : 0);
-    });
+    low = part.lowest(low, ways, reach => g => {
+      reach(g, 1, span);
+      const away = Math.max(0, span[0] - at, at - span[1]);
+      reach(g, 0, span);
+      return span[0] + falls(away);
+    }, (p, i) => p[i + 1] >= low ? Infinity : p[i + 1] + falls(Math.abs(p[i] * forward.x + p[i + 1] * forward.y + p[i + 2] * forward.z - at)));
   }
   return low;
 }
 
 // The ways out as shares of across, up and forward.
-const ways = [[0, 1, 0], [0, .8, .6], [0, .2, 1], ...[1, -1].flatMap(s => [[s, 0, 0], [.7 * s, .7, 0], [.7 * s, 0, .7], [.7 * s, 0, -.7]])], deepest = .06, far = .3;
+const outs = [[0, 1, 0], [0, .8, .6], [0, .2, 1], ...[1, -1].flatMap(s => [[s, 0, 0], [.7 * s, .7, 0], [.7 * s, 0, .7], [.7 * s, 0, -.7]])], deepest = .06, far = .3, tile = 8, tiles = 11;
 let turn = 0;
 // The clothed trunk and legs at one level of detail as they are posed now.
 export function clothedBody(skeleton, level) {
@@ -130,7 +135,10 @@ export function clothedBody(skeleton, level) {
     // thigh plane. Each fingertip query needs only a 2D barycentric lookup.
     // Whatever faces up from the thigh counts, up to where the trunk begins,
     // and so does the hand that lies there, 'left' or 'right'.
-    thigh(center, normal, length, hand) {
+    // The grid is made in tiles, each once somebody comes over it.
+    thigh(middle, way, length, hand) {
+      // The caller moves the middle on before every tile is made.
+      const center = middle.clone(), normal = way.clone();
       const pitch = .007 * length, wide = (.285 * length) ** 2, reach = .34 * length, high = (hand ? .24 : .17) * length;
       const x = new Vector3(0, 0, 1).cross(normal);
       if (x.lengthSq() < .01) x.set(1, 0, 0).projectOnPlane(normal);
@@ -140,8 +148,8 @@ export function clothedBody(skeleton, level) {
       const cx = center.dot(x), cy = center.dot(y), cz = center.dot(normal);
       // Cells, their triangles one after the other, and the height of each cell.
       const half = 44, side = 2 * half, first = new Int32Array(side * side).fill(-1), top = new Float64Array(side * side).fill(-Infinity), next = [], which = [], tris = [];
-      const far = .285 * length;
-      const add = (points, flat, ids, faces) => {
+      const made = new Uint8Array(tiles * tiles), relief = ++turn, ways = [normal, x, y, ups[0]];
+      function draw(points, flat, ids, faces) {
         for (let k = 0; k < ids.length; k++) {
           const i = 3 * ids[k];
           flat[i + 2] = -1;
@@ -172,12 +180,24 @@ export function clothedBody(skeleton, level) {
             if (most > top[key]) top[key] = most;
           }
         }
-      };
-      for (const { part, ids, faces } of tree.within([normal, x, y, ups[0]], [cz, cz + high, cx - far, cx + far, cy - far, cy + far, center.y - reach, center.y + reach])) add(parts[part].points, flats[part], ids, faces);
-      if (hand) for (const part of region.hands[hand[0]]) add(part.pose(), part.flat, part.ids, part.faces);
+      }
+      // Every group of cloth that reaches into some cells has to be drawn.
+      function need(i0, i1, j0, j1) {
+        for (let b = Math.floor(j0 / tile); b <= j1 / tile; b++) for (let a = Math.floor(i0 / tile); a <= i1 / tile; a++) {
+          if (made[a + tiles * b]) continue;
+          made[a + tiles * b] = 1;
+          const u = cx + (tile * a - half) * pitch, v = cy + (tile * b - half) * pitch;
+          for (const group of tree.within(ways, [cz, cz + high, u, u + tile * pitch, v, v + tile * pitch, center.y - reach, center.y + reach])) if (group.relief !== relief) {
+            group.relief = relief;
+            draw(parts[group.part].points, flats[group.part], group.ids, group.faces);
+          }
+        }
+      }
+      if (hand) for (const part of region.hands[hand[0]]) draw(part.pose(), part.flat, part.ids, part.faces);
       const over = (px, py, pz) => {
         const u = px * x.x + py * x.y + pz * x.z - cx, v = px * y.x + py * y.y + pz * y.z - cy, i = cell(u), j = cell(v);
         if (!(i >= 0 && j >= 0 && i < side && j < side)) return Infinity;
+        need(i, i, j, j);
         let height = -Infinity;
         for (let n = first[i + side * j]; n >= 0; n = next[n]) {
           const o = which[n], s = u - tris[o], t = v - tris[o + 1];
@@ -186,22 +206,33 @@ export function clothedBody(skeleton, level) {
         }
         return px * normal.x + py * normal.y + pz * normal.z - cz - height;
       };
-      const axes = [normal, x, y];
-      let highest = -Infinity;
-      for (let k = 0; k < top.length; k++) if (top[k] > highest) highest = top[k];
+      const axes = [normal, x, y], range = new Int32Array(4);
+      // The highest cloth below a group of points.
+      function crest(reach, g) {
+        for (let w = 1; w < 3; w++) {
+          const middle = w === 1 ? cx : cy;
+          reach(g, w, span);
+          range[2 * w - 2] = Math.max(0, cell(span[0] - middle));
+          range[2 * w - 1] = Math.min(side - 1, cell(span[1] - middle));
+        }
+        const [i0, i1, j0, j1] = range;
+        let most = -Infinity;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (top[i + side * j] > most) most = top[i + side * j];
+        return most;
+      }
       return Object.assign(point => over(point.x, point.y, point.z), { level, over,
         // What a group of points can't come below, or as much of it as `enough`.
-        axes, floor(reach, g, enough) {
-          reach(g, 0, span);
-          const low = span[0] - cz;
-          if (low - highest >= enough) return enough;
-          reach(g, 1, span);
-          const u0 = Math.max(0, cell(span[0] - cx)), u1 = Math.min(side - 1, cell(span[1] - cx));
-          reach(g, 2, span);
-          const v0 = Math.max(0, cell(span[0] - cy)), v1 = Math.min(side - 1, cell(span[1] - cy));
-          let crest = -Infinity;
-          for (let j = v0; j <= v1; j++) for (let i = u0; i <= u1; i++) if (top[i + side * j] > crest) crest = top[i + side * j];
-          return low - crest;
+        // `all` is the group of all points that are asked about.
+        axes, near(reach, all) {
+          crest(reach, all);
+          const [i0, i1, j0, j1] = range;
+          if (i0 <= i1 && j0 <= j1) need(i0, i1, j0, j1);
+          const highest = crest(reach, all);
+          return (g, enough) => {
+            reach(g, 0, span);
+            const low = span[0] - cz;
+            return low - highest >= enough ? enough : g === all ? low - highest : low - crest(reach, g);
+          };
         } });
     },
     // How far points have to go one way to leave the cloth they are in.
@@ -245,7 +276,7 @@ export function clothedBody(skeleton, level) {
         const middle = new Vector3(), up = new Vector3().crossVectors(forward, across).normalize();
         for (const bone of ['upperarm', 'calf']) for (const s of ['l', 'r']) middle.add(new Vector3().setFromMatrixPosition(skeleton.getBoneByName(bone + '_' + s).matrixWorld));
         middle.multiplyScalar(.25);
-        reliefs = ways.map(([x, y, z], k) => {
+        reliefs = outs.map(([x, y, z], k) => {
           const way = new Vector3().addScaledVector(across, x).addScaledVector(up, y).addScaledVector(forward, z).normalize();
           const u = new Vector3().crossVectors(z > .9 ? up : forward, way).normalize();
           return { x, depth: reliefOf({ parts, tree, soft }, middle, [way, u, new Vector3().crossVectors(way, u)], k, mark) };
@@ -274,8 +305,9 @@ export function clothedBody(skeleton, level) {
 // The points of the lower arm and the hand that stand out furthest, sleeves
 // included, as they are posed now: ring by ring to each side, and within each
 // sector for the hollows of a fold. The choice holds while the arm turns. Returns
-// a function that finds them again wherever the arm has gone.
-const eight = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), ring = .008, sectors = 20;
+// a function that finds them again wherever the arm has gone. Without `hand` the skin
+// past the end of the sleeve is left out.
+const eight = Float64Array.from({ length: 16 }, (_, i) => Math[i % 2 ? 'sin' : 'cos']((i >> 1) * Math.PI / 4)), ring = .008, sectors = 20;
 const sectorOf = angle => Math.floor((angle / (2 * Math.PI) + .5) * sectors * .9999), fine = 64;
 // The sector by the slope, in fine steps round the circle: -1 where one ends.
 const steps = Int8Array.from({ length: 4 * fine }, (_, i) => {
@@ -286,7 +318,7 @@ function sector(a, b) {
   const slope = b >= 0 ? a >= 0 ? b / (a + b) : 1 - a / (b - a) : a < 0 ? 2 + b / (a + b) : 3 + a / (a - b), k = steps[slope * fine | 0];
   return k >= 0 && slope < 4 ? k : sectorOf(Math.atan2(b, a));
 }
-export function armOutline(skeleton, side) {
+export function armOutline(skeleton, side, hand = true) {
   const at = name => new Vector3().setFromMatrixPosition(skeleton.getBoneByName(name + '_' + side).matrixWorld);
   const [shoulder, elbow, wrist, finger] = ['upperarm', 'lowerarm', 'hand', 'middle_01'].map(at);
   const links = [[elbow, shoulder.sub(elbow).negate()], [elbow, wrist.clone().sub(elbow)], [wrist, finger.sub(wrist)]].map(([from, y]) => {
@@ -294,34 +326,58 @@ export function armOutline(skeleton, side) {
     return { from, y: y.normalize(), x, z: x.clone().cross(y), rings: new Map() };
   });
   const parts = regions(skeleton).sleeves[side], fore = links[1].y, count = 8 + sectors;
+  const past = (o, X, Y, Z) => (X - o.x) * fore.x + (Y - o.y) * fore.y + (Z - o.z) * fore.z;
+  // Whether all that a ball holds is left out or lies well within what was found
+  // already.
+  let skipHand;
+  const inside = (X, Y, Z, r) => {
+    const atWrist = past(wrist, X, Y, Z), atElbow = past(elbow, X, Y, Z);
+    if (Math.abs(atWrist) <= r || atWrist < 0 && Math.abs(atElbow) <= r) return false;
+    const { from, x, y, z, rings } = links[atWrist > 0 ? 2 : atElbow > 0 ? 1 : 0], qx = X - from.x, qy = Y - from.y, qz = Z - from.z;
+    const along = qx * y.x + qy * y.y + qz * y.z, a = qx * x.x + qy * x.y + qz * x.z, b = qx * z.x + qy * z.y + qz * z.z, off = Math.sqrt(a * a + b * b), most = (off + r) ** 2;
+    const angle = Math.atan2(b, a), half = off > r ? Math.asin(r / off) + 1e-6 : Math.PI, share = angle => (angle / (2 * Math.PI) + 1.5) * sectors;
+    const out = skipHand && atWrist > 0;
+    for (let row = Math.floor((along - r) / ring), last = Math.floor((along + r) / ring); row <= last; row++) {
+      const best = rings.get(row);
+      if (!best && out) continue;
+      if (!best || most >= best.near) return false;
+      for (let k = Math.floor(share(angle - half)), end = share(angle + half); k <= end; k++) {
+        const far = best.out[8 + k % sectors];
+        if (!(far > 0 && most < far * far * (1 - 1e-9))) return false;
+      }
+    }
+    return true;
+  };
   // What is worn on top comes first. All that lies within it is soon passed over.
   for (let n = parts.length - 1; n >= 0; n--) {
-    const points = parts[n].pose();
-    for (let i = 0; i < points.length; i += 3) {
-      const X = points[i], Y = points[i + 1], Z = points[i + 2], past = o => (X - o.x) * fore.x + (Y - o.y) * fore.y + (Z - o.z) * fore.z > 0;
-      const { from, x, y, z, rings } = links[past(wrist) ? 2 : past(elbow) ? 1 : 0], qx = X - from.x, qy = Y - from.y, qz = Z - from.z;
+    skipHand = !hand && !parts[n].cloth;
+    parts[n].visit(inside, (i, X, Y, Z) => {
+      const link = past(wrist, X, Y, Z) > 0 ? 2 : past(elbow, X, Y, Z) > 0 ? 1 : 0;
+      const { from, x, y, z, rings } = links[link], qx = X - from.x, qy = Y - from.y, qz = Z - from.z;
       const row = Math.floor((qx * y.x + qy * y.y + qz * y.z) / ring), a = qx * x.x + qy * x.y + qz * x.z, b = qx * z.x + qy * z.y + qz * z.z, square = a * a + b * b;
       let best = rings.get(row);
+      if (!best && skipHand && link === 2) return;
       if (!best) rings.set(row, best = { out: new Float64Array(count).fill(-Infinity), part: new Int32Array(count).fill(-1), i: new Int32Array(count), near: 0 });
-      const { out } = best;
+      const { out, part, i: ids } = best;
+      // Of two that reach as far, the first one of the mesh counts.
       if (square >= best.near) {
         let least = Infinity;
         for (let k = 0; k < 8; k++) {
-          const far = a * eight[k][0] + b * eight[k][1];
-          if (far > out[k]) { out[k] = far; best.part[k] = n; best.i[k] = i; }
+          const far = a * eight[2 * k] + b * eight[2 * k + 1];
+          if (far > out[k] || far === out[k] && part[k] === n && i < ids[k]) { out[k] = far; part[k] = n; ids[k] = i; }
           if (out[k] < least) least = out[k];
         }
         best.near = least > 0 ? least * least * (1 - 1e-9) : 0;
       }
       const k = 8 + sector(a, b), most = out[k];
-      if (most > 0 && square < most * most * (1 - 1e-9)) continue;
+      if (most > 0 && square < most * most * (1 - 1e-9)) return;
       const far = Math.hypot(a, b);
-      if (far > most) { out[k] = far; best.part[k] = n; best.i[k] = i; }
-    }
+      if (far > most || far === most && part[k] === n && i < ids[k]) { out[k] = far; part[k] = n; ids[k] = i; }
+    });
   }
   const marks = [], places = parts.map(() => new Map());
   for (const [k, { rings }] of links.entries()) for (const { part, i } of rings.values()) for (let n = 0; n < count; n++) {
-    if (part[n] >= 0) places[part[n]].set(i[n] / 3, k === 2 && !parts[part[n]].cloth);
+    if (part[n] >= 0) places[part[n]].set(i[n], k === 2 && !parts[part[n]].cloth);
   }
   const picked = parts.map((part, n) => ({ list: [...places[n]], few: part.some([...places[n].keys()]) }));
   for (const { list, few } of picked) list.forEach(([, hand], n) => marks.push({ hand, few, n, p: new Vector3() }));
@@ -335,9 +391,9 @@ export function armOutline(skeleton, side) {
 // How far the skin of a part of the hand is from a surface at least, or `gap` if
 // it comes no nearer than that.
 export function patchGap(skeleton, key, surface, gap = Infinity) {
-  const p = new Vector3(), { axes = [], floor = () => -Infinity, over = (x, y, z) => surface(p.set(x, y, z)), level } = surface;
-  for (const part of regions(skeleton).patches.get(key) ?? []) gap = part.lowest(gap, axes, floor, (points, i) => over(points[i], points[i + 1], points[i + 2]));
-  if (level) for (const part of regions(skeleton, level).edges.get(key) ?? []) gap = part.lowest(gap, axes, floor, (points, i) =>
-    over(...[0, 1, 2].map(a => points[i + a] + (points[i + 3 + a] - points[i + a]) * .5)));
+  const p = new Vector3(), { axes = [], near = () => () => -Infinity, over = (x, y, z) => surface(p.set(x, y, z)), level } = surface;
+  for (const part of regions(skeleton).patches.get(key) ?? []) gap = part.lowest(gap, axes, near, (points, i) => over(points[i], points[i + 1], points[i + 2]), level === undefined ? null : surface);
+  if (level) for (const part of regions(skeleton, level).edges.get(key) ?? []) gap = part.lowest(gap, axes, near, (points, i) =>
+    over(...[0, 1, 2].map(a => points[i + a] + (points[i + 3 + a] - points[i + a]) * .5)), surface);
   return gap;
 }

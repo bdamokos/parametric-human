@@ -38,7 +38,7 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scal
     const line = shoulder.clone().sub(elbow);
     return elbow.clone().addScaledVector(line, clamp(p.clone().sub(elbow).dot(line) / line.lengthSq(), .33, high));
   };
-  const bar = held + .017 * k, middle = arm => arm.wrist.clone().lerp(arm.knuckle, .95);
+  const bar = held + .017 * k, middle = arm => arm.wrist.clone().lerp(arm.knuckle, .8);
   const slack = (arm, other) => middle(arm).distanceTo(beside(other, middle(arm), .5)) - bar;
   // How far the fingertips are from the middle of the arm they go under.
   const under = (arm, other, out) => {
@@ -87,11 +87,11 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scal
       return slack(arm, other) ** 2 + over(q.z + .6 * bar - p.z) + ahead ** 2 + over(other.elbow.y + .33 * upper - p.y);
     };
     // The other one goes on between that arm and the ribs.
-    const tuck = (arm, other, out) => {
+    const tuck = (arm, other, out, high = .25) => {
       const { tips, q, short } = under(arm, other, out);
-      return over(tips.z + .02 * k - q.z) + over(short) + over(other.elbow.y + .25 * upper - arm.knuckle.y);
+      return over(tips.z + .02 * k - q.z) + over(short) + over(other.elbow.y + high * upper - arm.knuckle.y);
     };
-    sum += tuck(a, b, -1) + (holds ? hold : tuck)(b, a, 1);
+    sum += tuck(a, b, -1) + (holds ? hold(b, a) : tuck(b, a, 1, .42));
     sum *= 2e4;
     for (const [i, arm] of arms.entries()) {
       sum += ((x[6 * i] - .05) / .1) ** 2 + ((x[6 * i + 1] - .15) / .15) ** 2;

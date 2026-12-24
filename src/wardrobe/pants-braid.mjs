@@ -11,8 +11,8 @@ const section = [[-8, .03, .48], [-7.8, 1.24, .81], [-7.2, 1.91, 1.14],
   [-6.4, 1.39, .87], [-4, 1.54, 1], [0, 1.75, 1.05], [4, 1.54, 1],
   [6.4, 1.39, .87], [7.2, 1.91, 1.14], [7.8, 1.24, .81], [8, .03, .48]];
 
-export function braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }) {
-  const rim = waistEdge(figure, body, fit.belt), coarse = level || simple;
+export function* braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }) {
+  const rim = yield* waistEdge(figure, body, fit.belt), coarse = level || simple;
   const cut = cutter(figure, fit, rim, spec, main, trim);
   const rows = courses(fit, spec, coarse).filter(row => row.d > spec.waist).slice(0, -1);
   const profile = coarse ? section.filter((_, i) => [0, 2, 5, 8, 10].includes(i)) : section;
@@ -41,6 +41,7 @@ export function braid({ figure, body, fit, spec, level, simple, own, main, trim,
     }
   }
   for (const leg of fit.legs) {
+    yield;
     for (const row of rows) row.span = cut(leg, .95, row).p.distanceTo(cut(leg, 1.05, row).p);
     strip(leg, rows, profile);
     if (coarse) continue;

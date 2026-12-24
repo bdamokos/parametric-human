@@ -50,7 +50,7 @@ const plain = new Set(['blink', 'smile', 'pupilSize']);
 const face = [
   ['brows', /brow/i], ['eyelids', /blink|lid|squint|eyewide/i], ['gaze', /^(?:eyelook|pupil)/i], ['nose', /nose|nostril/i],
   ['throat', /neck|throat|swallow/i],
-  ['mouth', /mouth|lip|jaw|smile|smirk|dimpler|cheek|chin|tongue|teeth|tooth|viseme/i],
+  ['mouth', /mouth|lip|jaw|smile|laugh|smirk|dimpler|cheek|chin|tongue|teeth|tooth|viseme/i],
 ];
 export function channelRegion(name) {
   const side = arm.exec(name);
@@ -152,11 +152,18 @@ function mixHand(below, above, w) {
   if (!above) return below && { ...below, weight: below.weight * (1 - w) };
   const top = { ...above, weight: above.weight ?? 1 };
   if (!below) return { ...top, weight: top.weight * w };
+  // Touches on different places have no way between them in one frame. The arm
+  // goes from one to the other joint by joint.
+  const near = (a, b) => Math.hypot(...a.map((x, i) => x - b[i])) < .06;
+  if ((below.digits || top.digits) && !(below.digits && top.digits && below.frame === top.frame && near(below.position, top.position))) {
+    return { ...top, weight: top.weight * w, under: below };
+  }
   const weight = mixShare(below.weight, top.weight, w), u = weight > 0 ? Math.min(1, w * top.weight / weight) : 1;
   // Only the arm solver knows how two joints stand to each other.
   if (below.over || (below.frame ?? null) !== (top.frame ?? null)) return u === 1 ? { ...top, weight } : u ? { ...top, weight, share: u, over: below } : { ...below, weight };
   const out = { ...(u < .5 ? below : top), weight, position: mixPoints(list(below.position), list(top.position), u) };
   if (below.quaternion && top.quaternion) out.quaternion = mixTurns(list(below.quaternion), list(top.quaternion), u);
+  if (top.digits) out.digits = mixPoints(below.digits, top.digits, u);
   for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) {
     if (below[key] && top[key]) out[key] = mixPoints(list(below[key]), list(top[key]), u);
   }
@@ -181,6 +188,8 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
   for (const [side, name] of sides) {
     cover[side] = armJoints.some(joint => joints[joint + side]) ? pose.armShare?.[name] ?? 1 : 0;
     offset[side] = { ...pose.armOffset?.[name] };
+    // An arm without a share hangs, whatever its controls say.
+    if (pose.armShare?.[name] === 0) for (const joint of armJoints) delete joints[joint + side];
     if (hands['hand_' + side]) hands['hand_' + side] = { weight: 1, ...hands['hand_' + side] };
   }
   let aims = readAims(pose), eyes = pose.eyes, tongue = pose.tongue, looks = 0, aimed = 0, moved = false;
@@ -191,10 +200,13 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
 
   for (const { frame, mode, weight, undertone = 0 } of steps) {
     const adds = mode === 'add', above = frame.joints ?? {};
+    // Lips that round draw the corners in, against the smile. A felt smile stays,
+    // or the lower lids would twitch with every round vowel.
+    const round = .75 * clamp(1.6 * ((frame.morphs?.expr_lip_pucker ?? 0) + (frame.morphs?.expr_lip_funnel ?? 0)), 0, 1);
     for (const name of targets) {
       const w = weight(name, regionOf(name)), below = morphs[name] ?? 0, value = frame.morphs?.[name] ?? 0;
       // The smile comes from the mood, so sentences in a row do not wear it down.
-      const through = undertone && undertones.test(name) ? undertone * (mood[name] ?? 0) * (1 - clamp(value, 0, 1)) : 0;
+      const through = undertone && undertones.test(name) ? undertone * (mood[name] ?? 0) * (1 - clamp(value, 0, 1)) * (name === 'expr_smile_duchenne' ? 1 : 1 - round) : 0;
       if (!w) continue;
       morphs[name] = adds ? below + w * value : mix(below, value + through, w);
       if (!undertone) mood[name] = adds ? (mood[name] ?? 0) + w * value : mix(mood[name] ?? 0, value, w);
@@ -490,8 +502,9 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
 
   // `frames` holds a pose entry per layer or named frame, or a function of
   // time that is only called while something holds it. `ahead` looks that many
-  // seconds past `t` without counting it as drawn.
-  function mix(t, pose = {}, frames = {}, { ahead = 0 } = {}) {
+  // seconds past `t` without counting it as drawn. `wait` holds the shares from
+  // 0 to 1 that some regions let through, such as { arm_l: .5 }.
+  function mix(t, pose = {}, frames = {}, { ahead = 0, wait } = {}) {
     if (!ahead) drawn = finite(t, 'time');
     t = finite(t + ahead, 'time');
     for (const name in frames) if (!sources.has(name)) throw new RangeError('Undeclared layer ' + name);
@@ -507,7 +520,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
         }
         read.set(source, entry);
       }
-      let weight = (name, region) => c.covers(name, region) ? strength(c, t, region) : 0;
+      let weight = (name, region) => c.covers(name, region) ? strength(c, t, region) * (c.mode === 'replace' ? wait?.[region] ?? 1 : 1) : 0;
       if (c.mode === 'add') {
         // Overlapping claims of one additive frame must not add it twice.
         const before = added.get(source) ?? (() => 0), own = weight;
@@ -519,7 +532,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
     return composeChannels(pose, steps, { regions });
   }
 
-  return { layer, claim, owned, owners, wander, mix,
+  return { layer, claim, owned, owners, wander, mix, live,
     // Handles of the claims nobody has released yet, also after a restore.
     open: () => claims.filter(c => c.until === Infinity).map(handle),
     // Plain data in the order the claims were made.
