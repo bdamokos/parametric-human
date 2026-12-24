@@ -108,9 +108,9 @@ function checkHold(human, plan) {
 }
 
 // Refuses a ride on which the hand comes off its hold when the body steps or
-// leans far.
+// leans far, or keeps it only where the arm would brush past the head.
 function checkRide(human, plan) {
-  const hand = handAt(human, plan), far = ({ x, z }) => Math.hypot(x, z) > .2;
+  const hand = handAt(human, { ...plan, strict: true }), far = ({ x, z }) => Math.hypot(x, z) > .2;
   for (let t = 0; t < plan.duration; t += 1 / 60) if ((plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6) || far(plan.balance.sample(t).lean)) && hand(t).positionError > .002) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
 }
 
@@ -249,7 +249,7 @@ export function evaluatePassenger(human, plan, t, options = {}) {
       if (!(positionError >= best?.positionError)) best = { positionError, out, slim };
       return positionError < .001;
     };
-    if (![[0, 1], ...hold.type === 'pole' ? [] : [[.08, 1], [.16, 1], [.24, 1], [.16, .5], [.16, 0]]].some(way => solve(...way))) {
+    if (![[0, 1], ...hold.type === 'pole' ? [] : [[.08, 1], [.16, 1], [.24, 1], ...plan.strict ? [] : [[.16, .5], [.16, 0]]]].some(way => solve(...way))) {
       ({ point, axis, swing } = holdNow(plan, now.forces[0], shoulder, ASIDE));
       target = holdTarget(hold, point, axis, shoulder, arms);
       solve(best.out, best.slim);
