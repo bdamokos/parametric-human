@@ -17,7 +17,7 @@ const merge = (...parts) => parts.reduce((all, part) => {
 // bones of the outer palm are shorter, so ring and little finger bend less at
 // the knuckle and all four end up nearly level. The thumb lies across index and
 // middle finger, its end on the ring finger.
-const clenched = { digits: .0016, palm: .0028, angles: merge(four(finger(88, 108, 80, -12), finger(88, 108, 80, -3), finger(75, 108, 80, 8), finger(66, 108, 80, 16)), cupped(5, 20)) };
+const clenched = { digits: .0016, palm: .0028, angles: merge(four(finger(88, 108, 80, -12), finger(88, 108, 80, -3), finger(75, 108, 80, 8), finger(66, 108, 80, 16)), cupped(5, 14)) };
 const clench = { lead: FINGERS, angles: merge(closed, cupped(5, 14), { thumb: { abduct: 4, flex: 35, roll: -8, mcp: 15, ip: 70 } }),
   contacts: [{ a: 'thumb.pad', b: 'ring.middle.radial', slide: .4, face: .03, gap: -.0015 }], press: { ...clenched, angles: merge(clenched.angles, { thumb: { abduct: 8, flex: 24, roll: 4, mcp: 38, ip: 60 } }) } };
 // Fingers that have nothing to hold bend loosely, each a little further than the last.

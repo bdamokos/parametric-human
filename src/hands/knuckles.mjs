@@ -2,6 +2,7 @@
 // round the head of the bone behind it. Blended joints cut across that curve,
 // so this lays the skin on it, by the angle between the two bones alone.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { fittedPositions } from '../garment.mjs';
 
 const { atan2, exp, max, min, sin, PI } = Math;
 const smooth = (a, b, x) => {
@@ -10,6 +11,55 @@ const smooth = (a, b, x) => {
 };
 // Metres that the head of the bone lifts the tight skin of a full bend.
 const lift = .0012;
+
+// Metres that a knuckle stands up in an open hand, and that the skin lies lower
+// between two of them.
+const dome = .0018, dip = .0014;
+
+// Gives the back of the resting hand its row of knuckles. The base has a smooth
+// one, and a knuckle shows in every hand that is not full.
+export function raiseKnuckles(mesh) {
+  const { geometry, skeleton, bindMatrix } = mesh, { index, userData, attributes: { position, normal } } = geometry, full = userData.fullPosition;
+  const points = fittedPositions(mesh), ways = new Map(), at = i => new Vector3().fromArray(points, 3 * i), p = new Vector3();
+  for (const side of ['l', 'r']) {
+    const near = [], palm = skeleton.bones.findIndex(({ name }) => name === 'hand_' + side);
+    if (palm < 0) continue;
+    const middle = new Vector3().setFromMatrixPosition(skeleton.boneInverses[palm].clone().multiply(bindMatrix).invert());
+    for (let i = 0; i < position.count; i++) if (at(i).distanceToSquared(middle) < .03) near.push({ id: i, at: at(i) });
+    for (const { centre, x, along, pad, half } of knucklesOf(skeleton, bindMatrix, side, near)) for (const { id, at } of near) {
+      p.subVectors(at, centre);
+      const out = p.dot(x) / half, y = p.dot(along), back = smooth(.15, .6, -p.dot(pad) / half);
+      if (!back || Math.abs(out) > 2 || Math.abs(y) > .03) continue;
+      const by = back * (dome * exp(-((out / .55) ** 2) - (y / .0085) ** 2) - .5 * dip * exp(-(((Math.abs(out) - 1) / .4) ** 2) - ((y - .002) / .012) ** 2));
+      if (Math.abs(by) > 1e-6) ways.set(id, (ways.get(id) ?? new Vector3()).addScaledVector(pad, -by));
+    }
+  }
+  // The light turns with the triangles.
+  const facing = () => {
+    const sums = new Map(), place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join(), corner = [new Vector3(), new Vector3(), new Vector3()];
+    for (const i of ways.keys()) sums.set(place(i), new Vector3());
+    for (let k = 0; k < index.count; k += 3) {
+      const f = [0, 1, 2].map(j => index.getX(k + j));
+      if (!f.some(i => ways.has(i))) continue;
+      f.forEach((i, j) => corner[j].fromBufferAttribute(position, i));
+      const face = corner[1].sub(corner[0]).cross(corner[2].sub(corner[0]));
+      for (const i of f) sums.get(place(i))?.add(face);
+    }
+    return i => sums.get(place(i)).clone().normalize();
+  };
+  const before = facing(), n = new Vector3(), reshaped = userData.reshaped ??= new Map();
+  for (const [i, way] of ways) {
+    for (const attribute of full && full !== position ? [position, full] : [position]) attribute.setXYZ(i, attribute.getX(i) + way.x, attribute.getY(i) + way.y, attribute.getZ(i) + way.z);
+    const [x = 0, y = 0, z = 0] = reshaped.get(i) ?? [];
+    reshaped.set(i, [x + way.x, y + way.y, z + way.z]);
+  }
+  const after = facing();
+  for (const i of ways.keys()) {
+    n.fromBufferAttribute(normal, i).add(after(i)).sub(before(i)).normalize();
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
+  position.needsUpdate = normal.needsUpdate = true;
+}
 
 // `points` are the drawn points of one hand as { id, at }, in the bind pose.
 // Returns the knuckles with the points round each, or none for a hand without
@@ -31,7 +81,7 @@ export function knucklesOf({ bones, boneInverses }, bindMatrix, side, points) {
       const share = (1 - smooth(.25, 1.75, Math.abs(out) / half)) * (1 - smooth(.45, 1, Math.abs(y) / reach)) * smooth(.05, .5, back / half);
       if (share > .002) own.push({ id, out, y, back, share, crown: exp(-((out / (.55 * half)) ** 2)) });
     }
-    return { bone: k, parent: bones.indexOf(bones[k].parent), centre, x, along, pad, reach, points: own };
+    return { bone: k, parent: bones.indexOf(bones[k].parent), centre, x, along, pad, half, reach, points: own };
   });
 }
 

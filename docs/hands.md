@@ -98,7 +98,7 @@ A solved grip closes on the object the first time it is used, in 30 to 80 ms. Ea
 
 The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint and the tendons are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
 
-The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
+The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles. In an open hand the four knuckles stand 1.8 mm above the back and the skin between them lies 1.4 mm lower.
 
 From `body: 'round'` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
 

@@ -13,6 +13,7 @@ import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { installOptics } from './optics.mjs';
+import { raiseKnuckles } from './hands/knuckles.mjs';
 import { installNails } from './hands/nail-art.mjs';
 import { nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
@@ -291,26 +292,30 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
         const each = asked.map(ask => ask(attributes));
         return (a, b) => each.some(ask => ask(a, b));
       };
+      const shape = () => {
+        seatNails(skin, nails.seats);
+        if (nails.seats) raiseKnuckles(skin);
+      };
       const refine = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also });
       if (reaches(detail, 'body', 'round')) {
         installed.push(refinement = refine(reaches(detail, 'body', 'smooth')));
         refineHandRelief(skin.geometry);
-        seatNails(skin, nails.seats);
+        shape();
       } else if (nails.seats) {
-        // Seat them in the fine skin and keep what its own vertices do, so that
+        // Shape the fine skin and keep what its own vertices do, so that
         // hands are the same at every level.
         const fine = refine(false);
-        seatNails(skin, nails.seats);
-        const { attributes: { position, normal }, userData: { fullPosition, nailFolds } } = skin.geometry;
+        shape();
+        const { attributes: { position, normal }, userData: { fullPosition, reshaped } } = skin.geometry;
         fine.dispose();
         ownPoints(skin, release => cleanup.push(release));
-        const { geometry } = skin, own = new Map([...nailFolds].filter(([i]) => i < geometry.attributes.position.count));
+        const { geometry } = skin, own = new Map([...reshaped].filter(([i]) => i < geometry.attributes.position.count));
         for (const i of own.keys()) {
           geometry.attributes.position.copyAt(i, position, i);
           geometry.attributes.normal.copyAt(i, normal, i);
           if (geometry.userData.fullPosition && fullPosition) geometry.userData.fullPosition.copyAt(i, fullPosition, i);
         }
-        geometry.userData.nailFolds = own;
+        geometry.userData.reshaped = own;
       }
     };
     for (const plugin of all) {

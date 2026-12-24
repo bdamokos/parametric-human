@@ -111,7 +111,7 @@ function build(model, mesh, plain) {
   const lower = model.skeleton.bones.findIndex(b => b.name === 'lowerarm_' + model.side);
   slots.set(lower, 0);
   // Without the folds round the nails, which differ a little between levels.
-  if (plain) for (const [i, way] of geometry.userData.nailFolds ?? []) for (let k = 0; k < 3; k++) points[3 * i + k] -= way[k];
+  if (plain) for (const [i, way] of geometry.userData.reshaped ?? []) for (let k = 0; k < 3; k++) points[3 * i + k] -= way[k];
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
   const weld = new Map(), ids = new Int32Array(points.length / 3).fill(-1);
   const shown = [...plain ? triangles(mesh) : drawn(mesh)], used = new Uint8Array(ids.length);
@@ -820,7 +820,7 @@ function press(A, b, near, low, high, x) {
 
 const DEG = Math.PI / 180;
 // How far each joint may leave the wish, one standard deviation in degrees.
-const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 7, abduct: 14, flex: 14, roll: 16, ip: 15 };
+const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 3, abduct: 14, flex: 14, roll: 16, ip: 15 };
 
 // One relaxation: keep close to `wish`, bring the goals together, stay apart
 // everywhere else. Starts from `values`, so the way in decides who is on top.
@@ -866,6 +866,15 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
       row[d.index] = 1;
       row[p.index] = -.6;
       add(wish[d.index] - values[d.index] - .6 * (wish[p.index] - values[p.index]), w);
+    }
+    // The hand hollows from its outer edge: the bone behind the ring finger
+    // follows the one behind the little finger, and never sinks on its own.
+    const { 'ring.cup': ringCup, 'pinky.cup': pinkyCup } = model.find;
+    if (ringCup && pinkyCup) {
+      row.fill(0);
+      row[ringCup.index] = 1;
+      row[pinkyCup.index] = -.4;
+      add(wish[ringCup.index] - values[ringCup.index] - .4 * (wish[pinkyCup.index] - values[pinkyCup.index]), 1 / (1.5 * DEG) ** 2);
     }
     // Neighbours are tied together at the knuckles and slide side by side
     // before one climbs over the other.
