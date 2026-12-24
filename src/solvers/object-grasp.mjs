@@ -147,21 +147,23 @@ function wrap({ skin, scale, size, side, spec }) {
   const values = model.measure();
   const held = [0, 1, 2, 3, 4];
   const retreat = normal.clone().multiplyScalar(-.042).addScaledVector(along, -.077);
-  if (spec.steady) {
-    // Oppose the fingers across the wall, with the thumb high on the
-    // bottle. A contact near the base of the thumb leaves its tip free.
-    const out = along.clone().negate().addScaledVector(normal, .34).normalize();
+  // Oppose the fingers across the wall. The thumb pad should come
+  // round onto the glass even if the base of the thumb touches first.
+  let spots;
+  if (spec.steady || spec.glass) {
+    const out = along.clone().negate().addScaledVector(normal, .34);
+    if (spec.glass) out.addScaledVector(radial, -out.dot(radial));
+    out.normalize();
     const point = centre.addScaledVector(radial, .32 * size).addScaledVector(out, radius);
-    const spots = [{ place: 'thumb.pad', point, normal: out, slide: .7 }];
-    return { wrist, turn, values, normal, held, retreat, spots, open: mix(values, restingHand(model), .74) };
+    spots = [{ place: 'thumb.pad', point, normal: out, slide: .7 }];
   }
   // A diagonal drinking grip points uphill. Back the hand out beside
   // the glass without following that slope down through the table.
   if (spec.liftToFace && !horizontal) retreat.y = Math.max(0, retreat.y);
   // Open just enough for the wall to pass the fingertips. Keep the
   // thumb on the same relaxed curve as the other fingers.
-  const open = spec.liftToFace && !horizontal ? mix(values, restingHand(model), .74) : undefined;
-  return { wrist, turn, values, normal, held, retreat, open };
+  const open = spec.steady || spec.liftToFace && !horizontal ? mix(values, restingHand(model), .74) : undefined;
+  return { wrist, turn, values, normal, held, retreat, open, spots };
 }
 
 function press({ skin, scale, spec }) {

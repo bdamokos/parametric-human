@@ -280,7 +280,9 @@ export function planManipulation(human, object, options = {}) {
     const utensil = spec.style === 'tripod' && ['cut', 'bite'].includes(object.motion.type);
     // For a reach well past the centre line, leave wrist travel for
     // the bottom of the turn instead of starting against the limit.
-    const pitch = !i && beyond > 0 && spec.style === 'wrap' ? (beyond > .12 && room > .5 ? -45 : -15) * DEG
+    const glass = sip && spec.style === 'wrap' && spec.part.id === object.motion.rim;
+    const pitch = glass ? -8 * DEG
+      : !i && beyond > 0 && spec.style === 'wrap' ? (beyond > .12 && room > .5 ? -45 : -15) * DEG
       : spec.style === 'lateral' ? (highLock ? 0 : 15 * DEG)
       : spec.style === 'press' ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
       : sip && low > .03 && !held ? -16 * DEG
@@ -289,7 +291,7 @@ export function planManipulation(human, object, options = {}) {
       // can turn its pad away even with the side of the thumb touching.
       : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i && !lead) ? 12 * DEG : 0;
     const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, highLock: !i && highLock,
-      brace: !spec.part.fixed && path.regrip, steady: !!lead && spec.part.fixed, varied: path.varied };
+      brace: !spec.part.fixed && path.regrip, steady: !!lead && spec.part.fixed, varied: path.varied, glass };
     return purchases(human, side, handle, path.parts, object.motion);
   });
   const fits = choices.map(choice => {
@@ -374,7 +376,7 @@ export function planManipulation(human, object, options = {}) {
       const breath = sampleBreathing(t, { breathDepth: 1 - .7 * swallow });
       entry.joints.spine.lean -= 120 * breath.lift + 35 * breath.abdomen;
       const neck = entry.joints.neck;
-      entry.joints.neck = { ...neck, pitch: (neck?.pitch ?? 0) - 2.8 * swallow };
+      entry.joints.neck = { ...neck, pitch: (neck?.pitch ?? 0) - 4.5 * swallow };
       for (const name of ['clavicle_l', 'clavicle_r']) {
         const collar = entry.joints[name];
         entry.joints[name] = { ...collar, lift: (collar?.lift ?? 0) + 380 * breath.lift };
@@ -539,7 +541,7 @@ export function planManipulation(human, object, options = {}) {
       if (!retry) {
         const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
         const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
-        pole.lerp(straight, sip ? .61 : .38);
+        pole.lerp(straight, fits[0].spec.glass ? .84 : sip ? .61 : .38);
       }
       frame = aim(t);
       frame.targets[side].elbowPole = pole;
