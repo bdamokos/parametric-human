@@ -48,8 +48,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     // lip is too thin to sink in.
     const u = ((w - fold.x) * fold.dx + (y - fold.y) * fold.dy) / size, off = ((w - fold.x) * -fold.dy + (y - fold.y) * fold.dx) / size;
     const along = smoothstep(u, -8, 8) * (1 - smoothstep(u, size - 6, size + 10)) * front;
-    k = along * across(off, 6) * bell(off, 15) * sag;
-    dz += (off > 0 ? 3.1 : 1.2 * smoothstep(w, 11, 21)) * k;
+    k = along * max(0, 1 - exp(-(off + 2) / 5)) * bell(max(0, off - 7), 11) * sag;
+    dz += 3.4 * k;
     k = near(ex + 12, -38, -14, 17, 15, 26) * sag;
     dy -= 2.6 * k;
 
@@ -57,9 +57,9 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     // the cheek hangs over it, the chin lies behind. It opens into a soft dip.
     dy -= 1.5 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
     const drop = (mouthY - 3 - y) / 30, beside = w - 25 - 6 * drop;
-    k = smoothstep(drop, -.05, .3) * (1 - smoothstep(drop, .45, 1.25)) * across(beside, 5 + 5 * smoothstep(drop, .1, .8)) * bell(beside, 13) * front * min(sag, 1.4);
-    dz += (beside > 0 ? 2.6 : 1.2 * smoothstep(w, 12, 23)) * k;
-    dx += (beside > 0 ? 1.4 : .6) * k;
+    k = smoothstep(drop, -.05, .3) * (1 - smoothstep(drop, .45, 1.25)) * max(0, 1 - exp(-(beside + 2) / 4.5)) * bell(max(0, beside - 5), 9) * front * min(sag, 1.4);
+    dz += 2.9 * k;
+    dx += 1.5 * k;
     // The jowl breaks the line of the jaw.
     k = near(44, chinY + 13, mouthZ - 36, 13, 12, 22) * sag;
     dy -= 7.5 * k;

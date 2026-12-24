@@ -50,9 +50,9 @@ function anatomy() {
   // the crease in a round edge of this height in millimetres, highest `turn`
   // millimetres away, and the inner side runs flat into it. `course` lists how
   // deep it is at even steps from its beginning to its end.
-  const line = (layer, depth, width, points, { both = true, wander = 1, ends = [.25, .3], broken = 0, swell = .42, soft = 0, roll = 0, turn = 3, course = null } = {}) => {
-    lines.push({ layer, depth, width, points, wander, ends, broken, swell, soft, roll, turn, course });
-    if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell, soft, roll, turn, course });
+  const line = (layer, depth, width, points, { both = true, wander = 1, ends = [.25, .3], broken = 0, swell = .42, soft = 0, roll = 0, turn = 3, step = 0, course = null } = {}) => {
+    lines.push({ layer, depth, width, points, wander, ends, broken, swell, soft, roll, turn, step, course });
+    if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell, soft, roll, turn, step, course });
   };
   // Forehead. Shallow wings over the brows, some across the whole forehead and
   // some over one brow only.
@@ -97,8 +97,8 @@ function anatomy() {
   // Smile: the fold from the wing of the nose past the corner of the mouth, one
   // narrow crease under the round edge of the cheek. It is deepest beside the
   // nose and again beside the mouth.
-  line(down, .8, .62, SMILE, { wander: .35, roll: 1.05, turn: 3.8, course: [.55, 1, .95, .8, .74, .8, .8, .55, .25, 0] });
-  line(down, .6, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .16, wander: .3, soft: .78 });
+  line(down, .9, .7, SMILE, { wander: .5, step: 2.6, course: [.55, 1, .95, .85, .74, .7, .62, .42, .2, 0] });
+  line(down, .75, .8, [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]], { ends: [.12, .6], wander: .6, step: 2.4 });
   // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
   for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
     line(down, depth, 1.6, [[s + .012, top], [s + .004, (2 * top + bottom) / 3], [s - .006, (top + 2 * bottom) / 3], [s - .022, bottom]], { ends: [.35, .4], broken: .35, wander: 1.2, soft: .6 });
@@ -174,8 +174,8 @@ export function creaseHeights(size) {
   const layers = [new Float32Array(size * size), new Float32Array(size * size)];
   const texel = METRES * 1000 * WINDOW.size / size; // millimetres
   const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size), outer = new Float32Array(size * size), way = new Float32Array(size * size);
-  for (const { layer, depth, width, swell, soft, roll, turn, path } of traced()) {
-    const reach = max((4.6 + 2.6 * soft) * width, roll && 5 * turn), touched = [];
+  for (const { layer, depth, width, swell, soft, roll, turn, step: slope, path } of traced()) {
+    const reach = max((4.6 + 2.6 * soft) * width, 5 * turn * (roll > 0), 4 * slope), touched = [];
     // Samples closer than a third of the half width add nothing. Each stands
     // for a short straight piece, so the floor of the crease stays even.
     const step = max(1, floor(width / 3 / .35)), half = .5 * step * .4;
@@ -211,6 +211,12 @@ export function creaseHeights(size) {
         const far = nearest[o] / turn, side = smooth(-.3 * width, .3 * width, outer[o]);
         const flat = .7 * exp(-x / 1.1) + .3 * exp(-nearest[o] / 2.6), edge = depth * exp(-x) - roll * smooth(0, .24, way[o]) * smooth(1, .75, way[o]) * far * exp(1 - far) * smooth(5, 3.4, far);
         h = -share[o] * (depth * flat + (edge - depth * flat) * side);
+      }
+      if (slope) {
+        // The cheek hangs over the lip: flat skin runs right up to the line on the
+        // inner side, on the outer side it climbs slowly out of the shade.
+        const d = Math.sqrt(nearest[o] ** 2 + .04) - .2, side = smooth(-.25 * width, .25 * width, outer[o]);
+        h = -share[o] * depth * smooth(4 * slope, 2.4 * slope, nearest[o]) * (exp(-1.4 * d / width) * (1 - side) + exp(-d / slope) * side);
       }
       // A line cuts through the swelling of another without a step.
       const old = out[o];
