@@ -1,6 +1,6 @@
 # Touch
 
-`createTouch` brings a hand to a named place on the body and lays it on whatever is worn there: bare skin, a shirt, a coat over a shirt, the other hand. Fingers settle one by one on the surface. Glasses and hearing devices are obstacles: the hand takes the nearest free spot, above them if there is one. Skin and cloth give a little, hair lies flat, and the head comes to meet the hand.
+`createTouch` brings a hand to a named place on the body and lays it on whatever is worn there: bare skin, a shirt, a coat over a shirt, a hat, a scarf, the other hand. Fingers settle one by one on the surface. Glasses and hearing devices are obstacles: the hand takes the nearest free spot, above them if there is one. Skin and cloth give a little, hair lies flat, and eyes, head and trunk come to meet the hand.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -11,7 +11,7 @@ const human = assembleHuman(await loadHuman('build/female_base.glb'), { wardrobe
 const touch = createTouch(human);
 const scratch = touch.plan({ hand: 'right', place: 'temple', using: 'index', path: [[0, -.006], [0, .008]], cycles: 3, period: .32 });
 
-human.setPose(scratch.pose(.8)); // any second, in any order
+human.setPose(scratch.pose(.9)); // any second, in any order
 ```
 
 `plan` measures the figure once, as it is dressed and posed. The result is a pure function of time: `plan.pose(t)` returns a [pose entry](../CONTRACT.md#pose-entries) with `hands` added. Before the start and after `plan.duration` it is the pose underneath.
@@ -26,12 +26,12 @@ human.setPose(scratch.pose(.8)); // any second, in any order
 | `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. |
 | `path` | A list of such offsets to stroke along. The stroke is shorter where the wrist cannot follow. |
 | `cycles`, `period`, `loop` | How often the stroke runs (2), seconds for one (0.5), and `loop: true` to go round instead of back and forth |
-| `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (1.1), at rest there (1, or 0 after a stroke) and to leave (1.1) |
+| `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.8), at rest there (0.4, or 0 after a stroke) and to leave (0.9) |
 | `along` | Direction of the fingers, `[to the hand’s own side, up, forward]` as the touched part of the body faces. For arms and hands that is the way the chest faces. |
 | `palm` | Way the palm faces, in the same directions. The hand then keeps `along` and `palm`. Without it, the hand turns to suit wrist and arm. |
 | `turn` | Degrees that the hand may turn away from `along` and `palm` to suit the arm. Default 8 with `palm`. With `0` the hand only tilts a degree or two to lie on the surface. |
 | `press` | Metres that the contact presses in |
-| `nod` | Degrees `{ pitch, tilt }` that the head comes towards the hand, or `false` |
+| `nod` | How the body meets the hand, in degrees, or `false`: the head bows (`pitch`) and tilts to the hand’s side (`tilt`), sinks further once the hand bears it (`rest`), the trunk leans forward (`lean`) and turns away from the hand’s side (`twist`), the eyes glance down (`eyes`). Every place has its own. |
 
 The second argument takes `{ pose }`, the pose underneath, by default the one on show. It can be a function of time, so a touch can run over [idle life](life.md) or a seated pose. Plan again after a change of clothes, or when the pose underneath changes a lot.
 
@@ -90,6 +90,12 @@ touch.plan([
 ```
 
 When both hands go to the far side, the arms fold: the first in the list lies below, the second sets out later, and both open together.
+
+## The course of a touch
+
+The hand gets there in one movement, fastest before halfway, and comes down on the place without a stop above it. A stroke begins as the hand arrives, and the hand leaves out of it. Shoulder and elbow lead and the wrist follows. The fingers hang loose until the hand is close, and let go last. The way back is one of its own, closer to the body.
+
+The eyes glance at the hand first. Trunk and head set out a tenth of a second before it when the touch starts late enough, arrive before it and return after it. A gaze target in the pose underneath keeps the eyes.
 
 ## With other motion
 

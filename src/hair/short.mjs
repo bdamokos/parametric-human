@@ -5,6 +5,7 @@ import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { generator } from '../strands.mjs';
 import { defineStyle, fringe, hairlineHeight, lock, meander, openParting, partedCover, sampleSkin, tau, v } from './kit.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { hairlineCover, insideDistance } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 
@@ -16,15 +17,21 @@ const { clamp, lerp, smoothstep, euclideanModulo } = MathUtils;
 // the fitted head over a grid of directions from the centre of the fit.
 const fields = new WeakMap(), bands = 72, sectors = 144;
 const give = 6;
-function skinField(figure, fit, seed) {
-  if (fields.has(fit)) return fields.get(fit);
+// Where sideburns end, as a share of the height of the ear.
+const sideburns = { short: .72, medium: .45, long: .1 };
+const skinField = (figure, fit, seed) => finish(measureField(figure, fit, seed));
+function* measureField(figure, fit, seed, sideburn = 'medium') {
+  if (!Object.hasOwn(sideburns, sideburn)) throw new RangeError("Expected sideburn to be 'short', 'medium' or 'long'");
+  if (!fields.has(fit)) fields.set(fit, {});
+  const known = fields.get(fit);
+  if (known[sideburn]) return known[sideburn];
   const { centre, radii } = fit;
   const table = new Float32Array(bands * sectors), loose = new Float32Array(bands * sectors);
   const inner = new Float32Array(bands * sectors).fill(9);
   const cell = (x, y, z) => min(bands - 1, Math.floor(Math.acos(clamp(y, -1, 1)) / PI * bands)) * sectors + Math.floor((atan2(x, z) + tau) % tau / tau * sectors) % sectors;
   for (const level of figure.lod) {
     const body = level.find(mesh => mesh.material.name === contract.asset.materials.skin);
-    sampleSkin(figure, body, fit, { spacing: figure.detail.hair === 'solid' ? 2.4 : 1.4, below: 135, aside: 135, away: 150 }, (x, y, z, free) => {
+    yield* sampleSkin(figure, body, fit, { spacing: figure.detail.hair === 'solid' ? 2.4 : 1.4, below: 135, aside: 135, away: 150 }, (x, y, z, free) => {
       const reach = sqrt(x * x + y * y + z * z), at = cell(x / reach, y / reach, z / reach);
       if (reach > table[at]) table[at] = reach;
       if (reach < inner[at]) inner[at] = reach;
@@ -69,18 +76,19 @@ function skinField(figure, fit, seed) {
     Object.assign(ear, { front: min(ear.front, a), back: max(ear.back, a), upper: max(ear.upper, y), lower: min(ear.lower, y) });
   }
   if (ear.back - ear.front < .15 || ear.upper - ear.lower < .2) Object.assign(ear, { front: 1.42, back: 1.72, upper: -.08, lower: -.58 });
-  // The hairline: brow, temple, a sideburn to the middle of the ear, an arc
+  // The hairline: brow, temple, a sideburn in front of the ear, an arc
   // a few millimetres outside the ear and a nape just under the lobes.
-  const { front, back, upper, lower } = ear, drop = upper - lower, level = lower + .45 * drop;
+  const { front, back, upper, lower } = ear, drop = upper - lower, level = lower + .45 * drop, burn = lower + sideburns[sideburn] * drop;
   const outline = [
-    [0, .45], [.44, .51], [.68, .47], [min(.88, front - .34), .30], [front - .2, level], [front - .07, level - .04 * drop],
+    [0, .45], [.44, .51], [.68, .48], [min(.88, front - .4), .42], [front - .18, burn], [front - .06, burn - .04 * drop],
     [back + .07, level], [back + .3, lower - .1], [PI - .4, lower - .15], [PI, lower - .08],
   ];
   function hairline(angle) {
     const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau)), k = outline.findIndex(([end]) => a <= end);
     if (k < 1) return outline[k < 0 ? outline.length - 1 : 0][1];
-    const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .16);
-    return max(lerp(y, next, smoothstep(a, start, end)), level + (upper + .076 - level) * sqrt(max(0, 1 - x * x)));
+    const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .12);
+    const foot = lerp(burn, level, smoothstep(a, front, back));
+    return max(lerp(y, next, smoothstep(a, start, end)), foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
@@ -108,16 +116,27 @@ function skinField(figure, fit, seed) {
     // A level above the ears. The backing stays over it, out of the sideburns.
     shelf(angle) {
       const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau));
-      return upper + .12 - 1.3 * max(0, front - .45 - a, a - back - .25);
+      return upper + .08 - 1.3 * max(0, front - .45 - a, a - back - .25);
     },
     normal: d => d.clone().divide(radii).normalize(),
     at: (d, height) => d.clone().multiply(radii).multiplyScalar(sample(table, d)).add(centre)
       .addScaledVector(field.normal(d), height + give * sample(loose, d)),
     scale: d => d.clone().multiply(radii).length() * sample(table, d),
   };
+  // The point of the temple: over the sideburn the hair reaches forward to it
+  // from the side of the head, and falls back again below.
+  const from = [front - .1, upper + .32], to = [front - .41, upper + .16], run = [to[0] - from[0], to[1] - from[1]];
+  field.outline.beyond = d => {
+    const a = abs(atan2(d.x, d.z));
+    if (a > front) return -1;
+    // One side reaches a little further than the other.
+    const side = d.x > 0 ? 0 : .02, r = sqrt(1 - d.y * d.y), x = a - from[0] - side, y = d.y - from[1];
+    const t = clamp((x * run[0] * r * r + y * run[1]) / (run[0] * run[0] * r * r + run[1] * run[1]), 0, 1);
+    return lerp(.22, .06, t) - Math.hypot((x - t * run[0]) * r, y - t * run[1]);
+  };
+  field.outline.blend = .16;
   field.inside = insideDistance(field.outline);
-  fields.set(fit, field);
-  return field;
+  return known[sideburn] = field;
 }
 
 // Lays hair made for the convex envelope of a head on the skin itself towards
@@ -137,6 +156,11 @@ export function settle(points, figure, fit, room = 2) {
 
 // The outline of close-cut hair around the measured ears of a figure.
 export const clipperLine = (figure, fit, seed = 5) => skinField(figure, fit, seed).outline;
+export function* measureLine(figure, fit, seed = 5) { return (yield* measureField(figure, fit, seed)).outline; }
+// The measured scalp itself: `at(direction, height)`, and how far a direction
+// lies `inside` the hairline.
+export const scalpOf = (figure, fit) => skinField(figure, fit, 5);
+export const measureSkin = (figure, fit) => measureField(figure, fit, 5);
 
 const turn = d => euclideanModulo(atan2(d.x, d.z), tau);
 // The top of the head, reaching down to the brow at the front.
@@ -162,7 +186,7 @@ const combed = (d, off, x, z) => from(d, off).addScaledVector(v(x, 0, z), smooth
 // millimetres. It leaves the skin at the slope `lift` and levels out `volume`
 // above it, so the layers shingle like cut hair. `over` is how far a clump
 // may cross the hairline, which can differ from hair to hair.
-function coat(hair, field, low, studio, {
+function* coat(hair, field, low, studio, {
   count, seed = 11, length, flow, lift = () => 1, volume, lane, density = () => 1, strands = l => l > 34 ? 4 : l > 12 ? 3 : 2,
   width = l => clamp(.16 * l, 1.9, 4.2), over: beyond = () => .025, stray = .25, layers = [.6, 1.05], flick = () => 0, margin = () => 0, even = .5,
   roots, stepsAt = l => clamp(ceil(l / 9.5), 2, 8), minimum = .8, fine = () => 0,
@@ -176,6 +200,7 @@ function coat(hair, field, low, studio, {
   // Everything leaves the whorl, so a few longer hairs lie across it.
   const over = length(whorl, 1) > 8 ? (low ? 12 : 90) : 0;
   for (let i = 0; i < total + over; i++) {
+    if (!(i % 512)) yield;
     const [height, angle] = [random(), random()], across = i >= total;
     const [a, y] = roots && !across ? roots(i, total, field, height, angle) : [i * 2.39996 + .4 * angle, 1 - 1.86 * (i + height) / total];
     if (y >= 1 && !across) continue;
@@ -201,7 +226,7 @@ function coat(hair, field, low, studio, {
       let stride = reach / steps, next;
       for (let tries = 0; tries < 4; tries++, stride /= 2) {
         next = d.clone().addScaledVector(along, stride / field.scale(d)).normalize();
-        if (field.inside(next) >= -beyond(next, pick[2]) * lerp(.2, 1, field.open(next))) break;
+        if (field.inside(next) >= -beyond(next, pick[2]) * field.open(next)) break;
         next = null;
       }
       if (!next) break;
@@ -222,15 +247,23 @@ function coat(hair, field, low, studio, {
       station.inset = field.inside(station.d);
     }
     const full = strands(l), narrow = broad ? fine(root, rim) : 0;
-    const members = low ? 1 : studio ? full : Math.round(lerp(ceil(.6 * full), full, narrow)), wide = low ? 2.3 : studio ? 1 : lerp(full > 1 ? 2 : 1.6, 1, narrow), half = .5 * width(l) * wide, tone = 1 + (1 - calm) * .5 * (random() - .5);
+    const members = low ? 1 : studio ? full : Math.round(lerp(ceil(.6 * full), full, narrow)), wide = low ? 2.3 : studio ? 1 : lerp(full > 1 ? 2 : 1.6, 1, narrow), half = .5 * width(l) * wide;
+    // Light reaches the roots of hair this short. A card with a dark root and
+    // a bright tip would lie on the next like a scale.
+    const cropped = low ? 0 : 1 - smoothstep(l, 9, 24);
+    // What lies deep in the coat gets less light. In fair hair that is all the depth there is.
+    const tone = (1 + (1 - calm) * .5 * (random() - .5)) * (low ? 1 : lerp(lerp(.7, .86, cropped), lerp(1.1, 1.04, cropped), pick[2]));
     // A broad card lies as close to its neighbours as the narrow ones it replaces.
     const stand = low ? 1 : 1 / wide;
+    // Clumps that end together at the hairline would stand there like teeth.
+    const thin = low ? 0 : 1 - smoothstep(path[last].inset, .02, .07);
     for (let m = 0; m < members; m++) {
       const across = members > 1 ? .8 * members * half * (2 * (m + random()) / members - 1) : 0;
       const rise = members > 1 ? .8 * random() : 0, roll = stand * (members > 1 ? 1 : .15) * (random() - .5), cup = stand * (members > 1 ? .45 : .1);
       const end = max(1, last - (m && last > 3 ? Math.floor(2.4 * random()) : 0)), spread = half * (.8 + .4 * random());
       const start = cards.colors.length;
-      cards.ribbon(end, lane(root, rim, i + m, studio), t => {
+      const strip = lane(root, rim, i + m, studio);
+      cards.ribbon(end, thin > pick[3] ? max(strip, 1 + (i + m) % 3) : strip, t => {
         const { d, h, side, inset } = path[Math.round(t * end)], edge = min(0, inset) - .02 * field.open(d);
         const out = x => field.inside(d.clone().addScaledVector(side, x).normalize()) < edge;
         // Fibres gather towards their tips, so the card opens out to keep them parallel.
@@ -248,10 +281,7 @@ function coat(hair, field, low, studio, {
       let mean = 0;
       for (let c = start; c < cards.colors.length; c++) mean += cards.colors[c] / (cards.colors.length - start);
       const gain = tone * lerp(1, 1.3 / mean, .5 + .5 * calm);
-      // Light reaches the roots of hair this short. A card with a dark root and
-      // a bright tip would lie on the next like a scale.
-      const cropped = low ? 0 : 1 - smoothstep(l, 9, 24);
-      for (let c = start; c < cards.colors.length; c++) cards.colors[c] = gain * lerp(cards.colors[c], mean, .85 * cropped);
+      for (let c = start; c < cards.colors.length; c++) cards.colors[c] = gain * lerp(cards.colors[c], mean, .75 * cropped);
       for (let c = 2 * start / 3 + 1; c < cards.uv.length; c += 2) cards.uv[c] = lerp(.13 * cropped, 1, cards.uv[c]);
     }
   }
@@ -278,7 +308,7 @@ function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, b
   for (let k = 1; k <= rings; k++) hair.row(count, angle => point(tau - angle, k / rings), false, light(k / rings));
   hair.row(count, angle => point(tau - angle, 1, true), false, light(1));
   if (!beside || !hair.cards || low) return;
-  openParting(hair, field, beside);
+  openParting(hair, field, beside, { half: .012, seat: d => field.at(d, max(1.5, height(d, field.inside(d)))) });
   // The line from the brow back, where it runs nearest to each step.
   hair.parting = Array.from({ length: 25 }, (_, i) => {
     const z = lerp(.72, -.05, i / 24), across = Array.from({ length: 121 }, (_, k) => v((k - 60) / 100, 0, z)).map(d => d.setY(sqrt(1 - d.x * d.x - z * z)));
@@ -306,16 +336,16 @@ function tufts(hair, field, low, count, course, size, key, feather = 5) {
   }
 }
 
-// The follicles at the nape thin out with its fuzz.
-const softNape = (field, cover) => Object.assign(d => lerp(cover(d), .7 * smoothstep(field.inside(d), -.1, .16) ** 1.4, nape(d)), cover);
+// At the nape stubble thins out over two fingers' width, far down the neck.
+const softNape = (field, cover) => Object.assign(d => lerp(cover(d), .74 * smoothstep(field.inside(d), -.36, .3) ** 1.6, smoothstep(-d.z, .45, .8)), cover);
 
 // A style is a coat over a shell: `length`, `volume` and `flow` over the
 // scalp and the softness of the hairline. Fine hairs cross the outline,
 // thinned by `hem`, `wisps` loose ones lift off the surface, and `free` adds loose locks.
 function cut({ field: reshape = field => field, ...spec }) {
-  const build = ({ crown, lengths, fit, low, studio, figure }) => {
-    const field = reshape(skinField(figure, fit, spec.seed)), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
-    const { length, edge = a => .15 + .1 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
+  const build = function* ({ crown, lengths, fit, low, studio, figure, options }) {
+    const field = reshape(yield* measureField(figure, fit, spec.seed, options.sideburn)), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
+    const { length, edge = a => .15 + .2 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
     if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1), beside: spec.beside } : {
       edge: spec.solid ?? (() => .05),
       height: (d, rim) => ((low || studio ? .85 : .93) + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
@@ -326,13 +356,34 @@ function cut({ field: reshape = field => field, ...spec }) {
     const density = (d, rim) => (.25 + .75 * smoothstep(rim, -.01, .11 + .05 * nape(d))) * lerp(1, spec.density?.(d, rim) ?? 1, smoothstep(d.distanceTo(whorl), .08, .3));
     // At `live` the cards inside are broad. At the hairline and along a parting,
     // where single ones show, they are as fine as anywhere.
-    const live = !low && !studio, fine = (d, rim) => max(1 - smoothstep(rim, .16, .42), spec.beside ? 1 - smoothstep(spec.beside(d), .05, .14) : 0);
+    const live = !low && !studio, fine = (d, rim) => max(1 - smoothstep(rim, .16, .42), .5 * (1 - blend(d)), spec.beside ? 1 - smoothstep(spec.beside(d), .05, .14) : 0);
     const spare = live ? (d, rim) => density(d, rim) * lerp(.62, 1, fine(d, rim)) : density;
-    if (spec.stubble) coat(crown, field, low, studio, spec.stubble);
-    coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 20), ...spec, count: spec.count * (live ? 1.3 : 1), volume, density: spare, fine });
+    yield;
+    if (spec.stubble) yield* coat(crown, field, low, studio, spec.stubble);
+    yield* coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 20), ...spec, count: spec.count * (live ? 1.3 : 1), volume, density: spare, fine });
     if (low) return spec.free?.(lengths, field, low);
+    // No backing lies under the sideburns and round the ears, so the hair is
+    // denser there.
+    const { front, back, lower } = field.ear;
+    if (!spec.bare) yield* coat(crown, field, low, studio, {
+      lane: (d, rim, i) => rim < .05 ? 3 : 1 + i % 2, ...spec, count: 1500, seed: spec.seed + 4, volume, strands: () => 1, fine: () => 1,
+      roots: (i, total, field, height, angle) => {
+        const a = lerp(front - .5, back + .35, angle), foot = max(lower - .1, field.outline(a) - .02);
+        return [i % 2 ? a : -a, lerp(foot, max(foot, field.shelf(a) + .1), height)];
+      },
+      density: (d, rim) => smoothstep(rim, -.02, .08),
+    });
+    // Along a parting roots stand close on both sides, up to the brow.
+    if (spec.line) yield* coat(crown, field, low, studio, {
+      ...spec, count: 800, seed: spec.seed + 5, volume, strands: () => 1, fine: () => 1, lane: (d, rim, i) => rim < .04 ? 3 : 1 + i % 2,
+      roots: (i, total, field, height, angle) => {
+        const z = lerp(.94, -.35, (i + angle) / total), x = spec.line(z) + (i % 2 ? 1 : -1) * (.005 + .055 * height ** 1.5);
+        return [atan2(x, z), sqrt(max(0, 1 - x * x - z * z))];
+      },
+      density: (d, rim) => smoothstep(rim, -.015, .05),
+    });
     // Fine short hairs along the outline, sparser the further out they root.
-    coat(crown, field, low, studio, {
+    yield* coat(crown, field, low, studio, {
       ...spec, count: down / .13, fine: () => 1, seed: spec.seed + 1, strands: () => 1, even: .8,
       // The nape thins out into fuzz over a centimetre and a half.
       margin: d => .045 + .06 * fuzz(d), over: d => .025 + .1 * fuzz(d), layers: [.5, .9], flick: () => 1.5,
@@ -343,14 +394,13 @@ function cut({ field: reshape = field => field, ...spec }) {
     });
     // A final sparse layer following this cut's ear and nape fit. Keep
     // the clipped ends short even where the fade is down to stubble.
-    const { front, back } = field.ear;
-    if (!spec.bare) fringe(crown, fit, low, {
+    if (!spec.bare) yield* fringe(crown, fit, low, {
       seed: spec.seed + 3, clip: { field, length }, flyaways: false,
       bands: { brow: [0, front - .34], sideburn: [front - .34, front - .13],
         ear: [front, back + .05], ...(!spec.hem && { nape: [back + .18, PI] }) },
     });
     // Loose hairs over the surface break the silhouette and the parting.
-    coat(crown, field, low, studio, {
+    yield* coat(crown, field, low, studio, {
       ...spec, count: wisps / .6, seed: spec.seed + 2, strands: () => 1, even: .3, layers: [1.02, 1.38], stray: 1.6 * (spec.stray ?? .25) + .08,
       density: (d, rim) => .6 * smoothstep(length(d, rim), 5, 14),
       flick: (d, rim) => 2 + .1 * length(d, rim), width: () => 3.4, volume,
@@ -358,18 +408,25 @@ function cut({ field: reshape = field => field, ...spec }) {
     });
     spec.free?.(lengths, field, low);
   };
-  const follicles = ({ fit, figure }) => {
-    const field = reshape(skinField(figure, fit, spec.seed));
+  const follicles = function* ({ fit, figure, options }) {
+    const field = reshape(yield* measureField(figure, fit, spec.seed, options.sideburn));
     const cover = spec.cover ? spec.cover(field) : softNape(field, hairlineCover(field.outline));
     return spec.beside ? partedCover(cover, spec.beside) : cover;
   };
-  return { build, follicles };
+  return { build, follicles, options: ['sideburn'] };
 }
 // Short ends point every way, which spreads their highlights.
 const strands = (id, color, studio, own) => strandMaterial(id, color, studio, own, { width: .5 });
 const style = (id, { build, follicles, options }, look) => defineStyle(id, build, { strands, ...look, follicles, options });
 
 const tapered = (rim, short, long, band = .42) => short + (long - short) * smoothstep(rim, 0, band);
+// The nape is graduated over a longer way, or the hair above would end over it in a hem.
+const graded = (d, rim, short, long, band) => tapered(rim, lerp(short, 2, nape(d)), long, band + .3 * nape(d));
+// Hair hides the skin long before all of it is there. It thins out by the same
+// factor on every step down the nape, or it would seem to end in a ledge.
+const thinned = (d, rim) => 10 ** (-1.7 * smoothstep(-d.z, .2, .7) * (1 - clamp(rim / .42, 0, 1)));
+// The backing under it ends higher up, on no even line.
+const raised = a => .15 + (.28 + .05 * sin(13 * a) + .03 * sin(29 * a + 1)) * smoothstep(-cos(a), .3, .8);
 
 // An even clipper length straight on the skin, which shows through it. The
 // hairline thins out over a centimetre.
@@ -404,12 +461,10 @@ const shaved = {
 const fadeEdge = a => -.205 + .054 * sin(9 * abs(a) + 1.4) - .65 * smoothstep(abs(a), 1.5, 2.4);
 const fadeField = field => {
   const outline = a => max(field.outline(a), fadeEdge(a));
-  // The gradient is steeper over the ear, where there is less room for it.
-  const near = insideDistance(outline), steep = d => 1 + .5 * exp(-(((abs(atan2(d.x, d.z)) - 1.57) / .3) ** 2));
-  return { ...field, outline, inside: d => near(d) * steep(d) };
+  // The front line is a little crisper from the brow to the sideburn. The clippers
+  // grade upwards from the ears and the nape.
+  return { ...field, outline, inside: d => min(lerp(1, 1.7, smoothstep(d.z, .2, .6)) * field.inside(d), d.y - fadeEdge(atan2(d.x, d.z))) };
 };
-// Over the temples the hair runs at full tone almost to the line.
-const edged = (d, rim) => rim * (1 + 3 * smoothstep(d.z, .16, .44) * smoothstep(d.y, .1, .34));
 const grade = (d, rim) => smoothstep(rim, .14, .68 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
 // The scissors take over from the clippers higher up, or the top would end in a ledge.
@@ -425,8 +480,8 @@ const fadeSides = {
     return [a, low + max(1.3 - .75 * smoothstep(cos(a), -.2, .5), .86 - low) * ((row + height) / ceil(total / around)) ** 1.1];
   },
   // Shorter stubble is part of the follicle layer.
-  length: (d, rim) => .86 + 8.6 * grade(d, edged(d, rim)),
-  volume: (d, rim) => .55 + 1.6 * grade(d, edged(d, rim)),
+  length: (d, rim) => .86 + 8.6 * grade(d, rim),
+  volume: (d, rim) => .55 + 1.6 * grade(d, rim),
   lift: () => .21,
   flow: d => fall(d, .24, .08),
   width: l => 1.2 + .3 * l,
@@ -434,10 +489,12 @@ const fadeSides = {
   strands: () => 1,
   stepsAt: l => l > 5 ? 2 : 1,
   density(d, rim) {
-    return smoothstep(edged(d, rim), .2, .62) * (1 - .7 * smoothstep(fadeBlend(d), .5, 1));
+    // There is less room for the gradient over an ear.
+    const near = exp(-(((abs(atan2(d.x, d.z)) - 1.57) / .35) ** 2));
+    return smoothstep(rim * (1 + .55 * near), .18, lerp(.8, .62, near)) ** (1.6 - .6 * near) * (1 - .7 * smoothstep(fadeBlend(d), .5, 1));
   },
   lane(d, rim, i) {
-    const level = 2.55 * smoothstep(edged(d, rim), .24, .62);
+    const level = 2.55 * smoothstep(rim, .24, .62);
     return 3 - Math.floor(level + (i * .61803398875) % 1);
   },
 };
@@ -445,7 +502,6 @@ const fade = cut({
   count: 6400, seed: 43, stray: .11, even: .85, wisps: 0, down: 0, stubble: fadeSides,
   strands: l => l > 26 ? 4 : l > 15 ? 2 : 1, width: l => clamp(.15 * l, 3.2, 4.5),
   // From bare skin over the ears and nape to the full tone of the short sides.
-  // The line over the forehead is crisp.
   field: fadeField,
   cover: field => Object.assign(d => .97 * smoothstep(field.inside(d), -.02, lerp(.3 + .06 * smoothstep(-d.z, 0, .5), .1, smoothstep(d.z, .5, .8))) ** 1.2, { reach: 3.2 }),
   bare: true,
@@ -468,14 +524,10 @@ const fade = cut({
 const texturedCrop = cut({
   count: 5200, seed: 59, stray: .5, even: .5, wisps: 420, down: 900,
   // The nape is graduated down to stubble.
-  taper: .24, hem: d => 1 - .9 * nape(d), edge: a => .15 + .2 * smoothstep(-cos(a), .3, .8),
-  cover: field => {
-    const cover = hairlineCover(field.outline);
-    return Object.assign(d => cover(d) * lerp(1, .3 + .7 * smoothstep(field.inside(d), 0, .22), nape(d)), cover);
-  },
-  density: (d, rim) => (1 - .5 * top(d)) * lerp(1, .02 + .98 * smoothstep(rim, 0, .36) ** 2, nape(d)),
-  length: (d, rim) => lerp(tapered(rim, lerp(6, 2, nape(d)), 17), 36 + 5 * sin(9 * d.x + 7 * d.z), blend(d)),
-  volume: (d, rim) => lerp(1 + .25 * tapered(rim, 6, 17), 9 - 2 * front(d), blend(d)),
+  taper: .24, hem: d => 1 - .97 * sqrt(nape(d)), edge: raised,
+  density: (d, rim) => (1 - .5 * top(d)) * thinned(d, rim),
+  length: (d, rim) => lerp(graded(d, rim, 6, 17, .42), 36 + 5 * sin(9 * d.x + 7 * d.z), blend(d)),
+  volume: (d, rim) => lerp(1 + .25 * graded(d, rim, 6, 17, .42), 9 - 2 * front(d), blend(d)),
   lift: d => lerp(.5, .6, top(d)),
   flick: d => 4 * top(d),
   over: (d, chance) => .02 + .14 * chance * chance * smoothstep(cos(turn(d)), .55, .9),
@@ -491,16 +543,18 @@ const parted = d => smoothstep(d.z, -.45, .05);
 // At the brow the shorter side turns back across the parting and closes it.
 const closing = (d, away, across) => mix(away, across, smoothstep(d.z, .68, .82));
 // How far a direction lies off a parting. Beyond its ends there is none.
-const off = line => d => abs(line(d)) + .3 * (1 - parted(d)) + .3 * smoothstep(-d.y, -.5, -.3);
+const off = line => d => abs(line(d)) + .3 * (1 - parted(d)) + .3 * smoothstep(-d.y, -.5, -.3) + .2 * smoothstep(d.z, .66, .86);
+// The hair beside it lies nearly flat and rises over a centimetre or two.
+const flat = (d, line) => 1 - .72 * parted(d) * (1 - smoothstep(abs(line(d)), .01, .16));
 const sidePart = cut({
-  beside: off(parting),
-  count: 4000, seed: 67, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.72, 1.04],
+  beside: off(parting), line: z => -parting(v(0, 0, z)),
+  count: 3850, seed: 67, stray: .1, even: .4, soft: .11, edge: raised, wisps: 300, down: 1700, layers: [.72, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(parting(d)), .01, .1)),
-  density: d => 1 - .42 * top(d) * smoothstep(abs(parting(d)), .03, .12),
-  length: (d, rim) => lerp(tapered(rim, 4, 26, .5), parting(d) < 0 ? 70 : lerp(46, 32, parted(d)), top(d)),
-  volume: (d, rim) => lerp(1.2 + .15 * tapered(rim, 4, 26, .5),
+  density: (d, rim) => (1 - .42 * top(d) * smoothstep(abs(parting(d)), .03, .12)) * thinned(d, rim),
+  length: (d, rim) => lerp(graded(d, rim, 4, 26, .5), parting(d) < 0 ? 70 : lerp(46, 32, parted(d)), top(d)),
+  volume: (d, rim) => lerp(1.2 + .15 * graded(d, rim, 4, 26, .5),
     (4.5 + 1.5 * smoothstep(-parting(d), 0, .3) * (1 - smoothstep(-parting(d), .5, 1.1)) + 2.5 * front(d) * smoothstep(-parting(d), -.05, .25)) *
-      (1 - .3 * parted(d) * (1 - smoothstep(abs(parting(d)), 0, .05))) * (1 + .1 * sin(31 * d.z + 9 * d.y)), top(d)),
+      flat(d, parting) * (1 + .1 * sin(31 * d.z + 9 * d.y)), top(d)),
   lift: d => lerp(.5, .3 + .25 * front(d) * smoothstep(-parting(d), -.1, .02), top(d)),
   flow: (d, off) => mix(fall(d, .75), mix(from(d, off), parting(d) < 0 ? v(-1, .1, -.3 - .55 * front(d)) : closing(d, v(1, -.5, -.45), v(-1, .1, -.6)), parted(d)), top(d)),
 });
@@ -509,20 +563,20 @@ const sidePart = cut({
 // sides, its top brushed across with a low crest over the brow.
 const cropParting = d => -d.x - .3 - .1 * smoothstep(-d.z, -.4, .5) + cropDrift(.6 - .7 * d.z);
 const crop = cut({
-  beside: off(cropParting),
-  count: 5000, seed: 131, stray: .14, even: .45, soft: .11, wisps: 260, down: 1700, layers: [.7, 1.04],
+  beside: off(cropParting), line: z => cropParting(v(0, 0, z)),
+  count: 5000, seed: 131, stray: .14, even: .45, soft: .11, edge: raised, wisps: 260, down: 1700, layers: [.7, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(cropParting(d)), .01, .1)),
-  density: d => 1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12),
-  length: (d, rim) => lerp(tapered(rim, 5, 17, .45), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),
-  volume: (d, rim) => lerp(1 + .18 * tapered(rim, 5, 17, .45),
-    (4.5 + 3 * front(d) * smoothstep(-cropParting(d), -.05, .25)) * (1 - .3 * parted(d) * (1 - smoothstep(abs(cropParting(d)), 0, .05))), top(d)),
+  density: (d, rim) => (1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12)) * thinned(d, rim),
+  length: (d, rim) => lerp(graded(d, rim, 5, 17, .45), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),
+  volume: (d, rim) => lerp(1 + .18 * graded(d, rim, 5, 17, .45),
+    (4.5 + 3 * front(d) * smoothstep(-cropParting(d), -.05, .25)) * flat(d, cropParting), top(d)),
   lift: d => lerp(.5, .3 + .35 * front(d) * smoothstep(-cropParting(d), -.1, .02), top(d)),
   flow: (d, off) => mix(fall(d, .6), mix(from(d, off), cropParting(d) < 0 ? v(1, .1, -.2 - .3 * front(d)) : closing(d, v(-1, -.5, -.4), v(1, .1, -.5)), parted(d)), top(d)),
 });
 
 // A side-swept fringe as free locks: from the left of the crown across the
 // brow, three groups that can swing on their own guides.
-const sweptFringe = (hair, field, low) => tufts(hair, field, low, 9, i => {
+const sweptFringe = (hair, field, low) => tufts(hair, field, low, 8, i => {
   const x = .42 - .1 * i, h = field.outline(abs(x)), reach = .13 + .012 * i + .03 * sin(4 * i) + .022 * sin(9.7 * i + 1);
   return [
     [v(x + .12, h + .3, .7), 9],
@@ -537,11 +591,11 @@ const sweptFringe = (hair, field, low) => tufts(hair, field, low, 9, i => {
 const pixie = cut({
   count: 2720, seed: 97, stray: .22, even: .4, soft: .1, wisps: 460, down: 1000, margin: () => .02, layers: [.55, 1.08],
   density: d => 1 - .5 * top(d),
-  length: (d, rim) => lerp(tapered(rim, 14, 36, .3), 68 + 9 * sin(7 * d.x + 5 * d.z), top(d)),
-  volume: (d, rim) => lerp(1.2 + .1 * tapered(rim, 14, 36, .3), 8 - 3 * front(d), top(d)),
+  length: (d, rim) => lerp(tapered(rim, 9, 36, .32), 68 + 9 * sin(7 * d.x + 5 * d.z), top(d)),
+  volume: (d, rim) => lerp(1.2 + .1 * tapered(rim, 9, 36, .32), 8 - 3 * front(d), top(d)),
   lift: d => lerp(.4, .35, top(d)),
   flick: d => 2.5 * (1 - top(d)),
-  over: (d, chance) => max(.03, (.3 + .7 * chance) * max(.13 * smoothstep(cos(turn(d)), .5, .9), .12 * nape(d), .1 * smoothstep(d.z, .05, .3) * (1 - top(d)))),
+  over: (d, chance) => max(.045 * chance, (.08 + .92 * chance ** 2.4) * max(.13 * smoothstep(cos(turn(d)), .5, .9), .12 * nape(d), .1 * smoothstep(d.z, .05, .3) * (1 - top(d)))),
   flow: (d, off) => mix(fall(d, .15, .35), combed(d, off, -.9 * front(d) + .3 * sin(9 * d.x + 4 * d.z), .2), top(d)),
   free: sweptFringe,
 });

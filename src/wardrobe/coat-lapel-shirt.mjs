@@ -8,16 +8,16 @@ import { sewOxford, turndown } from './coat-lapel-oxford.mjs';
 import { sewButton } from './coat-lapel-buttons.mjs';
 import { sew } from './notions.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
-import { textile, withHardware } from './textiles.mjs';
+import { textileInSteps, withHardware } from './textiles.mjs';
 
 const { abs, sin, cos, PI, min } = Math;
 const { lerp, smoothstep } = MathUtils;
 const linings = new WeakMap();
 
 // Both levels of the same coat can share the three fabric maps.
-function line(ctx, insert, weave) {
+function* line(ctx, insert, weave) {
   const shell = ctx.mesh.material;
-  if (!linings.has(shell)) linings.set(shell, textile('outerwear', ctx.own, ctx.simple, weave));
+  if (!linings.has(shell)) linings.set(shell, yield* textileInSteps('outerwear', ctx.own, ctx.simple, weave));
   insert.material = withHardware(insert.geometry, linings.get(shell));
   fitStand(ctx, insert);
 }
@@ -220,19 +220,21 @@ export function linen(recipe, peak) {
   return peak && !shirt ? '#bdb5a1' : shirt?.color ?? (peak ? '#a7c7df' : '#f6f1e5');
 }
 
-export function oxford(ctx, cut, cuffs) {
+export function* oxford(ctx, cut, cuffs) {
   const shirt = selected(ctx.recipe, 'oxford_shirt');
   const dye = new Color(linen(ctx.recipe, cut.peak));
   const trim = shirt?.trim == null ? shade(dye, cut.peak ? .79 : .86) : new Color(shirt.trim);
-  const insert = sew(ctx, inset => {
+  const insert = yield* sew(ctx, function* (inset) {
     if (cut.peak) {
       bib(inset, cut, dye, trim);
       collar(inset, cut, dye, trim);
     } else {
-      sewOxford(inset, cut, dye, trim, shirt?.buttoned ?? false);
+      yield* sewOxford(inset, cut, dye, trim, shirt?.buttoned ?? false);
+      yield;
       shirtExtension(inset, cut, dye, trim);
       cut.square(inset);
     }
+    yield;
     const hem = [[.006, -.003], [-.006, -.002], [-.007, -.0023], [-.008, -.002],
       [-.010, -.002], [-.011, -.0026], [-.011, -.0037], [-.009, -.0044]];
     for (const wrist of cuffs) inset.grid(ctx.level ? 28 : 48, hem.length - 1, (u, v) => {
@@ -240,11 +242,11 @@ export function oxford(ctx, cut, cuffs) {
       return wrist(2 * PI * u, d, h);
     }, (_, v) => v === 2 / 7 || v > .75 ? trim : dye);
   });
-  line(ctx, insert, 'oxford');
+  yield* line(ctx, insert, 'oxford');
   const layers = [insert];
-  if (!cut.peak) turndown(ctx, cut, dye, trim, shirt?.buttoned ?? false, make => {
-    const part = sew(ctx, make);
-    line(ctx, part, 'oxford');
+  if (!cut.peak) yield* turndown(ctx, cut, dye, trim, shirt?.buttoned ?? false, function* (make) {
+    const part = yield* sew(ctx, make);
+    yield* line(ctx, part, 'oxford');
     layers.push(part);
     return part;
   });
@@ -254,9 +256,9 @@ export function oxford(ctx, cut, cuffs) {
 
 // A narrow fisherman's rib fills the opening under the storm collar.
 // Keep the wales parallel on the chest and turn them around the neck.
-export function ribInsert(ctx, { at, face, low, start, opening, gorge, throat }) {
+export function* ribInsert(ctx, { at, face, low, start, opening, gorge, throat }) {
   const dye = new Color(linen(ctx.recipe, true)), ribs = ctx.level || ctx.simple ? 36 : 58;
-  const insert = sew(ctx, ({ grid }) => {
+  const insert = yield* sew(ctx, ({ grid }) => {
     const wale = x => cos(2 * PI * x / .0065);
     grid(ctx.level ? 26 : 54, ctx.level ? 13 : 26, (u, v) => {
       const y = lerp(throat - .004, low - .003, v);
@@ -273,6 +275,6 @@ export function ribInsert(ctx, { at, face, low, start, opening, gorge, throat })
       return p;
     }, (u, v) => shade(dye, (v === 0 || v === 1 ? .69 : .98) + .088 * cos(2 * PI * ribs * u)));
   });
-  line(ctx, insert, 'rib');
+  yield* line(ctx, insert, 'rib');
   return [insert];
 }

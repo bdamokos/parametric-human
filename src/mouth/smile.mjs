@@ -5,6 +5,7 @@
 // corners into the cheek keep their hold while the jaw drops, and pull them
 // further out. The jaw target alone would drag them down and in, and a laugh
 // would look like a shout.
+import { finish } from '../shared/pose-grid.mjs';
 import { smooth } from './lips.mjs';
 
 const { abs, hypot, max, min } = Math;
@@ -20,7 +21,7 @@ const STAY = 5;          // and that the lower lip stays behind
 const PART = [.2, .95];  // strengths of a felt smile between which the lips part
 const THICK = 1;         // millimetres of flesh that stay between the skin and the lining
 // Rest, a full smile and the lips of a laugh, in which the skin has to stay in front of lining and gums.
-const STRETCHED = [{}, { [FELT]: 1 }, { [FELT]: 1, expr_upper_lip_raise_l: .5, expr_upper_lip_raise_r: .5, expr_lower_lip_depress: .75 }];
+const STRETCHED = [{}, { [FELT]: 1 }, { [FELT]: 1, expr_upper_lip_raise_l: .5, expr_upper_lip_raise_r: .5, expr_lower_lip_depress: .75 }, { [FELT]: 1, expr_laugh: 1 }];
 const TIGHT = .7;        // millimetres of room that make a point of the red part hold its neighbours
 const RED = 8;           // how far that part reaches from the edge of the lip
 const EVEN = .3;         // millimetres that the room may grow over one millimetre beside such a point
@@ -62,7 +63,8 @@ export function tightness(weights) {
  * little there. `wall(v, x, h)` is where the gums lie behind point `v`: in the
  * smallest children they lie in front of the lining.
  */
-export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infinity) {
+export const slackOf = (...given) => finish(measureSlack(...given));
+export function* measureSlack({ d, up, lining, own }, rest, deltas, wall = () => Infinity) {
   const out = new Float32Array(d.length).fill(Infinity);
   for (const pose of STRETCHED) {
     const moves = Object.entries(pose).filter(([name]) => deltas.has(name)).map(([name, weight]) => [weight, deltas.get(name)]);
@@ -74,6 +76,7 @@ export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infin
     const across = new Float64Array(lining.length), behind = new Float64Array(lining.length), high = new Float64Array(lining.length);
     lining.forEach(([v, w], k) => [across, behind, high].forEach((list, c) => { list[k] = (at(3 * v + c) + at(3 * w + c)) / 2; }));
     for (let v = 0; v < d.length; v++) {
+      if (!(v % 512)) yield;
       if (d[v] < 2 || d[v] > 36) continue;
       const x = at(3 * v), h = at(3 * v + 2);
       let sum = 0, total = 0, beside = Infinity;
@@ -89,6 +92,7 @@ export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infin
       if (gums < out[v]) out[v] = max(0, gums);
     }
   }
+  yield;
   // The red part bends evenly: beside a point that has to stay, others stay as well.
   // Only the points of the plain body count, so that a subdivided one smiles alike.
   const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), first = out.slice();
@@ -100,8 +104,11 @@ export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infin
   return out;
 }
 
-/** Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none. */
-export function smile({ deltas, smiling, n }, weights, out) {
+/**
+ * Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none.
+ * `parting` scales how far the lower lip stays behind.
+ */
+export function smile({ deltas, smiling, n }, weights, out, parting = 1) {
   const w = name => weights[name] ?? 0, both = w('smile') + w(FELT);
   out.fill(0);
   if (!both && !w('expr_smile_social_l') && !w('expr_smile_social_r')) return false;
@@ -118,7 +125,7 @@ export function smile({ deltas, smiling, n }, weights, out) {
     for (const [drop, delta] of jaws) for (let i = q; i < q + 3; i++) out[i] -= k * drop * hold[v] * delta[i];
     out[q] += k * open * spread[v];
     out[q + 1] += k * open * abs(spread[v]);
-    out[q + 2] += max(felt, k * open) * (up * rise[v] - down * stay[v]);
+    out[q + 2] += max(felt, k * open) * (up * rise[v] - down * parting * stay[v]);
   }
   return true;
 }

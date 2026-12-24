@@ -3,10 +3,11 @@
 import { Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
 import { addGrain } from './aid-grain.mjs';
+import { wearHarness } from './aid-harness.mjs';
 import { loadTyres } from './aid-tyres.mjs';
 import { wearAid } from './aid-wear.mjs';
 import { createWalkingAid } from './aids-walking.mjs';
-import { createWheeledAid } from './aids-wheeled.mjs';
+import { createWheeledAid, seatShell } from './aids-wheeled.mjs';
 import { DETAIL } from './parts.mjs';
 
 export { aids, readAid } from '../shared/aids.mjs';
@@ -24,6 +25,8 @@ export function createAid(aid, { side = 'left', level = 'live', colors = {}, wea
   if (!build) throw RangeError(record.label + ' has no light model');
   const root = build(record, { side, detail, colors });
   root.userData.rigid = !detail.close;
+  root.userData.aid = record;
+  root.userData.level = level;
   const grain = detail.close ? addGrain(root.userData.materials) : [];
   if (detail.close) wearAid(root, { wear, seed });
   root.userData.dispose = () => {
@@ -32,6 +35,20 @@ export function createAid(aid, { side = 'left', level = 'live', colors = {}, wea
     Object.values(root.userData.materials).forEach(m => m.dispose());
   };
   return root;
+}
+
+// Straps a seated rider into a pushchair, over the clothes and as both are now:
+// call it after the first `evaluateRide`. The harness then follows the rider by
+// itself. Without a rider it lies on the seat again.
+export function strapIn(pushchair, rider) {
+  const { aid, level, materials } = pushchair.userData, before = pushchair.getObjectByName('harness_worn'), lying = pushchair.getObjectByName('harness');
+  if (aid?.model !== 'pushchair') throw RangeError((aid?.label ?? 'This model') + ' has no harness. Expected a pushchair from `createAid`');
+  if (before) { before.traverse(o => { o.geometry?.dispose(); o.skeleton?.dispose(); }); before.removeFromParent(); }
+  if (lying) lying.visible = !rider;
+  if (!rider) return pushchair;
+  const detail = DETAIL[level], { above, w, long } = seatShell(aid, Boolean(detail.close));
+  wearHarness(pushchair, { on: above, w, long }, rider, detail, materials);
+  return pushchair;
 }
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), turn = new Quaternion(), line = new Vector3(), hub = new Vector3(), resting = new WeakMap(), places = new WeakMap();

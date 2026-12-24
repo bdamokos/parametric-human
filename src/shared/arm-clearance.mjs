@@ -3,6 +3,7 @@
 // clothes. The result depends on the pose alone, never on the frame before.
 import { MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { contactSurfaces, wornLevels } from './cloth.mjs';
+import { finish } from './pose-grid.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const profiles = new WeakMap();
@@ -57,7 +58,7 @@ function table(samples) {
 // extra points between their ends.
 // Selected once from the fitted detailed meshes, so the LOD, the first pose
 // and the rendering tier make no difference.
-function calibrate(skeleton, surfaces) {
+export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
   const { bones, boneInverses } = skeleton;
   const bind = bones.map((_, i) => new Vector3().setFromMatrixPosition(boneInverses[i].clone().invert()));
   const segment = bones.map(b => segmentOf(b.name));
@@ -144,13 +145,16 @@ function calibrate(skeleton, surfaces) {
         keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 64 + column, Math.abs(q.x), { mesh, i, end, t });
       }
     }
-    for (let i = 0; i < count; i++) if (!index || used[i]) {
+    for (let i = 0; i < count; i++) {
+      if (!(i % 2048)) yield;
+      if (index && !used[i]) continue;
       at(i, p);
       landmark(i);
     }
     // A refined mesh remembers the triangles it divided.
     const faces = (userData.sourceIndex ?? index)?.array ?? [];
     for (let k = 0; k < faces.length; k++) {
+      if (!(k % 6144)) yield;
       const a = faces[k], b = faces[k % 3 === 2 ? k - 2 : k + 1], i = Math.min(a, b), end = Math.max(a, b);
       const pieces = Math.ceil(at(i, from).distanceTo(at(end, to)) / strip);
       for (let n = 1; n < pieces; n++) {
@@ -514,7 +518,7 @@ function chestOf(skeleton, profile, up = Y) {
 export function weighArms(skeleton, enabled = {}) {
   const surfaces = contactSurfaces.get(skeleton), angles = {};
   if (!surfaces || enabled === false || (enabled.left === false && enabled.right === false)) return angles;
-  const profile = profiles.get(skeleton) ?? calibrate(skeleton, surfaces);
+  const profile = profiles.get(skeleton) ?? finish(calibrate(skeleton, surfaces));
   skeleton.getBoneByName('pelvis').updateWorldMatrix(true, true);
   const { turned, scale } = chestOf(skeleton, profile, enabled.up);
   for (const side of ['left', 'right']) {

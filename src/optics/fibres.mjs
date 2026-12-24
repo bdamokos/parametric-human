@@ -42,7 +42,8 @@ export function matchViewport(mesh) {
 // Hairs that have lost their pigment. `share` of the strands turn white, the
 // others keep the colour of the material. `seed` keeps the other hairs in place.
 // `share` can also be a function of the strand.
-const WHITE = new Color(0xe9e4da), plain = [1, 1, 1];
+export const WHITE = new Color(0xe9e4da);
+const plain = [1, 1, 1];
 export function whiten(strands, tint, share, seed) {
   const own = typeof share === 'function';
   if (!own && !(share > 0)) return strands;
@@ -319,7 +320,7 @@ function browChart(mesh, sign, anchor, root) {
 // The hairs of one brow. At its head they stand up, further out the lower ones
 // sweep up and the upper ones down until they meet, and the tail thins out hair
 // by hair.
-export function brows(mesh, family, sign, anchor, root, random, usual, density) {
+export function* brows(mesh, family, sign, anchor, root, random, usual, density) {
   // Where fewer hairs are drawn they are thicker, so that the brow keeps its
   // weight. `density` makes it fuller or thinner than usual.
   const count = Math.round(usual * density);
@@ -329,7 +330,7 @@ export function brows(mesh, family, sign, anchor, root, random, usual, density) 
   const sums = [0];
   for (let i = 0; i < 128; i++) sums.push(sums[i] + share(.02 + .94 * (i + .5) / 128));
   let slot = 0;
-  return Array.from({ length: count }, (_, i) => {
+  const hair = i => {
     const goal = sums[128] * (i + random()) / count;
     while (slot < 127 && sums[slot + 1] < goal) slot++;
     const u = clamp(.02 + .94 * (slot + (goal - sums[slot]) / (sums[slot + 1] - sums[slot])) / 128, .02, .96);
@@ -346,5 +347,11 @@ export function brows(mesh, family, sign, anchor, root, random, usual, density) 
     return {
       ...tapered(thick * (.000024 + .000026 * random()) * (1 - .35 * edge) * (1 - .38 * tail) * (.72 + .28 * middle), .5 + random()), knots: [a, b, c],
     };
-  });
+  };
+  const hairs = [];
+  for (let i = 0; i < count; i++) {
+    if (i % 64 === 0) yield;
+    hairs.push(hair(i));
+  }
+  return hairs;
 }

@@ -37,6 +37,8 @@ export {
 export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, createHairSurface, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
 export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
 export { createEmotionTimeline } from './emotion-timeline.mjs';
+export { planSitting } from './ways-to-sit.mjs';
+export { planStanding } from './ways-to-stand.mjs';
 export { sampleMotorNoise, samplePosturalSway, sampleStance, sampleHandTremor, sampleGait } from './motor-variability.mjs';
 export { createIdleLife } from './idle-life.mjs';
 export { planArmMotion, prepareArmMotion, createArmMotion } from './arm-motion.mjs';
@@ -61,6 +63,8 @@ export { planHandshape, solveHandshape } from './handshapes.mjs';
 export { planHandTransition } from './hand-transition.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';
+export { conversationLookahead, handSpans, planConversation, sampleConversation } from './conversation.mjs';
+export { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 export { planPush, planKerb, evaluatePush, samplePushedThing, chestTarget, assessPush, assessKerb, attendantPush } from './push.mjs';
 export { assessCorner } from './push-corner.mjs';
 export { fitRider, planRide, rideAlong, rideMotion, ridePose, carryRider, evaluateRide, rideHands } from './ride.mjs';

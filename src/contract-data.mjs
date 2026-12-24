@@ -475,7 +475,8 @@ export default {
       "expr_lower_lip_depress",
       "expr_cheek_puff_l",
       "expr_cheek_puff_r",
-      "expr_cheek_suck"
+      "expr_cheek_suck",
+      "expr_laugh"
     ]
   },
   "families": {
@@ -512,6 +513,7 @@ export default {
             "upperarm": 0.2767,
             "lowerarm": 0.2658,
             "hand": 0.1876,
+            "wristGirth": 0.152,
             "cheekWidth": 0.137,
             "jawWidth": 0.1105,
             "headBreadth": 0.148,
@@ -560,6 +562,7 @@ export default {
             "upperarm": 0.2823,
             "lowerarm": 0.2695,
             "hand": 0.1889,
+            "wristGirth": 0.175,
             "cheekWidth": 0.1435,
             "jawWidth": 0.12,
             "headBreadth": 0.155,
@@ -780,6 +783,7 @@ export default {
     "joints",
     "armShare",
     "armOffset",
+    "fingers",
     "surfaceY",
     "seat",
     "base",
@@ -792,11 +796,13 @@ export default {
     "pupilSize",
     "hands",
     "handForce",
+    "handRest",
     "dominantHand"
   ],
   "exports": {
     ".": [
       "assembleHuman",
+      "prepareHuman",
       "createPoseBridge",
       "groundPose",
       "hairStrands",
@@ -935,7 +941,15 @@ export default {
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation",
+      "claimConversation",
+      "measureConversationRig",
       "createIdleLife",
+      "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",
@@ -1086,7 +1100,8 @@ export default {
       "readAid",
       "createAid",
       "wearAid",
-      "moveAid"
+      "moveAid",
+      "strapIn"
     ],
     "./props/luggage": [
       "createTravelPack",
@@ -1148,6 +1163,16 @@ export default {
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
+    ],
+    "./solvers/conversation": [
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation"
+    ],
+    "./solvers/conversation-rig": [
+      "claimConversation",
+      "measureConversationRig"
     ],
     "./solvers/idle-life": [
       "createIdleLife"
@@ -1244,6 +1269,7 @@ export default {
       "childStature",
       "childGait",
       "assembleChild",
+      "prepareChild",
       "measureChild",
       "pressButton",
       "childBase",

@@ -21,8 +21,8 @@ function waistband(edge, band, indices) {
   }
 }
 
-export function pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired }) {
-  const rim = waistEdge(figure, body, fit.belt);
+export function* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired }) {
+  const rim = yield* waistEdge(figure, body, fit.belt);
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
   if (fit.stack) draftLeg(fit, cut);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
@@ -55,7 +55,8 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
   for (const leg of fit.legs) {
     let last;
     leg.outseam = outseam.map(() => []);
-    for (const row of rows) {
+    for (const [n, row] of rows.entries()) {
+      if (!(n % 24)) yield;
       const current = new Map(), split = row.d >= fit.fork;
       for (const t of split ? turns : upper) {
         const shared = row.d <= fit.fork && (t <= -.5 || t >= 2.5);
@@ -97,7 +98,9 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
     }
     return [start, positions.length / 3];
   }
-  finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width, paired });
+  yield;
+  yield* finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width, paired });
+  yield;
   const geometry = own(new BufferGeometry());
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
@@ -116,9 +119,11 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
     grain: front.grain?.map(([t, d]) => cut(leg, t, { d }).p.toArray()),
     seams: leg.outseam, low: spec.shorts ? Math.max(...[.2, .6, 1, 1.4].map(t => cut(leg, t, { d: fit.hem - spec.cuff }).p.y)) + .008 : undefined,
   });
-  const { update, afterPose, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
+  yield;
+  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
+  yield;
 
   // Retain a continuous strip of calf well inside the opening even at
   // maximum pull, including on the higher and shorter boot patterns.
@@ -139,5 +144,5 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
     }
     return p.fromArray(points, 3 * i).sub(knee).dot(axes[j]) < length - (fit.boots || spec.elastic ? .048 : .087);
   }, { tuck: i => MathUtils.clamp(depth(i) * .5, 0, .014) });
-  return { update, afterPose, dispose };
+  return { update, afterPose, sit, dispose };
 }

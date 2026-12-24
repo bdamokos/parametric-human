@@ -41,13 +41,16 @@ export function unevenFace({ face, seed }) {
 }
 
 // A smile that starts on both sides ends up weaker on one of them. The stronger
-// side goes no further than before, so its lips stay off the teeth.
+// side goes no further than before, so its lips stay off the teeth. A felt smile
+// is much more even than a polite one (Ekman et al. 1981, Psychophysiology 18:101),
+// and what it loses would be missing round both eyes.
 // Written as `function pullSmile`, it gets lost in the minifier of webpack 5.114.
 export const pullSmile = (frame, pull) => {
-  const name = 'expr_smile_social_' + (pull > 0 ? 'l' : 'r'), share = .35 * Math.abs(pull);
-  if (!share || !(name in frame)) return frame;
-  for (const both of ['smile', 'expr_smile_duchenne']) {
+  const name = 'expr_smile_social_' + (pull > 0 ? 'l' : 'r');
+  if (!pull || !(name in frame)) return frame;
+  for (const [both, most] of [['smile', .35], ['expr_smile_duchenne', .1]]) {
     if (!frame[both]) continue;
+    const share = most * Math.abs(pull);
     frame[name] = Math.min(1, frame[name] + share * frame[both]);
     frame[both] *= 1 - share;
   }
