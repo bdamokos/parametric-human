@@ -6,7 +6,7 @@ import { hasTop } from './patterns.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
 import { skirtShell } from './skirt-shell.mjs';
-import { textile } from './textiles.mjs';
+import { textileInSteps } from './textiles.mjs';
 import { upper } from './upper.mjs';
 import { crossover, necklineFit } from './wrap-bodice.mjs';
 
@@ -40,7 +40,7 @@ function skirt(pattern) {
       const { figure, recipe, options, own } = context;
       const top = bodice && (yield* bodice.install(context));
       const main = new Color(options.color ?? pattern.color), trim = trimColor(main, options, pattern);
-      const material = textile('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
+      const material = yield* textileInSteps('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
       const design = (fit, level) => patternPieces(pattern, fit, level, main, trim);
       const pieces = [];
       for (const level of [0, 1]) {

@@ -1,7 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions } from '../garment.mjs';
-import { textile } from '../wardrobe/textiles.mjs';
+import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { pair } from './construction.mjs';
 import { trodden } from './soles.mjs';
 import { fitFoot, pumpLast } from './pump-last.mjs';
@@ -182,7 +182,7 @@ export const eveningPump = {
       yield;
       courtShoe(build.shoe(last, colors), colors);
     }
-    bindGarment(figure, own(yield* build.finish()), textile('feet', own, simple, 'calfskin'));
+    bindGarment(figure, own(yield* build.finish()), yield* textileInSteps('feet', own, simple, 'calfskin'));
     yield;
     const restore = figure.lod.map(meshes => {
       const mesh = skin(meshes);

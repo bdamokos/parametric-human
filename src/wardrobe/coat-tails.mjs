@@ -1,4 +1,4 @@
-import { garmentGrain } from './grain.mjs';
+import { layGrain } from './grain.mjs';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
 import { bindGarment, skinBlender } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
@@ -381,7 +381,7 @@ function* panel(ctx, style, extras) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
-  garmentGrain(figure, cloth, 'tails');
+  yield* layGrain(figure, cloth, 'tails');
   const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
   // Which front a stitch belongs to where the two overlap.
   const fronts = new Map();

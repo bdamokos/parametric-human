@@ -7,7 +7,7 @@
 // first layer of creases, across the second, and the change of area. The
 // shader and `sumStrain` add them up with the weights that move the face.
 import { DataTexture, DataUtils, HalfFloatType, NearestFilter, RGBAFormat } from 'three';
-import { foldPull, openingAt } from './creases.mjs';
+import { directions, foldPull, openingAt } from './creases.mjs';
 import { chartAt, onHead } from './chart.mjs';
 import { contract } from '../contract.mjs';
 
@@ -44,7 +44,9 @@ export function* strainTable(mesh, names) {
   // of the creases at each vertex as tangents on the surface.
   yield;
   const tris = [], open = new Float64Array(6 * places.size), area = new Float64Array(places.size);
+  yield* directions();
   for (let k = 0; k < faces.length; k += 3) {
+    if (k % 12288 === 0) yield;
     const [a, b, c] = [faces[k], faces[k + 1], faces[k + 2]];
     if (place[a] < 0 || place[b] < 0 || place[c] < 0 || !(moved[a] || moved[b] || moved[c])) continue;
     const e = [0, 1, 2].map(i => p[3 * b + i] - p[3 * a + i]), f = [0, 1, 2].map(i => p[3 * c + i] - p[3 * a + i]);

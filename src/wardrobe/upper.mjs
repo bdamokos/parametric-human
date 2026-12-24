@@ -1,4 +1,4 @@
-import { garmentGrain } from './grain.mjs';
+import { layGrain } from './grain.mjs';
 import { Color, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
@@ -19,7 +19,7 @@ import { trimPockets } from '../shared/pocket-cloth.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { sew } from './notions.mjs';
-import { textile } from './textiles.mjs';
+import { textileInSteps } from './textiles.mjs';
 
 // The shell keeps the same sewn waist as the foundation pieces. Each
 // pattern can reshape it before refinement and add trims after cutting.
@@ -33,7 +33,7 @@ export function upper(spec) {
       }
       if (slot === 'top' && coversTop(recipe)) return;
       const simple = !figure.atLeast('cloth', 'woven');
-      const material = textile(slot, own, simple, spec.weave);
+      const material = yield* textileInSteps(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
       // Ribs and turned edges of the same yarn are a tone of its colour.
       const trim = trimColor(main, options, spec);
@@ -88,7 +88,7 @@ export function upper(spec) {
         if (details) yield* made(spec.finishDetails?.(details, ctx));
         if (details) trimPockets(figure, slot, level, details);
         yield;
-        garmentGrain(figure, mesh, 'bodice');
+        yield* layGrain(figure, mesh, 'bodice');
         if (motion.length) {
           motionPanel(figure, mesh, 'sleeve', motion);
           if (details) motionPanel(figure, details, 'sleeve', motion);

@@ -9,7 +9,7 @@ import { finite } from '../math.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
-import { textile } from '../wardrobe/textiles.mjs';
+import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { childStature } from './sample.mjs';
 import survey from './survey-data.mjs';
 
@@ -98,7 +98,7 @@ function* assemblingChild(base, child = {}, fit = {}) {
   for (const mesh of new Set(figure.lod.flat())) {
     const slot = /^Garment_(\w+)$/.exec(mesh.material.name)?.[1];
     if (!own(cloth, slot ?? '')) continue;
-    materials[slot] ??= textile(slot, resource => (resources.push(resource), resource), simple, cloth[slot][0],
+    materials[slot] ??= yield* textileInSteps(slot, resource => (resources.push(resource), resource), simple, cloth[slot][0],
       new Color(colors[slot] ?? cloth[slot][1]), false);
     mesh.material.dispose();
     mesh.material = materials[slot];

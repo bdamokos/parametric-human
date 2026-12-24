@@ -8,16 +8,16 @@ import { sewOxford, turndown } from './coat-lapel-oxford.mjs';
 import { sewButton } from './coat-lapel-buttons.mjs';
 import { sew } from './notions.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
-import { textile, withHardware } from './textiles.mjs';
+import { textileInSteps, withHardware } from './textiles.mjs';
 
 const { abs, sin, cos, PI, min } = Math;
 const { lerp, smoothstep } = MathUtils;
 const linings = new WeakMap();
 
 // Both levels of the same coat can share the three fabric maps.
-function line(ctx, insert, weave) {
+function* line(ctx, insert, weave) {
   const shell = ctx.mesh.material;
-  if (!linings.has(shell)) linings.set(shell, textile('outerwear', ctx.own, ctx.simple, weave));
+  if (!linings.has(shell)) linings.set(shell, yield* textileInSteps('outerwear', ctx.own, ctx.simple, weave));
   insert.material = withHardware(insert.geometry, linings.get(shell));
   fitStand(ctx, insert);
 }
@@ -242,11 +242,11 @@ export function* oxford(ctx, cut, cuffs) {
       return wrist(2 * PI * u, d, h);
     }, (_, v) => v === 2 / 7 || v > .75 ? trim : dye);
   });
-  line(ctx, insert, 'oxford');
+  yield* line(ctx, insert, 'oxford');
   const layers = [insert];
   if (!cut.peak) yield* turndown(ctx, cut, dye, trim, shirt?.buttoned ?? false, function* (make) {
     const part = yield* sew(ctx, make);
-    line(ctx, part, 'oxford');
+    yield* line(ctx, part, 'oxford');
     layers.push(part);
     return part;
   });
@@ -275,6 +275,6 @@ export function* ribInsert(ctx, { at, face, low, start, opening, gorge, throat }
       return p;
     }, (u, v) => shade(dye, (v === 0 || v === 1 ? .69 : .98) + .088 * cos(2 * PI * ribs * u)));
   });
-  line(ctx, insert, 'rib');
+  yield* line(ctx, insert, 'rib');
   return [insert];
 }

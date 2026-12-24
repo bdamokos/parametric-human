@@ -147,7 +147,7 @@ export function* transferring(geometry, bodyMesh, { maxDistance = .15, outward }
 // Fabric bridges creases such as the armpit, so it bends over a wider band than
 // skin. Averages the weights of neighbours, except near the hems, where the
 // garment has to stay with the visible skin. inset is the distance to the hem.
-function evenSkin(joints, weights, triangles, inset, count, passes) {
+function* evenSkin(joints, weights, triangles, inset, count, passes) {
   // One column for each joint in use, in their order.
   const used = [...new Set(joints)].sort((a, b) => a - b), width = used.length, column = new Map(used.map((joint, j) => [joint, j]));
   let now = new Float32Array(count * width);
@@ -158,8 +158,10 @@ function evenSkin(joints, weights, triangles, inset, count, passes) {
     around[a].add(b);
     around[b].add(a);
   }
+  yield;
   const near = around.map(set => [...set]), shares = near.map((list, i) => .5 * MathUtils.smoothstep(inset[i], .035, .06) / list.length);
   for (let pass = 0; pass < passes; pass++) {
+    if (pass % 4 === 0) yield;
     const next = now.slice();
     for (let i = 0; i < count; i++) {
       const share = shares[i], own = i * width;
@@ -168,6 +170,7 @@ function evenSkin(joints, weights, triangles, inset, count, passes) {
     }
     now = next;
   }
+  yield;
   for (let i = 0; i < count; i++) {
     const row = [];
     for (let j = 0; j < width; j++) if (now[i * width + j] > 0) row.push([used[j], now[i * width + j]]);
@@ -183,13 +186,14 @@ function evenSkin(joints, weights, triangles, inset, count, passes) {
 
 // Ease away from the body between seams. Relax along the original normals
 // to bridge hollows while limiting shrinkage on convex areas. Lock cut edges.
-function relaxFabric(geometry, around, inset, ease) {
+function* relaxFabric(geometry, around, inset, ease) {
   const { position, normal } = geometry.attributes;
   const offset = new Vector3(), n = new Vector3(), scale = inset.map(d => MathUtils.smoothstep(d, .004, .05));
   const points = scale.map((factor, i) => new Vector3().fromBufferAttribute(position, i)
     .addScaledVector(offset.fromBufferAttribute(normal, i), factor * ease));
   const shift = new Float32Array(scale.length);
   for (let pass = 0; pass < 10; pass++) {
+    if (pass % 3 === 0) yield;
     for (let i = 0; i < points.length; i++) {
       if (!scale[i]) continue;
       offset.setScalar(0);
@@ -259,14 +263,14 @@ export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0 } = {}) {
   }
   if (!triangles.length) throw new RangeError('The garment covers no part of the body');
   yield;
-  const around = evenSkin(joints, weights, triangles, inset, made.size, 16);
+  const around = yield* evenSkin(joints, weights, triangles, inset, made.size, 16);
   yield;
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
   geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
   geometry.setAttribute('skinWeight', new BufferAttribute(new Float32Array(weights), 4));
   geometry.setIndex(triangles);
   geometry.computeVertexNormals();
-  if (ease) relaxFabric(geometry, around, inset, ease);
+  if (ease) yield* relaxFabric(geometry, around, inset, ease);
   return { geometry, depth, inset };
 }
 

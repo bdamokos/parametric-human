@@ -6,14 +6,14 @@ import { braid } from './pants-braid.mjs';
 import { trouserBreak } from './pants-break.mjs';
 import { pantsShell } from './pants-shell.mjs';
 import { ankleShare, hasTop } from './patterns.mjs';
-import { textile } from './textiles.mjs';
+import { textileInSteps } from './textiles.mjs';
 
 function pantsPattern(spec) {
   return {
     slots: ['bottom'], options: ['color', 'trim', 'break'],
     * install({ figure, recipe, options, own }) {
       const main = new Color(options.color ?? spec.color), trim = trimColor(main, options, spec);
-      const simple = !figure.atLeast('cloth', 'woven'), material = textile('bottom', own, simple, spec.weave);
+      const simple = !figure.atLeast('cloth', 'woven'), material = yield* textileInSteps('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);
       const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
       yield;
@@ -25,7 +25,7 @@ function pantsPattern(spec) {
         shells.push({ level, ...yield* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe) }) });
       }
       if (spec.style === 'dinner') {
-        const satin = textile('bottom', own, simple, 'satin');
+        const satin = yield* textileInSteps('bottom', own, simple, 'satin');
         for (const [level, body] of bodies.entries()) {
           shells.push({ level, ...yield* braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }) });
         }

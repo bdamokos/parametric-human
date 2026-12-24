@@ -1,4 +1,4 @@
-import { garmentGrain } from './grain.mjs';
+import { layGrain } from './grain.mjs';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, cutting, fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
@@ -279,7 +279,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, material, { lod: level });
   yield;
-  garmentGrain(figure, mesh, 'skirt');
+  yield* layGrain(figure, mesh, 'skirt');
   // The hanging ends of a sash give way to an arm.
   mesh.userData.yields = tails.map(({ start, cols, rows }) => [start, start + (cols + 1) * (rows + 1)]);
   // The sash turns back on itself. Unroll the knot and its ends along

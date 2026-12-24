@@ -196,8 +196,8 @@ function shaded(material, hair) {
 
 // The strands of a style: `kind` is one of the structures in fibres.mjs and
 // `width` the spread of its highlights, from sleek to matt.
-export function strandMaterial(id, color, studio, own, { kind = 'straight', width = kind === 'straight' ? .38 : .5 } = {}) {
-  const { map, flow } = atlas(kind, studio ? 2048 : 1024);
+export function* strandMaterial(id, color, studio, own, { kind = 'straight', width = kind === 'straight' ? .38 : .5 } = {}) {
+  const { map, flow } = yield* atlas(kind, studio ? 2048 : 1024);
   own(flow);
   return own(shaded(new MeshStandardMaterial({
     name: 'Hair_' + id + '_cards', color, vertexColors: true, roughness: .8, map: own(map), side: DoubleSide, alphaTest: .35, alphaToCoverage: true,

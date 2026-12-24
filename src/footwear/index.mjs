@@ -2,7 +2,7 @@ import { Color } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { textile } from '../wardrobe/textiles.mjs';
+import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { pair, shell } from './construction.mjs';
 import { fitLast } from './last.mjs';
 import { blockHeel, chelsea, derby, loafer } from './leather.mjs';
@@ -38,10 +38,12 @@ function pattern(spec, decorate) {
         yield;
         const ctx = build.shoe(last, colors);
         const edge = outsole(ctx, spec, colors);
+        yield;
         shell(ctx, edge, colors, spec.roll);
+        yield;
         decorate(ctx, colors);
       }
-      const material = textile('feet', own, simple, spec.weave ?? 'leather');
+      const material = yield* textileInSteps('feet', own, simple, spec.weave ?? 'leather');
       if (spec.polished) polish(material);
       yield;
       const mesh = bindGarment(figure, own(yield* build.finish()), material);

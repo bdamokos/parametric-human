@@ -12,7 +12,7 @@ import { breastPocket, collar, shirt } from './dinner-shirt.mjs';
 import { bow, shank } from './dinner-silk.mjs';
 import { sew } from './notions.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
-import { textile, withHardware } from './textiles.mjs';
+import { textileInSteps, withHardware } from './textiles.mjs';
 
 const { sin, PI } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -74,7 +74,7 @@ function* insert(ctx, weave, make) {
   const shell = ctx.mesh.material;
   if (!fabrics.has(shell)) fabrics.set(shell, {});
   const swatch = fabrics.get(shell);
-  const material = swatch[weave] ??= textile('outerwear', ctx.own, ctx.simple, weave);
+  const material = swatch[weave] ??= yield* textileInSteps('outerwear', ctx.own, ctx.simple, weave);
   if (weave === 'satin' && !ctx.simple) {
     material.anisotropy = .76;
     material.specularIntensity = .48;

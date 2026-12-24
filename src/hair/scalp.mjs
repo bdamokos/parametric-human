@@ -31,20 +31,22 @@ function unchart(x, z, target) {
 // before a point is. Every value is equally common, so that a threshold covers
 // just that share. Repeats every 14 mm.
 let grain;
-function follicles() {
+function* follicles() {
   if (grain) return grain;
   const n = 256, random = generator(733), height = new Float32Array(n * n);
   for (let i = 0; i < 5200; i++) {
+    if (i % 1300 === 0) yield;
     const x = n * random(), y = n * random(), a = .5 * (random() - .5) + PI / 2, long = 4 + 5 * random(), wide = 1.1 + .5 * random(), peak = .5 + .5 * random();
     for (let v = -long; v <= long; v++) for (let u = -3; u <= 3; u++) {
       const px = floor(x + u * sin(a) + v * cos(a) + n) % n, py = floor(y - u * cos(a) + v * sin(a) + n) % n;
       height[py * n + px] = max(height[py * n + px], peak * Math.exp(-u * u / (wide * wide)) * (1 - (v / long) ** 2));
     }
   }
+  yield;
   const order = Array.from(height.keys()).sort((a, b) => height[b] - height[a] || a % 97 - b % 97);
-  grain = new Uint8Array(n * n);
-  order.forEach((k, rank) => { grain[k] = 255 * rank / order.length; });
-  return grain;
+  const ranks = new Uint8Array(n * n);
+  order.forEach((k, rank) => { ranks[k] = 255 * rank / order.length; });
+  return grain = ranks;
 }
 
 function texture(name, data, size, repeat) {
@@ -132,8 +134,9 @@ export function* follicleLayer({ figure, own }, fit, { color, cover }) {
     name: 'Human_scalp', color: tint, map, vertexColors: true, roughness: 1, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   }));
+  yield;
   material.userData.follicles = {
-    cover: map, grain: own(texture('Scalp_follicles', follicles(), 256, true)),
+    cover: map, grain: own(texture('Scalp_follicles', yield* follicles(), 256, true)),
     span: 2 * (radii.x + radii.y + radii.z) / 3,
     // How much longer the hairs are than stubble, drawn as strands.
     reach: cover.reach ?? 1,
