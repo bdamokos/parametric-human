@@ -50,14 +50,14 @@ The same seed always stands the same way: how far apart the feet are, how much t
 | Use | Hands | Picked |
 | --- | --- | --- |
 | `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often |
-| `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag or a wrap dress |
+| `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag |
 | `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
 | `behind` | The same behind the back | Only by name |
 | `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
 
-The seed also picks which arm is on top and how long it takes. The trunk gives first, then one arm goes and the other starts before it has arrived. The upper back rounds, the shoulders close round what the hands have found, and a breath out lets them sink. To unfold, both forearms drop at once and swing apart, sooner than they came together. Meanwhile the figure looks somewhere else, eyes first, and moves its weight to the other leg. People whose arms do not reach round them do something else instead.
+The seed also picks which arm is on top and how long it takes. The trunk gives first, then one arm goes and the other starts before it has arrived. The upper back rounds, the shoulders close round what the hands have found, and a breath out lets them sink. Just before the arms set out, some of the weight goes over towards the other leg, and it stays there for the next few seconds. To unfold, both forearms drop at once and swing apart, sooner than they came together, then on past where they hang and back. Meanwhile the figure looks somewhere else, eyes first. People whose arms do not reach round them do something else instead.
 
 The arms hang, take up the first use for about half a minute, hang again, and so on. Seeds start at different points, so a row of people does different things. `createIdleLife({ standing, way: 1 })` stays with the first use, `way: 0` lets the arms hang.
 

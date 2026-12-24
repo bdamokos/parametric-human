@@ -4,6 +4,7 @@
 // Metres. Sources: docs/life.md.
 import { Vector3 } from 'three';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
+import { drapes } from '../shared/cloth.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
 import { clothedBody } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
@@ -43,14 +44,21 @@ const HANDS = {
 // if somebody does not lean on it, until it is free of it.
 function settleBack(human, pose, { lean, behind }, rests) {
   const { x = 0, z = 0, yaw = 0 } = pose.root, s = Math.sin(yaw), c = Math.cos(yaw), slope = Math.tan(lean / degrees), n = new Vector3(), p = new Vector3();
-  for (let pass = 0, moved = 0; pass < 4; pass++) {
+  const worn = drapes.has(human.skeleton), out = new Vector3(-s, -slope, -c).normalize();
+  for (let pass = 0, moved = 0; pass < (worn ? 5 : 4); pass++) {
     human.setPose(pose);
     human.root.updateMatrixWorld(true);
-    const body = createBodyEnvelope(human.skeleton), outline = body.read([], 1, { legs: false });
+    const on = (up, aside) => { const back = -behind - up * slope; return p.set(x + aside * c + back * s, pose.surfaceY + up, z - aside * s + back * c); };
     let gap = Infinity;
-    for (let up = .06; up < .5; up += .04) for (const aside of [-.1, 0, .1]) {
-      const back = -behind - up * slope;
-      gap = Math.min(gap, body.distance(outline, p.set(x + aside * c + back * s, pose.surfaceY + up, z - aside * s + back * c), n));
+    // The smooth outline first, then the clothes as they lie. Broad backs reach
+    // further out at the shoulders and over a waistband.
+    if (pass < 3 || !worn) {
+      const body = createBodyEnvelope(human.skeleton), outline = body.read([], 1, { legs: false });
+      for (let up = .06; up < .5; up += .04) for (const aside of [-.1, 0, .1]) gap = Math.min(gap, body.distance(outline, on(up, aside), n));
+    } else {
+      const cloth = clothedBody(human.skeleton).thigh(on(.32, 0).clone().addScaledVector(out, -.1), out, .86);
+      for (let up = .06; up < .6; up += .025) for (let aside = -.2; aside < .21; aside += .025) gap = Math.min(gap, cloth(on(up, aside)) * Math.hypot(1, slope));
+      if (!Number.isFinite(gap)) break;
     }
     moved -= rests ? gap : Math.min(0, gap - .04);
     Object.assign(pose.root, { x: x + moved * s, z: z + moved * c });
@@ -147,16 +155,24 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
     // On a chair with armrests both arms use them, or just one.
     if (use === 'armrests') for (const side of rails) if (rails.length === 1 || side === over || chance(29) < .55) handRest[side] = { rail: armrests[side] };
   }
-  human.setPose({ ...pose, handRest });
-  pose.handRest = holdLap(human.skeleton, handRest);
-  // Who cannot reach the lap, or only through a wide trunk, folds the hands on it.
-  if (!hands && use !== 'armrests') {
+  const lay = () => {
+    human.setPose({ ...pose, handRest });
+    pose.handRest = holdLap(human.skeleton, handRest);
     human.setPose(pose);
     human.root.updateMatrixWorld(true);
+  };
+  lay();
+  // The front of a thick jacket holds the wrists off the thighs, and the hands
+  // would stand on their fingertips.
+  const tipped = ([, name]) => { const along = b => at(b + name), drop = (from, to) => Math.asin(from.sub(to).normalize().y) * degrees; return drop(along('hand_'), along('middle_01_')) - drop(along('thigh_'), along('calf_')); };
+  // Such a hand goes to the other armrest as well.
+  if (use === 'armrests') {
+    const [other] = sides.filter(([side]) => !handRest[side].rail && armrests[side] && tipped([side, side[0]]) > 8);
+    if (other) { handRest[other[0]] = { rail: armrests[other[0]] }; lay(); }
+  }
+  // Who cannot reach the lap, or only through a wide trunk, folds the hands on it.
+  if (!hands && use !== 'armrests') {
     const body = createBodyEnvelope(human.skeleton), outline = body.read([], .5, { legs: false }), n = new Vector3(), { share } = findLap(human.skeleton, undefined, handRest);
-    // The front of a thick jacket holds the wrists off the thighs, and the hands
-    // would stand on their fingertips.
-    const tipped = ([, name]) => { const along = b => at(b + name), drop = (from, to) => Math.asin(from.sub(to).normalize().y) * degrees; return drop(along('hand_'), along('middle_01_')) - drop(along('thigh_'), along('calf_')); };
     if (Math.min(share.left, share.right) < .9 || use === 'thighs' && Math.max(...sides.map(tipped)) > 15 || sides.some(([, name]) => [.7, 1].some(share => body.distance(outline, at('upperarm_' + name).lerp(at('lowerarm_' + name), share), n) < .02))) {
       delete pose.handRest;
       return together('clasp');

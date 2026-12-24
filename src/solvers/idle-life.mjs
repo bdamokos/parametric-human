@@ -4,7 +4,7 @@ import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
-import { joinBody, sampleAbout, sampleWays, settled, solveStanding, strideOf } from './standing.mjs';
+import { joinBody, sampleAbout, sampleKept, sampleWays, settled, solveStanding, strideOf } from './standing.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -181,9 +181,13 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
   // adds. Hips go little further than over one foot.
   function stanceAt(t) {
     const stance = sampleStance(t, { seed, restlessness, habit });
-    if (standing) stance.load = settled(stance.load);
-    // Whoever settles down to something leans over towards the other leg.
-    for (const { shift, since } of (standing && sampleAbout(standing, t, way)?.shifts) || []) stance.load -= .4 * shift * (stance.load + .85 * Math.sign(settled(sampleStance(since, { seed, restlessness, habit }).load)));
+    if (standing) {
+      const loadAt = t => settled(sampleStance(t, { seed, restlessness, habit }).load);
+      stance.load = settled(stance.load);
+      for (const { since, share } of sampleKept(standing, t, way)) { stance.load += share * (loadAt(since) - stance.load); stance.moving *= 1 - share; }
+      // Whoever settles down to something leans over towards the other leg.
+      for (const { shift, since } of sampleAbout(standing, t, way)?.shifts ?? []) stance.load -= .3 * shift * (stance.load + .85 * Math.sign(loadAt(since)));
+    }
     if (!asked) return { ...stance, ahead: 0 };
     const { x = 0, z = 0 } = asked(t) ?? {}, load = stance.load + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
     return { ...stance, load: load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)), ahead: .05 * Math.tanh(finite(z) / .05) };
