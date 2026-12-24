@@ -437,6 +437,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     const seen = places(order);
     // Large things go to the GPU as soon as there is one, a figure at a time.
     if (stage && !wait) order.find(({ hero }) => hero?.large)?.hero.load(stage);
+    if (!wait) order.find(({ hero }) => hero?.unpack(seconds));
     for (const member of order) {
       const { id, person, pixels } = member, wanted = [];
       let l = 0, t = 0;

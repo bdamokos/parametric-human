@@ -66,7 +66,7 @@ export function createTapes(meshes) {
       };
     },
     // Tapes from the bake for these clips, in the place of any others. A frame is
-    // worked out when it is first shown. `free` gives the meshes back as they were.
+    // worked out when it is first shown, or `ahead` of that, one at a time. `free` gives the meshes back as they were.
     baked({ cloth, clips }, names) {
       const before = parts.map(({ attributes }) => attributes.map(({ array }) => array.slice())), garments = parts.filter((_, p) => worn(meshes[p])), still = unpackRest(cloth);
       if (garments.length !== still.length || garments.some(({ known }, g) => 3 * known.length !== still[g][0].length)) throw new RangeError('The clothes differ from those in the bake. Assemble the recipe that the member was baked from');
@@ -78,19 +78,24 @@ export function createTapes(meshes) {
       });
       const slots = garments.map(({ at }) => new Map(Array.from({ length: at.length / 3 }, (_, i) => [at[3 * i] / 3, 3 * i]))), rest = garments.map((part, g) => read(part, still[g]));
       const tapes = Object.fromEntries(names.map(name => {
-        const { cloth, frames, loop } = clips[name], cells = new Array(frames), places = cloth.map(({ at }, g) => Uint32Array.from(at, v => slots[g].get(v)));
+        const { cloth, frames, loop } = clips[name], cells = new Array(frames), places = cloth.map(({ at }, g) => Uint32Array.from({ length: 3 * at.length }, (_, i) => slots[g].get(at[Math.floor(i / 3)]) + i % 3));
         const cell = f => cells[f] ??= parts.map(part => {
           const g = garments.indexOf(part);
           if (g < 0) return [];
-          return unpackCloth(cloth[g], f, frames).map((values, s) => {
-            const out = rest[g][s].slice();
-            places[g].forEach((to, i) => { for (let c = 0; c < 3; c++) out[to + c] = values[3 * i + c]; });
-            return out;
-          });
+          const values = rest[g].map(array => array.slice());
+          unpackCloth(cloth[g], f, frames, places[g], values);
+          return values;
         });
+        const spot = at => at * (loop ? frames : frames - 1), first = f => Math.min(frames - 1, Math.floor(f));
         return [name, { full: true, record() {}, around(at) {
-          const f = at * (loop ? frames : frames - 1), a = Math.min(frames - 1, Math.floor(f)), b = loop ? (a + 1) % frames : Math.min(frames - 1, a + 1);
+          const f = spot(at), a = first(f), b = loop ? (a + 1) % frames : Math.min(frames - 1, a + 1);
           return [cell(a), cell(b), f - a];
+        }, ahead(at) {
+          for (let k = 0, a = first(spot(at)); k < frames; k++) {
+            const f = (a + k) % frames;
+            if (!cells[f]) return !!cell(f);
+          }
+          return false;
         } }];
       }));
       return { tapes, free() {

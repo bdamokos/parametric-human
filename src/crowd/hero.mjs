@@ -224,6 +224,8 @@ export function createHero(root, member, human, { clips, read, things, height, b
     // Whether it still has to send what holds a picture up, and doing so.
     get large() { return sender.large; },
     load: stage => sender.load(stage),
+    // Work out one more frame of the cloth from the bake, if there is one left.
+    unpack: seconds => !!worn && moments(seconds).some(({ clip, at }) => worn.tapes[clip]?.ahead(at / member.person.clips[clip].duration)),
     // Bring the figure to a moment and return how much of it is seen. `wait`
     // gets it ready at once, however long that takes. Otherwise it only solves
     // its cloth in its `turn`, only sends to the GPU when it may, and fades out

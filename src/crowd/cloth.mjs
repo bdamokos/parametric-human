@@ -3,9 +3,9 @@
 // folds. All that a mesh does in a clip is a mean shape and a few movements that
 // come and go, found as the main components of its frames.
 
-// Stands in the way of a movement that nobody sees: metres at worst, but for
-// one corner in a hundred.
-const enough = .001;
+// How far off a corner may lie, but for one in a hundred: so many metres, and
+// this share of how far the garment swings.
+const enough = .001, swung = .01;
 
 export const worn = mesh => mesh.isMesh && /^Garment_(?!feet)/.test(mesh.material.name);
 
@@ -55,9 +55,9 @@ export function packCloth(frames, rest) {
       return { rows, mean };
     });
     const found = components(places.rows.map(a => places.rows.map(b => { let sum = 0; for (let i = 0; i < a.length; i++) sum += a[i] * b[i]; return sum; })));
-    const left = places.rows.map(row => row.slice()), times = [], moves = [];
+    const left = places.rows.map(row => row.slice()), least = enough + swung * missed(left), times = [], moves = [];
     for (const { vector } of found) {
-      if (missed(left) < enough) break;
+      if (missed(left) < least) break;
       const [place, normal] = [left, normals.rows].map(rows => {
         const move = new Float32Array(3 * at.length);
         rows.forEach((row, f) => { for (let i = 0; i < move.length; i++) move[i] += vector[f] * row[i]; });
@@ -79,12 +79,17 @@ function missed(rows) {
   return Float32Array.from(far).sort()[Math.floor(.99 * far.length)] ?? 0;
 }
 
-// The shape of one garment in a frame: places and normals of the corners `at`.
-export function unpackCloth({ at, places, normals, times, scales, moves }, f, frames) {
-  const n = 3 * at.length, out = [Float32Array.from(places, v => v * scales[0]), Float32Array.from(normals, v => v * scales[1])];
-  for (let m = 0; m < times.length / frames; m++) out.forEach((values, kind) => {
-    const share = times[m * frames + f] * scales[2 + 2 * m + kind], from = (2 * m + kind) * n;
-    for (let i = 0; i < n; i++) values[i] += share * moves[from + i];
+// The shape of one garment in a frame, into arrays of its places and normals.
+// `to` says where each number goes.
+export function unpackCloth({ places, normals, times, scales, moves }, f, frames, to, out) {
+  const n = to.length, count = times.length / frames, row = new Float32Array(n);
+  [places, normals].forEach((mean, kind) => {
+    const scale = scales[kind], values = out[kind];
+    for (let i = 0; i < n; i++) row[i] = scale * mean[i];
+    for (let m = 0; m < count; m++) {
+      const share = times[m * frames + f] * scales[2 + 2 * m + kind], from = (2 * m + kind) * n;
+      if (Math.abs(share) > 1e-9) for (let i = 0; i < n; i++) row[i] += share * moves[from + i];
+    }
+    for (let i = 0; i < n; i++) values[to[i]] = row[i];
   });
-  return out;
 }
