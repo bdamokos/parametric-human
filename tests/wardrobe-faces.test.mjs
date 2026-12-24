@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { Color, MathUtils, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { worldPoint } from '../src/math.mjs';
+import { eachFace } from './support/clearance.mjs';
 
 const folder = process.env.HUMAN_BASES, step = .004, size = 520;
 
@@ -63,6 +65,43 @@ test('collars, lapels, bands and pockets show their outer side', { skip: !folder
     figure.root.updateMatrixWorld(true);
     for (const { share, seen } of backs(figure)) if (seen > 150)
       assert.ok(share < .06, `${id}: ${(100 * share).toFixed(1)} % of a piece shows its back`);
+    figure.dispose();
+  }
+});
+
+// On a deep chest the neckline lies far outside the neck. A collar that ends
+// above it leaves a hole through which its foot shows.
+test('the folded collar of a turtleneck reaches the sweater on every chest', { skip: !folder }, async () => {
+  const deep = { proportions: { neck: { height: .90, width: 1.14, depth: 1.14 }, shoulders: { width: .72 }, chest: { height: .77, width: 1.27, depth: 1.38 } }, morphs: { weight: 1, body_fat_soft: 1 } };
+  const ray = new Ray(), hit = new Vector3(), dye = new Color();
+  for (const family of ['female', 'male']) for (const body of [{ build: 'athletic' }, deep]) {
+    const source = await loadHuman(join(folder, family + '_base.glb'));
+    const figure = assembleHuman(source, { ...body, wardrobe: [{ id: 'rib_turtleneck', color: '#ffffff', trim: '#ff0000' }], level: 'live' });
+    const neck = worldPoint(figure.bones.neck_01);
+    for (const [level, meshes] of figure.lod.entries()) {
+      figure.setLOD(level);
+      figure.root.updateMatrixWorld(true);
+      const faces = [];
+      for (const mesh of meshes) eachFace(mesh, ([a, b, c], _, ids) => {
+        if (a.distanceTo(neck) > .30) return;
+        const red = /^Garment_top/.test(mesh.material.name) && ids.every(i => dye.fromBufferAttribute(mesh.geometry.attributes.color, i).g < .3);
+        faces.push({ red, corners: [a.clone(), b.clone(), c.clone()] });
+      });
+      let foot = 0, all = 0;
+      for (let turn = 0; turn < 360; turn += 10) for (const rise of [0, 20]) {
+        const [a, e] = [turn, rise].map(MathUtils.degToRad), out = new Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+        for (let y = -.08; y <= .04; y += .004) {
+          ray.origin.set(neck.x, neck.y + y, neck.z).addScaledVector(out, .5);
+          ray.direction.copy(out).negate();
+          let near = .5, first;
+          for (const face of faces) if (ray.intersectTriangle(...face.corners, false, hit) && hit.distanceTo(ray.origin) < near) { near = hit.distanceTo(ray.origin); first = face; }
+          // Over the near rim one may look down at the foot on the far side.
+          all++;
+          if (first?.red && near < .5) { foot++; if (globalThis.process.env.SAY) console.log(level, turn, rise, y.toFixed(3), (.5 - near).toFixed(3)); }
+        }
+      }
+      assert.ok(foot < .004 * all, `${family} ${body.build ?? 'deep chest'} level ${level}: ${foot} of ${all} looks meet the foot of the collar`);
+    }
     figure.dispose();
   }
 });
