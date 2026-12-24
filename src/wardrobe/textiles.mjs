@@ -105,14 +105,18 @@ export function panelGrain(positions, uv, start, cols, rows) {
   }
 }
 
-function tile(own, name, data, size) {
-  const map = own(new DataTexture(data.slice(), size, size));
+// Everybody in the same cloth shares its picture, in memory and on the graphics
+// card. Shoes bring one of their own, since the sole is painted into it.
+function tile(own, name, cloth, kind, paint) {
+  const map = own(new DataTexture(paint ? cloth[kind].slice() : cloth[kind], cloth.size, cloth.size));
   map.name = name;
   map.wrapS = map.wrapT = RepeatWrapping;
   map.magFilter = LinearFilter;
   map.minFilter = LinearMipmapLinearFilter;
   map.anisotropy = 4;
-  map.generateMipmaps = map.needsUpdate = true;
+  map.generateMipmaps = true;
+  if (!paint) map.source = (cloth.sources ??= {})[kind] ??= map.source;
+  map.version = map.source.version = 1;
   return map;
 }
 
@@ -180,19 +184,18 @@ export function textile(slot, own, simple, weave = 'cotton', color = 0xffffff, v
   const { rough, depth, sheen, specular, anisotropy = 0, sheenRoughness } = fabrics[weave];
   const base = { name: 'Garment_' + slot, vertexColors, color, side: DoubleSide };
   if (simple) return own(Object.assign(new MeshStandardMaterial({ ...base, roughness: rough }), { onBeforeCompile: seenSide }));
-  const { size, albedo, normal, surface } = swatch(weave);
-  const relief = tile(own, weave + ' surface', surface, size);
+  const cloth = swatch(weave), paint = slot === 'feet', relief = tile(own, weave + ' surface', cloth, 'surface', paint);
   const material = own(new MeshPhysicalMaterial({
-    ...base, map: tile(own, weave, albedo, size),
+    ...base, map: tile(own, weave, cloth, 'albedo', paint),
     // Three shades the tangent normal. The red channel supplies its source
     // height for bump-only readers. Roughness is already absolute in green.
-    normalMap: tile(own, weave + ' normal', normal, size), normalScale: new Vector2(1, -1),
+    normalMap: tile(own, weave + ' normal', cloth, 'normal', paint), normalScale: new Vector2(1, -1),
     bumpMap: relief, bumpScale: depth * .001, roughnessMap: relief, roughness: 1,
     sheen, sheenColor: 0xcac6c1, sheenRoughness: sheenRoughness ?? (anisotropy ? .41 : .79),
     specularIntensity: specular, anisotropy,
   }));
   material.onBeforeCompile = seenSide;
-  if (slot === 'feet') sole(material, size);
+  if (paint) sole(material, cloth.size);
   material.userData.textile = weave;
   let metal;
   material.addEventListener('dispose', releaseVariant);
