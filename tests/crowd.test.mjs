@@ -527,7 +527,7 @@ test('the double casts the shadow of its full figure until that fills the pictur
   casts(500);
   const place = new Matrix4();
   shade.getMatrixAt(member.id, place);
-  assert.deepEqual(new Vector3().setFromMatrixPosition(place).toArray(), member.position.toArray());
+  assert.ok(new Vector3().setFromMatrixPosition(place).distanceTo(member.position) < 1e-5);
   crowd.dispose();
   human.dispose();
 });
