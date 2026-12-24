@@ -226,3 +226,11 @@ test('real figures move without a snap and lean as far as it was measured', { sk
     rider.dispose();
   }
 });
+
+// Catches a short person in clothes who gets no chair to drive, because the arms
+// miss the rims by a centimetre from an upright trunk.
+test('short arms take the trunk further ahead to the rims', { skip: !folder }, async () => {
+  const rider = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft', heightScale: .95, wardrobe: ['rib_turtleneck', 'chinos'], level: 'crowd' }), p = planPropel({ rider, route: [[0, 0], [0, 3]] });
+  for (let t = 0; t < p.duration; t += .1) for (const { positionError } of Object.values(evaluatePropel(rider, p, t).hands)) assert.ok(positionError < .002, `a hand is off by ${positionError} m at ${t.toFixed(1)} s`);
+  rider.dispose();
+});

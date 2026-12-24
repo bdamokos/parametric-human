@@ -80,7 +80,7 @@ A gripping hand turns exactly with its wheel, and the wheel gains speed only und
 
 ## How it works
 
-1. **Reach.** The contact on the rim starts as far back, and ends as far ahead, as the arms of this figure allow.
+1. **Reach.** The contact on the rim starts as far back, and ends as far ahead, as the arms of this figure allow. With short arms the trunk stays further ahead, up to 18° from upright.
 2. **Strokes.** Each push speeds the wheels up smoothly, and the chair coasts in between. The number of strokes and the last glide are solved so that the chair stops where the route ends. In a turn on the spot one hand pushes while the other pulls, grip after grip, and the chair hardly rolls on in between.
 3. **Force.** The mass, the rolling resistance and the slope give the force that the hands supply. The trunk leans forward against it, and much further on a ramp. It dips with every push, from just before the hands take hold, and comes up while they go back. It is upright before a corner, where the shoulders turn ahead of the chair. The neck brings the gaze up again as far as it bends, and the head nods with the strokes.
 4. **Hands.** The rim lies across the palm. Both wrists are solved onto it in every frame. The elbows point back and out, far enough for the forearms to pass the armrests.
