@@ -80,7 +80,7 @@ test('a push round a corner and the ride in front of it are continuous', () => {
 });
 
 test('a pram goes up a kerb without jumps', () => {
-  const plan = planKerb({ skeleton, thing: 'pram', kerb: { height: .1, distance: 1.2 }, beyond: 1.2 });
+  const plan = planKerb({ skeleton, thing: 'pram', kerb: { height: .1, distance: 1.6 }, beyond: 1.2 });
   smooth('kerb', posed(t => { human.setPose({}); evaluatePush(skeleton, plan, t); }), { to: plan.duration, step: 1 / 30, ...holding });
   smooth('pram', t => moved(samplePushedThing(plan, t)), { to: plan.duration, fastest: 3 });
 });
