@@ -211,6 +211,24 @@ function courses(positions, triangles, uv, grain, cord) {
   return course;
 }
 
+// The cap on the head shows one side only. Deep under the strands the groom falls
+// off towards the head as well: there the normals keep to the side that shows.
+function outward(p, triangles, normals) {
+  for (let pass = 0; pass < 6; pass++) for (let k = 0; k < triangles.length; k += 3) {
+    const [a, b, c] = [3 * triangles[k], 3 * triangles[k + 1], 3 * triangles[k + 2]];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, size = hypot(x, y, z);
+    if (!size) continue;
+    const short = .45 - ((normals[a] + normals[b] + normals[c]) * x + (normals[a + 1] + normals[b + 1] + normals[c + 1]) * y + (normals[a + 2] + normals[b + 2] + normals[c + 2]) * z) / size;
+    if (short > 0) for (const i of [a, b, c]) {
+      const nx = normals[i] + .4 * short * x / size, ny = normals[i + 1] + .4 * short * y / size, nz = normals[i + 2] + .4 * short * z / size, long = hypot(nx, ny, nz) || 1;
+      normals[i] = nx / long;
+      normals[i + 1] = ny / long;
+      normals[i + 2] = nz / long;
+    }
+  }
+}
+
 // Where the hair is and how much of it lies over each point, from all parts
 // of one level of a style: { positions, triangles, uv, colors, grain, round }.
 // `round` is how far a vertex shades by its own face rather than by the shape
@@ -364,5 +382,6 @@ export function shade(parts, { centre, radii }, light = 0) {
       const value = deep + (1 - deep) * open;
       for (let j = a; j < a + 3; j++) colors[j] = value * (uv || backing === 1 ? colors[j] : colors[j] ** backing);
     }
+    if (!uv && !(part.bind?.[0] >= 0)) outward(p, triangles, normals);
   });
 }

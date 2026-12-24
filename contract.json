@@ -756,7 +756,9 @@
     "skin",
     "proportions",
     "face",
-    "asymmetry"
+    "asymmetry",
+    "level",
+    "pupilSize"
   ],
   "poseEntry": [
     "root",
@@ -772,7 +774,11 @@
     "morphs",
     "tongue",
     "controls",
-    "blood"
+    "blood",
+    "pupilSize",
+    "hands",
+    "handForce",
+    "dominantHand"
   ],
   "exports": {
     ".": [
@@ -865,6 +871,7 @@
       "hearSpeech",
       "spell",
       "SPELLED_LANGUAGES",
+      "breathingRate",
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
@@ -912,7 +919,10 @@
       "createChannelMixer",
       "channelMask",
       "composeChannels",
-      "createEmotionTimeline"
+      "createEmotionTimeline",
+      "claspHands",
+      "planHandInHand",
+      "evaluateHandInHand"
     ],
     "./node": [
       "parseGLB",
@@ -1091,6 +1101,10 @@
       "fitPerson",
       "prepareFit",
       "appearanceOf"
+    ],
+    "./solvers/articulation": [
+      "VISEMES",
+      "articulate"
     ],
     "./children": [
       "survey",
