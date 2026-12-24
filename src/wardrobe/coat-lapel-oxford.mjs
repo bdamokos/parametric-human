@@ -60,7 +60,7 @@ function band(ctx, pattern, dye, trim) {
       return face(u, .5 + sign * lerp(eye, .5, t), h);
     };
     grid(cols, 5, (u, t) => panel(u, t, 0), (u, t) => !u || t === 1 ? trim : dye);
-    grid(cols, 5, (u, t) => panel(u, t, -.0015), shade(dye, .83));
+    grid(cols, 5, (u, t) => panel(u, t, -.0015), shade(dye, .83), { under: true });
     grid(cols, 2, (u, v) => panel(u, 1, -.0015 * v), (_, v) => v === 1 ? trim : dye);
     grid(2, 5, (u, t) => panel(0, t, -.0015 * u), trim);
     if (over) {
@@ -158,7 +158,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
   }
   grid(cols, rows, (u, v) => leaf(u, v), (u, v) =>
     fine && (v === .96 || (u === 2 / cols && v > .2)) ? shade(dye, .925) : dye);
-  grid(cols, rows, (u, v) => leaf(u, v, -depth), shade(dye, .89));
+  grid(cols, rows, (u, v) => leaf(u, v, -depth), shade(dye, .89), { under: true });
   grid(cols, 3, (u, v) => leaf(u, 1, -depth * v), (_, v) => shade(dye, .98 - .30 * v));
   grid(3, rows, (u, v) => leaf(0, v, -depth * u), u => shade(dye, .98 - .30 * u));
 }

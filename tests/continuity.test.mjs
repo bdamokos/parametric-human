@@ -13,11 +13,12 @@ import { glance, towards } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import {
-  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateAided, evaluateDrive,
-  evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitDriver, fitRider, groundCobbles,
-  groundStairs, planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planInspection, planKerb, planPassenger, planPropel,
-  planPush, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor,
-  sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
+  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPocketHands, createPortraitAttention,
+  evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose,
+  fitDriver, fitRider, groundCobbles, groundStairs, planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail,
+  planInspection, planKerb, planPassenger, planPropel, planPush, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive,
+  sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
+  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -27,7 +28,7 @@ import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 const human = assembleHuman(syntheticHuman()), { skeleton } = human, posed = posing(human), body = () => places(human);
 // Hands on a rail, a handle or a pole feel their way like hands that touch.
 const holding = { ...walking, jump: 2e-3 };
-const stairs = rise => groundStairs({ rise, run: .29, count: 3, start: 1 });
+const stairs = (rise, count = 3) => groundStairs({ rise, run: .29, count, start: 1 });
 
 for (const [name, options] of Object.entries({
   'a walk': { targetPos: { x: 1, z: 3 }, targetYaw: 1.4 }, 'a side step': { targetPos: { x: .2, z: .08 } },
@@ -38,8 +39,8 @@ for (const [name, options] of Object.entries({
 });
 
 for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with a hand on the rail: ' + grip, () => {
-  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground: stairs(.17) });
-  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.41, 1.58], [-.36, 1.41, 2]], grip });
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.5 }, ground: stairs(.17, 5) });
+  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.75, 2.16], [-.36, 1.75, 2.56]], grip });
   assert.equal(plan.holds.length > 1, grip === 'hold');
   smooth('rail', posed(t => (evaluateLocomotionPose(skeleton, route, t), evaluateHandrail(skeleton, plan, t))), { to: route.duration, step: 1 / 30, ...walking });
 });
@@ -141,6 +142,23 @@ test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES && 'set
     smooth(JSON.stringify(options), t => (motion.sample(t), figure.root.updateMatrixWorld(true),
       Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: 2, step: 1 / 30, ...touching });
   }
+  figure.dispose();
+});
+
+// One hand goes in during the walk, the other is in from the start.
+test('hands and the cloth over them are continuous on the way into a pocket', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['jeans'], level: 'crowd' });
+  figure.setLOD(1);
+  const hands = createPocketHands(figure, { left: 'front', right: 'front' }), plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 4 } });
+  const arm = joints.filter(name => /hand|index|thumb|lowerarm/.test(name));
+  smooth('into a pocket', t => {
+    hands.set({ left: { depth: Math.min(1, t / 1.2) } });
+    evaluateLocomotionPose(figure.skeleton, plan, t);
+    hands.apply();
+    const at = Object.fromEntries(arm.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]));
+    for (const cloth of figure.lod[1]) if (cloth.name.startsWith('Pocket_')) for (let i = 0; i < cloth.geometry.attributes.position.count; i += 53) at[cloth.name + i] = cloth.getVertexPosition(i, new Vector3());
+    return at;
+  }, { to: 1.5, step: 1 / 30, ...touching });
   figure.dispose();
 });
 

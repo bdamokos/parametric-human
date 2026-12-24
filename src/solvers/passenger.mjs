@@ -5,6 +5,7 @@
 // Method and sources: docs/passengers.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
+import { expectOptions } from '../shared/options.mjs';
 import { planBalance } from './balance.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { solveHandChain } from './hand-ik.mjs';
@@ -32,22 +33,27 @@ const HOLDS = { pole: { stiffness: 420, damping: 60, most: 75, share: .55 }, rai
 
 // `motion` is the result of `vehicleMotion`, or { duration, at(t) } of your own
 // with the acceleration of the floor in the frame of the vehicle. `place` is
-// where the person stands or sits in it: { x, z, yaw }. `stance` sets the feet:
+// where the person stands or sits in it: { x, z, yaw }, in degrees to the left. `stance` sets the feet:
 // `width` between them, `stagger`, how far the left foot is ahead, and `out`, the
-// turn of the toes. `hold` is a type, a hold of `standHold` or your own, or null.
+// turn of the toes in degrees. `hold` is a type, a hold of `standHold` or your own, or null.
 // `thing` is what stands in front with its brakes on, and `hands` are those on
 // its handles. `seat` is what the person sits in, against a `board` or not.
-export function planPassenger({ human, motion, hold, hand = 'right', place = {}, stance = {}, person, steps = true, thing, load, hands, seat, board, seed }) {
+export function planPassenger(options) {
+  const { human, motion, hand = 'right', place = {}, stance = {}, person, steps = true, thing, load, hands, seat, board, seed } = options;
+  let { hold } = options;
+  expectOptions(options, ['human', 'motion', 'hold', 'hand', 'place', 'stance', 'person', 'steps', 'thing', 'load', 'hands', 'seat', 'board', 'seed'], 'option for a passenger');
+  expectOptions(place, ['x', 'z', 'yaw'], 'part of a place');
+  expectOptions(stance, ['width', 'stagger', 'out'], 'part of a stance');
   if (typeof motion?.at !== 'function' || !(motion.duration > 0)) throw TypeError('Expected a motion with at(t) and a duration, such as vehicleMotion() returns');
   const { skeleton } = human, rig = rigFor(skeleton), spot = { x: 0, z: 0, yaw: 0, ...place }, { duration } = motion;
-  const c = Math.cos(spot.yaw), s = Math.sin(spot.yaw), own = t => { const { x = 0, y = 0, z = 0 } = motion.at(t); return { x: x * c + z * s, y, z: z * c - x * s }; };
+  const c = Math.cos(spot.yaw * degree), s = -Math.sin(spot.yaw * degree), own = t => { const { x = 0, y = 0, z = 0 } = motion.at(t); return { x: x * c + z * s, y, z: z * c - x * s }; };
   const base = { place: spot, duration, legLength: rig.legLength };
   if (seat) return { ...base, ...planSeated({ human, own, duration, seat, hold, hand, hands, board, person, seed }) };
   const arms = measureArms(skeleton, rig), L = rig.legLength, aid = thing && readAid(thing, 'handles', 'wheels');
   hold = hold === undefined ? thing ? null : 'pole' : hold;
   const held = typeof hold === 'string' ? standHold(human, hold, { hand, aside: aid && hold === 'pole' ? aid.size[0] / 2 + .06 : 0 }) : hold && { hand, radius: RADIUS[hold.type], ...hold };
-  const { width = .33 * L, stagger = .2 * L, out = 9 * degree } = stance, { mass } = readPusher(L, person), height = CENTRE * L + rig.left.height;
-  const feet = Object.fromEntries(sides.map(side => [side, { x: sign(side) * width / 2, z: sign(side) * stagger / 2, yaw: -sign(side) * out }]));
+  const { width = .33 * L, stagger = .2 * L, out = 9 } = stance, { mass } = readPusher(L, person), height = CENTRE * L + rig.left.height;
+  const feet = Object.fromEntries(sides.map(side => [side, { x: sign(side) * width / 2, z: sign(side) * stagger / 2, yaw: -sign(side) * out * degree }]));
   const { ball } = rig.left, shoe = { heel: -.07 * L, toe: ball.z + .075 * L, half: .052 * L }, shoulder = shoulderHeight(rig, arms);
   // What a hand at a place gives the body.
   const grip = (type, side, [x, y, z], hang) => {
@@ -79,10 +85,10 @@ export function planPassenger({ human, motion, hold, hand = 'right', place = {},
 // The body in the frame of its first stance: the pelvis over the feet, and how
 // far the trunk goes with the ankles and against them.
 function stand(plan, rig, now, feet) {
-  const { height } = plan.balance, L = rig.legLength, lean = { x: now.x / height + now.turn.x, z: now.z / height + now.turn.z };
+  const { height } = plan.balance, L = rig.legLength, { lean, base: under } = now;
   // The hips go the other way when the trunk bends, and keep the centre where
   // the balance has it.
-  const shift = key => (now[key] - .244 * height * lean[key]) / .84, orient = tip(lean, .45), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
+  const shift = key => under[key] + (now[key] - under[key] - .244 * height * lean[key]) / .84, orient = tip(lean, .45), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
   const middle = rig.left.offset.clone().lerp(rig.right.offset, .5), first = plan.balance.start;
   const base = new Vector3(first[0] + pelvis.x, 0, first[1] + pelvis.z);
   const heights = sides.map(side => {
@@ -121,22 +127,24 @@ function holdNow({ hold, holds: [grip] }, force) {
 // Poses the figure at time t. `pose` is an entry for all that the ride leaves
 // alone: the free arm, the head and the face. `life` breathes and blinks.
 // `vehicle` is { position, quaternion } of a vehicle that moves.
-export function evaluatePassenger(human, plan, t, { pose = {}, life, vehicle } = {}) {
+export function evaluatePassenger(human, plan, t, options = {}) {
+  const { pose = {}, life, vehicle } = options;
+  expectOptions(options, ['pose', 'life', 'vehicle'], 'option for a passenger at a time');
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
-  const quaternion = face(plan.place.yaw), position = new Vector3(plan.place.x, 0, plan.place.z);
+  const quaternion = face(-plan.place.yaw * degree), position = new Vector3(plan.place.x, 0, plan.place.z);
   if (vehicle) { quaternion.premultiply(vehicle.quaternion); position.applyQuaternion(vehicle.quaternion).add(vehicle.position); }
-  if (plan.fit) return evaluateSeated(human, plan, clamp(t, 0, plan.duration), { position, quaternion, pose, life });
+  if (plan.fit) return evaluateSeated(human, plan, clamp(t, 0, plan.duration), { position, quaternion, pose, life, clock: t });
   const { skeleton, root } = human, { balance, arms, hold, stood } = plan, time = clamp(t, 0, plan.duration), now = { ...balance.sample(time), busy: stepping(plan.steps, time) }, feet = balance.feet(time);
   // Eyes that look at a point in the world need the person in their place.
   const ahead = Z.clone().applyQuaternion(quaternion), entry = { ...pose, surfaceY: 0, root: { x: position.x, z: position.z, yaw: Math.atan2(ahead.x, ahead.z) } };
-  human.setPose(life ? life.sample(time, { pose: entry, stance: false }).pose : entry);
+  human.setPose(life ? life.sample(t, { pose: entry, stance: false }).pose : entry);
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw RangeError('Replan for this skeleton scale');
   root.position.set(0, 0, 0); root.quaternion.identity(); root.updateMatrixWorld(true);
   const { spine, neck, head, pelvis } = rig, links = [...spine, neck, head].filter(Boolean), before = links.map(aim), free = aim(pelvis);
   // The balance counts from the middle of the shoes, which lies ahead of the
   // ankles. An upright body stands over it.
-  const body = stand(plan, rig, now, feet), late = balance.sample(Math.max(0, time - .12)), lag = { x: late.x / balance.height + late.turn.x, z: late.z / balance.height + late.turn.z };
+  const body = stand(plan, rig, now, feet), lag = balance.sample(Math.max(0, time - .12)).lean;
   pelvis.b.position.copy(body.pelvis).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
   setWorld(pelvis, body.orient.clone().multiply(free));
   for (const side of sides) poseLeg(rig[side], body.feet[side], 0);
@@ -163,16 +171,16 @@ export function evaluatePassenger(human, plan, t, { pose = {}, life, vehicle } =
     for (const side of sides) { body.feet[side].hip.y -= down; poseLeg(rig[side], body.feet[side], 0); }
     pelvis.b.updateWorldMatrix(false, true);
   }
-  const hands = {}, result = { time, hands, lean: body.lean, force: Object.fromEntries(plan.holds.map((h, i) => [h.side, now.forces[i]])), margin: now.margin, pressure: now.pressure, feet: body.feet, step: plan.steps.find(s => time > s.lift && time < s.land)?.side ?? null };
-  const options = { spine: false, forearmRadius: .062 * (arms.upper + arms.fore) }, into = p => p.applyQuaternion(quaternion).add(position);
+  const hands = {}, result = { time, hands, lean: { x: body.lean.x / degree, z: body.lean.z / degree }, force: Object.fromEntries(plan.holds.map((h, i) => [h.side, now.forces[i]])), margin: now.margin, pressure: now.pressure, planted: Object.fromEntries(sides.map(side => [side, body.feet[side].planted])), step: plan.steps.find(s => time > s.lift && time < s.land)?.side ?? null };
+  const grip = { spine: false, forearmRadius: .062 * (arms.upper + arms.fore) }, into = p => p.applyQuaternion(quaternion).add(position);
   if (hold) {
     const { point, axis, swing } = holdNow(plan, now.forces[0]);
-    hands[hold.hand] = solveHandChain(skeleton, hold.hand, holdTarget(hold, point, axis, at(rig[hold.hand].arm.b), arms), options);
+    hands[hold.hand] = solveHandChain(skeleton, hold.hand, holdTarget(hold, point, axis, at(rig[hold.hand].arm.b), arms), grip);
     result.hold = { point: into(point), position, quaternion, swing };
   }
   if (stood) {
     const object = { position: new Vector3(0, 0, stood.at), quaternion: tip(stood.parked.lean(time), 1) }, targets = handleTargets(rig, { ...stood, arms }, object);
-    for (const side of stood.holding) hands[side] = solveHandChain(skeleton, side, targets[side], options);
+    for (const side of stood.holding) hands[side] = solveHandChain(skeleton, side, targets[side], grip);
     result.thing = { position: into(object.position), quaternion: quaternion.clone().multiply(object.quaternion) };
   }
   // Into the vehicle, and along with it.

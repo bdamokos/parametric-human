@@ -14,8 +14,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 | Subpath | Exports |
 | --- | --- |
-| `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
-| `parametric-human/solvers` | `prepareClothes`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, and everything in the solver subpaths below |
+| `parametric-human` | `assembleHuman`, `ageAmounts`, `ageingTraits`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
+| `parametric-human/solvers` | `prepareClothes`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, and everything in the solver subpaths below |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
@@ -45,12 +45,15 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `sitOnChair` |
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
+| `parametric-human/props/dining` | `diningObject` |
+| `parametric-human/solvers/dining` | `planDining` |
+| `parametric-human/props/objects` | `OBJECTS`, `createObjectProp` |
+| `parametric-human/solvers/manipulation` | `planManipulation` |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
 | `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`. See [Aids](docs/aids.md) |
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
-| `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next two |
-| `parametric-human/examples/facial-hair` | `facialHair`, `styles` |
+| `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
 | `parametric-human/solvers/scapulohumeral` | `shoulderRhythm`, `armPlane`, `shoulderYield`, `clavicleDelta`, `scapulaDelta`, `SHOULDER_REST`, `SHOULDER_RAISED`, `SHOULDER_STRETCH`. No imports |
@@ -98,7 +101,7 @@ The bridge aims after fitting the figure to its supports. Angles are in degrees.
 | `gaze: { target, line: { yaw, pitch }, steady }` | `line` names the sight line to keep, in the body’s frame. |
 | `joints.head` or `joints.neck` | Preserves the specified pose. Only the eyes track `gaze`. |
 | `eyes: { yaw, pitch }` | Sets the [line of sight](docs/optics.md#what-an-eye-looks-at) relative to the head, overriding eye tracking while leaving head aim intact. |
-| `pupilSize` | Share of the visible iris that the pupil fills, as seen from the front (0.15–0.85, default 0.45). Overrides the recipe for one frame. Read `human.state.pupilSize`. |
+| `pupilSize` | Share of the visible iris that the pupil fills, as seen from the front (0.15–0.85, default 0.36 and less with [age](docs/ageing.md)). Overrides the recipe for one frame. Read `human.state.pupilSize`. |
 
 Automatic head aim stops at 75° sideways, 40° up and 50° down. Eye rotation stops at 35° sideways, 25° up and 30° down. Eye angles are those of the line of sight. The pupil’s axis stands `contract.pose.kappa` (4.5°) further out.
 
@@ -160,25 +163,29 @@ human.setLevel({ ms: 3, pixels: 200 });
 human.dispose();
 ```
 
-The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families.
+The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
-`base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
+`base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
 
 | Recipe field | Meaning |
 | --- | --- |
 | `family`, `variant` | Must match the asset. Both default to it. |
-| `build`, `age`, `stature` | Optional names from [the preset tables](#families). Omission preserves the base defaults. |
+| `build`, `stature` | Optional names from [the preset tables](#families). Omission preserves the base defaults. |
+| `age` | [Years](docs/ageing.md), from 18 to 95. Without it the figure keeps the face of its base |
+| `ageing` | How the person [differs from others of that age](docs/ageing.md): `volume`, `sag`, `lines`, `sun`, `grey`, `thinning`, `stoop` and `hands`, each from −1 to 1 |
 | `heightScale` | Positive uniform multiplier applied after the stature preset. Without a preset, use `metres / nativeHeight` for a nominal height in metres. |
-| `morphs` | Identity and resting expression weights |
+| `morphs` | Identity and resting expression weights. Per-frame `morphs` play on top of a resting expression |
 | `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and a lighter swatch always gives a lighter person. `figure.skinHex` tells which colour is drawn. Pass your own `skinHex`, not that one, to make the same person again |
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
-| `skin` | [Freckles, moles and oil](docs/skin.md#traits-of-a-person) |
+| `skin` | [Freckles, moles, oil, veins, the colour of the lips, conditions, scars and other marks](docs/skin.md#traits-of-a-person) |
 | `nails` | [`length`, `gloss` and `color`](docs/hands.md#nails) |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |
 | `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
 | `asymmetry` | `{ seed, face, shoulders, head, smile, stance }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
-| `wardrobe`, `hair`, `accessories` | [Library parts](#library) |
+| `wardrobe`, `hair`, `facialHair`, `accessories` | [Library parts](#library) |
+| `hairLoss` | [Hair lost to an illness, a treatment or a tight style](docs/hair.md#hair-loss), by name or as `{ id, strength, seed, months }` |
+| `brows` | `{ color, density }` of the [eyebrows](docs/optics.md#brows) |
 | `pose`, `name` | First pose entry and root name |
 
 Assembly fixes the identity before installing plugins, fitting garments or posing. `rebind` applies the base’s joint offsets and recalculates inverse binds. Unknown morphs and non-finite weights throw.
@@ -190,7 +197,7 @@ Read `targets` from the asset for family-specific names. Both core families supp
 | Targets | Range |
 | --- | --- |
 | `weight`, `muscle`, `curvy`, `height_delta` | −1 to 1. A unit of `height_delta` changes stature by 60 mm at 1.745 m. |
-| `face_narrow`, `face_soft`, `muscle_upper`, `muscle_lower`, `body_fat_soft`, `abdomen_tone`, `adult_age`, `shoulder_width` | 0 to 1 |
+| `face_narrow`, `face_soft`, `muscle_upper`, `muscle_lower`, `body_fat_soft`, `abdomen_tone`, `shoulder_width` | 0 to 1 |
 | Per-frame controls in `targets.expression` | 0 to 1, default 0 |
 
 ## Levels
@@ -230,7 +237,7 @@ For stills, call `human.refinePaused()` after the last pose or solver update. On
 
 Each GLB has one skin and four meshes named `LOD0_body`, `LOD0_eyes`, `LOD1_body` and `LOD1_eyes`, with `Human_skin` and `Human_eyes` materials. LOD1 has at most 15,000 triangles including the eyes. Textured builds add embedded PNGs, UVs and seven meshes with matching `Human_` materials (`LOD0_brows`, `LOD0_lashes`, `LOD0_teeth`, `LOD0_gums`, `LOD0_tongue`, `LOD0_throat` and `LOD1_mouth`). The second UV set of the body is a chart around the mouth.
 
-For renderers that trace light, `mesh.userData.film` holds a surface’s own meshes. See [rendering offline](docs/optics.md#rendering-offline).
+For renderers that trace light, `mesh.userData.film` holds a surface’s own meshes. See [rendering offline](docs/optics.md#rendering-offline). On a garment, `mesh.userData.structured` says that canvas or padding keeps its shape, which matters when its cloth [hangs by itself](docs/offline.md#folds-in-clothes).
 
 Read asset metadata from `scene.userData.parametricHuman`.
 
@@ -262,10 +269,9 @@ Both bases accept the same `contract.presets`.
 | Field | IDs | Effect |
 | --- | --- | --- |
 | `build` | `athletic`, `muscular`, `lean`, `soft`, `broad` | A mix of body and facial weights |
-| `age` | `young_adult`, `middle_age`, `older_adult` | Facial shape at `adult_age` 0, 0.5 or 1 |
 | `stature` | `short`, `average`, `tall` | 1.58, 1.745 or 1.91 metres respectively, before `heightScale` |
 
-Plugin recipe hooks run first. Explicit `morphs` override preset weights, including zero. Unknown preset IDs throw.
+Plugin recipe hooks run first. A plugin with a recipe field of its own takes it out there. Explicit `morphs` override preset weights, including zero. Unknown preset IDs throw.
 
 `nativeHeight` includes identity offsets. A named stature scales the figure by `contract.presets.stature[id] / nativeHeight`, preserving the proportions set by `height_delta`. `state.height` reports nominal scaled height. Pose, hair and footwear affect visible bounds.
 
@@ -317,6 +323,7 @@ library.hair.register('my_bob', {
 });
 library.accessories.register('my_stud', {
   sockets: ['ear_l', 'ear_r'],                           // the first is the default
+  options: ['color'],                                    // what a recipe may set
   install({ addMesh, options: { color = 'silver' } }) {
     addMesh(new Mesh(new SphereGeometry(.003), new MeshStandardMaterial({ color, metalness: 1, roughness: .2 })));
   },
@@ -329,7 +336,7 @@ const human = assembleHuman(base, {
 });
 ```
 
-Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts support [plugin hooks](#plugins), `families` and `targets`. Their `install` context includes `options`. Parts install after explicit plugins, in this order.
+Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw. `library.hair.get(id).options` lists the names that a part takes. Parts support [plugin hooks](#plugins), `families`, `targets` and `options`, the list of names that a recipe may set. Their `install` context includes the `options` of the recipe. Parts install after explicit plugins, in this order.
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
@@ -338,7 +345,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts supp
 | Registry | Built-in IDs |
 | --- | --- |
 | [Wardrobe](docs/wardrobe.md) | `basic_top`, `basic_shorts`, `long_sleeve`, `trousers`, `jacket`, `shoes`, `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `western_shirt`, `breton`, `cable_sweater`, `rib_turtleneck`, `cardigan`, `hoodie`, `varsity_sweatshirt`, `track_top`, `athletic_jersey`, `blazer`, `peacoat`, `denim_jacket`, `bomber_jacket`, `field_jacket`, `biker_jacket`, `puffer_jacket`, `jeans`, `pleated_trousers`, `chinos`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts`, `pencil_skirt`, `pleated_skirt`, `a_line_skirt`, `maxi_skirt`, `wrap_dress`, `shirt_dress`, `shift_dress`, `court_sneaker`, `runner`, `derby`, `penny_loafer`, `chelsea_boot`, `hiking_boot`, `high_top`, `block_heel`, `dinner_jacket`, `dinner_trousers`, `oxford_shoes`, `evening_pump` |
-| [Hair](docs/hair.md#styles) | `short`, `bob`, `ponytail`, `braid`, `bun`, `long`, `buzz`, `textured_crop`, `fade`, `side_part`, `pixie`, `french_bob`, `wavy_bob`, `lob`, `shag`, `shoulder_layers`, `curtain_bangs`, `long_straight`, `long_waves`, `long_layers`, `half_up`, `long_fringe`, `afro`, `short_curls`, `twist_out`, `curly_bob`, `long_curls`, `locs`, `low_ponytail`, `chignon`, `pigtails`, `twin_braids`, `side_braid` |
+| [Hair](docs/hair.md#styles) | `short`, `bob`, `ponytail`, `braid`, `bun`, `long`, `buzz`, `shaved`, `textured_crop`, `fade`, `side_part`, `pixie`, `french_bob`, `wavy_bob`, `lob`, `shag`, `shoulder_layers`, `curtain_bangs`, `long_straight`, `long_waves`, `long_layers`, `half_up`, `long_fringe`, `afro`, `short_curls`, `twist_out`, `curly_bob`, `long_curls`, `locs`, `low_ponytail`, `chignon`, `pigtails`, `twin_braids`, `side_braid` |
 | [Accessories](docs/accessories.md#catalog) | `glasses`, `round_wire`, `rectangle_acetate`, `cat_eye`, `aviator`, `browline`, `bold_acetate`, `rimless`, `glasses_chain`, `beanie`, `baseball_cap`, `fedora`, `sun_hat`, `bucket_hat`, `flat_cap`, `headband`, `barrette`, `snap_clips`, `hair_pins`, `bandana`, `stud`, `hoop_large`, `huggie`, `pearl_drop`, `ear_cuff`, `ear_climber`, `collar`, `chain`, `pendant`, `locket`, `pearl_strand`, `choker`, `layered_chains`, `bar_necklace`, `bracelet`, `tennis_bracelet`, `chain_bracelet`, `cuff_bracelet`, `beaded_bracelet`, `dress_watch`, `watch`, `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `digital_watch`, `steel_digital_watch`, `rugged_digital_watch`, `multisport_watch`, `running_watch`, `smart_watch`, `round_smart_watch`, `fitness_band`, `ring`, `signet_ring`, `solitaire_ring`, `eternity_band`, `cocktail_ring`, `dome_ring`, `knit_scarf`, `neckerchief`, `belt`, `brooch`, `lapel_pin`, `crossbody_bag`, `messenger_bag`, `document_bag`, `backpack`, `earbuds_stem`, `earbuds_pro`, `earbuds_pebble`, `headphones_aluminum`, `headphones_vintage`, `headphones_travel`, `headphones_everyday`, `hearing_aid`, `hearing_aid_classic`, `cochlear_implant` |
 
 ### Sockets

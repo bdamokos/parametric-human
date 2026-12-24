@@ -1,30 +1,42 @@
 // Signed distance to the shoe, the foot and the lower leg. The part that
 // turns at the ankle and the part that stays with the shin have a field
 // each. Leather between the two belongs to both.
-import { Vector3, Vector4 } from 'three';
+import { Vector3 } from 'three';
+import { plain } from '../geometry.mjs';
 
 const { floor, ceil, max, min, sqrt, hypot } = Math;
 const cell = .0055, gap = 3;
 
-const apart = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
-
 // Sample every triangle more finely than the lattice. The closest sample
-// on the outside of the solid stands in for the surface.
+// on the outside of the solid stands in for the surface. `w` is a share that
+// goes along with each point.
 function sample(points, faces) {
-  const list = [], share = [];
-  const split = (a, b, c, depth) => {
-    const ab = apart(a, b), bc = apart(b, c), ca = apart(c, a);
-    const longest = max(ab, bc, ca);
-    if (longest < (.8 * cell) ** 2 || depth > 9) {
-      list.push((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3);
-      share.push((a.w + b.w + c.w) / 3);
-      return;
+  const list = [], share = [], fine = (.8 * cell) ** 2;
+  function split(ax, ay, az, aw, bx, by, bz, bw, cx, cy, cz, cw, depth) {
+    const ab = (ax - bx) * (ax - bx) + (ay - by) * (ay - by) + (az - bz) * (az - bz);
+    const bc = (bx - cx) * (bx - cx) + (by - cy) * (by - cy) + (bz - cz) * (bz - cz);
+    const ca = (cx - ax) * (cx - ax) + (cy - ay) * (cy - ay) + (cz - az) * (cz - az), longest = max(ab, bc, ca);
+    if (longest < fine || depth > 9) {
+      list.push((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3);
+      share.push((aw + bw + cw) / 3);
+    } else if (longest === ab) {
+      const x = ax + (bx - ax) * .5, y = ay + (by - ay) * .5, z = az + (bz - az) * .5, w = aw + (bw - aw) * .5;
+      split(ax, ay, az, aw, x, y, z, w, cx, cy, cz, cw, depth + 1);
+      split(x, y, z, w, bx, by, bz, bw, cx, cy, cz, cw, depth + 1);
+    } else if (longest === bc) {
+      const x = bx + (cx - bx) * .5, y = by + (cy - by) * .5, z = bz + (cz - bz) * .5, w = bw + (cw - bw) * .5;
+      split(ax, ay, az, aw, bx, by, bz, bw, x, y, z, w, depth + 1);
+      split(ax, ay, az, aw, x, y, z, w, cx, cy, cz, cw, depth + 1);
+    } else {
+      const x = cx + (ax - cx) * .5, y = cy + (ay - cy) * .5, z = cz + (az - cz) * .5, w = cw + (aw - cw) * .5;
+      split(ax, ay, az, aw, bx, by, bz, bw, x, y, z, w, depth + 1);
+      split(x, y, z, w, bx, by, bz, bw, cx, cy, cz, cw, depth + 1);
     }
-    if (longest === ab) { const m = a.clone().lerp(b, .5); split(a, m, c, depth + 1); split(m, b, c, depth + 1); }
-    else if (longest === bc) { const m = b.clone().lerp(c, .5); split(a, b, m, depth + 1); split(a, m, c, depth + 1); }
-    else { const m = c.clone().lerp(a, .5); split(a, b, m, depth + 1); split(m, b, c, depth + 1); }
-  };
-  for (const [a, b, c] of faces) split(points[a], points[b], points[c], 0);
+  }
+  for (const [i, j, k] of faces) {
+    const a = points[i], b = points[j], c = points[k];
+    split(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, 0);
+  }
   for (const p of points) if (p) { list.push(p.x, p.y, p.z); share.push(p.w); }
   span(list, share);
   return { at: Float32Array.from(list), share };
@@ -92,27 +104,34 @@ export function distanceField(points, faces) {
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = first[z * ny + y]; x <= last[z * ny + y]; x++) {
     if (z >= heel[y * nx + x] && z <= toe[y * nx + x]) solid[x + row * y + slab * z] = 1;
   }
-  const nearest = new Int32Array(size).fill(-1), distance = new Float32Array(size).fill(Infinity);
-  function offer(n, i) {
-    const x = n % row, y = floor(n % slab / row), z = floor(n / slab);
-    const d = (at[3 * i] - low[0] - x * cell) ** 2 + (at[3 * i + 1] - low[1] - y * cell) ** 2
-      + (at[3 * i + 2] - low[2] - z * cell) ** 2;
+  const nearest = new Int32Array(size).fill(-1), distance = new Float32Array(size).fill(Infinity), from = new Float64Array(3 * count);
+  for (let i = 0; i < 3 * count; i++) from[i] = at[i] - low[i % 3];
+  // Whether sample `i` is the closest so far to a node of the lattice.
+  function offer(n, i, X, Y, Z) {
+    const x = from[3 * i] - X, y = from[3 * i + 1] - Y, z = from[3 * i + 2] - Z, d = x * x + y * y + z * z;
     if (d < distance[n]) { distance[n] = d; nearest[n] = i; }
   }
   for (let i = 0; i < count; i++) {
     const n = index(i);
     // The lining and the insole are not in contact with a trouser leg.
     if (solid[n - 1] && solid[n + 1] && solid[n - row] && solid[n + row] && solid[n - slab] && solid[n + slab]) continue;
-    offer(n, i);
+    offer(n, i, n % row * cell, floor(n % slab / row) * cell, floor(n / slab) * cell);
   }
   const near = [];
   for (let z = -1; z <= 1; z++) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
     if (z * 9 + y * 3 + x < 0) near.push(x + row * y + slab * z);
   }
   function sweep(sign) {
-    for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
-      const n = sign > 0 ? x + row * y + slab * z : size - 1 - x - row * y - slab * z;
-      for (const k of near) if (nearest[n + sign * k] >= 0) offer(n, nearest[n + sign * k]);
+    const steps = Int32Array.from(near, k => sign * k), place = (k, n) => (sign > 0 ? k : n - 1 - k);
+    for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) {
+      const Z = place(z, nz) * cell, Y = place(y, ny) * cell, start = slab * place(z, nz) + row * place(y, ny);
+      for (let x = 1; x < nx - 1; x++) {
+        const n = start + place(x, nx), X = place(x, nx) * cell;
+        for (let k = 0; k < steps.length; k++) {
+          const i = nearest[n + steps[k]];
+          if (i >= 0 && i !== nearest[n]) offer(n, i, X, Y, Z);
+        }
+      }
     }
   }
   sweep(1); sweep(-1); sweep(1);
@@ -157,7 +176,7 @@ export function distanceField(points, faces) {
 // free ends of the laces give way to the cloth.
 export function footColliders(figure, meshes, leg, reach, loose) {
   const foot = { points: [], faces: [] }, shin = { points: [], faces: [] };
-  const inverse = leg.lower.clone().invert();
+  const inverse = leg.lower.clone().invert(), p = new Vector3(), q = new Vector3();
   const toe = figure.skeleton.bones.indexOf(figure.bones['ball_' + leg.side]);
   const calves = new Set(['calf_', 'calf_half_'].map(k => figure.skeleton.bones.indexOf(figure.bones[k + leg.side])));
   for (const { mesh, position, skinIndex, skinWeight, index } of meshes) {
@@ -166,30 +185,30 @@ export function footColliders(figure, meshes, leg, reach, loose) {
     const skip = new Uint8Array(position.length / 3).fill(1);
     for (const i of index) skip[i] = 0;
     for (const { mesh: owner, cord } of loose) if (owner === mesh) skip.fill(1, cord.start, cord.start + cord.sides * cord.rings);
-    const a = foot.points.length, own = [];
-    const p = new Vector4();
-    for (let i = 0; i < position.length / 3; i++) {
-      p.set(position[3 * i], position[3 * i + 1], position[3 * i + 2], 0);
-      own[i] = 0;
-      if (p.x * leg.sign <= 0 || skip[i]) continue;
-      p.x -= leg.ankle.x; p.y -= leg.ankle.y; p.z -= leg.ankle.z;
-      let w = 0, front = 0;
-      for (let k = 0; k < 4; k++) {
-        const joint = skinIndex.getComponent(i, k), share = skinWeight.getComponent(i, k);
-        if (calves.has(joint)) w += share;
-        else if (joint === toe) front += share;
-      }
-      const q = new Vector3().copy(p).applyQuaternion(inverse);
-      p.w = w - front;
+    const count = position.length / 3, own = new Uint8Array(count), ids = new Int32Array(count), joints = plain(skinIndex), weights = plain(skinWeight);
+    for (let i = 0; i < count; i++) {
+      if (position[3 * i] * leg.sign <= 0 || skip[i]) continue;
+      p.set(position[3 * i] - leg.ankle.x, position[3 * i + 1] - leg.ankle.y, position[3 * i + 2] - leg.ankle.z);
+      q.copy(p).applyQuaternion(inverse);
       if (q.y > reach) continue;
-      if (w < .97) { foot.points[a + i] = p.clone(); own[i] |= 1; }
-      if (w > .6) { shin.points[a + i] = new Vector4(q.x, q.y, q.z, 1); own[i] |= 2; }
+      let w = 0, front = 0;
+      for (let k = 4 * i; k < 4 * i + 4; k++) {
+        if (calves.has(joints[k])) w += weights[k];
+        else if (joints[k] === toe) front += weights[k];
+      }
+      // Leather between the two gets a place in both.
+      ids[i] = foot.points.length;
+      const between = w < .97, high = w > .6;
+      if (between || high) {
+        foot.points.push(between ? { x: p.x, y: p.y, z: p.z, w: w - front } : null);
+        shin.points.push(high ? { x: q.x, y: q.y, z: q.z, w: 1 } : null);
+      }
+      own[i] = between + 2 * high;
     }
-    foot.points.length = shin.points.length = a + own.length;
     for (let k = 0; k < index.length; k += 3) {
       const i = index[k], j = index[k + 1], l = index[k + 2], both = own[i] & own[j] & own[l];
-      if (both & 1) foot.faces.push([a + i, a + j, a + l]);
-      if (both & 2) shin.faces.push([a + i, a + j, a + l]);
+      if (both & 1) foot.faces.push([ids[i], ids[j], ids[l]]);
+      if (both & 2) shin.faces.push([ids[i], ids[j], ids[l]]);
     }
   }
   return { foot: distanceField(foot.points, foot.faces), shin: distanceField(shin.points, shin.faces) };

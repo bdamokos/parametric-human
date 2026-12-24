@@ -10,6 +10,7 @@ import { readPusher } from './push-force.mjs';
 import { measureArms } from './push-plan.mjs';
 import { carryRider, fitRider, planRide, rideHands, ridePose } from './ride.mjs';
 import { table } from './rolling.mjs';
+import { degree } from './footstep-plan.mjs';
 
 const sign = side => side === 'left' ? 1 : -1;
 // Share of a push on the trunk that a hand takes, and the trunk's part of the body.
@@ -35,7 +36,7 @@ export function planSeated({ human, own, duration, seat, hold = null, hand, hand
   return { thing, fit, ride, parked, hold: held, arms, margins: parked.margins, pull: t => ({ x: share * UPPER * mass * slow.x(t), z: share * UPPER * mass * slow.z(t) }) };
 }
 
-export function evaluateSeated(human, plan, time, { position, quaternion, pose, life }) {
+export function evaluateSeated(human, plan, time, { position, quaternion, pose, life, clock }) {
   const { fit, ride, parked, hold, arms } = plan, rock = parked.lean(time), object = { position, quaternion: quaternion.clone().multiply(rotation(X, rock.z)).multiply(rotation(Z, -rock.x)) };
   const seated = ridePose(fit, ride, time), given = Object.entries(pose.joints ?? {}).filter(([name]) => !/^(hip|knee|ankle|pelvis|spine)/.test(name));
   const entry = { ...pose, ...seated, joints: { ...seated.joints, ...Object.fromEntries(given) } }, result = {};
@@ -50,6 +51,6 @@ export function evaluateSeated(human, plan, time, { position, quaternion, pose, 
     }
     return out;
   };
-  const hands = carryRider(human, fit, life ? life.sample(time, { pose: entry, stance: false }).pose : entry, object, targets);
-  return { time, hands, thing: object, lean: { x: -ride.side(time), z: ride.lean(time) }, force: hold ? { [hold.hand]: plan.pull(time) } : {}, ...result };
+  const hands = carryRider(human, fit, life ? life.sample(clock, { pose: entry, stance: false }).pose : entry, object, targets);
+  return { time, hands, thing: object, lean: { x: -ride.side(time) / degree, z: ride.lean(time) / degree }, force: hold ? { [hold.hand]: plan.pull(time) } : {}, ...result };
 }

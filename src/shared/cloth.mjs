@@ -3,7 +3,7 @@
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from '../helpers.mjs';
 import { layerContact } from './layers.mjs';
-import { unsolved } from './pose-grid.mjs';
+import { incomplete, together, unsolved } from './pose-grid.mjs';
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -156,13 +156,14 @@ const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].inc
 const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
 
 // Clothes that have nothing to settle between them.
-const fitted = { cut: new Map(), prepare() {}, settle() {}, settled: () => true, stands: () => false, hold() {}, resume() {}, restore() {}, * ahead() {}, again: () => fitted };
+const fitted = { cut: new Map(), prepare() {}, settle() {}, settled: () => true, shade() {}, stands: () => false, hold() {}, resume() {}, restore() {}, ask() {}, * ahead() {}, again: () => fitted };
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
   // The outfits of a child come in one piece and are already fitted to each other.
   const layers = figure.meta.kind === 'child' ? fitted : layerContact(figure, panels);
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, quietly };
+  let own = null;
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
@@ -177,31 +178,43 @@ export function registerMotion(figure, clothes) {
     if (!draped.has(level)) {
       draped.add(level);
       for (const hook of clothes) hook.drape?.(figure.state, level);
+      state.pockets?.lay(level);
     }
-    layers.settle(level);
+    const fresh = !layers.settled(level);
+    layers.settle(level, undefined, state.pockets?.part(level));
+    // Motion lights what it moves by itself.
+    if (fresh && !state.owner) layers.shade(level);
+    state.pockets?.show(level);
     return level;
   }
   function sleeves(level) {
-    if (sleeved.has(level)) return;
+    if (sleeved.has(level) || incomplete()) return;
     sleeved.add(level);
     for (const hook of clothes) hook.sleeves?.hang(level);
     trunk.note();
     arms.note();
   }
   function release() {
+    if (own) own.still = false;
     for (const level of sleeved) for (const hook of clothes) hook.sleeves?.release(level);
     sleeved.clear();
   }
   function restore() {
     release();
+    state.pockets?.hide();
     layers.restore();
+    state.pockets?.lift();
     draped.clear();
   }
-  function lay(level = shownLevel(figure)) {
+  // Take the clothes off a pose. They lie in the next one once they are read.
+  function lift() {
     state.owner?.restore();
     driveHelpers();
     restore();
     for (const hook of clothes) if (hook.drape) hook.update?.();
+  }
+  function lay(level = shownLevel(figure)) {
+    lift();
     return drape(level);
   }
   // Whether joints have turned by more than a fifth of a degree since.
@@ -244,41 +257,80 @@ export function registerMotion(figure, clothes) {
     else if (arms.turned()) release();
     sleeves(level);
   }
+  // Hands that go into pockets, or come out, change the cloth itself. They hold
+  // until the next pose.
+  function pocket(hands) {
+    state.owner?.restore();
+    if (hands !== state.pockets) {
+      restore();
+      state.pockets = hands;
+    }
+    const level = shownLevel(figure);
+    lay(level);
+    sleeves(level);
+  }
   // Trousers as the seat presses them in this pose, or as they were cut.
   function sit(pressed = true) {
     for (const hook of clothes) if (hook.sit) (pressed ? hook.sit : hook.update)();
   }
   // The folds that a pose needs and that are not solved yet. The figure takes it
-  // up for a moment to find them.
-  function lacking(pose, level) {
-    const before = figure.state.pose, stood = [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
-    const found = unsolved(() => {
-      if (typeof pose !== 'function') return void figure.setPose(pose);
-      pose(figure);
-      figure.root.updateMatrixWorld(true);
-      follow(level);
+  // up to find them, and stays there until `back` returns it to its own pose.
+  // Each look starts from that one, or what the figure went through before would
+  // show in the skin of its hands. A brief look only asks, and leaves the clothes
+  // as they lie. The first one at a pose also asks for the way there.
+  const stem = skeleton.bones.filter(bone => !bone.parent?.isBone), turn = () => { for (const bone of stem) bone.updateWorldMatrix(true, true); };
+  function lacking(look, level) {
+    const { pose, brief, seen } = look;
+    if (own) stand(own.still);
+    else own = { still: true, state: figure.state, joints: [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]),
+      morphs: [...new Set(figure.lod.flat())].filter(mesh => mesh.morphTargetInfluences).map(mesh => [mesh, mesh.morphTargetInfluences.slice()]) };
+    return unsolved(() => {
+      if (typeof pose === 'function') pose(figure);
+      else figure.setPose(pose);
+      if (incomplete()) return;
+      if (brief) {
+        turn();
+        driveHelpers();
+        for (const hook of clothes) hook.ask?.(level);
+      } else if (typeof pose === 'function') {
+        figure.root.updateMatrixWorld(true);
+        follow(level);
+      }
+      layers.ask(level, !seen);
+      look.seen = true;
     });
-    figure.setPose(before);
-    for (const [joint, position, quaternion, scale] of stood) {
+  }
+  function stand(brief) {
+    for (const [joint, position, quaternion, scale] of own.joints) {
       joint.position.copy(position);
       joint.quaternion.copy(quaternion);
       joint.scale.copy(scale);
     }
-    figure.root.updateMatrixWorld(true);
-    follow(level);
-    return found;
+    for (const [{ morphTargetInfluences: now }, before] of own.morphs) before.forEach((v, i) => { now[i] = v; });
+    if (brief) turn();
+    else figure.root.updateMatrixWorld(true);
+  }
+  function back() {
+    if (!own) return;
+    const { state, still } = own, posed = figure.state !== state;
+    if (posed) figure.setPose(state.pose);
+    stand();
+    own = null;
+    if (posed ? trunk.turned() || arms.turned() : !still) lift();
   }
   // Folds solved at fixed poses in short steps: those of some poses, or all.
   function* ahead(level, poses) {
     if (poses) {
-      for (const pose of poses) {
-        // Hands on a lap move the arms, so one fold can call for another.
-        for (let works; (works = lacking(pose, level)).length;) {
-          for (const work of works) yield* work;
-          yield;
-        }
-        yield;
-      }
+      // Hands on a lap move the arms, so one fold can call for another.
+      const [first, ...others] = poses, find = function* (pose, brief) {
+        for (let look = { pose, brief }, works; (works = lacking(look, level)).length;) yield* together(works);
+      };
+      // The arms are measured against the clothes in the first pose they take,
+      // and the layers get ready in it.
+      if (first) yield* find(first, false);
+      // While the folds of one pose are with the workers, look at the next. A
+      // movement may begin again where it ends.
+      if (others.length) yield* together([...others, first].map(pose => find(pose, typeof pose === 'function')), 4);
       return;
     }
     for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];
@@ -304,6 +356,7 @@ export function registerMotion(figure, clothes) {
     restore: quiet(() => {
       state.owner?.restore();
       restore();
+      state.pockets = null;
     }),
     // Another level takes up the pose, and the motion if there is any.
     show: quiet(level => {

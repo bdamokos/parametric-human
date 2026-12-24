@@ -4,8 +4,10 @@
 import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhysicalMaterial, RGBAFormat, SkinnedMesh, SRGBColorSpace, Vector3 } from 'three';
 import { attachMesh } from '../attach.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { plain } from '../geometry.mjs';
 import { finite } from '../math.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
+import { expectNames } from '../shared/pose-names.mjs';
 import { handSurface, nailBeds } from './landmarks.mjs';
 
 const { max, min, abs, exp, sin, cos } = Math;
@@ -16,7 +18,9 @@ const smooth = (a, b, x) => {
 
 // `length` is the free edge past the fingertip in millimetres, `gloss` runs
 // from matt (0) through bare nail (0.4) to polish (1), and `color` paints the plate.
-export function nailOptions({ length = 0, gloss, color } = {}) {
+export function nailOptions(nails = {}) {
+  expectNames(nails, ['length', 'gloss', 'color'], 'nails');
+  let { length = 0, gloss, color } = nails;
   finite(length, 'nails.length');
   if (length < 0 || length > 12) throw new RangeError('Expected nails.length from 0 to 12 mm');
   gloss ??= color === undefined ? .4 : 1;
@@ -103,15 +107,27 @@ export function nailEdges(body) {
 // corners of the free edge.
 export function seatNails(mesh, nails) {
   if (!nails) return;
-  const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
+  const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, joints = plain(skinIndex), weights = plain(skinWeight), step = skinIndex.itemSize, corners = plain(index), points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
   const moved = new Set(), p = new Vector3(), q = new Vector3(), base = mesh.geometry.userData.sourceVertexCount ?? position.count;
   const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
+  // The skin of each fingertip and its edges, found in one pass over the body.
+  const tips = new Map(nails.map(({ bed }) => [bed.joint.hinge.index, { skin: [], edges: [] }])), tipOf = new Array(position.count).fill(null);
+  for (let i = 0; i < position.count; i++) for (let k = step * i; k < step * i + 4; k++) {
+    const tip = weights[k] > 0 && tipOf[i] === null ? tips.get(joints[k]) : undefined;
+    if (!tip) continue;
+    let share = 0;
+    for (let l = step * i; l < step * i + 4; l++) if (joints[l] === joints[k]) share += weights[l];
+    if (share < .5) continue;
+    tip.skin.push(i);
+    tipOf[i] = tip;
+  }
+  for (let k = 0; k < corners.length; k++) {
+    const a = corners[k], b = corners[k % 3 < 2 ? k + 1 : k - 2];
+    if (tipOf[a] && tipOf[a] === tipOf[b]) tipOf[a].edges.push(a, b);
+  }
   for (const { bed, unit, toHand, back } of nails) {
-    const { centre, end, root, rim, wide, over } = shape(bed), outside = outline(bed), own = bed.joint.hinge.index, near = new Map();
-    for (let i = 0; i < position.count; i++) {
-      let share = 0;
-      for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === own) share += skinWeight.getComponent(i, k);
-      if (share < .5) continue;
+    const { centre, end, root, rim, wide, over } = shape(bed), outside = outline(bed), { skin, edges } = tips.get(bed.joint.hinge.index), near = new Map();
+    for (const i of skin) {
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
       const x = p.dot(bed.x), y = p.dot(bed.y), z = p.dot(bed.z), out = outside(x, y);
       if (out < 5 && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 4) near.set(i, { x, y, z, out, dx: 0, dy: 0 });
@@ -121,8 +137,8 @@ export function seatNails(mesh, nails) {
     // of the base go by their own place, so that they lie the same at every level.
     const snap = new Set();
     for (const [i, { out }] of near) if (i < base && abs(out) < .3) snap.add(place(i));
-    for (let k = 0; k < index.count; k += 3) for (let j = 0; j < 3; j++) {
-      const a = index.getX(k + j), b = index.getX(k + (j + 1) % 3), s = near.get(a), t = near.get(b);
+    for (let k = 0; k < edges.length; k += 2) {
+      const a = edges[k], b = edges[k + 1], s = near.get(a), t = near.get(b);
       if (!s || !t || s.out * t.out >= 0 || snap.has(place(a)) || snap.has(place(b))) continue;
       const [first, other] = abs(s.out) < abs(t.out) ? [a, b] : [b, a], added = first >= base ? first : other;
       if (added >= base) snap.add(place(added));
@@ -169,11 +185,9 @@ export function seatNails(mesh, nails) {
 function smoothNormals({ index, attributes: { position, normal } }, moved) {
   const at = i => [0, 1, 2].map(k => Math.round(1e6 * position.getComponent(i, k))).join();
   const sums = new Map([...moved].map(i => [at(i), new Vector3()])), corner = [new Vector3(), new Vector3(), new Vector3()];
-  const faces = [];
-  for (let k = 0; k < index.count; k += 3) {
-    const f = [0, 1, 2].map(j => index.getX(k + j));
-    if (f.some(i => moved.has(i))) faces.push(f);
-  }
+  const faces = [], corners = plain(index), marked = new Uint8Array(position.count);
+  for (const i of moved) marked[i] = 1;
+  for (let k = 0; k < corners.length; k += 3) if (marked[corners[k]] || marked[corners[k + 1]] || marked[corners[k + 2]]) faces.push([corners[k], corners[k + 1], corners[k + 2]]);
   for (const f of faces) {
     corner.forEach((v, j) => v.fromBufferAttribute(position, f[j]));
     const face = corner[1].sub(corner[0]).cross(corner[2].sub(corner[0]));

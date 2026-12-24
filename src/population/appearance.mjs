@@ -1,8 +1,11 @@
-// Face, hair, colouring and clothes for a sampled person. No survey stands behind
-// these: they are plausible choices, made anew for every id and seed.
-import { asymmetryOf, faceOf } from './faces.mjs';
+// Face, hair, colouring and clothes for a sampled person. Surveys give the shares
+// of beards, glasses and bags. The rest are plausible choices, made anew for
+// every id and seed.
+import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
-import { createRandom } from './math.mjs';
+import { marksOf } from './marks.mjs';
+import { ageAmounts } from '../ageing/amounts.mjs';
+import { createRandom, mixSeed, normalPoint } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 // One entry of [[share, value], ...] by its share.
@@ -31,7 +34,7 @@ const STYLES = {
     coiled: ['afro', 'short_curls', 'twist_out', 'curly_bob', 'locs', 'bun'],
   },
   male: {
-    young: ['short', 'textured_crop', 'side_part', 'fade', 'buzz'], old: ['short', 'side_part', 'buzz', 'textured_crop'],
+    young: ['short', 'textured_crop', 'side_part', 'fade', 'buzz', 'short', 'textured_crop', 'short_curls', 'side_part', 'shag', 'long_layers'], old: ['short', 'side_part', 'buzz', 'textured_crop'],
     coiled: ['buzz', 'fade', 'short_curls', 'afro'],
   },
 };
@@ -40,52 +43,153 @@ const LIGHT = ['#efe9dd', '#dfe5ea', '#d8cfc0', '#c9d3d8'], BRIGHT = ['#8c3b3b',
 const any = (...lists) => random => pick(lists.flat(), random);
 const item = (id, color) => random => ({ id, color: color(random) });
 
-// What people wear on the way to work or the shops: [share, pieces].
+const JEANS = ['#2f4661', '#3c5672', '#23303f'];
+
+// What people wear on the way to work or the shops: [share, pieces]. No look
+// has a large share, so that a small group can do without repeats.
 const OUTFITS = {
   female: [
-    [3, [item('rib_turtleneck', any(BRIGHT, LIGHT)), item('jeans', any(['#2f4661', '#3c5672', '#23303f'])), item('chelsea_boot', any(DARK))]],
-    [3, [item('cardigan', any(BRIGHT, EARTH)), item('chinos', any(DARK, EARTH)), item('penny_loafer', any(DARK, EARTH))]],
-    [3, [item('oxford_shirt', any(LIGHT)), item('blazer', any(DARK)), item('pleated_trousers', any(DARK)), item('penny_loafer', any(DARK))]],
-    [2, [item('breton', any(LIGHT)), item('wide_leg_trousers', any(DARK, EARTH)), item('court_sneaker', any(LIGHT))]],
-    [2, [item('cable_sweater', any(LIGHT, BRIGHT)), item('a_line_skirt', any(DARK, EARTH)), item('chelsea_boot', any(DARK))]],
-    [2, [item('pintuck_blouse', any(LIGHT, BRIGHT)), item('chinos', any(DARK)), item('derby', any(DARK, EARTH))]],
-    [2, [item('peacoat', any(DARK, EARTH)), item('chinos', any(DARK)), item('chelsea_boot', any(DARK))]],
+    [1, [item('rib_turtleneck', any(BRIGHT, LIGHT)), item('jeans', any(JEANS)), item('chelsea_boot', any(DARK))]],
+    [1, [item('rib_turtleneck', any(DARK, EARTH)), item('a_line_skirt', any(DARK, EARTH)), item('chelsea_boot', any(DARK))]],
+    [1, [item('cardigan', any(BRIGHT, EARTH)), item('chinos', any(DARK, EARTH)), item('penny_loafer', any(DARK, EARTH))]],
+    [1, [item('oxford_shirt', any(LIGHT)), item('blazer', any(DARK)), item('pleated_trousers', any(DARK)), item('penny_loafer', any(DARK))]],
+    [1, [item('oxford_shirt', any(LIGHT)), item('jeans', any(JEANS)), item('court_sneaker', any(LIGHT))]],
+    [1, [item('breton', any(LIGHT)), item('wide_leg_trousers', any(DARK, EARTH)), item('court_sneaker', any(LIGHT))]],
+    [1, [item('cable_sweater', any(LIGHT, BRIGHT)), item('jeans', any(JEANS)), item('chelsea_boot', any(DARK, EARTH))]],
+    [1, [item('pintuck_blouse', any(LIGHT, BRIGHT)), item('chinos', any(DARK)), item('derby', any(DARK, EARTH))]],
+    [1, [item('pintuck_blouse', any(LIGHT, BRIGHT)), item('pencil_skirt', any(DARK)), item('block_heel', any(DARK))]],
+    [1, [item('contrast_v_neck', any(BRIGHT, DARK)), item('jeans', any(JEANS)), item('court_sneaker', any(LIGHT))]],
+    [1, [item('long_sleeve', any(BRIGHT, LIGHT, DARK)), item('wide_leg_trousers', any(DARK, EARTH)), item('penny_loafer', any(DARK, EARTH))]],
+    [1, [item('hoodie', any(DARK, BRIGHT)), item('jeans', any(JEANS)), item('runner', any(LIGHT, DARK))]],
+    [1, [item('shirt_dress', any(BRIGHT, EARTH, DARK)), item('chelsea_boot', any(DARK, EARTH))]],
+    [1, [item('wrap_dress', any(BRIGHT, DARK)), item('block_heel', any(DARK, EARTH))]],
+    [1, [item('peacoat', any(DARK, EARTH)), item('chinos', any(DARK)), item('chelsea_boot', any(DARK))]],
+    [1, [item('denim_jacket', any(JEANS)), item('chinos', any(DARK, EARTH)), item('court_sneaker', any(LIGHT))]],
+    [1, [item('puffer_jacket', any(DARK, BRIGHT)), item('jeans', any(JEANS)), item('runner', any(LIGHT, DARK))]],
+    [1, [item('field_jacket', any(EARTH)), item('jeans', any(JEANS)), item('hiking_boot', any(EARTH))]],
   ],
   male: [
-    [3, [item('oxford_shirt', any(LIGHT)), item('blazer', any(DARK)), item('chinos', any(DARK, EARTH)), item('derby', any(DARK, EARTH))]],
-    [3, [item('cable_sweater', any(BRIGHT, EARTH)), item('jeans', any(['#2f4661', '#3c5672', '#23303f'])), item('chelsea_boot', any(DARK, EARTH))]],
-    [2, [item('pique_polo', any(BRIGHT, LIGHT)), item('chinos', any(EARTH, DARK)), item('court_sneaker', any(LIGHT))]],
-    [2, [item('oxford_shirt', any(LIGHT)), item('pleated_trousers', any(DARK)), item('penny_loafer', any(DARK, EARTH))]],
-    [2, [item('bomber_jacket', any(DARK, EARTH)), item('jeans', any(['#2f4661', '#23303f'])), item('court_sneaker', any(LIGHT, DARK))]],
-    [2, [item('field_jacket', any(EARTH)), item('chinos', any(DARK, EARTH)), item('derby', any(EARTH))]],
-    [2, [item('peacoat', any(DARK)), item('chinos', any(DARK, EARTH)), item('chelsea_boot', any(DARK))]],
+    [1, [item('oxford_shirt', any(LIGHT)), item('blazer', any(DARK)), item('chinos', any(DARK, EARTH)), item('derby', any(DARK, EARTH))]],
+    [1, [item('oxford_shirt', any(LIGHT)), item('pleated_trousers', any(DARK)), item('penny_loafer', any(DARK, EARTH))]],
+    [1, [item('oxford_shirt', any(LIGHT)), item('jeans', any(JEANS)), item('chelsea_boot', any(DARK, EARTH))]],
+    [1, [item('cable_sweater', any(BRIGHT, EARTH)), item('jeans', any(JEANS)), item('chelsea_boot', any(DARK, EARTH))]],
+    [1, [item('rib_turtleneck', any(DARK, EARTH)), item('pleated_trousers', any(DARK)), item('derby', any(DARK, EARTH))]],
+    [1, [item('cardigan', any(DARK, EARTH, BRIGHT)), item('chinos', any(DARK, EARTH)), item('penny_loafer', any(DARK, EARTH))]],
+    [1, [item('pique_polo', any(BRIGHT, LIGHT)), item('chinos', any(EARTH, DARK)), item('court_sneaker', any(LIGHT))]],
+    [1, [item('contrast_v_neck', any(BRIGHT, DARK)), item('jeans', any(JEANS)), item('court_sneaker', any(LIGHT))]],
+    [1, [item('henley', any(LIGHT, EARTH, DARK)), item('jeans', any(JEANS)), item('hiking_boot', any(EARTH))]],
+    [1, [item('long_sleeve', any(BRIGHT, LIGHT, DARK)), item('chinos', any(DARK, EARTH)), item('court_sneaker', any(LIGHT, DARK))]],
+    [1, [item('hoodie', any(DARK, BRIGHT)), item('jeans', any(JEANS)), item('runner', any(LIGHT, DARK))]],
+    [1, [item('varsity_sweatshirt', any(BRIGHT, DARK)), item('chinos', any(DARK, EARTH)), item('high_top', any(LIGHT, DARK))]],
+    [1, [item('camp_shirt', any(BRIGHT, LIGHT)), item('chinos', any(DARK, EARTH)), item('penny_loafer', any(DARK, EARTH))]],
+    [1, [item('bomber_jacket', any(DARK, EARTH)), item('jeans', any(JEANS)), item('court_sneaker', any(LIGHT, DARK))]],
+    [1, [item('denim_jacket', any(JEANS)), item('chinos', any(DARK, EARTH)), item('high_top', any(LIGHT, DARK))]],
+    [1, [item('puffer_jacket', any(DARK, BRIGHT)), item('jeans', any(JEANS)), item('runner', any(LIGHT, DARK))]],
+    [1, [item('field_jacket', any(EARTH)), item('chinos', any(DARK, EARTH)), item('derby', any(EARTH))]],
+    [1, [item('peacoat', any(DARK)), item('chinos', any(DARK, EARTH)), item('chelsea_boot', any(DARK))]],
   ],
 };
+
+// The value of a table at an age, on a straight line between its rows.
+function atAge(table, age) {
+  const next = table.findIndex(row => row.age >= age), k = next < 0 ? table.length - 1 : Math.max(next, 1), [a, b] = [table[k - 1], table[k]];
+  const t = between(age, a.age, b.age);
+  return name => a[name] * (1 - t) + b[name] * t;
+}
+
+// Share of people in glasses on the street. Of all who own a pair (Allensbach
+// 2024, by age), 58% wear it all day. How that part changes with age is a
+// rough estimate: many of the older ones only read with them.
+const GLASSES = [{ age: 25, share: .19 }, { age: 37, share: .25 }, { age: 52, share: .32 }, { age: 66, share: .55 }];
+// Clear lenses only: these are worn indoors too.
+const FRAMES = { female: ['round_wire', 'rectangle_acetate', 'browline', 'rimless', 'glasses', 'cat_eye'], male: ['round_wire', 'rectangle_acetate', 'browline', 'rimless', 'glasses'] };
+// Share of people with a bag on a strap, counted in the street (Wolf and Badler
+// 2015). Every third handbag hangs across the body, which is a rough estimate.
+// The rest are in the hand, where we draw none.
+const BAGS = {
+  female: { backpack: .076, messenger_bag: .038, crossbody_bag: .215 },
+  male: { backpack: .133, messenger_bag: .061, crossbody_bag: 0 },
+};
+
+// Share of men with hair on their face, and out of those the share of each
+// style, by age. The mean of a British and a French survey (YouGov 2023, Ifop
+// 2016), see docs/anthropometry.md. The split of beards into short and full
+// ones is a rough estimate.
+const FACIAL_HAIR = [
+  { age: 21, worn: .61, stubble: .29, trim: .44, full_beard: .11, goatee: .08, moustache: .08 },
+  { age: 30, worn: .66, stubble: .38, trim: .43, full_beard: .11, goatee: .06, moustache: .02 },
+  { age: 40, worn: .65, stubble: .43, trim: .39, full_beard: .10, goatee: .06, moustache: .02 },
+  { age: 50, worn: .52, stubble: .45, trim: .36, full_beard: .09, goatee: .06, moustache: .04 },
+  { age: 68, worn: .35, stubble: .29, trim: .40, full_beard: .12, goatee: .06, moustache: .13 },
+];
+function facialHairOf(age, random) {
+  const share = atAge(FACIAL_HAIR, age), wears = random() < share('worn');
+  const style = weigh(['stubble', 'trim', 'full_beard', 'goatee', 'moustache'].map(name => [share(name), name]), random);
+  return wears ? style : null;
+}
 
 // Most people who part their hair do it on the left. A rough estimate.
 const PARTED_RIGHT = .3;
 
+// How somebody ages next to others of the same years. Skin that lost its
+// firmness early also tends to be lined and thin. Hair goes its own way.
+function ageingOf(random) {
+  const normal = () => normalPoint(.003 + .994 * random()), skin = normal(), one = (r, sd = .38) => +Math.min(Math.max(sd * (r * skin + Math.sqrt(1 - r * r) * normal()), -1), 1).toFixed(2);
+  return { volume: one(.5), sag: one(.6), lines: one(.7), sun: one(.4), grey: one(0), thinning: one(0, .5), stoop: one(.2), hands: one(.5) };
+}
+
 // Recipe fields for fitPerson and assembleHuman, from the look the person was
-// drawn with. `outfits` is a list like OUTFITS for each sex.
-export function appearanceOf({ id = 0, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS } = {}) {
+// drawn with. `outfits` is a list like OUTFITS for each sex. `nth` counts the
+// women or the men of a sampled group. It deals them clothes, hairstyles and
+// glasses in turn, so that a small group has few repeats.
+export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
-  let hash = 2166136261 ^ seed;
+  // Spread over all bits, or person 21 of one seed would be person 31 of the next.
+  let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
-  const random = createRandom(hash), features = createRandom(~hash);
-  const { tone, fair, coiled } = look ?? drawLook(lookOf('europe'), random(), random(), random());
-  const colours = { ...COLOURING[tone - 1], ...fair && FAIR };
-  const grey = between(age + 24 * (random() - .5), 42, 78);
+  // One stream for each kind of trait, so that a change to one leaves the others as they are.
+  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds] = [1, 2, 3, 4].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
+  const deal = (stream, own) => nth === undefined ? own : (mixSeed(seed, stream) / 2 ** 32 + nth * (Math.sqrt(5) - 1) / 2) % 1;
+  const { tone, fair, coiled, folded, broad } = look ?? drawLook(lookOf('europe'), random(), random(), random(), kinds());
+  const { hair: black, eyes: dark } = COLOURING[3], colours = { ...COLOURING[tone - 1], ...broad && tone < 4 && { hair: black, eyes: dark }, ...fair && FAIR };
   const styles = STYLES[sex][coiled ? 'coiled' : age < 55 ? 'young' : 'old'];
-  const bald = sex === 'male' && random() < .35 * between(age, 35, 70), style = pick(styles, random);
-  const hair = { id: style, color: mix(pick(colours.hair, random), pick(['#b5b1aa', '#cfccc6', '#9b9893'], random), grey) };
-  const wardrobe = weigh(outfits[sex], random).map(make => typeof make === 'function' ? make(random) : make);
-  const accessories = [];
-  if (random() < .25 + .5 * between(age, 40, 70)) accessories.push(pick(['round_wire', 'rectangle_acetate', 'browline', 'rimless'], random));
-  if (random() < .45) accessories.push({ id: pick(['dress_watch', 'smart_watch', 'digital_watch'], random), socket: 'wrist_l' });
-  if (random() < .5) accessories.push(weigh([[sex === 'male' || age < 40 ? 3 : 1, 'backpack'], [2, 'messenger_bag'], [sex === 'female' ? 3 : 0, 'crossbody_bag']], random));
-  if (age > 60 && random() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
-  random(); // held the width of the face
-  const { morphs, face } = faceOf(sex, age, features, dimensions?.bmi), uneven = asymmetryOf(sex, age, features);
+  // Men who lose their hair often shave what is left. Most keep a shadow of it.
+  const ageing = ageingOf(years), { thinning } = ageAmounts({ age, sex, ageing });
+  const shaved = sex === 'male' && random() < .03 + .4 * thinning, length = +(3 * years() ** 2).toFixed(1), bare = shaved && years() < .15;
+  // All colours are those of youth. The figure turns grey with its `age`.
+  // A full round afro needs a hairline that is still there.
+  const worn = sex === 'male' && thinning > .2 ? styles.filter(id => id !== 'afro') : styles;
+  const natural = pick(colours.hair, random), hair = { id: worn[Math.floor(deal(1, random()) * worn.length)], color: natural };
+  if (shaved) Object.assign(hair, { id: 'shaved', length });
+  const skinHex = pick(colours.skin, random), irisHex = pick(colours.eyes, random);
+
+  const wardrobe = weigh(outfits[sex], () => deal(2, dress())).map(make => typeof make === 'function' ? make(dress) : make);
+  const accessories = [], bag = things();
+  // Women wear glasses a little more often than men.
+  if (things() < atAge(GLASSES, age)('share') * (sex === 'female' ? 1.06 : .94)) accessories.push(FRAMES[sex][Math.floor(deal(3, things()) * FRAMES[sex].length)]);
+  if (things() < .45) accessories.push({ id: pick(['dress_watch', 'smart_watch', 'digital_watch'], things), socket: 'wrist_l' });
+  // Backpacks belong to the young: twice as many at 20 as at 60.
+  let left = bag;
+  for (const [name, share] of Object.entries(BAGS[sex])) {
+    left -= share * (name === 'backpack' ? 1.35 - .8 * between(age, 20, 68) : 1);
+    if (left < 0) {
+      accessories.push(name);
+      break;
+    }
+  }
+  if (age > 60 && things() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
+
+  const origin = { folded, broad, coiled: coiled && tone > 2 };
+  const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);
+  const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
+  // Lips from as pale as the skin around them to a deep red, paler on men.
+  const lips = +((kinds() + kinds()) * (sex === 'male' ? .33 : .45)).toFixed(2);
   if (features() < PARTED_RIGHT) hair.mirror = true;
-  return { morphs, face, asymmetry: uneven, skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!bald && { hair }, wardrobe, accessories };
+  // Brows are darker than fair hair, and get thinner with age, more so in women.
+  const beard = sex === 'male' ? facialHairOf(age, growth) : null, facialHair = beard && { id: beard, color: natural };
+  const brows = {
+    color: mix('#39251d', natural, .55),
+    density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
+  };
+  return { morphs: { ...morphs, ...kind.morphs }, face: { ...face, ...kind.face }, asymmetry: uneven, ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
 }

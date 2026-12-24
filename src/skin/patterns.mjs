@@ -35,30 +35,32 @@ function clouds(size, cells, seed) {
   return out;
 }
 
-// Furrows are the borders between the nearest two cell centres.
-function cells(size, count, seed, width) {
-  const points = scatter(count, seed, next => ({ lift: next() })), grid = Array.from({ length: count * count }, () => []);
+// Furrows are the borders between the nearest two cell centres. Each cell lies a
+// little askew, by `tilt` widths of a cell, which breaks a highlight into grains.
+function cells(size, count, seed, width, tilt) {
+  const points = scatter(count, seed, next => ({ lift: next(), a: 2 * next() - 1, b: 2 * next() - 1 })), grid = Array.from({ length: count * count }, () => []);
   // Places in units of a grid cell. Copies beyond the edge make the patch wrap.
-  for (const { x, y, lift } of points) for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) {
+  for (const { x, y, lift, a, b } of points) for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) {
     const px = (x + u) * count, py = (y + v) * count;
     for (let q = floor(py) - 2; q <= floor(py) + 2; q++) for (let p = floor(px) - 2; p <= floor(px) + 2; p++) {
-      if (q >= 0 && q < count && p >= 0 && p < count) grid[q * count + p].push(px, py, lift);
+      if (q >= 0 && q < count && p >= 0 && p < count) grid[q * count + p].push(px, py, lift, a, b);
     }
   }
   const out = new Float32Array(size * size);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const x = (i + .5) / size * count, y = (j + .5) / size * count, near = grid[floor(y) * count + floor(x)];
-    let first = 99, second = 99, lift = 0;
-    for (let k = 0; k < near.length; k += 3) {
+    let first = 99, second = 99, lift = 0, lean = 0;
+    for (let k = 0; k < near.length; k += 5) {
       const dx = near[k] - x, dy = near[k + 1] - y, d = dx * dx + dy * dy;
       if (d < first) {
         second = first;
         first = d;
         lift = near[k + 2];
+        lean = -dx * near[k + 3] - dy * near[k + 4];
       } else if (d < second) second = d;
     }
     const border = sqrt(second) - sqrt(first);
-    out[j * size + i] = (border < 3 * width ? -exp(-((border / width) ** 2)) : 0) + .25 * lift * smooth(0, .5, border);
+    out[j * size + i] = (border < 3 * width ? -exp(-((border / width) ** 2)) : 0) + (.25 * lift + tilt * lean) * smooth(0, .5, border);
   }
   return out;
 }
@@ -79,21 +81,21 @@ export function grainHeights(size = 512) {
   const soft = clouds(size, 60, 5), rough = clouds(size, 150, 6);
   // Few pores are deep. They crowd in places, and most are hardly there.
   const crowd = clouds(size, 6, 7);
-  for (const p of scatter(30, 3, next => ({ r: (.1 + .3 * next() ** 2) * mm, deep: .18 + .82 * next() ** 1.7, turn: PI * next() }))) {
+  for (const p of scatter(30, 3, next => ({ r: (.07 + .27 * next() ** 2.4) * mm, deep: .12 + .88 * next() ** 1.7, turn: PI * next() }))) {
     const c = cos(p.turn), s = sin(p.turn), near = (floor(p.y * size) + size) % size * size + (floor(p.x * size) + size) % size;
     const deep = p.deep * (1 + .35 * crowd[near]);
-    // A pit with a slightly raised rim, a little longer than wide.
-    stamp(pores, size, p, 2.4 * p.r, (d, dx, dy) => {
+    // A pit, a little longer than wide.
+    stamp(pores, size, p, 1.9 * p.r, (d, dx, dy) => {
       const e = hypot(dx * c + dy * s, 1.35 * (dy * c - dx * s)) / p.r;
-      return deep * (-exp(-1.4 * e * e) + .12 * exp(-(((e - 1.5) / .5) ** 2)));
+      return -deep * exp(-1.4 * e * e);
     }, (a, b) => a + b);
   }
   // Furrows fade in and out, so no cell is closed all round.
-  const wide = cells(size, 24, 8, .24), fine = cells(size, 56, 9, .3), fade = clouds(size, 34, 10);
+  const wide = cells(size, 24, 8, .2, 1.1), fine = cells(size, 60, 9, .26, 1.8), fade = clouds(size, 34, 10);
   const a = new Float32Array(size * size), b = new Float32Array(size * size);
   for (let o = 0; o < a.length; o++) {
     a[o] = 6.5e-5 * pores[o] + 7e-6 * soft[o] + 3.5e-6 * rough[o];
-    b[o] = 4e-5 * wide[o] * max(.15, .8 + .7 * fade[o] + .25 * soft[o]) + 9e-6 * fine[o];
+    b[o] = 4e-5 * wide[o] * max(.15, .8 + .7 * fade[o] + .25 * soft[o]) + 1.3e-5 * fine[o] * max(.4, .9 + .5 * soft[o]);
   }
   return [a, b];
 }

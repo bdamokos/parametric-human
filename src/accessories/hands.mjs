@@ -362,15 +362,15 @@ function plainBand({ color = gold, finish, ...fit }) {
 
 const fingers = first => [first, ...['ring', 'index', 'middle', 'pinky', 'thumb'].filter(f => f !== first)]
   .flatMap(f => ['finger_' + f + '_l', 'finger_' + f + '_r']);
-const ring = (id, first, make) => part(id, fingers(first), context => {
+const ring = (id, first, make, options) => part(id, fingers(first), context => {
   wearRing(context.figure.skeleton, context.socket);
   make(context);
-});
+}, { options });
 export const parts = {
   signet_ring: ring('signet_ring', 'pinky', signetRing),
-  solitaire_ring: ring('solitaire_ring', 'ring', solitaireRing),
-  eternity_band: ring('eternity_band', 'ring', eternityBand),
-  cocktail_ring: ring('cocktail_ring', 'middle', cocktailRing),
+  solitaire_ring: ring('solitaire_ring', 'ring', solitaireRing, ['stone']),
+  eternity_band: ring('eternity_band', 'ring', eternityBand, ['stone']),
+  cocktail_ring: ring('cocktail_ring', 'middle', cocktailRing, ['stone']),
   dome_ring: ring('dome_ring', 'index', domeRing),
 };
 

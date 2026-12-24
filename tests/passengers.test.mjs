@@ -30,6 +30,18 @@ test('a ride gets to its speeds and comes to a stop', () => {
   assert.throws(() => vehicleMotion('sledge'), /bus, tram, metro, train, ferry/);
 });
 
+test('people face to the left with a yaw of 90 and lean to their right in degrees, and a wrong name is told', () => {
+  const plan = planPassenger({ human, motion: push(.8), place: { yaw: 90 } }), { lean } = evaluatePassenger(human, plan, 2.6);
+  assert.ok(at(human.bones.foot_l).z < at(human.bones.foot_r).z, 'the left foot is on the side of the rear');
+  assert.ok(-lean.x > .2 && Math.abs(lean.z) < .01, 'leans ' + JSON.stringify(lean));
+  assert.throws(() => planPassenger({ human, motion: push(1), holds: 'pole' }), /Unknown option for a passenger holds\. Expected human, motion, hold,/);
+  assert.throws(() => planPassenger({ human, motion: push(1), place: { angle: 90 } }), /place angle/);
+  assert.throws(() => evaluatePassenger(human, plan, 1, { poses: {} }), /pose, life, vehicle/);
+  assert.throws(() => vehicleMotion('bus', { leg: [] }), /legs, seed/);
+  assert.throws(() => standHold(human, 'rail', { heigth: 1.9 }), /height/);
+  assert.throws(() => createHold(plan.hold, { color: '#fff' }), /colors/);
+});
+
 test('the body leans into a push, takes a hold for more, and steps before it falls', () => {
   const plan = (size, hold, way) => planPassenger({ human, motion: push(size, way), hold });
   for (const way of ['x', 'z']) {
@@ -47,11 +59,15 @@ test('the body leans into a push, takes a hold for more, and steps before it fal
 });
 
 // Catches a person without a hold who sways on the edge of the shoes and steps
-// again and again in a push that lasts, or falls over in an ordinary ride.
+// again and again in a push that lasts, stays bent after the step, or falls over
+// in an ordinary ride.
 test('one step is enough for a push that lasts, and people without a hold stand through ordinary rides', () => {
   for (const size of [-1.8, -1.4, 1.4, 1.8]) {
-    const { steps } = planPassenger({ human, motion: { duration: 7, at: t => ({ z: size * Math.min(1, Math.max(0, 2 * t - 2)) }) }, hold: null });
+    const plan = planPassenger({ human, motion: { duration: 7, at: t => ({ z: size * Math.min(1, Math.max(0, 2 * t - 2)) }) }, hold: null }), { steps } = plan;
     assert.equal(steps.length, 1, steps.length + ' steps at ' + size);
+    // The body leans from its new place, against the way it stepped.
+    const { lean } = evaluatePassenger(human, plan, 5);
+    assert.ok(lean.z * Math.sign(size) > 0 && Math.abs(lean.z) < 12, `leans ${lean.z}° at ${size}`);
   }
   for (const kind of ['bus', 'tram', 'metro']) for (let seed = 0; seed < 8; seed++) planPassenger({ human, motion: vehicleMotion(kind, { seed }), hold: null });
 });
@@ -68,8 +84,8 @@ test('the hand stays on its hold, the soles on the floor, and nothing jumps', ()
       bent = Math.max(bent, Math.abs(o.hands.right.wristDeviation) * 180 / Math.PI);
       assert.ok(d > .05 && d < .13, `${type}: the palm is ${d} m from the hold`);
       const feet = ['l', 'r'].map(s => at(human.bones['foot_' + s]));
-      for (const [k, side] of ['left', 'right'].entries()) if (o.feet[side].planted && last?.[k].planted) slide = Math.max(slide, feet[k].distanceTo(last[k].at));
-      last = feet.map((p, k) => ({ at: p, planted: o.feet[['left', 'right'][k]].planted }));
+      for (const [k, side] of ['left', 'right'].entries()) if (o.planted[side] && last?.[k].planted) slide = Math.max(slide, feet[k].distanceTo(last[k].at));
+      last = feet.map((p, k) => ({ at: p, planted: o.planted[['left', 'right'][k]] }));
       const points = ['head', 'pelvis', 'lowerarm_r', 'calf_l', 'calf_r'].map(b => at(human.bones[b]));
       if (before.length === 2) points.forEach((p, k) => { sharpest = Math.max(sharpest, p.clone().add(before[0][k]).addScaledVector(before[1][k], -2).length() * 3600); });
       before.splice(0, before.length - 1); before.push(points);
@@ -82,7 +98,7 @@ test('the hand stays on its hold, the soles on the floor, and nothing jumps', ()
 });
 
 test('with a pram, a rollator or a seat on wheels the hands stay on, and nothing jumps', () => {
-  const motion = vehicleMotion('bus', { legs: [{ speed: 7, seconds: 7 }, { speed: 7, seconds: 3, radius: 60 }, { speed: 0, seconds: 6 }] }), back = { board: true, place: { yaw: Math.PI } };
+  const motion = vehicleMotion('bus', { legs: [{ speed: 7, seconds: 7 }, { speed: 7, seconds: 3, radius: 60 }, { speed: 0, seconds: 6 }] }), back = { board: true, place: { yaw: 180 } };
   for (const [who, options] of Object.entries({ pram: { thing: 'pram', hold: 'pole' }, rollator: { thing: 'rollator' }, wheelchair: { seat: 'wheelchair', hold: 'rail', hand: 'left', ...back }, scooter: { seat: 'scooter', hold: 'pole' } })) {
     const plan = planPassenger({ human, motion, ...options }), before = [], seated = !!options.seat, held = options.hold ? [plan.hold.hand] : [];
     let miss = 0, sharpest = 0;
@@ -104,12 +120,12 @@ test('what stands with its brakes on slides and tips where its weight says', () 
   assert.ok(Math.abs(ride(1, 0).margins.tip - (1 - 1 / 2.1)) < .02, 'margin ' + ride(1, 0).margins.tip);
   assert.throws(() => ride(2.3, 0), /tips over/);
   // Facing the rear the board behind holds it when the vehicle brakes.
-  assert.ok(ride(-2.3, Math.PI, true).margins.tip > .3);
+  assert.ok(ride(-2.3, 180, true).margins.tip > .3);
   assert.throws(() => planPassenger({ human, motion: push(1), seat: 'wheelchair', hold: 'strap' }), /does not reach a strap/);
 });
 
 test('a strap hangs in the hand, in a vehicle that stands anywhere', () => {
-  const plan = planPassenger({ human, motion: push(-2.4), hold: 'strap', hand: 'left', place: { x: 1, z: -2, yaw: .7 } });
+  const plan = planPassenger({ human, motion: push(-2.4), hold: 'strap', hand: 'left', place: { x: 1, z: -2, yaw: 40 } });
   const strap = createHold(plan.hold), o = evaluatePassenger(human, plan, 2);
   moveHold(strap, o.hold);
   strap.updateMatrixWorld(true);

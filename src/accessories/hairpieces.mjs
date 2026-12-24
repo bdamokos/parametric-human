@@ -496,7 +496,7 @@ function wrapped(head, { front, rows, half, most, nape = -.44 }) {
   const free = smoothstep(loose, 18, 27);
   return strip(head, {
     rows, closed: true, line: t => ring(head, angle(t), height(from(angle(t)))), half: wide,
-    ride: (h, t) => ride(h, most, 1.3 + 1.1 * smoothstep(from(angle(t)), 2, 2.7)),
+    ride: (h, t) => ride(h, most, 1.8 + 1.1 * smoothstep(from(angle(t)), 2, 2.7)),
     // The hair falls from above, so it covers the upper edge first.
     under: (t, y) => free * smoothstep(from(angle(t)) + .017 * y, 1.42, 2.15),
   });
@@ -725,8 +725,9 @@ function hairPins(context) {
 
 // Skin only: the survey reads the hair itself.
 const measure = (socket, material) => material === contract.asset.materials.skin;
+const options = { headband: ['material'], barrette: ['material', 'side'], snap_clips: ['side'], hair_pins: ['set', 'side'], bandana: ['knot'] };
 const makers = { headband, barrette, snap_clips: snapClips, hair_pins: hairPins, bandana };
-export const parts = Object.fromEntries(Object.entries(makers).map(([id, make]) => [id, part(id, ['head'], make, { measure })]));
+export const parts = Object.fromEntries(Object.entries(makers).map(([id, make]) => [id, part(id, ['head'], make, { measure, options: options[id] })]));
 
 const bob = { id: 'bob', color: '#8a4a30' }, long = { id: 'long', color: '#5d3427' }, bun = { id: 'bun', color: '#3a2620' };
 // The first shot doubles as the single view.

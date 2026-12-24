@@ -138,19 +138,23 @@ test('priority decides, the later claim wins a tie, and additive layers ride on 
   assert.equal(mixer.owned('head', 3), 0);
 });
 
-test('a smile shines through speech without touching jaw or lips, and returns gradually', () => {
+test('a smile fades to its share over the first words, without touching jaw or lips, and returns gradually', () => {
   const mixer = createChannelMixer({ layers: { speech: { undertone: .6 } } });
-  mixer.claim('speech', { channels: ['mouth'], at: 1, until: 2 });
-  mixer.claim('speech', { channels: ['mouth'], at: 5, until: 6, undertone: 0 });
+  mixer.claim('speech', { channels: ['mouth'], at: 1, until: 4 });
+  mixer.claim('speech', { channels: ['mouth'], at: 7, until: 8, undertone: 0 });
   const mood = { morphs: { expr_smile_duchenne: .5, expr_lip_press: .4, expr_jaw_drop: .3 } };
   const at = (t, spoken = {}) => mixer.mix(t, mood, { speech: { morphs: spoken } }).morphs;
-  near(at(1.5).expr_smile_duchenne, .3);
+  assert.ok(at(1.2).expr_smile_duchenne > .48, 'nobody drops a smile to speak');
+  near(at(3).expr_smile_duchenne, .3);
   assert.equal(at(1.5).expr_lip_press, 0);
   assert.equal(at(1.5).expr_jaw_drop, 0);
-  near(at(1.5, { expr_smile_duchenne: 1 }).expr_smile_duchenne, 1); // never past what the speaker asks for in full
-  assert.equal(at(5.5).expr_smile_duchenne, 0);
-  const jump = Math.max(...Array.from({ length: 60 }, (_, i) => Math.abs(at(6 + (i + 1) / 30).expr_smile_duchenne - at(6 + i / 30).expr_smile_duchenne)));
-  assert.ok(jump < .04 && at(6.9).expr_smile_duchenne === .5, String(jump));
+  near(at(3, { expr_smile_duchenne: 1 }).expr_smile_duchenne, 1); // never past what the speaker asks for in full
+  const both = mixer.mix(3, { morphs: { expr_smile_social_l: .5, expr_smile_duchenne: .5 } }, { speech: { morphs: { expr_lip_pucker: .7 } } }).morphs;
+  assert.ok(both.expr_smile_social_l < .1, 'lips cannot round in a full smile');
+  near(both.expr_smile_duchenne, .3); // or the lids would move with every round vowel
+  assert.equal(at(7.5).expr_smile_duchenne, 0);
+  const jump = Math.max(...Array.from({ length: 60 }, (_, i) => Math.abs(at(8 + (i + 1) / 30).expr_smile_duchenne - at(8 + i / 30).expr_smile_duchenne)));
+  assert.ok(jump < .04 && at(8.9).expr_smile_duchenne === .5, String(jump));
   assert.deepEqual(createChannelMixer({ layers: { speech: {} }, log: mixer.log }).mix(1.5, mood, {}).morphs, at(1.5));
   assert.throws(() => mixer.claim('speech', { channels: ['mouth'], at: 1, undertone: 2 }), /undertone/);
 });
@@ -166,18 +170,18 @@ function numbers(state) {
 
 test('speech takes the tongue along with the lips and hands both back', () => {
   const mixer = createChannelMixer({ layers });
-  mixer.claim('speech', { channels: ['mouth'], at: 1, until: 2, undertone: .6 });
+  mixer.claim('speech', { channels: ['mouth'], at: 1, until: 3, undertone: .6 });
   const mood = { morphs: { expr_cheek_puff_l: .8, expr_smile_duchenne: .5 }, tongue: { out: .6 } }, speech = articulate({ TH: 1 });
   const at = t => mixer.mix(t, mood, { speech });
   assert.deepEqual(at(.5).tongue, { out: .6 });
   assert.deepEqual(at(1.5).tongue, { out: 0, dental: 1 });
   assert.equal(at(1.5).morphs.expr_cheek_puff_l, 0, 'no air is left in the cheeks of a speaker');
-  near(at(1.5).morphs.expr_smile_duchenne, .3);
-  for (let t = .9; t < 3.2; t += .01) {
+  near(at(2.8).morphs.expr_smile_duchenne, .3);
+  for (let t = .9; t < 4.2; t += .01) {
     const { out, dental = 0 } = at(t).tongue;
     near(out / .6 + dental, 1);
   }
-  assert.deepEqual(at(4).tongue, { out: .6 });
+  assert.deepEqual(at(5).tongue, { out: .6 });
 });
 
 test('shares stay between 0 and 1, and nothing flashes, for any start, rate and release', () => {
@@ -469,7 +473,7 @@ test('sentences in a row keep the same share of a smile', () => {
   const mixer = createChannelMixer({ layers: { speech: { undertone: .6 }, task: {} } });
   for (let i = 0; i < 5; i++) mixer.claim('speech', { channels: ['mouth'], at: 2 * i, until: 2 * i + 2 });
   const smile = t => mixer.mix(t, { morphs: { expr_smile_duchenne: .5 } }).morphs.expr_smile_duchenne;
-  for (let t = 1; t < 10; t += .05) assert.ok(Math.abs(smile(t) - .3) < .005, String(smile(t)));
+  for (let t = 1.6; t < 10; t += .05) assert.ok(Math.abs(smile(t) - .3) < .005, String(smile(t)));
 });
 
 test('a layer that changes its mode replays as it played', () => {

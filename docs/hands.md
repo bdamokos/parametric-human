@@ -69,7 +69,7 @@ const move = planHandTransition(human.skeleton, 'right', 'fist', 'pad_pinch');
 move.apply(.4);
 ```
 
-The library in [`hand-library.mjs`](../src/shared/hand-library.mjs) holds `relaxed`, `flat`, `open`, `spread`, `fist`, `pad_pinch`, `tip_pinch`, `tripod`, `key_pinch`, four pinches round the edge of a cloth or a button (`edge_pinch`, `edge_open`, `hook_pinch`, `hook_open`) and the letters `A`, `F`, `M`, `N`, `O`, `S` and `T`. You can also pass your own:
+The library in [`hand-library.mjs`](../src/shared/hand-library.mjs) holds `relaxed`, `flat`, `open`, `spread`, `fist`, `pad_pinch`, `tip_pinch`, `tripod`, `key_pinch`, pinches round the edge of a cloth and the rim of a button (`edge_pinch`, `edge_open`, `button_pinch`, `button_open`) and the letters `A`, `F`, `M`, `N`, `O`, `S` and `T`. You can also pass your own:
 
 ```js
 solveHandshape(human.skeleton, 'left', {
@@ -94,7 +94,7 @@ A solved grip closes on the object the first time it is used, in 30 to 80 ms. Ea
 
 ## Skin
 
-The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint, tendons and veins are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
+The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint and the tendons are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
 
 The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
 

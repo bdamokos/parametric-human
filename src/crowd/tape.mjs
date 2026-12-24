@@ -1,5 +1,3 @@
-import { unpackCloth, unpackRest, worn } from './cloth.mjs';
-
 // Solved cloth to show again. While a clip repeats, its cloth does so too, and
 // one round of what the solver wrote into the meshes stands in for the rest.
 
@@ -64,44 +62,6 @@ export function createTapes(meshes) {
           return [a.values, b.values, a === b ? 0 : turn(at - a.at) / turn(b.at - a.at)];
         },
       };
-    },
-    // Tapes from the bake for these clips, in the place of any others. A frame is
-    // worked out when it is first shown, or `ahead` of that, one at a time. `free` gives the meshes back as they were.
-    baked({ cloth, clips }, names) {
-      const before = parts.map(({ attributes }) => attributes.map(({ array }) => array.slice())), garments = parts.filter((_, p) => worn(meshes[p])), still = unpackRest(cloth);
-      if (garments.length !== still.length || garments.some(({ known }, g) => 3 * known.length !== still[g][0].length)) throw new RangeError('The clothes differ from those in the bake. Assemble the recipe that the member was baked from, and bake again after an update');
-      for (const part of parts) part.at = new Uint32Array(0);
-      garments.forEach((part, g) => {
-        for (const name of names) for (const v of clips[name].cloth[g].at) part.known[v] = 2;
-        part.at = Uint32Array.from([...part.known.keys()].filter(v => part.known[v] === 2).flatMap(v => [3 * v, 3 * v + 1, 3 * v + 2]));
-        part.attributes.forEach((attribute, s) => { attribute.array.set(still[g][s]); attribute.needsUpdate = true; });
-      });
-      const slots = garments.map(({ at }) => new Map(Array.from({ length: at.length / 3 }, (_, i) => [at[3 * i] / 3, 3 * i]))), rest = garments.map((part, g) => read(part, still[g]));
-      const tapes = Object.fromEntries(names.map(name => {
-        const { cloth, frames, loop } = clips[name], cells = new Array(frames), places = cloth.map(({ at }, g) => Uint32Array.from({ length: 3 * at.length }, (_, i) => slots[g].get(at[Math.floor(i / 3)]) + i % 3));
-        const cell = f => cells[f] ??= parts.map(part => {
-          const g = garments.indexOf(part);
-          if (g < 0) return [];
-          const values = rest[g].map(array => array.slice());
-          unpackCloth(cloth[g], f, frames, places[g], values);
-          return values;
-        });
-        const spot = at => at * (loop ? frames : frames - 1), first = f => Math.min(frames - 1, Math.floor(f));
-        return [name, { full: true, record() {}, around(at) {
-          const f = spot(at), a = first(f), b = loop ? (a + 1) % frames : Math.min(frames - 1, a + 1);
-          return [cell(a), cell(b), f - a];
-        }, ahead(at) {
-          for (let k = 0, a = first(spot(at)); k < frames; k++) {
-            const f = (a + k) % frames;
-            if (!cells[f]) return !!cell(f);
-          }
-          return false;
-        } }];
-      }));
-      return { tapes, free() {
-        parts.forEach(({ attributes }, p) => attributes.forEach((attribute, s) => { attribute.array.set(before[p][s]); attribute.needsUpdate = true; }));
-        own = null;
-      } };
     },
     // Show moments of tapes, each with its share. What is left of a whole goes
     // to the cloth as it lies in the meshes now.

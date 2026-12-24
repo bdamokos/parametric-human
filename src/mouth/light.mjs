@@ -4,32 +4,37 @@
 // the colour of mucosa in place of the skin tone.
 import { Vector2, Vector4 } from 'three';
 
+const EDGE = 1; // mm above the edges of the upper incisors
 const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Human_mouth'];
 
-// The front teeth stand in the light of the room. Behind them the opening
-// narrows it, and the dark sets in gradually over the row.
-const share = `uniform vec4 mouthOpening; uniform vec2 mouthPlane; varying vec4 vMouth;
+// The front teeth stand in the light of the room. Behind them only the gap
+// between the two rows lets it in, and the dark sets in along the arch, sooner
+// on the tongue and the walls than on the teeth. The lower row lies in the
+// shadow of the upper one.
+const share = teeth => `uniform vec4 mouthOpening; uniform vec4 mouthGap; uniform vec2 mouthPlane; varying vec4 vMouth;
 float mouthLight() {
+  float under = ${teeth ? `smoothstep(${(EDGE - 1).toFixed(1)}, ${(EDGE - 10).toFixed(1)}, vMouth.z)` : '1.0'};
+  float middle = mix(mouthOpening.y, mouthGap.y, under), tall = mix(mouthOpening.w, mouthGap.w, under);
   // The opening leans back with the lower lip.
-  float back = vMouth.y - mouthPlane.x - mouthPlane.y * (vMouth.z - mouthOpening.y);
+  float back = vMouth.y - mouthPlane.x - mouthPlane.y * (vMouth.z - middle);
   float left = mouthOpening.z + mouthOpening.x - vMouth.x, right = mouthOpening.z - mouthOpening.x + vMouth.x;
-  float top = mouthOpening.w + mouthOpening.y - vMouth.z, low = mouthOpening.w - mouthOpening.y + vMouth.z;
+  float top = tall + middle - vMouth.z, low = tall - middle + vMouth.z;
   float deep = max(back, 1.0) * max(back, 1.0);
   float across = 0.5 * (left / sqrt(left * left + deep) + right / sqrt(right * right + deep));
   float along = 0.5 * (top / sqrt(top * top + deep) + low / sqrt(low * low + deep));
-  return mix(1.0, max(0.0, across * along), smoothstep(3.0, 34.0, back));
+  return mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(5.0, 3.0, under), mix(30.0, 20.0, under)' : '2.0, 17.0'}, back));
 }`;
 
 export function lightMouth(figure, toMouth, levels) {
-  const opening = { value: new Vector4(0, 0, 20, 2) }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
+  const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
     const teeth = material.name === 'Human_teeth';
     const before = material.onBeforeCompile, key = (lining ? 'lining:' : teeth ? 'teeth:' : 'mouth:') + material.customProgramCacheKey();
-    material.userData.mouth = { opening: opening.value, plane: plane.value, toMouth: matrix.value };
+    material.userData.mouth = { opening: (teeth ? opening : gap).value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
-      Object.assign(shader.uniforms, { mouthOpening: opening, mouthPlane: plane, toMouth: matrix, mouthHead: head });
+      Object.assign(shader.uniforms, { mouthOpening: opening, mouthGap: gap, mouthPlane: plane, toMouth: matrix, mouthHead: head });
       shader.vertexShader = 'uniform mat4 toMouth; uniform int mouthHead; varying vec4 vMouth;\n' +
         (lining ? 'attribute float lipDistance;\n' : '') + (lining
         ? shader.vertexShader.replace('#include <skinning_vertex>', `
@@ -41,7 +46,7 @@ export function lightMouth(figure, toMouth, levels) {
           #else
             vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, 1.0);
           #endif`));
-      shader.fragmentShader = share + '\n' + shader.fragmentShader
+      shader.fragmentShader = share(teeth) + '\n' + shader.fragmentShader
         .replace('#include <roughnessmap_fragment>', lining ? `
           float lining = smoothstep(-3.0, -7.0, vMouth.w);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.135, 0.115), lining);
@@ -49,14 +54,28 @@ export function lightMouth(figure, toMouth, levels) {
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
           {
             float seen = mouthLight();
-            ${lining ? 'seen = mix(1.0, sqrt(seen), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
-            float direct = pow(seen, 0.8);
-            // What the walls throw back is red. Teeth also light each other, or the
-            // last ones would pass for gums.
-            vec3 around = vec3(seen) + (1.0 - seen) * (${teeth ? 'seen * vec3(0.44, 0.18, 0.12) + vec3(0.26, 0.12, 0.08)' : 'seen * vec3(0.55, 0.12, 0.09) + vec3(0.32, 0.09, 0.075)'});
+            ${lining ? 'seen = mix(1.0, pow(seen, mix(0.5, 1.2, smoothstep(-4.0, -12.0, vMouth.w))), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
+            // What the walls throw back is red, and fades towards the throat. Teeth
+            // also light each other, or the last ones would pass for gums.
+            float near = exp(-max(0.0, vMouth.y - mouthPlane.x) / 17.0);
+            float direct = pow(seen, ${teeth ? 'mix(2.0, 0.8, smoothstep(0.2, 0.7, near))' : '0.8'});
+            vec3 around = vec3(seen${teeth ? ' * mix(0.6, 1.0, smoothstep(0.2, 0.7, near))' : ''}) + (1.0 - seen) * (${teeth ? 'seen * vec3(0.44, 0.18, 0.12) + near * vec3(0.26, 0.12, 0.08)' : 'seen * vec3(0.55, 0.12, 0.09) + near * vec3(0.26, 0.07, 0.06)'});
             reflectedLight.directDiffuse *= direct;
             reflectedLight.directSpecular *= direct * ${lining ? 'mix(1.0, 0.1, smoothstep(5.0, -1.0, vMouth.w))' : 'seen'};
-            reflectedLight.indirectDiffuse *= around;
+            vec3 room = reflectedLight.indirectDiffuse;
+            ${lining ? '' : `// It enters from the front, so the underside of the tongue is not lit by the floor.
+            #ifdef USE_ENVMAP
+              room = max(room, RECIPROCAL_PI * diffuseColor.rgb * getIBLIrradiance(geometryViewDir));
+            #endif`}
+            ${teeth ? `// The tongue and the upper row keep it from the lower teeth further back.
+            vec3 kept = mix(vec3(1.0), vec3(0.62, 0.48, 0.44), smoothstep(0.5, -2.5, vMouth.z) * smoothstep(6.0, 24.0, vMouth.y - mouthPlane.x));
+            reflectedLight.directDiffuse *= kept;
+            reflectedLight.directSpecular *= kept;
+            reflectedLight.indirectSpecular *= kept;
+            room *= kept;` : ''}
+            // A little comes through the cheeks too, so no corner is black.
+            vec3 glow = dot(room, vec3(0.333)) * (0.4 + 0.6 * near) * vec3(0.25, 0.09, 0.075);
+            reflectedLight.indirectDiffuse = room * around + ${lining ? 'smoothstep(-3.0, -8.0, vMouth.w) * ' : ''}(1.0 - seen) * glow;
             reflectedLight.indirectSpecular *= seen;
             #ifdef USE_CLEARCOAT
               clearcoatSpecularDirect *= direct * ${lining ? '1.0' : 'seen'};
@@ -82,11 +101,14 @@ export function lightMouth(figure, toMouth, levels) {
       top = Math.max(top, height[j] + open[j] / 2);
       low = Math.min(low, height[j] - open[j] / 2);
     }
-    if (!area) return void opening.value.set(0, 0, 1e-3, 1e-3);
-    const slope = Math.max(-3, Math.min(0, (front - lower) / Math.max(4, top - low)));
+    if (!area) return void [opening, gap].forEach(o => o.value.set(0, 0, 1e-3, 1e-3));
+    const full = top - low, slope = Math.max(-3, Math.min(0, (front - lower) / Math.max(4, full)));
     plane.value.set((front + lower) / 2 + 4.5, slope);
     // Keep the area: an ellipse fills less than its box.
-    const fill = Math.sqrt(Math.min(1, area / ((right - left) * (top - low))));
-    opening.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);
+    const fill = Math.sqrt(Math.min(1, area / ((right - left) * full)));
+    const box = (o, top) => o.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);
+    box(opening, top);
+    // The upper teeth stand in the light that would fall on what lies behind them.
+    box(gap, Math.max(low + .5, Math.min(top, EDGE)));
   };
 }
