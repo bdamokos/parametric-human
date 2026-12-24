@@ -159,13 +159,20 @@ function planSwing(rig, plan, step, prev, frame) {
   const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
   const ends = [settle(step.lift), settle(step.land)], clear = (.013 + (.02 - .012 * down) * step.edge + .075 * fresh) * scale, wide = (.018 - .012 * down) * scale;
   const deep = Math.max(step.from.rest.sink, step.to.rest.sink), p = new Vector3();
-  const swings = Array.from({ length: PARTS + 1 }, (_, i) => i && i < PARTS ? frame(mix(step.lift, step.land, i / PARTS)).feet[side] : null);
+  const hips = [], swings = Array.from({ length: PARTS + 1 }, (_, i) => {
+    if (!i || i === PARTS) return null;
+    const { p, feet, center } = frame(mix(step.lift, step.land, i / PARTS)), foot = feet[side];
+    hips[i] = center.clone().add(foot.hip);
+    hips[i].x -= Math.sin(p.yaw) * p.ground.ahead; hips[i].z += Math.cos(p.yaw) * p.ground.ahead;
+    hips[i].y += p.ground.level - p.ground.dip;
+    return foot;
+  });
   const heel = foot => foot.ankle.clone().sub(foot.plant.position);
   let best;
   // Off the last tread, unless the foot comes down right beside it.
   const low = Math.abs(step.ledge ?? 0) < .01, ways = (step.edge > .05 ? [1, 1.25, 1.5, 1.8, 2.2, 3, 4, 5.5, .85, .7, .5] : [1]).flatMap(delay => (low ? [true, false] : [false]).flatMap(off => (step.up > .05 ? [0, .03, .06] : [0]).map(back => ({ delay, off, back }))));
   for (const way of ways) {
-    const { delay } = way;
+    const { delay } = way, ankles = [];
     const need = swings.map((foot, i) => {
       if (!foot) return 0;
       const t = i / PARTS, { s, fall } = travel(step, t, way), yaw = mix(step.from.yaw, step.to.yaw, s), local = heel(foot);
@@ -173,6 +180,7 @@ function planSwing(rig, plan, step, prev, frame) {
       const moved = { ...foot, yaw, progress: s, fall, plant: { position: step.arc(s) } };
       moved.ankle = new Vector3(-Math.sin(yaw) * turned.z, turned.y, Math.cos(yaw) * turned.z).add(moved.plant.position);
       const { ankle, rest } = carryFoot(moved, step, ends, 0, way);
+      ankles[i] = ankle;
       const open = smooth(Math.min(t, 1 - t) / (.22 + Math.min(.2, 1.3 * deep))), margin = mix(-deep - .004, clear, open);
       const room = wide * smooth(Math.min(t, 1 - t) / .5), dx = -Math.sin(yaw) * room, dz = Math.cos(yaw) * room;
       let lift = -Infinity;
@@ -188,12 +196,17 @@ function planSwing(rig, plan, step, prev, frame) {
     // A foot that must be high at once, or until the last moment, jerks the knee.
     if (lifts) effort += 4 * (lifts[1] ** 2 + lifts[PARTS - 1] ** 2);
     if (lifts) for (let i = 1; i < PARTS; i++) effort += (lifts[i - 1] - 2 * lifts[i] + lifts[i + 1]) ** 2 + 2e-3 * lifts[i] ** 2;
+    // Nor does it fold up as far as it can.
+    ankles.forEach((ankle, i) => { effort += .1 * Math.max(0, folded(leg, hips[i].distanceTo(ankle) - (lifts?.[i] ?? 0)) - 100 * degree) ** 2; });
     need.forEach((v, i) => { if (i > .22 * PARTS && i < .78 * PARTS) clearance = Math.min(clearance, clear + (lifts?.[i] ?? 0) - v); });
     if (!best || effort < best.effort) best = { effort, way, lifts, clearance };
   }
   cache.way = best.way;
   cache.over = { ends, lifts: best.lifts, clearance: best.clearance };
 }
+
+// How far a knee bends over a distance from hip to ankle, in radians.
+const folded = ({ a, b }, d) => Math.acos(clamp((d * d - a * a - b * b) / (2 * a * b), -1, 1));
 
 // Highest hips a leg allows at a given bend of the knee.
 function reachOver(leg, foot, center, bend) {
