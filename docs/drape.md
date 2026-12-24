@@ -36,7 +36,7 @@ Only the level of detail on display is folded. `figure.setLOD` folds the other o
 
 ### Solve folds before they are needed
 
-Each fold is solved the first time a movement comes near it, and that frame is late: by a few tenths of a second for a first bend of the trunk or a first raised arm, about a second in the first strides and two or more on the way into a chair. `prepareClothes` solves folds in short slices in between frames. Name the movements you need first:
+Each fold is solved the first time a movement comes near it, and that frame is late: by a few tenths of a second for a first bend of the trunk, up to a second when an arm first goes up in a shirt or jacket, about a second in the first strides and two or more on the way into a chair. `prepareClothes` solves folds in short slices in between frames. Name the movements you need first:
 
 ```js
 import { evaluateSitToStandPose, planSitToStand, prepareClothes } from 'parametric-human/solvers';
