@@ -15,6 +15,10 @@ import { meshStrands } from './strands.mjs';
 
 const { sin, cos, sqrt, max, min, floor, ceil, abs, atan2, PI } = Math, { clamp, smoothstep } = MathUtils;
 
+// The layer lies a hair's breadth off the skin, in metres. Renderers without a
+// depth offset would otherwise find two surfaces in one place.
+const CLEAR = .00015;
+
 // An equal-area chart of directions around a pole behind the crown. Its rim
 // lies on the face, far from any hair.
 const pole = new Vector3(0, .8, -.6), forward = new Vector3(0, .6, .8), rim = .94;
@@ -165,12 +169,28 @@ export function* follicleLayer({ figure, own }, fit, { color, cover }) {
     level.push(mesh);
     return { body, mesh };
   });
+  // Lips, lids and hands move points of the same skin in every frame, hardly
+  // ever one under hair.
+  function lift({ mesh }, { array }, normal) {
+    const { attributes: { position }, userData: { under } } = mesh.geometry, own = position.array;
+    let moved = false;
+    for (let k = 0; k < own.length; k++) {
+      const i = 3 * under[floor(k / 3)] + k % 3, before = own[k];
+      own[k] = array[i] + CLEAR * normal.array[i];
+      if (own[k] !== before) moved = true;
+    }
+    if (moved) position.needsUpdate = true;
+  }
   // The body may still be subdivided or tucked after this style is on.
   function* follow() {
     for (const layer of layers) {
-      const { body, mesh } = layer, source = body.geometry;
-      if (layer.source === source && layer.index === source.index && layer.version === source.attributes.position.version) continue;
-      Object.assign(layer, { source, index: source.index, version: source.attributes.position.version });
+      const { body, mesh } = layer, source = body.geometry, { version } = source.attributes.position;
+      if (layer.source === source && layer.index === source.index) {
+        if (layer.version !== version) lift(layer, source.attributes.position, source.attributes.normal);
+        layer.version = version;
+        continue;
+      }
+      Object.assign(layer, { source, index: source.index, version });
       const { position, normal, skinIndex, skinWeight } = source.attributes, points = fittedPositions(body);
       const at = new Float32Array(2 * position.count), grows = new Uint8Array(4 * position.count).fill(255), p = new Vector3(), index = [];
       for (let i = 0; i < position.count; i++) {
@@ -184,10 +204,8 @@ export function* follicleLayer({ figure, own }, fit, { color, cover }) {
         grows[4 * i + 3] = 255 * (1 - smoothstep(reach / envelope, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4)));
       }
       yield;
-      // A hair's breadth off the skin. Renderers without a depth offset would
-      // otherwise find two surfaces in one place.
       const raised = new Float32Array(3 * position.count);
-      for (let i = 0; i < raised.length; i++) raised[i] = position.array[i] + .00015 * normal.array[i];
+      for (let i = 0; i < raised.length; i++) raised[i] = position.array[i] + CLEAR * normal.array[i];
       const { array } = source.index;
       const covered = i => grows[4 * i + 3] > 0;
       const shown = i => {
@@ -240,9 +258,13 @@ export function* follicleLayer({ figure, own }, fit, { color, cover }) {
 
 // How far a direction lies inside a hairline, in units of the head's radius,
 // measured to the nearest point of the line: beside a sideburn that is
-// sideways. Negative outside.
+// sideways. Negative outside. A line that is a single height at every angle
+// cannot run back under itself. What juts out over it, such as the point of the
+// temple, comes as `outline.beyond`, a distance of its own, and runs into the
+// line over `outline.blend`.
 const lines = new WeakMap();
-export function insideDistance(outline) {
+export function insideDistance(line) {
+  const outline = line.current?.() ?? line;
   if (lines.has(outline)) return lines.get(outline);
   const n = 480, rows = 140, step = 2 * PI / n, height = Float32Array.from({ length: n + 1 }, (_, i) => outline(i * step - PI));
   const at = i => height[((i % n) + n) % n], known = new Float32Array((n + 1) * (rows + 1)).fill(NaN);
@@ -257,10 +279,14 @@ export function insideDistance(outline) {
     }
     return known[id] = inset > 0 ? sqrt(near) : inset;
   }
-  const inside = d => {
+  const across = d => {
     const x = (atan2(d.x, d.z) + PI) / step, y = (clamp(d.y, -1, 1) + 1) * rows / 2, i = min(n - 1, floor(x)), j = min(rows - 1, floor(y)), u = x - i, v = y - j;
     return (1 - v) * ((1 - u) * node(i, j) + u * node(i + 1, j)) + v * ((1 - u) * node(i, j + 1) + u * node(i + 1, j + 1));
   };
+  const { beyond, blend = .1 } = outline, inside = beyond ? d => {
+    const a = across(d), b = beyond(d);
+    return max(a, b) + max(0, blend - abs(a - b)) ** 2 / (4 * blend);
+  } : across;
   lines.set(outline, inside);
   return inside;
 }

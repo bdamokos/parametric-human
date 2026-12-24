@@ -8,7 +8,7 @@ import { fine } from './face-features.mjs';
 import { reaches } from './ladder.mjs';
 import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
-import { creaseMaps, lasting, ownLines } from './skin/creases.mjs';
+import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
 import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
@@ -87,7 +87,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   const drawn = traits.veins + .6 * (1 - traits.veins) * (years?.hands ?? 0);
   const covers = traits.marks.some(({ id }) => id === 'plaster');
   if (!mapped && !visibleFar(traits) && !traits.tan_lines && !covers) return null;
-  const reference = meta.appearance?.albedoReference ?? 1, lines = years?.lines ?? 0;
+  const reference = meta.appearance?.albedoReference ?? 1, lines = years?.lines ?? 0, firm = isFirm(years?.lines);
   const age = years ? (lines.front + lines.outer + lines.smile + lines.mouth) / 4 : 0, dry = years?.dry ?? 0;
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
@@ -140,13 +140,14 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.66 + .34 * age) * traits.creases, 0) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
-    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .1 * dry, .07 + .16 * dry) },
+    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .2 * dry, .07 + .3 * dry) },
     // Sun spots, then tendons on the back of the hands.
     skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
     // Relief shows by its shine on dark skin, so the same depth would look coarser there.
-    skinWet: { value: new Vector3(traits.pores / (1 + .12 * tone.melanin), 2 * traits.oil, 1 / (1 + .2 * tone.melanin)) },
+    // What is left out of it spreads and dims the shine instead, or dark skin would look polished.
+    skinWet: { value: new Vector4(traits.pores * (1 + .5 * dry) / (1 + .12 * tone.melanin), 2 * traits.oil - .5 * dry, (1 + .8 * dry) / (1 + .2 * tone.melanin), .065 * Math.min(1, .55 * tone.melanin)) },
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
     skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + 1.6 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
@@ -154,10 +155,18 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   };
   const rich = [];
   let bald = null, white = null;
+  // The mesh keeps the shape of the base, but the joints have moved with the identity.
+  const { jointOffsets } = figure.meta, eyes = ['eye_l', 'eye_r'].flatMap(name => {
+    const bone = skeleton.bones.findIndex(b => b.name === name);
+    if (bone < 0) return [];
+    const at = new Vector3().setFromMatrixPosition(skeleton.boneInverses[bone].clone().invert());
+    for (const [target, share] of Object.entries(identity)) if (jointOffsets[target]?.[name]) at.addScaledVector(new Vector3().fromArray(jointOffsets[target][name]), -share);
+    return [at];
+  });
   for (const mesh of bodies) {
     yield;
     const { position, uv } = mesh.geometry.attributes;
-    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines.neck });
+    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines, eyes });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && visibleFar(traits)) stain(mesh, fields.tone);
     yield;
@@ -180,7 +189,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     // The lips and lids move in `position`. Pores stay where they were.
     geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));
     yield;
-    const maps = yield* creaseMaps(fine ? 2048 : 1024), marks = yield* marksTile(), grain = fine ? yield* grainTile() : { slopes: null, pits: null };
+    const maps = yield* creaseMaps(fine ? 2048 : 1024, firm), marks = yield* marksTile(), grain = fine ? yield* grainTile() : { slopes: null, pits: null };
     yield;
     const strain = strainTexture(table), work = new Float32Array(2 * TARGETS);
     cleanup.push(strain.release);
@@ -214,7 +223,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, layers });
     yield;
-    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald }));
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm }));
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
   const { mesh: finest, layers } = rich[0] ?? {}, whole = {};
@@ -268,7 +277,7 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
       const links = mesh.geometry.attributes.skinFold, rows = new Int32Array(2 * links.count);
       for (let i = 0; i < links.count; i++) rows.set([links.getZ(i), links.getW(i)], 2 * i);
       folds?.dispose();
-      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value), traits.melanin);
+      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value), traits.melanin, traits.firm);
       folds = relief.map;
       own ??= layers ? layerRelief(layers) : [];
       const other = had.displacement?.get ? had.displacement.get.call(film) : had.displacement?.value;

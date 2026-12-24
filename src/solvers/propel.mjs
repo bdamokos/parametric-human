@@ -25,7 +25,7 @@ const ARMREST = .029, FOREARM = [.062, .046];
 const HAT = { mass: .678, height: .31, shoulder: .5 };
 // Trunk between two pushes on the level, in radians from upright, and how much
 // further it goes for each radian of a slope.
-const READY = 13.5 * degree, STEEPER = 4.1;
+export const READY = 13.5 * degree, STEEPER = 4.1;
 // Power that a rider can keep up on a ramp, in watts.
 const POWER = 50;
 // Share of the arm that a hand on the rim may use.
@@ -46,7 +46,7 @@ function leanOf(bones, yaw = 0) {
 
 // What these arms reach on the rims. The way back passes below the rim as far
 // as nearly straight arms allow.
-function rimReach(human, fit, chair, arms) {
+export function rimReach(human, fit, chair, arms) {
   const { rims, wheels: { fixed } } = chair;
   human.setPose(fit.pose);
   const { bones } = human, hip = at(bones.thigh_l).lerp(at(bones.thigh_r), .5), shoulder = at(bones.upperarm_l), arm = arms.upper + arms.fore;
@@ -271,9 +271,18 @@ function rimGrasp(side, grip, turned) {
 
 // The seated pose entry at time t, before the chair carries it along.
 export function propelPose(plan, t) {
-  const { fit, duration } = plan, lean = plan.lean(clamp(t, 0, duration)) / degree, j = fit.pose.joints;
+  const { fit, duration } = plan, lean = plan.lean(clamp(t, 0, duration)) / degree;
   const turn = u => moment(plan, clamp(u, 0, duration)), heading = u => { const { piece, state } = turn(u); return piece.from.yaw + state.progress * piece.right; };
-  const { L, R } = turn(t).state, yaw = clamp((heading(t + .55) - heading(t)) / degree, -55, 55), reach = .3 * (L.angle - R.angle) / 2 / degree, more = (a = {}, b) => ({ ...a, ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, (a[k] ?? 0) + v])) });
+  return leanOver(fit, lean, clamp((heading(t + .55) - heading(t)) / degree, -55, 55), reachOf(turn(t).state));
+}
+
+// How far one shoulder goes ahead with its hand, in degrees.
+export const reachOf = ({ L, R }) => .3 * (L.angle - R.angle) / 2 / degree;
+
+// `lean` of the trunk against the seat, `yaw` of the way ahead and `reach` of
+// the left shoulder, in degrees.
+export function leanOver(fit, lean, yaw, reach) {
+  const j = fit.pose.joints, more = (a = {}, b) => ({ ...a, ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, (a[k] ?? 0) + v])) });
   // The trunk goes forward from the hips, with a rounder back on top. The neck
   // keeps the gaze up only so far: at full lean the head comes down with it.
   // In a turn one shoulder goes ahead with its hand, and the head stays.
@@ -282,16 +291,19 @@ export function propelPose(plan, t) {
     head: more(j.head, { pitch: -.85 * j.spine.lean - up, yaw: -.75 * yaw + reach }) } };
 }
 
+// Targets for both hands on the rims, in the frame of the chair, for a rider
+// who sits as posed.
+export const rimTargets = (chair, arms, state) => ({ bones }) => Object.fromEntries(sides.map(([side, S, k]) => {
+  const shoulder = at(bones['upperarm_' + side[0]]), hand = rimHand(chair, state[S], side, shoulder, leanOf(bones), arms);
+  return [side, { position: hand.wrist, palmNormal: hand.normal, fingerDir: hand.dir, grasp: rimGrasp(side, state[S].grip, hand.turned),
+    elbowPole: shoulder.clone().add(new Vector3(hand.elbow[0] * k, hand.elbow[1], hand.elbow[2]).multiplyScalar(.5)) }];
+}));
+
 // Poses the rider on the chair. `life` is an idle life to breathe and blink with.
 export function evaluatePropel(human, plan, t, { life } = {}) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
   const clock = clamp(t, 0, plan.duration), { chair, arms } = plan, { piece, state } = moment(plan, clock), thing = samplePropelled(plan, clock);
-  const targets = ({ bones }) => Object.fromEntries(sides.map(([side, S, k]) => {
-    const shoulder = at(bones['upperarm_' + side[0]]), hand = rimHand(chair, state[S], side, shoulder, leanOf(bones), arms);
-    return [side, { position: hand.wrist, palmNormal: hand.normal, fingerDir: hand.dir, grasp: rimGrasp(side, state[S].grip, hand.turned),
-      elbowPole: shoulder.clone().add(new Vector3(hand.elbow[0] * k, hand.elbow[1], hand.elbow[2]).multiplyScalar(.5)) }];
-  }));
-  const entry = propelPose(plan, clock), hands = carryRider(human, plan.fit, life ? life.sample(t, { pose: entry, stance: false }).pose : entry, thing, targets);
+  const entry = propelPose(plan, clock), hands = carryRider(human, plan.fit, life ? life.sample(t, { pose: entry, stance: false }).pose : entry, thing, rimTargets(chair, arms, state));
   // Newtons round the rim in each hand, forwards positive.
   const held = plan.force(clock), rim = held * chair.wheels.fixed.r / chair.rims.r, on = [state.L, state.R].map(h => h.contact || h.sliding ? 1 : 0), way = piece.kind === 'pivot' ? Math.sign(piece.right) : 0;
   const [left, right] = on.map((hand, i) => rim * hand / Math.max(1, on[0] + on[1]) * (way ? i ? -way : way : 1));

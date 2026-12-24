@@ -212,7 +212,7 @@ function freeze(name, h, camera, extra = []) {
     const surface = { positions, indices: Array.from(g.index.array), colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness };
     if (m.map) {
       surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap),
-        srgb: m.map.colorSpace === 'srgb', alpha: m.transparent, cutoff: m.alphaTest,
+        srgb: m.map.colorSpace === 'srgb', alpha: m.transparent, opacity: m.transparent ? m.opacity : 1, cutoff: m.alphaTest,
         bump: m.bumpScale, fabric: m.map.name === 'Cotton', uv: [...g.attributes.uv.array] };
     }
     meshes.push(surface);

@@ -19,7 +19,7 @@ function regions(skeleton, level = 0) {
 }
 
 function sort(skeleton, meshes, cut) {
-  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] } };
+  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
   const arm = bones.map(b => armBone.test(b.name));
@@ -59,6 +59,11 @@ function sort(skeleton, meshes, cut) {
     for (const { gives, map, faces } of pieces) if (faces.length) {
       const array = cut?.get(mesh) ?? position.array, pattern = Float32Array.from([...map.keys()].flatMap(id => [array[3 * id], array[3 * id + 1], array[3 * id + 2]]));
       result.body.push({ ...skinner(mesh, [...map.keys()]), faces: Uint32Array.from(faces), pattern, gives });
+    }
+    for (const s of ['l', 'r']) if (sleeves[s].length) {
+      const map = new Map(sleeves[s].map((id, i) => [id, i])), faces = [];
+      for (let i = 0; i < corners.length; i += 3) if ([0, 1, 2].every(k => map.has(corners[i + k]))) for (let k = 0; k < 3; k++) faces.push(map.get(corners[i + k]));
+      result.hands[s].push({ ...skinner(mesh, sleeves[s]), ids: Uint32Array.from(sleeves[s].keys()), flat: new Float64Array(3 * sleeves[s].length), faces: Uint32Array.from(faces) });
     }
     for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...skinner(mesh, sleeves[s]).group(1, .008), cloth: name?.startsWith('Garment_') });
     for (const [key, ids] of own) {
@@ -128,12 +133,13 @@ export function clothedBody(skeleton, level) {
   return {
     // Orthographically project the nearby triangles into a grid in the
     // thigh plane. Each fingertip query needs only a 2D barycentric lookup.
-    // Whatever faces up from the thigh counts, up to where the trunk begins.
+    // Whatever faces up from the thigh counts, up to where the trunk begins,
+    // and so does the hand that lies there, 'left' or 'right'.
     // The grid is made in tiles, each once somebody comes over it.
-    thigh(middle, way, length) {
+    thigh(middle, way, length, hand) {
       // The caller moves the middle on before every tile is made.
       const center = middle.clone(), normal = way.clone();
-      const pitch = .007 * length, wide = (.285 * length) ** 2, reach = .34 * length, high = .17 * length;
+      const pitch = .007 * length, wide = (.285 * length) ** 2, reach = .34 * length, high = (hand ? .24 : .17) * length;
       const x = new Vector3(0, 0, 1).cross(normal);
       if (x.lengthSq() < .01) x.set(1, 0, 0).projectOnPlane(normal);
       x.normalize();
@@ -143,8 +149,7 @@ export function clothedBody(skeleton, level) {
       // Cells, their triangles one after the other, and the height of each cell.
       const half = 44, side = 2 * half, first = new Int32Array(side * side).fill(-1), top = new Float64Array(side * side).fill(-Infinity), next = [], which = [], tris = [];
       const made = new Uint8Array(tiles * tiles), relief = ++turn, ways = [normal, x, y, ups[0]];
-      function draw({ part, ids, faces }) {
-        const { points } = parts[part], flat = flats[part];
+      function draw(points, flat, ids, faces) {
         for (let k = 0; k < ids.length; k++) {
           const i = 3 * ids[k];
           flat[i + 2] = -1;
@@ -184,10 +189,11 @@ export function clothedBody(skeleton, level) {
           const u = cx + (tile * a - half) * pitch, v = cy + (tile * b - half) * pitch;
           for (const group of tree.within(ways, [cz, cz + high, u, u + tile * pitch, v, v + tile * pitch, center.y - reach, center.y + reach])) if (group.relief !== relief) {
             group.relief = relief;
-            draw(group);
+            draw(parts[group.part].points, flats[group.part], group.ids, group.faces);
           }
         }
       }
+      if (hand) for (const part of region.hands[hand[0]]) draw(part.pose(), part.flat, part.ids, part.faces);
       const over = (px, py, pz) => {
         const u = px * x.x + py * x.y + pz * x.z - cx, v = px * y.x + py * y.y + pz * y.z - cy, i = cell(u), j = cell(v);
         if (!(i >= 0 && j >= 0 && i < side && j < side)) return Infinity;
