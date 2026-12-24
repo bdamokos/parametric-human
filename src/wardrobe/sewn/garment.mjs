@@ -4,7 +4,10 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { contract } from '../../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../../garment.mjs';
+import { motionStates } from '../../shared/cloth.mjs';
+import { waist } from '../patterns.mjs';
 import { textile } from '../textiles.mjs';
+import { hemRest } from './hem.mjs';
 import { motions } from './motions.mjs';
 
 const views = { f32: Float32Array, u32: Uint32Array, u16: Uint16Array, i16: Int16Array, u8: Uint8Array, i8: Int8Array };
@@ -75,20 +78,25 @@ export function sewn({ kind, weave, color, motion: usual = 'shapes', long = fals
       }
       const garment = { mesh, header, arrays, rest: arrays.position, restNormal: arrays.normal, long, cloth: drawn };
       const motion = motions[options.motion ?? usual]?.(figure, garment);
-      const hang = () => {
+      mesh.userData.sewn = true;
+      const { position, normal } = geometry.attributes, rests = motion?.rests ?? true;
+      let hem;
+      // Runs when the arms are in place and the trousers lie as they will be drawn.
+      function hang() {
+        position.array.set(garment.rest);
+        normal.array.set(garment.restNormal);
         motion?.pose(0);
-        geometry.attributes.position.needsUpdate = geometry.attributes.normal.needsUpdate = true;
-      };
-      const release = () => {
-        geometry.attributes.position.array.set(garment.rest);
-        geometry.attributes.normal.array.set(garment.restNormal);
+        if (rests) (hem ??= hemRest(figure, garment, waist(figure)))();
+        position.needsUpdate = normal.needsUpdate = true;
+      }
+      if (motion?.step) motionStates.get(figure).swing = (seconds, settle) => {
+        motion.step(seconds, settle);
+        position.needsUpdate = normal.needsUpdate = true;
       };
       figure.sewn = { garment, motion };
       return {
-        update: release,
-        // The hem has to be in place before the layers settle on one another.
-        drape: hang,
-        sleeves: { hang() {}, release() {} },
+        drape() {},
+        sleeves: { hang, release() {} },
         dispose() {
           motion?.dispose?.();
           for (const undo of restore.reverse()) undo();

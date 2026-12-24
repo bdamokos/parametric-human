@@ -29,7 +29,8 @@ const tight = .0012, thin = .002, flat = .0015;
 // Stitches above this height over the waist belong to the chest.
 const blend = [.13, .24];
 
-const isGarment = mesh => mesh.isSkinnedMesh && mesh.material.name?.startsWith('Garment_');
+// Sewn clothes come to rest on their own.
+const isGarment = mesh => mesh.isSkinnedMesh && !mesh.userData.sewn && mesh.material.name?.startsWith('Garment_');
 const isSkin = mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin';
 const slotOf = mesh => mesh.material.name.slice(8);
 
