@@ -131,6 +131,7 @@ function averages(sounds, { jaw, lips, round, slow }) {
   for (const [name, { lead, lag, size }] of Object.entries(groups)) {
     const keys = [];
     for (const [i, sound] of sounds.entries()) {
+      const past = sounds[i - 1];
       let values, weight = 1;
       if (sound.pause) {
         values = { jaw: [.03], lips: [0, .1, 0, 0] }[name] ?? Array(size).fill(0);
@@ -143,9 +144,12 @@ function averages(sounds, { jaw, lips, round, slow }) {
         // Stressed syllables open further, and the rest of their word less.
         const accent = sound.stress === 2 ? 1.12 : sound.stress === 1 || !accented.has(sound.word) ? 1 : .85;
         // A short vowel has no time to open (Lindblom 1963),
-        // and lips that close beside it take some of what it has.
-        const shuts = (sounds[i - 1]?.lips === 'seal') + (next?.lips === 'seal'), time = 1 - .5 * Math.exp(-max(0, sound.end - sound.start - SHARED * shuts) / .06);
-        if (name === 'jaw') values = values.map(x => x * accent * time * sound.level * jaw);
+        // and lips that close beside it take some of what it has. Between two
+        // closures they have to turn back on the way, most of all without stress.
+        const shuts = (past?.lips === 'seal') + (next?.lips === 'seal'), long = sound.end - sound.start;
+        const time = 1 - .5 * Math.exp(-max(0, long - SHARED * shuts) / .06), turn = shuts < 2 ? 1 : 1 - Math.exp(-(sound.end - min(letsGo(past), sound.end)) / (sound.stress === 2 ? .08 : .12));
+        if (name === 'jaw') values = values.map(x => x * accent * min(time, turn) * sound.level * jaw);
+        if (name === 'lips') values = values.map(x => x * turn);
         if (name === 'round' && sound.round) values = [max(values[0], .7 * sound.round), values[1], values[2]];
       } else {
         const shape = consonantShape(sound, careful)[name];
@@ -156,7 +160,7 @@ function averages(sounds, { jaw, lips, round, slow }) {
       if (name === 'lips') values = values.map(x => x * lips);
       if (name === 'round') values = values.map(x => x * lips * min(1, round));
       // A mouth that was shut opens with the release, and is open after a third of the vowel.
-      const past = sounds[i - 1], opens = sound.vowel && past?.lips === 'seal';
+      const opens = sound.vowel && past?.lips === 'seal';
       keys.push({ start: opens ? min(sound.start, letsGo(past)) : sound.start, end: sound.end, values, weight, ...opens && name !== 'round' && { lag: max(.02, (sound.end - sound.start) / 3) } });
     }
     // The mouth rests before the first sound and after the last.
@@ -193,7 +197,9 @@ function gestures(sounds, wanted, slow, attack, release, { room = () => Infinity
     const brief = kind === 'seal' && Boolean(past?.vowel) && sound.start - past.start <= BRIEF;
     // A hiss is loud to its end, and a short vowel needs all of its time.
     const hiss = before < Infinity && past.teeth, at = sound.start + (hiss ? 0 : brief ? .005 : -.01);
-    const until = max(letsGo(sound), hiss && sound.burst === undefined ? at + HOLD : -Infinity);
+    // Lips that close too early cut off an ng or l, so there they part later instead.
+    const sounding = kind === 'seal' && past?.tongue && !past.teeth && !past.lips;
+    const until = max(letsGo(sound), sounding || hiss && sound.burst === undefined ? at + HOLD : -Infinity);
     if (last?.kind === kind && !voiced && at - last.until < MERGE) {
       last.until = max(last.until, until);
       last.depth = max(last.depth, depth);
