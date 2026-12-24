@@ -78,6 +78,8 @@ export function comeToRest(figure, garment, belt) {
     gap: .0045,
     facing: .35,
     depth: [.05, .13],
+    // On a lap the cloth spans the gap between the thighs.
+    span: 1 / (2 * .09),
     // In front, the way out turns with the thighs: forwards when standing,
     // upwards from the lap of someone seated.
     turn(way, o, i) {
@@ -162,7 +164,7 @@ function carried({ mesh }, bones, names) {
   };
 }
 
-function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, facing: least, beneath, hold, turn }) {
+function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, span, facing: least, beneath, hold, turn }) {
   // Cloth further in than the depth is taken out only part of the way. Where
   // the way out turns, it goes through a thigh and is longer.
   const [short, long] = depth, deepest = long + .02;
@@ -209,8 +211,12 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
     const j = nodes[l];
     return Math.hypot(rest[3 * i] - rest[3 * j], rest[3 * i + 1] - rest[3 * j + 1], rest[3 * i + 2] - rest[3 * j + 2]) < .05;
   }));
+  const over = span && Array.from(nodes, i => Int32Array.from(nodes.keys()).filter(l => {
+    const j = nodes[l];
+    return Math.hypot(rest[3 * i] - rest[3 * j], rest[3 * i + 1] - rest[3 * j + 1], rest[3 * i + 2] - rest[3 * j + 2]) < .11;
+  })), turned = new Float64Array(size), wide = new Float64Array(4 * size);
   // For each node: how far out the support lies, and how that changes sideways.
-  const spots = new Float64Array(3 * size), facing = new Float64Array(3 * size), way = new Float64Array(3 * size), support = new Float64Array(size), slope = new Float64Array(3 * size), found = new Float64Array(4 * count);
+  const spots = new Float64Array(3 * size), facing = new Float64Array(3 * size), way = new Float64Array(3 * size), support = new Float64Array(size), slope = new Float64Array(3 * size), found = new Float64Array(4 * Math.max(count, size));
   function look(k, depth) {
     const o = 3 * k, X = spots[o], Y = spots[o + 1], Z = spots[o + 2], u = way[o], v = way[o + 1], w = way[o + 2];
     let n = 0, top = -1;
@@ -246,6 +252,30 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
     const steep = n ? 2 * ball / Math.max(total, 2.5 * ball * Math.sqrt(a * a + b * b + c * c)) : 0;
     slope[o] = steep * a; slope[o + 1] = steep * b; slope[o + 2] = steep * c;
   }
+  // A wider ball, rolled over what the first one found at the nodes.
+  function bridge(k) {
+    const o = 3 * k, u = way[o], v = way[o + 1], w = way[o + 2];
+    let n = 0, top = -1;
+    for (const l of over[k]) {
+      if (support[l] <= -1) continue;
+      const q = 3 * l, h = support[l], dx = spots[q] + h * way[q] - spots[o], dy = spots[q + 1] + h * way[q + 1] - spots[o + 1], dz = spots[q + 2] + h * way[q + 2] - spots[o + 2], out = dx * u + dy * v + dz * w;
+      const height = out - span * (dx * dx + dy * dy + dz * dz - out * out);
+      if (height > top) top = height;
+      found[n++] = height; found[n++] = dx - out * u; found[n++] = dy - out * v; found[n++] = dz - out * w;
+    }
+    let total = 0, height = 0, a = 0, b = 0, c = 0;
+    for (let j = 0; j < n; j += 4) {
+      const part = Math.exp((found[j] - top) / blur);
+      total += part;
+      height += part * found[j];
+      a += part * found[j + 1]; b += part * found[j + 2]; c += part * found[j + 3];
+    }
+    const much = n ? turned[k] : 0, steep = n ? 2 * span / total : 0;
+    wide[4 * k] = support[k] + much * ((n ? height / total : 0) - support[k]);
+    wide[4 * k + 1] = slope[o] + much * (steep * a - slope[o]);
+    wide[4 * k + 2] = slope[o + 1] + much * (steep * b - slope[o + 1]);
+    wide[4 * k + 3] = slope[o + 2] + much * (steep * c - slope[o + 2]);
+  }
   return function lay() {
     const { position: { array: p }, normal: { array: n }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
     gather();
@@ -267,7 +297,12 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
         far = turn(way, o, nodes[k], spots);
         unit(way, o);
       }
+      turned[k] = far;
       look(k, short + far * (long - short));
+    }
+    if (over) {
+      for (let k = 0; k < size; k++) if (turned[k]) bridge(k);
+      for (let k = 0; k < size; k++) if (turned[k]) { support[k] = wide[4 * k]; for (let a = 0; a < 3; a++) slope[3 * k + a] = wide[4 * k + 1 + a]; }
     }
     for (let k = 0; k < ids.length; k++) {
       const i = ids[k], q = 3 * i, m = blended(bones, joints, weights, i), x = p[q], y = p[q + 1], z = p[q + 2];
