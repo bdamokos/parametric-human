@@ -142,11 +142,19 @@ function wrap({ skin, scale, size, side, spec }) {
   const turn = handFrame(model, along, normal);
   const centre = vec(center).addScaledVector(radial, offset * (horizontal ? -model.sign : 1));
   if (spec.shallow) return pull(skin, scale, centre, radius);
-  const wrist = centre.addScaledVector(along, -.9 * size).addScaledVector(normal, -radius - .23 * size);
+  const wrist = centre.clone().addScaledVector(along, -.9 * size).addScaledVector(normal, -radius - .23 * size);
   solveFingerGrasp(model.skeleton, side, { type: 'cylinder', radius });
   const values = model.measure();
   const held = [0, 1, 2, 3, 4];
   const retreat = normal.clone().multiplyScalar(-.042).addScaledVector(along, -.077);
+  if (spec.steady) {
+    // Oppose the fingers across the wall, with the thumb high on the
+    // bottle. A contact near the base of the thumb leaves its tip free.
+    const out = along.clone().negate().addScaledVector(normal, .34).normalize();
+    const point = centre.addScaledVector(radial, .32 * size).addScaledVector(out, radius);
+    const spots = [{ place: 'thumb.pad', point, normal: out, slide: .7 }];
+    return { wrist, turn, values, normal, held, retreat, spots, open: mix(values, restingHand(model), .74) };
+  }
   // A diagonal drinking grip points uphill. Back the hand out beside
   // the glass without following that slope down through the table.
   if (spec.liftToFace && !horizontal) retreat.y = Math.max(0, retreat.y);
@@ -516,7 +524,8 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
     path.push(current.slice());
   }
   const clock = pace(path.map((digits, i) => ({ digits, quaternion: turn,
-    position: wrist.clone().addScaledVector(retreat, withdrawal(i / steps, separate)) })), separate ? .65 : .51, separate ? 5 : 10);
+    position: wrist.clone().addScaledVector(retreat, withdrawal(i / steps, separate)) })),
+    separate ? .65 : spec.steady ? .72 : .51, separate ? 5 : spec.steady ? 6 : 10);
   const fingers = u => {
     const t = u * (path.length - 1), i = Math.min(Math.floor(t), path.length - 2);
     return mix(path[i], path[i + 1], t - i);
@@ -532,6 +541,14 @@ export function changePinch(fit, seconds) {
   const skin = handSkin(model.skeleton, model.side), scale = model.hand.getWorldScale(new Vector3()).x;
   const centre = vec(part.center ?? [0, 0, 0]), pad = patch(skin, 'thumb.pad');
   const neck = { ...part, center: centre.clone().add(new Vector3(0, -.05, 0)).toArray(), height: part.height + .10 };
+  if (fit.spec.varied) {
+    // On the unloaded return the two pads spread around the same
+    // axis. Fit the open posture on a sleeve 8 mm outside the skirt.
+    const sleeve = { ...neck, radius: neck.radius + .008, height: neck.height + .016 };
+    const distance = surface([sleeve], loose.wrist, loose.turn, scale);
+    fit.unloaded = loose.values.slice();
+    relax(skin, fit.unloaded, loose.values, [], { steps: 20, stride: .09, object: { distance, held: [0, 1] } });
+  }
   // Pivot about the thumb as the side of the folded index rolls onto
   // its tip. Interpolating the wrist instead would lift both fingers.
   function thumb(grip) {
