@@ -13,5 +13,5 @@ export { setWatchTime } from './accessories.mjs';
 export { createStudioLights } from './studio.mjs';
 export { definePart, plan as planLevel } from './ladder.mjs';
 export { measureDevice } from './device.mjs';
-export { nailTemplate } from './hands/nails.mjs';
+export { nailTemplate } from './hands/nail-art.mjs';
 export { hairStrands } from './hair/strands.mjs';

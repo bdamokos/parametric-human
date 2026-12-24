@@ -1,0 +1,137 @@
+// The form of a nail plate: how it is filed, how thick it is and where its edge
+// has broken. Lengths are in the units of a nail bed, close to a millimetre.
+import { createRandom } from '../population/math.mjs';
+import { shape as plateShape } from './nails.mjs';
+
+const { max, min, abs, hypot, sin, sqrt, PI } = Math;
+export const smooth = (a, b, x) => {
+  const t = max(0, min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+// How far the plate runs on under the skin.
+const ROOT = 1.1, SIDE = .4;
+// What each shape loses of its width towards the end and how soon, and the
+// round of its corners: across in units (all the way without a number) and
+// along as a multiple of that.
+const CUTS = {
+  square: { taper: 0, bend: 1, corner: .9, long: 1 },
+  round: { taper: .06, bend: 1, long: 1 },
+  almond: { taper: .52, bend: 1.8, long: 1.35 },
+  coffin: { taper: .52, bend: 1.15, corner: .6, long: 1 },
+  stiletto: { taper: .92, bend: 1.12, long: 1.8 },
+};
+
+// `u` runs from -1 to 1 between the sides and `y` along the finger. `point`
+// gives the way out from the middle line and the height of the plate, `thick`
+// how much of it lies below, and `free` where it leaves the skin.
+export function nailForm(bed, { length = 0, shape = 'natural', built = false, worn = 0, grown = 0 } = {}, seed = 1) {
+  const plain = plateShape(bed), own = plateShape(bed, length), { root } = plain, { base, edge, half } = bed;
+  const from = plain.rim(1), cut = CUTS[shape];
+  let { end, rim, wide } = own;
+  if (cut) {
+    const run = end - from, share = cut.taper * smooth(0, 1.6 * half, run);
+    wide = y => own.wide(y) * (1 - share * max(0, min(1, (y - from) / run)) ** cut.bend);
+    const tip = wide(end), corner = min(tip, cut.corner ?? tip), long = min(cut.long * corner, .95 * run), last = end;
+    rim = u => last - long * (1 - sqrt(max(0, 1 - max(0, 1 + (abs(u) - 1) * tip / corner) ** 2)));
+  }
+  if (worn) {
+    const random = createRandom(seed), filed = rim, bitten = smooth(.5, 1, worn), waves = Array.from({ length: 5 }, (_, k) => [3 + 2.3 * k + random(), 2 * PI * random(), 1 / (1 + .5 * k)]);
+    const nicks = Array.from({ length: 1 + Math.round(2 * random()) }, () => [1.7 * random() - .85, .05 + .1 * random(), .5 + .7 * random()]);
+    const uneven = u => waves.reduce((sum, [f, p, w]) => sum + w * sin(f * u + p), 0) / 3;
+    rim = u => {
+      const short = plain.rim(u) - 1.3 - .7 * abs(sin(2.6 * u + waves[0][1])), left = filed(u) + (min(filed(u), short) - filed(u)) * bitten;
+      return left - worn * (.3 * (1 + uneven(u)) + nicks.reduce((most, [at, w, deep]) => max(most, deep * (1 - abs(u - at) / w)), 0));
+    };
+    end = max(...Array.from({ length: 81 }, (_, i) => rim(i / 40 - 1)));
+  }
+  const start = u => root(u) - ROOT;
+  const point = (u, y) => {
+    const w = wide(y), across = u * w / own.wide(y);
+    // The root and the sides run on under the skin.
+    const hidden = SIDE * u ** 8 * (1 - smooth(.55, .75, (y - base) / (edge - base)));
+    let z = own.over(across, y) - .5 * (1 - smooth(0, ROOT, y - start(u))) - .7 * hidden;
+    // A built-up nail is thickest over the end of the bed.
+    if (built) z += (1 - across * across) * .8 * smooth(base + grown, base + grown + .5 * (edge - base), y) * (1 - .6 * smooth(edge - 2, max(edge + 2, end), y));
+    return [w * u + hidden * u, z];
+  };
+  const thick = y => built ? .5 + .5 * (1 - smooth(edge, max(edge + 4, end), y)) : .35;
+  // Skin holds the plate up to here.
+  const free = u => min(plain.rim(u), rim(u)) - 1;
+  return { base, end, natural: plain.rim, from, root, start, rim, wide, point, thick, free, hidden: y => SIDE * (1 - smooth(.55, .75, (y - base) / (edge - base))) };
+}
+
+// The plate laid flat, in millimetres: the way from the middle line at one
+// height, and from the cuticle along the middle. `at(u, y)` finds a point of the
+// plate there and `back(X, Y)` the other way round.
+export function flatten({ base, end, point }, millimetre, rows = 32, columns = 32) {
+  const first = base - 1.5, step = (end - first) / rows, down = new Float64Array(rows + 1), arcs = [];
+  for (let j = 0; j <= rows; j++) {
+    const y = first + j * step, line = Array.from({ length: 2 * columns + 1 }, (_, i) => point(i / columns - 1, y)), arc = new Float64Array(2 * columns + 1);
+    for (let i = columns; i < 2 * columns; i++) arc[i + 1] = arc[i] + millimetre * hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
+    for (let i = columns; i > 0; i--) arc[i - 1] = arc[i] - millimetre * hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+    arcs.push(arc);
+    if (j) down[j] = down[j - 1] + millimetre * hypot(step, point(0, y)[1] - point(0, y - step)[1]);
+  }
+  const place = (x, n) => { const i = max(0, min(n - 1, Math.floor(x))); return [i, x - i]; };
+  const row = y => {
+    const [j, b] = place((y - first) / step, rows), one = arcs[j], two = arcs[j + 1];
+    return i => one[i] + b * (two[i] - one[i]);
+  };
+  const long = y => { const [j, b] = place((y - first) / step, rows); return down[j] + b * (down[j + 1] - down[j]); };
+  const zero = long(base);
+  const at = (u, y) => { const [i, a] = place((u + 1) * columns, 2 * columns), arc = row(y); return [arc(i) + a * (arc(i + 1) - arc(i)), long(y) - zero]; };
+  // The way back along one height, for a row of a picture.
+  const back = Y => {
+    let j = 0;
+    while (j < rows - 1 && down[j + 1] < Y + zero) j++;
+    const y = first + step * (j + (Y + zero - down[j]) / (down[j + 1] - down[j])), arc = row(y), left = arc(0), right = arc(2 * columns);
+    let i = 0;
+    return { y, left, right, u(X) {
+      while (i < 2 * columns - 1 && arc(i + 1) < X) i++;
+      while (i > 0 && arc(i) > X) i--;
+      return (i + (X - arc(i)) / (arc(i + 1) - arc(i))) / columns - 1;
+    } };
+  };
+  let left = 0, right = 0;
+  for (const arc of arcs) { left = min(left, arc[0]); right = max(right, arc[2 * columns]); }
+  return { at, back, left, right, width: right - left, length: long(end) - zero, first: -zero };
+}
+
+// One plate as rows of points from the root to the free edge, closed below
+// where it stands free. Points are in the frame of the bed, `flat` holds their
+// place on the plate laid flat, and `below` marks the underside.
+export function plateMesh(bed, form, flat, { across, along, free }) {
+  const points = [], places = [], below = [], index = [], rows = along + free;
+  const add = (x, y, z, place, under = false) => { points.push([bed.centre + x, y, z]); places.push(place); below.push(under); return points.length - 1; };
+  const us = Array.from({ length: across }, (_, c) => sin(PI * (c / (across - 1) - .5)));
+  const height = (u, r) => {
+    const a = form.start(u), b = form.free(u), c = form.rim(u);
+    return r <= along ? a + (b - a) * r / along : b + (c - b) * (r - along) / free;
+  };
+  for (let r = 0; r <= rows; r++) for (const u of us) {
+    const y = height(u, r), [x, z] = form.point(u, y);
+    add(x, y, z, flat.at(u, y));
+  }
+  const quad = (a, b, c, d) => index.push(a, b, c, a, c, d);
+  for (let r = 0; r < rows; r++) for (let c = 0; c + 1 < across; c++) quad(r * across + c, r * across + c + 1, (r + 1) * across + c + 1, (r + 1) * across + c);
+  // The underside, a little narrower, runs back into the finger.
+  const under = (r, c) => {
+    const u = us[c], y = height(u, r), [x, z] = form.point(u, y);
+    return [.97 * x, y - .06, z - form.thick(y) - .3 * (r === along)];
+  };
+  const lower = points.length;
+  for (let r = along; r <= rows; r++) for (let c = 0; c < across; c++) add(...under(r, c), flat.at(us[c], height(us[c], r)), true);
+  for (let r = 0; r < free; r++) for (let c = 0; c + 1 < across; c++) {
+    const a = lower + r * across + c;
+    quad(a, a + across, a + across + 1, a + 1);
+  }
+  // The edge all round takes its colour from the top.
+  const loop = [...Array.from({ length: free }, (_, k) => [along + k, 0]), ...us.map((_, c) => [rows, c]), ...Array.from({ length: free }, (_, k) => [rows - 1 - k, across - 1])];
+  const rim = loop.map(([r, c]) => add(...under(r, c), places[r * across + c]));
+  for (let k = 0; k + 1 < loop.length; k++) {
+    const [a, b] = [loop[k], loop[k + 1]].map(([r, c]) => r * across + c);
+    quad(a, b, rim[k + 1], rim[k]);
+  }
+  return { points, places, below, index };
+}

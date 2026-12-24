@@ -5,52 +5,23 @@ import { finite } from '../math.mjs';
 import { readTexture } from '../shared/read.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
 
-const { max, min, abs, hypot, floor, ceil, sin, cos, PI } = Math;
+const { max, min, floor, ceil, sin, cos, PI } = Math;
 const fits = ['cover', 'contain', 'plate'];
 const linear = Float32Array.from({ length: 256 }, (_, i) => { const x = i / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
-export const NAILS = ['l', 'r'].flatMap(side => DIGITS.map(digit => digit + '_' + side));
 
-// One picture for every nail, one across each hand, or one for each name:
-// `thumb` for both hands, `thumb_l` for one, `all` for the rest.
-export function readPictures(given) {
-  if (given === undefined || given === null) return null;
-  const one = (picture, name) => {
-    const { image, fit = 'cover', at = [0, 0], scale = 1, turn = 0, across = 'nail', ...unknown } = picture?.isTexture ? { image: picture } : picture ?? {};
-    const where = `nails.pictures${name && '.' + name}`;
-    if (!image?.isTexture) throw new TypeError(`Expected a three.js texture in ${where}`);
-    for (const key of Object.keys(unknown)) throw new RangeError(`Unknown ${where}.${key}`);
-    if (!fits.includes(fit)) throw new RangeError(`Expected ${where}.fit as ${fits.join(', ')}`);
-    if (across !== 'nail' && across !== 'hand') throw new RangeError(`Expected ${where}.across as nail or hand`);
-    if (across === 'hand' && fit === 'plate') throw new RangeError(`${where} cannot be drawn on one nail and lie across the hand`);
-    if (!Array.isArray(at) || at.length !== 2) throw new TypeError(`Expected ${where}.at as [across, along] in millimetres`);
-    at.forEach(x => finite(x, where + '.at'));
-    finite(turn, where + '.turn');
-    if (!(scale > 0)) throw new RangeError(`Expected ${where}.scale above 0`);
-    return { image, fit, at, scale, turn, across };
-  };
-  if (given.isTexture || given.image) { const all = one(given, ''); return Object.fromEntries(NAILS.map(name => [name, all])); }
-  for (const name of Object.keys(given)) if (name !== 'all' && !DIGITS.includes(name) && !NAILS.includes(name)) throw new RangeError('Unknown nail ' + name);
-  const read = Object.fromEntries(Object.entries(given).map(([name, picture]) => [name, one(picture, name)]));
-  return Object.fromEntries(NAILS.map(name => [name, read[name] ?? read[name.slice(0, -2)] ?? read.all]).filter(([, picture]) => picture));
-}
-
-// Lengths over the curved plate, in millimetres: from the middle line to the
-// side at `u`, and from the cuticle along the middle to `y`.
-export function plateLengths({ base, end, wide, over }, millimetre, steps = 48) {
-  const along = new Float64Array(steps + 1), dy = (end - base) / steps;
-  for (let j = 1; j <= steps; j++) along[j] = along[j - 1] + millimetre * hypot(dy, over(0, base + j * dy) - over(0, base + (j - 1) * dy));
-  const arc = y => {
-    const half = [1, -1].map(side => {
-      const sums = new Float64Array(steps + 1);
-      for (let i = 1; i <= steps; i++) sums[i] = sums[i - 1] + millimetre * hypot(wide(y) / steps, over(side * i / steps, y) - over(side * (i - 1) / steps, y));
-      return sums;
-    });
-    return u => { const x = min(1, abs(u)) * steps, i = min(steps - 1, floor(x)), sums = half[u < 0 ? 1 : 0]; return (u < 0 ? -1 : 1) * (sums[i] + (x - i) * (sums[i + 1] - sums[i])); };
-  };
-  const down = y => { const x = max(0, min(1, (y - base) / (end - base))) * steps, i = min(steps - 1, floor(x)); return along[i] + (x - i) * (along[i + 1] - along[i]); };
-  let left = 0, right = 0;
-  for (let j = 0; j <= 12; j++) { const at = arc(base + (end - base) * j / 12); left = min(left, at(-1)); right = max(right, at(1)); }
-  return { arc, down, length: along[steps], left, right, width: right - left };
+// A texture, or { image, fit, at, scale, turn, across }.
+export function readPicture(given, where) {
+  const { image, fit = 'cover', at = [0, 0], scale = 1, turn = 0, across = 'nail', ...unknown } = given?.isTexture ? { image: given } : given ?? {};
+  if (!image?.isTexture) throw new TypeError(`Expected a three.js texture in ${where}`);
+  for (const key of Object.keys(unknown)) throw new RangeError(`Unknown ${where}.${key}. Expected image, fit, at, scale, turn or across`);
+  if (!fits.includes(fit)) throw new RangeError(`Expected ${where}.fit as ${fits.join(', ')}`);
+  if (across !== 'nail' && across !== 'hand') throw new RangeError(`Expected ${where}.across as nail or hand`);
+  if (across === 'hand' && fit === 'plate') throw new RangeError(`${where} cannot be drawn on one nail and lie across the hand`);
+  if (!Array.isArray(at) || at.length !== 2) throw new TypeError(`Expected ${where}.at as [across, along] in millimetres`);
+  at.forEach(x => finite(x, where + '.at'));
+  finite(turn, where + '.turn');
+  if (!(finite(scale, where + '.scale') > 0)) throw new RangeError(`Expected ${where}.scale above 0`);
+  return { image, fit, at, scale, turn, across };
 }
 
 // Smaller copies, each half the size, so that a large picture does not flicker.
@@ -72,13 +43,13 @@ function copies(texture) {
   return list;
 }
 
-// `plates` holds the lengths of the nails by name. Returns paint(name) or null,
-// and paint(X, Y, out) in millimetres of that nail: colour times alpha, alpha.
-export function layPictures(pictures, plates, texel) {
+// `plates` holds the size of each nail laid flat, in millimetres: how far it
+// reaches to the `left` and `right` of its middle line, its `width` and `length`.
+// Returns paint(name, picture), and that paint(X, Y, out) in millimetres of the
+// nail: colour times alpha, alpha.
+export function layPictures(plates, texel) {
   const read = new Map();
-  return name => {
-    const picture = pictures?.[name];
-    if (!picture) return null;
+  return (name, picture) => {
     const { image, fit, at, scale, turn, across } = picture;
     if (!read.has(image)) read.set(image, copies(image));
     const levels = read.get(image), [{ width, height }] = levels;
