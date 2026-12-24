@@ -7,7 +7,7 @@ import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { samplePeople } from 'parametric-human/population';
-import { fields } from '../src/face-shape.mjs';
+import { fields, SKULLS } from '../src/face-shape.mjs';
 import { carries, lids, lips } from './support/face.mjs';
 import { body, named } from './support/mouth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -75,8 +75,8 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       const away = ([o]) => Math.hypot(o.x + at.x, o.y - at.y, o.z - at.z), twin = moved.reduce((best, pair) => away(pair) < away(best) ? pair : best);
       if (away(twin) < 2e-4) assert.ok(Math.hypot(twin[1].x + by.x, twin[1].y - by.y, twin[1].z - by.z) < 2e-4);
     }
-    // Only the head changes, by no more than ordinary faces differ.
-    for (const [at, by] of moved) assert.ok(by.length() < (at.y > human.nativeHeight - .3 ? .016 : 1e-6), at.toArray() + ' moves ' + by.length());
+    // Only the head changes, by no more than ordinary faces differ, and behind the ears by no more than heads differ in length.
+    for (const [at, by] of moved) assert.ok(by.length() < (at.y < human.nativeHeight - .3 ? 1e-6 : at.z > 0 ? .016 : SKULLS.skull_length), at.toArray() + ' moves ' + by.length());
     // The rows of teeth go along with the corners of the mouth.
     const teeth = [plain, human].map(h => named(h, 'LOD0_teeth')), aside = teeth.map(m => Array.from({ length: m.geometry.attributes.position.count }, (_, i) => m.getVertexPosition(i, p).x));
     assert.ok(Math.max(...aside[0].map((x, i) => Math.abs(x - aside[1][i]))) > .001, 'the teeth stay behind');
