@@ -319,7 +319,7 @@ const groups = ['front', 'outer', 'under', 'frown', 'smile', 'mouth', 'lips', 'n
 export function lasting(s, y, age, own = () => 1) {
   const d = abs(s), here = own(s, y), L = typeof age === 'number' ? Object.fromEntries(groups.map(name => [name, name === 'neck' ? .5 * age : age])) : age;
   const all = groups.reduce((sum, name) => sum + L[name], 0) / groups.length;
-  const lips = bell(y, .582, .03) * smooth(.075, .05, d);
+  const lips = bell(y, .582, .03) * smooth(.062, .05, d); // they end at the corner
   const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y) * (1 - .5 * smooth(.49, .575, y));
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
   const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
