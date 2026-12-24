@@ -27,6 +27,18 @@ export function provideSewn(buffer) {
   return file;
 }
 
+// The file lists its joints by name. Here they get the numbers of this figure,
+// which may have more joints in another order.
+function join({ header, arrays }, { bones }) {
+  const numbers = new Map(bones.map((bone, i) => [bone.name, i])), to = header.joints.map(name => {
+    if (!numbers.has(name)) throw new Error('The sewn ' + header.kind + ' follows the joint ' + name + ', which this figure does not have');
+    return numbers.get(name);
+  });
+  const stand = new Float32Array(12 * bones.length);
+  to.forEach((joint, i) => stand.set(arrays.steps_stand.subarray(12 * i, 12 * i + 12), 12 * joint));
+  return { ...arrays, skinIndex: arrays.skinIndex.map(i => to[i]), steps_stand: stand };
+}
+
 // For each point of the body, how far it lies inside the garment, measured
 // along the cloth above it from the nearest opening. A sleeve is looked into
 // from its end, so there the skin goes on for longer.
@@ -58,7 +70,7 @@ export function sewn({ kind, weave, color, long = false }) {
     install({ figure, options, own }) {
       const file = files.get(kind + '-' + figure.meta.family);
       if (!file) throw new Error('No sewn ' + kind + ' for ' + figure.meta.family + '. Load its file with provideSewn first');
-      const { header, arrays } = file, dye = new Color(options.color ?? color), edge = dye.clone().multiplyScalar(.7);
+      const { header } = file, arrays = join(file, figure.skeleton), dye = new Color(options.color ?? color), edge = dye.clone().multiplyScalar(.7);
       const geometry = own(new BufferGeometry()), count = arrays.position.length / 3, colors = new Float32Array(3 * count);
       for (let i = 0; i < count; i++) dye.toArray(colors, 3 * i);
       for (const part of header.parts) {
