@@ -90,7 +90,7 @@ const draw = createGroupActor(human, plan, 0, { conversation: { plan: talk, id: 
 draw(seconds, { face: { expressions: sampleViseme(speech, seconds - 1).morphs } });
 ```
 
-The group decides where they look, the conversation adds gestures and nods. Hands come down before a step, and a hand on a wheel, a handle or a stick stays there.
+The group decides where they look, the conversation adds gestures and nods. Through a small step the hands go on. They come down before a walk, and a hand on a wheel, a handle or a stick stays there.
 
 The path of an arm is worked out when it is first drawn away from rest. That takes about half as long as the hands stay up. In a live scene, let it be done ahead with `await draw.prepare()`.
 

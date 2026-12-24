@@ -9,7 +9,7 @@ import { createTableHands } from './group-table.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
 import { restlessnessOf } from './standing.mjs';
-import { trackAt } from './track.mjs';
+import { trackAt, walkAt } from './track.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
 
 const { abs, cos, hypot, max, min, sin, tan } = Math;
@@ -25,16 +25,19 @@ function turn(bone, axis, angle) {
   bone.updateWorldMatrix(false, true);
 }
 
+// Moves in which the arms swing. Through a small step the hands go on.
+const far = ({ moves, walks }) => moves.filter(({ at }) => walks.some(({ start, plan }) => start === at && plan.armSwing !== false));
+
 // The gestures and nods of somebody in a conversation, wherever they stand by
-// then. The group decides where they look, and hands wait while the feet move.
+// then. The group decides where they look, and hands wait while they walk.
 function talk(human, group, i, { plan, id }) {
   const track = group.people[i];
   human.setPose({ surfaceY: 0 });
   const rest = measureConversationRig(human), rig = structuredClone(rest), person = plan.participants[id];
   if (!person) throw RangeError(`Unknown participant "${id}". There are ${Object.keys(plan.participants).join(', ')}.`);
-  // Hands on wheels, a handle or a stick stay there, and the others wait while the feet move.
+  // Hands on wheels, a handle or a stick stay there, and the others wait while they walk.
   const { outline, support: stick } = track.person, held = ['l', 'r'].filter(side => outline.rides || outline.grips || stick?.hand[0] === side);
-  const quiet = track.moves.map(({ at, until }) => ({ from: at - .3, to: until }));
+  const quiet = far(track).map(({ at, until }) => ({ from: at - .3, to: until }));
   if (held.length) quiet.push({ from: -1e6, to: 1e6, hands: held });
   const spans = quiet.reduce((list, { from, to, hands = ['l', 'r'] }) => list.flatMap(span => !hands.includes(span.hand) || span.to <= from || span.from >= to ? [span]
     : [{ ...span, to: from }, { ...span, from: to }].filter(part => part.to > part.from)), handSpans(plan, id));
@@ -183,7 +186,7 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
   const claims = mixer => {
     if (options.standing) {
       mixer.layer('down', { priority: -1 });
-      for (const { at, until } of track.moves) mixer.claim('down', { channels: ['arms', 'hands'], at: at - 1.6, fadeIn: 1.5, until, fadeOut: 1.5 });
+      for (const { at, until } of far(track)) mixer.claim('down', { channels: ['arms', 'hands'], at: at - 1.6, fadeIn: 1.5, until, fadeOut: 1.5 });
     }
     return { down: {}, ...said?.claims(mixer) };
   };
@@ -195,7 +198,7 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
     const at = trackAt(track, t);
     if (!at) return null;
     said?.place(at);
-    const frame = draw(t, state), { turned } = at;
+    const frame = draw(t, { ...state, carry: true }), { turned } = at, swings = frame.walking && walkAt(track, t).plan.armSwing !== false;
     const keep = () => {
       if (frame.pose?.hands) frame.pose = { ...frame.pose, hands: (wrists = ownHalf(human, plan.people, i, t, at, frame.pose.hands)) };
       else wrists = {};
@@ -222,7 +225,7 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
       turn(bones[name], side, share * (head[1] - bent));
       turn(bones[name], ahead, -share * calm * tilt);
     }
-    if (round && frame.walking) solveArmClearance(human.skeleton, { swing: 1 });
+    if (round && swings) solveArmClearance(human.skeleton, { swing: 1 });
     return keep();
   };
   const arms = said?.spans.length ? reaches(human, said.spans, stand, () => wrists) : null;

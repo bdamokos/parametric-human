@@ -30,6 +30,13 @@ function toesOf(seed) {
   return random() < .5 ? { left: held, right: free } : { left: free, right: held };
 }
 
+// Hands go on with what they do through a step or two.
+function onward(track, start, options) {
+  const { x, z } = track.walks.at(-1).plan.targetPos, { targetPos: to, waypoints = [] } = options, { outline, support } = track.person;
+  const small = !waypoints.length && hypot(to.x - x, to.z - z) < .5 && !outline.grips && !support;
+  return planOnward(track, start, { ...small && { armSwing: false }, ...options });
+}
+
 const PERSON = ['arrive', 'from', 'leave', 'to'];
 
 /**
@@ -120,7 +127,7 @@ export function planGroup(plan) {
   // Let somebody walk at the first moment from `earliest` on when nobody is in
   // the way. Returns when they arrive, or null.
   const go = (track, earliest, options, { why, latest = earliest + 5, air = AIR, near = others(track) } = {}) => {
-    const { plan } = planOnward(track, 0, options);
+    const { plan } = onward(track, 0, options);
     for (let at = max(earliest, track.free); at <= latest; at += TICK) {
       const walk = { start: at, plan }, trial = { ...track, walks: [...track.walks, walk], placed: new Map() };
       // Two who already stand closer than that may stay as close.
@@ -144,7 +151,7 @@ export function planGroup(plan) {
       [{ x: (m.x + to.x) / 2, z: (m.z + to.z) / 2, yaw: (yaw + to.yaw) / 2 }, to],
     ][m.wheels ? 0 : k].reduce((plans, { x, z, yaw }) => {
       const from = plans.length ? { ...track, walks: [...track.walks, { start: 0, plan: plans.at(-1) }] } : track;
-      return [...plans, planOnward(from, 0, { targetPos: { x, z }, targetYaw: yaw, speed: .8 }).plan];
+      return [...plans, onward(from, 0, { targetPos: { x, z }, targetYaw: yaw, speed: .8 }).plan];
     }, []);
   };
   // Those whose place has shifted go there, nearest to `from` first.

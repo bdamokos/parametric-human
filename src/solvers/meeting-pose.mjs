@@ -164,7 +164,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
         const level = NECK * Math.tanh((back + angle) / NECK);
         turn(human.bones.neck_01, -.45 * level);
         turn(human.bones.head, -.55 * level);
-        solveArmClearance(human.skeleton, { swing: 1 });
+        if (plan.armSwing !== false) solveArmClearance(human.skeleton, { swing: 1 });
       }
       if (seen?.nod) {
         const yaw = trackAt(track, t).head ?? 0;

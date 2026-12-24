@@ -22,7 +22,7 @@ const upright = ({ root = {}, joints = {}, seat, base }) => !(seat || base === '
   || root.pitch || root.roll || swayed.some(name => joints[name]));
 
 // What hands may be about only while nobody else needs an arm or the feet.
-const taken = ['root', ...swayed, 'arm_l', 'arm_r', 'hand_l', 'hand_r'];
+const limbs = ['arm_l', 'arm_r', 'hand_l', 'hand_r'], taken = ['root', ...swayed, ...limbs];
 const handsFree = ({ joints = {}, hands, armShare }) => !hands && !armShare && !Object.keys(joints).some(name => /^(shoulder|elbow|wrist)_/.test(name));
 
 // How far the arms carry the body's centre of mass forward (z) and to the left
@@ -175,7 +175,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const mask = state.owned && channelMask(state.owned);
     const owned = (name, at = t) => Math.max(mask?.(name) ?? 0, mixer?.owned(name, at) ?? 0);
     const gain = motion(finite(t), 'glance'), still = motion(t, 'stance'), view = attention.sample(t);
-    const free = Math.min(1, 1 - Math.max(...taken.map(name => owned(name))));
+    const free = Math.min(1, 1 - Math.max(...(state.carry ? limbs : taken).map(name => owned(name))));
     const busy = standing?.ways && stance && upright(given) && handsFree(given) ? sampleWays(standing, t, { way, free, load: free * still * stanceAt(t).load }) : null;
     const base = busy ? { ...given, joints: { ...given.joints, ...busy.joints }, fingers: { ...busy.fingers, ...given.fingers }, armShare: busy.armShare } : given;
     const vary = (channel, slowest, quickest) => sampleMotorNoise(t, { seed, channel, slowest,
