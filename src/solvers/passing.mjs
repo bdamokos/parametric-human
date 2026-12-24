@@ -259,7 +259,7 @@ export function planPassing(plan) {
       const goal = w.place(end, over(end)), way = { startPos: from, startYaw: from.yaw, targetPos: goal, waypoints: points, speed: w.speed, ...k < stops.length && { targetYaw: goal.yaw } };
       // Arms come to rest before the shoulders turn towards a wall.
       const most = u => [-.6, -.3, 0, .3, .6, .9].reduce((v, d) => Math.max(v, abs(turn(u + d))), 0);
-      const load = s => ({ face: hipsAt(turn(s + first)), pace: pace(s + first), turn: 1 - .5 * abs(turn(s + first)) / (PI / 2), swing: tuck(most(s + first)) });
+      const load = s => ({ face: hipsAt(turn(s + first)), pace: pace(s + first), stride: sqrt(pace(s + first)), turn: 1 - .5 * abs(turn(s + first)) / (PI / 2), swing: tuck(most(s + first)) });
       legs.push({ first, plan: person.outline.rides ? planRide({ ...way, pace: s => pace(s + first), rolling: !k, radius: .4 })
         : buildPlan({ ...legsOf(person), seed: w.seed + 31 * k, ...last && { leftFoot: last.feet.left, rightFoot: last.feet.right }, ...way, ...burden(person, load) }) });
     }
