@@ -154,7 +154,7 @@ export function fields(value, uneven, marks, eye) {
     }
 
     // The eye moves as one piece, and its lids turn about the eyeball.
-    const e = around(x, y, z), turn = side * 4 * rad * v.eye_tilt * e, a = x - side * eye.x, b = y - eye.y;
+    const e = around(x, y, z), turn = side * 3.6 * rad * v.eye_tilt * e, a = x - side * eye.x, b = y - eye.y;
     dx = dx * mm + globe(x) * e - turn * b;
     dy = dy * mm + level(x) * e + turn * a;
     if (!features) return out.set(dx, dy, dz * mm);
