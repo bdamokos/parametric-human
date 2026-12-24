@@ -176,8 +176,8 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   const origin = { folded, coiled: coiled && tone > 2 };
   const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);
   const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
-  // Lips from as pale as the skin around them to a deep red.
-  const lips = +(kinds() + kinds()).toFixed(2) / 2;
+  // Lips from as pale as the skin around them to a deep red, paler on men.
+  const lips = +((kinds() + kinds()) * (sex === 'male' ? .33 : .45)).toFixed(2);
   if (features() < PARTED_RIGHT) hair.mirror = true;
   // Brows are darker than fair hair, and get thinner with age, more so in women.
   const beard = sex === 'male' ? facialHairOf(age, growth) : null, facialHair = beard && { id: beard, color: natural };
