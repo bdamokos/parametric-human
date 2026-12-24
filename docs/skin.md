@@ -111,8 +111,8 @@ const human = assembleHuman(base, {
 | `wide_scar` | 34 mm | Wound that healed open: broad, thin and shiny |
 | `burn_scar` | 80 mm | Mottled, tight skin with ridges |
 | `keloid` | 34 mm | Raised, shining scar tissue that has grown out over the wound in lobes |
-| `bcg_scar` | 8 mm | Vaccination against tuberculosis: one small round scar with a low rim and a few dents. Pinkish brown or paler than the skin |
-| `bcg_multipuncture_scar` | 32 mm | The same vaccine from a stamp of nine needles, pressed twice: up to 18 pale dots in two squares |
+| `bcg_scar` | 9 mm | Vaccination against tuberculosis: a small broken ring of sunken lobes round a pale, creased middle. Pinkish brown or paler than the skin |
+| `bcg_multipuncture_scar` | 34 mm | The same vaccine from a stamp of nine needles, pressed twice: up to 18 pale dots in two squares |
 | `smallpox_scar` | 12 mm | Vaccination against smallpox: round and sunken, with a pitted floor, an uneven edge and folds that run in from the skin around it |
 | `bruise` | 46 mm | Red, then blue and purple, then green and yellow |
 | `scrape` | 26 mm | Fresh graze |
