@@ -10,6 +10,8 @@ y back and z up from the point halfway between the eyes.
 """
 import numpy as np
 
+from .sculpt import poses
+
 SMILE = {'expr_smile_duchenne': 1.}
 LAUGH = {'expr_smile_duchenne': 1., 'expr_laugh': 1., 'expr_jaw_drop': .5}
 SPAN = 60.
@@ -127,13 +129,8 @@ def posed(face, weights, moves=None):
 
 
 def design(face):
-    """The finished smile and laugh as movements from rest. This is the present
-    smile and a laugh put together from the other targets, as a place to start."""
-    moves = face.moves
-    smile = moves['expr_smile_duchenne']+busy(face, SMILE)
-    old = {'expr_smile_duchenne': .92, 'expr_nostril_flare': .15, 'expr_upper_lip_raise_l': .37, 'expr_upper_lip_raise_r': .4,
-           'expr_nose_wrinkle': .25, 'expr_jaw_drop': .5, 'expr_lower_lip_depress': .72, 'expr_lip_part': .33}
-    return smile, posed(face, old)-face.p
+    """The finished smile and laugh as movements from rest."""
+    return poses(face)
 
 
 def turns(face, smile, laugh):
