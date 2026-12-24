@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
-import { render } from '../scripts/make-contract.mjs';
+import { modules, render } from '../scripts/make-contract.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
 
 test('the published exports match the contract', async () => {
   const { exports } = JSON.parse(await read('contract.json')), published = Object.keys(JSON.parse(await read('package.json')).exports);
-  assert.deepEqual(published.filter(path => path !== './contract.json').sort(), Object.keys(exports).sort());
+  assert.deepEqual(published.filter(path => !path.endsWith('.json')).sort(), Object.keys(exports).sort());
   for (const [path, names] of Object.entries(exports)) {
     const module = await import('parametric-human' + path.slice(1));
     assert.deepEqual(Object.keys(module).sort(), [...names].sort(), path);
   }
+});
+
+test('the generated modules are current', async () => {
+  for (const [source, target] of Object.entries(modules)) assert.equal(await read(target), render(await read(source), source));
 });
 
 test('the tables of the contract page name every export and field, and nothing that is gone', async () => {
@@ -26,10 +30,6 @@ test('the tables of the contract page name every export and field, and nothing t
     assert.deepEqual([...new Set(table(heading).flatMap(([field]) => names(field)))].sort(), [...fields].sort(), heading);
   }
   assert.ok(page.includes('require schema ' + schema + '.'));
-});
-
-test('the generated contract module is current', async () => {
-  assert.equal(await read('src/contract-data.mjs'), render(await read('contract.json')));
 });
 
 // A gallery change can leave either a broken image or an old plate in the package.
@@ -63,8 +63,9 @@ test('browser modules import only each other and three', async () => {
 });
 
 test('the two layers stay separate', async () => {
+  assert.doesNotMatch(await read('src/shared/object-fields.mjs'), /^import/m);
   for (const name of await readdir(new URL('src/solvers/', root))) {
-    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:scapulohumeral|shoulder-girdle|cloth|arm-clearance|body-envelope|fingertips|hand-model|hand-library|hand-contact|handshape-angles|hair-motion|hanging-arms|limb-rig|lap-hands|pose-names|seat-contact|seated|sole-profile|upload)\.mjs')/, name);
+    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|cloth|fingertips|hair-motion|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging-arms|lap-hands|limb-rig|object-fields|options|pose-names|scapulohumeral|seat-contact|seated|shoulder-girdle|sole-profile|upload)\.mjs')/, name);
   }
   for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
     for (const name of await readdir(new URL(folder, root))) {

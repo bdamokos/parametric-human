@@ -1,8 +1,9 @@
-// Clothes, hairstyles and accessories that a recipe can name. Each part is a
+// Clothes, hairstyles, facial hair and accessories that a recipe can name. Each part is a
 // small plugin with a place on the body. The registries are open, so other
 // packages add parts in the same way as the built-in ones.
 import { accessories } from './accessories.mjs';
 import { basics } from './basics.mjs';
+import { facialHair } from './facial-hair.mjs';
 import { hair } from './hair.mjs';
 import { contract } from './contract.mjs';
 import { definePlugin } from './plugins.mjs';
@@ -55,13 +56,14 @@ function list(value, name) {
   return value.map(choice);
 }
 
-export function createLibrary({ wardrobe = {}, hair = {}, accessories = {} } = {}) {
+export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, accessories = {} } = {}) {
   const library = {
     wardrobe: createRegistry('garment', ({ slots, ...rest }, label) => {
       only(rest, [], label);
       return { slots: subset(slots, wardrobeSlots, label + ' slots') };
     }),
     hair: createRegistry('hairstyle', (rest, label) => only(rest, [], label)),
+    facialHair: createRegistry('facial hair style', (rest, label) => only(rest, [], label)),
     accessories: createRegistry('accessory', ({ sockets, ...rest }, label) => {
       only(rest, [], label);
       return { sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
@@ -91,6 +93,10 @@ export function createLibrary({ wardrobe = {}, hair = {}, accessories = {} } = {
         const { id, options } = choice(recipe.hair);
         add('hair/' + id, library.hair.get(id), options, {}, { bone: 'head' });
       }
+      if (recipe.facialHair != null) {
+        const { id, options } = choice(recipe.facialHair);
+        add('facial-hair', library.facialHair.get(id), options);
+      }
       for (const { id, options: { socket, ...options } } of list(recipe.accessories, 'accessories')) {
         const part = library.accessories.get(id), name = socket ?? part.sockets[0];
         if (!part.sockets.includes(name)) throw new RangeError('Accessory ' + id + ' does not fit socket ' + name);
@@ -99,7 +105,7 @@ export function createLibrary({ wardrobe = {}, hair = {}, accessories = {} } = {
       return plugins;
     },
   };
-  for (const [kind, parts] of Object.entries({ wardrobe, hair, accessories })) {
+  for (const [kind, parts] of Object.entries({ wardrobe, hair, facialHair, accessories })) {
     for (const [id, part] of Object.entries(parts)) library[kind].register(id, part);
   }
   return Object.freeze(library);
@@ -107,4 +113,4 @@ export function createLibrary({ wardrobe = {}, hair = {}, accessories = {} } = {
 
 // The default library, with the built-in parts. Register more here, or pass
 // assembleHuman a separate one made with createLibrary.
-export const library = createLibrary({ ...basics, accessories, hair });
+export const library = createLibrary({ ...basics, accessories, hair, facialHair });

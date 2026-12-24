@@ -72,8 +72,8 @@ plate('builds', [
   ['athletic', 'muscular', 'lean', 'soft', 'broad'].map(id => tile('build-' + id, id[0].toUpperCase() + id.slice(1), 42)),
   [tile('elbow', 'Elbow + forearm', 46), tile('knee', 'Patella', 46), tile('heel', 'Achilles', 46)],
 ], { width: 2680, footer: 112 });
-plate('stature', [[tile('age-young_adult', 'Young adult  /  1.58 m', 32), tile('age-middle_age', 'Middle age  /  1.745 m', 32),
-  tile('age-older_adult', 'Older adult  /  1.91 m', 32)]]);
+plate('stature', [[tile('stature-short', '25 years  /  1.58 m', 32), tile('stature-average', '50 years  /  1.745 m', 32),
+  tile('stature-tall', '75 years  /  1.91 m', 32)]]);
 
 const expressions = ['neutral', ...contract.targets.expression, 'gaze'];
 const tiles = expressions.map(key => {

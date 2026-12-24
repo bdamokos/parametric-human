@@ -183,7 +183,9 @@ export function measureHuman(figure) {
   const nape = joint('neck_01'), skull = joint('head'), along = skull.clone().sub(nape).normalize().toArray(), throat = i => part[i] === PART.neck || part[i] === PART.head || part[i] === PART.trunk;
   out.neckCircumference = [.25, .4, .55].reduce((least, t) => Math.min(least, tape(p, index, i => throat(i), nape.clone().lerp(skull, t).toArray(), along)), Infinity);
   const eye = joint('eye_l'), skullOnly = is('head');
-  out.headCircumference = [.03, .04, .05, .06].reduce((most, d) => Math.max(most, tape(p, index, skullOnly, [0, eye.y + d * scale, 0], [0, .996, -.087])), 0);
+  // The survey laid the tape over the hair. Heads of the same length and breadth
+  // measure 12 mm more around on its women than on its men.
+  out.headCircumference = [.03, .04, .05, .06].reduce((most, d) => Math.max(most, tape(p, index, skullOnly, [0, eye.y + d * scale, 0], [0, .996, -.087])), 0) + (figure.meta.family === 'female' ? .012 : 0);
   out.headLength = far(p, 2, 1, i => skullOnly(i) && Math.abs(p[3 * i] - figure.root.position.x) < .008 && Math.abs(height(i) - eye.y - .03 * scale) < .008) - far(p, 2, -1, skullOnly);
   out.headBreadth = far(p, 0, 1, i => skullOnly(i) && height(i) > eye.y + .045 * scale) - far(p, 0, -1, i => skullOnly(i) && height(i) > eye.y + .045 * scale);
   out.footLength = far(p, 2, 1, limb('foot', 1)) - far(p, 2, -1, i => left[i] && height(i) < .05 && (part[i] === PART.foot || part[i] === PART.shin));

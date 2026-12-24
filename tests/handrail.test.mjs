@@ -42,7 +42,7 @@ for (const base of ['female', 'male']) {
         return p.distanceTo(line[i].clone().addScaledVector(d, u));
       }));
       const [upper, lower] = ['upperarm_' + k, 'lowerarm_' + k];
-      let before, speed = 0, bent, snap = 0, back = 0, wide = 0, low = Infinity, tight = Infinity;
+      let before, speed = 0, bent, snap = 0, back = 0, off = 0, wide = 0, low = Infinity, tight = Infinity;
       const bones = ['thumb', 'index', 'middle', 'ring', 'pinky'].map(f => [f + '_02_' + k, f + '_03_' + k]);
       for (let s = 0; s < route.duration; s += 1 / 30) {
         evaluateLocomotionPose(skeleton, route, s);
@@ -68,10 +68,11 @@ for (const base of ['female', 'male']) {
           const gap = fromRail(place(a).lerp(place(b), u));
           assert.ok(gap > rail.radius, b + ' goes ' + (rail.radius - gap) + ' m into the rail at ' + s);
         }
+        // Backwards and outwards from hanging down.
+        const arm = place(lower).sub(place(upper)).normalize(), behind = Math.atan2(-arm.z, -arm.y) * 180 / Math.PI;
+        if (r.weight && s > rail.holds.at(-1).until) off = Math.max(off, behind);
         if (r.weight === 1) {
-          // Backwards and outwards from hanging down.
-          const arm = place(lower).sub(place(upper)).normalize();
-          back = Math.max(back, Math.atan2(-arm.z, -arm.y) * 180 / Math.PI);
+          back = Math.max(back, behind);
           wide = Math.max(wide, Math.asin(arm.x * Math.sign(x)) * 180 / Math.PI);
           // Half way to the next hold the wrist is well above the line between the two.
           const next = rail.holds.find(h => Math.abs(h.from - h.move / 2 - s) <= 1 / 60 && h !== rail.holds[0]);
@@ -96,6 +97,7 @@ for (const base of ['female', 'male']) {
       // The elbow does not flap: it stays close to the body and never goes far behind it.
       if (rise > 0) {
         assert.ok(back < 62 && wide < 26, `the upper arm goes ${back} degrees back and ${wide} out`);
+        assert.ok(off < 52, `the upper arm goes ${off} degrees back as the hand lets go`);
         assert.ok(low > rail.radius + .05, 'the hand moves on ' + low + ' m from the middle of the rail');
         for (const { move } of rail.holds.slice(1)) assert.ok(move >= .5 && move < .8, 'the hand moves on in ' + move + ' s');
       }
