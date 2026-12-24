@@ -45,6 +45,9 @@ export function sipPath(motion, parts, weight, ease) {
   const arrival = rim.liquid
     ? Math.min(tilt, Math.atan2((1 - fill) * (rim.height - wall), rim.radius - wall))
     : .44 * tilt;
+  // A nearly empty glass approaches at a steep angle. Raise the chin
+  // before the far rim reaches the nose. Keep half the extra lift at peak tilt.
+  const chin = Math.max(0, arrival / DEG - 43);
   const edge = new Vector3().fromArray(rim.center ?? [0, 0, 0]);
   edge.y += rim.height / 2;
   edge.z -= rim.radius;
@@ -59,7 +62,7 @@ export function sipPath(motion, parts, weight, ease) {
       const rotation = new Quaternion().setFromAxisAngle(X, pitch);
       const arc = t <= lift ? new Vector3(0, .068, 0) : new Vector3(0, .033, .021);
       return {
-        approach, ready, tip, rotation, edge,
+        approach, ready, tip, chin, rotation, edge,
         fill: fill + (after - fill) * ease((u - .23) / .44),
         offset: arc.multiplyScalar(4 * approach * (1 - approach)),
       };
@@ -68,13 +71,13 @@ export function sipPath(motion, parts, weight, ease) {
 }
 
 export function sipping(entry, move) {
-  const { ready, tip } = move;
+  const { ready, tip, chin } = move;
   entry.gaze.headWeight *= 1 - ready;
   // Follow the vessel during pickup. Near the mouth look down over
   // the rim without converging on a target just below the eyes.
   entry.gaze.weight *= 1 - ready;
   entry.eyes = { yaw: 0, pitch: ready * (19 + 6 * tip) };
-  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - tip * 22) };
+  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - tip * 22 - chin * (1 - .5 * tip)) };
   entry.joints.spine.lean += 6 * ready - 8 * tip;
   // Round the lips before the rim arrives, then close around it. Keep
   // a narrow opening for the sip. Lower the lids with the downward gaze.

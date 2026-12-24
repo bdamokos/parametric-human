@@ -14,7 +14,7 @@ function vessel(name, sign) {
   const radius = bottle ? .031 : mug ? .040 : .033;
   const cup = cylinder('cup', radius, height, height / 2, mug ? {
     color: '#135c6a', thickness: .003, liquid: { color: '#40241a', fill: .78 },
-  } : coffee ? { color: '#e5d3b0', bands: [[-.01, .068, '#986639']] } : { ...glass, liquid: juice });
+  } : coffee ? { color: '#e5d3b0', bands: [[-.01, .068, '#986639']] } : { ...glass, liquid: { ...juice } });
   const parts = [cup];
   let handle = { part: 'cup', style: 'wrap', offset: -.005 };
   if (bottle) {

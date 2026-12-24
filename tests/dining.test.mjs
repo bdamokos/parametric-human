@@ -87,10 +87,11 @@ test('a meal empties its dish and a backwards seek restores the cut and soup lev
 test('a full glass lifts more slowly and returns on a lower arc', () => {
   const glass = diningObject('glass');
   const path = readObject(glass, 'left');
-  const less = structuredClone(glass);
+  const less = diningObject('glass');
   less.parts[0].liquid.fill = .5;
   less.motion.after = .42;
   less.massKg -= .1;
+  assert.ok(glass.parts[0].liquid.fill > less.parts[0].liquid.fill, 'another glass drained with this one');
   const light = readObject(less, 'left');
   // Compare the two paths at the same progress between table and lips,
   // independent of the duration of a sip.
@@ -274,5 +275,30 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       }
     }
     assert.deepEqual(sample(middle).moving, frame.moving);
+    if (name === 'glass') {
+      // The far rim can hit the nose just as the first edge reaches the
+      // mouth, before the head tilts back for the last sip.
+      const last = structuredClone(object);
+      last.parts[0].liquid.fill = .2;
+      last.motion.after = .11;
+      last.motion.tiltDeg = 81.1;
+      const sip = planDining(human, last, { hand, mode });
+      const face = human.lod[0].find(m => m.material.name === 'Human_skin');
+      const { uv1, skinIndex } = face.geometry.attributes;
+      const head = human.skeleton.bones.indexOf(human.bones.head);
+      const outside = partDistance(last.parts), p = new Vector3();
+      for (const t of readObject(last, hand).checkpoints.slice(2, 5)) {
+        const { moving } = sip.sample(sip.contact + t);
+        const inverse = new Quaternion().fromArray(moving.rotation).invert();
+        const centre = new Vector3().fromArray(moving.position);
+        let clearance = Infinity;
+        for (let i = 0; i < skinIndex.count; i++) {
+          if (skinIndex.getX(i) !== head || Math.hypot(uv1.getX(i) - .5, uv1.getY(i) - .5) <= .3) continue;
+          face.getVertexPosition(i, p).applyMatrix4(face.matrixWorld).sub(centre).applyQuaternion(inverse);
+          clearance = Math.min(clearance, outside(p.toArray()).gap);
+        }
+        assert.ok(clearance > 0 && Number.isFinite(clearance), 'nearly empty glass hits face at ' + t);
+      }
+    }
   });
 }

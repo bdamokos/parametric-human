@@ -61,4 +61,13 @@ Set `object.motion.course.servings` before planning to change the number of port
 
 For drinks, `frame.approach` reaches 1 during contact. A horizontal liquid surface in an open vessel responds to the tilt. Use `frame.fill` to read the fraction remaining. See [using objects](manipulation.md) for handles, motion parameters and disposal.
 
+For the last sip, set the starting fraction on the glass and give it enough tilt for the liquid to reach the rim. The chin lifts earlier to clear the far edge. Each glass has its own fill level.
+
+```js
+const last = diningObject('glass', hand);
+last.parts[0].liquid.fill = .20;
+last.motion.after = .11;
+last.motion.tiltDeg = 81.1;
+```
+
 The [drinking task photographs](https://world.physio/sites/default/files/82dd9fd9-f79b-450d-a787-b468569f2e1b.pdf) show the elbow position during a sip. The [Betsi Cadwaladr cutlery guide](https://bcuhb.nhs.wales/services/occupational-therapy/childrens-occupational-therapy/childrens-occupational-therapy-documents/using-a-knife-and-fork/) shows the placement of the forefingers during a cut.
