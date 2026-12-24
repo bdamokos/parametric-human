@@ -34,7 +34,7 @@ Without cues, the planner picks the accents that get a hand stroke, the stronges
 | Count | `{ kind: 'count', count: 1 }`. Give each number from 1 through 5 its own time. Counts close together share one hand lift. |
 | Shrug | `{ kind: 'shrug' }` |
 
-Each of these is a range of places, directions, turns of the palm and finger shapes. For every stroke the planner draws several and keeps the one least like the strokes of the last minute.
+Each of these is a range of places, directions, turns of the palm and finger shapes. For every new stroke the planner draws several and keeps the one least like the strokes of the last minute.
 
 Pointing form varies with context and local convention. Index-finger and whole-hand pointing are both documented in Naples and among Arrernte speakers. Select the form for the scene. [Kita, §2.3](https://pure-oai.bham.ac.uk/ws/portalfiles/portal/12607038/2009_Kita_Culture_and_gestuture_1_.pdf#page=7).
 
