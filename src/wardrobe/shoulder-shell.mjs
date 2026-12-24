@@ -27,7 +27,7 @@ const cloths = { oxford: shirting, crepe: shirting, satin: shirting, linen: shir
   cashmere: knit, fleece: knit, hopsack: suiting, tweed: suiting, twill: suiting, canvas: denim, melton, denim, leather: denim, nylon: shirting };
 export const shoulderCloth = ({ weave, slot }) => slot === 'outerwear' && weave === 'nylon' ? quilt : cloths[weave] ?? cloth();
 
-function shoulderWork() {
+export function shoulderWork() {
   const { sqrt, hypot, floor, min, max, abs, exp } = Math;
   const clamp = (v, low, high) => max(low, min(high, v));
   const smoothstep = (v, low, high) => {
@@ -466,7 +466,7 @@ function shoulderWork() {
     do step = turn.next(); while (!step.done);
     return step.value;
   }
-  return { around, face, held, pick, raise, shoulderShell, skinned, solve };
+  return { around, face, held, pick, raise, shoulderShell, skinned, smoothstep, solve };
 }
 export const { around, face, held, pick, raise, shoulderShell, skinned } = shoulderWork();
 export const shoulderCrew = crewOf(shoulderWork);
