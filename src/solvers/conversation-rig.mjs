@@ -47,7 +47,7 @@ function handShape(pose) {
       const at = shape => shape[digit][key] ?? 0;
       let value = reach < 0 ? lerp(at(relaxed), at(fist), Math.min(1, -reach)) : lerp(at(relaxed), at(open), Math.min(1, reach));
       if (reach > 1) value = lerp(value, at(flat), Math.min(1, (reach - 1) / .3));
-      if (wide > 0) value = lerp(value, at(spread), wide * Math.max(0, Math.min(1, reach + .3)));
+      if (wide > 0) value = lerp(value, at(spread), wide * Math.max(0, Math.min(1, reach)));
       out[key] = held > 0 ? lerp(value, at(pinched), Math.min(1, held)) : value;
     }
   });
