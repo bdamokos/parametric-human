@@ -160,6 +160,28 @@ function trace({ points, wander, broken, ends, width, course }, next) {
   });
 }
 
+// Noise between 0 and 1 that is smooth over one unit each way.
+const table = (next => Float32Array.from({ length: 4096 }, next))(random(83));
+const noise = (x, y) => {
+  const i = floor(x), j = floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
+  const at = (p, q) => table[(p * 157 + q * 1013 & 0x7fffffff) % 4093];
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+};
+// Old skin is finely lined all over. The lines are the levels of a noise that is
+// long one way and short the other, so they wander, part and meet again. One set
+// runs with the smile fold, the other crosses it and lies level on the forehead.
+function crepe(s, y) {
+  const d = abs(s);
+  const face = smooth(.08, .13, y) * smooth(.73, .69, y) * smooth(.285, .25, d) * (1 - bell(y, .582, .034) * smooth(.1, .07, d)) * (1 - smooth(.056, .04, d) * smooth(.3, .34, y) * smooth(.5, .47, y));
+  if (!face) return [0, 0];
+  const cheek = smooth(.3, .42, y), stray = .012 * noise(40 * s + 9, 34 * y) + .004 * noise(130 * s, 120 * y + 5);
+  const line = (across, along, near, long, seed) => {
+    const wide = noise(across / near + seed, along / long + seed), fine = noise(across / near * 2.3 + seed + 31, along / long * 1.7 + seed), much = .35 + .9 * noise(across * 22 + seed, along * 22 + 3);
+    return -much * (exp(-(((wide - .5) / .075) ** 2)) + .5 * exp(-(((fine - .5) / .1) ** 2)));
+  };
+  return [face * .11 * line(y + .3 * cheek * d + stray, s, .0085, .06, 7), face * cheek * .13 * line(d - .42 * (y - .45) + stray, y, .0072, .055, s < 0 ? 57 : 19)];
+}
+
 let drawn;
 const traced = () => drawn ??= (() => {
   const next = random(11);
@@ -223,6 +245,12 @@ export function creaseHeights(size) {
       out[o] = old < 0 ? h < 0 ? min(old + .35 * h, h) : old + h - .5 * min(h, -old) : h < 0 ? max(old + 2 * h, h) : max(old, h);
       nearest[o] = Infinity;
     }
+  }
+  for (let j = 0, o = 0; j < size; j++) for (let i = 0; i < size; i++, o++) {
+    const [s, y] = chartAt(WINDOW.u + (i + .5) / size * WINDOW.size, WINDOW.v + (j + .5) / size * WINDOW.size), fine = crepe(s, y);
+    // The floor of a deep line has no room for finer ones.
+    layers[0][o] += fine[0] * smooth(-.5, 0, layers[0][o]);
+    layers[1][o] += fine[1] * smooth(-.5, 0, layers[1][o]);
   }
   return layers;
 }
@@ -318,10 +346,11 @@ export function lasting(s, y, age, own = () => 1) {
   const front = smooth(.27, .24, y) * smooth(.09, .12, y);
   const frown = smooth(.06, .03, d) * smooth(.21, .24, y) * smooth(.34, .32, y);
   const around = smooth(.09, .06, d) * max(bell(y, .522, .022), bell(y, .634, .015)), bracket = smooth(.06, .072, d) * smooth(.12, .1, d) * smooth(.592, .61, y) * smooth(.73, .68, y);
+  const skin = smooth(.08, .13, y) * smooth(.73, .69, y) * smooth(.285, .25, d);
   const throat = smooth(.725, .765, y) * smooth(.24, .18, d), cheek = smooth(.105, .13, d) * smooth(.25, .22, d) * smooth(.42, .47, y) * smooth(.7, .65, y);
   return [
-    min(1, .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .55 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
-    min(1, .6 * lips + .13 * smile + .015 * frown + here * (.85 * L.smile * smile + .45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .8 * L.mouth ** 2 * cheek + .16 * all)),
+    min(1, .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .8 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .5 * L.mouth * skin * (1 - front) + .14 * all)),
+    min(1, .6 * lips + .03 * smile + .015 * frown + here * (.85 * L.smile * smile + .45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .6 * L.mouth * skin + .8 * L.mouth ** 2 * cheek + .16 * all)),
   ];
 }
 
