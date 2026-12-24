@@ -197,7 +197,7 @@ def keep(part, worn, before, after, faces, loose, gap=.003, reach=.04):
         if np.isfinite(near).mean() < .1:
             continue
         if np.nanmedian(near) < 0:
-            for i in piece:
+            for i, side in zip(piece, near):
                 # Straight back through the sheet. The points on the edge of a
                 # pocket look sideways and would never meet it that way.
                 at, out, _, _ = tree.find_nearest(now[i].tolist(), reach)
@@ -205,8 +205,8 @@ def keep(part, worn, before, after, faces, loose, gap=.003, reach=.04):
                     continue
                 off, out = now[i]-np.array(at), np.array(out)
                 above = off @ out
-                # What only passes the hem is not under the sheet.
-                if above > -gap and np.linalg.norm(off-above*out) < .0005+.5*abs(above):
+                # What only passes the hem or a vent is not under the sheet.
+                if above > -gap and np.linalg.norm(off-above*out) < .0005+(.5 if side < 0 else .1)*abs(above):
                     now[i] -= (above+gap)*out
         elif loose:
             now[piece] = follow(now[piece], before, after, faces)
