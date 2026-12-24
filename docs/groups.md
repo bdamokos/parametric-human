@@ -38,7 +38,7 @@ Plan once, then ask for any second in any order. The same people and seed give t
 | `obstacles` | Walls `{ from, to }` with the room on their left, and tables `{ x, z, radius }` or `{ x, z, size: [w, d], yaw }`. Add `table: true` where people stand close to it. A table at the `middle` stays there and the group stands around it. With its `height` in metres, for instance 1.1, hands come to rest on a high table now and then. |
 | `clear` | Ways that stay free, `{ from, to, wide }`, such as the way through a door |
 | `passers` | People who walk past, `{ person, at, from, to }`. They go round the group. |
-| `turns` | Who speaks when: `{ speaker, at, until, addressee }`. A turn without an `addressee` is for everybody. Leave `turns` out and the seed decides. |
+| `turns` | Who speaks when: `{ speaker, at, until, addressee }`. A turn without an `addressee` is for everybody. With `aside: true` the two talk beside the others, at the same time as them. Leave `turns` out and the seed decides. |
 
 A person with `arrive` and `from` walks up from there at that second. One with `leave` and `to` takes leave.
 
@@ -66,6 +66,8 @@ Whoever leaves says so with the body first: half a step back and a turn away, th
 | `lean`, `tilt` | How far the trunk leans forward and the head tilts to the left shoulder, in degrees |
 
 Eyes go first, then the head, then, for a look far to the side, the shoulders. The feet stay until somebody has to move anyway. Heads and shoulders keep following the talk during small steps.
+
+Among four or more, two neighbours now and then talk aside for a few seconds. They turn head and shoulders to each other and lean in, while their feet stay with the group. The others carry on without them. `plan.asides` lists these, `{ at, until, who }`.
 
 Whoever takes the floor sometimes moves their weight to the other leg, and sometimes a few of the others do the same a little later, never all of them. `plan.shifts[i]` lists these as `{ at, until }`. `plan.rests[i]` lists the hands on a table, `{ at, until, side }`. A hand leaves it for a gesture and before a step.
 
@@ -105,6 +107,8 @@ People who talk together keep a space between them that each can reach and look 
 | Head starts after the eyes | 55 ms | [Eye–head coordination](ocular-gaze.md) |
 | Head takes this part of a look aside | 69% | [Stiefelhagen and Zhu 2002](https://doi.org/10.1145/506443.506634) |
 | Shoulders follow | From 30° on, a quarter of a second later | Chosen |
+| Two talk aside | Among four or more | One conversation rarely holds more than about four ([Dunbar et al. 1995](https://doi.org/10.1007/BF02912493)). How often and how long is chosen. |
+| Feet stay with the group meanwhile | Shoulders turn half of the way to the other | [Schegloff 1998](https://www.jstor.org/stable/40971262) on turning only the upper body for something that will soon be over. The half is chosen. |
 | Weight moves to the other leg as a turn begins | For 27% of the turns, within 2.5 s | [Cassell et al. 2001](https://aclanthology.org/P01-1016/). That four in ten spread to others, one or two seconds apart, is chosen. |
 | Lean of a listener, tilt of the head | Up to 8° around a slight forward lean, up to 12° | Chosen |
 | Newcomers who take a gap as it is | 6 of 10, where it is wide enough | Chosen |

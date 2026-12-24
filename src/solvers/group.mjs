@@ -3,7 +3,7 @@
 // Planned once from the outlines and a seed. Every question about a second is
 // answered from the plan, in any order.
 import { randomOf } from './conversation-timing.mjs';
-import { EYES, follow, HEAD, HEAD_SHARE, LAG, leaning, planGlances, planLeans, planShifts, planTurns, trunkFor } from './group-attention.mjs';
+import { asidesOf, company, EYES, follow, followed, HEAD, HEAD_SHARE, LAG, leaning, planGlances, planLeans, planShifts, planTurns, trunkFor } from './group-attention.mjs';
 import { faceToFace, gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
 import { planRests } from './group-table.mjs';
 import { depth, halfWidth } from './outline.mjs';
@@ -34,7 +34,8 @@ const PERSON = ['arrive', 'from', 'leave', 'to'];
  * `table: true` where people may stand close. Give a high table its `height` and
  * hands come to rest on it. `clear` are ways { from, to, wide }
  * that stay free. `passers` walk past: { person, at, from, to }. `turns` say who
- * speaks: { speaker, at, until, addressee }. Without them a seed decides.
+ * speaks: { speaker, at, until, addressee }, with `aside: true` for two who talk
+ * beside the others. Without them a seed decides.
  */
 export function planGroup(plan) {
   known(plan, ['people', 'middle', 'shape', 'facing', 'relation', 'noise', 'obstacles', 'clear', 'turns', 'passers', 'duration', 'seed'], 'planGroup');
@@ -42,6 +43,7 @@ export function planGroup(plan) {
   if (!SHAPES[shape]) throw RangeError(`Unknown shape "${shape}". There are ${Object.keys(SHAPES).join(', ')}.`);
   if (!RELATIONS[relation]) throw RangeError(`Unknown relation "${relation}". There are ${Object.keys(RELATIONS).join(', ')}.`);
   for (const { speaker, addressee } of plan.turns ?? []) for (const who of [speaker, addressee ?? speaker]) if (!people[who]) throw RangeError(`A turn names person ${who}. There are 0 to ${people.length - 1}.`);
+  if (plan.turns?.some(({ aside, addressee }) => aside && addressee === undefined)) throw RangeError('A turn aside needs an `addressee`.');
   const { arc: part = 360, wider = 1 } = SHAPES[shape], arc = part * DEG, open = facing * DEG, random = randomOf(seed, 'places');
   const table = obstacles.find(({ table }) => table), fixed = !!table && hypot(table.x - middle.x, table.z - middle.z) < .3;
   // How somebody stands in a group, drawn once.
@@ -425,11 +427,11 @@ export function planGroup(plan) {
     return [...ways[0].points, ...end];
   }
 
-  const turns = plan.turns ?? planTurns({ present, duration, seed });
-  const result = { kind: 'group', people: tracks, turns, middles, present, duration, late };
-  result.glances = people.map((_, i) => planGlances(i, turns, { present, duration, seed, notes: notes[i] }));
+  const turns = plan.turns ?? planTurns({ present, place: (i, t) => placeAt(tracks[i], t), duration, seed }), asides = asidesOf(turns);
+  const result = { kind: 'group', people: tracks, turns, asides, middles, present, duration, late };
+  result.glances = people.map((_, i) => planGlances(i, followed(turns, asides, i), { present: t => company(asides, i, t, present), duration, seed, notes: notes[i] }));
   result.shifts = planShifts(turns, { count: people.length, present, duration, seed });
-  result.leans = planLeans(turns, { count: people.length, present, duration, seed });
+  result.leans = planLeans(turns, { asides, count: people.length, duration, seed });
   // How far each glance turns, which decides how long it takes.
   result.glances.forEach((list, i) => list.forEach((g, k) => {
     const to = aim(result, i, g, g.at), was = k ? aim(result, i, list[k - 1], g.at) : to;
@@ -514,7 +516,7 @@ function attend(plan, i, t, own) {
   const value = g => aim(plan, i, g, t, own);
   const eyes = follow(list, t, { lag: LAG.eyes, long: g => EYES(g.angle), value });
   const head = follow(list, t, { lag: LAG.head, long: g => HEAD(g.angle), value: g => value(g).map(x => x * (g.away ? .55 * HEAD_SHARE : HEAD_SHARE)) });
-  const trunk = follow(list, t, { lag: LAG.trunk, long: g => .5 + HEAD(g.angle), value: g => [g.away ? 0 : trunkFor(value(g)[0])] });
+  const trunk = follow(list, t, { lag: LAG.trunk, long: g => .5 + HEAD(g.angle), value: g => [g.away ? 0 : trunkFor(value(g)[0], g.near)] });
   const now = list.findLast(({ at }) => at <= t) ?? list[0], [lean, tilt] = leaning(plan.leans[i], t).map(x => x * free);
   return { looksAt: free > .5 ? now.to ?? null : null, free, ahead: own.head ?? own.yaw, eyes: eyes.map(x => x * free), head: head.map(x => x * free), trunk: trunk[0] * free * roomAt(track, t), lean, tilt };
 }
@@ -528,6 +530,6 @@ function attend(plan, i, t, own) {
 export function sampleGroup(plan, i, t) {
   const own = trackAt(plan.people[i], t);
   if (!own) return null;
-  const { speaker, addressee } = plan.turns.findLast(({ at, until }) => at <= t && t < until) ?? {}, { turned = ELSEWHERE, ...feet } = own;
-  return { ...feet, speaks: speaker === i, addressed: speaker !== undefined && speaker !== i && (addressee ?? i) === i, ...turned };
+  const { turned = ELSEWHERE, ...feet } = own, now = plan.turns.filter(({ at, until }) => at <= t && t < until), near = company(plan.asides, i, t, plan.present);
+  return { ...feet, speaks: now.some(({ speaker }) => speaker === i), addressed: now.some(({ speaker, addressee = i }) => speaker !== i && addressee === i && near.includes(speaker)), ...turned };
 }

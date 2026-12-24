@@ -153,7 +153,8 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
     // Hands on wheels keep the shoulders where they are.
     const held = outline.rides || track.person.support || outline.grips, round = held ? 0 : trunk, bent = held ? 0 : lean;
     const hold = round || bent ? holdHands(human, frame.handUse) : null;
-    side.set(cos(yaw), 0, sin(yaw));
+    // They lean to where the shoulders face.
+    side.set(cos(yaw - round * DEG), 0, sin(yaw - round * DEG));
     for (const name of spine) {
       turn(bones[name], up, round / spine.length);
       turn(bones[name], side, bent / spine.length);

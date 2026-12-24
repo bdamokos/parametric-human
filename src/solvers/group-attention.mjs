@@ -7,13 +7,14 @@ import { smoothstep } from './vectors.mjs';
 /**
  * A talk among those present: [{ speaker, at, until, addressee }], seconds.
  * `present(t)` lists who can speak then. Without an `addressee` a turn is for
- * everybody.
+ * everybody. Among four or more, two neighbours sometimes talk beside the others
+ * for a while. Their turns have `aside: true`. `place(i, t)` is where one stands.
  */
-export function planTurns({ present, duration, seed = 0 }) {
-  const random = randomOf(seed, 'turns'), turns = [];
-  let t = -.6 - 2 * random(), last = null, before = null;
+export function planTurns({ present, place, duration, seed = 0 }) {
+  const random = randomOf(seed, 'turns'), beside = randomOf(seed, 'asides'), turns = [];
+  let t = -.6 - 2 * random(), last = null, before = null, apart = { until: 0, who: [] };
   while (t < duration) {
-    const there = present(Math.max(0, t)), others = there.filter(i => i !== last);
+    const there = present(Math.max(0, t)).filter(i => t > apart.until || !apart.who.includes(i)), others = there.filter(i => i !== last);
     if (!others.length) {
       last = null;
       t += 1;
@@ -25,9 +26,56 @@ export function planTurns({ present, duration, seed = 0 }) {
     const listeners = there.filter(i => i !== speaker), addressee = listeners.length < 2 ? listeners[0] : random() < .5 ? listeners.includes(last) && random() < .7 ? last : listeners[Math.floor(random() * listeners.length)] : undefined;
     turns.push({ speaker, at: t, until: t + long, ...addressee !== undefined && { addressee } });
     [before, last] = [last, speaker];
+    if (listeners.length > 2 && t > apart.until + 6 && beside() < ASIDE.chance * (listeners.length - 1)) {
+      const at = t + .3 + 1.2 * beside(), until = at + 5 + 8 * beside(), who = neighbours(listeners.filter(i => i !== addressee && present(until + 1).includes(i)), i => place(i, at), beside);
+      if (who) turns.push(...exchange(who, at, (apart = { until, who }).until, beside));
+    }
     t += long + (random() < .3 ? -.25 * random() : .05 + .45 * random() ** 2);
   }
+  return turns.sort((a, b) => a.at - b.at);
+}
+
+// Two who stand side by side, or null.
+const ASIDE = { chance: .06, reach: 1.1, trunk: .5, gap: 3 };
+function neighbours(list, place, random) {
+  const pairs = list.flatMap((a, k) => list.slice(k + 1).map(b => ({ who: random() < .5 ? [a, b] : [b, a], far: Math.hypot(place(a).x - place(b).x, place(a).z - place(b).z) }))).filter(({ far }) => far < ASIDE.reach);
+  return pairs.length ? to(pairs, random).who : null;
+}
+// A few short turns between the two.
+function exchange([a, b], at, until, random) {
+  const turns = [];
+  for (let t = at, [speaker, addressee] = [a, b]; t < until; [speaker, addressee] = [addressee, speaker]) {
+    const end = Math.min(until, t + .8 + 2.4 * random());
+    turns.push({ speaker, addressee, at: t, until: end, aside: true });
+    t = end + .1 + .3 * random();
+  }
   return turns;
+}
+
+/** When two of them talk beside the others, as [{ at, until, who }]. */
+export function asidesOf(turns) {
+  const list = [];
+  for (const { speaker, addressee, at, until = at + 3, aside } of turns) if (aside) {
+    const known = list.findLast(({ who }) => who.includes(speaker) && who.includes(addressee));
+    if (known && at < known.until + ASIDE.gap) known.until = Math.max(known.until, until);
+    else list.push({ at, until, who: [speaker, addressee] });
+  }
+  return list;
+}
+// Those who talk with person `i` at a second, themselves among them.
+export function company(asides, i, t, present) {
+  const now = asides.filter(({ at, until }) => at <= t && t < until);
+  return now.find(({ who }) => who.includes(i))?.who ?? present(t).filter(j => !now.some(({ who }) => who.includes(j)));
+}
+// The turns that person `i` follows: while two talk aside, theirs alone. Then
+// they come back to whoever speaks to all.
+export function followed(turns, asides, i) {
+  const mine = asides.filter(({ who }) => who.includes(i)), within = t => mine.find(({ at, until }) => at <= t && t < until);
+  return turns.flatMap(turn => {
+    if (turn.aside) return [turn.speaker, turn.addressee].includes(i) ? [turn] : [];
+    const busy = within(turn.at), back = busy ?? mine.find(({ at }) => at > turn.at && at < turn.until), rest = back && turn.speaker !== i && back.until + 1 < turn.until ? [{ ...turn, at: back.until + .2 }] : [];
+    return busy ? rest : [turn, ...rest];
+  }).sort((a, b) => a.at - b.at);
 }
 
 // Somewhere beside the faces, in degrees to the left and down.
@@ -38,10 +86,13 @@ const aside = random => ({ yaw: (random() < .5 ? -1 : 1) * (14 + 26 * random()),
  * index of somebody, `away` a direction beside the faces.
  */
 export function planGlances(i, turns, { present, duration, seed = 0, notes = [] }) {
-  const random = randomOf(seed, 'glances', i), list = [], look = (at, to) => list.push(typeof to === 'number' ? { at, to } : { at, away: to });
+  const random = randomOf(seed, 'glances', i), list = [];
+  let near = false;
+  const look = (at, to) => list.push(typeof to === 'number' ? { at, to, ...near && { near } } : { at, away: to });
   turns.forEach((turn, k) => {
     const { speaker, at, until = at + 3, addressee } = turn, end = turns[k + 1]?.at ?? until, before = turns[k - 1], there = present(Math.max(0, at)).filter(j => j !== i);
     if (!there.length || !present(Math.max(0, at)).includes(i)) return;
+    near = !!turn.aside;
     if (speaker === i) {
       // Many look away as they start, and come back to a face before they end.
       let t = at - .1;
@@ -62,7 +113,7 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
         }
         if (there.length > 1) face = there.filter(j => j !== to)[Math.floor(random() * (there.length - 1))];
       }
-      look(Math.max(at + .2, close), addressee ?? turns[k + 1]?.speaker ?? to(there, random));
+      look(Math.max(at + .2, close), addressee ?? there.find(j => j === turns[k + 1]?.speaker) ?? to(there, random));
       return;
     }
     // Listeners turn to the next speaker around the end of the turn before,
@@ -114,19 +165,20 @@ export const shifted = ({ at, until }, t) => smoothstep((t - at) / SHIFT.long) -
 // long, people lean in or back a little and hold the head another way, each at
 // their own moment. For each person a list of [{ at, lean, tilt }], degrees
 // forward and to the left shoulder.
-const LEAN = { talk: 2, addressed: 3, others: 0, vary: 8, tilt: 12, long: 1.6 };
-export function planLeans(turns, { count, present, duration, seed = 0 }) {
-  return Array.from({ length: count }, (_, i) => {
+const LEAN = { talk: 2, addressed: 3, aside: 5, others: 0, vary: 8, tilt: 12, long: 1.6 };
+export function planLeans(turns, { asides = [], count, duration, seed = 0 }) {
+  return Array.from({ length: count }, (_, i) => planLean(followed(turns, asides, i), i));
+  function planLean(turns, i) {
     const random = randomOf(seed, 'leans', i), bell = () => (random() + random() + random() - 1.5) / 1.5, list = [];
     for (let k = 0, at = -3; at < duration;) {
       while (turns[k + 1]?.at <= at + .5) k++;
-      const { speaker, addressee } = turns[k] ?? {}, much = speaker === i ? LEAN.talk : addressee === i ? LEAN.addressed : LEAN.others;
+      const { speaker, addressee, aside } = turns[k] ?? {}, much = aside ? LEAN.aside : speaker === i ? LEAN.talk : addressee === i ? LEAN.addressed : LEAN.others;
       list.push({ at, lean: much + LEAN.vary * bell(), tilt: LEAN.tilt * bell() });
       const next = turns[k + 1]?.at + .2 + 1.6 * random(), sooner = at + 4 + 6 * random();
       at = Math.max(at + 2.5, random() < .7 && next < sooner + 3 ? next : sooner);
     }
     return list;
-  });
+  }
 }
 export const leaning = (list, t) => follow(list, t, { lag: 0, long: () => LEAN.long, value: ({ lean, tilt }) => [lean, tilt] });
 
@@ -142,8 +194,9 @@ export const LAG = { eyes: 0, head: .055, trunk: .25 };
 export const HEAD_SHARE = .69;
 
 // How far the trunk turns with a look at `angle` degrees. Up to 30 degrees the
-// head does it alone.
-export const trunkFor = angle => Math.sign(angle) * .35 * Math.max(0, Math.abs(angle) - 30);
+// head does it alone. For a talk aside the shoulders turn to the other, while the
+// feet stay with the group.
+export const trunkFor = (angle, near) => near ? ASIDE.trunk * angle : Math.sign(angle) * .35 * Math.max(0, Math.abs(angle) - 30);
 
 /**
  * Follow a list of goals: each takes over from the last from `goal.at + lag` on,

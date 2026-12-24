@@ -99,6 +99,20 @@ test('listeners turn to the next speaker one after the other, eyes first', () =>
   assert.ok(spread.reduce((a, b) => a + b) / spread.length > .25, 'everybody turns at once');
 });
 
+test('two talk aside while the others carry on', () => {
+  const people = cast([woman, man, woman, man, woman]), plan = planGroup({ people, duration: 40, turns: [{ speaker: 0, at: 1, until: 30 }, { speaker: 2, addressee: 3, at: 8, until: 12, aside: true }, { speaker: 3, addressee: 2, at: 12.3, until: 16, aside: true }] });
+  assert.deepEqual(plan.asides, [{ at: 8, until: 16, who: [2, 3] }]);
+  const share = (who, whom, from, until) => { let n = 0, all = 0; for (let t = from; t < until; t += .2) for (const i of who) (all++, n += whom.includes(sampleGroup(plan, i, t).looksAt)); return n / all; };
+  assert.ok(share([2, 3], [2, 3], 9, 16) > .6, 'the two look at each other');
+  assert.ok(share([1, 4], [0], 9, 16) > .5, 'the others listen to the speaker');
+  assert.ok(share([2, 3], [0], 18, 29) > .5, 'the two come back to the speaker');
+  const feet = t => trackAt(plan.people[2], t).yaw;
+  assert.ok(Math.abs(feet(14) - feet(7)) < .01, 'the feet stay with the group');
+  const { speaks, addressed } = sampleGroup(plan, 2, 10);
+  assert.ok(speaks && sampleGroup(plan, 0, 10).speaks && !addressed && sampleGroup(plan, 3, 10).addressed && sampleGroup(plan, 1, 10).addressed);
+  assert.throws(() => planGroup({ people, turns: [{ speaker: 0, at: 1, until: 3, aside: true }] }), /addressee/);
+});
+
 test('a change of posture sometimes spreads, never to everybody', () => {
   const all = [0, 1, 2, 3, 4], turns = Array.from({ length: 200 }, (_, k) => ({ speaker: k % 5, at: 25 * k, until: 25 * k + 20 }));
   const shifts = planShifts(turns, { count: 5, present: () => all, duration: 5000, seed: 1 });
