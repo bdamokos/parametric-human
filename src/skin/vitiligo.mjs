@@ -119,7 +119,7 @@ function patch(seeds, seed, strength, { melanin, blood }) {
       let all = max(smooth(-.45, .45, deep), half);
       for (const [x, y, z, r, brown] of back) if (abs(p[1] - y) < .006) all *= 1 - brown * exp(-((1000 * hypot(a - x, b - y, .5 * (p[2] - z)) / r) ** 2));
       out[0] = lerp(out[0], bare * (1 + .7 * rough(u / 9, v / 9, seed + 9)) - melanin, all);
-      out[1] = lerp(out[1], pale + .32 * rough(u / 9, v / 9, seed + 8) - blood, all);
+      out[1] = lerp(out[1], pale + .2 * rough(u / 10, v / 10, seed + 8) - blood, all);
       out[6] = max(out[6], all);
     },
   };
