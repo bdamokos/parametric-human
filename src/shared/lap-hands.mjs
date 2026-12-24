@@ -153,7 +153,7 @@ export function relaxFingers(skeleton, side) {
 
 // How far the fingers fan out on a rail and on a lap, in radians towards the
 // little finger, so that each lies beside the next.
-const railFan = [0, -.055, -.015, .08, .14], lapFan = [0, -.03, -.008, .045, .08];
+const railFan = [0, -.055, -.015, .08, .14], lapFan = [0, -.04, -.01, .06, .11];
 
 // The palm and distal pads do not lie in a plane. Start with a relaxed
 // arch, then close each ray independently until the first skin contact.

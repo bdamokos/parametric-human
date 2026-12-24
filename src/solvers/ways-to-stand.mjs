@@ -50,6 +50,8 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
   const pose = (load, body) => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0, joints: joinBody({}, body, 1) } }).pose);
   const plan = (use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'),
     manner: mannerOf(use, chance(30 + k)), height: chance(50 + k), pace: .8 + .5 * chance(40 + k), pose, scale });
+  // Where the head goes meanwhile: to one side, then to the other.
+  const look = k => { const to = chance(60 + k) < .5 ? -1 : 1; return { rest: chance(70 + k), look: [[to * (9 + 9 * chance(80 + k)), 1 + 5 * chance(90 + k)], [-to * (4 + 9 * chance(100 + k)), 5 * chance(110 + k) - 2]] }; };
   const ways = Array.isArray(uses) ? uses.map(plan) : [], left = choices(human);
   while (ways.length < count) {
     const k = ways.length, total = Object.values(left).reduce((a, b) => a + b, 0);
@@ -62,7 +64,7 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
     // other's way do something else.
     if (way.strain < (use === 'crossed' ? .045 : .1) && way.clearance.body > -.03 * scale) ways.push(way);
   }
-  return { ...stance, ways: [null, ...ways], first: Math.floor(chance(20) * (ways.length + 1)), every: 24 + 14 * chance(21) };
+  return { ...stance, ways: [null, ...ways.map((way, k) => ({ ...way, ...look(k) }))], first: Math.floor(chance(20) * (ways.length + 1)), every: 24 + 14 * chance(21) };
 }
 
 // Without hands and clothes: from the legs alone, at once.

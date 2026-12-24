@@ -112,14 +112,15 @@ export function sampleHandUse({ sides, keys, back, shifts, body }, u, load = 0, 
   let at = through(keys, u);
   if (left) at = blend([through(back, left), at, keys.at(-1)], [1, 1 - left, left - 1]);
   const { joints, fingers, bent } = at;
-  const share = step(0, .2), out = blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]);
+  // Each arm leaves how it hangs as it moves. Of two, the first starts later.
+  const shares = Object.fromEntries(sides.map((side, i) => [side, sides.length > 1 && !i ? step(.2, .7) : step(0, .45)])), out = blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]);
   // A shoulder has no share of its own. It starts from where the arm hangs.
   const hung = (left ? back.at(-1) : keys[0]).joints;
   for (const side of sides) {
     const name = 'clavicle_' + side[0];
-    out[name] = blend([out[name], hung[name]], [1, share - 1]);
+    out[name] = blend([out[name], hung[name]], [1, shares[side] - 1]);
   }
-  return { joints: out, fingers, body, bent, armShare: Object.fromEntries(sides.map(side => [side, share])) };
+  return { joints: out, fingers, body, bent, armShare: shares };
 }
 
 // Add to a pose what a use of the hands asks of the rest of the body.
@@ -142,5 +143,37 @@ export function sampleWays({ ways, first, every }, t, { way, load, free = 1, sti
   const k = Math.floor(t / every + .5), since = t - (k - .5) * every, before = at(k - 1), now = at(k);
   if (n < 2) return null;
   if (before && since < before.leaves) return sampleHandUse(before, up(before), load, since / before.leaves);
-  return now && sampleHandUse(now, up(now) * clamp((since - (before?.leaves ?? 0)) / now.seconds, 0, 1), load);
+  return now && sampleHandUse(now, up(now) * clamp((since - (before?.leaves ?? 0) - now.lead) / now.seconds, 0, 1), load);
+}
+
+const soft = x => { const u = clamp(x, 0, 1); return u * u * u * (10 + u * (6 * u - 15)); };
+const pulse = (t, from, top, to) => soft((t - from) / (top - from)) * (1 - soft((t - top) / (to - top)));
+
+// What the rest of the body does about it, `t` seconds after somebody begins to
+// do something with the hands: the trunk gives before the arms start, the chest
+// fills as they rise, the shoulders close round what the hands have found, and
+// a breath out lets them sink. The look goes elsewhere, twice, the eyes ahead of the
+// head, and the weight goes over to the other leg once. All of it ends with the
+// use. Degrees, `shift` from 0 to 1.
+function about({ use, lead, seconds, look, rest = 0 }, t, stays) {
+  const there = lead + seconds, much = use === 'crossed' ? 1 : .35, gone = 1 - soft((t - stays) / 1.1), next = Math.min(there + 2.6 + 2 * rest, .55 * stays), last = Math.min(next + 5 + 4 * rest, stays - 1);
+  const [first, second] = look, turned = t => { const one = soft((t - .1) / .7) - soft((t - next) / .8), two = soft((t - next) / .8) - soft((t - last) / 1); return [0, 1].map(k => first[k] * one + second[k] * two); };
+  const [yaw, pitch] = turned(t), ahead = turned(t + .16);
+  const moved = Math.min(there + 1 + 2 * rest, .45 * stays);
+  return { lean: much * (2.6 * pulse(t, 0, lead + .25, there) + 1.8 * pulse(t, there - .3, there + .15, there + .9)),
+    lift: much * (3 * pulse(t, .1, there - .35, there + .1) - gone * (2.6 * pulse(t, there - .2, there + .75, there + 3.4) + 1.2 * soft((t - there) / 1.5))),
+    protract: much * 4 * pulse(t, there - .35, there + .12, there + 1),
+    yaw, pitch, eyes: { yaw: 1.2 * (ahead[0] - yaw), pitch: 1.2 * (ahead[1] - pitch) },
+    shift: soft((t - moved) / 1.7) - soft((t - stays + .3) / 2), moved };
+}
+
+// The same from the clock of sampleWays, with the moment at which the weight moves.
+export function sampleAbout({ ways, first, every }, t, way) {
+  const n = ways?.length ?? 0;
+  if (n < 2 || way != null) return null;
+  const k = Math.floor(t / every + .5), at = k => ways[((first + k) % n + n) % n], from = k => (k - .5) * every;
+  const parts = [k - 1, k].filter(at).map(k => { const { moved, ...rest } = about(at(k), t - from(k), every); return { ...rest, moved: from(k) + moved }; });
+  if (!parts.length) return null;
+  const sum = key => parts.reduce((total, part) => total + part[key], 0);
+  return { lean: sum('lean'), lift: sum('lift'), protract: sum('protract'), yaw: sum('yaw'), pitch: sum('pitch'), eyes: { yaw: parts.reduce((x, part) => x + part.eyes.yaw, 0), pitch: parts.reduce((x, part) => x + part.eyes.pitch, 0) }, shifts: parts.filter(part => part.shift > 0) };
 }

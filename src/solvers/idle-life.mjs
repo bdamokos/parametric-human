@@ -4,7 +4,7 @@ import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
-import { joinBody, sampleWays, settled, solveStanding, strideOf } from './standing.mjs';
+import { joinBody, sampleAbout, sampleWays, settled, solveStanding, strideOf } from './standing.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -128,6 +128,8 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
   function stanceAt(t) {
     const stance = sampleStance(t, { seed, restlessness, habit });
     if (standing) stance.load = settled(stance.load);
+    // Whoever settles down to something goes over to the other leg once.
+    for (const { shift, moved } of (standing && sampleAbout(standing, t, way)?.shifts) || []) stance.load += shift * (-.85 * Math.sign(settled(sampleStance(moved, { seed, restlessness, habit }).load)) - stance.load);
     if (!asked) return { ...stance, ahead: 0 };
     const { x = 0, z = 0 } = asked(t) ?? {}, load = stance.load + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
     return { ...stance, load: load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)), ahead: .05 * Math.tanh(finite(z) / .05) };
@@ -167,7 +169,10 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const owned = (name, at = t) => Math.max(mask?.(name) ?? 0, mixer?.owned(name, at) ?? 0);
     const gain = motion(finite(t), 'glance'), still = motion(t, 'stance'), view = attention.sample(t);
     const free = Math.min(1, 1 - Math.max(...taken.map(name => owned(name))));
-    const busy = standing?.ways && stance && upright(given) && handsFree(given) ? sampleWays(standing, t, { way, free, load: free * still * stanceAt(t).load, stir: still * ease(.8 * sampleMotorNoise(t, { seed, channel: 98, slowest: .04, fastest: Math.max(.04, Math.min(.5, fastest)) }).value - .6) }) : null;
+    const able = standing?.ways && stance && upright(given) && handsFree(given), busy = able ? sampleWays(standing, t, { way, free, load: free * still * stanceAt(t).load, stir: still * ease(.8 * sampleMotorNoise(t, { seed, channel: 98, slowest: .04, fastest: Math.max(.04, Math.min(.5, fastest)) }).value - .6) }) : null;
+    const mood = able && sampleAbout(standing, t, way), minds = mood ? free * still : 0;
+    // Folded arms ride on the chest, which lifts them with each breath.
+    const rides = 1 + (busy?.body ? 1.8 * busy.bent * Math.min(...Object.values(busy.armShare)) : 0);
     const base = busy ? { ...given, joints: { ...joinBody(given.joints, busy.body, busy.bent), ...busy.joints }, fingers: { ...busy.fingers, ...given.fingers }, armShare: busy.armShare } : given;
     const vary = (channel, slowest, quickest) => sampleMotorNoise(t, { seed, channel, slowest,
       fastest: Math.max(slowest, Math.min(fastest, quickest)) }).value;
@@ -223,12 +228,13 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const jolt = finite(breath.jolt ?? 0);
     for (const [side, sign] of [['l', 1], ['r', -1]]) {
       const collar = joints['clavicle_' + side];
-      joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * (finite(breath.lift) + jolt) + sign * trunk.shrug + 5 * chest.up[side] };
+      joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * (rides * finite(breath.lift) + jolt) + sign * trunk.shrug + 5 * chest.up[side] + (mood ? minds * mood.lift : 0),
+        ...mood && { protract: (collar?.protract ?? 0) + minds * mood.protract } };
     }
     const spine = joints.spine ?? {};
     joints.spine = { ...spine, side: (spine.side ?? 0) + sway + trunk.side + away,
-      lean: (spine.lean ?? 0) + usual * (standing?.spine ?? 0) + .3 * gain * vary(94, .05, 1.6) + 60 * (lean.z - centre) - 120 * chest.z
-        - 120 * finite(breath.lift) - 35 * finite(breath.abdomen) + 250 * jolt,
+      lean: (spine.lean ?? 0) + (mood ? minds * mood.lean : 0) + usual * (standing?.spine ?? 0) + .3 * gain * vary(94, .05, 1.6) + 60 * (lean.z - centre) - 120 * chest.z
+        - 120 * rides * finite(breath.lift) - 35 * finite(breath.abdomen) + 250 * jolt,
       ...trunk.bend && { bend: (spine.bend ?? 0) + trunk.bend }, twist: (spine.twist ?? 0) + .5 * gain * vary(95, .05, .8) + trunk.twist + turn };
     // An explicit world target must retain automatic head aim. Even an
     // empty head entry would disable it in the pose bridge.
@@ -238,15 +244,15 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const scan = .7 * spontaneous * (1 - view.weight) * vary(96, .05, .4);
     if (base.gaze == null) {
       const head = joints.head ?? {};
-      joints.head = { ...head, yaw: (head.yaw ?? 0) + usual * (standing?.head.yaw ?? 0) + 1.7 * scan - .8 * (trunk.twist + turn) + attending * view.head.yaw,
-        pitch: (head.pitch ?? 0) + usual * (standing?.head.pitch ?? 0) + (face.headNodDeg ?? 0) + .25 * spontaneous * vary(97, .1, 1.6) + attending * view.head.pitch,
+      joints.head = { ...head, yaw: (head.yaw ?? 0) + usual * (standing?.head.yaw ?? 0) + 1.7 * scan - .8 * (trunk.twist + turn) + attending * (view.head.yaw + (mood ? minds * mood.yaw : 0)),
+        pitch: (head.pitch ?? 0) + usual * (standing?.head.pitch ?? 0) + (face.headNodDeg ?? 0) + .25 * spontaneous * vary(97, .1, 1.6) + attending * (view.head.pitch + (mood ? minds * mood.pitch : 0)),
         tilt: (head.tilt ?? 0) + usual * (standing?.head.tilt ?? 0) + (face.headTiltDeg ?? 0) - .55 * (sway + trunk.side + away) + attending * view.head.tilt };
     }
     if (!manual) {
       const aim = eyeAim(view, joints);
       pose.eyes = {
-        yaw: (face.gazeYawDeg ?? 0) + 2.8 * scan + gain * eye.eyes.yaw + attending * aim.yaw,
-        pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * aim.pitch,
+        yaw: (face.gazeYawDeg ?? 0) + 2.8 * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? minds * mood.eyes.yaw : 0)),
+        pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * (aim.pitch + (mood ? minds * mood.eyes.pitch : 0)),
       };
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);
     }

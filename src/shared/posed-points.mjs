@@ -1,9 +1,9 @@
 // Points of a mesh in the pose of the moment, for searches that need only some
 // of them.
-import { Matrix4, Mesh, Vector3 } from 'three';
+import { Matrix3, Matrix4, Mesh, Vector3 } from 'three';
 import { wornLevels } from './cloth.mjs';
 
-const morphed = new Vector3(), blend = new Matrix4();
+const morphed = new Vector3(), blend = new Matrix4(), undo = new Matrix3();
 
 // Items that lie close together, in lists of at most `most`. `at` has the place
 // of each, and `cell` is the size of a neighbourhood.
@@ -140,6 +140,12 @@ export function skinner(mesh, ids) {
       }
       boxes[box] = x0; boxes[box + 1] = y0; boxes[box + 2] = z0;
       boxes[box + 3] = x1; boxes[box + 4] = y1; boxes[box + 5] = z1;
+    },
+    // Turn a direction from the world back into the cut of the mesh at a point.
+    back(i, v) {
+      const e = undo.elements.fill(0);
+      for (let j = starts[i]; j < starts[i + 1]; j++) for (let c = 0; c < 9; c++) e[c] += shares[j] * m[links[j] + c];
+      return v.applyMatrix3(undo.invert());
     },
     // The bones that move any of some points.
     movers: list => Uint16Array.from(new Set([...list].flatMap(i => [...links.subarray(starts[i], starts[i + 1])]))),
