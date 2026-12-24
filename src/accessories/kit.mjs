@@ -31,10 +31,11 @@ export const dressedSurfaces = (socket, material) => material === skin || materi
 // index, material } and `finish` adds one draw per material. `measure(socket,
 // material)` chooses the meshes to fit against, by the name of their material
 // (Human_skin, Garment_<slot>, Hair_<style>). `frame` takes world metres to
-// socket metres for parts that build their own meshes.
-export function part(id, sockets, make, { measure = classicSurfaces } = {}) {
+// socket metres for parts that build their own meshes. `options` lists what a
+// recipe may set besides the colour.
+export function part(id, sockets, make, { measure = classicSurfaces, options = [] } = {}) {
   return {
-    sockets,
+    sockets, options: ['color', ...options],
     install({ figure, socket, options, addMesh, own }) {
       const frame = figure.socket(socket).matrixWorld.clone().invert();
       const local = bone => worldPoint(figure.bones[bone]).applyMatrix4(frame).multiplyScalar(1000);

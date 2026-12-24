@@ -13,8 +13,6 @@ const merge = (...parts) => parts.reduce((all, part) => {
   for (const [digit, controls] of Object.entries(part)) all[digit] = { ...all[digit], ...controls };
   return all;
 }, {});
-// The index finger reaches out over the others, each curled a little further than the last.
-const pointing = merge({ index: finger(55, 14, 7, 3) }, { middle: finger(70, 88, 48, 0), ring: finger(77, 92, 51, -3), pinky: finger(82, 96, 54, -8) }, cupped(4, 10));
 // A clenched hand: the fingers squeeze each other and sink into the palm. The
 // bones of the outer palm are shorter, so ring and little finger bend less at
 // the knuckle and all four end up nearly level. The thumb lies across index and
@@ -22,6 +20,8 @@ const pointing = merge({ index: finger(55, 14, 7, 3) }, { middle: finger(70, 88,
 const clenched = { digits: .0016, palm: .0028, angles: merge(four(finger(88, 108, 80, -12), finger(88, 108, 80, -3), finger(75, 108, 80, 8), finger(66, 108, 80, 16)), cupped(5, 20)) };
 const clench = { lead: FINGERS, angles: merge(closed, cupped(5, 14), { thumb: { abduct: 4, flex: 35, roll: -8, mcp: 15, ip: 70 } }),
   contacts: [{ a: 'thumb.pad', b: 'ring.middle.radial', slide: .4, face: .03, gap: -.0015 }], press: { ...clenched, angles: merge(clenched.angles, { thumb: { abduct: 8, flex: 24, roll: 4, mcp: 38, ip: 60 } }) } };
+// Fingers that have nothing to hold bend loosely, each a little further than the last.
+const loose = merge({ middle: finger(50, 68, 30, 0), ring: finger(54, 74, 34, -3), pinky: finger(54, 76, 34, -6) }, cupped(3, 8));
 
 // lead: the digits that take their place first. Later ones close over them.
 // gap: the space between two places, in metres on the unscaled hand.
@@ -43,12 +43,11 @@ export const HANDSHAPES = {
     contacts: [{ a: 'thumb.pad', b: 'index.pad', slide: .3, face: .5 }, { a: 'thumb.pad', b: 'middle.pad', slide: .3, face: .5 }] },
   key_pinch: { lead: FINGERS, angles: merge(four(finger(52, 74, 36, 0), finger(58, 80, 42, 0), finger(62, 82, 44, 0), finger(64, 80, 42, 0)), cupped(3, 8),
     { thumb: { abduct: 8, flex: 12, roll: 4, mcp: 12, ip: 18 } }), contacts: [{ a: 'thumb.pad', b: 'index.middle.radial' }] },
-  // Round the edge of a cloth or a button, closed and ready to close.
-  edge_pinch: { angles: merge(pointing, { thumb: { abduct: 30, flex: 10, roll: 48, mcp: 10, ip: 4 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .004 }] },
-  edge_open: { angles: merge(pointing, { index: finger(52, 10, 5, 3), thumb: { abduct: 30, flex: -6, roll: 44, mcp: 2, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },
-  // The index finger hooks round the edge and the thumb presses from the near side.
-  hook_pinch: { angles: merge(pointing, { index: finger(54, 66, 18, 2), thumb: { abduct: 30, flex: 14, roll: 48, mcp: 18, ip: 14 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .004 }] },
-  hook_open: { angles: merge(pointing, { index: finger(40, 58, 14, 3), thumb: { abduct: 30, flex: -10, roll: 40, mcp: 0, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },
+  // Round the edge of a cloth and round the rim of a button, closed and ready to close.
+  edge_pinch: { angles: merge(loose, { index: finger(45, 45, 14, 3), thumb: { abduct: 30, flex: 10, roll: 48, mcp: 5, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .003, slide: .5, face: .4 }] },
+  edge_open: { angles: merge(loose, { index: finger(32, 35, 10, 3), thumb: { abduct: 30, flex: 0, roll: 48, mcp: 5, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .034, slide: .5, face: .4 }] },
+  button_pinch: { angles: merge(loose, { index: finger(46, 32, 10, 3), thumb: { abduct: 30, flex: 6, roll: 48, mcp: 5, ip: 4 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .019 }] },
+  button_open: { angles: merge(loose, { index: finger(36, 22, 8, 3), thumb: { abduct: 30, flex: -6, roll: 44, mcp: 2, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },
 };
 export const LETTERS = {
   A: { lead: FINGERS, angles: merge(closed, cupped(5, 14), { index: { spread: -8 }, thumb: { abduct: 0, flex: 8, roll: 4, mcp: 0, ip: 0 } }),

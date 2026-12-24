@@ -6,6 +6,7 @@ import { attachMesh } from '../attach.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { finite } from '../math.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
+import { expectNames } from '../shared/pose-names.mjs';
 import { handSurface, nailBeds } from './landmarks.mjs';
 
 const { max, min, abs, exp, sin, cos } = Math;
@@ -16,7 +17,9 @@ const smooth = (a, b, x) => {
 
 // `length` is the free edge past the fingertip in millimetres, `gloss` runs
 // from matt (0) through bare nail (0.4) to polish (1), and `color` paints the plate.
-export function nailOptions({ length = 0, gloss, color } = {}) {
+export function nailOptions(nails = {}) {
+  expectNames(nails, ['length', 'gloss', 'color'], 'nails');
+  let { length = 0, gloss, color } = nails;
   finite(length, 'nails.length');
   if (length < 0 || length > 12) throw new RangeError('Expected nails.length from 0 to 12 mm');
   gloss ??= color === undefined ? .4 : 1;

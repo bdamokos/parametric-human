@@ -42,6 +42,18 @@ test('what a body says about its skin reaches the vertices added to round it', (
   human.dispose();
 });
 
+// With copies for everyone, five people in a room cost 400 MB more.
+test('figures of a base share their morph targets and the picture of a cloth that both wear', () => {
+  const base = syntheticHuman(), [first, second] = ['buzz', 'bob'].map(hair => assembleHuman(base, { level: 'live', hair, wardrobe: ['jeans'] }));
+  const [a, b] = [first, second].map(h => ({ targets: Object.values(skin(h).geometry.morphAttributes).flat(), cloth: h.lod[0].find(m => /^Garment/.test(m.material.name)).material.map }));
+  assert.ok(a.targets.length > 0 && a.targets[0].count > skin(first).geometry.userData.sourceVertexCount);
+  assert.ok(a.targets.every((target, i) => target === b.targets[i]));
+  // Each has a texture to dispose of; the pixels behind it are one.
+  assert.ok(a.cloth !== b.cloth && a.cloth.source === b.cloth.source);
+  first.dispose();
+  second.dispose();
+});
+
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
