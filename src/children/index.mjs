@@ -1,7 +1,7 @@
 // Dressed child figures for street scenes and for studies of reach and
 // sightlines. They have their own bases: each one is a head, two hands and a
 // set of complete outfits. An outfit is always worn.
-import { Color } from 'three';
+import { Color, MathUtils } from 'three';
 import { assembleFigure } from '../assemble.mjs';
 import { contract } from '../contract.mjs';
 import { library as people } from '../library.mjs';
@@ -34,8 +34,8 @@ export const childOutfits = Object.freeze({
 export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', 'pixie', 'bob', 'french_bob', 'lob',
   'ponytail', 'low_ponytail', 'twin_braids', 'side_braid', 'half_up', 'long_straight', 'short_curls', 'curly_bob', 'afro', 'twist_out']);
 
-// A child's skin has finer pores, less shine and shallower folds than an adult's.
-const youngSkin = { oil: .15, pores: .4, creases: .6, moles: .1 };
+// A child's skin has finer pores and less shine than an adult's, and round cheeks fold without a sharp line.
+const youngSkin = age => ({ oil: .15, pores: .4, creases: .15 + .45 * MathUtils.smoothstep(age, 3, 14), moles: .1 });
 
 const own = (table, name) => Object.hasOwn(table, name);
 
@@ -91,7 +91,7 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
       return calm;
     },
   };
-  const figure = assembleFigure('child', dressed, { ...recipe, hair, face: { ...youngFace, ...face }, skin: { ...youngSkin, ...skin }, heightScale: height / mean }, { ...options, registry, library });
+  const figure = assembleFigure('child', dressed, { ...recipe, hair, face: { ...youngFace, ...face }, skin: { ...youngSkin(meta.age), ...skin }, heightScale: height / mean }, { ...options, registry, library });
   const resources = [], simple = !figure.atLeast('cloth', 'woven');
   const materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
