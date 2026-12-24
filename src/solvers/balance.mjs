@@ -94,6 +94,9 @@ export function planBalance({ motion, duration, feet, shoe, height, mass, holds 
   const inside = { heel: shoe.heel + EDGE, toe: shoe.toe - EDGE, half: shoe.half - EDGE / 2 }, middle = f => [(f.left.x + f.right.x) / 2, (f.left.z + f.right.z) / 2 + (shoe.heel + shoe.toe) / 2];
   let now = { left: { ...feet.left }, right: { ...feet.right } }, stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]), home = middle(now), move = null, calm = Infinity;
   const c = [...home], v = [0, 0], turn = [0, 0], spin = [0, 0], felt = [0, 0], settled = [0, 0], dip = [0, 0], start = [...home];
+  // How far the feet have gone from their first places, in the middle of both.
+  // The body leans from there.
+  const gone = t => { const [l, r] = ['left', 'right'].map(side => footAt(steps, side, feet[side], t)); return ['x', 'z'].map(key => (l[key] + r[key] - feet.left[key] - feet.right[key]) / 2); };
   for (let i = 0; i < n * SUB; i++) {
     const t = i * dt, floor = motion(t), a = [floor.x ?? 0, floor.z ?? 0];
     past.push(a);
@@ -105,11 +108,12 @@ export function planBalance({ motion, duration, feet, shoe, height, mass, holds 
       const more = FULL * felt[k] / w2 - lean[k] - settled[k];
       if (!holds.length) lean[k] += settled[k] += more * dt / (more * settled[k] < 0 ? FELT : SETTLE);
     }
+    const base = holds.length ? gone(t) : null;
     let holding = true;
     const forces = holds.map((h, j) => {
-      const force = ['x', 'z'].map((key, k) => soft(part[j] * felt[k] * mass * height / h.height - h.stiffness[key] * ((c[k] - start[k] - lean[k]) * h.height / height + turn[k] * h.above) - h.damping * v[k], h.most[key]));
-      const shoulder = (from, turned) => [0, 1].map(k => from[k] * h.arm.height / height + turned[k] * (h.arm.height - height));
-      if (!taut(h.arm, shoulder([c[0] - start[0], c[1] - start[1]], turn), shoulder(v, spin), force)) holding = false;
+      const force = ['x', 'z'].map((key, k) => soft(part[j] * felt[k] * mass * height / h.height - h.stiffness[key] * (base[k] + (c[k] - start[k] - lean[k] - base[k]) * h.height / height + turn[k] * h.above) - h.damping * v[k], h.most[key]));
+      const shoulder = (from, turned, foot = [0, 0]) => [0, 1].map(k => foot[k] + (from[k] - foot[k]) * h.arm.height / height + turned[k] * (h.arm.height - height));
+      if (!taut(h.arm, shoulder([c[0] - start[0], c[1] - start[1]], turn, base), shoulder(v, spin), force)) holding = false;
       return force;
     });
     // What the hands do to the body's centre.
@@ -170,7 +174,7 @@ export function planBalance({ motion, duration, feet, shoe, height, mass, holds 
   const read = Object.fromEntries(names.map(k => [k, table(lists[k], 1 / HZ)])), pull = pulls.map(list => list.map(l => table(l, 1 / HZ)));
   return { duration, height, mass, start, steps, read,
     feet: t => Object.fromEntries(['left', 'right'].map(side => [side, footAt(steps, side, feet[side], t)])),
-    sample: t => { const u = clamp(t, 0, duration); return { x: read.x(u) - start[0], z: read.z(u) - start[1], turn: { x: read.turnX(u), z: read.turnZ(u) }, dip: read.dip(u), pressure: { x: read.px(u), z: read.pz(u) }, forces: pull.map(([x, z]) => ({ x: x(u), z: z(u) })), margin: -read.gap(u) }; } };
+    sample: t => { const u = clamp(t, 0, duration), x = read.x(u) - start[0], z = read.z(u) - start[1], turn = { x: read.turnX(u), z: read.turnZ(u) }, [dx, dz] = gone(u); return { x, z, base: { x: dx, z: dz }, turn, lean: { x: (x - dx) / height + turn.x, z: (z - dz) / height + turn.z }, dip: read.dip(u), pressure: { x: read.px(u), z: read.pz(u) }, forces: pull.map(([x, z]) => ({ x: x(u), z: z(u) })), margin: -read.gap(u) }; } };
 }
 
 // The foot that is further from where the body falls goes past the other one.
@@ -197,7 +201,7 @@ function giveBack(now, feet, t) {
 function footAt(steps, side, first, t) {
   let at = { ...first, up: 0, planted: true, swing: 0 };
   for (const s of steps) {
-    if (s.side !== side || t <= s.lift) continue;
+    if (s.side !== side || !s.to || t <= s.lift) continue;
     if (t >= s.land) { at = { ...s.to, up: 0, planted: true, swing: 0 }; continue; }
     const u = (t - s.lift) / (s.land - s.lift), w = u * u * u * (10 + u * (6 * u - 15)), mix = key => s.from[key] + (s.to[key] - s.from[key]) * w;
     at = { x: mix('x'), z: mix('z'), yaw: mix('yaw'), up: (.03 + .06 * Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z)) * Math.sin(Math.PI * u) ** 2, planted: false, swing: u };

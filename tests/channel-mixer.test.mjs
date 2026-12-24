@@ -149,6 +149,9 @@ test('a smile fades to its share over the first words, without touching jaw or l
   assert.equal(at(1.5).expr_lip_press, 0);
   assert.equal(at(1.5).expr_jaw_drop, 0);
   near(at(3, { expr_smile_duchenne: 1 }).expr_smile_duchenne, 1); // never past what the speaker asks for in full
+  const both = mixer.mix(3, { morphs: { expr_smile_social_l: .5, expr_smile_duchenne: .5 } }, { speech: { morphs: { expr_lip_pucker: .7 } } }).morphs;
+  assert.ok(both.expr_smile_social_l < .1, 'lips cannot round in a full smile');
+  near(both.expr_smile_duchenne, .3); // or the lids would move with every round vowel
   assert.equal(at(7.5).expr_smile_duchenne, 0);
   const jump = Math.max(...Array.from({ length: 60 }, (_, i) => Math.abs(at(8 + (i + 1) / 30).expr_smile_duchenne - at(8 + i / 30).expr_smile_duchenne)));
   assert.ok(jump < .04 && at(8.9).expr_smile_duchenne === .5, String(jump));

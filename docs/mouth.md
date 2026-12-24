@@ -41,15 +41,15 @@ Weights run from 0 to 1 and add up. [Facial expression](facial-expression.md) dr
 | `alveolar` | Tip on the ridge behind the upper teeth, as in *t*, *d*, *n* and *l* |
 | `sibilant` | Blade just short of that ridge with the tip low, as in *s* |
 | `postalveolar` | Blade raised behind the ridge, as in *sh* |
-| `palatal` | Middle close to the hard palate, as in *ee* |
+| `palatal` | Middle close to the hard palate, tip behind the lower teeth, as in *ee* |
 | `velar` | Back on the soft palate, as in *k* and *g*, and to start a swallow |
 | `retroflex` | Tip curled up and back towards the palate, as in some kinds of *r* |
 | `click`, `click_dental` | Held at the back and at the tip, on the ridge or the teeth, with a hollow between, as in [clicks](speech.md#clicks) |
-| `low` | Flat behind the lower teeth, as in *ah* and a yawn |
+| `low` | Flat, level with the lower teeth and with the tip behind them, as in *ah* and a yawn |
 | `back` | Drawn back and bunched, as in *oo* |
 | `out` | Resting over the lower lip, beyond the teeth |
 
-Where the tongue meets a tooth, the palate or the floor, it flattens against it. The sides of a raised tongue press against the upper teeth.
+Where the tongue meets a tooth, the palate or the floor, it flattens against it. The sides of a raised tongue press against the upper teeth. The floor of the mouth comes up under a tip that rises.
 
 ## Speech
 
@@ -114,7 +114,8 @@ After the weights are set, the runtime measures the lips of the posed figure at 
 
 - Lips lie in front of the teeth of both jaws.
 - Closed lips overlap by a quarter of a millimetre, so nothing shows between them, and by almost a millimetre under a full `expr_lip_seal`. As moist lips do, they cling together until the gap reaches about one millimetre.
-- A tucked lower lip rises or sinks until it touches the edges of the upper front teeth.
+- A tucked lower lip rises or sinks until it touches the edges of the upper front teeth. Beside them the lips draw close.
+- Rounded lips leave a small opening in the middle and stay together on both sides of it.
 - The tongue stays between the palate, the teeth and the floor.
 
 `node scripts/mouth-contact.mjs <bases>` measures this on faces that mix every identity target at random, each wearing a random emotion while it speaks with a random jaw opening. On 80 faces from both bases:
@@ -122,11 +123,11 @@ After the weights are set, the runtime measures the lips of the posed figure at 
 | Contact | Median gap | Worst gap |
 | --- | --- | --- |
 | Lips in *p*, *b*, *m*, from three sides and at both levels of detail | Closed | Closed |
-| Lower lip to upper teeth in *f*, *v* | 0.00 mm | 0.02 mm |
-| Tongue to teeth, ridge or palate in *th*, *t*, *sh*, *ee* | 0.02 mm | 0.04 mm |
+| Lower lip to upper teeth in *f*, *v* | 0.00 mm | 0.01 mm |
+| Tongue to teeth, ridge or palate in *th*, *t*, *sh*, *ee* | 0.03 mm | 0.05 mm |
 | Tongue to ridge or palate in *s*, *k* and curled *r* | 0.21 mm | 0.21 mm |
 
-The lips enter the teeth by at most 0.33 mm, in a wide *ee* at the corners. The tongue stays clear of them.
+The lips enter the teeth by at most 0.41 mm. The tongue stays clear of them.
 
 `figure.mouth` reports the result of the last pose: `jaw` in radians, `opening` and `bite` in millimetres and `contact`, the number of tongue vertices that press against something.
 
@@ -143,7 +144,7 @@ The lips enter the teeth by at most 0.33 mm, in a wide *ee* at the corners. The 
 
 The male teeth are 5% larger. Every part follows the [identity targets](../CONTRACT.md#morph-targets) of the head by one shared transform, so the bite stays aligned on narrow, wide, young and old faces.
 
-Lips change from matte skin at the outer border to a wet inner edge, with fine vertical furrows between. Light inside the mouth falls off with the opening between the lips. The colour of the inner cheeks does not depend on the skin tone.
+Lips change from matte skin at the outer border to a wet inner edge, with fine vertical furrows between. Light inside the mouth comes from the front and falls off with the opening between the lips. In the depth a dark red is left, as from light through the cheeks. The colour of the inner cheeks does not depend on the skin tone.
 
 ## Detail
 
