@@ -44,7 +44,7 @@ for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with 
 });
 
 for (const [name, ground] of Object.entries({ 'down stairs': stairs(-.17), 'over cobbles': groundCobbles({ seed: 3 }),
-  'onto ice': { height: () => 0, friction: (x, z) => z > 1.5 ? .1 : .8 }, 'up a kerb': solvers.groundStairs({ rise: .14, run: 5, count: 1, start: 1 }) })) test('a walk ' + name + ' is continuous', () => {
+  'onto ice': { height: () => 0, friction: (x, z) => z > 1.5 ? .1 : .8 }, 'up a kerb': groundStairs({ rise: .14, run: 5, count: 1, start: 1 }) })) test('a walk ' + name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...walking });
 });
