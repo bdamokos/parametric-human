@@ -14,7 +14,7 @@ const HOLD = .045;      // Longer than one frame at 24 fps.
 const PRESS = .3;       // Pressed lips take this share of their opening to let go of each other,
 const SHUT = .065;      // so they meet this long before they part, or HOLD where sounds crowd
 const BRIEF = .1;       // and after a vowel up to this long, which would go under.
-const STRESSED = .8;    // Closing may take this share of a stressed vowel, and all of another.
+const STRESSED = .7;    // Closing may take this share of a stressed vowel, and all of another.
 const SHARED = .035;    // Seconds that lips closing beside a vowel take from its time to open.
 const LOOKAHEAD = .3;   // Rounding starts this early, if nothing stands in its way.
 const MERGE = .1;       // Lips that close twice within this time stay closed.
@@ -160,8 +160,9 @@ function averages(sounds, { jaw, lips, round, slow }) {
       if (name === 'lips') values = values.map(x => x * lips);
       if (name === 'round') values = values.map(x => x * lips * min(1, round));
       // A mouth that was shut opens with the release, and is open after a third of the vowel.
-      const opens = sound.vowel && past?.lips === 'seal';
-      keys.push({ start: opens ? min(sound.start, letsGo(past)) : sound.start, end: sound.end, values, weight, ...opens && name !== 'round' && { lag: max(.02, (sound.end - sound.start) / 3) } });
+      // It hurries out of an s or sh too when it has to close again.
+      const shut = past?.lips === 'seal', opens = sound.vowel && (shut || past?.teeth && sounds[i + 1]?.lips === 'seal');
+      keys.push({ start: opens && shut ? min(sound.start, letsGo(past)) : sound.start, end: sound.end, values, weight, ...opens && name !== 'round' && { lag: max(.02, (sound.end - sound.start) / 3) } });
     }
     // The mouth rests before the first sound and after the last.
     const rest = { values: Array(size).fill(0), weight: 1 };
@@ -299,7 +300,7 @@ export function planSpeech(segments, { effort = 'normal', notation = 'ipa' } = {
   const chosen = effortOf(effort), sounds = soundsOf(segments, notation);
   const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }) => lips ? Infinity : vowel ? max(QUICK, end - start) : teeth ? max(HISS, .5 * (end - start)) : Infinity });
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
-  const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07);
+  const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07, { room: ({ vowel, start, end }) => vowel ? max(.05, .5 * (end - start)) : Infinity });
   return {
     start: sounds[0]?.start ?? 0, end: sounds.at(-1)?.end ?? 0,
     tracks: averages(sounds, chosen), gestures: { lips, tongue, teeth, clicks: clickMoves(sounds) }, ...phrasing(sounds),
