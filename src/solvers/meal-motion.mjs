@@ -110,6 +110,9 @@ export function mealPath(motion, hand, ease) {
       const ready = ease(time / (lift - .12)) * ease((lift + bite + .69 - time) / .69);
       const close = time - lift;
       const openJaw = ease((time - .39) / .64) * (1 - ease((close - (pin ? .06 : .23)) / .32));
+      // The lips strip the fork while the teeth still have room for the
+      // tines. Let the jaw follow only once the empty fork is on its way.
+      const strip = pin ? ease((close - .08) / .19) * (1 - ease((close - .35) / .24)) : 0;
       const eaten = ease((close - .25) / .27);
       const cycles = clamp((time - lift - bite) / chew, 0, 1);
       const pulse = Math.sin(4 * Math.PI * Math.min(1, cycles / .78)) ** 2 * (1 - .45 * cycles);
@@ -153,7 +156,7 @@ export function mealPath(motion, hand, ease) {
         meal.withdrawal = .046 * ease((close - .18) / .37) * ease((lift + bite + .78 - time) / .54);
         offset.z += .046 * entering + meal.withdrawal;
       }
-      const face = { approach: travel, ready, openJaw, pulse, swallow, seal, glance, eaten, handheld, meal };
+      const face = { approach: travel, ready, openJaw, strip, pulse, swallow, seal, glance, eaten, handheld, meal };
       if (!cut) return { ...face, rotation, offset };
       // The fork stays with the portion. Park the blade clear of the
       // fingers during the bite and return over the next cut on the exhale.
@@ -171,15 +174,17 @@ export function mealPath(motion, hand, ease) {
 }
 
 export function eating(entry, move) {
-  const { openJaw, ready, pulse, swallow, glance, meal } = move;
+  const { openJaw, strip, ready, pulse, swallow, glance, meal } = move;
   const tracking = (1 - ready) * (1 - glance);
   entry.gaze.headWeight *= tracking;
   entry.gaze.weight *= tracking;
   entry.eyes = { yaw: 0, pitch: 19 * ready - 4 * glance };
   entry.joints.spine.lean += (meal ? 14 : 6) * ready;
   entry.joints.head = { ...entry.joints.head, pitch: ready * (meal ? 15 : 9) + pulse * 1.6 - swallow * 3 };
-  entry.morphs = { ...entry.morphs, jaw_open: .61 * openJaw + .20 * pulse,
-    expr_lip_seal: move.seal, expr_lip_part: .25 * openJaw, expr_cheek_puff_l: .18 * pulse,
+  entry.tongue = { ...entry.tongue, low: .72 * openJaw, velar: .85 * swallow };
+  entry.morphs = { ...entry.morphs, jaw_open: .61 * openJaw + .15 * strip + .20 * pulse,
+    expr_lip_seal: move.seal, expr_lip_part: .25 * openJaw, expr_lip_press: .21 * strip,
+    expr_cheek_puff_l: .18 * pulse,
     expr_lip_pucker: .22 * swallow };
 }
 

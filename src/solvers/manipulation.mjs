@@ -489,11 +489,11 @@ export function planManipulation(human, object, options = {}) {
       // clears the neck, let it follow the hand without raising the elbow.
       const threaded = fit.braced && keep && move.lifted * object.motion.rise < clearance;
       const turning = wall && (!spec.highLock || progress === 1);
-      // The blade stays aligned with the cut and then rests near the
-      // plate. A small roll of the wrist lifts the thumb off the handle.
-      const knife = spec.style === 'cutting' && !spec.serving;
+      // A small wrist error lifts the thumb off a table knife or moves
+      // the far end of a long utensil clear of the lips.
+      const flatware = spec.style === 'cutting' || spec.serving;
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress,
-        holdOrientation: !!writing || knife || !held && (turning || sip || spec.pour || threaded) };
+        holdOrientation: !!writing || flatware || !held && (turning || sip || spec.pour || threaded) };
       hands[side] = { open, values, part: spec.part.id };
     }
     if (support) {

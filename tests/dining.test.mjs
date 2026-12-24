@@ -225,6 +225,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       const chewing = sample(arrival + .94);
       assert.equal(piece.visible, false);
       assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
+      assert.ok(human.mouth.opening < 1, 'lips part with the jaw while chewing');
       const raised = sample(arrival + .03);
       assert.ok(piece.visible && human.mouth.opening > 8);
       // The centre of a roll is well outside the mouth. The bite itself
@@ -314,6 +315,13 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     }
     assert.deepEqual(sample(middle).moving, frame.moving);
     if (name === 'glass') {
+      // The lower lip comes down to receive the rim. A closed pout
+      // throughout the lift can pass the distance check on its own.
+      const [, , arrival, , leave] = readObject(object, hand).checkpoints;
+      sample(plan.contact + arrival);
+      assert.ok(human.mouth.opening > 2, 'lips stay shut as the rim arrives');
+      sample(plan.contact + arrival + .74 * (leave - arrival));
+      assert.ok(human.mouth.opening < 2, 'lips stay apart during the swallow');
       // The far rim can hit the nose just as the first edge reaches the
       // mouth, before the head tilts back for the last sip.
       const last = structuredClone(object);

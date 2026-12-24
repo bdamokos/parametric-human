@@ -57,9 +57,9 @@ A `scoop` grip supports a single utensil between the thumb and first two fingers
 
 Set `object.motion.course.servings` before planning to change the number of portions on a fork, spoon or cutting plan. The fork starts with separate pieces (`course.sliced`). Sample `plan.bites[0]` for the first arrival at the mouth, or jump straight to the last one with `plan.bites.at(-1)`. The pose and contents depend on the sampled time, including on a backwards seek.
 
-`frame.meal.index` counts portions from zero. `frame.meal.remaining` measures what is still in the dish, in servings. `frame.eaten` goes from 0 to 1 during each bite. The food leaves the tool, the lips close, the jaw cycles and `frame.meal.swallow` rises and falls with the final head movement.
+`frame.meal.index` counts portions from zero. `frame.meal.remaining` measures what is still in the dish, in servings. `frame.eaten` goes from 0 to 1 during each bite. As the fork withdraws, the lips hold the food and the jaw closes behind the tines. The jaw moves under closed lips during chewing. The back of the tongue rises with `frame.meal.swallow`.
 
-For drinks, `frame.approach` reaches 1 during contact. The glass tips further as the level falls, then eases back as the actor swallows. The starting fill and the amount drunk determine how long the rim stays at the lips. Set `object.motion.seconds` to choose that duration yourself. The lift and return take additional time.
+For drinks, the lips part before the glass arrives. The rim rests on the lower lip while `frame.approach` is 1. The glass tips further as the level falls, then eases back as the actor swallows. The starting fill and the amount drunk determine how long the rim stays at the lips. Set `object.motion.seconds` to choose that duration yourself. The lift and return take additional time.
 
 A horizontal liquid surface in an open vessel responds to the tilt. Use `frame.fill` to read the fraction remaining. See [using objects](manipulation.md) for handles, motion parameters and disposal.
 
