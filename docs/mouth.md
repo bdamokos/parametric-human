@@ -113,7 +113,8 @@ After the weights are set, the runtime measures the lips of the posed figure at 
 
 - Lips lie in front of the teeth of both jaws.
 - Closed lips overlap by a quarter of a millimetre, so nothing shows between them, and by almost a millimetre under a full `expr_lip_seal`. As moist lips do, they cling together until the gap reaches about one millimetre.
-- A tucked lower lip rises or sinks until it touches the edges of the upper front teeth.
+- A tucked lower lip rises or sinks until it touches the edges of the upper front teeth. Beside them both lips meet.
+- Rounded lips leave a small opening in the middle and stay together on both sides of it.
 - The tongue stays between the palate, the teeth and the floor.
 
 `node scripts/mouth-contact.mjs <bases>` measures this on faces that mix every identity target at random, each wearing a random emotion while it speaks with a random jaw opening. On 80 faces from both bases:
@@ -142,7 +143,7 @@ The lips enter the teeth by at most 0.33 mm, in a wide *ee* at the corners. The 
 
 The male teeth are 5% larger. Every part follows the [identity targets](../CONTRACT.md#morph-targets) of the head by one shared transform, so the bite stays aligned on narrow, wide, young and old faces.
 
-Lips change from matte skin at the outer border to a wet inner edge, with fine vertical furrows between. Light inside the mouth falls off with the opening between the lips. The colour of the inner cheeks does not depend on the skin tone.
+Lips change from matte skin at the outer border to a wet inner edge, with fine vertical furrows between. Light inside the mouth comes from the front and falls off with the opening between the lips. In the depth a dark red is left, as from light through the cheeks. The colour of the inner cheeks does not depend on the skin tone.
 
 ## Detail
 

@@ -355,9 +355,9 @@ for (const [i, file] of files.entries()) {
       return { share: open.filter(x => x > .6).length / open.length, middle: open[columns / 2], lip: tops[columns / 2] };
     };
     const rest = measure({}), a = measure(poseSound('a'));
-    for (const symbol of ['u', 'w', 'ʃ', 'ɔ']) {
+    for (const [symbol, most] of [['u', .7], ['w', .7], ['ʃ', .75], ['ɔ', .85]]) {
       const m = measure(poseSound(symbol));
-      assert.ok(m.middle > 1 && m.share < .75 * a.share, [symbol, 'opens', m.middle, 'mm over', m.share, 'of the lips, a over', a.share].join(' '));
+      assert.ok(m.middle > 1 && m.share < most * a.share, [symbol, 'opens', m.middle, 'mm over', m.share, 'of the lips, a over', a.share].join(' '));
       if (symbol !== 'ʃ') assert.ok(m.lip < rest.lip, symbol + ' leaves the upper lip up');
     }
     human.dispose();

@@ -55,14 +55,21 @@ export function lightMouth(figure, toMouth, levels) {
           {
             float seen = mouthLight();
             ${lining ? 'seen = mix(1.0, pow(seen, mix(0.5, 1.2, smoothstep(-4.0, -12.0, vMouth.w))), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
-            float direct = pow(seen, 0.8);
             // What the walls throw back is red, and fades towards the throat. Teeth
             // also light each other, or the last ones would pass for gums.
             float near = exp(-max(0.0, vMouth.y - mouthPlane.x) / 17.0);
-            vec3 around = vec3(seen) + (1.0 - seen) * (${teeth ? 'seen * vec3(0.44, 0.18, 0.12) + near * vec3(0.26, 0.12, 0.08)' : 'seen * vec3(0.55, 0.12, 0.09) + near * vec3(0.26, 0.07, 0.06)'});
+            float direct = pow(seen, ${teeth ? 'mix(2.0, 0.8, smoothstep(0.2, 0.7, near))' : '0.8'});
+            vec3 around = vec3(seen${teeth ? ' * mix(0.6, 1.0, smoothstep(0.2, 0.7, near))' : ''}) + (1.0 - seen) * (${teeth ? 'seen * vec3(0.44, 0.18, 0.12) + near * vec3(0.26, 0.12, 0.08)' : 'seen * vec3(0.55, 0.12, 0.09) + near * vec3(0.26, 0.07, 0.06)'});
             reflectedLight.directDiffuse *= direct;
             reflectedLight.directSpecular *= direct * ${lining ? 'mix(1.0, 0.1, smoothstep(5.0, -1.0, vMouth.w))' : 'seen'};
-            reflectedLight.indirectDiffuse *= around;
+            vec3 room = reflectedLight.indirectDiffuse;
+            ${lining ? '' : `// It enters from the front, so the underside of the tongue is not lit by the floor.
+            #ifdef USE_ENVMAP
+              room = max(room, RECIPROCAL_PI * diffuseColor.rgb * getIBLIrradiance(geometryViewDir));
+            #endif`}
+            // A little comes through the cheeks too, so no corner is black.
+            vec3 glow = dot(room, vec3(0.333)) * (0.4 + 0.6 * near) * vec3(0.25, 0.09, 0.075);
+            reflectedLight.indirectDiffuse = room * around + ${lining ? 'smoothstep(-3.0, -8.0, vMouth.w) * ' : ''}(1.0 - seen) * glow;
             reflectedLight.indirectSpecular *= seen;
             #ifdef USE_CLEARCOAT
               clearcoatSpecularDirect *= direct * ${lining ? '1.0' : 'seen'};
