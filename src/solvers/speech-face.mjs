@@ -23,15 +23,29 @@ const SQUEEZE = .2;                                          // Lower lids rise 
 export function planFace({ beats, phrases }, brows, seed) {
   const raises = { from: [], size: [] }, stance = { from: [], brows: [], lids: [] }, blinks = [];
   const [often, size, lids, when, high, tight] = [40, 41, 42, 43, 44, 45].map(channel => keyOf(seed, channel));
+  // Every chance that passes makes the next one likelier, or some faces would rest for whole sentences.
+  const grown = missed => .7 + .8 * missed;
+  let calm = 0, awake = 0;
   beats.forEach(({ t, strength, phrase }, i) => {
     if (strength < .7) return;
     const share = strength === 1 ? OFTEN.main : beats[i - 1]?.phrase !== phrase ? OFTEN.first : OFTEN.other, from = t - RISE.ahead;
-    if (draw(often, i) >= share * sqrt(brows) || from - (raises.from.at(-1) ?? -Infinity) < APART) return;
+    if (from - (raises.from.at(-1) ?? -Infinity) < APART) return;
+    if (draw(often, i) >= share * sqrt(brows) * (strength === 1 ? grown(calm) : 1)) {
+      if (strength === 1) calm++;
+      return;
+    }
+    calm = 0;
     raises.from.push(from);
     raises.size.push(SIZE * brows * (.75 + .5 * draw(size, i)) * (strength === 1 ? 1 : .65));
   });
   const close = (t, share, slot) => {
-    if (draw(lids, slot) < share && t - (blinks.at(-1) ?? -Infinity) >= BLINKS) blinks.push(t);
+    if (t - (blinks.at(-1) ?? -Infinity) < BLINKS) return;
+    if (draw(lids, slot) >= share * grown(awake)) {
+      awake++;
+      return;
+    }
+    awake = 0;
+    blinks.push(t);
   };
   const settle = (t, up, narrow) => {
     stance.from.push(t);
@@ -42,8 +56,8 @@ export function planFace({ beats, phrases }, brows, seed) {
     settle(start - STANCE.ahead, STANCE.brows * brows * draw(high, i), STANCE.lids * draw(tight, i));
     // In a long phrase the eyes close before the word that counts, and open with it.
     const main = beats.find(beat => beat.phrase === i && beat.strength === 1);
-    if (main && main.t - start > LONG) close(main.t - .3, .35, 2 * i);
-    close(end - .05 + .15 * draw(when, i), .4, 2 * i + 1);
+    if (main && main.t - start > LONG) close(main.t - .3, .32, 2 * i);
+    close(end - .05 + .15 * draw(when, i), .36, 2 * i + 1);
   });
   if (phrases.length) settle(phrases.at(-1).end, 0, 0);
   return { raises, stance, blinks };
