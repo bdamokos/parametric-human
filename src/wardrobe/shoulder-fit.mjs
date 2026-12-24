@@ -1,4 +1,4 @@
-import { MathUtils, Matrix3, Matrix4, Triangle, Vector3 } from 'three';
+import { Box3, MathUtils, Matrix3, Matrix4, Triangle, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { poseGrid, unsolved } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
@@ -51,6 +51,15 @@ function ease({ skinIndex, skinWeight }, joints) {
     }
   }
   skinIndex.needsUpdate = skinWeight.needsUpdate = true;
+}
+
+// Sets of numbers that hang together through links of so many.
+function joined(links, size) {
+  const next = new Map(links.map(i => [i, i])), sets = new Map();
+  const top = i => { while (next.get(i) !== i) { next.set(i, next.get(next.get(i))); i = next.get(i); } return i; };
+  for (let k = 0; k < links.length; k++) if (k % size) next.set(top(links[k]), top(links[k - 1]));
+  for (const i of next.keys()) { const t = top(i); if (!sets.has(t)) sets.set(t, []); sets.get(t).push(i); }
+  return [...sets.values()];
 }
 
 // A frame at each stitch of a sheet: how it runs along two directions of the
@@ -107,7 +116,7 @@ function frames(points, index) {
 // sheet, a plain net of the whole pattern. levels holds, for each level of
 // detail, the shell and then every mesh sewn to it. grips tells that the hem stays on the waist.
 export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) {
-  const { bones, skeleton } = figure;
+  const { bones, skeleton } = figure, none = [];
   // A hanging arm rests against the clothes as cut. Let it read them first.
   solveArmClearance(skeleton, { left: 0, right: 0 });
   for (const { attributes } of [cut, ...levels.flat().map(mesh => mesh.geometry)]) ease(attributes, skeleton.bones);
@@ -176,30 +185,59 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(v);
     }
+    // The stitch nearest to a vertex of some pattern, or -1.
+    const under = (C, i, reach) => {
+      const x = cell(C[3 * i]), y = cell(C[3 * i + 1]), z = cell(C[3 * i + 2]);
+      let best = reach ** 2, over = -1;
+      for (let a = x - 1; a <= x + 1; a++) for (let b = y - 1; b <= y + 1; b++) for (let c = z - 1; c <= z + 1; c++) for (const v of cells.get((a * 1024 + b) * 1024 + c) ?? none) {
+        const d = (C[3 * i] - points[3 * v]) ** 2 + (C[3 * i + 1] - points[3 * v + 1]) ** 2 + (C[3 * i + 2] - points[3 * v + 2]) ** 2;
+        if (d < best) { best = d; over = v; }
+      }
+      return over;
+    };
     // Lapels, collars and pockets need room of their own under the arm. Both
     // levels share the sheet, so it reads them off the simpler one.
     const high = new Float64Array(hold.length);
     for (const { geometry } of levels.at(-1)) {
       const { cut: C } = cuts.get(geometry), seen = new Vector3();
-      for (let i = 0; i < C.length; i += 3) {
-        if (side * C[i] < 0 || C[i + 1] < belt + .08) continue;
-        let best = .04 ** 2, over = -1;
-        const x = cell(C[i]), y = cell(C[i + 1]), z = cell(C[i + 2]);
-        for (let a = x - 1; a <= x + 1; a++) for (let b = y - 1; b <= y + 1; b++) for (let c = z - 1; c <= z + 1; c++) for (const v of cells.get((a * 1024 + b) * 1024 + c) ?? []) {
-          const d = (C[i] - points[3 * v]) ** 2 + (C[i + 1] - points[3 * v + 1]) ** 2 + (C[i + 2] - points[3 * v + 2]) ** 2;
-          if (d < best) { best = d; over = v; }
-        }
+      for (let i = 0; 3 * i < C.length; i++) {
+        if (side * C[3 * i] < 0 || C[3 * i + 1] < belt + .08) continue;
+        const over = under(C, i, .04);
         if (over < 0) continue;
-        const d = seen.fromArray(C, i).sub(p.fromArray(points, 3 * over)).dot(p.fromArray(frame.normal, 3 * over));
+        const d = seen.fromArray(C, 3 * i).sub(p.fromArray(points, 3 * over)).dot(p.fromArray(frame.normal, 3 * over));
         if (d > high[over]) high[over] = min(d, .02);
       }
     }
-    const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, worn, high, sleeve: Uint8Array.from(sheet.ids, i => sleeved(i) > .5), fabric,
+    // A crest or a pocket stiffens the cloth one stitch further than it reaches,
+    // so what a raised arm pushes together folds beside it.
+    const patches = patched((C, i) => {
+      const over = under(C, i, .025);
+      return over < 0 || collar[over] || sleeved(sheet.ids[over]) > .2 ? -1 : over;
+    }, joint, side).map(list => [...new Set(list.flatMap(v => [v, ...beside[v]]))].filter(v => !collar[v]));
+    const solve = shoulderShell({ points, patches, index: sheet.index, skin: carry, hold, collar, lift, worn, high, sleeve: Uint8Array.from(sheet.ids, i => sleeved(i) > .5), fabric,
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
     return { points, index: sheet.index, pit: { x: joint.x, y: joint.y - .13 }, beside, cells, hold, slip, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
   }
 
-  const none = [];
+  // Stitches under each small piece sewn on, such as a crest or a pocket with
+  // its flap and button. Pieces over the same stitch make one patch.
+  function patched(under, joint, side) {
+    const box = new Box3(), size = new Vector3(), p = new Vector3(), lists = [];
+    for (const { geometry } of levels.at(-1).slice(1)) {
+      const { cut: C } = cuts.get(geometry), first = new Map(), weld = Uint32Array.from({ length: C.length / 3 }, (_, i) => {
+        const key = p.fromArray(C, 3 * i).toArray().map(v => round(1e5 * v)).join();
+        return first.get(key) ?? (first.set(key, i), i);
+      });
+      for (const ids of joined(Array.from(geometry.index.array, i => weld[i]), 3)) {
+        box.makeEmpty();
+        for (const i of ids) box.expandByPoint(p.fromArray(C, 3 * i));
+        // Lapels, yokes and plackets bend with the cloth, and the middle stays.
+        if (box.getSize(size).length() < .22 && min(side * box.min.x, side * box.max.x) > .02 && box.max.y < joint.y + .05) lists.push([...new Set(ids.map(i => under(C, i)))].filter(v => v >= 0));
+      }
+    }
+    return joined(lists.flatMap(list => list.flatMap(v => [list[0], v])), 2).filter(list => list.length > 3);
+  }
+
   // Tie points of the cut to the net round them, given their normals.
   function* tie(P, lit, { points, index, pit, beside, cells, hold, slip, low, side, deep, tight, slope, frame: { normal, first, second } }) {
     const size = hold.length, step = new Int32Array(size).fill(-1), reach = .05, cell = v => floor(v / reach) + 512;
