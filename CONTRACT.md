@@ -45,6 +45,10 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `sitOnChair` |
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
+| `parametric-human/props/dining` | `diningObject` |
+| `parametric-human/solvers/dining` | `planDining` |
+| `parametric-human/props/objects` | `OBJECTS`, `createObjectProp` |
+| `parametric-human/solvers/manipulation` | `planManipulation` |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next two |
