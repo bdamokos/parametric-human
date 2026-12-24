@@ -269,16 +269,20 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     if (end < n - 1 && end - i < 5) { s = ahead(i += 2); continue; }
     const span = onwards(i, end, at);
     const [out, on] = span ?? [end, end + Math.round(moving(at, end * STEP + .4) / STEP)], next = end < n - 1 ? ahead(on) : null, stays = next === null || forward * (next - at) < .05;
-    const glides = lead && !plan.holds.length, touch = glides ? lead.touch : i;
-    plan.holds.push({ s: at, slant, roll, wing, touch: touch * STEP, from: i * STEP, move: (plan.holds.length ? i - free : Math.min(touch, REACH)) * STEP,
-      ...glides && { line: lead.line.map(by => at + by), way: () => ({ slant, roll, wing }), firm: time => smooth((time - i * STEP + .25) / .3) },
+    const glides = lead && !plan.holds.length, touch = glides ? lead.touch : i, from = i * STEP;
+    plan.holds.push({ s: at, slant, roll, wing, touch: touch * STEP, from, move: (plan.holds.length ? i - free : Math.min(touch, REACH)) * STEP,
+      ...glides && { line: lead.line.map(by => at + by), way: () => ({ slant, roll, wing }), firm: time => smooth((time - from + .25) / .3) },
       until: end < n - 1 ? (stays ? end : out) * STEP : Infinity });
     if (stays) break;
     free = out; i = on; s = next;
   }
   const final = plan.holds.at(-1);
   if (final && final.slant !== undefined && final.until < Infinity) final.until = STEP * leaving(Math.round(final.from / STEP), Math.round(final.until / STEP), final.s);
-  // No last touch that would end as soon as it began.
+  // No first or last touch that would end as soon as it began.
+  if (plan.holds.length > 1 && plan.holds[0].until - plan.holds[0].from < .3) {
+    plan.holds.shift();
+    plan.holds[0].move = Math.min(plan.holds[0].touch, REACH * STEP);
+  }
   if (plan.holds.length > 1 && Math.min(plan.holds.at(-1).until, route.duration) - plan.holds.at(-1).from < .3) plan.holds.pop();
   if (plan.holds.length) {
     // The hand comes to the first hold and leaves the last one with the body.
