@@ -164,6 +164,32 @@ test('on a stair the trunk comes over the leg that carries it, also when the oth
   }
 });
 
+const woman = process.env.HUMAN_BASES && join(process.env.HUMAN_BASES, 'female_base.glb');
+test('the foot that starts up a stair does not kick back behind the body', { skip: !(woman && existsSync(woman)) && 'set HUMAN_BASES to the folder with the GLB files' }, async t => {
+  const human = assembleHuman(await loadHuman(woman), { wardrobe: ['oxford_shoes'] });
+  t.after(() => human.dispose());
+  const { skeleton } = human, at = n => skeleton.getBoneByName(n).getWorldPosition(new Vector3());
+  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, seed: 2, ground: groundStairs({ rise: .17, run: .29, count: 5, start: 1 }) });
+  const { side: [k], lift, land } = plan.steps.find(({ to }) => to.position.z > 1);
+  let most = 0;
+  for (let s = lift; s < land; s += 1 / 60) {
+    evaluateLocomotionPose(skeleton, plan, s);
+    const shin = at('calf_' + k).sub(at('foot_' + k));
+    most = Math.max(most, Math.atan2(shin.z, shin.y) * deg);
+  }
+  assert.ok(most < 68, `the shin swings ${most} degrees back`);
+});
+
+test('someone who brings both feet on to every tread does not go down like clockwork', () => {
+  const route = variability => planFootsteps({ legLength, targetPos: { x: 0, z: 4 }, seed: 2, variability, walker: { age: 80, weaker: { side: 'left', strength: .4 } }, ground: groundStairs({ rise: -.17, run: .29, count: 5, start: 1 }) });
+  const spread = ({ steps }) => {
+    const down = steps.filter(({ side, to }) => side === 'left' && to.position.z > 1.2 && to.position.z < 2.4), times = down.slice(1).map((step, i) => step.lift - down[i].lift);
+    return (Math.max(...times) - Math.min(...times)) / Math.min(...times);
+  };
+  assert.ok(spread(route(0)) < .02, 'even steps differ by ' + spread(route(0)));
+  assert.ok(spread(route(1)) > .05 && spread(route(1)) < .5, 'steps differ by ' + spread(route(1)));
+});
+
 test('a route report grows with the climb, names what is high and leaves the figure alone', () => {
   const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
   const report = (rise, walker) => assessRoute(skeleton, planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, variability: 0, walker, ground: groundStairs({ rise, run: .3, count: 4 }) }));

@@ -76,7 +76,7 @@ A stop or a start where the shoes do not fit, such as the middle of a tread, mov
 
 `typicalWalker(options)` returns the completed record, which is also on `route.walker`. A sporty 80-year-old is `{ age: 80, speed: 1.35, strength: 1.6 }`.
 
-Every walk varies a little from step to step. `seed` picks the variation, `variability` scales it, and `variability: 0` gives perfectly even steps.
+Every walk varies a little from step to step. On stairs the time on each tread varies too, and whoever brings both feet on to every tread rests a little longer now and then. `seed` picks the variation, `variability` scales it, and `variability: 0` gives perfectly even steps.
 
 ## Stopping
 
@@ -99,7 +99,7 @@ function holdRail(seconds) {
 }
 ```
 
-Up a stair the hand comes to the rail beside the walking body, glides on with it and closes. It holds while the body climbs past, then lifts about 3 cm and takes the next hold in 0.4 to 0.6 s, with the elbow well bent. Down a stair and on the level a loose hand runs along the rail a little ahead of the body. As a foot lets the body down the hand slows and closes, harder for someone who needs the rail. No two holds are quite alike.
+Up a stair the hand comes to the rail close to the body, glides on with it and closes. It holds while the body climbs past, then lifts about 3 cm and takes the next hold in 0.4 to 0.6 s, with the elbow well bent. Down a stair and on the level a loose hand runs along the rail a little ahead of the body. As a foot lets the body down the hand slows and closes, harder for someone who needs the rail, and loosens again. No two holds are quite alike.
 
 During a hold the wrist stays where it is. All four fingers close until they touch the rail, and loosen as the hand moves on. Someone with a weak leg or poor balance moves the hand while both feet are down. The last hold ends beside the body, and the hand goes straight into its swing. The feet, trunk and other arm are untouched.
 
