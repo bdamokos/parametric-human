@@ -36,4 +36,25 @@ export function checkGripTransitions(human, plan) {
     const time = Math.round(t * 1000) / 1000;
     checkElbows(human, plan, Math.max(0, time - .003), Math.min(duration, time + .003));
   }
+  // Fai Chen Chen et al. (2011), doi:10.2514/6.2011-5249, section V,
+  // report Darling's 10 rad/s peak for natural PIP motion. Use that
+  // as an animation budget for each control, including the thumb.
+  // Sample the delivered hand after blending with the resting posture.
+  const changing = plan.fits.some(f => f.spec.style === 'cap' || f.spec.writing);
+  for (const [from, to] of [[0, contact], [contact, changing ? release : contact], [release, duration]]) {
+    if (to <= from) continue;
+    const n = Math.ceil(30 * (to - from)), dt = (to - from) / n;
+    let before = plan.sample(from).hands;
+    for (let i = 1; i <= n; i++) {
+      const time = from + i * dt, after = plan.sample(time).hands;
+      for (const side in after) {
+        const { values } = after[side];
+        for (let j = 0; j < values.length; j++) {
+          const speed = Math.abs(values[j] - before[side].values[j]) / dt;
+          assert.ok(speed <= 10, `${side} finger control ${j} moves at ${speed} rad/s at ${time} s`);
+        }
+      }
+      before = after;
+    }
+  }
 }

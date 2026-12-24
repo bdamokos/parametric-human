@@ -64,7 +64,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   const effort = clamp(torqueNm / 1.5, 0, 1);
   const threaded = finite(pitch, 'pitch') !== 0;
   const step = travel / count, drive = .26 + Math.abs(step) * .35 + effort * (threaded ? .46 : .15);
-  const reset = threaded ? .47 : .55, start = .12 + .38 * effort;
+  const reset = threaded ? .56 : .55, start = .12 + .38 * effort;
   const resistance = .16 * effort;
   // The seal takes the load once. As the lid frees, each following
   // stroke needs less time and less counterpressure from the other hand.
@@ -80,16 +80,16 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   if (returnSeconds && (rise || count > 1)) throw RangeError('Spring return requires a single turn');
   const spread = threaded ? .76 : .53;
   return {
-    duration, effort, step, spread, regrip: threaded && count > 1 && effort > 0,
+    duration, effort, step, spread, reset, regrip: threaded && count > 1 && effort > 0,
     checkpoints: [0, start, start + drive + resistance, duration],
     at(t) {
       const elapsed = clamp(t - start, 0, end);
       const i = strokes.findLastIndex(s => s.begin <= elapsed);
       const { begin, length, load } = strokes[i], u = elapsed - begin;
       const wind = ease(u / length), back = (u - length) / reset;
-      const open = i === count - 1 ? 0 : spread * ease(back / .32) * ease((1 - back) / .32);
+      const open = i === count - 1 ? 0 : spread * ease(back / .40) * ease((1 - back) / .40);
       const spring = returnSeconds ? ease((t - duration + returnSeconds) / returnSeconds) : 0;
-      const stroke = wind - ease((back - .25) / .5) - spring;
+      const stroke = wind - ease((back - .06) / .88) - spring;
       const angle = (i + wind - spring) * step;
       const lifted = ease((t - start - end) / .5);
       const offset = up.clone().multiplyScalar(pitch * angle / (2 * Math.PI) + rise * lifted);
@@ -97,8 +97,8 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
         : load * ease(wind / .3) * ease((1 - wind) / .7);
       return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle, lifted,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
-        // After breaking the seal, change grip while the hand is clear.
-        loosened: i ? 1 : count > 1 ? ease((back - .23) / .54) : 0,
+        // The finger path sets its own acceleration within this interval.
+        loosened: i ? 1 : count > 1 ? clamp((back - .08) / .84, 0, 1) : 0,
         effort: force };
     },
   };
