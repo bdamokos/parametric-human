@@ -800,6 +800,7 @@
   "exports": {
     ".": [
       "assembleHuman",
+      "prepareHuman",
       "createPoseBridge",
       "groundPose",
       "hairStrands",
@@ -1225,6 +1226,7 @@
       "childStature",
       "childGait",
       "assembleChild",
+      "prepareChild",
       "measureChild",
       "pressButton",
       "childBase",

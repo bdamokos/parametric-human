@@ -7,6 +7,7 @@ import {
 } from 'three';
 import { registerCover } from '../hair/cover.mjs';
 import { scalp } from '../hair/kit.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { generator } from '../strands.mjs';
 import { part, steel, tau } from './kit.mjs';
 
@@ -268,9 +269,10 @@ function cloth(name, bumpScale) {
 // Behind the ears a brim that hangs down presses the hair `tuck` further.
 function hat(id, rim, make, { blend = .05, tuck = 0 } = {}) {
   registerCover(id, { rim: angle => rim(angle) - blend - tuck * smoothstep(abs(angle), 2.15, 2.65), room, blend });
-  return part(id, ['head'], context => {
+  return part(id, ['head'], function* (context) {
     const head = measure(context.figure, context.surfaces, rim);
-    make({ ...context, ...head, edge: turn => acos(rim(turn)) });
+    yield;
+    yield* made(make({ ...context, ...head, edge: turn => acos(rim(turn)) }));
   });
 }
 

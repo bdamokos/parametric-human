@@ -7,7 +7,7 @@
 // the scene brings its matrices up to date before it is drawn.
 import { Matrix3, Matrix4, Vector3 } from 'three';
 import { plain as flat } from '../geometry.mjs';
-import { handSkin } from '../shared/hand-contact.mjs';
+import { measureDrawn, measureHand } from '../shared/hand-contact.mjs';
 import { handFlesh } from '../shared/hand-flesh.mjs';
 import { bendKnuckle, knuckleStrength, knucklesOf } from './knuckles.mjs';
 import { upload } from '../shared/upload.mjs';
@@ -52,15 +52,19 @@ export function knuckleEdges({ bindMatrix, skeleton: { bones, boneInverses } }) 
   };
 }
 
-export function roundHands(figure, mesh) {
+export function* roundHands(figure, mesh) {
   const { geometry } = mesh, { sourceEdges = [], sourceVertexCount = geometry.attributes.position.count, fullPosition } = geometry.userData;
   const whole = fullPosition !== geometry.attributes.position && fullPosition;
   const { position, normal, skinIndex, skinWeight } = geometry.attributes, { skeleton } = figure, joints = flat(skinIndex), parts = flat(skinWeight), size = skinIndex.itemSize;
   // The points as they come, and how far flesh and knuckles have moved each.
   const first = position.array.slice(), plain = whole && whole.array.slice(), drift = new Float32Array(position.count);
-  const hands = ['l', 'r'].filter(side => figure.bones['hand_' + side]).map(side => build(side));
+  const hands = [];
+  for (const side of ['l', 'r']) if (figure.bones['hand_' + side]) {
+    hands.push(yield* build(side));
+    yield;
+  }
 
-  function build(side) {
+  function* build(side) {
     const arm = figure.bones['lowerarm_' + side], below = bone => { while (bone && bone !== arm) bone = bone.parent; return !!bone; };
     const ofHand = new RegExp('^(?:hand|(?:thumb|index|middle|ring|pinky)_\\w+)_' + side + '$'), ownBones = skeleton.bones.map(({ name }) => ofHand.test(name)), away = skeleton.bones.map(bone => !below(bone));
     const slots = new Map(), slot = bone => slots.get(bone) ?? slots.set(bone, slots.size).get(bone);
@@ -81,7 +85,7 @@ export function roundHands(figure, mesh) {
       }
       return points.get(i);
     }
-    sourceEdges.forEach(([a, b], k) => {
+    const take = ([a, b], k) => {
       if (!held(a, ownBones) && !held(b, ownBones) || held(a, away) || held(b, away)) return;
       const one = weigh(a), two = weigh(b), share = new Map(one);
       for (const [bone, w] of two) share.set(bone, (share.get(bone) ?? 0) - w);
@@ -94,20 +98,27 @@ export function roundHands(figure, mesh) {
       if (p.lerp(q, .5).addScaledVector(n.add(next).normalize(), sag).distanceTo(morphed(id)) > 1.5e-4) return;
       edges.push({ id, a: point(a), b: point(b), weights: weights(id), at: morphed(id), own: new Vector3().fromBufferAttribute(position, id),
         whole: whole && new Vector3().fromBufferAttribute(whole, id) });
-    });
+    };
+    for (let k = 0; k < sourceEdges.length; k++) {
+      if (k % 2048 === 2047) yield;
+      take(sourceEdges[k], k);
+    }
+    yield;
     // An edge between two halves of another starts from points already put right.
     const next = Int32Array.from(edges, ({ id }) => 3 * (points.get(id) ?? -1));
     const near = [];
     for (let i = 0; i < position.count; i++) if (held(i, ownBones, .2)) near.push({ id: i, at: morphed(i) });
-    const soft = fleshed(side), rounded = new Set(edges.map(edge => edge.id)), layered = new Set([...rounded, ...soft?.ids ?? []]);
+    const soft = yield* fleshed(side), rounded = new Set(edges.map(edge => edge.id)), layered = new Set([...rounded, ...soft?.ids ?? []]);
     if (soft) soft.rounded = rounded;
+    yield;
     const knuckles = knucklesOf(skeleton, mesh.bindMatrix, side, near), over = [...new Set(knuckles.flatMap(knuckle => knuckle.points.map(({ id }) => id)))];
     const place = new Map(over.map((id, i) => [id, i])), tops = over.map(id => ({ id, weights: weights(id), at: morphed(id), alone: !layered.has(id) }));
     for (const knuckle of knuckles) {
       for (const key of ['bone', 'parent']) knuckle[key] = slot(knuckle[key]);
       for (const point of knuckle.points) point.top = place.get(point.id);
     }
-    const all = [...new Set([...layered, ...over])], shade = shading(all, weights);
+    const all = [...new Set([...layered, ...over])], shade = yield* shading(all, weights);
+    yield;
     const bones = [...slots.keys()], count = list.length;
     // Side by side in plain arrays, because every new pose goes through all of them.
     const spread = key => Float64Array.from(edges.flatMap(edge => (edge[key] ? edge[key].toArray() : [])));
@@ -120,7 +131,7 @@ export function roundHands(figure, mesh) {
 
   // Light falls on the skin as the layers leave it, not as the joints alone
   // would turn it. Points on both sides of a seam of the texture count as one.
-  function shading(ids, weights) {
+  function* shading(ids, weights) {
     const own = new Map(), spot = new Map(), points = [], fans = [], faces = [], { index } = geometry;
     const point = i => {
       if (own.has(i)) return own.get(i);
@@ -137,23 +148,27 @@ export function roundHands(figure, mesh) {
     };
     const moving = new Set(ids);
     for (let f = 0; f < index.count; f += 3) {
+      if (f % 98304 === 98301) yield;
       const corners = [0, 1, 2].map(k => index.getX(f + k));
       if (!corners.some(i => moving.has(i))) continue;
       const face = corners.map(point);
       for (const k of face) fans[k].push(faces.length);
       faces.push(face);
     }
+    yield;
     const room = () => [new Float64Array(3 * points.length), new Uint32Array(points.length)], beside = fans.map((fan, k) => [...new Set(fan.flatMap(f => faces[f]))].filter(j => j !== k));
     return { points, weights: shares(points), fans, faces, beside, now: room(), then: room(), posed: new Float64Array(3 * points.length), plain: new Float64Array(3 * points.length), stamp: new Uint32Array(points.length), pass: 0, lit: new Set() };
   }
 
   // Every drawn point that gives with the flesh: the points of the contact
   // skin, then those between them.
-  function fleshed(side) {
+  function* fleshed(side) {
     // Solvers keep the skin of the hand at rest, so take it before it moves.
-    handSkin(skeleton, side);
+    yield* measureHand(skeleton, side);
+    yield* measureDrawn(skeleton, side);
     const flesh = handFlesh(skeleton, side);
     if (!flesh) return null;
+    yield;
     const { ids: own, model } = flesh.skin, slot = new Map(), ids = [], parts = [], from = [], bare = [];
     const add = (id, part) => {
       slot.set(id, ids.length);

@@ -41,18 +41,22 @@ export function outline(bed) {
 }
 
 // The ten beds on a body, each with the way into the frame of its hand.
-export function nailSeats(body) {
-  const fitted = fittedPositions(body);
-  return ['left', 'right'].flatMap(side => {
+export function* nailSeats(body) {
+  const fitted = fittedPositions(body), seats = [];
+  for (const side of ['left', 'right']) {
+    yield;
     const surface = handSurface(body, side, fitted), toHand = surface.model.toHand.clone().multiply(body.bindMatrix), back = toHand.clone().invert();
-    return nailBeds(surface).map(bed => ({ bed, unit: surface.unit, toHand, back }));
-  });
+    yield;
+    seats.push(...nailBeds(surface).map(bed => ({ bed, unit: surface.unit, toHand, back })));
+  }
+  yield;
+  return seats;
 }
 
 // Picks the edges of the skin along the outlines of the nails that are still
 // too long to follow them.
-export function nailEdges(body) {
-  const own = new Map(nailSeats(body).map(nail => [nail.bed.joint.hinge.index, { ...nail, outside: outline(nail.bed) }])), p = [new Vector3(), new Vector3()];
+export function* nailEdges(body) {
+  const own = new Map((yield* nailSeats(body)).map(nail => [nail.bed.joint.hinge.index, { ...nail, outside: outline(nail.bed) }])), p = [new Vector3(), new Vector3()];
   return ({ position, skinIndex, skinWeight }) => (...ends) => {
     let nail;
     for (const i of ends) for (let k = 0; k < 4 && !nail; k++) if (skinWeight.getComponent(i, k) > .5) nail = own.get(skinIndex.getComponent(i, k));
@@ -68,7 +72,7 @@ export function nailEdges(body) {
 // Shape the skin as it is drawn to its nails: level under the plate, and a soft
 // round lip that lies on the plate, highest at the cuticle and gone at the
 // corners of the free edge.
-export function seatNails(mesh, nails) {
+export function* seatNails(mesh, nails) {
   if (!nails) return;
   const { index, attributes: { position, normal, skinIndex, skinWeight } } = mesh.geometry, joints = plain(skinIndex), weights = plain(skinWeight), step = skinIndex.itemSize, corners = plain(index), points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
   // How far each vertex went, for solvers that need the same skin at every level.
@@ -91,6 +95,7 @@ export function seatNails(mesh, nails) {
     if (tipOf[a] && tipOf[a] === tipOf[b]) tipOf[a].edges.push(a, b);
   }
   for (const { bed, unit, toHand, back } of nails) {
+    yield;
     const { centre, end, root, rim, wide, over } = shape(bed), outside = outline(bed), { skin, edges } = tips.get(bed.joint.hinge.index), near = new Map();
     for (const i of skin) {
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
@@ -162,7 +167,8 @@ export function seatNails(mesh, nails) {
       ways.set(i, p.toArray());
     }
   }
-  if (moved.size) smoothNormals(mesh.geometry, moved);
+  yield;
+  if (moved.size) yield* smoothNormals(mesh.geometry, moved);
 }
 
 // Even out the skin round the corners of a nail, where it turns over into the
@@ -200,17 +206,20 @@ function soften(near, index, place) {
 }
 
 // Normals of moved vertices, shared along the seam of the texture.
-function smoothNormals({ index, attributes: { position, normal } }, moved) {
+function* smoothNormals({ index, attributes: { position, normal } }, moved) {
   const at = i => [0, 1, 2].map(k => Math.round(1e6 * position.getComponent(i, k))).join();
   const sums = new Map([...moved].map(i => [at(i), new Vector3()])), corner = [new Vector3(), new Vector3(), new Vector3()];
   const faces = [], corners = plain(index), marked = new Uint8Array(position.count);
   for (const i of moved) marked[i] = 1;
   for (let k = 0; k < corners.length; k += 3) if (marked[corners[k]] || marked[corners[k + 1]] || marked[corners[k + 2]]) faces.push([corners[k], corners[k + 1], corners[k + 2]]);
-  for (const f of faces) {
+  yield;
+  for (const [n, f] of faces.entries()) {
+    if (n % 2048 === 2047) yield;
     corner.forEach((v, j) => v.fromBufferAttribute(position, f[j]));
     const face = corner[1].sub(corner[0]).cross(corner[2].sub(corner[0]));
     for (const i of f) sums.get(at(i))?.add(face);
   }
+  yield;
   for (const i of moved) {
     const n = sums.get(at(i)).normalize();
     normal.setXYZ(i, n.x, n.y, n.z);

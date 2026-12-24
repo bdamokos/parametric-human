@@ -44,9 +44,10 @@ function trunkRig({ skeleton, bones }, shares) {
 
 // A layer of clothes or skin as a tube about an upright axis: how far it
 // reaches at each turn and height, and what carries it there.
-function tube(meshes, { top, bottom, axis, rows, outer = true }) {
+function* tube(meshes, { top, bottom, axis, rows, outer = true }) {
   const size = cols * (rows + 1), reach = new Float64Array(size), skin = new Float64Array(groups.length * size), stitches = [], halves = new Float64Array(2 * size);
   for (const { points, attributes: { skinIndex, skinWeight }, owner, arm } of meshes) for (let i = 0; i < points.length / 3; i++) {
+    if (!(i % 8192)) yield;
     const y = points[3 * i + 1];
     if (y > top + pitch || y < bottom - pitch) continue;
     const share = new Float64Array(groups.length);
@@ -65,6 +66,7 @@ function tube(meshes, { top, bottom, axis, rows, outer = true }) {
     reach[j] = d;
     skin.set(share, groups.length * j);
   }
+  yield;
   // Fill what no stitch fell into, first around and then along.
   const outmost = reach.slice(), full = [];
   // Cloth passes through the middle of its outer face, or round a hip the net
@@ -99,12 +101,14 @@ function tube(meshes, { top, bottom, axis, rows, outer = true }) {
       reach[r * cols + c] = pick(reach[r * cols + c], old[clamp(r + u, 0, rows) * cols + wrap(c + v)]);
     }
   }
+  yield;
   const sharp = reach.slice();
   blur(reach, 1, rows, outer ? 1 : 2);
   // Belt loops and pockets stand out from what cloth is laid over, so they stay.
   if (!outer) for (let j = 0; j < size; j++) reach[j] = max(reach[j], sharp[j]);
   // Neighbours share their carriers, or the tube would bend at a corner.
   blur(skin, groups.length, rows, 10);
+  yield;
   // How far the lining and the pockets lie behind the outer face.
   const depth = new Float64Array(size);
   for (const [j, d] of stitches) if (outmost[j] - d < tucked[0]) depth[j] = max(depth[j], reach[j] - d);
@@ -140,7 +144,7 @@ function weave(points, free, rows, stiff) {
   return { ends: Int32Array.from(ends), limits: Float64Array.from(limits) };
 }
 
-export function trunkFit(figure, levels, { belt, top, grips, stiff, calmed, heavy, shares, beneath }) {
+export function* trunkFit(figure, levels, { belt, top, grips, stiff, calmed, heavy, shares, beneath }) {
   const { skeleton, bones } = figure, owner = skeleton.bones.map(carrier), arm = skeleton.bones.map(isArm);
   const read = mesh => ({ points: mesh.material.name === 'Human_skin' ? fittedPositions(mesh) : mesh.geometry.attributes.position.array.slice(), attributes: mesh.geometry.attributes, owner, arm });
   const cut = levels.map(meshes => meshes.map(mesh => ({ mesh, ...read(mesh), lit: mesh.geometry.attributes.normal.array.slice() })));
@@ -152,7 +156,8 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, calmed, heav
     count++;
   }
   const rows = ceil((top - hem) / pitch), size = cols * (rows + 1), place = { top, bottom: hem, axis: depth / count, rows };
-  const cloth = tube(cut[0], place), body = tube(beneath.map(read), { ...place, outer: false });
+  yield;
+  const cloth = yield* tube(cut[0], place), body = yield* tube(beneath.map(read), { ...place, outer: false });
   const { points } = cloth, free = Float64Array.from({ length: size }, (_, j) => {
     const down = floor(j / cols) * pitch, up = top - hem - down;
     return smoothstep(down, .015, .075) * (grips ? smoothstep(up, grips, grips + .03) : 1);
@@ -167,12 +172,23 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, calmed, heav
   // How far down its column each node lies.
   const run = new Float64Array(size);
   for (let j = cols; j < size; j++) run[j] = run[j - cols] + hypot(...[0, 1, 2].map(a => points[3 * j + a] - points[3 * (j - cols) + a]));
+  yield;
   const flat = new Float64Array(9 * size), rig = trunkRig(figure, shares);
   normals(points, rows, new Float64Array(3 * size), flat);
   const net = { points, skin: cloth.skin, body: { points: body.points, skin: body.skin }, free, ...weave(points, free, rows, stiff), rows, room, run, heavy, ground: grips ? hem + grips - .008 : -Infinity, flat, calmed };
 
   // Each stitch takes the turn of the net around it.
-  const parts = cut.map(meshes => meshes.map(({ mesh, points, attributes: { skinIndex, skinWeight }, lit }) => {
+  yield;
+  const parts = [];
+  for (const meshes of cut) {
+    const list = [];
+    for (const mesh of meshes) {
+      list.push(bound(mesh));
+      yield;
+    }
+    parts.push(list);
+  }
+  function bound({ mesh, points, attributes: { skinIndex, skinWeight }, lit }) {
     const ids = [], node = [], off = [], fade = [];
     for (let i = 0; i < points.length / 3; i++) {
       const v = (top - points[3 * i + 1]) / pitch;
@@ -195,7 +211,7 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, calmed, heav
     return { mesh, ids: Uint32Array.from(ids), stitches: { rest: of(Float32Array, 3, (i, a) => points[3 * i + a]), lit: of(Float32Array, 3, (i, a) => lit[3 * i + a]),
       node: Int32Array.from(node), off: Float64Array.from(off), fade: Float64Array.from(fade),
       owner: of(Uint8Array, 4, (i, j) => owner[skinIndex.getComponent(i, j)]), weight: of(Float32Array, 4, (i, j) => skinWeight.getComponent(i, j)) } };
-  }));
+  }
 
   // How far one bend carries the stitches, by level.
   function* solve(angles) {

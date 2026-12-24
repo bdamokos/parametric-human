@@ -18,6 +18,7 @@ import { describeNails, NAIL_SHAPES, NAILS, readNails } from '../src/hands/nail-
 import { nailRates } from '../src/population/nails.mjs';
 import { handSkin, overlap } from '../src/shared/hand-contact.mjs';
 import { longNails } from '../src/shared/nail-reach.mjs';
+import { finish } from '../src/shared/pose-grid.mjs';
 
 // A disc on a clear ground, with a green spot towards the tip and a blue one to the right.
 function disc(size = 128, radius = .3) {
@@ -139,7 +140,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   const wear = async nails => {
     await figure();
     others?.dispose();
-    return (others = installNails(human, nails)).mesh;
+    return (others = finish(installNails(human, nails))).mesh;
   };
   after(() => human?.dispose());
 

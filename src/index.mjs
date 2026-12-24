@@ -1,6 +1,6 @@
 export { contract } from './contract.mjs';
 export { createFamilyRegistry, families } from './families.mjs';
-export { assembleHuman } from './assemble.mjs';
+export { assembleHuman, prepareHuman } from './assemble.mjs';
 export { createPoseBridge } from './pose-bridge.mjs';
 export { createHelperDriver } from './helpers.mjs';
 export { createGazeDriver } from './gaze.mjs';

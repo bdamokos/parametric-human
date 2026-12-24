@@ -8,6 +8,7 @@
 // orbicularis oculi and oris, zygomaticus and mentalis.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RGFormat } from 'three';
 import { bell, chartAt, random, smooth, UNIT, uvAt, WINDOW } from './chart.mjs';
+import { finish, rows } from '../shared/pose-grid.mjs';
 
 const { abs, cos, exp, floor, hypot, max, min, PI, sin } = Math;
 export const DEEP = 2;    // millimetres that a full scale height stands for
@@ -179,10 +180,12 @@ const traced = () => drawn ??= (() => {
  * Height of the fully open creases in millimetres, as two square images over
  * the window of the face. Rows run along V and columns along U.
  */
-export function creaseHeights(size) {
+export const creaseHeights = size => finish(measuredCreases(size));
+function* measuredCreases(size) {
   const layers = [new Float32Array(size * size), new Float32Array(size * size)];
   const texel = METRES * 1000 * WINDOW.size / size; // millimetres
   const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size), outer = new Float32Array(size * size), way = new Float32Array(size * size);
+  let seen = 0;
   for (const { layer, depth, width, swell, soft, roll, turn, path } of traced()) {
     const reach = max((4.6 + 2.6 * soft) * width, roll && 5 * turn), touched = [];
     // Samples closer than a third of the half width add nothing. Each stands
@@ -192,6 +195,10 @@ export function creaseHeights(size) {
       const [x, y, strength, tx, ty, t] = path[k], before = path[k - step] ?? path[k], after = path[k + step] ?? path[k];
       const [u, v] = uvAt(x / UNIT, y / UNIT), px = (u - WINDOW.u) / WINDOW.size * size - .5, py = (v - WINDOW.v) / WINDOW.size * size - .5;
       const r = reach / texel;
+      if ((seen += (2 * r + 1) ** 2) > 98304) {
+        seen = 0;
+        yield;
+      }
       for (let j = max(0, Math.ceil(py - r)); j <= min(size - 1, floor(py + r)); j++) {
         for (let i = max(0, Math.ceil(px - r)); i <= min(size - 1, floor(px + r)); i++) {
           const o = j * size + i, a = (i - px) * texel, b = (j - py) * texel, on = a * ty - b * tx, along = max(0, abs(on) - half), beside = a * tx + b * ty;
@@ -207,8 +214,10 @@ export function creaseHeights(size) {
       }
     }
     const out = layers[layer];
-    for (const o of touched) {
-      const x = nearest[o] / width;
+    yield;
+    for (let n = 0; n < touched.length; n++) {
+      if (n % 32768 === 32767) yield;
+      const o = touched[n], x = nearest[o] / width;
       // A narrow floor in a soft valley, and skin that rounds up on both sides.
       const wall = (1 - soft) * exp(-1.5 * x * x / (.35 + x)) + soft * exp(-x * x / 3.2);
       const shoulder = swell * exp(-(((x - 2.1 - 1.4 * soft) / (1.05 + .6 * soft)) ** 2)) * (1 - x * width / reach);
@@ -230,7 +239,7 @@ export function creaseHeights(size) {
   return layers;
 }
 
-function finish(texture) {
+function filtered(texture) {
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
@@ -243,20 +252,22 @@ function finish(texture) {
 const maps = new Map();
 
 /** Slopes and heights of both layers, shared by all figures of one level. */
-export function creaseMaps(size = 1024) {
+export function* creaseMaps(size = 1024) {
   if (maps.has(size)) return maps.get(size);
-  const layers = creaseHeights(size), slopes = new Uint8Array(4 * size * size), heights = new Uint8Array(2 * size * size);
+  const layers = yield* measuredCreases(size), slopes = new Uint8Array(4 * size * size), heights = new Uint8Array(2 * size * size);
   const texel = METRES * 1000 * WINDOW.size / size, code = x => Math.round(127.5 + 127.5 * max(-1, min(1, x)));
-  layers.forEach((h, layer) => {
-    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+  for (const [layer, h] of layers.entries()) yield* rows(size, j => {
+    for (let i = 0; i < size; i++) {
       const o = j * size + i, left = h[i ? o - 1 : o], right = h[i < size - 1 ? o + 1 : o], low = h[j ? o - size : o], high = h[j < size - 1 ? o + size : o];
       slopes[4 * o + 2 * layer] = code((right - left) / (2 * texel * SLOPE));
       slopes[4 * o + 2 * layer + 1] = code((high - low) / (2 * texel * SLOPE));
       heights[2 * o + layer] = code(h[o] / DEEP);
     }
   });
+  // Another figure may have drawn them in the meantime.
+  if (maps.has(size)) return maps.get(size);
   const result = {
-    slopes: finish(new DataTexture(slopes, size, size, RGBAFormat)), heights: finish(new DataTexture(heights, size, size, RGFormat)),
+    slopes: filtered(new DataTexture(slopes, size, size, RGBAFormat)), heights: filtered(new DataTexture(heights, size, size, RGFormat)),
     // Multiply a coded slope with this to get metres per unit of UV.
     gradient: SLOPE * METRES,
   };
@@ -268,10 +279,11 @@ export function creaseMaps(size = 1024) {
 // direction is stored at twice its angle, because a line has no sign.
 const GRID = 72, FIELD = { s: .3, top: 0, bottom: .86 };
 let field;
-function directions() {
+export function* directions() {
   if (field) return field;
-  field = new Float32Array(GRID * GRID * 4);
+  const found = new Float32Array(GRID * GRID * 4);
   for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
+    if (!i) yield;
     const x = FIELD.s * (2 * i / (GRID - 1) - 1) * UNIT, y = (FIELD.top + (FIELD.bottom - FIELD.top) * j / (GRID - 1)) * UNIT, o = 4 * (j * GRID + i);
     // Without a line nearby, layer 0 opens up and down and layer 1 sideways.
     const sum = [-.02, 0, .02, 0];
@@ -283,14 +295,14 @@ function directions() {
       sum[2 * layer] += w * (ty * ty - tx * tx);
       sum[2 * layer + 1] += w * -2 * tx * ty;
     }
-    field.set(sum, o);
+    found.set(sum, o);
   }
-  return field;
+  return field = found;
 }
 
 /** Unit vectors on the map across the creases of both layers, `[s0, y0, s1, y1]`. */
 export function openingAt(u, v, out = [0, 1, 1, 0]) {
-  const [s, y] = chartAt(u, v), grid = directions();
+  const [s, y] = chartAt(u, v), grid = field ?? finish(directions());
   const fx = min(GRID - 1.001, max(0, (s / FIELD.s + 1) / 2 * (GRID - 1))), fy = min(GRID - 1.001, max(0, (y - FIELD.top) / (FIELD.bottom - FIELD.top) * (GRID - 1)));
   const i = floor(fx), j = floor(fy), a = fx - i, b = fy - j;
   for (let layer = 0; layer < 2; layer++) {

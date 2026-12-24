@@ -11,6 +11,7 @@ import { flatten, nailForm, plateMesh, smooth } from './nail-forms.mjs';
 import { wearNails } from '../shared/nail-reach.mjs';
 import { describeNails, NAILS, readNails } from './nail-look.mjs';
 import { layPictures } from './nail-pictures.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { nailSeats } from './nails.mjs';
 
 const { max, min, abs, exp, sin, cos, hypot, sqrt, round, floor, PI } = Math;
@@ -196,26 +197,28 @@ function drawNails(nails, tone, texel, plain) {
 const skinOf = figure => figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
 function readFigure(figure, options) {
   const { seed, each } = readNails(options, skinTraits({}, personOf(figure.recipe)).seed);
-  return { seed, nails: () => nailSeats(skinOf(figure)).map((seat, k) => {
+  return { seed, nails: function* () { return (yield* nailSeats(skinOf(figure))).map((seat, k) => {
     const look = each[NAILS[k]], millimetre = 1e3 * seat.unit, own = mixSeed(seed, k), lengths = { ...look, length: look.length / millimetre, grown: look.grown / millimetre };
     const form = nailForm(seat.bed, lengths, own);
     return { ...seat, name: NAILS[k], digit: k % DIGITS.length, look, millimetre, form, flat: flatten(form, millimetre), seed: own, phase: k % DIGITS.length * 4 };
-  }) };
+  }); } };
 }
 
 // Install on a figure in its fitted bind pose.
-export function installNails(figure, options) {
+export function* installNails(figure, options) {
   const { seed, nails: seat } = readFigure(figure, options), body = skinOf(figure);
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
-  const nails = seat(), looks = nails.map(({ look }) => look), fine = figure.atLeast('body', 'smooth');
+  const nails = yield* seat(), looks = nails.map(({ look }) => look), fine = figure.atLeast('body', 'smooth');
   // Both hands share the picture of plain nails.
   const [{ gloss }] = looks, plain = looks.every(look => !look.painted && !look.built && !look.worn && look.gloss === gloss && look.length === looks[0].length && look.shape === looks[0].shape);
   const artful = looks.some(look => look.pictures || look.chips || look.tip), texel = plain ? fine ? .1 : .16 : fine ? artful ? .05 : .07 : artful ? .08 : .12;
   const lay = layPictures(Object.fromEntries(nails.map(({ name, flat }) => [name, flat])), texel);
   for (const nail of nails) if (nail.look.pictures) nail.art = lay(nail.name, nail.look.pictures);
   const drawn = plain ? nails.slice(0, DIGITS.length) : nails, skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
+  yield;
   const { map, normalMap, finish, place } = drawNails(drawn, tones(skin), texel, plain);
 
+  yield;
   const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn), cut = looks.some(look => look.shape !== 'natural');
   const grid = { across: (fine ? 21 : 13) + (uneven ? 16 : cut && fine ? 8 : 0), along: fine ? 22 : 12, free: (fine ? 4 : 2) + Math.ceil(longest / (fine ? .8 : 1.6)) };
   for (const [k, nail] of nails.entries()) {
@@ -237,6 +240,7 @@ export function installNails(figure, options) {
       reaching.push([nail.name, kept.flatMap(i => p.fromArray(position, 3 * (first + i)).applyMatrix4(bone).toArray())]);
     }
   }
+  yield;
   wearNails(figure.skeleton, Object.fromEntries(reaching));
   const count = joint.length, geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
@@ -277,7 +281,7 @@ export function installNails(figure, options) {
 export function nailTemplate(figure, options = figure.recipe.nails) {
   if (!skinOf(figure) || !figure.bones.thumb_03_l) throw new TypeError('Expected a figure with modelled hands');
   const us = Array.from({ length: 61 }, (_, i) => sin(PI * (i / 60 - .5))), short = x => +x.toFixed(3);
-  const nails = Object.fromEntries(readFigure(figure, options).nails().map(({ name, form, flat }) => {
+  const nails = Object.fromEntries(finish(readFigure(figure, options).nails()).map(({ name, form, flat }) => {
     const at = (u, y) => { const [X, Y] = flat.at(u, y); return [short(X - flat.left), short(Y)]; };
     return [name, { width: short(flat.width), length: short(flat.length), outline: [...us.map(u => at(u, form.root(u))), ...us.toReversed().map(u => at(u, form.rim(u)))] }];
   }));

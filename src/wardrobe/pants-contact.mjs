@@ -10,7 +10,7 @@ const cell = .0055, gap = 3;
 // Sample every triangle more finely than the lattice. The closest sample
 // on the outside of the solid stands in for the surface. `w` is a share that
 // goes along with each point.
-function sample(points, faces) {
+function* sample(points, faces) {
   const list = [], share = [], fine = (.8 * cell) ** 2;
   function split(ax, ay, az, aw, bx, by, bz, bw, cx, cy, cz, cw, depth) {
     const ab = (ax - bx) * (ax - bx) + (ay - by) * (ay - by) + (az - bz) * (az - bz);
@@ -33,18 +33,21 @@ function sample(points, faces) {
       split(x, y, z, w, bx, by, bz, bw, cx, cy, cz, cw, depth + 1);
     }
   }
-  for (const [i, j, k] of faces) {
+  for (const [n, [i, j, k]] of faces.entries()) {
+    if (n % 384 === 383) yield;
     const a = points[i], b = points[j], c = points[k];
     split(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, 0);
   }
   for (const p of points) if (p) { list.push(p.x, p.y, p.z); share.push(p.w); }
-  span(list, share);
+  yield;
+  yield* span(list, share);
+  yield;
   return { at: Float32Array.from(list), share };
 }
 
 // Taut cloth spans a heel loop or the waist of a sole. Close every
 // horizontal section to its convex outline.
-function span(list, share) {
+function* span(list, share) {
   const layers = new Map();
   for (let i = 0; i < share.length; i++) {
     const y = floor(list[3 * i + 1] / cell);
@@ -53,7 +56,13 @@ function span(list, share) {
   }
   const turn = (a, b, c) => (list[3 * b] - list[3 * a]) * (list[3 * c + 2] - list[3 * a + 2])
     - (list[3 * b + 2] - list[3 * a + 2]) * (list[3 * c] - list[3 * a]);
+  yield;
+  let seen = 0;
   for (const [y, ids] of layers) {
+    if ((seen += ids.length) > 4096) {
+      seen = 0;
+      yield;
+    }
     ids.sort((a, b) => list[3 * a] - list[3 * b] || list[3 * a + 2] - list[3 * b + 2]);
     const outline = [];
     for (const side of [ids, ids.toReversed()]) {
@@ -75,9 +84,10 @@ function span(list, share) {
   }
 }
 
-export function distanceField(points, faces) {
-  const { at, share } = sample(points, faces), count = at.length / 3;
+export function* distanceField(points, faces) {
+  const { at, share } = yield* sample(points, faces), count = at.length / 3;
   if (!count) return null;
+  yield;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < at.length; i++) {
     low[i % 3] = min(low[i % 3], at[i]);
@@ -104,6 +114,7 @@ export function distanceField(points, faces) {
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = first[z * ny + y]; x <= last[z * ny + y]; x++) {
     if (z >= heel[y * nx + x] && z <= toe[y * nx + x]) solid[x + row * y + slab * z] = 1;
   }
+  yield;
   const nearest = new Int32Array(size).fill(-1), distance = new Float32Array(size).fill(Infinity), from = new Float64Array(3 * count);
   for (let i = 0; i < 3 * count; i++) from[i] = at[i] - low[i % 3];
   // Whether sample `i` is the closest so far to a node of the lattice.
@@ -117,24 +128,29 @@ export function distanceField(points, faces) {
     if (solid[n - 1] && solid[n + 1] && solid[n - row] && solid[n + row] && solid[n - slab] && solid[n + slab]) continue;
     offer(n, i, n % row * cell, floor(n % slab / row) * cell, floor(n / slab) * cell);
   }
+  yield;
   const near = [];
   for (let z = -1; z <= 1; z++) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
     if (z * 9 + y * 3 + x < 0) near.push(x + row * y + slab * z);
   }
-  function sweep(sign) {
+  function* sweep(sign) {
     const steps = Int32Array.from(near, k => sign * k), place = (k, n) => (sign > 0 ? k : n - 1 - k);
-    for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) {
-      const Z = place(z, nz) * cell, Y = place(y, ny) * cell, start = slab * place(z, nz) + row * place(y, ny);
-      for (let x = 1; x < nx - 1; x++) {
-        const n = start + place(x, nx), X = place(x, nx) * cell;
-        for (let k = 0; k < steps.length; k++) {
-          const i = nearest[n + steps[k]];
-          if (i >= 0 && i !== nearest[n]) offer(n, i, X, Y, Z);
+    for (let z = 1; z < nz - 1; z++) {
+      if (!(z % 16)) yield;
+      for (let y = 1; y < ny - 1; y++) {
+        const Z = place(z, nz) * cell, Y = place(y, ny) * cell, start = slab * place(z, nz) + row * place(y, ny);
+        for (let x = 1; x < nx - 1; x++) {
+          const n = start + place(x, nx), X = place(x, nx) * cell;
+          for (let k = 0; k < steps.length; k++) {
+            const i = nearest[n + steps[k]];
+            if (i >= 0 && i !== nearest[n]) offer(n, i, X, Y, Z);
+          }
         }
       }
     }
   }
-  sweep(1); sweep(-1); sweep(1);
+  for (const sign of [1, -1, 1]) yield* sweep(sign);
+  yield;
   const value = new Float32Array(size), blend = new Float32Array(size);
   for (let n = 0; n < size; n++) {
     blend[n] = nearest[n] < 0 ? 0 : share[nearest[n]];
@@ -174,7 +190,7 @@ export function distanceField(points, faces) {
 // Sort one leg's skin and leather by joint. A shaft bends around the
 // ankle, so its own field is measured down the straightened shin. The
 // free ends of the laces give way to the cloth.
-export function footColliders(figure, meshes, leg, reach, loose) {
+export function* footColliders(figure, meshes, leg, reach, loose) {
   const foot = { points: [], faces: [] }, shin = { points: [], faces: [] };
   const inverse = leg.lower.clone().invert(), p = new Vector3(), q = new Vector3();
   const toe = figure.skeleton.bones.indexOf(figure.bones['ball_' + leg.side]);
@@ -205,11 +221,13 @@ export function footColliders(figure, meshes, leg, reach, loose) {
       }
       own[i] = between + 2 * high;
     }
+    yield;
     for (let k = 0; k < index.length; k += 3) {
       const i = index[k], j = index[k + 1], l = index[k + 2], both = own[i] & own[j] & own[l];
       if (both & 1) foot.faces.push([ids[i], ids[j], ids[l]]);
       if (both & 2) shin.faces.push([ids[i], ids[j], ids[l]]);
     }
   }
-  return { foot: distanceField(foot.points, foot.faces), shin: distanceField(shin.points, shin.faces) };
+  yield;
+  return { foot: yield* distanceField(foot.points, foot.faces), shin: yield* distanceField(shin.points, shin.faces) };
 }

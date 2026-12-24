@@ -586,27 +586,34 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       },
       stance: false,
     });
-    figure.setPose(pose);
-    const reach = (bones.hand_r.position.length() + bones.lowerarm_r.position.length()) * root.scale.x;
-    const rotation = root
-      .getWorldQuaternion(new Quaternion())
-      .multiply(turn(X, camera ? 0.09 : 0.59 - 0.14 * Math.sin((Math.PI * plan.openAngle) / 180)))
-      .multiply(turn(Y, Math.PI))
-      .multiply(turn(Z, roll));
+    let rotation, centre, q;
     const axis = (...xyz) => unit(...xyz).applyQuaternion(rotation);
-    const centre = at(bones.neck_01).addScaledVector(
-      V(
-        both || pointing ? 0 : -signOf(holder) * 0.115,
-        plan.filming ? -0.02 : camera ? 0.155 : -0.28,
-        camera ? 0.815 : 0.755
-      ).applyQuaternion(root.getWorldQuaternion(new Quaternion())),
-      reach
-    );
-    // The hand that holds it is alive. A second hand steadies it.
-    const hold = sampleHandTremor(t, { seed: defaults.seed, side: holder, load: 0.2, support: both || pointing ? 0.4 : 0 });
-    centre.add(V(...hold.position).applyQuaternion(root.getWorldQuaternion(new Quaternion())));
-    const q = rotation.clone().multiply(turn(Z, landscape ? (signOf(active) * Math.PI) / 2 : 0));
     const world = p => p.clone().applyQuaternion(q).add(centre);
+    // The phone is held before the chest. The head turns to it once the body
+    // has taken up its pose.
+    const lookAtPhone = () => {
+      const reach = (bones.hand_r.position.length() + bones.lowerarm_r.position.length()) * root.scale.x;
+      rotation = root
+        .getWorldQuaternion(new Quaternion())
+        .multiply(turn(X, camera ? 0.09 : 0.59 - 0.14 * Math.sin((Math.PI * plan.openAngle) / 180)))
+        .multiply(turn(Y, Math.PI))
+        .multiply(turn(Z, roll));
+      centre = at(bones.neck_01).addScaledVector(
+        V(
+          both || pointing ? 0 : -signOf(holder) * 0.115,
+          plan.filming ? -0.02 : camera ? 0.155 : -0.28,
+          camera ? 0.815 : 0.755
+        ).applyQuaternion(root.getWorldQuaternion(new Quaternion())),
+        reach
+      );
+      // The hand that holds it is alive. A second hand steadies it.
+      const hold = sampleHandTremor(t, { seed: defaults.seed, side: holder, load: 0.2, support: both || pointing ? 0.4 : 0 });
+      centre.add(V(...hold.position).applyQuaternion(root.getWorldQuaternion(new Quaternion())));
+      q = rotation.clone().multiply(turn(Z, landscape ? (signOf(active) * Math.PI) / 2 : 0));
+      return world(phone.screenPoint(0.5, 0.5 + 0.25 * (1 - plan.openAngle / 180)));
+    };
+    pose.gaze = { target: lookAtPhone, headShare: 0.69 };
+    figure.setPose(pose);
     const goals = {};
     for (const [side, tap] of Object.entries(plan.taps)) {
       const normal = (cameraButton ? X : Z).clone().applyQuaternion(q);
@@ -627,8 +634,6 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       const area = phone.keypad.length || !plan.typing && options.mode !== 'scroll' ? [target] : [near, far].flatMap(u => [low, high].map(v => world(phone.screenPoint(0.5 + s * u, v))));
       goals[side] = { ...tap, area, target, normal, point: target.clone().addScaledVector(normal, tap.lift) };
     }
-    pose.gaze = { target: world(phone.screenPoint(0.5, 0.5 + 0.25 * (1 - plan.openAngle / 180))), headShare: 0.69 };
-    figure.setPose(pose);
     const ctx = {
       ...plan,
       phone,

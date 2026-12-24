@@ -2,12 +2,14 @@
 // sightlines. They have their own bases: each one is a head, two hands and a
 // set of complete outfits. An outfit is always worn.
 import { Color, MathUtils } from 'three';
-import { assembleFigure } from '../assemble.mjs';
+import { assembling } from '../assemble.mjs';
 import { contract } from '../contract.mjs';
 import { library as people } from '../library.mjs';
 import { finite } from '../math.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
-import { textile } from '../wardrobe/textiles.mjs';
+import { inTurn } from '../shared/spare-time.mjs';
+import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { CALM, applyCalm } from './face.mjs';
 import { childStature } from './sample.mjs';
 import survey from './survey-data.mjs';
@@ -57,7 +59,13 @@ function childMeta(base) {
 
 // One child of the age of the base. `stature` in metres scales the whole figure
 // and defaults to today's mean in high-income western countries.
-export function assembleChild(base, child = {}, fit = {}) {
+export const assembleChild = (base, child, options) => finish(assemblingChild(base, child, options));
+
+// The same child, assembled between frames as prepareHuman does it.
+export const prepareChild = (base, child, { signal, budget, wait, ...options } = {}) =>
+  inTurn(assemblingChild(base, child, options), { signal, budget, wait });
+
+function* assemblingChild(base, child = {}, fit = {}) {
   const { scene, meta } = childMeta(base);
   expectNames(child, fields, 'the recipe of a child');
   expectNames(fit, options, 'the options of a child');
@@ -96,19 +104,19 @@ export function assembleChild(base, child = {}, fit = {}) {
   const library = {
     wardrobe: people.wardrobe,
     resolve: r => people.resolve({ hair: r.hair }).map(plugin => ({ ...plugin, families: null })),
-    settle(parts, meta, identity, release) {
-      const calm = applyCalm(parts, meta, identity, release);
+    * settle(parts, meta, identity, release) {
+      const calm = yield* applyCalm(parts, meta, identity, release);
       identity[CALM] = 1;
       return calm;
     },
   };
-  const figure = assembleFigure('child', dressed, { ...recipe, hair, face: { ...youngFace, ...face }, skin: { ...youngSkin(meta.age), ...skin }, heightScale: height / mean }, { ...fit, registry, library });
+  const figure = yield* assembling('child', dressed, { ...recipe, hair, face: { ...youngFace, ...face }, skin: { ...youngSkin(meta.age), ...skin }, heightScale: height / mean }, { ...fit, registry, library });
   const simple = !figure.atLeast('cloth', 'woven');
   const materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
     const slot = /^Garment_(\w+)$/.exec(mesh.material.name)?.[1];
     if (!own(cloth, slot ?? '')) continue;
-    materials[slot] ??= textile(slot, resource => (resources.push(resource), resource), simple, cloth[slot][0],
+    materials[slot] ??= yield* textileInSteps(slot, resource => (resources.push(resource), resource), simple, cloth[slot][0],
       new Color(colors[slot] ?? cloth[slot][1]), false);
     mesh.material.dispose();
     mesh.material = materials[slot];
