@@ -43,14 +43,20 @@ const read = (frames, slot, q) => {
   return q.setFromRotationMatrix(m);
 };
 
+// How much of its curve a knuckle shows: none in an open or a hanging hand.
+export function knuckleStrength(knuckle, frames, bone, parent) {
+  const { along, pad } = knuckle;
+  read(frames, parent, from);
+  read(frames, bone, to);
+  turned.copy(along).applyQuaternion(to).applyQuaternion(between.copy(from).invert());
+  knuckle.bend = atan2(turned.dot(pad), turned.dot(along));
+  return smooth(.6, 1.25, knuckle.bend);
+}
+
 // Visits every point of a bent knuckle with its place on the curve and how far
 // it follows it. `frames` holds the way of each bone from the bind pose.
 export function bendKnuckle(knuckle, frames, bone, parent, visit) {
-  read(frames, parent, from);
-  read(frames, bone, to);
-  const { along, pad, x, reach } = knuckle;
-  turned.copy(along).applyQuaternion(to).applyQuaternion(between.copy(from).invert());
-  const bend = atan2(turned.dot(pad), turned.dot(along)), strength = smooth(.35, 1.15, bend);
+  const strength = knuckleStrength(knuckle, frames, bone, parent), { along, pad, x, reach, bend } = knuckle;
   if (!strength) return;
   const f = 12 * bone, c = knuckle.centre;
   centre.set(...[0, 4, 8].map(r => frames[f + r] * c.x + frames[f + r + 1] * c.y + frames[f + r + 2] * c.z + frames[f + r + 3]));

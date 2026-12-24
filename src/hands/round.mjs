@@ -7,7 +7,7 @@
 // the scene brings its matrices up to date before it is drawn.
 import { Matrix3, Matrix4, Vector3 } from 'three';
 import { handFlesh } from '../shared/hand-flesh.mjs';
-import { bendKnuckle, knucklesOf } from './knuckles.mjs';
+import { bendKnuckle, knuckleStrength, knucklesOf } from './knuckles.mjs';
 import { upload } from '../shared/upload.mjs';
 
 // Metres that a point may stand out over a bend, and lie deeper in a fold.
@@ -22,10 +22,11 @@ const smooth = (a, b, x) => {
 // Shorter edges make no corner that shows.
 const shortest = .0022;
 // Radians that a joint may turn before the skin over it is worked out again.
-// That moves no point by more than a few hundredths of a millimetre.
-const still = .003;
+// That moves no point by more than a few hundredths of a millimetre. A figure
+// far away can do with more: set `userData.stillness` of its skin.
+const fine = .003;
 
-// Picks the edges of the skin over the knuckles that are still long enough to
+// Picks the edges of the skin round the joints that are still long enough to
 // show as corners when a hand closes.
 export function knuckleEdges({ bindMatrix, skeleton: { bones, boneInverses } }) {
   const at = name => new Vector3().setFromMatrixPosition(place(name)), place = name => {
@@ -34,8 +35,8 @@ export function knuckleEdges({ bindMatrix, skeleton: { bones, boneInverses } }) 
   };
   const joints = ['l', 'r'].flatMap(side => ['index', 'middle', 'ring', 'pinky'].flatMap(name => {
     const [first, second, third] = [1, 2, 3].map(k => at(`${name}_0${k}_${side}`)), pad = new Vector3().setFromMatrixColumn(place(`${name}_01_${side}`), 2).normalize();
-    return [{ centre: first, reach: .5 * first.distanceTo(second), pad, side: .25 }, { centre: second, reach: .5 * second.distanceTo(third), pad, side: .5 }];
-  })).filter(({ reach }) => reach > 0);
+    return [{ centre: first, reach: .62 * first.distanceTo(second), pad, side: .25 }, { centre: second, reach: .5 * second.distanceTo(third), pad, side: .5 }];
+  }).concat([1, 2].map(k => ({ centre: at(`thumb_0${k}_${side}`), reach: .6 * at(`thumb_0${k}_${side}`).distanceTo(at(`thumb_0${k + 1}_${side}`)) })))).filter(({ reach }) => reach > 0);
   const p = new Vector3(), q = new Vector3(), middle = new Vector3();
   return ({ position }) => (a, b) => {
     p.fromBufferAttribute(position, a);
@@ -43,7 +44,8 @@ export function knuckleEdges({ bindMatrix, skeleton: { bones, boneInverses } }) 
     const length = p.distanceTo(q);
     if (length < .0026 || length > .02) return false;
     middle.addVectors(p, q).multiplyScalar(.5);
-    return joints.some(({ centre, reach, pad, side }) => middle.distanceTo(centre) < reach && p.subVectors(middle, centre).dot(pad) < side * reach);
+    // The knuckles draw the outline of a fist, and need the finest points.
+    return joints.some(({ centre, reach, pad, side }) => middle.distanceTo(centre) < reach && (length > .0036 || pad && p.subVectors(middle, centre).dot(pad) < side * reach));
   };
 }
 
@@ -210,6 +212,7 @@ export function roundHands(figure, mesh) {
     const { arm, palm, bones, edges, points, posed, turned, frames, turning, stirred, round } = hand;
     // From the bind pose to the space of the palm. A wrist that turns doesn't
     // change the fingers, so only what bends is worked out again.
+    const still = mesh.userData.stillness ?? fine;
     let bent = false;
     back.copy(upTo(arm, palm, back.identity())).invert();
     bones.forEach((index, b) => {
@@ -220,8 +223,13 @@ export function roundHands(figure, mesh) {
       bent = true;
       for (let k = 0; k < 12; k++) frames[o + k] = e[4 * (k % 4) + (k >> 2)];
     });
-    const giving = hand.soft?.flesh.update();
+    const giving = hand.soft?.flesh.update(.5 * still);
     if (!bent && !giving && hand.drawn === drawn) return;
+    // An open hand that nothing presses has round edges and nothing else, so
+    // only those that bent need to be written.
+    const layered = !!hand.soft?.flesh.pressing() || hand.knuckles.some(knuckle => knuckleStrength(knuckle, frames, knuckle.bone, knuckle.parent) > 0);
+    const all = layered || hand.layered || hand.drawn !== drawn;
+    hand.layered = layered;
     hand.drawn = drawn;
     if (bent) for (let i = 0, o = 0, { at, n } = points; o < at.length; i++, o += 3) {
       stirred[i] = +turns(points, i, turning);
@@ -238,6 +246,13 @@ export function roundHands(figure, mesh) {
       for (let row = 0; row < 3; row++) turned[o + row] /= l;
     }
     const { array } = drawn, { id, a, b, next, at, own, whole: bare } = edges;
+    const write = (e, o) => {
+      for (let k = 0, to = 3 * id[e]; k < 3; k++) {
+        array[to + k] = own[o + k] + round[o + k];
+        // The body without its clothes keeps the same hand.
+        if (bare) whole.array[to + k] = bare[o + k] + round[o + k];
+      }
+    };
     if (bent) for (let e = 0, o = 0; e < id.length; e++, o += 3) {
       const i = a[e], j = b[e];
       if (!stirred[i / 3] && !stirred[j / 3] && !turns(edges, e, turning)) continue;
@@ -255,16 +270,15 @@ export function roundHands(figure, mesh) {
       blend(frames, edges, e);
       const open = unbend(x - M[3], y - M[7], z - M[11]);
       for (let k = 0; k < 3; k++) round[o + k] = open ? way[k] - at[o + k] : 0;
+      if (!all) write(e, o);
     }
-    for (let e = 0, o = 0; e < id.length; e++, o += 3) for (let k = 0, to = 3 * id[e]; k < 3; k++) {
-      array[to + k] = own[o + k] + round[o + k];
-      // The body without its clothes keeps the same hand.
-      if (bare) whole.array[to + k] = bare[o + k] + round[o + k];
+    if (all) {
+      for (let e = 0, o = 0; e < id.length; e++, o += 3) write(e, o);
+      if (hand.soft) give(hand.soft, giving, drawn);
+      curve(hand, drawn);
     }
-    if (hand.soft) give(hand.soft, giving, drawn);
-    curve(hand, drawn);
     upload(drawn, hand.ranges);
-    light(hand, drawn);
+    if (all) light(hand, drawn);
   }
 
   // Lays the skin of bent knuckles on the bone below.
@@ -315,7 +329,8 @@ export function roundHands(figure, mesh) {
         z += ux * vy - uy * vx;
       }
       blend(frames, weights, k);
-      d.set(M[0] * x + M[4] * y + M[8] * z, M[1] * x + M[5] * y + M[9] * z, M[2] * x + M[6] * y + M[10] * z);
+      if (!unbend(x, y, z)) return;
+      d.fromArray(way);
       if (!(d.lengthSq() > 0)) return;
       d.normalize();
       lit.add(k);

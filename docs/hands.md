@@ -78,7 +78,7 @@ solveHandshape(human.skeleton, 'left', {
 });
 ```
 
-A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. A clenched hand squeezes its flesh: `press: { digits: .0022, palm: .0035, angles }` lets fingers lean into each other and into the palm by that many metres on the way to tighter `angles`, and the skin gives way as it is drawn. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
+A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. A clenched hand squeezes its flesh: `press: { digits: .0016, palm: .0028, angles }` lets fingers lean into each other and into the palm by that many metres on the way to tighter `angles`, and the skin gives way as it is drawn. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
 
 `planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes 0.5 to 8 seconds, so plan before the moment you need it. Posing takes 0.02 ms.
 
@@ -112,13 +112,13 @@ Flesh gives where a hand presses on itself. Fingers that lean on each other flat
 
 [Levels](levels.md) picks the steps. The folds and creases are drawn once for each base and size, when a figure first needs them. That takes about 1 s for `mapped` and 3 s for `layered`. A close-up of one hand at 1080² then costs the graphics card about 4 ms more a frame with `mapped` skin and 5 ms with `layered` skin, measured on an Intel Arc of a Core Ultra 9 185H.
 
-No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
+No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. Fine furrows divide the back of the hand into small cells, drawn out across the fingers. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
 
 One texture of 1024² or 2048² texels over the hand's part of the skin serves both hands and every figure of a base.
 
 ## Nails
 
-Ten curved plates lie on the nail beds and move with the end joints. The back of the finger runs level into a low, round fold that lies on the root of the plate. The folds at the sides fade towards the tip, where the plate stands free. The moon is large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
+Ten curved plates lie on the nail beds and move with the end joints. The back of the finger runs level into a low, round fold that lies on the root of the plate. The folds at the sides fade towards the tip, where the plate stands free. The plate is a cooler pink than the skin round it, because the blood of its bed shows through. The moon is a clear arc, large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
 
 ```js
 assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
