@@ -73,7 +73,9 @@ const shadeOf = light => .3 + .4 * light;
 // Cards that lie almost level run through one another. Each strand of a card has
 // a depth of its own, in metres either way, so that they part along the strands
 // and not along the rows of a card. From further off, strands of one to three
-// pixels take the place of those of the texture.
+// pixels take the place of those of the texture. A shader that sets the depth
+// draws every hidden card in full, three times the work for a head of hair, so
+// that only the levels for stills do it.
 const parting = `
   {
     #ifdef USE_REVERSED_DEPTH_BUFFER
@@ -88,7 +90,7 @@ const parting = `
   }`;
 
 function compile(shader) {
-  const { flow, width, under, motion, white, light = lightness(this.color) } = this.userData.hair;
+  const { flow, width, under, motion, white, parted, light = lightness(this.color) } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
   shader.uniforms.hairSheen = { value: under ? .25 : 1 };
   if (flow) shader.uniforms.hairFlow = { value: flow };
@@ -174,7 +176,7 @@ function compile(shader) {
         #else
           if ( diffuseColor.a < alphaTest ) discard;
         #endif
-      #endif${flow ? parting : ''}`)
+      #endif${flow && parted ? parting : ''}`)
     // The normals describe the shape of the groom, so that both faces of a
     // strand card shade alike.
     .replace('#include <normal_fragment_begin>', `
@@ -216,7 +218,7 @@ function shaded(material, hair) {
   // for whoever draws them as one.
   material.userData.shine = .3;
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '') + (hair.white ? 'w' : '');
+  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '') + (hair.white ? 'w' : '') + (hair.parted ? 'p' : '');
   return material;
 }
 
@@ -230,7 +232,7 @@ export function* strandMaterial(id, color, studio, own, { kind = 'straight', wid
     // Coverage picks the samples a strand fills. Those are opaque: keep the
     // alpha of the canvas, or the page shines through every edge.
     blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
-  }), { flow, width, kind }));
+  }), { flow, width, kind, parted: studio }));
 }
 
 // The body of the hair `under` the strands, which stays dull, and the whole of
