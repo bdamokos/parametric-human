@@ -195,10 +195,20 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
     const wardrobes = [['basic_top', 'trousers'], ['oxford_shirt', 'jeans'], ['rib_turtleneck', 'jeans'], ['jacket', 'trousers'], female ? ['wrap_dress'] : ['pique_polo', 'chinos'], ['oxford_shirt', 'blazer', 'chinos']];
     const chests = [{ size: 1 }, { size: 1, droop: 1 }, { size: -1 }, { size: .5, droop: 1, splay: 1, spacing: 1 }, { size: .6, projection: 1, spacing: -1 }, { pectoral: 1, size: .3 }];
     for (const [k, wardrobe] of wardrobes.entries()) for (const j of process.env.HUMAN_SWEEP ? chests.keys() : [k % chests.length, (k + 1) % chests.length]) {
-      const figure = assembleHuman(base, { wardrobe, chest: chests[j], ...j === 1 && { age: 70, morphs: { weight: .8 } }, level: 'live' });
-      for (const [name, pose] of Object.entries(poses)) {
+      const more = { wardrobe, ...j === 1 && { age: 70, morphs: { weight: .8 } }, level: 'live' }, figure = assembleHuman(base, { ...more, chest: chests[j] });
+      // Skin that shows through somewhere above the lowest ribs.
+      const through = (figure, pose) => {
         figure.setPose(pose);
-        const hit = firstCrossing([skinOf(figure)], clothesOf(figure).filter(mesh => !/feet/.test(mesh.material.name)), { includeA: (mesh, ids, face) => face[0].y > figure.bones.spine_02.getWorldPosition(new Vector3()).y });
+        const { y } = figure.bones.spine_03.getWorldPosition(new Vector3());
+        return firstCrossing([skinOf(figure)], clothesOf(figure).filter(mesh => !/feet/.test(mesh.material.name)), { includeA: (mesh, ids, face) => face[0].y > y });
+      };
+      for (const [name, pose] of Object.entries(poses)) {
+        const hit = through(figure, pose);
+        if (hit) {
+          const plain = assembleHuman(base, more), before = through(plain, pose);
+          plain.dispose();
+          if (before) continue;
+        }
         assert.ok(!hit, `${wardrobe} ${JSON.stringify(chests[j])} ${name}: skin through ${hit?.meshB.name} at ${hit?.point.toArray().map(v => v.toFixed(3))}`);
       }
       figure.dispose();

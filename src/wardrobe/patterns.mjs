@@ -25,12 +25,13 @@ export const underNeck = z => MathUtils.lerp(.02, .045, MathUtils.smoothstep(z, 
 // Cloth cut on a breast that hangs over the skin below is folded in there as well.
 // Spread it up and down until it is one layer. `strength` tells how free each point is.
 function unfold(points, index, strength, axis, top) {
-  const part = new Float32Array(points.length), rings = new Map(), flat = [], turn = points.map(p => Math.atan2(p.x, p.z - axis));
+  const mean = new Vector3(), part = new Float32Array(points.length), rings = new Map(), flat = [], turn = points.map(p => Math.atan2(p.x, p.z - axis));
   let found = false;
   for (let f = 0; f < index.length; f += 3) {
     const ids = [index[f], index[f + 1], index[f + 2]];
     if (ids.some(i => strength[i] < .02)) continue;
     flat.push(ids);
+    if (ids[0] === ids[1] || ids[1] === ids[2] || ids[2] === ids[0]) continue;
     const [a, b, c] = ids.map(i => points[i]);
     // Not at the armpits, where the cloth folds at any chest.
     if (ids.some(i => strength[i] < .1 || Math.abs(turn[i]) > 1.15 || points[i].y > top)) continue;
@@ -42,37 +43,39 @@ function unfold(points, index, strength, axis, top) {
   }
   if (!found) return;
   for (const ids of flat) ids.forEach((i, j) => {
-    if (!rings.has(i)) rings.set(i, new Set());
-    rings.get(i).add(ids[(j + 1) % 3]).add(ids[(j + 2) % 3]);
+    if (!rings.has(i)) rings.set(i, new Map());
+    // Close neighbours pull harder, or a fine patch of the mesh would shrink to a dot.
+    for (const k of [ids[(j + 1) % 3], ids[(j + 2) % 3]]) rings.get(i).set(k, 1 / Math.max(1e-4, points[i].distanceTo(points[k])));
   });
-  // The cloth around the fold gives way too, less and less.
-  for (let ring = 0; ring < 5; ring++) for (const [i, near] of [...rings]) for (const j of near) part[i] = Math.max(part[i], part[j] - .18);
-  for (let pass = 0; pass < 160; pass++) for (const [i, near] of rings) {
+  // The cloth within six centimetres of the fold gives way too, less and less.
+  const fold = [...rings.keys()].filter(i => part[i]).map(i => points[i].clone());
+  for (const i of rings.keys()) for (const p of fold) part[i] = Math.max(part[i], 1 - points[i].distanceTo(p) / .06);
+  for (let pass = 0; pass < 300; pass++) for (const [i, near] of rings) {
     if (!part[i]) continue;
-    let x = 0, y = 0;
-    for (const j of near) x += points[j].x, y += points[j].y;
-    const step = .7 * Math.min(1, 2 * part[i]) * MathUtils.smoothstep(strength[i], .02, .4);
-    points[i].x += step * (x / near.size - points[i].x);
-    points[i].y += step * (y / near.size - points[i].y);
+    mean.setScalar(0);
+    let all = 0;
+    for (const [j, pull] of near) mean.addScaledVector(points[j], pull), all += pull;
+    const step = Math.min(1, 2 * part[i]) * MathUtils.smoothstep(strength[i], .02, .4);
+    points[i].lerp(mean.divideScalar(all), step);
   }
 }
 
 // Everyday cloth isn't cut to the breasts. It spans from one to the other, falls
 // from where they stand out most and comes back in towards the hem. Read the front
 // and the sides as distances from an upright axis, and fill in what lies below a crest.
-function hang(figure, geometry, points, inset) {
+function hang(figure, geometry, points, inset, index, crests) {
   const { smoothstep, clamp } = MathUtils, { min, max, abs, hypot, atan2 } = Math;
   const shoulder = worldPoint(figure.bones.upperarm_l), axis = shoulder.z - .02, low = waist(figure) - .02, high = shoulder.y + .02;
   const columns = 61, rows = 56, reach = 1.75, dy = (high - low) / (rows - 1), arm = armTest(figure, { geometry });
   const at = p => [(atan2(p.x, p.z - axis) + reach) / (2 * reach) * (columns - 1), (p.y - low) / dy];
-  const grid = new Float64Array(columns * rows), index = geometry.index.array, places = points.map(at);
-  const radii = points.map(p => hypot(p.x, p.z - axis)), sleeve = points.map((_, i) => arm(i));
+  const grid = new Float64Array(columns * rows), tops = crests.map(at), places = points.map(at);
+  const far = p => hypot(p.x, p.z - axis), radii = points.map(far), stand = crests.map(far), sleeve = points.map((_, i) => arm(i));
   for (let f = 0; f < index.length; f += 3) {
-    const ids = [index[f], index[f + 1], index[f + 2]], [a, b, c] = ids.map(i => places[i]), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    const ids = [index[f], index[f + 1], index[f + 2]], [a, b, c] = ids.map(i => tops[i]), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
     if (abs(det) < 1e-9 || ids.some(i => sleeve[i]) || max(a[0], b[0], c[0]) - min(a[0], b[0], c[0]) > columns / 2) continue;
     for (let j = max(0, Math.ceil(min(a[1], b[1], c[1]))); j <= min(rows - 1, max(a[1], b[1], c[1])); j++) for (let i = max(0, Math.ceil(min(a[0], b[0], c[0]))); i <= min(columns - 1, max(a[0], b[0], c[0])); i++) {
       const s = ((i - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (j - a[1])) / det, t = ((b[0] - a[0]) * (j - a[1]) - (i - a[0]) * (b[1] - a[1])) / det;
-      if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) grid[j * columns + i] = max(grid[j * columns + i], radii[ids[0]] + s * (radii[ids[1]] - radii[ids[0]]) + t * (radii[ids[2]] - radii[ids[0]]));
+      if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) grid[j * columns + i] = max(grid[j * columns + i], stand[ids[0]] + s * (stand[ids[1]] - stand[ids[0]]) + t * (stand[ids[2]] - stand[ids[0]]));
     }
   }
   // Across: a straight pull from one crest to the next. Down: straight from the crest to the hem.
@@ -125,15 +128,26 @@ function hang(figure, geometry, points, inset) {
 
 // Relax the front of a shirt without moving its seams or sleeves, and let it hang.
 export function drapeFront(figure, geometry, inset) {
-  const { position } = geometry.attributes, index = geometry.index.array;
+  const { position } = geometry.attributes, first = new Map();
   const shoulder = worldPoint(figure.bones.upperarm_l), width = shoulder.x, { smoothstep } = MathUtils;
   const points = inset.map((_, i) => new Vector3().fromBufferAttribute(position, i));
+  // Points on a seam of the texture come twice, a hair apart. They move as one.
+  const cell = v => Math.floor(1000 * v), own = points.map((p, i) => {
+    for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) {
+      const twin = first.get([cell(p.x) + x, cell(p.y) + y, cell(p.z) + z].join())?.find(j => points[j].distanceToSquared(p) < 2.5e-7);
+      if (twin !== undefined) return twin;
+    }
+    const key = [p.x, p.y, p.z].map(cell).join();
+    first.set(key, [...first.get(key) ?? [], i]);
+    return i;
+  }), index = geometry.index.array.map(i => own[i]);
   const strength = points.map(({ x, z }, i) => smoothstep(inset[i], .012, .075) * smoothstep(z, .024, .093)
     * (1 - smoothstep(Math.abs(x) / width, .69, 1.07)));
   const panel = points.flatMap((_, i) => strength[i] ? [i] : []);
   const sleeve = armTest(figure, { geometry });
-  const spread = () => unfold(points, index, points.map(({ x, z }, i) => sleeve(i) ? 0 : smoothstep(inset[i], .012, .06) * smoothstep(z, -.02, .03) * (1 - smoothstep(Math.abs(x) / width, .95, 1.15))), shoulder.z - .02, shoulder.y - .11);
-  spread();
+  const loose = points.map(({ x, z }, i) => sleeve(i) ? 0 : smoothstep(inset[i], .012, .06) * smoothstep(z, -.02, .03) * (1 - smoothstep(Math.abs(x) / width, .95, 1.15)));
+  const crests = points.map(p => p.clone());
+  unfold(points, index, loose, shoulder.z - .02, shoulder.y - .11);
   const neighbours = new Map(panel.map(i => [i, []]));
   for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
     neighbours.get(index[k + j])?.push(points[index[k + (j + 1) % 3]]);
@@ -146,10 +160,8 @@ export function drapeFront(figure, geometry, inset) {
       points[i].lerp(average.divideScalar(ring.length), .4 * strength[i]);
     }
   }
-  // What was close to a fold may have turned over by now.
-  spread();
-  hang(figure, geometry, points, inset);
-  points.forEach((p, i) => position.setXYZ(i, p.x, p.y, p.z));
+  hang(figure, geometry, points, inset, index, crests);
+  own.forEach((from, i) => position.setXYZ(i, ...points[from].toArray()));
   geometry.computeVertexNormals();
 }
 
