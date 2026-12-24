@@ -318,6 +318,10 @@ export function createTouch(figure) {
     return known[side];
   }
 
+  const pressOf = grip => Math.max(grip.press ?? .001, grip.give ?? 0);
+  // How deep a hand may press. A loose cuff gives way when two hands meet.
+  const mostOf = (at, grip) => part => part.kind === 'hard' ? .0002 : part.kind === 'strap' ? .012 : part.kind === 'cloth' && /^hand_/.test(at.bone) ? .008 : pressOf(grip);
+
   // One contact with what is worn. `start` is a solved contact close by.
   // It stays close to `home`, by default the comfortable pose at the place.
   function contact(side, at, grip, { start, home, over, bars = [], room } = {}) {
@@ -329,9 +333,8 @@ export function createTouch(figure) {
       const turn = new Quaternion().setFromUnitVectors(from.at.normal, at.normal);
       return { p: from.p.clone().sub(from.at.point).applyQuaternion(turn).add(at.point), q: turn.multiply(from.q) };
     };
-    const press = Math.max(grip.press ?? .001, grip.give ?? 0), wish = { values: shape, ...carry(home ?? first) }, from = carry(start ?? first);
-    // A loose cuff gives way when two hands meet.
-    const most = part => part.kind === 'hard' ? .0002 : part.kind === 'strap' ? .012 : part.kind === 'cloth' && /^hand_/.test(at.bone) ? .008 : press, allow = (_i, part) => most(part);
+    const press = pressOf(grip), wish = { values: shape, ...carry(home ?? first) }, from = carry(start ?? first);
+    const most = mostOf(at, grip), allow = (_i, part) => most(part);
     // Come down from above, from where everything is outside.
     const values = Float64Array.from(start?.values ?? shape), above = (height, way) => ({ p: from.p.clone().addScaledVector(way, height), q: from.q.clone() });
     poseSkin(skin, values);
@@ -516,20 +519,34 @@ export function createTouch(figure) {
     return gaps[0] < (grip.patch === 'palm' ? .02 : .012) && (depth > 1e-5 || Math.min(...gaps) < off);
   }
 
+  // How far the hand on show is deeper than it may be, against the clothes as
+  // they lie with the arm raised.
+  function excess(side, grip, { at: { kind }, way, values }, place) {
+    if (kind === 'air') return 0;
+    const at = place(), skin = skins[side], most = mostOf(at, grip), p = v(), q = new Quaternion();
+    at.parts.out = way;
+    reader.space(at.bone).multiply(bones['hand_' + side].matrixWorld).decompose(p, q, v());
+    poseSkin(skin, values);
+    let deepest = 0;
+    meet(skin, at.parts, { p, q }, 0, (part, gap) => { deepest = Math.max(deepest, -gap - most(part)); });
+    return deepest;
+  }
+
   // Pose the figure, solve, pose it again with the raised arm, because clothes
   // move with the arm. Three rounds settle it.
   function solve({ side, grip, target, offset, nod }, under, { rounds = 3, over = false, before = null } = {}) {
     const name = 'hand_' + side, pose = meetHand(under, nod, side);
-    let solved = null, bars = null, room = before?.spec.room ?? 0, entry = before ? { ...pose, hands: { ...pose.hands, [name]: before.spec } } : pose;
-    for (let round = 0; round < rounds; round++) {
+    const place = () => { const at = resolve(target, side, grip); return offset ? along(at, offset, basis(at, side)) : at; };
+    let solved = rounds === 1 ? before : null, bars = null, sunk = 0, room = before?.spec.room ?? 0, entry = before ? { ...pose, hands: { ...pose.hands, [name]: before.spec } } : pose;
+    // A single round goes on from the contact before. A collar can go on moving
+    // with the arm, so look again until the hand fits.
+    for (let round = 0; round < rounds || (sunk = excess(side, grip, solved, place)) > .002 && round < rounds + 3; round++) {
       figure.setPose(entry);
       bars ??= trunk();
-      let at = resolve(target, side, grip);
-      if (offset) at = along(at, offset, basis(at, side));
-      solved = contact(side, clear(at, grip.room ?? .008), grip, { start: solved, over, bars, room });
+      solved = contact(side, clear(place(), grip.room ?? .008), grip, { start: solved, over, bars, room });
       entry = { ...pose, hands: { ...pose.hands, [name]: { ...data(solved), trunk: bars, ...(over && { over, room }) } } };
+      if (round >= rounds - 1) figure.setPose(entry);
     }
-    figure.setPose(entry);
     if (over) {
       // Raise the elbow until its sleeve only rests on the hand below.
       for (let pass = 0; pass < 4 && room < .03; pass++) {
@@ -546,7 +563,7 @@ export function createTouch(figure) {
     const { arm } = last[side];
     if (arm.pressed) entry.hands[name].pressed = arm.pressed;
     entry.hands[name].still = still(entry.hands[name]);
-    return { ...solved, name, spec: entry.hands[name], pose: entry, arm, reached: reaches(solved, arm) };
+    return { ...solved, name, spec: entry.hands[name], pose: entry, arm, reached: sunk <= .002 && reaches(solved, arm) };
   }
 
   // The pose on show, without the touches that are in it.
