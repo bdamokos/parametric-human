@@ -90,15 +90,14 @@ export function fields(value, uneven, marks, eye) {
     const side = Math.sign(x), wide = Math.abs(x), toward = x / Math.hypot(x, .004), off = Math.hypot(x, .008);
     let dx = 0, dy = 0, dz = 0, k;
 
-    dx += (v.nose_width < 0 ? 3.1 : 4.1) * v.nose_width * aside(x, .017) * near([1e3, y > base[1] + .0145 ? 10 : 7.5, 17], 0, y, z, base[1] + .0145, tip[2] - .014);
-    // The wings go up and down with the tip and the column between the nostrils.
-    dy -= 4.4 * v.nose_length * near([25, 12, 18], x, y, z, base[1] + .005, tip[2] - .008);
-    dx += 1.3 * v.nose_side * near([15, 12, 18], x, y, z, base[1] + .005, tip[2] - .008);
+    dx += 3.1 * v.nose_width * aside(x, .017) * near([1e3, 9, 17], 0, y, z, base[1] + .006, tip[2] - .014);
+    k = near([15, 12, 18], x, y, z, base[1] + .005, tip[2] - .008);
+    dy -= 4.4 * v.nose_length * k;
+    dx += 1.3 * v.nose_side * k;
     dz += 3.6 * v.nose_bridge * near([7.5, 10, 20], x, y, z, (tip[1] + root[1]) / 2 + .004, (tip[2] + root[2]) / 2);
-    // A short nose shrinks towards the lip, which keeps the column between the nostrils in front of it.
-    dz += (v.nose_projection < 0 ? 3.2 : 3.6) * v.nose_projection * near([13, 9, 1e3], x, y, z, tip[1], tip[2]) * MathUtils.smoothstep(z, tip[2] - .018, tip[2] - .001);
-    // The tip turns up with the front of the nostrils, about where the wings end.
-    dy += (v.nose_tilt < 0 ? 2.8 : 1.9) * v.nose_tilt * near([14, 9, 1e3], x, y, z, tip[1], tip[2]) * MathUtils.smoothstep(z, tip[2] - .022, tip[2] - .002);
+    k = near([12, 9, 15], x, y, z, tip[1], tip[2]);
+    dz += 3.6 * v.nose_projection * k;
+    dy += 2.6 * v.nose_tilt * k;
 
     dx += 6.5 * v.jaw_width * aside(x, .05) * near([1e3, 17, 34], 0, y, z, parting[1] - .012, tip[2] - .085);
     dx += 3.8 * v.chin_width * aside(x, .019) * near([1e3, 11, 24], 0, y, z, chin[1] + .01, lower[2] - .008);
@@ -111,19 +110,16 @@ export function fields(value, uneven, marks, eye) {
     k = near([17, 12, 30], wide, y, z, eye.y - .029, eye.z - .012, .05);
     dx += 3.6 * v.cheekbones * k * toward;
     dz += 2 * v.cheekbones * k;
-    dx += 2.6 * v.cheekbones * side * near([14, 12, 22], wide, y, z, eye.y - .026, eye.z - .050, .068);
     // Cheeks fill or hollow beside the mouth. Its corners stay on the teeth, and
     // a hollow stays off the molars, which a smile pulls it against.
     k = near([14, 14, 26], wide, y, z, parting[1] + .010, parting[2] - .026, .042) * MathUtils.smoothstep(wide, v.cheeks < 0 ? .030 : .024, .042);
     dx += 3.6 * v.cheeks * k * side;
     dz += 2.4 * v.cheeks * k;
 
-    // Fuller lips push their borders apart, thin ones only narrow what is between them.
+    k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
+    dy += (v.lips < 0 ? 580 : 300) * (y - parting[1]) * v.lips * k;
     // Thin lips lie flat on the teeth, they don't sink into them.
-    const full = .3 + .7 * v.lips;
-    k = near(v.lips < 0 ? [19, 9, 11] : [22, 9.5, 15], x, y, z, parting[1], parting[2] + .004);
-    dy += (v.lips < 0 ? 580 : 830 * full) * (y - parting[1]) * v.lips * k;
-    dz += (v.lips < 0 ? .4 : 2.4 * full) * v.lips * k;
+    dz += (v.lips < 0 ? .4 : 1.5) * v.lips * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
     dx += broad * aside(x, .025) * k;
     dy += .9 * v.mouth_tilt * aside(x, .025) * k;
@@ -154,7 +150,7 @@ export function fields(value, uneven, marks, eye) {
     }
 
     // The eye moves as one piece, and its lids turn about the eyeball.
-    const e = around(x, y, z), turn = side * 3.6 * rad * v.eye_tilt * e, a = x - side * eye.x, b = y - eye.y;
+    const e = around(x, y, z), turn = side * 4 * rad * v.eye_tilt * e, a = x - side * eye.x, b = y - eye.y;
     dx = dx * mm + globe(x) * e - turn * b;
     dy = dy * mm + level(x) * e + turn * a;
     if (!features) return out.set(dx, dy, dz * mm);

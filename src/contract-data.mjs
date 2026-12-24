@@ -1534,9 +1534,7 @@ export default {
       "forehead_width",
       "skull_width",
       "skull_length",
-      "brow_slant",
-      "nose_base",
-      "nose_column"
+      "brow_slant"
     ]
   },
   "asymmetry": {
