@@ -37,7 +37,11 @@ class Panorama:
         # Small enough to integrate at once, with the energy of the sun kept.
         step = max(1, h//256)
         light = pixels.reshape(h, w, 4)[:h//step*step, :w//step*step, :3].astype(np.float64)
-        self.light = light.reshape(h//step, step, w//step, step, 3).mean((1, 3))
+        light = np.nan_to_num(light.reshape(h//step, step, w//step, step, 3).mean((1, 3)), posinf=0).clip(0)
+        if not light.any():
+            raise ValueError('No light in the panorama '+str(path))
+        # A trace from everywhere, so that a black side or a missing colour can be compared.
+        self.light = light+1e-6*(light @ luma).mean()
         h, w = self.light.shape[:2]
         self.up = (np.arange(h)+.5)/h*math.pi-math.pi/2
         self.around = (np.arange(w)+.5)/w*2*math.pi
@@ -106,7 +110,7 @@ def surround(scene, seen, focus, ground=0):
     # Grey comes out as grey, with a trace of the colour of the hour.
     light = seen.meter(look+math.pi)
     level = float(light @ luma)
-    white = (level/light)**.85
+    white = (level/light).clip(.1, 10)**.85
     white /= float(light*white @ luma)/level
     bpy.context.view_layer.update()
     eye = camera.matrix_world.translation.copy()

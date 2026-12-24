@@ -131,3 +131,47 @@ test('the pieces of a garment close at their seams and keep their materials', ne
   assert.ok(sorted, 'each piece is drawn in its own material');
   assert.deepEqual(metal, [0, 1], 'an attribute of one piece is empty on the other');
 });
+
+const odd = `
+import json, sys
+from types import SimpleNamespace
+from pathlib import Path
+studio, out = sys.argv[-2:]
+sys.path.insert(0, studio)
+import bpy
+import numpy as np
+import film
+
+def tube(garment, radius, low, high, start=0, turn=2*np.pi, inwards=False, step=.02, **extra):
+    a, z = np.meshgrid(start+np.linspace(0, turn, int(turn*radius/step)+1), np.linspace(low, high, int((high-low)/step)+1))
+    n, i = a.shape[1], (np.arange(a.shape[0]-1)[:, None]*a.shape[1]+np.arange(a.shape[1]-1)).ravel()
+    normal = np.stack((np.sin(a), -np.cos(a), 0*a), 2).reshape(-1, 3).astype(np.float32)
+    xyz = (radius*normal+np.stack((0*z, 0*z, z), 2).reshape(-1, 3)).astype(np.float32)
+    faces = np.concatenate((np.stack((i, i+1, i+n+1), 1), np.stack((i, i+n+1, i+n), 1)))
+    shape = dict(position=xyz, normal=-normal if inwards else normal, faces=faces[:, ::-1] if inwards else faces, layers=dict(rest=xyz.copy()))
+    if garment != 'badge':
+        shape['layers']['limb'] = np.ones((len(xyz), 1), np.float32)
+    return dict(garment=garment, **extra), dict(name='Garment_top', extras=dict(textile='linen')), shape, {}
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+body = tube(None, .15, 0, 1)
+del body[0]['garment']
+body[0]['covered'], body[2]['covered'] = True, body[2]['faces'][:0]
+coat, badge = tube('coat', .18, .05, .9), tube('badge', .183, .5, .56, -.15, .3)
+# Turned inside out and with the skin between its two layers, so neither is its outside.
+twisted = [tube('twisted', .153, .1, .5, inwards=True), tube('twisted', .147, .1, .5)]
+film.hang([body, coat, badge, *twisted], SimpleNamespace(path=Path(out).parent), .02)
+sheet = film.cloth.BVHTree.FromPolygons(coat[2]['position'].tolist(), coat[2]['faces'].tolist())
+off = [sheet.find_nearest(p.tolist())[3] for p in badge[2]['position']]
+with open(out, 'w') as file:
+    json.dump(dict(badge=max(off), finite=all(bool(np.isfinite(part[2]['position']).all()) for part in (coat, badge, *twisted))), file)
+`;
+
+test('a badge no joint bends and a garment without an outside do not stop the clothes from hanging', needsBlender, async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'odd-')), out = join(folder, 'result.json');
+  t.after(() => rm(folder, { recursive: true }));
+  runBlender(odd, [studio, out], { label: 'odd' });
+  const { badge, finite } = JSON.parse(await readFile(out, 'utf8'));
+  assert.ok(finite);
+  assert.ok(badge < .008, 'the badge is ' + badge + ' m off the coat it was pinned to');
+});

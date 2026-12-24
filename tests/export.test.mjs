@@ -227,6 +227,19 @@ test('a dressed figure on a real base comes through whole', { skip: !bases && 's
   // through a stool that is not marked.
   assert.equal(sent.index.length + sent.covered.length, skin.userData.sourceFull.count, 'drawn and covered skin make the whole body');
   assert.deepEqual(description.meshes.filter(m => m.stands).map(m => m.name), ['stool']);
+  // In a mirror, covered skin has to turn its triangles round as drawn skin
+  // does, or cloth is pushed into the body there.
+  human.root.scale.x = -1;
+  const mirrored = describeFigure(human).meshes.find(m => m.covered), [p, q, r, normal] = Array.from({ length: 4 }, () => new Vector3());
+  human.root.scale.x = 1;
+  for (const [name, faces] of [['drawn', mirrored.index], ['covered', mirrored.covered]]) {
+    let outside = 0;
+    for (let k = 0; k < faces.length; k += 3) {
+      [p, q, r].forEach((v, j) => v.fromArray(mirrored.position, 3 * faces[k + j]));
+      if (q.sub(p).cross(r.sub(p)).dot(normal.fromArray(mirrored.normal, 3 * faces[k])) > 0) outside++;
+    }
+    assert.ok(outside / (faces.length / 3) > .98, 'only ' + outside + ' of ' + faces.length / 3 + ' ' + name + ' triangles face outwards in a mirror');
+  }
   const worn = name => description.meshes.filter(m => m.garment === 'wardrobe/' + name);
   for (const name of ['blazer', 'jeans']) {
     const heights = [], limbs = [];
