@@ -176,7 +176,10 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps
       if (t >= move.land) {
         now = { ...now, [move.side]: move.to };
         stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]);
-        goal = middle(now); over = move.back ? OVER.back : OVER.step; move = null; calm = t;
+        goal = middle(now); over = move.back ? OVER.back : OVER.step;
+        // More of the weight stays on the foot that caught it.
+        if (!move.back && !holds.length) goal[0] += .3 * (move.to.x - goal[0]);
+        move = null; calm = t;
       }
       // A new push puts off the way back.
       else if (move.back && t < move.lift && out.gap > -.03) { steps.pop(); move = null; goal = middle(now); calm = t; }
@@ -197,7 +200,7 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps
     } else if (stepping && t < duration - STEP.ready - STEP.air) {
       if (out.gap > (!holds.length && Math.hypot(...turn) > STEP.bent ? 0 : STEP.late)) {
         const [later, further] = changes[made++] ?? [0, 0], lift = t + (t - calm < .5 && out.gap > (hurry ? 0 : .1) ? .12 : STEP.ready) + later;
-        move = { lift, land: lift + STEP.air, further };
+        move = { side: null, from: null, to: null, lift, land: lift + STEP.air, further };
       }
       else if (t - calm > STEP.rest && out.gap < -.03 && Math.hypot(...v) < .05 && Math.hypot(...felt) < .5 && (move = giveBack(now, feet, t))) {
         const other = now[move.side === 'left' ? 'right' : 'left'];
