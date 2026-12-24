@@ -81,7 +81,7 @@ Listeners don't stand like statues either. They lean in a little or back, tilt t
 
 After a laugh begins, the others join one by one, some aloud and some with a smile only. Shoulders shake, trunk and head bend forward, and the smile stays a little longer than the laugh. `plan.laughs[i]` lists `{ at, until, share }` with a `share` from 0 to 1. The [face](facial-expression.md) and the breath come from `belly_laugh`.
 
-What their hands do comes from [`planStanding`](life.md): arms crossed, hands clasped, a hand in a pocket or on the strap of a bag. Pass it as `standing` with `uses: 1` for one such habit or `uses: 2` for two in turn, each kept for about half a minute.
+What their hands do comes from [`planStanding`](life.md): arms crossed, hands clasped, a hand in a pocket or on the strap of a bag. Pass it as `standing` with `uses: 1` for one such habit or `uses: 2` for two in turn, each kept for about half a minute. Before a gesture they come out of a pocket or from behind the back.
 
 ## Words and gestures
 

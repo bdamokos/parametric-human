@@ -247,6 +247,23 @@ test('hands go where a gesture has them, on their own half', () => {
   human.dispose();
 });
 
+test('hands come out from behind the back before a gesture', () => {
+  const human = assembleHuman(syntheticHuman());
+  human.setPose({ surfaceY: 0 });
+  const turns = [{ speaker: 0, at: 5, until: 9 }], words = ['This', 'is', 'how', 'it', 'goes'].map((word, k) => ({ word, start: .7 * k, end: .7 * k + .5, stress: k % 2 ? 0 : 1 }));
+  const conversation = { id: 'a', plan: planConversation({ participants: [{ id: 'a', hand: 'r', rate: 40 }, { id: 'b' }], turns: [{ speaker: 'a', at: 5, words }], seed: 3 }) };
+  const person = describeWalker(human, measureOutline(human)), plan = planGroup({ people: [1, 2].map(seed => ({ ...person, seed })), turns, duration: 12, seed: 1 });
+  const draw = createGroupActor(human, plan, 0, { conversation, standing: planStanding(human, { seed: 2, uses: ['behind'] }) }), bone = name => human.bones[name].getWorldPosition(new Vector3());
+  assert.equal(draw(1).handUse.use, 'behind');
+  let up = -1;
+  for (let t = 2; t < 9; t += .1) {
+    draw(t);
+    for (const side of ['l', 'r']) up = Math.max(up, bone('lowerarm_' + side).y - bone('upperarm_' + side).y);
+  }
+  assert.ok(up < -.1, `an elbow comes within ${(-100 * up).toFixed(0)} cm of the height of its shoulder`);
+  human.dispose();
+});
+
 test('names the shapes and options there are', () => {
   assert.throws(() => planGroup({ people: cast([man, woman]), shape: 'triangle' }), /circle/);
   assert.throws(() => planGroup({ people: cast([man, woman]), spacing: 1 }), /relation/);

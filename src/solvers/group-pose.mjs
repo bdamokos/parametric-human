@@ -9,7 +9,7 @@ import { createLaughter, laughing } from './group-laugh.mjs';
 import { createTableHands } from './group-table.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
-import { restlessnessOf, settled } from './standing.mjs';
+import { restlessnessOf, sampleWays, settled } from './standing.mjs';
 import { trackAt, walkAt } from './track.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
 
@@ -52,6 +52,21 @@ function talk(human, group, i, { plan, id }) {
   // How far a gesture has an arm of theirs.
   const arm = (side, t) => spans.reduce((most, { hand, from, to }) => hand === side[0] ? max(most, min(smoothstep((t - from + .7) / .7), 1 - smoothstep((t - to) / .8))) : most, 0);
   return { place, arm, spans, claims: mixer => claimConversation(mixer, mine, id, { rig, quiet }), lean: t => sampleConversation(mine, id, t).balance };
+}
+
+// From behind the back or out of a pocket there is no straight way into a
+// gesture. Such hands come down first, and wait there for the next one.
+function takenOut(standing, spans) {
+  const away = t => ['behind', 'pocket'].includes(sampleWays(standing, t)?.use), list = [];
+  for (const { from, to } of [...spans].sort((a, b) => a.from - b.from)) {
+    const last = list.at(-1);
+    if (last && from < last.until + 5) last.until = max(last.until, to);
+    else list.push({ at: from, until: to });
+  }
+  return list.filter(({ at, until }) => {
+    for (let t = at - 1.6; t < until + 1.6; t += .5) if (away(t)) return true;
+    return false;
+  });
 }
 
 // Hands that lie on the hips stay there while the shoulders turn above them.
@@ -187,7 +202,9 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
   const claims = mixer => {
     mixer.layer('down', { priority: -1 });
     if (options.standing) {
-      for (const { at, until } of far(track)) mixer.claim('down', { channels: ['arms', 'hands'], at: at - 1.6, fadeIn: 1.5, until, fadeOut: 1.5 });
+      for (const { at, until } of [...far(track), ...takenOut(options.standing, said?.spans ?? [])]) {
+        mixer.claim('down', { channels: ['arms', 'hands'], at: at - 1.6, fadeIn: 1.5, until, fadeOut: 1.5 });
+      }
     }
     return { down: {}, ...said?.claims(mixer) };
   };
