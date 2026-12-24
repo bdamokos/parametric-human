@@ -788,9 +788,9 @@ function necklace(id, make, { socket = 'chest', options } = {}) {
   const { install, ...rest } = part(id, [socket], make, { measure: dressedSurfaces, options });
   return {
     ...rest,
-    install(context) {
+    * install(context) {
       const { bones } = context.figure, meshes = [];
-      install({ ...context, addMesh(mesh, settings) {
+      yield* install({ ...context, addMesh(mesh, settings) {
         meshes.push(mesh);
         return context.addMesh(mesh, settings);
       } });

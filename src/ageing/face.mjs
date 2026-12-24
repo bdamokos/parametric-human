@@ -5,15 +5,63 @@
 // face, so all levels of detail and any identity go along.
 import { MathUtils } from 'three';
 import { applyShape } from '../face-shape.mjs';
+import { chartAt, onHead } from '../skin/chart.mjs';
+import { CORNER, SMILE } from '../skin/creases.mjs';
 
 export const AGED = 'aged';
-const mm = .001, { smoothstep } = MathUtils, { abs, exp, hypot, max, min, sign } = Math;
+const mm = .001, { smoothstep } = MathUtils, { abs, exp, hypot, max, min, sign, sqrt } = Math;
 const bell = (d, size) => exp(-.5 * (d / size) ** 2);
 // From one side of a line to the other: 1 at `size` before it, -1 behind it.
 const across = (d, size) => d / size * exp(.5 * (1 - (d / size) ** 2));
 
+// Where a line of the flat map of the face runs on this figure, on average over both
+// sides: points `[w, y, u]`, with `u` the length up to there. The folds drawn on the
+// skin follow the same lines.
+function lineOn({ mesh, points }, path, eye) {
+  const { uv } = mesh.geometry.attributes, spots = [], out = [];
+  for (let i = 0; i < uv.count; i++) if (onHead(uv.getX(i), uv.getY(i))) {
+    const [s, t] = chartAt(uv.getX(i), uv.getY(i));
+    if (abs(s) < .2 && t > .38 && t < .75) spots.push([abs(s), t, abs(points[i][0]) / mm, (points[i][1] - eye.y) / mm]);
+  }
+  const at = k => path[max(0, min(path.length - 1, k))];
+  for (let i = 0; i + 1 < path.length; i++) for (let k = i ? 1 : 0; k <= 4; k++) {
+    const q = k / 4, [s, t] = [0, 1].map(j => {
+      const [a, b, c, d] = [-1, 0, 1, 2].map(n => at(i + n)[j]);
+      return .5 * (2 * b + (c - a) * q + (2 * a - 5 * b + 4 * c - d) * q * q + (3 * b - a - 3 * c + d) * q ** 3);
+    });
+    // Skin lies nearly evenly on the map close by, so a weighted mean about the middle of its weights will do.
+    let sum = 0, ms = 0, mt = 0, w = 0, y = 0;
+    const near = spots.map(p => [exp(-((p[0] - s) ** 2 + (p[1] - t) ** 2) / .013 ** 2), p]).filter(([k]) => k > 1e-4);
+    for (const [k, p] of near) { sum += k; ms += k * p[0]; mt += k * p[1]; w += k * p[2]; y += k * p[3]; }
+    ms /= sum; mt /= sum; w /= sum; y /= sum;
+    let ss = 2e-5 * sum, st = 0, tt = ss, sw = 0, tw = 0, sy = 0, ty = 0;
+    for (const [k, p] of near) {
+      const a = p[0] - ms, b = p[1] - mt;
+      ss += k * a * a; st += k * a * b; tt += k * b * b;
+      sw += k * a * (p[2] - w); tw += k * b * (p[2] - w); sy += k * a * (p[3] - y); ty += k * b * (p[3] - y);
+    }
+    const det = ss * tt - st * st, a = s - ms, b = t - mt, flat = (u, v) => (a * (u * tt - v * st) + b * (v * ss - u * st)) / det;
+    const next = [w + flat(sw, tw), y + flat(sy, ty)], last = out.at(-1);
+    out.push([...next, last ? last[2] + hypot(next[0] - last[0], next[1] - last[1]) : 0]);
+  }
+  return out;
+}
+// How far along such a line a point lies, and how far outside it. Both run on past its ends.
+function besideLine(line, w, y) {
+  let best = Infinity, along = 0, off = 0;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b, u] = line[i], [c, d] = line[i + 1], p = c - a, q = d - b, size = hypot(p, q), t = ((w - a) * p + (y - b) * q) / size;
+    const held = max(i ? 0 : -Infinity, min(i + 2 < line.length ? size : Infinity, t)), far = (w - a - held * p / size) ** 2 + (y - b - held * q / size) ** 2;
+    if (far >= best) continue;
+    best = far;
+    along = u + held;
+    off = sqrt(far) * (q * (w - a) - p * (y - b) < 0 ? 1 : -1);
+  }
+  return [along, off];
+}
+
 // Works in millimetres: `w` from the midline, `y` and `z` from the eye.
-function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
+function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile, corner) {
   const from = p => [(p[1] - eye.y) / mm, (p[2] - eye.z) / mm], ex = eye.x / mm;
   const [tipY, tipZ] = from(tip), [baseY, baseZ] = from(base), [mouthY] = from(parting), [chinY, chinZ] = from(chin), [lowerY, lipZ] = from(lower);
   // The depth of the corners of the mouth, wherever the lips meet.
@@ -21,8 +69,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
   // The red of the lower lip ends 1.6 times as far down as its fullest point. Under
   // a full lip the skin is as thin as under any other, so the pull stops at 8.5 mm.
   const lowerRed = min(8.5, 1.6 * max(2, mouthY - lowerY));
-  // The smile fold, from the wing of the nose to beside the mouth.
-  const fold = { x: 19, y: baseY + 4, dx: 15, dy: mouthY - 3 - baseY - 4 }, size = hypot(fold.dx, fold.dy);
+  // The smile fold ends beside the mouth, the one below its corner on the jaw.
+  const size = (smile.find(p => p[1] < mouthY - 3) ?? smile.at(-1))[2], long = corner.at(-1)[2];
   const { hollow, sag, clock, hood, bags } = a;
   // The lining of the cheeks stays on the teeth.
   return { lining: mm => 1 - smoothstep(mm, 0, 10), move(px, py, pz, out) {
@@ -46,30 +94,31 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
 
     // The cheek slides down until the smile fold holds it. Under the nostrils the
     // lip is too thin to sink in.
-    const u = ((w - fold.x) * fold.dx + (y - fold.y) * fold.dy) / size, off = ((w - fold.x) * -fold.dy + (y - fold.y) * fold.dx) / size;
-    const along = smoothstep(u, -8, 8) * (1 - smoothstep(u, size - 6, size + 10)) * front;
-    k = along * across(off, 6) * bell(off, 15) * sag;
-    dz += (off > 0 ? 3.1 : 1.2 * smoothstep(w, 11, 21)) * k;
+    const beside = front > 0 && w < 80 && y < 0 && y > chinY - 25, [u, off] = beside ? besideLine(smile, w, y) : [0, 0];
+    const along = beside ? smoothstep(u, -8, 8) * (1 - smoothstep(u, size - 6, size + 10)) * front : 0;
+    k = along * max(0, 1 - exp(-(off + .5) / 5)) * bell(max(0, off - 7), 11) * sag;
+    dz += 4.4 * k;
     k = near(ex + 12, -38, -14, 17, 15, 26) * sag;
     dy -= 2.6 * k;
 
     // The corner of the mouth turns down, and a fold runs from it to the jaw:
     // the cheek hangs over it, the chin lies behind. It opens into a soft dip.
     dy -= 1.5 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
-    const drop = (mouthY - 3 - y) / 30, beside = w - 25 - 6 * drop;
-    k = smoothstep(drop, -.05, .3) * (1 - smoothstep(drop, .45, 1.25)) * across(beside, 5 + 5 * smoothstep(drop, .1, .8)) * bell(beside, 13) * front * min(sag, 1.4);
-    dz += (beside > 0 ? 2.6 : 1.2 * smoothstep(w, 12, 23)) * k;
-    dx += (beside > 0 ? 1.4 : .6) * k;
+    const [below, aside] = beside ? besideLine(corner, w, y) : [0, 0];
+    k = beside ? smoothstep(below, 0, .3 * long) * (1 - smoothstep(below, .5 * long, 1.2 * long)) * max(0, 1 - exp(-(aside + .5) / 4.5)) * bell(max(0, aside - 5), 9) * front * min(sag, 1.4) * (1 - .7 * along) : 0;
+    dz += 3.5 * k;
+    dx += 1.5 * k;
     // The jowl breaks the line of the jaw.
     k = near(44, chinY + 13, mouthZ - 36, 13, 12, 22) * sag;
     dy -= 7.5 * k;
     dx += 3.4 * k;
     // The skin below the chin fills the angle of the throat.
-    k = bell(w, 24) * bell(y - chinY + 9, 11) * bell(z - lipZ + 48, 20) * sag;
-    dy -= 6.5 * k;
-    dz += 2.4 * k;
-    // Two bands stand out on either side of the windpipe.
-    k = bell(w - 13 - .1 * (chinY - y), 4.5) * smoothstep(chinY - y, 8, 26) * (1 - smoothstep(-y, 140, 172)) * smoothstep(z, chinZ - 75, chinZ - 45) * min(sag, 1.4);
+    k = bell(w, 26) * bell(y - chinY + 10, 15) * bell(z - lipZ + 54, 24) * sag;
+    dy -= 5 * k;
+    dz += 1.2 * k;
+    // Two bands stand out on either side of the windpipe. They end where the skin
+    // turns forward below the chin.
+    k = bell(w - 13 - .1 * (chinY - y), 4.5) * smoothstep(chinY - y, 20, 44) * (1 - smoothstep(-y, 140, 172)) * smoothstep(z, chinZ - 75, chinZ - 45) * (1 - smoothstep(z, chinZ - 42, chinZ - 28)) * min(sag, 1.4);
     dz += 3.8 * k;
 
     // Lips: the red gets lower and rolls in, the skin above it longer.
@@ -78,7 +127,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += .9 * red * share * inside * k;
     // Only the front of the lips, not what lies on the teeth or the folds above and below.
-    dz += 7.5 * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
+    dz += 9 * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.
@@ -96,10 +145,14 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     // Eyes: the inner corner moves out, the lower lid hangs, and skin from
     // above leans on the outer half of the fold.
     const r = hypot(w - ex, y, z), inner = ex - w;
-    dx += 27 * a.eyeShorter * smoothstep(inner, 2, 12) * bell(inner - 13, 7) * bell(y + 2, 9) * smoothstep(z, -18, -6);
+    dx += 14 * a.eyeShorter * smoothstep(inner, 2, 12) * bell(inner - 13, 7) * bell(y + 2, 9) * smoothstep(z, -18, -6);
+    k = 13 * a.eyeShorter * smoothstep(-inner, 4, 12) * bell(-inner - 13, 7) * bell(y, 9) * smoothstep(z, -22, -10);
+    dx -= k;
+    dz += .6 * k;
     k = bell(w - ex - 2, 9) * smoothstep(z, -6, 2);
     dy -= a.lowerLid * k * bell(y + 6.5, 4.5);
-    dy -= a.upperLid * k * bell(y - 5, 4);
+    // The skin above rests on the upper lid, most on its outer half.
+    dy -= a.upperLid * (k + .55 * bell(w - ex - 9, 4.5) * smoothstep(z, -14, -4)) * bell(y - 5, 4);
     k = bell(w - ex - 7, 11) * bell(y - 11.5, 4.4) * (1 - smoothstep(y, 14, 19)) * smoothstep(z, -30, -12) * smoothstep(r, 12.5, 16) * hood;
     dy -= 3.1 * k;
     dz += 1.7 * k;
@@ -112,10 +165,11 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
 }
 
 /** Give a figure in its bind pose the shape of its age, or return null at 25 and below. */
-export function applyAge(parts, meta, identity, amounts, own) {
+export function* applyAge(parts, meta, identity, amounts, own) {
   if (!amounts?.clock) return null;
   // The front of the ear, from the midline and in depth.
   const { position, offsets } = meta.landmarks.ear_l;
   const ear = k => Object.entries(offsets).reduce((sum, [name, by]) => sum + (identity[name] ?? 0) * by[k], position[k]);
-  return applyShape(parts, meta, identity, AGED, (landmarks, eye) => fields(amounts, landmarks, eye, [ear(0) / mm, (ear(2) - eye.z) / mm]), own);
+  return yield* applyShape(parts, meta, identity, AGED, (landmarks, eye, skin) =>
+    fields(amounts, landmarks, eye, [ear(0) / mm, (ear(2) - eye.z) / mm], ...[SMILE, CORNER].map(path => lineOn(skin, path, eye))), own);
 }

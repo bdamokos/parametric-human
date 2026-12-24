@@ -548,7 +548,8 @@
       "expr_lower_lip_depress",
       "expr_cheek_puff_l",
       "expr_cheek_puff_r",
-      "expr_cheek_suck"
+      "expr_cheek_suck",
+      "expr_laugh"
     ]
   },
   "families": {
@@ -855,6 +856,7 @@
     "joints",
     "armShare",
     "armOffset",
+    "fingers",
     "surfaceY",
     "seat",
     "base",
@@ -867,11 +869,13 @@
     "pupilSize",
     "hands",
     "handForce",
+    "handRest",
     "dominantHand"
   ],
   "exports": {
     ".": [
       "assembleHuman",
+      "prepareHuman",
       "createPoseBridge",
       "groundPose",
       "hairStrands",
@@ -930,6 +934,20 @@
       "hardwarePresets",
       "solveWholeBodyReach",
       "planFootsteps",
+      "measureOutline",
+      "withThings",
+      "riderOutline",
+      "outlineGap",
+      "trackAt",
+      "planQueue",
+      "closestPair",
+      "planPassing",
+      "yieldTo",
+      "describeWalker",
+      "createMeetingActor",
+      "describeRider",
+      "createRiderActor",
+      "thingAt",
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
@@ -996,7 +1014,15 @@
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation",
+      "claimConversation",
+      "measureConversationRig",
       "createIdleLife",
+      "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",
@@ -1017,6 +1043,9 @@
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "createTouch",
+      "TOUCH_GRIPS",
+      "TOUCH_PLACES",
       "prepareClothes",
       "CHANNEL_REGIONS",
       "channelRegion",
@@ -1105,6 +1134,8 @@
       "closeLevel",
       "createCrowd",
       "crowdLevels",
+      "followTrack",
+      "personClips",
       "glance",
       "packPeople",
       "standClip",
@@ -1142,6 +1173,14 @@
       "readAid",
       "createAid",
       "wearAid",
+      "moveAid",
+      "strapIn"
+    ],
+    "./props/luggage": [
+      "createTravelPack",
+      "createTrolleyCase",
+      "travelPack",
+      "trolleyCase",
       "moveAid"
     ],
     "./props/holds": [
@@ -1198,6 +1237,16 @@
       "extractHairColliders",
       "extractWornColliders"
     ],
+    "./solvers/conversation": [
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation"
+    ],
+    "./solvers/conversation-rig": [
+      "claimConversation",
+      "measureConversationRig"
+    ],
     "./solvers/idle-life": [
       "createIdleLife"
     ],
@@ -1225,6 +1274,9 @@
       "createClothSim",
       "extractClothColliders",
       "bakeCloth"
+    ],
+    "./solvers/touch": [
+      "createTouch"
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
@@ -1290,6 +1342,7 @@
       "childStature",
       "childGait",
       "assembleChild",
+      "prepareChild",
       "measureChild",
       "pressButton",
       "childBase",
@@ -1586,7 +1639,9 @@
       "forehead_slope",
       "forehead_width",
       "skull_width",
-      "skull_length"
+      "skull_length",
+      "skull_fullness",
+      "brow_slant"
     ]
   },
   "asymmetry": {

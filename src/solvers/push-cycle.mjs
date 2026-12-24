@@ -12,6 +12,7 @@
 // at the hub from the top of the handrim towards +Z, so the angle of a gripping
 // hand advances by exactly the rotation of the wheel.
 import { readAid } from '../shared/aids.mjs';
+import { draw, keyOf } from './seeded.mjs';
 
 const DEG = Math.PI / 180;
 const EPS = 1e-9;
@@ -49,6 +50,7 @@ export const PUSH_DEFAULTS = Object.freeze({
   outboard: 0.045,        // m, lateral clearance of the recovery path
   hop: 0.015,             // m, clearance when re-placing a hand on a stopped wheel
   hold: false,            // re-place one hand at a time, as on a slope
+  seed: null,             // makes every stroke a little different, null keeps them alike
 });
 
 // The four ways back described by Boninger et al. 2002, as metres from the rim
@@ -126,6 +128,16 @@ function velocityPhase(kind, omega0, omega1, dpsi, extra = {}) {
   return { kind, omega0, omega1, dpsi, T, ...extra };
 }
 
+const ALIKE = { late: 0, early: 0, pace: 1, rest: 1, deep: 1, apart: 0 };
+// What stroke i does differently: it takes hold `late` and lets go `early` by a
+// part of the contact, goes for another speed, rests the hands for longer or
+// shorter, brings them back less deep, and one hand is ahead of the other.
+function strokeOf(i, { seed, A }) {
+  if (seed === null) return ALIKE;
+  const key = keyOf(seed, i), r = slot => draw(key, slot), late = A * (.02 + .1 * r(0)), early = A * (.02 + .1 * r(1));
+  return { late, early, pace: 1 - .12 * r(2), rest: .88 + .3 * r(3), deep: .8 + .2 * r(4), apart: i ? Math.min(late, early) * (2 * r(5) - 1) : 0 };
+}
+
 function buildStrokes(n, s, Tf, c0, q1 = c0.q1) {
   const c = { ...c0, q1 };
   // Returns the phase list without the braking contact plus the entry speed.
@@ -134,14 +146,15 @@ function buildStrokes(n, s, Tf, c0, q1 = c0.q1) {
   const cap = (wa, arc) => Math.sqrt(wa * wa + (c.pushAccel * arc) / 0.75);
   let w = 0;
   for (let i = 0; i < n; i++) {
-    const arc = i === 0 ? c.q1 : c.A;
-    const target = Math.min(wc + 0.5 * c.coast * c.recovery, cap(w, arc));
+    const own = strokeOf(i, c), next = i === n - 1 ? ALIKE : strokeOf(i + 1, c);
+    const arc = i === 0 ? c.q1 : c.A - own.late - own.early;
+    const target = Math.min(own.pace * wc + 0.5 * c.coast * c.recovery, cap(w, arc));
     const w1 = Math.max(target, w);
-    phases.push(velocityPhase('push', w, w1, arc, { m0: i === 0 ? Math.min(0, c.q - c.q1) : -c.p, first: i === 0 }));
-    const Tr = i === n - 1 ? Tf : c.recovery;
+    phases.push(velocityPhase('push', w, w1, arc, { m0: i === 0 ? Math.min(0, c.q - c.q1) : own.late - c.p, first: i === 0, apart: own.apart }));
+    const Tr = i === n - 1 ? Tf : c.recovery * own.rest;
     const w2 = Math.max(w1 - c.coast * Tr, 0.25 * w1);
     phases.push({ ...velocityPhase('recovery', w1, w2, (Tr * (w1 + w2)) / 2), T: Tr,
-      m1: -c.p, final: i === n - 1 });
+      m1: next.late - c.p, final: i === n - 1, apart: own.apart, nextApart: next.apart, deep: own.deep });
     w = w2;
   }
   let fixed = 0;
@@ -296,7 +309,7 @@ export function pushCycle(chair, segment, options = {}) {
     coast: (pivot ? o.pivotCoastDecel : o.coastDecel) / g.wheelRadius,
     pushAccel: o.pushAccel / g.wheelRadius,
     brakeDecel: o.brakeDecel / g.wheelRadius,
-    recovery: o.recovery, maxGlide: pivot ? o.recovery : Math.max(o.recovery, o.maxGlide),
+    seed: o.seed, recovery: o.recovery, maxGlide: pivot ? o.recovery : Math.max(o.recovery, o.maxGlide),
   };
   const plan = planStrokes(Theta, c);
   if (plan.overrun) issues.push({ kind: 'window-exceeded', radians: plan.overrun });
@@ -364,10 +377,10 @@ export function pushCycle(chair, segment, options = {}) {
 
   // Hand law in the magnitude frame: {m, dm (rad/s), lift (signed radial), out, grip, contact}.
   function handAt(ph, share, w, side) {
-    const T = ph.T, turns = ph.hop && o.hold;
+    const T = ph.T, turns = ph.hop && o.hold, k = side === 'L' ? 1 : -1, apart = k * (ph.apart ?? 0);
     const tau = turns ? clamp(2 * share - (side === 'L' ? 0 : 1), 0, 1) : share;
     if (ph.kind === 'push' || ph.kind === 'brake') {
-      const mm = ph.mA + (w.psi - ph.psi0);
+      const mm = ph.mA + apart + (w.psi - ph.psi0);
       let gr = 1;
       if (ph.kind === 'push') {
         // Catch (light, pre-push contact) then full grip; controlled release before a recovery.
@@ -382,11 +395,11 @@ export function pushCycle(chair, segment, options = {}) {
       return { m: mm, dm: w.omega, lift: 0, out: 0, grip: gr, contact: true, phase: sub };
     }
     if (ph.kind === 'recovery') {
-      const v0 = ph.omega0 * T, v1 = ph.omega1 * T;
-      const { m: mm, dm } = T > 3 * FOLLOW ? waitingPath(ph.mA, ph.omega0, ph.mB, ph.omega1, T, tau * T)
-        : { m: hermite5(ph.mA, v0, ph.mB, v1, tau), dm: hermite5d(ph.mA, v0, ph.mB, v1, tau) / T };
+      const v0 = ph.omega0 * T, v1 = ph.omega1 * T, from = ph.mA + apart, to = ph.mB + k * ph.nextApart;
+      const { m: mm, dm } = T > 3 * FOLLOW ? waitingPath(from, ph.omega0, to, ph.omega1, T, tau * T)
+        : { m: hermite5(from, v0, to, v1, tau), dm: hermite5d(from, v0, to, v1, tau) / T };
       const b = bump(tau);
-      const lift = RECOVERY[o.style](tau, o);
+      const lift = ph.deep * RECOVERY[o.style](tau, o);
       const gr = tau < 0.3 ? lerp(0.5, 0, S3(tau / 0.3)) : tau > 0.7 ? lerp(0, 0.55, S3((tau - 0.7) / 0.3)) : 0;
       return { m: mm, dm, lift, out: o.outboard * b, grip: gr, contact: false, phase: 'recovery' };
     }

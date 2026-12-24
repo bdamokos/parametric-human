@@ -8,11 +8,16 @@ import {
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { generator } from '../strands.mjs';
 import { lightness } from './shading.mjs';
 import { meshStrands } from './strands.mjs';
 
 const { sin, cos, sqrt, max, min, floor, ceil, abs, atan2, PI } = Math, { clamp, smoothstep } = MathUtils;
+
+// The layer lies a hair's breadth off the skin, in metres. Renderers without a
+// depth offset would otherwise find two surfaces in one place.
+const CLEAR = .00015;
 
 // An equal-area chart of directions around a pole behind the crown. Its rim
 // lies on the face, far from any hair.
@@ -30,20 +35,22 @@ function unchart(x, z, target) {
 // before a point is. Every value is equally common, so that a threshold covers
 // just that share. Repeats every 14 mm.
 let grain;
-function follicles() {
+function* follicles() {
   if (grain) return grain;
   const n = 256, random = generator(733), height = new Float32Array(n * n);
   for (let i = 0; i < 5200; i++) {
+    if (i % 1300 === 0) yield;
     const x = n * random(), y = n * random(), a = .5 * (random() - .5) + PI / 2, long = 4 + 5 * random(), wide = 1.1 + .5 * random(), peak = .5 + .5 * random();
     for (let v = -long; v <= long; v++) for (let u = -3; u <= 3; u++) {
       const px = floor(x + u * sin(a) + v * cos(a) + n) % n, py = floor(y - u * cos(a) + v * sin(a) + n) % n;
       height[py * n + px] = max(height[py * n + px], peak * Math.exp(-u * u / (wide * wide)) * (1 - (v / long) ** 2));
     }
   }
+  yield;
   const order = Array.from(height.keys()).sort((a, b) => height[b] - height[a] || a % 97 - b % 97);
-  grain = new Uint8Array(n * n);
-  order.forEach((k, rank) => { grain[k] = 255 * rank / order.length; });
-  return grain;
+  const ranks = new Uint8Array(n * n);
+  order.forEach((k, rank) => { ranks[k] = 255 * rank / order.length; });
+  return grain = ranks;
 }
 
 function texture(name, data, size, repeat) {
@@ -108,14 +115,17 @@ export function coverAt({ geometry: { attributes: { uv, color } }, material }, .
 // unit vector in the frame of the fit. `cover.stroke` is how long the hairs
 // look, 1 for a millimetre at most. Returns the hook that keeps the layer on
 // the final body.
-export function follicleLayer({ figure, own }, fit, { color, cover }) {
+export function* follicleLayer({ figure, own }, fit, { color, cover }) {
   const { origin, centre, radii, offset } = fit, { stroke = 2.4 } = cover, d = new Vector3(), out = new Vector3();
   const size = figure.detail.hair === 'solid' ? 128 : 512, data = new Uint8Array(4 * size * size).fill(255);
   let any = false;
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+  for (let j = 0; j < size; j++) {
+    if (j % 16 === 0) yield;
+    for (let i = 0; i < size; i++) {
     const x = (2 * (i + .5) / size - 1) * rim, z = (2 * (j + .5) / size - 1) * rim, at = 4 * (j * size + i) + 3;
     data[at] = x * x + z * z > rim * rim ? 0 : 255 * clamp(cover(unchart(x, z, d)), 0, 1);
     any ||= data[at] > 0;
+    }
   }
   if (!any) return;
   // Any renderer can draw the layer from this map. The shader above only breaks
@@ -128,8 +138,9 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     name: 'Human_scalp', color: tint, map, vertexColors: true, roughness: 1, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   }));
+  yield;
   material.userData.follicles = {
-    cover: map, grain: own(texture('Scalp_follicles', follicles(), 256, true)),
+    cover: map, grain: own(texture('Scalp_follicles', yield* follicles(), 256, true)),
     span: 2 * (radii.x + radii.y + radii.z) / 3,
     // How much longer the hairs are than stubble, drawn as strands.
     reach: cover.reach ?? 1,
@@ -158,12 +169,28 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     level.push(mesh);
     return { body, mesh };
   });
+  // Lips, lids and hands move points of the same skin in every frame, hardly
+  // ever one under hair.
+  function lift({ mesh }, { array }, normal) {
+    const { attributes: { position }, userData: { under } } = mesh.geometry, own = position.array;
+    let moved = false;
+    for (let k = 0; k < own.length; k++) {
+      const i = 3 * under[floor(k / 3)] + k % 3, before = own[k];
+      own[k] = array[i] + CLEAR * normal.array[i];
+      if (own[k] !== before) moved = true;
+    }
+    if (moved) position.needsUpdate = true;
+  }
   // The body may still be subdivided or tucked after this style is on.
-  function follow() {
+  function* follow() {
     for (const layer of layers) {
-      const { body, mesh } = layer, source = body.geometry;
-      if (layer.source === source && layer.index === source.index && layer.version === source.attributes.position.version) continue;
-      Object.assign(layer, { source, index: source.index, version: source.attributes.position.version });
+      const { body, mesh } = layer, source = body.geometry, { version } = source.attributes.position;
+      if (layer.source === source && layer.index === source.index) {
+        if (layer.version !== version) lift(layer, source.attributes.position, source.attributes.normal);
+        layer.version = version;
+        continue;
+      }
+      Object.assign(layer, { source, index: source.index, version });
       const { position, normal, skinIndex, skinWeight } = source.attributes, points = fittedPositions(body);
       const at = new Float32Array(2 * position.count), grows = new Uint8Array(4 * position.count).fill(255), p = new Vector3(), index = [];
       for (let i = 0; i < position.count; i++) {
@@ -176,10 +203,9 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
         at.set([(x / rim + 1) / 2, (z / rim + 1) / 2], 2 * i);
         grows[4 * i + 3] = 255 * (1 - smoothstep(reach / envelope, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4)));
       }
-      // A hair's breadth off the skin. Renderers without a depth offset would
-      // otherwise find two surfaces in one place.
+      yield;
       const raised = new Float32Array(3 * position.count);
-      for (let i = 0; i < raised.length; i++) raised[i] = position.array[i] + .00015 * normal.array[i];
+      for (let i = 0; i < raised.length; i++) raised[i] = position.array[i] + CLEAR * normal.array[i];
       const { array } = source.index;
       const covered = i => grows[4 * i + 3] > 0;
       const shown = i => {
@@ -194,6 +220,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
         const face = [array[k], array[k + 1], array[k + 2]];
         if (face.some(covered) && face.some(shown)) index.push(...face);
       }
+      yield;
       // Its own copy of the skin under the hair, a tenth of the body, and the
       // body's vertex under each of its own. Targets that move none of it share
       // one row of zeros.
@@ -219,8 +246,9 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
       mesh.morphTargetDictionary = body.morphTargetDictionary;
     }
   }
-  follow();
+  yield* follow();
   return {
+    ready: follow,
     afterPose: follow,
     dispose() {
       for (const { mesh } of layers) mesh.removeFromParent();
@@ -230,9 +258,13 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
 
 // How far a direction lies inside a hairline, in units of the head's radius,
 // measured to the nearest point of the line: beside a sideburn that is
-// sideways. Negative outside.
+// sideways. Negative outside. A line that is a single height at every angle
+// cannot run back under itself. What juts out over it, such as the point of the
+// temple, comes as `outline.beyond`, a distance of its own, and runs into the
+// line over `outline.blend`.
 const lines = new WeakMap();
-export function insideDistance(outline) {
+export function insideDistance(line) {
+  const outline = line.current?.() ?? line;
   if (lines.has(outline)) return lines.get(outline);
   const n = 480, rows = 140, step = 2 * PI / n, height = Float32Array.from({ length: n + 1 }, (_, i) => outline(i * step - PI));
   const at = i => height[((i % n) + n) % n], known = new Float32Array((n + 1) * (rows + 1)).fill(NaN);
@@ -247,10 +279,14 @@ export function insideDistance(outline) {
     }
     return known[id] = inset > 0 ? sqrt(near) : inset;
   }
-  const inside = d => {
+  const across = d => {
     const x = (atan2(d.x, d.z) + PI) / step, y = (clamp(d.y, -1, 1) + 1) * rows / 2, i = min(n - 1, floor(x)), j = min(rows - 1, floor(y)), u = x - i, v = y - j;
     return (1 - v) * ((1 - u) * node(i, j) + u * node(i + 1, j)) + v * ((1 - u) * node(i, j + 1) + u * node(i + 1, j + 1));
   };
+  const { beyond, blend = .1 } = outline, inside = beyond ? d => {
+    const a = across(d), b = beyond(d);
+    return max(a, b) + max(0, blend - abs(a - b)) ** 2 / (4 * blend);
+  } : across;
   lines.set(outline, inside);
   return inside;
 }

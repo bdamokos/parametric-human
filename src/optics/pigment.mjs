@@ -1,4 +1,5 @@
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RepeatWrapping } from 'three';
+import { finish, rows } from '../shared/pose-grid.mjs';
 
 const { smoothstep, lerp, clamp } = MathUtils;
 const { PI, sin, cos, exp, abs, min, max, floor, hypot, atan2, sqrt } = Math;
@@ -11,8 +12,13 @@ function randomSource(seed) {
 // the graphics card. The pixels of the last few wait for the next figure, since
 // drawing them takes longer than fitting the eyes.
 const held = new Map(), KEPT = 4;
-export function holdTexture(build) {
-  const entry = held.get(build) ?? held.set(build, { texture: build(), users: 0 }).get(build);
+export function* holdTexture(build) {
+  if (!held.has(build)) {
+    const texture = yield* build();
+    // Another figure may have drawn it in the meantime.
+    if (!held.has(build)) held.set(build, { texture, users: 0 });
+  }
+  const entry = held.get(build);
   entry.users++;
   return {
     texture: entry.texture,
@@ -59,16 +65,18 @@ function tiled(frequency, random) {
 
 // The iris in polar coordinates: angle across, pupil edge to root upwards, so
 // the tissue compresses as the pupil opens. Every size draws the same fibres.
-export function stroma(width, height) {
+export const stroma = (width, height) => finish(drawnStroma(width, height));
+function* drawnStroma(width, height) {
   const size = width * height, random = randomSource(90217);
   const sector = tiled(11, random), fan = tiled(47, random), zigzag = tiled(71, random), fine = tiled(211, random);
   const collar = u => .27 + .035 * sector(u) + .028 * zigzag(u) + .008 * fine(u);
 
   // Two sheets of fibres. Each later fibre lies over the earlier ones. The
   // sphincter round the pupil is fine and straight, the outer zone woven.
-  function sheet(count, spread, wander) {
+  function* sheet(count, spread, wander) {
     const light = new Float32Array(size).fill(.36), relief = new Float32Array(size);
     for (let k = 0; k < count; k++) {
+      if (k % 64 === 63) yield;
       const start = random(), tone = .38 + .46 * random() ** 1.3, inner = random() < .42, edge = collar(start);
       const half = spread * (inner ? .55 : 1) * (.45 + .95 * random() ** 1.6), from = inner ? 0 : edge - .03, to = inner ? edge + .03 : 1.02;
       const a = random(), b = random(), c = 6.3 * random(), d = 6.3 * random();
@@ -86,7 +94,7 @@ export function stroma(width, height) {
     }
     return { light, relief };
   }
-  const deep = sheet(500, .0036, .04), front = sheet(2300, .0014, .024);
+  const deep = yield* sheet(500, .0036, .04), front = yield* sheet(2300, .0014, .024);
 
   // Crypts: lens-shaped gaps between the bundles, mostly by the collarette.
   const shift = new Float32Array(size), gap = new Float32Array(size);
@@ -103,6 +111,7 @@ export function stroma(width, height) {
       }
     }
   }
+  yield;
   const column = f => Float32Array.from({ length: width }, (_, x) => f(x / width));
   const edges = column(collar), wide = column(u => sector(u + .31)), group = column(fan), scallop = column(fine);
   // Arcs where the stroma folds as the pupil opens.
@@ -111,7 +120,7 @@ export function stroma(width, height) {
     share: column(u => smoothstep(sector(u * 2 + .21 * k) + .55 * fan(u + .6 * k), -.35, .5)),
   }));
   const light = new Float32Array(size), relief = new Float32Array(size), brown = new Float32Array(size);
-  for (let y = 0; y < height; y++) {
+  yield* rows(height, y => {
     const t = (y + .5) / height, pupillary = exp(-(((t - .02) / .24) ** 2));
     for (let x = 0; x < width; x++) {
       const i = y * width + x, j = y * width + ((Math.round(x + shift[i] * width) % width) + width) % width;
@@ -130,7 +139,7 @@ export function stroma(width, height) {
       relief[i] = (1 - open) * (.6 + front.relief[j]) + open * .25 * deep.relief[i] + .75 * ridge - .3 * fold - .35 * inside;
       brown[i] = pupillary * max(0, .34 + .3 * wide[x] + .22 * group[x] + .5 * (value - .4)) + .10 * inside + ruff;
     }
-  }
+  }, 4 * width);
   for (let k = 0; k < 16; k++) {
     const u0 = random(), t0 = .3 + .6 * random(), r = .002 + .005 * random(), strength = .35 + .5 * random();
     for (let y = max(0, floor((t0 - 8 * r) * height)); y < min(height, (t0 + 8 * r) * height); y++) for (let x = floor((u0 - 3 * r) * width); x < (u0 + 3 * r) * width; x++) {
@@ -144,8 +153,8 @@ export function stroma(width, height) {
 // What the live eye reads: red is the brightness of the stroma, green the
 // share of brown pigment, blue and alpha the slope of the relief outwards and
 // around.
-export function irisMap() {
-  const { width, height, light, brown, relief } = stroma(1024, 256), data = new Uint8ClampedArray(4 * width * height);
+export function* irisMap() {
+  const { width, height, light, brown, relief } = yield* drawnStroma(1024, 256), data = new Uint8ClampedArray(4 * width * height);
   for (let y = 0, i = 0; y < height; y++) {
     const row = y * width, above = min(height - 1, y + 1) * width, below = max(0, y - 1) * width;
     for (let x = 0; x < width; x++, i++) {
@@ -180,7 +189,8 @@ export const RIM = [.76, .82], COOL = [.62, .74, .92], HAZE = .10;
 // nose to the left. Red is blood in the fine vessels, green a diffuse flush,
 // blue and alpha the slope of the uneven wet surface.
 export const SPAN = 1.95;
-export function scleraMap() {
+export const scleraMap = () => finish(whiteMap());
+export function* whiteMap() {
   const size = 1024, random = randomSource(5471), blood = new Float32Array(size * size);
   const pixel = size / (2 * SPAN);
   function dot(x, y, r, strength) {
@@ -209,6 +219,7 @@ export function scleraMap() {
     }
   }
   for (let k = 0; k < 46; k++) {
+    if (k % 6 === 5) yield;
     const nasal = k % 2, around = (nasal ? PI : 0) + 1.15 * (random() + random() - 1), far = 1.15 + .7 * random();
     vessel(far * cos(around), far * sin(around), around + PI + .5 * (random() - .5), .0022 + .0055 * random() ** 3,
       .18 + .5 * random() ** 2, .64 + .32 * random(), 3);
@@ -220,15 +231,17 @@ export function scleraMap() {
     return lerp(lerp(at(0, 0), at(1, 0), s), lerp(at(0, 1), at(1, 1), s), t);
   };
   const data = new Uint8ClampedArray(4 * size * size);
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const k = j * size + i, x = (2 * i / size - 1) * SPAN, y = (2 * j / size - 1) * SPAN, angle = hypot(x, y);
-    const u = i / size, v = j / size, h = 1 / size;
-    const flush = smoothstep(angle, .7, 1.45) * (.5 + .5 * abs(x) / (angle + .001)) * (.7 + .6 * swell(u, v));
-    const p = swell(u, v), dx = swell(min(1, u + h), v) - p, dy = swell(u, min(1, v + h)) - p;
-    data[4 * k] = 255 * blood[k];
-    data[4 * k + 1] = 255 * flush;
-    data[4 * k + 2] = 127.5 + 900 * dx;
-    data[4 * k + 3] = 127.5 + 900 * dy;
-  }
+  yield* rows(size, j => {
+    for (let i = 0; i < size; i++) {
+      const k = j * size + i, x = (2 * i / size - 1) * SPAN, y = (2 * j / size - 1) * SPAN, angle = hypot(x, y);
+      const u = i / size, v = j / size, h = 1 / size;
+      const flush = smoothstep(angle, .7, 1.45) * (.5 + .5 * abs(x) / (angle + .001)) * (.7 + .6 * swell(u, v));
+      const p = swell(u, v), dx = swell(min(1, u + h), v) - p, dy = swell(u, min(1, v + h)) - p;
+      data[4 * k] = 255 * blood[k];
+      data[4 * k + 1] = 255 * flush;
+      data[4 * k + 2] = 127.5 + 900 * dx;
+      data[4 * k + 3] = 127.5 + 900 * dy;
+    }
+  }, 4 * size);
   return mapped(data, size, size, 'Sclera vessels');
 }

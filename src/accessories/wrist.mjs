@@ -6,6 +6,7 @@ import {
   MathUtils, Matrix4, RepeatWrapping, SphereGeometry, Vector3,
 } from 'three';
 import { generator } from '../strands.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { clock, count, gold, part, point, sea, section, tau, tube, turning } from './kit.mjs';
 
 const { abs, cos, hypot, max, min, round, sin, sqrt } = Math, { clamp, lerp, smoothstep } = MathUtils;
@@ -92,13 +93,14 @@ function padded(half, thickness, crown = .25) {
 
 // Measure the taper of the wrist. `support(i, y)` is the reach of the skin in
 // direction i, counted from 12 o'clock over the back of the wrist.
-function measure(surfaces, side) {
-  const first = -42, step = 4;
-  const rows = range(15, k => {
+function* measure(surfaces, side) {
+  const first = -42, step = 4, rows = [];
+  for (let k = 0; k < 15; k++) {
+    yield;
     const outline = section(surfaces, first + k * step, 2, 0)();
     const reach = range(count, i => max(...outline.map(p => -p.z * cos(tau * i / count) - side * p.x * sin(tau * i / count))));
-    return reach.map((r, i) => (reach[(i + count - 1) % count] + 2 * r + reach[(i + 1) % count]) / 4);
-  });
+    rows.push(reach.map((r, i) => (reach[(i + count - 1) % count] + 2 * r + reach[(i + 1) % count]) / 4));
+  }
   const support = (i, y) => {
     const k = clamp((y - first) / step, 0, rows.length - 1.001), row = Math.floor(k);
     return lerp(rows[row][i], rows[row + 1][i], k - row);
@@ -180,16 +182,17 @@ function loop({ support, cone }, side, { y, width, clearance, slack = 0, rest = 
 
 // An accessory for either wrist. `make` works in wrist axes and `finish` puts
 // its shapes in the frame of the socket.
-const worn = (id, make, options) => part(id, ['wrist_l', 'wrist_r'], ({ surfaces, side, color, options, finish }) => {
+const worn = (id, make, options) => part(id, ['wrist_l', 'wrist_r'], function* ({ surfaces, side, color, options, finish }) {
   const place = new Matrix4().makeBasis(point(0, side, 0), point(0, 0, -1), point(-side, 0, 0));
-  make({ side, color, options, place, skin: measure(surfaces, side),
-    finish: (name, tint, shapes, ...rest) => finish(name, tint, shapes.map(shape => shape.applyMatrix4(place)), ...rest) });
+  yield* made(make({ side, color, options, place, skin: yield* measure(surfaces, side),
+    finish: (name, tint, shapes, ...rest) => finish(name, tint, shapes.map(shape => shape.applyMatrix4(place)), ...rest) }));
 }, { options });
 
 // A tileable greyscale swatch from a height function of u and v.
-function swatch(name, size, value) {
+function* swatch(name, size, value) {
   const pixels = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {
+    if (!(i % 16384)) yield;
     const v = 255 * clamp(value((i % size) / size, Math.floor(i / size) / size), 0, 1);
     pixels.set([v, v, v, 255], 4 * i);
   }
@@ -346,7 +349,7 @@ const guilloche = () => swatch('Guilloche', 128, (u, v) =>
 
 // A hinged cuff: two rigid halves with rolled rims around a sunk enamel field,
 // a pinned hinge on one side of the wrist and a box catch on the other.
-function enamelled({ skin, side, color = sea, finish }) {
+function* enamelled({ skin, side, color = sea, finish }) {
   const width = 10, h = width / 2, floor = 1.15;
   const path = loop(skin, side, { y: -9, width, clearance: 1.3, slack: .8, rest: .25 }).path(), half = path.length / 2;
   const rim = [[h - .35, 0], [h, .35], [h, 1.6], [h - .12, 1.95], [h - .42, 2.15], [h - .75, 2.1], [h - .98, 1.85], [h - 1.05, 1.55]];
@@ -369,10 +372,10 @@ function enamelled({ skin, side, color = sea, finish }) {
   metal.push(path.seat(block(2.6, .9, .55, 1.65, .2), half + 1.9, 0, h + .3),
     path.seat(tube([point(-2.4, -h + .2, 1.1), point(-2.2, -h - .75, 1.15), point(0, -h - .95, 1.2), point(2.2, -h - .75, 1.15), point(2.4, -h + .2, 1.1)], .28), half));
   finish('cuff', gold, metal, .95, .18);
-  finish('enamel', color, enamel, .1, .14, { kind: 'enamel', uv: true, map: guilloche() });
+  finish('enamel', color, enamel, .1, .14, { kind: 'enamel', uv: true, map: yield* guilloche() });
 }
 
-function beads({ skin, side, color = '#43484c', finish }) {
+function* beads({ skin, side, color = '#43484c', finish }) {
   const path = loop(skin, side, { y: -11, width: 6, clearance: 4.5, slack: 1.6, rest: .25, tilt: 4 }).path();
   const amount = round(path.length / 8.35), pitch = path.length / amount, r = pitch * .47, random = generator(63);
   const mouth = .16 * tau / 4, stones = [], metalwork = [];
@@ -381,7 +384,7 @@ function beads({ skin, side, color = '#43484c', finish }) {
   const collar = planar(turn([[hole, x], [hole, x - .1], [.5, x - .8], [.5, x - .5], [hole - .25, x - .06]], 13).rotateY(tau / 4));
   // Polished stone: cloudy bands crossed by a few pale veins.
   const wave = (u, v) => sin(tau * (2 * v + .35 * sin(tau * (u + .2)) + .2 * sin(tau * (3 * u + v)))) * .5 + .5, flaws = cells(5, 19);
-  const map = swatch('Stone', 128, (u, v) => {
+  const map = yield* swatch('Stone', 128, (u, v) => {
     const [a, b] = flaws(u, v);
     return .56 + .26 * wave(u, v) + .18 * (1 - smoothstep(b - a, 0, .1));
   });
@@ -526,18 +529,21 @@ function crystal(finish, set, radius, low, edge, dome) {
 }
 const face = (radius, z) => turn([[0, z - .4], [radius, z - .4], [radius, z], [0, z]], 112);
 
-function dress({ skin, side, color = '#5f3421', options, place, finish }) {
+function* dress({ skin, side, color = '#5f3421', options, place, finish }) {
   const y = -16, bar = [20.6, -.9], seat = seatCase(skin, side, y, 18.4), { set } = seat;
   const path = strapPath(skin, side, y, 18, seat, [bar[0], bar[1] - 1.5]);
   const strap = buckled(path, { width: 17.6, end: 15.6, thick: 2.9, thin: 1.75, crown: .3 });
   const leather = Object.values(strap.pieces).map(([from, to, profile]) => path.ribbon(profile, from, to, 1.4, { uv: 24, crease: 70 }));
   leather.push(strap.hoop(strap.bar + 7.5, 4), strap.hoop(strap.bar + 17, 4));
-  const map = grain();
+  yield;
+  const map = yield* grain();
+  yield;
   const hide = finish('strap', color, leather, 0, .62, { kind: 'leather', uv: true, map, bumpScale: .00012 });
   // One texture serves both slots, so only `map` is handed over for disposal.
   hide.material.bumpMap = map;
-  finish('stitching', shade(color, .26, -.22), stitches(path, strap), 0, .75);
-  finish('holes', '#1d120c', strap.holes, 0, .9);
+  finish('stitching', shade(color, .26, -.22), stitches(path, strap), 0, .75, { kind: 'fabric' });
+  finish('holes', '#1d120c', strap.holes, 0, .9, { kind: 'leather' });
+  yield;
 
   const onion = turn([[0, 0], [1, 0], [1, .5], [1.9, .7], [2.6, 1.5], [2.7, 2.3], [2.2, 3.2], [1.2, 3.8], [0, 4]], 36, .085);
   const bodywork = [

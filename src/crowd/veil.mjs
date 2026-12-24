@@ -6,12 +6,15 @@ import { AddEquation, BufferAttribute, BufferGeometry, CustomBlending, Mesh, One
 
 // A pixel has several samples to smooth edges with. The coverage that the GPU
 // makes of an alpha value is the same for everything drawn with it, so the
-// double and the sheet agree on every sample. Interleaved gradient noise
-// (Jimenez 2014) says which pixels are one sample ahead of the others.
+// double and the sheet agree on every sample. For most of the time all pixels
+// leave out as many, or whatever only one of the two covers would be a rim of
+// dots. Around each step interleaved gradient noise (Jimenez 2014) says which
+// pixels are ahead of the others, and all the time where a pixel has one sample.
 export const partOfPixel = /* glsl */`
 uniform float samplesOfPixel;
 float partOfPixel(float share) {
-  return floor(share * samplesOfPixel + fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) / samplesOfPixel;
+  float ahead = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  return floor(share * samplesOfPixel + (samplesOfPixel > 1. ? .35 + .3 * ahead : ahead)) / samplesOfPixel;
 }
 `;
 // What a material needs to draw part of a pixel. The picture stays as opaque as
@@ -79,10 +82,12 @@ export function createVeil() {
   };
   return {
     mesh,
-    // Leave `share` of the picture to the double. Whatever stands before a veil
-    // has to be drawn already, so the figure comes last, and the nearest of
-    // several last of all: `order` grows towards the camera.
-    draw(share, group, { bones }, order) {
+    // Leave `share` of the picture to the double. A veil hides whatever is drawn
+    // after it, so figures come last. It also reaches before other figures that
+    // stand beside its own. So among several the one that leaves least to its
+    // double comes first: any veil drawn before a figure then hides only samples
+    // that this figure leaves to its double, too.
+    draw(share, group, { bones }) {
       mesh.visible = share > 0 && share < 1;
       uniforms.share.value = share;
       if (!mesh.visible) {
@@ -93,7 +98,7 @@ export function createVeil() {
       group.traverse(each => {
         if (!each.isGroup) return;
         if (!orders.has(each)) orders.set(each, each.renderOrder);
-        each.renderOrder = 1e6 + order;
+        each.renderOrder = 1e6 + share;
       });
       low.setScalar(Infinity);
       high.setScalar(-Infinity);

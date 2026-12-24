@@ -31,9 +31,12 @@ export function shareArms(bones, apply, settleArms, turnElbow) {
       if (!shared.length) return apply(entry);
       if (shared.some(s => s.share)) apply(entry);
       for (const s of shared) s.held = turns(s.side);
-      const joints = { ...entry.joints };
-      for (const { side } of shared) for (const name of names) delete joints[name + side[0]];
-      const state = apply({ ...entry, joints });
+      const joints = { ...entry.joints }, fingers = { ...entry.fingers };
+      for (const { side } of shared) {
+        for (const name of names) delete joints[name + side[0]];
+        delete fingers[side];
+      }
+      const state = apply({ ...entry, joints, fingers });
       blend();
       return state;
     },
@@ -43,6 +46,7 @@ export function shareArms(bones, apply, settleArms, turnElbow) {
       for (const s of shared) limb[s.side].forEach((b, i) => b.quaternion.copy(s.free[i]));
       settleArms(() => level);
       blend();
+      return true;
     },
   };
 }

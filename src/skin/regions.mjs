@@ -14,6 +14,7 @@
 // lids, chin, jaw and neck are set by eye.
 import { Vector3 } from 'three';
 import { bell, chartAt, onHead, random, smooth } from './chart.mjs';
+import { foldShade } from './creases.mjs';
 import { lining, palmar, shift } from './tone.mjs';
 
 const { abs, hypot, max, min } = Math;
@@ -55,6 +56,29 @@ function face(s, y, light, melanin, red, out) {
   });
 }
 
+// Skin without a feature of its own.
+const plain = { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02, vessels: 0, shade: 0 };
+
+// Where the UV map of the head is cut from that of the neck: how far a vertex
+// of the head is from the cut, up to `reach` metres.
+const onLining = (u, v) => u > .75 && v > .86, onFace = (u, v) => onHead(u, v) && !onLining(u, v);
+function cutOfNeck({ position, uv }, reach) {
+  const key = i => [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)).join();
+  const heads = new Set(), cut = [];
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < position.count; i++) if (onFace(uv.getX(i), uv.getY(i))) {
+    heads.add(key(i));
+    low = min(low, position.getY(i));
+  }
+  for (let i = 0; i < position.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i), y = position.getY(i);
+    if (y < low - 1e-6 || onHead(u, v) || onLining(u, v) || !heads.has(key(i))) continue;
+    cut.push(new Vector3().fromBufferAttribute(position, i));
+    high = max(high, y);
+  }
+  return p => p.y > high + reach ? reach : cut.reduce((near, at) => min(near, at.distanceTo(p)), reach);
+}
+
 // The nails on the UV map: centre, half width, half length and the way they
 // point. The other hand is a mirror image. Where a plate covers the bed, only
 // its middle is `bare` of pigment, or the light bed would show beside the plate.
@@ -68,20 +92,24 @@ const onNail = (u, v, bare) => {
 
 // How deep each vertex sits in a hollow narrower than about a centimetre, such
 // as the groove beside the nostril, from the bend of the surface along its edges.
-function hollows({ attributes: { position, normal }, index }) {
+function* hollows({ attributes: { position, normal }, index }) {
   const at = new Map(), same = Int32Array.from({ length: position.count }, (_, i) => {
     const key = [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)).join();
     if (!at.has(key)) at.set(key, i);
     return at.get(key);
   });
   const bend = new Float64Array(position.count), count = new Uint16Array(position.count), p = new Vector3(), q = new Vector3(), n = new Vector3();
-  const pass = visit => {
-    for (let k = 0; k < index.count; k += 3) for (let c = 0; c < 3; c++) {
-      const i = same[index.getX(k + c)], j = same[index.getX(k + (c + 1) % 3)];
-      if (i !== j) visit(i, j);
+  yield;
+  function* pass(visit) {
+    for (let k = 0; k < index.count; k += 3) {
+      if (k % 24576 === 24573) yield;
+      for (let c = 0; c < 3; c++) {
+        const i = same[index.getX(k + c)], j = same[index.getX(k + (c + 1) % 3)];
+        if (i !== j) visit(i, j);
+      }
     }
-  };
-  pass((i, j) => {
+  }
+  yield* pass((i, j) => {
     p.fromBufferAttribute(position, i);
     q.fromBufferAttribute(position, j).sub(p);
     const reach = 2 / max(q.lengthSq(), 1e-8);
@@ -91,7 +119,8 @@ function hollows({ attributes: { position, normal }, index }) {
     count[j]++;
   });
   const deep = bend.map((b, i) => count[i] ? smooth(70, 380, b / count[i]) : 0), out = deep.slice();
-  pass((i, j) => {
+  yield;
+  yield* pass((i, j) => {
     out[i] = max(out[i], .5 * deep[j]);
     out[j] = max(out[j], .5 * deep[i]);
   });
@@ -114,12 +143,14 @@ function patches(next) {
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
  * and `seed` places its patches. `uneven` is the share of older skin in them.
  * Only `rich` meshes shade their hollows. `folds` is how far the folds of the
- * throat stand open.
+ * `neck`, of the `smile` and below the corners of the `mouth` stand open, and
+ * `eyes` lists the middle of each eye where the mesh was modelled.
  */
-export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, uneven = 0, folds = 0 }) {
+export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, uneven = 0, folds = {}, eyes = [] }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
-  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
+  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? yield* hollows(mesh.geometry) : () => 0;
+  yield;
   const names = skeleton.bones.map(b => b.name);
   const at = new Map();
   skeleton.bones.forEach((bone, i) => at.set(bone.name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())));
@@ -152,7 +183,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
   // less than nothing to tell it from a hand.
   function onThroat(u, v) {
     const turn = 23 * (u - .3805), down = (v - .07) / .13;
-    return [turn, down, -folds * smooth(1.7, 1, abs(turn)) * smooth(-.2, -.1, down) * smooth(.68, .5, down)];
+    return [turn, down, -folds.neck * smooth(1.7, 1, abs(turn)) * smooth(-.2, -.1, down) * smooth(.68, .5, down)];
   }
   // Little melanin lets the blood below show.
   const light = smooth(1.2, .5, melanin);
@@ -164,13 +195,21 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
     const [s, y] = chartAt(uv.getX(i), uv.getY(i));
     if (abs(s) < .09 && y > .565 && y < .6) parting.push(new Vector3().fromBufferAttribute(position, i));
   }
+  // How far the skin lies from the middle of each eye. It is closest where a lid touches the eye.
+  const lidded = rich && uv ? eyes.map(eye => {
+    let least = Infinity;
+    for (let i = 0; i < n; i++) least = min(least, p.fromBufferAttribute(position, i).distanceTo(eye));
+    return { eye, least };
+  }) : [];
+  const BLEND = .03, fromNeck = uv ? cutOfNeck(mesh.geometry.attributes, BLEND) : null;
   const joints = ['index', 'middle', 'ring', 'pinky'].flatMap(f => [f + '_01', f + '_02', f + '_03']).concat('thumb_02', 'thumb_03');
   for (let i = 0; i < n; i++) {
+    if (!(i % 2048)) yield;
     p.fromBufferAttribute(position, i);
     m.fromBufferAttribute(normal, i);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0;
-    Object.assign(r, { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02, vessels: 0, shade: 0 });
-    let finger = 0, hand = 0, foot = 0, fore = 0, upper = 0, calf = 0, neck = 0, head = 0, chest = 0;
+    Object.assign(r, plain);
+    let crease = 0, rim = 0, finger = 0, hand = 0, foot = 0, fore = 0, upper = 0, calf = 0, neck = 0, head = 0, chest = 0;
     for (let j = 0; j < skinWeight.itemSize; j++) {
       const w = skinWeight.getComponent(i, j), name = names[skinIndex.getComponent(i, j)];
       if (/^(thumb|index|middle|ring|pinky)_0/.test(name)) finger += w;
@@ -183,24 +222,38 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
       else if (/^(head|eye|jaw)/.test(name)) head += w;
       else if (/^spine_03/.test(name)) chest += w;
     }
-    const side = p.x > 0 ? 'l' : 'r';
-    if (head + neck > .5 && uv && onHead(u, v)) {
+    const side = p.x > 0 ? 'l' : 'r', throat = neck + head;
+    const trunk = { blood: -.03 - .05 * light, lines: .4 + (.25 + .35 * (folds.neck ?? 0)) * throat, fuzz: .25 + .45 * fore + .3 * throat + .15 * upper,
+      freckle: .12 + .4 * fore + .45 * upper + .3 * chest + .1 * throat, heat: .15 + .5 * throat + .35 * chest, blush: .35 * throat + .25 * chest };
+    if (head + neck > .5 && uv && onFace(u, v)) {
       const [s, y] = chartAt(u, v);
       face(s, y, light, melanin, lips, r);
+      if (rich && folds.smile) {
+        const [smile, mouth] = foldShade(s, y);
+        crease = 1.6 * max(folds.smile * smile, folds.mouth * mouth);
+      }
+      // The edges of the lids turn towards the opening. They are full of blood, and
+      // the brow, the other lid and the lashes keep the light of the sky off them.
+      for (const { eye, least } of lidded) {
+        const far = q.copy(p).sub(eye).length(), inwards = -(q.x * m.x + 1.6 * q.y * m.y) / hypot(q.x, 1.6 * q.y);
+        rim = max(rim, smooth(.0021, .0009, far - least), smooth(.0055, .0035, far - least) * smooth(.93, .65, q.dot(m) / far) * smooth(.05, .3, inwards));
+      }
+      r.blood += .1 * light * rim;
+      r.fuzz *= 1 - rim;
+      r.oil -= .4 * rim;
+      crease = max(crease, 1.1 * rim);
       // Where the lips meet, the brightest skin already has the colour of the lining.
       r.inside = .7 * max(0, 1 - melanin) * bell(y, .582, .011) * smooth(.066, .056, abs(s));
-    } else if (head > .5 && uv && head > neck) {
+      // The skin of the head runs into that of the neck.
+      const share = smooth(0, BLEND, fromNeck(p));
+      if (share < 1) for (const k in plain) r[k] = lerp(trunk[k] ?? plain[k], r[k], share);
+    } else if (head > .5 && uv && onLining(u, v)) {
       let far = Infinity;
-      if (u > .75 && v > .86) for (const at of parting) far = min(far, at.distanceTo(p));
+      for (const at of parting) far = min(far, at.distanceTo(p));
       r.inside = far < Infinity ? smooth(0, .004, far) : 0;
       Object.assign(r, { pores: 0, lines: 0, oil: 0, fuzz: 0, freckle: 0, mole: 0 });
     } else {
-      r.blood = -.03 - .05 * light;
-      r.lines = .4 + .25 * neck;
-      r.fuzz = .25 + .45 * fore + .3 * neck + .15 * upper;
-      r.freckle = .12 + .4 * fore + .45 * upper + .3 * chest + .1 * neck;
-      r.heat = .15 + .5 * neck + .35 * chest;
-      r.blush = .35 * neck + .25 * chest;
+      Object.assign(r, trunk);
       if (hand + finger + fore > .3) {
         const inner = m.dot(palms[side]), wrist = at.get('hand_' + side);
         const isHand = smooth(.25, .7, hand + finger);
@@ -254,7 +307,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
         r.lines = min(1, r.lines + .4 * point);
       }
     }
-    if (folds && uv && head + neck + chest > .5) back.set(onThroat(u, v), 4 * i);
+    if (folds.neck && uv && head + neck + chest > .5) back.set(onThroat(u, v), 4 * i);
     r.melanin += (.022 + .02 * melanin) * (1 + .45 * uneven) * tan(p) * (1 - r.palm);
     r.blood += .014 * (1 + 2 * uneven) * flush(p) * (1 - .5 * r.palm);
     r.blood += uneven * (.1 * r.vessels * (1 + .35 * flush(p)) + .05 * r.shade);
@@ -267,7 +320,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
     r.melanin += (palmar(melanin) - melanin) * r.palm;
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
-    marks.set([r.mole, r.palm, hollow(i)], 3 * i);
+    marks.set([r.mole, r.palm, max(hollow(i), crease)], 3 * i);
     back[4 * i + 3] = r.sun;
     for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter), lining(pigment, c), r.inside);
   }

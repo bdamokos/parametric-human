@@ -41,9 +41,20 @@ writeFileSync('people.bin', packPeople([ada]));
 
 Add `settle: 1` to a clip and cloth and hair swing with it. They are worked out from that many seconds before each clip starts, so they are in full swing from its first frame. `walkClip` and `standClip` do this.
 
+No two people walk alike. `manner` takes any seed, such as a name, and draws how far each arm swings, how much the chest turns against the hips, how upright somebody goes, how bent the elbows are and where the head points. The steps stay the same. You can also give what differs yourself:
+
+```js
+const clips = { walk: human => walkClip(human, { manner: 'ada' }) };
+const hurried = human => walkClip(human, { speed: 1.7, manner: { left: 1.3, right: 1.3, elbows: 25, lean: 4 } });
+```
+
+`left`, `right` and `chest` are shares of the usual swing, `lean`, `elbows` and `head` are degrees. For people of other ages and abilities pass a [`walker`](walking.md).
+
+`standClip(human, { seed, way })` stands the way of that seed. `way: 0` lets the arms hang, 1 and 2 give the hands [something to do](life.md#ordinary-ways-to-stand). Bake two or three of them for each person and nobody in the queue matches the next.
+
 A bake needs no list of parts. It reads the finished meshes, including those added by plugins:
 
-1. The visible outside of the figure becomes one surface, open at the hems.
+1. The visible outside of the figure becomes one surface, open at the hems. Hair and coats that swing get their own.
 2. It is simplified to 3,500, 900 and 300 triangles, with more of them on the face and hands.
 3. Colour and relief are traced from the real materials into one texture per level.
 4. Joints that move little of the surface merge into their parents. A few free joints follow skirts and long hair.
@@ -74,6 +85,8 @@ A double has the folds of the pose it was baked in, `reference`, which is standi
 
 Hair keeps a surface of its own where it lies on a collar, a scarf or the back, so it swings away from them. Its materials are those whose name starts with `Hair_`; name others that hang loose with `loose: material => …`.
 
+A coat or a cardigan gets a surface of its own as well when the clips move it away from what it lies on by more than 25 millimetres. The bake finds such clothes by itself. Trousers and shirts go on a little way below them, so the hem can swing without pulling them along.
+
 The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result: per vertex with `mesh.userData.colorAt = index => color`, or as a texture for the mesh's `uv` with `mesh.userData.wholeColour = width => texture`.
 
 The coarsest of the three levels is meant for people of 60 pixels and less, the finest for up to 420. For people who fill the picture, put a closer level in front:
@@ -85,6 +98,25 @@ const close = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: {
 ```
 
 It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.5 MB per person to the file. Add `close` to the command above to bake a whole list with it. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
+
+Bake people whom the camera meets as [full figures](#walk-up-to-somebody) with `cloth: true`:
+
+```js
+import { standClip } from 'parametric-human/crowd';
+
+const met = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip, stand: standClip }, cloth: true });
+```
+
+The folds and the swing of every clip with `settle` then come along in the file, for every corner of the clothes and to about a millimetre. The figure has no cloth to solve. With a walk, idle standing and a talk it adds 1 to 3 MB per person to the file, compressed. In a list for the command above, write `"cloth": true` beside the recipe of those people.
+
+Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it.
+
+Without it a full figure solves its own cloth the first time it goes through a clip. This is `crowd.update` with 300 people, five of whom walk up and become full figures, on a laptop (Apple M3):
+
+| Per frame | With `cloth: true` | Without |
+| --- | --- | --- |
+| The first round of a clip, six seconds for all five | 3 ms, longest 10 ms | 9 ms, longest 31 ms |
+| Later rounds | 3 ms, longest 10 ms | 5 ms, longest 10 ms |
 
 ## Draw them
 
@@ -143,6 +175,8 @@ What a member shows depends on the camera and the time only, so any frame can be
 | Triangles on screen | 0.2 million | 0.6 million |
 | Graphics memory for 300 different people | 84 MB | 84 MB |
 
+With five [full figures](#walk-up-to-somebody) among the 300, their cloth from the bake, a frame takes 8 to 10 ms on a laptop with Apple M3 at the same size, and 95 of 100 frames stay within 12 ms. Without them it takes 3 ms there.
+
 Time depends more on how much of the picture people fill than on how many there are. A person takes 0.7 MB in the file and needs 20 to 40 seconds to bake on one processor core.
 
 ## Walk up to somebody
@@ -162,15 +196,24 @@ The full figure blinks, looks about and turns its eyes ahead of its head. A clip
 
 Pass `things: [trolley]` when the person was baked with them. They then travel with the figure, and go back to where they stood in your scene on `release()`.
 
-The figure gets ready while the member is still far away. As soon as the crowd is drawn, its large buffers and textures go to the graphics card in one picture, and shaders and the rest a little per frame. That one picture takes longer, so promote people behind your loading screen and draw a few frames there. From three quarters of that height on, cloth and hair swing in behind the double for a second, at the cost of one step per frame, or two below 40 frames a second. Out of view a full figure costs nothing.
+As soon as the crowd is drawn, the buffers, textures and shaders of the figure go to the graphics card. That holds a few pictures up, so do it behind your loading screen. `crowd.update` says how many figures still have to go:
 
-Once a clip has gone round, the figure shows the cloth of that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings the cloth anew. Hair is worked out all the time.
+```js
+while (crowd.update(camera, 0, { height: renderer.domElement.height }).loading) {
+  renderer.render(scene, camera);
+  await new Promise(requestAnimationFrame);
+}
+```
 
-The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. The inside of the skin and the teeth behind shut lips are left out. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
+Whoever is promoted later sends everything while the member is still far away or out of view. From three quarters of that height on, cloth and hair swing in behind the double, one figure after the other and 4 ms per frame, so each is ready within a few tenths of a second. Out of view a full figure costs nothing.
 
-You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures.
+Cloth from the bake is shown as it was solved there. Without it the figure solves its cloth until a clip has gone round, and then shows that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings such cloth anew, but not cloth from the bake. Hair is worked out all the time.
 
-The first steps with new clothes hold pictures up, because each fold is solved when a pose first needs it. [`prepareClothes`](drape.md#solve-folds-before-they-are-needed) does that ahead of time, before somebody walks up.
+The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. The shadow itself comes from the double, one mesh instead of some thirty, until the figure is one and a half times as tall as when it took over. With a sharp shadow map and a close camera, that shadow can leave a thin lit strip between sleeve and body: pass a smaller `at` to `promote`, and the figure casts its own sooner. The inside of the skin and the teeth behind shut lips are left out. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
+
+You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures. We expect phones and simple laptops to need that, by estimate and not by measurement. With `closeLevel` in the bake, doubles hold up to about 900 pixels.
+
+Without `cloth: true` in the bake the first steps hold pictures up, because each fold is solved when a pose first needs it. [`prepareClothes`](drape.md#solve-folds-before-they-are-needed) does that ahead of time, before somebody walks up.
 
 To drive the figure yourself, bake with `live: true` and keep `read`. The member then copies the pose of the figure, whatever moved it. Move it in the function that you hand over: while that runs the figure stands on its own, as `setPose` and the solvers expect, and then the crowd puts it in the place of its member. `read` holds on to the figure and to what the bake found out about it, about 100 MB, so ask for it only for people you drive:
 
@@ -180,4 +223,4 @@ const crowd = createCrowd([ada]), member = crowd.add(ada);
 crowd.promote(member, human, { read: () => { human.setPose({ surfaceY: 0 }); return ada.read(); } });
 ```
 
-`release()` hands the member back to the crowd. Assembling a dressed figure takes some seconds and `promote` up to one more, or several if it has to solve the poses of `clips`. The page waits for both, so do it before the walk begins.
+`release()` hands the member back to the crowd. `await prepareHuman(base, recipe)` assembles a dressed figure while the page goes on drawing. `promote` takes up to one more second, or several if it has to solve the poses of `clips`, and the page waits for it, so do it before the walk begins.

@@ -221,7 +221,9 @@ function partHair(geometry, toEar, coil, cover, loose, earpiece) {
         // enough to cut right through the transmitter.
         const cut = open || extent > 23 ? 13 : 10 - 4.8 * smoothstep(extent, 6, 16);
         if (face.closestPointToPoint(center, closest).distanceToSquared(center) < cut ** 2) continue;
-        if ((open || !loose) && slit.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < 4 ** 2)) continue;
+        // A broad card that only comes near the lead stays, or the whole lead would lie bare.
+        const beside = open ? 4 : 4 - 2 * smoothstep(extent, 9, 18);
+        if ((open || !loose) && slit.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < beside ** 2)) continue;
       } else if (earpiece.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < 3.25 ** 2)) continue;
     }
     kept.push(a, b, c);

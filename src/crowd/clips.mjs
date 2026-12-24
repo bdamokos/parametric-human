@@ -5,7 +5,9 @@
 import { createHelperDriver } from '../helpers.mjs';
 import { evaluateLocomotionPose, planFootsteps } from '../solvers/footstep-pose.mjs';
 import { createIdleLife } from '../solvers/idle-life.mjs';
+import { planStanding } from '../solvers/ways-to-stand.mjs';
 import { mix, snap } from './keys.mjs';
+import { inManner, mannerOf } from './manner.mjs';
 
 // Solve a pose for every frame ahead. A figure that travels goes on from where
 // the round before left it.
@@ -21,15 +23,17 @@ function record({ root, bones: { pelvis }, skeleton }, { duration, frames }, sol
   };
 }
 
-// One stride at a steady pace. `speed` in m/s defaults to the figure's own.
-export function walkClip(human, { speed, walker } = {}) {
+// One stride at a steady pace. `speed` in m/s defaults to the figure's own. A
+// `manner` tells people of the same pace apart: any seed, or see mannerOf.
+export function walkClip(human, { speed, walker, manner } = {}) {
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
   const { skeleton } = human, helpers = createHelperDriver(human), plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, variability: 0, ...speed && { speed }, ...walker && { walker } });
   // Two steps of the same foot from the middle of the route.
   const lands = plan.steps.filter(step => step.side === plan.steps[0].side).map(step => step.land), middle = Math.floor(lands.length / 2), start = lands[middle];
   // Two steps of a sixtieth to a frame: hair falls a little otherwise in others.
-  const duration = lands[middle + 1] - start, clip = { duration, frames: Math.ceil(30 * duration), settle: 1 }, walk = record(human, { ...clip, frames: 48 }, t => { evaluateLocomotionPose(skeleton, plan, start + t); helpers(); });
+  const duration = lands[middle + 1] - start, clip = { duration, frames: Math.ceil(30 * duration), settle: 1 }, stride = t => evaluateLocomotionPose(skeleton, plan, start + t);
+  const pose = manner === undefined ? stride : inManner(human, mannerOf(manner), duration, stride), walk = record(human, { ...clip, frames: 48 }, t => { pose(t); helpers(); });
   return { ...clip, pose: (_, t) => walk(t) };
 }
 
@@ -40,8 +44,10 @@ const between = (a, b, k) => {
   return Object.fromEntries([...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])].map(key => [key, between(a?.[key], b?.[key], k)]));
 };
 
-export function standClip(human, { seconds = 4, seed = human.root.name || 1 } = {}) {
-  const idle = createIdleLife({ seed }), at = t => idle.sample(t + 2, { pose: { surfaceY: 0 } }).pose;
+// `way` 0 lets the arms hang, 1 and more give the hands something to do. Each
+// seed has its own. Or pass `standing` from planStanding.
+export function standClip(human, { seconds = 4, seed = human.root.name || 1, way = 0, standing = planStanding(human, { seed, uses: way }) } = {}) {
+  const idle = createIdleLife({ seed, standing, way }), at = t => idle.sample(t + 2, { pose: { surfaceY: 0 } }).pose;
   // The start grows out of what comes after the end, so it goes on smoothly.
   const entry = t => {
     const now = t - Math.floor(t / seconds) * seconds, k = Math.min(1, now / Math.min(1, seconds / 2));
