@@ -115,7 +115,7 @@ const ride = { true: { lift: .105, slide: .042, from: .08, to: .30 }, false: { l
 // Ridges that a raised arm draws out of the armpit, over the chest and over the
 // back: direction from level to straight down in radians, height and width.
 const ridges = [
-  [[.42, .8, 1], [.80, 1, 1.1], [1.18, .8, 1]],
+  [[.42, .8, 1], [.80, .8, 1.3], [1.18, .4, 1.6]],
   [[.55, 1, 1.1], [.98, .9, 1], [1.32, .6, .9]],
 ];
 const bell = d => Math.exp(-d * d), crease = d => bell(d) - .5 * bell(d + 1.6) - .3 * bell(d - 1.7);
@@ -162,15 +162,18 @@ function riding(garment, sides, axis) {
 }
 
 // The end of a short sleeve in the crook of a bent arm: the forearm pushes it
-// up the arm, no further than the bisector of the two limbs plus some room.
-const crook = { room: .012, soft: .014, most: .085, reach: .22 };
+// up the arm, to just above the plane that halves the bend. The cloth further
+// up the sleeve makes room for it.
+const crook = { room: .012, soft: .012, most: .065, from: .03, to: .20 };
 function pushed({ skeleton }, garment, { elbow, upper, lower, ids, id }) {
-  const { rest, arrays: { steps_seam: seam } } = garment, near = [], place = [], v = new Vector3(), across = new Vector3(), turn = new Matrix4(), back = new Matrix4();
+  const { rest, arrays: { steps_seam: seam, inset } } = garment, near = [], place = [], v = new Vector3(), across = new Vector3(), turn = new Matrix4(), back = new Matrix4();
   for (const i of ids) {
+    const share = seam[i] > 0 ? 1 - smoothstep(inset[3 * i + 1], crook.from, crook.to) : 0;
+    if (!share) continue;
+    // The height of the end of the sleeve below this point.
     const height = -v.fromArray(rest, 3 * i).sub(elbow).dot(upper);
-    if (seam[i] <= 0 || height > crook.reach) continue;
     near.push(i);
-    place.push(height, ...v.addScaledVector(upper, height));
+    place.push(height - inset[3 * i + 1], share, ...v.addScaledVector(upper, height));
   }
   const matrix = (out, bone) => out.multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone]), arm = id('upperarm'), fore = id('lowerarm');
   return { ids: near, push(p) {
@@ -180,8 +183,8 @@ function pushed({ skeleton }, garment, { elbow, upper, lower, ids, id }) {
     across.addScaledVector(upper, -cos).normalize();
     const slope = Math.tan(min(bent, 2.4) / 2);
     for (let k = 0; k < near.length; k++) {
-      const o = 4 * k, h = place[o], out = place[o + 1] * across.x + place[o + 2] * across.y + place[o + 3] * across.z, floor = min(crook.most, max(0, out) * slope + crook.room);
-      const by = share * crook.soft * Math.log1p(Math.exp((floor - h) / crook.soft)) * (1 - smoothstep(h, .1, crook.reach)), q = 3 * near[k];
+      const o = 5 * k, out = place[o + 2] * across.x + place[o + 3] * across.y + place[o + 4] * across.z, short = max(0, out) * slope + crook.room - place[o];
+      const by = share * place[o + 1] * min(crook.most, crook.soft * Math.log1p(Math.exp(min(short, .2) / crook.soft))), q = 3 * near[k];
       p[q] -= by * upper.x; p[q + 1] -= by * upper.y; p[q + 2] -= by * upper.z;
     }
     return true;
@@ -342,7 +345,7 @@ function fold(figure, garment, sides) {
   });
   for (const arm of data) {
     const profile = sleeveProfile(mesh, rest, arm);
-    if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, { ...sleeveFabric({ weave: 'oxford' }), point: .06 });
+    if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, { ...sleeveFabric({ weave: 'oxford' }), point: .06, taut: .3 });
   }
   const fits = elbowFit({ mesh, data }, drapes, 0);
   // All bends at once, so that no pose has to wait for its folds.
