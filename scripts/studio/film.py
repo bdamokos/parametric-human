@@ -52,12 +52,13 @@ import photo
 # from the curved surface it stands for. `hairs` caps the strands of one
 # hairstyle, 0 keeps the cards. `relief` says how fine skin and cloth are
 # made: from the normal map, as shading, or by moving the surface. `hang` lets
-# the clothes fall into folds as cloth. `grain` is
-# the share of the picture that stays as sampled, without the denoiser.
+# the clothes fall into folds as cloth, from triangles of about that size in
+# metres. `grain` is the share of the picture that stays as sampled, without
+# the denoiser.
 levels = {
-    'preview': dict(seconds=4, samples=16, sag=.3, hairs=0, relief='map', hang=False, bounces=5, caustics=False, grain=0, clamp=4),
-    'still': dict(seconds=300, samples=400, sag=.15, hairs=70000, relief='shade', hang=True, bounces=10, caustics=False, grain=.3, clamp=12),
-    'film': dict(seconds=3600, samples=2400, sag=.08, hairs=140000, relief='move', hang=True, bounces=24, caustics=True, grain=.2, clamp=40),
+    'preview': dict(seconds=4, samples=16, sag=.3, hairs=0, relief='map', hang=0, bounces=5, caustics=False, grain=0, clamp=4),
+    'still': dict(seconds=300, samples=400, sag=.15, hairs=70000, relief='shade', hang=.009, bounces=10, caustics=False, grain=.3, clamp=12),
+    'film': dict(seconds=3600, samples=2400, sag=.08, hairs=140000, relief='move', hang=.006, bounces=24, caustics=True, grain=.2, clamp=40),
 }
 
 
@@ -849,11 +850,32 @@ def combed(name, part, spec, tools, limit, width, sight):
     return grow(name, counts, loosened(counts, points), radius, tint*np.minimum(.9, .5*dye), hair_material(name, {'color': True}))
 
 
-def hang(parts, folder):
+def joined(parts):
+    """The pieces of a garment that share a material in one mesh. The light has
+    to pass over the seam between them, and both sides are divided alike."""
+    out, first = [], {}
+    for part in parts:
+        mesh, _, shape, _ = part
+        key = str([mesh.get(name) for name in ('garment', 'material', 'tint', 'displacement', 'casts_shadow')]+[(name, values.shape[1]) for name, values in shape['layers'].items()])
+        if not mesh.get('garment') or key not in first:
+            first[key] = shape
+            out.append(part)
+            continue
+        whole = first[key]
+        whole['faces'] = np.concatenate([whole['faces'], shape['faces']+len(whole['position'])])
+        for name in ('position', 'normal'):
+            whole[name] = np.concatenate([whole[name], shape[name]])
+        for name, values in shape['layers'].items():
+            whole['layers'][name] = np.concatenate([whole['layers'][name], values])
+    return out
+
+
+def hang(parts, folder, fine):
     """Let the clothes find their folds, cut as they were before any joint
     turned and resting on the body, the shoes, each other and what stands by
-    itself, such as a chair. The folder keeps the result for the next picture."""
-    worn, solids, shoes, straps, body, seen = [], [], [], [], None, hashlib.sha256(Path(cloth.__file__).read_bytes())
+    itself, such as a chair. The folder keeps the result for the next picture.
+    Triangles are about as large as `fine`."""
+    worn, solids, shoes, straps, body, seen = [], [], [], [], None, hashlib.sha256(Path(cloth.__file__).read_bytes()+str(fine).encode())
     for mesh, spec, shape, _ in parts:
         thing = solids if mesh.get('stands') else shoes if spec['name'] == 'Garment_feet' else straps if spec['name'].startswith('Accessory_') else None
         if thing is not None:
@@ -864,7 +886,7 @@ def hang(parts, folder):
             # Where cloth is pushed together, normals that only turned with the
             # joints would lift every new point another way.
             true_normals(shape, 2)
-            refine(shape, Sight(.009), .3, 1.6)
+            refine(shape, Sight(fine), .3, 1.6)
             # One pattern can bring two garments, such as a blazer with its shirt.
             textile = spec.get('extras', {}).get('textile')
             worn.append(dict(garment=mesh['garment']+' '+str(textile), structured=mesh.get('structured'), textile=textile, shape=shape,
@@ -929,8 +951,9 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         if 'covered' in mesh:
             shape['covered'] = folder.array(mesh['covered'], 3).astype(np.int64)
         parts.append((mesh, spec, shape, entry))
+    parts = joined(parts)
     if level['hang']:
-        hang(parts, folder)
+        hang(parts, folder, level['hang'])
 
     if camera:
         # The finest pixel anywhere on the figure sets the width of its hairs.

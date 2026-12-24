@@ -145,11 +145,11 @@ def doubled(xyz, normal, faces, whole, reach=.014):
                      for p, n in zip(xyz, normal)])
 
 
-def pinched(xyz, normal, faces, body, reach=.02):
-    """Vertices with the body or more of the same cloth right in front of them,
-    as between an upper arm and the ribs. No cloth fits in there."""
-    trees = [BVHTree.FromPolygons(at.tolist(), of.tolist()) for at, of in ((xyz, faces), body)]
-    return np.array([any(tree.ray_cast((p+.002*n).tolist(), n.tolist(), reach)[0] for tree in trees) for p, n in zip(xyz, normal)])
+def pinched(xyz, normal, body, reach=.012):
+    """Vertices with the body right in front of them, as between an upper arm
+    and the ribs. No cloth finds its way out of there."""
+    tree = BVHTree.FromPolygons(body[0].tolist(), body[1].tolist())
+    return np.array([tree.ray_cast((p+.002*n).tolist(), n.tolist(), reach)[0] is not None for p, n in zip(xyz, normal)])
 
 
 def clear(xyz, normal, solids, gap):
@@ -227,6 +227,19 @@ def evened(moves, faces, rounds):
     return moves
 
 
+def closed(before, after, ties):
+    """Sheets that lie on each other at a seam as they did before. The threads
+    of the solver give a little."""
+    if not len(ties):
+        return after
+    a, b = ties.T
+    off = (after[a]-after[b]-before[a]+before[b])/2
+    move, count = np.zeros_like(after), np.bincount(ties.ravel(), minlength=len(after))[:, None].clip(1)
+    np.add.at(move, a, -off)
+    np.add.at(move, b, off)
+    return after+move/count
+
+
 def against(xyz, solids, near=.012, far=.035):
     """How closely cloth lies on something upright, such as the shaft of a boot,
     from 0 at `far` to 1 at `near`."""
@@ -240,7 +253,7 @@ def against(xyz, solids, near=.012, far=.035):
     return out
 
 
-def simulate(sheet, hold, tight, ties, fabric, steps, options):
+def simulate(sheet, hold, firm, tight, ties, fabric, steps, options):
     """One garment's sheets as a Blender cloth. Returns where it comes to rest."""
     xyz, cut, faces = sheet
     scene, data = bpy.context.scene, bpy.data.meshes.new('Sheet')
@@ -252,9 +265,10 @@ def simulate(sheet, hold, tight, ties, fabric, steps, options):
     rest = obj.shape_key_add(name='cut')
     rest.data.foreach_set('co', cut.astype(np.float32).ravel())
     rest.value = 0
-    group = obj.vertex_groups.new(name='hold')
-    for i in np.flatnonzero(hold > 0):
-        group.add([int(i)], float(hold[i]), 'REPLACE')
+    for name, share in (('hold', hold), ('firm', firm)):
+        group = obj.vertex_groups.new(name=name)
+        for i in np.flatnonzero(share > 0):
+            group.add([int(i)], float(share[i]), 'REPLACE')
     obj.vertex_groups.new(name='tight').add(np.flatnonzero(tight).tolist(), 1, 'REPLACE')
     # Blender 5.2 passes the rest shape on only if a modifier that is not a
     # plain deformation comes before the cloth. This one changes nothing.
@@ -268,10 +282,11 @@ def simulate(sheet, hold, tight, ties, fabric, steps, options):
     cloth.tension_damping = cloth.compression_damping = 15
     cloth.shear_damping, cloth.bending_damping = 10, options.get('settle', 2)
     cloth.vertex_group_mass, cloth.pin_stiffness = 'hold', options.get('pin', 5)
+    cloth.vertex_group_bending, cloth.bending_stiffness_max = 'firm', options.get('firm', 30)*fabric['bend']
     cloth.rest_shape_key, cloth.shrink_min = rest, -options.get('ease', 0)
     touch.use_collision, touch.distance_min, touch.collision_quality = True, options.get('gap', .003), 3
     touch.vertex_group_object_collisions = 'tight'
-    touch.use_self_collision, touch.self_distance_min, touch.self_friction = options.get('self', False), .002, 5
+    touch.use_self_collision, touch.self_distance_min, touch.self_friction = options.get('self', True), .002, 5
     modifier.point_cache.frame_start, modifier.point_cache.frame_end = 1, steps+1
     for frame in range(1, steps+2):
         scene.frame_set(frame)
@@ -314,8 +329,8 @@ def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=40, **op
         start += made['still'][:, None]*(xyz-start)
         # A narrow leg would pull itself over the rim of a boot and into it.
         hold = np.maximum(made['hold'], against(start, shoes))
-        hung = simulate((start, made['cut'], faces), hold, made['still'] == 1, made['ties'], fabric, steps, options)
-        hung = xyz+evened(hung-xyz, faces, options.get('even', 10))
+        hung = simulate((start, made['cut'], faces), hold, made['firm'], made['still'] == 1, made['ties'], fabric, steps, options)
+        hung = closed(xyz, xyz+evened(hung-xyz, faces, options.get('even', 4)), made['ties'])
         made['lay'](hung)
         waiting.remove(name)
         for part, at in zip(parts, worn):
@@ -358,17 +373,19 @@ def garment(parts, body, straps, options):
     hold = np.clip((c[ids, 2]-top+options.get('band', .055))/.03, 0, 1)
     # What is folded double keeps the shape it was pressed into: a lapel, a
     # collar, a placket.
-    twice = doubled(x[ids], n[ids], used, (x, f))
+    ties, twice = tied(x[ids], root[ids]), doubled(x[ids], n[ids], used, (x, f))
     if twice.any():
-        hold = np.maximum(hold, options.get('double', 1)*np.clip(1.4-distance(x[ids], x[ids][twice])/options.get('fade', .05), 0, 1))
+        hold = np.maximum(hold, options.get('double', 1)*np.clip(1.4-distance(x[ids], x[ids][twice])/options.get('fade', .04), 0, 1))
+    # So does a cuff or a hem, which hangs with the rest but hardly bends.
+    firm = np.clip(1.5-distance(x[ids], x[under])/.012, 0, 1) if under.any() else np.zeros(len(ids))
     # Canvas or padding inside keeps its shape where it follows no arm or leg.
     if any(part.get('structured') for part in parts):
         hold = np.maximum(hold, np.clip(1.3-1.6*limb[first][ids], 0, 1))
     # Where two parts of the body or a strap press on it, cloth stays as it is
     # and nothing moves it out.
-    tight, still = pinched(x[ids], n[ids], used, body, options.get('pinch', .02)), np.zeros(len(ids))
+    tight, still = pinched(x[ids], n[ids], body, options.get('pinch', .012)), np.zeros(len(ids))
     if tight.any():
-        still = np.clip(1.3-distance(x[ids], x[ids][tight])/options.get('ease_in', .06), 0, 1)
+        still = np.clip(1.3-distance(x[ids], x[ids][tight])/options.get('ease_in', .02), 0, 1)
     if straps:
         still = np.maximum(still, np.clip(1.5-distance(x[ids], np.concatenate([at for at, _ in straps]))/.016, 0, 1))
     hold = np.maximum(hold, still)
@@ -380,7 +397,7 @@ def garment(parts, body, straps, options):
         for part, start, end in zip(parts, sizes, sizes[1:]):
             part['position'] = moved[start:end].astype(np.float32)
 
-    return dict(sheet=(x[ids], n[ids], used), cut=c[ids], hold=hold, still=still, ties=tied(x[ids], root[ids]), lay=lay, textile=textile)
+    return dict(sheet=(x[ids], n[ids], used), cut=c[ids], hold=hold, firm=np.maximum(firm, hold), still=still, ties=ties, lay=lay, textile=textile)
 
 
 def outwards(sheets, reach=.05):
