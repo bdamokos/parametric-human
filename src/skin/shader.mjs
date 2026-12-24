@@ -10,7 +10,7 @@ import { BLOOD, MELANIN } from './tone.mjs';
 import { DEEP, FULL, NARROW, SOFT } from './creases.mjs';
 import { COLUMNS, TARGETS } from './strain.mjs';
 import { WINDOW } from './chart.mjs';
-import { PIGMENT, SLOPE } from './layers.mjs';
+import { PIGMENT } from './layers.mjs';
 import { GRAIN, MARKS, RELIEF } from './patterns.mjs';
 
 const f = x => Number(x).toFixed(6), v3 = list => 'vec3(' + list.map(f).join() + ')';
@@ -97,15 +97,16 @@ vec3 skinTurn(vec3 at, vec3 n, vec2 rise, float side) {
 // Veins and marks of this person alone. 'SKIN_OWN' counts the parts of the map that have a picture.
 const own = `
 #ifdef SKIN_OWN
-uniform sampler2DArray skinOwn; uniform vec3 skinParts[SKIN_OWN]; uniform vec3 skinVein, skinFilter;
+uniform sampler2DArray skinOwn; uniform vec4 skinParts[SKIN_OWN]; uniform vec3 skinVein, skinFilter;
 vec4 ownColour = vec4(0.0), ownShape = vec4(0.0);
 void readOwn(vec2 at, vec2 gx, vec2 gy) {
   for (int i = 0; i < SKIN_OWN; i++) {
-    vec3 part = skinParts[i];
+    vec4 part = skinParts[i];
     vec2 q = (at - part.xy) * part.z;
     if (min(q.x, q.y) > 0.0 && max(q.x, q.y) < 1.0) {
       ownColour = textureGrad(skinOwn, vec3(q, float(2 * i)), gx * part.z, gy * part.z) * vec4(${f(2 * PIGMENT)}, 2.0, 2.0, 2.0) - vec4(${f(1.00392 * PIGMENT)}, 1.00392, 0.0, 1.00392);
       ownShape = textureGrad(skinOwn, vec3(q, float(2 * i + 1)), gx * part.z, gy * part.z) * vec4(2.0, 2.0, 1.0, 1.0) - vec4(1.00392, 1.00392, 0.0, 0.0);
+      ownShape.xy *= part.w;
       return;
     }
   }
@@ -189,7 +190,7 @@ const relief = `
     skinCavity = min(1.0, 0.12 * deep + 0.72 * deep * deep);
   }
   #ifdef SKIN_OWN
-    vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy)) * ${f(SLOPE)};
+    vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy));
     normal = skinTurn(-vViewPosition, normal, bump, faceDirection);
   #endif
   if (skinAge.y * vSkinBack.z > 0.01) {
