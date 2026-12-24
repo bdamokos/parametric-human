@@ -173,33 +173,37 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
     })));
     palmGap = correct();
   };
+  // A finger past the edge of the lap does not close on what lies far below.
+  const near = gap => gap < .03 ? gap * (1 - MathUtils.smoothstep(gap, .012, .03)) : 0;
   // First how far each digit bends until its root lands. A gap divided by a lever
   // estimates the turn that closes it. The digits move the palm and so each other:
   // no bounds here, and the result stays a smooth function of the pose.
   for (let k = 0; k < 9; k++) {
     point();
     const turns = DIGITS.map((_, i) => {
-      const gap = patchGap(skeleton, keys[i][0], surface), from = angles[i];
-      if (Number.isFinite(gap)) angles[i] = clamp(from + gap / (.05 * length), lowest, top[i]);
+      const from = angles[i];
+      angles[i] = clamp(from + near(patchGap(skeleton, keys[i][0], surface)) / (.05 * length), lowest, top[i]);
       return Math.abs(angles[i] - from);
     });
     if (Math.max(...turns) < 1e-4) break;
   }
   angles.forEach((angle, i) => { rests[i] = angle; });
-  // Then the outer joints close on, between bounds.
-  const ends = DIGITS.map((_, i) => [lowest, top[i]]), gaps = DIGITS.map(() => [0, 0]);
+  // Then the outer joints close on, between bounds. A bound that stays twice in a
+  // row counts half, so that both close in.
+  const ends = DIGITS.map((_, i) => [lowest, top[i]]), gaps = DIGITS.map(() => [0, 0]), last = [];
   for (let k = 0, done; k < 9 && !done; k++) {
     point();
     done = true;
     DIGITS.forEach((_, i) => {
-      const gap = patchGap(skeleton, keys[i][1], surface, patchGap(skeleton, keys[i][2], surface)), end = gap > 0 ? 0 : 1;
-      if (!Number.isFinite(gap) || Math.abs(gap) < .00002) return;
+      const gap = near(patchGap(skeleton, keys[i][1], surface, patchGap(skeleton, keys[i][2], surface))), end = gap > 0 ? 0 : 1;
+      if (Math.abs(gap) < .00002) return;
       done = false;
+      if (last[i] === end) gaps[i][1 - end] /= 2;
+      last[i] = end;
       ends[i][end] = angles[i];
       gaps[i][end] = gap;
-      const [lo, hi] = ends[i], [over, under] = gaps[i], found = over && under;
-      const next = found ? lo + (hi - lo) * over / (over - under) : angles[i] + gap / (.095 * length);
-      angles[i] = clamp(found && k % 3 === 2 ? (lo + hi) / 2 : next, lo, hi);
+      const [lo, hi] = ends[i], [over, under] = gaps[i];
+      angles[i] = clamp(over && under ? lo + (hi - lo) * over / (over - under) : angles[i] + gap / (.095 * length), lo, hi);
     });
   }
   point();
