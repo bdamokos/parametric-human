@@ -134,14 +134,14 @@ const KINDS = {
   keloid: { size: 34, at: ['shoulder', 'breastbone', 'upper_back', 'jaw'], make: ({ size, strength, seed, skin }) => {
     const next = random(seed), count = 5 + floor(3 * next()), dark = skin.melanin / (1 + skin.melanin), tall = min(6, .15 * size);
     const lobes = Array.from({ length: count }, (_, i) => {
-      const t = 2 * i / (count - 1) - 1, r = size * (.29 - .1 * t * t) * (.8 + .4 * next());
-      return [(i % 2 ? 1 : -1) * size * (.04 + .07 * next()), t * (.5 * size - r), r];
+      const t = 2 * i / (count - 1) - 1, r = size * (.25 - .08 * t * t) * (.75 + .5 * next());
+      return [(i % 2 ? 1 : -1) * size * (.05 + .11 * next()), t * (.5 * size - r), r];
     });
     return { reach: .75 * size + 4, paint(x, y, out) {
       // Round lobes melt into each other, and rise from the skin like a drop.
       let sum = 0;
       for (const [a, b, r] of lobes) sum += max(0, 1 - ((x - a) ** 2 + (y - b) ** 2) / (1.8 * r * r)) ** 2;
-      const deep = .16 * size * (sum + .05 * noise(x / 5, y / 5, seed + 3) - .2), core = smooth(-.4, .5, deep), rise = max(0, 1 - exp(-deep / (.11 * size))) ** .6, rim = smooth(-1.6, 0, deep) * (1 - core);
+      const deep = .16 * size * (sum + .05 * noise(x / 5, y / 5, seed + 3) - .2), core = smooth(-.4, .5, deep), rise = max(0, 1 - exp(-deep / (.13 * size))) ** .6 * (.5 + .5 * min(1.4, sum)), rim = smooth(-1.6, 0, deep) * (1 - core);
       put(out, core, { blood: .62 * (1 - .75 * dark) + .1 * noise(x / 6, y / 6, seed + 4), melanin: .02 + .4 * dark, gloss: .7 - .25 * dark, plain: 1, height: strength * tall * rise * (1 + .12 * noise(x / 9, y / 9, seed + 5)) });
       // The skin around it is stretched, and the end of the cut still shows.
       put(out, rim, { blood: .12, melanin: .22 * dark, gloss: .2, plain: .6 });

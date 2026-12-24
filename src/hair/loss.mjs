@@ -83,8 +83,8 @@ export function scalpLoss(loss, hairline) {
     if (above < 0) inside = -inside;
     // Widest over the temples. Its inner edge is uneven and thins out over centimetres.
     const wide = (.04 + .13 * strength) * (.45 + .75 * smoothstep(side, .35, 1.1)) * (1 - smoothstep(side, 1.5, 1.95)) * (1 + .2 * sin(5.3 * side + 1) + .12 * sin(13 * side + 2));
-        return min(.96, .5 + .8 * strength) * smoothstep(inside, .025, .075) * (1 - smoothstep(inside, .3 * wide, 1.7 * wide + .05));
-  }, { edge: 2.5, fuzz: .3 });
+        return min(.96, .5 + .8 * strength) * smoothstep(inside, .035, .09) * (1 - smoothstep(inside, .3 * wide, 1.7 * wide + .05));
+  }, { edge: 2.5, fuzz: .42 });
   // Patches of one to five centimetres that keep apart, some running together.
   const random = generator(9011 + 31 * loss.seed), many = 1 + floor(7 * strength), spots = [];
   for (let tries = 0; spots.length < many && tries < 200; tries++) {

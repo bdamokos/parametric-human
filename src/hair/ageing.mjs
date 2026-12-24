@@ -132,7 +132,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       const w = aged[3 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1);
       aged[3 * i + 2] = piece.turn;
       for (let c = 0; c < 3; c++) colors[3 * i + c] *= 1 + w * (white[c] - 1);
-      if (scalp) for (let c = 0, through = .9 * min(1, 1.5 * max(lost[i], even)); c < 3; c++) colors[3 * i + c] += through * (scalp[c] - colors[3 * i + c]);
+      if (scalp) for (let c = 0, through = 1.2 * max(lost[i], even) ** 2; c < 3; c++) colors[3 * i + c] += through * (scalp[c] - colors[3 * i + c]);
     }
     if (!bare) return;
     // What is left lies flatter, all layers alike, or they would cut through
@@ -191,7 +191,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     const lost = lostOn(d), share = cover(d);
     return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, male, hairline), .4, .9)
       // Between longer hairs the fine ones make up for more of the skin.
-      + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(share, 1) * lost * min(1, .3 + 2.8 * (1 - lost));
+      + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(1.6 * share, 1) * lost * min(1, .3 + 2.8 * (1 - lost));
   }, cover);
   return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
 }

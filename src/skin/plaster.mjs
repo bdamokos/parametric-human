@@ -65,8 +65,8 @@ function section(corners, faces) {
   return { line, loop, first: start.step.t };
 }
 
-// How far along the line a point of the skin lies, and the way out of the skin
-// there. Beyond its ends the line goes on straight.
+// How far along the line a point of the skin lies, the way out of the skin
+// there, and how far off the line it is. Beyond its ends the line goes on straight.
 function alongLine({ line, loop }, u, h) {
   let best = Infinity, s = 0, out;
   for (let i = 0; i + 1 < line.length; i++) {
@@ -76,7 +76,7 @@ function alongLine({ line, loop }, u, h) {
     const off = (u - a - w * (c - a)) ** 2 + (h - b - w * (d - b)) ** 2;
     if (off < best) [best, s, out] = [off, from + w * (to - from), [(b - d) / sqrt(long), (c - a) / sqrt(long)]];
   }
-  return { s: loop && s > loop / 2 ? s - loop : s, out };
+  return { s: loop && s > loop / 2 ? s - loop : s, out, off: sqrt(best) };
 }
 
 // Whether a triangle on the flat strip covers any of it.
@@ -122,6 +122,8 @@ export function plaster(body, frame, { size, color }, points, lift) {
     // Behind a finger the two ends meet.
     const lap = middle.loop && high - min(...q.map(x => x[0])) > middle.loop / 2 ? q.map(([s, v]) => [s < 0 ? s + middle.loop : s, v]) : q;
     if (t !== middle.first && !touches(lap, long, wide)) continue;
+    // The next finger has the same height but lies beside the line.
+    if (t.every(k => lies[k].off > 4 + (middle.loop < 120 && middle.loop ? .3 : 1.5) * abs(corners[k][1]))) continue;
     // The inside of a lip lies behind the outside.
     const [a, b, c] = t.map(k => corners[k]), u = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), h = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), { out: way } = lies[t[0]];
     if (u * way[0] + h * way[1] < 0) continue;
