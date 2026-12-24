@@ -33,6 +33,7 @@ import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { inTurn } from './shared/spare-time.mjs';
 import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
+import { restHanging } from './shared/hung.mjs';
 
 const { asset } = contract;
 
@@ -377,6 +378,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         if (still) {
           pose.settleArms(() => {});
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
+          restHanging(figure);
           return figure.state;
         }
         motion.quietly(() => {
@@ -399,6 +401,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
           yield* made(hook.afterPose(figure.state, entry));
           yield;
         }
+        restHanging(figure);
       } finally {
         if (shown) show(shown);
         if (hurried() && spent.push(performance.now() - start) > 5) spent.shift();

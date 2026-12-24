@@ -823,6 +823,8 @@
       "createLibrary",
       "library",
       "setWatchTime",
+      "hangs",
+      "figureContact",
       "cutGarment",
       "createStudioLights",
       "definePart",
@@ -830,6 +832,9 @@
       "planLevel"
     ],
     "./solvers": [
+      "createHangingSolver",
+      "createHangingMotion",
+      "settleHanging",
       "solveArmClearance",
       "planArmMotion",
       "prepareArmMotion",

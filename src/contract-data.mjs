@@ -824,6 +824,8 @@ export default {
       "createLibrary",
       "library",
       "setWatchTime",
+      "hangs",
+      "figureContact",
       "cutGarment",
       "createStudioLights",
       "definePart",
@@ -831,6 +833,9 @@ export default {
       "planLevel"
     ],
     "./solvers": [
+      "createHangingSolver",
+      "createHangingMotion",
+      "settleHanging",
       "solveArmClearance",
       "planArmMotion",
       "prepareArmMotion",
