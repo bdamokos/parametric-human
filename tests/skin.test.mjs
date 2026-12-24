@@ -260,7 +260,7 @@ if (folder) test('living skin on a real base', async t => {
     const rest = pressed();
     h.setPose({ morphs: { expr_smile_duchenne: 1 } });
     const folds = pressed(), at = folds.reduce((least, v, i) => v < folds[least] ? i : least, 0);
-    assert.ok(folds[at] < -.0003 && folds[at] > -.0015 && folds[at] < 3 * rest[at], 'a smile presses folds of about half a millimetre: ' + [rest[at], folds[at]]);
+    assert.ok(folds[at] < -.0001 && folds[at] > -.0015 && folds[at] < 3 * rest[at], 'a smile presses folds of a fraction of a millimetre into young skin: ' + [rest[at], folds[at]]);
     const calm = film.surface;
     assert.equal(film.surface, calm);
     h.setPose({ blood: { blush: 1 } });

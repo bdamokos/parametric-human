@@ -61,7 +61,7 @@ export function* createMouth(figure) {
   const headIndex = skeleton.bones.indexOf(bones.head);
   const tongueJoints = skeleton.bones.flatMap((bone, i) => bone.name.startsWith('tongue_') ? [i] : []);
   yield;
-  const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints);
+  const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints, { spaced: meta.kind === 'child' });
 
   yield;
   const cleanup = [], levels = [];

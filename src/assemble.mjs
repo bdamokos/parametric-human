@@ -158,6 +158,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   for (const object of remove) object.removeFromParent();
   yield;
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
+  const calmed = yield* library.settle?.({ root, bones, meshes }, meta, identity, release => cleanup.push(release)) ?? [];
+  yield;
+  if (calmed) meta = calmed;
   const faced = yield* applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
   yield;
   if (faced) [meta, identity[FACE]] = [faced, 1];

@@ -21,7 +21,7 @@ const STAY = 5;          // and that the lower lip stays behind
 const PART = [.2, .95];  // strengths of a felt smile between which the lips part
 const THICK = 1;         // millimetres of flesh that stay between the skin and the lining
 // Rest, a full smile and the lips of a laugh, in which the skin has to stay in front of lining and gums.
-const STRETCHED = [{}, { [FELT]: 1 }, { [FELT]: 1, expr_upper_lip_raise_l: .5, expr_upper_lip_raise_r: .5, expr_lower_lip_depress: .75 }];
+const STRETCHED = [{}, { [FELT]: 1 }, { [FELT]: 1, expr_upper_lip_raise_l: .5, expr_upper_lip_raise_r: .5, expr_lower_lip_depress: .75 }, { [FELT]: 1, expr_laugh: 1 }];
 const TIGHT = .7;        // millimetres of room that make a point of the red part hold its neighbours
 const RED = 8;           // how far that part reaches from the edge of the lip
 const EVEN = .3;         // millimetres that the room may grow over one millimetre beside such a point

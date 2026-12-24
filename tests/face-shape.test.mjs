@@ -71,9 +71,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     const left = moved.filter(([at, by]) => at.x > .002 && by.length() > .0005);
     assert.ok(left.length > 200);
     for (const [at, by] of left.filter((_, i) => i % 9 === 0)) {
-      // The nearest one, as the two walls of a nostril lie close together.
-      const away = ([o]) => Math.hypot(o.x + at.x, o.y - at.y, o.z - at.z), twin = moved.reduce((best, pair) => away(pair) < away(best) ? pair : best);
-      if (away(twin) < 2e-4) assert.ok(Math.hypot(twin[1].x + by.x, twin[1].y - by.y, twin[1].z - by.z) < 2e-4);
+      // One of those around its place, as two walls of a nostril and two lips lie close together.
+      const place = new Vector3(-at.x, at.y, at.z), near = d => moved.filter(([o]) => o.distanceTo(place) < d);
+      if (near(2e-4).length) assert.ok(near(4e-4).some(([, o]) => Math.hypot(o.x + by.x, o.y - by.y, o.z - by.z) < 2e-4), 'the halves differ at ' + at.toArray());
     }
     // Only the head changes, by no more than ordinary faces differ.
     for (const [at, by] of moved) assert.ok(by.length() < (at.y > human.nativeHeight - .3 ? .016 : 1e-6), at.toArray() + ' moves ' + by.length());

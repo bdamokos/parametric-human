@@ -147,8 +147,15 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
       const h = at(bones['thigh_' + s]), leg = rig[name], sole = leg.height;
       const y = (rest ? rest[1] : 0) + sole - h.y, z = (rest ? rest[2] - .055 * scale : h.z + leg.a * .98) - h.z;
       const d = Math.min(Math.hypot(y, z), .995 * (leg.a + leg.b));
-      const raise = Math.atan2(z, -y) + Math.acos(clamp((leg.a ** 2 + d * d - leg.b ** 2) / (2 * leg.a * d), -1, 1));
-      const flex = Math.acos(clamp((d * d - leg.a ** 2 - leg.b ** 2) / (2 * leg.a * leg.b), -1, 1));
+      let raise = Math.atan2(z, -y) + Math.acos(clamp((leg.a ** 2 + d * d - leg.b ** 2) / (2 * leg.a * d), -1, 1));
+      let flex = Math.acos(clamp((d * d - leg.a ** 2 - leg.b ** 2) / (2 * leg.a * leg.b), -1, 1));
+      // Short legs do not reach the footrest over the front of the seat. The
+      // thighs stay on it and the feet hang above the rest.
+      const least = 86 * degree;
+      if (raise < least) {
+        flex = least - Math.min(Math.atan2(z - leg.a * Math.sin(least), leg.a * Math.cos(least) - y), 28 * degree);
+        raise = least;
+      }
       pose.joints['hip_' + s] = { raise: raise / degree, abduct: 0 };
       pose.joints['knee_' + s] = { flex: flex / degree };
       pose.joints['ankle_' + s] = { flex: (raise - flex) / degree };

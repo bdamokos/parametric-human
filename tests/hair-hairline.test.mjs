@@ -17,13 +17,14 @@ const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_ba
 const drawn = ['buzz', 'fade', 'locs', 'shaved'];
 const fringed = library.hair.ids().filter(id => !drawn.includes(id));
 const clipped = ['short', 'textured_crop', 'side_part', 'pixie'];
+const tied = ['ponytail', 'braid', 'bun', 'low_ponytail', 'chignon', 'pigtails', 'twin_braids', 'side_braid'];
 // Loose lengths that cover the ears and the nape, and the medium cuts that
 // also cover the forehead with a fringe, leave those bands out.
 const loose = ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
   'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls'];
 const covered = {
-  ear: loose,
-  // The nap round the ears brings these their sideburns.
+  // Coily hair ends in small tufts of its own from the temples to behind the ears.
+  ear: [...loose, 'afro', 'short_curls', 'twist_out'],
   sideburn: ['afro', 'short_curls', 'twist_out'],
   nape: ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
     'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls',
@@ -141,9 +142,9 @@ test('transition hairs are shorter and finer than the combed cards around them',
   const base = syntheticHuman();
   for (const id of ['long_layers', 'ponytail', 'wavy_bob', 'afro', 'bun']) {
     const human = assembleHuman(base, { hair: id });
-    const cards = cardsOf(human), { start, strays, end } = cards.userData.fine;
+    const cards = cardsOf(human), { start, strays, end, grown: [from, to] = [end, end] } = cards.userData.fine;
     const median = values => values.sort((a, b) => a - b)[values.length >> 1];
-    const fine = ribbons(cards, start, strays), main = [...ribbons(cards, 0, start), ...ribbons(cards, end, cards.geometry.attributes.position.count)];
+    const fine = ribbons(cards, start, strays), main = [...ribbons(cards, 0, start), ...ribbons(cards, end, from), ...ribbons(cards, to, cards.geometry.attributes.position.count)];
     const [fineLength, mainLength] = [fine, main].map(r => median(r.map(x => x.span)));
     const [fineWidth, mainWidth] = [fine, main].map(r => median(r.map(x => x.width)));
     assert.ok(fineLength < .5 * mainLength && fineLength > 1.5, id + ' baby hairs are ' + fineLength.toFixed(1) + ' mm, the cards ' + mainLength.toFixed(1));
@@ -244,9 +245,9 @@ for (const file of bases) {
           if (i < strays) room = Math.max(room, d);
         }
         const { angle, elevation } = where(p), a = Math.abs(angle);
-        // The clipper cuts use the measured helix, checked against the
-        // actual ear mesh in hair-short rather than the common cut-out.
-        if (!clipped.includes(id) && a > 1.22 && a < 1.9) {
+        // Clipper cuts and tied hair use the measured helix, checked against
+        // the actual ear mesh in hair-short rather than the common cut-out.
+        if (![...clipped, ...tied].includes(id) && a > 1.22 && a < 1.9) {
           assert.ok(elevation >= hairlineHeight(angle) - .03, id + ' grows a fine hair over the ear');
         }
         assert.ok(eyes.every(e => e.distanceTo(p) > .03), id + ' grows a fine hair near an eye');

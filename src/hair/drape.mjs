@@ -264,11 +264,21 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p,
 }
 
 // Move the points of loose lengths that dip closer than `gap` to the body out
-// to it, below the height `top`.
+// to it, below the height `top`. A flat card between points that stand clear
+// can still cut a corner of the neck or jaw, so its middle counts as well.
 export function lift(body, lengths, gap, top) {
-  const p = v();
+  const p = v(), q = v();
   for (const part of [lengths, lengths.cards]) for (let i = 0; part && i < part.positions.length; i += 3) {
     p.fromArray(part.positions, i);
     if (p.y < top && body.near(p) < gap) body.settle(p, gap).toArray(part.positions, i);
+  }
+  const { positions, triangles } = lengths.cards ?? { triangles: [] };
+  for (let k = 0; k < triangles.length; k += 3) {
+    const corners = triangles.slice(k, k + 3);
+    p.set(0, 0, 0);
+    for (const c of corners) p.addScaledVector(q.fromArray(positions, 3 * c), 1 / 3);
+    if (p.y >= top || body.near(p) >= .7 * gap) continue;
+    const by = body.settle(q.copy(p), .7 * gap).clone().sub(p);
+    for (const c of corners) p.fromArray(positions, 3 * c).add(by).toArray(positions, 3 * c);
   }
 }
