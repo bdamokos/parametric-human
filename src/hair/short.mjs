@@ -86,7 +86,7 @@ function skinField(figure, fit, seed, sideburn = 'medium') {
     if (k < 1) return outline[k < 0 ? outline.length - 1 : 0][1];
     const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .12);
     const foot = lerp(burn, level, smoothstep(a, front, back));
-    return max(lerp(y, next, smoothstep(a, start, end)), foot + (upper + .045 - foot) * sqrt(max(0, 1 - x * x)));
+    return max(lerp(y, next, smoothstep(a, start, end)), foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
