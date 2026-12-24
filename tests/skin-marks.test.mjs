@@ -44,7 +44,7 @@ test('sampled people carry marks as often as the surveys say, and keep them', ()
       if (skin.marks?.some(({ id, at }) => id.endsWith('_scar') && /forehead|chin|cheek|jaw/.test(at))) faces++;
       for (const name in rates) if (skin[name] || ids.has(name) || (name === 'scar' && [...ids].some(id => id.endsWith('_scar')))) found[name]++;
     }
-    for (const [name, share] of Object.entries(rates)) assert.ok(Math.abs(found[name] / n - share) < 4 * Math.sqrt(share * (1 - share) / n), `${name}: ${found[name] / n}, not ${share}`);
+    for (const [name, share] of Object.entries(rates)) assert.ok(Math.abs(found[name] / n - share) <= 4 * Math.sqrt(share * (1 - share) / n), `${name}: ${found[name] / n}, not ${share}`);
     assert.ok(faces > 0 && faces < .1 * n, faces + ' faces with a scar');
   }
   const person = { id: 'a', sex: 'male', age: 50 };
