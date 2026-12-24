@@ -60,15 +60,26 @@ test('brows rise with stressed words, further in people who use them more', () =
   const highest = (brows, seed) => {
     const plan = planSpeech(sounds, { speaking: { brows }, seed });
     let most = 0;
+    assert.ok(plan.face.raises.from.every(from => plan.beats.some(beat => Math.abs(beat.t - .06 - from) < 1e-9)));
     for (let t = 0; t < plan.end; t += .02) {
       const { expr_brow_raise } = sampleUpperFace(plan, t).morphs;
       if (expr_brow_raise > most) most = expr_brow_raise;
-      if (expr_brow_raise > .05) assert.ok(plan.beats.some(beat => t > beat.t - .06 && t < beat.t + .8), String(t));
     }
     return most;
   };
   const mean = brows => Array.from({ length: 40 }, (_, seed) => highest(brows, seed)).reduce((a, b) => a + b) / 40;
   assert.ok(mean(2.2) > 2 * mean(1) && mean(1) > 2 * mean(.4));
+});
+
+test('brows and lids move without a jump and come to rest', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    const plan = planSpeech(sounds, { speaking: { brows: 2.2 }, seed }), at = t => sampleUpperFace(plan, t).morphs;
+    for (let t = -.5; t < plan.end + 1; t += .005) {
+      const now = at(t), next = at(t + .005);
+      for (const name in now) assert.ok(now[name] >= 0 && now[name] <= 1 && Math.abs(next[name] - now[name]) < (name === 'blink' ? .12 : .05), [seed, name, t].join(' '));
+    }
+    assert.ok(Object.values(at(plan.end + 1)).every(x => x < 1e-9));
+  }
 });
 
 test('speech blinks where a phrase ends or before its main word, on top of the mood', () => {
