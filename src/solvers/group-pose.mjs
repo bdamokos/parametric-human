@@ -184,8 +184,8 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
   };
   // Hands come down in good time before a step, and go back without a hurry.
   const claims = mixer => {
+    mixer.layer('down', { priority: -1 });
     if (options.standing) {
-      mixer.layer('down', { priority: -1 });
       for (const { at, until } of far(track)) mixer.claim('down', { channels: ['arms', 'hands'], at: at - 1.6, fadeIn: 1.5, until, fadeOut: 1.5 });
     }
     return { down: {}, ...said?.claims(mixer) };

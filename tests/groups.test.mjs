@@ -219,7 +219,7 @@ test('figures in a group keep their feet still and their eyes on whom they look 
   human.setPose({ surfaceY: 0 });
   const outline = measureOutline(human), people = [0, 1, 2, 3].map(i => describeWalker(human, outline, { seed: i + 1, ...i === 3 && { arrive: 3, from: { x: -3, z: -1 } } }));
   const plan = planGroup({ people, duration: 14, seed: 2 }), bone = name => human.bones[name].getWorldPosition(new Vector3()), eye = bone('eye_l').y;
-  const draw = createGroupActor(human, plan, 1, { standing: planStanding(human, { seed: 3, uses: 0 }) }), moves = plan.people[1].moves;
+  const draw = createGroupActor(human, plan, 1), moves = plan.people[1].moves;
   let last = null, seen = 0;
   for (let t = .02; t < 14; t += .04) {
     const { gaze, looksAt } = draw(t), feet = ['foot_l', 'foot_r'].map(bone), head = bone('head'), hips = bone('pelvis').y;
