@@ -395,11 +395,38 @@ export function meander(seed, amount = .032) {
 
 // Cuts the closed layer under the cards open along a parting, so that the scalp
 // shows between the roots. `beside(d)` is how far a direction lies off the line.
-export function openParting({ positions, triangles }, { centre, radii }, beside, half = .03) {
-  const d = v(), bare = Array.from({ length: positions.length / 3 }, (_, i) =>
-    beside(d.fromArray(positions, 3 * i).sub(centre).divide(radii).normalize()) < half);
-  const faces = triangles.splice(0);
-  for (let i = 0; i < faces.length; i += 3) if (!bare[faces[i]] && !bare[faces[i + 1]] && !bare[faces[i + 2]]) triangles.push(faces[i], faces[i + 1], faces[i + 2]);
+// With `seat`, which places a direction on the layer, the layer is drawn up to
+// the line on both sides, so that the gap is `half` wide on each, however far
+// apart its corners stand. It closes where the line ends.
+export function openParting({ positions, triangles }, { centre, radii }, beside, { half = .03, seat } = {}) {
+  const way = i => v().fromArray(positions, 3 * i).sub(centre).divide(radii).normalize(), faces = triangles.splice(0), known = new Map(), moved = new Set();
+  const near = i => {
+    if (known.has(i)) return known.get(i);
+    const d = way(i), off = beside(d), side = v();
+    let edge = off < half ? d : undefined;
+    if (seat && off < .15) {
+      for (const axis of [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)]) {
+        const step = axis.addScaledVector(d, -axis.dot(d));
+        side.addScaledVector(step, beside(step.clone().multiplyScalar(.004).add(d).normalize()) - off);
+      }
+      side.normalize();
+      if (off < half) edge = d.addScaledVector(side, half - off).normalize();
+      for (let s = .004; !edge && s < .15; s += .004) {
+        const next = d.clone().addScaledVector(side, -s).normalize();
+        if (beside(next) <= half) edge = next;
+      }
+    }
+    known.set(i, { edge, side });
+    return known.get(i);
+  };
+  for (let i = 0; i < faces.length; i += 3) {
+    const face = faces.slice(i, i + 3), ends = face.map(near), open = seat
+      ? ends.every(end => end.edge) && [0, 1, 2].some(k => ends[k].side.dot(ends[(k + 1) % 3].side) < 0)
+      : ends.some(end => end.edge);
+    if (!open) triangles.push(...face);
+    else if (seat) for (const k of face) moved.add(k);
+  }
+  for (const i of moved) seat(near(i).edge).toArray(positions, 3 * i);
 }
 // The follicles of a hairline `cover`, sparser along that line.
 export const partedCover = (cover, beside) => Object.assign(d => cover(d) * (.4 + .6 * smoothstep(beside(d), .008, .03)), cover);

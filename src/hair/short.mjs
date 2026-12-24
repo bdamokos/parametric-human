@@ -303,7 +303,7 @@ function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, b
   for (let k = 1; k <= rings; k++) hair.row(count, angle => point(tau - angle, k / rings), false, light(k / rings));
   hair.row(count, angle => point(tau - angle, 1, true), false, light(1));
   if (!beside || !hair.cards || low) return;
-  openParting(hair, field, beside);
+  openParting(hair, field, beside, { half: .012, seat: d => field.at(d, max(1.5, height(d, field.inside(d)))) });
   // The line from the brow back, where it runs nearest to each step.
   hair.parting = Array.from({ length: 25 }, (_, i) => {
     const z = lerp(.72, -.05, i / 24), across = Array.from({ length: 121 }, (_, k) => v((k - 60) / 100, 0, z)).map(d => d.setY(sqrt(1 - d.x * d.x - z * z)));
@@ -366,6 +366,15 @@ function cut({ field: reshape = field => field, ...spec }) {
         return [i % 2 ? a : -a, lerp(foot, max(foot, field.shelf(a) + .1), height)];
       },
       density: (d, rim) => smoothstep(rim, -.02, .08),
+    });
+    // Along a parting roots stand close on both sides, up to the brow.
+    if (spec.line) coat(crown, field, low, studio, {
+      ...spec, count: 1100, seed: spec.seed + 5, volume, strands: () => 1, fine: () => 1, lane: (d, rim, i) => rim < .04 ? 3 : 1 + i % 2,
+      roots: (i, total, field, height, angle) => {
+        const z = lerp(.94, -.35, (i + angle) / total), x = spec.line(z) + (i % 2 ? 1 : -1) * (.005 + .055 * height ** 1.5);
+        return [atan2(x, z), sqrt(max(0, 1 - x * x - z * z))];
+      },
+      density: (d, rim) => smoothstep(rim, -.015, .05),
     });
     // Fine short hairs along the outline, sparser the further out they root.
     coat(crown, field, low, studio, {
@@ -527,11 +536,11 @@ const parted = d => smoothstep(d.z, -.45, .05);
 // At the brow the shorter side turns back across the parting and closes it.
 const closing = (d, away, across) => mix(away, across, smoothstep(d.z, .68, .82));
 // How far a direction lies off a parting. Beyond its ends there is none.
-const off = line => d => abs(line(d)) + .3 * (1 - parted(d)) + .3 * smoothstep(-d.y, -.5, -.3) + .2 * smoothstep(d.z, .55, .8);
+const off = line => d => abs(line(d)) + .3 * (1 - parted(d)) + .3 * smoothstep(-d.y, -.5, -.3) + .2 * smoothstep(d.z, .66, .86);
 // The hair beside it lies nearly flat and rises over a centimetre or two.
 const flat = (d, line) => 1 - .72 * parted(d) * (1 - smoothstep(abs(line(d)), .01, .16));
 const sidePart = cut({
-  beside: off(parting),
+  beside: off(parting), line: z => -parting(v(0, 0, z)),
   count: 4000, seed: 67, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.72, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(parting(d)), .01, .1)),
   density: (d, rim) => (1 - .42 * top(d) * smoothstep(abs(parting(d)), .03, .12)) * thinned(d, rim),
@@ -547,7 +556,7 @@ const sidePart = cut({
 // sides, its top brushed across with a low crest over the brow.
 const cropParting = d => -d.x - .3 - .1 * smoothstep(-d.z, -.4, .5) + cropDrift(.6 - .7 * d.z);
 const crop = cut({
-  beside: off(cropParting),
+  beside: off(cropParting), line: z => cropParting(v(0, 0, z)),
   count: 5000, seed: 131, stray: .14, even: .45, soft: .11, wisps: 260, down: 1700, layers: [.7, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(cropParting(d)), .01, .1)),
   density: (d, rim) => (1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12)) * thinned(d, rim),
