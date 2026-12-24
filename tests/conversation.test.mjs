@@ -196,12 +196,11 @@ test('two people never change the rest of their hands together', () => {
   assert.ok(changes > 60);
 });
 
-test('a rest change takes place after the turn and fades the two postures together', () => {
+test('a rest change fades the two postures together', () => {
   const turns = Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'b' : 'a', words, at: i * 3 }));
   const relaxed = { ...participants[0], rest: 'hanging', occupied: [], rate: 0 };
   const plan = planConversation({ seed: 33, participants: [relaxed, participants[1]], turns });
   const first = plan.participants.a.rests[0];
-  assert.ok(first.from > plan.turns[0].to);
   assert.equal(sampleConversation(plan, 'a', first.from).rest, 0);
   assert.ok(Math.abs(sampleConversation(plan, 'a', (first.from + first.to) * .5).rest - .5) < 1e-10);
   assert.equal(sampleConversation(plan, 'a', first.to).rest, 1);
@@ -411,7 +410,7 @@ test('a hand with nothing to do goes to rest and does not wait beside the hip', 
         const { [side]: hand, [other]: mate } = sampleConversation(plan, 'a', t).hands;
         const low = hand?.share > .9 && (hand.pose[1] < -.64 || (hand.pose[1] < -.53 && hand.pose[0] > -.03));
         // Two hands together in front of the waist are at ease.
-        const together = low && mate?.share > .9 && Math.abs(mate.pose[1] - hand.pose[1]) < .12 && Math.max(hand.pose[0], mate.pose[0]) < -.1;
+        const together = low && mate?.share > .9 && Math.abs(mate.pose[1] - hand.pose[1]) < .12 && Math.max(hand.pose[0], mate.pose[0]) < -.04;
         time = low && !together ? time + step : 0;
         if (time > .7) parked += step;
       }
@@ -469,7 +468,8 @@ test('wrists and elbows of a figure keep to that speed, standing and seated', t 
 
 test('no stroke comes back within a minute', () => {
   for (const seed of seeds) {
-    const plan = monologue(seed), { gestures } = plan.participants.a;
+    // A beat that repeats the stroke before it says so.
+    const plan = monologue(seed), gestures = plan.participants.a.gestures.filter(g => !g.again);
     const shapes = gestures.map(g => [g.stroke, g.apex].map(t => sampleConversation(plan, 'a', t).hands[g.hand].pose));
     for (let i = 0; i < shapes.length; i++) for (let j = 0; j < i; j++) {
       const [a, b] = [shapes[i], shapes[j]];
