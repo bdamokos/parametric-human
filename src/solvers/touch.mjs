@@ -359,7 +359,7 @@ export function createTouch(figure) {
     }
     // Where the wrist cannot follow, settle again around what it can do.
     const within = [];
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 6; pass++) {
       const got = attainable(side, at.bone, state, wish.q, first, [...crossing(side, over, room), ...inWorld(bars)]);
       if (!got) break;
       // An elbow that bends no further keeps the wrist away. The hand has to make up for it.
@@ -370,7 +370,7 @@ export function createTouch(figure) {
       state = settle(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: at.lift - press, slide: .5 * (grip.slide ?? .5), face: 0 }],
         { lie: grip.lie ?? [], within, allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
     }
-    return { ...state, side, at, first, way, grip, shape, dent: at.kind === 'air' ? [] : dentOf(figure.lod[0], skin, at.parts, state, most) };
+    return { ...state, side, at, first, home: wish, way, grip, shape, dent: at.kind === 'air' ? [] : dentOf(figure.lod[0], skin, at.parts, state, most) };
   }
 
   // The nearest the arm gets to a hand pose, when that is not the pose itself.
@@ -504,8 +504,8 @@ export function createTouch(figure) {
 
   // Whether the arm gets there and the hand rests on the place. On its way over
   // an edge a stroke may lift off a little more.
-  function reaches({ grip, at, side, p, q, values, depth }, arm, off = .003) {
-    if (arm.positionError > .003 || at.blocked) return false;
+  function reaches({ grip, at, side, p, q, values, depth }, arm, off = .004) {
+    if (arm.positionError > .003 || arm.orientationError > .03 || at.blocked) return false;
     if (at.kind === 'air') return true;
     poseSkin(skins[side], values);
     // Lying on the thigh is not touching the knee: the place has to be under the palm.
@@ -598,27 +598,38 @@ export function createTouch(figure) {
     const sweeps = pairs.some(([one, two]) => folds(one, two) || two.target.bone === 'lowerarm_' + one.side) ? 3 : pairs.some(([, two]) => !onHand(two)) && !pairs.some(([, two]) => onHand(two)) ? 2 : 1;
     const played = () => tracks.filter(Boolean).sort((a, b) => a.start - b.start);
     const others = i => t => played().reduce((entry, track) => track === tracks[i] ? entry : track.pose(t, entry), under(t));
+    // The hand that lies on this one comes later and finds its place anew.
+    const below = i => t => played().reduce((entry, track) => track === tracks[i] || onHand(asked[tracks.indexOf(track)]) ? entry : track.pose(t, entry), under(t));
     for (let sweep = 0; sweep < sweeps; sweep++) asked.forEach((one, i) => {
       const { side, grip, target, time, path, loop } = one, partner = asked.findIndex(two => meets(two, one));
       if (target.bone === 'upperarm_' + other[side] && asked[partner]?.target.bone === 'upperarm_' + side) throw new RangeError('Two hands cannot lie on each other\'s arms. Put the first one on the ribs');
       const onArm = target.bone === 'lowerarm_' + other[side], over = partner >= 0 && (onArm ? ['hand'] : partner < i && folds(one, asked[partner]) && ['forearm', 'hand']);
       // Look at the moment when both have arrived.
       const both = partner < 0 ? time.contact : Math.min(time.release, Math.max(time.contact, asked[partner].time.contact));
-      const middle = solve(one, others(i)(both), { rounds: sweep === 2 && over ? 1 : sweep ? 2 : rounds, over, before: tracks[i]?.solved[0] }), solved = [middle];
+      const middle = solve(one, below(i)(both), { rounds: sweep === 2 && over ? 1 : sweep ? 2 : rounds, over, before: tracks[i]?.solved[0] });
       let keys = [middle.spec];
       if (path && sweep === sweeps - 1) {
         const frame = basis(middle.at, side);
-        let from = middle;
-        for (const offset of spread([[0, 0], path[0]]).slice(1)) from = contact(side, along(middle.at, offset, frame), grip, { start: from, home: middle, bars: middle.spec.trunk, over: middle.spec.over, room: middle.spec.room });
+        let from = middle, spot = [0, 0];
+        // Where wrist or body stop the hand, the stroke stays that much shorter.
+        const go = offset => {
+          for (const to of [offset, offset.map((x, k) => (x + spot[k]) / 2)]) {
+            const next = contact(side, along(middle.at, to, frame), grip, { start: from, home: middle, bars: middle.spec.trunk, over: middle.spec.over, room: middle.spec.room });
+            if (next.p.distanceTo(next.home.p) > .025 || next.q.angleTo(next.home.q) > .35 || !reaches(next, middle.arm, .005)) continue;
+            [from, spot] = [next, to];
+            break;
+          }
+          return from;
+        };
+        spread([[0, 0], path[0]]).slice(1).forEach(go);
         keys = spread(path, loop).map(offset => {
-          from = contact(side, along(middle.at, offset, frame), grip, { start: from, home: middle, bars: middle.spec.trunk, over: middle.spec.over, room: middle.spec.room });
-          solved.push(from);
-          return { ...middle.spec, position: from.p.toArray(), quaternion: from.q.toArray(), digits: Array.from(from.values), dent: from.dent };
+          const { p, q, values, dent } = go(offset);
+          return { ...middle.spec, position: p.toArray(), quaternion: q.toArray(), digits: Array.from(values), dent };
         });
         // Round again without a step.
         if (loop) keys[keys.length - 1] = keys[0];
       }
-      const track = { ...time, name: 'hand_' + side, keys, up: middle.way.toArray(), open: Array.from(middle.shape), lift: grip.approach ?? .045, solved, reached: solved.every(key => key.reached ?? reaches(key, middle.arm, .005)), touch: one.touch };
+      const track = { ...time, name: 'hand_' + side, keys, up: middle.way.toArray(), open: Array.from(middle.shape), lift: grip.approach ?? .045, solved: [middle], reached: middle.reached, touch: one.touch };
       track.at = t => time.sample(track, t);
       track.pose = (t, entry) => {
         const spec = track.at(t), before = entry.hands?.[track.name];

@@ -44,7 +44,7 @@ const torso = {
   collarbone: { sided: true, find: ({ neck, arm, half }, s) => [[s * .48 * half, between(arm.y, neck.y, .2), arm.z], [0, .45, 1]] },
 };
 const lower = {
-  belly: { give: .006, bone: 'spine_01', find: ({ pelvis, chest }) => [[0, between(pelvis.y, chest.y, .55), chest.z], forward] },
+  belly: { give: .003, bone: 'spine_01', find: ({ pelvis, chest }) => [[0, between(pelvis.y, chest.y, .55), chest.z], forward] },
   hip: { bone: 'pelvis', sided: true, along: [0, -1, .4], find: ({ pelvis }, s) => [[0, pelvis.y + .03, pelvis.z], [s, 0, .25]] },
 };
 const throat = { front: ({ neck, head }) => [between(neck.y, head.y, -.05), between(neck.y, head.y, -.4)] };
@@ -66,7 +66,7 @@ export const PLACES = {
   elbow: limb('lowerarm', 'hand', 0, [.3, 0, -1], other),
   wrist: limb('lowerarm', 'hand', .96, [1, 0, -.2], other),
   forearm: limb('lowerarm', 'hand', .5, [.6, 0, 1], other),
-  thigh: limb('thigh', 'calf', .5, [0, 0, 1], { give: .003, along: [-.2, 0, 1] }),
+  thigh: limb('thigh', 'calf', .5, [0, 0, 1], { give: .002, along: [-.2, 0, 1] }),
   knee: limb('calf', 'foot', 0, [0, 0, 1], { along: [-.2, -.5, 1] }),
 };
 

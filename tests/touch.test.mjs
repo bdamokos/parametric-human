@@ -142,7 +142,7 @@ for (const [family, recipe, touches] of folder ? [
   }
 });
 
-test('every place finds skin on a real body', { skip: !folder && 'no bases' }, async t => {
+test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASES' }, async t => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft' }), touch = createTouch(human);
   t.after(() => human.dispose());
   const seen = new Map();
