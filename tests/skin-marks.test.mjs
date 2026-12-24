@@ -35,7 +35,8 @@ test('marks reject what they cannot place or draw', () => {
 test('sampled people carry marks as often as the surveys say, and keep them', () => {
   const groups = [['female', 23, 1], ['male', 40, 3], ['female', 70, 5]], n = 4000;
   for (const [sex, age, tone] of groups) {
-    const rates = markRates({ sex, age, tone }), found = Object.fromEntries(Object.keys(rates).map(name => [name, 0]));
+    // Nobody has vitiligo by chance. A recipe asks for it.
+    const rates = { ...markRates({ sex, age, tone }), vitiligo: 0 }, found = Object.fromEntries(Object.keys(rates).map(name => [name, 0]));
     let faces = 0;
     for (let i = 0; i < n; i++) {
       const skin = marksOf({ sex, age, tone }, Math.imul(i, 2654435761) >>> 0), ids = new Set((skin.marks ?? []).map(({ id }) => id));
