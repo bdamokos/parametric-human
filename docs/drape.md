@@ -101,7 +101,7 @@ The controller follows the posed skeleton. When using `evaluateLocomotionPose`, 
 
 ### Undo a jacket
 
-Both hands of a figure in a [single-breasted blazer](wardrobe.md) undo its button. One pinches the edge above the buttonhole and draws it forward, the other tips the button and sends it through, and both take the fronts apart before the arms go back to the pose.
+Both hands of a figure in a [single-breasted blazer](wardrobe.md) undo its button. One holds the front edge beside the buttonhole, its thumb behind the cloth. The other takes the button by its rim, tips it and pushes it through the hole. Each then draws its own front aside before the arms go back to the pose.
 
 ```js
 import { assembleHuman } from 'parametric-human';
