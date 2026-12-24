@@ -50,6 +50,12 @@ LIDS = {'polite': .7, 'smile': 1.75, 'laugh': 3.7}
 POLITE = .7  # how far the face goes along with a smile of the mouth alone, against the felt one
 
 
+def bowl(t, soft=.05):
+    """How high the edge of the lower lip stands between its middle (0) and the
+    corner (1). It falls steeply from the corner, but without a step there."""
+    return ((1+soft)**.52-(1+soft-t**3)**.52)/((1+soft)**.52-soft**.52)
+
+
 def wall(q, hard):
     """Depth of the front of teeth and gums at each point, infinite beside them."""
     out = np.full(len(q), np.inf)
@@ -213,7 +219,7 @@ class Sculptor:
         e = edge.copy()
         e[:, 0] = edge[:, 0]*(1+v['wide']+(out/self.xc-v['wide'])*t**2)
         # Closed lips share one line. Open ones part most in the middle.
-        line = t**2.5 if pose == 'polite' else np.where(top, t**4, 1-(1-t**3)**.52)
+        line = t**2.5 if pose == 'polite' else np.where(top, t**4, bowl(t))
         e[:, 2] += lift+(up-lift)*line-np.where(top & (pose != 'polite'), 4*H*t**4*(1-t**4), 0)
         e[:, 1] += rear+(back-rear)*t**2
         off = np.column_stack((self.x, self.y, self.z))-edge
