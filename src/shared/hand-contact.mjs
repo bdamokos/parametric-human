@@ -168,9 +168,10 @@ function build(model, mesh, plain) {
   const outer = members.map((list, r) => r === PALM ? [] : list.filter(i => /_03$/.test(model.hinges[link[i]].name) || r && /_02$/.test(model.hinges[link[i]].name)));
   const kin = kindred(count, faces, rest);
   // Neighbours in small groups, so that a search can skip most of them.
+  const leaf = plain ? 14 : 40;
   const surfaces = members.map(list => {
     const chunks = [], split = part => {
-      if (part.length < 14) return chunks.push(part);
+      if (part.length < leaf) return chunks.push(part);
       const spread = [0, 1, 2].map(k => {
         const values = part.map(i => rest[3 * i + k]);
         return Math.max(...values) - Math.min(...values);
@@ -509,7 +510,7 @@ export function probe(skin, samples, surface, reach, visit, far) {
     search(P, corners, best < .006 ** 2 ? rings[near] : fans[near], x, y, z);
     const e = 3 * corners[3 * hit.face];
     if ((x - P[e]) * hit.nx + (y - P[e + 1]) * hit.ny + (z - P[e + 2]) * hit.nz < 0 && hit.least > .0004 ** 2)
-      search(P, corners, new Set(rings[near].flatMap(f => faces[f]).flatMap(k => fans[k])), x, y, z);
+      search(P, corners, (skin.wide ??= [])[near] ??= [...new Set(rings[near].flatMap(f => faces[f]).flatMap(k => fans[k]))], x, y, z);
     const { least, face, u, v, w } = hit;
     let { nx, ny, nz } = hit;
     const l = Math.hypot(nx, ny, nz) || 1, [a, b, c] = faces[face];

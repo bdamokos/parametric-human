@@ -139,7 +139,8 @@ export function roundHands(figure, mesh) {
       for (const k of face) fans[k].push(faces.length);
       faces.push(face);
     }
-    return { points, weights: shares(points), fans, faces, posed: new Float64Array(3 * points.length), plain: new Float64Array(3 * points.length), stamp: new Uint32Array(points.length), pass: 0, lit: new Set() };
+    const room = () => [new Float64Array(3 * points.length), new Uint32Array(points.length)], beside = fans.map((fan, k) => [...new Set(fan.flatMap(f => faces[f]))].filter(j => j !== k));
+    return { points, weights: shares(points), fans, faces, beside, now: room(), then: room(), posed: new Float64Array(3 * points.length), plain: new Float64Array(3 * points.length), stamp: new Uint32Array(points.length), pass: 0, lit: new Set() };
   }
 
   // Every drawn point that gives with the flesh: the points of the contact
@@ -328,8 +329,11 @@ export function roundHands(figure, mesh) {
       }
       return 3 * k;
     };
-    // The way the skin faces at a point, by the triangles round it.
-    const facing = (k, from, to) => {
+    // The way the skin faces at a point, by the triangles round it, and by those
+    // of the points beside it: skin bends evenly where its triangles don't.
+    const plainly = (k, from, facings, seen) => {
+      if (seen[k] === pass) return 3 * k;
+      seen[k] = pass;
       let x = 0, y = 0, z = 0;
       for (const f of fans[k]) {
         const a = pose(faces[f][0]), b = pose(faces[f][1]), c = pose(faces[f][2]);
@@ -337,6 +341,21 @@ export function roundHands(figure, mesh) {
         x += uy * vz - uz * vy;
         y += uz * vx - ux * vz;
         z += ux * vy - uy * vx;
+      }
+      const l = Math.sqrt(x * x + y * y + z * z) || 1;
+      facings[3 * k] = x / l;
+      facings[3 * k + 1] = y / l;
+      facings[3 * k + 2] = z / l;
+      return 3 * k;
+    };
+    const facing = (k, from, to) => {
+      const [facings, seen] = from === posed ? shade.now : shade.then, o = plainly(k, from, facings, seen), list = shade.beside[k];
+      let x = 2 * facings[o], y = 2 * facings[o + 1], z = 2 * facings[o + 2];
+      for (const j of list) {
+        const p = plainly(j, from, facings, seen);
+        x += facings[p];
+        y += facings[p + 1];
+        z += facings[p + 2];
       }
       blend(frames, weights, k);
       if (!unbend(x, y, z)) return false;
