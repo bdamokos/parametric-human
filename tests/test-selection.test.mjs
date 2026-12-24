@@ -130,6 +130,9 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
     assert.match(gone.stdout, /no result came back/);
     assert.equal(readFileSync(at('tests/timings.json'), 'utf8'), before);
     writeFileSync(at('bases/child_07.glb'), 'figure');
+    writeFileSync(at('tests/dies.test.mjs'), test + "test('twin', () => {}); test('twin', () => {});");
+    assert.match(run().stdout, /Rename:\n  tests\/dies\.test\.mjs › twin[^]*incomplete, no failures/);
+    rmSync(at('tests/dies.test.mjs'));
     assert.equal(run().status, 0);
     writeFileSync(at('tests/dies.test.mjs'), test + "test('too big', () => process.kill(process.pid, 'SIGKILL'));");
     const killed = run();
