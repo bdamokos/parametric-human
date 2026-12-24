@@ -135,8 +135,10 @@ float skinHand(vec2 at) {
 // millimetres.
 const throat = `
 float skinRing(vec2 at, float level, float phase) {
-  float d = (at.y - level + 0.11 * at.x * at.x - 0.016 * sin(2.7 * at.x + phase) - 0.005 * sin(8.0 * at.x + 2.3 * phase)) / 0.014;
-  return (0.62 + 0.38 * sin(1.9 * at.x + 1.7 * phase)) * (0.5 * exp(-d * d) + 0.5 * exp(-0.09 * d * d));
+  float d = (at.y - level - 0.045 * sin(5.3 * phase) + 0.11 * at.x * at.x - 0.03 * sin(2.7 * at.x + phase) - 0.008 * sin(8.0 * at.x + 2.3 * phase)) / 0.014;
+  // Each ends somewhere on its way round, and some hardly show.
+  float here = smoothstep(-0.7, 0.8, sin(2.3 * at.x + 2.9 * phase)) * (0.35 + 0.65 * fract(7.7 * phase));
+  return here * (0.35 * exp(-d * d) + 0.65 * exp(-0.06 * d * d));
 }
 float skinThroat(vec2 at) {
   float phase = 6.0 * skinSeed.x;
@@ -164,8 +166,8 @@ const pigment = `
     // Flat brown spots of 3 to 10 mm that the sun leaves. Each has its own depth
     // and an edge that frays.
     vec4 old = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy));
-    float from = 0.70 - 0.50 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
-    melanin += (0.24 + 0.36 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
+    float from = 0.68 - 0.56 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
+    melanin += (0.32 + 0.5 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
   }
   diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
 }
@@ -192,9 +194,9 @@ const relief = `
     // is drawn with, or it would step at every edge.
     rise *= clamp(sqrt(skinSteep(rise, dFdx(vSkinPlace.xyz), dFdy(vSkinPlace.xyz)) / max(1e-9, skinSteep(rise, dFdx(vViewPosition), dFdy(vViewPosition)))), 0.3, 1.2);
     vec2 low = (textureGrad(skinHeights, face, gx * wide, gy * wide).xy * 2.0 - 1.004) * open;
-    // Light still reaches a shallow valley. Only the line at the bottom is dark.
+    // A shallow line is a little dark as well. Without that it looks like a ridge.
     float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));
-    skinCavity = min(1.0, 0.12 * deep + 0.72 * deep * deep);
+    skinCavity = min(1.0, 0.55 * deep + 0.4 * deep * deep);
   }
   #ifdef SKIN_OWN
     vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy)) * ${f(SLOPE)};
@@ -209,7 +211,7 @@ const relief = `
     vec2 at = vSkinBack.xy;
     float here = skinThroat(at), much = 0.0010 * vSkinBack.z;
     rise -= much * vec2(skinThroat(at + dFdx(at)) - here, skinThroat(at + dFdy(at)) - here);
-    skinCavity = max(skinCavity, 0.3 * vSkinBack.z * here);
+    skinCavity = max(skinCavity, 0.45 * vSkinBack.z * here);
   }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
@@ -248,7 +250,8 @@ const gloss = `
   #ifdef SKIN_OWN
     oil += 2.0 * ownColour.w;
   #endif
-  roughnessFactor = clamp(roughnessFactor - 0.17 * oil + 0.1 * skinCavityNow, 0.2, 1.0);
+  // Under much melanin nothing is as smooth as glass, the lips included.
+  roughnessFactor = clamp(max(roughnessFactor, 4.9 * skinWet.w) - 0.17 * oil + 0.1 * skinCavityNow + skinWet.w, 0.2, 1.0);
 }
 `;
 
@@ -264,7 +267,7 @@ const lit = `
     // A thin film of oil adds a second, tighter highlight.
     PhysicalMaterial film = material;
     film.roughness = max(0.2, material.roughness * 0.62);
-    reflectedLight.directSpecular += irradiance * 0.13 * clamp(0.35 + vSkinZone.z + 0.35 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
+    reflectedLight.directSpecular += irradiance * (0.13 - skinWet.w) * clamp(0.35 + vSkinZone.z + 0.35 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
     // Down stands off the skin and lights up where the eye looks along it.
     float graze = 1.0 - clamp(dot(skinSmooth, geometryViewDir), 0.0, 1.0);
     reflectedLight.directSpecular += directLight.color * vSkinZone.w * (1.0 - vSkinMark.z) * skinDown.x * graze * graze * graze * graze
@@ -295,17 +298,17 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0;\n');
   fragment = swap(fragment, '#include <shadowmap_pars_fragment>', softShadow);
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
-  // Little light finds its way into a fold, and what does comes back red.
-  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.58, 1.0, 1.08));
-  hidden *= pow(vec3(1.0 - 0.35 * vSkinMark.z), vec3(0.7, 1.0, 1.1)) * (1.0 - 0.15 * skinPit);
-  float gleam = (1.0 - 0.7 * skinCavity) * (1.0 - 0.6 * skinPit) * (1.0 - 0.9 * vSkinMark.z);
+  // Little light finds its way into a fold, and what does comes back a little redder.
+  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.82, 1.0, 1.05));
+  hidden *= pow(vec3(1.0 - 0.35 * vSkinMark.z), vec3(0.9, 1.0, 1.04)) * (1.0 - 0.15 * skinPit);
+  float gleam = (1.0 - 0.7 * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * vSkinMark.z) * (1.0 - 7.0 * skinWet.w);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
   reflectedLight.directSpecular *= gleam; reflectedLight.indirectSpecular *= gleam;
 }`);

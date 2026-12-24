@@ -91,3 +91,51 @@ if (folder) test('long hair thins out and stays long', async () => {
   };
   assert.ok(Math.abs(tips({ hairLoss: { id: 'chemotherapy', strength: .4 } }) - tips({})) < .03);
 });
+
+// Which cells of a grid of 3 mm over the top of the head hair hides more than
+// half, seen from above. Cards count by their picture and the hairs they miss.
+function hidden(human) {
+  const cell = .003, n = 56, skin = new Float32Array(n * n).fill(-1), open = new Float32Array(n * n).fill(1), p = new Vector3();
+  human.root.updateMatrixWorld(true);
+  const middle = ['l', 'r'].map(side => human.bones['eye_' + side].getWorldPosition(new Vector3())).reduce((a, b) => a.add(b)).multiplyScalar(.5);
+  middle.z -= .09;
+  const visit = (mesh, hit) => {
+    const { index, attributes: { position } } = mesh.geometry, at = new Map(), low = human.meta.eyes.l[1], body = /_body$/.test(mesh.name);
+    const corner = i => at.get(i) ?? at.set(i, mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(middle).toArray()).get(i);
+    for (let k = 0; k < index.count; k += 3) {
+      // The body below the eyes is far from the scalp.
+      if (body && position.getY(index.getX(k)) < low) continue;
+      const ids = [0, 1, 2].map(j => index.getX(k + j)), [a, b, c] = ids.map(corner), area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+      if (!area || Math.max(a[1], b[1], c[1]) < 0) continue;
+      const [[x0, x1], [z0, z1]] = [0, 2].map(axis => [Math.ceil(Math.min(a[axis], b[axis], c[axis]) / cell + n / 2), Math.floor(Math.max(a[axis], b[axis], c[axis]) / cell + n / 2)]);
+      for (let j = Math.max(z0, 0); j <= Math.min(z1, n - 1); j++) for (let i = Math.max(x0, 0); i <= Math.min(x1, n - 1); i++) {
+        const x = (i - n / 2) * cell - a[0], z = (j - n / 2) * cell - a[2], s = (x * (c[2] - a[2]) - (c[0] - a[0]) * z) / area, t = ((b[0] - a[0]) * z - x * (b[2] - a[2])) / area;
+        if (s >= 0 && t >= 0 && s + t <= 1) hit(j * n + i, a[1] + s * (b[1] - a[1]) + t * (c[1] - a[1]), (values, get) => values[get](ids[0]) * (1 - s - t) + values[get](ids[1]) * s + values[get](ids[2]) * t);
+      }
+    }
+  };
+  for (const mesh of human.lod[0]) if (/_body$/.test(mesh.name)) visit(mesh, (k, y) => { skin[k] = Math.max(skin[k], y); });
+  for (const mesh of human.lod[0]) if (/_hair_/.test(mesh.name)) {
+    const { uv, aged } = mesh.geometry.attributes, picture = uv && mesh.material.map.image;
+    visit(mesh, (k, y, mix) => {
+      if (y < skin[k]) return;
+      const texel = (value, size) => Math.min(size - 1, Math.floor(Math.min(Math.max(value, 0), 1) * size));
+      const alpha = uv ? picture.data[4 * (texel(mix(uv, 'getY'), picture.height) * picture.width + texel(mix(uv, 'getX'), picture.width)) + 3] / 255 : 1;
+      open[k] *= 1 - alpha * (1 - (aged ? mix(aged, 'getY') : 0));
+    });
+  }
+  // The scalp alone: an oval that ends short of the forehead and the sides.
+  return Array.from(open, (share, k) => [Math.hypot((k % n - n / 2) * cell / .062, (Math.floor(k / n) - n / 2) * cell / .082) < 1, share < .5]).filter(([scalp]) => scalp).map(([, hair]) => hair);
+}
+
+if (folder) for (const family of ['female', 'male']) test(family + ': an older person has as much hair in a crowd as up close', async () => {
+  const base = await loadHuman(join(folder, family + '_base.glb'));
+  for (const [hair, age] of [['side_part', family === 'male' ? 55 : 65], ['bob', 80]]) {
+    const [near, far] = ['live', 'crowd'].map(level => {
+      const human = assembleHuman(base, { age, hair, level }), cells = hidden(human);
+      human.dispose();
+      return cells.filter(Boolean).length / cells.length;
+    });
+    assert.ok(Math.abs(near - far) < .1, `${hair} at ${age}: ${near.toFixed(2)} of the scalp covered at live, ${far.toFixed(2)} at crowd`);
+  }
+});

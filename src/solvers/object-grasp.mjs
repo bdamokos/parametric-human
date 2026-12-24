@@ -66,7 +66,7 @@ function cap({ skin, scale, size, spec, side }, wider) {
     const braced = spec.brace;
     const { values } = planHandshape(model.skeleton, side, braced ? 'key_pinch' : 'pad_pinch');
     const a = 'thumb.pad', b = braced ? 'index.middle.radial' : 'index.pad';
-    const gap = (2 * part.radius + (wider ? .003 : 0)) / scale;
+    const gap = (2 * part.radius + (wider ? .009 : 0)) / scale;
     relax(skin, values, values.slice(), [{ a, b, gap, face: braced ? .1 : .5, slide: .5 }],
       { steps: 24, loose: 2, stride: .055 });
     const thumb = patchPoint(skin, patch(skin, a)), index = patchPoint(skin, patch(skin, b));
@@ -203,7 +203,7 @@ function pen({ skin, scale, spec }) {
   // angle of the shaft to the last link before seating the other pads.
   const { normal, radial, along } = model.palm;
   const distal = model.digits.index.at(-1).p.clone().sub(patchPoint(skin, patch(skin, 'index.tip'))).normalize();
-  const y = normal.clone().negate().addScaledVector(radial, four ? .62 : .4).addScaledVector(along, four ? -.20 : -.34);
+  const y = normal.clone().negate().addScaledVector(radial, four ? .68 : .4).addScaledVector(along, four ? -.15 : -.34);
   const angle = (four ? 44 : 34) * DEG;
   y.addScaledVector(distal, -y.dot(distal)).normalize().multiplyScalar(Math.sin(angle)).addScaledVector(distal, Math.cos(angle));
   const pad = patch(skin, 'index.pad');

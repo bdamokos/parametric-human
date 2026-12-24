@@ -7,7 +7,10 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { ageAmounts, ageingTraits, assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { SMILE } from '../src/skin/creases.mjs';
 import { carries, lids, lips } from './support/face.mjs';
+import { frontView } from './support/front.mjs';
 import { band, body } from './support/mouth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -19,6 +22,8 @@ test('a wrong age or trait is refused by name', () => {
   assert.throws(make({ age: 120 }), /to 95/);
   assert.throws(make({ age: 70, ageing: { wrinkles: 1 } }), /wrinkles/);
   assert.throws(make({ age: 70, ageing: { sag: 2 } }), /ageing\.sag/);
+  assert.throws(make({ ageing: { wrinkles: 1 } }), /wrinkles/);
+  assert.throws(make({ ageing: { sag: .5 } }), /age from 18 to 95 with ageing/);
 });
 
 test('people change steadily with the years, and each trait changes only its own part', () => {
@@ -83,7 +88,28 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     // The eyes look ahead and the feet stay below.
     const ahead = human => new Vector3(0, 0, 1).transformDirection(human.socket('head').matrixWorld);
     assert.ok(ahead(old).distanceTo(ahead(young)) < 1e-3, 'the head tips');
+    // Park 2020: the eye shows a quarter less, of which half is asked for here.
+    const open = human => {
+      human.setPose({});
+      return frontView(human, 0, 'l').eyeball;
+    };
+    within('eye that shows', open(old) / open(young), .76, .92);
     [young, old].forEach(human => human.dispose());
+  });
+
+  test(file + ' has one smile fold: the cheek stands out right behind the drawn line', () => {
+    const human = assembleHuman(base, { age: 80, face: ends(3, .7) }), { geometry, morphTargetDictionary } = body(human), { uv } = geometry.attributes;
+    const moved = geometry.morphAttributes.position[morphTargetDictionary.aged], sums = { before: [0, 0], behind: [0, 0] };
+    for (let i = 0; i < uv.count; i++) if (onHead(uv.getX(i), uv.getY(i))) {
+      const [s, y] = chartAt(uv.getX(i), uv.getY(i)), k = SMILE.findIndex(([, end]) => y < end);
+      if (y < .5 || y > .56) continue;
+      const [[a, from], [b, to]] = [SMILE[k - 1], SMILE[k]], beside = 333 * (abs(s) - a - (b - a) * (y - from) / (to - from));
+      const side = beside > -8 && beside < -3 ? 'before' : beside > 4 && beside < 10 ? 'behind' : null;
+      if (side) sums[side] = [sums[side][0] + 1000 * moved.getZ(i), sums[side][1] + 1];
+    }
+    const [before, behind] = [sums.before, sums.behind].map(([sum, n]) => sum / n);
+    assert.ok(behind > 1 && before < .35 * behind, `skin moves ${before.toFixed(2)} mm before the line and ${behind.toFixed(2)} mm behind it`);
+    human.dispose();
   });
 
   // What presses hardest on teeth and lids: thin lips over a receding chin in

@@ -133,6 +133,13 @@ export function joinBody(joints, body, share) {
   return out;
 }
 
+// How far on the way there somebody is, from 0 to 1. The last fifth of a second
+// brings the arms to rest, also where they push each other aside to the end.
+function arriving(since, seconds) {
+  const last = Math.min(.2, seconds / 2), u = clamp(since, 0, seconds), over = Math.max(0, u - seconds + last);
+  return (u - over * over / (2 * last)) / (seconds - last / 2);
+}
+
 // What the hands do at this moment. The figure goes from one way to the next,
 // lets the arms hang in between and stays for about half a minute. `way` holds
 // one of them. `free` from 1 to 0 lets go. `stir` from 0 to 1 moves the hands a
@@ -143,5 +150,5 @@ export function sampleWays({ ways, first, every }, t, { way, load, free = 1, sti
   const k = Math.floor(t / every + .5), since = t - (k - .5) * every, before = at(k - 1), now = at(k);
   if (n < 2) return null;
   if (before && since < before.leaves) return sampleHandUse(before, up(before), load, since / before.leaves);
-  return now && sampleHandUse(now, up(now) * clamp((since - (before?.leaves ?? 0)) / now.seconds, 0, 1), load);
+  return now && sampleHandUse(now, up(now) * arriving(since - (before?.leaves ?? 0), now.seconds), load);
 }
