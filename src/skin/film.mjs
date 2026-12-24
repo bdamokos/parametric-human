@@ -5,42 +5,15 @@ import { DataTexture, FloatType, LinearFilter, RedFormat, RGBAFormat, SRGBColorS
 import { random, WINDOW } from './chart.mjs';
 import { creaseHeights } from './creases.mjs';
 import { MARKS, markFields } from './patterns.mjs';
-import { BLOOD, MELANIN } from './tone.mjs';
+import { raster } from './raster.mjs';
+import { BLOOD, MELANIN, veinTint } from './tone.mjs';
 import { readTexture } from '../shared/read.mjs';
 
-const { abs, ceil, exp, floor, max, min, round } = Math;
+const { abs, exp, floor, max, min, round } = Math;
 const step = (a, b, x) => {
   const t = max(0, min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-
-// Call `visit(texel, corners, weights)` for every texel under the triangles.
-function raster(uv, index, { u, v, size }, width, visit) {
-  const seen = new Uint8Array(width * width), w = [0, 0, 0];
-  for (let f = 0; f < index.length; f += 3) {
-    const t = [index[f], index[f + 1], index[f + 2]];
-    const X = t.map(i => (uv.getX(i) - u) / size * width - .5), Y = t.map(i => (uv.getY(i) - v) / size * width - .5);
-    const area = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]);
-    if (abs(area) < 1e-9) continue;
-    // Reach two texels past the edge, so filtering finds no seam.
-    const slack = 2 * max(...X.map((x, k) => Math.hypot(x - X[(k + 1) % 3], Y[k] - Y[(k + 1) % 3]))) / abs(area);
-    const left = max(0, floor(min(...X) - 2)), right = min(width - 1, ceil(max(...X) + 2));
-    const bottom = max(0, floor(min(...Y) - 2)), top = min(width - 1, ceil(max(...Y) + 2));
-    const ax = (Y[2] - Y[0]) / area, ay = (X[0] - X[2]) / area, bx = (Y[0] - Y[1]) / area, by = (X[1] - X[0]) / area;
-    for (let j = bottom; j <= top; j++) {
-      for (let i = left; i <= right; i++) {
-        w[1] = (i - X[0]) * ax + (j - Y[0]) * ay;
-        w[2] = (i - X[0]) * bx + (j - Y[0]) * by;
-        w[0] = 1 - w[1] - w[2];
-        const low = min(w[0], w[1], w[2]), at = j * width + i;
-        // Texels inside a triangle win over those beside one.
-        if (low < -slack || seen[at] === 2 || (low < 0 && seen[at])) continue;
-        seen[at] = low < 0 ? 1 : 2;
-        visit(at, t, w);
-      }
-    }
-  }
-}
 
 function image(data, width, format, type) {
   const texture = new DataTexture(data, width, width, format, type);
@@ -82,6 +55,19 @@ export function foldRelief(mesh, open, melanin, width = 4096) {
   return { map, scale: 1.05 + .3 / (1 + melanin), mid: 0 };
 }
 
+/** Height of veins and marks in metres, one map for each part of the skin that has some. */
+export function layerRelief({ windows, scan }, width = 1024) {
+  return windows.map((window, i) => {
+    const data = new Float32Array(width * width);
+    scan(window, width, (at, out) => { data[at] = out[3]; });
+    const map = image(data, width, RedFormat, FloatType);
+    map.name = 'Skin_relief_' + i;
+    map.repeat.setScalar(1 / window.size);
+    map.offset.set(-window.u / window.size, -window.v / window.size);
+    return { map, scale: 1, mid: 0 };
+  });
+}
+
 const SIDE = 512;
 let fields;
 // The four fields of the marks tile at a point, times `share`, added to `out`.
@@ -95,18 +81,30 @@ function addMarks(out, x, y, share) {
   }
 }
 
+// How much brighter than the skin the paint gets, per channel. A map holds no
+// more than 1, so for pale marks on dark skin the rest goes into its factor.
+function brightest({ windows, scan }, tone, tint) {
+  const most = [1, 1, 1];
+  for (const window of windows) scan(window, 128, (_, [melanin, red, vein]) => {
+    for (let c = 0; c < 3; c++) most[c] = max(most[c], exp(-melanin * tone.filter[c] - red * BLOOD[c] - vein * tint[c]));
+  });
+  return most;
+}
+
 /**
- * The colour map of the skin with freckles, moles, uneven pigment and the blood
- * of the moment. With `whole` it also holds the colour of the person and the
- * tone of each region, for programs that can't read vertex colours.
+ * The colour map of the skin with freckles, moles, uneven pigment, veins,
+ * marks and the blood of the moment. With `whole` it also holds the colour of the person and the
+ * tone of each region, for programs that can't read vertex colours. Without, the
+ * colour of the skin is `map.userData.factor` times the map.
  */
-export function paintedSkin(mesh, uniforms, { width = 4096, whole = false } = {}) {
+export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole = false } = {}) {
   const { attributes, index } = mesh.geometry, { uv } = attributes;
   const source = readTexture(mesh.material.map), size = source.channels.length, data = new Uint8Array(4 * width * width);
   const { skinBlood: { value: blood }, skinLook: { value: look }, skinSeed: { value: seed }, skinShow: { value: show } } = uniforms;
   const linear = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
   const code = Uint8Array.from({ length: 4097 }, (_, i) => round(255 * ((i /= 4096) ** 2 <= .0031308 ? 12.92 * i * i : 1.055 * i ** (1 / 1.2) - .055)));
-  const encode = v => code[round(4096 * Math.sqrt(min(1, v)))], own = whole ? mesh.material.color.toArray() : [1, 1, 1];
+  const encode = v => code[round(4096 * Math.sqrt(min(1, v)))], colour = mesh.material.color.toArray();
+  const tint = veinTint(tone.melanin), bright = layers && !whole ? brightest(layers, tone, tint) : [1, 1, 1], own = whole ? colour : bright.map(v => 1 / v);
   const from = at => size * (floor(floor(at / width) * source.height / width) * source.width + floor(at % width * source.width / width));
   // Smaller copies of the map blend in what lies between the pieces, so that has the plain colour of the person.
   const plain = own.map(v => Uint8Array.from(linear, c => encode(c * v)));
@@ -134,13 +132,19 @@ export function paintedSkin(mesh, uniforms, { width = 4096, whole = false } = {}
     project(first, share);
     if (share < 1) project(mid, 1 - share);
     const freckle = 1 - show.x * q[8], mole = 1 - show.y * q[9];
-    const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .14, tile[1]) * look.y : 0) + (tile[2] - .5) * look.z;
+    const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .4, tile[1]) * look.y : 0) + (tile[2] - .5) * look.z;
     const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w;
-    for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * (whole ? own[c] * q[10 + c] : 1));
+    for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c] * (whole ? q[10 + c] : 1));
+  });
+  // The scan passes some texels twice, first beside a triangle and then inside the next.
+  const under = layers && data.slice();
+  layers?.scan({ u: 0, v: 0, size: 1 }, width, (at, [melanin, red, vein]) => {
+    for (let c = 0; c < 3; c++) data[4 * at + c] = encode(linear[under[4 * at + c]] * exp(-melanin * tone.filter[c] - red * BLOOD[c] - vein * tint[c]));
   });
   const map = image(data, width, RGBAFormat, UnsignedByteType);
   map.name = 'Skin_painted';
   map.colorSpace = SRGBColorSpace;
+  map.userData.factor = colour.map((v, c) => whole ? 1 : v * bright[c]);
   return map;
 }
 
@@ -148,7 +152,7 @@ export function paintedSkin(mesh, uniforms, { width = 4096, whole = false } = {}
  * Down: short fair hairs that lie along the skin. They stand on the unposed
  * mesh and follow it. `arms` tells the vertices of the forearms from the head.
  */
-export function vellus(mesh, { amount, melanin, seed }, arms) {
+export function vellus(mesh, { amount, melanin, seed, bald }, arms) {
   const { attributes: { position, normal, skinZone }, index } = mesh.geometry, next = random(seed ^ 0x5eed), points = [], counts = [], radius = [];
   const [a, b, c, n, at, way, q] = Array.from({ length: 7 }, () => new Vector3());
   for (let f = 0; f < index.count; f += 3) {
@@ -168,6 +172,7 @@ export function vellus(mesh, { amount, melanin, seed }, arms) {
       // Down on the face runs down and away from the midline.
       way.set(Math.sign(at.x) * (arm > .5 ? .2 : .55), -1, -.25).add(q.set(next() - .5, next() - .5, next() - .5).multiplyScalar(.9));
       way.addScaledVector(n, -way.dot(n)).normalize();
+      if (bald?.(at, true)) continue;
       const length = (arm > .5 ? 3.2 + 4.5 * next() : .45 + 1.1 * next() ** 1.6) * .001, lift = .35 + .4 * next();
       for (let i = 0; i < 4; i++) {
         const s = i / 3;

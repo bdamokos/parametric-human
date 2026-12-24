@@ -5,6 +5,7 @@ Survey values in real metres by age. `register` stores them at the working size.
 import numpy as np
 
 from .. import brows, eyes, lids, oral
+from ..source import smooth
 
 AGES = (2, 4, 7, 10, 13)
 PUPILS = (.0475, .0505, .0540, .0570, .0600)      # between the pupils
@@ -41,3 +42,28 @@ def soften(objects):
             pixels[:, 3] = .56*pixels[:, 3]**1.3
             image.pixels.foreach_set(pixels.ravel())
             image.pack()
+
+
+def spread(source, rest, chart, expression, names, share):
+    """Let the cheek go along with the corner of the mouth. In an adult's face the
+    skin beside the corner folds. In a small round one it only stretches."""
+    skin, mm = rest[source.body], source.height/1745
+    away = np.full(len(rest), 99.)
+    away[chart.ids] = np.where(chart.inside, -99, chart.d)
+    away = away[source.body]
+    corner = rest[chart.ring][np.argmax(rest[chart.ring, 0])]
+    gap = np.linalg.norm(np.column_stack((abs(skin[:, 0]), skin[:, 1:]))-corner, axis=1)/mm
+    # The skin under the lower lip stays, or the lining would show through it.
+    beside = np.maximum(smooth(-12, -2, (abs(skin[:, 0])-corner[0])/mm), smooth(0, 6, (skin[:, 2]-corner[2])/mm))
+    loose = share*smooth(.5, 5, away)*smooth(36, 18, gap)*beside
+    a, b = source.edges.T
+    count = np.bincount(source.edges.ravel(), minlength=len(skin)).clip(1)[:, None]
+    for name in names:
+        start = expression[name][source.body]
+        move = start.copy()
+        for _ in range(60):
+            total = np.zeros_like(move)
+            np.add.at(total, a, move[b])
+            np.add.at(total, b, move[a])
+            move += (smooth(0, .3, loose)*.8)[:, None]*(total/count-move)
+        expression[name][source.body] = start+loose[:, None]*(move-start)

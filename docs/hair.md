@@ -36,6 +36,7 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `short` | Side-part crop | – | 35,000 | 200,500 | 5,200 | 5,100 | 2,100 |
 | `buzz` | Buzz cut | – | 20,800 | 131,400 | 6,200 | 5,100 | 2,100 |
+| `shaved` | Shaved head | – | 0 | 0 | 0 | 0 | 0 |
 | `textured_crop` | Textured crop | – | 31,000 | 168,100 | 4,900 | 5,100 | 2,100 |
 | `fade` | Taper fade | – | 27,100 | 175,900 | 7,100 | 5,100 | 2,100 |
 | `side_part` | Tapered side part | – | 37,600 | 245,700 | 5,700 | 5,100 | 2,100 |
@@ -107,7 +108,7 @@ The vertex colours carry the shading of the strands and their backing for render
 
 ## Follicles
 
-[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer lies 0.15 mm off the triangles of the body, so it follows every pose and expression, and costs one more pass over the head. Exports and offline renderers draw it as an ordinary transparent surface: its density is the alpha of the texture times that of the vertex colour. It exists wherever the hair has [cards](levels.md).
+[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer lies 0.15 mm off the triangles of the body, so it follows every pose and expression, and costs one more pass over the head. Exports and offline renderers draw it as an ordinary transparent surface: its density is the alpha of the texture times that of the vertex colour. It exists wherever the hair has [cards](levels.md), and at every level on a `shaved` head, which consists of nothing else. There, `hair: { id: 'shaved', length: 1 }` sets how long the hair is, from 0 to 3 mm.
 
 A style chooses the share of the skin its roots cover with the `follicles` option of `defineStyle`.
 
@@ -181,6 +182,30 @@ With cards at LOD0, a style has short, fine hairs along its exposed hairline. On
 Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 when `dense`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.
 
 For tools that inspect a hairstyle, `userData.fine` on the crown cards gives the vertex ranges `[start, strays)` for baby hairs and `[strays, end)` for crown flyaways. On the cards of loose lengths, `userData.temples` lists the `[start, end)` ranges of the temple wisps. Where present, `userData.parting` gives the line of the parting in crown mesh coordinates.
+
+## Hair loss
+
+`hairLoss` takes away hair as an illness, a treatment or a tight style does, whatever style the figure wears and at every level. Thinning with the years belongs to [age](ageing.md).
+
+```js
+assembleHuman(base, { hair: 'bob', hairLoss: { id: 'alopecia_areata', strength: .4, seed: 7 } });
+assembleHuman(base, { hair: 'long', hairLoss: 'alopecia_universalis' });
+assembleHuman(base, { hair: 'bob', hairLoss: { id: 'chemotherapy', months: 2 } });
+```
+
+| `id` | What it takes | Default `strength` |
+| --- | --- | ---: |
+| `alopecia_areata` | One to eight round patches of 2 to 5 cm on the scalp. From 0.6 also a patch of the beard and a part of one brow | 0.5 |
+| `alopecia_totalis` | The scalp. Brows, lashes and beard stay | 1 |
+| `alopecia_universalis` | Scalp, brows, lashes, beard and down | 1 |
+| `chemotherapy` | The scalp first, most of the beard and down, and four fifths of the brows and lashes | 1 |
+| `traction_alopecia` | A band along the front and the temples, behind a thin fringe | 0.5 |
+
+`strength` runs from 0 to 1. Below 1 hair gets thinner before it is gone. `seed` places the patches. Hair from beside a patch falls over it, so long styles hide what a crop shows.
+
+`months` counts from the last chemotherapy. Brows and lashes return within three months. Hair starts after a month and grows a centimetre each month. Up to the fourth the figure wears that length, stubble and then a buzz cut, in the colour of the style it names. From then on choose a style that is short enough.
+
+`hair: { id: 'bob', wig: true }` wears the style as a wig, which no loss or age touches. Hats, headbands and the [`headscarf`](accessories.md#catalog) sit on bare skin as they do on hair.
 
 ## Cycles portraits
 

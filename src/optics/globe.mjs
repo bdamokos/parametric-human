@@ -76,7 +76,7 @@ function eyeballs(source, eyes, shape, turns) {
 // pupil seems to end, seen through the cornea.
 function flatColours(shape, tone, light = 1) {
   const dark = new Color(.004, .004, .004), iris = tone.clone().multiplyScalar(.92 * light), rim = iris.clone().multiplyScalar(.55), white = new Color(.56, .53, .495).multiplyScalar(light), limit = shape.irisAngle;
-  return (angle, edge) => (angle < edge ? dark : angle < .94 * limit ? iris : angle < limit ? rim : white);
+  return (angle, edge) => (angle < edge ? dark : angle < .88 * limit ? iris : angle < limit ? rim : white);
 }
 
 // Without the traced cornea, paint the same eye on the imported rings.
@@ -129,7 +129,7 @@ export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) 
   }
   const maps = { iris: own(holdTexture(irisMap)).texture, white: own(holdTexture(scleraMap)).texture };
   maps.caustic = own(causticFor(shape)).texture;
-  const live = mesh.material = own(eyeMaterial(shape, tone, maps));
+  const live = mesh.material = own(eyeMaterial(shape, tone, maps, figure.years?.eyes));
   mesh.geometry = eyeballs(source, eyes, shape, figure.atLeast('eyes', 'fine') ? 96 : 56);
   // Skin shadows blend in at the lids, so the ball itself casts none.
   mesh.castShadow = false;
