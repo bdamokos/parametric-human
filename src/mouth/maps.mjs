@@ -73,6 +73,20 @@ class HeightMap {
     return out;
   }
 
+  // The surface with a slope below its far edge instead of a step, for skin whose
+  // points lie further apart than the edge is deep.
+  sloped(sign, reach) {
+    const { w, h, values } = this;
+    return Object.assign(Object.create(HeightMap.prototype), this, { values: values.map((value, k) => {
+      const j = k / w | 0;
+      for (let far = 1; far <= reach; far++) {
+        const row = j + sign * far, next = row >= 0 && row < h ? values[k + sign * far * w] + .4 * far : NaN;
+        if (next < value) value = next;
+      }
+      return value;
+    }) });
+  }
+
   // Bilinear where all four corners are known, otherwise the nearest known one.
   // Off the surface the result is NaN.
   at(x, y) {
@@ -164,5 +178,6 @@ export function heightMap(parts, toMouth, headIndex, tongue, { spaced = false } 
   if (spaced) for (const own of [maps.upper, maps.lower]) for (const kind of ['front', 'edge']) own[kind] = own[kind].spanned(4);
   maps.upper.wall = maps.upper.front.carried(-1, 5);
   maps.lower.wall = maps.lower.front.carried(1, 5);
+  if (spaced) maps.lower.wall = maps.lower.wall.sloped(1, 4);
   return maps;
 }
