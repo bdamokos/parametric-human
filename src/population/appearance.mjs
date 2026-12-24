@@ -2,7 +2,7 @@
 // of beards, glasses and bags. The rest are plausible choices, made anew for
 // every id and seed.
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
-import { drawLook, lookOf } from './looks.mjs';
+import { drawLook, hasBlackHair, lookOf } from './looks.mjs';
 import { marksOf } from './marks.mjs';
 import { ageAmounts } from '../ageing/amounts.mjs';
 import { createRandom, mixSeed, normalPoint } from './math.mjs';
@@ -150,8 +150,8 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   // One stream for each kind of trait, so that a change to one leaves the others as they are.
   const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds] = [1, 2, 3, 4].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
   const deal = (stream, own) => nth === undefined ? own : (mixSeed(seed, stream) / 2 ** 32 + nth * (Math.sqrt(5) - 1) / 2) % 1;
-  const { tone, fair, coiled, folded } = look ?? drawLook(lookOf('europe'), random(), random(), random(), kinds());
-  const colours = { ...COLOURING[tone - 1], ...fair && FAIR };
+  const { tone, origin, fair, coiled, folded } = look ?? drawLook(lookOf('europe'), random(), random(), random(), kinds());
+  const { hair: black, eyes: dark } = COLOURING[3], colours = { ...COLOURING[tone - 1], ...hasBlackHair(origin) && tone < 4 && { hair: black, eyes: dark }, ...fair && FAIR };
   const styles = STYLES[sex][coiled ? 'coiled' : age < 55 ? 'young' : 'old'];
   // Men who lose their hair often shave what is left. Most keep a shadow of it.
   const ageing = ageingOf(years), { thinning } = ageAmounts({ age, sex, ageing });
@@ -179,9 +179,8 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   }
   if (age > 60 && things() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
 
-  const origin = { folded, coiled: coiled && tone > 2 };
-  const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);
-  const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
+  const { morphs, face } = faceOf(sex, features, dimensions?.bmi, { origin, folded }), uneven = asymmetryOf(sex, age, features);
+  const kind = kindOf(sex, kinds, dimensions?.bmi, { origin, folded });
   // Lips from as pale as the skin around them to a deep red, paler on men.
   const lips = +((kinds() + kinds()) * (sex === 'male' ? .33 : .45)).toFixed(2);
   if (features() < PARTED_RIGHT) hair.mirror = true;

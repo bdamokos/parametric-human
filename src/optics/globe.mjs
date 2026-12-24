@@ -1,11 +1,11 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MeshPhysicalMaterial, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { MAGNIFIED } from './anatomy.mjs';
-import { causticMap } from './caustic.mjs';
+import { tracedLight } from './caustic.mjs';
 import { filmEye } from './film.mjs';
 import { eyeMaterial } from './material.mjs';
 import { paintedEye } from './painted.mjs';
-import { holdTexture, irisMap, irisTone, scleraMap } from './pigment.mjs';
+import { holdTexture, irisMap, irisTone, whiteMap } from './pigment.mjs';
 
 const FRONT = new Vector3(0, 0, 1);
 const { acos, cos, sin, sqrt, min, max, abs, hypot, PI } = Math;
@@ -115,7 +115,7 @@ function paint(geometry, shape, eyes, tone) {
 
 // `traced` picks the refracting eye. Returns the pupil control and, for a
 // traced eye, the uniforms that follow the lids.
-export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) {
+export function* fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) {
   const { eyes } = figure.meta, source = mesh.geometry, material = mesh.material, tone = irisTone(recipe.irisHex);
   release(() => {
     mesh.geometry = source;
@@ -127,8 +127,9 @@ export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) 
     mesh.material = own(new MeshPhysicalMaterial({ name: material.name, vertexColors: true, roughness: .16, ior: 1.336, clearcoat: .5, clearcoatRoughness: .05 }));
     return { dilate: paint(geometry, shape, eyes, tone) };
   }
-  const maps = { iris: own(holdTexture(irisMap)).texture, white: own(holdTexture(scleraMap)).texture };
-  maps.caustic = own(causticFor(shape)).texture;
+  const maps = { iris: own(yield* holdTexture(irisMap)).texture, white: own(yield* holdTexture(whiteMap)).texture };
+  maps.caustic = own(yield* causticFor(shape)).texture;
+  yield;
   const live = mesh.material = own(eyeMaterial(shape, tone, maps, figure.years?.eyes));
   mesh.geometry = eyeballs(source, eyes, shape, figure.atLeast('eyes', 'fine') ? 96 : 56);
   // Skin shadows blend in at the lids, so the ball itself casts none.
@@ -157,6 +158,6 @@ export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) 
 const tables = new Map();
 function causticFor(shape) {
   const key = [shape.radius, shape.irisAngle, shape.cornea].map(v => v.toFixed(5)).join();
-  if (!tables.has(key)) tables.set(key, () => causticMap(shape));
+  if (!tables.has(key)) tables.set(key, () => tracedLight(shape));
   return holdTexture(tables.get(key));
 }

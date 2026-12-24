@@ -36,12 +36,17 @@ function follow(mesh, pitch) {
 
 // The lashes stand on the solved rim. `at` runs from the inner to the outer
 // corner and the frame leans with the lid, so they point down once it closes.
-function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, lost = 0) {
+function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, lost = 0, white) {
   const random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
   for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, dense ? 1 : .8)) {
     if (!lost || fallen() >= lost) strands.push({ ...lash, row, e, sign: e ? -1 : 1 });
   }
   whiten(strands, material.color, .3 * grey, 6011);
+  // Most lashes on a lid without pigment are white.
+  if (white) {
+    const pale = rows.map(([, samples]) => samples.map(white));
+    whiten(strands, material.color, ({ row, at }) => .75 * pale[row][round(at * (pale[row].length - 1))], 6029);
+  }
   const lines = contact.track(rows.map(([, samples]) => samples)), lengths = rows.map(() => 0), count = rows[0][1].length;
   // Write the root, then the axes along the lid, up and out.
   function frame({ row, e, at, spread, depth, sign }, axes) {
@@ -163,18 +168,25 @@ function surface(mesh) {
   return { anchor, refresh };
 }
 
-function fitBrows(card, body, family, { tint, density, grey }, dense, { add }, bald, lost = 0) {
+function* fitBrows(card, body, family, { tint, density, grey }, dense, { add }, { bald, white } = {}, lost = 0) {
   const skin = surface(body), brow = surface(card), random = randomSource(3301), fallen = randomSource(4519);
   const root = rootOnSkin(card, body, skin.anchor);
   card.renderOrder = -4;
-  let hairs = [1, -1].flatMap(sign => brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density)), fresh = false;
-  if (bald || lost) for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
+  let hairs = [], fresh = false;
+  for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density));
+  yield;
+  if (bald || white || lost) for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
   if (lost) hairs = hairs.filter(() => fallen() >= lost);
-  if (bald) {
-    // None grow through a scar. The roots are known once the knots have a place.
+  if (bald || white) {
+    // None grow through a scar or lie across it. The roots are known once the knots have a place.
     skin.refresh(true);
     fresh = brow.refresh(true);
-    hairs = hairs.filter(({ knots }) => !bald(knots[0]));
+    const p = new Vector3(), clear = ({ knots }) => {
+      for (let s = 0; s < .8 * (knots.length - 1); s += .25) if (bald(p.lerpVectors(knots[Math.floor(s)], knots[Math.floor(s) + 1], s % 1))) return false;
+      return true;
+    };
+    if (bald) hairs = hairs.filter(clear);
+    if (white) whiten(hairs, tint, ({ knots }) => .8 * white(knots[0]), 7043);
   }
   const trace = sweep(add, hairMaterial('Human_brow_fibres', tint), whiten(hairs, tint, grey, 7027), dense ? 5 : 3, dense ? 4 : 3);
   return shifted => {
@@ -186,7 +198,7 @@ function fitBrows(card, body, family, { tint, density, grey }, dense, { add }, b
 
 // Seat the lids of every body level on the turning eyes. Call `pose` after the
 // gaze and the expression are set. It returns true if anything moved.
-export function fitLids(figure, shape, uniforms, tools) {
+export function* fitLids(figure, shape, uniforms, tools) {
   const { release } = tools;
   const matrix = new Matrix4();
   const { bones, lod, meta } = figure, bodies = lod.map(level => level.find(mesh => /^LOD[01]_body$/.test(mesh.name)));
@@ -204,6 +216,7 @@ export function fitLids(figure, shape, uniforms, tools) {
       releaseShared(own, source);
     });
   }
+  yield;
   const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression));
 
   // Turn of each eye in the fitted frame, from the joints themselves, so any
@@ -222,10 +235,14 @@ export function fitLids(figure, shape, uniforms, tools) {
     const grey = (figure.years?.grey ?? 0) ** 1.2 * .92;
     const shade = (hex, share) => hair ? new Color(hex).lerp(hair, share) : new Color(hex);
     const brow = { ...given, tint: given.color ?? shade(0x39251d, .36), grey };
+    yield;
     const tissue = fitTissue(lids, shape, tone, tools);
     if (tissue) parts.push(tissue);
-    const { brows: bare = 0, lashes: fallen = 0 } = figure.hairLoss?.lost ?? {};
-    if (fallen < .97) parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', shade(0x1d1310, .3)), dense, tools, grey, fallen).trace);
+    yield;
+    const { brows: bare = 0, lashes: fallen = 0 } = figure.hairLoss?.lost ?? {}, corner = new Vector3();
+    const white = figure.skin?.white && (sample => figure.skin.white(sample.reduce((p, [i, w]) => p.addScaledVector(corner.fromBufferAttribute(body.geometry.attributes.position, i), w), new Vector3())));
+    if (fallen < .97) parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', shade(0x1d1310, .3)), dense, tools, grey, fallen, white).trace);
+    yield;
     const find = name => lod[0].find(mesh => mesh.name === 'LOD0_' + name), strip = find('lashes');
     if (strip) {
       // The fibres take the place of the imported strip.
@@ -238,11 +255,12 @@ export function fitLids(figure, shape, uniforms, tools) {
       });
     }
     if (find('brows')) {
-      arch = fitBrows(find('brows'), body, meta.family, brow, dense, tools, figure.skin?.bald, bare);
+      arch = yield* fitBrows(find('brows'), body, meta.family, brow, dense, tools, figure.skin ?? undefined, bare);
       // Far away the card is the brow. The coarser skin may rise through it.
       lod[1].push(find('brows'));
       Object.assign(find('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
     }
+    yield;
     // Close up the hairs carry the brow and the card is the down between them.
     // Smaller copies of the card's map thin out the tail, so lift it far away.
     if (find('brows')) card = paintBrows(find('brows').material, { ...brow, lost: bare });

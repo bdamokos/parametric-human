@@ -142,8 +142,9 @@ export function filmEye(figure, mesh, shape, live) {
   // The iris follows the pupil, so it is built for the pose at hand.
   function irisLayers(pupil, side) {
     const depth = rho => iris.depth - iris.fall * rho * rho, offset = side ? .37 : 0;
-    // The root of a wide iris stays inside the white.
-    const inside = .985 * Math.sqrt(shape.radius ** 2 - depth(1.3) ** 2) / iris.radius;
+    // The root of a wide iris stays inside the white: rho at .985 of the radius.
+    const bend = iris.fall ** 2, slope = iris.radius ** 2 - 2 * iris.depth * iris.fall, rest = iris.depth ** 2 - (.985 * shape.radius) ** 2;
+    const inside = Math.sqrt((Math.sqrt(slope ** 2 - 4 * bend * rest) - slope) / (2 * bend));
     const rings = [...range(pupil, 1, 24), 1.04, 1.08, 1.2, 1.3].filter(rho => rho < inside);
     if (inside < 1.3) rings.push(inside);
     const disc = lathe(rings, 160, rho => [rho * iris.radius, depth(rho)],

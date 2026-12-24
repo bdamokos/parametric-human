@@ -8,37 +8,47 @@
 // orbicularis oculi and oris, zygomaticus and mentalis.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RGFormat } from 'three';
 import { bell, chartAt, random, smooth, UNIT, uvAt, WINDOW } from './chart.mjs';
+import { finish, rows } from '../shared/pose-grid.mjs';
 
 const { abs, cos, exp, floor, hypot, max, min, PI, sin } = Math;
 export const DEEP = 2;    // millimetres that a full scale height stands for
+export const SOFT = 1.8;   // millimetres over which a fold down a relaxed face is rounded
+export const FULL = 2.2;   // how much deeper such a valley is drawn, since rounding takes from its depth
+export const NARROW = [.56, .78]; // opening at which it begins to draw in, and at which it is a narrow line
 const SLOPE = 2;           // steepest slope the map can hold
-const METRES = UNIT / 1000 / .3; // metres to one unit of UV
+export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
 const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.121, .572], [.124, .606]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its
-// corner, the frown by the corrugators.
+// corner, the frown by the corrugators. Targets in `led` turn the cheek over the
+// whole fold at once. There the triangles beside it are pressed unevenly, which
+// would break the line into pieces, so `by` alone says how far it opens.
 const PULLS = [
-  { path: SMILE, from: .6, to: .54, by: { smile: .14, expr_smile_duchenne: .2, expr_smile_social: .15, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 } },
+  { path: SMILE, from: .62, to: .56, by: { smile: .08, expr_smile_duchenne: .09, expr_smile_social: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
   { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } },
 ];
 
-/** Pressure across the lines that run down the face which a target adds to what the surface shows. */
+/**
+ * Pressure across the lines that run down the face which a target adds to what
+ * the surface shows, and the share of the surface's own that it replaces.
+ */
 export function foldPull(name, s, y) {
   const [, whole, side] = /^(.+?)(_[lr])?$/.exec(name);
-  if (side && (side === '_l') !== s > 0) return 0;
-  let sum = 0;
-  for (const { path, from, to, by } of PULLS) if (by[whole]) {
+  if (side && (side === '_l') !== s > 0) return [0, 0];
+  let sum = 0, instead = 0;
+  for (const { path, from, to, by, led } of PULLS) if (by[whole]) {
     let near = Infinity;
     for (let i = 0; i + 1 < path.length; i++) {
       const [[a, b], [c, d]] = [path[i], path[i + 1]], t = max(0, min(1, ((abs(s) - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
       near = min(near, hypot(abs(s) - a - t * (c - a), y - b - t * (d - b)));
     }
     sum += by[whole] * smooth(.05, .02, near) * smooth(from, to, y);
+    if (led?.includes(whole)) instead = max(instead, smooth(.05, .02, near));
   }
-  return sum;
+  return [sum, instead];
 }
 
 function anatomy() {
@@ -67,20 +77,20 @@ function anatomy() {
   // Frown: two lines that lean towards each other between the heads of the brows,
   // one long and deep, one short. Full pads stand beside them, and finer lines
   // end at other heights.
-  line(down, 1.25, .9, [[.0245, .342], [.021, .318], [.0215, .291], [.0265, .262]], { both: false, ends: [.3, .65], swell: .62, wander: .6, soft: .45 });
-  line(down, .85, .75, [[-.027, .334], [-.0235, .316], [-.0225, .3], [-.0245, .281]], { both: false, ends: [.4, .6], swell: .55, wander: .7, soft: .5 });
+  line(down, 1.25, .9, [[.0245, .342], [.021, .318], [.0215, .291], [.0265, .262]], { both: false, ends: [.45, .65], swell: .42, wander: .6, soft: .62 });
+  line(down, .85, .75, [[-.027, .334], [-.0235, .316], [-.0225, .3], [-.0245, .281]], { both: false, ends: [.45, .6], swell: .36, wander: .7, soft: .64 });
   line(down, .3, .55, [[.041, .309], [.0445, .295], [.0495, .279]], { both: false, ends: [.4, .6] });
   line(down, .24, .5, [[-.0405, .318], [-.0435, .299], [-.0505, .27]], { both: false, ends: [.3, .7] });
   // Root of the nose, and the slanting lines on its sides.
-  for (const [y, d] of [[.317, .4], [.335, .42], [.352, .22]]) line(across, d, 1, [[-.03, y - .006], [0, y], [.03, y - .006]], { both: false, soft: .5 });
+  for (const [y, d] of [[.317, .22], [.335, .3], [.352, .2]]) line(across, d, 1, [[-.03, y - .006], [0, y], [.03, y - .006]], { both: false, soft: .5 });
   line(across, .34, .8, [[.022, .347], [.038, .36], [.052, .381]]);
   line(across, .3, .8, [[.02, .368], [.036, .383], [.048, .405]]);
   line(across, .2, .7, [[.024, .392], [.035, .402], [.044, .42]]);
   // Crow's feet fan out from a centimetre beside the corner of the eye. Each
-  // starts at its own distance, the lowest bend down over the cheekbone, and
+  // starts at its own distance, the lowest bend a little towards the cheekbone, and
   // finer lines lie between.
-  for (const [angle, from, to, depth, bend] of [[-33, .036, .082, .34, -.22], [-16, .031, .099, .62, -.1], [3, .035, .104, .66, .1], [21, .032, .1, .6, .32], [41, .036, .094, .44, .55],
-    [-24, .058, .092, .15, -.12], [-7, .05, .088, .18, .02], [12, .061, .104, .17, .16], [31, .054, .087, .15, .35]]) {
+  for (const [angle, from, to, depth, bend] of [[-33, .034, .08, .34, -.18], [-16, .029, .097, .62, -.08], [3, .032, .102, .66, .05], [20, .029, .097, .6, .13], [37, .032, .088, .44, .2],
+    [-24, .058, .092, .15, -.1], [-7, .05, .088, .18, .02], [12, .061, .104, .17, .08], [28, .054, .085, .15, .15]]) {
     const points = [];
     for (let i = 0; i <= 4; i++) {
       const r = from + (to - from) * i / 4, a = angle * PI / 180 + bend * (i / 4) ** 2;
@@ -170,10 +180,12 @@ const traced = () => drawn ??= (() => {
  * Height of the fully open creases in millimetres, as two square images over
  * the window of the face. Rows run along V and columns along U.
  */
-export function creaseHeights(size) {
+export const creaseHeights = size => finish(measuredCreases(size));
+function* measuredCreases(size) {
   const layers = [new Float32Array(size * size), new Float32Array(size * size)];
   const texel = METRES * 1000 * WINDOW.size / size; // millimetres
   const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size), outer = new Float32Array(size * size), way = new Float32Array(size * size);
+  let seen = 0;
   for (const { layer, depth, width, swell, soft, roll, turn, path } of traced()) {
     const reach = max((4.6 + 2.6 * soft) * width, roll && 5 * turn), touched = [];
     // Samples closer than a third of the half width add nothing. Each stands
@@ -183,6 +195,10 @@ export function creaseHeights(size) {
       const [x, y, strength, tx, ty, t] = path[k], before = path[k - step] ?? path[k], after = path[k + step] ?? path[k];
       const [u, v] = uvAt(x / UNIT, y / UNIT), px = (u - WINDOW.u) / WINDOW.size * size - .5, py = (v - WINDOW.v) / WINDOW.size * size - .5;
       const r = reach / texel;
+      if ((seen += (2 * r + 1) ** 2) > 98304) {
+        seen = 0;
+        yield;
+      }
       for (let j = max(0, Math.ceil(py - r)); j <= min(size - 1, floor(py + r)); j++) {
         for (let i = max(0, Math.ceil(px - r)); i <= min(size - 1, floor(px + r)); i++) {
           const o = j * size + i, a = (i - px) * texel, b = (j - py) * texel, on = a * ty - b * tx, along = max(0, abs(on) - half), beside = a * tx + b * ty;
@@ -198,8 +214,10 @@ export function creaseHeights(size) {
       }
     }
     const out = layers[layer];
-    for (const o of touched) {
-      const x = nearest[o] / width;
+    yield;
+    for (let n = 0; n < touched.length; n++) {
+      if (n % 32768 === 32767) yield;
+      const o = touched[n], x = nearest[o] / width;
       // A narrow floor in a soft valley, and skin that rounds up on both sides.
       const wall = (1 - soft) * exp(-1.5 * x * x / (.35 + x)) + soft * exp(-x * x / 3.2);
       const shoulder = swell * exp(-(((x - 2.1 - 1.4 * soft) / (1.05 + .6 * soft)) ** 2)) * (1 - x * width / reach);
@@ -221,7 +239,7 @@ export function creaseHeights(size) {
   return layers;
 }
 
-function finish(texture) {
+function filtered(texture) {
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
@@ -234,20 +252,22 @@ function finish(texture) {
 const maps = new Map();
 
 /** Slopes and heights of both layers, shared by all figures of one level. */
-export function creaseMaps(size = 1024) {
+export function* creaseMaps(size = 1024) {
   if (maps.has(size)) return maps.get(size);
-  const layers = creaseHeights(size), slopes = new Uint8Array(4 * size * size), heights = new Uint8Array(2 * size * size);
+  const layers = yield* measuredCreases(size), slopes = new Uint8Array(4 * size * size), heights = new Uint8Array(2 * size * size);
   const texel = METRES * 1000 * WINDOW.size / size, code = x => Math.round(127.5 + 127.5 * max(-1, min(1, x)));
-  layers.forEach((h, layer) => {
-    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+  for (const [layer, h] of layers.entries()) yield* rows(size, j => {
+    for (let i = 0; i < size; i++) {
       const o = j * size + i, left = h[i ? o - 1 : o], right = h[i < size - 1 ? o + 1 : o], low = h[j ? o - size : o], high = h[j < size - 1 ? o + size : o];
       slopes[4 * o + 2 * layer] = code((right - left) / (2 * texel * SLOPE));
       slopes[4 * o + 2 * layer + 1] = code((high - low) / (2 * texel * SLOPE));
       heights[2 * o + layer] = code(h[o] / DEEP);
     }
   });
+  // Another figure may have drawn them in the meantime.
+  if (maps.has(size)) return maps.get(size);
   const result = {
-    slopes: finish(new DataTexture(slopes, size, size, RGBAFormat)), heights: finish(new DataTexture(heights, size, size, RGFormat)),
+    slopes: filtered(new DataTexture(slopes, size, size, RGBAFormat)), heights: filtered(new DataTexture(heights, size, size, RGFormat)),
     // Multiply a coded slope with this to get metres per unit of UV.
     gradient: SLOPE * METRES,
   };
@@ -259,10 +279,11 @@ export function creaseMaps(size = 1024) {
 // direction is stored at twice its angle, because a line has no sign.
 const GRID = 72, FIELD = { s: .3, top: 0, bottom: .86 };
 let field;
-function directions() {
+export function* directions() {
   if (field) return field;
-  field = new Float32Array(GRID * GRID * 4);
+  const found = new Float32Array(GRID * GRID * 4);
   for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
+    if (!i) yield;
     const x = FIELD.s * (2 * i / (GRID - 1) - 1) * UNIT, y = (FIELD.top + (FIELD.bottom - FIELD.top) * j / (GRID - 1)) * UNIT, o = 4 * (j * GRID + i);
     // Without a line nearby, layer 0 opens up and down and layer 1 sideways.
     const sum = [-.02, 0, .02, 0];
@@ -274,14 +295,14 @@ function directions() {
       sum[2 * layer] += w * (ty * ty - tx * tx);
       sum[2 * layer + 1] += w * -2 * tx * ty;
     }
-    field.set(sum, o);
+    found.set(sum, o);
   }
-  return field;
+  return field = found;
 }
 
 /** Unit vectors on the map across the creases of both layers, `[s0, y0, s1, y1]`. */
 export function openingAt(u, v, out = [0, 1, 1, 0]) {
-  const [s, y] = chartAt(u, v), grid = directions();
+  const [s, y] = chartAt(u, v), grid = field ?? finish(directions());
   const fx = min(GRID - 1.001, max(0, (s / FIELD.s + 1) / 2 * (GRID - 1))), fy = min(GRID - 1.001, max(0, (y - FIELD.top) / (FIELD.bottom - FIELD.top) * (GRID - 1)));
   const i = floor(fx), j = floor(fy), a = fx - i, b = fy - j;
   for (let layer = 0; layer < 2; layer++) {
@@ -297,15 +318,16 @@ export function openingAt(u, v, out = [0, 1, 1, 0]) {
 }
 
 // How far lines stand open on a relaxed face. A young face keeps the pleats of
-// the lips and a trace of the smile folds. Age leaves the others behind, each
-// group at its own pace: `age` is one share for all, or one for each group.
+// the lips and next to nothing of the smile folds. Age leaves
+// the others behind, each group at its own pace: `age` is one share for all, or
+// one for each group.
 // `own` makes some lines of a person deeper than others.
 const groups = ['front', 'outer', 'under', 'frown', 'smile', 'mouth', 'lips', 'neck'];
 export function lasting(s, y, age, own = () => 1) {
   const d = abs(s), here = own(s, y), L = typeof age === 'number' ? Object.fromEntries(groups.map(name => [name, name === 'neck' ? .5 * age : age])) : age;
   const all = groups.reduce((sum, name) => sum + L[name], 0) / groups.length;
   const lips = bell(y, .582, .03) * smooth(.075, .05, d);
-  const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y);
+  const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y) * (1 - .5 * smooth(.49, .575, y));
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
   const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
   const outer = smooth(.15, .17, d) * smooth(.25, .22, d) * bell(y, .35, .06);
@@ -315,7 +337,7 @@ export function lasting(s, y, age, own = () => 1) {
   const throat = smooth(.725, .765, y) * smooth(.24, .18, d), cheek = smooth(.105, .13, d) * smooth(.25, .22, d) * smooth(.42, .47, y) * smooth(.7, .65, y);
   return [
     min(1, .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .55 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
-    min(1, .6 * lips + .13 * smile + .015 * frown + here * (.85 * L.smile * smile + .45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .8 * L.mouth ** 2 * cheek + .16 * all)),
+    min(1, .6 * lips + min(.56, .04 + here * (.34 * L.smile + .22 * L.mouth)) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .8 * L.mouth ** 2 * cheek + .16 * all)),
   ];
 }
 

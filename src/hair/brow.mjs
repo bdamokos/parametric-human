@@ -4,17 +4,18 @@
 import { MathUtils } from 'three';
 import { generator } from '../strands.mjs';
 import { v } from './kit.mjs';
-import { scalpOf } from './short.mjs';
+import { measureSkin } from './short.mjs';
 
 const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep } = MathUtils;
 
 // `part` is the angle at which the parting meets the forehead. On a side with
 // `tuck` the hairline runs open from the brow to the ear, over which its hairs
 // comb back.
-export function brow({ cards }, figure, fit, low, { part = 0, seed = 1, tuck = 0 }) {
+export function* brow({ cards }, figure, fit, low, { part = 0, seed = 1, tuck = 0 }) {
   if (!cards) return;
-  const { at, inside, outline, ear } = scalpOf(figure, fit), random = generator(seed), first = cards.positions.length / 3, count = (low ? 36 : cards.studio ? 420 : 240) * (tuck ? 1.8 : 1), { colors } = cards;
+  const { at, inside, outline, ear } = yield* measureSkin(figure, fit), random = generator(seed), first = cards.positions.length / 3, count = (low ? 36 : cards.studio ? 420 : 240) * (tuck ? 1.8 : 1), { colors } = cards;
   for (let i = 0; i < count; i++) {
+    if (!(i % 32)) yield;
     const u = (i + random()) / count, a = tuck ? tuck * lerp(.12, ear.front + .1, u) : lerp(-1.08, 1.08, u), side = tuck || (a + .06 * (random() - .5) < part ? -1 : 1), y = outline(a) - .014 + (tuck ? .26 : .2) * random() ** (tuck ? 1.2 : 1.5);
     const pick = random(), long = random(), rise = random(), slope = random(), wave = 2 * PI * random(), wide = random();
     const root = v(sqrt(1 - y * y) * sin(a), y, sqrt(1 - y * y) * cos(a)), rim = inside(root);

@@ -221,8 +221,8 @@ function shaded(material, hair) {
 
 // The strands of a style: `kind` is one of the structures in fibres.mjs and
 // `width` the spread of its highlights, from sleek to matt.
-export function strandMaterial(id, color, studio, own, { kind = 'straight', width = kind === 'straight' ? .38 : .5 } = {}) {
-  const { map, flow } = atlas(kind, studio ? 2048 : 1024);
+export function* strandMaterial(id, color, studio, own, { kind = 'straight', width = kind === 'straight' ? .38 : .5 } = {}) {
+  const { map, flow } = yield* atlas(kind, studio ? 2048 : 1024);
   own(flow);
   return own(shaded(new MeshStandardMaterial({
     name: 'Hair_' + id + '_cards', color, vertexColors: true, roughness: .8, map: own(map), side: DoubleSide, alphaTest: .35, alphaToCoverage: true,
@@ -293,7 +293,7 @@ const margin = 8, directions = [[0, 1, 0], [.8, .6, 0], [-.8, .6, 0], [0, .6, .8
 // The cells that light from each direction crosses on its way in, and how much
 // of the way each stands for. They stay within the margin of the grid.
 const crossed = directions.flatMap(d => [1.3, 2.4, 3.8, 5.6].map(step => [d.map(x => Math.round(step * x)), step < 2 ? 1 : 1.5]));
-export function shade(parts, { centre, radii }, light = 0, tint) {
+export function* shade(parts, { centre, radii }, light = 0, tint) {
   const strongest = tint && max(tint.r, tint.g, tint.b), warm = (tint?.toArray() ?? [1, 1, 1]).map(c => 1 + 1.5 * light * (1 - c / (strongest || 1)));
   // Solid locks are too coarse to need the finer grid.
   const cell = parts.some(part => part.uv) ? 7 : 10;
@@ -310,9 +310,11 @@ export function shade(parts, { centre, radii }, light = 0, tint) {
   const counts = new Float32Array(size[0] * size[1] * size[2]);
   // Spread the area of each triangle over the cells it covers. Cards are
   // partly open, the solid body is not.
-  const facings = parts.map(({ positions: p, triangles, uv }) => {
+  const facings = [];
+  for (const { positions: p, triangles, uv } of parts) {
     const own = new Float32Array(p.length), fine = (.8 * cell) ** 2;
     for (let k = 0; k < triangles.length; k += 3) {
+      if (!(k % 49152)) yield;
       const a = 3 * triangles[k], b = 3 * triangles[k + 1], c = 3 * triangles[k + 2];
       const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
       const mx = uy * wz - uz * wy, my = uz * wx - ux * wz, mz = ux * wy - uy * wx, area = .5 * hypot(mx, my, mz);
@@ -330,8 +332,9 @@ export function shade(parts, { centre, radii }, light = 0, tint) {
         counts[x + nx * y + layer * z] += amount;
       }
     }
-    return own;
-  });
+    facings.push(own);
+  }
+  yield;
   // The skull behind the hair takes as much light away as the hair does. No way
   // out of the groom leads through the head.
   const head = new Uint8Array(counts.length);
@@ -353,6 +356,7 @@ export function shade(parts, { centre, radii }, light = 0, tint) {
   const [field, spare] = blur(counts, new Float32Array(counts.length));
   for (let i = 0; i < spare.length; i++) spare[i] = head[i] ? 1.2 : min(field[i], 1.2);
   const [solid] = blur(spare, new Float32Array(counts.length));
+  yield;
   // What each cell sees: the light that reaches it from each direction through
   // the hair, and the way out of the groom.
   const ways = directions.length, steps = crossed.length / ways, wide = ways + 3, views = new Float32Array(wide * counts.length), seen = new Uint8Array(counts.length);
@@ -409,11 +413,13 @@ export function shade(parts, { centre, radii }, light = 0, tint) {
     }
     return open / total;
   }
-  parts.forEach((part, k) => {
+  for (const [k, part] of parts.entries()) {
+    yield;
     const { positions: p, triangles, uv, colors, grain, round, fine } = part, count = p.length / 3, own = facings[k];
     const normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count), reached = part.light = new Float32Array(count);
     const course = courses(p, triangles, uv, grain, round > 1), share = round ?? (uv ? .45 : .7);
     for (let i = 0; i < count; i++) {
+      if (!(i % 8192)) yield;
       const a = 3 * i, seen = shadeAt(p[a], p[a + 1], p[a + 2], own, normals, a, share);
       let x = course[a], y = course[a + 1], z = course[a + 2], long = hypot(x, y, z);
       if (long < 1e-6) {
@@ -456,5 +462,5 @@ export function shade(parts, { centre, radii }, light = 0, tint) {
       }
     }
     if (!uv && !(part.bind?.[0] >= 0)) outward(p, triangles, normals);
-  });
+  }
 }
