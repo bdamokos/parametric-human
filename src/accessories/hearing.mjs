@@ -368,7 +368,7 @@ function device(id) {
     draw(implant ? 'hook' : 'tube', '#e4e6dc', pipe(hook, width, { steps: count(implant ? 30 : 48), sides: count(12) }),
       .04, .16, { kind: 'vinyl', transparent: true, opacity: implant ? .49 : classic ? .38 : .24, depthWrite: false });
     fitHair(context, ear, contacts, coil, cover);
-  }, { measure: skinOnly });
+  }, { measure: skinOnly, options: implant ? ['finish', 'hairCover', 'coilColor'] : ['finish'] });
 }
 
 export const parts = {
