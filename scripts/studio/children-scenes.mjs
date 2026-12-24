@@ -20,7 +20,7 @@ const looks = [
   { base: '4', skinHex: '#dba888', hair: { id: 'french_bob', color: '#8a6038' }, outfit: 'dress', irisHex: '#6b8a9c', ...own(1, { nose_tilt: .6, cheeks: .5, lips: -.3 }), skin: { freckles: .45 } },
   { base: '7', skinHex: '#cf9d7e', hair: { id: 'textured_crop', color: '#6b4a32' }, outfit: 'sweatshirt', irisHex: '#5f6a55', ...own(2, { brow_height: .5, chin_height: .4, nose_length: .3, eye_distance: -.3 }) },
   { base: '10', skinHex: '#8d5b41', hair: { id: 'twin_braids', color: '#241815' }, outfit: 'hoodie', irisHex: '#35261b', ...own(3, { nose_width: .4, lips: .5, eye_distance: .4, cheekbones: .4 }) },
-  { base: '13', skinHex: '#b98560', hair: { id: 'side_part', color: '#2a1d18' }, outfit: 'jacket', irisHex: '#3a2a1e', ...own(4, { nose_bridge: .6, jaw_width: .5, brow_height: -.5, brow_ridge: .4 }) },
+  { base: '13', skinHex: '#b98560', hair: { id: 'side_part', mirror: true, color: '#2a1d18' }, outfit: 'jacket', irisHex: '#3a2a1e', ...own(4, { nose_bridge: .6, jaw_width: .5, brow_height: -.5, brow_ridge: .4 }) },
 ];
 const child = i => looks[i];
 
@@ -48,7 +48,7 @@ const portrait = (person, { pose = {}, ...more } = {}) => ({ people: [person], c
 
 const lineup = base => ({ people: ['sweatshirt', 'hoodie', 'dress', 'jacket'].map((outfit, i) => ({ base, outfit, asymmetry: looks[i].asymmetry, face: looks[(i + 2) % 4].face,
   skinHex: ['#cf9d7e', '#6f4733', '#dba888', '#b07c58'][i], irisHex: ['#5f6a55', '#2c2019', '#5d7f95', '#3a2a1e'][i], hair: [{ id: 'textured_crop', color: '#6b4a32' }, { id: 'afro', color: '#1f1613' },
-    { id: 'bob', color: '#b98b55' }, { id: 'side_part', color: '#241a16' }][i] })),
+    { id: 'bob', color: '#b98b55' }, { id: 'side_part', mirror: true, color: '#241a16' }][i] })),
 centre: [0, .7, 0], height: 1.6, width: 2000, pixels: 1200, prepare: waiting([
   { at: [-.95, 0, .25], look: 1, stance: { on: 'right', foot: [.04, .10], turn: 20 }, morphs: smiling, armOffset: { right: arm('r', 10, 26) } },
   { at: [-.31, .05, -.35], look: 0, stance: { on: 'left', foot: [.05, .03], turn: 24, shift: .045, drop: 6 }, morphs: amused, armOffset: { left: arm('l', -8, 4), right: arm('r', 5, 12) } },
