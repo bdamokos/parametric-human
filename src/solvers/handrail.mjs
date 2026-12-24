@@ -114,9 +114,10 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   const reach = (i, s) => grip(plan, s, middle(i)).wrist.distanceTo(path[last(i)]) / length;
   // No two holds are alike: from -1 to 1.
   const vary = (count, channel) => variability * clamp(.6 * sampleMotorNoise(count, { seed, channel, slowest: 1 }).value, -1, 1);
+  const far = () => EASY + .05 * vary(plan.holds.length, 90);
   // Furthest hold ahead that leaves the elbow well bent.
   const ahead = i => {
-    const s = beside(i), body = middle(i), easy = EASY + .05 * vary(plan.holds.length, 90);
+    const s = beside(i), body = middle(i), easy = far();
     let d = length;
     while (d > -.2 * length && !(reach(i, s + forward * d) < easy)) d -= .04 * length;
     const to = clamp(s + forward * d, .05, rail.length - .05);
@@ -241,19 +242,21 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   // The hand comes to the rail beside the walking body, glides on with it and
   // stops where the first hold can last longest.
   const glide = first => {
-    let best;
+    const ways = [];
     const even = path.map((_, j) => beside(j)).map((_, j, list) => { let sum = 0; for (let k = -6; k <= 6; k++) sum += list[clamp(j + k, 0, n - 1)]; return sum / 13; });
     for (let on = first + 9; on < Math.min(n - 1, first + 36); on += 3) {
       const most = ahead(on), shift = [0];
       if (most === null) continue;
       for (let j = on; j > Math.max(MOVE, first - 6); j--) shift.push(shift.at(-1) + (even[j] - even[j - 1]) * (1 - smooth((j - 1 - on) * STEP / .5 + 1)));
-      for (let to = most, touch = on; forward * (to - beside(on)) > .1 * length && touch > first + 6; to -= forward * .03) {
-        touch = on - Math.max(0, shift.findIndex((by, j) => { const s = to - by; return j + 1 === shift.length || s < .05 || s > rail.length - .05 || reach(on - j - 1, s - (shift[j + 1] - by)) > EASY + .05; }));
+      for (let to = most, touch = on; forward * (to - beside(on)) > .1 * length && touch > first; to -= forward * .03) {
+        touch = on - Math.max(0, shift.findIndex((by, j) => { const s = to - by; return j + 1 === shift.length || s < .05 || s > rail.length - .05 || reach(on - j - 1, s - (shift[j + 1] - by)) > far() + .05; }));
         let end = on;
         while (end < n - 1 && !tired(end, to)) end++;
-        if (touch <= first + 6 && !(best?.stay >= end - on)) best = { on, to, touch, stay: end - on, shift };
+        if (on - touch > 6) ways.push({ on, to, touch, stay: end - on, late: Math.max(0, touch - first - 6), shift });
       }
     }
+    // The wrist may tire before the arm does.
+    const best = ways.sort((a, b) => b.stay - 2 * b.late - a.stay + 2 * a.late).slice(0, 6).find(({ on, to, stay }) => take(on, to).end - on > .75 * stay);
     return best && { ...best, line: Array.from({ length: n }, (_, j) => -best.shift[clamp(best.on - j, 0, best.on - best.touch)]) };
   };
   const lead = climbs && i < n && glide(i);
@@ -478,6 +481,12 @@ function frame(finger, palm) {
 const blend = (a, b, u) => ({ thumb: a.thumb.clone().slerp(b.thumb, u), open: a.open.clone().slerp(b.open, u),
   fingers: b.fingers.map((chain, f) => chain.map((to, j) => a.fingers[f][j] + (to - a.fingers[f][j]) * u)) });
 
+function curlOf({ curl, curls, touch, until }, time) {
+  if (curl) return curl;
+  const x = clamp((Math.min(time, until) - touch) / STEP / CURL, 0, curls.length - 1), k = Math.floor(x);
+  return blend(curls[k], curls[k + 1] ?? curls[k], x - k);
+}
+
 // Call after evaluateLocomotionPose for the same second.
 export function evaluateHandrail(skeleton, plan, seconds) {
   if (!Number.isFinite(seconds)) throw new TypeError('Expected time in seconds');
@@ -547,8 +556,7 @@ export function evaluateHandrail(skeleton, plan, seconds) {
     target.fingerDir.set(1, 0, 0).applyQuaternion(turn); target.palmNormal.set(0, 1, 0).applyQuaternion(turn);
   }
   let result = solve();
-  const x = now.line && clamp((Math.min(time, now.until) - now.touch) / STEP / CURL, 0, now.curls.length - 1), k = Math.floor(x);
-  const curl = now.line ? blend(now.curls[k], now.curls[k + 1] ?? now.curls[k], x - k) : blend(before ? before.curl ?? before.curls.at(-1) : now.curl, now.curl, smooth(u)), wrap = () => bend(skeleton, plan, curl, result, open, open + (1 - open) * risen);
+  const curl = blend(curlOf(before ?? now, time), curlOf(now, time), smooth(u)), wrap = () => bend(skeleton, plan, curl, result, open, open + (1 - open) * risen);
   wrap();
   if (risen > 0) spare(skeleton, plan, risen);
   // A wrist at the end of its range lets the fingers hang: lift them over.
