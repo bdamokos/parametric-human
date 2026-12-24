@@ -5,6 +5,7 @@ import { checkObjectFields } from '../shared/object-fields.mjs';
 import { partVertices } from './rigid-motion.mjs';
 import { sipPath } from './rim.mjs';
 import { mealPath } from './meal-motion.mjs';
+import { draw, keyOf } from './seeded.mjs';
 import { clamp, DEG, finite, positive, triple, unit } from './vectors.mjs';
 
 export const vec = a => new Vector3().fromArray(a);
@@ -48,7 +49,7 @@ export function readObject(object, hand = 'right') {
   return { parts, grips, weight, carry, baseY, ...path };
 }
 
-function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, returnSeconds = 0 }, grips) {
+function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, returnSeconds = 0, seed }, grips) {
   const up = vec(unit(triple(axis, 'turn axis')));
   const travel = finite(angleDeg, 'angleDeg') * DEG;
   const count = Math.ceil(positive(Math.abs(angleDeg), 'angular travel') / positive(strokeDeg ?? Math.abs(angleDeg), 'strokeDeg'));
@@ -63,40 +64,55 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   if (finite(torqueNm, 'torqueNm') < 0 || finite(rise, 'rise') < 0) throw RangeError('Negative resistance or lift');
   const effort = clamp(torqueNm / 1.5, 0, 1);
   const threaded = finite(pitch, 'pitch') !== 0;
-  const step = travel / count, drive = .26 + Math.abs(step) * .35 + effort * (threaded ? .46 : .15);
+  const varied = threaded && count > 1 && seed !== undefined;
+  const key = keyOf(seed);
+  // Use the full first stroke against the seal. Divide the unused
+  // travel between later strokes, leaving a short last turn.
+  const step = varied ? Math.sign(travel) * strokeDeg * DEG : travel / count;
+  const shares = Array.from({ length: count }, (_, i) => !i ? 0
+    : i === count - 1 ? 2 : .15 + draw(key, i));
+  const spare = (count * step - travel) / (shares.reduce((a, b) => a + b) || 1);
+  const drive = .26 + Math.abs(step) * .35 + effort * (threaded ? .46 : .15);
   const reset = threaded ? .56 : .55, start = .12 + .38 * effort;
   const resistance = .16 * effort;
   // The seal takes the load once. As the lid frees, each following
   // stroke needs less time and less counterpressure from the other hand.
-  let end = 0;
+  let end = 0, turned = 0;
   const strokes = Array.from({ length: count }, (_, i) => {
-    const begin = end + (i ? reset : 0);
+    const begin = end, before = turned;
+    const angle = varied ? step - shares[i] * spare : step;
+    turned += angle;
     const load = i === 0 ? effort : effort * .32 * (1 - i / count);
-    const length = i === 0 ? drive + resistance : drive - (threaded ? .46 * (effort - load) : 0);
-    end = begin + length;
-    return { begin, length, load };
+    const length = i === 0 ? drive + resistance : varied
+      ? (.26 + Math.abs(angle) * .35 + .46 * load) * (i === count - 1 ? .84 : .94 + .16 * draw(key, i, 1))
+      : drive - (threaded ? .46 * (effort - load) : 0);
+    const backTime = varied && i ? .6 * length : reset;
+    const pause = varied && i ? .025 + .08 * draw(key, i, 2) : 0;
+    end = begin + length + (i < count - 1 ? backTime + pause : 0);
+    return { begin, before, angle, length, backTime, load };
   });
   const duration = start + end + (rise ? .5 : 0) + (returnSeconds ? .14 + positive(returnSeconds, 'returnSeconds') : 0);
   if (returnSeconds && (rise || count > 1)) throw RangeError('Spring return requires a single turn');
   const spread = threaded ? .76 : .53;
   return {
-    duration, effort, step, spread, reset, regrip: threaded && count > 1 && effort > 0,
+    duration, effort, step, spread, reset, varied, regrip: threaded && count > 1 && effort > 0,
     checkpoints: [0, start, start + drive + resistance, duration],
     at(t) {
       const elapsed = clamp(t - start, 0, end);
       const i = strokes.findLastIndex(s => s.begin <= elapsed);
-      const { begin, length, load } = strokes[i], u = elapsed - begin;
-      const wind = ease(u / length), back = (u - length) / reset;
+      const { begin, before, angle: arc, length, backTime, load } = strokes[i], u = elapsed - begin;
+      const wind = ease(u / length), back = (u - length) / backTime;
       const open = i === count - 1 ? 0 : spread * ease(back / .40) * ease((1 - back) / .40);
       const spring = returnSeconds ? ease((t - duration + returnSeconds) / returnSeconds) : 0;
-      const stroke = wind - ease((back - .06) / .88) - spring;
-      const angle = (i + wind - spring) * step;
+      const stroke = (wind - ease((back - .06) / .88) - spring) * arc / step;
+      const angle = before + (wind - spring) * arc;
       const lifted = ease((t - start - end) / .5);
       const offset = up.clone().multiplyScalar(pitch * angle / (2 * Math.PI) + rise * lifted);
       const force = i === 0 ? load * ease((t + .08) / start) * (1 - ease(u / drive))
         : load * ease(wind / .3) * ease((1 - wind) / .7);
       return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle, lifted,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
+        returning: varied && i > 0 ? open / spread : 0,
         // The finger path sets its own acceleration within this interval.
         loosened: i ? 1 : count > 1 ? clamp((back - .08) / .84, 0, 1) : 0,
         effort: force };
