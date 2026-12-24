@@ -180,8 +180,8 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
     if (k === 12) break;
     let done = true;
     for (let i = 0; i < DIGITS.length; i++) {
-      const [root, ...outer] = keys[i].map(key => patchGap(skeleton, key, surface));
-      let gap = Math.min(...outer), turn = gap / (.095 * length);
+      const root = patchGap(skeleton, keys[i][0], surface);
+      let gap = patchGap(skeleton, keys[i][1], surface, patchGap(skeleton, keys[i][2], surface)), turn = gap / (.095 * length);
       if (rests[i] === Infinity) {
         if (root < .001 && gap > .0003) {
           rests[i] = angles[i] + Math.min(0, root) / (.05 * length);

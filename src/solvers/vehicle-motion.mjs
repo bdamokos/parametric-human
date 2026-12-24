@@ -1,8 +1,9 @@
 // What the floor of a bus, a tram, a metro, a train or a ferry does between two stops.
-// No Three.js. Metres, seconds, radians, in the frame of the vehicle: +X left,
+// No Three.js. Metres, seconds, degrees, in the frame of the vehicle: +X left,
 // +Y up, +Z ahead. Sources: docs/passengers.md.
 import { sampleMotorNoise } from './motor-variability.mjs';
-import { clamp } from './footstep-plan.mjs';
+import { expectOptions } from '../shared/options.mjs';
+import { clamp, degree } from './footstep-plan.mjs';
 import { gravity } from './push-force.mjs';
 import { table } from './rolling.mjs';
 
@@ -15,13 +16,16 @@ export const vehicles = Object.freeze(Object.fromEntries(Object.entries({
   tram: { speed: 12, acceleration: 1, braking: 1.2, jerk: 1.1, shake: { up: .16, side: .2, from: .8, to: 7 } },
   metro: { speed: 18, acceleration: 1.1, braking: 1.1, jerk: .9, shake: { up: .14, side: .24, from: .8, to: 8 } },
   train: { speed: 28, acceleration: .55, braking: .7, jerk: .5, shake: { up: .13, side: .18, from: .6, to: 6 } },
-  ferry: { speed: 8, acceleration: .12, braking: .15, jerk: .1, shake: { up: .1, side: .03, from: 4, to: 12 }, waves: { roll: .05, pitch: .02, period: 7.5 } },
+  ferry: { speed: 8, acceleration: .12, braking: .15, jerk: .1, shake: { up: .1, side: .03, from: 4, to: 12 }, waves: { roll: 2.9, pitch: 1.1, period: 7.5 } },
 }).map(([k, v]) => [k, Object.freeze(v)])));
 
 // `legs` tells the ride: each has a `speed` to reach and hold in m/s, 0 for a
 // stop, `seconds` that it lasts, and the `radius` of a bend, positive to the
 // left. Any number of a vehicle can be replaced, such as `braking: 2.5`.
-export function vehicleMotion(kind = 'tram', { legs, seed = 0, ...own } = {}) {
+export function vehicleMotion(kind = 'tram', options = {}) {
+  let { legs, seed = 0, ...own } = options;
+  expectOptions(options, ['legs', 'seed', 'speed', 'acceleration', 'braking', 'jerk', 'shake', 'waves'], 'option for a ride');
+  legs?.forEach(leg => expectOptions(leg, ['speed', 'seconds', 'radius'], 'part of a leg'));
   const v = typeof kind === 'string' ? { ...vehicles[kind], ...own } : { ...kind, ...own };
   if (!(v.acceleration > 0 && v.braking > 0 && v.jerk > 0)) throw RangeError('Expected one of ' + Object.keys(vehicles).join(', ') + ', or an acceleration, a braking and a jerk');
   legs ??= [{ speed: 0, seconds: 2 }, { speed: v.speed, seconds: v.speed / v.acceleration + 6 }, { speed: v.speed, seconds: 7, radius: v.speed ** 2 / .8 }, { speed: v.speed, seconds: 3 }, { speed: 0, seconds: v.speed / v.braking + 5 }];
@@ -44,12 +48,13 @@ export function vehicleMotion(kind = 'tram', { legs, seed = 0, ...own } = {}) {
   const swell = (t, size, k) => size * sampleMotorNoise(t, { seed, channel: 40 + k, slowest: 1 / waves.period, fastest: 1.6 / waves.period }).value;
   const tilt = t => waves ? { roll: swell(t, waves.roll, 0), pitch: swell(t, waves.pitch, 1) } : { roll: 0, pitch: 0 };
   return { duration, legs, vehicle: v,
-    // Speed in m/s, and the tilt of a floor on waves in radians.
+    // Speed in m/s, and the tilt of a floor on waves in degrees: `roll` with the
+    // left side down, `pitch` with the front down.
     speed: t => read[0](t),
     tilt,
     at(t) {
       const u = clamp(t, 0, duration), now = read[0](u), rough = .12 + .88 * clamp(now / v.speed), lean = tilt(u);
       // A floor that tips feels like one that pushes the other way.
-      return { x: now * now * read[2](u) + noise(u, 1, shake.side * rough) - gravity * Math.sin(lean.roll), y: noise(u, 2, shake.up * rough), z: read[1](u) + noise(u, 3, .5 * shake.side * rough) + gravity * Math.sin(lean.pitch) };
+      return { x: now * now * read[2](u) + noise(u, 1, shake.side * rough) - gravity * Math.sin(lean.roll * degree), y: noise(u, 2, shake.up * rough), z: read[1](u) + noise(u, 3, .5 * shake.side * rough) - gravity * Math.sin(lean.pitch * degree) };
     } };
 }

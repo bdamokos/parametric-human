@@ -129,8 +129,7 @@ function generate(name, size = 512) {
 // The still capture samples the same 64 mm cloth at 16 texels/mm.
 export const studioSwatch = name => generate(name, 1024);
 
-// Cache only pixel data. Six 3 MiB swatches cover two typical outfits.
-// Every installed material gets its own disposable, editable textures.
+// Six swatches of 3 MiB cover two typical outfits.
 const swatches = new Map();
 export function swatch(name) {
   const tile = swatches.get(name) ?? generate(name);

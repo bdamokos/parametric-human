@@ -24,6 +24,7 @@
 - 55 garments and shoes, 34 hairstyles and 79 accessories, up from 18 in all. Loose hair and clothes can swing
 - Four phones with working screens, and hands that hold, tap, type and film with them
 - Earrings are fitted about three times as fast
+- A misspelt name in a recipe, a pose or the options of a part stops with the names to choose from
 - **Levels.** `level` replaces `quality` and `detail`: a name, or a budget in milliseconds that buys the best steps for every part of a figure. `figure.level` says what it bought, what it takes and what it left out.
 - **Crowds.** `parametric-human/crowd` bakes any dressed figure, plugins included, into a light double with its own atlas and motion, and draws hundreds in a few draw calls. A closer level holds up to 900 pixels, and full figures take over from it at 700 without a jump. Hair keeps a surface of its own where it lies on a collar, a scarf or the back, so it swings away from them. Everybody can turn the head to what they look at (`member.look`), alone or in a talk. A full figure needs nothing but the member it stands in for, blinks and looks about on its own, and draws only the triangles that its size on screen can show. `things` keeps a stick, pram or trolley moving with the person who uses it. Cloth and hair of a full figure keep swinging without a frozen frame: the cloth of a repeating clip is solved once and shown again, several figures take turns, and `createCrowd(people, { full })` says how many milliseconds a frame full figures may take together.
 - Dressed child figures of about 2, 4, 7, 10 and 13 years for street scenes and for studies of reach and sightlines, with statures by age and region. They load separately and are off by default. `samplePeople({ children: .15 })` draws them into a group
@@ -40,6 +41,10 @@
 - Stubble, moustaches and beards through `facialHair` in a recipe
 - Skulls have the measured width and length, and every sampled person their own (`skull_width`, `skull_length`)
 - `asymmetry` makes the two sides of a figure differ, and sampled people have a little of it
+- **Mobility aids.** Sticks, crutches, walkers, rollators, prams, wheelchairs, power chairs and mobility scooters from `parametric-human/props/aids`, each a plain record that also takes [an aid of your own](docs/aids.md). `npm run build:aids` builds detailed models of the chairs and scooters
+- Figures [walk with a stick, crutches or a walker](docs/walking-aids.md), [drive a wheelchair by its rims](docs/wheelchair.md), and [push](docs/pushing.md) a wheelchair with a passenger, a pram or a rollator over slopes and kerbs
+- Figures [drive power chairs and scooters](docs/driving.md) with the hands on the joystick or the tiller, along a route or to a goal that the solver finds a way to
+- Passengers [ride in a bus, tram, metro, train or ferry](docs/passengers.md). They hold a pole, a rail or a strap, lean into the push and step before they fall, with a pram, a rollator or a seat on wheels too. `parametric-human/props/holds` has the pole, the rail and the strap
 - Sampled people can come with a stick, a rollator, a wheelchair or a pram, as often as surveys count them
 - `sitOnChair` seats a figure on a chair of any height with its feet on the floor
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH

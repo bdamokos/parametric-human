@@ -4,7 +4,7 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
-import { armTest, coversTop, limbLength, waist, watchedWrists } from './patterns.mjs';
+import { armTest, headTest, coversTop, limbLength, waist, watchedWrists } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
@@ -15,6 +15,8 @@ import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
+import { trimPockets } from '../shared/pocket-cloth.mjs';
+import { trimColor } from '../shared/trim.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
 
@@ -23,7 +25,7 @@ import { textile } from './textiles.mjs';
 export function upper(spec) {
   const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
   return {
-    slots: [slot],
+    slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : []],
     install({ figure, recipe, options, own }) {
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
@@ -32,7 +34,8 @@ export function upper(spec) {
       const simple = !figure.atLeast('cloth', 'woven');
       const material = textile(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
-      const edge = options.trim ?? spec.trim, trim = edge == null ? main.clone().multiplyScalar(.84) : new Color(edge);
+      // Ribs and turned edges of the same yarn are a tone of its colour.
+      const trim = trimColor(main, options, spec);
       const neck = worldPoint(figure.bones.neck_01), shoulder = worldPoint(figure.bones.upperarm_l);
       const belt = waist(figure) + (spec.waistRise ?? 0);
       // A buttoned Oxford reaches the stand across the entire chest.
@@ -47,12 +50,13 @@ export function upper(spec) {
       const watches = watchedWrists(recipe);
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin), whole = body.geometry.index.array.slice();
-        const arm = armTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
+        const arm = armTest(figure, body), chin = headTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
         function cover(p, i) {
           if (arm(i)) return length(p);
           const z = p.z - neck.z;
           const plunge = opening * Math.max(0, 1 - Math.abs(p.x) / (spec.veeWidth ?? .075)) * MathUtils.smoothstep(z, .01, .048);
-          const collar = height - p.y - .35 * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
+          let collar = height - p.y - .35 * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
+          if (collar > 0 && chin(i)) collar = -collar;
           atNeck[i] = collar <= .006;
           return Math.min(p.y - belt, collar);
         }
@@ -69,12 +73,13 @@ export function upper(spec) {
         // Cut the placket separately for each pattern, omitting the fixed
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
-        const interior = tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked) });
+        const interior = tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
         const mesh = bindGarment(figure, geometry, material, { lod: level });
         const tail = spec.extend?.({ ...ctx, mesh, inset: interior });
         if (tail) fits[level].push(tail);
         const details = spec.decorate && sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate);
         if (details) spec.finishDetails?.(details, ctx);
+        if (details) trimPockets(figure, slot, level, details);
         garmentGrain(figure, mesh, 'bodice');
         if (motion.length) {
           motionPanel(figure, mesh, 'sleeve', motion);
@@ -155,6 +160,12 @@ export function upper(spec) {
           trunk?.hang(level);
         },
         sleeves,
+        // Ask for the folds of the present pose without laying them.
+        ask(level) {
+          trunk?.ask(level);
+          web.ask(level);
+          for (const arm of arms[level]) arm.ask();
+        },
         ahead: level => trunk?.ahead(level) ?? [],
         dispose() { for (const undo of restore.reverse()) undo(); },
       };

@@ -302,13 +302,16 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full, f
     }
   }
   const waist = ({ p }) => p.y < belt + .09 && Math.abs(p.x) < shoulder.x * 1.4;
+  const throat = ({ p }) => p.y > shoulder.y - .12 && Math.abs(p.x) < shoulder.x;
   function bands(ring) {
     if (ring.length < 3) return;
     const rib = zip ? .037 : full ? .030 : .016;
     // Cloth sewn on below the waist replaces the rib there. Keep its courses
     // whole: a strip cut from a coarse chord would pucker as the seam is shaped.
     if (ring.every(v => v.depth > rib + .003) || (finish?.sewn && ring.every(waist))) return panel(ring);
-    const edges = [[.002, 6], [rib - .004, 1], [rib - .002, 6], [rib, 1]];
+    // A collar brings its own seam, so the cloth below it has none.
+    const plain = finish?.collared && ring.every(throat);
+    const edges = [[.002, 6], [rib - .004, 1], [rib - .002, 6], [rib, 1]].map(([edge, color]) => [edge, plain ? 0 : color]);
     // A close parallel row confines the transition from rib to body dye
     // to the actual stitch width, even on a large coarse triangle.
     if (finish) edges.push([rib + .0009]);
