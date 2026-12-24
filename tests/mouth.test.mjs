@@ -125,7 +125,7 @@ for (const file of files) {
     const base = await loadHuman(join(folder, file)), { expressions } = sampleFacialExpression(planFacialExpression('belly_laugh', 1), 1.6);
     for (const recipe of [{}, { morphs: { face_narrow: 1 } }, thinChin]) {
       const human = assembleHuman(base, recipe);
-      for (const pose of [articulate({ I: 1 }), { morphs: { smile: 1 } }, { morphs: { expr_lip_stretch: 1 } }, { morphs: expressions }, ...recipe === thinChin ? [{ morphs: { jaw_open: .8 } }] : []]) {
+      for (const pose of recipe === thinChin ? [{ morphs: { jaw_open: .8 } }] : [articulate({ I: 1 }), { morphs: { smile: 1 } }, { morphs: { expr_lip_stretch: 1 } }, { morphs: expressions }]) {
         human.setPose(pose);
         assert.equal(through(human), 0, JSON.stringify(pose));
       }

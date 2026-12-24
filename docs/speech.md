@@ -158,7 +158,7 @@ For speech that arrives while it plays, call `planSpeech` again with all sounds 
 
 ## Mood, head and hands
 
-The [channel mixer](life.md#share-the-figure-between-layers) decides which layer moves which part of the body. `claimSpeech` reserves only the mouth, and only while the plan talks. Gaze stays with [idle life](life.md). Brows and eyelids keep the mood and speak along on top of it.
+The [channel mixer](life.md#share-the-figure-between-layers) decides which layer moves which part of the body. `claimSpeech` reserves only the mouth, and only while the plan talks. Brows and eyelids keep the mood and speak along on top of it.
 
 ```js
 import { claimSpeech, createChannelMixer, createEmotionTimeline, planSpeech } from 'parametric-human/solvers';
@@ -176,6 +176,8 @@ function draw(seconds) {
 With `undertone: .6`, a smile fades over the first words, and more than half of it stays in the corners of the mouth. In pauses longer than `pause` (default 0.8 s) the mouth goes back to the mood. `speech.release(seconds)` ends it early.
 
 The brows set off 0.06 s before a stressed vowel, as [Flecha-García (2010)](https://doi.org/10.1016/j.specom.2009.12.003) found in dialogue, and take 0.3 s to rise. A typical speaker marks about half of the main words and few others. In every phrase the brows and the lower lids sit a little higher or lower than in the last one. The eyes blink where a phrase ends, and in long phrases also before the main word. Together with the blinks of idle life that makes 25 to 30 a minute, as in conversation ([Bentivoglio et al., 1997](https://pubmed.ncbi.nlm.nih.gov/9399231/)). Which words and phrases it is depends on the `seed` of the plan. `sampleUpperFace(plan, seconds)` returns these `morphs` for use without a mixer, and `claimSpeech(mixer, plan, { face: false })` leaves brows and eyelids alone, as a figure that signs needs them for grammar.
+
+The gaze stays with [idle life](life.md) or with the layer that aims it. A speaker who looks at somebody all the time seems to stare. `claimSpeech(mixer, plan, { glances: true })` turns the eyes 8 to 15° aside about 15 times a minute, mostly from the end of one phrase into the next, and back to the listener for the last one. That is a fifth of the time, as with the speakers of BEAT. The claims have the priority of the speech layer, so a layer above it keeps the eyes on its target.
 
 For nods and gestures of your own, `plan.beats` lists the stressed syllables as `{ t, strength, word, phrase }` and `plan.phrases` the phrases as `{ start, end, final }`. The last full stress of each phrase has strength 1. `sampleEmphasis(plan, seconds)` returns `{ stress, phrase, progress }`: `stress` peaks on the stressed vowel, `progress` runs from 0 to 1 through a phrase, and `phrase` is −1 in a pause.
 

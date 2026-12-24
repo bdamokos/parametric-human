@@ -1,10 +1,10 @@
 // What brows and lids do while somebody talks. Brows rise with the words that carry
 // a phrase, brows and lids sit a little differently in every phrase, and most blinks
 // fall where a phrase ends. Seconds; sources: docs/speech.md.
-import { blink } from './portrait-attention.mjs';
+import { blink } from './blink.mjs';
 import { draw, keyOf } from './seeded.mjs';
 
-const { max, min, sqrt } = Math;
+const { abs, max, min, sqrt } = Math;
 const ease = x => {
   const u = min(1, max(0, x));
   return u * u * u * (10 + u * (6 * u - 15));
@@ -16,16 +16,18 @@ const OFTEN = { main: .55, first: .2, other: .12 };          // How many of thes
 const SIZE = .42, INNER = .8, WIDE = .6;                     // Lift of the arch, and the share of it that inner ends and upper lids take.
 const APART = .5, BLINKS = 1, LONG = 1.3;                    // Least time between two brow moves, two blinks, and before a blink within a phrase.
 const STANCE = { ahead: .2, takes: .5, brows: .3, lids: .25 }; // How far brows and lower lids go from phrase to phrase at most, and how fast.
+// Looks aside, about 17 a minute (30 speakers of BEAT): off between two phrases, and back in the next.
+const ASIDE = { often: .5, before: .25, lasts: .55, spread: .6, yaw: 8, up: 7, more: 5 };
 const SQUEEZE = .2;                                          // Lower lids rise with lips spread wide.
 
 // Timed moves of brows and lids for `beats` and `phrases` of a plan. `brows` is
 // how much this speaker moves the brows, next to a typical one.
 export function planFace({ beats, phrases }, brows, seed) {
-  const raises = { from: [], size: [] }, stance = { from: [], brows: [], lids: [] }, blinks = [];
-  const [often, size, lids, when, high, tight] = [40, 41, 42, 43, 44, 45].map(channel => keyOf(seed, channel));
+  const raises = { from: [], size: [] }, stance = { from: [], brows: [], lids: [] }, blinks = [], glances = [];
+  const [often, size, lids, when, high, tight, look, way] = [40, 41, 42, 43, 44, 45, 46, 47].map(channel => keyOf(seed, channel));
   // Every chance that passes makes the next one likelier, or some faces would rest for whole sentences.
   const grown = missed => .7 + .8 * missed;
-  let calm = 0, awake = 0;
+  let calm = 0, awake = 0, met = 0;
   beats.forEach(({ t, strength, phrase }, i) => {
     if (strength < .7) return;
     const share = strength === 1 ? OFTEN.main : beats[i - 1]?.phrase !== phrase ? OFTEN.first : OFTEN.other, from = t - RISE.ahead;
@@ -58,9 +60,19 @@ export function planFace({ beats, phrases }, brows, seed) {
     const main = beats.find(beat => beat.phrase === i && beat.strength === 1);
     if (main && main.t - start > LONG) close(main.t - .3, .32, 2 * i);
     close(end - .05 + .15 * draw(when, i), .36, 2 * i + 1);
+    // Whoever has finished looks at the listener.
+    if (i === phrases.length - 1) return;
+    if (draw(look, 2 * i) >= ASIDE.often * grown(met)) {
+      met++;
+      return;
+    }
+    met = 0;
+    const from = max(end - ASIDE.before, (glances.at(-1)?.until ?? -Infinity) + APART), side = draw(way, 2 * i), rise = draw(way, 2 * i + 1);
+    glances.push({ from, until: max(from + ASIDE.lasts, phrases[i + 1].start) + ASIDE.spread * draw(look, 2 * i + 1),
+      yaw: (side < .5 ? -1 : 1) * (ASIDE.yaw + ASIDE.more * abs(2 * side - 1)), pitch: ASIDE.up * (rise < .6 ? -rise / .6 : (rise - .6) / .4) });
   });
   if (phrases.length) settle(phrases.at(-1).end, 0, 0);
-  return { raises, stance, blinks };
+  return { raises, stance, blinks, glances };
 }
 
 // First entry of a rising list that began less than `span` before t.

@@ -425,7 +425,7 @@ export function sampleEmphasis({ beats, phrases }, t) {
 // Give the mouth to speech while it talks, and back to the mood in the pauses.
 // `at` is the second of the scene at which the timeline starts. With `face`, brows
 // and lids speak along on top of the mood.
-export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause = .8, face = true, ...options } = {}) {
+export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause = .8, face = true, glances = false, ...options } = {}) {
   const spans = [];
   for (const { start, end } of timeline.phrases) {
     if (spans.length && start - spans.at(-1).end < pause) spans.at(-1).end = end;
@@ -433,9 +433,12 @@ export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause =
   }
   const claims = spans.map(({ start, end }) => mixer.claim(layer, { channels: ['mouth'], at: at + start - .32, until: at + end + .08, fadeOut: .5, ...options }));
   if (face) claims.push(...spans.map(({ start, end }) => mixer.claim(layer, { ...options, channels: ['brows', 'eyelids'], at: at + start - .32, until: at + end + .3, fadeOut: .5, mode: 'add' })));
+  const { glances: aside } = timeline.face;
+  if (glances) claims.push(...aside.map(({ from, until }) => mixer.claim(layer, { fadeIn: .08, fadeOut: .1, ...options, channels: ['gaze'], at: at + from, until: at + until })));
   const frame = t => {
     const mouth = sampleViseme(timeline, t - at);
-    return face ? { ...mouth, morphs: { ...mouth.morphs, ...sampleUpperFace(timeline, t - at).morphs } } : mouth;
+    const eyes = glances && aside.findLast(({ from }) => at + from <= t);
+    return { ...mouth, ...eyes && { eyes: { yaw: eyes.yaw, pitch: eyes.pitch } }, ...face && { morphs: { ...mouth.morphs, ...sampleUpperFace(timeline, t - at).morphs } } };
   };
   return { claims, frame, release: (t, how) => claims.forEach(claim => claim.release(t, how)) };
 }
