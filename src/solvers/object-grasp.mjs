@@ -560,25 +560,38 @@ export function changePinch(fit, seconds) {
     const path = knots.map(k => k.digits);
     for (let i = 1; i < steps; i++) {
       const knot = knots[i], wish = mix(path[i - 1], path[i + 1], .5);
-      // Interpolating two fits on opposite sides of the lip cuts
-      // across its corner. Lift the index alone while it rolls over.
-      const clearance = .0022 * Math.min(1, i / 3, (steps - i) / 3) / scale;
-      const outside = surface([neck], knot.position, knot.quaternion, scale);
-      function distance(points, offset) {
-        const near = outside(points, offset);
-        if (points === skin.posed && skin.region[offset / 3] === 1) near.gap -= clearance;
-        return near;
-      }
+      const distance = surface([neck], knot.position, knot.quaternion, scale);
       knot.digits = wish.slice();
       relax(skin, knot.digits, wish, [], { steps: iterations, stride: .09, object: { distance, held: [0] } });
     }
   }
-  const clock = pace(knots, seconds, 10, true);
+  function between(a, b, u) {
+    return { position: a.position.clone().lerp(b.position, u),
+      quaternion: a.quaternion.clone().slerp(b.quaternion, u), digits: mix(a.digits, b.digits, u) };
+  }
+  // An index moving from the top to the side can cut through the rim
+  // between two sound fits. Only split those intervals, then budget
+  // time for the correction just like the rest of the motion.
+  const path = [knots[0]];
+  function append(a, b, depth = 0) {
+    if (depth < 3) {
+      const mid = between(a, b, .5);
+      poseSkin(skin, mid.digits);
+      const distance = surface([neck], mid.position, mid.quaternion, scale);
+      if (skin.members[1].some(j => distance(skin.posed, 3 * j).gap * scale < -.0007)) {
+        relax(skin, mid.digits, mid.digits.slice(), [], { steps: 10, stride: .09, object: { distance, held: [0] } });
+        append(a, mid, depth + 1);
+        append(mid, b, depth + 1);
+        return;
+      }
+    }
+    path.push(b);
+  }
+  for (let i = 1; i < knots.length; i++) append(knots[i - 1], knots[i]);
+  const clock = pace(path, seconds, 10, true);
   return u => {
-    const k = clock.at(u) * steps, i = Math.min(steps - 1, Math.floor(k));
-    const a = knots[i], b = knots[i + 1];
-    return { position: a.position.clone().lerp(b.position, k - i),
-      quaternion: a.quaternion.clone().slerp(b.quaternion, k - i), digits: mix(a.digits, b.digits, k - i) };
+    const k = clock.at(u) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(k));
+    return between(path[i], path[i + 1], k - i);
   };
 }
 
