@@ -131,9 +131,10 @@ function planSpeaker(person, turn, seed) {
     // Not every accent gets a nod, and some go up.
     const nod = random() < .3 + .6 * beat.strength ? 1 : .3, peak = beat.t - .015 - .02 * random();
     const strength = beat.strength * (.45 + .75 * random()) * (.6 + .4 * person.size);
-    person.emphasis.push({ from: peak - .13 - .12 * random(), peak, to: peak + .24 + .3 * random(),
-      pitch: nod * (random() < .24 ? -2.8 : beat.nuclear ? 5.2 : 4) * strength,
-      tilt: (random() - .5) * 4 * strength, yaw: (random() - .5) * 3.4 * strength,
+    const pitch = nod * (random() < .24 ? -4 : beat.nuclear ? 8 : 5.6) * strength;
+    person.emphasis.push({ from: peak - .13 - .014 * Math.abs(pitch) - .1 * random(), peak, to: peak + .24 + .3 * random(), pitch,
+      tilt: (random() - .5) * 6 * strength, yaw: (random() - .5) * 7 * strength,
+      lean: nod * (beat.nuclear ? 2.2 : 1) * strength,
       brow: (beat.nuclear ? .6 : .42) * (random() < .45 ? 1.1 : .35) * strength });
   }
 
@@ -179,7 +180,7 @@ function carry(person, floor, seed, from) {
     if (at < last + (talking ? .9 : 1.6)) return;
     const { x } = chain.at(-1)?.to ?? { x: 0 };
     const to = talking
-      ? { pitch: between(-3.5, 4), yaw: between(-5, 5), tilt: between(-6, 6), lean: between(.8, 7), twist: 5 * lean + between(-5, 5), side: -1.6 * lean + between(-2, 2),
+      ? { pitch: between(-4.5, 5), yaw: between(-8, 8), tilt: between(-7, 7), lean: between(-3, 7.5), twist: 5 * lean + between(-9, 9), side: -1.6 * lean + between(-3.4, 3.4),
         x: .03 * lean + between(-.018, .018), z: between(.006, .024) }
       : { pitch: between(-3, 5), yaw: between(-4.5, 4.5), tilt: between(-7.5, 7.5), lean: between(-4.5, 5), twist: between(-5, 5), side: between(-3.5, 3.5),
         x: (x > 0 ? -1 : 1) * between(.004, .024), z: between(-.012, .009) };
@@ -193,7 +194,7 @@ function carry(person, floor, seed, from) {
     if (!talking && person.turns.some(own => own.from < turn.to && own.to > turn.from)) continue;
     move(talking ? turn.from - between(.3, .7) : turn.from + between(.3, 1.3), talking, talking ? between(.6, 1) : between(.9, 1.7));
     for (;;) {
-      let next = last + between(2.4, 6);
+      let next = last + (talking ? between(1.8, 4.6) : between(2.4, 6));
       const phrase = talking && turn.phrases.find(({ from }) => from > last + 1.3 && from < next);
       if (phrase && random() < .7) next = phrase.from - between(0, .3);
       if (next > end) break;
@@ -418,11 +419,12 @@ function sampleConversationTrack(person, t) {
   let brow = 0, furrow = 0, lids = 0;
   for (let i = lastAt(person.emphasis, t); i >= 0; i--) {
     const m = person.emphasis[i];
-    if (m.from < t - .85) break;
+    if (m.from < t - 1.2) break;
     const w = pulse(t, m.from, m.peak, m.to);
     pitch += w * m.pitch;
     yaw += w * m.yaw;
     tilt += w * m.tilt;
+    lean += w * m.lean;
     brow = Math.max(brow, w * m.brow);
   }
   const r = person.responses[lastAt(person.responses, t)], face = {};
@@ -466,9 +468,9 @@ function sampleConversationTrack(person, t) {
     if (!span) continue;
     const share = handShare(span, t), pose = sampleHand(span, t), out = share * pose[0], ahead = share * (pose[2] - .45);
     hands[key] = { share, pose };
-    lean += 6 * ahead;
-    twist += sign * (9 * out - 6 * ahead);
-    side -= sign * 3 * share * (pose[1] + .6);
+    lean += 9 * ahead;
+    twist += sign * (15 * out - 9 * ahead);
+    side -= sign * 5 * share * (pose[1] + .6);
   }
   const g = person.gestures[lastAt(person.gestures, t)], turn = person.turns[lastAt(person.turns, t)];
   return {

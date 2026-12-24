@@ -366,6 +366,23 @@ test('hands move at the speed of people who talk, and never snap', () => {
   assert.ok(middle > .35 && middle < 1.1, 'a stroke peaks near ' + middle.toFixed(2) + ' m/s');
 });
 
+test('head and trunk of a speaker move with the strokes, without a jerk', () => {
+  const step = 1 / 60;
+  for (const seed of seeds) {
+    const plan = monologue(seed), tracks = {};
+    for (let t = 1; t < plan.to - 1; t += step) {
+      const { head, trunk } = sampleConversation(plan, 'a', t);
+      for (const [key, angle] of Object.entries({ ...head, ...trunk })) (tracks[key] ??= []).push(angle);
+    }
+    for (const [key, least] of Object.entries({ pitch: 6, yaw: 7, tilt: 6, lean: 6, twist: 8 })) {
+      const track = tracks[key], sorted = track.slice().sort((a, b) => a - b), at = share => sorted[Math.floor(share * (sorted.length - 1))];
+      assert.ok(at(.95) - at(.05) > least, key + ' covers ' + (at(.95) - at(.05)).toFixed(1) + ' degrees');
+      const fastest = track.reduce((high, angle, i) => i ? Math.max(high, Math.abs(angle - track[i - 1]) / step) : 0, 0);
+      assert.ok(fastest < 90, key + ' turns at ' + fastest.toFixed(0) + ' degrees a second');
+    }
+  }
+});
+
 test('a hand held up above the waist does not freeze there', () => {
   const step = 1 / 24;
   for (const seed of seeds) {
