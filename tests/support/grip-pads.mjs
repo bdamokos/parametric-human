@@ -91,7 +91,8 @@ export function gripFaults(human, side, { fits }, frame) {
 }
 
 // The arm behind a hand on a lid. A forearm that ends with its palm fully
-// turned down folds the wrist under it, however well the pads sit.
+// turned down folds the wrist under it, however well the pads sit. Everyday
+// tasks stay within 40 degrees at the wrist (Ryu and others 1991).
 export function armFaults(human, side, { arms }) {
   const { shoulder, elbow, position, quaternion } = arms[side], { palm } = handSkin(human.skeleton, side).model;
   const upper = elbow.clone().sub(shoulder).normalize(), fore = position.clone().sub(elbow).normalize();
@@ -101,7 +102,7 @@ export function armFaults(human, side, { arms }) {
   const hinge = upper.clone().cross(fore).normalize().multiplyScalar(side === 'right' ? 1 : -1);
   const degrees = { 'wrist bent': along.angleTo(fore) / DEG, 'forearm turned': Math.abs(Math.PI - facing.angleTo(hinge)) / DEG,
     'upper arm lifted': Math.acos(Math.max(-1, Math.min(1, -upper.y))) / DEG };
-  const most = { 'wrist bent': 38, 'forearm turned': 85, 'upper arm lifted': 66 };
+  const most = { 'wrist bent': 40, 'forearm turned': 85, 'upper arm lifted': 66 };
   return Object.entries(degrees).filter(([what, value]) => value > most[what]).map(([what, value]) => `${what} ${value.toFixed(0)} > ${most[what]}`);
 }
 

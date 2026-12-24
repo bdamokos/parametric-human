@@ -16,7 +16,7 @@ const choices = 36;
 // the forearm stops being a way out.
 const price = ({ w, u, strain }, up) => (w.flex / ((w.flex > 0 ? 15 : 35) * DEG)) ** 2 + (w.deviation / (15 * DEG)) ** 2
   + (w.roll / (50 * DEG)) ** 2 + (Math.max(0, Math.acos(Math.max(-1, Math.min(1, -u.dot(up)))) - 20 * DEG) / (20 * DEG)) ** 2
-  + (Math.max(0, Math.abs(w.roll) - 75 * DEG) / (5 * DEG)) ** 2 + 200 * (w.excess + strain);
+  + (Math.max(0, Math.abs(w.roll) - 79 * DEG) / (5 * DEG)) ** 2 + 200 * (w.excess + strain);
 
 // `arm` is the answer of solveHandChain for the same target.
 export function easyElbow(skeleton, side, target, arm) {
