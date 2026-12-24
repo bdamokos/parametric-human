@@ -125,7 +125,7 @@ export const OBJECTS = {
         color: '#a1c6d3', bands: [[.0085, .046, '#f4f4ec'], [-.023, .017, '#176989']] },
     ],
     handles: [{ part: 'cap', style: 'cap' }, { part: 'body', style: 'wrap' }],
-    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 360, strokeDeg: 45, seed: 7, torqueNm: .48, pitch: .011, rise: .053, carry: [0, .02, 0] },
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 360, strokeDeg: 48, seed: 7, torqueNm: .48, pitch: .011, rise: .053, carry: [0, .02, 0] },
   },
   canister: {
     massKg: .58,

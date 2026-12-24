@@ -11,10 +11,10 @@ const choices = 36;
 
 // Each part counts one at the edge of what everyday tasks use: the wrist 35
 // degrees back but only 10 to 15 towards the palm (Brumfield and Champoux
-// 1984), 15 to a side, and the forearm 45 from the middle. Lifting the upper
+// 1984), 15 to a side, and the forearm 40 from the middle. Lifting the upper
 // arm costs nothing at first and much from about 60 degrees on.
 const price = ({ w, u, strain }, up) => (w.flex / ((w.flex > 0 ? 15 : 35) * DEG)) ** 2 + (w.deviation / (15 * DEG)) ** 2
-  + (w.roll / (45 * DEG)) ** 2 + (Math.max(0, Math.acos(Math.max(-1, Math.min(1, -u.dot(up)))) - 40 * DEG) / (25 * DEG)) ** 2
+  + (w.roll / (40 * DEG)) ** 2 + (Math.max(0, Math.acos(Math.max(-1, Math.min(1, -u.dot(up)))) - 40 * DEG) / (25 * DEG)) ** 2
   + 200 * (w.excess + strain);
 
 // `arm` is the answer of solveHandChain for the same target.
