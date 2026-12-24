@@ -100,7 +100,7 @@ SOCKETS = 1.    # and of the brown and the fine lines round the eyes of an adult
 
 def sockets(age):
     """The same share at any age. The lids of the youngest are pale and smooth."""
-    return float(np.interp(age, (2, 13, 20), (min(.3, SOCKETS), min(.6, SOCKETS), SOCKETS)))
+    return float(np.interp(age, (2, 13, 20), (min(.1, SOCKETS), min(.35, SOCKETS), SOCKETS)))
 
 
 def _lips(source, chart):

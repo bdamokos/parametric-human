@@ -78,7 +78,7 @@ export const scenes = {
 // Most of them look at whoever takes the picture, with their lips closed.
 const moments = [
   { morphs: { expr_smile_social_l: .45, expr_smile_social_r: .35 }, look: new Vector3(.56, .92, 1.9) },
-  { morphs: smiling, look: new Vector3(.38, 1.16, 1.8) },
+  { morphs: { expr_smile_social_l: .4, expr_smile_social_r: .5, expr_lid_tighten: .15 }, look: new Vector3(.38, 1.16, 1.8) },
   { morphs: { expr_smile_social_l: .5, expr_smile_social_r: .55, expr_lid_tighten: .15 }, look: new Vector3(.64, 1.26, 1.9) },
   { morphs: { expr_smile_social_l: .15, expr_smile_social_r: .35 }, look: new Vector3(.56, 1.43, 1.9) },
 ];
