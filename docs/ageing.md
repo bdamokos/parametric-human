@@ -3,6 +3,8 @@
 A figure can be any adult age from 18 to 95. The years shape the face, neck, hands, skin, hair and stance together, on both bases and at every level of detail.
 
 ```js
+import { assembleHuman } from 'parametric-human';
+
 const human = assembleHuman(base, {
   age: 72,
   ageing: { lines: .6, stoop: -.4, thinning: .3 },
@@ -66,4 +68,4 @@ ageAmounts({ age: 75, sex: 'male' }).stoop; // degrees more than at 25
 - **Expressions and speech.** Lids still close, and lips still meet and rest on the teeth. Lines deepen with the [expression](skin.md#folds).
 - **Hair.** Any style can turn grey and thin, hair by hair. `hair: { id: 'shaved', length: 1 }` is a shaved head with the same receding outline, up to 3 mm long. Without `hair` the head is bare. Hats, glasses and hearing aids sit on the changed head.
 - **Film.** The [strands](hair.md) and skin maps for offline renders carry the same age.
-- **`quality: 'low'`** has the shape, the stance and one mixed hair colour, without lines and spots.
+- **Bases built with `--quality low`** have the shape, the stance and one mixed hair colour, without lines and spots.

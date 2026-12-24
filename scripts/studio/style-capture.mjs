@@ -35,6 +35,7 @@ const ink = '#1d2636', sneakers = { id: 'shoes', color: '#eae2d0', trim: ink };
 export const outfits = {
   tee: [{ id: 'basic_top', color: '#d9d3c6' }, { id: 'basic_shorts', color: ink }, sneakers],
   long: [{ id: 'long_sleeve', color: '#3b3d42', trim: '#26282c' }, { id: 'trousers', color: '#2b3340' }, sneakers],
+  shirt: [{ id: 'western_shirt', color: '#8fa3b8' }, { id: 'jeans' }, sneakers],
   jacket: [{ id: 'jacket', color: '#565a44', trim: '#2e3026' }, { id: 'trousers', color: '#2b3340' }, sneakers],
 };
 const skins = ['#d7aa83', '#c28e72', '#8a5a3f', '#e3c0a0', '#a9744f', '#5e3d2c'];

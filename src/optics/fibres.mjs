@@ -273,7 +273,8 @@ const along = (row, u) => {
 };
 
 // Interpolate on the fitted brow surface in the direction of growth.
-// The chart is built from the card itself, independent of atlas layout.
+// The chart is built from the card itself, independent of atlas layout. A
+// height below 0 or above 1 lies on the skin beyond the edge of the card.
 function browChart(mesh, sign, anchor, root) {
   const { index, attributes: { position, normal } } = mesh.geometry;
   const edges = [], xs = [], v = new Vector3();

@@ -1,4 +1,4 @@
-export { rigFigure, rigFormat } from './walk.mjs';
+export { rigFigure, rigFormat } from './rig.mjs';
 export { bakeClip } from './clips.mjs';
 export { chairTransfer, gesture, gestureNames, idling, phoneUse, walking } from './motions.mjs';
 export { writeGLB } from './glb.mjs';

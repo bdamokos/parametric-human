@@ -6,6 +6,7 @@ import { createGarmentMotion } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { eachFace, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const trousers = figure => motionPanels(figure).filter(panel => panel.kind === 'trousers');
 const seated = { joints: {
@@ -89,9 +90,9 @@ function openings({ index, attributes: { position } }) {
   return rims;
 }
 
-test('trousers form one continuous rise with a waist and two distinct leg openings', t => {
+test('trousers form one continuous rise with a waist and two distinct leg openings', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['pleated_trousers'] });
-  t.after(() => figure.dispose());
+  release(figure);
   for (const { mesh } of trousers(figure)) {
     const { position } = mesh.geometry.attributes;
     const rims = openings(mesh.geometry);
@@ -114,9 +115,9 @@ function reachesSkin(figure, level, point, direction) {
   return false;
 }
 
-test('each cuff follows its knee, stays over visible ankle skin and resets on pose or LOD changes', t => {
+test('each cuff follows its knee, stays over visible ankle skin and resets on pose or LOD changes', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['jeans'] });
-  t.after(() => figure.dispose());
+  release(figure);
   const motion = createGarmentMotion(figure);
   for (const level of [0, 1]) {
     figure.setLOD(level);

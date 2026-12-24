@@ -8,7 +8,7 @@ import { samplePeople } from 'parametric-human/population';
 import { appearanceOf } from 'parametric-human/population/bodies';
 
 const id = part => part.id ?? part, folder = process.env.HUMAN_BASES;
-const glasses = /wire|acetate|browline|rimless|glasses|aviator/, bags = /bag|backpack/;
+const glasses = /wire|acetate|cat_eye|browline|rimless|glasses/, bags = /bag|backpack/;
 
 test('beards, glasses and bags are as common as the surveys counted them', () => {
   const share = (sex, age, wears) => {

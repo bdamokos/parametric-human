@@ -30,7 +30,7 @@ function garment(slot, color, pattern, trim) {
       const simple = !figure.atLeast('cloth', 'woven');
       const material = fabric(slot, own, simple, simple ? main : 0xffffff);
       const edging = trim ? new Color(options.trim ?? trim) : main.clone().multiplyScalar(.84);
-      const restore = [], fits = [];
+      const restore = [], fits = [[], []], arms = [[], []];
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         const { cover, underBelt, atCollar, settle } = pattern(figure, body, options, recipe);
@@ -39,16 +39,20 @@ function garment(slot, color, pattern, trim) {
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88);
         const interior = simple ? inset : tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
-        if (slot !== 'bottom' && !simple) fits.push(sleeveFit(figure, mesh, interior));
-        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits.push(panelFit(figure, mesh, interior, slot));
+        if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
+        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
         const covered = i => (depth[i] > 0 && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
           tuck: i => Math.max(0, Math.min(depth[i] * .5, .015)),
         }));
       }
       return {
-        update() { for (const fit of fits) fit.update(); },
-        afterPose(state) { for (const fit of fits) fit.afterPose(state); },
+        update() { for (const fit of fits.flat()) fit.update(); },
+        drape(state, level) { for (const fit of fits[level]) fit.afterPose(state); },
+        sleeves: {
+          hang(level) { for (const fit of arms[level]) fit.afterPose(); },
+          release(level) { for (const fit of arms[level]) fit.update(); },
+        },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
     },

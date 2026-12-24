@@ -58,7 +58,7 @@ function cuff({ bones }, position, data, leg, moving, fitted) {
     const step = smoothstep(bend, .002, .41);
     const seat = smoothstep(bend, .38, 1.37);
     const reach = smoothstep(side === 'l' ? stride : -stride, .023, .34);
-    const target = (.010 * step + .006 * reach) * (1 - seat) + .032 * seat;
+    const target = (.012 * step + .006 * reach) * (1 - seat) + .032 * seat;
     lift = settle ? target : lift + (target - lift) * -Math.expm1(-dt * (target > lift ? 24 : 14));
     if (!hidden) apply(lift, controls);
   };

@@ -3,6 +3,7 @@
 // every id and seed.
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
+import { marksOf } from './marks.mjs';
 import { ageAmounts } from '../ageing/amounts.mjs';
 import { createRandom, mixSeed, normalPoint } from './math.mjs';
 
@@ -100,7 +101,8 @@ function atAge(table, age) {
 // 2024, by age), 58% wear it all day. How that part changes with age is a
 // rough estimate: many of the older ones only read with them.
 const GLASSES = [{ age: 25, share: .19 }, { age: 37, share: .25 }, { age: 52, share: .32 }, { age: 66, share: .55 }];
-const FRAMES = ['round_wire', 'rectangle_acetate', 'browline', 'rimless', 'glasses', 'bold_acetate', 'aviator'];
+// Clear lenses only: these are worn indoors too.
+const FRAMES = { female: ['round_wire', 'rectangle_acetate', 'browline', 'rimless', 'glasses', 'cat_eye'], male: ['round_wire', 'rectangle_acetate', 'browline', 'rimless', 'glasses'] };
 // Share of people with a bag on a strap, counted in the street (Wolf and Badler
 // 2015). Every third handbag hangs across the body, which is a rough estimate.
 // The rest are in the hand, where we draw none.
@@ -141,6 +143,7 @@ function ageingOf(random) {
 // women or the men of a sampled group. It deals them clothes, hairstyles and
 // glasses in turn, so that a small group has few repeats.
 export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS } = {}) {
+  if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   let hash = 2166136261 ^ seed;
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
   // One stream for each kind of trait, so that a change to one leaves the others as they are.
@@ -153,14 +156,16 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   const ageing = ageingOf(years), { thinning } = ageAmounts({ age, sex, ageing });
   const shaved = sex === 'male' && random() < .03 + .4 * thinning, length = +(3 * years() ** 2).toFixed(1), bare = shaved && years() < .15;
   // All colours are those of youth. The figure turns grey with its `age`.
-  const natural = pick(colours.hair, random), hair = { id: styles[Math.floor(deal(1, random()) * styles.length)], color: natural };
+  // A full round afro needs a hairline that is still there.
+  const worn = sex === 'male' && thinning > .2 ? styles.filter(id => id !== 'afro') : styles;
+  const natural = pick(colours.hair, random), hair = { id: worn[Math.floor(deal(1, random()) * worn.length)], color: natural };
   if (shaved) Object.assign(hair, { id: 'shaved', length });
   const skinHex = pick(colours.skin, random), irisHex = pick(colours.eyes, random);
 
   const wardrobe = weigh(outfits[sex], () => deal(2, dress())).map(make => typeof make === 'function' ? make(dress) : make);
   const accessories = [], bag = things();
   // Women wear glasses a little more often than men.
-  if (things() < atAge(GLASSES, age)('share') * (sex === 'female' ? 1.06 : .94)) accessories.push(FRAMES[Math.floor(deal(3, things()) * FRAMES.length)]);
+  if (things() < atAge(GLASSES, age)('share') * (sex === 'female' ? 1.06 : .94)) accessories.push(FRAMES[sex][Math.floor(deal(3, things()) * FRAMES[sex].length)]);
   if (things() < .45) accessories.push({ id: pick(['dress_watch', 'smart_watch', 'digital_watch'], things), socket: 'wrist_l' });
   // Backpacks belong to the young: twice as many at 20 as at 60.
   let left = bag;
@@ -185,5 +190,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
     color: mix('#39251d', natural, .55),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
-  return { morphs: { ...morphs, ...kind.morphs }, face: { ...face, ...kind.face }, asymmetry: uneven, ageing, skinHex, skin: { lips }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: { ...face, ...kind.face }, asymmetry: uneven, ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
 }

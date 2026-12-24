@@ -5,7 +5,7 @@
 ```js
 import { assembleHuman } from 'parametric-human';
 
-const human = assembleHuman(gltf, {
+const human = assembleHuman(base, {
   skinHex: '#c28e72',
   hair: { id: 'short', color: '#382321' },
   facialHair: { id: 'full_beard', color: '#4a3022' },

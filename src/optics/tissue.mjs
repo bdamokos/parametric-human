@@ -105,6 +105,8 @@ export function fitTissue(lids, shape, tone, { add, own }) {
     if (!stills.has(part)) {
       const still = new Mesh(lined ? own(new BufferGeometry()) : geometry, lined ? solid : water);
       still.name = part.name;
+      // The sheet is thinner than light travels in flesh and has no inside.
+      if (lined) still.userData.film = { surface: { subsurface_weight: 0 } };
       still.castShadow = lined;
       still.receiveShadow = true;
       still.matrixAutoUpdate = still.matrixWorldAutoUpdate = false;
@@ -145,7 +147,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
     out.setIndex(kept);
     for (const [name, size, values] of data) out.setAttribute(name, new Float32BufferAttribute(values, size));
   }
-  const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), flesh = new Color(.44, .135, .11).lerp(skin, .18), pale = new Color(.54, .37, .33), plump = new Color(.52, .15, .115), white = new Color(.54, .44, .385);
+  const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), flesh = new Color(.5, .2, .165).lerp(skin, .18), pale = new Color(.54, .37, .33), plump = new Color(.57, .235, .19), white = new Color(.54, .44, .385);
   const p = new Vector3();
   const { position, color } = sheet.attributes, [flesh3, pale3, plump3, white3, skin3, crease3] = [flesh, pale, plump, white, skin, crease].map(c => c.toArray());
   // Outline of the opening: the ledges at both lids, then the rims.

@@ -94,7 +94,7 @@ A solved grip closes on the object the first time it is used, in 30 to 80 ms. Ea
 
 ## Skin
 
-The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint, tendons and veins are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
+The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint and the tendons are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
 
 The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
 
@@ -119,6 +119,8 @@ One texture of 1024² or 2048² texels over the hand's part of the skin serves b
 Ten curved plates lie on the nail beds and move with the end joints. The back of the finger runs level into a low, round fold that lies on the root of the plate. The folds at the sides fade towards the tip, where the plate stands free. The moon is large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
 
 ```js
+import { assembleHuman } from 'parametric-human';
+
 assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
 ```
 

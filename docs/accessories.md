@@ -60,6 +60,7 @@ Socket `head`.
 | `sun_hat` | Straw sun hat | Straw |
 | `bucket_hat` | Bucket hat | Cotton |
 | `flat_cap` | Tweed flat cap | Tweed |
+| `headscarf` | Headscarf tied at the nape | Cotton |
 
 ### Hair accessories
 
@@ -197,6 +198,8 @@ const human = assembleHuman(base, {
 | `belt` | Leather belt | `waist` | Leather |
 | `brooch` | Oval brooch | `chest` | Stone |
 | `lapel_pin` | Enamel sprig pin | `chest` | Enamel |
+
+The belt lies on the waistband of the trousers or the skirt. A top or a coat that hangs over the waistband covers it.
 
 ### Bags
 

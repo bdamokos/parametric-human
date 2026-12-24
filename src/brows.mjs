@@ -18,8 +18,8 @@ export function readBrows({ color, density = 1, ...rest } = {}) {
 // keeps its own texture, which is nearly black, unless a colour is given.
 // Smaller copies of its map thin out the tail, so lift it there. Returns a
 // function that takes the level of detail.
-export function paintBrows(material, { color, tint, density, grey }) {
-  const curve = { value: 1 }, ink = { value: 0 };
+export function paintBrows(material, { color, tint = color ?? new Color(0x39251d), density, grey = 0, lost = 0 }) {
+  const curve = { value: 1 / density }, ink = { value: color ? 1 : 0 };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { browCurve: curve, browInk: ink, browTint: { value: tint }, browGrey: { value: .85 * grey } });
     shader.fragmentShader = 'uniform float browCurve, browInk, browGrey;\nuniform vec3 browTint;\n' + shader.fragmentShader
@@ -29,7 +29,7 @@ export function paintBrows(material, { color, tint, density, grey }) {
   };
   material.customProgramCacheKey = () => 'human-brow';
   return level => {
-    material.opacity = level ? .6 : .17;
+    material.opacity = (level ? .6 : .17) * (1 - lost);
     curve.value = (level ? .55 : 1.5) / density;
     ink.value = color ? 1 : level ? 0 : .8;
   };

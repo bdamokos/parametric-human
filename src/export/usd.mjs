@@ -6,7 +6,7 @@ import { checkClips } from './clips.mjs';
 import { writeCrate } from './crate.mjs';
 import { crc32, encodePNG, join } from './png.mjs';
 import { standardSurfaces } from './surfaces.mjs';
-import { worldPose } from './walk.mjs';
+import { worldPose } from './rig.mjs';
 
 const text = new TextEncoder();
 const valid = name => name.replace(/[^A-Za-z0-9_]/g, '_').replace(/^(?=\d)/, '_') || '_';

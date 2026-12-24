@@ -11,6 +11,7 @@ import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
+import { scalpLoss } from './loss.mjs';
 import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
@@ -684,8 +685,8 @@ export function defineStyle(id, build, {
       const fibres = detailed && strands && strands(id, color, studio, own);
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
-      const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male';
-      const aged = (grey > .01 || thinning > .01) && ageHair({ grey, thinning, male }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit) });
+      const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
+      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit) });
       const light = lightness(new Color(aged ? aged.root : color));
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
@@ -731,7 +732,7 @@ export function defineStyle(id, build, {
           });
         });
         for (const part of spare) unbury(part);
-        if (aged) parts.forEach(aged.apply);
+        if (aged) for (const part of parts) aged.apply(part, lengths.triangles.length > 0, structure === 'tail' || structure === 'braid', structure === 'coily' && !lengths.triangles.length);
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
@@ -742,7 +743,8 @@ export function defineStyle(id, build, {
           const g = own(geometry(part, figure, fit, skin && weight));
           const mesh = skin ? new SkinnedMesh(g, mat) : new Mesh(g, mat);
           mesh.name = 'LOD' + lod + '_hair_' + id + (skin ? '_lengths' : '') + (part.uv ? '_cards' : '');
-          mesh.castShadow = mesh.receiveShadow = true;
+          mesh.castShadow = !part.sparse;
+          mesh.receiveShadow = true;
           mesh.frustumCulled = false;
           mesh.userData.contact = false;
           // The scalp under it, in metres in the bind pose, and how it moves.
@@ -759,7 +761,7 @@ export function defineStyle(id, build, {
           if (part.cards?.triangles.length) mount(part.cards, skin, fibres);
         }
         mount(crown, false);
-        if (lengths.triangles.length) mount(lengths, true);
+        if (lengths.triangles.length || lengths.cards?.triangles.length) mount(lengths, true);
       }
       generated.set(figure, meshes);
       if (!detailed && meshes.length) return;

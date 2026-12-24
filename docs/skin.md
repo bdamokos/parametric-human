@@ -5,6 +5,8 @@ From the `live` [level](levels.md) up the skin folds with the expression, differ
 ## Traits of a person
 
 ```js
+import { assembleHuman } from 'parametric-human';
+
 const human = assembleHuman(base, {
   level: 'preview', skinHex: '#854f39',
   skin: { freckles: .5, oil: .6 },
@@ -20,7 +22,11 @@ const human = assembleHuman(base, {
 | `fuzz` | 0–1 | 0.5 | Down on the jaw, cheeks and forearms |
 | `creases` | 0–2 | 1 | Depth of all folds |
 | `lips` | 0–1 | 0.5 | Colour of the lips, from as pale as the skin around them to a deep red |
-| `seed` | integer | from the person | Places the freckles, moles and broad patches of uneven tone. By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
+| `veins` | 0–1 | 0 | How much the [veins](#veins) show |
+| `tan_lines` | 0–1 | 0 | Tan on the head, neck and arms, up to the edge of a T-shirt |
+| `acne`, `acne_scars`, `rosacea`, `eczema`, `psoriasis`, `vitiligo`, `stretch_marks` | 0–1 | 0 | [Conditions](#marks-and-conditions), from mild to strong |
+| `marks` | list | none | [Marks](#marks-and-conditions) at places you choose |
+| `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone. By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
 
 `human.skin.traits` holds the completed traits.
 
@@ -39,7 +45,7 @@ The means follow published averages for African, Chinese, European, Korean, Kurd
 
 ## Folds
 
-Folds need no controls. For every expression target the figure measures how far the surface is pressed together or stretched, along and across the face. The vertex shader adds these up with the weights of the current pose. Pressure opens the creases that lie across it, and tension flattens them. A solver that moves the lids or lips through expression weights therefore moves their folds too.
+Folds need no controls. For every expression target the figure measures how far the surface is pressed together or stretched, along and across the face. Where a muscle ends in the skin, as in the smile fold and the frown, its pull adds to that. The vertex shader adds these up with the weights of the current pose. Pressure opens the creases that lie across it, and tension flattens them. A solver that moves the lids or lips through expression weights therefore moves their folds too.
 
 Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. A relaxed young adult shows almost none. With [age](ageing.md) lasting lines appear and new ones open sooner.
 
@@ -53,7 +59,7 @@ import { stepBloodFlow } from 'parametric-human/solvers/blood-flow';
 let blood;
 function frame(dt) {
   blood = stepBloodFlow(blood, dt, { emotion: 'nervous_laughter', exertion: .2 });
-  human.setPose({ surfaceY: 0, morphs, blood });
+  human.setPose({ surfaceY: 0, blood });
 }
 ```
 
@@ -71,6 +77,75 @@ A pose accepts `blood: { blush, heat, pallor }`, each from 0 to 1. Without it th
 
 Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin. Knuckles and elbows darken with the melanin of the person, palms, soles and nail beds keep little of it on any skin.
 
+## Veins
+
+`veins` sets the colour and the height of the veins together, along the same lines. [Age](ageing.md) adds to it. At 0.3 the largest ones show faintly, at 1 a branching net stands out on the hands and forearms. Lean, muscular and older bodies raise their veins more, soft ones less.
+
+The large veins follow the usual anatomy: one on each side of the forearm, a bridge at the inner elbow, an arch over the back of the hand and another over the foot. How they branch and wind follows from `seed`. The left side differs from the right.
+
+A vein takes red out of the light that returns through the skin. On fair skin it looks blue-green. Under more melanin the colour fades and the relief remains.
+
+## Marks and conditions
+
+Most people carry some of these marks. They are as ordinary as freckles.
+
+```js
+const human = assembleHuman(base, {
+  skin: {
+    vitiligo: .6,
+    marks: [
+      { id: 'port_wine_stain', at: 'cheek', side: 'left', size: 55 },
+      { id: 'surgical_scar', at: 'knee', side: 'right', size: 90, months: 6 },
+      { id: 'raised_mole', at: 'chin', shift: [8, 4] },
+    ],
+  },
+});
+```
+
+| `id` | Size | What it is |
+| --- | --- | --- |
+| `port_wine_stain` | 60 mm | Flat red birthmark with a ragged border |
+| `cafe_au_lait` | 28 mm | Flat brown birthmark, smooth and oval |
+| `raised_mole` | 5 mm | Dome with pigment |
+| `surgical_scar` | 70 mm | Thin line of a closed cut, sometimes with the dots of its stitches |
+| `wide_scar` | 34 mm | Wound that healed open: broad, thin and shiny |
+| `burn_scar` | 80 mm | Mottled, tight skin with ridges |
+| `keloid` | 24 mm | Raised scar tissue that grew past the wound |
+| `bruise` | 46 mm | Red, then blue and purple, then green and yellow |
+| `scrape` | 26 mm | Fresh graze |
+| `plaster` | 72 mm | Sticking plaster, in the `color` you give |
+| `healed_self_harm_scars` | 50 mm | Old, pale, flat lines. For adult figures whose recipe names them. Nothing else ever adds them |
+
+| Field | Meaning |
+| --- | --- |
+| `at` | One of the [places](#places). Without it the mark sits where it is common |
+| `side` | `'left'` or `'right'` of the person, for a place that has two sides. Without it `seed` chooses |
+| `shift` | `[right, up]` in millimetres from there, as somebody facing that spot sees it |
+| `turn` | Degrees anticlockwise |
+| `size` | Longest side in millimetres |
+| `strength` | 0–1, 0.8 by default |
+| `months` | Age of a scar. It begins red and raised and is pale and flat after about two years. 48 by default |
+| `days` | Age of a bruise, 3 by default |
+| `seed` | Another shape of the same mark |
+
+### Places
+
+In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `upper_back`, `lower_back`. On both sides, so with a `side`:
+
+- Head and neck: `temple`, `brow`, `cheek`, `upper_lip`, `jaw`, `neck`
+- Trunk: `chest`, `shoulder_blade`, `flank`, `hip`
+- Arm: `shoulder`, `upper_arm`, `elbow`, `elbow_fold`, `forearm`, `inner_forearm`, `wrist`, `inner_wrist`
+- Hand: `back_of_hand`, `palm`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `pinky_finger`
+- Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `foot`
+
+### Conditions
+
+Conditions spread over the places where they are common, much the same on both sides. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` round the eyes and mouth and on hands, elbows and knees, `stretch_marks` on hips, thighs, flanks and upper arms.
+
+All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
+
+People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, plasters and tan lines are left to recipes.
+
 ## Quality
 
 The [level](levels.md) of a figure decides the step of its skin: `plain` at `crowd`, `mapped` at `live`, and `layered` from `preview` up. `level: { name: 'live', skin: 'layered' }` gives a live figure pores.
@@ -83,8 +158,9 @@ The [level](levels.md) of a figure decides the step of its skin: `plain` at `cro
 | Pores and furrows | – | – | 0.05 mm. They fade out as a pixel grows from 0.06 to 0.85 mm on the skin | [renderer's own](studio.md) |
 | Down | – | – | sheen | hairs |
 | Light in the skin | – | – | wrapped by region | path traced |
+| Veins, marks | large marks, in the vertex colours | 1.5 mm picture of the parts that have some | 0.8 mm | colour map, and a height map of 0.3 mm that moves the surface |
 
-LOD1 carries only the regional tone. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face. They are made when an exporter reads them. [Files for other programs](exports.md) get a colour map with the tone, freckles, moles and blood painted in.
+LOD1 carries the regional tone and the large marks. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face. They are made when an exporter reads them. [Files for other programs](exports.md) get a colour map with the tone, freckles, moles, veins, marks and blood painted in.
 
 ## Sources
 
