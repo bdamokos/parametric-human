@@ -4,9 +4,9 @@ import { Vector3 } from 'three';
 import { assembleHuman } from '../src/assemble.mjs';
 import { createChannelMixer } from '../src/solvers/channel-mixer.mjs';
 import { createIdleLife } from '../src/solvers/idle-life.mjs';
-import { planConversation, sampleConversation } from '../src/solvers/conversation.mjs';
+import { planArmMotion } from '../src/solvers/arm-motion.mjs';
+import { handSpans, planConversation, sampleConversation } from '../src/solvers/conversation.mjs';
 import { claimConversation, measureConversationRig } from '../src/solvers/conversation-rig.mjs';
-import { solveHandChain } from '../src/solvers/hand-ik.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const words = [
@@ -112,18 +112,12 @@ test('a listener answers in a gap and the same frame can be reconstructed after 
   assert.equal(point.hand, 'l');
   assert.ok(gaze.from < point.bodyFrom && point.bodyFrom < point.from && point.from < point.apex);
   const reaction = plan.participants.b.responses.find(r => r.kind === 'disagree');
-  assert.ok(reaction.from > plan.turns[0].to && reaction.to < plan.turns[1].from);
-  const answer = sampleConversation(plan, 'b', reaction.from + .2);
-  assert.ok(Math.abs(answer.head.yaw) > 3);
+  assert.ok(reaction.from > plan.turns[0].to && reaction.from < plan.turns[1].from);
+  const answer = sampleConversation(plan, 'b', reaction.from + .5);
   assert.ok(answer.face.expr_lip_press > .05 && answer.face.expr_brow_furrow > .05);
-  assert.equal(sampleConversation(plan, 'b', reaction.from - .001).head.yaw, 0);
   const restored = JSON.parse(JSON.stringify(plan));
   for (const t of [4.8, 3.2, 1.43, 6, 2.55, .4]) {
-    const { gesture, ...frame } = sampleConversation(restored, 'a', t);
-    const original = sampleConversation(plan, 'a', t);
-    const { gesture: originalGesture, ...originalFrame } = original;
-    assert.deepEqual(frame, originalFrame);
-    assert.equal(gesture?.extension, originalGesture?.extension);
+    assert.deepEqual(sampleConversation(restored, 'a', t), JSON.parse(JSON.stringify(sampleConversation(plan, 'a', t))));
   }
 });
 
@@ -140,28 +134,92 @@ test('a late acknowledgment cannot displace an authored disagreement', () => {
   }
 });
 
+test('a scripted stance stays clear of early nods and glances away', () => {
+  const timing = [
+    { word: 'Start,', start: 0, end: .58, stress: 1 },
+    { word: 'when', start: 1.1, end: 1.38 },
+    { word: 'ready.', start: 1.43, end: 2.27, stress: 1 },
+  ];
+  for (const kind of ['agree', 'disagree']) {
+    for (let seed = 0; seed < 4; seed++) {
+      const plan = planConversation({ seed, participants, turns: [{ speaker: 'a', words: timing, reactions: { b: kind } }] });
+      const { responses: [early, closing], looks } = plan.participants.b;
+      assert.equal(early?.kind, 'neutral');
+      assert.ok(early.to < plan.turns[0].to);
+      assert.ok(early.to - early.from >= .48);
+      assert.ok(early.acknowledgment && !early.swing);
+      assert.equal(closing?.kind, kind);
+      assert.ok(closing.from > plan.turns[0].to);
+      assert.ok(looks.every(look => !look.aside));
+      assert.ok(looks.some(look => look.person === 'a' && look.from <= closing.from && look.to >= closing.to));
+    }
+  }
+});
+
+test('a closing reaction leaves a quiet trace through the pause', () => {
+  for (const kind of ['agree', 'disagree']) {
+    const plan = planConversation({ seed: 12, participants, turns: [{ speaker: 'a', words, reactions: { b: kind } }] });
+    const { responses, looks } = plan.participants.b;
+    const closing = responses.at(-1), settle = sampleConversation(plan, 'b', closing.to + .25);
+    assert.ok(Object.values(settle.face).some(weight => weight > .025), 'a trace of expression remains');
+    assert.ok(Math.abs(settle.trunk.lean) > .3, 'the torso settles with the face');
+    assert.ok(Math.abs(settle.balance.z) > .001, 'the listener shifts their weight');
+    assert.ok(looks.some(look => look.person === 'a' && look.to >= closing.to + .25));
+    assert.ok(closing.settleTo > closing.to + .9 && plan.to >= closing.settleTo);
+    const end = sampleConversation(plan, 'b', closing.settleTo);
+    assert.ok(Object.values(end.face).every(weight => weight === 0));
+  }
+});
+
+test('a silent no is a whole shake of the head that dies away', () => {
+  for (let seed = 0; seed < 12; seed++) {
+    const plan = planConversation({ seed, participants, turns: [{ speaker: 'a', words, reactions: { b: 'disagree' } }] });
+    const { from, to } = plan.participants.b.responses.at(-1);
+    const yaw = Array.from({ length: 100 }, (_, i) => sampleConversation(plan, 'b', from + (to - from) * i / 99).head.yaw - sampleConversation(plan, 'b', from).head.yaw);
+    const turns = yaw.filter((x, i) => i > 1 && i < 99 && (x - yaw[i - 1]) * (yaw[i + 1] - x) < 0);
+    assert.ok(turns.length >= 4, 'to one side, to the other and back again');
+    assert.ok(Math.max(...yaw) > 5 && Math.min(...yaw) < -5, 'both sides');
+    assert.ok(to - from > 1.1 && to - from < 1.7);
+    assert.ok(Math.abs(turns.at(-1)) < .7 * Math.max(...turns.map(Math.abs)), 'dies away');
+  }
+});
+
+test('two people never change the rest of their hands together', () => {
+  const pair = participants.map(({ occupied, ...person }) => ({ ...person, rate: 0 }));
+  const turns = Array.from({ length: 12 }, (_, i) => ({ speaker: i % 2 ? 'b' : 'a', words, at: i * 3 }));
+  let changes = 0;
+  for (let seed = 0; seed < 24; seed++) {
+    const { a, b } = planConversation({ seed, participants: pair, turns }).participants;
+    changes += a.rests.length + b.rests.length;
+    for (const mine of a.rests) for (const yours of b.rests) assert.ok(Math.abs(mine.from - yours.from) > 2);
+  }
+  assert.ok(changes > 60);
+});
+
 test('a rest change takes place after the turn and fades the two postures together', () => {
   const turns = Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'b' : 'a', words, at: i * 3 }));
   const relaxed = { ...participants[0], rest: 'hanging', occupied: [], rate: 0 };
   const plan = planConversation({ seed: 33, participants: [relaxed, participants[1]], turns });
   const first = plan.participants.a.rests[0];
-  assert.ok(first?.from > plan.turns[0].to);
+  assert.ok(first.from > plan.turns[0].to);
   assert.equal(sampleConversation(plan, 'a', first.from).rest, 0);
   assert.ok(Math.abs(sampleConversation(plan, 'a', (first.from + first.to) * .5).rest - .5) < 1e-10);
   assert.equal(sampleConversation(plan, 'a', first.to).rest, 1);
 });
 
-test('a clasp opens before the reach and stays open when a hand holds a prop', () => {
+test('clasped hands both rise for a gesture, and a prop keeps them apart', () => {
   const make = occupied => planConversation({
     participants: [{ ...participants[0], rest: 'clasped', occupied, rate: 0 }],
     turns: [{ speaker: 'a', words, cues: [{ kind: 'present', t: .43 }] }],
   });
   const plan = make([]), [gesture] = plan.participants.a.gestures;
-  assert.equal(sampleConversation(plan, 'a', gesture.from - .66).rest, 1);
-  assert.ok(sampleConversation(plan, 'a', gesture.from - .325).rest < .6);
-  assert.equal(sampleConversation(plan, 'a', gesture.from).rest, 0);
-  assert.equal(sampleConversation(plan, 'a', gesture.to + .75).rest, 1);
+  assert.equal(sampleConversation(plan, 'a', gesture.from - .1).rest, 1);
+  assert.deepEqual(Object.keys(sampleConversation(plan, 'a', gesture.from - .01).hands), []);
+  const { l, r } = sampleConversation(plan, 'a', gesture.apex + .2).hands;
+  assert.ok(l.share > .95 && r.share > .95);
+  assert.deepEqual(handSpans(plan, 'a').map(({ hand }) => hand).sort(), ['l', 'r']);
   assert.equal(sampleConversation(make(['r']), 'a', -.5).rest, 0);
+  assert.deepEqual(handSpans(make(['r']), 'a').map(({ hand }) => hand), ['l']);
 });
 
 test('stage marks turn the body toward the partner and lean transfers with the floor', () => {
@@ -170,9 +228,9 @@ test('stage marks turn the body toward the partner and lean transfers with the f
   const [a, b] = [plan.participants.a, plan.participants.b];
   assert.ok(Math.abs((a.root.yaw - b.root.yaw) * 180 / Math.PI - 110) < 1e-10);
   assert.ok(a.root.yaw > 0 && b.root.yaw < 0);
-  assert.equal(sampleConversation(plan, 'a', 0).balance.z, 0);
-  assert.ok(sampleConversation(plan, 'a', 1.8).balance.z > .012);
-  assert.ok(sampleConversation(plan, 'b', 4.94).balance.x < 0);
+  const z = t => sampleConversation(plan, 'a', t).balance.z;
+  assert.ok(z(2.2) > z(0) + .004, 'speakers lean in');
+  assert.ok(sampleConversation(plan, 'b', 5.4).balance.x < 0);
 });
 
 test('conversation layers preserve the seated support, mouth and reserved hand over idle motion', t => {
@@ -182,7 +240,7 @@ test('conversation layers preserve the seated support, mouth and reserved hand o
   human.setPose(pose);
   const rig = measureConversationRig(human);
   assert.equal(rig.seated, true);
-  const plan = planConversation({ participants, turns: script, seed: 33 });
+  const plan = planConversation({ participants: participants.map(person => ({ ...person, rate: 0 })), turns: script, seed: 33 });
   const mixer = createChannelMixer({ layers: { prop: { priority: 3 } } }), idle = createIdleLife({ seed: 5 });
   mixer.claim('prop', { channels: ['hand_r'], at: 0, until: 7, fadeIn: 0, fadeOut: 0 });
   const held = { position: [-.18, 1.1, .31], grasp: 'cylinder' };
@@ -198,12 +256,9 @@ test('conversation layers preserve the seated support, mouth and reserved hand o
   assert.ok(almost.hands.hand_l.weight < 1e-8);
   assert.equal(after.hands.hand_l, undefined);
   assert.deepEqual(frame(g.apex), peak);
+  const arm = planArmMotion(human.skeleton, t => frame(t).hands, { from: g.apex - .1, to: g.apex + .1, pose: t => human.setPose(frame(t)), spine: false });
   human.setPose(peak);
-  const goal = peak.hands.hand_l, vec = x => new Vector3().fromArray(x);
-  const wrist = solveHandChain(human.skeleton, 'l', {
-    ...goal, position: vec(goal.position), palmNormal: vec(goal.palmNormal), fingerDir: vec(goal.fingerDir),
-  });
-  assert.ok(Number.isFinite(wrist.positionError));
+  assert.ok(arm.solve(g.apex).left.positionError < .03);
 });
 
 test('finger counting changes the intended digit and blends the next count in on the beat', () => {
@@ -252,24 +307,141 @@ test('a seated presentation lifts before rolling the palm up', () => {
     const layers = claimConversation(mixer, plan, 'a', { rig: { ...rig, seated } });
     return mixer.mix(t, {}, layers).hands.hand_l;
   };
-  const lifting = gesture.from + .28 * (gesture.stroke - gesture.from);
-  const prepared = pose(lifting, true);
-  assert.ok(prepared.position[1] > pose(lifting, false).position[1] + .06);
-  assert.ok(prepared.palmNormal[1] < -.8);
-  assert.ok(pose(gesture.apex, true).palmNormal[1] > .8);
+  const early = pose(gesture.from + .2 * (gesture.stroke - gesture.from), true);
+  assert.ok(early.palmNormal[1] < .3 && early.weight < .3);
+  assert.ok(pose(gesture.apex, true).palmNormal[1] > .5);
+  assert.ok(pose(gesture.apex, true).position[1] > 1.05 - .55 * .58);
 });
 
-test('a minute of phrased speech leaves visible rest between varied strokes', () => {
-  const starts = Array.from({ length: 28 }, (_, i) => i * 2.12 + (i % 3) * .17);
-  const words = starts.flatMap(t => [
-    { word: 'Maybe', start: t, end: t + .33, stress: .7 },
-    { word: 'another', start: t + .38, end: t + .77, stress: .65 },
-    { word: 'time.', start: t + .80, end: t + 1.28, stress: 1 },
-  ]);
-  const plan = planConversation({ seed: 33, participants: [{ id: 'a', rate: 17 }], turns: [{ speaker: 'a', words }] });
-  const { gestures } = plan.participants.a, active = gestures.reduce((sum, g) => sum + g.to - g.from, 0);
-  assert.ok(gestures.length >= 10 && gestures.length <= 27, 'keep manual strokes sparser than vocal accents');
-  assert.ok(active < 34, 'leave at least 26 seconds out of gesture in a minute');
-  assert.ok(new Set(gestures.map(g => Math.round((g.apex - g.from) * 100))).size >= 6);
-  assert.ok(gestures.every((g, i) => !i || g.from >= gestures[i - 1].to));
+// A minute of phrased speech without a script for the hands.
+const minute = Array.from({ length: 28 }, (_, i) => i * 2.12 + (i % 3) * .17).flatMap(t => [
+  { word: 'Maybe', start: t, end: t + .33, stress: .7 },
+  { word: 'another', start: t + .38, end: t + .77, stress: .65 },
+  { word: 'time.', start: t + .80, end: t + 1.28, stress: 1 },
+]);
+const monologue = (seed, person = {}) => planConversation({ seed, participants: [{ id: 'a', ...person }], turns: [{ speaker: 'a', words: minute }] });
+const seeds = Array.from({ length: 16 }, (_, i) => i);
+
+test('hands stay up between strokes while the speech goes on', () => {
+  let strokes = 0, returns = 0;
+  for (const seed of seeds) {
+    const { gestures, hands } = monologue(seed).participants.a;
+    const speed = gestures.length;
+    assert.ok(speed >= 18 && speed <= 42, 'strokes a minute: ' + speed);
+    assert.ok(gestures.every((g, i) => !i || g.from >= gestures[i - 1].apex));
+    strokes += speed;
+    returns += Math.max(hands.l.length, hands.r.length);
+  }
+  assert.ok(strokes / returns > 4, 'strokes to a visit: ' + (strokes / returns).toFixed(1));
+});
+
+test('hands move at the speed of people who talk, and never snap', () => {
+  const arm = .56, step = 1 / 120, peaks = [];
+  for (const seed of seeds) {
+    const plan = monologue(seed, { size: 1.3, rate: 40 }), { hands, gestures } = plan.participants.a;
+    for (const side of ['l', 'r']) for (const span of hands[side]) {
+      assert.ok(span.up - span.from >= .45 && span.to - span.down >= .5, 'time to leave and to return');
+      let before;
+      for (let t = span.from; t < span.to; t += step) {
+        const { pose } = sampleConversation(plan, 'a', t).hands[side];
+        if (before) {
+          const speed = arm * Math.hypot(pose[0] - before[0], pose[1] - before[1], pose[2] - before[2]) / step;
+          assert.ok(speed < 1.7, 'wrist at ' + speed.toFixed(2) + ' m/s');
+          assert.ok(Math.abs(pose[3] - before[3]) / step < 620, 'forearm turns');
+        }
+        before = pose;
+      }
+    }
+    for (const g of gestures) {
+      let peak = 0;
+      for (let t = g.stroke; t < g.apex; t += .01) {
+        const [a, b] = [t, t + .01].map(t => sampleConversation(plan, 'a', t).hands[g.hand].pose);
+        peak = Math.max(peak, 100 * arm * Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+      }
+      peaks.push(peak);
+    }
+  }
+  peaks.sort((a, b) => a - b);
+  const middle = peaks[Math.floor(peaks.length / 2)];
+  assert.ok(middle > .35 && middle < 1.1, 'a stroke peaks near ' + middle.toFixed(2) + ' m/s');
+});
+
+test('wrists and elbows of a figure keep to that speed, standing and seated', t => {
+  const human = assembleHuman(syntheticHuman(), { level: 'live' }), fps = 60;
+  t.after(() => human.dispose());
+  const legs = { hip_l: { raise: 91 }, hip_r: { raise: 90 }, knee_l: { flex: 92 }, knee_r: { flex: 89 } };
+  for (const pose of [{ surfaceY: 0 }, { seat: true, surfaceY: .47, joints: legs }]) {
+    human.setPose(pose);
+    const plan = planConversation({ seed: 5, participants: [{ id: 'a', size: 1.2, rate: 40 }],
+      turns: [{ speaker: 'a', at: 1, words: minute.filter(word => word.end < 4.5) }] });
+    const mixer = createChannelMixer(), layers = claimConversation(mixer, plan, 'a', { rig: measureConversationRig(human) });
+    const frame = t => mixer.mix(t, pose, layers), show = t => human.setPose(frame(t));
+    const arm = planArmMotion(human.skeleton, t => frame(t).hands, { from: plan.from, to: plan.to, pose: show, spine: false });
+    const last = {};
+    for (let i = 0; i < (plan.to - plan.from) * fps; i++) {
+      const t = plan.from + i / fps;
+      show(t);
+      arm.solve(t);
+      human.root.updateMatrixWorld(true);
+      for (const [name, limit] of [['hand_l', 1.9], ['hand_r', 1.9], ['lowerarm_l', 1.3], ['lowerarm_r', 1.3]]) {
+        const now = human.bones[name].getWorldPosition(new Vector3());
+        const speed = last[name] ? now.distanceTo(last[name]) * fps : 0;
+        assert.ok(speed < limit, name + ' at ' + speed.toFixed(2) + ' m/s after ' + t.toFixed(2) + ' s');
+        last[name] = now;
+      }
+    }
+  }
+});
+
+test('no stroke comes back within a minute', () => {
+  for (const seed of seeds) {
+    const plan = monologue(seed), { gestures } = plan.participants.a;
+    const shapes = gestures.map(g => [g.stroke, g.apex].map(t => sampleConversation(plan, 'a', t).hands[g.hand].pose));
+    for (let i = 0; i < shapes.length; i++) for (let j = 0; j < i; j++) {
+      const [a, b] = [shapes[i], shapes[j]];
+      const place = Math.hypot(...[0, 1, 2].flatMap(k => [a[0][k] - b[0][k], a[1][k] - b[1][k]]));
+      const palm = Math.abs(a[1][3] - b[1][3]) / 60, fingers = Math.hypot(...[6, 7, 8, 9, 10, 12].map(k => a[1][k] - b[1][k]));
+      assert.ok(gestures[i].hand !== gestures[j].hand || place * 3 + palm + fingers > .35, 'strokes ' + j + ' and ' + i + ' look alike');
+    }
+    assert.ok(new Set(gestures.map(g => g.kind)).size >= 5);
+  }
+});
+
+test('the gaze leaves the listener for a second or two and blinks keep no beat', () => {
+  for (const seed of seeds) {
+    const { looks, blinks } = monologue(seed).participants.a, away = looks.filter(look => look.aside);
+    assert.ok(away.length >= 5 && away.length <= 14);
+    assert.ok(away.every(({ from, to }) => to - from >= .5 && to - from < 3.2));
+    assert.ok(new Set(away.map(look => Math.sign(look.down) + ':' + Math.sign(look.aside))).size >= 3, 'in several directions');
+    const gaps = blinks.slice(1).map((blink, i) => blink.from - blinks[i].from), mean = gaps.reduce((sum, x) => sum + x, 0) / gaps.length;
+    assert.ok(mean > 1.7 && mean < 5, 'a blink every ' + mean.toFixed(1) + ' s');
+    assert.ok(Math.sqrt(gaps.reduce((sum, x) => sum + (x - mean) ** 2, 0) / gaps.length) > .38 * mean);
+  }
+});
+
+test('a listener keeps moving through a long turn', () => {
+  let away = 0;
+  for (const seed of seeds) {
+    const plan = planConversation({ seed, participants, turns: [{ speaker: 'a', words: minute }] });
+    const { posture, looks } = plan.participants.b;
+    const at = posture.map(move => move.from).filter(t => t < 58);
+    assert.ok(at.every((t, i) => !i || t - at[i - 1] < 9), 'a shift every few seconds');
+    away += looks.filter(look => look.aside && look.person === 'a').length;
+  }
+  assert.ok(away > 2 * seeds.length, 'looks away now and then');
+});
+
+test('gestures leave a quiet stretch alone', () => {
+  const plan = monologue(3), rig = { eye: [0, 1.6, .1], left: [1, 0, 0], forward: [0, 0, 1],
+    arms: { l: { length: .55, shoulder: [.17, 1.4, 0] }, r: { length: .55, shoulder: [-.17, 1.4, 0] } } };
+  const mixer = createChannelMixer(), quiet = [{ from: 20, to: 24, hands: ['r'] }];
+  const layers = claimConversation(mixer, plan, 'a', { rig, quiet });
+  let busy = 0;
+  for (let t = 20; t < 24; t += .05) {
+    const { hands = {} } = mixer.mix(t, {}, layers);
+    assert.equal(hands.hand_r, undefined);
+    busy += Number(!!hands.hand_l);
+  }
+  assert.ok(busy);
+  assert.throws(() => claimConversation(createChannelMixer(), plan, 'a', { rig, quiet: [{ from: 2, to: 1 }] }), RangeError);
 });

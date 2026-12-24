@@ -85,9 +85,9 @@ const draw = createGroupActor(human, plan, 0, { conversation: { plan: talk, id: 
 draw(seconds, { face: { expressions: sampleViseme(speech, seconds - 1).morphs } });
 ```
 
-The group decides where they look, the conversation adds gestures and nods. Gestures that would fall into a step are left out, and so are those of a hand on a wheel, a handle or a stick.
+The group decides where they look, the conversation adds gestures and nods. Hands come down before a step, and a hand on a wheel, a handle or a stick stays there.
 
-The path of an arm is worked out when its gesture is first drawn, which can hold up a frame. In a live scene, let it be done ahead with `await draw.prepare()`.
+The path of an arm is worked out when it is first drawn away from rest. That takes about half as long as the hands stay up. In a live scene, let it be done ahead with `await draw.prepare()`.
 
 ## A crowd of them
 

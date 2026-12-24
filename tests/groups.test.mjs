@@ -154,8 +154,8 @@ test('hands go where a gesture has them', () => {
   const person = describeWalker(human, measureOutline(human)), plan = planGroup({ people: [1, 2].map(seed => ({ ...person, seed })), turns, duration: 8, seed: 1 });
   const draw = createGroupActor(human, plan, 0, { conversation, standing: planStanding(human, { seed: 2, uses: ['clasp'] }) });
   let full = 0;
-  for (let t = 1; t < 5; t += .1) for (const [name, { position, weight = 1 }] of Object.entries(draw(t).pose.hands ?? {})) if (weight > .99) {
-    const off = human.bones[name].getWorldPosition(new Vector3()).distanceTo(new Vector3(...position));
+  for (let t = 1; t < 5; t += .1) for (const [name, { position, frame, weight = 1 }] of Object.entries(draw(t).pose.hands ?? {})) if (weight > .99) {
+    const goal = new Vector3(...position).applyMatrix4(human.bones[frame].matrixWorld), off = human.bones[name].getWorldPosition(new Vector3()).distanceTo(goal);
     assert.ok(off < .03, `the hand is ${off.toFixed(2)} m from its gesture at ${t.toFixed(1)} s`);
     full++;
   }

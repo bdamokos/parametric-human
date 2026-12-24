@@ -921,6 +921,7 @@
       "sampleHandTremor",
       "sampleGait",
       "conversationLookahead",
+      "handSpans",
       "planConversation",
       "sampleConversation",
       "claimConversation",
@@ -1122,6 +1123,7 @@
     ],
     "./solvers/conversation": [
       "conversationLookahead",
+      "handSpans",
       "planConversation",
       "sampleConversation"
     ],

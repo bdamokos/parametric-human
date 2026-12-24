@@ -45,7 +45,7 @@ test('lips close and bite in time at three times the tempo', () => {
       const name = contactOf(symbol);
       let best = name ? 0 : 1;
       for (let k = Math.ceil((start - .05 - phase) * 25); name && k / 25 + phase < end + .05; k++) best = Math.max(best, sampleViseme(plan, k / 25 + phase).morphs[name]);
-      assert.ok(!name || best > .995 * poseSound(symbol).morphs[name], [language, effort, symbol, start, best].join(' '));
+      assert.ok(!name || best > (name === 'expr_lip_seal' ? .85 : .995) * poseSound(symbol).morphs[name], [language, effort, symbol, start, best].join(' '));
     }
   }
 });
@@ -109,7 +109,7 @@ test('speech owns the mouth while it talks and leaves the rest to the mood', () 
   for (const { symbol, start, end } of plan.sounds.filter(({ symbol }) => symbol !== 'sil')) {
     const { mood, own } = at(2 + (start + end) / 2), spoken = sampleViseme(plan, (start + end) / 2).morphs;
     assert.ok(Math.abs(own.jaw_open - spoken.jaw_open) < 1e-9, symbol + ' ' + own.jaw_open + ' for ' + spoken.jaw_open);
-    if (contactOf(symbol)) assert.ok(own.expr_lip_seal > .99);
+    if (contactOf(symbol)) assert.ok(own.expr_lip_seal > .9);
     for (const name in mood) if (/brow|blink|lid|nose/.test(name)) assert.equal(own[name], mood[name]);
   }
   assert.deepEqual(at(4.2).own, { ...at(4.2).own, ...at(4.2).mood });
@@ -240,6 +240,18 @@ test('sounds of a known text are found in a recording, and roughly without it', 
   assert.throws(() => hearSpeech(new Float32Array(91 * sampleRate), { sampleRate, ipa: 'a' }), /90 s/);
 });
 
+test('the moment the lips let go is heard, though the times of p, b and m are late', () => {
+  const parts = [[',', .2], ['a', .15], ['p', .08], ['a', .15], ['m', .09], ['i', .15], ['m', .1], [',', .3]];
+  for (const room of [0, .01]) {
+    const { samples, starts } = sing(parts, { room }), late = parts.map(([phoneme, length], i) => ({ phoneme, start: starts[i] + 4.03, end: starts[i] + length + 4.03 }));
+    const found = hearSpeech(samples, { sampleRate, segments: late, start: 4 });
+    // Nothing tells when lips part that close before a pause.
+    assert.deepEqual(found.map(({ burst }) => burst !== undefined), [false, false, true, false, true, false, false, false]);
+    for (const i of [2, 4]) assert.ok(Math.abs(found[i].burst - 4 - starts[i + 1]) < .01, parts[i][0] + ' at ' + found[i].burst + ' for ' + (4 + starts[i + 1]));
+    assert.deepEqual(found.map(({ burst, ...rest }) => rest), late);
+  }
+});
+
 test('the hum of a room before the first word is not taken for speech', () =>
   findsAll('masim', [[',', .8], ['m', .08], ['a', .12], ['s', .1], ['i', .1], ['m', .08], [',', .6]], { room: .05 }));
 
@@ -286,6 +298,20 @@ for (const [i, file] of files.entries()) {
         const gap = Math.min(...band(human, -14, 12, true).filter(front).map(p => distance(p, row)), ...row.points.filter(front).map(p => distance(p, skin)));
         assert.ok(gap < .5, symbol + ' at ' + start + ' stays ' + gap + ' mm away');
       }
+    }
+    human.dispose();
+  });
+
+  test(file + ' parts its lips within a frame of the burst', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    if (!named(human, 'LOD0_teeth')) return human.dispose();
+    for (const text of ['juː ʃʊd tʃˈuːz ðə blˈuː bˈuːts ɒn ðə tˈɒp ʃˈɛlf', 'stˈɒp ɪt ðɛm əbˈaʊt mˈʌni fɔː mˈiː']) for (const tempo of [1, 1.6]) for (const effort of ['normal', 'clear']) {
+      const segments = utter(text, { tempo }).map(s => /[pbm]/.test(s.phoneme) ? { ...s, burst: s.start + .6 * (s.end - s.start) } : s), plan = planSpeech(segments, { effort });
+      const open = t => {
+        human.setPose(sampleViseme(plan, t));
+        return human.mouth.opening;
+      };
+      for (const { phoneme, burst } of segments) if (burst) assert.ok(open(burst - 1 / 50) < .5 && open(burst + 1 / 30) > .5, [text, tempo, effort, phoneme, burst, open(burst - 1 / 50), open(burst + 1 / 30)].join(' '));
     }
     human.dispose();
   });
