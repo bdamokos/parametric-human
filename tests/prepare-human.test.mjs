@@ -6,7 +6,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const base = syntheticHuman(), recipe = { wardrobe: ['basic_top', 'jeans'], pose: { joints: { spine: { lean: 20 }, shoulder_l: { raise: 60 } } } };
 // Every step has a turn of its own.
 const turns = { budget: 1e-9, wait: async () => {} };
-const numbers = human => human.lod.flat().flatMap(mesh => Object.values(mesh.geometry.attributes)).map(({ array }) => array);
+const numbers = human => [...human.skeleton.bones.map(bone => bone.matrixWorld.elements), ...human.lod.flat().flatMap(mesh => Object.values(mesh.geometry.attributes)).map(({ array }) => array)];
 
 // Catches steps that depend on who else is assembled between them, and a page
 // that stands still until the figure is there.
