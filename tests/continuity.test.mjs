@@ -11,7 +11,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { followTrack, glance, towards } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
-import { trolleyCase } from 'parametric-human/props/luggage';
+import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import {
   FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPortraitAttention,
@@ -110,6 +110,17 @@ test('people in a queue move without jumps', () => {
   smooth('queue', posed(draw), { to: 15, step: 1 / 30, ...holding });
   const drive = createRiderActor(human, planQueue({ people: [describeRider(human, lowChair, { seed: 3 })], path: line, exit: [{ x: 2, z: 0 }], service: 1, duration: 6 }).people[0]);
   smooth('driver', posed(drive), { to: 6, step: 1 / 30, ...holding });
+});
+
+test('someone who sets a bag down, pushes it on and takes it up moves without jumps', () => {
+  human.setPose({});
+  const person = describeWalker(human, measureOutline(human), { waits: ['watch', 'clasp'] }), people = [{ ...person, seed: 1 }, { ...person, ...describeWalker(human, person.outline, { carries: travelPack, hand: 'left' }), seed: 3, arrive: 0 }];
+  const { people: [, track] } = planQueue({ people, path: [{ x: 0, z: 0 }, { x: 0, z: -2 }], entrance: [{ x: 2, z: -5 }, { x: 0, z: -4 }], exit: [{ x: 3, z: 0 }], service: 9, duration: 30 }), draw = createMeetingActor(human, track), [arrives, , leaves] = track.moves;
+  const move = posed(t => draw(t)), bag = t => ({ ...move(t), bag: thingAt(track, t).position });
+  assert.ok(track.moves.length === 3 && leaves.leaves);
+  smooth('set down', bag, { from: arrives.end - .1, to: arrives.end + 2.4, step: 1 / 12, ...holding });
+  smooth('push', bag, { from: track.moves[1].start - .2, to: track.moves[1].end, step: 1 / 15, ...holding });
+  smooth('lift', bag, { from: leaves.start - 2.4, to: leaves.start + .2, step: 1 / 15, ...holding });
 });
 
 test('people who pass in a doorway move without jumps', () => {
@@ -283,7 +294,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'a relation between two quantities, or a measurement': `armPlane articulate assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound pressFootprints readAid readSpeech readVehicle rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTrolleyCase`,
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound pressFootprints readAid readSpeech readVehicle rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

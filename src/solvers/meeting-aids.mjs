@@ -26,6 +26,8 @@ const HZ = 30;
 const LEAN = 5.5 * degree, GIVE = .04;
 // How straight the arm is that carries a bag, as a share of its length.
 const REACHED = .96;
+// The shoulders give so much, in metres, before the back bends for a bag that hangs.
+const SLACK = .05;
 
 /**
  * What a person takes on by pushing `aid`: a wider outline, both hands on the
@@ -197,7 +199,7 @@ const tilted = (bone, axis, angle) => {
   bone.updateWorldMatrix(false, true);
 };
 // How far the hips, the back and the knees go down for the lowest bag.
-const DOWN = { hips: 26 * degree, back: 34 * degree, drop: .3, behind: .1 };
+const DOWN = { hips: 40 * degree, back: 36 * degree, drop: .22, behind: .17 };
 
 /**
  * Bend down as far as the bag on the floor asks for, before the feet are put
@@ -206,7 +208,7 @@ const DOWN = { hips: 26 * degree, back: 34 * degree, drop: .3, behind: .1 };
 export function stoop(human, track, t, yaw) {
   const at = bagAt(track, t);
   if (!at.held) return;
-  const { bones, skeleton } = human, { hand } = track.person.bag, { upper, fore, palm } = measureArms(skeleton, rigFor(skeleton)), reach = REACHED * (upper + fore) + .86 * palm, grip = gripOf(track.person, at), joint = bones['upperarm_' + hand[0]];
+  const { bones, skeleton } = human, { hand } = track.person.bag, { upper, fore, palm } = measureArms(skeleton, rigFor(skeleton)), reach = REACHED * (upper + fore) + .86 * palm + SLACK * at.off, grip = gripOf(track.person, at), joint = bones['upperarm_' + hand[0]];
   const chain = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', hand === 'left' ? 'upperarm_r' : 'upperarm_l'].map(name => bones[name]), was = chain.map(bone => bone.quaternion.clone()), { pelvis } = bones, place = pelvis.position.clone(), here = pelvis.getWorldPosition(new Vector3()), across = new Vector3(Math.cos(yaw), 0, Math.sin(yaw)), legs = track.person.legLength;
   const bend = share => {
     chain.forEach((bone, i) => bone.quaternion.copy(was[i]));

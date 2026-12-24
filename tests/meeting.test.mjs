@@ -36,8 +36,8 @@ function inside(plan, width, here = () => true) {
   assert.ok(most < width / 2 + .07, `somebody reaches ${most.toFixed(3)} m from the middle where ${width} m are free`);
 }
 
-test('a queue moves up without touching, in order, with a wheelchair, a pram, luggage, a couple and a child', () => {
-  const names = ['woman', 'chair', 'man', 'case', 'woman', 'pram', 'child', 'man', 'woman', 'backpack'];
+test('a queue moves up without touching, in order, with a wheelchair, a pram, luggage on wheels and on the floor, a couple and a child', () => {
+  const names = ['woman', 'chair', 'man', 'case', 'woman', 'pram', 'child', 'bag', 'woman', 'backpack', 'bag'];
   const people = cast(names, i => ({ ...i === 4 && { beside: 3 }, ...i > 7 && { arrive: 9 * (i - 7) } }));
   const plan = planQueue({ people, path: [{ x: 0, z: 0 }, { x: 0, z: -5 }, { x: 2.8, z: -5 }, { x: 2.8, z: 2 }], exit: [{ x: -1.2, z: .2 }, { x: -5, z: -2 }], entrance: [{ x: 6, z: 3 }, { x: 2.8, z: 3 }], service: 7, duration: 60 });
   check(plan, .1);

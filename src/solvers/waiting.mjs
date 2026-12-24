@@ -29,14 +29,14 @@ export function handsOf(kind, side, { trunk, hips, arm, forearm }) {
     const k = side === 'left' ? 1 : -1;
     return { [side]: [k * .1, arm.z + .6 * (arm.upper + forearm.lower) + .03], high: arm.high };
   }
-  if (kind === 'watch') return { [side]: [side === 'left' ? -.02 : .02, trunk.z + trunk.r + .16], high: arm.high };
+  if (kind === 'watch') return { [side]: [side === 'left' ? -.02 : .02, trunk.z + trunk.r + .11], high: arm.high };
   const z = kind === 'behind' ? hips.z - hips.r - .05 : kind === 'belly' ? trunk.z + trunk.r + .05 : hips.z + hips.r + .05;
   return { left: [.05, z], right: [-.05, z] };
 }
 
 // The time that somebody stands after a walk, but for what they need to set
 // their bag down or to take it up.
-function standing({ walks, from, until }, i, duration) {
+export function standing({ walks, from, until }, i, duration) {
   const { start, plan, late, sets } = walks[i], next = walks[i + 1];
   return [start === -Infinity ? Math.max(0, from) : start + plan.duration + (late?.(Infinity) ?? 0) + (sets ? HANDLING : 0), Math.min(next ? next.start - (next.bag === 'carry' ? HANDLING : 0) : duration, until)];
 }

@@ -21,7 +21,7 @@ const stances = {
 // The wrist with the watch before the chest, its back towards the eyes.
 function lookAtWatch({ bones, skeleton }, side, { trunk, head }) {
   const size = Math.min(1, head.high / 1.5), k = side === 'left' ? 1 : -1, hip = bones.pelvis.getWorldPosition(v()), shoulder = bones['upperarm_' + side[0]].getWorldPosition(v());
-  const flip = p => (k < 0 ? p.multiply(mirror) : p), position = flip(v(-.02, .62 * (shoulder.y - hip.y), trunk.z + trunk.r + .15 * size)).add(hip);
+  const flip = p => (k < 0 ? p.multiply(mirror) : p), position = flip(v(-.02, .62 * (shoulder.y - hip.y), trunk.z + trunk.r + .12 * size)).add(hip);
   solveHandChain(skeleton, side, { position, palmNormal: flip(v(0, -.72, -.7).normalize()), fingerDir: flip(v(-1, -.02, .05).normalize()), grasp: { type: 'relaxed' }, elbowPole: flip(v(.35, -.32, .02)).add(shoulder) }, { spine: false });
   solveFingerGrasp(skeleton, side, 'relaxed');
   return bones['hand_' + side[0]].getWorldPosition(v());

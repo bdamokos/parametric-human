@@ -11,7 +11,7 @@ import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, s
 import { timeInto, trackAt, walkAt } from './track.mjs';
 import { naturalSpeed } from './walker.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
-import { lookAround, peekAt, waitAt } from './waiting.mjs';
+import { lookAround, peekAt, standing, waitAt } from './waiting.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
 const spine = ['spine_01', 'spine_02', 'spine_03'], degree = Math.PI / 180;
@@ -99,9 +99,9 @@ function glance(track, people, t) {
 }
 
 // From 0 on the way to 1 for somebody who stands and doesn't set off yet.
-function rested({ walks }, walk, t) {
-  const next = walks[walks.indexOf(walk) + 1]?.start ?? Infinity, { start, plan, late } = walk;
-  return ease((next - t) / .5) * (start === -Infinity ? 1 : ease((t - start - plan.duration - (late?.(Infinity) ?? 0)) / .5));
+function rested(track, walk, t) {
+  const [from, until] = standing(track, track.walks.indexOf(walk), Infinity);
+  return ease((until - t) / .5) * (walk.start === -Infinity ? 1 : ease((t - from) / .5));
 }
 
 // Lean out to look past somebody. The feet stay, and the face stays level and

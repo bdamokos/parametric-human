@@ -54,16 +54,17 @@ const plan = planQueue({ people: [parent, child], path: [{ x: 0, z: 0 }, { x: 0,
 
 `side: 'left'` puts the child on the parent's left. A second child can stand on the other side. To walk [hand in hand](children.md#hand-in-hand), use `planHandInHand`.
 
-### With a pram, a case, a stick or a wheelchair
+### With a pram, luggage, a stick or a wheelchair
 
 ```js
 import { createAid, moveAid } from 'parametric-human/props/aids';
-import { createTrolleyCase, trolleyCase } from 'parametric-human/props/luggage';
+import { createTravelPack, createTrolleyCase, travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline } from 'parametric-human/solvers';
 
 const parent = describeWalker(human, measureOutline(human), { pushes: 'pram' });
 const attendant = describeWalker(human, measureOutline(human), { pushes: 'wheelchair', rider: true });
 const traveller = describeWalker(human, measureOutline(human), { pulls: trolleyCase, hand: 'left' });
+const hiker = describeWalker(human, measureOutline(human), { carries: travelPack, hand: 'right' });
 const elder = describeWalker(human, measureOutline(human), { uses: 'stick', hand: 'right' });
 const driver = describeRider(human, 'power_chair');
 ```
@@ -72,6 +73,7 @@ const driver = describeRider(human, 'power_chair');
 | --- | --- |
 | `pushes` | The name or [record](aids.md) of a pram, a pushchair, a rollator or a wheelchair. Both hands hold it, and the steps stay behind its wheels. `rider: true` leaves room for somebody in it. |
 | `pulls` | A case that rolls behind one `hand` and follows it like a trailer |
+| `carries` | A bag with a loop on top, in one `hand`. In a queue it stands on the floor before the feet. When the line moves, the foot that steps pushes it on. They bend down to set it down when they join and to take it up when they leave. |
 | `uses: 'stick'` | They walk with a stick in `hand`, slower, and spare the other leg |
 
 `describeRider` is for people in a chair of their own. In one with handrims they drive it: the hands turn with the wheels, let go and swing back for the next stroke. Where somebody passes close by, they roll on with their hands in the lap, so that their elbows need no room. Pass `people` to the actor for that, as above.
@@ -119,7 +121,7 @@ Someone with `arrive: seconds` walks in along `entrance` and joins the end. Ever
 
 Nobody stands exactly in line. People stop a few centimetres to one side and face a little away from the one ahead, by a different amount at every place. Two who came together turn to each other. One foot often stays a little behind the other, up to 9 cm. Whoever pushes, leans on a stick or sits in a chair stays straight. Where the line folds, leave 1 m between its lanes, or 1.9 m if people stand side by side.
 
-While they wait, people hold their hands together in front or behind their back, look at a phone, or let their arms hang, each in ways of their own. They look around now and then, and keep the stance when the line moves by a step. `plan.people[i].waits` lists what they do and when. A stance that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone']` on a person limits the choice, and `waits: []` leaves the arms alone. Give the actor a phone to read:
+While they wait, people hold their hands together in front or behind their back, look at a phone, or let their arms hang, each in ways of their own. Between two stances some lift a wrist to check the time. They look around now and then, and keep the stance when the line moves by a step. Those further back lean out and look past the line at the counter. `plan.people[i].waits` and `plan.people[i].peeks` list what they do and when. A stance or a look that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone', 'watch']` on a person limits the choice, and `waits: []` leaves the arms alone. Give the actor a phone to read:
 
 ```js
 import { createPhone } from 'parametric-human/props/phones';
@@ -170,6 +172,8 @@ const double = bakePerson(human, {
   things: [pram],
 });
 ```
+
+Draw a bag that somebody `carries` on its own, and place it with `moveAid(pack, thingAt(track, seconds))`. It leaves the hand when it stands on the floor.
 
 A passenger is a double too. Make their clips and their `followTrack` with `sits: true`, from the entry of whoever pushes them.
 

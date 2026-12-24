@@ -4,7 +4,7 @@ import test, { after } from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { personClips } from 'parametric-human/crowd';
-import { trolleyCase } from 'parametric-human/props/luggage';
+import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { closestPair, createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline, planPassing, planQueue, thingAt } from 'parametric-human/solvers';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
@@ -105,6 +105,54 @@ test('hands meet while people wait, and part before they walk away', () => {
     assert.ok(Math.abs(now - last) < .1, `the hands jump at ${t.toFixed(2)} s`);
     last = now;
   }
+});
+
+test('people who wait check the time and look past the line', () => {
+  const { people } = planQueue({ people: [1, 2, 3, 4, 5].map(seed => walker({ seed, waits: ['clasp', 'watch'] })), path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], service: 200, duration: 200 }), at = name => human.bones[name].getWorldPosition(new Vector3()), nod = () => human.bones.head.localToWorld(new Vector3(0, 0, 1)).y - at('head').y;
+  assert.ok(!people[0].peeks.length, 'nobody is before the first one');
+  let looked = 0;
+  for (const track of people.slice(2)) {
+    const act = createMeetingActor(human, track), hips = track.walks[0].plan.targetPos, checks = track.waits.filter(({ kind }) => kind === 'watch');
+    assert.ok(track.peeks.length > 3, `${track.peeks.length} looks past the line`);
+    for (const { side, from, until } of checks) {
+      act(from);
+      const level = nod();
+      act((from + until) / 2);
+      looked++;
+      const hand = at('hand_' + side[0]), eyes = at('head').add(new Vector3(0, .08, .08));
+      assert.ok(hand.y > at('lowerarm_' + side[0]).y - .05 && hand.distanceTo(eyes) < .55, 'the wrist comes up before the eyes');
+      assert.ok(Math.abs(nod() - level) > .25, 'and the head goes down to it');
+    }
+    const [peek] = track.peeks, k = peek.side === 'left' ? 1 : -1;
+    act(peek.from);
+    const before = at('head');
+    act((peek.from + peek.until) / 2);
+    assert.ok(k * (at('head').x - before.x) > .04, 'the head comes out of the line');
+    assert.ok(Math.abs(at('pelvis').x - hips.x) < .05, 'over hips that stay');
+  }
+  assert.ok(looked, 'nobody checks the time');
+});
+
+test('a bag stands before its owner, goes on with the foot, and leaves in the hand', () => {
+  const { people: [, track] } = planQueue({ people: [walker({ seed: 1 }), walker({ seed: 2, carries: travelPack })], path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], exit: [{ x: -1.2, z: .2 }, { x: -4, z: -2 }], service: 5, duration: 30 });
+  const act = createMeetingActor(human, track), [, step, leave] = track.moves, { size: [, , deep], loop } = travelPack, at = name => human.bones[name].getWorldPosition(new Vector3());
+  const back = ({ position: { z } }) => z - deep / 2, toes = () => Math.max(...['l', 'r'].map(s => at('ball_' + s).z));
+  let last = act(step.start).thing, nearest = Infinity;
+  const first = last.position.z;
+  for (let t = step.start; t < step.end; t += 1 / HZ) {
+    const { thing } = act(t), ahead = back(thing) - toes();
+    assert.ok(thing.position.y === 0 && thing.position.z >= last.position.z, 'it stays on the floor and never comes back');
+    assert.ok(ahead > .02, `a foot is ${ahead.toFixed(3)} m from the bag at ${t.toFixed(2)} s`);
+    if (thing.position.z > last.position.z + 1e-4) nearest = Math.min(nearest, ahead);
+    last = thing;
+  }
+  assert.ok(last.position.z > first + .5, 'it goes on with the line');
+  assert.ok(nearest < .15, `it moves without a foot, ${nearest.toFixed(2)} m away`);
+  for (let t = leave.start - 1; t < leave.start + 2; t += .1) {
+    const { thing } = act(t), grip = thing.position.clone().add(new Vector3(0, loop.height, 0)), apart = at('middle_01_r').distanceTo(grip);
+    assert.ok(apart < .05, `the hand is ${apart.toFixed(3)} m from the loop at ${t.toFixed(1)} s`);
+  }
+  assert.ok(act(leave.start + 1).thing.position.y > .1, 'it hangs clear of the floor');
 });
 
 // The legs of a walk, of standing and of the change between them have to put the feet in the same place, one behind the other.

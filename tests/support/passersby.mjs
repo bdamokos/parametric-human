@@ -33,6 +33,8 @@ const chair = { size: [.63, .96, 1.02], rims: { x: .3045, r: .2595 }, contacts: 
 export const passersby = {
   woman, man, child,
   case: { ...woman, outline: withThings(woman.outline, { boxes: [[[-.2, 0, -.04], [.2, .62, .26]]], trail: .62 }) },
+  // The bag stands before the feet and hangs beside the thigh.
+  bag: { ...man, bag: { record: { size: [.3, .46, .19], loop: { height: .505 } }, hand: 'right', high: .2, out: .276 }, outline: withThings(man.outline, { boxes: [[[-.15, 0, -.095], [.15, .7, .095]]], loose: .353, wide: .435 }) },
   backpack: { ...man, outline: withThings(man.outline, { boxes: [[[-.15, .95, -.33], [.15, 1.42, -.1]]], on: 'chest' }) },
   pram: { ...woman, speed: 1.15, outline: withThings(woman.outline, { boxes: [...pair([.235, 0, .43], [.305, .3, .73]), [[-.25, .5, .5], [.25, 1.1, 1.25]]], grips: [.165, .3] }) },
   chair: { ...man, speed: 1.05, outline: riderOutline(chair) },
