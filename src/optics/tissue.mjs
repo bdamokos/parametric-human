@@ -149,7 +149,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   }
   // The rim of a lid is hardly paler than the skin around it, and it is darker in dark skin.
   const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), depth = lerp(.6, 1, smoothstep(.2126 * skin.r + .7152 * skin.g + .0722 * skin.b, .03, .32));
-  const [flesh, pale, plump, white] = [[.44, .185, .155], [.43, .235, .2], [.5, .21, .17], [.45, .325, .28]].map(c => new Color(...c).multiplyScalar(depth));
+  const [flesh, pale, plump, white] = [[.38, .165, .135], [.33, .17, .14], [.5, .21, .17], [.45, .325, .28]].map(c => new Color(...c).multiplyScalar(depth));
   flesh.lerp(skin, .3);
   pale.lerp(skin, .3);
   const p = new Vector3();

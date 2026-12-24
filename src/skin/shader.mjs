@@ -130,8 +130,10 @@ float skinHand(vec2 at) {
 // millimetres.
 const throat = `
 float skinRing(vec2 at, float level, float phase) {
-  float d = (at.y - level + 0.11 * at.x * at.x - 0.016 * sin(2.7 * at.x + phase) - 0.005 * sin(8.0 * at.x + 2.3 * phase)) / 0.014;
-  return (0.62 + 0.38 * sin(1.9 * at.x + 1.7 * phase)) * (0.5 * exp(-d * d) + 0.5 * exp(-0.09 * d * d));
+  float d = (at.y - level - 0.045 * sin(5.3 * phase) + 0.11 * at.x * at.x - 0.03 * sin(2.7 * at.x + phase) - 0.008 * sin(8.0 * at.x + 2.3 * phase)) / 0.014;
+  // Each ends somewhere on its way round, and some hardly show.
+  float here = smoothstep(-0.7, 0.8, sin(2.3 * at.x + 2.9 * phase)) * (0.35 + 0.65 * fract(7.7 * phase));
+  return here * (0.35 * exp(-d * d) + 0.65 * exp(-0.06 * d * d));
 }
 float skinThroat(vec2 at) {
   float phase = 6.0 * skinSeed.x;
@@ -159,8 +161,8 @@ const pigment = `
     // Flat brown spots of 3 to 10 mm that the sun leaves. Each has its own depth
     // and an edge that frays.
     vec4 old = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy));
-    float from = 0.70 - 0.50 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
-    melanin += (0.24 + 0.36 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
+    float from = 0.68 - 0.56 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
+    melanin += (0.32 + 0.5 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
   }
   diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
 }
