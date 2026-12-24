@@ -121,14 +121,19 @@ function sample(e, x) {
   return mix(e[i], e[i + 1], smooth(u)) + u * (1 - u) * ((1 - u) * a - u * b);
 }
 
+// From here on a step has an edge to clear.
+const EDGE = .05;
+
 // How far a foot has travelled at a moment `t` of its swing, `s` along the way
 // and `fall` from one height to the other. A foot sets off at once. Going up it
 // rises first. Going down it passes over the edge early and comes down at a
 // steady pace, still sinking with the hips as it lands. Off the last tread it is
 // down early and then swings on low, as on the level.
 export function travel(step, t, { delay = 1, off = false } = {}) {
-  const { down = 0, up = 0 } = step;
-  const s = smooth(Math.min(1, t / (1 - (off ? .08 : .29) * down)) ** (delay * (.85 + .15 * up)));
+  const { down = 0, up = 0, edge = 0 } = step;
+  const u = Math.min(1, t / (1 - (off ? .08 : .29) * down)), late = delay * (.85 + .15 * up);
+  // Over an edge an early foot starts from rest as well.
+  const s = edge > EDGE && late < 1 ? 1 - (1 - smooth(u)) ** (1 / late) : smooth(u ** late);
   return { s, fall: mix(s, off ? smooth(t / .7) : smooth(t ** .8) - .35 * t * t * (1 - t), down) };
 }
 
@@ -176,7 +181,7 @@ function planSwing(rig, plan, step, prev, frame) {
   const heel = foot => foot.ankle.clone().sub(foot.plant.position);
   let best;
   // Off the last tread, unless the foot comes down right beside it.
-  const low = Math.abs(step.ledge ?? 0) < .01, ways = (step.edge > .05 ? [1, 1.25, 1.5, 1.8, 2.2, 3, 4, 5.5, .85, .7, .5] : [1]).flatMap(delay => (low ? [true, false] : [false]).flatMap(off => (step.up > .05 ? [0, .03, .06] : [0]).map(back => ({ delay, off, back }))));
+  const low = Math.abs(step.ledge ?? 0) < .01, ways = (step.edge > EDGE ? [1, 1.25, 1.5, 1.8, 2.2, 3, 4, 5.5, .85, .7, .5] : [1]).flatMap(delay => (low ? [true, false] : [false]).flatMap(off => (step.up > .05 ? [0, .03, .06] : [0]).map(back => ({ delay, off, back }))));
   for (const way of ways) {
     const { delay } = way, ankles = [];
     const need = swings.map((foot, i) => {
