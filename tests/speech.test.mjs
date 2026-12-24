@@ -85,8 +85,9 @@ test('lips wait for the end of ng, and the mouth is open soon after they part', 
   const at = t => sampleViseme(plan, t).morphs, times = Array.from({ length: 200 }, (_, i) => i / 500);
   assert.ok(at(.035).expr_lip_seal < .3, 'closes in the middle of ng');
   assert.ok(Math.max(...times.map(t => at(t).expr_lip_seal)) > .99, 'closes for b');
-  const open = t => at(t).jaw_open * (1 - at(t).expr_lip_seal), most = Math.max(...times.map(open));
-  assert.ok(open(.17) > .9 * most, ['opens late', open(.17), most].join(' '));
+  const open = t => at(t).jaw_open * (1 - at(t).expr_lip_seal), most = Math.max(...times.map(open)), reaches = share => times.find(t => t > .08 && open(t) > share * most);
+  assert.ok(reaches(.1) < .12 && reaches(.5) < .15, ['opens late', reaches(.1), reaches(.5)].join(' '));
+  assert.ok(reaches(.9) - reaches(.1) > .045 && reaches(.9) - reaches(.1) < .085, 'snaps or crawls: ' + (reaches(.9) - reaches(.1)));
 });
 
 test('vowels open less when speech is fast or mumbled', () => {
