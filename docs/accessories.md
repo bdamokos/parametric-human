@@ -177,7 +177,9 @@ For adults only: a child, or a recipe with an `age` below 18, throws a RangeErro
 `metal` (or `color`) is `titanium` (default), `gold`, `silver`, `black` or `#rrggbb`. `gem` is the colour of the stone, or `false` for plain metal. `size` is the main measure in millimetres: the head of a stud, the diameter of a ring or the length of a bar.
 
 ```js
-accessories: ['septum_ring', { id: 'nostril_stud', gem: '#2f7f6d', metal: 'gold' }, { id: 'lobe_stud', hole: 3 }]
+const human = assembleHuman(base, {
+  accessories: ['septum_ring', { id: 'nostril_stud', gem: '#2f7f6d', metal: 'gold' }, { id: 'lobe_stud', hole: 3 }],
+});
 ```
 
 `appearanceOf(person, { piercings: true })` from `parametric-human/population/bodies` gives sampled adults piercings as often as a survey in England found them. `piercingRates({ sex, age })` lists the shares.
