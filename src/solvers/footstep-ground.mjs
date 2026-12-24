@@ -198,6 +198,8 @@ function planSwing(rig, plan, step, prev, frame) {
     if (lifts) for (let i = 1; i < PARTS; i++) effort += (lifts[i - 1] - 2 * lifts[i] + lifts[i + 1]) ** 2 + 2e-3 * lifts[i] ** 2;
     // Nor does it fold up as far as it can.
     ankles.forEach((ankle, i) => { effort += .1 * Math.max(0, folded(leg, hips[i].distanceTo(ankle) - (lifts?.[i] ?? 0)) - 100 * degree) ** 2; });
+    // The shin of a foot on its way up does not swing back to the horizontal.
+    if (step.up) ankles.forEach((ankle, i) => { effort += .4 * step.up * Math.max(0, shinBack(leg, hips[i], ankle, lifts?.[i] ?? 0, step) - SHIN) ** 2; });
     need.forEach((v, i) => { if (i > .22 * PARTS && i < .78 * PARTS) clearance = Math.min(clearance, clear + (lifts?.[i] ?? 0) - v); });
     if (!best || effort < best.effort) best = { effort, way, lifts, clearance };
   }
@@ -207,6 +209,14 @@ function planSwing(rig, plan, step, prev, frame) {
 
 // How far a knee bends over a distance from hip to ankle, in radians.
 const folded = ({ a, b }, d) => Math.acos(clamp((d * d - a * a - b * b) / (2 * a * b), -1, 1));
+
+// How far a shin points backwards from hanging down, in radians.
+const SHIN = 60 * degree;
+function shinBack(leg, hip, ankle, lift, { to }) {
+  const ahead = (ankle.z - hip.z) * Math.cos(to.yaw) - (ankle.x - hip.x) * Math.sin(to.yaw), down = hip.y - ankle.y - lift, d = Math.hypot(ahead, down);
+  const thigh = Math.atan2(ahead, down) + Math.acos(clamp((leg.a ** 2 + d * d - leg.b ** 2) / (2 * leg.a * d), -1, 1));
+  return folded(leg, d) - thigh;
+}
 
 // Highest hips a leg allows at a given bend of the knee.
 function reachOver(leg, foot, center, bend) {

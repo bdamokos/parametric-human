@@ -59,11 +59,15 @@ test('the body leans into a push, takes a hold for more, and steps before it fal
 });
 
 // Catches a person without a hold who sways on the edge of the shoes and steps
-// again and again in a push that lasts, or falls over in an ordinary ride.
+// again and again in a push that lasts, stays bent after the step, or falls over
+// in an ordinary ride.
 test('one step is enough for a push that lasts, and people without a hold stand through ordinary rides', () => {
   for (const size of [-1.8, -1.4, 1.4, 1.8]) {
-    const { steps } = planPassenger({ human, motion: { duration: 7, at: t => ({ z: size * Math.min(1, Math.max(0, 2 * t - 2)) }) }, hold: null });
+    const plan = planPassenger({ human, motion: { duration: 7, at: t => ({ z: size * Math.min(1, Math.max(0, 2 * t - 2)) }) }, hold: null }), { steps } = plan;
     assert.equal(steps.length, 1, steps.length + ' steps at ' + size);
+    // The body leans from its new place, against the way it stepped.
+    const { lean } = evaluatePassenger(human, plan, 5);
+    assert.ok(lean.z * Math.sign(size) > 0 && Math.abs(lean.z) < 12, `leans ${lean.z}° at ${size}`);
   }
   for (const kind of ['bus', 'tram', 'metro']) for (let seed = 0; seed < 8; seed++) planPassenger({ human, motion: vehicleMotion(kind, { seed }), hold: null });
 });
