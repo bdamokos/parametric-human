@@ -1675,19 +1675,21 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
     measure: casting,
     // An open front hangs from two free edges, so it has a net of its own,
     // cut from the pattern with the fronts parted.
-    settle(level, moving, part = null) {
+    settle(...given) { finish(this.settling(...given)); },
+    * settling(level, moving, part = null) {
       if (settled[level]) return;
       settled[level] = true;
       const key = level + (part ? '-parted' + (part.key ?? '') : '');
-      cast(level);
+      yield* casting(level);
       const skirt = skirtOn(level);
       if (skirt && !swinging) {
         const lap = level + '-lap';
         states[lap] ??= nets[lap]?.();
         states[lap]?.lay();
         if (!incomplete()) states[lap]?.settle();
+        yield;
       }
-      if (!(key in nets)) nets[key] = finish(contact(figure, level, panels, part(cut), part.closed ?? cut));
+      if (!(key in nets)) nets[key] = yield* contact(figure, level, panels, part(cut), part.closed ?? cut);
       states[key] ??= nets[key]?.();
       if (!swinging) states[key]?.lay();
       if (!incomplete()) states[key]?.settle(moving);

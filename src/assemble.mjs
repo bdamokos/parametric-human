@@ -202,7 +202,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   // for a figure in the making, unless somebody waits for it.
   const settled = laying => hurried() ? laying() : motion.first(laying);
   function* lay(level) {
-    motion.drape(level);
+    yield* motion.draping(level);
     yield;
     motion.sleeves(level);
   }
@@ -371,7 +371,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         yield;
         // What is worn over the clothes measures the detailed level.
         const read = others.some(hook => hook.afterPose) ? 0 : shown;
-        motion.drape(read);
+        yield* motion.draping(read);
         yield;
         // Free arms come to rest on the settled clothes. The skeleton is final then.
         motion.quietly(() => pose.settleArms(() => read));

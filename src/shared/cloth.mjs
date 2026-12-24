@@ -3,7 +3,7 @@
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from '../helpers.mjs';
 import { layerContact } from './layers.mjs';
-import { asking, incomplete, together, unsolved } from './pose-grid.mjs';
+import { asking, finish, incomplete, together, unsolved } from './pose-grid.mjs';
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -174,14 +174,19 @@ export function registerMotion(figure, clothes) {
   // legs comes first, with the contact between the layers. The sleeves follow
   // once the arms have come to rest on it.
   const draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
-  function drape(level) {
+  const drape = level => finish(draping(level));
+  function* draping(level) {
     if (!draped.has(level)) {
       draped.add(level);
-      for (const hook of clothes) hook.drape?.(figure.state, level);
+      for (const hook of clothes) {
+        hook.drape?.(figure.state, level);
+        yield;
+      }
       state.pockets?.lay(level);
     }
     const fresh = !layers.settled(level);
-    layers.settle(level, undefined, state.pockets?.part(level));
+    yield* layers.settling(level, undefined, state.pockets?.part(level));
+    yield;
     // Motion lights what it moves by itself.
     if (fresh && !state.owner) layers.shade(level);
     state.pockets?.show(level);
@@ -373,6 +378,13 @@ export function registerMotion(figure, clothes) {
       }
     },
     drape: quiet(drape),
+    // The same in short steps.
+    * draping(level) {
+      for (let step, work = draping(level); ; yield step.value) {
+        step = quietly(() => work.next());
+        if (step.done) return;
+      }
+    },
     sleeves: quiet(sleeves),
     // Return every garment to its cut before the next pose.
     restore: quiet(() => {
