@@ -151,11 +151,13 @@ export function pouchPocket({ grid, front, belt, shoulder, main, level, simple, 
   const sheet = (x, y, lift) => front(x * half(y), belt + y, lift);
   const down = v => {
     const j = round(v * (rows + 2));
-    return length ? { y: lerp(high, low, v), rim: false } : j < 2 ? { y: pouchTop - [0, .0008][j], rim: !j } : { y: lerp(pouchTop - .003, low, (j - 2) / rows), rim: false };
+    // Its foot is caught in the seam of the rib.
+    if (length) return { y: j > rows + 1 ? low - .003 : lerp(high, low, j / (rows + 1)), sewn: j > rows + 1 };
+    return j < 2 ? { y: pouchTop - [0, .0008][j], rim: !j } : { y: lerp(pouchTop - .003, low, (j - 2) / rows), rim: false };
   };
   grid(cols, rows + 2, (u, v) => {
     const { x, rim } = at(u), row = down(v);
-    return sheet(x, row.y, rim || row.rim ? .0004 : .0031);
+    return sheet(x, row.y, rim || row.rim ? .0004 : row.sewn ? 0 : .0031);
   }, (u, v) => at(u).rim || down(v).rim ? edge : main);
   // Twin needle lines along the free edges and the top.
   const line = (path, steps) => grid(2, steps, (u, v) => {
