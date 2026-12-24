@@ -4,7 +4,7 @@ import { createHelperDriver } from '../../src/index.mjs';
 import { pressButton } from '../../src/children/reach.mjs';
 import { measureLegs } from '../../src/solvers/footstep-pose.mjs';
 import { evaluateHandInHand, planHandInHand } from '../../src/solvers/hand-holding.mjs';
-import { createAid, moveAid } from '../../src/props/aids.mjs';
+import { createAid, moveAid, strapIn } from '../../src/props/aids.mjs';
 import { solveHandChain } from '../../src/solvers/hand-ik.mjs';
 import { evaluatePush, planPush } from '../../src/solvers/push.mjs';
 import { evaluateRide, fitRider, rideAlong } from '../../src/solvers/ride.mjs';
@@ -191,7 +191,8 @@ function push(pusher, small, props, route, share) {
   moveAid(chair, thing);
   evaluateRide(small, fit, way, at, { thing });
   chair.updateMatrixWorld(true);
-  chair.traverse(mesh => { if (mesh.isMesh) props.push(mesh); });
+  strapIn(chair, small);
+  chair.traverseVisible(mesh => { if (mesh.isMesh) props.push(mesh); });
 }
 const ride = view => ({ people: [{ ...adult, pose: { surfaceY: 0, morphs: { expr_smile_duchenne: .4 } } }, { ...toddler, pose: { surfaceY: 0, morphs: asking } }], ...view,
   prepare([pusher, small], props) {
