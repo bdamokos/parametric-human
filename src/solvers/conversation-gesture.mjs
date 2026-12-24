@@ -314,7 +314,15 @@ export function planHands(person, strokes, { seed, restAt }) {
     const talk = last.turn.to - last.at;
     const hold = Math.min(talk < 1.4 ? Math.max(.38, talk - .15 + .45 * random()) : .4 + .5 * random(), next - last.at - 2.6);
     let until = last.at + hold;
-    for (const side of raised()) settle(side, until, random);
+    for (const side of raised()) {
+      const hand = hands[side], still = .3 + .25 * random();
+      settle(side, last.at + Math.min(hold, still), random);
+      // A long hold loses its tension before the hand drops.
+      if (hold > still + .25) {
+        const home = waiting(random, { pair: raised().length > 1, over: side === unit.lead });
+        hand.move(last.at + still, until + .1, mix(hand.pose, home, .25 + .3 * random()));
+      }
+    }
     // While the turn goes on, the hands wait at the waist before they drop.
     if (last.turn.to - until > 1.1 && next - until > 3.4) {
       for (const side of raised()) wait(side, until + (side === unit.lead ? 0 : .1 * random()), Infinity, random);
