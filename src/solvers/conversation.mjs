@@ -115,14 +115,15 @@ function strokesOf(person, turn, seed) {
   const quiet = loudest < .71 && randomOf(seed, person.id, from, 'still hands')() < .58;
   if (!person.rate || !person.size || quiet) return chosen;
   const random = randomOf(seed, person.id, from, 'strokes'), liveliness = phrases.map(() => random());
-  // In a long turn the hands take a rest now and then.
-  const calm = [];
+  // In a long turn the hands take a rest now and then. Some turns begin with
+  // the voice alone.
+  const calm = random() < .5 && to - from > 1.8 ? [{ from, to: from + .9 }] : [];
   for (let i = 0, busy = 0, until = -Infinity; i < phrases.length; i++) {
     const { from } = phrases[i];
-    if (phrases.length > 3 && from >= until && random() < .12 * busy) until = from + 2 + 1.2 * random();
-    calm.push(from < until);
-    busy = calm[i] ? 0 : busy + 1;
+    if (phrases.length > 3 && random() < .1 * busy) calm.push({ from, to: until = from + 2.3 + random() });
+    busy = from < until ? 0 : busy + 1;
   }
+  const rests = t => calm.some(rest => t >= rest.from && t < rest.to);
   const budget = Math.max(1, Math.round(person.rate / 60 * (to - from) + random() - .5));
   const scored = accents.map(accent => ({ accent, score: accent.strength + (accent.nuclear ? .16 : 0) + .6 * liveliness[accent.phrase] + .3 * random() }));
   scored.find(({ accent }) => accent.strength === loudest).score += 9;
@@ -131,22 +132,22 @@ function strokesOf(person, turn, seed) {
   const fits = ({ t, strength }) => strength > 0 && !chosen.some(s => s.t > t - (s.automatic ? .54 : .62) && s.t < t + (s.automatic ? .54 : .7));
   for (let left = budget; left > 0; left--) {
     const { accent } = scored.reduce((best, entry) => {
-      const value = fits(entry.accent) && !calm[entry.accent.phrase] ? entry.score + .4 * alone(entry.accent) : -Infinity;
+      const value = fits(entry.accent) && !rests(entry.accent.t) ? entry.score + .4 * alone(entry.accent) : -Infinity;
       return value > best.value ? { accent: entry.accent, value } : best;
     }, { value: -Infinity });
     if (!accent) break;
     chosen.push({ ...accent, kind: 'accent', automatic: true, lively: liveliness[accent.phrase], turn });
   }
-  const small = accents.filter(accent => accent.strength > .2 && !chosen.some(s => Math.abs(s.t - accent.t) < .4));
+  const small = accents.filter(accent => accent.strength > .2 && !chosen.some(s => Math.abs(s.t - accent.t) < .2));
   return [...chosen, ...small.map(accent => ({ ...accent, automatic: true, small: true, turn }))].sort((a, b) => a.t - b.t);
 }
 
 // Up, down or to the side, with the shares seen in speakers who look away.
 function awayFrom(random) {
   const way = random(), side = random() < .5 ? -1 : 1;
-  if (way < .3) return { aside: side * (5 + 13 * random()), down: -8 - 8 * random() };
-  if (way < .59) return { aside: side * (5 + 14 * random()), down: 9 + 11 * random() };
-  return { aside: side * (15 + 17 * random()), down: -3 + 10 * random() };
+  if (way < .3) return { aside: side * (9 + 13 * random()), down: -12 - 9 * random() };
+  if (way < .59) return { aside: side * (9 + 14 * random()), down: 13 + 11 * random() };
+  return { aside: side * (21 + 15 * random()), down: -4 + 10 * random() };
 }
 
 function planSpeaker(person, turn, seed) {
@@ -160,15 +161,13 @@ function planSpeaker(person, turn, seed) {
       tilt: (random() - .5) * 6 * strength, yaw: (random() - .5) * 7 * strength,
       lean: nod * (beat.nuclear ? 2.2 : 1) * strength,
       // Most brows go up with the voice. Some draw together.
-      brow: (beat.nuclear ? .78 : .56) * (random() < .55 ? 1.15 : .3) * strength, knit: random() < .22 ? .42 * strength : 0 });
+      brow: (beat.nuclear ? .92 : .68) * (random() < .55 ? 1.15 : .3) * strength, knit: random() < .22 ? .42 * strength : 0 });
   }
 
   // Whoever has finished lifts chin and brows a little and waits for the
   // answer with the lips not quite closed.
-  if (turn.addressee !== undefined) {
-    const peak = turn.to + .06 + .16 * random(), away = random() < .5 ? -1 : 1;
-    person.emphasis.push({ from: peak - .36, peak, to: peak + 1.1 + .4 * random(), pitch: -1.8 - 2.4 * random(), tilt: away * (1.5 + 3 * random()), yaw: 0, lean: 0, brow: .28 + .3 * random(), knit: 0, lips: .16 + .12 * random() });
-  }
+  const closes = turn.to + .06 + .16 * random(), away = random() < .5 ? -1 : 1;
+  person.emphasis.push({ from: closes - .36, peak: closes, to: closes + 1.1 + .4 * random(), pitch: -1.8 - 2.4 * random(), tilt: away * (1.5 + 3 * random()), yaw: 0, lean: 0, brow: .28 + .3 * random(), knit: 0, lips: .16 + .12 * random() });
 
   for (let i = 0; i < turn.phrases.length; i++) {
     const { from, to } = turn.phrases[i], endBefore = turn.phrases[i - 1]?.to ?? previous?.to ?? -Infinity;
@@ -327,14 +326,20 @@ function shake(from, size, random) {
   return swing;
 }
 
-// Hands at rest change between hanging and clasped, each person in their own
-// time and never two people at once.
+// Hands at rest change between hanging and clasped, mostly while their owner
+// speaks and has them in the air, and never for two people at once. Whoever
+// sees somebody with folded hands is less likely to fold their own.
 function planRests(person, floor, others, seed) {
   if (person.occupied.length) return;
   let value = person.clasped, free = -Infinity;
-  for (const turn of [...floor].sort((a, b) => a.to - b.to)) {
-    const random = randomOf(seed, person.id, turn.to, 'rest'), from = turn.to + .25 + 2.3 * random(), to = from + 1 + .5 * random();
-    if (random() > .5 || from < free || others.some(rest => Math.abs(rest.from - from) < 2.2)) continue;
+  const chances = floor.flatMap(turn => {
+    const own = turn.speaker === person.id, every = own ? 5 : 9;
+    return Array.from({ length: Math.ceil((turn.to - turn.from) / every) }, (_, i) => ({ own, from: turn.from + (own ? .4 : 4) + every * i, end: turn.to })).filter(({ from, end }) => from < end);
+  });
+  for (const chance of chances.sort(order)) {
+    const random = randomOf(seed, person.id, chance.from, 'rest'), from = chance.from + 1.4 * random(), to = from + 1 + .5 * random();
+    if (random() > (chance.own ? .6 : .35) || from < free || others.some(other => other.rests.some(rest => Math.abs(rest.from - from) < 2.2))) continue;
+    if (!value && random() < .9 && others.some(other => restAt(other, to) > .5)) continue;
     person.rests.push({ from, to, before: value, after: 1 - value });
     value = 1 - value;
     free = to + 2.5;
@@ -389,7 +394,7 @@ export function planConversation(options) {
   const people = [...members.values()];
   for (const person of people) {
     person.room = roomOf(person, people);
-    planRests(person, floor, people.flatMap(other => other === person ? [] : other.rests), seed);
+    planRests(person, floor, people.filter(other => other !== person), seed);
     const strokes = person.turns.flatMap(turn => strokesOf(person, turn, seed));
     Object.assign(person, planHands(person, strokes, { seed, restAt: t => restAt(person, t) }));
     for (const g of person.gestures) if (g.kind === 'point') {
@@ -519,14 +524,17 @@ function sampleConversationTrack(person, t) {
     speaking: !!turn && t < turn.to,
     gesture: g && t < g.to ? g : null,
     hands,
-    shrug: g?.kind === 'shrug' ? person.size * rise(t, g.stroke - .08, g.apex) * (1 - rise(t, g.apex + .22, g.apex + .8)) : 0,
+    // The shoulders are still coming down when the next gesture starts.
+    shrug: person.gestures.reduce((most, { kind, stroke, apex }) => kind !== 'shrug' ? most :
+      Math.max(most, person.size * rise(t, stroke - .08, apex) * (1 - rise(t, apex + .22, apex + .8))), 0),
     head: { pitch: clamp(pitch, -13, 15), yaw, tilt: clamp(tilt, -11, 11) },
     brows: { expr_brow_raise: clamp(brow, 0, 1), expr_inner_brow_raise: clamp(brow * .72, 0, 1), expr_brow_furrow: furrow },
     lips: { expr_lip_part: lips },
     lids: { expr_upper_lid_raise: Math.max(0, lids), expr_lid_tighten: Math.max(0, -lids) },
     face,
     blink: sampleBlink(person.blinks, t),
-    trunk: { lean, twist, side },
+    // Beyond a few degrees people would rather step closer than lean on.
+    trunk: { lean: lean > 7 ? 7 + .4 * (lean - 7) : lean, twist, side },
     balance: { x, z },
     rest,
     breath,

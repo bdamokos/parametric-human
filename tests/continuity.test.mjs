@@ -349,13 +349,13 @@ test('every export is checked for continuity or has a reason not to be', async (
     'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createOcularGaze createTissueMotion stepBloodFlow stepBreathing',
     'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose standHold yieldTo',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
-    'puts a thing where a checked function says': 'carryRider moveAid moveHold wearAid',
+    'puts a thing where a checked function says': 'carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'personClips phoneUse planRide prepareArmMotion rideMotion',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels createChannelMixer',
     'a relation between two quantities, or a measurement': `armPlane articulate assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf handSpans measureConversationRig gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound pressFootprints readAid readSpeech readVehicle rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeech readVehicle rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

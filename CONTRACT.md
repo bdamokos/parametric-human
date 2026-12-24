@@ -17,8 +17,6 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human` | `assembleHuman`, `prepareHuman`, `ageAmounts`, `ageingTraits`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
 | `parametric-human/solvers` | `prepareClothes`, `createTouch`, `TOUCH_GRIPS`, `TOUCH_PLACES`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `planStanding`, `planSitting`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, `planGroup`, `sampleGroup`, `createGroupActor`, `measureOutline`, `describeWalker`, `describeRider`, `withThings`, `riderOutline`, `outlineGap`, `planQueue`, `planPassing`, `closestPair`, `yieldTo`, `trackAt`, `thingAt`, `createMeetingActor`, `createRiderActor`, and everything in the solver subpaths below |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
-| `parametric-human/solvers/conversation` | `conversationLookahead`, `handSpans`, `planConversation`, `sampleConversation` |
-| `parametric-human/solvers/conversation-rig` | `claimConversation`, `measureConversationRig` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
 | `parametric-human/solvers/touch` | `createTouch` |
@@ -35,6 +33,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/speech` | `planSpeech`, `sampleViseme`, `poseSound`, `sampleEmphasis`, `claimSpeech`, `SPEECH_EFFORTS`. See [lip-sync](docs/speech.md) |
 | `parametric-human/solvers/speech-input` | `readSpeech`, `SPEECH_FORMATS` |
 | `parametric-human/solvers/speech-audio` | `hearSpeech` |
+| `parametric-human/solvers/conversation` | `planConversation`, `sampleConversation`, `handSpans`, `conversationLookahead`. See [conversation](docs/conversation.md) |
+| `parametric-human/solvers/conversation-rig` | `measureConversationRig`, `claimConversation` |
 | `parametric-human/solvers/spelling` | `spell`, `SPELLED_LANGUAGES` |
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
@@ -53,7 +53,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/objects` | `OBJECTS`, `createObjectProp` |
 | `parametric-human/solvers/manipulation` | `planManipulation` |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
-| `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`. See [Aids](docs/aids.md) |
+| `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`, `strapIn`. See [Aids](docs/aids.md) |
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
 | `parametric-human/props/luggage` | `trolleyCase`, `createTrolleyCase`, `travelPack`, `createTravelPack`, `moveAid`. See [Queues and corridors](docs/meeting.md) |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |

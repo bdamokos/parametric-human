@@ -1103,7 +1103,8 @@ export default {
       "readAid",
       "createAid",
       "wearAid",
-      "moveAid"
+      "moveAid",
+      "strapIn"
     ],
     "./props/luggage": [
       "createTravelPack",
@@ -1581,9 +1582,7 @@ export default {
       "skull_width",
       "skull_length",
       "skull_fullness",
-      "brow_slant",
-      "nose_base",
-      "nose_column"
+      "brow_slant"
     ]
   },
   "asymmetry": {

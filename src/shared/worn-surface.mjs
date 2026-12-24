@@ -4,17 +4,18 @@
 // surface that travels with that joint keeps its numbers.
 import { Matrix4, Vector3 } from 'three';
 
-const soft = /^Accessory_(?:knit_scarf|neckerchief|beanie|baseball_cap|bucket_hat|flat_cap|fedora|sun_hat|headband|bandana|backpack|crossbody_bag|messenger_bag|document_bag)_/;
+// Finishes that give under a hand, as accessories name them in their materials.
+const soft = new Set(['fabric', 'knit', 'felt', 'leather']);
 const strap = /^Accessory_(?:backpack|crossbody_bag|messenger_bag|document_bag)_.*strap/;
 
 // What a hand meets there. Cloth and skin give, hard things do not, and hair
 // lies flat under the hand. A bag strap gives way until it lies flat.
-export function kindOf({ material: { name = '' } }) {
+export function kindOf({ material: { name = '', userData } }) {
   if (name === 'Human_skin') return 'skin';
   if (name === 'Human_eyes') return 'hard';
   if (name.startsWith('Human_')) return null;
   if (strap.test(name)) return 'strap';
-  if (name.startsWith('Garment_') || soft.test(name)) return 'cloth';
+  if (name.startsWith('Garment_') || soft.has(userData?.finish)) return 'cloth';
   if (/hair|beard/i.test(name) && !name.startsWith('Accessory_')) return 'hair';
   return 'hard';
 }
@@ -338,6 +339,22 @@ export function leave(parts, o, d, limit, accept = () => true) {
   return best;
 }
 
+// Whether the line from one point to another passes through a sheet.
+export function crossed({ points: P, faces, keep, normals }, from, to) {
+  const x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
+  for (let f = 0; f < keep.length; f++) {
+    if (!keep[f]) continue;
+    const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2], u = normals[3 * f], v = normals[3 * f + 1], w = normals[3 * f + 2];
+    const fall = x * u + y * v + z * w, t = ((P[a] - from.x) * u + (P[a + 1] - from.y) * v + (P[a + 2] - from.z) * w) / fall;
+    if (!(t >= 0 && t <= 1)) continue;
+    const px = from.x + t * x, py = from.y + t * y, pz = from.z + t * z;
+    closest(P, faces[3 * f], faces[3 * f + 1], faces[3 * f + 2], px, py, pz);
+    const [i, j, k] = bary;
+    if ((i * P[a] + j * P[b] + k * P[c] - px) ** 2 + (i * P[a + 1] + j * P[b + 1] + k * P[c + 1] - py) ** 2 + (i * P[a + 2] + j * P[b + 2] + k * P[c + 2] - pz) ** 2 < 1e-10) return true;
+  }
+  return false;
+}
+
 // Reads the worn surfaces around a point of a joint's space. `skip` names the
 // joints whose skin and clothes to leave out: a hand never blocks itself.
 export function createSurfaceReader(figure) {
@@ -377,7 +394,8 @@ export function createSurfaceReader(figure) {
         const r = read(mesh);
         readPoints(r, into);
         const part = region(r, kind, { centre, radius, skip, axes });
-        if (part) parts.push(part);
+        // Scarves, hats and bags stand off the body, and there is air behind them.
+        if (part) parts.push(Object.assign(part, { loose: kind === 'cloth' && !mesh.material.name.startsWith('Garment_') }));
       }
       return parts;
     },

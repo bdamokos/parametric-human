@@ -65,6 +65,7 @@ function rest(physics) {
 }
 // The free points, and the middle of each segment, against the surface. The
 // chain may lie as close as it was styled, and closes to 8 mm over the clothes.
+// A middle styled deeper than its ends eases out in the first quarter second.
 const sample = [0, 0, 0, 0], at = [0, 0, 0];
 function surfaceGap({ surface, solver }, x, y, z) {
   surface.toRest(x, y, z, at);
@@ -76,7 +77,7 @@ function surfaceClearance(physics, label) {
   for (let i = 0; i < solver.count; i++) {
     if (!solver.free[i]) continue;
     const p = point(solver.positions, i), above = point(solver.positions, i - 1);
-    for (const [q, styled] of [[p, bind[i]], ...(i % links > 1 ? [[p.map((v, k) => (v + above[k]) / 2), Math.min(bind[i], bind[i - 1])]] : [])]) {
+    for (const [q, styled] of [[p, bind[i]], ...(i % links > 1 ? [[p.map((v, k) => (v + above[k]) / 2), Math.min(bind[i], bind[i - 1], physics.halfway?.[i] ?? 0)]] : [])]) {
       if (styled < -.03) continue;
       const gap = surfaceGap(physics, ...q) - Math.min(0, styled);
       worst = Math.min(worst, gap);
@@ -119,13 +120,16 @@ function wrapRun(base, id, outfit, { slack = .013, quality } = {}) {
   // How far each point was styled off the clothes.
   const bare = assembleHuman(base, { hair: id, ...outfits[outfit], ...(quality && { level: quality }) }), plain = createHairPhysics(bare);
   physics.bind = Array.from({ length: solver.count }, (_, i) => surfaceGap(plain, ...point(plain.solver.targets, i)));
+  physics.halfway = physics.bind.map((_, i) => i &&
+    surfaceGap(plain, ...point(plain.solver.targets, i).map((v, k) => (v + plain.solver.targets[3 * i - 3 + k]) / 2)));
   plain.dispose();
   bare.dispose();
   const before = rest(physics), lengths = lengthsOf(solver);
-  let worst = Infinity;
+  let worst = Infinity, time = 0;
   for (const [dt, pose] of motion()) {
     human.setPose(pose);
     physics.step(dt);
+    if ((time += dt) > .25) physics.halfway = null;
     assert.ok(solver.positions.every(Number.isFinite) && solver.rotations.every(Number.isFinite), label + ' is finite');
     const now = lengthsOf(solver);
     for (let i = 1; i < solver.count; i++) {

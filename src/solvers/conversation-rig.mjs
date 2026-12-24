@@ -128,7 +128,10 @@ function aimAt(look, eye, eyes, rig) {
   return ray.add(vector(eye)).toArray();
 }
 
-function bodyFrame(person, t, rig, { head: { ...head }, brows, lids, lips, face, breath, gesture, trunk, shrug }) {
+// Seconds in which the chest at least turns back from a target.
+const TURN_BACK = .6;
+
+function bodyFrame(points, t, rig, { head: { ...head }, brows, lids, lips, face, breath, trunk, shrug }) {
   const joints = { head }, morphs = { ...brows, ...lids, ...lips };
   for (const [key, weight] of Object.entries(face)) morphs[key] = Math.max(morphs[key] ?? 0, weight);
   let { lean, twist, side } = trunk;
@@ -140,14 +143,15 @@ function bodyFrame(person, t, rig, { head: { ...head }, brows, lids, lips, face,
     morphs.expr_brow_raise = Math.max(morphs.expr_brow_raise, .43 * shrug);
   }
 
-  // This window begins before the wrist's claim takes the arm.
-  const next = person.gestures[lastAt(person.gestures, t) + 1];
-  const point = [gesture, next].find(g => g?.kind === 'point' && t >= g.bodyFrom && t <= g.to);
-  if (rig && point) {
+  // The chest turns to a target before the wrist's claim takes the arm, and back
+  // from it while the next gesture or the turn to the next target begins.
+  if (rig) for (const point of points) {
+    const back = Math.max(point.to, point.release + TURN_BACK);
+    if (t < point.bodyFrom || t >= back) continue;
     const delta = vector(point.target).sub(vector(rig.eye));
     const yaw = Math.atan2(delta.dot(vector(rig.left)), delta.dot(vector(rig.forward))) / DEG;
     const gain = conversationEase((t - point.bodyFrom) / (point.apex - point.bodyFrom)) *
-      (1 - conversationEase((t - point.release) / (point.to - point.release)));
+      (1 - conversationEase((t - point.release) / (back - point.release)));
     twist += clamp(yaw * .29, -23, 23) * gain;
     lean += 2.3 * gain;
   }
@@ -186,6 +190,7 @@ export function claimConversation(mixer, plan, id, options = {}) {
   let moment, latest;
   const sample = t => t === moment ? latest : (latest = sampleConversation(plan, id, moment = t));
   const body = name + ':body', hands = name + ':hands', gaze = name + ':look', blink = name + ':blink';
+  const points = person.gestures.filter(({ kind }) => kind === 'point');
   const pointing = Object.fromEntries(sides.map(side => [side, pointingShares(person, side)]));
 
   function target(side, t) {
@@ -198,16 +203,17 @@ export function claimConversation(mixer, plan, id, options = {}) {
     if (chest) Object.assign(aim, { frame: 'spine_03', position: position.applyMatrix4(chest).toArray(),
       palmNormal: palmNormal.transformDirection(chest).toArray(), fingerDir: fingerDir.transformDirection(chest).toArray() });
     else Object.assign(aim, { position: position.toArray(), palmNormal: palmNormal.toArray(), fingerDir: fingerDir.toArray() });
-    const point = pointing[side].findLast(({ from, to }) => t >= from && t < to);
-    if (!point) return aim;
-    const { g, from, up, down, to } = point;
-    const share = (up === null ? 1 : conversationEase((t - from) / (up - from))) * (down === null ? 1 : 1 - conversationEase((t - down) / (to - down)));
-    const goal = { ...pointAt(g, side, rig, t), grasp: aim.grasp };
-    return share === 1 ? goal : share ? { ...goal, share, over: { ...aim, weight: 1 } } : aim;
+    // Two targets in a row overlap: the next one blends in over what is left of the last.
+    return pointing[side].reduce((below, { g, from, up, down, to }) => {
+      if (t < from || t >= to) return below;
+      const share = (up === null ? 1 : conversationEase((t - from) / (up - from))) * (down === null ? 1 : 1 - conversationEase((t - down) / (to - down)));
+      const goal = { ...pointAt(g, side, rig, t), grasp: aim.grasp };
+      return share === 1 ? goal : share ? { ...goal, share, over: { ...below, weight: 1 } } : below;
+    }, aim);
   }
 
   const layers = {
-    [body]: t => bodyFrame(person, t, rig, sample(t)),
+    [body]: t => bodyFrame(points, t, rig, sample(t)),
     [blink]: t => ({ morphs: { blink: sample(t).blink } }),
     [hands]: t => {
       if (!rig) return {};
@@ -239,7 +245,7 @@ export function claimConversation(mixer, plan, id, options = {}) {
     if (!target) continue;
     const frame = gaze + ':' + frames.length;
     frames.push({ frame, look });
-    const headShare = look.aside ? .36 : .83;
+    const headShare = look.aside ? .45 : .83;
     layers[frame] = look.target ? { gaze: { target, headShare } } : t => ({ gaze: { target: fixate(target, eye, t, id), headTarget: target, headShare } });
   }
   mixer.layer(gaze, { priority, frames: frames.map(({ frame }) => frame) });

@@ -10,7 +10,7 @@ import { loadHuman } from 'parametric-human/node';
 import { tattoo } from 'parametric-human/examples/tattoo';
 import { jewellery } from 'parametric-human/examples/jewellery';
 import { solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
-import { eachSurface, splitMetal } from './surfaces.mjs';
+import { drawnMaterial, eachSurface, splitMetal } from './surfaces.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
 mkdirSync(out, { recursive: true });
@@ -76,7 +76,7 @@ function capture(name, family, recipe, settings = {}) {
   }
   const meshes = [];
   eachSurface(h, mesh => {
-    const { geometry: g, material: m } = mesh;
+    const { geometry: g } = mesh, { material: m, film } = drawnMaterial(mesh);
     if (eyesOnly && m.name !== 'Human_eyes') return;
     const v = new Vector3(), positions = [], colors = [], color = new Color();
     for (let i = 0; i < g.attributes.position.count; i++) {
@@ -89,10 +89,10 @@ function capture(name, family, recipe, settings = {}) {
     }
     const indices = g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i);
     const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness,
-      film: mesh.userData.film?.surface };
+      film };
     if (m.map) {
       surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap),
-        srgb: m.map.colorSpace === 'srgb', alpha: m.transparent, cutoff: m.alphaTest,
+        srgb: m.map.colorSpace === 'srgb', alpha: m.transparent, opacity: m.transparent ? m.opacity : 1, cutoff: m.alphaTest,
         bump: m.bumpScale, fabric: m.map.name === 'Cotton', uv: [...g.attributes.uv.array] };
     }
     meshes.push(...splitMetal(surface, mesh));
