@@ -940,5 +940,10 @@ export function fitDigits(model, name, values, goals = []) {
   return to;
 }
 
+// Measure the skin of a hand that will need it to be fitted.
+export function meetHand(model) {
+  if (nearestHand(model, () => true)?.difference > alike) handSkin(model.skeleton, model.side);
+}
+
 // The hanging hand of one figure.
 export const restingHand = model => fitDigits(model, 'relaxed', restingAngles(model));

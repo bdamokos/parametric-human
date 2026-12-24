@@ -8,7 +8,7 @@ import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { handModel } from './shared/hand-model.mjs';
 import { restingAngles } from './shared/hand-library.mjs';
-import { restingHand } from './shared/hand-contact.mjs';
+import { meetHand, restingHand } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces, motionStates } from './shared/cloth.mjs';
@@ -88,8 +88,11 @@ export function* restingHands(figure) {
   const hands = [];
   figure.root.updateMatrixWorld(true);
   for (const [s] of sides) {
+    const near = figure.atLeast?.('skin', 'mapped'), model = near && figure.skeleton && handModel(figure.skeleton, s);
     yield;
-    hands.push(hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
+    if (model?.complete) meetHand(model);
+    yield;
+    hands.push(hangingHand(figure.skeleton, s, near));
   }
   return hands;
 }

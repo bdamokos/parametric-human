@@ -352,7 +352,9 @@ export function registerMotion(figure, clothes) {
     guard,
     // Folds of some poses ahead of time. Between the steps the figure stays as it is.
     * ready(poses) {
-      const work = ahead(shownLevel(figure), poses);
+      const level = shownLevel(figure), work = ahead(level, poses);
+      layers.prepare();
+      yield* layers.measure(level);
       for (let step; ; yield step.value) {
         step = quietly(() => {
           try { return work.next(); } finally { back(); }

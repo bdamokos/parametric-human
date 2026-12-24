@@ -6,7 +6,7 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { poseShading } from './cloth-shading.mjs';
-import { incomplete } from './pose-grid.mjs';
+import { finish, incomplete } from './pose-grid.mjs';
 import { apart, lapShapes, limbs, seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
@@ -247,7 +247,7 @@ function triangleField(faces, points) {
 // shell, its lining, a placket and a pocket all move as one thickness. A shirt
 // front sewn into a coat rides along behind it, but gives it no shape.
 const slots = 9;
-function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], undone = closed && !closed.fastened) {
+function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], undone = closed && !closed.fastened) {
   const parts = [...meshes, ...riders].map(mesh => {
     const array = cut.get(mesh), ids = [];
     for (let i = 0; i < array.length / 3; i++) if (array[3 * i + 1] < top && !isArm(mesh, i)) ids.push(i);
@@ -272,6 +272,7 @@ function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], un
     }
   }
   if (bottom > belt - .03) return null;
+  yield;
   axis /= faced;
 
   const cols = 64, fine = .003, levels = Math.ceil((top - bottom) / fine) + 1;
@@ -343,6 +344,7 @@ function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], un
       }
     }
   }
+  yield;
   // Triangles that all run on past the chest leave nothing to hang.
   const filled = [...depth.keys()].filter(at => depth[at] > 0);
   if (!filled.length) return null;
@@ -392,6 +394,7 @@ function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], un
     });
   }
 
+  yield;
   const near = new Int32Array(slots * count), share = new Float32Array(slots * count);
   // Beyond the first and last rows the cloth is carried by the edge.
   const weights = t => Math.abs(t) <= .5 ? [.5 * (.5 - t) ** 2, .75 - t * t, .5 * (.5 + t) ** 2]
@@ -429,8 +432,10 @@ function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], un
   // Test the cloth against what is beneath about once a centimetre, and along
   // a long edge, where it would cut the corner over a thigh. A sample is a
   // place on the edge between two stitches.
+  yield;
   const face = [], backing = [], taken = new Set(), tucked = new Float32Array(count), open = new Uint8Array(count);
   for (let i = 0; i < faced; i++) {
+    if (i % 1000 === 999) yield;
     if (bodice[i] > .5) continue;
     const y = Math.max(0, Math.round((top - rest[3 * i + 1]) / fine)), c = Math.floor(angle[i]);
     const [a, b] = [c, c + 1].map(k => (k + cols) % cols).map(k => depth[k * levels + Math.min(y, hems[k])]), d = a > 0 && b > 0 ? lerp(a, b, angle[i] - c) : Math.max(a, b);
@@ -455,6 +460,7 @@ function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], un
     for (let n = 1; n < parts; n++) (open[i] || open[j] ? face : backing).push(i, j, n / parts);
   }
 
+  yield;
   // Nothing is sewn across an open front.
   const parted = j => {
     const k = j % cols === cols - 1 ? j + 1 - cols : j + 1;
@@ -565,7 +571,7 @@ function fullness(cloth, cols) {
   return Math.max(1.02, ratios[ratios.length >> 1] ?? 1);
 }
 
-function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}) {
+function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}) {
   const undone = closed && !closed.fastened;
   const { skeleton, bones } = figure;
   const garments = figure.lod[level].filter(isGarment);
@@ -587,11 +593,13 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   };
   if (!inner.length || !top.length) return null;
   // A tucked top ends at the waistband and has nothing beneath it.
-  const cloth = net(top, skirt || undone ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
+  const cloth = yield* net(top, skirt || undone ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
   if (!cloth) return null;
+  yield;
   const { parts, count, faced: sewn, faces, rest, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, ring, cells } = cloth;
   const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
   if (!under.parts.length) return null;
+  yield;
   // The hem of a top rides up over a lap. The allowance turned in at the waist
   // stays on the body there, as it does behind fronts that hang open.
   const stays = Float32Array.from({ length: count }, (_, i) => undone || !coated && !skirt ? Math.max(tucked[i], bodice[i]) : 0);
@@ -710,6 +718,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // Follow the net, and turn what stands off it (a lining, a pocket flap or a
   // button) with the faces around it. The height over the face is kept apart
   // from the rest, since the mean of several turns would thin the cloth.
+  yield;
   const lapped = Float64Array.from({ length: count }, (_, i) => {
     let sum = 0;
     for (let k = slots * i; k < slots * (i + 1); k++) sum += share[k] * free[near[k]];
@@ -788,6 +797,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   }
   // Samples in patches two nodes wide, each led by the one in its middle. With
   // room to spare there the whole patch hangs clear.
+  yield;
   const patches = [...Map.groupBy(Array.from({ length: samples.length / 3 }, (_, s) => s), s => {
     const j = near[slots * samples[3 * s] + 4];
     return (3 * s < outward ? 0 : size) + (j / cols >> 1) * cols + (j % cols >> 1);
@@ -1010,6 +1020,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     return true;
   }
   // The arms settle on the clothes afterwards, and carry none of this cloth.
+  yield;
   const carrying = new Set([...parts, ...under.parts].flatMap(({ mesh: { geometry: { attributes: { skinIndex, skinWeight } } }, ids }, m) =>
     Array.from(ids).filter((i, v) => m >= parts.length || lapped[offsets[m] + v]).flatMap(i => [0, 1, 2, 3].filter(j => skinWeight.getComponent(i, j)).map(j => skinIndex.getComponent(i, j)))));
   const held = Uint16Array.from([...carrying].flatMap(j => Array.from({ length: 12 }, (_, k) => 12 * j + k)));
@@ -1115,6 +1126,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     }
     return out;
   }
+  yield;
   const asCut = frames(pattern, facings);
   // The stitches that a lap takes along, those of the fronts and those beside
   // a seam that a coat presses.
@@ -1606,13 +1618,14 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
 export function layerContact(figure, panels, nets = {}, cut = new Map(), swinging = false) {
   const states = {}, settled = [];
   const skirtOn = level => panels.find(p => p.kind === 'skirt' && figure.lod[level].includes(p.mesh));
-  function cast(level) {
+  function* casting(level) {
     if (level in nets) return;
-    if (level) cast(0);
-    nets[level] = contact(figure, level, panels, cut, undefined, { fine: nets[0] });
+    if (level) yield* casting(0);
+    nets[level] = yield* contact(figure, level, panels, cut, undefined, { fine: nets[0] });
     const skirt = skirtOn(level);
-    if (skirt) nets[level + '-lap'] = contact(figure, level, panels, cut, undefined, { skirt, above: nets[level], fine: nets['0-lap'] });
+    if (skirt) nets[level + '-lap'] = yield* contact(figure, level, panels, cut, undefined, { skirt, above: nets[level], fine: nets['0-lap'] });
   }
+  const cast = level => finish(casting(level));
   const each = visit => { for (const state of Object.values(states)) if (state) visit(state); };
   return {
     cut,
@@ -1624,6 +1637,8 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
         else if (isGarment(mesh)) cut.set(mesh, mesh.geometry.attributes.position.array.slice());
       }
     },
+    // Measure the clothes on one level against each other, in short steps.
+    measure: casting,
     // An open front hangs from two free edges, so it has a net of its own,
     // cut from the pattern with the fronts parted.
     settle(level, moving, part = null) {
@@ -1638,7 +1653,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
         states[lap]?.lay();
         if (!incomplete()) states[lap]?.settle();
       }
-      if (!(key in nets)) nets[key] = contact(figure, level, panels, part(cut), part.closed ?? cut);
+      if (!(key in nets)) nets[key] = finish(contact(figure, level, panels, part(cut), part.closed ?? cut));
       states[key] ??= nets[key]?.();
       if (!swinging) states[key]?.lay();
       if (!incomplete()) states[key]?.settle(moving);
