@@ -165,7 +165,7 @@ export const shifted = ({ at, until }, t) => smoothstep((t - at) / SHIFT.long) -
 // long, people lean in or back a little and hold the head another way, each at
 // their own moment. For each person a list of [{ at, lean, tilt }], degrees
 // forward and to the left shoulder.
-const LEAN = { talk: 2, addressed: 3, aside: 5, others: 0, vary: 8, tilt: 12, long: 1.6 };
+const LEAN = { talk: 1, addressed: 2, aside: 4, others: 0, vary: 5, tilt: 12, long: 1.6 };
 export function planLeans(turns, { asides = [], count, duration, seed = 0 }) {
   return Array.from({ length: count }, (_, i) => planLean(followed(turns, asides, i), i));
   function planLean(turns, i) {
@@ -198,7 +198,7 @@ export const HEAD_SHARE = .69;
 // feet stay with the group.
 export const trunkFor = (angle, near) => near ? ASIDE.trunk * angle : Math.sign(angle) * .35 * Math.max(0, Math.abs(angle) - 30);
 // Whoever looks down at somebody who sits or is small bends to them a little.
-export const bowFor = angle => Math.min(10, .4 * Math.max(0, angle - 6));
+export const bowFor = angle => Math.min(6, .3 * Math.max(0, angle - 6));
 
 /**
  * Follow a list of goals: each takes over from the last from `goal.at + lag` on,
