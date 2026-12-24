@@ -63,8 +63,9 @@ function press(tyre, down, floor) {
   }
 }
 
-// Flattens every tyre of a model that stands on its own floor.
-export function loadTyres(root) {
+// Flattens every tyre of a model that stands on its own floor, or where that
+// wheel's `lift` in `wheels` says the ground is.
+export function loadTyres(root, wheels = {}) {
   root.traverse(part => {
     if (!isWheel(part.name)) return;
     const meshes = [];
@@ -74,6 +75,6 @@ export function loadTyres(root) {
     if (tyre?.rubber.length !== meshes.length || tyre.rubber.some(({ mesh, geometry }) => mesh.geometry !== geometry)) loaded.set(part, tyre = prepare(part, meshes));
     place.identity(); way.identity();
     for (let o = part; o !== root; o = o.parent) { o.updateMatrix(); place.premultiply(o.matrix); way.premultiply(o.quaternion); }
-    press(tyre, below.set(0, -1, 0).applyQuaternion(way.invert()).setX(0).normalize(), hub.setFromMatrixPosition(place).y);
+    press(tyre, below.set(0, -1, 0).applyQuaternion(way.invert()).setX(0).normalize(), hub.setFromMatrixPosition(place).y - (wheels[part.name]?.lift ?? 0));
   });
 }
