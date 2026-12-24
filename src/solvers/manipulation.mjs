@@ -351,14 +351,16 @@ export function planManipulation(human, object, options = {}) {
       move.rotation.premultiply(counter);
       move.handRotation.premultiply(counter);
     }
+    const away = setDown ? end - lift - .12 : end;
+    const lower = ease((t - away - .27) / (setDown ? placed - away - .27 : .65));
     if (overLid && lift) {
       // Tip the lid towards the hand that turns it and a little to the chest.
       // That forearm then comes in line with its hand while the elbow hangs,
       // and the wrist of the hand around the vessel straightens as well. The
-      // tilt comes ahead of the lift, before the first turn takes effect. A
-      // lid that stays in the hand keeps it when the vessel goes down.
+      // tilt comes ahead of the lift, before the first turn takes effect. The
+      // loose lid keeps it when the vessel goes down, until it is put down too.
       const tip = share => new Quaternion().setFromAxisAngle(new Vector3(-Math.cos(65 * DEG), 0, -sign * Math.sin(65 * DEG)), 22 * DEG * share * (2 - share));
-      const vessel = tip(carry), lid = !setDown && t > work + path.duration ? tip(1) : vessel;
+      const vessel = tip(carry), lid = t > end - carryTime ? tip(setDown ? 1 - lower : 1) : vessel;
       move.support ??= { rotation: new Quaternion(), offset: new Vector3() };
       move.support.rotation.premultiply(vessel);
       move.rotation.premultiply(lid);
@@ -366,14 +368,12 @@ export function planManipulation(human, object, options = {}) {
       move.offset.applyQuaternion(lid);
     }
     const p = origin.clone().add(writing ? move.offset.clone().applyQuaternion(writing.paper) : move.offset);
-    const away = setDown ? end - lift - .12 : end;
     if (keepLid && !held && object.motion.axis[1] > .99 && t > away) {
       // Move sideways before lowering the lid. Let the wrist unwind
       // once it clears the jar, keeping the lid fixed in the fingers.
       const lid = grips[0].part;
       const width = Math.max(...grips.map(g => g.part.radius ?? 0));
       const aside = ease((t - away) / .76);
-      const lower = ease((t - away - .27) / (setDown ? placed - away - .27 : .65));
       // Leave space between the cap and the resting index finger.
       p.x += sign * (setDown ? width + .05 : .075 + 2 * width) * aside;
       p.z -= .069 * aside;
@@ -389,10 +389,12 @@ export function planManipulation(human, object, options = {}) {
     const gaze = { target: watch.toArray(), headShare: .74, weight: ease(t / .23), headWeight: ease(t / .48) };
     const spine = pose.joints?.spine ?? {};
     // A tall actor bends over a low counter to pick up the jar. As it
-    // comes in, straighten enough to clear the forearm across the lid.
-    const straighten = keepLid ? Math.max(0, workingLean - 18) * carry : 0;
+    // comes in, straighten enough to clear the forearm across the lid, and
+    // stay up until the lid goes down or the arm folds against the chest.
+    const upright = overLid && lift && t > end - carryTime ? 1 - lower : carry;
+    const straighten = keepLid ? Math.max(0, workingLean - 18) * upright : 0;
     const lean = (spine.lean ?? 0) + workingLean * (1 - (move.approach ?? 0))
-      + on * (4 + 5 * weight + 6 * (move.effort ?? 0) - 3 * carry + bend - straighten);
+      + on * (4 + 5 * weight + 6 * (move.effort ?? 0) - 3 * upright + bend - straighten);
     const twist = (spine.twist ?? 0) - sign * on * (3 + 6 * ((move.stroke ?? 0) * effort - (move.effort ?? 0)) + face);
     const entry = { ...pose, gaze, joints: { ...pose.joints, spine: { ...spine, lean, twist } } };
     if (setDown) {
