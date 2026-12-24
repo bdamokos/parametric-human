@@ -489,6 +489,9 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
     const u = i / steps;
     if (overhang) clearance = .0015 * Math.min(1, 2 * u) / scale;
     if (spec.style === 'lateral') clearance = .0008 * Math.min(1, 3 * u) / scale;
+    // At halfway the fingers have just let go of a small cap. The
+    // wrist rises with them so the bent index can clear the skirt.
+    if (narrow) clearance = .008 * Math.min(1, 2 * u) / scale;
     from.copy(wrist).addScaledVector(retreat, withdrawal(u, separate));
     const wish = mix(values, open, separate ? u : Math.min(1, u * 1.65));
     if (separate) {
@@ -637,19 +640,6 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     const reason = digit === undefined ? 'The hand intersects the handle. Allow more space for the fingers.'
       : 'The ' + DIGITS[digit] + ' cannot reach its surface. Try moving the grip along the handle.';
     throw new GripError('No supporting grip for ' + side + ' hand on ' + spec.part.id + '. ' + reason);
-  }
-  if (fit.narrow) {
-    // Spread the same pads around a sleeve outside the cap for the
-    // short unloaded return. The palm can stay close to the top.
-    const sleeve = parts.find(p => p.id === spec.part.id);
-    fit.unloaded = values.slice();
-    // Let the pads follow the expanding surface. A single large step
-    // can put the edge past the fingertip on a tightly curled grip.
-    for (let i = 1; i <= 4; i++) {
-      const rim = { ...sleeve, radius: sleeve.radius + i * .002 };
-      relax(skin, fit.unloaded, fit.unloaded.slice(), [], { steps: 5, stride: .09,
-        object: { distance: surface([rim], wrist, turn, scale), held } });
-    }
   }
   const clearance = spec.style === 'wrap' && spec.part.fixed ? solids : parts;
   const fingers = opening(ctx, fit, clearance);

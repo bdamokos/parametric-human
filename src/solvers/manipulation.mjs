@@ -443,15 +443,16 @@ export function planManipulation(human, object, options = {}) {
       const closed = held ? 1 : arriving ? ease((t + shift - reach + closeTime) / closeTime)
         : leaving ? ease((end + releaseTime + shift - t) / releaseTime) : 1;
       const reset = base || fit.narrow ? 0 : move.open ?? 0;
+      const spread = fit.narrow ? move.returning : 0;
       // During a reset the pads slide just clear of the skirt. The hand
       // stays curled around the lid, ready for the next purchase.
-      const open = curve.clock.at(1 - closed * (1 - reset * (keep || spec.style === 'cap' ? capSpread : 1)));
+      const open = spread ? .5 * spread
+        : curve.clock.at(1 - closed * (1 - reset * (keep || spec.style === 'cap' ? capSpread : 1)));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
       const withdraw = withdrawal(open, separate);
-      const spread = fit.narrow ? move.returning : 0;
       const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw);
       const quaternion = turn.clone();
-      const digits = spread ? fit.values.map((v, j) => v + spread * (fit.unloaded[j] - v)) : stroke?.values ?? curve(open);
+      const digits = stroke?.values ?? curve(open);
       // Lift over the rail before sweeping the open hand past the stem.
       if (spec.part.horizontal) position.y += over * .065 * withdraw;
       position.applyQuaternion(q).add(base ? origin : p);
