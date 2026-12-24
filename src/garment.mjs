@@ -17,8 +17,9 @@ export function fittedPositions({ geometry, morphTargetInfluences = [] }) {
   (geometry.morphAttributes.position ?? []).forEach((target, m) => {
     const weight = morphTargetInfluences[m];
     if (!weight) return;
-    const goal = plain(target), relative = geometry.morphTargetsRelative;
-    for (let k = 0; k < goal.length; k++) out[k] += weight * (relative ? goal[k] : goal[k] - bound[k]);
+    const goal = plain(target);
+    if (geometry.morphTargetsRelative) for (let k = 0; k < goal.length; k++) out[k] += weight * goal[k];
+    else for (let k = 0; k < goal.length; k++) out[k] += weight * (goal[k] - bound[k]);
   });
   return out;
 }

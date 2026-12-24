@@ -239,7 +239,19 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, calmed, heav
   const chest = skeleton.bones.indexOf(bones.spine_03), pelvis = skeleton.bones.indexOf(bones.pelvis);
   const m = new Matrix4(), n = new Matrix4(), turn = new Euler(), knee = new Vector3(), hip = new Vector3();
   const held = [null, null];
+  // The bend of the present pose against the pelvis.
+  function bend() {
+    m.multiplyMatrices(bones.pelvis.matrixWorld, skeleton.boneInverses[pelvis]).invert();
+    n.multiplyMatrices(bones.spine_03.matrixWorld, skeleton.boneInverses[chest]).premultiply(m);
+    turn.setFromRotationMatrix(n.extractRotation(n), 'XYZ');
+    return [turn.x, turn.y, -turn.z].map(v => Math.round(v * RAD2DEG * 1e4) / 1e4);
+  }
   return {
+    // Ask for the folds of the present pose without laying them.
+    ask(level) {
+      wanted = level;
+      grid.around(bend(), () => {});
+    },
     // Solve every bend and turn in short steps, the slightest first.
     ahead(level) {
       wanted = level;
@@ -254,11 +266,8 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, calmed, heav
     },
     hang(level) {
       wanted = level;
-      m.multiplyMatrices(bones.pelvis.matrixWorld, skeleton.boneInverses[pelvis]).invert();
-      n.multiplyMatrices(bones.spine_03.matrixWorld, skeleton.boneInverses[chest]).premultiply(m);
-      turn.setFromRotationMatrix(n.extractRotation(n), 'XYZ');
       const shapes = [];
-      grid.around([turn.x, turn.y, -turn.z].map(v => Math.round(v * RAD2DEG * 1e4) / 1e4), (corner, weight) => { if (corner) shapes.push([corner(level), weight]); });
+      grid.around(bend(), (corner, weight) => { if (corner) shapes.push([corner(level), weight]); });
       if (!shapes.length) return;
       // Over a lap the cloth lies as it was solved there.
       const raise = max(...['l', 'r'].map(s => {

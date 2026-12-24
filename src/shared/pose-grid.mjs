@@ -57,6 +57,15 @@ export function* together(works, most = 8) {
   }
 }
 
+// Notes a shape that is not solved yet for whoever only asks what is missing,
+// as a solver in short steps. False while the shape itself is asked for.
+export function missing(owner, key, solve) {
+  if (!wanted) return false;
+  if (!wanted.has(owner)) wanted.set(owner, new Map());
+  wanted.get(owner).set(key, solve());
+  return true;
+}
+
 // Cloth solved at fixed poses and blended between them. A shell is simulated
 // at the corners of a grid over the few angles that shape it, each corner the
 // first time a pose comes near. The corners depend on the grid alone, so the
@@ -86,7 +95,7 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
   function corner(at) {
     const key = keyOf(at);
     if (!corners.has(key)) {
-      if (wanted) return void (wanted.has(solve) ? wanted.get(solve) : wanted.set(solve, new Map()).get(solve)).set(key, work(key, Int32Array.from(at)));
+      if (missing(solve, key, () => work(key, Int32Array.from(at)))) return;
       finish(work(key, at));
     }
     return corners.get(key);

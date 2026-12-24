@@ -31,6 +31,8 @@ function pantsPattern(spec) {
         drape(state, level) {
           for (const shell of shells) if (shell.level === level) shell.afterPose(state);
         },
+        // Ask for the breaks of the present pose without laying them.
+        ask() { for (const leg of fit.legs) leg.ask?.(); },
         // The seat is measured on the detailed level before anything is draped.
         sit() { for (const shell of shells) if (!shell.level) shell.afterPose(); },
         dispose() { for (const shell of shells) shell.dispose?.(); },
