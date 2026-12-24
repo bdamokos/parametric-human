@@ -89,11 +89,13 @@ export function standingShift({ ground, soles, feet, yaw, legLength }) {
   return best < .6 * here ? found : 0;
 }
 
-export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0, maxStep = null }) {
+export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0, wary = 0, maxStep = null }) {
   const from = { height: start, along: survey.slope(0) }, soles = { left: draftSole(full.left), right: draftSole(full.right) };
   const ds = clamp(distance / 900, .0125 * legLength / .82, .05 * legLength / .82), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
   const grow = .012 * legLength / .82, unit = .33 * legLength, final = lastStep(pace);
-  const wish = s => (maxStep ? Math.min(preferred, maxStep(s)) : preferred) * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
+  // The first steps beyond a stair are still short.
+  const past = s => wary * clamp(Math.max(...[1, .85, .6, .3].map((share, k) => share * survey.flight(s - .6 * (k + 1) * preferred))) - survey.flight(s + .3 * preferred), 0, 1);
+  const wish = s => (1 - .4 * past(s)) * (maxStep ? Math.min(preferred, maxStep(s)) : preferred) * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
   // Leave the toes some way to rise in front of a riser.
   const room = .05 * legLength / .82;
   const crowding = (sole, p, rest) => {

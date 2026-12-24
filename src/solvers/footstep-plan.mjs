@@ -256,7 +256,7 @@ function meetGround(step, survey, legLength) {
 function gaits({ steps, knots, gait, legLength, speed, caution, distance, preferred, walker, profile }) {
   knots.forEach(k => { k.gait = gait; });
   steps.forEach((step, i) => {
-    const next = steps[i + 1], care = Math.max(caution, step.slip ?? 0);
+    const next = steps[i + 1], care = Math.max(caution, step.slip ?? 0, .5 * (step.after ?? 0));
     let own = care > caution + .01 ? walkingProfile(legLength, speed * (1 - .35 * (care - caution)), { caution: care, profile }) : gait;
     if (step.load) {
       const { both, turn, swing, ahead } = step.load;
@@ -306,7 +306,7 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
     k.level = (step.to.rest.height + step.support.rest.height) / 2;
     k.dip = .25 * Math.min(Math.abs(step.ledge), .3 * legLength);
     k.lean = S > 0 ? (1 - edge) * Math.min(20, 64 * S) + 15 * edge * Math.min(1, 2 * step.grade) : Math.max(-3, 5 * S);
-    k.look = Math.min(18, 14 * edge + 10 * (step.slip ?? 0) + 60 * Math.abs(step.sink) + 25 * (1 - step.to.rest.support));
+    k.look = Math.min(20, (step.ledge < 0 ? 18 : 14) * edge + 10 * (step.slip ?? 0) + 60 * Math.abs(step.sink) + 25 * (1 - step.to.rest.support));
     k.edge = Math.max(edge, step.edge);
     // Uphill the hips trail a little, downhill they stay over the lower foot.
     k.ahead = legLength * ((step.ledge > 0 ? -.02 : .06) * edge + (1 - edge) * (S > 0 ? -.5 * S : .1 * Math.tanh(-S / .07)));
@@ -314,6 +314,9 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
     k.up = Math.max(0, step.ledge) + 1.1 * Math.max(0, step.rise - Math.max(0, step.ledge));
     k.down = Math.max(0, -step.ledge);
   });
+  // The eyes are on what comes a step or two later, and leave it as early.
+  const own = knots.map(k => k.look ?? 0);
+  if (steps[0]?.rise !== undefined) knots.forEach((k, i) => { k.look = Math.max(...[.55, 1, .95, .6].map((share, n) => share * (own[i + n] ?? 0))); });
   if (steps[0]?.rise !== undefined) knots[0].level = (steps[0].from.rest.height + steps[0].support.rest.height) / 2;
   knots.forEach((k, i) => {
     const a = knots[i - 1], b = knots[i + 1];
@@ -427,9 +430,11 @@ export function buildPlan({
     return { strength: clamp(strength / 1.7, .3, 1.15), knee, ankle };
   };
   const arriving = distance => load ? gait.pace * load(distance).pace : gait.pace;
+  // How much of the care of a stair someone takes along on to the level.
+  const wary = Math.max(.3, clamp(1.3 * (spared || 0) + 1.2 * caution + clamp((1.3 - walker.strength) / .6)));
   const choose = () => {
     survey = surveyRoute(ground, { distance, legLength, at: s => path.at(clamp(s / distance)) });
-    return findFootholds({ ground, soles, survey, distance, side, preferred, legLength, caution, pace: arriving(distance), maxStep: load && (s => load(s).maxStep), foot: footAt,
+    return findFootholds({ ground, soles, survey, distance, side, preferred, legLength, caution, wary, pace: arriving(distance), maxStep: load && (s => load(s).maxStep), foot: footAt,
       start: ground.height(origin.x, origin.z),
       legs: { left: able('left'), right: able('right') } });
   };
@@ -563,6 +568,11 @@ export function buildPlan({
     steps.forEach((step, i) => {
       if (!real(step) && step.edge > .1 && real(steps[i - 1]) && real(steps[i + 1])) steps[i - 1].paired = step.paired = steps[i + 1].paired = true;
     });
+    // The manner of a stair lasts for two or three steps beyond it.
+    steps.forEach((step, i) => {
+      const back = real(step) ? 0 : [1, 2, 3].find(k => real(steps[i - k])) ?? 0;
+      step.after = back ? wary * [1, .6, .25][back - 1] : 0;
+    });
     const slower = steps.map(step => {
       const S = Math.abs(step.grade), body = Math.abs(step.ledge);
       const stair = smooth(body / .06);
@@ -571,7 +581,7 @@ export function buildPlan({
         + (step.paired ? 1 : stair) * Math.max(0, preferred / speed * (step.paired ? (stair ? BEAT.lead : BEAT.join) : step.ledge > 0 ? BEAT.up : BEAT.down) - step.duration) + 1.5 * Math.max(0, body - .2);
     });
     // Nobody is back at full pace on the first step after a stair.
-    steps.forEach((step, i) => { step.duration += Math.max(slower[i], .55 * (slower[i - 1] ?? 0), .3 * (slower[i - 2] ?? 0), .35 * (slower[i + 1] ?? 0)); });
+    steps.forEach((step, i) => { step.duration += Math.max(slower[i], .55 * (slower[i - 1] ?? 0), .3 * (slower[i - 2] ?? 0), .35 * (slower[i + 1] ?? 0)); step.duration *= 1 + .2 * step.after; });
   }
   for (const step of steps) {
     if (step.vary) step.duration *= 1 + step.vary.duration;

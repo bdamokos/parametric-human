@@ -555,7 +555,7 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       reach
     );
     // The hand that holds it is alive. A second hand steadies it.
-    const hold = sampleHandTremor(t, { seed: defaults.seed, side: holder[0], load: 0.2, support: both || pointing ? 0.4 : 0 });
+    const hold = sampleHandTremor(t, { seed: defaults.seed, side: holder, load: 0.2, support: both || pointing ? 0.4 : 0 });
     centre.add(V(...hold.position).applyQuaternion(root.getWorldQuaternion(new Quaternion())));
     const q = rotation.clone().multiply(turn(Z, landscape ? (signOf(active) * Math.PI) / 2 : 0));
     const world = p => p.clone().applyQuaternion(q).add(centre);

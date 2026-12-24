@@ -461,6 +461,7 @@ function softParts({ figure, frame, addMesh, own, socket }, id) {
             }
           }
         }
+        if (!index.length) continue;
         const geometry = own(new BufferGeometry().setIndex(index));
         for (const [key, values] of Object.entries(data)) if (values.length) geometry.setAttribute(key, new Float32BufferAttribute(values, key === 'uv' ? 2 : 3));
         geometry.setAttribute('skinIndex', new Uint16BufferAttribute(bound, 4));
@@ -793,13 +794,21 @@ function neckerchief(context) {
 
 function belt(context) {
   const { surfaces, figure, options: { color = '#4a2c1c' } } = context, soft = softParts(context, 'belt');
+  // Trousers and skirts carry the belt. What hangs over their waistband hides it.
+  const lower = ({ material }) => material === 'Garment_bottom', under = surfaces.some(lower) ? surfaces.filter(s => s.material === skin || lower(s)) : surfaces;
+  const over = surfaces.filter(s => !under.includes(s));
   const half = 16.5, thick = 3.4, middle = -3, gap = 4.5, count = 128;
   const edges = [middle - half - 1, middle + half + 1];
   const span = PI * 160, limit = 290;
-  const girth = relief(surfaces, p => {
+  const outline = surfaces => relief(surfaces, p => {
     const r = Math.hypot(p.x, p.z);
     return r < limit && abs(p.y) < 90 ? [Math.atan2(p.x, p.z) * 160, p.y, r] : null;
-  }, [-span - 12, span + 12, -30, 24], 3, 2 * span);
+  }, [-span - 12, span + 12, -36, 30], 3, 2 * span);
+  const girth = outline(under), cloak = outline(over);
+  const hidden = p => {
+    const a = Math.atan2(p.x, p.z) * 160;
+    return [-3, 0, 8].every(up => cloak(a, p.y + up) > girth(a, p.y + up) - .5);
+  };
   // A straight wall against the body at each angle, then a taut outline.
   const walls = Array.from({ length: count }, (_, i) => {
     const a = (tau * i / count > PI ? tau * i / count - tau : tau * i / count) * 160, heights = [];
@@ -847,6 +856,10 @@ function belt(context) {
       basis(p.x);
       position.setXYZ(i, ...foot.clone().addScaledVector(up, p.y).addScaledVector(out, p.z).toArray());
       normal.setXYZ(i, ...along.clone().multiplyScalar(n.x).addScaledVector(up, n.y).addScaledVector(out, n.z).normalize().toArray());
+    }
+    if (over.length) {
+      const covered = Array.from({ length: position.count }, (_, i) => hidden(p.fromBufferAttribute(position, i))), index = shape.index.array;
+      shape.setIndex([...index].filter((_, k) => [0, 1, 2].some(c => !covered[index[k - k % 3 + c]])));
     }
     soft.add(name, shape, ring, i => places[i]);
   };
@@ -1119,7 +1132,7 @@ export const catalog = [
   { id: 'neckerchief', label: 'Silk neckerchief', group: 'wraps', family: 'female',
     shots: [{ at: 'neck_01', offset: [0, -.02, .04], az: 22, height: .28 }, { at: 'neck_01', offset: [0, -.02, .04], az: 22, height: .3, outfit: 'jacket' }, { at: 'neck_01', offset: [0, 0, 0], az: 130, height: .26 }] },
   { id: 'belt', label: 'Leather belt', group: 'waist', family: 'male',
-    shots: [{ at: 'waist', offset: [0, 0, .09], az: 12, height: .3, outfit: 'long' }, { at: 'waist', offset: [.02, 0, .12], az: 18, height: .15, outfit: 'long' }, { at: 'waist', az: 120, height: .36, outfit: 'tee' }] },
+    shots: [{ at: 'waist', offset: [0, 0, .09], az: 12, height: .3, outfit: 'shirt' }, { at: 'waist', offset: [.02, 0, .12], az: 18, height: .15, outfit: 'shirt' }, { at: 'waist', az: 120, height: .36, outfit: 'tee' }] },
   { id: 'brooch', label: 'Oval brooch', group: 'pins', family: 'female',
     shots: [{ at: 'chest', offset: [.064, .025, .177], az: 24, height: .09, outfit: 'long' }, { at: 'chest', offset: [.064, .025, .177], az: 12, height: .052, outfit: 'long' }] },
   { id: 'lapel_pin', label: 'Enamel sprig pin', group: 'pins', family: 'male',

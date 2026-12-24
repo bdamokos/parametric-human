@@ -65,14 +65,19 @@ function triangleGrid(points, index, size) {
 // The four strongest joints of a weighted mix of vertices, as [joint, weight].
 export function skinBlender({ skinIndex, skinWeight }) {
   return parts => {
-    const sum = new Map();
+    const sum = [];
     for (const [vertex, share] of parts) for (let j = 0; j < 4; j++) {
       const w = skinWeight.getComponent(vertex, j) * share, joint = skinIndex.getComponent(vertex, j);
-      if (w > 0) sum.set(joint, (sum.get(joint) ?? 0) + w);
+      if (!(w > 0)) continue;
+      const known = sum.find(entry => entry[0] === joint);
+      if (known) known[1] += w; else sum.push([joint, w]);
     }
-    const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const total = top.reduce((t, [, w]) => t + w, 0);
-    return top.map(([joint, w]) => [joint, w / total]);
+    if (sum.length > 1) sum.sort((a, b) => b[1] - a[1]);
+    if (sum.length > 4) sum.length = 4;
+    let total = 0;
+    for (const entry of sum) total += entry[1];
+    for (const entry of sum) entry[1] /= total;
+    return sum;
   };
 }
 
@@ -113,31 +118,35 @@ export function transferSkin(geometry, bodyMesh, { maxDistance = .15 } = {}) {
 // skin. Averages the weights of neighbours, except near the hems, where the
 // garment has to stay with the visible skin. inset is the distance to the hem.
 function evenSkin(joints, weights, triangles, inset, count, passes) {
-  const width = joints.reduce((most, joint) => Math.max(most, joint), 0) + 1;
+  // One column for each joint in use, in their order.
+  const used = [...new Set(joints)].sort((a, b) => a - b), width = used.length, column = new Map(used.map((joint, j) => [joint, j]));
   let now = new Float32Array(count * width);
-  joints.forEach((joint, k) => { now[(k >> 2) * width + joint] += weights[k]; });
+  joints.forEach((joint, k) => { now[(k >> 2) * width + column.get(joint)] += weights[k]; });
   const around = Array.from({ length: count }, () => new Set());
   for (let k = 0; k < triangles.length; k += 3) for (let j = 0; j < 3; j++) {
     const a = triangles[k + j], b = triangles[k + (j + 1) % 3];
     around[a].add(b);
     around[b].add(a);
   }
+  const near = around.map(set => [...set]), shares = near.map((list, i) => .5 * MathUtils.smoothstep(inset[i], .035, .06) / list.length);
   for (let pass = 0; pass < passes; pass++) {
     const next = now.slice();
     for (let i = 0; i < count; i++) {
-      const share = .5 * MathUtils.smoothstep(inset[i], .035, .06) / around[i].size;
+      const share = shares[i], own = i * width;
       if (!share) continue;
-      for (const n of around[i]) for (let j = 0; j < width; j++) next[i * width + j] += share * (now[n * width + j] - now[i * width + j]);
+      for (const n of near[i]) for (let j = 0, other = n * width; j < width; j++) next[own + j] += share * (now[other + j] - now[own + j]);
     }
     now = next;
   }
   for (let i = 0; i < count; i++) {
-    const row = [...now.subarray(i * width, (i + 1) * width)].map((w, joint) => [joint, w]).sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const total = row.reduce((sum, [, w]) => sum + w, 0);
-    row.forEach(([joint, w], j) => {
-      joints[4 * i + j] = w > 0 ? joint : 0;
-      weights[4 * i + j] = w / total;
-    });
+    const row = [];
+    for (let j = 0; j < width; j++) if (now[i * width + j] > 0) row.push([used[j], now[i * width + j]]);
+    row.sort((a, b) => b[1] - a[1]);
+    const total = row.slice(0, 4).reduce((sum, [, w]) => sum + w, 0);
+    for (let j = 0; j < 4; j++) {
+      joints[4 * i + j] = row[j]?.[0] ?? 0;
+      weights[4 * i + j] = (row[j]?.[1] ?? 0) / total;
+    }
   }
   return around;
 }

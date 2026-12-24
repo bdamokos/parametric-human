@@ -76,7 +76,7 @@ test('a stride loads and extends the knee while the trunk counters the pelvis', 
       list: Math.asin(hips.y / hips.length()) * deg, arm: upper.z };
   };
   const contact = sample(0), load = sample(.145), middle = sample(.32), late = sample(.39);
-  const push = sample(.585), swing = sample(.74);
+  const push = sample(.585), off = sample(.62), swing = sample(.74);
   assert.ok(contact.knee < 8 && load.knee > 15 && load.knee < 18 && late.knee < 7);
   assert.ok(push.knee > 20 && swing.knee > 55 && swing.knee < 65);
   assert.equal(contact.pose.feet.left.patch, 'heel');
@@ -86,7 +86,8 @@ test('a stride loads and extends the knee while the trunk counters the pelvis', 
   assert.ok(contact.pose.pelvisYaw * contact.pose.chestYaw < 0 && contact.pose.pelvisYaw > 0);
   // Recorded hips turn furthest a tenth of a stride after heel strike.
   assert.ok(sample(.1).pose.pelvisYaw * deg > 4);
-  assert.ok(load.list > 2.5 && load.list < 5 && swing.list < -2.5);
+  // Recorded hips hang furthest soon after toe-off and are nearly level by mid-swing.
+  assert.ok(load.list > 2.5 && load.list < 5 && off.list < -2.5 && Math.abs(swing.list) < 3);
   assert.ok(middle.pose.pelvis.y > contact.pose.pelvis.y + .015 && middle.pose.sway > 0 && swing.pose.sway < 0);
   assert.ok(contact.arm < 0 && push.arm > 0 && push.elbow > contact.elbow + 10 && push.elbow < 45);
   human.dispose();
@@ -143,6 +144,23 @@ test('short opening and gathering steps accept weight without locking the leadin
     }
   }
   human.dispose();
+});
+
+test('no knee snaps in small steps, first steps and turns', () => {
+  const human = assembleHuman(syntheticHuman()), at = name => human.bones[name].getWorldPosition(new Vector3());
+  for (const [name, options] of Object.entries({ aside: { targetPos: { x: .3, z: 0 } }, back: { targetPos: { x: 0, z: -.4 }, targetYaw: 0 }, forward: { targetPos: { x: 0, z: 2.5 } } })) {
+    const route = planFootsteps({ skeleton: human.skeleton, ...options }), past = [];
+    for (let i = 0; i <= route.duration * 60; i++) {
+      evaluateLocomotionPose(human.skeleton, route, i / 60);
+      const now = ['calf_l', 'calf_r'].map(at);
+      if (past.length === 2) now.forEach((p, k) => {
+        const jolt = p.clone().add(past[0][k]).addScaledVector(past[1][k], -2).length();
+        assert.ok(jolt < .025, `${name}: a knee snaps by ${jolt} m at ${i / 60}`);
+      });
+      past.push(now);
+      if (past.length > 2) past.shift();
+    }
+  }
 });
 
 test('a stop brakes early, closes in without halting and does not jolt the hips', () => {

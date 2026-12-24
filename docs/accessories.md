@@ -198,6 +198,8 @@ const human = assembleHuman(base, {
 | `brooch` | Oval brooch | `chest` | Stone |
 | `lapel_pin` | Enamel sprig pin | `chest` | Enamel |
 
+The belt lies on the waistband of the trousers or the skirt. A top or a coat that hangs over the waistband covers it.
+
 ### Bags
 
 Socket `chest`.

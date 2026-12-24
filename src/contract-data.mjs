@@ -757,7 +757,9 @@ export default {
     "skin",
     "proportions",
     "face",
-    "asymmetry"
+    "asymmetry",
+    "level",
+    "pupilSize"
   ],
   "poseEntry": [
     "root",
@@ -773,7 +775,11 @@ export default {
     "morphs",
     "tongue",
     "controls",
-    "blood"
+    "blood",
+    "pupilSize",
+    "hands",
+    "handForce",
+    "dominantHand"
   ],
   "exports": {
     ".": [
@@ -890,6 +896,7 @@ export default {
       "hearSpeech",
       "spell",
       "SPELLED_LANGUAGES",
+      "breathingRate",
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
@@ -931,6 +938,7 @@ export default {
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "prepareClothes",
       "CHANNEL_REGIONS",
       "channelRegion",
       "createChannelMixer",
@@ -971,7 +979,10 @@ export default {
       "vehicleMotion",
       "planAided",
       "evaluateAided",
-      "steadyCycle"
+      "steadyCycle",
+      "claspHands",
+      "planHandInHand",
+      "evaluateHandInHand"
     ],
     "./node": [
       "parseGLB",
@@ -1168,6 +1179,10 @@ export default {
       "fitPerson",
       "prepareFit",
       "appearanceOf"
+    ],
+    "./solvers/articulation": [
+      "VISEMES",
+      "articulate"
     ],
     "./children": [
       "survey",
