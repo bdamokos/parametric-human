@@ -10,21 +10,22 @@ export const cut = .25;
 // matrices up to date. Without `dressed` only the hair moves.
 export function createFlow(human, move, dressed = true) {
   const cloth = dressed && createGarmentMotion(human), hair = createHairPhysics(human), lead = cloth || hair, last = new Map([cloth, hair].filter(Boolean).map(part => [part, NaN]));
-  function swing(part, t) {
+  function swing(part, t, seen) {
     const gap = t - last.get(part), follows = gap >= 0 && gap <= cut;
-    part.step(follows ? gap : cut + .05);
+    part.step(follows ? gap : cut + .05, { seen });
     last.set(part, t);
     return follows ? gap : 0;
   }
   // One step to a moment, however far away it is, or two when that is more than
   // a step at `rate` a second. Cloth and hair fly out further in longer steps.
   // Returns how long the cloth has swung for it. Without `drape` the cloth
-  // stays on the figure as it is.
-  function step(t, drape = true, rate = 60) {
-    const gap = t - last.get(hair), half = gap <= cut && gap * rate > 1.5 ? step(t - gap / 2, drape, 0) : 0;
+  // stays on the figure as it is. Unless it is `seen`, cloth swings without
+  // being laid on the figure, which is most of the work.
+  function step(t, drape = true, rate = 60, seen = true) {
+    const gap = t - last.get(hair), half = gap <= cut && gap * rate > 1.5 ? step(t - gap / 2, drape, 0, false) : 0;
     move(t);
-    const swung = drape && cloth ? swing(cloth, t) : 0;
-    swing(hair, t);
+    const swung = drape && cloth ? swing(cloth, t, seen) : 0;
+    swing(hair, t, seen);
     return half + swung;
   }
   return {
@@ -39,8 +40,8 @@ export function createFlow(human, move, dressed = true) {
     // earlier unless it follows the last one.
     reach(t, before, rate = 60) {
       const from = this.follows(t) ? last.get(lead) : t - before, steps = Math.max(1, Math.round((t - from) * rate));
-      if (from !== last.get(lead)) step(from, true, 0);
-      for (let i = 1; i <= steps; i++) step(from + (t - from) * i / steps, true, 0);
+      if (from !== last.get(lead)) step(from, true, 0, false);
+      for (let i = 1; i <= steps; i++) step(from + (t - from) * i / steps, true, 0, i === steps);
     },
     // The next moment doesn't follow the last one.
     restart() { for (const part of last.keys()) last.set(part, NaN); },

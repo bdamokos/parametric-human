@@ -92,7 +92,9 @@ Bake people whom the camera meets as [full figures](#walk-up-to-somebody) with `
 const met = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip, stand: standClip }, cloth: true });
 ```
 
-The folds and the swing of every clip with `settle` then come along in the file, for every corner of the clothes and to about a millimetre. The figure has no cloth to solve and is ready after a second of walking. With a walk, idle standing and a talk it adds 1 to 3 MB per person, compressed. `close` in the command above bakes a list with the closer level and the cloth.
+The folds and the swing of every clip with `settle` then come along in the file, for every corner of the clothes and to about a millimetre. The figure has no cloth to solve. With a walk, idle standing and a talk it adds 1 to 3 MB per person to the file, compressed. `close` in the command above bakes a list with the closer level and the cloth.
+
+Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it.
 
 ## Draw them
 
@@ -170,7 +172,7 @@ The full figure blinks, looks about and turns its eyes ahead of its head. A clip
 
 Pass `things: [trolley]` when the person was baked with them. They then travel with the figure, and go back to where they stood in your scene on `release()`.
 
-The figure gets ready while the member is still far away. As soon as the crowd is drawn, its large buffers and textures go to the graphics card in one picture, and shaders and the rest a little per frame. That one picture takes longer, so promote people behind your loading screen and draw a few frames there. From three quarters of that height on, cloth and hair swing in behind the double for a second, at the cost of one step per frame, or two below 40 frames a second. Out of view a full figure costs nothing.
+The figure gets ready while the member is still far away. As soon as the crowd is drawn, its large buffers and textures go to the graphics card in one picture, and shaders and the rest a little per frame. That one picture takes longer, so promote people behind your loading screen and draw a few frames there. From three quarters of that height on, cloth and hair swing in behind the double, one figure after the other and 4 ms per frame, so each is ready within a few tenths of a second. Out of view a full figure costs nothing.
 
 Cloth from the bake is shown as it was solved there. Without it the figure solves its cloth until a clip has gone round, and then shows that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings such cloth anew, but not cloth from the bake. Hair is worked out all the time.
 

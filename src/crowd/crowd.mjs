@@ -451,9 +451,11 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       for (const mesh of meshes) mesh.setVisibleAt(id, false);
       member.level = l - t;
       // A full figure is drawn where its double leaves part of a pixel out.
-      const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: free || turn.has(hero), room: wait || seen.has(hero) }) ?? 0;
+      const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: free || turn.has(hero), first: !runner || runner === hero, room: wait || seen.has(hero) }) ?? 0;
       if (hero && !hero.sent && member.inView) send = false;
       if (hero?.solved === seconds) free = false;
+      if (hero?.behind) runner = hero;
+      else if (runner === hero) runner = null;
       if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 0]] : []);
       member.level -= taken;
       if (!member.visible || taken === 1) continue;
