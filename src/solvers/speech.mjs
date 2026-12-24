@@ -24,7 +24,7 @@ const MERGE = .1;       // Lips that close twice within this time stay closed.
 // at 13 on the way out (lower lip, Huber and Chandrasekaran 2006, PMC3454449).
 const CLOSE = .11, OPEN = .14;
 const LIFT = [.1, .27]; // How far the upper lip rises in consonants and in vowels, in people who show their teeth twice as much as others.
-const LEAN = 3;        // The lower lip opens further on one side with the jaw: by a quarter of the opening in people at the end of the range.
+const LEAN = 5;        // The lower lip opens further on one side with the jaw: by a quarter of the opening in people at the end of the range.
 const QUICK = .06, HISS = .04; // The least time lips take next to a vowel, and next to s or sh.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
