@@ -108,6 +108,19 @@ test('the brows of a child at rest rise from the nose to the arch', { skip: with
   child.dispose();
 });
 
+test('the hair of a child grows further down at the temples and leaves that of adults alone', { skip: without(7) }, async () => {
+  const adult = await loadHuman(join(folder, 'female_base.glb')), recipe = { hair: 'bob', level: 'live' };
+  // How much of the head the roots cover, all directions together.
+  const covered = figure => {
+    const { data } = figure.lod[0].find(mesh => mesh.material.userData.follicles).material.userData.follicles.cover.image;
+    figure.dispose();
+    return data.reduce((sum, value, i) => sum + (i % 4 === 3 && value > 60), 0);
+  };
+  const before = covered(assembleHuman(adult, recipe)), child = covered(assembleChild(await loadChild(file(7)), recipe));
+  assert.equal(covered(assembleHuman(adult, recipe)), before);
+  assert.ok(child > 1.01 * before, 'the roots cover ' + child / before + ' of what they cover on an adult');
+});
+
 test('a child and an adult walk hand in hand', { skip: without(7) || without(10) }, async () => {
   const left = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pose: { surfaceY: 0 } });
   const right = assembleChild(await loadChild(file(7)), { pose: { surfaceY: 0 } });

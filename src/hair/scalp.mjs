@@ -235,7 +235,8 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
 // temple, comes as `outline.beyond`, a distance of its own, and runs into the
 // line over `outline.blend`.
 const lines = new WeakMap();
-export function insideDistance(outline) {
+export function insideDistance(line) {
+  const outline = line.current?.() ?? line;
   if (lines.has(outline)) return lines.get(outline);
   const n = 480, rows = 140, step = 2 * PI / n, height = Float32Array.from({ length: n + 1 }, (_, i) => outline(i * step - PI));
   const at = i => height[((i % n) + n) % n], known = new Float32Array((n + 1) * (rows + 1)).fill(NaN);
@@ -250,14 +251,14 @@ export function insideDistance(outline) {
     }
     return known[id] = inset > 0 ? sqrt(near) : inset;
   }
-  const line = d => {
+  const across = d => {
     const x = (atan2(d.x, d.z) + PI) / step, y = (clamp(d.y, -1, 1) + 1) * rows / 2, i = min(n - 1, floor(x)), j = min(rows - 1, floor(y)), u = x - i, v = y - j;
     return (1 - v) * ((1 - u) * node(i, j) + u * node(i + 1, j)) + v * ((1 - u) * node(i, j + 1) + u * node(i + 1, j + 1));
   };
   const { beyond, blend = .1 } = outline, inside = beyond ? d => {
-    const a = line(d), b = beyond(d);
+    const a = across(d), b = beyond(d);
     return max(a, b) + max(0, blend - abs(a - b)) ** 2 / (4 * blend);
-  } : line;
+  } : across;
   lines.set(outline, inside);
   return inside;
 }
