@@ -1400,6 +1400,19 @@ test('no point of a baked person stays behind when clothes on clothes swing', ()
   assert.equal(behind, 0, `${behind} of ${position.length / 3} points are more than 5 cm from the figure`);
 });
 
+test('a clip of a crowd is recorded as if there were no others', () => {
+  // All clips are looked at before the first one is recorded. What a clip leaves
+  // alone, such as a bag, must not stay where a later one has put it.
+  const still = figure => { figure.setPose({ surfaceY: 0 }); return { duration: 1, frames: 2, pose() {} }; }, reach = { duration: 1, frames: 2, pose: figure => figure.setPose({ surfaceY: 0, joints: { shoulder_l: { raise: 90 } } }) };
+  const [alone, among] = [{ still }, { still, reach }].map(clips => {
+    const human = assembleHuman(syntheticHuman()), baked = bakePerson(human, { levels: [{ ...small[0], texels: 64, size: .03 }], clips });
+    human.dispose();
+    return baked;
+  });
+  const arm = ({ joints, clips: { still: { data } } }) => { const at = 12 * joints.indexOf('upperarm_l'); return data.slice(at, at + 12); }, [here, there] = [alone, among].map(arm);
+  assert.ok(here.every((v, i) => Math.abs(v - there[i]) < .02), `the arm is at ${there}, not at ${here}`);
+});
+
 test('a sheet hung between two joints learns to run evenly from one to the other', () => {
   // Every point starts on one joint or the other, with a tear in the middle.
   const { attributes: { position }, index } = new PlaneGeometry(.4, .4, 16, 16), n = position.count, limit = 3, weights = new Float32Array(n * limit);
