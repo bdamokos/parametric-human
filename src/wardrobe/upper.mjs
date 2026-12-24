@@ -4,7 +4,7 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
-import { armTest, headTest, coversTop, limbLength, waist, watchedWrists } from './patterns.mjs';
+import { armTest, headTest, coversTop, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
@@ -57,7 +57,9 @@ export function upper(spec) {
           const plunge = opening * Math.max(0, 1 - Math.abs(p.x) / (spec.veeWidth ?? .075)) * MathUtils.smoothstep(z, .01, .048);
           let collar = height - p.y - .35 * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
           if (collar > 0 && chin(i)) collar = -collar;
-          atNeck[i] = collar <= .006;
+          // The sides of a V are steep: the same way under the cloth is a longer way down.
+          const steep = plunge > 0 ? Math.hypot(1, opening / (spec.veeWidth ?? .075)) : 1;
+          atNeck[i] = collar <= .006 ? 1 : collar <= underNeck(z) * steep ? 2 : 0;
           return Math.min(p.y - belt, collar);
         }
         const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder };
@@ -90,6 +92,7 @@ export function upper(spec) {
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? bared + .060 : bared;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
+          beneath: i => atNeck[i] === 2,
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.
           tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),

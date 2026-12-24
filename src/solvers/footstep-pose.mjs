@@ -574,8 +574,9 @@ export function sampleHips(skeleton, plan, t, grounded = false) {
   return { position: frame.center, yaw: frame.p.yaw };
 }
 
-// Where the clothes hold the arms changes smoothly in a walk. Work it out ARMS
-// seconds apart, each moment once, and pass a cubic curve through the four around `t`.
+// Where the clothes hold the arms changes smoothly in a walk. Work it out about ARMS
+// seconds apart, a whole number of times in a stride so that a walk in a loop
+// closes, each moment once, and pass a cubic curve through the four around `t`.
 // Meanwhile the collarbones, which the walk leaves to others, are as they were
 // fitted, so an answer never depends on who asked first.
 // Returns null where only the pose itself will do.
@@ -585,9 +586,13 @@ function asFitted(skeleton) {
     ? [[bone, new Quaternion().setFromRotationMatrix(new Matrix4().multiplyMatrices(skeleton.boneInverses[skeleton.bones.indexOf(bone.parent)], skeleton.boneInverses[i].clone().invert()))]] : []));
   return girdles.get(skeleton);
 }
+function armsBeat({ steps }, wish) {
+  const lands = steps.filter(step => step.side === steps[0].side).map(step => step.land), i = lands.length >> 1, stride = lands[i + 1] - lands[i];
+  return stride > wish ? stride / Math.round(stride / wish) : wish;
+}
 function restingArms(skeleton, plan, t) {
   if (!wornLevels.has(skeleton) || wornLevels.get(skeleton).fine?.()) return null;
-  const rig = walkingRig(skeleton, plan), h = ARMS * rig.tempo, x = clamp(t, 0, plan.duration) / h, i = Math.floor(x), u = x - i;
+  const rig = walkingRig(skeleton, plan), h = rig.beat ??= armsBeat(plan, ARMS * rig.tempo), x = clamp(t, 0, plan.duration) / h, i = Math.floor(x), u = x - i;
   rig.arms ??= new Map();
   const at = k => {
     if (!rig.arms.has(k)) {
