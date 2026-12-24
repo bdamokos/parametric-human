@@ -159,7 +159,7 @@ if (folder) test('marks and plasters show on the figure', async t => {
       ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, .1], ['veins', veins(1), VEIN, 40, 1e5],
     ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
   });
-  await t.test('vaccination scars lie on the left upper arm: one rises, one sinks, one is many dots', () => {
+  await t.test('vaccination scars lie on the left upper arm: two are sunken in one place, one is many dots', () => {
     const shape = id => {
       const [{ point, n, paint }] = paintMarks(surface, skinTraits({ marks: [{ id, strength: 1 }] }).marks, { seed: 5, skin: { melanin: .6, blood: .25 } }), out = new Float64Array(7);
       assert.ok(point.x > .1 && point.distanceTo(surface.joints.get('upperarm_l')) < .25 && point.distanceTo(surface.joints.get('lowerarm_l')) < .25);
@@ -185,9 +185,9 @@ if (folder) test('marks and plasters show on the figure', async t => {
       return { islands, top: Math.max(...heights), low: Math.min(...heights) };
     };
     const [bcg, stamp, smallpox] = ['bcg_scar', 'bcg_multipuncture_scar', 'smallpox_scar'].map(shape);
-    assert.ok(bcg.islands === 1 && bcg.top > .25 && bcg.low > -.1, JSON.stringify(bcg));
-    assert.ok(smallpox.low < -.4 && smallpox.top < .4, JSON.stringify(smallpox));
-    assert.ok(stamp.islands >= 7 && stamp.islands <= 18, JSON.stringify(stamp));
+    assert.ok(bcg.islands === 1 && bcg.low < -.12, JSON.stringify(bcg));
+    assert.ok(smallpox.low < 2 * bcg.low && smallpox.top < .4, JSON.stringify(smallpox));
+    assert.ok(stamp.islands >= 7 && stamp.islands <= 18 && stamp.low < -.12, JSON.stringify(stamp));
   });
   await t.test('fat blurs the veins', () => {
     const colour = morphs => {
