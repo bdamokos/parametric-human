@@ -27,10 +27,10 @@ function pairsOf({ position: P, normal: N, index: I, part, parts }, rays, groupO
   return pairs;
 }
 
-// Give each of them a layer of its own, from 2 on, together with what lies on
-// it: the strap of a bag, a brooch. Pieces of one material are one garment, and
-// the body stays where it is. `moments` are functions that put the figure
-// into the poses it is baked in.
+// Give each of them a layer of its own, from 2 on and the outermost first. What
+// lies on it comes along: a brooch, the strap of a bag and the buckle on that.
+// Pieces of one material are one garment, and the body stays where it is.
+// `moments` are functions that put the figure into the poses it is baked in.
 export function partClothes(soup, rays, moments) {
   const { index, parts } = soup, names = parts.map(({ name, mesh }) => name || mesh.uuid), known = [...new Set(names)], groupOf = parts.map(({ soft, layer }, i) => (soft || layer ? -1 : known.indexOf(names[i])));
   const pairs = moments.length ? pairsOf(soup, rays, groupOf) : [], places = parts.map(() => new Matrix4()), corner = new Vector3(), ends = [new Vector3(), new Vector3()];
@@ -46,10 +46,14 @@ export function partClothes(soup, rays, moments) {
       pair.off = ends[0].distanceTo(ends[1]) > pair.gap + apart;
     }
   }
-  const area = pick => pairs.reduce((sum, pair) => sum + (pick(pair) ? pair.area : 0), 0), layer = new Map();
-  for (let g = 0; g < known.length; g++) if (area(({ over, off }) => over === g && off) > enough) layer.set(g, layer.size + 2);
-  for (const [g, number] of [...layer]) for (let other = 0; other < known.length; other++) {
-    if (!layer.has(other) && area(({ over, on }) => over === other && on === g) > area(({ over, on }) => over === g && on === other)) layer.set(other, number);
+  const area = pick => pairs.reduce((sum, pair) => sum + (pick(pair) ? pair.area : 0), 0), all = known.map((_, g) => g), lies = all.map(a => all.map(b => area(({ over, on }) => over === a && on === b) - area(({ over, on }) => over === b && on === a)));
+  const loose = all.filter(g => area(({ over, off }) => over === g && off) > enough).sort((a, b) => lies[b][a]), layer = new Map(loose.map((g, i) => [g, i + 2]));
+  for (let size = -1; layer.size > size;) {
+    size = layer.size;
+    for (const g of all) {
+      const on = lies[g].indexOf(Math.max(...lies[g]));
+      if (!layer.has(g) && lies[g][on] > 0 && layer.has(on)) layer.set(g, layer.get(on));
+    }
   }
   parts.forEach((part, i) => { part.layer ||= layer.get(groupOf[i]) ?? 0; });
 }
