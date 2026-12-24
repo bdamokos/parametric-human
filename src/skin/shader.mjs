@@ -296,9 +296,9 @@ export function skinShader(shader, uniforms, fine) {
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
-  // Little light finds its way into a fold, and what does comes back red.
-  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.58, 1.0, 1.08));
-  hidden *= pow(vec3(1.0 - 0.35 * vSkinMark.z), vec3(0.7, 1.0, 1.1)) * (1.0 - 0.15 * skinPit);
+  // Little light finds its way into a fold, and what does comes back a little redder.
+  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.82, 1.0, 1.05));
+  hidden *= pow(vec3(1.0 - 0.35 * vSkinMark.z), vec3(0.9, 1.0, 1.04)) * (1.0 - 0.15 * skinPit);
   float gleam = (1.0 - 0.7 * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * vSkinMark.z);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
   reflectedLight.directSpecular *= gleam; reflectedLight.indirectSpecular *= gleam;

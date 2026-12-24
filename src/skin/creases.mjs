@@ -18,8 +18,9 @@ const SLOPE = 2;           // steepest slope the map can hold
 export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
-const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.1185, .57], [.12, .61]];
-const CORNER = [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]];
+// The smile fold and the fold below the corner of the mouth, on the flat map.
+export const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.1185, .57], [.12, .61]];
+export const CORNER = [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its
