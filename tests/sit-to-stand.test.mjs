@@ -127,12 +127,15 @@ test('armrest support stays on the rail and the elbows unfold continuously after
     yaw: -1.15, position: { x: 2, z: -1 }, armrestWidth: .51, armrestHeight: .215 });
   const pose = t => evaluateSitToStandPose(skeleton, plan, t);
   assert.equal(pose(0).hands.right.contact, 'thigh');
-  const held = pose(.25).hands.right;
-  assert.equal(held.contact, 'armrest');
+  assert.equal(pose(.25).hands.right.contact, 'armrest');
+  const held = at(bones.middle_01_r);
   for (const t of [.3, .35, .4, .45]) {
     const hand = pose(t).hands.right;
     assert.equal(hand.contact, 'armrest');
-    assert.ok(hand.position.distanceTo(held.position) < .001);
+    // The knuckles stay, and the heel of the hand comes up before the wrist bends too far.
+    const knuckle = at(bones.middle_01_r), wrist = at(bones.hand_r), bend = knuckle.clone().sub(wrist).angleTo(wrist.clone().sub(at(bones.lowerarm_r))) * 180 / Math.PI;
+    assert.ok(knuckle.distanceTo(held) < .008, 'the knuckles slide ' + knuckle.distanceTo(held));
+    assert.ok(bend < 78, 'the wrist bends ' + bend + ' degrees at ' + t);
     assert.ok(Math.abs(hand.gap) < .0001);
   }
   let elbow = at(bones.lowerarm_r);

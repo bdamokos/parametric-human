@@ -15,6 +15,8 @@ const down = new Vector3(0, -1, 0);
 const sign = side => side === 'left' ? 1 : -1;
 // Where a hand rests between the hip and the knee.
 const lapReach = .62;
+// How far back a wrist bends under load before the heel of the hand comes up.
+const wristBack = 72 * DEG;
 
 function palmFrame(link, direction, normal) {
   const basis = (a, b) => new Quaternion().setFromRotationMatrix(
@@ -158,7 +160,7 @@ const fan = [0, -.055, -.015, .08, .14];
 // The middle segment acts as a stop on a convex thigh. Where the root of a
 // digit lands first, it stays there and the outer two joints close on.
 function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
-  const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * DEG);
+  const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * DEG - (rail ? tip : 0));
   const lowest = -.18 - tip, limits = DIGITS.map((_, i) => [lowest, i ? 1.05 : 1.26]);
   const top = limits.map(([, high]) => high), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
   const keys = DIGITS.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
@@ -285,6 +287,20 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   // inner side, and rolls to the outside.
   if (!rail) palm.premultiply(rotation(normal, -dir * .2)).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .1));
   position = reach(chain, target, palm, 0);
+  const span = at(arm.hand.b).distanceTo(at(arm.knuckle));
+  // A wrist bends back only so far. As the body goes on over the rail the heel
+  // of the hand comes up, and the knuckles take the weight where they are.
+  let tip = 0;
+  if (rail) {
+    const flat = palm.clone(), heel = target.clone(), fore = new Vector3();
+    for (let pass = 0; pass < 4; pass++) {
+      const past = fore.subVectors(position, at(arm.forearm.b)).angleTo(tangent) - wristBack;
+      tip = Math.min(.8, (past + Math.hypot(past, .12)) / 2);
+      palm.copy(flat).premultiply(rotation(across, dir * tip));
+      target.copy(heel).addScaledVector(tangent, span * (1 - Math.cos(tip))).addScaledVector(normal, span * Math.sin(tip));
+      position = reach(chain, target, palm, 0);
+    }
+  }
   let lifted = false, over = 0;
   const correct = () => {
     let gap = patchGap(skeleton, side[0], surface);
@@ -304,7 +320,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   // the hand tips forward on to its knuckles there.
   relaxFingers(skeleton, side);
   correct();
-  const landed = target.clone(), flat = palm.clone(), span = at(arm.hand.b).distanceTo(at(arm.knuckle));
+  const landed = target.clone(), flat = palm.clone();
   // On a rail the hand moves out along with a wide coat.
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
@@ -312,7 +328,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   }, rail ? 1 : 0, 1, { most: (rail ? .03 : .05) * L, settled });
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
-  const tip = rail ? 0 : target.distanceTo(landed) / span;
+  if (!rail) tip = target.distanceTo(landed) / span;
   const gap = drapeFingers(skeleton, side, surface, rail, correct, L, tip);
   const supported = Math.abs(gap) < (lifted ? .02 : .001) && position.distanceTo(target) < .001;
   const contact = supported ? (rail ? 'armrest' : 'thigh') : null;

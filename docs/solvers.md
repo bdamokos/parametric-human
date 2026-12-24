@@ -145,7 +145,7 @@ function sample(seconds) {
 }
 ```
 
-Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its top surface, with a seat depth of `0.48 × chair.legLength`. The two `chair.armrests` give palm targets on horizontal rails.
+Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its top surface, with a seat depth of `0.48 × chair.legLength`. The two `chair.armrests` give palm targets on horizontal rails. As the body passes over a hand on a rail, the heel of the hand comes up and the knuckles stay where they are.
 
 - Lengths are in metres. The seat height above the floor defaults to 53% of leg length and accepts 38–72%. The default armrest height above the seat is 26.5% and the centre-to-centre armrest width is 64%. Set `seatHeight`, `armrestHeight` and `armrestWidth` to match the furniture.
 - Duration defaults to 1.8 seconds at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
