@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,7 +18,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, skin, smile
+from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, skin, smile, whole
 from human.source import Source, smooth, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
@@ -75,7 +76,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     ctx.rest = ctx.neutral(source.rest)
     ctx.identity = {k: ctx.neutral(v) for k, v in shapes.identity_targets(source, family['identity']).items()}
     ctx.expression = {k: ctx.neutral(v) for k, v in shapes.expression_targets(
-        source, [name for name in CONTRACT['targets']['expression'] if name not in lips.TARGETS]).items()}
+        source, [name for name in CONTRACT['targets']['expression'] if name not in (*lips.TARGETS, 'expr_laugh')]).items()}
     relief.apply(source, ctx.rest, ctx.identity)
     hands.sculpt(source, ctx.rest)
     oral.prepare(ctx)
@@ -91,6 +92,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(ctx.source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     ctx.rest = smile.calm(ctx.rest, ctx.expression)
+    turns = whole.draw(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale)
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
     anchors = hands.anchors(source, ctx.rest, joints)
@@ -154,7 +156,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     hook('metadata', meta)
     with tempfile.TemporaryDirectory(dir=out) as folder:
         path = Path(folder)/variant['file']
-        export.write(path, [ctx.armature, *ctx.objects], ASSET['userDataKey'], meta)
+        export.write(path, [ctx.armature, *ctx.objects], ASSET['userDataKey'], meta, export.Turns(body.name, ctx.rest[source.body], lips.flat(chart), turns))
         path.replace(out/path.name)
     print('Built', variant['file'], (out/variant['file']).stat().st_size//1024, 'KiB,',
           ', '.join(f'{o.name} {mesh.triangles(o)} triangles' for o in ctx.objects), flush=True)

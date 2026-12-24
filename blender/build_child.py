@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,7 +17,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile
+from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile, whole
 from human.child import face, skeleton
 from human.child.outfits import SLOTS, Tailor, chest_depth
 from human.child.source import ChildSource
@@ -136,7 +137,7 @@ def build(age, out, *, assets, quality, outfits):
     joints = {name: {**j, 'head': j['head']*work, 'tail': j['tail']*work} for name, j in body.items()}
     source.place(joints['head']['head'], heights['chin']*work, {s: joints['hand_'+s]['head'] for s in 'lr'})
     ctx.rest = source.rest
-    ctx.expression = shapes.expression_targets(source, [n for n in CONTRACT['targets']['expression'] if n not in lips.TARGETS])
+    ctx.expression = shapes.expression_targets(source, [n for n in CONTRACT['targets']['expression'] if n not in (*lips.TARGETS, 'expr_laugh')])
     hands.sculpt(source, ctx.rest)
     oral.prepare(ctx)
     ctx.rest, ctx.expression, ctx.eyes = lids.seat(source, ctx.rest, ctx.expression, family)
@@ -150,6 +151,7 @@ def build(age, out, *, assets, quality, outfits):
     face.spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, float(np.interp(float(age), (2, 7, 16), (1, .8, 0))))
     ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
+    turns = whole.draw(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)
     for side in 'lr':
@@ -228,7 +230,7 @@ def build(age, out, *, assets, quality, outfits):
     name = f'child_{int(age):02d}.glb'
     with tempfile.TemporaryDirectory(dir=out) as folder:
         path = Path(folder)/name
-        export.write(path, [ctx.armature, *ctx.objects], CONTRACT['asset']['userDataKey'], meta)
+        export.write(path, [ctx.armature, *ctx.objects], CONTRACT['asset']['userDataKey'], meta, export.Turns(figure.name, ctx.rest[source.body]*source.shrink, lips.flat(chart), turns))
         path.replace(out/name)
     print('Built', name, (out/name).stat().st_size//1024, 'KiB,',
           ', '.join(f'{o.name} {mesh.triangles(o)} triangles' for o in ctx.objects), flush=True)

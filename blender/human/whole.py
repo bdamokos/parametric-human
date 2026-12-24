@@ -28,9 +28,12 @@ class Face:
     meet (positive on the face, negative on the lining, 99 out of reach), and the
     cosine and sine of the angle round the opening. `eye` is the distance of an
     eye from the midline, `ball` its radius, `eye_y` its depth. `upper` and
-    `lower` are points of the teeth and gums. `moves` holds the other targets."""
+    `lower` are points of the teeth and gums, `jaw(weights, points)` carries points
+    of the lower jaw along, and `moves` holds the other targets. `scale` is the
+    size of the mouth against an adult's."""
 
-    def __init__(self, p, tri, d, across, up, eye, ball, upper, lower, jaw, moves):
+    def __init__(self, p, tri, d, across, up, eye, ball, upper, lower, jaw, moves, scale=1.):
+        self.scale = scale
         self.p, self.tri, self.d, self.across, self.up = p, tri, d, across, up
         self.eye, self.ball, self.upper, self.lower, self.jaw, self.moves = eye, ball, upper, lower, jaw, moves
         self.x, self.y, self.z = p.T
@@ -81,8 +84,8 @@ def busy(face, weights):
     low, inner, edge = 1-top, smooth(-26, -8, d), smooth(-16, -2, d)
     lip = low*smooth(26, 6, d)
     hold = .8*smooth(.0, 1, (a-(.3+.35*lip))/(.65-.3*lip))*smooth(58, 30, d)*inner*reach
-    rise = 2.7*edge*top*(1-.65*smooth(0, 12, d)-.35*smooth(12, 26, d))*np.clip(1-a*a, 0, 1)**1.5*reach
-    stay = 5*edge*low*smooth(26, 5, d)*(1-a**3)*reach
+    rise = 2.7*face.scale*edge*top*(1-.65*smooth(0, 12, d)-.35*smooth(12, 26, d))*np.clip(1-a*a, 0, 1)**1.5*reach
+    stay = 5*face.scale*edge*low*smooth(26, 5, d)*(1-a**3)*reach
     k = min(1., both)
     jaws = {'jaw_open': 1, 'expr_jaw_drop': .55, 'expr_lip_part': .14}
     open_ = float(smooth(0, .25, sum(s*w(n) for n, s in jaws.items())))
@@ -90,7 +93,7 @@ def busy(face, weights):
     for name in jaws:
         if w(name):
             out -= (k*w(name)*hold)[:, None]*moves[name]
-    spread = np.sign(face.across)*1.3*hold/.8
+    spread = np.sign(face.across)*1.3*face.scale*hold/.8
     out[:, 0] += k*open_*spread
     out[:, 1] += k*open_*abs(spread)
     up = 1-.8*max(w('expr_upper_lip_raise_l'), w('expr_upper_lip_raise_r'))
@@ -131,3 +134,50 @@ def design(face):
     old = {'expr_smile_duchenne': .92, 'expr_nostril_flare': .15, 'expr_upper_lip_raise_l': .37, 'expr_upper_lip_raise_r': .4,
            'expr_nose_wrinkle': .25, 'expr_jaw_drop': .5, 'expr_lower_lip_depress': .72, 'expr_lip_part': .33}
     return smile, posed(face, old)-face.p
+
+
+def turns(face, smile, laugh):
+    """Normals of the two targets. The runtime moves the lips further than the
+    targets do, and adds up the normals of the targets alone, so these add up to
+    the true normals of the finished smile and laugh."""
+    rest, moves = face.normal, face.moves
+    first = face.normals(face.p+smile)-rest
+    jaw = face.normals(face.p+moves['expr_jaw_drop'])-rest
+    return {'expr_smile_duchenne': first, 'expr_laugh': face.normals(face.p+laugh)-rest-first-LAUGH['expr_jaw_drop']*jaw}
+
+
+def draw(source, rest, eyes, chart, expression, bite, swing, scale, size=1.):
+    """Replace the felt smile, add the laugh, and return the normals of both for
+    the vertices of the body. `bite` holds the points of the upper and the lower
+    teeth and gums, `swing(weights, points)` moves the lower ones, and `size` is
+    the real size of a head that is built larger."""
+    mm = 1000*size
+    middle = np.array([0, *eyes['l'][0][1:]])
+    place = lambda q: (q-middle)*mm
+    skin = place(rest[source.body])
+    near = (skin[:, 2] > -210) & (abs(skin[:, 0]) < 105)
+    ids = np.flatnonzero(near)
+    order = np.full(len(skin), -1)
+    order[ids] = np.arange(len(ids))
+    tri = np.array([(f[0], f[i], f[i+1]) for f in source.faces for i in range(1, len(f)-1)])
+    tri = order[tri]
+    tri = tri[(tri >= 0).all(axis=1)]
+    known = chart.known & (chart.d < 58)
+    d, across, up = np.full(len(rest), 99.), np.zeros(len(rest)), np.zeros(len(rest))
+    d[chart.ids[known]] = np.maximum(chart.d[known], -.9*SPAN)
+    across[chart.ids[known]], up[chart.ids[known]] = chart.across[known], chart.upper[known]
+    d, across, up = (values[source.body][ids] for values in (d, across, up))
+    moves = {name: delta[source.body][ids]*mm for name, delta in expression.items()}
+    jaw = lambda weights, points: place(swing(weights, points/mm+middle))
+    face = Face(skin[ids], tri, d, across, up, eyes['l'][0][0]*mm, eyes['l'][1]*mm, *map(place, bite), jaw, moves, scale*size)
+    smile, laugh = design(face)
+    for name, move in targets(face, smile, laugh).items():
+        whole = np.zeros_like(rest)
+        whole[source.body[ids]] = move/mm
+        expression[name] = whole
+    out = {}
+    for name, turn in turns(face, smile, laugh).items():
+        still = (abs(expression[name][source.body[ids]]).max(axis=1) < 1e-7) & (np.linalg.norm(turn, axis=1) < .02)
+        out[name] = np.zeros((len(skin), 3))
+        out[name][ids] = np.where(still[:, None], 0, turn)
+    return out
