@@ -450,10 +450,13 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   }
   // The arms as they are now, with the weight anywhere from the right leg (-1) to
   // the left (1). Folded ones go with the chest. Otherwise the shoulders take part
-  // and the hands stay on what carries them.
+  // and the hands stay on what carries them. Hands that hold each other on the hips
+  // hang from the shoulders too, and go with the chest to its side.
   function carrying() {
     const all = moving.map(a => ['clavicle_', 'scapula_', 'upperarm_', 'lowerarm_', 'hand_'].map(name => bone(name + a))), kept = all.map(arm => arm.map(b => b.quaternion.clone()));
-    const places = moving.map(a => { const on = bone(goals[a === s ? side : other].frame), hand = bone('hand_' + a), back = worldRotation(on).invert(); return { on, at: on.worldToLocal(worldPoint(hand)), turned: back.multiply(worldRotation(hand)) }; });
+    const places = moving.map(a => { const on = bone(goals[a === s ? side : other].frame), hand = bone('hand_' + a), back = worldRotation(on).invert(); return { on, at: on.worldToLocal(worldPoint(hand)), turned: back.multiply(worldRotation(hand)), with: under && on === bone('pelvis') && bone('spine_03') }; });
+    for (const place of places) if (place.with) place.above = place.with.worldToLocal(place.on.localToWorld(place.at.clone()));
+    const near = folded ? [] : moving.map(a => alongArm(a).map(p => Math.min(outline(p).gap, .03 * scale)));
     let usual;
     return load => {
       if (!usual) {
@@ -464,8 +467,20 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
       all.forEach((arm, i) => arm.forEach((b, j) => folded || j > 1 ? b.quaternion.copy(kept[i][j]) : b.quaternion.multiply(usual[i][j]).multiply(kept[i][j])));
       root.updateWorldMatrix(true, true);
       // The hand below goes first, the other one may lie on it.
-      if (!folded) [...all.keys()].reverse().forEach(i => { const { on, at, turned } = places[i]; reach(all[i].slice(2), on.localToWorld(at.clone()), worldRotation(on).multiply(turned)); });
+      if (folded) return;
+      const { outline: now } = envelope(skeleton, { legs: true });
+      [...all.keys()].reverse().forEach(i => {
+        const { on, at, turned, with: chest, above } = places[i], arm = all[i].slice(2), hand = worldRotation(on).multiply(turned), goal = on.localToWorld(at.clone());
+        if (chest) { const aside = worldPoint(bone('thigh_l')).sub(worldPoint(bone('thigh_r'))).normalize(); goal.addScaledVector(aside, chest.localToWorld(above.clone()).sub(goal).dot(aside)); }
+        reach(arm, goal, hand);
+        clearOf(arm, hand, () => alongArm(moving[i]).reduce((sum, p, j) => sum + Math.max(0, near[i][j] - .002 - now(p).gap), 0));
+      });
     };
+  }
+  // Points on an arm that may meet the trunk.
+  function alongArm(a) {
+    const [shoulder, elbow, wrist] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => worldPoint(bone(name + a)));
+    return [shoulder.lerp(elbow, .6), ...[0, .2, .4, .6, .8].map(t => elbow.clone().lerp(wrist, t))];
   }
   const { path, longer } = unhurried(steady(track(0, seconds)), folded ? 1.6 : 1.8), holds = folded && grip(1) === 'hold';
   // The hands settle where the arms come to rest, one that holds the other arm on
@@ -531,6 +546,25 @@ function reach([upper, lower, hand], goal, turned) {
   point(upper, out, next);
   point(lower, worldPoint(hand).sub(worldPoint(lower)), from.addScaledVector(line, far).sub(worldPoint(lower)));
   set(hand, turned);
+}
+// Swing the elbow round the line from the shoulder to the hand, as little as it
+// takes until nothing is left `inside`. The hand stays as it is.
+function clearOf([upper, lower, hand], turned, inside) {
+  const before = [upper, lower].map(b => b.quaternion.clone()), from = worldPoint(upper), line = worldPoint(hand).sub(from).normalize();
+  const swung = angle => {
+    [upper, lower].forEach((b, i) => b.quaternion.copy(before[i]));
+    upper.quaternion.copy(worldRotation(upper.parent).invert().multiply(turn(line, angle)).multiply(worldRotation(upper.parent)).multiply(before[0]));
+    upper.updateWorldMatrix(false, true);
+    hand.quaternion.copy(worldRotation(lower).invert().multiply(turned));
+    hand.updateWorldMatrix(false, true);
+    return inside();
+  };
+  let best = 0, least = swung(0);
+  for (let step = 1; step <= 20 && least > 1e-4; step++) for (const angle of [.05 * step, -.05 * step]) {
+    const left = swung(angle);
+    if (left < least - 1e-5) [best, least] = [angle, left];
+  }
+  swung(best);
 }
 // Bring the palm of a bent arm onto that sleeve.
 function layOn(skeleton, side, shape) {
