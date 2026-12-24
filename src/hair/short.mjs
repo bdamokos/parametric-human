@@ -424,9 +424,9 @@ const buzz = cut({
 const fadeEdge = a => -.205 + .054 * sin(9 * abs(a) + 1.4) - .65 * smoothstep(abs(a), 1.5, 2.4);
 const fadeField = field => {
   const outline = a => max(field.outline(a), fadeEdge(a));
-  // The front line stays crisp from the brow to the sideburn. The clippers grade
-  // upwards from the ears and the nape.
-  return { ...field, outline, inside: d => min(3.2 * field.inside(d), d.y - fadeEdge(atan2(d.x, d.z))) };
+  // The front line is a little crisper from the brow to the sideburn. The clippers
+  // grade upwards from the ears and the nape.
+  return { ...field, outline, inside: d => min(lerp(1, 1.7, smoothstep(d.z, .2, .6)) * field.inside(d), d.y - fadeEdge(atan2(d.x, d.z))) };
 };
 const grade = (d, rim) => smoothstep(rim, .14, .68 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
@@ -463,7 +463,6 @@ const fade = cut({
   count: 6400, seed: 43, stray: .11, even: .85, wisps: 0, down: 0, stubble: fadeSides,
   strands: l => l > 26 ? 4 : l > 15 ? 2 : 1, width: l => clamp(.15 * l, 3.2, 4.5),
   // From bare skin over the ears and nape to the full tone of the short sides.
-  // The line over the forehead is crisp.
   field: fadeField,
   cover: field => Object.assign(d => .97 * smoothstep(field.inside(d), -.02, lerp(.3 + .06 * smoothstep(-d.z, 0, .5), .1, smoothstep(d.z, .5, .8))) ** 1.2, { reach: 3.2 }),
   bare: true,

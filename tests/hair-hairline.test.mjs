@@ -22,8 +22,8 @@ const clipped = ['short', 'textured_crop', 'side_part', 'pixie'];
 const loose = ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
   'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls'];
 const covered = {
-  ear: loose,
-  // The nap round the ears brings these their sideburns.
+  // Coily hair ends in small tufts of its own from the temples to behind the ears.
+  ear: [...loose, 'afro', 'short_curls', 'twist_out'],
   sideburn: ['afro', 'short_curls', 'twist_out'],
   nape: ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
     'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls',

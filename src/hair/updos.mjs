@@ -671,24 +671,26 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   // The edge grows out of the scalp itself: fine short hairs from the brow past the
   // temple and the sideburn to behind the ear, thicker further in, all of them
   // swept up into the comb.
-  const { scalp } = skin, side = generator(seed + 131), fine = low ? 130 : studio ? 1500 : 940;
-  for (let i = 0; i < fine; i++) {
-    const mirror = i % 2 ? 1 : -1, turn = lerp(0, scalp.ear.back + .32, (i + side()) / fine), deep = side(), foot = scalp.outline(mirror * turn);
-    const y = foot - .012 + .27 * deep ** 1.25, high = hairlineHeight(turn) + .06, phase = tau * side(), long = side(), thick = side();
-    const from = aim(mirror * turn, y), rim = scalp.inside(from);
-    if (side() > .35 + .65 * smoothstep(rim, -.01, .07)) continue;
-    const above = aim(mirror * turn, Math.max(y, high)), tie = tieOf(from), far = (.1 + .2 * long) * lerp(.55, 1, smoothstep(rim, 0, .12)), climb = lerp(.42, .15, smoothstep(y, high - .3, high));
-    const top = .5 + 1.6 * side(), curve = new CatmullRomCurve3(Array.from({ length: 6 }, (_, j) => {
-      const s = far * j / 5, d = from.clone().lerp(flow(above, tie, s), smoothstep(s, 0, climb)).normalize(), angle = Math.atan2(d.x, d.z);
-      // Swept back it passes over the ear.
-      const floor = scalp.outline(angle) + .02;
-      if (j && d.y < floor) d.multiplyScalar(Math.sqrt((1 - floor * floor) / (1 - d.y * d.y))).setY(floor);
-      return scalp.at(d, spare + lerp(.7, 1.2 * loft(d, volume) + top, smoothstep(scalp.inside(d) + .4 * s, .03, .3)));
-    }));
-    const half = (low ? 3 : studio ? 1.1 : 1.5) * (.7 + .7 * thick) * lerp(.7, 1.25, smoothstep(rim, 0, .15));
-    card(hair.cards, curve, seat(() => .5), low ? 4 : 6, rim < .035 ? 3 : rim < .09 ? 2 + i % 2 : i % 3, t => half * (.4 + .6 * smoothstep(t, 0, .2)) * (1 - .75 * smoothstep(t, .5, 1)), t => .3 * sin(PI * t), t => .8 * sin(phase + 4 * t) * t);
-  }
-  if (low) return;
+  const grown = () => {
+    const { scalp } = skin, side = generator(seed + 131), fine = low ? 130 : studio ? 1500 : 940;
+    for (let i = 0; i < fine; i++) {
+      const mirror = i % 2 ? 1 : -1, turn = lerp(0, scalp.ear.back + .32, (i + side()) / fine), deep = side(), foot = scalp.outline(mirror * turn);
+      const y = foot - .012 + .27 * deep ** 1.25, high = hairlineHeight(turn) + .06, phase = tau * side(), long = side(), thick = side();
+      const from = aim(mirror * turn, y), rim = scalp.inside(from);
+      if (side() > .35 + .65 * smoothstep(rim, -.01, .07)) continue;
+      const above = aim(mirror * turn, Math.max(y, high)), tie = tieOf(from), far = (.1 + .2 * long) * lerp(.55, 1, smoothstep(rim, 0, .12)), climb = lerp(.42, .15, smoothstep(y, high - .3, high));
+      const top = .5 + 1.6 * side(), curve = new CatmullRomCurve3(Array.from({ length: 6 }, (_, j) => {
+        const s = far * j / 5, d = from.clone().lerp(flow(above, tie, s), smoothstep(s, 0, climb)).normalize(), angle = Math.atan2(d.x, d.z);
+        // Swept back it passes over the ear.
+        const floor = scalp.outline(angle) + .02;
+        if (j && d.y < floor) d.multiplyScalar(Math.sqrt((1 - floor * floor) / (1 - d.y * d.y))).setY(floor);
+        return scalp.at(d, spare + lerp(1.1, 1.2 * loft(d, volume) + top, smoothstep(scalp.inside(d) + .4 * s, .03, .3)));
+      }));
+      const half = (low ? 3 : studio ? .95 : 1.25) * (.7 + .7 * thick) * lerp(.7, 1.25, smoothstep(rim, 0, .15));
+      card(hair.cards, curve, seat(() => .5), low ? 4 : 6, rim < .035 ? 3 : rim < .09 ? 2 + i % 2 : i % 3, t => half * (.4 + .6 * smoothstep(t, 0, .2)) * (1 - .75 * smoothstep(t, .5, 1)), t => .3 * sin(PI * t), t => .8 * sin(phase + 4 * t) * t);
+    }
+  };
+  if (low) return grown();
   // Loose hairs bow off the combed surface part of the way to the tie.
   for (let i = 0; i < 48; i++) {
     const angle = tau * random(), root = aim(angle, lerp(hairlineHeight(angle) + .04, .95, random()));
@@ -725,8 +727,11 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     }));
     card(hair.cards, curve, normal, 7, drop > .05 ? 3 : 1 + i % 2, t => half * (.22 + .78 * sin(.85 * PI * t)), t => .4 * sin(PI * t), t => 1.5 * sin(phase + 3 * t) * (1 - t));
   }
+  const grownFrom = hair.cards.positions.length / 3;
+  grown();
   // Short fine hairs pulled back along the whole hairline, a few escaped.
   fringe(hair, fit, low, { tied: true, seed: seed + 7, crown: 5 });
+  hair.cards.fine.start = grownFrom;
 }
 
 // Free hair stays with the head at its tie and hands over to the upper spine

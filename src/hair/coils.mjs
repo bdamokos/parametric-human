@@ -298,7 +298,7 @@ function coilyEdge(hair, fit, low, { count, depth, wide = .42, seed = 613 }) {
     if (over < -.015) axis.addScaledVector(axis.clone().projectOnPlane(normal), -1.6).normalize();
     const lane = rim < .035 ? 3 : rim < .1 ? 2 + i % 2 : rim < .2 ? i % 3 : i % 5 === 4 ? 2 : i % 2;
     strip(hair.cards, random, lane, [0, .5, 1].map(s => ({
-      centre: p.clone().addScaledVector(axis, size * (s - .3)).addScaledVector(normal, .16 * size * sin(PI * s)), across: side.clone().multiplyScalar(.5 * size),
+      centre: p.clone().addScaledVector(axis, size * (s - .3)).addScaledVector(normal, .3 * size * abs(axis.dot(normal)) + .7 + .16 * size * sin(PI * s)), across: side.clone().multiplyScalar(.5 * size),
     })));
   }
 }
@@ -585,7 +585,7 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
   for (let k = 0; k < tufts; k++) {
     const from = tau * (k + .8 * random()) / tufts, wind = hand * (.7 + .5 * random()), up = Math.min(.3, (6 + 7 * random()) / length);
     const { p, normal, binormal } = at(up), end = from - offset + wind;
-    const rim = f => base(from - offset + wind * (1 - f), f, .9 + 4.2 * (1 - f)), half = 1.5 + 1.1 * random(), out = .82 + .22 * random();
+    const rim = f => base(from - offset + wind * (1 - f), f, 1.7 + 3.8 * (1 - f)), half = 1.5 + 1.1 * random(), out = .82 + .22 * random();
     const top = p.addScaledVector(normal, .85 * girth(up) * cos(end)).addScaledVector(binormal, .85 * girth(up) * sin(end));
     const line = [rim(out), rim(.62), rim(.36), top];
     strip(hair.cards, random, [1, 2, 1, 1, 3][k % 5], line.map((centre, i) => {
