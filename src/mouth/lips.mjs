@@ -128,7 +128,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
     // A face at rest stays as it is, also where its skin is thinner. Only the
     // thin chin of a small child keeps off the gums that would show through it.
     const room = wall(v, rest[3 * v], rest[3 * v + 2]) - SKIN - rest[3 * v + 1];
-    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(27, 17, chart.d[v]) * min(FLESH, maps.spaced ? max(1.2, room) : room);
+    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(30, 22, chart.d[v]) * min(FLESH, maps.spaced ? max(1.2, room) : room);
   }
   yield;
   const position = mesh.geometry.attributes.position;

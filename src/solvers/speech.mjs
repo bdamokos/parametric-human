@@ -24,6 +24,7 @@ const MERGE = .1;       // Lips that close twice within this time stay closed.
 // at 13 on the way out (lower lip, Huber and Chandrasekaran 2006, PMC3454449).
 const CLOSE = .11, OPEN = .14;
 const LIFT = [.1, .27]; // How far the upper lip rises in consonants and in vowels, in people who show their teeth twice as much as others.
+const ALIKE = .3;       // In their widest openings people differ less than in the others (30 speakers of BEAT).
 const LEAN = 5;        // The lower lip opens further on one side with the jaw: by a quarter of the opening in people at the end of the range.
 const QUICK = .06, HISS = .04; // The least time lips take next to a vowel, and next to s or sh.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
@@ -153,7 +154,10 @@ function averages(sounds, { jaw, lips, round, slow }, own) {
         // shares lean on 493 such vowels of 20 people in BEAT (Liu et al. 2022).
         const shuts = (past?.lips === 'seal') + (next?.lips === 'seal'), long = sound.end - sound.start;
         const time = 1 - .5 * Math.exp(-max(0, long - SHARED * shuts) / .06), turn = shuts < 2 ? 1 : 1 - Math.exp(-(((sound.end - min(letsGo(past), sound.end)) / (sound.stress === 2 ? .11 : .17)) ** 2));
-        if (name === 'jaw') values = values.map(x => x * accent * min(time, turn) * sound.level * jaw);
+        if (name === 'jaw') values = values.map(x => {
+          const open = x * accent * min(time, turn) * sound.level * jaw;
+          return open * own.jaw ** (1 - ALIKE * ease((open - .2) / .2));
+        });
         if (name === 'lips') values = values.map(x => x * turn);
         if (name === 'round' && sound.round) values = [max(values[0], .7 * sound.round), values[1], values[2]];
       } else {
@@ -308,7 +312,7 @@ function phrasing(sounds) {
 export function planSpeech(segments, { effort = 'normal', notation = 'ipa', speaking, seed = 0 } = {}) {
   if (!Array.isArray(segments)) throw new TypeError('Expected a list of timed sounds');
   const habits = readSpeaking(speaking), own = effort === 'clear' ? readSpeaking() : habits, chosen = effortOf(effort), sounds = soundsOf(segments, notation);
-  for (const name of ['jaw', 'round']) chosen[name] = min(2, chosen[name] * own[name]);
+  chosen.round = min(2, chosen.round * own.round);
   const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }) => lips ? Infinity : vowel ? max(QUICK, end - start) : teeth ? max(HISS, .5 * (end - start)) : Infinity });
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
   const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07, { room: ({ vowel, start, end }) => vowel ? max(.05, .5 * (end - start)) : Infinity });

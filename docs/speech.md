@@ -148,7 +148,7 @@ const plan = planSpeech(sounds, { speaking: human.recipe.speaking, seed: 7 });
 
 A name or a value outside the table throws an error. `SPEAKING` lists the ranges and `readSpeaking` fills in what is missing. The effort multiplies `jaw`, `lips` and `round`. Contacts are complete with every manner. `effort: 'clear'` takes no notice of manners, so that everybody is equally easy to lip-read.
 
-The ranges and spreads of jaw, lips, rounding, teeth and brows are those between the 30 speakers of [BEAT](https://arxiv.org/abs/2203.05297), leaving out the outer tenth at each end. Tempo follows 192 speakers in [Jacewicz et al. (2010)](https://doi.org/10.1121/1.3459842). Men open the right side further more often than the left ([Hausmann et al., 1998](https://www.bio.psy.ruhr-uni-bochum.de/bpsy/mam/content/papers/oral_asymmetry_1998mh_37794.pdf)).
+The ranges and spreads of jaw, lips, rounding, teeth and brows are those between the 30 speakers of [BEAT](https://arxiv.org/abs/2203.05297), leaving out the outer tenth at each end. In their widest openings those speakers differ less than in the others, and so does `jaw`. Tempo follows 192 speakers in [Jacewicz et al. (2010)](https://doi.org/10.1121/1.3459842). Men open the right side further more often than the left ([Hausmann et al., 1998](https://www.bio.psy.ruhr-uni-bochum.de/bpsy/mam/content/papers/oral_asymmetry_1998mh_37794.pdf)).
 
 ## Time
 
