@@ -375,8 +375,8 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   }
   // On the way there one hand leads and the other follows. On the way back the
   // outer arm falls first. Folded arms just fall apart, sooner than they folded.
-  // An elbow takes a moment longer to its place than its hand.
-  const settles = seconds + .35, away = settles + .05, leaves = folded ? Math.max(.86, .7 * seconds) : .72 * seconds, end = away + leaves;
+  // An elbow takes a moment longer to its place than its hand, and leaves it sooner.
+  const settles = seconds + .35, away = settles + .5, leaves = folded ? Math.max(.86, .7 * seconds) : .72 * seconds, end = away + leaves;
   const going = (t, name) => !under ? ease(t / leaves) : folded ? swift((t / leaves - (name === side ? 0 : .1)) / .9) : name === side ? ease(t / leaves / .82) : ease((t / leaves - .16) / .84);
   const weight = (t, name) => t > away ? 1 - going(t - away, name) : !under ? ease(t / seconds) : folded ? swift(name === other ? t / seconds / .84 : (t / seconds - .14) / .86) : name === other ? ease(t / seconds / .8) : ease((t / seconds - .15) / .85);
   // Folding arms, the second one starts while the first is still on its way,
@@ -448,17 +448,18 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
       return { ...read(s), ...read(o) };
     });
   }
-  // The arms as they came to rest, with the weight anywhere from the right leg (-1) to
+  // The arms as they are now, with the weight anywhere from the right leg (-1) to
   // the left (1). Folded ones go with the chest. Otherwise the shoulders take part
   // and the hands stay on what carries them.
   function carrying() {
-    at(settles);
-    if (holds) layOn(skeleton, side, wrap);
     const all = moving.map(a => ['clavicle_', 'scapula_', 'upperarm_', 'lowerarm_', 'hand_'].map(name => bone(name + a))), kept = all.map(arm => arm.map(b => b.quaternion.clone()));
     const places = moving.map(a => { const on = bone(goals[a === s ? side : other].frame), hand = bone('hand_' + a), back = worldRotation(on).invert(); return { on, at: on.worldToLocal(worldPoint(hand)), turned: back.multiply(worldRotation(hand)) }; });
-    posed(0, 1);
-    const usual = all.map(arm => arm.map(b => b.quaternion.clone().invert()));
+    let usual;
     return load => {
+      if (!usual) {
+        posed(0, 1);
+        usual = all.map(arm => arm.map(b => b.quaternion.clone().invert()));
+      }
       posed(load, 1);
       all.forEach((arm, i) => arm.forEach((b, j) => folded || j > 1 ? b.quaternion.copy(kept[i][j]) : b.quaternion.multiply(usual[i][j]).multiply(kept[i][j])));
       root.updateWorldMatrix(true, true);
@@ -472,8 +473,8 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   at(settles);
   const { bodyClearance, armClearance } = result;
   if (holds) layOn(skeleton, side, wrap);
-  const now = unwind([path.at(-1), { ...read(s), ...under && read(o) }])[1], settled = blend([now, path.at(-1)], [1, -1]);
-  path.forEach((joints, i) => { path[i] = blend([joints, settled], [1, ease((i / (path.length - 1) - .45) / .55)]); });
+  const now = unwind([path.at(-1), { ...read(s), ...under && read(o) }])[1], settled = blend([now, path.at(-1)], [1, -1]), carry = carrying();
+  path.forEach((joints, i) => { path[i] = blend([joints, settled], [1, ease((i / (path.length - 1) - .25) / .75)]); });
   if (holds) {
     wrap = laidRound(skeleton, side, wrap, loose);
   }
@@ -491,7 +492,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   if (folded) about.strain = Math.max(about.strain, -1.8 * armClearance / scale);
   // Whoever sits does not shift weight, and takes the end alone.
   if (seated) return { ...about, joints: path.at(-1), fingers: fingers(1) };
-  const rest = path.at(-1), carry = carrying(), sweep = [-1, -.5, 0, .5, 1].map(load => { carry(load); return unwind([rest, { ...read(s), ...under && read(o) }])[1]; });
+  const rest = path.at(-1), sweep = [-1, -.5, 0, .5, 1].map(load => { carry(load); return unwind([rest, { ...read(s), ...under && read(o) }])[1]; });
   const { path: home, longer: slower } = unhurried(steady([rest, ...track(away, leaves)]).slice(1));
   // The way back starts where the way there ended.
   const off = blend([path.at(-1), home[0]], [1, -1]), back = home.map((joints, i) => blend([joints, off], [1, 1 - i / (home.length - 1)]));

@@ -57,7 +57,7 @@ function settleBack(human, pose, { lean, behind }, rests) {
       for (let up = .06; up < .5; up += .04) for (const aside of [-.1, 0, .1]) gap = Math.min(gap, body.distance(outline, on(up, aside), n));
     } else {
       const cloth = clothedBody(human.skeleton).thigh(on(.32, 0).clone().addScaledVector(out, -.1), out, 1.15);
-      for (let up = .06; up < .6; up += .025) for (let aside = -.2; aside < .21; aside += .025) gap = Math.min(gap, cloth(on(up, aside)) * Math.hypot(1, slope));
+      for (let up = .06; up < .6; up += .0125) for (let aside = -.2; aside < .21; aside += .0125) gap = Math.min(gap, cloth(on(up, aside)) * Math.hypot(1, slope));
       if (!Number.isFinite(gap)) break;
     }
     moved -= rests ? gap : Math.min(0, gap - .04);
