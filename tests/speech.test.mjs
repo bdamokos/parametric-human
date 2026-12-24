@@ -263,15 +263,15 @@ test('sounds of a known text are found in a recording, and roughly without it', 
   assert.throws(() => hearSpeech(new Float32Array(91 * sampleRate), { sampleRate, ipa: 'a' }), /90 s/);
 });
 
-test('the moment the lips let go is heard, though the times of p, b and m are late', () => {
+test('times that are late move to where the recording has them, and the moment the lips let go is heard', () => {
   const parts = [[',', .2], ['a', .15], ['p', .08], ['a', .15], ['m', .09], ['i', .15], ['m', .1], [',', .3]];
   for (const room of [0, .01]) {
-    const { samples, starts } = sing(parts, { room }), late = parts.map(([phoneme, length], i) => ({ phoneme, start: starts[i] + 4.03, end: starts[i] + length + 4.03 }));
+    const { samples, starts } = sing(parts, { room }), late = parts.map(([phoneme, length], i) => ({ phoneme, start: starts[i] + 4.04, end: starts[i] + length + 4.04 }));
     const found = hearSpeech(samples, { sampleRate, segments: late, start: 4 });
     // Nothing tells when lips part that close before a pause.
     assert.deepEqual(found.map(({ burst }) => burst !== undefined), [false, false, true, false, true, false, false, false]);
     for (const i of [2, 4]) assert.ok(Math.abs(found[i].burst - 4 - starts[i + 1]) < .01, parts[i][0] + ' at ' + found[i].burst + ' for ' + (4 + starts[i + 1]));
-    assert.deepEqual(found.map(({ burst, ...rest }) => rest), late);
+    found.slice(1).forEach(({ phoneme, start }, i) => assert.ok(phoneme === parts[i + 1][0] && Math.abs(start - 4 - starts[i + 1]) < .025, phoneme + ' at ' + start + ' for ' + (4 + starts[i + 1])));
   }
 });
 

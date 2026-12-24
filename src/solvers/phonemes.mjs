@@ -107,6 +107,9 @@ function mark(sound, sign) {
   return sound;
 }
 
+// A sound for each viseme that speech tools commonly name.
+export const visemes = { sil: ',', PP: 'm', FF: 'f', TH: 'θ', DD: 'd', kk: 'k', CH: 'ʃ', SS: 's', nn: 'n', RR: 'ɹ', aa: 'a', E: 'ɛ', I: 'i', O: 'o', U: 'u' };
+
 // Split IPA into sounds. Stress marks go to the next vowel, spaces split words
 // and punctuation gives a pause. Affricates come out as stop and fricative.
 export function parseIpa(text) {

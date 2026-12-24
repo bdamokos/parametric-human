@@ -2,7 +2,7 @@
 // overlap, so they fall short of their shape when speech is fast. Closed lips,
 // a lip on the teeth and a tongue against the palate are gestures of their own:
 // they always arrive, and stay long enough for a film frame to show them.
-import { parseIpa, toIpa } from './phonemes.mjs';
+import { parseIpa, toIpa, visemes } from './phonemes.mjs';
 
 const { abs, max, min } = Math;
 // Quintic, so speed and acceleration start and end at rest.
@@ -41,7 +41,6 @@ const groups = {
   round: { lead: .1, lag: .08, size: 3 },  // pucker, funnel, narrow
   body: { lead: .08, lag: .05, size: 3 },  // tongue low, back, palatal
 };
-const visemes = { sil: ',', PP: 'm', FF: 'f', TH: 'θ', DD: 'd', kk: 'k', CH: 'ʃ', SS: 's', nn: 'n', RR: 'ɹ', aa: 'a', E: 'ɛ', I: 'i', O: 'o', U: 'u' };
 
 const EVERYDAY = .45;   // How far everyday lips go from hardly moving to fully rounded, less for open vowels.
 const mix = (from, to, share) => from.map((x, i) => x + (to[i] - x) * share);
@@ -123,6 +122,9 @@ function soundsOf(segments, notation) {
   return sounds;
 }
 
+// When the contact of a sound lets go.
+const letsGo = ({ start, end, until, burst }) => burst ?? start + (end - start) * until;
+
 function averages(sounds, { jaw, lips, round, slow }) {
   const careful = max(0, round - 1), accented = new Set(sounds.filter(s => s.stress === 2).map(s => s.word));
   const out = {};
@@ -153,7 +155,9 @@ function averages(sounds, { jaw, lips, round, slow }) {
       }
       if (name === 'lips') values = values.map(x => x * lips);
       if (name === 'round') values = values.map(x => x * lips * min(1, round));
-      keys.push({ start: sound.start, end: sound.end, values, weight });
+      // A mouth that was shut opens with the release, and is open after a third of the vowel.
+      const past = sounds[i - 1], opens = sound.vowel && past?.lips === 'seal';
+      keys.push({ start: opens ? min(sound.start, letsGo(past)) : sound.start, end: sound.end, values, weight, ...opens && name !== 'round' && { lag: max(.02, (sound.end - sound.start) / 3) } });
     }
     // The mouth rests before the first sound and after the last.
     const rest = { values: Array(size).fill(0), weight: 1 };
@@ -162,8 +166,10 @@ function averages(sounds, { jaw, lips, round, slow }) {
     const track = { from: [], to: [], weight: keys.map(key => key.weight), values: keys.map(key => key.values) };
     for (let i = 1; i < keys.length; i++) {
       track.from.push(max(keys[i - 1].end - lead * slow, keys[i].start - LOOKAHEAD));
-      track.to.push(keys[i].start + lag * slow);
+      track.to.push(keys[i].start + min(lag, keys[i].lag ?? lag) * slow);
     }
+    // Nothing arrives after what follows it.
+    for (let i = track.to.length - 1; i > 0; i--) track.to[i - 1] = min(track.to[i - 1], track.to[i]);
     out[name] = track;
   }
   return out;
@@ -182,17 +188,17 @@ function gestures(sounds, wanted, slow, attack, release, { room = () => Infinity
       voiced ||= Boolean(sound.vowel) || Boolean(sound.pause);
       continue;
     }
-    const length = sound.end - sound.start, last = list.at(-1);
-    const before = i ? room(past) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1]) : Infinity;
+    const last = list.at(-1);
+    const before = i ? min(room(past), kind === 'seal' && past.tongue && !past.lips ? max(HISS, .5 * (past.end - past.start)) : Infinity) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1]) : Infinity;
     const brief = kind === 'seal' && Boolean(past?.vowel) && sound.start - past.start <= BRIEF;
     // A hiss is loud to its end, and a short vowel needs all of its time.
     const hiss = before < Infinity && past.teeth, at = sound.start + (hiss ? 0 : brief ? .005 : -.01);
-    const until = sound.burst ?? max(sound.start + length * sound.until, hiss ? at + HOLD : -Infinity);
+    const until = max(letsGo(sound), hiss && sound.burst === undefined ? at + HOLD : -Infinity);
     if (last?.kind === kind && !voiced && at - last.until < MERGE) {
       last.until = max(last.until, until);
       last.depth = max(last.depth, depth);
       last.release = min(after, sound.release ?? release * slow);
-    } else list.push({ kind, depth, brief, at: kind === 'seal' ? min(at, until - HOLD) : at, until, hiss, attack: min(before, past?.vowel && past.stress ? max(QUICK, STRESSED * before) : Infinity, attack * slow), release: min(after, sound.release ?? release * slow) });
+    } else list.push({ kind, depth, brief, least: before < Infinity ? sound.start - .1 * before : -Infinity, at: kind === 'seal' ? min(at, until - HOLD) : at, until, hiss, attack: min(before, past?.vowel && past.stress ? max(QUICK, STRESSED * before) : Infinity, attack * slow), release: min(after, sound.release ?? release * slow) });
     voiced = false;
   }
   // Least movement that keeps the order: pool neighbours that overlap.
@@ -216,7 +222,7 @@ function gestures(sounds, wanted, slow, attack, release, { room = () => Infinity
   const share = (a, b) => a.kind === b.kind && !dips ? 2 : 1;
   list.forEach((g, i) => {
     const before = list[i - 1];
-    if (g.kind === 'seal' && !g.hiss) g.at = min(g.at, max(g.until - (g.brief ? HOLD : SHUT), before ? before.until + (before.kind === 'seal' ? REOPEN : CROSS) : -Infinity));
+    if (g.kind === 'seal' && !g.hiss) g.at = min(g.at, max(g.until - (g.brief ? HOLD : SHUT), g.least, before ? before.until + (before.kind === 'seal' ? REOPEN : CROSS) : -Infinity));
   });
   list.forEach((g, i) => {
     const before = list[i - 1], next = list[i + 1], press = g.kind === 'seal' ? PRESS : 0;
