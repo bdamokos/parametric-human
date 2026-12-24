@@ -431,15 +431,14 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
           for (const [digit, gap] of Object.entries(digits))
             assert.ok(gap > -.001, `${side} ${digit} in ${id} by ${-gap} at ${time}`);
         }
-        if (part === 'cap' && open && time >= plan.contact && time <= plan.release && frame.angleDeg <= object.motion.strokeDeg + 1e-8)
-          assert.ok(Math.min(gaps.cap.thumb, gaps.cap.index) < .001, 'both fingers leave the cap during the grip change');
         if (part === 'cap' && open === 1 && time >= plan.contact && time <= plan.release)
           assert.ok(Math.min(gaps.cap.thumb, gaps.cap.index) > .005, 'fingers slide around the unloaded cap');
         if (!open) {
           if (part === 'cap' && name === 'waterBottle') {
             if (frame.angleDeg < object.motion.strokeDeg)
               assert.ok(gaps.cap.palm < .01, 'palm too far above the tight cap');
-            if (time === plan.release) assert.ok(gaps.cap.palm > .02, 'grip stays clenched after loosening');
+            assert.ok(gaps.cap.middle < .001, 'middle finger off the cap');
+            assert.ok(gaps.cap.ring < .001, 'ring finger off the rim');
           }
           const loaded = name === 'switch' ? ['index'] : name === 'key' || part === 'cap'
             ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
@@ -469,12 +468,10 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
       const turn = check(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
       assert.ok(turn.angleDeg > 0 && turn.angleDeg < object.motion.strokeDeg);
       assert.ok(Math.abs(released.angleDeg - object.motion.angleDeg) < 1e-8, 'turn must report the full travel in degrees');
-      // The folded index can cut through the rim for less than a
-      // video frame when its contact shifts from the top to the side.
+      // Check the first release as densely as the earlier transfer.
       for (let t = path.checkpoints[2]; t < path.duration; t += .005) {
-        const { loosened } = path.at(t);
-        if (loosened === 1) break;
-        if (loosened > 0) check(work + t);
+        if (path.at(t).angle > object.motion.strokeDeg * Math.PI / 180 + 1e-8) break;
+        check(work + t);
       }
       let open = false, returns = 0;
       for (let t = path.checkpoints[2]; t < path.duration; t += .01) {
@@ -485,7 +482,7 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
         }
         open = returning === 1;
       }
-      assert.equal(returns, Math.ceil(object.motion.angleDeg / object.motion.strokeDeg) - 2);
+      assert.equal(returns, Math.ceil(object.motion.angleDeg / object.motion.strokeDeg) - 1);
     }
     assert.deepEqual(check(middle).moving, frame.moving);
     if (name === 'pen') {

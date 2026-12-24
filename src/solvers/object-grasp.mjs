@@ -61,39 +61,19 @@ function cap({ skin, scale, size, spec, side }, wider) {
   if (part.type !== 'cylinder' || part.horizontal || part.radius > .7 * size)
     throw RangeError('Cap requires a round lid within hand span');
   if (part.radius < .28 * size) {
-    // The tight cap sits between the thumb and the side of a folded
-    // index finger. Once it turns freely, oppose the fingertip pads.
-    const braced = spec.brace;
-    const { values } = planHandshape(model.skeleton, side, braced ? 'key_pinch' : 'pad_pinch');
-    const a = 'thumb.pad', b = braced ? 'index.middle.radial' : 'index.pad';
+    // Keep the same hold from the first loaded turn to the lift.
+    // The thumb opposes two pads, with the ring finger on the rim.
     const gap = (2 * part.radius + (wider ? .003 : 0)) / scale;
-    relax(skin, values, values.slice(), [{ a, b, gap, face: braced ? .1 : .5, slide: .5 }],
-      { steps: 24, loose: 2, stride: .055 });
-    const thumb = patchPoint(skin, patch(skin, a)), index = patchPoint(skin, patch(skin, b));
-    const across = thumb.clone().sub(index).normalize();
-    const up = model.palm.normal.clone().negate();
-    up.addScaledVector(across, -across.dot(up)).normalize();
-    const centre = thumb.lerp(index, .5);
-    // Opposing the pads exactly can roll a large hand past the bottle
-    // neck. Keep the heel high enough to fold the index beside the rim.
-    if (braced) {
-      const height = -centre.dot(up);
-      const room = centre.dot(model.palm.normal) - height;
-      if (room > 0) up.lerp(model.palm.normal.clone().negate(), clamp((.39 * skin.size - height) / room, 0, 1)).normalize();
-    }
-    const forward = model.palm.along.clone().addScaledVector(up, -model.palm.along.dot(up)).normalize();
-    const turn = basis(up.clone().cross(forward), up).invert();
+    const goals = ['index.pad', 'middle.pad'].map(b => ({ a: 'thumb.pad', b, gap, face: .4, slide: .3 }));
+    const { values } = planHandshape(model.skeleton, side, 'tripod');
+    relax(skin, values, values.slice(), goals, { steps: 24, loose: 2, stride: .055 });
+    const point = name => patchPoint(skin, patch(skin, name));
+    const centre = point('thumb.pad').lerp(point('index.pad').lerp(point('middle.pad'), .5), .5);
+    const normal = new Vector3(0, -1, 0);
+    const turn = handFrame(model, new Vector3(0, 0, 1), normal);
     const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(centre.applyQuaternion(turn), -scale);
-    if (braced) {
-      const normal = new Vector3(0, -1, 0);
-      const spots = [a, b].map(place => ({ place, point: vec(part.center ?? [0, 0, 0]), normal, slide: place === a ? 1e4 : .6 }));
-      return { wrist, turn, values, braced, spots, held: [0, 1], pads: [0],
-        open: mix(values, restingHand(model), .52), retreat: new Vector3(0, .068, -.014) };
-    }
-    // Keep the pads opposed through a short lift. A full spread would
-    // pull both fingertips far past the sides of a narrow neck.
-    const open = mix(values, restingHand(model), .24);
-    return { wrist, turn, values, open, held: [0, 1], retreat: new Vector3(0, .039, -.012) };
+    return { wrist, turn, values, normal, narrow: true, held: [0, 1, 2, 3],
+      open: mix(values, restingHand(model), .32), retreat: new Vector3(0, .057, -.012) };
   }
   const normal = new Vector3(0, -1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(normal, model.sign * yaw);
@@ -422,27 +402,12 @@ function opposed({ skin, scale, side, spec, parts, size }) {
     held: grip.pads.map(p => DIGITS.indexOf(p.digit)) };
 }
 
-// A narrow cap can lie beside the index knuckle. Follow the closest
-// point on its rim so the web moves inwards as well as downwards.
-function seatWeb({ skin, scale, spec, size }, distance, { wrist, turn }) {
-  const away = new Vector3();
-  let nearest = Infinity;
-  onObject(skin, distance, ({ gap, normal }) => {
-    if (gap < nearest) {
-      nearest = gap;
-      away.fromArray(normal);
-    }
-  }, true);
-  wrist.addScaledVector(away.applyQuaternion(turn), clamp(.003 - nearest * scale, -.005, .005));
-  wrist.y = Math.max((spec.part.center?.[1] ?? 0) + .21 * size, wrist.y);
-}
-
-function seatPalm(skin, distance, scale, wrist, normal) {
+function seatPalm(skin, distance, scale, wrist, normal, clearance = .0003) {
   for (let i = 0; i < 6; i++) {
     let nearest = Infinity;
     onObject(skin, distance, ({ gap }) => { nearest = Math.min(nearest, gap * scale); }, true);
-    if (Math.abs(nearest - .0003) < .00015) break;
-    wrist.addScaledVector(normal, clamp(nearest - .0003, -.012, .012));
+    if (Math.abs(nearest - clearance) < .00015) break;
+    wrist.addScaledVector(normal, clamp(nearest - clearance, -.012, .012));
   }
 }
 
@@ -454,9 +419,7 @@ export function withdrawal(open, separate = false) {
 
 // A clearance solve can put most of a curl in one short interval. Give
 // each interval enough time for its fastest joint and the wrist together.
-// A free reach can take longer. A transfer on a turning cap has a
-// fixed window, so reserve time for the motion before easing its ends.
-function pace(knots, seconds, fingerSpeed = 10, fixed = false) {
+function pace(knots, seconds, fingerSpeed) {
   const times = [0];
   for (let i = 1; i < knots.length; i++) {
     const a = knots[i - 1], b = knots[i];
@@ -466,22 +429,13 @@ function pace(knots, seconds, fingerSpeed = 10, fixed = false) {
     times.push(times[i - 1] + dt);
   }
   const total = times.at(-1);
-  if (fixed && total > seconds)
-    throw new GripError('Not enough time to change grip on this cap without exceeding joint speeds.');
-  // The quintic reach has a peak slope of 1.875. On a cap, ramp up
-  // and down for at most a quarter of the window each, cruising between.
-  const duration = fixed ? seconds : Math.max(1.875 * total, seconds);
-  const ramp = fixed ? clamp(1 - total / duration, 0, .25) : 0;
-  const travel = duration * (fixed ? 1 - ramp : 1 / 1.875);
+  // The quintic reach has a peak slope of 1.875.
+  const duration = Math.max(1.875 * total, seconds);
+  const travel = duration / 1.875;
   const steps = knots.length - 1;
   for (let i = 1; i <= steps; i++) times[i] += (travel - total) * i / steps;
   function at(u) {
     if (u <= 0 || u >= 1) return u;
-    if (ramp) {
-      const edge = Math.min(u, 1 - u);
-      const along = edge < ramp ? edge * edge / (2 * ramp) : edge - ramp / 2;
-      u = u < .5 ? along / (1 - ramp) : 1 - along / (1 - ramp);
-    }
     const t = u * times[steps], i = times.findIndex(v => v >= t);
     return (i - 1 + (t - times[i - 1]) / (times[i] - times[i - 1])) / steps;
   }
@@ -490,7 +444,7 @@ function pace(knots, seconds, fingerSpeed = 10, fixed = false) {
 
 // Opening is planned backwards. Uncurl before drawing the wrist away,
 // so that hooked fingertips leave on the same side as they arrived.
-function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: custom, braced }, parts, separate) {
+function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: custom, narrow }, parts, separate) {
   const open = custom ?? anglesOf(skin.model, { thumb: { abduct: 34, flex: -18, roll: 14, mcp: 2, ip: 4 },
     index: { mcp: 5, pip: 14, dip: 6, spread: 5 }, middle: { mcp: 7, pip: 12, dip: 8, spread: 1 },
     ring: { mcp: 9, pip: 17, dip: 8, spread: -4 }, pinky: { mcp: 11, pip: 23, dip: 12, spread: -12 } });
@@ -507,7 +461,7 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
     return near;
   };
   const path = [values], current = values.slice();
-  const steps = braced || spec.thumbRest || spec.style === 'lateral' || spec.style === 'wrap' ? 16 : 8;
+  const steps = narrow || spec.thumbRest || spec.style === 'lateral' || spec.style === 'wrap' ? 16 : 8;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
     if (overhang) clearance = .0015 * Math.min(1, 2 * u) / scale;
@@ -535,90 +489,8 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
   return Object.assign(fingers, { clock });
 }
 
-// Changing from the side of the folded index to its fingertip sweeps the
-// knuckle across the neck. Fit that arc just as we do the closing hand.
-// The cap is round so the changing turn about its axis cancels out.
-export function changePinch(fit, seconds) {
-  const { model, loose, spec: { part } } = fit;
-  const skin = handSkin(model.skeleton, model.side), scale = model.hand.getWorldScale(new Vector3()).x;
-  const centre = vec(part.center ?? [0, 0, 0]), pad = patch(skin, 'thumb.pad');
-  const neck = { ...part, center: centre.clone().add(new Vector3(0, -.05, 0)).toArray(), height: part.height + .10 };
-  if (fit.spec.varied) {
-    // On the unloaded return the two pads spread around the same
-    // axis. Fit the open posture on a sleeve 8 mm outside the skirt.
-    const sleeve = { ...neck, radius: neck.radius + .008, height: neck.height + .016 };
-    const distance = surface([sleeve], loose.wrist, loose.turn, scale);
-    fit.unloaded = loose.values.slice();
-    relax(skin, fit.unloaded, loose.values, [], { steps: 20, stride: .09, object: { distance, held: [0, 1] } });
-  }
-  // Pivot about the thumb as the side of the folded index rolls onto
-  // its tip. Interpolating the wrist instead would lift both fingers.
-  function thumb(grip) {
-    poseSkin(skin, grip.values);
-    return patchPoint(skin, pad).applyQuaternion(grip.turn).multiplyScalar(scale).add(grip.wrist).sub(centre);
-  }
-  const start = thumb(fit), end = thumb(loose);
-  const steps = 24;
-  const knots = Array.from({ length: steps + 1 }, (_, i) => {
-    const u = i / steps, arc = 4 * u * (1 - u);
-    const quaternion = fit.turn.clone().slerp(loose.turn, u);
-    const digits = mix(fit.values, loose.values, u);
-    for (const [control, degrees] of [['index.pip', 20], ['index.spread', 12]]) {
-      const joint = model.find[control];
-      digits[joint.index] = Math.max(joint.low, digits[joint.index] - arc * degrees * DEG);
-    }
-    const target = start.clone().lerp(end, u);
-    const radius = (1 - u) * Math.hypot(start.x, start.z) + u * Math.hypot(end.x, end.z);
-    const y = target.y;
-    target.setY(0).setLength(radius).setY(y);
-    poseSkin(skin, digits);
-    const position = target.add(centre).addScaledVector(patchPoint(skin, pad).applyQuaternion(quaternion), -scale);
-    return { position, quaternion, digits };
-  });
-  // Keep the thumb seated as the other fingers clear the neck. Use
-  // neighbours as the preferred pose to avoid snapping over an edge.
-  for (const iterations of [12, 5, 5]) {
-    const path = knots.map(k => k.digits);
-    for (let i = 1; i < steps; i++) {
-      const knot = knots[i], wish = mix(path[i - 1], path[i + 1], .5);
-      const distance = surface([neck], knot.position, knot.quaternion, scale);
-      knot.digits = wish.slice();
-      relax(skin, knot.digits, wish, [], { steps: iterations, stride: .09, object: { distance, held: [0] } });
-    }
-  }
-  function between(a, b, u) {
-    return { position: a.position.clone().lerp(b.position, u),
-      quaternion: a.quaternion.clone().slerp(b.quaternion, u), digits: mix(a.digits, b.digits, u) };
-  }
-  // An index moving from the top to the side can cut through the rim
-  // between two sound fits. Only split those intervals, then budget
-  // time for the correction just like the rest of the motion.
-  const path = [knots[0]];
-  function append(a, b, depth = 0) {
-    if (depth < 3) {
-      const mid = between(a, b, .5);
-      poseSkin(skin, mid.digits);
-      const distance = surface([neck], mid.position, mid.quaternion, scale);
-      if (skin.members[1].some(j => distance(skin.posed, 3 * j).gap * scale < -.0007)) {
-        relax(skin, mid.digits, mid.digits.slice(), [], { steps: 10, stride: .09, object: { distance, held: [0] } });
-        append(a, mid, depth + 1);
-        append(mid, b, depth + 1);
-        return;
-      }
-    }
-    path.push(b);
-  }
-  for (let i = 1; i < knots.length; i++) append(knots[i - 1], knots[i]);
-  const clock = pace(path, seconds, 10, true);
-  return u => {
-    const k = clock.at(u) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(k));
-    return between(path[i], path[i + 1], k - i);
-  };
-}
-
-// A pad may stop against a neighbouring digit before it reaches a thin
-// shaft. Move the shaft within the grip, then refit all three digits. For
-// a wrap only slide along the hand, preserving palm depth.
+// A small change in wrist position can seat a pad left clear by the
+// joint limits. On a wrap only slide along the hand, preserving palm depth.
 function centreGrip(ctx, fit, distance, wish, contact) {
   const { skin, scale, spec } = ctx;
   const { wrist, turn, held, values } = fit;
@@ -680,15 +552,14 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   const toHand = turn.clone().invert();
   const wish = fit.wish ?? values.slice();
   const object = { distance, held: fit.pads ?? held };
-  if (spec.style === 'cap' && !fit.braced) object.spots = held.map(i => ({ place: DIGITS[i] + '.pad',
+  if (spec.style === 'cap') object.spots = held.map(i => ({ place: DIGITS[i] + '.pad',
     point: vec(spec.part.center ?? [0, 0, 0]).sub(wrist).applyQuaternion(toHand).divideScalar(scale),
     normal: model.palm.normal, slide: 1e4,
   }));
   poseSkin(skin, values);
-  const passes = fit.braced ? 4 : normal ? 2 : 1;
+  const passes = normal ? 2 : 1;
   for (let i = 0; i < passes; i++) {
-    if (normal) seatPalm(skin, distance, scale, wrist, normal);
-    if (fit.braced) seatWeb(ctx, handle, fit);
+    if (normal) seatPalm(skin, distance, scale, wrist, normal, fit.narrow ? .006 : undefined);
     // Keep named contact patches on their targets as the wrist settles.
     if (fit.spots) object.spots = fit.spots.map(({ place, point, normal, slide }) => ({
       place, point: point.clone().sub(wrist).applyQuaternion(toHand).divideScalar(scale),
@@ -711,13 +582,9 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     contact = centreGrip(ctx, fit, distance, wish, contact);
   const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' && !spec.shallow ? [0, 1, 2] : held;
   if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001) {
-    // On a broad knuckle the side of the folded finger can hit the
-    // skirt before the thumb reaches it. Start with a wider pinch.
-    if (!fitted && fit.braced && contact[1] < -.001)
-      return fitHandle(human, side, spec, solids, true);
     // On a thin lid a long thumb can hook under the rim. Start wider
     // and close from the side so the pad catches the skirt.
-    if (!fitted && spec.style === 'cap' && held.length > 2 && contact[0] > .001)
+    if (!fitted && spec.style === 'cap' && (fit.narrow || contact[0] > .001))
       return fitHandle(human, side, spec, solids, true);
     // On a narrow palm the heel can run into the ring finger. Curl
     // the index a little and seat the handle closer to the thumb.
@@ -729,6 +596,14 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     const reason = digit === undefined ? 'The hand intersects the handle. Allow more space for the fingers.'
       : 'The ' + DIGITS[digit] + ' cannot reach its surface. Try moving the grip along the handle.';
     throw new GripError('No supporting grip for ' + side + ' hand on ' + spec.part.id + '. ' + reason);
+  }
+  if (fit.narrow) {
+    // Spread the same pads around a sleeve outside the cap for the
+    // short unloaded return. The palm can stay close to the top.
+    const sleeve = { ...parts.find(p => p.id === spec.part.id), radius: spec.part.radius + .008 };
+    fit.unloaded = values.slice();
+    relax(skin, fit.unloaded, values, [], { steps: 20, stride: .09,
+      object: { distance: surface([sleeve], wrist, turn, scale), held } });
   }
   const clearance = spec.style === 'wrap' && spec.part.fixed ? solids : parts;
   const fingers = opening(ctx, fit, clearance);

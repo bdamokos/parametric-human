@@ -86,7 +86,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
     const length = i === 0 ? drive + resistance : varied
       ? (.26 + Math.abs(angle) * .35 + .46 * load) * (i === count - 1 ? .84 : .94 + .16 * draw(key, i, 1))
       : drive - (threaded ? .46 * (effort - load) : 0);
-    const backTime = varied && i ? .6 * length : reset;
+    const backTime = varied ? .6 * length : reset;
     const pause = varied && i ? .025 + .08 * draw(key, i, 2) : 0;
     end = begin + length + (i < count - 1 ? backTime + pause : 0);
     return { begin, before, angle, length, backTime, load };
@@ -95,7 +95,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   if (returnSeconds && (rise || count > 1)) throw RangeError('Spring return requires a single turn');
   const spread = threaded ? .76 : .53;
   return {
-    duration, effort, step, spread, reset, varied, regrip: threaded && count > 1 && effort > 0,
+    duration, effort, step, varied,
     checkpoints: [0, start, start + drive + resistance, duration],
     at(t) {
       const elapsed = clamp(t - start, 0, end);
@@ -112,9 +112,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
         : load * ease(wind / .3) * ease((1 - wind) / .7);
       return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle, lifted,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
-        returning: varied && i > 0 ? open / spread : 0,
-        // The finger path sets its own acceleration within this interval.
-        loosened: i ? 1 : count > 1 ? clamp((back - .08) / .84, 0, 1) : 0,
+        returning: open / spread,
         effort: force };
     },
   };

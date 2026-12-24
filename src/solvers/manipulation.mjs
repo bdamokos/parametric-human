@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { expectPoseNames } from '../shared/pose-names.mjs';
-import { changePinch, fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
+import { fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { lipReader, meetRim, sipping } from './rim.mjs';
@@ -114,7 +114,6 @@ function* purchases(human, side, handle, parts, motion) {
   for (const spec of options) {
     try {
       const fit = fitHandle(human, side, spec, parts);
-      if (fit.braced) fit.loose = fitHandle(human, side, { ...spec, brace: false }, parts);
       yield fit;
     } catch (error) {
       if (!(error instanceof GripError)) throw error;
@@ -291,7 +290,7 @@ export function planManipulation(human, object, options = {}) {
       // can turn its pad away even with the side of the thumb touching.
       : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i && !lead) ? 12 * DEG : 0;
     const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, highLock: !i && highLock,
-      brace: !spec.part.fixed && path.regrip, steady: !!lead && spec.part.fixed, varied: path.varied, glass };
+      steady: !!lead && spec.part.fixed, glass };
     return purchases(human, side, handle, path.parts, object.motion);
   });
   const fits = choices.map(choice => {
@@ -397,8 +396,7 @@ export function planManipulation(human, object, options = {}) {
   const checks = [reach, ...path.checkpoints.map(t => t + work), end];
   let facing;
   while (!writing) {
-    const all = fits.flatMap(f => f.loose ? [f, f.loose] : [f]);
-    const result = choosePurchase(human, all, checks, prepare, path.parts, closeRail);
+    const result = choosePurchase(human, fits, checks, prepare, path.parts, closeRail);
     if (!result.failed) { facing = result.facing; break; }
     const { failed, reason, blocked } = result;
     const i = fits.findIndex(f => f.side === failed.side);
@@ -420,7 +418,6 @@ export function planManipulation(human, object, options = {}) {
     fits[i] = next.value;
   }
   const capSpread = .48;
-  for (const fit of fits) if (fit.loose) fit.transition = changePinch(fit, path.reset * .84);
   function aim(seconds) {
     const { origin, move, p, entry, walking, t, stroke } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);
@@ -430,10 +427,7 @@ export function planManipulation(human, object, options = {}) {
     }
     const targets = {}, hands = {};
     for (const fit of fits) {
-      // The first reset transfers pressure from the knuckle to the pad.
-      // On later returns both pads can let go of the unloaded cap.
-      const u = fit.loose ? move.loosened : 0;
-      const { side, model, wrist, turn, retreat, spec, rest, fingers } = u === 1 ? fit.loose : fit;
+      const { side, model, wrist, turn, retreat, spec, rest, fingers } = fit;
       const base = spec.part.fixed, shift = base ? lead || .12 : 0, delay = base ? 0 : lead;
       const keep = !base && keepLid;
       // The wrist and fingers share the reach. Start wrapping while
@@ -448,22 +442,16 @@ export function planManipulation(human, object, options = {}) {
       const releaseTime = curve.clock.duration, closeTime = Math.max(.54, releaseTime);
       const closed = held ? 1 : arriving ? ease((t + shift - reach + closeTime) / closeTime)
         : leaving ? ease((end + releaseTime + shift - t) / releaseTime) : 1;
-      const reset = base || fit.loose ? 0 : move.open ?? 0;
+      const reset = base || fit.narrow ? 0 : move.open ?? 0;
       // During a reset the pads slide just clear of the skirt. The hand
       // stays curled around the lid, ready for the next purchase.
       const open = curve.clock.at(1 - closed * (1 - reset * (keep || spec.style === 'cap' ? capSpread : 1)));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
       const withdraw = withdrawal(open, separate);
-      const transfer = u > 0 && u < 1;
-      const spread = fit.unloaded ? move.returning : 0;
-      const { position, quaternion, digits } = transfer ? fit.transition(u) : {
-        position: (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw),
-        quaternion: turn.clone(), digits: spread ? fit.loose.values.map((v, j) => v + spread * (fit.unloaded[j] - v))
-          : stroke?.values ?? curve(open),
-      };
-      // Bring the knuckle over the cap before lowering the curled index
-      // beside it. Once braced, the palm must stay down under load.
-      if (arriving && fit.braced) position.y += 2 * spec.part.radius * open * (1 - open);
+      const spread = fit.narrow ? move.returning : 0;
+      const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw);
+      const quaternion = turn.clone();
+      const digits = spread ? fit.values.map((v, j) => v + spread * (fit.unloaded[j] - v)) : stroke?.values ?? curve(open);
       // Lift over the rail before sweeping the open hand past the stem.
       if (spec.part.horizontal) position.y += over * .065 * withdraw;
       position.applyQuaternion(q).add(base ? origin : p);
@@ -497,14 +485,14 @@ export function planManipulation(human, object, options = {}) {
       model.apply(values);
       // The nib and the screw thread constrain the wrist. Once the lid
       // clears the neck, let it follow the hand without raising the elbow.
-      const threaded = fit.braced && keep && move.lifted * object.motion.rise < clearance;
+      const threaded = fit.narrow && keep && move.lifted * object.motion.rise < clearance;
       const turning = wall && (!spec.highLock || progress === 1);
       // A small wrist error lifts the thumb off a table knife or moves
       // the far end of a long utensil clear of the lips.
       const flatware = spec.style === 'cutting' || spec.serving;
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress,
         holdOrientation: !!writing || flatware || !held && (turning || sip || spec.pour || threaded) };
-      hands[side] = { open: transfer ? move.open * capSpread : spread || open, transfer, values, part: spec.part.id };
+      hands[side] = { open: spread || open, values, part: spec.part.id };
     }
     if (support) {
       const target = { ...support.target, contact: 1 };
