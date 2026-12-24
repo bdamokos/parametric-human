@@ -150,7 +150,7 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   vec2 slope = ( stroma.ba * 2.0 - 1.0 ) * vec2( 0.55, 0.75 );
   eyeRelief = normalize( vec3( - out2 * slope.x - vec2( - out2.y, out2.x ) * slope.y, 1.0 ) );
   // Dark brown irises absorb more light than light stroma, so scale the stroma gain down for dark tones.
-  float irisGain = mix( 1.38, 2.35, smoothstep( 0.012, 0.065, dot( eyeTone, vec3( 0.2126, 0.7152, 0.0722 ) ) ) );
+  float irisGain = mix( 1.65, 2.35, smoothstep( 0.012, 0.065, dot( eyeTone, vec3( 0.2126, 0.7152, 0.0722 ) ) ) );
   eyeIrisColor = mix( eyeTone, eyePigment, stroma.g ) * stroma.r * irisGain;
   // The chamber wall beyond the root, then the open pupil.
   eyeIrisColor *= 1.0 - 0.75 * smoothstep( 0.97, 1.08, rho );
@@ -215,14 +215,14 @@ void RE_IndirectDiffuse_Eye( const in vec3 irradiance, const in vec3 position, c
   #ifndef USE_ENVMAP
     // No environment to mirror: the sky and ground light still show faintly.
     vec3 mirrored = normalize( reflect( - viewDir, n ) * vEyeFrame );
-    float mirrorShade = mix( 0.65 + 0.35 * eyeShade, 0.22 + 0.78 * eyeShade, eyeInside ) * mix( 1.0, 0.45 + 0.55 * eyeSky, eyeInside );
+    float mirrorShade = mix( 0.65 + 0.35 * eyeShade, 0.32 + 0.68 * eyeShade, eyeInside ) * mix( 1.0, 0.55 + 0.45 * eyeSky, eyeInside );
     light.indirectSpecular += irradiance * RECIPROCAL_PI * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 ) * mirrorShade;
   #endif
 }
 void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 irradiance, const in vec3 coatRadiance, const in vec3 position, const in vec3 n, const in vec3 viewDir, const in vec3 coat, const in PhysicalMaterial material, inout ReflectedLight light ) {
   light.indirectDiffuse += eyeAmbient( irradiance );
   vec3 mirrored = normalize( reflect( - viewDir, n ) * vEyeFrame );
-  float mirrorShade = mix( 0.65 + 0.35 * eyeShade, 0.22 + 0.78 * eyeShade, eyeInside ) * mix( 1.0, 0.45 + 0.55 * eyeSky, eyeInside );
+  float mirrorShade = mix( 0.65 + 0.35 * eyeShade, 0.32 + 0.68 * eyeShade, eyeInside ) * mix( 1.0, 0.55 + 0.45 * eyeSky, eyeInside );
   light.indirectSpecular += radiance * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 ) * mirrorShade;
 }
 #undef RE_Direct

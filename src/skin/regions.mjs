@@ -52,10 +52,10 @@ function face(s, y, light, melanin, red, out) {
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: (.055 * under + .05 * corner + .035 * lids + .028 * bell(y, .6, .06) * bell(d, .08, .03)) * (1 + .45 * melanin) + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) - .012 * cheek + .04 * melanin * forehead
-      + .10 * melanin * (.5 - red) * mouth * (1 - dark)
-      + dark * melanin * (mouth * (.14 * upper - .09 * lower * centre + .04 * (.5 - red)) + .04 * rim),
+      + .08 * melanin * (.5 - red) * mouth * (1 - dark)
+      + dark * melanin * (mouth * (.14 * upper - .04 * lower * centre + .04 * (.5 - red)) + .03 * rim),
     blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead
-      + mouth * lerp(-.42 + (.26 + .14 * light) * (.35 + 1.15 * red), -.60 + upper * (.16 + .14 * red) + lower * (.34 + .23 * red) * (.7 + .3 * centre), dark)
+      + mouth * lerp((.22 + .12 * light) * (.35 + 1.25 * red), upper * (.10 + .16 * red) + lower * (.26 + .32 * red) * (.75 + .25 * centre), dark)
       + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
     // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),

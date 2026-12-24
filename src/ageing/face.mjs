@@ -156,8 +156,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     k = bell(w - ex - 7, 11) * bell(y - 11.5, 4.4) * (1 - smoothstep(y, 14, 19)) * smoothstep(z, -30, -12) * smoothstep(r, 12.5, 16) * hood;
     dy -= 3.1 * k;
     dz += 1.7 * k;
-    // Let the inner brow head settle along with the outer peak so older brows stay level rather than worried.
-    dy -= 1.6 * bell(w - ex + 10, 12) * bell(y - 14.5, 5.5) * smoothstep(z, -24, -6) * hood;
+    // Let the inner brow head settle gently along with the outer peak so older brows stay level rather than worried.
+    dy -= .9 * bell(w - ex + 10, 12) * bell(y - 16.5, 5) * smoothstep(z, -24, -6) * hood;
     k = bell(w - ex + 1, 11) * bell(y + 13.5, 3.8) * smoothstep(z, -20, -6) * bags;
     dz += 2 * k;
     dy -= .7 * k;

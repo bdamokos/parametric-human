@@ -30,7 +30,7 @@ let drawing;
 function irisMaps(tone, arcus) {
   const { width, height, light, brown, relief } = drawing ??= stroma(4096, 1024);
   const brownTone = pigmentTone(tone), size = width * height;
-  const gain = 1.38 + (2.35 - 1.38) * smooth(.2126 * tone.r + .7152 * tone.g + .0722 * tone.b, .012, .065);
+  const gain = 1.65 + (2.35 - 1.65) * smooth(.2126 * tone.r + .7152 * tone.g + .0722 * tone.b, .012, .065);
   const color = new Uint8ClampedArray(4 * size), normal = new Uint8ClampedArray(4 * size), rise = new Uint8ClampedArray(4 * size);
   // Slopes match the live shader: per texel of its map, 0.55 and 0.75.
   const step = 4;
