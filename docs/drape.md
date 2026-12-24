@@ -36,7 +36,7 @@ Only the level of detail on display is folded. `figure.setLOD` folds the other o
 
 ### Solve folds before they are needed
 
-Each fold is solved the first time a movement comes near it, and that frame is late: by a few tenths of a second for a first bend of the trunk, up to a second when an arm first goes up in a shirt or jacket, about a second in the first strides and two or more on the way into a chair. `prepareClothes` solves folds in short slices in between frames. Name the movements you need first:
+Each fold is solved the first time a movement comes near it, and that frame is late: by a few tenths of a second for a first bend of the trunk, up to a second when an arm first goes up in a shirt or jacket, about a second in the first strides and two or more on the way into a chair. `prepareClothes` solves folds ahead while the figure stays usable. Name the movements you need first:
 
 ```js
 import { evaluateSitToStandPose, planSitToStand, prepareClothes } from 'parametric-human/solvers';
@@ -53,19 +53,21 @@ await prepareClothes(figure, { poses: [reach, ...sit], signal });
 await prepareClothes(figure, { signal }); // every other fold
 ```
 
-`poses` takes what `setPose` takes, or functions that pose the figure. For a movement, pass about twenty samples a second. Without `poses` every fold is solved, sleeves first and then the slightest bends of the trunk and the lap. `budget` is the time to spend in each slice, 5 milliseconds by default. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation.
+`poses` takes what `setPose` takes, or functions that pose the figure. For a movement, pass about twenty samples a second in the order they are played. What comes up between two samples is covered too. Without `poses` every fold is solved, sleeves first and then the slightest bends of the trunk and the lap. Prepared clothes fold exactly as they would without preparation.
 
-The folds over a lap, the largest part of the work, are solved by up to four workers, in the browser as in Node. The figure can be posed and drawn meanwhile. A pose that needs a fold before a worker has it solves that fold at once. There is no worker file to serve and nothing to set up in a bundler. Where workers can't start, the same work is done between frames and takes longer. A page with a content security policy lets them start with `worker-src blob:`.
+Up to eight workers solve the folds, in the browser as in Node, and leave two cores to the page. A pose that needs a fold before a worker has it solves that fold at once. There is no worker file to serve and nothing to set up in a bundler. Where workers can't start, the same work is done between frames and takes longer. A page with a content security policy lets them start with `worker-src blob:`.
 
-Computing time on a laptop, by outfit:
+The page itself poses the figure, hands out the work and lays the finished folds, in short slices between frames. `budget` is the time to spend in each slice, 5 milliseconds by default. `wait` replaces the pause between slices, which lasts until the browser is idle. Figures that get ready at the same time take turns, so five together take no more of a frame than one.
+
+Time until the folds are ready on a laptop, and how much of it the page works:
 
 | Folds | Hoodie and jeans | Suit | Peacoat over pleats |
 | --- | --- | --- | --- |
-| A walk | 7 s in 470 slices | 7 s in 470 | 12 s in 900 |
-| Sitting down | 14 s in 940 | 18 s in 1,100 | 35 s in 1,800 |
-| Everything | 20 s in 2,400 | 22 s in 2,500 | 80 s in 7,400 |
+| A walk | 1.0 s, page 0.5 s | 1.5 s, page 0.6 s | 2.3 s, page 1.0 s |
+| Sitting down | 5.0 s, page 4.1 s | 5.8 s, page 4.6 s | 7.4 s, page 5.8 s |
+| Everything | 5.9 s, page 3.1 s | 8.2 s, page 4.8 s | 13.5 s, page 9.4 s |
 
-At one slice per frame a walk is ready after 8 to 15 seconds and a chair after 16 to 30. Behind a loading screen, pass a `budget` of 50 or more. Some steps cannot be divided: cutting out the pattern when a joint first bends takes up to half a second. Do the preparation while a hitch does not matter.
+These are times without anything to draw. With one slice in every frame, the part of the page takes three to four times as long. Behind a loading screen, pass a `budget` of 50 or more. Some steps cannot be divided, such as cutting out the pattern when a joint first bends. Do the preparation while a hitch does not matter.
 
 Only the level on display is prepared, so call it again after `setLOD`. Solved folds take up to 60 MB, belong to one figure and are released with it.
 
