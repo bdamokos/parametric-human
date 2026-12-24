@@ -13,6 +13,13 @@ export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './g
 export { footprintsAt, pressFootprints } from './footprints.mjs';
 export { assessRoute, ROUTE_REFERENCES } from './route-report.mjs';
 export { typicalWalker } from './walker.mjs';
+export { measureOutline, withThings, riderOutline, outlineGap } from './outline.mjs';
+export { trackAt } from './track.mjs';
+export { planQueue, closestPair } from './queue.mjs';
+export { planPassing, yieldTo } from './passing.mjs';
+export { describeWalker, createMeetingActor } from './meeting-pose.mjs';
+export { describeRider, createRiderActor } from './meeting-aids.mjs';
+export { thingAt } from './track-wheels.mjs';
 export { planHandrail, evaluateHandrail } from './handrail.mjs';
 export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,

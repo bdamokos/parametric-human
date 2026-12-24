@@ -364,6 +364,13 @@ function landingOffset(rig, plan, landing) {
 }
 const landingDrop = (rig, landing) => landing?.roll ? contact(rig, landing).drop ?? 0 : 0;
 
+// Carry the hips over the feet, by the correction of the last landing and the
+// next one.
+function carryOver(rig, plan, { t, gait, yaw, prev, step }, center) {
+  const shift = blend(landingOffset(rig, plan, prev), landingOffset(rig, plan, step), smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
+  center.addScaledVector(Z.clone().applyQuaternion(face(yaw)), shift);
+}
+
 // How far a body that hardly walks sinks for a small step on the level, so that
 // neither leg is stretched as the foot lands. It rises again right after.
 function stoop(rig, plan, step, time) {
@@ -377,17 +384,14 @@ function stoop(rig, plan, step, time) {
 }
 const tall = (rig, center) => center.y + (rig.left.height + rig.right.height) / 2 + rig.legLength * .995;
 
-// Height the two knees ask for at one moment. Also carries the hips over the
-// feet, by the correction of the last landing and the next one.
+// Height the two knees ask for at one moment. Also carries the hips over the feet.
 function wantedHeight(rig, plan, frame) {
   const { p, feet, center } = frame;
   if (!p.step) return tall(rig, center);
   const { t, gait, drive } = p, walks = smooth(drive / .6);
   const rest = tall(rig, center) - (walks < 1 ? Math.max(stoop(rig, plan, p.step, p.time), stoop(rig, plan, p.prev, p.time)) : 0);
   const stance = p.step.side === 'left' ? 'right' : 'left';
-  const shift = blend(landingOffset(rig, plan, p.prev), landingOffset(rig, plan, p.step),
-    smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
-  center.addScaledVector(Z.clone().applyQuaternion(face(p.yaw)), shift);
+  carryOver(rig, plan, p, center);
   let height = heightAt(rig[stance], feet[stance], center, supportFlex(t, gait))
     - landingDrop(rig, p.step) * smooth((t - .25) / (.75 - gait.transfer));
   if (t <= gait.transfer || t >= 1 - gait.transfer) {
@@ -502,12 +506,49 @@ function poseUpper(skeleton, rig, plan, p, orient) {
       .multiply(rotation(Y, -dir * hang.roll));
     carryArm(skeleton, side, arm.arm, frame);
     // The elbow gives a little more on the forward swing. The hand trails.
-    frame.multiply(rotation(X, -hang.flex - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
+    frame.multiply(rotation(X, -hang.flex - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
     frame.multiply(rotation(X, hang.wrist + .045 * dir * p.swing)).multiply(rotation(Y, dir * hang.hand));
     setWorld(arm.hand, frame);
   }
   return chestYaw;
+}
+
+// Legs of ordinary proportions, for a plan without a figure.
+const plain = new WeakMap();
+function plainRig(plan) {
+  if (!plain.has(plan)) {
+    const L = plan.legLength, height = .115 * L;
+    const leg = k => ({ a: .49 * L, b: .51 * L, height, heel: new Vector3(0, -height, -.033 * L), ball: new Vector3(0, -.075 * L, .145 * L), offset: new Vector3(k * .128 * L, -.01 * L, 0) });
+    plain.set(plan, { legLength: L, breadth: .6, left: leg(1), right: leg(-1), contacts: new WeakMap() });
+  }
+  return plain.get(plan);
+}
+
+// Where the body, both feet and the arms are at one moment, from the plan alone.
+// Yaws in radians, to the right. `swing` is how far each arm hangs forward,
+// `bend` how much its elbow gives, `lean` how far the trunk tips forward.
+export function sampleWalk(plan, t, breadth = .6) {
+  const time = clamp(t, 0, plan.duration), p = phase(plan, time, { breadth }), turn = facing(plan, time);
+  const { step } = p, feet = {};
+  for (const side of sides) {
+    let { position, yaw } = plan.feet[side], swing = 0;
+    if (step && side !== step.side) ({ position, yaw } = step.support);
+    else if (step) {
+      const x = clamp((time - step.lift) / (step.land - step.lift)), { s } = travel(step, x);
+      position = x === 0 ? step.from.position : x === 1 ? step.to.position : step.arc(s);
+      yaw = blend(step.from.yaw, step.to.yaw, s);
+      swing = x === 1 ? 0 : x;
+    }
+    feet[side] = { x: position.x, z: position.z, yaw, swing };
+  }
+  if (step) carryOver(plainRig(plan), plan, p, p.center);
+  const { x, z } = p.center.addScaledVector(left(p.yaw), p.sway), carry = 1.8 * (p.carry ?? 0);
+  const arm = dir => dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + carry;
+  const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace;
+  return { x, z, yaw: p.yaw, lean: (p.carry ?? 0) + (p.brace ?? 0) + degree * (4 * p.drive * p.gait.pace + p.gait.lean), pelvis: turn.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist),
+    chest: turn.chest + p.gait.thorax * degree * (p.chest ?? p.twist), feet,
+    swing: { left: arm(1), right: arm(-1) }, bend: { left: elbow(1), right: elbow(-1) } };
 }
 
 // The body over its feet at one moment.

@@ -8,8 +8,8 @@ import { createAid, moveAid } from '../../src/props/aids.mjs';
 import { solveHandChain } from '../../src/solvers/hand-ik.mjs';
 import { evaluatePush, planPush } from '../../src/solvers/push.mjs';
 import { evaluateRide, fitRider, rideAlong } from '../../src/solvers/ride.mjs';
+import { createMeetingActor, describeWalker, measureOutline, planQueue } from '../../src/solvers/index.mjs';
 import { eyesOf, lookTo, restOn, shapeHand, sitOnBench, wait } from './children-poses.mjs';
-import { evaluateQueue, planQueue } from './children-queue.mjs';
 
 // A person has a face of their own, with one side unlike the other.
 const own = (seed, face) => ({ face, asymmetry: { seed, face: 1, shoulders: [.3, -.4, .2, -.2][seed % 4], head: [-.6, .4, .7, -.3][seed % 4],
@@ -168,7 +168,7 @@ const paving = (props, [x0, x1], [z0, z1]) => {
   for (let x = x0 + .3; x < x1; x += .6) for (let z = z0 + .3; z < z1; z += .6) props.push(part(new BoxGeometry(.594, .04, .594), tint(n++), [x, -.02, z], .85));
 };
 
-// A line at a stop that is just moving up.
+// A line at a stop that is just moving up, planned like any other queue.
 const second = { base: 'female', skinHex: '#8a5a40', hair: { id: 'short_curls', color: '#1d1512' },
   wardrobe: [{ id: 'cable_sweater', color: '#7c8a6a' }, { id: 'chinos', color: '#3c3f45' }, { id: 'court_sneaker' }] };
 scenes.queue = { people: [second, child(3), child(2), adult, child(1), child(0)], outdoor: true, az: 58, el: 5, centre: [0, .86, -2.05], height: 2.1, width: 2300, pixels: 1300,
@@ -176,8 +176,13 @@ scenes.queue = { people: [second, child(3), child(2), adult, child(1), child(0)]
     paving(props, [-3.6, 2.4], [-6.6, 1.8]);
     props.push(part(new BoxGeometry(.3, 5, 9), '#c8b79c', [-3.7, 2.5, -2.4], .9), part(new BoxGeometry(.36, .55, 9), '#8f867a', [-3.68, .275, -2.4], .85));
     props.push(part(new CylinderGeometry(.03, .03, 2.6, 32), '#4a5257', [-.55, 1.3, .35], .45, .5), part(new BoxGeometry(.34, .40, .03), '#2f6d8c', [-.55, 2.4, .35], .4));
-    const plan = planQueue({ figures, moves: [4], gap: [0, .8, .7, .8, .62, .58], seed: 5 });
-    evaluateQueue(plan, 5.6, { poses: [{}, { joints: { head: { yaw: 24 } } }, {}, { joints: { head: { yaw: -14, pitch: 12 } } }, { joints: { head: { yaw: 30, pitch: -6 } } }, {}] });
+    // The two youngest came with the adult.
+    const people = figures.map((figure, i) => {
+      figure.setPose({ surfaceY: 0 });
+      return describeWalker(figure, measureOutline(figure), { seed: 5 + i, ...i > 3 && { beside: 3, side: i === 4 ? 'left' : 'right' } });
+    });
+    const plan = planQueue({ people, path: [{ x: 0, z: 0 }, { x: 0, z: -6 }], exit: [{ x: .5, z: 1 }, { x: .8, z: 5 }], service: 4, duration: 12 });
+    figures.forEach((figure, i) => createMeetingActor(figure, plan.people[i], { people: plan.people })(5.6));
     for (const figure of figures) createHelperDriver(figure)();
   } };
 
