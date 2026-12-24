@@ -17,6 +17,10 @@ export const selected = (recipe, id) => selections.get(recipe)?.get(id);
 export const has = (recipe, ...ids) => ids.some(id => selected(recipe, id) !== undefined);
 export const waist = figure => worldPoint(figure.bones.spine_01).y + .012;
 
+// So far the skin runs on under a neckline, in metres. One can look into the
+// opening of a neck from the side, and must not see where the skin ends.
+export const underNeck = .03;
+
 // Tension across a shirt bridges the centre of the chest and lets the
 // fabric fall towards the waist. Fit a sloping envelope to this particular
 // torso, then relax the panel without moving its seams or sleeves.

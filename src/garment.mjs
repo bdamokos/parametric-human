@@ -274,8 +274,10 @@ export function bindGarment(figure, geometry, material, { lod = [0, 1] } = {}) {
 }
 
 // Leave out the body triangles that lie completely under clothing. `covered`
-// is a flag per vertex or a function of the vertex index.
-export function hideCovered(bodyMesh, covered, { tuck } = {}) {
+// is a flag per vertex or a function of the vertex index. `tuck` says how far
+// covered corners of the triangles that stay go inwards, `beneath` which
+// uncovered ones do too.
+export function hideCovered(bodyMesh, covered, { tuck, beneath } = {}) {
   const source = bodyMesh.geometry, test = typeof covered === 'function' ? covered : i => covered[i];
   if (!source.index) throw new Error('Expected an indexed body mesh');
   const visible = [];
@@ -294,7 +296,7 @@ export function hideCovered(bodyMesh, covered, { tuck } = {}) {
   if (tuck) {
     const inset = position.clone(), p = new Vector3(), n = new Vector3();
     for (const i of new Set(visible)) {
-      if (!test(i)) continue;
+      if (!test(i) && !beneath?.(i)) continue;
       p.fromBufferAttribute(position, i).addScaledVector(n.fromBufferAttribute(normal, i), -tuck(i));
       inset.setXYZ(i, p.x, p.y, p.z);
     }

@@ -16,7 +16,7 @@ import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
-import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, waist, watchedWrists } from './wardrobe/patterns.mjs';
+import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
 function garment(slot, color, pattern, { trim, length = [] } = {}) {
@@ -46,6 +46,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
         const covered = i => (depth[i] > reserve(i) && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
+          beneath: i => atCollar?.[i] === 2,
           tuck: i => Math.max(0, Math.min(depth[i] * .5, .015)),
         }));
         slim(body, i => reserve(i) && depth[i]);
@@ -126,7 +127,7 @@ function top(full, jacket = false) {
       if (onArm(i)) return end;
       let depth = collar(p);
       if (depth > 0 && chin(i)) depth = -depth;
-      atCollar[i] = depth <= .006;
+      atCollar[i] = depth <= .006 ? 1 : depth <= underNeck ? 2 : 0;
       return Math.min(p.y - hem, depth, end);
     }
     return { cover, atCollar, settle: !jacket, reserve: i => full && onArm(i) ? bared : 0 };
