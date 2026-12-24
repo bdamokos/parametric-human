@@ -292,7 +292,7 @@ export function planManipulation(human, object, options = {}) {
       // can turn its pad away even with the side of the thumb touching.
       : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i && !lead) ? 12 * DEG : 0;
     const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, highLock: !i && highLock,
-      steady: !!lead && spec.part.fixed, glass };
+      steady: !!lead && spec.part.fixed, opposed: keepLid && spec.style === 'wrap' && !spec.part.horizontal, glass };
     return purchases(human, side, handle, path.parts, object.motion);
   });
   const fits = choices.map(choice => {
