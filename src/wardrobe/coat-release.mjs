@@ -48,7 +48,10 @@ export function releasePattern(ctx, cut) {
       const shift = Math.max(0, gap(y) - edge);
       if (!shift) continue;
       const h = p.z - face(p.x / sx, y, 0).z;
-      const lift = (side === hand ? .007 : .010) * (1 - smoothstep(y, start, .24));
+      // At the button the lapel lies on the front below it, so that they share
+      // one edge from every side, and rolls off it further up.
+      const lift = (side === hand ? lerp(.0056, .007, smoothstep(y, start, start + .04)) : lerp(.0088, .010, smoothstep(y, start, start + .04)))
+        * (1 - smoothstep(y, start, .24));
       move(i, p, p.x + side * shift, y, h + lift, side === hand ? 1 - smoothstep(y, start, .17) : 0);
     }
   }
