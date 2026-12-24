@@ -2,6 +2,7 @@
 // also runs in a worker. Metres and years.
 import { asymmetryOf } from '../population/faces.mjs';
 import { createRandom, normalPoint } from '../population/math.mjs';
+import { vaccineScars } from '../population/vaccines.mjs';
 import { statures } from './stature-data.mjs';
 import survey from './survey-data.mjs';
 
@@ -111,9 +112,10 @@ export function drawChild(random, { ages = [3.5, oldest], sex, region = 'western
 }
 
 // Options of assembleChild for a child that was drawn. Load the base of the age
-// in `person.child.base`.
-export function childRecipe({ child, dimensions }) {
+// in `person.child.base`. A child that grew up in a country has the scars of the
+// vaccines given there, by its age in `year`.
+export function childRecipe({ child, dimensions: { stature }, age, grewUpIn }, { year = 2026 } = {}) {
   if (!child) throw new TypeError('This person is not a child');
-  const { base, ...recipe } = child;
-  return { ...recipe, stature: dimensions.stature };
+  const { base, ...recipe } = child, marks = grewUpIn ? vaccineScars({ country: grewUpIn, born: year - age, age }, Math.round(1e9 * stature)) : [];
+  return { ...recipe, stature, ...marks.length && { skin: { marks } } };
 }

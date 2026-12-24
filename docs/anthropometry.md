@@ -220,6 +220,34 @@ Beards, glasses and bags are as common as people were counted with them:
 | Glasses worn in the street | 19% at 25, 25% at 37, 32% at 52, 55% from 66 | Owners by age and the 58% of them who wear glasses all day, from [Allensbach, Germany 2024](https://www.zva.de/wp-content/uploads/ZVA-Brillenstudie-2024.pdf). How that part changes with age is our estimate |
 | Bag on a strap | 33% of women, 19% of men, backpacks more often when young | 3,060 people counted in Philadelphia by [Wolf and Badler (2015)](https://doi.org/10.1162/PRES_a_00230). We hang every third handbag across the body and leave out those in the hand |
 
+### Vaccination scars
+
+The vaccines against tuberculosis (BCG) and smallpox leave a scar on the upper arm, and whether somebody has one depends on where and when they grew up. People sampled from a [country](#choosing-people) carry `grewUpIn`, its ISO 3166 code, and `appearanceOf` draws their scars by the year they were born. Skin tone and looks never decide who has one. For somebody who moved, set the country of their childhood:
+
+```js
+const [guest] = samplePeople({ population: countries.BEL, age: 62 });
+appearanceOf({ ...guest, grewUpIn: 'BRA' }, { year: 2026 }).skin.marks;
+```
+
+`year` is the year in which the person has their `age`, 2026 by default. [`childRecipe`](children.md) takes the same two values. Groups such as `'europe'` name no country, so their people have no such scars unless you set `grewUpIn`.
+
+```js
+import { vaccineCountries, vaccineScarRates } from 'parametric-human/population/bodies';
+
+vaccineScarRates({ country: 'GBR', born: 1964 }); // { bcg_scar: .6, bcg_multipuncture_scar: 0, smallpox_scar: .48 }
+vaccineScarRates({ country: 'USA', born: 1980 }); // all 0
+vaccineScarRates({ country: 'JPN', born: 1960 }); // null for each: nobody counted them
+```
+
+`null` means that we found no count, and nobody gets that scar. `vaccineCountries` lists the 48 countries with at least one share. Nobody born after a country stopped vaccinating against smallpox has its scar. The [marks](skin.md#marks) are `bcg_scar`, `bcg_multipuncture_scar` from the stamp of Japan, Korea and, until 2000, South Africa, and `smallpox_scar`. Rarely a BCG scar has grown to a keloid.
+
+| | From |
+| --- | --- |
+| Who was offered BCG, and when | [Zwerling et al. 2011](https://doi.org/10.1371/journal.pmed.1001012), [Lancione et al. 2022](https://doi.org/10.1136/bmjgh-2021-007462) |
+| Share of children with BCG since 1980 | [WHO/UNICEF estimates](https://ourworldindata.org/grapher/bcg-immunization-coverage-for-tb-among-1-year-olds), rounded. Children born before the first count get its share |
+| Smallpox vaccination: last year and share | [Taube et al. 2023](https://doi.org/10.1016/S1473-3099(22)00664-8), only where a country was counted itself |
+| Share of the vaccinated who keep a scar | 80% for both. BCG leaves one on 91% of infants after a year ([Jensen et al. 2021](https://doi.org/10.1016/j.heliyon.2020.e05757)) and 76% of adults ([Villanueva et al. 2023](https://doi.org/10.1016/j.heliyon.2023.e15241)). For smallpox it is our estimate |
+
 The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 
 `face` in a recipe holds up to 52 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Two looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A folded eye goes with a plainer lid, shorter eyes that lie further apart, wider cheekbones and a broader, flatter nose, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). It also lies less deep. The amounts for the folded eye are our estimate. Everybody keeps the full spread, so the groups overlap widely. The traits:

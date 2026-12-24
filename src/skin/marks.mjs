@@ -62,7 +62,7 @@ const redness = months => exp(-months / 9), paleness = months => smooth(3, 24, m
 
 /**
  * Each kind: its usual size in millimetres, the places where it is common, one of
- * which it takes when the recipe names none, and
+ * which it takes when the recipe names none, `side` if one side is usual, and
  * `make`, which returns how far it reaches and how it paints. `skin` holds the
  * melanin and blood of the person.
  */
@@ -146,6 +146,54 @@ const KINDS = {
       // The skin around it is stretched, and the end of the cut still shows.
       put(out, rim, { blood: .12, melanin: .22 * dark, gloss: .2, plain: .6 });
       put(out, .7 * smooth(1.1, .4, abs(x - .5 * noise(y / 6, 2, seed))) * smooth(.68 * size, .6 * size, abs(y)) * (1 - core), { blood: .2 * (1 - dark), melanin: -.1 - .14 * skin.melanin, gloss: .3, plain: .6 });
+    } };
+  } },
+  // A small round scar, a little raised, with a puckered middle.
+  bcg_scar: { size: 6, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
+    const next = random(seed), tall = .3 + .35 * next(), pink = .1 + .25 * next() ** 2, dark = skin.melanin / (1 + skin.melanin), long = 1 + .3 * next();
+    return { reach: 1.1 * size, paint(x, y, out) {
+      const r = hypot(x, long * y) / (.5 * size) + .2 * noise(x / (.36 * size) + .3, y / (.36 * size) + .6, seed) + .05 * noise(x / 1.4, y / 1.4, seed + 1), core = strength * smooth(1.12, .78, r), rim = strength * smooth(1.7, 1, r) * (1 - core), fold = noise(x / 1.2 + .5 * noise(y / 1.5, 2, seed), y / .7, seed + 3);
+      put(out, core, { blood: pink * (1 - .6 * dark), melanin: -(.12 + .42 * skin.melanin) * (.9 + .3 * fold), gloss: .45, plain: 1, height: tall * smooth(1.12, .6, r) * (1 - .5 * smooth(.6, 0, r)) + .07 * fold * smooth(1, .6, r) });
+      put(out, rim, { melanin: .05 + .17 * skin.melanin, blood: .3 * pink });
+    } };
+  } },
+  // A stamp of nine needles 4.5 mm apart, pressed twice, one above the other (Japan BCG Laboratory,
+  // package insert). Some needles leave little or nothing.
+  bcg_multipuncture_scar: { size: 29, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
+    const next = random(seed), step = 4.5 * size / 29, share = .65 + .4 * next(), spots = [];
+    for (const way of [1, -1]) {
+      const turn = .16 * (next() - .5), a = 1.6 * (next() - .5), b = way * 10 * size / 29 + (next() - .5);
+      for (let i = -1; i < 2; i++) for (let k = -1; k < 2; k++) {
+        const u = step * i + .3 * (next() - .5), v = step * k + .3 * (next() - .5), clear = 1 - .65 * next() ** 2, r = step * (.19 + .09 * next()), long = .9 + .3 * next();
+        if (next() < share) spots.push([a + u * cos(turn) - v * sin(turn), b + u * sin(turn) + v * cos(turn), r, clear, long]);
+      }
+    }
+    return { reach: .65 * size, paint(x, y, out) {
+      for (const [a, b, r, clear, long] of spots) {
+        const d = hypot(x - a, long * (y - b)) / r;
+        if (d > 1.8) continue;
+        const core = strength * clear * smooth(1.25, .6, d);
+        put(out, core, { melanin: -(.17 + .42 * skin.melanin), blood: -.04, gloss: .4, plain: .9, height: .17 });
+        put(out, strength * clear * smooth(1.8, 1.1, d) * (1 - core), { melanin: .03 + .13 * skin.melanin });
+      }
+    } };
+  } },
+  // A sunken scar with an uneven, pitted floor. Folds run in from the skin around it.
+  smallpox_scar: { size: 12, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
+    const next = random(seed), deep = .5 + .3 * next(), long = 1.05 + .3 * next(), pits = Array.from({ length: 5 + floor(4 * next()) }, () => {
+      const t = 2 * PI * next(), far = .34 * size * sqrt(next());
+      return [far * cos(t), far * sin(t) / long, size * (.07 + .09 * next()), .5 + .5 * next()];
+    });
+    return { reach: 1.15 * size, paint(x, y, out) {
+      const far = hypot(x, long * y), a = far ? x / far : 0, b = far ? y / far : 0, wild = .5 + .5 * noise(1.1 * a + 9, 1.1 * b, seed + 6);
+      const r = far / (.5 * size) + .2 * smooth(0, .4 * size, far) * noise(1.3 * a + 3, 1.3 * b, seed) + .12 * rough(x / 3.2, y / 3.2, seed + 1);
+      // A fold keeps its direction, wanders a little, and ends before the middle.
+      const bend = .5 * noise(1.6 * r, 5, seed + 2), fold = noise(3.4 * a + bend, 3.4 * b - bend, seed + 3) * (.35 + .9 * wild);
+      const inside = smooth(1.12, .72, r), core = strength * inside, around = strength * smooth(1.9, 1, r) * (1 - inside), lines = smooth(.45, .85, r);
+      let pit = 0;
+      for (const [u, v, wide, low] of pits) pit = max(pit, low * smooth(1.6, 0, hypot(x - u, y - v) / wide + .3 * noise(x / 1.5, y / 1.5, seed + 7)));
+      put(out, core, { melanin: -(.13 + .42 * skin.melanin) * (1 + .3 * rough(x / 2.6, y / 2.6, seed + 5) - .45 * pit), blood: .05 + .05 * pit, gloss: .4, plain: 1, height: -deep * (.6 + .6 * pit) + .3 * lines * fold + .08 * noise(x / 1.1, y / 1.1, seed + 4) });
+      put(out, around, { melanin: .04 + .17 * skin.melanin - .16 * (1 + skin.melanin) * max(0, fold), height: .05 + .3 * fold, plain: .4 });
     } };
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
@@ -264,7 +312,7 @@ export const bareSpots = (surface, spots) => spots.map(([at, size, shift]) => Ob
 // The seed of a mark and the frame that it lies in.
 function settle(surface, mark, i, seed) {
   const own = (mark.seed ?? seed + 7919 * (i + 1)) >>> 0, next = random(own), common = KINDS[mark.id].at.filter(name => !mark.side || pairedPlaces.includes(name));
-  const at = mark.at ?? common[floor(next() * common.length)], side = mark.side ?? (next() < .5 ? 'left' : 'right');
+  const at = mark.at ?? common[floor(next() * common.length)], side = mark.side ?? KINDS[mark.id].side ?? (next() < .5 ? 'left' : 'right');
   return { own, frame: frameAt(surface, pairedPlaces.includes(at) ? at + '_' + side[0] : at, mark) };
 }
 

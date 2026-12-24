@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Color, ShaderLib } from 'three';
+import { Color, ShaderLib, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
@@ -153,6 +153,36 @@ if (folder) test('marks and plasters show on the figure', async t => {
       ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .1, 1e4],
       ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, .1], ['veins', veins(1), VEIN, 40, 1e5],
     ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
+  });
+  await t.test('vaccination scars lie on the left upper arm: one rises, one sinks, one is many dots', () => {
+    const shape = id => {
+      const [{ point, n, paint }] = paintMarks(surface, skinTraits({ marks: [{ id, strength: 1 }] }).marks, { seed: 5, skin: { melanin: .6, blood: .25 } }), out = new Float64Array(7);
+      assert.ok(point.x > .1 && point.distanceTo(surface.joints.get('upperarm_l')) < .25 && point.distanceTo(surface.joints.get('lowerarm_l')) < .25);
+      const u = n.clone().cross(new Vector3(0, 1, 0)).normalize(), v = n.clone().cross(u), side = 81, pale = [], heights = [];
+      for (let i = 0; i < side * side; i++) {
+        const q = point.clone().addScaledVector(u, (i % side - 40) / 2000).addScaledVector(v, (Math.floor(i / side) - 40) / 2000);
+        out.fill(0);
+        paint(q.toArray(), n.toArray(), out);
+        pale.push(out[0] < -.12);
+        heights.push(1000 * out[3]);
+      }
+      // Count the pale islands by filling one after the other.
+      let islands = 0;
+      pale.forEach((on, i) => {
+        if (!on || !pale[i]) return;
+        islands++;
+        for (const open = [i]; open.length;) {
+          const k = open.pop();
+          if (pale[k]) open.push(k - 1, k + 1, k - side, k + side);
+          pale[k] = false;
+        }
+      });
+      return { islands, top: Math.max(...heights), low: Math.min(...heights) };
+    };
+    const [bcg, stamp, smallpox] = ['bcg_scar', 'bcg_multipuncture_scar', 'smallpox_scar'].map(shape);
+    assert.ok(bcg.islands === 1 && bcg.top > .25 && bcg.low > -.1, JSON.stringify(bcg));
+    assert.ok(smallpox.low < -.4 && smallpox.top < .4, JSON.stringify(smallpox));
+    assert.ok(stamp.islands >= 7 && stamp.islands <= 18, JSON.stringify(stamp));
   });
   await t.test('fat blurs the veins', () => {
     const colour = morphs => {

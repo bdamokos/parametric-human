@@ -1,6 +1,7 @@
 // Veins, marks and conditions of the skin for a sampled person, as often as
 // surveys find them. What no survey counts, such as bruises, is left to recipes.
 import { createRandom } from './math.mjs';
+import { vaccineScars } from './vaccines.mjs';
 
 const band = age => age < 26 ? 0 : age < 55 ? 1 : 2;
 const { floor, max, min, round } = Math;
@@ -35,8 +36,11 @@ export function markRates({ sex, age, tone }) {
   });
 }
 
-/** The `skin` of a recipe for a sampled person. `hash` makes it repeatable. */
-export function marksOf({ sex, age, tone }, hash) {
+/**
+ * The `skin` of a recipe for a sampled person. `hash` makes it repeatable. With
+ * `grewUpIn`, a country, and `born` it has the scars of the vaccines given there.
+ */
+export function marksOf({ sex, age, tone, grewUpIn, born }, hash) {
   const next = createRandom(hash), rates = markRates({ sex, age, tone }), skin = {}, marks = [], has = name => next() < rates[name];
   const pick = list => list[floor(next() * list.length)], side = at => ({ at, side: next() < .5 ? 'left' : 'right' }), two = x => round(100 * x) / 100;
   // Hardly any visible veins to prominent ones. Age brings out more.
@@ -56,5 +60,7 @@ export function marksOf({ sex, age, tone }, hash) {
   if (has('keloid')) marks.push({ id: 'keloid', ...pick([side('shoulder'), { at: 'breastbone' }, side('jaw'), { at: 'upper_back' }]), size: round(10 + 22 * next()) });
   if (has('cafe_au_lait')) marks.push({ id: 'cafe_au_lait', ...side(pick(['flank', 'thigh', 'upper_arm', 'shoulder_blade', 'forearm', 'calf', 'neck'])), size: round(15 + 40 * next() ** 2), turn: round(360 * next()) });
   if (has('port_wine_stain')) marks.push({ id: 'port_wine_stain', ...side(pick(['cheek', 'temple', 'neck', 'forearm', 'shoulder', 'calf'])), size: round(25 + 60 * next()) });
+  // Numbers of their own, so that they change none of the other marks.
+  if (grewUpIn) marks.push(...vaccineScars({ country: grewUpIn, born, age, tone }, hash ^ 0x2f6e));
   return marks.length ? { ...skin, marks } : skin;
 }
