@@ -58,7 +58,7 @@ const shadow = ShaderChunk.shadowmap_vertex.replace(
       {
         vec3 along = vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z );
         float steep = length( along ), graze = 1.0 - abs( dot( along, shadowWorldNormal ) ) / max( steep, 1e-6 );
-        vDirectionalShadowCoord[ i ].z -= ( .04 + .08 * graze ) * steep;
+        vDirectionalShadowCoord[ i ].z -= ( .04 + .2 * graze * graze ) * steep;
       }`);
 
 // Light also filters through the hair that casts a shadow, the more the lighter
@@ -382,6 +382,10 @@ export function shade(parts, { centre, radii }, light = 0) {
     g.set(view[ways], view[ways + 1], view[ways + 2]);
     const steep = g.length(), out = t.set(px - centre.x, .5 * max(0, py - centre.y), pz - centre.z).normalize();
     g.addScaledVector(out, .06 + .2 * max(0, .1 - steep)).normalize();
+    // Thin hair on the scalp in front of a mass of it faces away from the head,
+    // not away from the mass.
+    const level = (py - centre.y) / radii.y, short = .6 - g.dot(out);
+    if (short > 0 && level > -.35) g.addScaledVector(out, 1.3 * short * min(1, (level + .35) / .3)).normalize();
     n.set(own[a], own[a + 1], own[a + 2]);
     if (n.lengthSq() < 1e-12) n.copy(g);
     n.normalize();
