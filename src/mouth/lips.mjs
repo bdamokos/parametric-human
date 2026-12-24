@@ -314,11 +314,10 @@ export function solveLips(level, weights, jaw, maps) {
     if (maps.spaced) close[j] += 1.2 * loose * smooth(.75, .85, beside(j)) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
   }
-  // The upper lip arches over a round opening, or its edge would stay a straight line:
-  // both lips sink beside the middle, the upper one more.
+  // The upper lip arches over a round opening, or its edge would stay a straight line.
   const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
   if (arch) for (let j = 0; j < COLUMNS; j++) {
-    const b = beside(j), bend = arch * (.35 - 1.5 * smooth(.1, .75, b)) * smooth(1, .65, b);
+    const b = beside(j), bend = arch * (.35 - .4 * smooth(.1, .75, b)) * smooth(1, .65, b);
     const less = min(.5 * open[j], .4 * max(0, -bend));
     up[0][j] += bend;
     up[1][j] += bend + less;
@@ -329,7 +328,7 @@ export function solveLips(level, weights, jaw, maps) {
     const v = calm[j] - level.fit[j];
     // A lip that is held under the teeth stays there, so the upper one moves. Round
     // the opening of rounded lips it comes down at the sides and arches in the middle.
-    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck + pursed * (1 - tuck) * (.35 * smooth(.1, .7, beside(j)) - .1);
+    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck + pursed * (1 - tuck) * (.15 * smooth(.1, .7, beside(j)) - .1);
     up[0][j] -= share * v;
     up[1][j] += (1 - share) * v;
   }
