@@ -95,7 +95,7 @@ function cap({ skin, scale, size, spec }, wider) {
       const target = vec(part.center ?? [0, 0, 0]).addScaledVector(radial, part.radius);
       return { place, normal, point: target, slide: .7 };
     });
-    return { wrist, turn, values, normal, narrow: true, held, spots,
+    return { wrist, turn, values, normal, narrow: true, wider, held, spots,
       open: mix(values, restingHand(model), .32), retreat: new Vector3(0, .057, -.012) };
   }
   const normal = new Vector3(0, -1, 0);
@@ -521,7 +521,7 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   const along = flat ? new Vector3(1, 0, 0) : skin.model.palm.along.clone().applyQuaternion(turn);
   const across = flat ? new Vector3(0, 0, 1) : skin.model.palm.normal.clone().applyQuaternion(turn);
   if (spec.style === 'cap') across.cross(along);
-  if (fit.narrow) {
+  if (fit.wider) {
     // Keep the fitted curl and slide parallel to the cap, towards the
     // pads that missed. A sideways correction alone misses the far rim.
     wish = values.slice();
@@ -641,10 +641,15 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   if (fit.narrow) {
     // Spread the same pads around a sleeve outside the cap for the
     // short unloaded return. The palm can stay close to the top.
-    const sleeve = { ...parts.find(p => p.id === spec.part.id), radius: spec.part.radius + .008 };
+    const sleeve = parts.find(p => p.id === spec.part.id);
     fit.unloaded = values.slice();
-    relax(skin, fit.unloaded, values, [], { steps: 20, stride: .09,
-      object: { distance: surface([sleeve], wrist, turn, scale), held } });
+    // Let the pads follow the expanding surface. A single large step
+    // can put the edge past the fingertip on a tightly curled grip.
+    for (let i = 1; i <= 4; i++) {
+      const rim = { ...sleeve, radius: sleeve.radius + i * .002 };
+      relax(skin, fit.unloaded, fit.unloaded.slice(), [], { steps: 5, stride: .09,
+        object: { distance: surface([rim], wrist, turn, scale), held } });
+    }
   }
   const clearance = spec.style === 'wrap' && spec.part.fixed ? solids : parts;
   const fingers = opening(ctx, fit, clearance);
