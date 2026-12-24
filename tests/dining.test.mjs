@@ -312,6 +312,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         const { upper, lower, inward } = lips(), p = new Vector3();
         const edge = Math.max(upper.dot(inward), lower.dot(inward));
         let least = Infinity;
+        prop.root.updateMatrixWorld(true);
         piece.traverse(({ geometry, matrixWorld }) => {
           for (let i = 0; geometry && i < geometry.attributes.position.count; i++)
             least = Math.min(least, p.fromBufferAttribute(geometry.attributes.position, i).applyMatrix4(matrixWorld).dot(inward));
@@ -326,7 +327,6 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         sample(t);
         if (!food()) break;
         if (!piece.visible) continue;
-        prop.root.updateMatrixWorld(true);
         before = { opening: human.mouth.opening, ahead: name === 'spoon' ? -1 : ahead(), t };
       }
       assert.ok(before && !food() && human.mouth.opening < 1, 'food vanishes in an open mouth');
@@ -359,7 +359,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         }
       }
       if (name === 'spoon') {
-        const nearest = coarseThumbGap(human, hand, object.parts.find(p => p.id === 'shaft'), raised.moving);
+        const nearest = coarseThumbGap(human, hand, object.parts.find(p => p.id === 'shaft'), sample(arrival + .01).moving);
         assert.ok(Math.abs(nearest) < .001, 'coarse thumb to spoon gap ' + nearest);
       }
       if (name === 'fork' || name === 'spoon') {

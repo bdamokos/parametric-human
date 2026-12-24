@@ -273,7 +273,7 @@ export function planManipulation(human, object, options = {}) {
   const reach = held ? 0 : 1 + lead + .14 * weight + (highLock ? 1.6 * Math.min(-low, .30) : 0);
   // Grip and load overlap. A cup starts to move as the last finger
   // settles, and the fingers loosen as its weight goes into the table.
-  const blend = sip && !held ? .13 : 0, work = reach + lift - blend;
+  const blend = sip && !held ? .115 : 0, work = reach + lift - blend;
   const end = work + path.duration + lift - .8 * blend;
   const choices = grips.map((spec, i) => {
     const side = i ? opposite(hand) : hand;

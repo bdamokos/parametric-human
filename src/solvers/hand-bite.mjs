@@ -55,7 +55,7 @@ export function handBite(motion, part, hand, ease) {
 // when the rest leaves.
 export function meetHand(p, move, { lower, upper, inward }) {
   const { mouthful, tug } = move, turn = new Quaternion().fromArray(mouthful.rotation);
-  const teeth = lower.clone().lerp(upper, .5).addScaledVector(inward, .008);
+  const teeth = lower.clone().lerp(upper, .5).addScaledVector(inward, .0105);
   teeth.sub(new Vector3(0, mouthful.cut, 0).applyQuaternion(turn));
   p.sub(move.offset).lerp(teeth, move.approach).add(move.offset);
   mouthful.position = p.toArray();
