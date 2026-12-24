@@ -2,6 +2,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { chewing } from './chewing.mjs';
 import { meetHand } from './hand-bite.mjs';
 import { draw, keyOf } from './seeded.mjs';
+import { shifting, wandering } from './table-gaze.mjs';
 import { clamp, positive } from './vectors.mjs';
 
 const down = new Vector3(0, -1, 0);
@@ -107,6 +108,9 @@ export function mealPath(motion, hand, ease) {
     start = Math.max(arrival + BITE + 1.75, swallowed + .30 + .52 - LIFT * .93 - (course ? sawing + .55 - (cut && i === count - 2 ? sawing : 0) : 0));
   }
   const last = rounds.at(-1), duration = cut && !course ? sawing : last.swallowed + (course ? REST : .4);
+  // Look up while chewing, down again for the next piece.
+  const spans = rounds.map((r, i) => [r.arrival + BITE + .45 * r.look, i + 1 < count ? rounds[i + 1].start - .75 : duration]);
+  const look = wandering(motion.type, spans, ease);
   const start = cut ? pinningFork(serving, 0) : utensil(s * .75, .51, -.18);
   const end = utensil(serving * .29, -.50, .90);
   // The portion stays flat against the plate until it separates. Record
@@ -148,10 +152,8 @@ export function mealPath(motion, hand, ease) {
       const { jaw, sway, clench, cheek, full, swallow } = (mouthful ?? round).chew.at(since);
       const shut = piece => 1 - ease((elapsed - piece.swallowed) / .3);
       const seal = Math.max(ease((close + .02) / .20) * shut(round), index ? shut(rounds[index - 1]) : 0);
-      // Look up while chewing, down again for the next piece. After the
-      // last one there is nothing left on the plate to look at.
-      const up = ease((close - BITE - .45 * round.look) / .6);
-      const glance = up * (last ? 1 : 1 - ease((elapsed - rounds[index + 1].start + .75) / .6));
+      const [away, back] = spans[index];
+      const glance = ease((elapsed - away) / .6) * (last ? 1 : 1 - ease((elapsed - back) / .6));
       const rotation = cut ? pinningFork(serving, travel) : start.clone().slerp(end, travel);
       // Pick up with the bowl level, then roll towards the near corner
       // of the mouth instead of asking the forearm for a full half turn.
@@ -181,6 +183,10 @@ export function mealPath(motion, hand, ease) {
         offset.lerp(new Vector3(s * (cut ? -.02 : .012), .0102, .004), down);
         if (!cut) rotation.slerp(utensil(s * .75, .27, -.18), down);
       }
+      // The hand hovers until the mouth is free again.
+      const wait = cut ? 0 : last ? 0 : reset;
+      const idle = Math.max(wait, !cut && index ? 1 - ease(t / .3) : 0);
+      offset.add(new Vector3(.009 * Math.sin(.83 * elapsed + 1), .006 * Math.sin(1.21 * elapsed), .007 * Math.sin(.67 * elapsed + 3)).multiplyScalar(idle));
       offset.multiplyScalar(1 - travel).addScaledVector(arc, 4 * round.arc * travel * (1 - travel));
       const meal = course && { index, x, step: -serving * width, shift, draw, take, remaining: count - index - take, swallow, depth,
         pin: pin && pinned(pin) };
@@ -192,7 +198,10 @@ export function mealPath(motion, hand, ease) {
         offset.addScaledVector(shaftAxis.clone().applyQuaternion(rotation), .046 * entering + meal.withdrawal);
       }
       const gripped = meal ? ease((close + .02) / .17) : 0;
-      const face = { approach: travel, gripped, ready, bow: round.bow, gape: .66 * openJaw + .24 * strip * (1 - full), wide: openJaw, strip: strip * (1 - full), jaw, sway, clench, cheek, full, swallow, seal, glance, eaten, meal };
+      const face = { approach: travel, gripped, ready, bow: round.bow, gape: .66 * openJaw + .24 * strip * (1 - full), wide: openJaw, strip: strip * (1 - full), jaw, sway, clench, cheek, full, swallow, seal, glance, eaten, meal,
+        regard: look(elapsed), shift: shifting(elapsed),
+        // Between mouthfuls stay a little over the plate. Sit back at the end.
+        poise: course ? .3 * ease(elapsed / .9) * (last ? 1 - ease((elapsed - round.swallowed + .2) / 1.3) : 1) : 0 };
       if (!cut) return { ...face, rotation, offset };
       // The fork stays with the portion. Park the blade clear of the
       // fingers during the bite and return over the next cut on the exhale.
@@ -213,20 +222,23 @@ export function mealPath(motion, hand, ease) {
 }
 
 export function eating(entry, move) {
-  const { gape, wide, strip, ready, bow, brace = 0, jaw, sway, clench, cheek, full, swallow, glance, meal, handheld } = move;
+  const { gape, wide, strip, ready, bow, brace = 0, jaw, sway, clench, cheek, full, swallow, glance, handheld, regard: { head, eyes }, shift, poise = 0 } = move;
   const tracking = (1 - ready) * (1 - glance);
   entry.gaze.headWeight *= tracking;
   entry.gaze.weight *= tracking;
-  entry.eyes = { yaw: 0, pitch: 19 * ready - 4 * glance };
-  entry.joints.spine.lean += (handheld ? 8 : 14) * bow * ready - brace;
-  entry.joints.head = { ...entry.joints.head, pitch: ready * bow * 8 - 2.5 * brace + 2.4 * jaw - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
+  entry.eyes = { yaw: glance * eyes.yaw, pitch: 19 * ready + glance * eyes.pitch };
+  const { spine } = entry.joints, free = 1 - ready;
+  spine.lean += (handheld ? 8 : 14) * (bow * ready + poise * free) - brace + shift.lean * free;
+  spine.twist += (shift.twist + .2 * glance * head.yaw) * free;
+  spine.side = (spine.side ?? 0) + shift.side * free;
+  entry.joints.head = { ...entry.joints.head, yaw: glance * head.yaw, pitch: ready * bow * 8 + glance * head.pitch - 2.5 * brace + 2.4 * jaw - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
   // The food fills one cheek. It bulges as the teeth come together on it.
   const bolus = side => cheek * side > 0 ? full * (.34 + .26 * clench) : 0;
   entry.tongue = { ...entry.tongue, low: .72 * wide, velar: .85 * swallow };
   entry.mouth = { ...entry.mouth, side: 3.2 * sway, swallow };
   entry.morphs = { ...entry.morphs, jaw_open: gape + jaw,
-    expr_lip_seal: move.seal, expr_lip_part: .25 * wide, expr_lip_press: .30 * strip + .12 * clench + .25 * swallow,
-    expr_jaw_clench: .8 * clench, expr_cheek_puff_l: bolus(1), expr_cheek_puff_r: bolus(-1),
+    expr_lip_seal: move.seal, expr_lip_part: .25 * wide, expr_lip_press: .14 * strip + .10 * swallow,
+    expr_jaw_clench: .5 * clench, expr_cheek_puff_l: bolus(1), expr_cheek_puff_r: bolus(-1),
     expr_lip_pucker: .22 * swallow + .20 * strip };
 }
 

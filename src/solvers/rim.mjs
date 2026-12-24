@@ -113,7 +113,7 @@ export function sipping(entry, move) {
   entry.morphs = { ...entry.morphs, blink: .30 * ready + .25 * tip + .42 * swallow,
     jaw_open: .075 * rounded + .10 * receive, expr_lower_lip_depress: .10 * receive,
     expr_lip_part: .12 * receive, expr_lip_funnel: .13 * rounded, expr_lip_pucker: .13 * rounded,
-    expr_lip_seal: seal, expr_lip_press: .11 * rounded + .18 * swallow + .34 * pressed };
+    expr_lip_seal: seal, expr_lip_press: .08 * rounded + .10 * swallow + .15 * pressed };
 }
 
 // Pivot about the low edge throughout the sip, even while the head moves.

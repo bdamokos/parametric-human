@@ -9,6 +9,7 @@ import { fitWriting, restOnTable } from './writing.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { sampleBreathing } from './breathing.mjs';
+import { sampleEyeLife } from './portrait-attention.mjs';
 import { clamp, DEG, finite, handSide, triple } from './vectors.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { checkObjectMotion } from './object-check.mjs';
@@ -397,6 +398,9 @@ export function planManipulation(human, object, options = {}) {
       // The chest quiets during a swallow. The neck straightens briefly
       // before the head settles back over the glass or the plate.
       const swallow = move.swallow ?? 0;
+      const life = sampleEyeLife(t, { seed: object.motion.type });
+      entry.morphs = { ...entry.morphs, blink: Math.max(entry.morphs.blink ?? 0, life.blink) };
+      entry.eyes = { yaw: entry.eyes.yaw + life.eyes.yaw, pitch: entry.eyes.pitch + life.eyes.pitch };
       const breath = sampleBreathing(t, { breathDepth: 1 - .7 * swallow });
       entry.joints.spine.lean -= 120 * breath.lift + 35 * breath.abdomen;
       const neck = entry.joints.neck;

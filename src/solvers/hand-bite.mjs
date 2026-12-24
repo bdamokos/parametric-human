@@ -3,6 +3,7 @@
 // plate and the jaw goes on alone.
 import { Quaternion, Vector3 } from 'three';
 import { chewing } from './chewing.mjs';
+import { shifting, wandering } from './table-gaze.mjs';
 import { clamp } from './vectors.mjs';
 
 const LIFT = 1.20;
@@ -20,6 +21,7 @@ export function handBite(motion, part, hand, ease) {
   const start = turned(X, -.30).premultiply(turned(Z, .16 * s));
   const end = turned(X, -1.15).premultiply(turned(Y, .15 * s));
   const swallowed = LIFT + SHUT + chew.duration, duration = swallowed + REST;
+  const look = wandering('hand', [[LIFT + SHUT + .2, duration]], ease);
   return {
     duration, bites: [LIFT], checkpoints: [0, .35, .68, .94, LIFT, LIFT + TEAR + PULL, LIFT + LEAVE + .5 * BACK, duration],
     at(seconds) {
@@ -42,7 +44,7 @@ export function handBite(motion, part, hand, ease) {
         approach: travel, ready, bow: 1, gape, wide: 1 - sunk, strip: 0, jaw, sway, clench, cheek, full, swallow, seal, handheld: true,
         // The head holds against the pull and nods once as the food gives.
         brace: Math.sin(Math.PI * clamp((close - TEAR + .08) / .46, 0, 1)) ** 2,
-        glance: ease((close - SHUT - .2) / .7), eaten: Number(close >= SHUT), rotation, offset, tug,
+        regard: look(t), shift: shifting(t), glance: ease((close - SHUT - .2) / .7), eaten: Number(close >= SHUT), rotation, offset, tug,
         mouthful: { cut, squeeze: .72 * sunk * (1 - .8 * ease((close - TEAR - .12) / .34)), torn: close >= TEAR, rotation: whole.toArray() },
       };
     },
