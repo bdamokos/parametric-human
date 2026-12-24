@@ -27,9 +27,10 @@ const LOOKAHEAD = .3;   // Rounding starts this early, if nothing stands in its 
 const MERGE = .1;       // Lips that close twice within this time stay closed.
 // Lips reach their peak speed at 17 times their travel per second on the way in and
 // at 13 on the way out (lower lip, Huber and Chandrasekaran 2006, PMC3454449).
-const CLOSE = .092, OPEN = .1; // The seconds in which that shows between the lips.
+// The seconds in which that shows between them, with a fifth more as the jaw moves along.
+const CLOSE = .11, OPEN = .12;
 const TURN = .8;        // In a short vowel each way takes this share, so the lips turn back before they are open.
-const QUICK = .06, HISS = .04; // The least time lips take next to a vowel, and next to s or sh.
+const QUICK = .095, HISS = .04; // The least time lips take next to a vowel, and next to s or sh.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
 export const SPEECH_EFFORTS = Object.freeze({
@@ -375,7 +376,7 @@ export function sampleViseme(timeline, t) {
   // Everyday p, b and m roll the lips in. Pressing them hard would raise the corners
   // and fold the cheeks.
   const morphs = {
-    jaw_open: jaw * (1 - .93 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
+    jaw_open: jaw * (1 - .93 * teeth) * (1 - .3 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
     expr_lip_seal: 1 - (1 - shut) * (1 - narrow * (1 - .8 * bite)), expr_lip_press: .15 * seal ** 3, expr_lip_roll: .5 * seal ** 3 * flat, expr_lip_tuck: bitten,
     expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: part * free, expr_lower_lip_depress: lower * free * flat,
     expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
