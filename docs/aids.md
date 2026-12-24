@@ -14,7 +14,7 @@ const pram = createAid('pram');
 | `stick`, `crutches`, `axillary_crutches`, `walker` | [walk with it](walking-aids.md) | yes, once it is [fitted](walking-aids.md#set-the-height) |
 | `rollator`, `pram`, `pushchair` | [push it](pushing.md) | yes |
 | `wheelchair` | [push it](pushing.md), [drive it by the rims](wheelchair.md) | yes |
-| `power_chair`, `scooter`, `scooter_3w` | sit in it | yes |
+| `power_chair`, `scooter`, `scooter_3w` | [drive it with a joystick or a tiller](driving.md) | yes |
 
 ## The record
 
@@ -38,7 +38,7 @@ The rest are abilities. An aid can have several:
 | `lever` | tip it back with a foot to climb a kerb |
 | `seat` | sit on it |
 | `rims` | drive it by the handrims |
-| `joystick`, `tiller` and `drive` | steer it, and the motor's speed and acceleration |
+| `drive` with a `joystick` or a `tiller` | [drive it](driving.md): `drive` has the limits of the motor, and `tiller.lever` the thumb levers |
 
 The power chair and the three-wheel scooter reach 1.79 m/s and the four-wheel scooter 3.58 m/s, the 4 and 8 mph of [class 2 and class 3](https://www.gov.uk/mobility-scooters-and-powered-wheelchairs-rules/classes) in the United Kingdom. Masses, acceleration and braking of the powered aids are assumptions.
 
@@ -49,21 +49,25 @@ The power chair and the three-wheel scooter reach 1.79 m/s and the four-wheel sc
 ## Describe your own
 
 ```js
+import { planPush } from 'parametric-human/solvers';
+
 const trolley = {
   schema: 1, id: 'trolley', label: 'Trolley', mass: 20, size: [.6, 1.05, .95],
   wheels: { fixed: { x: .24, z: -.3, r: .06 }, casters: { x: .2, z: .3, r: .06, trail: .03 }, rolling: .02 },
   handles: { type: 'bar', x: .18, y: 1.02, z: -.5, radius: .015, pace: .85 },
   solid: [[[-.25, .1, -.3], [.25, .3, .4]]],
 };
-planPush({ skeleton, thing: trolley, load: 25, route });
+planPush({ skeleton: human.skeleton, thing: trolley, load: 25, route: [[0, 0], [0, 4]] });
 ```
 
 Or change a built-in one:
 
 ```js
+import { planAided } from 'parametric-human/solvers';
+
 const folding = { ...aids.stick, id: 'folding_stick', label: 'Folding stick', mass: .28,
   support: { ...aids.stick.support, elbow: 22 } };
-planAided({ human, aid: folding, route });
+planAided({ human, aid: folding, route: [[0, 0], [0, 4]] });
 ```
 
 ## Models
@@ -79,6 +83,9 @@ planAided({ human, aid: folding, route });
 | `caster_left_fork`, `caster_right_fork` | on the kingpin, with the caster inside | about its Y axis |
 | `rear_left`, `steered_left` and so on, each with its `_fork` | as for the casters. A single wheel is `steered` | |
 | `brake_left`, `brake_right` | the hinge of the lever | about its X axis |
+| `joystick`, `tiller`, `lever_left`, `lever_right` | the pivot | as the solver says, about its own axes. The Y axis of the tiller is the one it steers about, and the thumb levers are inside it |
+| `caster_left_arm`, `rear_left_arm` and so on | the hinge of the arm that carries the fork | about its X axis, until the wheel stands on its ground. Without an arm the fork slides up and down |
+| `armrest_left`, `armrest_right` | anywhere | not at all: they move up and down with `armrests`, and a joystick inside goes with them |
 
 A model has its origin where the record has it. Parts that are missing stay still.
 
@@ -89,21 +96,29 @@ From the `preview` level up, light models have their small parts too: seams and 
 `wearAid(model, { wear, seed })` does the same for a [built model](#built-models), or changes the wear of a light one:
 
 ```js
-import { wearAid } from 'parametric-human/props/aids';
+import { createAid, wearAid } from 'parametric-human/props/aids';
 
+const chair = createAid('wheelchair');
 wearAid(chair, { wear: .6, seed: 4 });
 ```
 
-`moveAid` presses the tyres of these models flat where they stand, and their walls bulge beside the contact. A pneumatic tyre gives way by about 7% of its width and the solid tyre of a caster by 2%. The floor is the one of the model, so a wheel in the air is flat too. `live` and `crowd` models keep plain colours and round tyres.
+`moveAid` presses the tyres of these models flat where they stand, and their walls bulge beside the contact. A pneumatic tyre gives way by about 7% of its width and the solid tyre of a caster by 2%. The floor is the one of the model, or where the `lift` of a wheel says it is, so a wheel in the air is flat too. `live` and `crowd` models keep plain colours and round tyres.
 
 ### Built models
 
-For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. Each is a GLB of 250,000 to 400,000 triangles, such as `build/aids/wheelchair.glb`:
+For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. The power chair comes with the joystick on the right, and on the left as `power_chair_left.glb`. Each is a GLB of 250,000 to 400,000 triangles, such as `build/aids/wheelchair.glb`:
 
 ```js
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { evaluatePropel, planPropel } from 'parametric-human/solvers';
+
 const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchair.glb');
+const plan = planPropel({ rider: human, chair: 'wheelchair', route: [[0, 0], [0, 4]] });
 wearAid(chair);
-moveAid(chair, evaluatePropel(human, plan, seconds).thing);
+
+function draw(seconds) {
+  moveAid(chair, evaluatePropel(human, plan, seconds).thing);
+}
 ```
 
 They have more parts for you to turn, each with its origin on its hinge or pivot:

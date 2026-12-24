@@ -277,7 +277,8 @@ def _maps(detail, size):
     # Extract shallow creases, excluding the broader colour variations.
     field = detail[:, :, 1]
     creases = field-sum(np.roll(field, step, axis) for axis in (0, 1) for step in (2, -2))*.25
-    pores = .012*grain-.045*np.maximum(grain-1.1, 0)**2+.13*_resize(creases, size)
+    # The rarest grains would square into lone holes, so depth ends at 2.5.
+    pores = .012*np.minimum(grain, 2.5)-.045*np.clip(grain-1.1, 0, 1.4)**2+.13*_resize(creases, size)
     height = pores*(1-.92*np.clip(_resize(detail[:, :, 5], size), 0, 1))+_resize(detail[:, :, 4], size)
     du = np.roll(height, 1, 1)-np.roll(height, -1, 1)
     dv = np.roll(height, 1, 0)-np.roll(height, -1, 0)

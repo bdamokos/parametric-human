@@ -253,7 +253,8 @@ function rollatorFrame(b, thing) {
     if (b.detail.close) {
       // A brake shoe over each rear wheel, where the cable ends.
       const wheel = k * fixed.x, high = 2 * fixed.r + .013;
-      b.rod('plastic', [rear, .25, fixed.z + .034], [rear, .205, fixed.z + .019], .0195);
+      const leaning = knee.clone().sub(foot).normalize();
+      turned(b, 'plastic', foot.clone().addScaledVector(leaning, .094), leaning, [[0, .0155], [0, .0182], [.0012, .0195], [.0468, .0195], [.048, .0182], [.048, .0155]]);
       b.tube('metal', [[rear, .228, fixed.z + .03], [wheel, high + .012, fixed.z + .02], [wheel, high, fixed.z + .008]], .006, { fillet: .01 });
       slab(b, 'plastic', [wheel, high - .006, fixed.z + .006], [.013, .005, .016]);
       // One cable in a free loop from the lever, down the outside of the leg to
@@ -332,9 +333,9 @@ function brakeLever(detail, materials, name) {
   const line = [[0, 0, 0], [0, -.027, -.035], [0, -.042, -.115], [0, -.036, -.14]];
   if (detail.close) {
     // Moulded, flat to the fingers, with its housing round the pivot.
-    const path = new CatmullRomCurve3(line.map(p => v(...p)), false, 'centripetal');
-    b.loft('plastic', Array.from({ length: 13 }, (_, i) => {
-      const p = path.getPointAt(i / 12), end = i % 12 ? 1 : .02;
+    const path = new CatmullRomCurve3(line.map(p => v(...p)), false, 'centripetal'), long = path.getLength();
+    b.loft('plastic', Array.from({ length: 33 }, (_, i) => {
+      const u = .5 - .5 * Math.cos(Math.PI * i / 32), p = path.getPointAt(u), end = Math.max(.02, Math.sqrt(1 - Math.max(0, 1 - long * Math.min(u, 1 - u) / .007) ** 2));
       return outline(12, .0085 * end, .0042 * end, 3, (x, y) => v(p.x + x, p.y - y, p.z));
     }));
     b.rod('plastic', [-.013, 0, 0], [.013, 0, 0], .011);

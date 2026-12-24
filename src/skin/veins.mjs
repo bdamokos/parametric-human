@@ -138,11 +138,13 @@ export function paintVeins(surface, { amount, seed, raise }) {
       p.toArray(x, 3 * i);
       if (i) length[i] = length[i - 1] + p.distanceTo(points[i - 1]);
     });
-    const total = length[n - 1], blur = .001 * (radius + .75 * depth), wide = .0008 + .0011 * radius, far = 2.6 * max(blur, wide), thin = 1.15;
-    // It surfaces and sinks on its way.
+    const total = length[n - 1], blur = .001 * (radius + .75 * depth), wide = .001 + .0014 * radius, far = 2.6 * max(blur, wide), thin = 1.15;
+    // It surfaces and sinks on its way, and an open end dives under over at least
+    // a centimetre and a half.
+    const taper = ends.map(share => share && min(.6, max(share, .015 / total)));
     const along = l => {
       const t = l / total, wave = .5 + .28 * sin(l / .023 + phase) + .22 * sin(l / .009 + 1.7 * phase);
-      return (ends[0] ? smooth(0, ends[0], t) : 1) * (ends[1] ? smooth(1, 1 - ends[1], t) : 1) * (.6 + .4 * wave);
+      return (taper[0] ? smooth(0, taper[0], t) : 1) * (taper[1] ? smooth(1, 1 - taper[1], t) : 1) * (.6 + .4 * wave);
     };
     const strong = show * min(1, .45 + .4 * radius) * exp(-.16 * depth), high = show * .001 * raise * min(1.25, radius / 1.6) * exp(-.35 * max(0, depth - .8)) * thin;
     return {
@@ -161,7 +163,7 @@ export function paintVeins(surface, { amount, seed, raise }) {
         if (best >= far * far) return;
         const d = sqrt(best), here = along(l), edge = smooth(far, .7 * far, d);
         out[2] = max(out[2], strong * here * exp(-((d / blur) ** 2)) * edge);
-        out[3] = max(out[3], high * here * exp(-((d / wide) ** 2)) * edge);
+        out[3] = max(out[3], high * here ** 1.7 * exp(-((d / wide) ** 2)) * edge);
       },
     };
   });

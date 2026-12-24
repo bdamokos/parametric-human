@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial, Triangle, Vector2, Vector3 } from 'three';
+import { Box3, BufferGeometry, Color, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial, Triangle, Vector2, Vector3 } from 'three';
 
 const { lerp, smoothstep, clamp } = MathUtils;
 const { PI, sin, cos, sqrt, abs, min, max } = Math;
@@ -39,6 +39,20 @@ export function matchViewport(mesh) {
   };
 }
 
+// Hairs that have lost their pigment. `share` of the strands turn white, the
+// others keep the colour of the material. `seed` keeps the other hairs in place.
+const WHITE = new Color(0xe9e4da), plain = [1, 1, 1];
+export function whiten(strands, tint, share, seed) {
+  if (!(share > 0)) return strands;
+  const random = randomSource(seed), ratio = [WHITE.r / max(tint.r, .002), WHITE.g / max(tint.g, .002), WHITE.b / max(tint.b, .002)];
+  for (const strand of strands) if (random() < share) {
+    // The shades of dark hairs are wider apart than those of white ones.
+    const level = (.55 + .3 * random()) / (strand.tone ?? 1);
+    strand.shade = ratio.map(c => c * level);
+  }
+  return strands;
+}
+
 // Sweep short sections along each path. Transport the previous frame to
 // avoid a sudden twist where the hair curls over. All strands of a kind
 // share one draw, including both sides of the face.
@@ -52,14 +66,16 @@ export function sweep(add, material, paths, steps, sides) {
   let id = 0;
   for (const path of paths) for (let k = 0; k <= steps; k++) {
     const tone = (path.tone ?? 1) * (path.tone ? .78 + .48 * k / steps : 1);
+    const [red, green, blue] = path.shade ?? plain;
     for (let j = 0; j < sides; j++) {
       const a = id + j, b = id + (j + 1) % sides;
-      color.setXYZ(a, tone, tone, tone);
+      color.setXYZ(a, tone * red, tone * green, tone * blue);
       if (k) index.push(a - sides, b - sides, a, b - sides, b, a);
     }
     id += sides;
   }
   geometry.setIndex(index);
+  geometry.userData.strands = { steps, sides };
   geometry.setAttribute('position', position);
   geometry.setAttribute('normal', normal);
   geometry.setAttribute('color', color);
@@ -119,34 +135,40 @@ export function sweep(add, material, paths, steps, sides) {
 }
 
 function tapered(root, tone) {
-  return { tone, radius: t => root * (1 - .93 * t ** 1.65) };
+  return { tone, radius: t => root * (1 - .96 * t ** 1.65) };
 }
 
-// One row of lashes on a lid. They grow in clumps whose tips lean together,
-// longest over the outer third, and fan out towards the temple. Each lash is
+// One row of lashes on a lid. Their roots stand close together all along the
+// margin, and the tears draw the tips into tufts: wide ones and narrow ones,
+// some long, some straight, with a gap between one tip and the next. Lashes
+// are longest over the outer third and fan out towards the temple. Each is
 // kept in the frame of its root, so a pose only turns it with the lid.
+const LID = .028;                   // length of a margin, near enough to space the roots
 export function lashes(upper, random, density) {
-  const strands = [], clumps = Math.round((upper ? 34 : 21) * density);
-  for (let i = 0; i < clumps; i++) {
-    const at = lerp(upper ? .13 : .17, .975, (i + .15 + .7 * random()) / clumps), members = upper ? 2 + Math.floor(3.4 * random()) : 1 + Math.floor(2.6 * random());
-    const envelope = (.45 + .55 * smoothstep(at, .05, .55)) * (1 - .22 * smoothstep(at, .78, 1));
-    const reach = (upper ? .0088 : .0049) * envelope * (.80 + .26 * random());
-    const fan = lerp(-.34, .82, smoothstep(at, 0, 1.05)) + .22 * (random() - .5), lift = .16 * (random() - .5);
-    const curl = upper ? 1.02 + .3 * random() : -.62 - .3 * random();
-    for (let k = 0; k < members; k++) {
-      const off = members === 1 ? 0 : (k / (members - 1) - .5) + .3 * (random() - .5);
-      const spread = off * (upper ? .00105 : .0008), length = reach * (1 - .34 * random() ** 1.5 - .2 * Math.abs(off) * random());
-      const pull = (.7 + .6 * random()) * spread / length, tilt = lift + .16 * (random() - .5);
-      const lean = fan + .30 * (random() - .5), bend = curl * (.75 + .5 * random());
+  const strands = [], count = Math.round((upper ? 134 : 50) * density), from = upper ? .11 : .17, step = (.98 - from) / count;
+  for (let i = 0; i < count;) {
+    const members = min(count - i, upper ? 2 + Math.floor(7 * random() ** 1.3) : 1 + Math.floor(4 * random() ** 1.4)), at = from + step * (i + .5 * members);
+    const envelope = (.42 + .58 * smoothstep(at, .05, .6)) * (1 - .25 * smoothstep(at, .84, 1));
+    const reach = (upper ? .0092 : .0052) * envelope * (.76 + .30 * random());
+    const fan = lerp(-.34, .86, smoothstep(at, 0, 1.05)) + .34 * (random() - .5), lift = .26 * (random() - .5);
+    const curl = upper ? 1.02 + .62 * random() : -.45 - .65 * random(), draw = .55 + .5 * random();
+    for (let k = 0; k < members; k++, i++) {
+      const spread = (k + .5 - .5 * members + .7 * (random() - .5)) * step * LID;
+      // Every row has some that are still growing.
+      const length = reach * (1 - .24 * random() ** 1.5) * (random() < .14 ? .45 + .3 * random() : 1);
+      const pull = draw * (.75 + .5 * random()) * spread / length, tilt = lift + .14 * (random() - .5);
+      const lean = fan + (random() < .1 ? .8 : .16) * (random() - .5), bend = curl * (.82 + .36 * random());
       strands.push({
         // Share of the way along the lid, set by the caller from `spread` metres.
-        at, spread, depth: (random() - .5) * .00035,
-        tone: .6 + .75 * random(), root: (upper ? .000047 : .000033) * (.75 + .45 * random()),
+        at, spread, depth: (random() - .5) * .00045,
+        tone: .6 + .75 * random(), root: (upper ? .000052 : .000031) * (.75 + .45 * random()),
         path(t, p) {
           // Closed form of a curve whose rise turns steadily from root to tip.
-          const start = (upper ? -.30 : .06) + tilt, a = start + bend * t;
+          // It sets out sideways first and turns up later, which bends it as
+          // seen from the front too.
+          const start = (upper ? -.34 : .10) + tilt, a = start + bend * t;
           const forwards = (sin(a) - sin(start)) / bend, rise = (cos(start) - cos(a)) / bend;
-          const side = lean * (t * (.62 + .38 * t)) - pull * t * (1.6 - .6 * t);
+          const side = lean * t * (1.25 - .25 * t) - pull * t * (1.7 - .7 * t);
           return p.set(length * side, length * rise, length * forwards * (1 - .18 * lean * lean));
         },
       });
@@ -164,7 +186,7 @@ export function plant(add, material, strands, steps, sides, frame) {
   const restPosition = new Float32Array(3 * count), restNormal = new Float32Array(3 * count);
   const points = Array.from({ length: steps + 1 }, () => new Vector3()), tangent = new Vector3(), x = new Vector3(), y = new Vector3();
   strands.forEach((lash, i) => {
-    const { sign } = lash, first = i * stride;
+    const { sign, shade: [red, green, blue] = plain } = lash, first = i * stride;
     for (let k = 0; k <= steps; k++) lash.path(k / steps, points[k]);
     for (let k = 0; k <= steps; k++) {
       tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
@@ -178,7 +200,7 @@ export function plant(add, material, strands, steps, sides, frame) {
           restNormal[3 * id + m] = n;
           restPosition[3 * id + m] = points[k][axis] + r * n;
         }
-        color.setXYZ(id, tone, tone, tone);
+        color.setXYZ(id, tone * red, tone * green, tone * blue);
         strand.setX(id, r);
         if (!k) continue;
         if (sign > 0) index.push(id - sides, next - sides, id, next - sides, next, id);
@@ -240,6 +262,17 @@ export function rootOnSkin(card, body, anchor) {
   };
 }
 
+// Where hair grows on the fitted card, as shares of its height: the lower and
+// the upper edge of the brow at even steps from its head to its tail.
+const PATCH = {
+  female: [[.22, .14, .15, .17, .22, .28, .30], [.62, .80, .85, .86, .84, .80, .72]],
+  male: [[.30, .13, .11, .09, .17, .28, .32], [.62, .78, .68, .78, .70, .60, .50]],
+};
+const along = (row, u) => {
+  const t = clamp(u, 0, 1) * (row.length - 1), i = min(row.length - 2, Math.floor(t));
+  return lerp(row[i], row[i + 1], t - i);
+};
+
 // Interpolate on the fitted brow surface in the direction of growth.
 // The chart is built from the card itself, independent of atlas layout. A
 // height below 0 or above 1 lies on the skin beyond the edge of the card.
@@ -255,43 +288,61 @@ function browChart(mesh, sign, anchor, root) {
     }
   }
   const start = Math.min(...xs), end = Math.max(...xs);
-  const across = u => {
+  function column(u) {
     const x = lerp(start, end, u), hits = [];
     for (const e of edges) {
       const t = (x - e.x) / (e.end - e.x);
       if (t >= 0 && t <= 1) hits.push({ ...e, t, y: lerp(position.getY(e.i), position.getY(e.b), t) });
     }
     return hits.sort((a, b) => a.y - b.y);
+  }
+  return {
+    width: end - start,
+    tall: Array.from({ length: 33 }, (_, i) => {
+      const hits = column(clamp(i / 32, .01, .99));
+      return hits.at(-1).y - hits[0].y;
+    }),
+    sample(u, height, lift) {
+      const hits = column(u), y = lerp(hits[0].y, hits.at(-1).y, height);
+      const j = hits.findIndex(hit => hit.y >= y), a = hits[j - 1] ?? hits[0], b = hits[j];
+      const t = b.y === a.y ? 0 : (y - a.y) / (b.y - a.y);
+      const weights = [[a.i, (1 - a.t) * (1 - t)], [a.b, a.t * (1 - t)], [b.i, (1 - b.t) * t], [b.b, b.t * t]];
+      const result = new Vector3();
+      for (const [i, weight] of weights) result.addScaledVector(v.fromBufferAttribute(lift ? normal : position, i), weight);
+      return lift ? anchor(weights, result.setLength(lift)) : root(result) ?? anchor(weights);
+    },
   };
-  const sample = (u, height, lift) => {
-    const hits = across(u), y = lerp(hits[0].y, hits.at(-1).y, height), j = hits.findIndex(hit => hit.y >= y);
-    const [a, b] = j > 0 ? [hits[j - 1], hits[j]] : [hits[0], hits.at(-1)];
-    const t = b.y === a.y ? 0 : (y - a.y) / (b.y - a.y);
-    const weights = [[a.i, (1 - a.t) * (1 - t)], [a.b, a.t * (1 - t)], [b.i, (1 - b.t) * t], [b.b, b.t * t]];
-    const result = new Vector3();
-    for (const [i, weight] of weights) result.addScaledVector(v.fromBufferAttribute(lift ? normal : position, i), weight);
-    return lift ? anchor(weights, result.setLength(lift)) : root(result) ?? anchor(weights);
-  };
-  // The height of the card in metres.
-  sample.height = u => across(u).at(-1).y - across(u)[0].y;
-  return sample;
 }
 
-export function brows(mesh, sign, anchor, root, random, count) {
-  // Fewer hairs are thicker, so that the brow keeps its weight.
-  const sample = browChart(mesh, sign, anchor, root), thick = Math.sqrt(360 / count);
+// The hairs of one brow. At its head they stand up, further out the lower ones
+// sweep up and the upper ones down until they meet, and the tail thins out hair
+// by hair.
+export function brows(mesh, family, sign, anchor, root, random, usual, density) {
+  // Where fewer hairs are drawn they are thicker, so that the brow keeps its
+  // weight. `density` makes it fuller or thinner than usual.
+  const count = Math.round(usual * density);
+  const { sample, width, tall } = browChart(mesh, sign, anchor, root), thick = sqrt(420 / usual), [low, high] = family === 'male' ? PATCH.male : PATCH.female;
+  // Hair is as dense all over, but for a loose head and a sparse tail.
+  const share = u => (.3 + .7 * smoothstep(u, .01, .16)) * (1 - .72 * smoothstep(u, .6, .95)) * (along(high, u) - along(low, u)) * along(tall, u);
+  const sums = [0];
+  for (let i = 0; i < 128; i++) sums.push(sums[i] + share(.02 + .94 * (i + .5) / 128));
+  let slot = 0;
   return Array.from({ length: count }, (_, i) => {
-    // The tail narrows to a few millimetres and gets sparser, never to a single line.
-    const t = (i + random()) / count, u = .04 + .87 * (.78 * t + .22 * t ** 5), arch = smoothstep(u, .12, .53);
-    const width = max(.56 - .24 * smoothstep(u, .5, .96), lerp(.0055, .0036, smoothstep(u, .55, .95)) / sample.height(u));
-    const v = .40 + width * (random() - .5), room = .5 * width;
-    const end = Math.min(.98, u + (.035 + .098 * arch) * (.65 + .52 * random()));
-    const height = clamp(v + .13 * (1 - arch) + .21 * (random() - .5) + (.5 - v) * .52 * arch, min(.08, .4 - room), max(.82, .4 + room));
-    const a = sample(u, v, 0);
-    const b = sample((u + end) / 2, (v + height) / 2 + .045, .0009 + .00082 * random());
-    const c = sample(end, height, .00028 + .00033 * random());
+    const goal = sums[128] * (i + random()) / count;
+    while (slot < 127 && sums[slot + 1] < goal) slot++;
+    const u = clamp(.02 + .94 * (slot + (goal - sums[slot]) / (sums[slot + 1] - sums[slot])) / 128, .02, .96);
+    // Dense along the middle, single hairs at both edges.
+    const w = .5 + .62 * (random() + random() - 1), v = lerp(along(low, u), along(high, u), w), edge = abs(2 * w - 1);
+    const middle = smoothstep(u, .06, .42), tail = smoothstep(u, .6, .96);
+    const turn = lerp(1.2, .30, smoothstep(u, 0, .34)) - (w - .32) * lerp(.5, 1.05, middle) + (random() < .08 ? 1 : .36) * (random() - .5);
+    const length = lerp(.0052, .0088, middle) * (1 - .52 * tail) * (.66 + .5 * random()), bend = .16 + .22 * random();
+    const reach = (share, angle, lift) => {
+      const x = clamp(u + share * length * cos(angle) / width, .01, .985);
+      return sample(x, clamp(v + share * length * sin(angle) / along(tall, x), .03, .97), lift);
+    };
+    const a = sample(u, clamp(v, .03, .97), 0), b = reach(.5, turn + bend, .0008 + .0008 * random()), c = reach(1, turn - .4 * bend, .00026 + .0004 * random());
     return {
-      ...tapered(thick * (.000028 + .000028 * random()) * (.62 + .38 * smoothstep(u, .04, .24)) * (1 - .55 * smoothstep(u, .5, .92)), .48 + random()), knots: [a, b, c],
+      ...tapered(thick * (.000024 + .000026 * random()) * (1 - .35 * edge) * (1 - .38 * tail) * (.72 + .28 * middle), .5 + random()), knots: [a, b, c],
     };
   });
 }

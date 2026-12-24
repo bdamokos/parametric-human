@@ -28,7 +28,7 @@ test('freckles and moles belong to the person, unless a seed says otherwise', ()
   assert.equal(skinTraits({ oil: 1 }, personOf(recipe)).seed, one);
   // The same person written another way, older, heavier or trained.
   for (const same of [{ skinHex: '#E8B99C' }, { morphs: { height_delta: -.1, muscle: 0, curvy: .2, shoulder_width: 0 } }, { face: { eye_size: .1, nose_width: .5, jaw_width: 0 } },
-    { morphs: { ...recipe.morphs, adult_age: .31, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 'older_adult' }]) assert.equal(seed(same), one, JSON.stringify(same));
+    { age: 44, morphs: { ...recipe.morphs, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 72 }]) assert.equal(seed(same), one, JSON.stringify(same));
   for (const other of [{ skinHex: '#e8b99d' }, { variant: 'male' }, { face: { nose_width: .4 } }, { morphs: { curvy: .3 } }, { asymmetry: { seed: 4 } }]) assert.notEqual(seed(other), one, JSON.stringify(other));
   assert.equal(skinTraits({ seed: 7 }, 'anyone').seed, 7);
 });
@@ -121,13 +121,15 @@ if (folder) test('living skin on a real base', async t => {
           return [name, found.sort((a, b) => b - a)[Math.floor(found.length / 20)]];
         }));
       };
-      assert.ok(Object.values(pressed({})).every(v => v === 0));
+      // Resting lids are a little closed already, which hardly presses.
+      const rest = pressed({});
+      assert.ok(Object.values(rest).every(v => v < .02), JSON.stringify(rest));
       for (const [name, open] of Object.entries(own)) {
         const full = pressed({ [name]: 1 }), half = pressed({ [name]: .5 });
         for (const [place, v] of Object.entries(full)) {
           if (open.includes(place)) assert.ok(v > .05, `${name} leaves ${place} at ${v}`);
           else assert.ok(v < .04, `${name} presses ${place} by ${v}`);
-          close(half[place], v / 2, 1e-5);
+          close(half[place], (rest[place] + v) / 2, .01);
         }
       }
       h.dispose();

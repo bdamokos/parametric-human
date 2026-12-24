@@ -1,6 +1,7 @@
 // MIT code · CC0 1.0 procedural geometry. Light bodies of a wheelchair, a power
 // chair and scooters, drawn from their records. Metres.
 import { Quaternion } from 'three';
+import { turned } from './aid-joints.mjs';
 import { builder, outline, v } from './parts.mjs';
 
 const X = v(1, 0, 0), both = [1, -1];
@@ -72,7 +73,9 @@ function wheelchair(b, thing) {
     plate(b, 'plastic', [k * (arms.x - .011), (s + arms.y) / 2 - .015, front - .285], [.002, (arms.y - s) / 2 - .03, .105]);
     b.rod('plastic', [k * x, fixed.r, fixed.z], [k * (fixed.x - .02), fixed.r, fixed.z], .015);
     b.rod('plastic', [k * x, s - .19, fixed.z], [k * x, fixed.r - .02, fixed.z], .02);
-    b.rod('plastic', [k * casters.x, low - .05, casters.z], [k * casters.x, low + .02, casters.z], .017);
+    // Close by, the frame's part of the head sits on the housing of the fork.
+    if (b.detail.close) turned(b, 'plastic', v(k * casters.x, 2 * casters.r + .0744, casters.z), v(0, 1, 0), [[0, 0], [0, .0197], [.0006, .0207], [.0320, .0207], [.0350, .0190], [.0366, .0145], [.0372, .0080], [.0372, 0]]);
+    else b.rod('plastic', [k * casters.x, low - .05, casters.z], [k * casters.x, low + .02, casters.z], .017);
     b.rod('plastic', [k * x, low, casters.z], [k * casters.x, low, casters.z], .014);
     if (thing.lever) b.rod('tyre', [k * thing.lever.x, thing.lever.y - .012, rear - .03], [k * thing.lever.x, thing.lever.y - .012, thing.lever.z - .02], .0145);
     b.rod('frame', [k * x, low, .02 * k], [-k * x, rail, .02 * k], .012);
@@ -108,7 +111,7 @@ function armrest(b, k, x, y, z, length, foot) {
 }
 
 function powerChair(b, thing) {
-  const { contacts: { seat, feet }, seat: { arms }, wheels: { fixed, casters, rear }, joystick } = thing, foot = feet.left, s = seat[1];
+  const { contacts: { seat, feet }, wheels: { fixed, casters, rear } } = thing, foot = feet.left, s = seat[1];
   shell(b, 'plastic', [[.07, .13, .22, -.045], [.11, .15, .26, -.045], [.3, .16, .29, -.045]]);
   shell(b, 'paint', [[.3, .18, .3, -.045], [.33, .2, .305, -.045], [.36, .2, .285, -.045], [.37, .18, .26, -.045]]);
   shell(b, 'plastic', [[.37, .12, .13, -.02], [s - .09, .1, .11, 0]]);
@@ -118,7 +121,6 @@ function powerChair(b, thing) {
     b.tube('plastic', [[k * .13, .2, fixed.z - .15], [k * rear.x, .2, rear.z]], .02);
     b.rod('plastic', [k * .1, fixed.r, fixed.z], [k * (fixed.x - .03), fixed.r, fixed.z], .045);
     for (const [w, d] of [[casters, 1], [rear, 1]]) b.rod('plastic', [k * w.x, .18 * d, w.z], [k * w.x, .25, w.z], .024);
-    armrest(b, k, arms.x, arms.y, arms.z - .12, .34, s - .06);
     slab(b, 'plastic', [k * foot[0], foot[1] - .009, foot[2]], [.072, .009, .12]);
     slab(b, 'fabric', [k * .1, .33, .305], [.06, .02, .08], { tilt: Math.PI / 2 + .25 });
   }
@@ -126,9 +128,6 @@ function powerChair(b, thing) {
   b.rod('plastic', [-foot[0], foot[1] - .012, foot[2] - .11], [foot[0], foot[1] - .012, foot[2] - .11], .011);
   slab(b, 'plastic', [0, s - .1, 0], [.21, .012, .2]);
   captain(b, thing, { height: .53, head: true });
-  // The box that carries the stick, at the end of the armrest.
-  const [jx, jy, jz] = joystick.at;
-  slab(b, 'plastic', [jx, jy - .046, jz], [.036, .026, .048]);
 }
 
 function scooter(b, thing) {
@@ -185,6 +184,19 @@ function tillerOf(thing, detail, materials) {
   return group;
 }
 
+// Armrests that move up and down, one with the box that carries the stick.
+function armrestsOf(thing, detail, materials) {
+  const { seat: { arms }, contacts: { seat }, joystick } = thing;
+  return both.map(k => {
+    const b = builder(detail), side = k > 0 ? 'left' : 'right', stick = joystick?.at[0] * k > 0;
+    armrest(b, k, arms.x, arms.y, arms.z - .12, .34, seat[1] - .06);
+    if (stick) { const [x, y, z] = joystick.at; slab(b, 'plastic', [x, y - .046, z], [.036, .026, .048]); }
+    const group = b.group(materials, 'armrest_' + side);
+    if (stick) group.add(stickOf(thing, detail, materials));
+    return group;
+  });
+}
+
 function stickOf({ joystick: { at, height } }, detail, materials) {
   const b = builder(detail);
   b.ball('tyre', v(0, -.004, 0), .02, [1, .7, 1]);
@@ -198,5 +210,5 @@ function stickOf({ joystick: { at, height } }, detail, materials) {
 export const bodies = { wheelchair, power_chair: powerChair, scooter };
 
 export function controls(thing, detail, materials) {
-  return [thing.tiller && tillerOf(thing, detail, materials), thing.joystick && stickOf(thing, detail, materials)].filter(Boolean);
+  return [thing.tiller && tillerOf(thing, detail, materials), ...thing.joystick && thing.seat?.arms ? armrestsOf(thing, detail, materials) : [thing.joystick && stickOf(thing, detail, materials)]].filter(Boolean);
 }

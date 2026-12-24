@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { DoubleSide, Quaternion, Raycaster, Triangle, Vector3 } from 'three';
+import { Box3, DoubleSide, Quaternion, Raycaster, Triangle, Vector3 } from 'three';
 import { parseGLB } from 'parametric-human/node';
 import { aids, createAid, moveAid, wearAid } from 'parametric-human/props/aids';
 
@@ -137,6 +137,12 @@ test('close light models show the outside of every surface', () => {
 test('a tyre is flat where it stands, also after it has turned', () => {
   const pram = createAid('pram', { level: 'preview' });
   loaded(pram, [.03, .02]);
+  // A wheel that a kerb or a ramp has raised or lowered presses on that ground, as deep as before.
+  for (const lift of [.03, -.02]) {
+    moveAid(pram, { ...still, wheels: { fixed_left: { spin: 1, lift } } });
+    const lowest = new Box3().setFromObject(pram.getObjectByName('fixed_left'), true).min.y;
+    assert.ok(Math.abs(lowest - lift) < 1e-4, `a wheel on ground at ${lift} m ends at ${lowest} m`);
+  }
   pram.userData.dispose();
 });
 
@@ -158,11 +164,13 @@ test('wear follows its seed, and none leaves the model as it was made', () => {
 });
 
 const folder = join(process.env.HUMAN_BASES ?? '', 'aids');
-for (const id of process.env.HUMAN_BASES ? ['wheelchair', 'power_chair', 'scooter', 'scooter_3w'] : []) {
+const mirrored = ([x, y, z]) => [-x, y, z], { joystick, contacts } = aids.power_chair;
+const built = { ...aids, power_chair_left: { ...aids.power_chair, joystick: { ...joystick, at: mirrored(joystick.at) }, contacts: { ...contacts, hands: { left: mirrored(contacts.hands.right), right: mirrored(contacts.hands.left) } } } };
+for (const id of process.env.HUMAN_BASES ? ['wheelchair', 'power_chair', 'power_chair_left', 'scooter', 'scooter_3w'] : []) {
   const file = join(folder, id + '.glb');
   test(`the built ${id} matches its record`, { skip: !existsSync(file) }, async () => {
     const { scene } = await parseGLB(await readFile(file));
-    assert.ok(check(scene, aids[id], .004) < 4e5);
-    if (aids[id].wheels.casters) loaded(wearAid(scene), [.02, .008]);
+    assert.ok(check(scene, built[id], .004) < 4e5);
+    if (built[id].wheels.casters) loaded(wearAid(scene), [.02, .008]);
   });
 }
