@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { AddEquation, DoubleSide, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, Vector3, ZeroFactor } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
+import { describeFigure } from 'parametric-human/export';
 import { loadHuman } from 'parametric-human/node';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -176,3 +177,23 @@ for (const file of folder ? await readdir(folder) : []) {
     }
   });
 }
+
+// Whatever reads or replaces the strands must not have to know their second layer.
+test('the blended layer of the strands follows them and is nobody else\'s concern', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'long', level: 'live' }), hair = human.lod.map(lod => lod.filter(m => m.material.name === 'Hair_long_cards'));
+  const layers = mesh => mesh.children.filter(m => m.userData.again);
+  assert.ok(hair[1].length && hair[1].every(mesh => !layers(mesh).length), 'the light level has none');
+  for (const mesh of hair[0]) {
+    const [layer] = layers(mesh);
+    assert.ok(layer && !human.lod.flat().includes(layer) && !layer.castShadow && !layer.material.depthWrite);
+    const { geometry } = mesh;
+    mesh.geometry = geometry.clone();
+    assert.equal(layer.geometry, mesh.geometry);
+    assert.equal(layer.skeleton, mesh.skeleton);
+    mesh.geometry.dispose();
+    mesh.geometry = geometry;
+  }
+  assert.ok(describeFigure(human).meshes.every(({ name }) => !/_edge/.test(name)));
+  assert.ok(describeFigure(human, { film: false }).meshes.every(({ name }) => !/_edge/.test(name)));
+  human.dispose();
+});
