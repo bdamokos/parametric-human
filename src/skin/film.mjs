@@ -66,7 +66,7 @@ export function foldRelief(mesh, open, melanin, width = 4096) {
     }
     // As in the shader, a fold draws in as it is pressed.
     const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first) * step(.054, .078, abs((floor(at / width) + .5) / width - .5));
-    data[at] = .001 * (a[at] * first + (b[at] + (calm - b[at]) * wide) * (1 + FULL * wide) * second);
+    data[at] = .001 * (a[at] * first + (b[at] * (1 - wide) + calm * wide * (1 + FULL)) * second);
   });
   const map = image(data, width, RedFormat, FloatType);
   map.name = 'Skin_folds';
