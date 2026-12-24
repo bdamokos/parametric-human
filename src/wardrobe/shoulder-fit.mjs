@@ -28,11 +28,19 @@ function reachable([x, y, twist], left) {
 // what they share. For a small turn it is the same as their average. Where four
 // joints hold a stitch, the least of them makes room: its share goes to the
 // largest of its own kind.
-function ease({ skinIndex, skinWeight }, joints) {
+function* ease({ skinIndex, skinWeight }, joints) {
   const near = joints.map(b => /^(spine|clavicle|scapula)_/.test(b.name)), slots = [0, 1, 2, 3];
   for (const side of ['l', 'r']) {
     const arm = joints.map(b => b.name === 'upperarm_' + side || /^upperarm_twist/.test(b.name) && b.name.endsWith('_' + side)), half = joints.findIndex(b => b.name === 'upperarm_half_' + side);
     if (half >= 0) for (let i = 0; i < skinIndex.count; i++) {
+      if (!(i % 8192)) yield;
+      let chest = 0, sleeve = 0;
+      for (let j = 0; j < 4; j++) {
+        const b = skinIndex.getComponent(i, j);
+        if (near[b]) chest += skinWeight.getComponent(i, j);
+        else if (arm[b]) sleeve += skinWeight.getComponent(i, j);
+      }
+      if (!chest || !sleeve) continue;
       const id = slots.map(j => skinIndex.getComponent(i, j)), w = slots.map(j => skinWeight.getComponent(i, j));
       const of = kind => w.reduce((sum, v, j) => sum + (kind[id[j]] ? v : 0), 0), held = of(near), own = of(arm);
       const share = min(held, own), given = share - share / (1 + share / .4);
@@ -116,11 +124,11 @@ function frames(points, index) {
 // turns of the shoulder as one sheet and blended between them. cut is that
 // sheet, a plain net of the whole pattern. levels holds, for each level of
 // detail, the shell and then every mesh sewn to it. grips tells that the hem stays on the waist.
-export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) {
+export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) {
   const { bones, skeleton } = figure, none = [];
   // A hanging arm rests against the clothes as cut. Let it read them first.
   solveArmClearance(skeleton, { left: 0, right: 0 });
-  for (const { attributes } of [cut, ...levels.flat().map(mesh => mesh.geometry)]) ease(attributes, skeleton.bones);
+  for (const { attributes } of [cut, ...levels.flat().map(mesh => mesh.geometry)]) yield* ease(attributes, skeleton.bones);
   // Patches are cut out when an arm is first raised. Measure the pattern
   // now, before any pose has moved it.
   const cuts = new Map(levels.flat().map(({ geometry: g }) => [g, { cut: g.attributes.position.array.slice(), lit: g.attributes.normal.array.slice() }]));
@@ -574,12 +582,13 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   const active = [[], []];
   // The arms that are raised in the present pose, with their side and how far
   // they rise along the trunk. Those that are still to be cut out are left out
-  // while somebody only asks what is missing.
-  function up(level) {
+  // while somebody only asks what is missing. `almost` counts an arm that much
+  // lower as well.
+  function up(level, almost = 0) {
     point(trunk, 'neck_01').sub(point(origin, 'spine_01')).normalize();
     return ['l', 'r'].flatMap((side, i) => {
       const rise = trunk.dot(point(along, 'lowerarm_' + side).sub(point(origin, 'upperarm_' + side)).normalize());
-      if (!smoothstep(rise, -.86, -.42)) return [];
+      if (!smoothstep(rise, -.86 - almost, -.42)) return [];
       let arm;
       patches[i].around([level], patch => { arm = patch; });
       if (!arm) return [];
@@ -597,8 +606,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       for (const [arm] of active[level].reverse()) arm.release(level);
       active[level] = [];
     },
-    // Ask for the folds of the present pose without laying them.
-    ask(level) { for (const [arm] of up(level)) arm.ask(level); },
+    // Ask for the folds of the present pose without laying them. A movement may go
+    // a degree or two further between two of the poses it is prepared from.
+    ask(level) { for (const [arm] of up(level, .015)) arm.ask(level); },
     hang(level) {
       still.multiplyMatrices(skeleton.bones[chest].matrixWorld, skeleton.boneInverses[chest]).invert();
       fresh.fill(0);

@@ -41,6 +41,7 @@ export function walkingProfile(length, speed, { caution = 0, profile = 'adult' }
     obliquity: (3.6 + 1.8 * (pace - 1)) * (1 - .7 * caution),
     pelvis: (2 + 3 * pace) * (1 - .7 * caution),
     thorax: (2 + 2 * pace) * (1 - .5 * caution),
+    elbow: 1,
     shoulder: (5 + 10 * pace) * (1 - .4 * caution),
     lean: 7 * caution,
     // Knees kept a little bent and arms held out, ready for a slip.

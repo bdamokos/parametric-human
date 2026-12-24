@@ -5,7 +5,7 @@ import { tailoredFront } from './coat-lapel.mjs';
 import { buttonhole, cuff, navalButton } from './coat-lapel-buttons.mjs';
 import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
-import { easeCollar } from './collar-skin.mjs';
+import { easingCollar } from './collar-skin.mjs';
 import { armTest } from './patterns.mjs';
 import { sleevePadding } from './sleeve-pattern.mjs';
 import { upper } from './upper.mjs';
@@ -44,10 +44,10 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
         position.setXYZ(i, p.x, p.y, p.z);
       }
     },
-    decorate(ctx) { decorate(details(ctx), ctx); },
-    finishDetails(mesh, ctx) {
+    decorate: ctx => decorate(details(ctx), ctx),
+    * finishDetails(mesh, ctx) {
       mesh.userData.padding = padding;
-      easeCollar(ctx, mesh);
+      yield* easingCollar(ctx, mesh);
     },
   });
 }
@@ -68,11 +68,11 @@ const peacoat = coat({
   color: '#293951', weave: 'melton', ease: .019, neck: -.017,
   extend: tails('peacoat'),
   cut: (x, y) => .009 * shoulderPad(x, y) + .008 * waist(x, y) + .006 * smoothstep(y, .35, .43),
-  decorate(detail, ctx) {
+  * decorate(detail, ctx) {
     const { face, strip, main, trim, reverse } = detail;
     // The fly widens to the top pair of buttons. Broad peaked lapels
     // turn out from the overlap and meet the storm collar.
-    tailoredFront(detail, ctx, true);
+    yield* tailoredFront(detail, ctx, true);
     for (const s of sides) {
       for (const [x, y] of [[.051, .059], [.059, .179]]) navalButton(ctx, face, s * x, y, brass);
       strip([s * .112, .097], [s * .127, .213], .018, shade(main, .52));

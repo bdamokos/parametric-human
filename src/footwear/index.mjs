@@ -2,7 +2,8 @@ import { Color } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { textile } from '../wardrobe/textiles.mjs';
+import { made } from '../shared/pose-grid.mjs';
+import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { pair, shell } from './construction.mjs';
 import { fitLast } from './last.mjs';
 import { blockHeel, chelsea, derby, loafer } from './leather.mjs';
@@ -29,21 +30,26 @@ function palette(spec, options) {
 function pattern(spec, decorate) {
   return {
     slots: ['feet'], options: ['color', 'trim'],
-    install({ figure, options, own }) {
+    * install({ figure, options, own }) {
       const body = skin(figure.lod[0]), points = fittedPositions(body);
       const simple = !figure.atLeast('cloth', 'woven'), build = pair(body, simple);
       const colors = palette(spec, options);
       const lasts = ['l', 'r'].map(side => fitLast(figure, points, side, spec));
       for (const last of lasts) {
+        yield;
         const ctx = build.shoe(last, colors);
         const edge = outsole(ctx, spec, colors);
+        yield;
         shell(ctx, edge, colors, spec.roll);
-        decorate(ctx, colors);
+        yield;
+        yield* made(decorate(ctx, colors));
       }
-      const material = textile('feet', own, simple, spec.weave ?? 'leather');
+      const material = yield* textileInSteps('feet', own, simple, spec.weave ?? 'leather');
       if (spec.polished) polish(material);
-      const mesh = bindGarment(figure, own(build.finish()), material);
+      yield;
+      const mesh = bindGarment(figure, own(yield* build.finish()), material);
       if (build.cords.length) motionPanel(figure, mesh, 'cords', build.cords);
+      yield;
       const restore = figure.lod.map(meshes => {
         const mesh = skin(meshes), fitted = mesh === body ? points : fittedPositions(mesh);
         const depth = i => lasts[fitted[3 * i] > 0 ? 0 : 1].depth(fitted[3 * i + 1], fitted[3 * i + 2]);

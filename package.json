@@ -22,6 +22,7 @@
     "./props/objects": "./src/props/objects.mjs",
     "./solvers/manipulation": "./src/solvers/manipulation.mjs",
     "./props/aids": "./src/props/aids.mjs",
+    "./props/luggage": "./src/props/luggage.mjs",
     "./props/holds": "./src/props/holds.mjs",
     "./solvers/hand-holding": "./src/solvers/hand-holding.mjs",
     "./solvers/sit-to-stand": "./src/solvers/sit-to-stand.mjs",

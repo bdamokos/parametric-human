@@ -1,5 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { cutGarment, fittedPositions, skinBlender } from '../garment.mjs';
+import { cutting, fittedPositions, skinBlender } from '../garment.mjs';
 import { DOWN, worldPoint } from '../math.mjs';
 import { armTest, has, waist } from './patterns.mjs';
 
@@ -105,9 +105,9 @@ export function trouserBlock(figure, body, spec, share, cut) {
 
 // Just the upper edge is cut on skin. Preserve each original corner and
 // joint mix so the edge still meets a shirt after the trunk bends.
-export function waistEdge(figure, body, belt) {
+export function* waistEdge(figure, body, belt) {
   const arm = armTest(figure, body);
-  const { geometry, inset } = cutGarment(body,
+  const { geometry, inset } = yield* cutting(body,
     (p, i) => arm(i) ? -1 : min(belt - p.y, p.y - belt + .10), { thickness: .008 });
   const { position } = geometry.attributes, mix = skinBlender(geometry.attributes);
   const edge = [];

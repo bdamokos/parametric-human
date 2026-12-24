@@ -52,19 +52,26 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
     const relieved = { ...weak, strength: weak.strength + (1 - weak.strength) * help };
     const walk = planFootsteps({ skeleton, startPos: marks[0], startYaw: marks[0].yaw, targetPos: marks.at(-1), targetYaw: marks.at(-1).yaw, waypoints: marks.slice(1, -1), speed: v, seed, variability: .8 * variability, ground: surface,
       walker: { weaker: relieved }, armSwing: { left: !holding.includes('left'), right: !holding.includes('right') } });
-    const upright = (holding.length === 2 ? 4.5 : 1.5) * degree, trace = follow(skeleton, rig, aid, arms, walk, holding, upright, most * base.weight);
-    const tips = Object.fromEntries(holding.map(side => [side, tipsAlong({ walk, side, aid, arms, height, trace })])), { lean, bow, dip } = stoopAlong({ trace, tips, aid, arms, holding, upright });
-    return { ...base, walk, tips, holding, upright, lean, bow, dip, most, duration: walk.duration, legLength: rig.legLength };
+    return { ...holdAlong({ skeleton, aid, walk, holding, most, height, arms, weight: base.weight }), ...base };
   }
   const supports = planSupports({ rig, arms, aid, pattern, weaker: weak, weight: base.weight, bearing: bearing ?? (aid.support.hands === 1 && pattern === 'three-point' ? .3 : weak.strength), route, pace: pace * (speed ? clamp(speed / .5, .6, 1.5) : 1), height, sloping: !!ground });
   return { ...base, supports, holding: sides, duration: supports.duration, legLength: rig.legLength };
+}
+
+// What the hands, the trunk and the tips do along a walk that is planned
+// already. `most` is the share of the weight that the hands take. `from` is where
+// the tips stand before the first step, { left, right }.
+export function holdAlong({ skeleton, aid, walk, holding, most = .1, height = () => 0, from = {}, arms = readArms(skeleton), weight = readPusher(rigFor(skeleton).legLength).weight }) {
+  const rig = rigFor(skeleton), upright = (holding.length === 2 ? 4.5 : 1.5) * degree, trace = follow(skeleton, rig, aid, arms, walk, holding, upright, most * weight);
+  const tips = Object.fromEntries(holding.map(side => [side, tipsAlong({ walk, side, aid, arms, height, trace, start: from[side] })])), { lean, bow, dip } = stoopAlong({ trace, tips, aid, arms, holding, upright });
+  return { aid, arms, walk, tips, holding, upright, lean, bow, dip, most, duration: walk.duration, legLength: rig.legLength, weight };
 }
 
 // Where shoulders and shoes are along the walk, HZ times a second. The figure
 // takes each pose for a moment and gets its own back.
 function follow(skeleton, rig, aid, arms, walk, holding, lean, load) {
   const before = skeleton.bones.map(b => [b.position.clone(), b.quaternion.clone()]), still = { ...walk, armSwing: false }, force = new Vector3(0, load, 0);
-  const list = Array.from({ length: Math.ceil(walk.duration * HZ) + 1 }, (_, i) => {
+  const list = Array.from({ length: Math.max(1, Math.ceil(walk.duration * HZ)) + 1 }, (_, i) => {
     const { yaw, feet, pelvis } = evaluateLocomotionPose(skeleton, still, i / HZ);
     restShoulders(skeleton, Object.fromEntries(holding.map(side => [side, { force }])));
     bendTrunk(rig, yaw, lean);
@@ -86,7 +93,7 @@ function leaning(arms, from) {
 // The tip goes with the foot on the other side: it lands with it, a little
 // ahead, and leaves the floor with it. It stands where the arm reaches it all
 // that time, and beside the own shoes.
-function tipsAlong({ walk, side, aid, arms, height, trace }) {
+function tipsAlong({ walk, side, aid, arms, height, trace, start }) {
   const partner = other(side), k = sign(side), out = arms.half + aid.support.beside.out;
   const beside = (foot, half, ahead) => {
     const c = Math.cos(foot.yaw), n = Math.sin(foot.yaw), x = k * (out + half);
@@ -114,6 +121,7 @@ function tipsAlong({ walk, side, aid, arms, height, trace }) {
     return new Vector3(x, height(x, z), z);
   };
   const stands = [list[0]?.from, ...list.map(m => m.to)].map((usual, i) => {
+    if (!i && start) return start.clone();
     const begin = list[i - 1]?.land ?? 0, next = list[i], tip = settle(usual ?? from, begin, next?.lift ?? walk.duration);
     if (!next) return tip;
     // In a tight corner it leaves the floor before the arm gets too short.
@@ -154,7 +162,7 @@ function sink(rig, { pelvis, feet, yaw }, by) {
 
 // Bend the trunk further by `lean` forwards and `side` towards the left. The
 // head stays level.
-function bendTrunk(rig, yaw, lean, side = 0) {
+export function bendTrunk(rig, yaw, lean, side = 0) {
   const { spine, neck, head } = rig, across = face(yaw), extra = share => across.clone().multiply(rotation(X, lean * share)).multiply(rotation(Z, -side * share)).multiply(across.clone().invert());
   const before = [...spine, neck, head].map(l => l && turned(l.b).multiply(l.q.clone().invert()));
   spine.forEach((link, i) => setWorld(link, extra((i + 1) / spine.length).multiply(before[i])));
@@ -230,12 +238,25 @@ export function evaluateAided(human, plan, t) {
     force = Object.fromEntries(sides.map(side => [side, weight * (supports.share[supports.frame ? 'frame' : side + 'Tip'](time)) / (supports.frame ? 2 : 1)]));
     load = Object.fromEntries(sides.map(side => [side, weight * supports.share[side + 'Foot'](time)]));
   }
+  return { ...body, time: t, lean, ...holdAids(skeleton, rig, plan, body.yaw, force, { frame, marks }), force, load };
+}
+
+// Somebody who stands after such a walk, as posed: the aid stays where it is,
+// and the hand on it.
+export function standAided(human, plan, yaw) {
+  const { skeleton } = human, { holding, weight, most, duration } = plan, rig = rigFor(skeleton), marks = Object.fromEntries(holding.map(side => [side, plan.tips[side](duration)]));
+  bendTrunk(rig, yaw, plan.lean(duration), plan.bow(duration));
+  return holdAids(skeleton, rig, plan, yaw, Object.fromEntries(holding.map(side => [side, weight * .35 * most])), { marks });
+}
+
+// Both hands, or one, on aids that stand at `marks` or on a `frame`.
+function holdAids(skeleton, rig, { aid, arms, holding, weight }, yaw, force, { frame, marks }) {
   rig.pelvis.b.updateWorldMatrix(true, true);
   // Shoulders come up under the weight on the hands, and for a handle that is
   // too high.
   const shoulder = { lift: clamp(.45 * (aid.support.bend - 34), 0, 14) }, push = Object.fromEntries(holding.map(side => [side, new Vector3(0, force[side], 0)]));
   restShoulders(skeleton, Object.fromEntries(holding.map(side => [side, { ...shoulder, force: push[side] }])));
-  const yaw = body.yaw, aids = {}, targets = {}, shoulders = Object.fromEntries(holding.map(side => [side, at(rig[side].arm.b)]));
+  const aids = {}, targets = {}, shoulders = Object.fromEntries(holding.map(side => [side, at(rig[side].arm.b)]));
   const aim = (side, { wrist, dir, normal, elbow }) => {
     // A cuff says where the elbow is.
     const back = new Vector3((aid.support.pad ? .55 : .32) * sign(side), -.45, -.5).applyQuaternion(face(yaw));
@@ -253,6 +274,5 @@ export function evaluateAided(human, plan, t) {
   const options = { spine: false, forearmRadius: .062 * (arms.upper + arms.fore) };
   const hands = holding.length === 2 ? solveTwoHandTargets(skeleton, targets.left, targets.right, options) : { [holding[0]]: solveHandChain(skeleton, holding[0], targets[holding[0]], options) };
   rig.pelvis.b.updateWorldMatrix(true, true);
-  return { ...body, time: t, lean, hands, aids, force, load };
+  return { hands, aids };
 }
-

@@ -164,20 +164,29 @@ test('on a stair the trunk comes over the leg that carries it, also when the oth
   }
 });
 
-const woman = process.env.HUMAN_BASES && join(process.env.HUMAN_BASES, 'female_base.glb');
-test('the foot that starts up a stair does not kick back behind the body', { skip: !(woman && existsSync(woman)) && 'set HUMAN_BASES to the folder with the GLB files' }, async t => {
-  const human = assembleHuman(await loadHuman(woman), { wardrobe: ['oxford_shoes'] });
-  t.after(() => human.dispose());
-  const { skeleton } = human, at = n => skeleton.getBoneByName(n).getWorldPosition(new Vector3());
-  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, seed: 2, ground: groundStairs({ rise: .17, run: .29, count: 5, start: 1 }) });
-  const { side: [k], lift, land } = plan.steps.find(({ to }) => to.position.z > 1);
-  let most = 0;
-  for (let s = lift; s < land; s += 1 / 60) {
-    evaluateLocomotionPose(skeleton, plan, s);
-    const shin = at('calf_' + k).sub(at('foot_' + k));
-    most = Math.max(most, Math.atan2(shin.z, shin.y) * deg);
+const bases = process.env.HUMAN_BASES && ['female', 'male'].map(name => join(process.env.HUMAN_BASES, name + '_base.glb'));
+test('the foot that starts up a stair neither kicks back behind the body nor shoots off the ground', { skip: !bases?.every(existsSync) && 'set HUMAN_BASES to the folder with the GLB files' }, async t => {
+  for (const [file, climbs] of [[bases[0], [[.17, .29, 4, 2], [.17, .29, 4, 6], [.18, .28, 3.65, 1]]], [bases[1], [[.18, .28, 3.95, 1], [.17, .29, 4, 0]]]]) {
+    const human = assembleHuman(await loadHuman(file), { wardrobe: ['oxford_shoes'] });
+    t.after(() => human.dispose());
+    const { skeleton } = human, at = n => skeleton.getBoneByName(n).getWorldPosition(new Vector3());
+    for (const [rise, run, z, seed] of climbs) {
+      const plan = planFootsteps({ skeleton, targetPos: { x: 0, z }, seed, armSwing: false, ground: groundStairs({ rise, run, count: 5, start: 1 }) });
+      const { side: [k], lift, land } = plan.steps.find(({ to }) => to.position.z > 1), knees = [], D = 1 / 60;
+      let shins = 0, off = 0;
+      for (let s = lift - 3 * D; s < land + 3 * D; s += D) {
+        evaluateLocomotionPose(skeleton, plan, s);
+        const knee = at('calf_' + k), shin = knee.clone().sub(at('foot_' + k));
+        shins = Math.max(shins, Math.atan2(shin.z, shin.y) * deg);
+        knees.push(knee);
+        // How far the knee is from where it would be, had it gone on evenly.
+        if (knees.length > 2) off = Math.max(off, 1000 * knee.clone().add(knees.at(-3)).addScaledVector(knees.at(-2), -2).length());
+      }
+      const climb = `${rise} x ${run} m, z ${z}, seed ${seed}`;
+      assert.ok(shins < 68, `the shin swings ${shins} degrees back: ${climb}`);
+      assert.ok(off < 25, `the knee jumps ${off} mm out of its way: ${climb}`);
+    }
   }
-  assert.ok(most < 68, `the shin swings ${most} degrees back`);
 });
 
 test('someone who brings both feet on to every tread does not go down like clockwork', () => {

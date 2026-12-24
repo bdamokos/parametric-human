@@ -2,7 +2,7 @@ import {
   DataTexture, DoubleSide, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter,
   MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, Vector2, Vector3,
 } from 'three';
-import { fabrics, swatch } from './materials.mjs';
+import { fabrics, swatch, weaving } from './materials.mjs';
 
 // On a closed loop (e.g. the sash knot), the circumference varies from
 // a flattened end to the rounded middle. Unwrap along the hidden join.
@@ -178,6 +178,12 @@ export function withHardware(geometry, material) {
 function seenSide(shader) {
   shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>',
     'transformedNormal = faceforward(transformedNormal, mvPosition.xyz, transformedNormal);\n#include <shadowmap_vertex>');
+}
+
+// The same for a garment made in short steps, which weaves the swatch in steps too.
+export function* textileInSteps(slot, own, simple, weave = 'cotton', ...look) {
+  if (!simple) yield* weaving(weave);
+  return textile(slot, own, simple, weave, ...look);
 }
 
 export function textile(slot, own, simple, weave = 'cotton', color = 0xffffff, vertexColors = true) {

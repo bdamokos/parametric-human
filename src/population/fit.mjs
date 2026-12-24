@@ -21,9 +21,10 @@ export const TOLERANCE = Object.freeze({
   eyeHeight: .008,
 });
 // The length and breadth of the head have a face trait each and don't touch the
-// rest of the body. Weight follows from stature and body mass index.
+// rest of the body. The tape around it sets the size of the head, and a trait
+// makes up what its shape still lacks. Weight follows from stature and body mass index.
 const REPORTED = ['headLength', 'headBreadth', 'eyeHeight', 'weight'];
-const SKULL = { headBreadth: 'skull_width', headLength: 'skull_length' };
+const SKULL = { headBreadth: 'skull_width', headLength: 'skull_length', headCircumference: 'skull_fullness' };
 // Finer than the skin mesh and the soft parts of a body can be read, a small
 // tolerance would only outweigh the others.
 const FINEST = .004, MASS = .5;
@@ -134,7 +135,7 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     fat = Math.min(Math.max(STEPS[i - 1] + (want.bmi - mass[i - 1]) / (mass[i] - mass[i - 1]), -1), 2);
   }
   // The stoop and the lost height of an older person count in every measure.
-  const years = age ? { age: Math.min(Math.max(age, AGE[0]), AGE[1]), ...look.ageing && { ageing: look.ageing } } : {};
+  const old = age ?? look.age, years = { ...old && { age: Math.min(Math.max(old, AGE[0]), AGE[1]) }, ...look.ageing && { ageing: look.ageing } };
   const morphs = Object.fromEntries(Object.entries({ ...look.morphs, ...flesh(fat) })
     .filter(([, v]) => v).map(([name, v]) => [name, +v.toFixed(3)]));
 
@@ -145,11 +146,15 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     return usual / (FIRST[name] ?? 1) * (aside.has(name) ? 5 : 1);
   };
   const free = Object.entries(SKULL).filter(([name, trait]) => want[name] && look.face?.[trait] === undefined);
+  // The traits that bring the skull to its measures from where it is.
+  const shape = (now, measured, size) => Object.fromEntries(free.map(([name, trait]) => [trait, +Math.min(Math.max(
+    (now[trait] ?? 0) + (want[name] - measured[name]) / size / SKULLS[trait], -1), 1).toFixed(2)]));
   let theta = new Float64Array(n), last, best, skull = {};
   for (let round = 0; round <= steps; round++) {
-    const recipe = { ...recipeOf(theta, morphs), ...years, ...free.length && { face: skull } }, measured = measure(base, recipe);
+    const recipe = { ...recipeOf(theta, morphs), ...years, ...free.length && { face: skull } }, whole = measure(base, recipe);
+    const measured = { ...whole, headCircumference: whole.headCircumference - SKULLS.skull_fullness * (skull.skull_fullness ?? 0) * recipe.heightScale };
     const miss = rows.reduce((sum, { name }) => sum + ((want[name] - measured[name]) / tolerance(name)) ** 2, 0) / Math.max(rows.length, 1);
-    if (!best || miss < best.miss) best = { recipe, measured, miss };
+    if (!best || miss < best.miss) best = { recipe, measured: whole, miss };
     if (round === steps || last && miss > .97 * last.miss && miss <= last.miss) break;
     // Learn from the last step how this body answers (Broyden).
     if (last) {
@@ -177,8 +182,13 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     add(unit(CURVY), 0, 1 / .5 ** 2);
     for (const [p, q, sd] of TIES) add(unit(p, q), 0, 1 / sd ** 2);
     theta = solve(a, b).map((v, k) => Math.min(Math.max(v, bounds[k][0]), bounds[k][1]));
-    skull = Object.fromEntries(free.map(([name, trait]) => [trait, +Math.min(Math.max(
-      (skull[trait] ?? 0) + (want[name] / Math.exp(theta[0]) - measured[name] / recipe.heightScale) / SKULLS[trait], -1), 1).toFixed(2)]));
+    skull = shape(skull, Object.fromEntries(free.map(([name]) => [name, whole[name] * Math.exp(theta[0]) / recipe.heightScale])), Math.exp(theta[0]));
+  }
+  for (let k = 0; k < 3 && free.length; k++) {
+    const { recipe, measured } = best, face = shape(recipe.face, measured, recipe.heightScale);
+    if (free.every(([, trait]) => Math.abs(face[trait] - (recipe.face[trait] ?? 0)) < .03)) break;
+    const next = { ...recipe, face };
+    best = { recipe: next, measured: measure(base, next) };
   }
   const residuals = {}, beyond = [];
   for (const [name, value] of Object.entries(want)) {
