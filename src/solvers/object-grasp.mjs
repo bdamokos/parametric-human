@@ -68,15 +68,27 @@ function cap({ skin, scale, size, spec, side }, wider) {
     const { values } = planHandshape(model.skeleton, side, 'tripod');
     relax(skin, values, values.slice(), goals, { steps: 24, loose: 2, stride: .055 });
     const point = name => patchPoint(skin, patch(skin, name));
-    const centre = point('thumb.pad').lerp(point('index.pad').lerp(point('middle.pad'), .5), .5);
+    // Orient the cap in the opening between the three pads. Keeping
+    // the palm horizontal instead can put the thumb under the skirt.
+    const thumb = point('thumb.pad'), pair = point('index.pad').lerp(point('middle.pad'), .5);
+    const across = thumb.clone().sub(pair).normalize();
+    const up = model.palm.normal.clone().negate();
+    up.addScaledVector(across, -across.dot(up)).normalize();
+    const forward = model.palm.along.clone().addScaledVector(up, -model.palm.along.dot(up)).normalize();
+    const turn = basis(up.clone().cross(forward), up).invert();
+    const centre = thumb.lerp(pair, .5);
     const normal = new Vector3(0, -1, 0);
-    const turn = handFrame(model, new Vector3(0, 0, 1), normal);
     const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(centre.applyQuaternion(turn), -scale);
     // Keep the pad targets on the cap as the palm moves down. A target
     // measured in hand coordinates before seating follows the wrist.
     const held = [0, 1, 2, 3];
-    const spots = held.map(i => ({ place: DIGITS[i] + '.pad', normal,
-      point: vec(part.center ?? [0, 0, 0]), slide: 1e4 }));
+    const spots = held.map(i => {
+      const place = DIGITS[i] + '.pad';
+      const radial = point(place).applyQuaternion(turn).multiplyScalar(scale).add(wrist)
+        .sub(vec(part.center ?? [0, 0, 0])).setY(0).normalize();
+      const target = vec(part.center ?? [0, 0, 0]).addScaledVector(radial, part.radius);
+      return { place, normal, point: target, slide: 1.2 };
+    });
     return { wrist, turn, values, normal, narrow: true, held, spots,
       open: mix(values, restingHand(model), .32), retreat: new Vector3(0, .057, -.012) };
   }
