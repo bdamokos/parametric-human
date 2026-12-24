@@ -12,7 +12,7 @@ import { firstCrossing } from './support/clearance.mjs';
 import { cover } from './support/cover.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-const hats = ['beanie', 'baseball_cap', 'fedora', 'sun_hat', 'bucket_hat', 'flat_cap'];
+const hats = ['beanie', 'baseball_cap', 'fedora', 'sun_hat', 'bucket_hat', 'flat_cap', 'headscarf'];
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 

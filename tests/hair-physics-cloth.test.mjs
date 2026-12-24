@@ -8,6 +8,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createHairPhysics } from 'parametric-human/solvers/hair-physics';
 import { crossingTest } from './support/clearance.mjs';
+import { check } from './support/known.mjs';
 import { outfits, relaxed } from './support/worn.mjs';
 
 // Loose hair over the highest and sharpest things that people wear. Each figure
@@ -65,7 +66,7 @@ function torn(cards) {
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   let base;
-  for (const [hair, look, pattern] of surfaces[file.split('_')[0]] ?? []) test(file + ' ' + hair + ' moves over the ' + look, async () => {
+  for (const [hair, look, pattern] of surfaces[file.split('_')[0]] ?? []) test(file + ' ' + hair + ' moves over the ' + look, async t => {
     base ??= await loadHuman(join(folder, file));
     const { human, physics, cards, clear, read } = wear(base, hair, look, pattern);
     const go = (pose, dt = 1 / 60) => { human.setPose(pose); physics.step(dt); };
@@ -77,7 +78,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       physics.settle();
       clear('settled at ' + angles);
       const { most, open } = torn(cards);
-      assert.ok(most < .04 && open < .004, 'locks torn by ' + (1000 * most).toFixed(0) + ' mm, ' + (100 * open).toFixed(2) + ' % at ' + angles);
+      await check(t, most < .04 && open < .004, 'locks torn by ' + (1000 * most).toFixed(0) + ' mm, ' + (100 * open).toFixed(2) + ' % at ' + angles);
     }
     // Settled hair stays where it is.
     const still = read();

@@ -89,7 +89,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     ctx.expression = {name: shifted[name] for name in ctx.expression}
     brows.expressions(source, ctx.rest, ctx.eyes, ctx.expression)
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
-    smile.lift(ctx.source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression)
+    smile.lift(ctx.source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     ctx.rest = smile.calm(ctx.rest, ctx.expression)
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
