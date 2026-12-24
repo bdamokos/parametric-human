@@ -14,7 +14,7 @@ const RISE = { ahead: .06, up: .28, hold: .08, down: .42 };  // Brows set off be
 const LASTS = RISE.up + RISE.hold + RISE.down;
 const OFTEN = { main: .55, first: .2, other: .12 };          // How many of these stresses a typical speaker marks with the brows.
 const SIZE = .42, INNER = .8, WIDE = .6;                     // Lift of the arch, and the share of it that inner ends and upper lids take.
-const APART = .5, BLINKS = 1, LONG = 1.3;                    // Least time between two brow moves, two blinks, and before a blink within a phrase.
+const APART = .5, BLINKS = 1, LONG = 1.3, LULL = [2, 4.2];   // Least time between two brow moves, two blinks, and before a blink within a phrase, and the time to one that nothing calls for.
 const STANCE = { ahead: .2, takes: .5, brows: .3, lids: .25 }; // How far brows and lower lids go from phrase to phrase at most, and how fast.
 // Looks aside, about 17 a minute (30 speakers of BEAT): off between two phrases, and back in the next.
 const ASIDE = { often: .6, before: .25, lasts: .55, spread: .6, yaw: 8, up: 7, more: 5 };
@@ -24,7 +24,7 @@ const SQUEEZE = .2;                                          // Lower lids rise 
 // how much this speaker moves the brows, next to a typical one.
 export function planFace({ beats, phrases }, brows, seed) {
   const raises = { from: [], size: [] }, stance = { from: [], brows: [], lids: [] }, blinks = [], glances = [];
-  const [often, size, lids, when, high, tight, look, way] = [40, 41, 42, 43, 44, 45, 46, 47].map(channel => keyOf(seed, channel));
+  const [often, size, lids, when, high, tight, look, way, lull] = [40, 41, 42, 43, 44, 45, 46, 47, 48].map(channel => keyOf(seed, channel));
   // Every chance that passes makes the next one likelier, or some faces would rest for whole sentences.
   const grown = missed => .7 + .8 * missed;
   let calm = 0, awake = 0, met = 0;
@@ -40,6 +40,14 @@ export function planFace({ beats, phrases }, brows, seed) {
     raises.from.push(from);
     raises.size.push(SIZE * brows * (.75 + .5 * draw(size, i)) * (strength === 1 ? 1 : .65));
   });
+  let last = 0;
+  const fill = t => {
+    for (;;) {
+      const next = last + LULL[0] + (LULL[1] - LULL[0]) * draw(lull, blinks.length);
+      if (next > t - BLINKS) return;
+      blinks.push(last = next);
+    }
+  };
   const close = (t, share, slot) => {
     if (t - (blinks.at(-1) ?? -Infinity) < BLINKS) return;
     if (draw(lids, slot) >= share * grown(awake)) {
@@ -47,7 +55,8 @@ export function planFace({ beats, phrases }, brows, seed) {
       return;
     }
     awake = 0;
-    blinks.push(t);
+    fill(t);
+    blinks.push(last = t);
   };
   const settle = (t, up, narrow) => {
     stance.from.push(t);
@@ -71,7 +80,10 @@ export function planFace({ beats, phrases }, brows, seed) {
     glances.push({ from, until: max(from + ASIDE.lasts, phrases[i + 1].start) + ASIDE.spread * draw(look, 2 * i + 1),
       yaw: (side < .5 ? -1 : 1) * (ASIDE.yaw + ASIDE.more * abs(2 * side - 1)), pitch: ASIDE.up * (rise < .6 ? -rise / .6 : (rise - .6) / .4) });
   });
-  if (phrases.length) settle(phrases.at(-1).end, 0, 0);
+  if (phrases.length) {
+    fill(phrases.at(-1).end + BLINKS);
+    settle(phrases.at(-1).end, 0, 0);
+  }
   return { raises, stance, blinks, glances };
 }
 

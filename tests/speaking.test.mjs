@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { claimSpeech, createChannelMixer, planSpeech, readSpeaking, readSpeech, sampleUpperFace, sampleViseme, SPEAKING } from 'parametric-human/solvers';
+import { claimSpeech, createChannelMixer, createIdleLife, planSpeech, readSpeaking, readSpeech, sampleUpperFace, sampleViseme, SPEAKING } from 'parametric-human/solvers';
 import { body } from './support/mouth.mjs';
 import { random, sentences, utter } from './support/speech.mjs';
 
@@ -82,12 +82,11 @@ test('brows and lids move without a jump and come to rest', () => {
   }
 });
 
-test('speech blinks where a phrase ends or before its main word, on top of the mood', () => {
+test('speech blinks mostly where a phrase ends or before its main word, on top of the mood', () => {
   const people = Array.from({ length: 60 }, (_, seed) => planSpeech(sounds, { seed })), all = people.flatMap(({ face }) => face.blinks);
   assert.ok(all.length > 30 && people.every(({ face }) => face.blinks.every((t, i) => !i || t - face.blinks[i - 1] >= 1)));
-  for (const { face, phrases, beats } of people) for (const t of face.blinks) {
-    assert.ok(phrases.some(({ end }) => t > end - .06 && t < end + .11) || beats.some(beat => beat.strength === 1 && Math.abs(beat.t - .3 - t) < 1e-9));
-  }
+  const called = people.flatMap(({ face, phrases, beats }) => face.blinks.filter(t => phrases.some(({ end }) => t > end - .06 && t < end + .11) || beats.some(beat => beat.strength === 1 && Math.abs(beat.t - .3 - t) < 1e-9)));
+  assert.ok(called.length > .6 * all.length);
   const plan = people.find(({ face }) => face.blinks.length > 1), mixer = createChannelMixer({ layers: { speech: {} } }), { frame } = claimSpeech(mixer, plan);
   const lids = t => mixer.mix(t, { morphs: { blink: 1, expr_brow_raise: .2 } }, { speech: frame }).morphs;
   for (let t = 0; t < plan.end; t += .02) assert.ok(lids(t).blink === 1 && lids(t).expr_brow_raise >= .2);
@@ -105,5 +104,20 @@ test('glances turn the eyes away from a target for a moment', () => {
     };
     for (const { from, until } of plan.face.glances) assert.ok(aside((from + until) / 2) >= 8 && aside(from - .05) < .01 && aside(until + .2) < .01);
     assert.ok(aside(plan.end) < .01);
+  }
+});
+
+test('a speaker with idle life never goes long without a blink, and never blinks twice at once', () => {
+  for (let seed = 0; seed < 8; seed++) {
+    const plan = planSpeech(readSpeech(Array(4).fill(text).join(' '), { format: 'ipa' }), { seed }), mixer = createChannelMixer({ layers: { speech: {} } });
+    const { frame } = claimSpeech(mixer, plan), idle = createIdleLife({ seed, seekable: true }), shut = [];
+    let was = 0;
+    for (let t = plan.start; t < plan.end; t += .02) {
+      const { blink } = idle.sample(t, { mixer, layers: { speech: frame } }).pose.morphs;
+      if (blink > .9 && was <= .9) shut.push(t);
+      was = blink;
+    }
+    const gaps = shut.slice(1).map((t, i) => t - shut[i]);
+    assert.ok(shut[0] < 5 && gaps.every(gap => gap > .8 && gap < 5.5), gaps.map(gap => gap.toFixed(1)).join(' '));
   }
 });
