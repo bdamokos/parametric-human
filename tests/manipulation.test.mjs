@@ -489,6 +489,11 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
     }
     if (stature) check(plan.contact + .25 * (plan.release - plan.contact));
     if (object.motion.rise) {
+      // The arm must not pull the thumb through the vessel as it lets go.
+      for (let t = .2; t < .5; t += .05) {
+        const side = hand === 'left' ? 'right' : 'left', gaps = objectContact(human, side, object.parts, plan.sample(plan.release + t));
+        assert.ok(Math.min(...Object.values(gaps).flatMap(Object.values)) > -.001, `${side} hand drags at ${plan.release + t}`);
+      }
       const last = check(plan.duration);
       const [x, y] = last.moving.position;
       const lid = object.parts.find(p => p.id === object.handles[0].part);
