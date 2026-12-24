@@ -5,9 +5,10 @@ import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 import { HANDSHAPES, known, makeRoom, preparedHandshape } from '../shared/hand-library.mjs';
 import { DIGITS, anglesOf, handModel, pointDigits } from '../shared/hand-model.mjs';
 import { fitDigits, handSkin, relax, restingHand } from '../shared/hand-contact.mjs';
+import { anyLongNails } from '../shared/nail-reach.mjs';
 import { expectNames, SHOULDER_CONTROLS } from '../shared/pose-names.mjs';
 import { shoulderGirdle, stretchFor } from '../shared/shoulder-girdle.mjs';
-import { preparedWrap } from './handshapes.mjs';
+import { planHandshape, planWrap, preparedWrap } from './handshapes.mjs';
 import { partDistance } from './part-distance.mjs';
 import { directionAt, pointAt } from './rigid-motion.mjs';
 
@@ -558,8 +559,10 @@ function poseDigits(arm, grasp) {
     pointDigits(model, arm, grasp.directions, strength);
     return driven(model);
   }
+  const long = spare(model, grasp, arm);
   let values;
-  if (type === 'pinch') values = pinch(model);
+  if (long) values = long;
+  else if (type === 'pinch') values = pinch(model);
   else if (type === 'cylinder') {
     const radius = grasp.radius / v().setFromMatrixScale(arm.hand.matrixWorld).x;
     values = fitDigits(model, 'cylinder', makeRoom(model, preparedWrap(model, radius) ?? wrapped(model, radius)));
@@ -569,6 +572,16 @@ function poseDigits(arm, grasp) {
   else values = anglesOf(model, known(model, presets[type].angles));
   model.apply(values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
   return driven(model);
+}
+
+// Long nails close another way round, found once for each hand and object.
+const spared = new WeakMap();
+function spare(model, { type, radius }, arm) {
+  if (type !== 'pinch' && type !== 'cylinder' || !anyLongNails(model.skeleton, model.side) || !handSkin(model.skeleton, model.side)) return null;
+  if (!spared.has(model)) spared.set(model, new Map());
+  const own = spared.get(model), key = type === 'pinch' ? type : Math.round(1e5 * radius / v().setFromMatrixScale(arm.hand.matrixWorld).x);
+  if (!own.has(key)) own.set(key, (type === 'pinch' ? planHandshape(model.skeleton, model.side, 'pad_pinch') : planWrap(model.skeleton, model.side, key / 1e5)).values);
+  return own.get(key);
 }
 
 const driven = model => model.hinges.filter(h => /_0[123]$/.test(h.name)).length;

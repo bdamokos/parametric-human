@@ -766,6 +766,7 @@ export default {
     "proportions",
     "face",
     "asymmetry",
+    "restingHands",
     "level",
     "pupilSize"
   ],
@@ -826,6 +827,7 @@ export default {
       "createStudioLights",
       "definePart",
       "measureDevice",
+      "nailTemplate",
       "planLevel"
     ],
     "./solvers": [

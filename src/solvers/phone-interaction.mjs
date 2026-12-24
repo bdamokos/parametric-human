@@ -3,7 +3,9 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
 import { PHONE_HOLDS, planPhoneHold } from './phone-hold.mjs';
 import { reachThumb } from './thumb-reach.mjs';
+import { fitDigits } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
+import { longNails, nailEnd, nailGap } from '../shared/nail-reach.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { sampleHandTremor, sampleMotorNoise } from './motor-variability.mjs';
 
@@ -264,13 +266,27 @@ function cradle(ctx, side, goal) {
     { spine: false }
   );
   hold.model.apply(hold.values);
-  const pad = reachThumb(hold.model, {
-    target,
-    normal: axis(0, 0, 1),
-    home: hold.thumb,
-    support: (normal, rise) => support('thumb_03' + suffix, normal, rise),
-  });
-  return { arm, pad };
+  const reach = (target, tap) =>
+    reachThumb(hold.model, {
+      target,
+      normal: axis(0, 0, 1),
+      home: hold.thumb,
+      support: (normal, rise) => support('thumb_03' + suffix, normal, rise),
+      tap,
+    });
+  // A pad behind a long nail only gets to the glass with the thumb laid flat.
+  // Where that is out of reach the thumb taps with its nail, at every key.
+  let tap = 'pad';
+  const nail = longNails(skeleton, 'thumb', side[0]);
+  if (nail.length) {
+    const key = [side, ctx.both, ctx.typing, goal?.area.length, 'tap'].join();
+    if (!ctx.holds.has(key)) ctx.holds.set(key, (goal?.area ?? [target]).some(point => {
+      const missed = reach(point).distanceTo(point);
+      return missed > 0.0005 || nailGap(nail, figure.bones['thumb_03' + suffix], point, axis(0, 0, 1)).gap < 0;
+    }) ? 'nail' : 'pad');
+    tap = ctx.holds.get(key);
+  }
+  return { arm, pad: reach(target, tap), tap };
 }
 
 // A hand that types with one finger: the index finger reaches out, the others
@@ -283,8 +299,17 @@ const POINTING = {
   pinky: { mcp: 69, pip: 79, dip: 44, spread: -9 },
 };
 
+// The same with long nails: the finger lies down until its nail is clear, and
+// the others lift off the glass.
+const LYING = {
+  index: { mcp: -14, pip: 4, dip: -2, spread: 4 },
+  middle: { mcp: 14, pip: 62, dip: 30, spread: 2 },
+  ring: { mcp: 18, pip: 68, dip: 32, spread: -3 },
+  pinky: { mcp: 20, pip: 70, dip: 32, spread: -9 },
+};
+
 function pointFinger(ctx, side, goal) {
-  const { figure, axis, support } = ctx;
+  const { figure, axis, support, holds } = ctx;
   const s = signOf(side),
     { skeleton } = figure,
     suffix = '_' + side[0];
@@ -296,15 +321,38 @@ function pointFinger(ctx, side, goal) {
     .clone()
     .addScaledVector(dir, -1.6 * length)
     .addScaledVector(axis(0, 1, 0), 0.017);
+  const nail = longNails(skeleton, 'index', side[0]), key = side + ' index';
+  const upright = anglesOf(model, POINTING), lying = anglesOf(model, { ...POINTING, ...LYING });
   let arm, pad;
+  if (nail.length && !holds.has(key)) {
+    // The pose of the hand over the glass is the same at every key.
+    let low = 0, high = 1;
+    for (let i = 0; i < 10; i++) {
+      const share = i ? 0.5 * (low + high) : 1;
+      arm = solveHandChain(skeleton, side, { position, fingerDir: dir, palmNormal: palm }, { spine: false });
+      model.apply(upright.map((value, k) => MathUtils.lerp(value, lying[k], share)));
+      const { gap } = nailGap(nail, model.digits.index.at(-1).bone, support('index_03' + suffix, goal.normal), goal.normal);
+      if (gap > 0.0005) high = share;
+      else if (!i) break;
+      else low = share;
+    }
+    holds.set(key, fitDigits(model, 'pointing', upright.map((value, k) => MathUtils.lerp(value, lying[k], high))));
+  }
+  const values = holds.get(key) ?? upright;
+  let tap = 'pad';
   for (let i = 0; i < 6; i++) {
     arm = solveHandChain(skeleton, side, { position, fingerDir: dir, palmNormal: palm }, { spine: false });
-    model.apply(anglesOf(model, POINTING));
+    model.apply(values);
     pad = support('index_03' + suffix, goal.normal);
+    // A nail that is still lower taps in its place.
+    if (nail.length) {
+      const end = nailEnd(nail, model.digits.index.at(-1).bone, goal.normal.clone().negate());
+      if (end.dot(goal.normal) < pad.dot(goal.normal)) [pad, tap] = [end, 'nail'];
+    }
     if (pad.distanceTo(goal.point) < 0.00001) break;
     position.add(goal.point).sub(pad);
   }
-  return { arm, pad };
+  return { arm, pad, tap };
 }
 
 // A shared hinge prevents the nail from rolling as individual links swing.
@@ -581,7 +629,10 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
         if (!camera) tap.lift = 0.006 * Math.sin(Math.PI * t * 1.62) ** 2;
       }
       const target = world(local);
-      goals[side] = { ...tap, target, normal, point: target.clone().addScaledVector(normal, tap.lift) };
+      // The part of the screen that this thumb works in.
+      const s = signOf(side), [near, far, low, high] = plan.typing ? [both ? 0.06 : -0.04, both ? 0.32 : 0.24, 0.66, 0.8] : [0.04, 0.2, 0.4, 0.74];
+      const area = phone.keypad.length || !plan.typing && options.mode !== 'scroll' ? [target] : [near, far].flatMap(u => [low, high].map(v => world(phone.screenPoint(0.5 + s * u, v))));
+      goals[side] = { ...tap, area, target, normal, point: target.clone().addScaledVector(normal, tap.lift) };
     }
     const ctx = {
       ...plan,
@@ -602,9 +653,11 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       const goal = goals[side],
         index = pointing && side === active;
       const solve = (cameraButton || plan.filming) && landscape ? cameraGrip : index ? pointFinger : cradle;
-      const { arm, pad } = solve(ctx, side, goal);
+      const { arm, pad, tap = 'pad' } = solve(ctx, side, goal);
       hands[side] = arm;
-      if (goal) contacts[side] = { ...goal, pad, digit: index ? 'index' : 'thumb', error: pad.distanceTo(goal.point) };
+      if (!goal) continue;
+      const { area, ...asked } = goal;
+      contacts[side] = { ...asked, pad, tap, digit: index ? 'index' : 'thumb', error: pad.distanceTo(goal.point) };
     }
     if (!both && !pointing && options.freeHand !== 'busy') solveFingerGrasp(figure.skeleton, other(holder), 'relaxed');
     const device = phone.root;

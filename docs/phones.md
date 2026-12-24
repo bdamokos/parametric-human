@@ -53,7 +53,7 @@ In a mode for one hand the other one relaxes. `freeHand: 'busy'` leaves it as th
 
 For a continuous take use `motion.sample(t, { mode: 'film', hand: 'left' })`. The timer reads elapsed scene seconds. The thumb rests beside the stop control, so there are no repeated shutter presses or tap contacts. Use `view.image` for the viewfinder content. Recording is a screen animation and does not access a camera or write a video file.
 
-Each frame includes `pose`, `hands`, `centre`, `contacts` and the optional `display`. For each active hand, `target` is the world-space contact point, `point` includes the planned lift, and `pad` is the measured distal skin position. `error` is the residual distance to `point` in metres. Check it when using unusual body proportions or a custom thumb sequence. Use `samplePhoneGesture(t, options)` for the device-independent gesture timing and normalized paths before keyboard layout and skin fitting.
+Each frame includes `pose`, `hands`, `centre`, `contacts` and the optional `display`. For each active hand, `target` is the world-space contact point, `point` includes the planned lift, and `pad` is the measured distal skin position. `tap` is `'pad'`, or `'nail'` where a [long nail](hands.md#nails) is in the way of the pad and touches the glass itself. `error` is the residual distance to `point` in metres. Check it when using unusual body proportions or a custom thumb sequence. Use `samplePhoneGesture(t, options)` for the device-independent gesture timing and normalized paths before keyboard layout and skin fitting.
 
 ## Script a conversation
 

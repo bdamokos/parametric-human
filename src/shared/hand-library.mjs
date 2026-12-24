@@ -1,5 +1,6 @@
 // Handshapes as relationships: rough joint angles, which places touch and
 // which digits move first. planHandshape finds the angles for one figure's hand.
+import { createRandom } from '../population/math.mjs';
 import { FINGERS, anglesOf, handLengths } from './hand-model.mjs';
 import PREPARED from './handshape-angles.mjs';
 
@@ -12,12 +13,19 @@ const merge = (...parts) => parts.reduce((all, part) => {
   for (const [digit, controls] of Object.entries(part)) all[digit] = { ...all[digit], ...controls };
   return all;
 }, {});
+// A clenched hand: the fingers squeeze each other and sink into the palm. The
+// bones of the outer palm are shorter, so ring and little finger bend less at
+// the knuckle and all four end up nearly level. The thumb lies across index and
+// middle finger, its end on the ring finger.
+const clenched = { digits: .0016, palm: .0028, angles: merge(four(finger(88, 108, 80, -12), finger(88, 108, 80, -3), finger(75, 108, 80, 8), finger(66, 108, 80, 16)), cupped(5, 14)) };
+const clench = { lead: FINGERS, angles: merge(closed, cupped(5, 14), { thumb: { abduct: 4, flex: 35, roll: -8, mcp: 15, ip: 70 } }),
+  contacts: [{ a: 'thumb.pad', b: 'ring.middle.radial', slide: .4, face: .03, gap: -.0015 }], press: { ...clenched, angles: merge(clenched.angles, { thumb: { abduct: 8, flex: 24, roll: 4, mcp: 38, ip: 60 } }) } };
 // Fingers that have nothing to hold bend loosely, each a little further than the last.
 const loose = merge({ middle: finger(50, 68, 30, 0), ring: finger(54, 74, 34, -3), pinky: finger(54, 76, 34, -6) }, cupped(3, 8));
-const across = { thumb: { abduct: 22, flex: 34, roll: 26, mcp: 40, ip: 40 } };
 
 // lead: the digits that take their place first. Later ones close over them.
 // gap: the space between two places, in metres on the unscaled hand.
+// press: how far the flesh gives, in metres, on the way to tighter angles.
 // settle: the fingers lie side by side, as close as the skin of a hand allows.
 export const HANDSHAPES = {
   relaxed: { settle: true, angles: merge(four(finger(23, 23, 8, 1), finger(28, 27, 10, 0), finger(28, 34, 12, 1), finger(32, 38, 15, 7)),
@@ -25,8 +33,7 @@ export const HANDSHAPES = {
   flat: { angles: merge(four(finger(0, 2, 1, 3), finger(0, 2, 1, 0), finger(0, 2, 1, -6), finger(0, 2, 1, -12)), { thumb: { abduct: -28, flex: -10, roll: 0, mcp: 0, ip: 4 } }) },
   open: { angles: merge(four(finger(6, 10, 5, 11), finger(8, 11, 6, 1), finger(9, 12, 6, -9), finger(10, 12, 6, -20)), cupped(1, 3), { thumb: { abduct: -22, flex: -20, roll: 2, mcp: 0, ip: 2 } }) },
   spread: { angles: merge(four(finger(-4, 2, 1, 14), finger(-4, 2, 1, 0), finger(-4, 2, 1, -13), finger(-4, 2, 1, -26)), { thumb: { abduct: -20, flex: -22, roll: 0, mcp: 0, ip: 0 } }) },
-  fist: { lead: FINGERS, angles: merge(closed, cupped(5, 14), across),
-    contacts: [{ a: 'thumb.pad', b: 'middle.middle.back', slide: .15, face: .5 }] },
+  fist: clench,
   tip_pinch: { angles: merge(four(finger(48, 48, 34, 4), finger(38, 46, 28, 0), finger(34, 42, 24, -3), finger(30, 38, 20, -8)),
     { thumb: { abduct: 28, flex: 14, roll: 44, mcp: 18, ip: 34 } }), contacts: [{ a: 'thumb.tip', b: 'index.tip', face: .4 }] },
   pad_pinch: { angles: merge(four(finger(52, 36, 8, 4), finger(38, 44, 26, 0), finger(34, 42, 24, -3), finger(30, 38, 20, -8)),
@@ -44,12 +51,12 @@ export const HANDSHAPES = {
 };
 export const LETTERS = {
   A: { lead: FINGERS, angles: merge(closed, cupped(5, 14), { index: { spread: -8 }, thumb: { abduct: 0, flex: 8, roll: 4, mcp: 0, ip: 0 } }),
-    contacts: [{ a: 'thumb.pad', b: 'index.middle.radial', slide: .1, face: .6 }] },
+    contacts: [{ a: 'thumb.pad', b: 'index.middle.radial', slide: .1, face: .6 }], press: clenched },
   F: { angles: merge(four(finger(56, 48, 20, 4), finger(4, 6, 3, 2), finger(0, 4, 2, -9), finger(-2, 4, 2, -21)),
     { thumb: { abduct: 32, flex: 16, roll: 48, mcp: 14, ip: 16 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', face: 1 }] },
   O: { angles: merge(four(finger(46, 48, 28, 0), finger(50, 48, 28, 0), finger(52, 48, 28, 0), finger(54, 46, 28, 0)), cupped(5, 14),
     { thumb: { abduct: 34, flex: 16, roll: 44, mcp: 16, ip: 24 } }), contacts: [{ a: 'thumb.tip', b: 'index.tip', slide: .5, face: .4 }, { a: 'thumb.tip', b: 'middle.tip', slide: .4, face: .2 }] },
-  S: { lead: FINGERS, angles: merge(closed, cupped(5, 14), across), contacts: [{ a: 'thumb.pad', b: 'middle.middle.back', slide: .15, face: .5 }] },
+  S: clench,
   T: { lead: ['thumb', 'middle', 'ring', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(74, 70, 36, 8), thumb: { abduct: 26, flex: 6, roll: 14, mcp: 4, ip: 6 } }),
     contacts: [{ a: 'thumb.pad', b: 'middle.middle.back', slide: .2, face: .3, weight: .3 }] },
   N: { lead: ['thumb', 'ring', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(75, 70, 36, 0), middle: finger(77, 70, 36, 0), thumb: { abduct: 30, flex: 22, roll: 20, mcp: 16, ip: 8 } }),
@@ -104,5 +111,41 @@ export function makeRoom(model, values, still = 1, last = still) {
   return values;
 }
 
+// How far each joint of a hanging hand bends beside the mean, for a figure with
+// hands of its own: as a share for the joints of the fingers, in radians for
+// the thumb. One figure curls its fingers more than another. Its two hands, and
+// the fingers of one hand, differ much less.
+const habits = new WeakMap(), curl = [.62, 1.4];
+const bends = ['mcp', 'pip', 'dip'], thumbs = ['abduct', 'flex'];
+
+// The same seed gives the same hands on every figure.
+export function setRestingHands(skeleton, seed) {
+  const random = createRandom(seed), draw = () => Math.min(2, Math.max(-2, 2 * (random() + random() + random() - 1.5)));
+  const whole = .2 * draw();
+  habits.set(skeleton, Object.fromEntries(['l', 'r'].map(side => {
+    const hand = whole + .05 * draw();
+    return [side, { fingers: FINGERS.map(() => Math.min(curl[1], Math.max(curl[0], 1 + hand + .05 * draw()))), thumb: thumbs.map(() => .05 * draw()) }];
+  })));
+}
+export const ownRestingHands = skeleton => habits.has(skeleton);
+
+function ownCurl(model, values) {
+  const habit = habits.get(model.skeleton)?.[model.side];
+  if (!habit) return values;
+  thumbs.forEach((name, i) => {
+    const angle = model.find['thumb.' + name];
+    if (angle) values[angle.index] += habit.thumb[i];
+  });
+  for (const name of bends) {
+    // The curl still rises from the index to the little finger.
+    let least = 0;
+    FINGERS.forEach((digit, i) => {
+      const angle = model.find[digit + '.' + name];
+      if (angle) least = values[angle.index] = Math.max(least, values[angle.index] * habit.fingers[i]);
+    });
+  }
+  return values;
+}
+
 // The hanging hand of one figure, in the angles of its model.
-export const restingAngles = model => makeRoom(model, preparedHandshape(model, 'relaxed')?.values ?? anglesOf(model, known(model, HANDSHAPES.relaxed.angles)));
+export const restingAngles = model => makeRoom(model, ownCurl(model, preparedHandshape(model, 'relaxed')?.values ?? anglesOf(model, known(model, HANDSHAPES.relaxed.angles))));

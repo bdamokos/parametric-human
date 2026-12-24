@@ -13,9 +13,11 @@ import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { installOptics } from './optics.mjs';
-import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
+import { raiseKnuckles } from './hands/knuckles.mjs';
+import { installNails } from './hands/nail-art.mjs';
+import { nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
-import { roundHands } from './hands/round.mjs';
+import { knuckleEdges, roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
 import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
@@ -28,6 +30,7 @@ import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
+import { setRestingHands } from './shared/hand-library.mjs';
 import { calibrate } from './shared/arm-clearance.mjs';
 import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { inTurn } from './shared/spare-time.mjs';
@@ -316,12 +319,40 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && (yield* nailEdges(base)) }));
-      else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
-      yield;
-      refineHandRelief(skin.geometry);
-      yield;
-      yield* seatNails(skin, nails.seats);
+      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : []];
+      const also = attributes => {
+        const each = asked.map(ask => ask(attributes));
+        return (a, b) => each.some(ask => ask(a, b));
+      };
+      const shape = function* () {
+        yield* seatNails(skin, nails.seats);
+        yield;
+        if (nails.seats) raiseKnuckles(skin);
+        yield;
+      };
+      const divide = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also });
+      if (reaches(detail, 'body', 'round')) {
+        installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth')));
+        yield;
+        refineHandRelief(skin.geometry);
+        yield;
+        yield* shape();
+      } else if (nails.seats) {
+        // Shape the fine skin and keep what its own vertices do, so that
+        // hands are the same at every level.
+        const fine = yield* divide(false);
+        yield* shape();
+        const { attributes: { position, normal }, userData: { fullPosition, reshaped } } = skin.geometry;
+        fine.dispose();
+        ownPoints(skin, release => cleanup.push(release));
+        const { geometry } = skin, own = new Map([...reshaped].filter(([i]) => i < geometry.attributes.position.count));
+        for (const i of own.keys()) {
+          geometry.attributes.position.copyAt(i, position, i);
+          geometry.attributes.normal.copyAt(i, normal, i);
+          if (geometry.userData.fullPosition && fullPosition) geometry.userData.fullPosition.copyAt(i, fullPosition, i);
+        }
+        geometry.userData.reshaped = own;
+      }
     };
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();
@@ -351,7 +382,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       installed.push({ dispose: mouth.dispose });
     }
     yield;
-    yield* roundHands(figure, skin);
+    if (refinement || nails.seats) yield* roundHands(figure, skin);
     yield;
     for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) {
       shareMorphs(mesh, release => cleanup.push(release));
@@ -361,6 +392,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
       + meta.jointOffsets[PROPORTIONS].thigh_l[1];
+    if (r.restingHands !== undefined) setRestingHands(figure.skeleton, finite(r.restingHands, 'restingHands'));
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head }, yield* restingHands(figure));
     posing = function* (entry) {

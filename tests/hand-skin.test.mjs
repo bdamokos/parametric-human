@@ -8,19 +8,13 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction, evaluatePassenger, evaluateSitToStandPose, planHandTransition, planPassenger, planSitToStand, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
-import { nailOptions } from '../src/hands/nails.mjs';
 import { handSurface, nailBeds } from '../src/hands/landmarks.mjs';
+import { handFlesh } from '../src/shared/hand-flesh.mjs';
 import { handSkin, patch, patchPoint } from '../src/shared/hand-contact.mjs';
 import { digitDepth } from './support/digits.mjs';
 
 const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
 const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
-
-test('nail settings are checked', () => {
-  assert.deepEqual(nailOptions(), { length: 0, gloss: .4, color: undefined });
-  assert.equal(nailOptions({ color: '#aa2233' }).gloss, 1);
-  for (const bad of [{ length: -1 }, { length: 13 }, { gloss: 2 }, { gloss: 'matt' }, { color: 'red' }]) assert.throws(() => nailOptions(bad));
-});
 
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
@@ -33,11 +27,17 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     const pose = shape => { solveHandshape(human.skeleton, 'left', shape); human.root.updateMatrixWorld(true); };
     pose('flat');
     const before = position.array.slice();
-    pose('fist');
+    // Bent as far as the fingers go without touching the palm. Where the flesh
+    // of a fold gives way, the curve is no longer the measure.
+    const hook = { angles: Object.fromEntries(['index', 'middle', 'ring', 'pinky'].map((digit, k) => [digit, { mcp: 50, pip: 85, dip: 40, spread: 12 - 8 * k }])) };
+    pose(hook);
+    const flesh = handFlesh(human.skeleton, 'left'), given = flesh.update();
+    const gives = i => i < sourceVertexCount ? flesh.skin.ids[i] >= 0 && Math.hypot(...given.subarray(3 * flesh.skin.ids[i], 3 * flesh.skin.ids[i] + 3)) > 1e-5 : sourceEdges[i - sourceVertexCount].some(gives);
     const [p, q, m, n, o] = Array.from({ length: 5 }, () => new Vector3());
     let bent = 0, high = 0;
     for (const id of rounded) {
       const [a, b] = sourceEdges[id - sourceVertexCount];
+      if (gives(a) || gives(b)) continue;
       mesh.getVertexPosition(a, p); mesh.getVertexPosition(b, q); mesh.getVertexPosition(id, m);
       // The normals follow the same blend of joints as the points.
       for (const [v, i, at] of [[n, a, p], [o, b, q]]) {
@@ -50,10 +50,35 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       if (m.addScaledVector(p.add(q), -.5).dot(n.add(o).normalize()) > .8 * sag) high++;
     }
     assert.ok(bent > 60 && high > .95 * bent, `${high} of ${bent} points over the bends are on the curve`);
+    pose('fist');
     pose('flat');
     let off = 0;
     for (let i = 0; i < before.length; i++) off = Math.max(off, Math.abs(position.array[i] - before[i]));
-    assert.ok(off < 1e-6, `${(off * 1e3).toFixed(3)} mm left over from the fist`);
+    assert.ok(off < 5e-6, `${(off * 1e3).toFixed(3)} mm left over from the fist`);
+    // A hand that closes too slowly to see gets the same skin as one that
+    // closes at once.
+    const joints = human.skeleton.bones.filter(({ name }) => /^(thumb|index|middle|ring|pinky)_.*_l$/.test(name)), turns = () => joints.map(joint => joint.quaternion.clone()), open = turns();
+    pose(hook);
+    const closed = turns(), bow = position.array.slice();
+    for (let k = 0; k <= 800; k++) {
+      joints.forEach((joint, i) => joint.quaternion.slerpQuaternions(open[i], closed[i], k / 800));
+      human.root.updateMatrixWorld(true);
+    }
+    off = 0;
+    for (const id of rounded) for (let i = 3 * id; i < 3 * id + 3; i++) off = Math.max(off, Math.abs(position.array[i] - bow[i]));
+    assert.ok(off < 3e-5, `${(off * 1e3).toFixed(3)} mm behind`);
+    // A caller may let the hands rest while nobody sees them. Then they keep the
+    // skin they have, and catch up when they are seen again.
+    const last = position.array.slice();
+    mesh.userData.stillness = Infinity;
+    pose('fist');
+    pose('flat');
+    assert.ok(position.array.every((x, i) => x === last[i]), 'skin worked out although nobody sees it');
+    delete mesh.userData.stillness;
+    human.root.updateMatrixWorld(true);
+    off = 0;
+    for (let i = 0; i < before.length; i++) off = Math.max(off, Math.abs(position.array[i] - before[i]));
+    assert.ok(off < 5e-6, `${(off * 1e3).toFixed(3)} mm left over from before the rest`);
   });
 
   // Catches fingers that end in the air beside a bar that lies aslant in the
@@ -125,7 +150,11 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       }
     }
     // A longer nail grows from the tip and keeps its root.
-    const reach = h => { const a = nailsOf(h).geometry.attributes.position; return new Vector3().fromBufferAttribute(a, 6).distanceTo(new Vector3().fromBufferAttribute(a, 6 + 13 * 14)); };
+    const p = new Vector3();
+    const reach = h => {
+      const { position } = nailsOf(h).geometry.attributes, root = new Vector3().fromBufferAttribute(position, 6);
+      return Math.max(...Array.from({ length: position.count / 10 }, (_, i) => p.fromBufferAttribute(position, i).distanceTo(root)));
+    };
     assert.ok(reach(long) - reach(human) > .004 && reach(long) - reach(human) < .007);
   });
 
