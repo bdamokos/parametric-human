@@ -3,7 +3,7 @@
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from '../helpers.mjs';
 import { layerContact } from './layers.mjs';
-import { incomplete, together, unsolved } from './pose-grid.mjs';
+import { asking, incomplete, together, unsolved } from './pose-grid.mjs';
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -281,9 +281,8 @@ export function registerMotion(figure, clothes) {
   const stem = skeleton.bones.filter(bone => !bone.parent?.isBone), turn = () => { for (const bone of stem) bone.updateWorldMatrix(true, true); };
   function lacking(look, level) {
     const { pose, brief, seen } = look;
-    if (own) stand(own.still);
-    else own = { still: true, state: figure.state, joints: [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]),
-      morphs: [...new Set(figure.lod.flat())].filter(mesh => mesh.morphTargetInfluences).map(mesh => [mesh, mesh.morphTargetInfluences.slice()]) };
+    if (own) stand(own, own.still);
+    else own = { still: true, state: figure.state, ...standing() };
     return unsolved(() => {
       if (typeof pose === 'function') pose(figure);
       else figure.setPose(pose);
@@ -300,21 +299,23 @@ export function registerMotion(figure, clothes) {
       look.seen = true;
     });
   }
-  function stand(brief) {
-    for (const [joint, position, quaternion, scale] of own.joints) {
+  const standing = () => ({ joints: [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]),
+    morphs: [...new Set(figure.lod.flat())].filter(mesh => mesh.morphTargetInfluences).map(mesh => [mesh, mesh.morphTargetInfluences.slice()]) });
+  function stand({ joints, morphs }, brief) {
+    for (const [joint, position, quaternion, scale] of joints) {
       joint.position.copy(position);
       joint.quaternion.copy(quaternion);
       joint.scale.copy(scale);
     }
-    for (const [{ morphTargetInfluences: now }, before] of own.morphs) before.forEach((v, i) => { now[i] = v; });
+    for (const [{ morphTargetInfluences: now }, before] of morphs) before.forEach((v, i) => { now[i] = v; });
     if (brief) turn();
     else figure.root.updateMatrixWorld(true);
   }
   function back() {
     if (!own) return;
-    const { state, still } = own, posed = Boolean(state) && figure.state !== state;
+    const { state, still } = own, posed = figure.state !== state;
     if (posed) figure.setPose(state.pose);
-    stand();
+    stand(own);
     own = null;
     if (posed ? trunk.turned() || arms.turned() : !still) lift();
   }
@@ -353,13 +354,22 @@ export function registerMotion(figure, clothes) {
     // Folds of some poses ahead of time. Between the steps the figure stays as it is.
     * ready(poses) {
       const level = shownLevel(figure), work = ahead(level, poses);
-      layers.prepare();
-      yield* layers.measure(level);
       for (let step; ; yield step.value) {
         step = quietly(() => {
           try { return work.next(); } finally { back(); }
         });
         if (step.done) return;
+      }
+    },
+    // A pose of a figure in the making, which `laying` takes up in short steps:
+    // over and over from where it stands, until every fold of it is solved.
+    * first(laying) {
+      layers.prepare();
+      yield* layers.measure(shownLevel(figure));
+      const before = standing();
+      for (let works; (works = yield* asking(laying())).length;) {
+        stand(before);
+        yield* together(works);
       }
     },
     drape: quiet(drape),

@@ -202,3 +202,14 @@ export function unsolved(run) {
     wanted = null;
   }
 }
+// The same for work in short steps. Whatever happens between them is not asked for.
+export function* asking(work) {
+  const jobs = new Map();
+  for (;;) {
+    let step;
+    wanted = jobs;
+    try { step = work.next(); } finally { wanted = null; }
+    if (step.done) return [...jobs.values()].flatMap(jobs => [...jobs.values()]);
+    yield step.value;
+  }
+}

@@ -27,7 +27,7 @@ import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
-import { finish as complete, hurried, made } from './shared/pose-grid.mjs';
+import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
@@ -188,25 +188,32 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
   };
   // With joints alone, clothes and what is worn over them settle once, on the
   // standing figure, and move with its joints from there.
-  let still = false;
+  let still = false, posing;
   const spent = [];
-  function settleOnce() {
+  // Take up a pose, or whatever else lays the clothes. Workers solve their folds
+  // for a figure in the making, unless somebody waits for it.
+  const settled = laying => hurried() ? laying() : motion.first(laying);
+  function* lay(level) {
+    motion.drape(level);
+    yield;
+    motion.sleeves(level);
+  }
+  function* settleOnce() {
     const entry = figure.state?.pose, wanted = figure.level.parts.motion === 'joints';
     if (wanted === still) return;
     // A solver may have moved the joints since the last setPose.
     const joints = [root, ...Object.values(bones)].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
     still = false;
     if (wanted) {
-      figure.setPose({});
-      for (const level of [0, 1]) {
-        motion.drape(level);
-        motion.sleeves(level);
-      }
+      yield* settled(function* () {
+        yield* posing({});
+        for (const level of [0, 1]) yield* lay(level);
+      });
     }
     still = wanted;
     spent.length = 0;
     if (!entry) return;
-    figure.setPose(entry);
+    yield* posing(entry);
     for (const [joint, position, quaternion, scale] of joints) {
       joint.position.copy(position);
       joint.quaternion.copy(quaternion);
@@ -217,7 +224,7 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
   // Move to a cheaper level and back, without building anything again.
   figure.setLevel = (next = level) => {
     figure.level = next === level ? level : replan(next, figure, level);
-    settleOnce();
+    finish(settleOnce());
     figure.setLOD(figure.level.parts.body === 'coarse' ? 1 : 0);
     return figure.level;
   };
@@ -260,6 +267,7 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
     for (const release of cleanup.reverse()) release();
   };
 
+  let done = false;
   try {
     const surface = yield* installSkin(figure, { traits, identity, years });
     yield;
@@ -282,10 +290,10 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
     };
     // Hair and accessories sit on the finished skin, clothes on the plain one.
     const skin = lod[0].find(object => object.material.name === asset.materials.skin);
-    let finished = false;
-    const finish = function* () {
-      if (finished) return;
-      finished = true;
+    let refined = false;
+    const refine = function* () {
+      if (refined) return;
+      refined = true;
       installed.push(installHandRelief(figure));
       optics.restore();
       // The resting base decides where the skin is divided, so that every
@@ -299,7 +307,7 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
       yield* seatNails(skin, nails.seats);
     };
     for (const plugin of all) {
-      if (/^(hair|accessories)\//.test(plugin.id)) yield* finish();
+      if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();
       yield;
       const worn = garments(), hook = (yield* made(plugin.install?.({
         figure, recipe: r, meta,
@@ -314,7 +322,7 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
       figure.plugins.set(plugin.id, hook);
     }
     yield;
-    yield* finish();
+    yield* refine();
     yield;
     // Last, because it moves the lips of the meshes as they will be drawn.
     mouth = yield* createMouth(figure);
@@ -331,13 +339,14 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
       + meta.jointOffsets[PROPORTIONS].thigh_l[1];
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head }, yield* restingHands(figure));
-    figure.setPose = entry => {
+    posing = function* (entry) {
       const start = performance.now();
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
+        yield;
         if (still) {
           pose.settleArms(() => {});
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
@@ -347,37 +356,44 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
           motion.pose(figure.state.pose);
           for (const hook of clothes) hook.afterPose?.(figure.state, entry);
         });
+        yield;
         // What is worn over the clothes measures the detailed level.
         const read = others.some(hook => hook.afterPose) ? 0 : shown;
+        motion.drape(read);
+        yield;
         // Free arms come to rest on the settled clothes. The skeleton is final then.
-        motion.quietly(() => pose.settleArms(() => motion.drape(read)));
+        motion.quietly(() => pose.settleArms(() => read));
+        yield;
         for (const level of new Set([read, shown])) {
-          motion.drape(level);
-          motion.sleeves(level);
+          yield* lay(level);
+          yield;
         }
-        for (const hook of [optics, ...others]) hook.afterPose?.(figure.state, entry);
+        for (const hook of [optics, ...others]) if (hook.afterPose) {
+          hook.afterPose(figure.state, entry);
+          yield;
+        }
       } finally {
         if (shown) show(shown);
-        if (spent.push(performance.now() - start) > 5) spent.shift();
+        if (hurried() && spent.push(performance.now() - start) > 5) spent.shift();
       }
       return figure.state;
     };
+    figure.setPose = entry => finish(posing(entry));
     yield;
-    settleOnce();
+    yield* settleOnce();
     for (const hook of clothes) yield* hook.fit?.() ?? [];
-    // Workers solve the folds of the first pose, unless somebody waits for it.
-    if (!hurried() && !still) yield* motion.ready([r.pose ?? {}]);
-    figure.setPose(r.pose ?? {});
+    for (const hook of installed) yield* hook.ready?.() ?? [];
+    yield* settled(() => posing(r.pose ?? {}));
     yield;
     motion.guard();
+    done = true;
     return figure;
-  } catch (error) {
-    figure.dispose();
-    throw error;
+  } finally {
+    if (!done) figure.dispose();
   }
 }
 
 export function assembleFigure(...given) {
-  return complete(assembling(...given));
+  return finish(assembling(...given));
 }
 export const steps = (...given) => assembling('body', ...given);

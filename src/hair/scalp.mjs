@@ -227,6 +227,7 @@ export function* follicleLayer({ figure, own }, fit, { color, cover }) {
   }
   yield* follow();
   return {
+    ready: follow,
     afterPose() { finish(follow()); },
     dispose() {
       for (const { mesh } of layers) mesh.removeFromParent();
