@@ -49,6 +49,8 @@ One hand holds the phone the way its width asks for. Round a phone that fits the
 
 `hand` is the active hand or the first typing thumb, either `right` or `left`. The physical camera control fixes the active hand to the right. Keep scrolling, typing and opening in portrait.
 
+In a mode for one hand the other one relaxes. `freeHand: 'busy'` leaves it as the pose has it, for example on the [pole of a tram](passengers.md#the-free-hand).
+
 For a continuous take use `motion.sample(t, { mode: 'film', hand: 'left' })`. The timer reads elapsed scene seconds. The thumb rests beside the stop control, so there are no repeated shutter presses or tap contacts. Use `view.image` for the viewfinder content. Recording is a screen animation and does not access a camera or write a video file.
 
 Each frame includes `pose`, `hands`, `centre`, `contacts` and the optional `display`. For each active hand, `target` is the world-space contact point, `point` includes the planned lift, and `pad` is the measured distal skin position. `error` is the residual distance to `point` in metres. Check it when using unusual body proportions or a custom thumb sequence. Use `samplePhoneGesture(t, options)` for the device-independent gesture timing and normalized paths before keyboard layout and skin fitting.
