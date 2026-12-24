@@ -231,7 +231,8 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
           const l = 3 * sorted[j], dx = points[l] - X, dy = points[l + 1] - Y, dz = points[l + 2] - Z, out = dx * u + dy * v + dz * w, aside = dx * dx + dy * dy + dz * dz - out * out;
           // Only what faces the way the cloth does lies beneath it.
           const away = Math.max(0, least - normals[l] * u - normals[l + 1] * v - normals[l + 2] * w);
-          const height = out - ball * aside - .3 * away * away - 2 * Math.max(0, out - depth);
+          // Nothing counts that lies too far aside for the cubes looked into.
+          const height = out - ball * aside - 200 * Math.max(0, aside - 6e-4) - .3 * away * away - 2 * Math.max(0, out - depth);
           if (height < top - 6 * blur) continue;
           if (height > top) top = height;
           found[n++] = height;
