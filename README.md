@@ -103,7 +103,8 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Arms and hands.** [Shoulders](docs/shoulder.md) move as collarbone, blade and arm together, with shrugs, loads and long reaches. [Hands](docs/hands.md) fold and spread like measured adult hands.
 - **Moving objects.** [`solveGrip`](docs/solvers.md#grips-and-loads) fits opposing fingers to panels, rails and corners. `assessLoad` checks the force and torque against adult grip strength.
 - **Using objects.** [Manipulation](docs/manipulation.md) covers turning a key, opening a jar, pouring and writing. [Dining](docs/dining.md) covers drinking, cutting food and taking a bite.
-- **Whole-body motion.** `planFootsteps` and `evaluateLocomotionPose` walk, `planSitToStand` handles chair transfers, and `solveWholeBodyReach` recruits the spine and legs when arms fall short.
+- **Whole-body motion.** [`planFootsteps`](docs/walking.md) walks on floors, stairs, slopes and soft ground, with a hand on the rail if you like, `planSitToStand` handles chair transfers, and `solveWholeBodyReach` recruits the spine and legs when arms fall short.
+- **Mobility aids.** Wheelchairs, scooters, sticks, crutches, walkers and rollators in use, pushed or on a bus: [walking aids](docs/walking-aids.md), [wheelchair](docs/wheelchair.md), [driving](docs/driving.md), [pushing](docs/pushing.md), [passengers](docs/passengers.md), [records and models](docs/aids.md).
 - **Clothes and hair.** Free arms clear the body and the clothes, trousers break over shoes, and sleeves crease at the elbow. [`createHairPhysics`](docs/hair-physics.md) and [`createGarmentMotion`](docs/drape.md) let hair and loose clothes swing.
 - **Motion of your own.** After custom limb solvers, call `createHelperDriver(human)()`.
 

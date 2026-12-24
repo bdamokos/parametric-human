@@ -1,10 +1,21 @@
 import { Quaternion, Vector3 } from 'three';
-import { X, Y, Z, rotation, setWorld } from '../shared/limb-rig.mjs';
+import { X, Y, Z, sides, rotation, rigFor as limbs, setWorld } from '../shared/limb-rig.mjs';
 import { clamp } from './footstep-plan.mjs';
+import { plainSole } from './ground.mjs';
 
-export { X, Y, Z, sides, rotation, rigFor, setWorld, carryArm } from '../shared/limb-rig.mjs';
+export { X, Y, Z, sides, rotation, setWorld, carryArm } from '../shared/limb-rig.mjs';
 export const face = yaw => rotation(Y, -yaw);
 const down = new Vector3(0, -1, 0);
+
+// Feet without skin to measure walk on a plain sole.
+export function rigFor(skeleton) {
+  const rig = limbs(skeleton);
+  for (const side of sides) {
+    const leg = rig[side];
+    leg.under ??= leg.sole ?? plainSole(leg.a + leg.b, { height: leg.height, ball: leg.ball.z });
+  }
+  return rig;
+}
 
 export function poseLeg(leg, foot, yaw) {
   const { hip, ankle, pitch, toeBend } = foot;
@@ -21,8 +32,10 @@ export function poseLeg(leg, foot, yaw) {
   }
   aim(leg.hip, hip, knee);
   aim(leg.knee, knee, ankle);
-  setWorld(leg.foot, face(foot.yaw).multiply(rotation(X, -pitch)));
-  setWorld(leg.toe, face(foot.yaw).multiply(rotation(X, -pitch - toeBend)));
+  const flat = face(foot.yaw);
+  if (foot.lay) flat.multiply(foot.lay);
+  setWorld(leg.foot, flat.clone().multiply(rotation(X, -pitch)));
+  setWorld(leg.toe, flat.multiply(rotation(X, -pitch - toeBend)));
   foot.knee = knee;
   foot.kneeFlex = Math.acos(clamp((d * d - leg.a ** 2 - leg.b ** 2) / (2 * leg.a * leg.b), -1, 1));
 }
