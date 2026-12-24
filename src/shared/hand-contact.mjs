@@ -554,12 +554,16 @@ export function within(skin, i, r) {
   return sum > Math.PI;
 }
 
+// A point deep behind the nearest skin of another digit is in it only if that
+// digit closes round it. In a web it often lies beside the folded skin.
+const meets = (skin, i, face, gap) => gap > -.0005 || skin.region[i] === PALM || within(skin, i, Math.min(...skin.faces[face].map(f => skin.region[f])));
+
 export function overlap(skin, values) {
   if (values) poseSkin(skin, values);
   const result = { digits: 0, palm: 0, pair: null }, { region, faces } = skin;
   contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => {
     const other = Math.min(...faces[face].map(f => region[f])), key = region[i] === PALM || faces[face].some(f => region[f] === PALM) ? 'palm' : 'digits';
-    if (-gap > result[key] && (-gap < .0005 || region[i] === PALM || within(skin, i, other))) {
+    if (-gap > result[key] && meets(skin, i, face, gap)) {
       result[key] = -gap;
       if (key === 'digits') result.pair = DIGITS[region[i]] + '-' + DIGITS[other];
     }
@@ -892,6 +896,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
       });
     };
     const gather = (reach, from) => contacts(skin, reach, (i, face, u, v, w, nx, ny, nz, gap) => {
+      if (!meets(skin, i, face, gap)) return;
       J.fill(0);
       motion(skin, chains, i, 1, J);
       const [a, bb, c] = faces[face], line = new Float64Array(n);
