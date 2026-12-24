@@ -746,7 +746,7 @@ function sportWatch(id) {
   };
 }
 
-export const parts = Object.fromEntries(Object.keys(designs).map(id => [id, part(id, ['wrist_l', 'wrist_r'], sportWatch(id))]));
+export const parts = Object.fromEntries(Object.keys(designs).map(id => [id, part(id, ['wrist_l', 'wrist_r'], sportWatch(id), { options: ['metal', 'accent', 'time', 'readings'] })]));
 // The left forearm held out with 12 o'clock up, as one reads a watch.
 const reading = { surfaceY: 0, joints: {
   shoulder_l: { raise: 100, twist: -134 }, elbow_l: { flex: 10 }, shoulder_r: { abduct: 12 }, elbow_r: { flex: 7 },

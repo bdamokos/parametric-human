@@ -766,6 +766,14 @@ export default {
     "level",
     "pupilSize"
   ],
+  "options": [
+    "plugins",
+    "library",
+    "registry",
+    "fitSupports",
+    "floorY",
+    "seatBox"
+  ],
   "poseEntry": [
     "root",
     "scale",
@@ -827,6 +835,8 @@ export default {
       "solveFingerGrasp",
       "solveGrip",
       "solveHandshape",
+      "planDining",
+      "planManipulation",
       "createPhoneInteraction",
       "samplePhoneGesture",
       "gripTarget",
@@ -1033,6 +1043,19 @@ export default {
       "PHONE_APPS",
       "createPhoneScreen",
       "phoneKeyboard"
+    ],
+    "./props/dining": [
+      "diningObject"
+    ],
+    "./solvers/dining": [
+      "planDining"
+    ],
+    "./props/objects": [
+      "OBJECTS",
+      "createObjectProp"
+    ],
+    "./solvers/manipulation": [
+      "planManipulation"
     ],
     "./props/phones": [
       "PHONE_MODELS",

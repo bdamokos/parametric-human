@@ -20,7 +20,7 @@ test('the generated modules are current', async () => {
 });
 
 test('the tables of the contract page name every export and field, and nothing that is gone', async () => {
-  const page = await read('CONTRACT.md'), { exports, recipe, poseEntry, schema } = JSON.parse(await read('contract.json'));
+  const page = await read('CONTRACT.md'), { exports, recipe, options, poseEntry, schema } = JSON.parse(await read('contract.json'));
   const table = heading => page.split('\n' + heading + '\n')[1].match(/(?:^\|.*\n)+/m)[0].trim().split('\n').slice(2).map(row => row.split('|').slice(1, -1));
   const names = cell => [...cell.matchAll(/`([\w$]+)(?=[`(:.])/g)].map(([, name]) => name);
   const paths = Object.fromEntries(table('## Package exports').map(([path, cell]) => [path.trim().replace(/^`parametric-human(.*)`$/, '.$1'), names(cell)]));
@@ -29,6 +29,7 @@ test('the tables of the contract page name every export and field, and nothing t
   for (const [heading, fields] of [['## Assembling a human', recipe], ['### Pose entries', poseEntry]]) {
     assert.deepEqual([...new Set(table(heading).flatMap(([field]) => names(field)))].sort(), [...fields].sort(), heading);
   }
+  assert.deepEqual(names(page.match(/^The third argument takes .*$/m)[0]).sort(), [...options].sort());
   assert.ok(page.includes('require schema ' + schema + '.'));
 });
 
@@ -63,8 +64,9 @@ test('browser modules import only each other and three', async () => {
 });
 
 test('the two layers stay separate', async () => {
+  assert.doesNotMatch(await read('src/shared/object-fields.mjs'), /^import/m);
   for (const name of await readdir(new URL('src/solvers/', root))) {
-    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|cloth|fingertips|hair-motion|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging-arms|lap-hands|limb-rig|options|pose-names|scapulohumeral|seat-contact|seated|shoulder-girdle|sole-profile|upload)\.mjs')/, name);
+    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|cloth|fingertips|hair-motion|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging-arms|lap-hands|limb-rig|object-fields|options|pose-names|scapulohumeral|seat-contact|seated|shoulder-girdle|sole-profile|upload)\.mjs')/, name);
   }
   for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
     for (const name of await readdir(new URL(folder, root))) {

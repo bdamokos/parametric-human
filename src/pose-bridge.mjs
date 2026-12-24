@@ -14,7 +14,7 @@ import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.m
 import { contactSurfaces, motionStates } from './shared/cloth.mjs';
 import { findLap, restHands } from './shared/lap-hands.mjs';
 import { limitRoll, shoulderGirdle } from './shared/shoulder-girdle.mjs';
-import { checkPose } from './shared/pose-names.mjs';
+import { checkPose, expectNames } from './shared/pose-names.mjs';
 import { groundPose } from './support-fit.mjs';
 
 const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim } = contract.pose;
@@ -83,6 +83,7 @@ function hangingHand(skeleton, side, near) {
 }
 
 export function createPoseBridge(figure, options = {}) {
+  expectNames(options, ['heightScale', 'fitSupports', 'floorY', 'seatBox', 'hipHeight', 'headTilt'], 'the options');
   const { root, bones } = figure;
   const nativeHeight = positive(figure.nativeHeight, 'nativeHeight');
   const heightScale = positive(options.heightScale ?? 1, 'heightScale'), { hipHeight } = options;

@@ -150,7 +150,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     // The blend of hair and skin at a vertex, for tools that can't run the shader.
     mesh.userData.colorAt = i => {
       const share = .94 * coverAt(mesh, i);
-      return new Color().copy(body.userData.colorAt?.(i) ?? body.material.color).lerp(material.color, share);
+      return new Color().copy(body.userData.colorAt?.(mesh.geometry.userData.under[i]) ?? body.material.color).lerp(material.color, share);
     };
     mesh.userData.film = { strands: human => meshStrands(mesh, { human }) };
     body.parent.add(mesh);
@@ -194,11 +194,26 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
         const face = [array[k], array[k + 1], array[k + 2]];
         if (face.some(covered) && face.some(shown)) index.push(...face);
       }
-      const g = mesh.geometry;
+      // Its own copy of the skin under the hair, a tenth of the body, and the
+      // body's vertex under each of its own. Targets that move none of it share
+      // one row of zeros.
+      const from = Uint32Array.from(new Set(index)).sort(), id = new Map(Array.from(from, (v, i) => [v, i]));
+      const pick = ({ array, itemSize, normalized }) => {
+        const values = new array.constructor(itemSize * from.length);
+        for (let i = 0; i < values.length; i++) values[i] = array[itemSize * from[floor(i / itemSize)] + i % itemSize];
+        return new BufferAttribute(values, itemSize, normalized);
+      };
+      const g = mesh.geometry, still = new BufferAttribute(new Float32Array(3 * from.length), 3);
       g.dispose();
-      Object.assign(g.attributes, { position: new BufferAttribute(raised, 3), normal, skinIndex, skinWeight, uv: new BufferAttribute(at, 2), color: new BufferAttribute(grows, 4, true) });
-      g.setIndex(index);
-      g.morphAttributes = source.morphAttributes.position ? { position: source.morphAttributes.position } : {};
+      const all = { position: new BufferAttribute(raised, 3), normal, skinIndex, skinWeight, uv: new BufferAttribute(at, 2), color: new BufferAttribute(grows, 4, true) };
+      for (const [name, attribute] of Object.entries(all)) g.setAttribute(name, pick(attribute));
+      g.setIndex(index.map(v => id.get(v)));
+      g.userData.under = from;
+      g.morphAttributes = {};
+      if (source.morphAttributes.position) g.morphAttributes.position = source.morphAttributes.position.map(target => {
+        const moved = pick(target);
+        return moved.array.some(Boolean) ? moved : still;
+      });
       g.morphTargetsRelative = source.morphTargetsRelative;
       mesh.morphTargetInfluences = body.morphTargetInfluences;
       mesh.morphTargetDictionary = body.morphTargetDictionary;
@@ -208,12 +223,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
   return {
     afterPose: follow,
     dispose() {
-      // The body owns the buffers this layer shares.
-      for (const { mesh } of layers) {
-        for (const name of Object.keys(mesh.geometry.attributes)) if (['normal', 'skinIndex', 'skinWeight'].includes(name)) delete mesh.geometry.attributes[name];
-        mesh.geometry.morphAttributes = {};
-        mesh.removeFromParent();
-      }
+      for (const { mesh } of layers) mesh.removeFromParent();
     },
   };
 }
