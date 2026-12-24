@@ -126,11 +126,13 @@ export function featureFields(value, marks, centre) {
     const end = hump((wide - corner) / 7, h / 7, (z - parting[2] + 8) / 16);
     out[1] += (v.mouth_corners < 0 ? .95 : 1.15) * v.mouth_corners * end;
     out[2] += jut * hump(x / 25, h / 15, (z - parting[2]) / 24);
-    // Natural resting lip contour: soft two-lobe lower lip, slight upper-lip overlap, recessed corners.
-    const lower = smoothstep(-h, 0, 4) * bell(h + 5.5, 4.5) * near;
-    out[2] += lower * (.32 * bell(wide - 7.5, 4.5) - .55 * bell(x, 4.5));
-    out[2] += .32 * smoothstep(h, 0, 3.5) * bell(h - 4, 3.8) * bell(x, 12) * near;
-    out[2] -= 1.2 * hump((wide - corner) / 5.5, h / 5.5, (z - parting[2] + 6) / 10);
+    // Natural resting lip contour: soft two-lobe lower lip, slight upper-lip overlap, recessed corners. A child's are rounder.
+    if (!marks.young) {
+      const lower = smoothstep(-h, 0, 4) * bell(h + 5.5, 4.5) * near;
+      out[2] += lower * (.32 * bell(wide - 7.5, 4.5) - .55 * bell(x, 4.5));
+      out[2] += .32 * smoothstep(h, 0, 3.5) * bell(h - 4, 3.8) * bell(x, 12) * near;
+      out[2] -= 1.2 * hump((wide - corner) / 5.5, h / 5.5, (z - parting[2] + 6) / 10);
+    }
 
     // From the wing of the nose past the corner of the mouth.
     const from = [18.5, base[1] + 5], to = [corner + 9, parting[1] - 9], length = hypot(to[0] - from[0], to[1] - from[1]);
