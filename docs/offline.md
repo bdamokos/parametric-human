@@ -44,7 +44,7 @@ Set `PLATE_DEVICE` to `OPTIX`, `ONEAPI`, `HIP` or `METAL` to render on a graphic
 | `--az`, `--el` | Degrees of the camera to the figure’s left and up. By default 20 to the side that turns the figure to the light, and 2 |
 | `--height`, `--target` | Height of the picture in metres and the point `x,y,z` it centres on (Y up), for close-ups |
 | `--frame` | Frame of an animation |
-| `--out` | `.png`, or `.exr` for linear light, before lens and film |
+| `--out` | `.png`, or `.exr` for linear light, before film |
 
 ## Stand in a real place
 
