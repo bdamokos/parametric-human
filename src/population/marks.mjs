@@ -48,6 +48,8 @@ export function marksOf({ sex, age, tone, grewUpIn, born }, hash) {
   if (veins > .08) skin.veins = veins;
   // Most cases are mild.
   for (const name of [...Object.keys(CONDITIONS), 'stretch_marks']) if (has(name)) skin[name] = two(.2 + .75 * next() ** 1.8);
+  // White patches round the eyes and the mouth are for a portrait somebody asks for, not for chance.
+  delete skin.vitiligo;
   // Half of the adults with acne have lasting scars or spots from it (Poli et al. 2001, J Eur Acad Dermatol Venereol 15:541).
   if (skin.acne && next() < .49) skin.acne_scars = two(.2 + .5 * next());
   if (has('scar')) for (let i = 0, n = min(5, 1 + floor(-3.1 * Math.log(1 - next()))); i < n; i++) {

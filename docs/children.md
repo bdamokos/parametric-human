@@ -30,11 +30,14 @@ Each age has a base of its own, with the head, limbs and trunk of that age. A ba
 | `colors` | `{ top, trim, bottom, feet, sole }` as `#rrggbb` |
 | `hair` | A name from `childHair`, or `{ id, color }` |
 | `skinHex`, `irisHex` | Any colour |
-| `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults |
-| `skin` | [Traits of the skin](skin.md#traits-of-a-person). A child’s has less shine and finer pores unless you say otherwise |
+| `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults. Children have wide eyes: `eye_opening` is 0.5 unless you set it |
+| `skin` | [Traits of the skin](skin.md#traits-of-a-person). A child’s has less shine, finer pores and softer folds unless you say otherwise |
+| `lostTooth` | `upper_left`, `upper_right`, `lower_left` or `lower_right`: a gap in the row where a milk tooth has just come out. For the bases of 7 and 10 |
 | `stature` | Metres. Defaults to today’s mean for the age and scales the whole figure, up to 25% either way |
 | `pose` | As for [adults](../CONTRACT.md#pose-entries) |
 | `level` | `live` or any other [level](levels.md) |
+
+The teeth are those of the age: 16 milk teeth at 2, 20 at 4, new incisors and first molars among the milk teeth at 7, the first premolars and lower canines at 10, and an adult’s 28 at 13.
 
 `childOutfits` lists the outfits with their labels and default colours. The result has the same `root`, `skeleton`, `bones`, `lod`, `setPose`, `setLOD` and `dispose` as an adult figure and the same [joint names](../CONTRACT.md#rig), so the solvers work on both.
 
@@ -66,7 +69,7 @@ const figures = people.map(person => person.child
 
 `bases` holds the loaded bases under their sex or age. The children take the statures and colouring of the population. Those of a country also have the [scars of its vaccines](anthropometry.md#vaccination-scars).
 
-`drawChild(random, options)` returns a child as plain data: sex, age, stature, face, clothes, hair and colouring. `random` is any function that gives numbers from 0 to 1.
+`drawChild(random, options)` returns a child as plain data: sex, age, stature, face, clothes, hair and colouring, and for every third child around 7 and 10 a lost tooth. `random` is any function that gives numbers from 0 to 1.
 
 ```js
 import { drawChild } from 'parametric-human/children';
@@ -150,6 +153,26 @@ function draw(seconds) {
 ```
 
 `left` and `right` are named as the pair sees itself. The longer legs shorten their step and the shorter ones hurry a little, so both keep the same pace. The held hands swing between the two natural arm swings. The taller one keeps a nearly straight arm and the smaller one bends or lifts theirs. The smaller hand lies below the thumb of the larger one, and the fingers of both close around the other hand until they touch it. Making the plan takes up to a second, so do it before the walk starts. `apart` sets the distance between the two and `speed` the pace. `variability: { left: 1, right: 2.5 }` gives each their own unevenness. A pose for both takes about 7 ms.
+
+### In a pushchair
+
+```js
+import { assembleChild } from 'parametric-human/children';
+import { loadChild } from 'parametric-human/node';
+import { createAid, moveAid } from 'parametric-human/props/aids';
+import { evaluatePush, evaluateRide, fitRider, planPush, rideAlong } from 'parametric-human/solvers';
+
+const toddler = assembleChild(await loadChild('build/child_02.glb'), { outfit: 'jacket' });
+const plan = planPush({ skeleton: parent.skeleton, thing: 'pushchair', load: 14, route: [[0, 0], [0, 6]] });
+const pushchair = createAid(plan.thing), fit = fitRider(toddler, plan.thing, { slouch: .4 }), way = rideAlong(plan);
+function draw(seconds) {
+  const { thing } = evaluatePush(parent.skeleton, plan, seconds);
+  moveAid(pushchair, thing);
+  evaluateRide(toddler, fit, way, seconds, { thing });
+}
+```
+
+The toddler leans back, sways with the pushchair and keeps the lower legs over the front of the seat. [Pushing](pushing.md) has the options of each call. Run the helper drivers of both figures afterwards.
 
 ### Sitting
 

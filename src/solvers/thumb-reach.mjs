@@ -1,7 +1,7 @@
 // Place the pad of the thumb on a point. The three joints share the reach the
 // way a relaxed thumb does: among all angles that put the pad on the point,
 // take those closest to a comfortable `home`.
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { syncHelpers } from '../shared/hand-model.mjs';
 
 // How much a joint resists leaving home: abduct, flex, roll, mcp, ip.
@@ -42,15 +42,18 @@ export function reachThumb(model, { target, normal, home, support }) {
     out = normal.clone().transformDirection(hand.matrixWorld.clone().invert());
   const values = Float64Array.from(model.rest);
   controls.forEach((c, i) => (values[c.index] = home[i]));
+  const toTip = new Matrix4();
   const place = () => {
     model.solve(values);
     for (const { bone, local } of chain) bone.quaternion.copy(local);
     syncHelpers(chain);
     chain[0].bone.updateMatrixWorld(true);
+    tip.bone.updateWorldMatrix(true, false);
+    toTip.copy(tip.bone.matrixWorld).invert();
   };
   // The skin a little way up from the tip, found again as the joint bends. A pad
   // is flat across, so its middle goes before a point as low on one side.
-  const across = new Vector3(), aside = point => -25 * tip.bone.worldToLocal(across.copy(point)).x ** 2;
+  const across = new Vector3(), aside = point => -25 * across.copy(point).applyMatrix4(toTip).x ** 2;
   const dip = new Vector3();
   const findPatch = () =>
     tip.bone.worldToLocal(

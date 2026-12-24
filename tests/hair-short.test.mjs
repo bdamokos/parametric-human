@@ -114,9 +114,9 @@ for (const family of folder ? ['female', 'male'] : []) {
     }
   });
 
-  test(family + ' short cuts go round the ears on every build', async () => {
+  test(family + ' short cuts and tied hair go round the ears on every build', async () => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
-    for (const identity of [{}, { build: 'soft', morphs: { face_soft: 1 } }, { build: 'muscular', morphs: { face_narrow: 1 } }]) for (const id of ['short', ...ids]) {
+    for (const identity of [{}, { build: 'soft', morphs: { face_soft: 1 } }, { build: 'muscular', morphs: { face_narrow: 1 } }]) for (const id of [...ids, 'low_ponytail', 'twin_braids', 'bun']) {
       const human = assembleHuman(base, { hair: id, ...identity });
       human.root.updateMatrixWorld(true);
       const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin);
@@ -149,4 +149,19 @@ test('a shaved head keeps a shadow of its hair at every level, darker with its l
   const [fresh, days] = [0, 3].map(length => tone({ id: 'shaved', length })[0]);
   assert.ok(fresh > .1 && days > 2 * fresh, fresh + ' and ' + days);
   assert.throws(() => tone({ id: 'shaved', length: 9 }), /0 to 3 mm/);
+});
+
+test('sideburns end where the recipe asks, in front of the ears', () => {
+  const lowest = sideburn => {
+    const human = assembleHuman(syntheticHuman(), { hair: { id: 'short', sideburn } });
+    human.root.updateMatrixWorld(true);
+    const ear = human.socket('ear_l').getWorldPosition(new Vector3());
+    const low = Math.min(...hair(human.lod[0]).flatMap(vertices).filter(p => p.x > 0 && p.z > ear.z + .012).map(p => p.y));
+    human.dispose();
+    return low;
+  };
+  const [short, medium, long] = ['short', 'medium', 'long'].map(lowest);
+  assert.equal(lowest(undefined), medium);
+  assert.ok(short > medium + .005 && medium > long + .005, [short, medium, long].map(y => y.toFixed(3)).join(' '));
+  assert.throws(() => lowest('none'), /'short', 'medium' or 'long'/);
 });

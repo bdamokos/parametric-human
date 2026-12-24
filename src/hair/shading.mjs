@@ -4,7 +4,7 @@
 // depth: less light reaches the strands below its surface.
 import { motionShader } from '../shared/hair-motion.mjs';
 import {
-  CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
+  CustomBlending, DoubleSide, MathUtils, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
 } from 'three';
 import { atlas, WARMTH } from './fibres.mjs';
 
@@ -29,7 +29,8 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
   vec3 tint = clamp( material.diffuseContribution * 1.4, vec3( .004 ), vec3( .96 ) );
   float rough = hairWidth * hairWidth, theta = sinL + sinV, tilt = .07 * ( hairTone - .7 );
   // Cuticle scales tilt the first highlight to the root, the second to the tip.
-  float fresnelR = .0465 + .9535 * pow( 1.0 - sqrt( saturate( .5 + .5 * VoL ) ), 5.0 );
+  // Ends that point every way never line up into a glaze against the light.
+  float fresnelR = .0465 + .9535 * ( 1.0 - .8 * smoothstep( .38, .5, hairWidth ) ) * pow( 1.0 - sqrt( saturate( .5 + .5 * VoL ) ), 5.0 );
   float R = hairLobe( rough * 1.4142 * max( cosHalf, .3 ), theta + .07 + tilt ) * .25 * cosHalf * fresnelR * 2.0;
   float fresnelT = .0465 + .9535 * pow( 1.0 - cosD * .5, 5.0 );
   vec3 TRT = hairLobe( rough * 2.0, theta - .14 + tilt ) * ( 1.0 - fresnelT ) * ( 1.0 - fresnelT ) * fresnelT
@@ -50,10 +51,15 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
 
 // Hair casts shadows on itself at a scale far below the texels of a shadow
 // map. Its own depth shading covers that. Take only occluders that stand well
-// clear of the strand from the map, such as the head or a hat.
+// clear of the strand from the map, such as the head or a hat. Light that grazes
+// the hair passes through more of it, which would show as patches with hard edges.
 const shadow = ShaderChunk.shadowmap_vertex.replace(
   'vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;', match => match + `
-      vDirectionalShadowCoord[ i ].z -= .04 * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) );`);
+      {
+        vec3 along = vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z );
+        float steep = length( along ), graze = 1.0 - abs( dot( along, shadowWorldNormal ) ) / max( steep, 1e-6 );
+        vDirectionalShadowCoord[ i ].z -= ( .04 + .2 * graze * graze ) * steep;
+      }`);
 
 // Light also filters through the hair that casts a shadow, the more the lighter
 // it is.
@@ -63,6 +69,23 @@ const filtered = ShaderChunk.lights_fragment_begin.replaceAll('? getShadow(', '?
 // passes light on from strand to strand, so its inside is less dark.
 export const lightness = ({ r, g, b }) => sqrt(.2126 * r + .7152 * g + .0722 * b);
 const shadeOf = light => .3 + .4 * light;
+
+// Cards that lie almost level run through one another. Each strand of a card has
+// a depth of its own, in metres either way, so that they part along the strands
+// and not along the rows of a card. From further off, strands of one to three
+// pixels take the place of those of the texture.
+const parting = `
+  {
+    #ifdef USE_REVERSED_DEPTH_BUFFER
+      const float range = 1.0;
+    #else
+      const float range = .5;
+    #endif
+    float lanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
+    float apart = .0012 * ( texture2D( hairFlow, vMapUv ).a + fract( sin( floor( lanes ) * 12.9898 ) * 43758.5453 ) - 1.0 );
+    float depth = - vViewPosition.z, near = min( depth + apart, -1e-4 );
+    gl_FragDepth = gl_FragCoord.z + range * ( isPerspectiveMatrix( projectionMatrix ) ? projectionMatrix[ 3 ].z * ( 1.0 / depth - 1.0 / near ) : projectionMatrix[ 2 ].z * apart );
+  }`;
 
 function compile(shader) {
   const { flow, width, under, motion, white, light = lightness(this.color) } = this.userData.hair;
@@ -137,7 +160,7 @@ function compile(shader) {
       varying vec3 vStrand;
       varying float vOpen;
       uniform float hairWidth, hairSheen;
-      ${flow ? 'uniform sampler2D hairFlow;' : ''}
+      ${flow ? 'uniform sampler2D hairFlow;\n      uniform mat4 projectionMatrix;' : ''}
       vec3 hairStrand;
       float hairOpen, hairTone;
       ${direct}`)
@@ -151,7 +174,7 @@ function compile(shader) {
         #else
           if ( diffuseColor.a < alphaTest ) discard;
         #endif
-      #endif`)
+      #endif${flow ? parting : ''}`)
     // The normals describe the shape of the groom, so that both faces of a
     // strand card shade alike.
     .replace('#include <normal_fragment_begin>', `
@@ -262,11 +285,14 @@ function outward(p, triangles, normals) {
 // of the whole groom.
 // Works in millimetres. Writes `normals`, `strand` and depth-shaded colours
 // into each part. `light` is how light the hair is, from black at 0 to white at 1.
+// `tint` is its colour. Light that went through more fair hair is warmer, not only
+// weaker, so its depths turn brown instead of grey.
 const margin = 8, directions = [[0, 1, 0], [.8, .6, 0], [-.8, .6, 0], [0, .6, .8], [0, .6, -.8], [.9, -.2, .4], [-.9, -.2, .4], [.9, -.2, -.4], [-.9, -.2, -.4]];
 // The cells that light from each direction crosses on its way in, and how much
 // of the way each stands for. They stay within the margin of the grid.
 const crossed = directions.flatMap(d => [1.3, 2.4, 3.8, 5.6].map(step => [d.map(x => Math.round(step * x)), step < 2 ? 1 : 1.5]));
-export function* shade(parts, { centre, radii }, light = 0) {
+export function* shade(parts, { centre, radii }, light = 0, tint) {
+  const strongest = tint && max(tint.r, tint.g, tint.b), warm = (tint?.toArray() ?? [1, 1, 1]).map(c => 1 + 1.5 * light * (1 - c / (strongest || 1)));
   // Solid locks are too coarse to need the finer grid.
   const cell = parts.some(part => part.uv) ? 7 : 10;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
@@ -346,8 +372,8 @@ export function* shade(parts, { centre, radii }, light = 0) {
   }
   const around = [0, 1, nx, nx + 1, layer, layer + 1, layer + nx, layer + nx + 1], aims = new Float32Array(3 * ways), slants = new Float32Array(ways), view = new Float32Array(wide);
   directions.forEach((d, m) => { aims.set(d, 3 * m); slants[m] = 1 + .5 * d[1]; });
-  const deep = shadeOf(light), backing = 1 - .65 * light, cards = parts.some(part => part.uv);
-  const n = new Vector3(), g = new Vector3(), t = new Vector3();
+  const deep = shadeOf(light), backing = 1 - .8 * light, rooted = 1 - .5 * light, cards = parts.some(part => part.uv);
+  const n = new Vector3(), g = new Vector3(), t = new Vector3(), sky = new Vector3();
   // Turns the normal at a point `out` of the groom, by its own share, and
   // returns how much light reaches it.
   function shadeAt(px, py, pz, own, normals, a, share) {
@@ -363,6 +389,11 @@ export function* shade(parts, { centre, radii }, light = 0) {
     g.set(view[ways], view[ways + 1], view[ways + 2]);
     const steep = g.length(), out = t.set(px - centre.x, .5 * max(0, py - centre.y), pz - centre.z).normalize();
     g.addScaledVector(out, .06 + .2 * max(0, .1 - steep)).normalize();
+    sky.copy(g);
+    // Thin hair on the scalp in front of a mass of it faces away from the head,
+    // not away from the mass. What it sees stays the same.
+    const level = (py - centre.y) / radii.y, short = .6 - g.dot(out);
+    if (short > 0 && level > -.35) g.addScaledVector(out, 1.3 * short * min(1, (level + .35) / .3)).normalize();
     n.set(own[a], own[a + 1], own[a + 2]);
     if (n.lengthSq() < 1e-12) n.copy(g);
     n.normalize();
@@ -374,7 +405,7 @@ export function* shade(parts, { centre, radii }, light = 0) {
     // How much sky reaches the vertex through the hair around it.
     let open = 0, total = 0;
     for (let m = 0; m < ways; m++) {
-      const weight = max(.08, aims[3 * m] * g.x + aims[3 * m + 1] * g.y + aims[3 * m + 2] * g.z) * slants[m];
+      const weight = max(.08, aims[3 * m] * sky.x + aims[3 * m + 1] * sky.y + aims[3 * m + 2] * sky.z) * slants[m];
       open += weight * view[m];
       total += weight;
     }
@@ -383,7 +414,7 @@ export function* shade(parts, { centre, radii }, light = 0) {
   for (const [k, part] of parts.entries()) {
     yield;
     const { positions: p, triangles, uv, colors, grain, round, fine } = part, count = p.length / 3, own = facings[k];
-    const normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count);
+    const normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count), reached = part.light = new Float32Array(count);
     const course = courses(p, triangles, uv, grain, round > 1), share = round ?? (uv ? .45 : .7);
     for (let i = 0; i < count; i++) {
       if (!(i % 8192)) yield;
@@ -396,6 +427,15 @@ export function* shade(parts, { centre, radii }, light = 0) {
         y = down * down - 1;
         z = normals[a + 2] * down;
         long = hypot(x, y, z) || 1;
+      }
+      if (uv && round === undefined) {
+        // A card that slants up through its neighbours lies in the same sheen as they
+        // do. Hair that stands off the head keeps its course.
+        const up = (normals[a] * x + normals[a + 1] * y + normals[a + 2] * z) / long, flat = .8 * long * up * (1 - MathUtils.smoothstep(abs(up), .35, .7));
+        x -= flat * normals[a];
+        y -= flat * normals[a + 1];
+        z -= flat * normals[a + 2];
+        long = hypot(x, y, z);
       }
       strand[4 * i] = x /= long;
       strand[4 * i + 1] = y /= long;
@@ -411,9 +451,13 @@ export function* shade(parts, { centre, radii }, light = 0) {
       // A strand at the surface still has half of the groom behind it.
       // Fine hair in front of the hairline lies in the open.
       // Light goes through fair hair: what shows between its strands is not black.
-      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .85 : cards && !uv ? .6 * light : 0, min(1, 1.25 * seen));
+      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .62 + .23 * uv[2 * i + 1] : cards ? (uv ? .4 : .5) * light : 0, reached[i] = min(1, 1.25 * seen));
       const value = deep + (1 - deep) * open;
-      for (let j = a; j < a + 3; j++) colors[j] = value * (uv || backing === 1 ? colors[j] : colors[j] ** backing);
+      // So are its roots.
+      for (let j = a; j < a + 3; j++) {
+        const share = value * (light ? colors[j] ** (uv ? colors[j] < 1 ? rooted : 1 : backing) : colors[j]);
+        colors[j] = share < 1 ? share ** warm[j - a] : share;
+      }
     }
     if (!uv && !(part.bind?.[0] >= 0)) outward(p, triangles, normals);
   }
