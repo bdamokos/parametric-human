@@ -214,7 +214,7 @@ const KINDS = {
     return { reach: 1.05 * size, paint(x, y, out) {
       // Blood under the skin has no edge: a dark middle, patches of other depth, and a rim that turns yellow first.
       const r = hypot(x, y * 1.15) / (.5 * size) + (.34 * noise(x / (.4 * size) + .4, y / (.4 * size) + .6, seed) + .14 * noise(x / (.15 * size) + .3, y / (.15 * size) + .7, seed + 2)), all = strength * fade * smooth(1.6, -.3, r), rim = smooth(.3, 1, r + .3 * noise(x / (.2 * size) + .5, y / (.2 * size) + .5, seed + 4));
-      put(out, all, { blood: .95 * fresh + .85 * blue * (1 - .9 * rim), vein: 1.95 * blue * (1 - .75 * rim) + .25 * yellow, melanin: .06 * blue + yellow * (.2 + .3 * rim), height: .5 * smooth(4, 0, days) * smooth(1.2, 0, r) });
+      put(out, all, { blood: .95 * fresh + .85 * blue * (1 - .9 * rim), vein: 1.95 * blue * (1 - .75 * rim) + .25 * yellow, melanin: .06 * blue + yellow * (.34 + .34 * rim), height: .5 * smooth(4, 0, days) * smooth(1.2, 0, r) });
     } };
   } },
   scrape: { size: 26, at: ['knee', 'elbow', 'forearm', 'shin', 'palm'], make: ({ size, strength, seed }) => ({
