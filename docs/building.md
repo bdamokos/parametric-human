@@ -83,7 +83,7 @@ See [the studio guide](studio.md) to render the generated bases.
 ## Models of aids
 
 ```bash
-npm run build:aids                    # four models into build/aids/, in about two minutes
+npm run build:aids                    # five models into build/aids/, in about two minutes
 HUMAN_BASES=build npm test            # also compares them with their records
 ```
 
