@@ -95,7 +95,7 @@ For tools that send face-capture weights instead, these names correspond.
 | Face capture | Here |
 | --- | --- |
 | `jawOpen` | `jaw_open` |
-| `mouthClose` | `expr_lip_seal` |
+| `mouthClose` divided by `jawOpen` | `expr_lip_seal` |
 | `mouthFunnel`, `mouthPucker` | `expr_lip_funnel`, `expr_lip_pucker` |
 | `mouthRollLower`, `mouthRollUpper` | Their mean as `expr_lip_roll` |
 | `mouthPressLeft`, `mouthPressRight` | Their mean as `expr_lip_press` |
