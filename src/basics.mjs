@@ -99,7 +99,9 @@ function top(full, jacket = false) {
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
     const hem = waist(figure), neck = worldPoint(figure.bones.neck_01);
     // A cap sleeve ends inside the armpit, where skin of the arm and of the
-    // chest meet in an uneven line. Cut it round the whole arm instead.
+    // chest meet in an uneven line. Cut it round the whole arm instead. The skin
+    // in there runs along the arm, a few millimetres outside of that cut: count
+    // them many times over, or the hem spreads into a tab under the arm.
     const cap = !full && share(sleeve, .74) < .35 && limbRadius(figure, 'upperarm_', 'lowerarm_'), p = new Vector3();
     const girth = cap && .004 + fittedPositions(body).reduce((most, _, k, points) => k % 3 || !onArm(k / 3) || length(p.fromArray(points, k)) < -.03
       ? most : Math.max(most, cap(p)), 0);
@@ -119,7 +121,7 @@ function top(full, jacket = false) {
     const atCollar = new Uint8Array(body.geometry.attributes.position.count);
     function cover(p, i) {
       if (onArm(i) && !cap) return length(p);
-      const end = cap ? Math.max(length(p), cap(p) - girth) : Infinity;
+      const end = cap ? Math.max(length(p), 20 * (cap(p) - girth)) : Infinity;
       if (onArm(i)) return end;
       let depth = collar(p);
       if (depth > 0 && chin(i)) depth = -depth;
