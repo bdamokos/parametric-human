@@ -629,7 +629,7 @@ function* springs(crown, figure, fit, low, random, radius) {
 // it grows on, `section(angle, f, lift)`, into the cylinder within a
 // centimetre. A mat of fibres is wrapped round a dark core.
 function rope(hair, low, random, section, path, length, radius, key, middle) {
-  const fine = !low && !!hair.cards?.studio, guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 30 : fine ? 9 : 20)));
+  const fine = !low && !!hair.cards?.studio, guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 38 : fine ? 9 : hair.cards ? 18 : 20)));
   // It closes over its blunt end in a few short rows.
   // The scalp lets go of it over a few more.
   const sprout = low ? [] : fine ? [4, 8, 13] : [6, 13], cap = low ? [.45] : fine ? [.75, .35, .1] : [.6, .15];
@@ -672,11 +672,11 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
   rows.forEach((i, k) => {
     const first = positions.length / 3, t = stops[max(0, i)], run = (i < 0 ? (i + 2) * 5 : 10 + t * length) / span + slide, fold = abs(run % 2 - 1);
     for (let j = 0; j <= sides; j++) {
-      const angle = tau * j / sides, p = i === -2 ? base(angle, low ? .72 : .5, low ? 4 : 2.6) : i === -1 ? base(angle, low ? .5 : .36, low ? 6 : 5) : around(i, angle, 1), at = j / sides;
+      const angle = tau * j / sides, p = i === -2 ? base(angle, low ? .42 : .3, low ? 4 : 2.6) : i === -1 ? base(angle, low ? .32 : .22, low ? 6 : 5) : around(i, angle, 1), at = j / sides;
       positions.push(p.x, p.y, p.z);
       bind.push(guide, t);
       uv.push((.1 + .8 * (flip ? 1 - at : at)) / 4, .16 + .56 * fold);
-      const value = tone * (i < 0 ? 1.3 - .2 * (i + 2) : .92 + .08 * smoothstep(t, 0, .08)) * (1 + .07 * sin(kink + length * t / 11));
+      const value = tone * (i < 0 ? .84 + .05 * (i + 2) : .92 + .08 * smoothstep(t, 0, .08)) * (1 + .07 * sin(kink + length * t / 11));
       colors.push(value * 1.01, value, value * .985);
       if (k && j) triangles.push(first + j - 1 - sides - 1, first + j - sides - 1, first + j - 1, first + j - sides - 1, first + j, first + j - 1);
     }
@@ -699,19 +699,12 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
     return { p: centres[i].clone().lerp(centres[i + 1], s), course: centres[i + 1].clone().sub(centres[i]).normalize(), normal, binormal };
   };
   // Short hairs that never matted stand off all along it.
-  for (let k = 0, count = Math.round(length / (fine ? 9 : 17)); k < count; k++) {
+  for (let k = 0, count = Math.round(length / (fine ? 9 : 26)); k < count; k++) {
     const t = (k + random()) / count * .97, a = tau * random(), { p, course, normal, binormal } = at(t), out = 2 + 3.5 * random(), along = (4 + 6 * random()) * (random() < .3 ? -1 : 1);
     const radial = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a)), across = course.clone().cross(radial).normalize().multiplyScalar(1.6 + 1.4 * random());
     strip(hair.cards, random, 3, (fine ? [0, .5, 1] : [0, 1]).map(s => ({
       t, centre: p.clone().addScaledVector(radial, .8 * girth(t) + out * sin(.5 * PI * s)).addScaledVector(course, along * s), across,
     })), guide, .85);
-  }
-  // The end is a loose brush of a few wisps of their own lengths.
-  for (let k = 0; k < 3; k++) {
-    const { p, course, normal, binormal } = at(1 - 1.8 * radius / length), a = phase + PI * (k + .5 * random()) / 3, long = 1.8 * radius + 3 + 12 * random();
-    const away = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a)), off = (k % 2 ? .4 : -.4) * radius;
-    const across = away.clone().multiplyScalar((.5 + .2 * random()) * radius), aside = away.clone().multiplyScalar(off);
-    strip(hair.cards, random, 2 + k % 2, [0, .5, 1].map(s => ({ t: 1, centre: p.clone().addScaledVector(course, long * s).addScaledVector(aside, 1 - .3 * s), across: across.clone().multiplyScalar(1 - .5 * s) })), guide, .95);
   }
   // The hair of its section lies flat on the scalp, turns in towards the middle
   // and winds up into the loc.
@@ -722,9 +715,9 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
     const rim = f => base(from - offset + wind * (1 - f), f, 2.3 + 3.2 * (1 - f)), half = 1.5 + 1.1 * random(), out = .82 + .22 * random();
     const top = p.addScaledVector(normal, .85 * girth(up) * cos(end)).addScaledVector(binormal, .85 * girth(up) * sin(end));
     const line = [rim(out), rim(.62), rim(.36), top];
-    strip(hair.cards, random, [1, 2, 1, 1, 3][k % 5], line.map((centre, i) => {
+    strip(hair.cards, random, [2, 3, 1, 2, 3][k % 5], line.map((centre, i) => {
       const course = line[min(i + 1, 3)].clone().sub(line[max(i - 1, 0)]), away = centre.clone().sub(middle).normalize();
-      return { t: i === 3 ? up : 0, centre, across: course.cross(away).normalize().multiplyScalar(half * [1, .9, .7, .5][i]) };
+      return { t: i === 3 ? up : 0, centre, across: course.cross(away).normalize().multiplyScalar(half * [.45, .9, .7, .5][i]) };
     }), guide);
   }
 }
