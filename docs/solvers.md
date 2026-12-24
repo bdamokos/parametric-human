@@ -89,14 +89,14 @@ function draw(seconds) {
 Put one hand or both in the pockets of whatever the figure wears. The hand goes in through the pocket's own mouth, the cloth rises over the knuckles and fingers, and the arm follows the pocket in every pose.
 
 ```js
+import { assembleHuman } from 'parametric-human';
 import { createPocketHands } from 'parametric-human/solvers';
 
+const human = assembleHuman(base, { wardrobe: ['oxford_shirt', 'jeans', 'derby'] });
 const hands = createPocketHands(human, { left: 'auto', right: { pocket: 'auto', thumb: 'out' } });
-human.setPose({});
-hands.apply();
 
-function walk(seconds) {
-  evaluateLocomotionPose(skeleton, route, seconds);
+function draw(seconds) {
+  human.setPose({ joints: { spine: { twist: 8 * Math.sin(seconds) } } });
   hands.apply();
 }
 ```
