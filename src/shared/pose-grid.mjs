@@ -3,7 +3,8 @@ let wanted = null, hurry = false;
 // A solver may be a generator, which goes on in small steps. A step hands back
 // nothing when there is more to do, or a promise while it waits for a worker.
 // Whoever needs the shape at once finishes it here and now: `hurried` tells the
-// solver not to wait.
+// solver not to wait. The same goes for whoever comes back before the promise
+// has settled, as a plain loop does: it would never hear from a worker.
 export const hurried = () => hurry;
 export function finish(work) {
   const before = hurry;
@@ -17,18 +18,31 @@ export function finish(work) {
   }
 }
 
-// Work that several may ask for. The next one takes it up from where it is.
+// Remembers what a job waits for until that has settled.
+function waits(job, promise) {
+  const until = job.until = promise.then(() => { if (job.until === until) job.until = null; });
+}
+
+// Work that several may ask for. The next one takes it up from where it is, or
+// waits for the same worker.
 export function* shared(begun, key, begin) {
-  if (!begun.has(key)) begun.set(key, { work: begin() });
+  if (!begun.has(key)) begun.set(key, { work: begin(), until: null });
   const job = begun.get(key);
   while (job.work) {
+    const { until } = job;
+    if (until && !hurry) {
+      yield until;
+      if (job.until !== until) continue;
+    }
+    job.until = null;
     let step;
     try { step = job.work.next(); } catch (error) {
       begun.delete(key);
       throw error;
     }
     if (step.done) Object.assign(job, { work: null, value: step.value });
-    else yield step.value;
+    else if (step.value) waits(job, step.value);
+    else yield;
   }
   begun.delete(key);
   return job.value;
@@ -45,14 +59,16 @@ export function* together(works, most = 8) {
       else open.push({ work: value, until: null });
     }
     if (!open.length) return;
-    const job = open.find(({ until }) => !until || hurry);
+    const free = () => open.find(({ until }) => !until || hurry);
+    let job = free();
     if (!job) {
       yield Promise.race(open.map(({ until }) => until));
-      continue;
+      job = free() ?? open[0];
     }
+    job.until = null;
     const { done, value } = job.work.next();
     if (done) open.splice(open.indexOf(job), 1);
-    else if (value) job.until = value.then(() => { job.until = null; });
+    else if (value) waits(job, value);
     yield;
   }
 }

@@ -8,7 +8,7 @@ const { smoothstep } = MathUtils;
 // the elbow belong to the pose. Bring them up to date with the skeleton.
 export function sleeveMotion({ bones }, mesh, data, moving) {
   const { position, normal } = mesh.geometry.attributes;
-  const index = mesh.geometry.index.array;
+  const index = (mesh.geometry.userData.sewnIndex ?? mesh.geometry.index).array;
   const p = new Vector3(), upper = new Vector3(), lower = new Vector3(), up = new Vector3();
   const sleeves = [];
   for (const arm of data) {

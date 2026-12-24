@@ -83,28 +83,32 @@ export function skinBlender({ skinIndex, skinWeight }) {
 }
 
 // Interpolated skin weights of the nearest point on the fitted body, as
-// [joint, weight] pairs, or null further away than `maxDistance`.
+// [joint, weight] pairs, or null further away than `maxDistance`. `normal` is
+// set to the way the body faces there.
 export function nearestSkin(bodyMesh, maxDistance = .15) {
   const body = bodyMesh.geometry;
   const index = fullIndex(body)?.array ?? Uint32Array.from({ length: body.attributes.position.count }, (_, i) => i);
   const nearest = triangleGrid(fittedPositions(bodyMesh), index, .025);
   const share = new Vector3(), blendSkin = skinBlender(body.attributes);
-  return p => {
+  return (p, normal) => {
     const hit = nearest(p, maxDistance);
     if (!hit) return null;
+    if (normal) hit.triangle.getNormal(normal);
     hit.triangle.getBarycoord(hit.point, share);
     return blendSkin(hit.ids.map((vertex, corner) => [vertex, share.getComponent(corner)]));
   };
 }
 
 // Copy interpolated skin weights from the nearest point on the fitted body.
-export function transferSkin(geometry, bodyMesh, { maxDistance = .15 } = {}) {
+// `outward` receives the way the body faces there, three numbers per vertex.
+export function transferSkin(geometry, bodyMesh, { maxDistance = .15, outward } = {}) {
   const nearest = nearestSkin(bodyMesh, maxDistance), { position } = geometry.attributes;
   const joints = new Uint16Array(position.count * 4), weights = new Float32Array(position.count * 4);
-  const p = new Vector3();
+  const p = new Vector3(), normal = new Vector3();
   for (let i = 0; i < position.count; i++) {
-    const skin = nearest(p.fromBufferAttribute(position, i));
+    const skin = nearest(p.fromBufferAttribute(position, i), outward && normal);
     if (!skin) throw new RangeError('Garment vertex ' + i + ' is more than ' + maxDistance + ' m from the body');
+    if (outward) normal.toArray(outward, 3 * i);
     skin.forEach(([joint, w], j) => {
       joints[4 * i + j] = joint;
       weights[4 * i + j] = w;
@@ -297,8 +301,11 @@ export function hideCovered(bodyMesh, covered, { tuck } = {}) {
     geometry.setAttribute('position', inset);
   }
   bodyMesh.geometry = geometry;
-  return function restore() {
-    if (bodyMesh.geometry === geometry) bodyMesh.geometry = source;
-    releaseShared(geometry, source);
-  };
+  return uncover(bodyMesh, geometry, source);
 }
+
+// On its own, or it would hold on to all that `covered` was worked out from.
+const uncover = (bodyMesh, geometry, source) => () => {
+  if (bodyMesh.geometry === geometry) bodyMesh.geometry = source;
+  releaseShared(geometry, source);
+};

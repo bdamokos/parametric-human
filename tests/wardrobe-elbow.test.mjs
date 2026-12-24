@@ -244,8 +244,8 @@ test('a sleeve folds alike whether or not its bends were solved ahead', async ()
     release(figure);
     return figure;
   });
-  // A step may wait for a worker.
-  for (const wait of prepared.plugins.get('wardrobe/oxford_shirt').sleeves.ahead(0)) await wait;
+  // Workers solve them while this waits.
+  for (const step of prepared.plugins.get('wardrobe/oxford_shirt').sleeves.ahead(0)) await step;
   const [now, then] = [prepared, plain].map(figure => {
     figure.setPose({ joints: { shoulder_r: { raise: 110 }, elbow_r: { flex: 95 } } });
     return sleeve(figure).mesh.geometry.attributes.position.array;

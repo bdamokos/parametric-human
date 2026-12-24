@@ -784,10 +784,10 @@ function collar(context) {
 
 // A raised arm bunches skin and cloth over the collarbone, and a turned head
 // twists them. Lift that side of the necklace out of the fold.
-function necklace(id, make, socket = 'chest') {
-  const { sockets, install } = part(id, [socket], make, { measure: dressedSurfaces });
+function necklace(id, make, { socket = 'chest', options } = {}) {
+  const { install, ...rest } = part(id, [socket], make, { measure: dressedSurfaces, options });
   return {
-    sockets,
+    ...rest,
     install(context) {
       const { bones } = context.figure, meshes = [];
       install({ ...context, addMesh(mesh, settings) {
@@ -812,10 +812,10 @@ function necklace(id, make, socket = 'chest') {
 }
 export const parts = {
   chain: necklace('chain', simple('chain', { length: 440, chain: 'curb' })),
-  pendant: necklace('pendant', simple('pendant', { length: 450, chain: 'cable', load: 6, deep: 1.5, extra: bezelPendant })),
+  pendant: necklace('pendant', simple('pendant', { length: 450, chain: 'cable', load: 6, deep: 1.5, extra: bezelPendant }), { options: ['stone'] }),
   locket: necklace('locket', simple('locket', { length: 500, chain: 'belcher', load: 10, deep: 1.5, extra: locketPendant })),
   pearl_strand: necklace('pearl_strand', pearls),
-  choker: necklace('choker', choker, 'neck'),
+  choker: necklace('choker', choker, { socket: 'neck' }),
   layered_chains: necklace('layered_chains', layered),
   bar_necklace: necklace('bar_necklace', simple('bar_necklace', { length: 440, chain: 'cable', hue: silver, bar: barHalf + 2.3, deep: 2, extra: barPiece })),
 };

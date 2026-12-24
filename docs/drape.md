@@ -27,7 +27,7 @@ The solve carries no velocity between poses, so seeking is repeatable. It ignore
 
 `setPose` also drapes the [wardrobe patterns](wardrobe.md) wherever `motion` is `settled`, which includes the `live` level. The result depends on the pose alone, so jumping to a frame gives the same folds as playing up to it.
 
-- Long sleeves fold over a closing elbow according to their cloth. A shirt breaks into thin, sharp folds, a knit into a few soft rolls, a tailored jacket into two to four crisp ones and heavy wool into one or two. Leather creases at angles, denim stacks and quilting bulges between its seams. Under a raised arm the cloth stretches from the ribs to the sleeve.
+- Long sleeves fold over a closing elbow according to their cloth. A shirt breaks into thin, sharp folds, a knit into a few soft rolls, a tailored jacket into two to four crisp ones and heavy wool into one or two. Leather creases at angles, denim stacks and quilting bulges between its seams. Under a raised arm the side of the garment and its hem rise, the armhole seam follows round the shoulder, and the cuff slides back: about 3 cm on a woven sleeve, 1 cm on a knit.
 - The body of a top or a coat is solved as a tube of cloth at a few bends and turns of the trunk and blended between them. Cloth keeps its length: it folds across the belly in a slouch, piles up on the short side of a weight shift and drags diagonally in a twist. Stiff cloth makes fewer and larger folds. Dresses follow the skin above the waist.
 - Skirts, coat tails and long tops are solved over the wearer's own legs and seat at a grid of hip and knee angles. Each lies on the lap at its cut length, tucks in beside the hips, falls over the edge of the seat beside the knees and drops behind the calves. A garment that starts to rise with the thighs hands over from hanging to lying between 20° and 45°. An undone blazer hangs from two free edges.
 - The trouser break is solved at a few leg and foot angles and blended between them.
@@ -69,7 +69,7 @@ Time until the folds are ready on a laptop, and how much of it the page works:
 
 These are times without anything to draw. With one slice in every frame, the part of the page takes three to four times as long. Behind a loading screen, pass a `budget` of 50 or more. Some steps cannot be divided, such as cutting out the pattern when a joint first bends. Do the preparation while a hitch does not matter.
 
-Only the level on display is prepared, so call it again after `setLOD`. Solved folds take up to 60 MB, belong to one figure and are released with it.
+Only the level on display is prepared, so call it again after `setLOD`. Solved folds take up to 60 MB, belong to one figure and are released with it. Prepare one figure with one call at a time: a new call stops the one before, which then resolves to `false`, and goes on from what that has begun.
 
 ## Animate fitted clothing
 
@@ -102,6 +102,25 @@ The controller follows the posed skeleton. When using `evaluateLocomotionPose`, 
 - A rolled lapel follows the shirt front underneath it. Reaching lifts the roll near the armhole. A hand beside the hip pulls on the lower part of the lapel.
 - The [trouser break](wardrobe.md#fit-and-movement) follows the shoe upper and laces. Lifting a knee takes up slack. The fold returns as the foot lands.
 - The A-line and maxi skirts span the advancing and trailing legs, bending over the knee while the fabric between the legs hangs lower. A coat worn over a skirt follows the moving fabric underneath.
+
+### Undo a jacket
+
+Both hands of a figure in a [single-breasted blazer](wardrobe.md) undo its button. One pinches the edge above the buttonhole and draws it forward, the other tips the button and sends it through, and both take the fronts apart before the arms go back to the pose.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
+
+const wearer = assembleHuman(base, { wardrobe: ['oxford_shirt', 'blazer', 'trousers', 'derby'] });
+const jacket = createGarmentMotion(wearer);
+
+function undo(pose, seconds) {
+  wearer.setPose(pose);
+  jacket.unbutton(Math.min(seconds / 3.4, 1)); // 0 is done up, 1 is open
+}
+```
+
+Call it after each `setPose` while the hands work, instead of `step`. `jacket.fasten(t)` runs the same way back. About 3.4 seconds look unhurried. A jacket left at 1 stays open under `step` while the figure sits, walks or turns.
 
 ### Controlling motion
 

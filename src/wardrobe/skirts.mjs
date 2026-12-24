@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { contract } from '../contract.mjs';
+import { trimColor } from '../shared/trim.mjs';
 import { hasTop } from './patterns.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
@@ -34,11 +35,11 @@ function skirt(pattern) {
   const bodice = pattern.bodice && upper({ ...pattern.bodice,
     color: pattern.color, trim: pattern.trim, weave: pattern.weave });
   return {
-    slots: bodice ? ['top', 'bottom'] : ['bottom'],
+    slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim'],
     install(context) {
       const { figure, recipe, options, own } = context;
       const top = bodice?.install(context);
-      const main = new Color(options.color ?? pattern.color), trim = new Color(options.trim ?? pattern.trim);
+      const main = new Color(options.color ?? pattern.color), trim = trimColor(main, options, pattern);
       const material = textile('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
       const design = (fit, level) => patternPieces(pattern, fit, level, main, trim);
       const pieces = [0, 1].map(level => {

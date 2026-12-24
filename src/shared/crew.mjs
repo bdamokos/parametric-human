@@ -45,7 +45,7 @@ function fail(kind) {
 // Every worker knows the work of all crews there are. Some bundlers mark
 // functions with their names.
 function hire() {
-  const source = `const __name = f => f, port = typeof require === 'function' ? require('node:worker_threads').parentPort : self, solvers = [];
+  const source = `const __name = f => f, port = globalThis.process?.getBuiltinModule?.('node:worker_threads').parentPort ?? self, solvers = [];
 const works = [${works.map(({ work, base }) => `() => (${work})(${base ? `(${base})()` : ''})`).join(',\n')}];
 port.onmessage = ({ data: { kind, data } }) => port.postMessage((solvers[kind] ??= works[kind]()).solve(data));`;
   const member = { job: null, knows: works.length, worker: start(source, out => {
@@ -110,11 +110,11 @@ export function crewOf(work, base) {
       return job;
     },
     // The same in short steps, for a solver that is a generator. It hands back
-    // nothing when nobody can wait or there are no workers.
+    // nothing when there are no workers or whoever wants the result can't wait.
     * ask(data) {
       const job = hurried() ? null : crew.send(data);
       if (!job) return null;
-      while (!job.done && !hurried()) yield job.settled;
+      if (!job.done) yield job.settled;
       if (!job.done) job.drop();
       return job.result;
     },

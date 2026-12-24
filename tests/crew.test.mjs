@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { assembleHuman } from 'parametric-human';
 import { prepareClothes } from 'parametric-human/solvers';
 import { motionStates } from '../src/shared/cloth.mjs';
 import { crewOf } from '../src/shared/crew.mjs';
 import { lapCrew, lapSolver } from '../src/shared/lap-solver.mjs';
+import { poseGrid } from '../src/shared/pose-grid.mjs';
 import { shoulderCrew } from '../src/wardrobe/shoulder-shell.mjs';
 import { tieCrew } from '../src/wardrobe/shoulder-ties.mjs';
 import { sleeveCrew } from '../src/wardrobe/sleeve-shell.mjs';
@@ -38,6 +41,40 @@ test('nobody waits for work that somebody else has done or that no worker can do
   await Promise.all(failing.map(job => job.settled));
   assert.equal(failing[0].result, null);
   assert.equal(adds.send({ list: [1] }), null, 'a crew that failed is asked again');
+});
+
+// A loop without a pause never hears from a worker. It went on asking whether
+// one was ready until the memory was full.
+test('a loop that never pauses solves the shapes itself, one that waits leaves them to the workers', async () => {
+  const doubles = crewOf(`() => ({ solve: v => 2 * v })`), knots = Array.from({ length: 20 }, (_, i) => i);
+  let here = 0, sent = 0;
+  const { send } = doubles;
+  doubles.send = data => { sent++; return send(data); };
+  const make = () => poseGrid([knots], function* ([v]) {
+    const solved = yield* doubles.ask(v);
+    if (solved === null) here++;
+    return [solved ?? 2 * v];
+  });
+  const loop = make(), work = loop.ahead([0]);
+  for (let steps = 0; !work.next().done; steps++) assert.ok(steps < 200, 'still asking after 200 steps');
+  assert.equal(loop.solved, 20);
+  assert.equal(here, 20);
+  // Two that wait for the same shapes share them.
+  here = sent = 0;
+  const waiting = make();
+  await Promise.all([0, 19].map(async v => { for (const step of waiting.ahead([v])) await step; }));
+  assert.deepEqual([here, sent], [0, 20]);
+  assert.deepEqual(knots.map(v => waiting.blend([v], [0])[0]), knots.map(v => loop.blend([v], [0])[0]));
+});
+
+// Whoever bakes a clip in a plain loop gives no worker a chance to answer.
+test('2,000 poses in a row without a pause ask no worker and fit in 160 MB', () => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, ['--max-old-space-size=160', fileURLToPath(new URL('support/many-poses.mjs', import.meta.url))], { encoding: 'utf8', timeout: 110e3 });
+  assert.equal(status, 0, stderr.slice(-600));
+  const { looped, most, ready, last } = JSON.parse(stdout);
+  assert.equal(looped, 0);
+  assert.ok(most <= 8, most + ' folds were with the workers at once');
+  assert.deepEqual([ready, last], [1, true], 'only the last call goes on');
 });
 
 // A worker knows the solver's source and nothing around it. If the solver used

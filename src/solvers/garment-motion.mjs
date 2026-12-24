@@ -2,6 +2,7 @@
 // starts with the original panels, even between two simulation steps.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
+import { laidOut } from '../shared/cloth-shading.mjs';
 import { cordMotion } from './garment-cords.mjs';
 import { skirtMotion } from './garment-skirt.mjs';
 import { trouserMotion } from './garment-trousers.mjs';
@@ -73,8 +74,8 @@ function motionFrame({ root, bones, skeleton }, controls) {
 // Save the moving patches (e.g. just the laces on a shoe) and their
 // immediate neighbours. Each neighbour's normal also needs the stationary
 // faces on the far side of the boundary.
-function surface({ index, attributes: { position, normal } }, moving) {
-  const shaded = moving.slice(), triangles = index.array, offsets = [];
+function surface({ index, userData: { sewnIndex }, attributes: { position, normal } }, moving, skinned) {
+  const shaded = skinned ? moving.map((moves, i) => moves | skinned.between[i]) : moving.slice(), triangles = (sewnIndex ?? index).array, offsets = [];
   for (let i = 0; i < triangles.length; i += 3) {
     const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
     if (moving[a] || moving[b] || moving[c]) shaded[a] = shaded[b] = shaded[c] = 1;
@@ -109,28 +110,40 @@ function surface({ index, attributes: { position, normal } }, moving) {
     },
     // Shade only where something moved. Cloth that another fit has posed keeps
     // its shading, which the shape of the pattern says nothing about.
-    update() {
+    update(toPattern) {
+      const q = skinned ? skinned.places : p;
       sums.fill(0);
       touched.fill(0);
+      let any = false;
       for (const { start, points, base } of patches) for (let i = 0; i < points.length; i += 3) {
-        if (points[i] !== base[i] || points[i + 1] !== base[i + 1] || points[i + 2] !== base[i + 2]) touched[(start + i) / 3] = 1;
+        if (points[i] !== base[i] || points[i + 1] !== base[i + 1] || points[i + 2] !== base[i + 2]) any = touched[(start + i) / 3] = 1;
       }
+      if (skinned && any) for (let i = 0; i < touched.length; i++) touched[i] |= skinned.between[i];
       for (let i = 0; i < faces.length; i += 3) {
         const a = faces[i] / 3, b = faces[i + 1] / 3, c = faces[i + 2] / 3;
         if (touched[a] & 1 || touched[b] & 1 || touched[c] & 1) { touched[a] |= 2; touched[b] |= 2; touched[c] |= 2; }
       }
+      if (skinned) {
+        // The faces of a stitch reach one further.
+        for (let i = 0; i < faces.length; i += 3) {
+          const a = faces[i] / 3, b = faces[i + 1] / 3, c = faces[i + 2] / 3;
+          if ((touched[a] | touched[b] | touched[c]) & 3) { touched[a] |= 4; touched[b] |= 4; touched[c] |= 4; }
+        }
+        skinned.lay(touched, toPattern);
+      }
       for (let i = 0; i < faces.length; i += 3) {
         const a = faces[i], b = faces[i + 1], c = faces[i + 2];
-        if (!touched[a / 3] && !touched[b / 3] && !touched[c / 3]) continue;
-        const ax = p[a] - p[b], ay = p[a + 1] - p[b + 1], az = p[a + 2] - p[b + 2];
-        const cx = p[c] - p[b], cy = p[c + 1] - p[b + 1], cz = p[c + 2] - p[b + 2];
+        if (!((touched[a / 3] | touched[b / 3] | touched[c / 3]) & 3)) continue;
+        const ax = q[a] - q[b], ay = q[a + 1] - q[b + 1], az = q[a + 2] - q[b + 2];
+        const cx = q[c] - q[b], cy = q[c + 1] - q[b + 1], cz = q[c + 2] - q[b + 2];
         const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
         sums[a] += x; sums[a + 1] += y; sums[a + 2] += z;
         sums[b] += x; sums[b + 1] += y; sums[b + 2] += z;
         sums[c] += x; sums[c + 1] += y; sums[c + 2] += z;
       }
       for (const { start, end } of patches) for (let i = start; i < end; i += 3) {
-        if (!touched[i / 3]) continue;
+        if (!(touched[i / 3] & 3)) continue;
+        if (skinned) skinned.back(i / 3, sums);
         const x = sums[i], y = sums[i + 1], z = sums[i + 2];
         const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
         n[i] = x * scale; n[i + 1] = y * scale; n[i + 2] = z * scale;
@@ -146,7 +159,8 @@ function prepare(figure, registered, stitches) {
     const moving = new Uint8Array(mesh.geometry.attributes.position.count);
     const apply = panels.map(({ kind, data }) => factories[kind](figure, mesh, data, moving));
     stitches.set(mesh, moving);
-    if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving) });
+    const skirt = panels.find(p => p.kind === 'skirt');
+    if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving, skirt && laidOut(skirt.data.cloth, mesh)) });
   }
   // The animated skirt supports the coat and moving laces support the
   // trouser cuffs. Resolve both inner surfaces first in either recipe order.
@@ -227,12 +241,13 @@ export function createGarmentMotion(figure) {
       }
       for (const apply of piece.apply) apply(frame);
       if (!frame.hidden) {
-        piece.surface.update();
+        piece.surface.update(frame.toPattern);
         for (const apply of piece.apply) apply.shade?.();
       }
     }
     // Halfway through the action the fronts no longer overlap.
-    if (!stands) layers.settle(level, stitches, fastening?.open > .5 ? button.part : null);
+    if (!stands) layers.settle(level, stitches, fastening?.open > .5 ? button.part : state.pockets?.part(level));
+    state.pockets?.show(level);
     fresh = false;
     return fastening;
   }
