@@ -7,18 +7,18 @@ import { releaseShared, shareGeometry } from './geometry.mjs';
 // The whole body surface, also after hideCovered has left part of it out.
 const fullIndex = geometry => geometry.userData.fullIndex ?? geometry.index;
 
+// The numbers of an attribute, one after the other.
+const plain = attribute => !attribute.normalized && !attribute.isInterleavedBufferAttribute ? attribute.array
+  : Float64Array.from({ length: attribute.itemSize * attribute.count }, (_, k) => attribute.getComponent(Math.floor(k / attribute.itemSize), k % attribute.itemSize));
+
 // Bind-space positions with the current morph weights applied, without skinning.
 export function fittedPositions({ geometry, morphTargetInfluences = [] }) {
-  const position = geometry.userData.fullPosition ?? geometry.attributes.position;
-  const out = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) for (let k = 0; k < 3; k++) out[3 * i + k] = position.getComponent(i, k);
+  const bound = plain(geometry.userData.fullPosition ?? geometry.attributes.position), out = Float32Array.from(bound);
   (geometry.morphAttributes.position ?? []).forEach((target, m) => {
     const weight = morphTargetInfluences[m];
     if (!weight) return;
-    for (let i = 0; i < target.count; i++) for (let k = 0; k < 3; k++) {
-      const base = geometry.morphTargetsRelative ? 0 : position.getComponent(i, k);
-      out[3 * i + k] += weight * (target.getComponent(i, k) - base);
-    }
+    const goal = plain(target), relative = geometry.morphTargetsRelative;
+    for (let k = 0; k < goal.length; k++) out[k] += weight * (relative ? goal[k] : goal[k] - bound[k]);
   });
   return out;
 }
