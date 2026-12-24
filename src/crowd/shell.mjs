@@ -403,12 +403,12 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     grids[0].solid = grids[0].solid.map((v, i) => v | hair.solid[i] & zone[i]);
   }
   // `over` lists the clothes that lie on this layer. What they hide of the body
-  // and what stays on it counts as solid, or one would look down into the
-  // trousers of somebody without a chest. A coat under the strap of a bag is
-  // hollow like any other. It is open under their hems, and up to `gap` metres between
-  // the cloth and the front of what it lies on, or this layer would follow the
-  // inside of the jacket and not the trousers. A jacket alone has more openings
-  // than one that somebody wears, so air must follow close below.
+  // and of what stays on it counts as solid, or one would look down into the
+  // trousers of somebody without a chest. It is open under their hems, and up to
+  // `gap` metres between the cloth and the front of what it lies on, or this
+  // layer would follow the inside of the jacket and not the trousers. A coat
+  // under the strap of a bag stays as hollow as any other. A jacket alone has
+  // more openings than one that somebody wears, so air must follow close below.
   const volume = (grid, over) => {
     const dark = grid.solid.slice(), inside = new Uint8Array(dark.length), [nx, ny, nz] = dims;
     if (over.length && !grid.layer) {

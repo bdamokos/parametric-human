@@ -1369,25 +1369,35 @@ test('a jacket that rests on the trousers comes away from them at its hem', () =
   assert.ok(top > .75, `the leg ends at ${top} m, the jacket at .7 m`);
 });
 
-test('a pouch that swings on a jacket brings no second body along', () => {
-  // The jacket under it was filled with all that clothes and skin hide, down to
-  // the feet. That stood there as a stiff figure around the one who walks.
-  const legs = worn => {
-    const clothes = definePlugin({
-      id: 'clothes',
-      install({ addMesh, own }) {
-        const tube = (name, bone, r, top, low) => addMesh(new Mesh(own(new CylinderGeometry(r, r, top - low, 48, 24, true).translate(.1, (top + low) / 2, 0)), own(new MeshStandardMaterial({ name, side: DoubleSide }))), { bone, space: 'template' });
-        tube('Trousers', 'thigh_l', .09, .9, .55);
-        tube('Jacket', 'pelvis', .094, 1, .7);
-        if (worn) tube('Pouch', 'thigh_l', .1, .84, .74);
-      },
-    });
-    const human = assembleHuman(syntheticHuman(), {}, { plugins: [clothes] }), step = { duration: 1, frames: 2, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { raise: 60 * t } } }) };
-    const { levels: [{ position }] } = bakePerson(human, { levels: [{ ...small[0], texels: 64, size: .025 }], clips: { step } });
-    human.dispose();
-    return position.filter((y, i) => i % 3 === 1 && y < .5).length;
-  }, [bare, more] = [false, true].map(legs);
-  assert.ok(more < 1.2 * bare, `${bare} points below the clothes, ${more} with a pouch`);
+test('no point of a baked person stays behind when clothes on clothes swing', () => {
+  // The jacket under a pouch was filled with all that clothes and skin hide,
+  // down to the feet, and stood as a stiff second body around whoever walked.
+  const clothes = definePlugin({
+    id: 'clothes',
+    install({ addMesh, own }) {
+      const tube = (name, bone, r, top, low) => addMesh(new Mesh(own(new CylinderGeometry(r, r, top - low, 32, 24, true).translate(.1, (top + low) / 2, 0)), own(new MeshStandardMaterial({ name, side: DoubleSide }))), { bone, space: 'template' });
+      tube('Trousers', 'thigh_l', .09, .9, .55);
+      tube('Jacket', 'pelvis', .094, 1, .7);
+      tube('Pouch', 'thigh_l', .1, .84, .74);
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [clothes] }), step = { duration: 1, frames: 2, loop: false, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { raise: 60 * t }, hip_r: { raise: -30 * t } } }) };
+  const { levels: [{ position, joints, weights }], clips: { step: { data, frames } } } = bakePerson(human, { levels: [{ ...small[0], texels: 128, size: .025 }], clips: { step } }), size = data.length / frames, reach = .05, full = new Map(), at = new Vector3(), cell = (x, y, z) => (Math.floor(x / reach) + 100) * 1e6 + (Math.floor(y / reach) + 100) * 1e3 + Math.floor(z / reach) + 100;
+  step.pose(human, 1);
+  human.root.updateMatrixWorld(true);
+  for (const mesh of human.lod[0]) for (let v = 0; v < mesh.geometry.attributes.position.count; v++) {
+    const point = mesh.getVertexPosition(v, new Vector3()).applyMatrix4(mesh.matrixWorld), key = cell(...point);
+    full.get(key)?.push(point) ?? full.set(key, [point]);
+  }
+  human.dispose();
+  let behind = 0;
+  for (let v = 0; v < position.length / 3; v++) {
+    at.set(0, 0, 0);
+    for (let k = 0; k < 4; k++) for (let row = 0; row < 3; row++) at.setComponent(row, at.getComponent(row) + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((sum, c) => sum + data[(frames - 1) * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0));
+    const around = [-reach, 0, reach], close = around.some(x => around.some(y => around.some(z => full.get(cell(at.x + x, at.y + y, at.z + z))?.some(point => point.distanceTo(at) < reach))));
+    if (!close) behind++;
+  }
+  assert.equal(behind, 0, `${behind} of ${position.length / 3} points are more than 5 cm from the figure`);
 });
 
 test('a sheet hung between two joints learns to run evenly from one to the other', () => {
