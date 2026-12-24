@@ -111,7 +111,7 @@ function checkHold(human, plan) {
 // leans far.
 function checkRide(human, plan) {
   const hand = handAt(human, plan), far = ({ x, z }) => Math.hypot(x, z) > .2;
-  for (let t = 0; t < plan.duration; t += .04) if ((plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6) || far(plan.balance.sample(t).lean)) && hand(t).positionError > .002) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
+  for (let t = 0; t < plan.duration; t += 1 / 60) if ((plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6) || far(plan.balance.sample(t).lean)) && hand(t).positionError > .002) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
 }
 
 // The body at time t in the frame of its first stance: the pelvis over the feet,
@@ -237,14 +237,22 @@ export function evaluatePassenger(human, plan, t, options = {}) {
       spine.forEach((link, i) => setWorld(link, tip(bend, (i + 1) / spine.length).multiply(turned[i])));
       spine[0].b.updateWorldMatrix(false, true);
     }
-    // Where the head is in the way, the hand holds on further out.
-    for (const out of [0, .08, .16, .24]) {
+    // Where the head is in the way, the hand holds on further out, and else the
+    // arm brushes past it.
+    let best;
+    const solve = (out, slim) => {
       if (out) {
         ({ point, axis, swing } = holdNow(plan, now.forces[0], shoulder, ASIDE - out));
         target = holdTarget(hold, point, axis, shoulder, arms);
       }
-      hands[hold.hand] = solveHandChain(skeleton, hold.hand, target, grip);
-      if (hold.type === 'pole' || hands[hold.hand].positionError < .001) break;
+      const { positionError } = hands[hold.hand] = solveHandChain(skeleton, hold.hand, target, { ...grip, forearmRadius: slim * grip.forearmRadius });
+      if (!(positionError >= best?.positionError)) best = { positionError, out, slim };
+      return positionError < .001;
+    };
+    if (![[0, 1], ...hold.type === 'pole' ? [] : [[.08, 1], [.16, 1], [.24, 1], [.16, .5], [.16, 0]]].some(way => solve(...way))) {
+      ({ point, axis, swing } = holdNow(plan, now.forces[0], shoulder, ASIDE));
+      target = holdTarget(hold, point, axis, shoulder, arms);
+      solve(best.out, best.slim);
     }
     result.hold = { point: into(point), position, quaternion, swing };
   }
