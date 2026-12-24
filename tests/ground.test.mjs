@@ -151,6 +151,19 @@ test('soft ground gives way under the weight and keeps the prints', () => {
   human.dispose();
 });
 
+test('on a stair the trunk comes over the leg that carries it, also when the other foot only joins', () => {
+  const { skeleton } = assembleHuman(syntheticHuman()), at = n => skeleton.getBoneByName(n).getWorldPosition(new Vector3());
+  for (const [rise, walker] of [[.17], [-.17, { weaker: { side: 'left', strength: .4 } }]]) {
+    const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.5 }, walker, ground: groundStairs({ rise, run: .29, count: 4, start: 1 }) });
+    // Steps from one tread to the next.
+    for (const { side, lift, land, to } of plan.steps.filter(({ to }) => to.position.z > 1.2 && to.position.z < 1.9)) {
+      evaluateLocomotionPose(skeleton, plan, (lift + land) / 2);
+      const up = at('upperarm_l').add(at('upperarm_r')).sub(at('thigh_l')).sub(at('thigh_r')), over = Math.atan2(up.x, up.y) * deg * (side === 'left' ? -1 : 1);
+      assert.ok(over > .8 && over < 5, `the trunk leans ${over} degrees over the other leg above ${to.position.z}`);
+    }
+  }
+});
+
 test('a route report grows with the climb, names what is high and leaves the figure alone', () => {
   const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
   const report = (rise, walker) => assessRoute(skeleton, planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, variability: 0, walker, ground: groundStairs({ rise, run: .3, count: 4 }) }));
