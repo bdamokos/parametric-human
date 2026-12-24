@@ -1,5 +1,5 @@
 import { Color, Vector3 } from 'three';
-import { AGED, STANCE, ageAmounts, applyAge, applyStance } from './ageing.mjs';
+import { AGED, STANCE, ageAmounts, applyAge, applyStance, readAgeing } from './ageing.mjs';
 import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
 import { paintBrows, readBrows } from './brows.mjs';
@@ -95,6 +95,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
+  if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
   const years = r.age === undefined ? null : ageAmounts({ age: r.age, sex: meta.family, ageing: r.ageing });
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
@@ -167,7 +168,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const faced = yield* applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
   yield;
   if (faced) [meta, identity[FACE]] = [faced, 1];
-  const aged = yield* applyAge({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  // Eyes that are narrow already have less to lose before the lid covers the pupil.
+  const lids = years && { ...years, upperLid: years.upperLid * (1 + .7 * Math.min(0, r.face?.eye_opening ?? 0)) };
+  const aged = yield* applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
   yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
   const stooped = yield* applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
@@ -436,9 +439,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     };
     figure.setPose = entry => finish(posing(entry));
     yield;
-    yield* settleOnce();
-    // Arms are measured against the clothes as they were cut.
+    // Arms are measured against the clothes as they were cut, before anything drapes them.
     yield* calibrate(figure.skeleton);
+    yield* settleOnce();
     for (const hook of clothes) yield* hook.fit?.() ?? [];
     for (const hook of installed) yield* hook.ready?.() ?? [];
     yield* settled(() => posing(r.pose ?? {}));

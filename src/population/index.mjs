@@ -323,7 +323,7 @@ function likelihood({ mean, covariance }, pinned) {
 //   children     share of children among them, for street scenes, or
 //                { share, ages: [4, 12] }. Off by default. The rest of the
 //                options is for adults
-//   look         { tones, origins, fair, coiled, folded }, in place of the population's own
+//   look         { tones, fair, coiled }, in place of the population's own
 //   accept       person => boolean, for any other rule
 // The limits enter the draw itself: each sex and age counts by its share within
 // them, as if the others had been sent away. Person i depends on the options, the

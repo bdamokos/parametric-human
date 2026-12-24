@@ -784,6 +784,7 @@ export default {
     "joints",
     "armShare",
     "armOffset",
+    "fingers",
     "surfaceY",
     "seat",
     "base",
@@ -796,6 +797,7 @@ export default {
     "pupilSize",
     "hands",
     "handForce",
+    "handRest",
     "dominantHand"
   ],
   "exports": {
@@ -861,6 +863,20 @@ export default {
       "hardwarePresets",
       "solveWholeBodyReach",
       "planFootsteps",
+      "measureOutline",
+      "withThings",
+      "riderOutline",
+      "outlineGap",
+      "trackAt",
+      "planQueue",
+      "closestPair",
+      "planPassing",
+      "yieldTo",
+      "describeWalker",
+      "createMeetingActor",
+      "describeRider",
+      "createRiderActor",
+      "thingAt",
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
@@ -927,7 +943,15 @@ export default {
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation",
+      "claimConversation",
+      "measureConversationRig",
       "createIdleLife",
+      "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",
@@ -1039,6 +1063,8 @@ export default {
       "closeLevel",
       "createCrowd",
       "crowdLevels",
+      "followTrack",
+      "personClips",
       "glance",
       "packPeople",
       "standClip",
@@ -1076,6 +1102,14 @@ export default {
       "readAid",
       "createAid",
       "wearAid",
+      "moveAid",
+      "strapIn"
+    ],
+    "./props/luggage": [
+      "createTravelPack",
+      "createTrolleyCase",
+      "travelPack",
+      "trolleyCase",
       "moveAid"
     ],
     "./props/holds": [
@@ -1131,6 +1165,16 @@ export default {
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
+    ],
+    "./solvers/conversation": [
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation"
+    ],
+    "./solvers/conversation-rig": [
+      "claimConversation",
+      "measureConversationRig"
     ],
     "./solvers/idle-life": [
       "createIdleLife"
@@ -1536,9 +1580,8 @@ export default {
       "forehead_width",
       "skull_width",
       "skull_length",
-      "brow_slant",
-      "nose_base",
-      "nose_column"
+      "skull_fullness",
+      "brow_slant"
     ]
   },
   "asymmetry": {

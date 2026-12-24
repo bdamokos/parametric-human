@@ -542,7 +542,7 @@ function keyboardTargets(plan, keys, text) {
 }
 
 export function createPhoneInteraction(figure, phone, defaults = {}) {
-  const life = createIdleLife({ seed: defaults.seed });
+  const { seed, standing } = defaults, life = createIdleLife({ seed, standing, way: 0 });
   const support = pads(figure);
   const holds = new Map();
   let time = 0;
@@ -578,15 +578,12 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
         ...base,
         gaze: [0, 0, 0],
         joints: {
-          shoulder_l: { abduct: 11 },
-          shoulder_r: { abduct: 11 },
-          elbow_l: { flex: 11 },
-          elbow_r: { flex: 11 },
+          ...!standing && { shoulder_l: { abduct: 11 }, shoulder_r: { abduct: 11 }, elbow_l: { flex: 11 }, elbow_r: { flex: 11 } },
           spine: { lean: camera ? 2 : 5 },
           ...base.joints,
         },
       },
-      stance: false,
+      stance: Boolean(standing),
     });
     let rotation, centre, q;
     const axis = (...xyz) => unit(...xyz).applyQuaternion(rotation);
@@ -604,7 +601,7 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
         V(
           both || pointing ? 0 : -signOf(holder) * 0.115,
           plan.filming ? -0.02 : camera ? 0.155 : -0.28,
-          camera ? 0.815 : 0.755
+          camera ? 0.815 : (options.distance ?? 0.755)
         ).applyQuaternion(root.getWorldQuaternion(new Quaternion())),
         reach
       );

@@ -216,7 +216,8 @@ export function solveLips(level, weights, jaw, maps) {
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
   pointsOf(level, { ...weights, [SEAL]: 0 });
   // A smile bares the teeth and holds the corners while the jaw drops.
-  if (smile(level, weights, level.smiled)) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
+  // A child's lower lip has to clear the tips of the upper teeth on a shorter way.
+  if (smile(level, weights, level.smiled, maps.spaced ? 1.3 : 1)) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
   sections(level);
   let raised = 0, apart;
   if (seal) {
@@ -304,26 +305,39 @@ export function solveLips(level, weights, jaw, maps) {
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap) * max(smooth(0, .5 * CLING, met[j]), smooth(0, .2, tuck));
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
-    const together = max(pursed * smooth(.35, .85, beside(j)), .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
+    const together = max(pursed * smooth(.5, .95, beside(j)), .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
     left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
+    // Beside the corners a child's lips are too short to hide the line between them.
+    if (maps.spaced) close[j] += 1.2 * loose * smooth(.75, .85, beside(j)) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
+  }
+  // The upper lip arches over a round opening, or its edge would stay a straight line:
+  // both lips sink beside the middle, the upper one more.
+  const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
+  if (arch) for (let j = 0; j < COLUMNS; j++) {
+    const b = beside(j), bend = arch * (.35 - 1.5 * smooth(.1, .75, b)) * smooth(1, .65, b);
+    const less = min(.5 * open[j], .4 * max(0, -bend));
+    up[0][j] += bend;
+    up[1][j] += bend + less;
+    open[j] -= less;
   }
   const calm = close.map((v, j) => max(v, .25 * (close[j - 1] ?? v) + .5 * v + .25 * (close[j + 1] ?? v)));
   for (let j = 0; j < COLUMNS; j++) {
     const v = calm[j] - level.fit[j];
-    // A lip that is held under the teeth stays there, so the upper one moves.
-    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck + .2 * pursed * (1 - tuck);
+    // A lip that is held under the teeth stays there, so the upper one moves. Round
+    // the opening of rounded lips it comes down at the sides and arches in the middle.
+    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck + pursed * (1 - tuck) * (.35 * smooth(.1, .7, beside(j)) - .1);
     up[0][j] -= share * v;
     up[1][j] += (1 - share) * v;
   }
   // Over small teeth that stand apart one column closes more than the next, and
   // the edges of the lips would run in waves.
-  if (maps.spaced && !tuck) for (const side of [0, 1]) {
+  if (maps.spaced && loose) for (const side of [0, 1]) {
     const line = up[side].map((v, j) => profile[slot(side, j, SEAM) + 2] + v);
     let calmer = line;
     for (let pass = 0; pass < 3; pass++) calmer = calmer.map((v, j) => j && j < COLUMNS - 1 ? .25 * calmer[j - 1] + .5 * v + .25 * calmer[j + 1] : v);
-    calmer.forEach((v, j) => { up[side][j] += v - line[j]; });
+    calmer.forEach((v, j) => { up[side][j] += loose * (v - line[j]); });
   }
   const spread = 1 + .07 * max(...calm.map(abs));
   // A firm bite takes the lower lip under the edge of the teeth.

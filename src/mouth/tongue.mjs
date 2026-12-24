@@ -18,7 +18,7 @@ const CHAIN = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
 // the skull. A tip with no work of its own rests behind the lower teeth.
 // Articulation places follow Ladefoged and Johnson, A Course in Phonetics.
 export const postures = {
-  dental: { path: [[60, -9], [42, -1], [25, -1.6], [8, -4.6], [-5, -3.4]], touch: [4, 1.8, 1.5] },
+  dental: { path: [[61, -9], [44, -3], [27, -5], [11, -6], [-1, -2]], touch: [4, .6, 1.5] },
   alveolar: { path: [[61, -9], [45, -2], [29, -2], [15, -1], [8, 5.6]], touch: [4, 0] },
   sibilant: { path: [[61, -9], [46, .5], [30.5, 4.6], [16.8, 8.4], [9.6, 5]], touch: [3, 1.1] },
   postalveolar: { path: [[62, -8.5], [47.5, 1.5], [32.5, 8], [20.5, 10.6], [12.6, 6.4]], touch: [3, 1.6] },

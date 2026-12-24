@@ -4,12 +4,12 @@ import { createHelperDriver } from '../../src/index.mjs';
 import { pressButton } from '../../src/children/reach.mjs';
 import { measureLegs } from '../../src/solvers/footstep-pose.mjs';
 import { evaluateHandInHand, planHandInHand } from '../../src/solvers/hand-holding.mjs';
-import { createAid, moveAid } from '../../src/props/aids.mjs';
+import { createAid, moveAid, strapIn } from '../../src/props/aids.mjs';
 import { solveHandChain } from '../../src/solvers/hand-ik.mjs';
 import { evaluatePush, planPush } from '../../src/solvers/push.mjs';
 import { evaluateRide, fitRider, rideAlong } from '../../src/solvers/ride.mjs';
+import { createMeetingActor, describeWalker, measureOutline, planQueue } from '../../src/solvers/index.mjs';
 import { eyesOf, lookTo, restOn, shapeHand, sitOnBench, wait } from './children-poses.mjs';
-import { evaluateQueue, planQueue } from './children-queue.mjs';
 
 // A person has a face of their own, with one side unlike the other.
 const own = (seed, face) => ({ face, asymmetry: { seed, face: 1, shoulders: [.3, -.4, .2, -.2][seed % 4], head: [-.6, .4, .7, -.3][seed % 4],
@@ -20,7 +20,7 @@ const looks = [
   { base: '4', skinHex: '#dba888', hair: { id: 'french_bob', color: '#8a6038' }, outfit: 'dress', irisHex: '#6b8a9c', ...own(1, { nose_tilt: .6, cheeks: .5, lips: -.3 }), skin: { freckles: .45 } },
   { base: '7', skinHex: '#cf9d7e', hair: { id: 'textured_crop', color: '#6b4a32' }, outfit: 'sweatshirt', irisHex: '#5f6a55', ...own(2, { brow_height: .5, chin_height: .4, nose_length: .3, eye_distance: -.3 }) },
   { base: '10', skinHex: '#8d5b41', hair: { id: 'twin_braids', color: '#241815' }, outfit: 'hoodie', irisHex: '#35261b', ...own(3, { nose_width: .4, lips: .5, eye_distance: .4, cheekbones: .4 }) },
-  { base: '13', skinHex: '#b98560', hair: { id: 'side_part', color: '#2a1d18' }, outfit: 'jacket', irisHex: '#3a2a1e', ...own(4, { nose_bridge: .6, jaw_width: .5, brow_height: -.5, brow_ridge: .4 }) },
+  { base: '13', skinHex: '#b98560', hair: { id: 'side_part', mirror: true, color: '#2a1d18' }, outfit: 'jacket', irisHex: '#3a2a1e', ...own(4, { nose_bridge: .6, jaw_width: .5, brow_height: -.5, brow_ridge: .4 }) },
 ];
 const child = i => looks[i];
 
@@ -48,7 +48,7 @@ const portrait = (person, { pose = {}, ...more } = {}) => ({ people: [person], c
 
 const lineup = base => ({ people: ['sweatshirt', 'hoodie', 'dress', 'jacket'].map((outfit, i) => ({ base, outfit, asymmetry: looks[i].asymmetry, face: looks[(i + 2) % 4].face,
   skinHex: ['#cf9d7e', '#6f4733', '#dba888', '#b07c58'][i], irisHex: ['#5f6a55', '#2c2019', '#5d7f95', '#3a2a1e'][i], hair: [{ id: 'textured_crop', color: '#6b4a32' }, { id: 'afro', color: '#1f1613' },
-    { id: 'bob', color: '#b98b55' }, { id: 'side_part', color: '#241a16' }][i] })),
+    { id: 'bob', color: '#b98b55' }, { id: 'side_part', mirror: true, color: '#241a16' }][i] })),
 centre: [0, .7, 0], height: 1.6, width: 2000, pixels: 1200, prepare: waiting([
   { at: [-.95, 0, .25], look: 1, stance: { on: 'right', foot: [.04, .10], turn: 20 }, morphs: smiling, armOffset: { right: arm('r', 10, 26) } },
   { at: [-.31, .05, -.35], look: 0, stance: { on: 'left', foot: [.05, .03], turn: 24, shift: .045, drop: 6 }, morphs: amused, armOffset: { left: arm('l', -8, 4), right: arm('r', 5, 12) } },
@@ -168,7 +168,7 @@ const paving = (props, [x0, x1], [z0, z1]) => {
   for (let x = x0 + .3; x < x1; x += .6) for (let z = z0 + .3; z < z1; z += .6) props.push(part(new BoxGeometry(.594, .04, .594), tint(n++), [x, -.02, z], .85));
 };
 
-// A line at a stop that is just moving up.
+// A line at a stop that is just moving up, planned like any other queue.
 const second = { base: 'female', skinHex: '#8a5a40', hair: { id: 'short_curls', color: '#1d1512' },
   wardrobe: [{ id: 'cable_sweater', color: '#7c8a6a' }, { id: 'chinos', color: '#3c3f45' }, { id: 'court_sneaker' }] };
 scenes.queue = { people: [second, child(3), child(2), adult, child(1), child(0)], outdoor: true, az: 58, el: 5, centre: [0, .86, -2.05], height: 2.1, width: 2300, pixels: 1300,
@@ -176,8 +176,13 @@ scenes.queue = { people: [second, child(3), child(2), adult, child(1), child(0)]
     paving(props, [-3.6, 2.4], [-6.6, 1.8]);
     props.push(part(new BoxGeometry(.3, 5, 9), '#c8b79c', [-3.7, 2.5, -2.4], .9), part(new BoxGeometry(.36, .55, 9), '#8f867a', [-3.68, .275, -2.4], .85));
     props.push(part(new CylinderGeometry(.03, .03, 2.6, 32), '#4a5257', [-.55, 1.3, .35], .45, .5), part(new BoxGeometry(.34, .40, .03), '#2f6d8c', [-.55, 2.4, .35], .4));
-    const plan = planQueue({ figures, moves: [4], gap: [0, .8, .7, .8, .62, .58], seed: 5 });
-    evaluateQueue(plan, 5.6, { poses: [{}, { joints: { head: { yaw: 24 } } }, {}, { joints: { head: { yaw: -14, pitch: 12 } } }, { joints: { head: { yaw: 30, pitch: -6 } } }, {}] });
+    // The two youngest came with the adult.
+    const people = figures.map((figure, i) => {
+      figure.setPose({ surfaceY: 0 });
+      return describeWalker(figure, measureOutline(figure), { seed: 5 + i, ...i > 3 && { beside: 3, side: i === 4 ? 'left' : 'right' } });
+    });
+    const plan = planQueue({ people, path: [{ x: 0, z: 0 }, { x: 0, z: -6 }], exit: [{ x: .5, z: 1 }, { x: .8, z: 5 }], service: 4, duration: 12 });
+    figures.forEach((figure, i) => createMeetingActor(figure, plan.people[i], { people: plan.people })(5.6));
     for (const figure of figures) createHelperDriver(figure)();
   } };
 
@@ -191,7 +196,8 @@ function push(pusher, small, props, route, share) {
   moveAid(chair, thing);
   evaluateRide(small, fit, way, at, { thing });
   chair.updateMatrixWorld(true);
-  chair.traverse(mesh => { if (mesh.isMesh) props.push(mesh); });
+  strapIn(chair, small);
+  chair.traverseVisible(mesh => { if (mesh.isMesh) props.push(mesh); });
 }
 const ride = view => ({ people: [{ ...adult, pose: { surfaceY: 0, morphs: { expr_smile_duchenne: .4 } } }, { ...toddler, pose: { surfaceY: 0, morphs: asking } }], ...view,
   prepare([pusher, small], props) {
