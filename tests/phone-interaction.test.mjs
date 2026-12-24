@@ -477,3 +477,20 @@ for (const family of ['female', 'male'])
     }
     figure.dispose();
   });
+
+// Every pose lays the clothes, by far the dearest part of a frame.
+test('one pose a frame takes the head to the phone, and leaves a pose that can be taken up again', { skip: !folder && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(folder, 'female_base.glb'))), phone = createPhone('smartphone');
+  const motion = createPhoneInteraction(figure, phone), { setPose } = figure;
+  let poses = 0;
+  figure.setPose = entry => (poses++, setPose(entry));
+  const { pose } = motion.sample(0.4, { mode: 'scroll' });
+  assert.equal(poses, 1);
+  phone.root.updateWorldMatrix(true, false);
+  near(v(...pose.gaze.target), phone.root.localToWorld(phone.screenPoint(0.5, 0.5)));
+  const head = figure.bones.head.quaternion.toArray();
+  figure.setPose(pose);
+  figure.bones.head.quaternion.toArray().forEach((value, i) => assert.ok(Math.abs(value - head[i]) < 1e-9));
+  phone.dispose();
+  figure.dispose();
+});

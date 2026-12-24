@@ -42,6 +42,8 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | `side_part` | Tapered side part | – | 37,600 | 245,700 | 5,700 | 5,100 | 2,100 |
 | `pixie` | Pixie crop | `straight` | 33,300 | 209,500 | 5,400 | 7,800 | 3,100 |
 
+Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: `short` ends at the upper third of the ear, `medium` at its middle and `long` at the lobe. The default is `medium`. `buzz`, `fade`, `pixie`, `side_part` and `textured_crop` take it too.
+
 ### Medium
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
@@ -174,10 +176,11 @@ bpy.context.collection.objects.link(bpy.data.objects.new('Hair', hair))
 With cards at LOD0, a style has short, fine hairs along its exposed hairline. On `buzz`, `fade` and `locs` the [follicles](#follicles) draw that edge instead. They sweep back at the temples, lean forward on the sideburns and turn in towards the middle at the nape. Most roots sit just inside the hairline. Strands get shorter and sparser towards bare skin.
 
 - Clipped and gathered hair follows the fitted outline of the ears, a few millimetres off the rim. Baby hairs stay within the local clipper length.
-- A parting shows the scalp between the roots, on loose hair, short cuts and tied hair alike.
+- A parting shows the scalp between the roots, on loose hair, short cuts and tied hair alike. On short cuts it closes before the brow.
+- Without a fringe, medium and long hair grows out of the forehead as fine hairs that get denser further in and sweep into the lengths on their side of the parting.
 - Medium and long cuts split the front locks into groups of wisps with different bends and lengths. They follow the same motion guides as their locks. Long locks at the front come apart on their way down and end at different heights. A tucked side leaves the ear exposed.
-- Tied styles sweep the hair towards the tie and let a few fine hairs escape. Between two ties the parting runs from the forehead to the nape, with the hair combed away from it on both sides.
-- Curls and coils have coiled edge hairs. On an afro, short coils follow the top of each ear. Where the temple arms of glasses cross the hairline, only the affected curls lift over the frames. On locs, the scalp shows through irregular partings between groups of roots that twist together into each loc.
+- Tied styles sweep the hair towards the tie, from short fine hairs at the hairline and the sideburns, and let a few escape. Between two ties the parting runs from the forehead to the nape, with the hair combed away from it on both sides.
+- Curls and coils have coiled edge hairs. On an afro, short curls and a twist-out, tufts that get finer and shorter towards the skin cover the hairline, the temples and the top of each ear. Where the temple arms of glasses cross the hairline, only the affected curls lift over the frames. On locs, the scalp shows through irregular partings. The short hairs of each section lie towards its middle and wind up into the loc, which has a girth of its own.
 
 Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 when `dense`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.
 

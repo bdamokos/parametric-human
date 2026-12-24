@@ -1,4 +1,5 @@
 import { Color, MathUtils, Vector3 } from 'three';
+import { made } from '../shared/pose-grid.mjs';
 import { details, forepart, frontTurn, overlapSide, shade } from './coat-details.mjs';
 import { navalButton } from './coat-lapel-buttons.mjs';
 import { section } from './coat-tails-fit.mjs';
@@ -56,7 +57,7 @@ export function coatPocket(style, { shoulder, neck, belt, spec, figure }) {
 
 // Work in the same paper pattern as the lapels and chest pockets. Convert
 // the horizontal measurements into grain lines on each changing section.
-export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
+export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
   const { main, trim, level, simple, shoulder, neck, belt } = ctx;
   const over = overlapSide(ctx);
   const { length } = fit, flaps = fit.flaps = [], shades = fit.shades = [], fine = !simple && !level, rows = fine ? 24 : 14;
@@ -189,6 +190,7 @@ export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
       button(front(0, belt - d, .0056), .0058, new Color(camp ? '#543b2d' : '#f4ebd6'));
     }
   }
-  trimming?.({ ...ctx, front, grid, length });
+  yield;
+  yield* made(trimming?.({ ...ctx, front, grid, length }));
   return facing;
 }

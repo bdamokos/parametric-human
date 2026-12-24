@@ -49,7 +49,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in degrees
 - `person`: `{ mass, strength }`.
 - `steps`: `false` keeps the feet where they are.
 
-A ride that would throw this person over or tear the hand off its hold raises a `RangeError` that says when. A hold out of reach, behind the person or through the body does too.
+A ride that would throw this person over or tear the hand off its hold raises a `RangeError` that says when. A hold out of reach, behind the person or in the way of the body or the arm does too.
 
 `evaluatePassenger(human, plan, t, options)` poses the figure and returns:
 
@@ -143,6 +143,6 @@ function draw(seconds) {
 5. **Seat.** Trunk and head sway like two damped pendulums, as in a [pushed wheelchair](pushing.md). The trunk leans into a push that lasts, and a hand on a pole takes half of it.
 6. **Body.** Pelvis and trunk follow the balance, the knees give a little, take up the shaking and let the body down in good time for a long step, and the head stays level. The palm lies on the hold in every frame, and the shoulder blade comes up with a raised arm. When the body goes far to one side, the hand slides along its rail or pulls the strap with it, and the trunk goes along with an arm that is stretched out.
 
-In a push that lasts, ahead or back, people without a hold stand through 0.9 m/s² before they step, and with a hold through 1.4 to 1.7. From the side, with the feet apart, it is 1.6 and 2.1 to 2.4. [Karekla and Tyler 2018](https://discovery.ucl.ac.uk/id/eprint/10059606/) ask vehicles to keep below 0.9 for people without a hold and 2.0 for those with one. A push of 1.5 m/s² makes the free person step after 0.4 to 0.5 s, against 0.4 to 0.6 s in the volunteers of Krašna et al. On the default ride of a bus a person without a hold takes about 7 steps, and one with a pole about 1.
+In a push that lasts, ahead or back, people without a hold stand through 0.9 m/s² before they step, and with a hold through 1.4 to 1.7. From the side, with the feet apart, it is 1.6 and 2.1 to 2.4. There a pole holds best and a rail least: it refuses about half of the pushes above 2.0 m/s², which a pole nearly always takes. [Karekla and Tyler 2018](https://discovery.ucl.ac.uk/id/eprint/10059606/) ask vehicles to keep below 0.9 for people without a hold and 2.0 for those with one. A push of 1.5 m/s² makes the free person step after 0.4 to 0.5 s, against 0.4 to 0.6 s in the volunteers of Krašna et al. On the default ride of a bus a person without a hold takes about 7 steps, and one with a pole about 1.
 
 For a person in a sweater, trousers and shoes, on one core of a cloud server: planning a ride of 38 s takes 30 to 80 ms, and up to 3 s the first time, while the hand is fitted to its hold. It takes about 1 s longer for the rare ride on which a person without a hold has to try several steps. A frame takes 6 ms at the [level](levels.md) `crowd` and 30 ms at `live`, most of it in `setPose`. A coat over a shirt adds 1 to 2 ms.

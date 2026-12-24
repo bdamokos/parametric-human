@@ -5,6 +5,7 @@
 import { createHelperDriver } from '../helpers.mjs';
 import { evaluateLocomotionPose, planFootsteps } from '../solvers/footstep-pose.mjs';
 import { createIdleLife } from '../solvers/idle-life.mjs';
+import { planStanding } from '../solvers/ways-to-stand.mjs';
 import { mix, snap } from './keys.mjs';
 
 // Solve a pose for every frame ahead. A figure that travels goes on from where
@@ -40,8 +41,10 @@ const between = (a, b, k) => {
   return Object.fromEntries([...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])].map(key => [key, between(a?.[key], b?.[key], k)]));
 };
 
-export function standClip(human, { seconds = 4, seed = human.root.name || 1 } = {}) {
-  const idle = createIdleLife({ seed }), at = t => idle.sample(t + 2, { pose: { surfaceY: 0 } }).pose;
+// `way` 0 lets the arms hang, 1 and more give the hands something to do. Each
+// seed has its own. Or pass `standing` from planStanding.
+export function standClip(human, { seconds = 4, seed = human.root.name || 1, way = 0, standing = planStanding(human, { seed, uses: way }) } = {}) {
+  const idle = createIdleLife({ seed, standing, way }), at = t => idle.sample(t + 2, { pose: { surfaceY: 0 } }).pose;
   // The start grows out of what comes after the end, so it goes on smoothly.
   const entry = t => {
     const now = t - Math.floor(t / seconds) * seconds, k = Math.min(1, now / Math.min(1, seconds / 2));

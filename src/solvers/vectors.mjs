@@ -22,6 +22,15 @@ export function finite(value, name) {
   if (!Number.isFinite(value)) throw TypeError('Expected finite ' + name);
   return value;
 }
+// Smooth step from 0 at 0 to 1 at 1.
+export const smoothstep = x => {
+  const u = clamp(x, 0, 1);
+  return u * u * (3 - 2 * u);
+};
+// Throws for names that a function doesn't take, with the ones it does.
+export function known(given, legal, label) {
+  for (const name of Object.keys(given)) if (!legal.includes(name)) throw RangeError(`${label} doesn't take "${name}". It takes ${legal.join(', ')}.`);
+}
 export function triple(v, label) {
   if (!Array.isArray(v) || v.length !== 3 || ![v[0], v[1], v[2]].every(Number.isFinite))
     throw TypeError('Expected ' + label + ' as three finite coordinates');

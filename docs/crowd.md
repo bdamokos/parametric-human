@@ -41,6 +41,8 @@ writeFileSync('people.bin', packPeople([ada]));
 
 Add `settle: 1` to a clip and cloth and hair swing with it. They are worked out from that many seconds before each clip starts, so they are in full swing from its first frame. `walkClip` and `standClip` do this.
 
+`standClip(human, { seed, way })` stands the way of that seed. `way: 0` lets the arms hang, 1 and 2 give the hands [something to do](life.md#ordinary-ways-to-stand). Bake two or three of them for each person and nobody in the queue matches the next.
+
 A bake needs no list of parts. It reads the finished meshes, including those added by plugins:
 
 1. The visible outside of the figure becomes one surface, open at the hems.
@@ -210,4 +212,4 @@ const crowd = createCrowd([ada]), member = crowd.add(ada);
 crowd.promote(member, human, { read: () => { human.setPose({ surfaceY: 0 }); return ada.read(); } });
 ```
 
-`release()` hands the member back to the crowd. Assembling a dressed figure takes some seconds and `promote` up to one more, or several if it has to solve the poses of `clips`. The page waits for both, so do it before the walk begins.
+`release()` hands the member back to the crowd. `await prepareHuman(base, recipe)` assembles a dressed figure while the page goes on drawing. `promote` takes up to one more second, or several if it has to solve the poses of `clips`, and the page waits for it, so do it before the walk begins.
