@@ -150,8 +150,9 @@ function legs(plan, rig, t) {
     const leg = rig[side], f = feet[side], hip = leg.offset.clone().sub(middle).applyQuaternion(orient).add(base), ankle = new Vector3(f.x, leg.height + f.up, f.z), most = .998 * (leg.a + leg.b);
     body[side] = { hip, ankle, yaw: f.yaw, pitch: 0, toeBend: 0, planted: f.planted };
     if (!f.planted) {
-      // The heel leaves first, and the toes come up before it lands.
-      body[side].pitch = -.17 * Math.sin(Math.PI * Math.min(1, f.swing / .6)) ** 2 + .14 * Math.sin(Math.PI * clamp((f.swing - .4) / .6)) ** 2;
+      // The heel leaves first, higher in an unhurried step, and the toes come up
+      // before it lands.
+      body[side].pitch = -(f.back ? .32 : .17) * Math.sin(Math.PI * Math.min(1, f.swing / .6)) ** 2 + .14 * Math.sin(Math.PI * clamp((f.swing - .4) / .6)) ** 2;
       // The ankle rises for the end of the shoe that is lower.
       const { heel, toe } = plan.shoe, down = Math.sin(body[side].pitch), across = (toe - heel) / 2 * down;
       ankle.y += leg.height * (Math.cos(body[side].pitch) - 1) - (toe + heel) / 2 * down + Math.hypot(across, .001) - .001;

@@ -273,7 +273,8 @@ function catching(now, side, { x, v, floor, pushed, rate, inside, shoe, room, fu
 
 // Feet that stay too far apart when it is quiet again: one goes to the other, the
 // one that brings the body nearer to its first place. In a push that lasts the
-// one with less weight comes a part of the way. `p` is where the weight is then.
+// one with less weight comes a part of the way. `p` is where the weight is then,
+// and such a step is quicker.
 function giveBack(now, feet, t, p) {
   if (Math.abs(now.left.x - now.right.x) < STEP.wide && Math.abs(now.left.z - now.right.z) < STEP.long) return null;
   const ways = ['left', 'right'].map(side => {
@@ -281,8 +282,8 @@ function giveBack(now, feet, t, p) {
     for (const key of ['x', 'z']) to[key] = now[side][key] + back * (now[other][key] + feet[side][key] - feet[other][key] - now[side][key]);
     return { side, from: now[side], to, off: p ? -Math.hypot(now[side].x - p.x, now[side].z - p.z) : Math.hypot(...['x', 'z'].map(key => to[key] + now[other][key] - feet.left[key] - feet.right[key])) };
   });
-  const { side, from, to } = ways[0].off < ways[1].off ? ways[0] : ways[1], lift = t + .3;
-  return { side, from, to, lift, land: lift + 1.6 * STEP.air, back: true };
+  const { side, from, to } = ways[0].off < ways[1].off ? ways[0] : ways[1], lift = t + (p ? .3 : .4);
+  return { side, from, to, lift, land: lift + (p ? 1.6 : 2.1) * STEP.air, back: true };
 }
 
 function footAt(steps, side, first, t) {
@@ -291,7 +292,7 @@ function footAt(steps, side, first, t) {
     if (s.side !== side || !s.to || t <= s.lift) continue;
     if (t >= s.land) { at = { ...s.to, up: 0, planted: true, swing: 0 }; continue; }
     const u = (t - s.lift) / (s.land - s.lift), w = u * u * u * (10 + u * (6 * u - 15)), mix = key => s.from[key] + (s.to[key] - s.from[key]) * w;
-    at = { x: mix('x'), z: mix('z'), yaw: mix('yaw'), up: (.03 + .06 * Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z)) * Math.sin(Math.PI * u) ** 2, planted: false, swing: u };
+    at = { x: mix('x'), z: mix('z'), yaw: mix('yaw'), up: (.03 + .06 * Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z)) * Math.sin(Math.PI * u) ** 2, planted: false, swing: u, back: s.back };
   }
   return at;
 }
