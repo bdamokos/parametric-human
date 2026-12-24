@@ -70,12 +70,12 @@ function anatomy() {
   // Frown: two lines that lean towards each other between the heads of the brows,
   // one long and deep, one short. Full pads stand beside them, and finer lines
   // end at other heights.
-  line(down, 1.25, .9, [[.0245, .342], [.021, .318], [.0215, .291], [.0265, .262]], { both: false, ends: [.3, .65], swell: .62, wander: .6, soft: .45 });
-  line(down, .85, .75, [[-.027, .334], [-.0235, .316], [-.0225, .3], [-.0245, .281]], { both: false, ends: [.4, .6], swell: .55, wander: .7, soft: .5 });
+  line(down, 1.25, .9, [[.0245, .342], [.021, .318], [.0215, .291], [.0265, .262]], { both: false, ends: [.45, .65], swell: .42, wander: .6, soft: .62 });
+  line(down, .85, .75, [[-.027, .334], [-.0235, .316], [-.0225, .3], [-.0245, .281]], { both: false, ends: [.45, .6], swell: .36, wander: .7, soft: .64 });
   line(down, .3, .55, [[.041, .309], [.0445, .295], [.0495, .279]], { both: false, ends: [.4, .6] });
   line(down, .24, .5, [[-.0405, .318], [-.0435, .299], [-.0505, .27]], { both: false, ends: [.3, .7] });
   // Root of the nose, and the slanting lines on its sides.
-  for (const [y, d] of [[.317, .4], [.335, .42], [.352, .22]]) line(across, d, 1, [[-.03, y - .006], [0, y], [.03, y - .006]], { both: false, soft: .5 });
+  for (const [y, d] of [[.317, .22], [.335, .3], [.352, .2]]) line(across, d, 1, [[-.03, y - .006], [0, y], [.03, y - .006]], { both: false, soft: .5 });
   line(across, .34, .8, [[.022, .347], [.038, .36], [.052, .381]]);
   line(across, .3, .8, [[.02, .368], [.036, .383], [.048, .405]]);
   line(across, .2, .7, [[.024, .392], [.035, .402], [.044, .42]]);

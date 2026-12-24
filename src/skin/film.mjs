@@ -53,8 +53,34 @@ function relaxed(soft, size = 512) {
   };
 }
 
+// How far the creases stand open, evened out from vertex to vertex. A fold runs over
+// many small triangles, and steps between them would dent its edge like a chain.
+function evened({ geometry: { index, attributes: { position } } }, open, rounds = 5) {
+  const at = new Map(), own = Uint32Array.from({ length: position.count }, (_, i) => {
+    const key = [position.getX(i), position.getY(i), position.getZ(i)].map(x => round(2e4 * x)).join();
+    return at.get(key) ?? at.set(key, i).get(key);
+  });
+  let from = Float32Array.from(open);
+  for (let n = 0; n < rounds; n++) {
+    const sum = new Float32Array(from.length), count = new Float32Array(position.count);
+    for (let f = 0; f < index.count; f += 3) for (let k = 0; k < 3; k++) {
+      const a = own[index.getX(f + k)], b = own[index.getX(f + (k + 1) % 3)];
+      for (const [i, j] of [[a, b], [b, a]]) {
+        for (let c = 0; c < 2; c++) sum[2 * i + c] += from[2 * j + c];
+        count[i]++;
+      }
+    }
+    from = from.map((_, i) => {
+      const v = own[i >> 1];
+      return count[v] ? .4 * from[2 * v + (i & 1)] + .6 * sum[2 * v + (i & 1)] / count[v] : from[i];
+    });
+  }
+  return from;
+}
+
 /** Height of the open creases in metres. */
-export function foldRelief(mesh, open, melanin, width = 4096) {
+export function foldRelief(mesh, opening, melanin, width = 4096) {
+  const open = evened(mesh, opening);
   const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width), soft = relaxed(SOFT), full = relaxed(3 * SOFT), data = new Float32Array(width * width);
   raster(uv, index.array, { ...WINDOW }, width, (at, t, w) => {
     const [a, b] = layers, x = (at % width + .5) / width, y = (floor(at / width) + .5) / width, calm = soft(x, y);
