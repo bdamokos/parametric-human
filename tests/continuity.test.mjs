@@ -13,8 +13,8 @@ import { glance, towards } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import {
-  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateLocomotionPose, evaluateSitToStandPose,
-  planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planInspection, planReading, planSitToStand, planSpeech, sampleBreathing, sampleEmphasis, sampleEyeLife,
+  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateHandrail, evaluateLocomotionPose, evaluateSitToStandPose,
+  groundCobbles, groundStairs, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planInspection, planReading, planSitToStand, planSpeech, sampleBreathing, sampleEmphasis, sampleEyeLife,
   sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance, sampleViseme,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
@@ -23,12 +23,26 @@ import { random, twister, utter } from './support/speech.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const human = assembleHuman(syntheticHuman()), { skeleton } = human, posed = posing(human), body = () => places(human);
+const stairs = rise => groundStairs({ rise, run: .29, count: 3, start: 1 });
 for (const [name, options] of Object.entries({
   'a walk': { targetPos: { x: 1, z: 3 }, targetYaw: 1.4 }, 'a side step': { targetPos: { x: .2, z: .08 } },
   'a turn on the spot': { targetPos: { x: 0, z: 0 }, targetYaw: Math.PI }, 'a brisk walk': { targetPos: { x: 0, z: 4 }, speed: 1.65 },
 })) test(name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, ...options });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, ...walking });
+});
+
+for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with a hand on the rail: ' + grip, () => {
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground: stairs(.17) });
+  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.41, 1.58], [-.36, 1.41, 2]], grip });
+  assert.equal(plan.holds.length > 1, grip === 'hold');
+  smooth('rail', posed(t => (evaluateLocomotionPose(skeleton, route, t), evaluateHandrail(skeleton, plan, t))), { to: route.duration, step: 1 / 30, ...walking });
+});
+
+for (const [name, ground] of Object.entries({ 'down stairs': stairs(-.17), 'over cobbles': groundCobbles({ seed: 3 }),
+  'onto ice': { height: () => 0, friction: (x, z) => z > 1.5 ? .1 : .8 }, 'up a kerb': groundStairs({ rise: .14, run: 5, count: 1, start: 1 }) })) test('a walk ' + name + ' is continuous', () => {
+  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground });
+  smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...walking });
 });
 
 for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuous with every support', () => {
@@ -169,10 +183,10 @@ test('every export is checked for continuity or has a reason not to be', async (
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'makes the plan of a checked function another way': 'phoneUse prepareArmMotion',
     'mixes or cuts movements, channel-mixer.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimSpeech composeChannels createChannelMixer',
-    'a relation between two quantities, or a measurement': `armPlane articulate assessLoad breathingRate childGait clavicleDelta compressSoftTissue directionAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices
-      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue walkDuration`,
-    'reads or writes data, builds a figure or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createHairSurface createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders hearSpeech packPeople poseSound readSpeech rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA`,
+    'a relation between two quantities, or a measurement': `armPlane articulate assessLoad assessRoute breathingRate childGait clavicleDelta compressSoftTissue directionAt footprintsAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices
+      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue typicalWalker walkDuration`,
+    'reads or writes data, builds a figure or the ground under it, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createHairSurface createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound pressFootprints readSpeech rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

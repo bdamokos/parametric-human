@@ -9,6 +9,11 @@ export { shoulderRhythm, armPlane, shoulderYield, clavicleDelta, scapulaDelta, S
 export { claspHands, planHandInHand, evaluateHandInHand } from './hand-holding.mjs';
 export { planSitToStand, evaluateSitToStandPose } from './sit-to-stand.mjs';
 export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
+export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './ground.mjs';
+export { footprintsAt, pressFootprints } from './footprints.mjs';
+export { assessRoute, ROUTE_REFERENCES } from './route-report.mjs';
+export { typicalWalker } from './walker.mjs';
+export { planHandrail, evaluateHandrail } from './handrail.mjs';
 export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
 } from './facial-expression.mjs';

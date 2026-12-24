@@ -90,7 +90,7 @@ function rig(skeleton) {
 }
 
 function request(arm, target) {
-  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0, weight = 1, shoulder, force } = target;
+  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, elbowFixed = false, swivelBias = 0, weight = 1, shoulder, force } = target;
   if (!position?.isVector3 || !Number.isFinite(position.lengthSq()))
     throw new TypeError('Expected finite Vector3 target.position');
   if (elbowPole != null && (!elbowPole.isVector3 || !Number.isFinite(elbowPole.lengthSq())))
@@ -113,7 +113,7 @@ function request(arm, target) {
       throw new TypeError('Expected nonparallel palmNormal and fingerDir');
     desired = frame(dir, normal).multiply(arm.palmOffset);
   }
-  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias, weight, shoulderControls: shoulder, force,
+  return { arm, position: position.clone(), desired, dir, normal, elbowPole, elbowFixed: elbowFixed && Boolean(elbowPole), swivelBias, weight, shoulderControls: shoulder, force,
     grasp: grasp == null ? null : shape(grasp) };
 }
 
@@ -386,7 +386,10 @@ function swivel(g, c, axes, body, estimate = false) {
       }
     }
   }
-  search();
+  // The best angle of one frame can lie far from that of the next. A caller
+  // that moves the hand can steer the elbow itself.
+  if (g.elbowFixed && preferred != null) sample(preferred);
+  else search();
   if (g.swivelBias) {
     const gradient = tangent.y * Math.cos(best.angle) - p.y * Math.sin(best.angle);
     preferred = best.angle + g.swivelBias * (Math.sign(gradient) || g.arm.sign);
@@ -416,7 +419,7 @@ function choose(g, axes, body) {
     if (!moved) break;
   }
   const intent = tryPoint(goal);
-  if (intent.blocked === 0) return intent;
+  if (intent.blocked === 0 || g.elbowFixed) return intent;
   // A point inside the body or outside the shoulder envelope cannot be
   // repaired by elbow swivel alone. Retreat towards an outward safe pose
   // and bisect the first contact, preserving the original error for callers.
