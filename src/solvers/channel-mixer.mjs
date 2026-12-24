@@ -19,7 +19,7 @@ const ease = x => {
 // torso. Letting go takes twice as long, as nothing presses. A face is slower
 // still: a smile needs the better part of a second to come back.
 export const CHANNEL_REGIONS = Object.freeze({
-  mouth: .16, brows: .2, eyelids: .12, nose: .16, throat: .24, gaze: .16, head: .36,
+  mouth: .16, brows: .2, eyelids: .12, nose: .16, throat: .24, blood: 2, gaze: .16, head: .36,
   spine: .6, pelvis: 1, arm_l: .7, arm_r: .7, legs: 1, root: 1, hand_l: .7, hand_r: .7, controls: .3, other: .3,
 });
 const returning = { mouth: .9, brows: .8, eyelids: .5, nose: .8, throat: .6 };
@@ -31,7 +31,7 @@ const undertones = /smile|smirk|dimpler|cheek(?!_(?:puff|suck))/;
 const SMILE = 1.6; // Seconds until a speaker's smile has gone down to its share.
 const slowest = Math.max(...Object.keys(CHANNEL_REGIONS).map(letGo));
 const groups = {
-  face: ['mouth', 'brows', 'eyelids', 'nose', 'throat'],
+  face: ['mouth', 'brows', 'eyelids', 'nose', 'throat', 'blood'],
   shoulders: ['shoulder_l', 'shoulder_r'],
   arms: ['arm_l', 'arm_r'],
   hands: ['hand_l', 'hand_r'],
@@ -172,7 +172,7 @@ const sides = [['l', 'left'], ['r', 'right']], armJoints = ['shoulder_', 'elbow_
 // Stack frames over a pose, first to last. Each step is
 // { frame, mode, weight(channel, region), undertone }. `undertone` is the share
 // of a smile below that shines through an owned mouth. A channel the owner leaves out is
-// at rest, except `root`, `pupilSize` and `controls`, which stay as they were.
+// at rest, except `root`, `blood`, `pupilSize` and `controls`, which stay as they were.
 // `regions` places targets whose names say nothing.
 export function composeChannels(pose, steps, { regions = {} } = {}) {
   const regionOf = name => regions[name] ?? channelRegion(name);
@@ -258,6 +258,9 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       looks = mix(looks, 1, g);
     }
 
+    const flush = frame.blood && weight('blood', 'blood');
+    if (flush) out.blood = (adds ? addControls : mixControls)(out.blood, frame.blood, flush);
+
     if (frame.pupilSize !== undefined) {
       const w = weight('pupilSize', 'gaze'), below = out.pupilSize ?? .45;
       if (w) out.pupilSize = adds ? below + w * frame.pupilSize : mix(below, frame.pupilSize, w);
@@ -284,6 +287,7 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
 
   for (const name in morphs) morphs[name] = clamp(morphs[name], 0, 1);
   if (tongue) out.tongue = Object.fromEntries(Object.entries(tongue).map(([name, value]) => [name, clamp(value, 0, 1)]));
+  if (out.blood) out.blood = Object.fromEntries(Object.entries(out.blood).map(([name, value]) => [name, clamp(value, 0, 1)]));
   // The head can move under the eyes without taking the gaze along. Beyond a
   // glance the eyes give in and travel with it.
   const bridged = headKnown && aims.head.weight > 0 && (moved || aimed > 0);
@@ -315,7 +319,7 @@ const duration = (x, name) => {
   return x;
 };
 // How the figure stands and how large it is belongs to one pose, not to a mix.
-const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'controls']);
+const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'blood', 'controls']);
 
 // Claims by the time they cover, so that a frame only reads the ones around
 // it. Longer claims go into wider slots, eight times wider at each level.

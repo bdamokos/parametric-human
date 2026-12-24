@@ -7,6 +7,7 @@ import { assembleHuman, contract, createLibrary, definePlugin, library } from 'p
 import { loadHuman } from 'parametric-human/node';
 import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const legacy = ['basic_top', 'long_sleeve', 'basic_shorts', 'trousers', 'jacket', 'shoes'];
 const filter = process.env.WARDROBE_FILTER && new RegExp(process.env.WARDROBE_FILTER);
@@ -55,7 +56,7 @@ test('catalog outfits cover each selected piece and respect occupied slots', () 
 // A custom open coat may share the name of a closed coat. The ID
 // alone is not evidence that the shirt is covered. An alias for the
 // actual zipped jacket must still suppress the shirt.
-test('layering uses the selected installers in an independent wardrobe', t => {
+test('layering uses the selected installers in an independent wardrobe', () => {
   const part = id => {
     const { install, slots } = library.wardrobe.get(id);
     return { install, slots };
@@ -68,7 +69,7 @@ test('layering uses the selected installers in an independent wardrobe', t => {
   for (const id of ['blazer', 'zipped']) {
     const wardrobe = ['shirt', { id }];
     const figure = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe }, { library: registry });
-    t.after(() => figure.dispose());
+    release(figure);
     assert.deepEqual(figure.recipe.wardrobe, wardrobe);
     for (const lod of figure.lod) {
       assert.equal(lod.some(m => m.material.name === 'Garment_top'), id === 'blazer');
@@ -79,10 +80,10 @@ test('layering uses the selected installers in an independent wardrobe', t => {
 
 // Suppressing a hidden dress bodice must preserve its skirt, including
 // when the outer layer appears before the dress in the recipe.
-test('a coat replaces only the covered part of a dress in either order', t => {
+test('a coat replaces only the covered part of a dress in either order', () => {
   for (const wardrobe of [['jacket', 'wrap_dress'], ['wrap_dress', 'bomber_jacket']]) {
     const figure = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe });
-    t.after(() => figure.dispose());
+    release(figure);
     for (const meshes of figure.lod) {
       const garments = meshes.filter(m => m.material.name.startsWith('Garment_'));
       const slots = new Set(garments.map(m => m.material.name));

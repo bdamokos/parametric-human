@@ -8,8 +8,9 @@ import { afterEach } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import workers from 'node:worker_threads';
 import { digest, marked } from './parts.mjs';
+import './release.mjs';
 
-const { HUMAN_TRACE, HUMAN_ROOT, HUMAN_MARKED, HUMAN_KNOWN, HUMAN_EACH } = process.env, { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = fs;
+const { HUMAN_TRACE, HUMAN_ROOT, HUMAN_MARKED, HUMAN_KNOWN, HUMAN_EACH } = process.env, { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = fs;
 const reads = new Set(), seen = { opaque: false, clock: false }, known = HUMAN_KNOWN && JSON.parse(fs.readFileSync(HUMAN_KNOWN, 'utf8')), entered = globalThis[Symbol.for('human.entered')] = {};
 
 // Every module of this repository goes through `marked`, once per version.
@@ -49,8 +50,13 @@ for (const name of ['readFileSync', 'readdirSync', 'openSync', 'statSync', 'exis
 // What another process or thread does is out of sight, so such a run is never reused.
 for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) spy(child, name, () => seen.opaque = true);
 spy(workers, 'Worker', () => seen.opaque = true);
-spy(performance, 'now', () => seen.clock = true);
+// A figure times its own poses for whoever asks what it costs. That alone makes no test depend on the clock.
+spy(performance, 'now', () => seen.clock ||= !new Error().stack.split('\n')[3]?.includes('/src/assemble.mjs'));
 syncBuiltinESMExports();
+
+// Tells the runner at once that a test has ended. The reporter's file can't: tests that never
+// wait leave Node no time to write it, and the lines of minutes arrive together at the end.
+afterEach(({ name }) => appendFileSync(HUMAN_TRACE.replace(/trace$/, 'ended'), name + '\n'));
 
 // Which test entered what, to choose the tests of `npm test`. Each entry sets its mark to 1 again.
 const each = {};

@@ -4,6 +4,7 @@ import { Box3, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 // Probe one grain line through the middle of each bag. The UVs fold
 // back over the outseam, so distinguish front from back in the rest pose.
@@ -95,9 +96,9 @@ function checkPath(mesh, { inside, edges, outward, flap }) {
 
 // Measure a leg laid flat. A flared ankle can look straight in a side
 // view, so follow the fabric around both the knee and the bottom edge.
-test('linen falls straight from a relaxed knee without flaring over the shoe', t => {
+test('linen falls straight from a relaxed knee without flaring over the shoe', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['wide_leg_trousers'] });
-  t.after(() => figure.dispose());
+  release(figure);
   for (const meshes of figure.lod) {
     const { position, uv } = meshes.find(m => m.material.name === 'Garment_bottom').geometry.attributes;
     const courses = new Map();
@@ -116,9 +117,9 @@ test('linen falls straight from a relaxed knee without flaring over the shoe', t
 });
 
 for (const [style, pattern] of Object.entries(pockets)) {
-  test(style + ' pockets are open at the mouth and sewn on three sides through a bend', t => {
+  test(style + ' pockets are open at the mouth and sewn on three sides through a bend', () => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: [style] });
-    t.after(() => figure.dispose());
+    release(figure);
     const seated = { hip_l: { raise: 100, abduct: 8 }, hip_r: { raise: 100, abduct: 8 },
       knee_l: { flex: 110 }, knee_r: { flex: 110 } };
     for (const [level, meshes] of figure.lod.entries()) {

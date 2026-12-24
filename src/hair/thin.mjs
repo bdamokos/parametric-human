@@ -76,7 +76,8 @@ export function bends(points) {
 // Drops the rows and the middles of cards that the shape does without. Free hair
 // keeps enough rows to bend between.
 export function simplify(part) {
-  const { positions: p, colors, uv, bind } = part, kept = [], triangles = [];
+  const { positions: p, colors, uv, bind, temples = [] } = part, kept = [], triangles = [];
+  let loose = slack;
   // How far vertex `i` strays from the line from `a` to `b`, `f` of the way.
   const off = (i, a, b, f) => {
     let long = 0, slide = 0, wide = 0;
@@ -91,6 +92,8 @@ export function simplify(part) {
     return Math.sqrt(Math.max(0, wide - slide) + slide / 9);
   };
   for (const { start, across, rows } of cardsOf(uv)) {
+    // A single wisp in front of the face shows every corner.
+    loose = temples.some(([from, to]) => start >= from && start < to) ? .12 * slack : slack;
     const last = across - 1, at = [0], free = bind[2 * start] >= 0;
     const fits = (from, to) => {
       const a = start + from * across, b = start + to * across, t = uv[2 * a + 1], whole = uv[2 * b + 1] - t;
@@ -98,7 +101,7 @@ export function simplify(part) {
       for (let row = from + 1; row < to; row++) {
         const i = start + row * across, f = (uv[2 * i + 1] - t) / whole;
         if (abs(colors[3 * i + 1] - (1 - f) * colors[3 * a + 1] - f * colors[3 * b + 1]) > .07) return false;
-        if (off(i, a, b, f) > slack || off(i + last, a + last, b + last, f) > slack) return false;
+        if (off(i, a, b, f) > loose || off(i + last, a + last, b + last, f) > loose) return false;
       }
       return true;
     };
