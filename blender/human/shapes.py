@@ -4,7 +4,7 @@ Each target is a weighted mix of MakeHuman targets, so it works for any build. A
 """
 import numpy as np
 
-from .proportions import cranium
+from .proportions import cranium, wrist_offset
 from .source import smooth
 
 FACE = 'expression/units/caucasian/'
@@ -22,6 +22,9 @@ def both(name, weight=1.):
 
 
 MACROS = {'weight': .3, 'muscle': .3}
+# The weight macro leaves the wrist alone and the fat of the forearm swells it most.
+# With these shares a slim and a heavy build reach the 5th and the 95th percentile.
+WRISTS = {'weight': .22, 'body_fat_soft': -.52}
 # Signed pairs: the positive mix minus the negative one, halved.
 PAIRS = {
     'curvy': ({'torso/measure-hips-circ-incr': .8, 'torso/measure-waist-circ-decr': .8},
@@ -142,6 +145,8 @@ def identity_targets(source, names):
             result[name] = .5*(source.mix(plus)-source.mix(minus))
         else:
             result[name] = source.mix(IDENTITY[name])
+        if name in WRISTS:
+            result[name] = result[name]+WRISTS[name]*wrist_offset(source)
     if 'face_narrow' in result:
         # A face says little about the skull behind it: in ANSUR II the head
         # gains .57 mm with every millimetre between the cheekbones.

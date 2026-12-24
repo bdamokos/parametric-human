@@ -22,6 +22,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `planArmMotion(skeleton, targets, { from, to, pose })` | [Arms that move through time](#arms-in-motion) towards known targets, clear of the body and of each other. Seekable. |
 | `prepareArmMotion(skeleton, targets, options)` | The same plan, made between frames |
 | `createArmMotion(skeleton, options)` | The same for targets that arrive live |
+| `createTouch(human)` | [Touch, rest, press or stroke](touch.md) on named places of the face, body, clothes and the other hand |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
 | `solveHandshape(skeleton, side, shape)`, `planHandshape`, `planHandTransition(skeleton, side, from, to)` | [Handshapes](hands.md#handshapes) whose digits meet on the figure's skin, and the clear way from one to another |

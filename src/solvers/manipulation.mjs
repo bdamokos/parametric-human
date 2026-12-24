@@ -266,7 +266,8 @@ export function planManipulation(human, object, options = {}) {
   const pen = !!object.motion.ink && held && grips.length === 1 && ['tripod', 'quadrupod'].includes(grips[0].style);
   // Give the hand time to rise to a lock above the resting elbow.
   const highLock = grips[0].style === 'lateral' && low < -.08;
-  const reach = held ? 0 : 1 + .14 * weight + (highLock ? 1.6 * Math.min(-low, .30) : 0), work = reach + lift;
+  const lead = path.varied && grips.length > 1 ? .14 : 0;
+  const reach = held ? 0 : 1 + lead + .14 * weight + (highLock ? 1.6 * Math.min(-low, .30) : 0), work = reach + lift;
   const end = work + path.duration + lift, duration = end + (held ? .25 : .95);
   const choices = grips.map((spec, i) => {
     const side = i ? opposite(hand) : hand;
@@ -281,9 +282,11 @@ export function planManipulation(human, object, options = {}) {
       : spec.style === 'press' ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
       : sip && low > .03 && !held ? -16 * DEG
       : spec.liftToFace && (low <= .03 || held) ? -Math.atan(.39)
-      : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i) ? 12 * DEG : 0;
+      // Keep the thumb high on the bottle. A downward angle at the wrist
+      // can turn its pad away even with the side of the thumb touching.
+      : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i && !lead) ? 12 * DEG : 0;
     const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, highLock: !i && highLock,
-      brace: !spec.part.fixed && path.regrip };
+      brace: !spec.part.fixed && path.regrip, steady: !!lead && spec.part.fixed, varied: path.varied };
     return purchases(human, side, handle, path.parts, object.motion);
   });
   const fits = choices.map(choice => {
@@ -398,7 +401,7 @@ export function planManipulation(human, object, options = {}) {
     fits[i] = next.value;
   }
   const capSpread = .48;
-  for (const fit of fits) if (fit.loose) fit.transition = changePinch(fit, path.spread * capSpread);
+  for (const fit of fits) if (fit.loose) fit.transition = changePinch(fit, path.reset * .84);
   function aim(seconds) {
     const { origin, move, p, entry, walking, t, stroke } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);
@@ -408,31 +411,35 @@ export function planManipulation(human, object, options = {}) {
     }
     const targets = {}, hands = {};
     for (const fit of fits) {
-      // Only blend during the first reset. Both purchases have their own
-      // seated wrist and collision-free path away from the cap.
+      // The first reset transfers pressure from the knuckle to the pad.
+      // On later returns both pads can let go of the unloaded cap.
       const u = fit.loose ? move.loosened : 0;
       const { side, model, wrist, turn, retreat, spec, rest, fingers } = u === 1 ? fit.loose : fit;
-      const base = spec.part.fixed, shift = base ? .12 : 0;
+      const base = spec.part.fixed, shift = base ? lead || .12 : 0, delay = base ? 0 : lead;
       const keep = !base && keepLid;
       // The wrist and fingers share the reach. Start wrapping while
       // still travelling, then leave by a lower, narrower arc.
       const arriving = t < reach, leaving = t > end && !keep;
-      const progress = held ? 1 : arriving ? ease((t - .04) / (reach - .34 - shift))
+      const progress = held ? 1 : arriving ? ease((t - .04 - delay) / (reach - .34 - shift - delay))
         : leaving ? ease((duration - t - shift) / .62) : 1;
       const shape = 1 - (1 - progress) ** 2;
-      const releaseTime = fit.release ? .65 : .51;
-      const closed = held ? 1 : arriving ? ease((t + shift - reach + .54) / .54)
+      const separate = leaving && !!fit.release;
+      const curve = separate ? fit.release : fingers;
+      const releaseTime = curve.clock.duration, closeTime = Math.max(.54, releaseTime);
+      const closed = held ? 1 : arriving ? ease((t + shift - reach + closeTime) / closeTime)
         : leaving ? ease((end + releaseTime + shift - t) / releaseTime) : 1;
-      const reset = base ? 0 : move.open ?? 0;
+      const reset = base || fit.loose ? 0 : move.open ?? 0;
       // During a reset the pads slide just clear of the skirt. The hand
       // stays curled around the lid, ready for the next purchase.
-      const open = 1 - closed * (1 - reset * (keep || spec.style === 'cap' ? capSpread : 1));
+      const open = curve.clock.at(1 - closed * (1 - reset * (keep || spec.style === 'cap' ? capSpread : 1)));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
-      const separate = leaving && !!fit.release;
       const withdraw = withdrawal(open, separate);
-      const { position, quaternion, digits } = u > 0 && u < 1 ? fit.transition(u, open) : {
+      const transfer = u > 0 && u < 1;
+      const spread = fit.unloaded ? move.returning : 0;
+      const { position, quaternion, digits } = transfer ? fit.transition(u) : {
         position: (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw),
-        quaternion: turn.clone(), digits: stroke?.values ?? (separate ? fit.release : fingers)(open),
+        quaternion: turn.clone(), digits: spread ? fit.loose.values.map((v, j) => v + spread * (fit.unloaded[j] - v))
+          : stroke?.values ?? curve(open),
       };
       // Bring the knuckle over the cap before lowering the curled index
       // beside it. Once braced, the palm must stay down under load.
@@ -461,7 +468,8 @@ export function planManipulation(human, object, options = {}) {
           position.y += .62 * arc;
           position.z -= .51 * arc;
         }
-        quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()), 1 - (sip ? progress : shape));
+        quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()),
+          1 - (sip || separate ? progress : shape));
       }
       const startValues = restPose?.values ?? rest;
       const values = stroke?.values ?? digits.map((v, i) => startValues[i] + shape * (v - startValues[i]));
@@ -473,7 +481,7 @@ export function planManipulation(human, object, options = {}) {
       const turning = wall && (!spec.highLock || progress === 1);
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress,
         holdOrientation: !!writing || !held && (turning || sip || spec.pour || threaded) };
-      hands[side] = { open, values, part: spec.part.id };
+      hands[side] = { open: transfer ? move.open * capSpread : spread || open, transfer, values, part: spec.part.id };
     }
     if (support) {
       support.model.apply(support.values);

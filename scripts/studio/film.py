@@ -7,7 +7,16 @@ blender -b --factory-startup --python scripts/studio/film.py -- <folder> [option
   --seconds N            fit the level and the samples to N seconds on this machine
   --samples N, --seed N  parts of one long render. Average the .exr files with
                          film.py -- part-0.exr part-1.exr --out film.png
-  --view NAME            portrait, bust or full, seen from --az and --el degrees
+  --view NAME            portrait, bust, waist or full
+  --az N, --el N         degrees of the camera to the figure's left and up. Default:
+                         20 to the side that turns the figure to the light, and 2
+  --place NAME           stand in a real place in its own light: city, courtyard,
+                         park, room, dusk, field, or a panorama file (.hdr, .exr).
+                         Without it, the studio
+  --turn N               which part of the panorama lies behind the figure, 0 to 360
+                         degrees. Default: where the light flatters
+  --grain N              film grain, 1 is the usual amount. 0 leaves the picture as
+                         rendered, without the marks of a lens and film
   --size 1200x1500       pixels
   --frame N              frame of an animation
 
@@ -20,6 +29,7 @@ PLATE_DEVICE selects the Cycles backend (OPTIX, ONEAPI, METAL...), default CPU.
 """
 import argparse
 import ast
+import hashlib
 import json
 import math
 import os
@@ -34,16 +44,21 @@ from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 here = Path(__file__).resolve().parent
+sys.path.insert(0, str(here))
+import cloth
+import photo
 
 # What each level builds. `sag` is how far, in pixels, a drawn edge may stray
 # from the curved surface it stands for. `hairs` caps the strands of one
 # hairstyle, 0 keeps the cards. `relief` says how fine skin and cloth are
-# made: from the normal map, as shading, or by moving the surface. `grain` is
-# the share of the picture that stays as sampled, without the denoiser.
+# made: from the normal map, as shading, or by moving the surface. `hang` lets
+# the clothes fall into folds as cloth, from triangles of about that size in
+# metres. `grain` is the share of the picture that stays as sampled, without
+# the denoiser.
 levels = {
-    'preview': dict(seconds=4, samples=16, sag=.3, hairs=0, relief='map', bounces=5, caustics=False, grain=0, clamp=4),
-    'still': dict(seconds=300, samples=400, sag=.15, hairs=70000, relief='shade', bounces=10, caustics=False, grain=.3, clamp=12),
-    'film': dict(seconds=3600, samples=2400, sag=.08, hairs=140000, relief='move', bounces=24, caustics=True, grain=1, clamp=40),
+    'preview': dict(seconds=4, samples=16, sag=.3, hairs=0, relief='map', hang=0, bounces=5, caustics=False, grain=0, clamp=4),
+    'still': dict(seconds=300, samples=400, sag=.15, hairs=70000, relief='shade', hang=.009, bounces=10, caustics=False, grain=.3, clamp=12),
+    'film': dict(seconds=3600, samples=2400, sag=.08, hairs=140000, relief='move', hang=.006, bounces=24, caustics=True, grain=.2, clamp=40),
 }
 
 
@@ -312,10 +327,11 @@ def bent(shape):
     return np.percentile(ratio, 95) > 1.02*np.percentile(ratio, 5)
 
 
-def true_normals(shape, even=False):
+def true_normals(shape, even=0):
     """Normals of the surface as it is now. Those that came with a bent mesh
     turned with its joints, which only roughly follows the folds. Clothes also
-    ripple from one vertex to the next, and `even` takes a mean that hides it."""
+    ripple from one vertex to the next. A mean with the neighbours, taken
+    `even` times, hides it."""
     xyz, normal, faces, group = shape['position'], shape['normal'], shape['faces'], patches(shape)
     corner = xyz[faces]
     across = np.cross(corner[:, 1]-corner[:, 0], corner[:, 2]-corner[:, 0])
@@ -329,7 +345,7 @@ def true_normals(shape, even=False):
             total[:, i] += np.bincount(group[faces[:, k]], (across*angle)[:, i], len(xyz))
     a, b = group[faces[:, [0, 1, 2, 1, 2, 0]].ravel()], faces[:, [1, 2, 0, 0, 1, 2]].ravel()
     share = 1/np.bincount(a, minlength=len(xyz)).clip(1)
-    for left in reversed(range(3 if even else 1)):
+    for left in reversed(range(even+1)):
         total = total[group]
         length = np.linalg.norm(total, axis=1, keepdims=True)
         # A vertex without triangles keeps the normal it came with.
@@ -380,7 +396,11 @@ def build(name, shape, weld=False):
     data.polygons.foreach_set('loop_start', np.arange(0, faces.size, 3, dtype=np.int32))
     data.update(calc_edges=True)
     data.shade_smooth()
+    if 'piece' in shape['layers']:
+        data.polygons.foreach_set('material_index', shape['layers']['piece'][corners[:, 0], 0].astype(np.int32))
     for key, values in shape['layers'].items():
+        if key == 'piece':
+            continue
         if key.startswith('uv'):
             data.uv_layers.new(name=key).uv.foreach_set('vector', values[corners.ravel()].ravel())
             continue
@@ -475,6 +495,14 @@ def picture(folder, ref, soft=False):
     return image
 
 
+# How much a cloth that isn't pressed for the picture crumples. Knits give way
+# softly, and what is not named here stays smooth.
+crumple = {'linen': 1.4, 'cotton': 1, 'poplin': 1, 'oxford': 1, 'nylon': 1, 'canvas': .8, 'twill': .7, 'denim': .7,
+           'crepe': .4, 'satin': .4, 'wool': .3, 'hopsack': .3, 'tweed': .3, 'melton': .3,
+           'cashmere': .5, 'fleece': .5, 'pique': .5, 'knit': .4, 'rib': .3}
+knitted = {'cashmere', 'fleece', 'pique', 'knit', 'rib'}
+
+
 class Surface(Graph):
     """An OpenPBR surface from the folder as a Principled BSDF."""
 
@@ -482,6 +510,7 @@ class Surface(Graph):
         super().__init__(spec['name'])
         self.folder, self.spec, self.level, self.pixel = folder, spec, level, pixel
         self.surface, self.heights, self.oil, self.zones = spec['surface'], [], None, zones
+        self.textile = spec.get('extras', {}).get('textile')
         self.shader = self.tree.nodes.get('Principled BSDF')
         self.wire(tint)
         bump = spec.get('bump')
@@ -493,6 +522,8 @@ class Surface(Graph):
         for use in (*(displacement or ()), spec.get('displacement')):
             if use and level['relief'] != 'map':
                 self.heights.append(self.relief(use))
+        if self.textile in crumple and level['relief'] != 'map':
+            self.heights.append(self.crumpled(crumple[self.textile]))
         if self.heights:
             height = self.heights[0]
             for more in self.heights[1:]:
@@ -575,6 +606,8 @@ class Surface(Graph):
             rough, self.oil = self.math('MAXIMUM', rough, .42), .5
             if level['relief'] != 'map':
                 base, rough = self.skin(base, rough)
+        if self.textile == 'denim' and level['relief'] != 'map':
+            base = self.washed(base)
         put(pins['Base Color'], base)
         put(pins['Roughness'], rough)
         put(pins['Metallic'], self.value('base_metalness'))
@@ -622,13 +655,27 @@ class Surface(Graph):
         put(pins['Normal'], normal)
         if 'geometry_coat_normal' in surface:
             put(pins['Coat Normal'], self.tangent_normal(surface['geometry_coat_normal']))
+        if spec.get('finish') == 'lens' and surface.get('geometry_thin_walled'):
+            self.lens(base, rough)
+
+    def lens(self, base, rough):
+        """Glass too thin to show how it bends light: spectacles, the crystal of
+        a watch. Light goes straight on and takes up the tint, half on each side.
+        Solid glass would put the eyes behind it in deep shade, because lamps
+        and windows only reach them by chance."""
+        front = self.math('SUBTRACT', 1, self.node('NewGeometry').outputs['Backfacing'])
+        # Both sides mirror, and the one in front stands for them.
+        shine = self.math('MULTIPLY', self.math('MULTIPLY', self.node('Fresnel', {'IOR': self.value('specular_ior', 1.5)}).outputs[0], 2), front, clamp=True)
+        clear = self.node('BsdfTransparent', {'Color': self.vector('POWER', base, (.5, .5, .5))}).outputs[0]
+        mirror = self.node('BsdfAnisotropic', {'Roughness': rough}).outputs[0]
+        self.set(self.output.inputs['Surface'], self.node('MixShader', {0: shine, 1: clear, 2: mirror}).outputs[0])
 
     def skin(self, base, rough):
         """Break up a smooth map with what it is too coarse to hold.
 
         Everything is placed on the unposed skin in metres, so it stays put
-        while the figure moves: blotches of blood and pigment, small bumps
-        and folds, and pores about a millimetre apart.
+        while the figure moves: blotches of blood and pigment, small bumps,
+        pores of many sizes and the net of furrows between them.
 
         A `skinZone` attribute says where: the depth of its pores, a share for
         its furrows and how much oilier than average it is."""
@@ -645,17 +692,69 @@ class Surface(Graph):
         self.oil = self.ramp(self.noise(at, 55, 3), .3, .7, .35, .7)
         if zone:
             self.oil = self.math('MULTIPLY', self.oil, self.math('ADD', zone[2], 1))
-        pores = self.node('TexVoronoi', {'Vector': at, 'Scale': 950, 'Randomness': 1}).outputs['Distance']
-        cells = self.node('TexVoronoi', {'Vector': at, 'Scale': 1500, 'Randomness': 1}, feature='DISTANCE_TO_EDGE').outputs['Distance']
-        open_, height = self.ramp(self.noise(at, 60, 1), .35, .65, .35, 1), None
-        pit = self.math('MULTIPLY', self.ramp(pores, .04, .36, -1, 0), self.math('MULTIPLY', open_, zone[0]) if zone else open_)
-        for value, size in ((pit, .00011), (self.ramp(cells, 0, .3, -1, 0), .000014), (self.noise(at, 420, 3, .6), .00003)):
-            part = self.math('MULTIPLY', value, size)
-            height = part if height is None else self.math('ADD', height, part)
+        open_ = self.ramp(self.noise(at, 60, 1), .35, .65, .45, 1)
+        dense = self.math('MULTIPLY', open_, zone[0]) if zone else open_
+
+        def pits(scale, small, large):
+            # Points `1/scale` metres apart, each of its own size and depth. Where
+            # pores are weak fewer of them are open and those are smaller, so no
+            # patch of them has a border.
+            spot = self.node('TexVoronoi', {'Vector': at, 'Scale': scale, 'Randomness': 1}).outputs
+            lot = self.node('SeparateXYZ', {0: spot['Color']}).outputs
+            size = self.math('MULTIPLY', self.ramp(self.math('POWER', lot[0], 2), 0, 1, small, large, smooth=False), self.ramp(dense, 0, 1, .6, 1))
+            there = self.ramp(self.math('SUBTRACT', dense, lot[1]), -.1, .3)
+            return self.math('MULTIPLY', self.ramp(self.math('DIVIDE', spot['Distance'], size), .2, 1, -1, 0),
+                             self.math('MULTIPLY', there, self.ramp(lot[2], 0, 1, .3, 1)))
+
+        def net(scale, furrow, tilt):
+            # Skin is divided into small plates. Fine furrows run between them, and
+            # each lies a little askew, which breaks a highlight into grains.
+            grid = {'Vector': at, 'Scale': scale, 'Randomness': 1}
+            edge = self.node('TexVoronoi', grid, feature='DISTANCE_TO_EDGE').outputs['Distance']
+            plate = self.node('TexVoronoi', grid).outputs
+            lean = self.vector('DOT_PRODUCT', self.vector('SUBTRACT', at, plate['Position']), self.vector('SUBTRACT', plate['Color'], (.5, .5, .5)))
+            return self.math('ADD', self.math('MULTIPLY', self.ramp(edge, 0, .17, -1, 0), furrow),
+                             self.math('MULTIPLY', self.math('MULTIPLY', lean, self.ramp(edge, 0, .2)), 2*tilt))
+
+        pit = self.math('ADD', pits(1000, .09, .25), self.math('MULTIPLY', pits(2000, .1, .26), .5))
+        share = self.ramp(self.noise(at, 90, 2), .3, .7, .45, 1.15)
+        if zone:
+            share = self.math('MULTIPLY', share, zone[1])
+        fine = self.math('MULTIPLY', self.math('ADD', net(1050, .00003, .07), net(2500, .000012, .1)), share)
+        height = self.math('ADD', self.math('ADD', self.math('MULTIPLY', pit, .0001), fine), self.math('MULTIPLY', self.noise(at, 420, 3, .6), .00003))
         self.heights.append(height)
         # Little light finds its way out of a pore.
         base = self.vector('SCALE', base, self.math('MULTIPLY_ADD', pit, .22, 1))
         return base, rough
+
+    def crumpled(self, strength):
+        """Height of the small dents and creases of worn cloth, in metres.
+
+        Folds longer than a hand come from the cloth itself. These are finer
+        than that, and they stay with the cloth as it moves."""
+        at, height = self.vector('MULTIPLY', self.attribute('rest', 'Vector'), (1, 1, .55)), 0
+        for scale, size in ((15, .012), (37, .0035)):
+            slow = self.math('SUBTRACT', self.noise(at, scale, 1), .5)
+            if self.textile not in knitted:
+                # Woven cloth bulges softly and breaks where two bulges meet.
+                slow = self.math('POWER', self.math('MULTIPLY_ADD', slow, slow, .0006), .5)
+            height = self.math('MULTIPLY_ADD', slow, size*strength, height)
+        return height
+
+    def washed(self, base):
+        """Denim as wear and washing leave it. The threads across were never
+        dyed, and the blue of the others rubs off where the cloth stands out."""
+        rest = self.attribute('rest', 'Vector')
+        light = self.ramp(self.channel(self.surface['base_color'], 'r'), .75, 1)
+        speck = self.noise(self.vector('MULTIPLY', rest, (1, 1, .35)), 420, 2, .7)
+        cloud = self.noise(rest, 13, 3, .6)
+        edge = self.ramp(self.node('NewGeometry').outputs['Pointiness'], .51, .58)
+        worn = self.math('MULTIPLY_ADD', light, .22, self.math('MULTIPLY_ADD', self.ramp(speck, .35, .65), .3, self.math(
+            'MULTIPLY_ADD', self.ramp(cloud, .3, .7), .16, self.math('MULTIPLY', edge, .5))))
+        # Dark denim has seen less of the wash.
+        worn = self.math('MULTIPLY', worn, self.ramp(self.vector('DOT_PRODUCT', base, tuple(photo.luma)), .005, .16, .06, .6), clamp=True)
+        left = self.math('MULTIPLY', self.math('SUBTRACT', 1, worn), .85)
+        return self.vector('ADD', self.vector('SCALE', base, left), self.vector('SCALE', (.55, .58, .6), worn))
 
     def relief(self, use):
         """Height from a texture, in metres about its middle value."""
@@ -709,7 +808,28 @@ def grow(name, counts, points, radius, tint, material):
     return bpy.data.objects.new(name, curves)
 
 
-def grown(folder, name, strands, limit):
+def loosened(counts, points):
+    """Hairs that keep to their lock only roughly. Each one wanders a little on
+    its way out, one in twenty leaves the sheet and a few stand off the head,
+    which breaks the outline that a combed groom draws too cleanly."""
+    random, counts = np.random.default_rng(3), np.asarray(counts, np.int64)
+    points, first = np.asarray(points, np.float64).reshape(-1, 3), np.cumsum(counts)-counts
+    along = (np.arange(len(points))-np.repeat(first, counts))/np.repeat(np.maximum(counts-1, 1), counts)
+    step = np.linalg.norm(np.diff(points, axis=0, prepend=points[:1]), axis=1)
+    step[first] = 0
+    longer = np.minimum(1, np.add.reduceat(step, first)/.18)
+    lot = random.random(len(counts))
+    far = longer*np.where(lot < .008, .013, np.where(lot < .05, .006, .0013))
+    away = points-np.mean(points, axis=0)
+    away /= np.linalg.norm(away, axis=1, keepdims=True).clip(1e-9)
+    move = .8*away*np.repeat(lot < .05, counts)[:, None]
+    for turns in (.7, 1.6, 3.1):
+        phase, size = random.uniform(0, 2*math.pi, (2, len(counts), 3))
+        move = move+(np.sin(2*math.pi*turns*along[:, None]+np.repeat(phase, counts, 0))-np.repeat(np.sin(phase), counts, 0))*np.repeat(size, counts, 0)/(5*turns)
+    return points+(np.repeat(far, counts)*along**1.3)[:, None]*move
+
+
+def grown(folder, name, strands, limit, loose=False):
     """The strands a figure brings, thinned evenly to `limit` with thicker hairs."""
     counts = folder.array(strands['counts']).astype(np.int64)
     points = upright(folder.array(strands['points'], 3))
@@ -730,6 +850,8 @@ def grown(folder, name, strands, limit):
         if tint is not None:
             tint = tint[inside if len(tint) == len(inside) else keep]
         counts = counts[keep]
+    if loose:
+        points = loosened(counts, points)
     return grow(name, counts, points, radius, tint, hair_material(name, strands))
 
 
@@ -766,7 +888,76 @@ def combed(name, part, spec, tools, limit, width, sight):
     dye = spec['surface']['base_color']
     dye = np.asarray(dye['value'] if isinstance(dye, dict) else dye)
     points = np.concatenate([np.asarray(p).reshape(-1, 3) for p in points])
-    return grow(name, counts, points, radius, tint*np.minimum(.9, .5*dye), hair_material(name, {'color': True}))
+    return grow(name, counts, loosened(counts, points), radius, tint*np.minimum(.9, .5*dye), hair_material(name, {'color': True}))
+
+
+def joined(parts):
+    """Every garment in one mesh, whatever materials its pieces have. The light
+    passes over a seam between them, and both sides are divided alike."""
+    out, garments = [], {}
+    for part in parts:
+        mesh, spec, shape, _ = part
+        key = str([mesh.get('garment'), mesh.get('casts_shadow'), spec['name'], spec.get('extras', {}).get('textile'), *(spec.get(name) for name in ('flat', 'overlay', 'role')), spec['alpha']['mode']])
+        shape['pieces'], count = [(mesh, spec)], len(shape['position'])
+        if not mesh.get('garment'):
+            out.append(part)
+            continue
+        shape['layers']['piece'] = np.zeros((count, 1), np.float32)
+        if key not in garments:
+            garments[key] = shape
+            out.append(part)
+            continue
+        whole = garments[key]
+        sizes = len(whole['position']), count
+        shape['layers']['piece'] += len(whole['pieces'])
+        whole['pieces'] += shape['pieces']
+        whole['faces'] = np.concatenate([whole['faces'], shape['faces']+sizes[0]])
+        for name in ('position', 'normal'):
+            whole[name] = np.concatenate([whole[name], shape[name]])
+        sides, whole['layers'] = (whole['layers'], shape['layers']), {}
+        for name in dict.fromkeys([*sides[0], *sides[1]]):
+            width = next(side[name].shape[1] for side in sides if name in side)
+            # What one piece has no use for is white paint or nothing on it.
+            whole['layers'][name] = np.concatenate([side[name] if name in side else np.full((size, width), name == 'paint', np.float32) for side, size in zip(sides, sizes)])
+    return out
+
+
+def hang(parts, folder, fine):
+    """Let the clothes find their folds, cut as they were before any joint
+    turned and resting on the body, the shoes, each other and what stands by
+    itself, such as a chair. The folder keeps the result for the next picture.
+    Triangles are about as large as `fine`."""
+    worn, solids, shoes, straps, body, seen = [], [], [], [], None, hashlib.sha256(Path(cloth.__file__).read_bytes()+str(fine).encode())
+    for mesh, spec, shape, _ in parts:
+        thing = solids if mesh.get('stands') else shoes if spec['name'] == 'Garment_feet' else straps if spec['name'].startswith('Accessory_') else None
+        if thing is not None:
+            seen.update(shape['position'].tobytes())
+            thing.append((shape['position'], shape['faces']))
+        elif mesh.get('garment'):
+            seen.update(shape['position'].tobytes())
+            # Where cloth is pushed together, normals that only turned with the
+            # joints would lift every new point another way.
+            true_normals(shape, 2)
+            refine(shape, Sight(fine), .3, 1.6)
+            # One pattern can bring two garments, such as a blazer with its shirt.
+            textile = spec.get('extras', {}).get('textile')
+            worn.append(dict(garment=mesh['garment']+' '+str(textile), structured=mesh.get('structured'), textile=textile, shape=shape,
+                             position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=shape['layers']['rest'],
+                             # What no joint bends, such as a badge, follows no arm or leg.
+                             limb=shape['layers'].get('limb', np.zeros((len(shape['position']), 1)))[:, 0]))
+        elif 'covered' in mesh:
+            body = shape['position'], np.concatenate((shape['faces'], shape['covered']))
+    if not worn or body is None:
+        return
+    kept = folder.path/('hung-'+seen.hexdigest()[:16]+'.npz')
+    if kept.exists():
+        for piece, xyz in zip(worn, np.load(kept).values()):
+            piece['position'] = xyz
+    else:
+        cloth.hang(worn, body, solids, shoes, straps, min(shape['position'][:, 2].min() for _, _, shape, _ in parts))
+        np.savez_compressed(kept, *(piece['position'] for piece in worn))
+    for piece in worn:
+        piece['shape']['position'] = piece['position']
 
 
 # --- A figure ----------------------------------------------------------------
@@ -809,7 +1000,14 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
                 values = folder.array(ref['data'], ref['size'])
                 layers[name] = np.c_[values, np.ones(len(values), np.float32)] if name == 'paint' and ref['size'] == 3 else values
         layers['rest'] = upright(folder.array(mesh['rest'], 3))
+        if 'limb' in mesh:
+            layers['limb'] = folder.array(mesh['limb'])[:, None]
+        if 'covered' in mesh:
+            shape['covered'] = folder.array(mesh['covered'], 3).astype(np.int64)
         parts.append((mesh, spec, shape, entry))
+    parts = joined(parts)
+    if level['hang']:
+        hang(parts, folder, level['hang'])
 
     if camera:
         # The finest pixel anywhere on the figure sets the width of its hairs.
@@ -831,7 +1029,7 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
             name = spec['name']
             if entry.get('strands'):
                 for k, strands in enumerate(entry['strands']):
-                    show(grown(folder, mesh['name']+' strands '+str(k), strands, level['hairs']))
+                    show(grown(folder, mesh['name']+' strands '+str(k), strands, level['hairs'], loose=name.startswith('Hair_')))
                 # Hair stands in for its cards, down grows on the skin.
                 if spec.get('role') != 'skin':
                     replaced.add(i)
@@ -861,29 +1059,42 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
     for i, (mesh, spec, shape, entry) in enumerate(parts):
         if i in replaced or not len(shape['faces']):
             continue
-        key = mesh['material'], str(mesh.get('tint')), str(mesh.get('displacement')), 'skinZone' in shape['layers']
-        if key not in materials:
-            materials[key] = Surface(folder, spec, level, pixel, mesh.get('tint'), mesh.get('displacement'), 'skinZone' in shape['layers'])
-        surface, role = materials[key], spec.get('role')
+        surfaces, role = [], spec.get('role')
+        for piece, own in shape['pieces']:
+            key = piece['material'], str(piece.get('tint')), str(piece.get('displacement')), 'skinZone' in shape['layers']
+            if key not in materials:
+                materials[key] = Surface(folder, own, level, pixel, piece.get('tint'), piece.get('displacement'), 'skinZone' in shape['layers'])
+            surfaces.append(materials[key])
+        surface, moves = surfaces[0], any(one.moves for one in surfaces)
         if spec.get('overlay'):
             shape['position'] = shape['position']+.00012*shape['normal']
         solid = not spec.get('flat') and spec['alpha']['mode'] == 'opaque'
         folded = solid and bent(shape)
         if folded:
-            true_normals(shape, even=role != 'skin')
-        if role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under:
+            true_normals(shape, 0 if role == 'skin' else 2)
+        fine = role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under
+        if fine:
             # A body exported smooth needs less, and so does cloth.
             rounded(shape, 2 if role == 'skin' and level['relief'] != 'map' and len(shape['faces']) < 40000 else 1)
-            if role == 'skin':
-                true_normals(shape)
+            true_normals(shape)
         if role == 'skin':
             shape['layers']['flesh'] = flesh(shape['position'], eyes)
+        elif folded:
+            # New points rise by the surface as it is. Light falls on a softer one.
+            soft = dict(shape)
+            true_normals(soft, 5 if fine else 2)
+            shape['layers']['soft'] = soft['normal']
+            true_normals(shape)
         if solid and spec['name'] not in under:
-            refine(shape, sight, level['sag'], 2.2 if surface.moves else None)
+            refine(shape, sight, level['sag'], 2.2 if moves else None)
+        if 'soft' in shape['layers']:
+            soft = shape['layers'].pop('soft')
+            shape['normal'] = soft/np.linalg.norm(soft, axis=1, keepdims=True).clip(1e-9)
         if spec['name'] in under:
             shape['position'] = sunk(shape, skin)
-        data = build(mesh['name'] or spec['name'], shape, weld=surface.moves)
-        data.materials.append(surface.material)
+        data = build(mesh['name'] or spec['name'], shape, weld=moves)
+        for one in surfaces:
+            data.materials.append(one.material)
         obj = show(bpy.data.objects.new(data.name, data))
         if mesh.get('casts_shadow') is False:
             obj.visible_shadow = False
@@ -906,8 +1117,14 @@ views = {
     # Height of the picture in metres, its centre from the eyes, the lens.
     'portrait': (.46, (0, -.07, -.035), 100),
     'bust': (.8, (0, -.22, -.04), 100),
+    'waist': (1, (0, -.33, -.04), 90),
     'full': (None, None, 85),
 }
+
+
+# How far the lens may open in a real place: sharp from the nose to the ears
+# up close, and the whole figure from further away.
+lenses = {'portrait': 4, 'bust': 2.8, 'waist': 2.4, 'full': 2}
 
 
 def camera(scene, folder, frame, view='portrait', az=20, el=2, size=(1200, 1500), height=None, target=None):
@@ -1013,11 +1230,11 @@ def settings(scene, level, samples=None, device=None, grain=None):
     cycles.caustics_reflective, cycles.caustics_refractive = False, True
     cycles.blur_glossy = .6
     cycles.use_light_tree = False
-    cycles.use_denoising = grain < .95
+    cycles.use_denoising = True
     cycles.denoiser = 'OPENIMAGEDENOISE'
     cycles.denoising_input_passes, cycles.denoising_prefilter = 'RGB_ALBEDO_NORMAL', 'ACCURATE'
     cycles.denoising_use_gpu = device != 'CPU'
-    if 0 < grain < .95:
+    if grain:
         keep_grain(scene, grain)
     # Two ways to draw the same hair. OptiX has round curves built in, the
     # other backends are up to three times as fast with ribbons.
@@ -1059,16 +1276,9 @@ def fit(scene, seconds):
     return cycles.samples, around+cycles.samples*each
 
 
-def average(parts, out):
+def average(parts):
     """One picture from .exr parts that were rendered with different seeds."""
-    scene, total = bpy.context.scene, 0
-    for path in parts:
-        image = bpy.data.images.load(str(Path(path).resolve()))
-        pixels = np.empty(len(image.pixels), np.float32)
-        image.pixels.foreach_get(pixels)
-        total = total+pixels/len(parts)
-    image.pixels.foreach_set(total)
-    image.save_render(str(out), scene=scene)
+    return sum(photo.read(path)/len(parts) for path in parts)
 
 
 def memory():
@@ -1089,19 +1299,22 @@ def main(argv):
     parser.add_argument('--samples', type=int)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--view', choices=views, default='portrait')
-    parser.add_argument('--az', type=float, default=20)
+    parser.add_argument('--az', type=float)
     parser.add_argument('--el', type=float, default=2)
     parser.add_argument('--height', type=float)
     parser.add_argument('--target', type=lambda v: [float(x) for x in v.split(',')])
     parser.add_argument('--size', type=lambda v: tuple(int(x) for x in v.split('x')), default=(1200, 1500))
     parser.add_argument('--frame', type=int, default=0)
+    parser.add_argument('--place')
+    parser.add_argument('--turn', type=float)
+    parser.add_argument('--grain', type=float, default=1)
     options = parser.parse_args(argv)
     started = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     if options.folder[0].endswith('.exr'):
         settings(scene, 'film', device='CPU')
-        return average(options.folder, Path(options.out or 'film.png').resolve())
+        return photo.develop(scene, average(options.folder), Path(options.out or 'film.png').resolve(), options.seed, options.grain)
     folder = Folder(options.folder[0])
     level, seconds, grain = options.level, options.seconds, None
     if seconds:
@@ -1114,19 +1327,36 @@ def main(argv):
     # The clock can only be planned when every pixel takes the same samples.
     scene.cycles.use_adaptive_sampling &= not seconds
     scene.cycles.seed = options.seed
-    target, axes, pixel = camera(scene, folder, options.frame, options.view, options.az, options.el, options.size, options.height, options.target)
-    studio(scene, target, axes, pixel*options.size[1])
+    place = options.place and photo.visit(options.place, options.turn)
+    # Unless told otherwise, the figure stands turned a little towards the light.
+    az = 20*(place.side if place else 1) if options.az is None else options.az
+    target, axes, pixel = camera(scene, folder, options.frame, options.view, az, options.el, options.size, options.height, options.target)
+    if options.grain:
+        photo.soften(scene)
+    if place:
+        info = folder.frame(options.frame)
+        eyes = [upright(np.float64([info['joints'][name]]))[0] for name in ('eye_l', 'eye_r') if name in info['joints']]
+        near = min(eyes, key=lambda eye: (Vector(eye)-scene.camera.location).length, default=target)
+        scene.camera.data.dof.aperture_fstop = lenses[options.view]
+        photo.surround(scene, place, Vector(near), info['bounds'][0][1])
+    else:
+        studio(scene, target, axes, pixel*options.size[1])
     objects = load_figure(folder, options.frame, level, scene.camera)
     print('Built', len(objects), 'objects for', level, 'in', round(time.time()-started, 1), 's', flush=True)
     if seconds and not options.samples:
         samples, expected = fit(scene, seconds-(time.time()-started))
         print('Planned', samples, 'samples in', round(expected, 1), 's', flush=True)
     out = Path(options.out or folder.path/(level+'.png')).resolve()
-    if out.suffix == '.exr':
-        scene.render.image_settings.file_format, scene.render.image_settings.color_depth = 'OPEN_EXR', '16'
-    scene.render.filepath = str(out)
+    linear, stored = out.with_suffix('.exr'), scene.render.image_settings
+    stored.file_format, stored.color_depth = 'OPEN_EXR', '16'
+    scene.render.filepath = str(linear)
     begun = time.time()
     bpy.ops.render.render(write_still=True)
+    if out != linear:
+        light = photo.read(linear)
+        linear.unlink()
+        stored.file_format, stored.color_mode = 'PNG', 'RGB'
+        photo.develop(scene, light, out, options.seed, options.grain)
     print('Rendered', scene.cycles.samples, 'samples in', round(time.time()-begun, 1), 's, total', round(time.time()-started, 1),
           's, peak memory', memory(), flush=True)
 
