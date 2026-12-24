@@ -1,10 +1,13 @@
 // What of a figure reaches the graphics card, and how much of it.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BufferAttribute, Mesh, MeshBasicMaterial, PerspectiveCamera, ShaderLib, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, ShaderLib } from 'three';
 import { WebGLMorphtargets } from 'three/src/renderers/webgl/WebGLMorphtargets.js';
 import { assembleHuman } from 'parametric-human';
+import { addIdentity } from '../src/geometry.mjs';
+import { shareMorphs } from '../src/shared/morphs.mjs';
 import { upload } from '../src/shared/upload.mjs';
+import { generator } from '../src/strands.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 // Several solvers write to one attribute before it is drawn. What one of them
@@ -37,25 +40,27 @@ function compiled(material) {
 
 // Shapes and expressions lie packed in tables. A slip in a bit or an index would
 // move other vertices than those the clothes and the hair were fitted to.
-test('the tables on the card move every vertex as far as the targets in the page', () => {
-  const human = assembleHuman(syntheticHuman(), { level: 'preview', hair: 'low_ponytail', face: { nose_width: .6 }, proportions: { thigh: 1.05 } }), body = skinOf(human);
-  const { morphTable: { value: table }, morphOwn: { value: own } } = compiled(body.material).uniforms, { count } = body.geometry.attributes.position;
-  const names = Object.keys(body.morphTargetDictionary), base = names.indexOf('face'), alone = names.length - base;
-  assert.ok(base > 33 && alone === 2, 'the case needs targets beyond the first 32, and two of its own');
-  body.morphTargetInfluences.forEach((_, i, all) => { all[i] = (i % 5 - 2) / 3; });
+test('the tables on the card move and tilt every vertex as the targets in the page do', () => {
+  const count = 300, base = 40, alone = 2, random = generator(5);
+  // Each target of the base moves some of the vertices, one of a figure all.
+  const target = (_, t) => new Float32BufferAttribute(Float32Array.from({ length: 3 * count }, (_, k) => (t >= base || (7 * t + Math.floor(k / 3)) % 11 < 3 ? 2 * random() - 1 : 0)), 3);
+  const [moves, tilts] = [0, 1].map(() => Array.from({ length: base + alone }, target)), geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(3 * count), 3));
+  geometry.morphAttributes = { position: moves.slice(0, base), normal: tilts.slice(0, base) };
+  geometry.morphTargetsRelative = true;
+  const mesh = new Mesh(geometry, new MeshStandardMaterial());
+  for (let t = base; t < base + alone; t++) addIdentity(mesh, 'own ' + t, moves[t], tilts[t], () => {});
+  shareMorphs(mesh, () => {});
+  const { morphTable: { value: { image: { data: shared } } }, morphOwn: { value: { image: { data: single } } } } = compiled(mesh.material).uniforms;
+  // The same steps as in the shader.
   const three = (data, at) => [data[at] << 11, (data[at] >>> 21 | data[at + 1] << 11) << 11, data[at + 1] << 1].map(v => (v >> 11) * 2 ** -19);
-  const shared = table.image.data, single = own.image.data, p = new Vector3(), q = new Vector3();
-  for (let i = 0; i < count; i++) {
-    p.fromBufferAttribute(body.geometry.attributes.position, i);
-    let at = shared[4 * i];
-    body.morphTargetInfluences.forEach((w, t) => {
-      if (t >= base) p.addScaledVector(q.fromArray(three(single, 4 * (i * alone + t - base))), w);
-      else if (shared[4 * i + 1 + (t >> 5)] >>> t & 1) p.addScaledVector(q.fromArray(three(shared, 4 * at++)), w);
-    });
-    const off = p.distanceTo(Mesh.prototype.getVertexPosition.call(body, i, q));
-    assert.ok(off < 1e-5, `vertex ${i} is ${1e3 * off} mm off`);
+  for (let i = 0; i < count; i++) for (let t = 0, at = shared[4 * i]; t < base + alone; t++) {
+    const moved = t < base && shared[4 * i + 1 + (t >> 5)] >>> t & 1, [data, entry] = t < base ? [shared, moved ? at++ : -1] : [single, i * alone + t - base];
+    for (const [k, list] of [moves, tilts].entries()) {
+      const got = entry < 0 ? [0, 0, 0] : three(data, 4 * entry + 2 * k);
+      got.forEach((v, c) => assert.ok(Math.abs(v - list[t].getComponent(i, c)) < 2e-6, `target ${t} moves vertex ${i} by ${v}`));
+    }
   }
-  human.dispose();
 });
 
 // Three.js keeps a texture of 80 MB for each body unless it finds a small one when
