@@ -46,7 +46,9 @@ export function leaning(human, outline, aid, { hand = 'right', strength = .7 } =
   const fitted = fitAid(human, aid), { support } = fitted, k = hand === 'left' ? 1 : -1, x = k * (outline.arm.x + support.beside.out + .02), help = .5;
   const weaker = { side: hand === 'left' ? 'right' : 'left', strength: strength + (1 - strength) * help };
   const box = [[Math.min(x, x - .06 * k), 0, -.3], [Math.max(x, x - .06 * k), support.length, support.beside.ahead + .22]];
-  return { support: { aid: fitted, hand, most: clamp(.42 * help * (1 - strength) + .02, 0, .35) }, walker: { weaker }, speed: .72 * naturalSpeed(rigFor(human.skeleton).legLength), outline: withThings(outline, { boxes: [box] }) };
+  // The elbow over the stick stands out, and the sleeve on it.
+  const { arm } = outline, out = k * (arm.x + arm.out + arm.r + .05), elbow = [[Math.min(out, out - .1 * k), arm.low, -.18], [Math.max(out, out - .1 * k), arm.low + .15, .02]];
+  return { support: { aid: fitted, hand, most: clamp(.42 * help * (1 - strength) + .02, 0, .35) }, walker: { weaker }, speed: .72 * naturalSpeed(rigFor(human.skeleton).legLength), outline: withThings(outline, { boxes: [box, elbow] }) };
 }
 
 // What the stick does along every walk of a track.

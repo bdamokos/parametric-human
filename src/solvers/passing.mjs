@@ -719,8 +719,8 @@ export function planPassing(plan) {
         if (ahead < .2 || ahead > 4 || speed < .2 || abs((now.x - p.x) * n - (now.z - p.z) * s) > .45) continue;
         const room = BEHIND[0] + Math.max(0, BEHIND[1] * v + v * (v - speed) / 1.6);
         push = Math.min(push, 1 - (v / wish) ** 4 - (room / ahead) ** 2);
+        if (room > .7 * ahead) held = true;
       }
-      if (push < -.3) held = true;
       v = clamp(v + .8 * clamp(push, -1.5, 1) * dt, .3 * wish, wish);
       const next = u + v * dt;
       while (clock.length < w.clock.length && next >= -LEAD + clock.length * COLUMN) clock.push(k * dt - start + (-LEAD + clock.length * COLUMN - u) / v);
