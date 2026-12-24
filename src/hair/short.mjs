@@ -557,11 +557,11 @@ const sweptFringe = (hair, field, low) => tufts(hair, field, low, 9, i => {
 const pixie = cut({
   count: 2720, seed: 97, stray: .22, even: .4, soft: .1, wisps: 460, down: 1000, margin: () => .02, layers: [.55, 1.08],
   density: d => 1 - .5 * top(d),
-  length: (d, rim) => lerp(tapered(rim, 14, 36, .3), 68 + 9 * sin(7 * d.x + 5 * d.z), top(d)),
-  volume: (d, rim) => lerp(1.2 + .1 * tapered(rim, 14, 36, .3), 8 - 3 * front(d), top(d)),
+  length: (d, rim) => lerp(tapered(rim, 9, 36, .32), 68 + 9 * sin(7 * d.x + 5 * d.z), top(d)),
+  volume: (d, rim) => lerp(1.2 + .1 * tapered(rim, 9, 36, .32), 8 - 3 * front(d), top(d)),
   lift: d => lerp(.4, .35, top(d)),
   flick: d => 2.5 * (1 - top(d)),
-  over: (d, chance) => max(.03, (.3 + .7 * chance) * max(.13 * smoothstep(cos(turn(d)), .5, .9), .12 * nape(d), .1 * smoothstep(d.z, .05, .3) * (1 - top(d)))),
+  over: (d, chance) => max(.02, (.08 + .92 * chance ** 2.4) * max(.13 * smoothstep(cos(turn(d)), .5, .9), .12 * nape(d), .1 * smoothstep(d.z, .05, .3) * (1 - top(d)))),
   flow: (d, off) => mix(fall(d, .15, .35), combed(d, off, -.9 * front(d) + .3 * sin(9 * d.x + 4 * d.z), .2), top(d)),
   free: sweptFringe,
 });

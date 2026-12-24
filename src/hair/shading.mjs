@@ -64,6 +64,23 @@ const filtered = ShaderChunk.lights_fragment_begin.replaceAll('? getShadow(', '?
 export const lightness = ({ r, g, b }) => sqrt(.2126 * r + .7152 * g + .0722 * b);
 const shadeOf = light => .3 + .4 * light;
 
+// Cards that lie almost level run through one another. Each strand of a card has
+// a depth of its own, in metres either way, so that they part along the strands
+// and not along the rows of a card. From further off, strands of one to three
+// pixels take the place of those of the texture.
+const parting = `
+  {
+    #ifdef USE_REVERSED_DEPTH_BUFFER
+      const float range = 1.0;
+    #else
+      const float range = .5;
+    #endif
+    float lanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
+    float apart = .0012 * ( texture2D( hairFlow, vMapUv ).a + fract( sin( floor( lanes ) * 12.9898 ) * 43758.5453 ) - 1.0 );
+    float depth = - vViewPosition.z, near = min( depth + apart, -1e-4 );
+    gl_FragDepth = gl_FragCoord.z + range * ( isPerspectiveMatrix( projectionMatrix ) ? projectionMatrix[ 3 ].z * ( 1.0 / depth - 1.0 / near ) : projectionMatrix[ 2 ].z * apart );
+  }`;
+
 function compile(shader) {
   const { flow, width, under, motion } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
@@ -110,7 +127,7 @@ function compile(shader) {
       varying vec3 vStrand;
       varying float vOpen;
       uniform float hairWidth, hairSheen;
-      ${flow ? 'uniform sampler2D hairFlow;' : ''}
+      ${flow ? 'uniform sampler2D hairFlow;\n      uniform mat4 projectionMatrix;' : ''}
       vec3 hairStrand;
       float hairOpen, hairTone;
       ${direct}`)
@@ -124,7 +141,7 @@ function compile(shader) {
         #else
           if ( diffuseColor.a < alphaTest ) discard;
         #endif
-      #endif`)
+      #endif${flow ? parting : ''}`)
     // The normals describe the shape of the groom, so that both faces of a
     // strand card shade alike.
     .replace('#include <normal_fragment_begin>', `
