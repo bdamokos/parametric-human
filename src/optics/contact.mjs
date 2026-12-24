@@ -62,8 +62,10 @@ function gather({ geometry }, position, eyes) {
   const sides = [[], []], p = new Vector3(), count = geometry.userData.sourceVertexCount ?? position.count;
   for (let i = 0; i < count; i++) {
     p.fromBufferAttribute(position, i);
-    const e = p.x > 0 ? 0 : 1;
-    if (p.distanceTo(eyes[e].template) <= REACH && p.z >= eyes[e].template.z - .004) sides[e].push(i);
+    const e = p.x > 0 ? 0 : 1, t = eyes[e].template;
+    const dx = (e ? -1 : 1) * (p.x - t.x), dy = p.y - t.y, dz = p.z - t.z;
+    const outerBrow = dx > .004 && dx < .036 && dy > .008 && dy < .025 && dz > -.002;
+    if ((p.distanceTo(t) <= REACH && dz >= -.004) || outerBrow) sides[e].push(i);
   }
   const ids = sides.flat(), slots = new Map(ids.map((i, k) => [i, k]));
   return { slots, ids, from: [0, sides[0].length, ids.length], owner: Uint8Array.from(ids, (_, k) => k < sides[0].length ? 0 : 1) };
@@ -268,11 +270,16 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     part.cling = new Float32Array(n);
     part.under = new Float32Array(n);
     part.column = new Float32Array(n);
+    part.browDrop = new Float32Array(n);
     for (let k = 0; k < n; k++) {
       const { centre, margin } = part.eyes[owner[k]];
       const x = p0[3 * k] - centre.x, y = p0[3 * k + 1] - centre.y, z = p0[3 * k + 2] - centre.z, r = hypot(x, y, z);
       part.soft[k] = .8 * smoothstep(part.height[k], .0010, .0026);
       part.hold[k] = 1 - smoothstep(r, HOLD, REACH);
+      const sx = (owner[k] ? -1 : 1) * x;
+      // Outer half and tail of the brow drop 1 to 2 mm with a hearty laugh, clear of the lid crease.
+      part.browDrop[k] = smoothstep(sx, .005, .014) * (1 - smoothstep(sx, .030, .038))
+        * smoothstep(y, .009, .014) * (1 - smoothstep(y, .019, .025)) * smoothstep(z, -.002, .004);
       const { upper, lower, across } = margin, u = part.column[k] = across(x);
       const up = elevation(y, z) - lerpAt(upper, u), middle = .5 * (lerpAt(upper, u) + lerpAt(lower, u));
       // Skin of the upper lid follows its margin, less towards the crease.
@@ -287,6 +294,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     for (const t of part.active) {
       t.closing = t.name.startsWith('blink');
       t.raises = t.name === 'expr_upper_lid_raise';
+      t.tightens = t.name === 'expr_lid_tighten';
       const wink = ['blink_l', 'blink_r'].indexOf(t.name);
       t.travel = way && t.closing ? way.map((v, i) => wink < 0 || wink === owner[Math.floor(i / 3)] ? v : 0) : t.delta;
       // The corners of the opening stay sharp as the lid rises between them.
@@ -331,6 +339,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       return { corners, copies: corners.map(k => [...part.weld.keys()].filter(i => part.weld[i] === part.weld[k])) };
     });
     part.reaching = [0, 1].map(e => part.active.filter(t => t.moves[e]));
+    part.laughIndex = part.mesh.morphTargetDictionary?.expr_laugh ?? -1;
     for (const t of part.active) {
       t.height = new Float32Array(n);
       const { closing, travel } = t, wink = ['blink_l', 'blink_r'].indexOf(t.name);
@@ -560,11 +569,12 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     for (let k = lo; k < hi; k++) h[k] = height[k];
     shut.fill(0, 3 * lo, 3 * hi);
     shutLift.fill(0, lo, hi);
-    for (const { index, delta, travel, height: rise, closing, raises } of part.reaching[e]) {
+    for (const { index, delta, travel, height: rise, closing, raises, tightens } of part.reaching[e]) {
       const w = influences[index], to = closing ? shut : p, up = closing ? shutLift : h;
       if (!w) continue;
-      // The muscle that raises the lid lets go as another one closes it.
-      const v = raises ? w * (1 - eye.closed) : w;
+      // The muscle that raises the lid lets go as another one closes it, and
+      // a squint yields slightly so a full blink does not double-fold the lid.
+      const v = raises ? w * (1 - eye.closed) : tightens ? w * (1 - .65 * eye.closed) : w;
       for (let k = 3 * lo; k < 3 * hi; k++) {
         raw[k] += w * delta[k];
         to[k] += v * travel[k];
@@ -602,6 +612,11 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     unfold(part, e);
     clear(part, e);
     cover(part, e);
+    const laugh = part.laughIndex >= 0 ? influences[part.laughIndex] : 0;
+    if (laugh) {
+      const { browDrop } = part;
+      for (let k = lo; k < hi; k++) if (browDrop[k]) posed[3 * k + 1] -= .0014 * laugh * browDrop[k];
+    }
   }
 
   // A large smile pushes the few vertices of a coarse lid past each other. The
