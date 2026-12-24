@@ -82,15 +82,17 @@ function cap({ skin, scale, size, spec }) {
   const normal = new Vector3(0, -1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(normal, model.sign * yaw);
   const turn = handFrame(model, along, normal);
+  // The palm arches close over a wide lid. The fingers bend at
+  // the middle joint and come down on the rim with their ends nearly straight.
   const values = anglesOf(model, {
     thumb: { abduct: 42, flex: 20, roll: 52, mcp: 0, ip: 10 },
-    index: { mcp: 36, pip: 42, dip: 20, spread: 12 }, middle: { mcp: 36, pip: 42, dip: 20, spread: 2 },
-    ring: { mcp: 38, pip: 44, dip: 20, spread: -8, cup: 5 }, pinky: { mcp: 40, pip: 42, dip: 20, spread: -20, cup: 12 },
+    index: { mcp: 24, pip: 62, dip: 10, spread: 13 }, middle: { mcp: 24, pip: 62, dip: 10, spread: 3 },
+    ring: { mcp: 26, pip: 64, dip: 10, spread: -9, cup: 5 }, pinky: { mcp: 28, pip: 60, dip: 10, spread: -22, cup: 12 },
   });
   poseSkin(skin, values);
   const across = patchPoint(skin, patch(skin, 'middle.pad')).lerp(patchPoint(skin, patch(skin, 'thumb.pad')), .5);
   const wrist = centre.clone().addScaledVector(across.applyQuaternion(turn), -scale);
-  return { wrist, turn, values, held: [0, 1, 2, 3, 4], height: .16 * part.height, retreat: new Vector3(0, .09, -.037) };
+  return { wrist, turn, values, held: [0, 1, 2, 3, 4], height: .24 * part.height, level: 15, retreat: new Vector3(0, .09, -.037) };
 }
 
 // A drawer pull may leave room for only the fingertips behind the rail.

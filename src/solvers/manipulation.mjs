@@ -8,6 +8,7 @@ import { ease, readObject, vec } from './object-motion.mjs';
 import { fitWriting, restOnTable } from './writing.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { planArmMotion } from './arm-motion.mjs';
+import { easyElbow } from './easy-arm.mjs';
 import { sampleBreathing } from './breathing.mjs';
 import { clamp, DEG, finite, handSide, triple } from './vectors.mjs';
 import { checkObjectOptions } from './object-options.mjs';
@@ -128,7 +129,7 @@ function* purchases(human, side, handle, parts, motion) {
 // On a round rail the hand can move around the axis without changing the
 // finger fit. Choose one purchase for the whole motion. A wrist at its limit
 // can still reach the requested point while rolling the thumb into the rail.
-function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail) {
+function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail, overLid) {
   const candidates = fits.map(({ spec, wrist, turn, retreat, side, held }) => {
     const { part } = spec;
     const axis = part.horizontal ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
@@ -167,7 +168,7 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail) {
         const arm = solveHandChain(human.skeleton, side, target, { spine: false });
         option.residual = Math.max(option.residual, arm.positionError + .16 * arm.orientationError);
         if (option.residual > .001) option.limit = reachLimit(arm, target);
-        let cost = elbowPole || spec.highLock ? comfort(arm) : arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2;
+        let cost = overLid && !i ? easyElbow(human.skeleton, side, target, arm).cost : elbowPole || spec.highLock ? comfort(arm) : arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2;
         // The pinning grip cannot turn in the hand. Favour a side
         // approach when coming straight in would fold the wrist back.
         if (spec.serving && spec.style === 'cutting') cost += 5 * (arm.wristFlex ** 2 + arm.wristDeviation ** 2);
@@ -182,7 +183,9 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail) {
     // Close to the chest, rolling the wrist up by about 25 degrees
     // leaves room for the elbow as the lever moves down and back.
     const rollWeight = i === 0 ? 50 * closeRail : 0;
-    const score = v => v.cost + 2 * v.work + (fit.spec.liftToFace || fit.spec.pour ? .16 : 1.6) * v.a ** 2
+    // A round lid can be taken from any side. The turn itself decides.
+    const loyal = overLid && !i ? .02 : fit.spec.liftToFace || fit.spec.pour ? .16 : 1.6;
+    const score = v => v.cost + 2 * v.work + loyal * v.a ** 2
       + rollWeight * (v.a - .44) ** 2
       + (fit.spec.style === 'cutting' ? 1 : 14) * (v.bearing?.lips ?? 0) ** 2 + 10000 * v.residual;
     const fixed = !!fit.spec.part.fixed;
@@ -266,6 +269,9 @@ export function planManipulation(human, object, options = {}) {
   // working side of the chest. Lift clear before moving sideways.
   const over = rail ? Math.max(room, clamp((beyond + .16) / .10, 0, 1)) : 0;
   const keepLid = object.motion.type === 'turn' && object.motion.rise > 0;
+  // From above, any side of a lid will do. Around a tall one the hand keeps
+  // to the side it comes from.
+  const overLid = keepLid && grips[0].style === 'cap';
   const clearance = keepLid ? Math.min(object.motion.rise, (grips[0].part.height ?? Infinity) / 2) : 0;
   const pen = !!object.motion.ink && held && grips.length === 1 && ['tripod', 'quadrupod'].includes(grips[0].style);
   // Give the hand time to rise to a lock above the resting elbow.
@@ -415,7 +421,7 @@ export function planManipulation(human, object, options = {}) {
   const checks = [reach, ...path.checkpoints.map(t => t + work), end];
   let facing;
   while (!writing) {
-    const result = choosePurchase(human, fits, checks, prepare, path.parts, closeRail);
+    const result = choosePurchase(human, fits, checks, prepare, path.parts, closeRail, overLid);
     if (!result.failed) { facing = result.facing; break; }
     const { failed, reason, blocked } = result;
     const i = fits.findIndex(f => f.side === failed.side);
@@ -546,8 +552,8 @@ export function planManipulation(human, object, options = {}) {
       const side = retry ?? hand;
       const target = frame.targets[side];
       const arm = solveHandChain(human.skeleton, side, target, { spine: false });
-      const pole = arm.elbow.clone();
-      if (!retry) {
+      const pole = overLid && side === hand ? easyElbow(human.skeleton, side, target, arm).elbow : arm.elbow.clone();
+      if (!retry && !overLid) {
         const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
         const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
         pole.lerp(straight, fits[0].spec.glass ? .84 : sip ? .61 : .38);

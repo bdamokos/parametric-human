@@ -19,8 +19,9 @@ function padsOn({ skin, scale }, held, { wrist, turn }, centre) {
 
 // Move and tilt the hand as a whole until its pads come closest to lying flat
 // on the wall at the given height. Turning about the axis changes nothing.
-function seat(ctx, held, frame, centre, radius, height) {
+function seat(ctx, held, frame, centre, radius, height, level) {
   const pads = padsOn(ctx, held, frame, centre), n = 5, out = new Vector3(), p = new Vector3(), q = new Vector3();
+  const palm = ctx.skin.model.palm.normal.clone().applyQuaternion(frame.turn);
   const pivot = new Vector3(), shift = new Vector3(), tip = new Quaternion(), about = new Vector3();
   for (const { at } of pads) pivot.addScaledVector(at, 1 / pads.length);
   const place = x => {
@@ -31,7 +32,9 @@ function seat(ctx, held, frame, centre, radius, height) {
   };
   const misses = x => {
     place(x);
-    return pads.flatMap(({ at, facing }, i) => {
+    q.copy(palm).applyQuaternion(tip);
+    const slant = [q.x * level, q.z * level];
+    return slant.concat(pads.flatMap(({ at, facing }, i) => {
       p.copy(at).sub(pivot).applyQuaternion(tip).add(pivot).add(shift);
       q.copy(facing).applyQuaternion(tip);
       out.copy(p).setY(0);
@@ -40,7 +43,7 @@ function seat(ctx, held, frame, centre, radius, height) {
       // The thumb is alone on its side and counts for as much as the others.
       const w = held[i] ? 1 : Math.sqrt(held.length - 1);
       return [(r - radius) / .001, (p.y - height) / .0015, ...q.add(out).multiplyScalar(1 / (18 * DEG)).toArray()].map(v => v * w);
-    });
+    }));
   };
   const x = Array(n).fill(0);
   for (let pass = 0; pass < 12; pass++) {
@@ -72,14 +75,14 @@ function seat(ctx, held, frame, centre, radius, height) {
 // Close the pads in `held` on the wall of `part` from a first guess of the
 // frame. `distance` returns the outside of everything that is in the way for
 // the present frame.
-export function closePads(ctx, frame, { part, held, height, wish, distance, passes = 6 }) {
+export function closePads(ctx, frame, { part, held, height, wish, distance, level = 0, passes = 6 }) {
   // The thumb must come round with its pad, not bend in from its side.
   const { find, angles } = ctx.skin.model, stiff = angles.map(a => a === find['thumb.roll'] || a === find['thumb.mcp'] ? .5 : 1);
   const { skin, scale } = ctx, { values, wrist, turn } = frame, centre = new Vector3().fromArray(part.center ?? [0, 0, 0]);
   const toHand = new Quaternion(), out = new Vector3();
   poseSkin(skin, values);
   for (let pass = 0; pass < passes; pass++) {
-    seat(ctx, held, frame, centre, part.radius, height);
+    seat(ctx, held, frame, centre, part.radius, height, level);
     toHand.copy(turn).invert();
     const pads = padsOn(ctx, held, frame, centre), across = new Vector3();
     pads.forEach(({ at }, i) => { if (held[i]) across.add(out.copy(at).setY(0).normalize()); });
