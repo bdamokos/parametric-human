@@ -45,15 +45,15 @@ class HeightMap {
     return out;
   }
 
-  // The same front with the spaces of up to `2 * reach` across filled in, as a
+  // The same surface with the spaces of up to `2 * reach` across filled in, as a
   // lip lies over a row of teeth that stand apart.
   spanned(reach) {
-    const { w, h } = this, over = (list, pick) => list.map((_, k) => {
+    const { w, sign } = this, [out, back] = sign < 0 ? [Math.min, Math.max] : [Math.max, Math.min], over = (list, pick) => list.map((_, k) => {
       const i = k % w, near = list.subarray(k - Math.min(i, reach), k + Math.min(w - 1 - i, reach) + 1).filter(value => value === value);
       return near.length ? pick(...near) : NaN;
     });
-    const filled = over(over(this.values, Math.min), Math.max);
-    this.values.forEach((value, k) => { if (value === value) filled[k] = Math.min(value, filled[k]); else filled[k] = NaN; });
+    const filled = over(over(this.values, out), back);
+    this.values.forEach((value, k) => { if (value === value) filled[k] = out(value, filled[k]); else filled[k] = NaN; });
     return Object.assign(Object.create(HeightMap.prototype), this, { values: filled });
   }
 
@@ -161,7 +161,7 @@ export function heightMap(parts, toMouth, headIndex, tongue, { spaced = false } 
     }
   }
   rim.smooth();
-  if (spaced) for (const own of [maps.upper, maps.lower]) own.front = own.front.spanned(4);
+  if (spaced) for (const own of [maps.upper, maps.lower]) for (const kind of ['front', 'edge']) own[kind] = own[kind].spanned(4);
   maps.upper.wall = maps.upper.front.carried(-1, 5);
   maps.lower.wall = maps.lower.front.carried(1, 5);
   return maps;
