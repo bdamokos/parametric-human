@@ -137,6 +137,12 @@ test('the slice comes free and the knife settles as the fork rises', () => {
   assert.ok(Math.abs(piece.support.offset.z) > .01, 'the slice still lines up with the rest of the food');
   assert.ok(bite.offset.y + .012 < cut.offset.y, 'knife stays suspended above the plate');
   assert.ok(Math.abs(bite.offset.x) > Math.abs(cut.offset.x), 'knife stays in the path of the fork');
+  // The cut travels across the dish. Its resting place stays on the
+  // same side of the rim, with the handle settling under the hand.
+  const last = path.at(path.bites.at(-1)), leaving = path.at(first + .61);
+  assert.ok(last.offset.distanceTo(bite.offset) < .005, 'blade drifts across the rim between bites');
+  const handle = frame => new Vector3(0, .15, 0).applyQuaternion(frame.rotation).add(frame.offset);
+  assert.ok(handle(leaving).y < handle(bite).y - .002, 'knife hand goes rigid as the fork leaves');
   const strip = path.at(first + .33);
   assert.ok(strip.meal.withdrawal > 0 && strip.seal > .5 && strip.eaten < 1, 'lips wait until the food is gone');
 });

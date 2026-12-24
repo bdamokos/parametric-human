@@ -160,10 +160,11 @@ export function mealPath(motion, hand, ease) {
       const knife = slice(last ? sawing : t, sawing, s, x + s * width / 2, ease);
       if (!last) knife.offset.x += s * (width - (index + 2 < count ? .071 : 0)) * reset;
       const rest = ease((time + .52) / 1.20) * (1 - reset);
-      knife.offset.x += s * .054 * rest;
-      knife.offset.y -= .021 * rest;
-      knife.offset.z -= .028 * rest;
-      knife.rotation.slerp(utensil(s * .32, .23, -.92), rest);
+      // Rest the blade just inside the rim, independent of which slice
+      // came off. The hand can still pivot about it as the diner leans in.
+      const settle = ease((time - .65) / 1.2);
+      knife.offset.lerp(new Vector3(s * .102, .023, .020), rest);
+      knife.rotation.slerp(utensil(s * (.36 - .10 * settle), .23 - .05 * settle, -.92), rest);
       return { ...face, ...knife, support: { rotation, offset } };
     },
   };
