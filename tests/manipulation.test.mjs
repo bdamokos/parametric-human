@@ -375,7 +375,14 @@ if (folder) for (const { name, family, hand, build, size, grip, live } of action
     const middle = (plan.contact + plan.release) / 2;
     const frame = check(middle);
     const released = check(plan.release);
-    if (object.motion.rise) check(plan.duration);
+    if (object.motion.rise) {
+      const last = check(plan.duration);
+      const [x, y] = last.moving.position;
+      const lid = object.parts.find(p => p.id === object.handles[0].part);
+      assert.ok(Math.abs(x - last.fixed.position[0]) > lid.radius, 'lid still over the mouth of the vessel');
+      assert.ok(y < last.fixed.position[1], 'hand still raised with lid');
+      assert.ok(y > last.fixed.position[1] + readObject(object, hand).baseY + lid.height / 2, 'lid through table');
+    }
     check(plan.contact * .73);
     check(plan.contact);
     if (name === 'waterBottle') {
@@ -475,6 +482,22 @@ if (folder) for (const { name, family, hand, build, size, grip, live } of action
       assert.ok(Math.abs(rail.thumb) < .001 && Math.abs(rail.index) < .001, 'standing suggestion missed the handle');
     }
     if (name === 'key') {
+      // Edge contact alone can leave a hollow under the thumb. Inspect
+      // the pad over the middle of the bow in the actual turned pose.
+      const key = plan.sample(middle);
+      const { mesh, sources, region } = handSkin(human.skeleton, hand);
+      const local = new Vector3(), origin = new Vector3().fromArray(key.moving.position);
+      const back = new Quaternion().fromArray(key.moving.rotation).invert();
+      const [x, y, z] = object.parts.find(p => p.id === 'bow').half;
+      const pads = [0, 0];
+      for (const [i, id] of sources.entries()) {
+        const digit = region[i];
+        if (digit > 1) continue;
+        mesh.getVertexPosition(id, local).applyMatrix4(mesh.matrixWorld).sub(origin).applyQuaternion(back);
+        if (Math.abs(local.x) < x * .85 && Math.abs(local.z) < z * .85 &&
+            Math.abs(local.y - (digit ? -y : y)) < .001) pads[digit]++;
+      }
+      assert.ok(pads[0] >= 2 && pads[1] >= 1, 'key held at the edges of the bow ' + pads);
       assert.throws(() => planManipulation(human, object, { position: [0, 1, 4] }), /too far.*closer/);
       assert.throws(() => planManipulation(human, object, { position: [0, 1, -2] }), /behind.*face it/);
       assert.throws(() => planManipulation(human, object, { position: [0, .04, .28] }), /too low.*Raise/);

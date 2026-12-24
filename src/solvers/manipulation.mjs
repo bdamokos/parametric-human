@@ -90,7 +90,8 @@ function reachLimit(arm, target) {
 // closing on a different diagonal before giving up on the placement.
 function* purchases(human, side, handle, parts, motion) {
   const rail = handle.style === 'wrap' && handle.part.horizontal && !handle.part.yaw;
-  const tips = ['press', 'lateral'].includes(handle.style) ? [15, 30, 45, 0]
+  const tips = handle.style === 'lateral' ? [15, 27, 38, 45, 0]
+    : handle.style === 'press' ? [15, 30, 45, 0]
     : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
     // Reaching across the body, the rail runs diagonally through the
     // hand. Rolling around it alone cannot relieve sideways wrist bend.
@@ -261,7 +262,8 @@ export function planManipulation(human, object, options = {}) {
     // For a reach well past the centre line, leave wrist travel for
     // the bottom of the turn instead of starting against the limit.
     const pitch = !i && beyond > 0 && spec.style === 'wrap' ? (beyond > .12 && room > .5 ? -45 : -15) * DEG
-      : ['press', 'lateral'].includes(spec.style) ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
+      : spec.style === 'lateral' ? 15 * DEG
+      : spec.style === 'press' ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
       : spec.liftToFace && (low <= .03 || held) ? -Math.atan(.39)
       : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i) ? 12 * DEG : 0;
     const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, brace: !spec.part.fixed && path.regrip };
@@ -309,6 +311,20 @@ export function planManipulation(human, object, options = {}) {
       move.handRotation.premultiply(counter);
     }
     const p = origin.clone().add(writing ? move.offset.clone().applyQuaternion(writing.paper) : move.offset);
+    if (keepLid && !held && object.motion.axis[1] > .99 && t > end) {
+      // Move sideways before lowering the lid. Let the wrist unwind
+      // once it clears the jar, keeping the lid fixed in the fingers.
+      const lid = grips[0].part;
+      const width = Math.max(...grips.map(g => g.part.radius ?? 0));
+      const aside = ease((t - end) / .76), lower = ease((t - end - .27) / .65);
+      p.x += sign * (.075 + 2 * width) * aside;
+      p.z -= .069 * aside;
+      const restY = start.y + path.baseY + (lid.height ?? 0) / 2 + .048;
+      p.y += Math.min(0, restY - p.y) * lower;
+      const relax = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -.6 * path.step * aside);
+      move.handRotation.premultiply(relax);
+      move.rotation.premultiply(relax);
+    }
     const on = ease((t - .13) / .77) * ease((duration - t) / .71);
     const watch = feedsWithFork ? origin.clone().add(move.support.offset) : p;
     const gaze = { target: watch.toArray(), headShare: .74, weight: ease(t / .23), headWeight: ease(t / .48) };
@@ -378,8 +394,9 @@ export function planManipulation(human, object, options = {}) {
       const progress = held ? 1 : arriving ? ease((t - .04) / (reach - .34 - shift))
         : leaving ? ease((duration - t - shift) / .62) : 1;
       const shape = 1 - (1 - progress) ** 2;
+      const releaseTime = fit.release ? .65 : .51;
       const closed = held ? 1 : arriving ? ease((t + shift - reach + .54) / .54)
-        : leaving ? ease((end + .51 + shift - t) / .51) : 1;
+        : leaving ? ease((end + releaseTime + shift - t) / releaseTime) : 1;
       const reset = base ? 0 : move.open ?? 0;
       // During a reset the pads slide just clear of the skirt. The hand
       // stays curled around the lid, ready for the next purchase.

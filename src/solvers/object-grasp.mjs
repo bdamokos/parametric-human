@@ -385,9 +385,15 @@ function lateral({ skin, scale, side, spec, parts }) {
     const distance = surface(parts, wrist, turn, scale);
     relax(skin, values, wish, [], { steps: 10, loose: 2, stride: .08, object: { distance, held: [0] } });
   }
+  // Keep the pressure centred on opposite faces of the bow. At a
+  // steep approach the nearest point alone can be on the blade.
+  const spots = [a, b].map((place, i) => {
+    const normal = new Vector3(0, i ? -1 : 1, 0);
+    return { place, normal, point: centre.clone().addScaledVector(normal, part.half[1]), slide: .4 };
+  });
   const open = anglesOf(model, { thumb: { abduct: 22, flex: -10, mcp: 3, ip: 6 },
     index: { mcp: 28, pip: 42, dip: 19 } }, values);
-  return { wrist, turn, values, held: [0], open, retreat: new Vector3(0, 0, -.09) };
+  return { wrist, turn, values, held: [0, 1], spots, open, retreat: new Vector3(0, 0, -.09) };
 }
 function opposed({ skin, scale, side, spec, parts, size }) {
   const { part, point, normal, style } = spec;
@@ -453,6 +459,7 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
     if (overhang) clearance = .0015 * Math.min(1, 2 * u) / scale;
+    if (spec.style === 'lateral') clearance = .0008 * Math.min(1, 3 * u) / scale;
     from.copy(wrist).addScaledVector(retreat, withdrawal(u, separate));
     const wish = mix(values, open, Math.min(1, u * 1.65));
     relax(skin, current, wish, [], { steps: 6, stride: .09, object: { distance } });
