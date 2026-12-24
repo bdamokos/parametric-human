@@ -224,7 +224,8 @@ test('a walk stays at the origin, or starts there and travels', needsBases, asyn
       assert.ok(Math.hypot(pelvis.x, pelvis.z) < .1, 'the hips stay over the root');
     }
     // Both ends of the loop show the same body.
-    for (let k = 4; k < 4 * n; k++) assert.ok(Math.abs(clip.rotations[k] - clip.rotations[4 * last * n + k]) < .02, rig.joints[k >> 2].name);
+    for (let k = 4; k < 4 * n; k++) assert.ok(Math.abs(clip.rotations[k] - clip.rotations[4 * last * n + k]) < 1e-3, rig.joints[k >> 2].name);
+    for (let k = 3; k < 3 * n; k++) assert.ok(Math.abs(clip.translations[k] - clip.translations[3 * last * n + k]) < 1e-3, rig.joints[Math.floor(k / 3)].name);
     human.setPose({});
     assert.ok(human.bones.pelvis.getWorldPosition(new Vector3()).setY(0).length() < .1, 'the figure is back');
     const usdz = await writeUSDZ(rig, { clips: [clip] }), view = new DataView(usdz.buffer, usdz.byteOffset), start = 30 + view.getUint16(26, true) + view.getUint16(28, true);

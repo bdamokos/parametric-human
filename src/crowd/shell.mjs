@@ -54,6 +54,13 @@ function voxelise(soup, size, picks) {
   return { solid, lo, dims: [nx, ny, nz], size };
 }
 
+// Fill what is narrower than `2 * by` cells between solid ones: the gaps between
+// the ends of locks, which one sees strands in, not what they lie on.
+function close(solid, dims, by) {
+  const wide = stepsTo(solid, dims, by), rest = stepsTo(wide.map(steps => +(steps === 255)), dims, by);
+  return solid.map((v, i) => v | +(rest[i] === 255));
+}
+
 // Follow parallel lines through the grid from both ends and count how many of
 // them reach each empty cell. People are seen from level or above, so steep
 // lines of sight from below, which would look up a skirt, are left out.
@@ -369,6 +376,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
   let solid = grids[0].solid, zone = null;
   if (soup.parts.some(({ layer }) => layer)) {
     const loose = voxelise(soup, size, layerOf);
+    loose.solid = close(loose.solid, dims, Math.round(.016 / size));
     zone = stepsTo(voxelise(soup, size, t => !layerOf(t) && !soup.base?.[t]).solid, dims, Math.round(.04 / size)).map(steps => +(steps === 255));
     solid = solid.map((v, i) => v | loose.solid[i]);
     grids[0].solid = grids[0].solid.map((v, i) => v | loose.solid[i] & zone[i]);

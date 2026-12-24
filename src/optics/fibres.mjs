@@ -60,6 +60,7 @@ export function sweep(add, material, paths, steps, sides) {
     id += sides;
   }
   geometry.setIndex(index);
+  geometry.userData.strands = { steps, sides };
   geometry.setAttribute('position', position);
   geometry.setAttribute('normal', normal);
   geometry.setAttribute('color', color);
