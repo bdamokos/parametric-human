@@ -1,11 +1,12 @@
 import { Color } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { contract } from '../contract.mjs';
+import { trimColor } from '../shared/trim.mjs';
 import { hasTop } from './patterns.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
 import { skirtShell } from './skirt-shell.mjs';
-import { textile } from './textiles.mjs';
+import { textileInSteps } from './textiles.mjs';
 import { upper } from './upper.mjs';
 import { crossover, necklineFit } from './wrap-bodice.mjs';
 
@@ -34,23 +35,27 @@ function skirt(pattern) {
   const bodice = pattern.bodice && upper({ ...pattern.bodice,
     color: pattern.color, trim: pattern.trim, weave: pattern.weave });
   return {
-    slots: bodice ? ['top', 'bottom'] : ['bottom'],
-    install(context) {
+    slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim'],
+    * install(context) {
       const { figure, recipe, options, own } = context;
-      const top = bodice?.install(context);
-      const main = new Color(options.color ?? pattern.color), trim = new Color(options.trim ?? pattern.trim);
-      const material = textile('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
+      const top = bodice && (yield* bodice.install(context));
+      const main = new Color(options.color ?? pattern.color), trim = trimColor(main, options, pattern);
+      const material = yield* textileInSteps('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
       const design = (fit, level) => patternPieces(pattern, fit, level, main, trim);
-      const pieces = [0, 1].map(level => {
+      const pieces = [];
+      for (const level of [0, 1]) {
+        yield;
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
-        return skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
-          pattern, design, top ? pattern.bodice.waistRise : 0);
-      });
+        pieces.push(yield* skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
+          pattern, design, top ? pattern.bodice.waistRise : 0));
+      }
       if (top) pieces.unshift(top);
       return {
+        * fit() { yield* top?.fit() ?? []; },
         update() { top?.update(); },
         drape(state, level) { top?.drape(state, level); },
         sleeves: top?.sleeves,
+        ask(level) { top?.ask(level); },
         ahead: level => top?.ahead(level) ?? [],
         dispose() { for (const piece of pieces.reverse()) piece.dispose(); },
       };

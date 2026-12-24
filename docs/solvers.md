@@ -10,6 +10,8 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
 | `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from speech engines, aligners, text and recordings, in any language written in IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
+| `planSitting` | [Ordinary ways to sit](life.md#ordinary-ways-to-sit), one for each seed |
+| `planStanding` | [Ordinary ways to stand](life.md#ordinary-ways-to-stand), one or more for each seed |
 | `createIdleLife`, `createPortraitAttention`, `sampleEyeLife` | [Shifts in stance, blinks, gaze and viewer response](life.md) |
 | `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait`, `sampleMotorNoise` | [Seeded human variability](life.md#natural-variability) |
 | `planGazeShifts`, `planReading`, `planInspection`, `sampleOcularGaze`, `createOcularGaze`, `pupilDiameter` | [Saccades with eye–head coordination, causal smooth pursuit with catch-up saccades, VOR across walking and non-upright frames, reading/inspection scans, gaze-evoked blinks and the pupil light response](ocular-gaze.md) |
@@ -17,10 +19,12 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
 | `solveArmClearance(skeleton, { left, right, swing, up })` | [Rest free arms against the body and clothes](#free-arms) after custom arm animation |
+| `createPocketHands(figure, { left, right })` | [Hands in pockets](#hands-in-pockets), standing or walking, with the cloth lying over the fingers |
 | `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. Answers one instant: use the next two for motion. `elbowFixed: true` keeps the elbow exactly on the side of `elbowPole`, so that it moves smoothly with it; the hand then turns as far as the wrist allows. |
 | `planArmMotion(skeleton, targets, { from, to, pose })` | [Arms that move through time](#arms-in-motion) towards known targets, clear of the body and of each other. Seekable. |
 | `prepareArmMotion(skeleton, targets, options)` | The same plan, made between frames |
 | `createArmMotion(skeleton, options)` | The same for targets that arrive live |
+| `createTouch(human)` | [Touch, rest, press or stroke](touch.md) on named places of the face, body, clothes and the other hand |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
 | `solveHandshape(skeleton, side, shape)`, `planHandshape`, `planHandTransition(skeleton, side, from, to)` | [Handshapes](hands.md#handshapes) whose digits meet on the figure's skin, and the clear way from one to another |
@@ -32,6 +36,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `typicalWalker(options)` | [What a person of an age can do](walking.md#the-walker) |
 | `assessRoute(skeleton, plan, options)` and `ROUTE_REFERENCES` | [What a route asks](walking.md#what-a-route-asks) of the person: clearance, support, knee effort, grip |
 | `planHandrail(options)` and `evaluateHandrail(skeleton, plan, t)` | [A hand on a rail](walking.md#a-hand-on-the-rail) beside the walk |
+| `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
 | `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
@@ -43,7 +48,7 @@ Create a [helper driver](../CONTRACT.md#rig) once per figure and call it after t
 
 On an assembled figure, `human.setPose({})` lets the arms hang under their own weight, with the forearms near plumb, the elbows slightly bent and the fingers relaxed. Standing poses, including poses from `createIdleLife`, rest each arm against the body and the clothes as that pose drapes them. Every level gives the same arms.
 
-To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. With `seat: true`, free arms bring the hands to rest on the thighs, palms and fingers down on the clothes. A breath or a turn of the head leaves them where they lie, and `armOffset` lifts them off for a gesture. On a high perch, where the thighs slope steeply, and where no lap is within reach, the arms hang down instead. Floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang.
+To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. With `seat: true`, free arms bring the hands to rest on the thighs, palms and fingers down on the clothes. A breath or a turn of the head leaves them where they lie, and `armOffset` lifts them off for a gesture. `handRest` moves each hand along or across the thigh, on to the other hand or to an armrest, and [`planSitting`](life.md#ordinary-ways-to-sit) picks a place for each. On a high perch, where the thighs slope steeply, and where no lap is within reach, the arms hang down instead. Floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang.
 
 For custom animation, call `solveArmClearance(human.skeleton, { right: false })` once after sampling the arm rotations and before hand IK and the helper driver. Both sides default to enabled. Pass a number from 0 to 1 for a side to ease contact in, `swing: 1` for a full walking swing, and `up` when the whole figure is tilted. The result gives the added shoulder angles in radians as `{ left, right }`. The solver uses the fitted skin and garment shapes, before secondary cloth motion. It fades out for raised arms and returns zero on standalone skeletons without fitted surfaces.
 
@@ -74,14 +79,40 @@ function draw(seconds) {
 - **`pose(seconds)`** sets the figure before its targets are read and the arms are solved. Planning calls it once for every thirtieth of a second between `from` (default 0) and `to`. Set `step` to change that. Playback does not call it: pose the figure yourself, then call `solve`.
 - **Contact.** On an assembled figure the arms keep clear of the skin and the clothes as measured on that figure, and of each other. Where the arms cross, each keeps to one side of the other from the first touch until they part. Thick clothes press flat under a forearm, and hands rest on the cloth. Where a target puts the hand or its fingers into the body or the other arm, the wrist gives way.
 - **Hands that meet.** Targets that bring the wrists or the palms within 14 cm of each other mean the hands to touch: a mug held in both, a clap, joined palms. The hands then go where the targets say, and the rest of the arms still keep clear.
+- **Arms that lie on each other.** `planArmMotion(skeleton, targets, { to, laid: true })` leaves the arms to targets that already bring them round each other, as folded arms do, and keeps them clear of the body alone.
 - **Hands that touch.** `contact` from 0 to 1 says that a hand is meant to lie on the body, on the other arm or on an object it holds. At 1 the wrist keeps its place, as deep as the target puts it, and the elbow makes room. It takes hold as `weight` nears 1. Without a fade by weight, raise it over the last few centimetres.
-- **Targets on a joint.** With `frame: 'spine_03'` or any other joint, `position`, `quaternion`, `palmNormal` and `fingerDir` are in the space of that joint and move with it. On a joint of the other arm, such as `frame: 'hand_l'`, the hand goes along wherever that arm ends up. A channel mixer can cross over between such a target and one in the room.
+- **Targets on a joint.** With `frame: 'spine_03'` or any other joint, `position`, `quaternion`, `palmNormal`, `fingerDir` and `elbowPole` are in the space of that joint and move with it. `elbowFrame` names another joint for `elbowPole`. On a joint of the other arm, such as `frame: 'hand_l'`, the hand goes along wherever that arm ends up. A channel mixer can cross over between such a target and one in the room.
 - **Results** hold `position`, `quaternion`, `elbow`, `shoulder`, `weight`, `positionError`, `orientationError` and `swivel` for each side, and the smallest `bodyClearance` and `armClearance` in metres, `Infinity` beyond about 2 cm. `positionError` is the distance to the full target, so it is large while `weight` is below 1. At full weight it says how far the wrist gave way.
 - **Whole-body reach.** Call `solveWholeBodyReach` inside `pose` and pass `spine: false`, so the trunk bends once.
 - **Cost.** Each second of motion takes 0.3 to 0.5 s to plan on a bare figure or in light clothes and 1 to 2 s in a coat with a backpack, most of it for `pose`. `planArmMotion` blocks for that long. Playback takes 0.1 to 0.5 ms a frame. Plan again when the targets change.
 - **Between frames.** `await prepareArmMotion(skeleton, targets, options)` makes the same plan in slices of `budget` milliseconds (default 5) while the page keeps drawing. One slice holds at least one `pose`, which can take 50 ms in heavy clothes. Pose the figure anew in every frame meanwhile, as planning leaves its clothes in another pose. Stop it with an `AbortSignal` in `signal`; it then resolves to `null`.
 
 `createArmMotion(skeleton)` returns `{ solve(targets, dt), reset() }` for a hand that follows a pointer or a tracker. The elbow chases the best answer with limited speed. It sees only the present, so where two arms run into each other the hand waits at the other arm or slides round it, `positionError` says how far it is behind, and it catches up when the way is free. A hand whose target sits on a joint of the other arm comes down on it from the side of its palm. An arm that starts inside the body passes through after 0.3 s if there is no other way, so start from a clear pose: free arms are clear of the body in every standing pose and lie on the lap with `seat: true`. When a target goes missing, the arm holds the last one for a fifth of a second and then lets go over half a second. Call `reset()` after a cut.
+
+## Hands in pockets
+
+Put one hand or both in the pockets of whatever the figure wears. The hand goes in through the pocket's own mouth, the cloth rises over the knuckles and fingers, and the arm follows the pocket in every pose.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { createPocketHands } from 'parametric-human/solvers';
+
+const human = assembleHuman(base, { wardrobe: ['oxford_shirt', 'jeans', 'derby'] });
+const hands = createPocketHands(human, { left: 'auto', right: { pocket: 'auto', thumb: 'out' } });
+
+function draw(seconds) {
+  human.setPose({ joints: { spine: { twist: 8 * Math.sin(seconds) } } });
+  hands.apply();
+}
+```
+
+- Call `apply()` after every pose or walking sample, in place of the helper driver. The next `setPose` puts the arms and the clothes back.
+- `'auto'` takes the outermost garment with a pocket on that side. `hands.pockets('left')` lists the names you can use instead: `'front'` for trousers, `'side'` for a coat or jacket and `'pouch'` for a hoodie. Clothes without a pocket in reach throw a `RangeError` that names the pockets there are.
+- `thumb: 'out'` rests the thumb along the outside of the pocket. `depth` runs from 0, beside the pocket, to 1, all the way in. The cloth is shaped again for each new depth. For both hands that takes 15 to 55 ms on a laptop, or 6 to 13 ms with `setLOD(1)`, so it is quick enough to scrub but drops frames in a game.
+- `hands.set({ left: null })` takes a hand out. A side you leave out stays with the pose, so the other arm can swing, wave or hold something.
+- With `'front'` under an open jacket or a cardigan, the front is swept back and catches behind the wrist. The hem of an untucked shirt rides up. A long buttoned coat covers the trouser pockets.
+
+The first `apply()` prepares the hands and their pockets in about half a second. Call it once while loading. After that, two hands in pockets add about 1 ms to a frame, or 0.4 ms with `setLOD(1)`.
 
 ## Walking
 
@@ -108,6 +139,7 @@ function walk(seconds) {
 - `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement).
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
 - `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.
+- `short` lets the last foot stop that far behind the other one, as most people stand. The plan returns `apart`, how far the left foot is ahead. Pass it on to `createIdleLife(…).sample(t, { apart })`, so that the feet stay there.
 - The initial weight shift takes 0.72 s for walking or 0.58 s for adjustments and turns. Set `apaDuration` to tune it or `enableApa: false` to omit it. Set `headLead: false` or `armSwing: { right: false }` to leave those local rotations to another animation.
 
 `route.duration` runs to the moment the body has settled, about 1.4 s after the last footfall.

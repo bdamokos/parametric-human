@@ -4,14 +4,16 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import test from 'node:test';
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { assembleChild, childAges, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, pressButton } from 'parametric-human/children';
+import { assembleChild, childAges, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, prepareChild, pressButton } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { fitPerson } from 'parametric-human/population/bodies';
-import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { createAid, moveAid, strapIn } from 'parametric-human/props/aids';
+import { createGarmentMotion, evaluateLocomotionPose, evaluateRide, fitRider, planFootsteps, planPush, rideAlong, samplePushedThing } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+import { chartAt } from '../src/mouth/lips.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const file = age => join(folder, 'child_' + String(age).padStart(2, '0') + '.glb');
@@ -51,10 +53,11 @@ for (const age of childAges) test('at ' + age + ' a child is dressed, true to th
     assert.throws(() => assembleChild(base, recipe), Error, JSON.stringify(recipe));
   }
   assert.throws(() => assembleHuman(base, {}));
+  await assert.rejects(prepareChild(base, { build: 1 }));
   // The tallest and the shortest that the sampler can draw still assemble.
   const random = numbers(3), drawn = Array.from({ length: 3000 }, () => drawChild(random, { ages: [2.5, 13.5] })).filter(p => p.child.base === age)
     .sort((a, b) => a.dimensions.stature - b.dimensions.stature);
-  assembleChild(base, childRecipe(drawn[0])).dispose();
+  (await prepareChild(base, childRecipe(drawn[0]))).dispose();
   const figure = assembleChild(base, { ...childRecipe(drawn.at(-1)), stature: undefined });
   const clothes = figure.lod[0].filter(mesh => /^Garment_/.test(mesh.material.name));
   assert.ok(clothes.length);
@@ -93,6 +96,63 @@ for (const age of childAges) test('at ' + age + ' a child is dressed, true to th
   close(cadence, { 2: 150, 4: 143, 7: 131, 10: 124, 13: 122 }[age], 8, 'steps a minute');
   evaluateLocomotionPose(figure.skeleton, plan, plan.duration / 2);
   figure.dispose();
+});
+
+// With the head of the brow above its arch every child looks worried.
+test('the brows of a child at rest rise from the nose to the arch', { skip: without(2) }, async () => {
+  const child = assembleChild(await loadChild(file(2)), { level: 'preview' }), brows = child.lod[0].find(mesh => mesh.name === 'LOD0_brows');
+  const points = Array.from({ length: brows.geometry.attributes.position.count }, (_, i) => brows.getVertexPosition(i, new Vector3())), wide = points.map(p => Math.abs(p.x));
+  const start = Math.min(...wide), size = Math.max(...wide) - start;
+  const height = (from, to) => {
+    const part = points.filter((p, i) => wide[i] >= start + from * size && wide[i] <= start + to * size);
+    return part.reduce((sum, p) => sum + p.y, 0) / part.length;
+  };
+  assert.ok(height(.35, .65) > height(0, .25) + .0005, 'the arch lies ' + 1000 * (height(.35, .65) - height(0, .25)) + ' mm above the head of the brow');
+  child.dispose();
+});
+
+// The lower lip comes forward to meet the upper one. A ridge beside the mouth looks like a scar.
+test('the skin above the upper lip stays smooth where a child at rest closes the mouth', { skip: without(4) }, async () => {
+  const child = assembleChild(await loadChild(file(4)), { level: 'preview' }), skin = child.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { attributes: { normal, uv1 }, morphAttributes } = skin.geometry, turn = morphAttributes.normal[skin.morphTargetDictionary.calm], turns = [], n = new Vector3(), d = new Vector3();
+  for (let i = 0; i < uv1.count; i++) {
+    const [far, , up] = chartAt(uv1, i) ?? [];
+    if (far > .5 && far < 14 && up > 0) turns.push(n.fromBufferAttribute(normal, i).angleTo(d.fromBufferAttribute(turn, i).add(n)) * 180 / Math.PI);
+  }
+  assert.ok(turns.length > 400, turns.length + ' points');
+  assert.ok(Math.max(...turns) < 35, 'the skin turns by ' + Math.max(...turns) + ' degrees');
+  child.dispose();
+});
+
+test('a lost tooth leaves one gap, on its own side of its own jaw', { skip: without(7) }, async () => {
+  const base = await loadChild(file(7)), whole = assembleChild(base);
+  for (const lostTooth of ['upper_left', 'lower_right']) {
+    const child = assembleChild(base, { lostTooth });
+    for (const [level, name] of [[0, 'Human_teeth'], [1, 'Human_mouth']]) {
+      const [before, after] = [whole, child].map(figure => figure.lod[level].find(mesh => mesh.material.name === name));
+      const { index: all, attributes: { position, skinIndex } } = before.geometry, { index: left } = after.geometry;
+      const kept = new Set(left.array), gone = [...new Set(all.array)].filter(i => !kept.has(i));
+      assert.ok(gone.length && gone.length < (level ? 30 : position.count / 20), name + ' loses ' + gone.length + ' points');
+      const bones = before.skeleton.bones;
+      assert.ok(gone.every(i => position.getX(i) > 0 === lostTooth.endsWith('left') && (bones[skinIndex.getX(i)].name === 'jaw') === lostTooth.startsWith('lower')), name + ' loses another tooth');
+    }
+    child.dispose();
+  }
+  whole.dispose();
+  assert.throws(() => assembleChild(base, { lostTooth: 'left' }), /lostTooth/);
+});
+
+test('the hair of a child grows further down at the temples and leaves that of adults alone', { skip: without(7) }, async () => {
+  const adult = await loadHuman(join(folder, 'female_base.glb')), recipe = { hair: 'bob', level: 'live' };
+  // How much of the head the roots cover, all directions together.
+  const covered = figure => {
+    const { data } = figure.lod[0].find(mesh => mesh.material.userData.follicles).material.userData.follicles.cover.image;
+    figure.dispose();
+    return data.reduce((sum, value, i) => sum + (i % 4 === 3 && value > 60), 0);
+  };
+  const before = covered(assembleHuman(adult, recipe)), child = covered(assembleChild(await loadChild(file(7)), recipe));
+  assert.equal(covered(assembleHuman(adult, recipe)), before);
+  assert.ok(child > 1.01 * before, 'the roots cover ' + child / before + ' of what they cover on an adult');
 });
 
 test('a child and an adult walk hand in hand', { skip: without(7) || without(10) }, async () => {
@@ -142,4 +202,42 @@ test('a child and an adult walk hand in hand', { skip: without(7) || without(10)
   }
   left.dispose();
   right.dispose();
+});
+
+// The straps follow the clothes as a skin of their own, which no pose of the child draws anew.
+test('the harness of a pushchair lies on the jacket of its rider all the way', { skip: without(2) || without(13) }, async () => {
+  const child = assembleChild(await loadChild(file(2)), { outfit: 'jacket', level: 'crowd' }), pusher = assembleChild(await loadChild(file(13)), { level: 'crowd' });
+  const plan = planPush({ skeleton: pusher.skeleton, thing: 'pushchair', load: 14, route: [[0, 0], [0, 3], [2, 3]] }), chair = createAid(plan.thing, { level: 'preview' });
+  const fit = fitRider(child, plan.thing, { slouch: .4 }), way = rideAlong(plan), ray = new Raycaster(), p = new Vector3(), back = new Vector3();
+  const jacket = child.lod[0].filter(mesh => mesh.material.name === 'Garment_top');
+  const ride = t => {
+    const thing = samplePushedThing(plan, t);
+    moveAid(chair, thing);
+    evaluateRide(child, fit, way, t, { thing });
+    chair.updateMatrixWorld(true);
+  };
+  ride(0);
+  strapIn(chair, child);
+  assert.equal(chair.getObjectByName('harness').visible, false, 'the empty harness still lies under the child');
+  const straps = chair.getObjectByName('harness_worn_webbing'), belt = chair.getObjectByName('harness_worn'), seen = [];
+  const { position, normal } = straps.geometry.attributes;
+  for (let i = 0; i < position.count; i++) if (position.getY(i) > .66 && position.getY(i) < .80 && normal.getZ(i) > .5) seen.push(i);
+  assert.ok(seen.length > 50, 'no straps in front of the chest');
+  const slots = Array.from({ length: position.count }, (_, i) => i).filter(i => position.getY(i) > .7 && position.getZ(i) < -.1).slice(0, 20).map(i => [i, straps.getVertexPosition(i, new Vector3()).applyMatrix4(straps.matrix)]);
+  for (const t of [0, .3 * plan.duration, .62 * plan.duration, .9 * plan.duration]) {
+    ride(t);
+    back.set(0, 0, -1).transformDirection(chair.matrixWorld);
+    for (let k = 0; k < seen.length; k += Math.ceil(seen.length / 24)) {
+      straps.getVertexPosition(seen[k], p).applyMatrix4(straps.matrixWorld);
+      ray.set(p.clone().addScaledVector(back, -.3), back);
+      for (const mesh of jacket) mesh.computeBoundingSphere();
+      const [hit] = ray.intersectObjects(jacket, false), over = hit ? hit.distance - .3 : NaN;
+      assert.ok(over > -.003 && over < .05, `a strap is ${(over * 1000).toFixed(0)} mm off the jacket after ${t.toFixed(1)} s`);
+    }
+    for (const [i, start] of slots) close(straps.getVertexPosition(i, p).applyMatrix4(straps.matrix).distanceTo(start), 0, .004, 'a strap slides in its slot');
+  }
+  strapIn(chair);
+  assert.ok(chair.getObjectByName('harness').visible && !belt.parent, 'the harness stays on after the ride');
+  assert.throws(() => strapIn(createAid('pram'), child), /has no harness/);
+  for (const figure of [child, pusher]) figure.dispose();
 });

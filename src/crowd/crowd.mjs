@@ -276,6 +276,8 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return clip;
   };
   let clock = NaN;
+  // The full figure whose cloth and hair catch up at the moment.
+  let runner = null;
   // What a member plays at a moment, the newest clip first.
   function moments({ person, clip, rate, phase, past }, seconds) {
     const at = (clip, rate, phase) => {
@@ -343,10 +345,11 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     for (const name in clips) clipOf(member.person, name);
     const own = { ...!read && bakedClips(member.person, human, things), ...Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, typeof clip === 'function' ? clip(human) : clip])) };
     if (!read && !Object.keys(own).length) throw new TypeError(`No clip of ${member.person.name} was baked with \`settle\`. Pass its \`clips\` again, or \`read\` from the bake`);
-    const hero = member.hero = createHero(root, member, human, { clips: own, read, things, height, band, stage, moments: seconds => moments(member, seconds) });
+    const hero = member.hero = createHero(root, member, human, { clips: own, read, things, height, band, stage, lends: !!shade, moments: seconds => moments(member, seconds) });
     return function release() {
       if (member.hero !== hero) return;
       hero.release();
+      if (runner === hero) runner = null;
       member.hero = null;
     };
   }
@@ -398,7 +401,8 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return seen;
   }
 
-  const stats = { members: 0, triangles: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
+  // `loading` is how many full figures still have to go to the GPU.
+  const stats = { members: 0, triangles: 0, loading: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
   // Set everybody up for a camera and a time in seconds. `height` is the
   // height of the picture in pixels. With `wait` nothing is left for a later
   // update, for pictures that are made one by one.
@@ -407,7 +411,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     if (!Number.isFinite(seconds)) throw new TypeError('Expected a time in seconds');
     tick++;
     const turn = turns(seconds, Math.abs(seconds - clock) || 0);
-    let send = true, free = !turn.size;
+    let send = true, free = !turn.size, swung = false;
     clock = seconds;
     root.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
@@ -451,13 +455,18 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       for (const mesh of meshes) mesh.setVisibleAt(id, false);
       member.level = l - t;
       // A full figure is drawn where its double leaves part of a pixel out.
-      const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: free || turn.has(hero), room: wait || seen.has(hero) }) ?? 0;
-      if (hero && !hero.sent && member.inView) send = false;
+      const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: free || turn.has(hero), first: !swung && (!runner || runner === hero), room: wait || seen.has(hero) }) ?? 0;
+      if (hero && !hero.sent) send = false;
       if (hero?.solved === seconds) free = false;
+      // One of them per picture, also when it gets there halfway.
+      swung ||= hero?.swung === seconds;
+      if (hero?.behind) runner = hero;
+      else if (runner === hero) runner = null;
       if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 0]] : []);
       member.level -= taken;
-      if (!member.visible || taken === 1) continue;
-      let drawn = !member.inView;
+      const casts = shade && !hero?.casts;
+      if (!member.visible || taken === 1 && !casts) continue;
+      let drawn = !member.inView || taken === 1;
       const hold = level => {
         const batch = batches[level];
         if (!batch.has(person)) {
@@ -483,11 +492,12 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
         for (const each of held) show(...each);
       }
       // Not loaded yet: show whatever level is there.
-      for (let k = l + 1; k < depth && !drawn && !taken; k++) {
+      for (let k = taken ? 1 : l + 1; k < depth && !drawn; k++) {
         const slot = hold(k);
-        if (slot >= 0) show(k, slot, 1, 0);
+        if (slot >= 0) show(k, slot, 1 - taken, 0);
       }
-      if (shade && taken < .5) shade.show(id, person, member.level);
+      if (!drawn && taken) hero.alone();
+      if (casts) shade.show(id, person, Math.max(0, member.level));
       pose(member, seconds, data, 4 * start(id));
       matrix.makeRotationY(member.heading).setPosition(member.position);
       for (const mesh of meshes) mesh.setMatrixAt(id, matrix);
@@ -495,6 +505,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     if (shade) shade.table.needsUpdate = true;
     jointMap.needsUpdate = true;
     stats.members = members.length;
+    stats.loading = members.filter(({ hero }) => hero && !hero.sent).length;
     return stats;
   }
 

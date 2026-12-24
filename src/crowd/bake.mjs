@@ -2,14 +2,16 @@
 // per level with its own atlas, a reduced set of joints and recorded motion.
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
+import { partClothes } from './away.mjs';
 import { unwrap } from './charts.mjs';
+import { lies, packCloth, packRest } from './cloth.mjs';
 import { createFlow } from './flow.mjs';
 import { lying, packKeys, snap } from './keys.mjs';
 import { alongOf, restOf } from './look.mjs';
 import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
 import { tipsify } from './order.mjs';
 import { createRays } from './rays.mjs';
-import { shell, vertexNormals } from './shell.mjs';
+import { anyLayer, shell, vertexNormals } from './shell.mjs';
 import { simplify } from './simplify.mjs';
 import { gather } from './soup.mjs';
 
@@ -50,7 +52,7 @@ function reduceJoints(bones, things, soup, least) {
 function baseOf({ position: p, index, joint, weight, part, parts }, bones) {
   const carried = new Float64Array(bones.length), triangles = part.length;
   const lead = t => { const v = 4 * index[3 * t]; let best = 0; for (let k = 1; k < 4; k++) if (weight[v + k] > weight[v + best]) best = k; return joint[v + best]; };
-  for (let t = 0; t < triangles; t++) if (parts[part[t]].layer) {
+  for (let t = 0; t < triangles; t++) if (parts[part[t]].layer === 1) {
     const [a, b, c] = [3 * index[3 * t], 3 * index[3 * t + 1], 3 * index[3 * t + 2]], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
     carried[lead(t)] += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
   }
@@ -62,7 +64,7 @@ function baseOf({ position: p, index, joint, weight, part, parts }, bones) {
 
 // Joint weights for every vertex of the shell, from the surface beneath it.
 function carry(mesh, soup, rays, stand, joints) {
-  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint16Array(n).fill(65535), out = new Float32Array(n * joints), solid = t => { const { soft, layer } = soup.parts[soup.part[t]]; return !soft && (mesh.shows[i] === 2 || layer === mesh.shows[i]); };
+  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint16Array(n).fill(65535), out = new Float32Array(n * joints), solid = t => { const { soft, layer } = soup.parts[soup.part[t]]; return !soft && (mesh.shows[i] === anyLayer || layer === mesh.shows[i]); };
   const missed = [];
   let i = 0;
   for (; i < n; i++) {
@@ -126,6 +128,24 @@ function reachOut(covered, { position, index }, free, by = .04) {
   return way.map(v => Math.min(1, 2 - v / by));
 }
 
+// Some moments of each clip, to see which clothes come away from the body. Every
+// clip is made just for that and once more to be recorded: a bag stays where
+// the last pose has put it, also through the clips that follow.
+function* glance(human, things, clips, count = 8) {
+  for (const source of Object.values(clips)) {
+    const clip = typeof source === 'function' ? source(human) : source;
+    let again = false;
+    try {
+      for (let i = 0; i < count; i++) {
+        clip.pose(human, clip.duration * i / count);
+        settle(human, things);
+        yield;
+      }
+      again = clip === source;
+    } finally { if (!again) clip.dispose?.(); }
+  }
+}
+
 // Weights of a lighter mesh: the mean over the vertices each one stands for.
 function collect(weights, into, joints, count) {
   const out = new Float32Array(count * joints), n = new Float32Array(count);
@@ -181,21 +201,30 @@ function setAside(human, things) {
 // metres that the surface is found with. `things` are objects that the person
 // carries, pushes or leans on: `pose` moves them too, and each keeps a joint.
 // `loose` picks the materials that lie over the rest and swing away from it.
-// With `live` the result has `read()`, which gives the pose the figure is in
+// Clothes that the clips move away from the body are found by themselves.
+// With `cloth` the folds of clips with a run-up come along, so the full figure
+// need not solve them. With `live` the result has `read()`, which gives the pose the figure is in
 // right now and keeps the figure in memory for that.
 export function bakePerson(human, { reference = openPose, things = [], ...options } = {}) {
   const before = human.state?.pose;
   human.setPose(reference);
   const aside = setAside(human, things);
-  try { return derive(human, things, aside, options); } finally {
+  try { return derive(human, things, aside, reference, options); } finally {
     aside.restore();
     human.setPose(before ?? {});
   }
 }
 
-function derive(human, things, { side, restore }, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false }) {
+function derive(human, things, { side, restore }, reference, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false, cloth = false }) {
   const point = new Vector3(), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], things, loose), rays = createRays(soup), accept = stopper(soup), bones = [...human.skeleton.bones, ...things];
-  const { kept, stand } = reduceJoints(bones, things.length, soup, .012), own = kept.length, limit = own + extra;
+  const { kept, stand } = reduceJoints(bones, things.length, soup, .012), own = kept.length, limit = own + extra, base = kept.map(j => bones[j]), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
+  const spot = name => human.bones[name]?.getWorldPosition(new Vector3()), eyes = spot('eye_l') && spot('eye_r') ? spot('eye_l').lerp(spot('eye_r'), .5) : spot('head'), head = spot('head'), hands = ['hand_l', 'hand_r'].map(spot);
+  // That is all the reference pose is needed for. What a clip doesn't move stays
+  // where it was, like a bag in the hand.
+  restore();
+  partClothes(soup, rays, glance(human, things, clips));
+  human.setPose(reference);
+  restore();
   soup.base = baseOf(soup, bones);
   const dense = shell(soup, rays, accept, { size });
   let height = 0, radius = 0;
@@ -204,7 +233,6 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
     if (dense.position[i] < side) radius = Math.max(radius, Math.hypot(dense.position[i], dense.position[i + 2]));
   }
   // Faces are what people recognise, then heads and hands.
-  const spot = name => human.bones[name]?.getWorldPosition(new Vector3()), eyes = spot('eye_l') && spot('eye_r') ? spot('eye_l').lerp(spot('eye_r'), .5) : spot('head'), head = spot('head'), hands = ['hand_l', 'hand_r'].map(spot);
   const scale = height / 1.75, matters = (x, y, z) => {
     point.set(x, y, z);
     if (point.distanceTo(eyes) < .1 * scale) return 3.2;
@@ -222,7 +250,7 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
       importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2 * (veiled[a] ? .1 : 1),
       apart: (a, b) => (leads[a] === leads[b] ? 0 : 2), label,
     });
-    const labels = new Uint16Array(light.position.length / 3), walls = new Uint8Array(labels.length), layers = new Uint8Array(labels.length), veils = new Uint8Array(labels.length).fill(1), shows = new Uint8Array(labels.length).fill(2), unders = new Float32Array(labels.length), n = new Uint32Array(labels.length);
+    const labels = new Uint16Array(light.position.length / 3), walls = new Uint8Array(labels.length), layers = new Uint8Array(labels.length), veils = new Uint8Array(labels.length).fill(1), shows = new Uint8Array(labels.length).fill(anyLayer), unders = new Float32Array(labels.length), n = new Uint32Array(labels.length);
     light.into.forEach((to, v) => {
       if (to < 0) return;
       labels[to] = label[v];
@@ -241,10 +269,8 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
   const lights = [reduce(levels[0].triangles)];
 
   // Watch the full figure move, then fit joints and weights to it.
-  const base = kept.map(j => bones[j]), track = follow(soup, source, vertexNormals(source), rays), rest = track(), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
-  // What a clip doesn't move stays where it was, like a bag in the hand.
-  restore();
-  const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, things, base, inverse, track)]), frames = watched.flatMap(([, w]) => w.frames);
+  const track = follow(soup, source, vertexNormals(source), rays), { rest } = track;
+  const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, things, base, inverse, track, cloth)]), frames = watched.flatMap(([, w]) => w.frames);
   const all = Uint32Array.from({ length: label.length }, (_, i) => i), leads = [], prior = (joints, count) => Float32Array.from({ length: 12 * count }, (_, i) => { let j = Math.floor(i / 12); while (j >= own) j = leads[j - own]; return joints[12 * j + i % 12]; });
   const solve = count => {
     const fit = fitter(rest, pinch(weights, all, limit), count);
@@ -258,11 +284,11 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
     solved = solve(count);
   }
   spread(weights, limit, source, Array.from(all).filter(v => Number.isNaN(rest[3 * v])));
-  const recorded = {};
-  for (const [name, { frames: list, ...clip }] of watched) {
+  const recorded = {}, dressed = watched.find(([, { worn }]) => worn)?.[1].worn[0];
+  for (const [name, { frames: list, worn, ...clip }] of watched) {
     const data = new Float32Array(12 * count * list.length);
     list.forEach((frame, f) => data.set(solved[frames.indexOf(frame)], 12 * count * f));
-    recorded[name] = { ...clip, frames: list.length, miss: [0, 1].map(k => Math.max(...list.map(f => f.miss[k]))), data };
+    recorded[name] = { ...clip, frames: list.length, miss: [0, 1].map(k => Math.max(...list.map(f => f.miss[k]))), data, ...worn && { cloth: packCloth(worn, dressed) } };
   }
   const skin = pinch(weights, all, limit), fit = fitter(rest, skin, count);
   if (looks) {
@@ -284,7 +310,7 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
     mesh.source.forEach((v, i) => normal.set(around.subarray(3 * v, 3 * v + 3), 3 * i));
     // A shoulder must not show the hair that lies on it, or it stays when the
     // hair swings away.
-    const layerOf = (...corners) => { const shows = Math.min(...corners.map(v => light.shows[mesh.source[v]])); return shows === 2 ? null : shows; };
+    const layerOf = (...corners) => { const shows = Math.min(...corners.map(v => light.shows[mesh.source[v]])); return shows === anyLayer ? null : shows; };
     const atlas = bakeAtlas(mesh, normal, soup, rays, accept, texels, { reach, samples, layerOf });
     // Cloth around an opening shows its inside as well: the same triangles once
     // more, facing the other way.
@@ -311,7 +337,7 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
     fit(track(back), out);
     return out;
   };
-  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], bones: human.skeleton.bones.map(({ name }) => name), looks, levels: baked, clips: recorded, ...live && { read } };
+  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], bones: human.skeleton.bones.map(({ name }) => name), looks, levels: baked, clips: recorded, ...dressed && { cloth: packRest(dressed) }, ...live && { read } };
 }
 
 function settle({ root }, things) {
@@ -342,7 +368,7 @@ function jointsOf(worlds, inverse, back) {
   return out;
 }
 
-function watch(human, source, things, bones, inverse, track) {
+function watch(human, source, things, bones, inverse, track, cloth) {
   const clip = typeof source === 'function' ? source(human) : source, { duration, frames = Math.max(2, Math.ceil(duration * 30)), loop = true } = clip;
   const { settle: runUp = 0, steps } = clip, flow = runUp ? createFlow(human, t => { clip.pose(human, t); human.root.updateMatrixWorld(true); }) : null, pose = t => (flow ? flow.reach(t, runUp, steps) : clip.pose(human, t));
   const hips = human.bones.pelvis ?? human.root, whole = [human.root, ...things], back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
@@ -353,7 +379,7 @@ function watch(human, source, things, bones, inverse, track) {
     for (let f = 0; f < frames + seam; f++) {
       pose(step * f);
       settle(human, things);
-      list.push({ at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track(), keys: runUp && snap(human.skeleton.bones), whole: whole.map(o => o.matrixWorld.clone()) });
+      list.push({ at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track(), keys: runUp && snap(human.skeleton.bones), whole: whole.map(o => o.matrixWorld.clone()), worn: cloth && runUp ? lies(human.lod[0]) : [] });
     }
   } finally {
     flow?.dispose();
@@ -377,10 +403,11 @@ function watch(human, source, things, bones, inverse, track) {
   for (let f = 0; f < seam; f++) {
     const next = list[frames + f], share = 1 - (f + 1) / (seam + 1);
     for (const key of ['joints', 'target']) list[f][key].forEach((v, i, to) => { to[i] = v + (next[key][i] - v) * share; });
+    list[f].worn.forEach((shape, m) => shape.forEach((to, kind) => { const from = next.worn[m][kind]; for (let i = 0; i < to.length; i++) to[i] += (from[i] - to[i]) * share; }));
     if (runUp) list[f].keys.forEach(({ at, turn }, j) => { at.lerp(next.keys[j].at, share); turn.slerp(next.keys[j].turn, share); });
   }
   // Where the figure stood at the start, how it moved and which way it faced.
   const place = { origin: [origin.x, origin.z], drift: [drift.x, drift.z], turn: travels ? -Math.atan2(drift.x, drift.z) : 0 };
   list.length = frames;
-  return { duration, loop, speed: travels ? speed : 0, place, frames: list, ...runUp && { settle: runUp, steps, keys: packKeys(list.map(({ keys }) => keys)) } };
+  return { duration, loop, speed: travels ? speed : 0, place, frames: list, ...runUp && { settle: runUp, steps, keys: packKeys(list.map(({ keys }) => keys)) }, ...cloth && runUp && { worn: list.map(({ worn }) => worn) } };
 }

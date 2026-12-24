@@ -7,6 +7,7 @@ import { assembleHuman, createHelperDriver, definePlugin } from 'parametric-huma
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
+import { handSkin, patch, patchPoint, poseSkin } from '../src/shared/hand-contact.mjs';
 import { crossings, crossingTest, eachFace, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { digitDepth } from './support/digits.mjs';
@@ -97,6 +98,7 @@ for (const file of folder ? await readdir(folder) : []) {
     for (const [level, meshes] of figure.lod.entries()) {
       figure.setLOD(level);
       figure.setPose({});
+      const shapes = () => meshes.map(m => m.geometry.attributes.position.array.slice()), untouched = shapes();
       motion.settle();
       const { mesh, data: { layers, forepart, closure } } = panel(figure, 'lapels');
       const { first, rows, cols } = forepart, button = closure.buttons.at(-1);
@@ -121,12 +123,34 @@ for (const file of folder ? await readdir(folder) : []) {
         if (time === .51) assert.ok(horn.z < eye.z - .005);
         for (const [i, tip] of hands.entries()) {
           const steady = hand === (i ? -1 : 1);
-          assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .08 : .05), 'hand lost its target');
+          // One hand pinches the edge above the eye, clear of the other.
+          const away = at(tip).distanceTo(steady ? eye : horn);
+          assert.ok(away < (steady ? .075 : .05), `a hand is ${(100 * away).toFixed(1)} cm from its target at ${time}`);
         }
         if (!level && [.29, .40, .55, .73].includes(time)) for (const side of ['left', 'right']) {
           const { depth, pair } = digitDepth(figure.skeleton, side);
           assert.ok(depth < .0005, `${side} ${pair} by ${depth} at ${time}`);
         }
+      }
+      // As soon as the fronts part, the shirt is what shows between them.
+      const body = meshes.find(m => m.uuid === mesh.userData.coatInsert), ray = new Ray(new Vector3(), new Vector3(0, 0, -1)), spot = new Vector3();
+      for (const time of [.62, .66]) {
+        motion.unbutton(time);
+        const hits = [mesh, ...layers.slice(0, 1), body].map(m => {
+          const near = [], found = new Map();
+          eachFace(m, face => { if (face.some(p => p.z > 0 && Math.abs(p.x) < .06 && Math.abs(p.y - closed.y - .10) < .08)) near.push(face.map(p => p.clone())); });
+          for (let x = -.04; x <= .04; x += .004) for (let y = .05; y < .16; y += .01) {
+            ray.origin.set(x, closed.y + y, .6);
+            for (const face of near) if (ray.intersectTriangle(...face, false, spot)) found.set(x + ' ' + y, Math.max(spot.z, found.get(x + ' ' + y) ?? -Infinity));
+          }
+          return found;
+        });
+        let parted = 0;
+        for (const [key, z] of hits[1]) if (!hits[0].has(key)) {
+          parted++;
+          assert.ok(!(hits[2].get(key) > z), `the coat shows between its fronts at ${time}, ${key}`);
+        }
+        assert.ok(parted, 'the fronts have not parted at ' + time);
       }
       // Half open and open, they come no further apart.
       for (const time of [.45, .62, 1]) {
@@ -176,6 +200,40 @@ for (const file of folder ? await readdir(folder) : []) {
       motion.fasten(1);
       assert.ok(world(button.anchor).distanceTo(closed) < .0001);
       for (const [i, tip] of hands.entries()) assert.ok(at(tip).distanceTo(resting[i]) < .0001);
+      // Nothing of the open coat stays behind in the cloth.
+      motion.reset();
+      for (const [m, shape] of shapes().entries()) assert.deepEqual(shape, untouched[m], meshes[m].material.name + ' is not as it was');
+    }
+  });
+
+  // Hands that hover beside a button that turns by itself look like a mime.
+  test(file + ' fingers hold the button until it is through, and the edge until the fronts are open', () => {
+    const figure = assembleHuman(base, { wardrobe: ['blazer', 'oxford_shirt', 'chinos'], level: 'live' });
+    release(figure);
+    const motion = createGarmentMotion(figure), skin = figure.lod[0].find(m => m.material.name === 'Human_skin'), { skinIndex, skinWeight } = skin.geometry.attributes;
+    const { mesh, data: { forepart: { first, rows, cols }, closure } } = panel(figure, 'lapels'), button = closure.buttons.at(-1);
+    const world = (m, i) => m.localToWorld(m.getVertexPosition(i, new Vector3()));
+    const tips = Object.fromEntries(['thumb', 'index'].flatMap(digit => ['l', 'r'].map(s => {
+      const bone = figure.skeleton.bones.indexOf(figure.bones[digit + '_03_' + s]);
+      return [digit + s, Array.from({ length: skinIndex.count }, (_, i) => i).filter(i => [0, 1, 2, 3].some(k => skinIndex.getComponent(i, k) === bone && skinWeight.getComponent(i, k) > .4))];
+    })));
+    for (const time of [.27, .33, .40, .47, .53, .62, .70, .76]) {
+      const { hand } = motion.unbutton(time), [helper, other] = hand > 0 ? ['l', 'r'] : ['r', 'l'];
+      const disc = Array.from({ length: button.end - button.disc }, (_, i) => world(mesh, button.disc + i));
+      if (time < .54 || time > .75) for (const digit of ['thumb', 'index']) {
+        const gap = tips[digit + other].reduce((least, i) => { const p = world(skin, i); return disc.reduce((near, q) => Math.min(near, p.distanceTo(q)), least); }, Infinity);
+        assert.ok(gap < .002, `${digit} ${(1000 * gap).toFixed(1)} mm from the button at ${time}`);
+      }
+      // The cloth lies between the pads of the hand that holds it.
+      const side = helper === 'l' ? 'left' : 'right', held = handSkin(figure.skeleton, side);
+      poseSkin(held, held.model.measure());
+      const [thumb, index] = ['thumb', 'index'].map(digit => figure.bones['hand_' + helper].localToWorld(patchPoint(held, patch(held, digit + '.pad')).clone()));
+      const ray = new Ray(thumb, index.clone().sub(thumb).normalize()), spot = new Vector3();
+      let between = false;
+      eachFace(mesh, (face, box, ids) => {
+        if (ids.every(i => i >= first && i < first + (cols + 1) * (rows + 1)) && ray.intersectTriangle(...face, false, spot) && spot.distanceTo(thumb) < thumb.distanceTo(index)) between = true;
+      });
+      assert.ok(between && thumb.distanceTo(index) < .010, `the edge is not held at ${time}`);
     }
   });
 

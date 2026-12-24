@@ -7,6 +7,12 @@ import { sewButton } from './coat-lapel-buttons.mjs';
 const { smoothstep, lerp } = MathUtils;
 const { abs, sin, PI } = Math;
 
+// How far a buttonhole gives at `x` from its middle when a button goes through.
+const lens = x => Math.sqrt(Math.max(0, 1 - (x / .0112) ** 4));
+
+// How much of the shirt goes down behind the waistband, in metres.
+const tucked = .010;
+
 // The cutaway sewn to this coat.
 export function tailOf({ figure, level, mesh }) {
   return motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.material.name === mesh.material.name && figure.lod[level].includes(p.mesh));
@@ -28,7 +34,7 @@ function gap(y) {
   return .056 - .024 * smoothstep(y, .01, .235);
 }
 
-export function releasePattern(ctx, cut) {
+export function* releasePattern(ctx, cut) {
   const { hand, sx, sy, belt, face, panels, forepart, start, buttons, opening, gorge } = cut;
   const wool = [], cotton = [], lips = [];
   function move(i, p, x, y, height, grip = 0) {
@@ -45,11 +51,15 @@ export function releasePattern(ctx, cut) {
       const shift = Math.max(0, gap(y) - edge);
       if (!shift) continue;
       const h = p.z - face(p.x / sx, y, 0).z;
-      const lift = (side === hand ? .007 : .010) * (1 - smoothstep(y, start, .24));
+      // At the button the lapel lies on the front below it, so that they share
+      // one edge from every side, and rolls off it further up.
+      const lift = (side === hand ? lerp(.0056, .007, smoothstep(y, start, start + .04)) : lerp(.0088, .010, smoothstep(y, start, start + .04)))
+        * (1 - smoothstep(y, start, .24));
       move(i, p, p.x + side * shift, y, h + lift, side === hand ? 1 - smoothstep(y, start, .17) : 0);
     }
   }
   const { first, rows, cols, waistRows, left, right } = forepart;
+  yield;
   for (let j = 0; j <= rows; j++) {
     const row = first + j * (cols + 1), edge = hand * ctx.vertexAt(row).x;
     const span = hand * ctx.vertexAt(row + cols).x - edge;
@@ -64,7 +74,7 @@ export function releasePattern(ctx, cut) {
       const load = (1 - smoothstep(abs(y - start), .012, .083)) * (1 - smoothstep(u, .52, .98));
       move(i, p, x, y, lerp(h, fold, free), load);
       if (k >= left && k <= right && (j === waistRows || j === waistRows + 1)) {
-        lips.push(i, j === waistRows ? -1 : 1, .00195 * (1 - smoothstep(abs(p.x), .006, .018)));
+        lips.push(i, (j === waistRows ? -1 : 1) * lens(p.x), (j === waistRows ? -1 : 1) * (.0005 + .00195 * (1 - smoothstep(abs(p.x), .006, .018))));
       }
     }
   }
@@ -77,7 +87,10 @@ export function releasePattern(ctx, cut) {
       const p = ctx.vertexAt(i), along = hand * p.x;
       const X = hand * (gap(y) + .018 + along * .57);
       move(i, p, X, (p.y - belt) / sy, .0094 + .45 * (p.z - face(p.x / sx, y, .003).z), centre ? 0 : 1);
-      if (!centre) lips.push(i, Math.sign(p.y - button.pivot.y) * (1 - smoothstep(abs(p.x), .008, .012)), 0);
+      if (!centre) {
+        const side = Math.sign(p.y - button.pivot.y);
+        lips.push(i, side * lens(p.x), side * .0022 * (1 - smoothstep(abs(p.x), .004, .010)));
+      }
     }
     button.anchor = first;
     let best = Infinity;
@@ -103,7 +116,7 @@ export function releasePattern(ctx, cut) {
     return p;
   }, u => shade(ctx.main, !u ? .62 : 1));
   hang(ctx, cut, wool, edgeAt);
-  return { wool: Float32Array.from(wool), cotton, lips, buttons, hand, facing, createHelperDriver };
+  return { wool: Float32Array.from(wool), cotton, lips, buttons, hand, facing, tucked, createHelperDriver };
 }
 
 // The cutaway is sewn to the forepart column by column. Its stitches at the
@@ -143,6 +156,7 @@ export function shirtExtension(ctx, cut, dye, trim) {
   ctx.grid(20, 8, (u, v) => {
     folds.set(ctx.vertexCount(), 1 - v);
     const p = surface((2 * u - 1) * .057, .0005);
+    p.y -= tucked * (1 - v);
     return p;
   }, u => shade(dye, .8 + .20 * smoothstep(Math.min(u, 1 - u), 0, .1)));
   ctx.grid(22, ctx.level ? 23 : 38, (u, v) => {

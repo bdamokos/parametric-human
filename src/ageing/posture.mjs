@@ -35,7 +35,7 @@ function maps(bones, amounts, at) {
 }
 
 /** Give a figure in its bind pose the stance of its age, or return null for the erect one of the base. */
-export function applyStance(parts, meta, identity, amounts, own) {
-  if (!amounts || amounts.stoop < .1 && amounts.headForward < .1) return null;
-  return applyJointMaps(parts, meta, identity, STANCE, at => maps(parts.bones, amounts, at), own);
+export function* applyStance(parts, meta, identity, amounts, own) {
+  if (!amounts || amounts.stoop < .1 && amounts.headForward < .1 && amounts.shorter < .1) return null;
+  return yield* applyJointMaps(parts, meta, identity, STANCE, at => maps(parts.bones, amounts, at), own);
 }

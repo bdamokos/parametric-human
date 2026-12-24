@@ -7,6 +7,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { motionPanels } from '../shared/cloth.mjs';
+import { finish, incomplete, missing } from '../shared/pose-grid.mjs';
 import { footColliders } from './pants-contact.mjs';
 import { cols, count, fine, layers, legShell, refine, rows, span } from './pants-sim.mjs';
 
@@ -18,9 +19,9 @@ export const fade = .08;
 // Shapes are solved at these angles in degrees and at these pulls in metres.
 // The side lean only counts past `level`, for a shin that lies down.
 const axes = [
-  [-180, -90, -45, -20, 0, 20, 45, 90, 180], // shin leaning back or forward
+  [-180, -90, -45, -20, 0, 20, 45, 65, 90, 180], // shin leaning back or forward
   [-90, 0, 90],                              // shin leaning to the side
-  [-50, -30, -15, 0, 17, 35],                // foot pointed or drawn up
+  [-50, -30, -15, 0, 17, 35, 52],            // foot pointed or drawn up
   [0, .012, .032],                           // cuff pulled up by the knee
 ];
 const level = 30;
@@ -35,11 +36,13 @@ function ease(v, knots) {
 }
 // A leg that sways, a foot that turns or tilts under it and toes that bend up
 // move the cloth a little and in proportion. In degrees, one shape each way.
-// The toes bend as the heel leaves the ground.
-const slight = { sway: level, yaw: 20, tilt: 15, toes: 50 };
+const slight = { sway: level, yaw: 20, tilt: 15, toes: 50, low: 25 };
+// Toes bend as the heel leaves the ground, so that is where their shape is
+// solved. On the way down stairs the shin leans far over the foot then (low):
+// the cloth hangs in front of it, and the toecap lifts it.
+const bases = { toes: [0, 0, -15, .012], low: [65, 0, -30, .012] };
 // Steps of a shape on its way to solve in one frame.
 const slice = 8;
-const pushing = [0, 0, -15, .012];
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const spin = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle * MathUtils.DEG2RAD);
@@ -55,28 +58,31 @@ function vector(q, out) {
 function legShapes(shell, turn) {
   const made = { turn, toe: new Quaternion(), lift: 0, down: [0, -1, 0] };
   const shapes = new Map(), home = axes.map(knots => knots.indexOf(0));
-  function pose([lean, side, foot, lift], { yaw = 0, tilt = 0, sway = 0, toes = 0 } = {}) {
+  function pose([lean, side, foot, lift], { yaw = 0, tilt = 0, sway = 0, toes = 0, low = 0 } = {}) {
     const x = side + sway, angle = hypot(x, lean), s = angle ? Math.sin(angle * MathUtils.DEG2RAD) / angle : 0;
     return { turn: spin(Y, yaw).multiply(spin(Z, tilt)).multiply(spin(X, foot)),
-      toe: spin(X, -toes), lift, down: [s * x, -Math.cos(angle * MathUtils.DEG2RAD), s * lean] };
+      toe: spin(X, -toes - low), lift, down: [s * x, -Math.cos(angle * MathUtils.DEG2RAD), s * lean] };
   }
   function parent(at) {
     const last = at.findLastIndex((i, a) => i !== home[a]);
     return last < 0 ? null : at.with(last, at[last] - sign(at[last] - home[last]));
   }
   // Work under way, by the same key. Asked for in full, it is finished at once.
+  // Nothing is handed back while somebody only asks what is missing.
   const jobs = new Map(), index = values => values.map((v, a) => axes[a].indexOf(v));
   function shape(at) {
     const key = at.join();
     if (!shapes.has(key)) {
-      const from = parent(at);
-      if (!from) shapes.set(key, shell.dress(made, pose(at.map((i, a) => axes[a][i]))));
-      else work(at, key, Infinity);
+      if (missing(shapes, key, () => solve(at))) return null;
+      work(at, key, Infinity);
     }
     return shapes.get(key);
   }
   function work(at, key, steps) {
-    if (!jobs.has(key)) jobs.set(key, shell.move(shape(parent(at)), pose(at.map((i, a) => axes[a][i]))));
+    if (!jobs.has(key)) {
+      const from = parent(at), to = pose(at.map((i, a) => axes[a][i]));
+      jobs.set(key, from ? shell.move(shape(from), to) : shell.dress(made, to));
+    }
     const found = jobs.get(key)(steps);
     if (!found) return;
     shapes.set(key, found);
@@ -107,11 +113,24 @@ function legShapes(shell, turn) {
   function extra(name, way) {
     const key = name + way;
     if (!slights.has(key)) {
-      const values = name === 'toes' ? pushing : axes.map(() => 0), from = shape(index(values));
-      const { x } = shell.move(from, pose(values, { [name]: way * slight[name] }))(Infinity);
-      slights.set(key, x.map((v, k) => v - from.x[k]));
+      if (missing(slights, key, () => solveExtra(name, way))) return null;
+      finish(solveExtra(name, way));
     }
     return slights.get(key);
+  }
+  // Both in short steps.
+  function* solve(at) {
+    const key = at.join(), from = parent(at);
+    if (from) yield* solve(from);
+    for (; !shapes.has(key); yield) work(at, key, slice);
+  }
+  function* solveExtra(name, way) {
+    const values = bases[name] ?? axes.map(() => 0), at = index(values);
+    yield* solve(at);
+    const from = shape(at), move = shell.move(from, pose(values, { [name]: way * slight[name] }));
+    let found;
+    while (!(found = move(slice))) yield;
+    slights.set(name + way, found.x.map((v, k) => v - from.x[k]));
   }
   // Do a little of the work for a pose that is on its way.
   function prepare(values, steps) {
@@ -122,9 +141,13 @@ function legShapes(shell, turn) {
     work(next, next.join(), steps);
     return true;
   }
-  shape(home);
-  return { blend: (values, visit) => around(values, (at, weight) => visit(shape(at), weight)),
-    extra, prepare, count: () => shapes.size + slights.size };
+  function blend(values, visit) {
+    around(values, (at, weight) => {
+      const found = shape(at);
+      if (found) visit(found, weight);
+    });
+  }
+  return { blend, extra, prepare, count: () => shapes.size + slights.size };
 }
 
 // Read both joints from the posed skeleton. Locomotion and IK can move
@@ -184,32 +207,37 @@ export function trouserBreak(figure, fit, spec) {
       for (let k = 0; k < field.length; k++) field[k] += weight * x[k];
       for (let k = 0; k < near.length; k++) near[k] += weight * room[k];
     }
+    const shareOf = angle => sign(angle) * max(0, abs(angle) - hold) / (1 - hold);
     function add(name, angle) {
-      const share = sign(angle) * max(0, abs(angle) - hold) / (1 - hold);
+      const share = shareOf(angle);
       if (!share) return;
       const shift = shapes.extra(name, sign(share));
-      for (let k = 0; k < field.length; k++) field[k] += abs(share) * shift[k];
+      if (shift) for (let k = 0; k < field.length; k++) field[k] += abs(share) * shift[k];
     }
-    function shape(turn, toe, down, lift, ahead) {
+    // Where a pose lies between the solved ones, and the slight angles.
+    function place(turn, toe, down, lift) {
       vector(turn, foot);
       const angle = Math.acos(clamp(-down.y, -1, 1)) * MathUtils.RAD2DEG, across = hypot(down.x, down.z) || 1;
       const lean = angle * down.z / across, side = angle * down.x / across;
       const over = sign(side) * max(0, abs(side) - slight.sway) * 90 / (90 - slight.sway);
-      const before = shapes.count();
-      [lean, over, foot.x, lift].forEach((v, a) => {
-        at[a] = ease(v, axes[a]);
+      const yaw = clamp(foot.y / slight.yaw, -1.5, 1.5), tilt = clamp(foot.z / slight.tilt, -1.5, 1.5);
+      const toes = clamp(-vector(toe, tip).x / slight.toes, 0, 1.2), far = clamp(lean / bases.low[0], 0, 1);
+      return { values: [lean, over, foot.x, lift].map((v, a) => ease(v, axes[a])), angles: { sway: clamp(side / slight.sway, -1, 1) * (1 - min(1, abs(over) / 90)), yaw, tilt,
+        toes: toes * (1 - far), low: min(1.6, toes * far * slight.toes / slight.low) }, toes };
+    }
+    // False while a shape that it takes is missing.
+    function shape(turn, toe, down, lift, ahead) {
+      const { values, angles, toes } = place(turn, toe, down, lift), { yaw, tilt } = angles, before = shapes.count();
+      values.forEach((v, a) => {
+        at[a] = v;
         rate[a] = at[a] - last[a];
         last[a] = at[a];
       });
       field.fill(0);
       near.fill(0);
       shapes.blend(at, gather);
-      const yaw = clamp(foot.y / slight.yaw, -1.5, 1.5), tilt = clamp(foot.z / slight.tilt, -1.5, 1.5);
-      const toes = clamp(-vector(toe, tip).x / slight.toes, 0, 1.2);
-      add('sway', clamp(side / slight.sway, -1, 1) * (1 - min(1, abs(over) / 90)));
-      add('yaw', yaw);
-      add('tilt', tilt);
-      add('toes', toes);
+      for (const name in angles) add(name, angles[name]);
+      if (incomplete()) return false;
       for (let k = 0; k < field.length; k++) field[k] -= leg.draft[k];
       refine(field, moving);
       // The solved clearances do not know about the turned foot and the toes.
@@ -219,25 +247,37 @@ export function trouserBreak(figure, fit, spec) {
       if (ahead && shapes.count() === before) {
         for (const frames of [1, 2, 3, 5]) if (shapes.prepare(at.map((v, a) => v + frames * rate[a]), slice)) break;
       }
+      return true;
     }
+    function* measure() {
+      if (shapes) return;
+      const meshes = figure.lod[0].filter(m => surfaces.includes(m.material.name)).map(mesh => ({
+        mesh, ...mesh.geometry.attributes, position: fittedPositions(mesh), index: mesh.geometry.index.array }));
+      const bow = motionPanels(figure).flatMap(({ mesh, kind, data }) => kind === 'cords' && mesh.material.name === surfaces[0]
+        ? data.filter(cord => cord.foot === leg.sign).map(cord => ({ cord, mesh })) : []);
+      const colliders = yield* footColliders(figure, meshes, leg, span, bow);
+      // Someone may have finished it in the meantime.
+      if (shapes) return;
+      flattenBow(bow, colliders.foot, leg);
+      shell = legShell(leg, colliders, spec);
+      refine(leg.draft, base);
+      shapes = legShapes(shell, leg.lower.clone().invert());
+    }
+    function measured() {
+      if (!shapes && !missing(leg, 'shoe', measure)) finish(measure());
+      return !!shapes;
+    }
+    leg.ask = () => {
+      if (!measured()) return;
+      const { values, angles } = place(turn, toe, sample(turn, toe), 0);
+      shapes.blend(values, () => {});
+      for (const name in angles) if (shareOf(angles[name])) shapes.extra(name, sign(angles[name]));
+    };
     leg.settle = (lift, animated) => {
-      if (!shell) {
-        const meshes = figure.lod[0].filter(m => surfaces.includes(m.material.name)).map(mesh => ({
-          mesh, ...mesh.geometry.attributes, position: fittedPositions(mesh), index: mesh.geometry.index.array }));
-        const bow = motionPanels(figure).flatMap(({ mesh, kind, data }) => kind === 'cords' && mesh.material.name === surfaces[0]
-          ? data.filter(cord => cord.foot === leg.sign).map(cord => ({ cord, mesh })) : []);
-        const colliders = footColliders(figure, meshes, leg, span, bow);
-        flattenBow(bow, colliders.foot, leg);
-        shell = legShell(leg, colliders, spec);
-        refine(leg.draft, base);
-        shapes = legShapes(shell, leg.lower.clone().invert());
-      }
+      if (!measured()) return result;
       const down = sample(turn, toe);
       const next = [...turn, ...toe, ...down, lift].map(n => n.toFixed(6)).join();
-      if (next !== key) {
-        shape(turn, toe, down, lift, animated);
-        key = next;
-      }
+      if (next !== key && shape(turn, toe, down, lift, animated)) key = next;
       result.lift = lift;
       if (!animated) { posed.set(moving); result.held = lift; }
       return result;

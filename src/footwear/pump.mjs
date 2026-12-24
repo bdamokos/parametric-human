@@ -1,7 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions } from '../garment.mjs';
-import { textile } from '../wardrobe/textiles.mjs';
+import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { pair } from './construction.mjs';
 import { trodden } from './soles.mjs';
 import { fitFoot, pumpLast } from './pump-last.mjs';
@@ -171,15 +171,19 @@ function courtShoe(ctx, colors) {
 }
 
 export const eveningPump = {
-  slots: ['feet'],
-  install({ figure, options, own }) {
+  slots: ['feet'], options: ['color', 'trim'],
+  * install({ figure, options, own }) {
     const body = skin(figure.lod[0]), points = fittedPositions(body);
     const simple = !figure.atLeast('cloth', 'woven'), build = pair(body, simple);
     const colors = palette(options);
     const index = body.geometry.userData.fullIndex ?? body.geometry.index;
     const lasts = ['l', 'r'].map(side => pumpLast(figure, points, index.array, side));
-    for (const last of lasts) courtShoe(build.shoe(last, colors), colors);
-    bindGarment(figure, own(build.finish()), textile('feet', own, simple, 'calfskin'));
+    for (const last of lasts) {
+      yield;
+      courtShoe(build.shoe(last, colors), colors);
+    }
+    bindGarment(figure, own(yield* build.finish()), yield* textileInSteps('feet', own, simple, 'calfskin'));
+    yield;
     const restore = figure.lod.map(meshes => {
       const mesh = skin(meshes);
       return fitFoot(mesh, mesh === body ? points : fittedPositions(mesh), lasts);

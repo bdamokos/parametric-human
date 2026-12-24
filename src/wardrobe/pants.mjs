@@ -1,29 +1,33 @@
 import { Color } from 'three';
 import { contract } from '../contract.mjs';
+import { trimColor } from '../shared/trim.mjs';
 import { trouserBlock } from './pants-block.mjs';
 import { braid } from './pants-braid.mjs';
 import { trouserBreak } from './pants-break.mjs';
 import { pantsShell } from './pants-shell.mjs';
 import { ankleShare, hasTop } from './patterns.mjs';
-import { textile } from './textiles.mjs';
+import { textileInSteps } from './textiles.mjs';
 
 function pantsPattern(spec) {
   return {
-    slots: ['bottom'],
-    install({ figure, recipe, options, own }) {
-      const main = new Color(options.color ?? spec.color), trim = new Color(options.trim ?? spec.trim);
-      const simple = !figure.atLeast('cloth', 'woven'), material = textile('bottom', own, simple, spec.weave);
+    slots: ['bottom'], options: ['color', 'trim', 'break'],
+    * install({ figure, recipe, options, own }) {
+      const main = new Color(options.color ?? spec.color), trim = trimColor(main, options, spec);
+      const simple = !figure.atLeast('cloth', 'woven'), material = yield* textileInSteps('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);
       const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
+      yield;
       const fit = trouserBlock(figure, bodies[0], spec, share, options.break);
       if (fit.stack) trouserBreak(figure, fit, spec);
-      const shells = bodies.map((body, level) => ({ level, ...pantsShell({
-        figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe),
-      }) }));
+      const shells = [];
+      for (const [level, body] of bodies.entries()) {
+        yield;
+        shells.push({ level, ...yield* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe) }) });
+      }
       if (spec.style === 'dinner') {
-        const satin = textile('bottom', own, simple, 'satin');
+        const satin = yield* textileInSteps('bottom', own, simple, 'satin');
         for (const [level, body] of bodies.entries()) {
-          shells.push({ level, ...braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }) });
+          shells.push({ level, ...yield* braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }) });
         }
       }
       return {
@@ -31,8 +35,10 @@ function pantsPattern(spec) {
         drape(state, level) {
           for (const shell of shells) if (shell.level === level) shell.afterPose(state);
         },
+        // Ask for the breaks of the present pose without laying them.
+        ask() { for (const leg of fit.legs) leg.ask?.(); },
         // The seat is measured on the detailed level before anything is draped.
-        sit() { for (const shell of shells) if (!shell.level) shell.afterPose(); },
+        sit() { for (const shell of shells) if (!shell.level) shell.sit(); },
         dispose() { for (const shell of shells) shell.dispose?.(); },
       };
     },
@@ -48,7 +54,7 @@ export const dinnerTrousers = pantsPattern({
 // in bind-space metres. A short cut is measured along the thigh instead.
 export const pants = {
   jeans: pantsPattern({
-    style: 'denim', weave: 'denim', color: '#101a2b', trim: '#89663e',
+    style: 'denim', weave: 'denim', color: '#101a2b', trim: '#89663e', thread: true,
     waist: .038, cuff: .015, knee: .073, opening: .056,
   }),
   pleated_trousers: pantsPattern({

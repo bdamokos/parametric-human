@@ -10,8 +10,9 @@ function ramp(from, to, t) {
   return x * x * (3 - 2 * x);
 }
 
-const START = .3;   // Seconds of smile and breath before the first burst.
+const START = .62;  // Seconds of smile and breath before the first burst.
 const INTAKE = .42;
+const READY = .1;   // The mouth opens this long before the voice, still on the breath in.
 // `slot` is the time from one group to the next, `beat` from one burst to the
 // next, in seconds. Each beat of a group takes `slower` longer than the last.
 export const laughs = Object.freeze({
@@ -29,7 +30,8 @@ function group({ slot, beat, slower, most, loud }, key, k) {
 
 // All from 0 to 1: `pulse` is the burst of this moment, `voice` how far the
 // group holds the mouth open, `air` what is left of the breath, `gasp` the open
-// mouth of the intake and `mirth` how hard the face laughs altogether.
+// mouth of the intake and `mirth` how hard the face laughs altogether. `shut`
+// is how far the first bursts of a loud group squeeze the eyes shut.
 export function sampleLaugh(t, key, style = laughs.belly_laugh) {
   let k = Math.floor((t - START) / style.slot + .5), now = group(style, key, k);
   if (t < now.at) now = group(style, key, --k);
@@ -47,10 +49,14 @@ export function sampleLaugh(t, key, style = laughs.belly_laugh) {
     pulse = loud * (1 - .6 * n / bursts) * (n ? .55 + .45 * draw(key, k, 2 + n) : 1) * ramp(0, .35, x) * (1 - ramp(.35, 1, x));
     spent = .9 * (n + ramp(0, .8, x)) / bursts;
   }
+  const opens = (at, t) => ramp(at - READY, at + .14, t);
+  const squeeze = ramp(.55, .95, loud), tighter = ramp(.55, .95, next.loud);
   return {
     pulse, air: 1 - spent * (1 - intake),
-    voice: bursts ? loud * ramp(0, .14, age) * (1 - ramp(length - .25, length + .3, age)) : 0,
-    gasp: ramp(next.at - INTAKE, next.at - .5 * INTAKE, t) * (1 - ramp(next.at - .3 * INTAKE, next.at, t)),
+    voice: Math.max(bursts ? loud * opens(now.at, t) * (1 - ramp(length - .25, length + .3, age)) : 0, next.loud * opens(next.at, t)),
+    // The mouth that opened for the breath stays open for the first burst.
+    gasp: ramp(next.at - INTAKE, next.at - .4 * INTAKE, t) * (1 - opens(next.at, t)) + (age < .14 && bursts ? 1 - opens(now.at, t) : 0),
+    shut: Math.max(bursts ? squeeze * opens(now.at, t) * (1 - ramp(.35 * length, .85 * length, age)) : 0, tighter * opens(next.at, t)),
     mirth: loud * (bursts ? 1 - .3 * ramp(length, length + .8, age) : 1) * (1 - intake) + next.loud * intake,
   };
 }

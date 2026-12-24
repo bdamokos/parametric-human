@@ -7,6 +7,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
+import { finish, made } from '../shared/pose-grid.mjs';
 
 export const tau = 2 * Math.PI;
 export const gold = '#e0b478', sea = '#197e81', ink = '#202632';
@@ -31,14 +32,17 @@ export const dressedSurfaces = (socket, material) => material === skin || materi
 // index, material } and `finish` adds one draw per material. `measure(socket,
 // material)` chooses the meshes to fit against, by the name of their material
 // (Human_skin, Garment_<slot>, Hair_<style>). `frame` takes world metres to
-// socket metres for parts that build their own meshes.
-export function part(id, sockets, make, { measure = classicSurfaces } = {}) {
+// socket metres for parts that build their own meshes. A generator builds in
+// short steps. `options` lists what a recipe may set besides the colour.
+export function part(id, sockets, make, { measure = classicSurfaces, options = [] } = {}) {
   return {
-    sockets,
-    install({ figure, socket, options, addMesh, own }) {
+    sockets, options: ['color', ...options],
+    * install({ figure, socket, options, addMesh, own }) {
       const frame = figure.socket(socket).matrixWorld.clone().invert();
       const local = bone => worldPoint(figure.bones[bone]).applyMatrix4(frame).multiplyScalar(1000);
-      const surfaces = figure.lod.flat().filter(({ material }) => measure(socket, material.name)).map(mesh => {
+      const surfaces = [];
+      for (const mesh of figure.lod.flat().filter(({ material }) => measure(socket, material.name))) {
+        yield;
         const points = fittedPositions(mesh), { geometry } = mesh;
         // A rigid mesh, such as the crown of a hairstyle, keeps its vertices
         // in the space of the joint that carries it.
@@ -49,8 +53,9 @@ export function part(id, sockets, make, { measure = classicSurfaces } = {}) {
         }
         const vertices = Array.from({ length: points.length / 3 }, (_, i) =>
           new Vector3().fromArray(points, 3 * i).applyMatrix4(place).multiplyScalar(1000));
-        return { vertices, index: (geometry.userData.fullIndex ?? geometry.index).array, material: mesh.material.name };
-      });
+        surfaces.push({ vertices, index: (geometry.userData.fullIndex ?? geometry.index).array, material: mesh.material.name });
+      }
+      yield;
       // Merge the shapes of one finish into a single draw. `look` may add
       // material settings (map, opacity, side...), a `kind` for exporters
       // (lens, gem, pearl, enamel, leather, knit, felt, fabric, or screen for a
@@ -82,8 +87,8 @@ export function part(id, sockets, make, { measure = classicSurfaces } = {}) {
         addMesh(mesh);
         return mesh;
       }
-      make({ local, surfaces, recipe: figure.recipe, side: socket.endsWith('_l') ? 1 : -1, color: options.color,
-        options, finish, socket, figure, frame, addMesh, own });
+      yield* made(make({ local, surfaces, recipe: figure.recipe, side: socket.endsWith('_l') ? 1 : -1, color: options.color,
+        options, finish, socket, figure, frame, addMesh, own }));
     },
   };
 }
@@ -93,10 +98,12 @@ export const directions = Array.from({ length: count }, (_, i) => point(Math.cos
 
 // Every depth at which a line along axis `c` crosses the surfaces, as a
 // function of the other two coordinates.
-export function columns(surfaces, [a, b, c], keep = () => true) {
+export const columns = (...given) => finish(sorted(...given));
+export function* sorted(surfaces, [a, b, c], keep = () => true) {
   const { abs, min, max } = Math;
   const cells = new Map(), size = 4, cell = v => Math.floor(v / size);
   for (const { vertices, index } of surfaces) for (let k = 0; k < index.length; k += 3) {
+    if (k % 24576 === 24573) yield;
     const face = [vertices[index[k]], vertices[index[k + 1]], vertices[index[k + 2]]];
     if (!face.every(keep)) continue;
     const bounds = [a, b].map(axis => [cell(min(...face.map(p => p[axis]))), cell(max(...face.map(p => p[axis])))]);

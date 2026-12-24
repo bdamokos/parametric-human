@@ -101,7 +101,7 @@ export const shirts = {
     },
   }),
   pique_polo: upper({
-    color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
+    collared: true, color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
     extend: tails('jersey'),
     decorate(ctx) {
       const at = neckline(ctx);
@@ -111,9 +111,9 @@ export const shirts = {
   }),
   oxford_shirt: upper({
     extend: tails('oxford'),
-    color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012,
+    collared: true, color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012,
     neck: -.017, vee: .065, veeWidth: .045,
-    decorate(ctx) {
+    * decorate(ctx) {
       const { belt, neck, shoulder, options, main, trim } = ctx;
       const at = collarEdge(ctx), sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
       // Grade the closed stand from the throat. An open front follows
@@ -123,9 +123,10 @@ export const shirts = {
       const low = buttoned ? Math.min(.423, edge) : edge;
       const cut = { at, sx, sy, belt, low, face: details(ctx).face, hand: overlapSide(ctx),
         stand: oxfordStand(ctx, at, low) };
-      sewOxford(ctx, cut, main, trim, buttoned);
-      turndown(ctx, cut, main, trim, buttoned, make => {
-        const part = sew(ctx, make);
+      yield* sewOxford(ctx, cut, main, trim, buttoned);
+      yield;
+      yield* turndown(ctx, cut, main, trim, buttoned, function* (make) {
+        const part = yield* sew(ctx, make);
         fitStand(ctx, part);
         return part;
       });
@@ -140,7 +141,7 @@ export const shirts = {
   }),
   camp_shirt: upper({
     extend: tails('camp'),
-    color: '#bf724f', trim: '#985236', weave: 'linen', sleeve: .77, ease: .016, neck: -.022, vee: .071,
+    collared: true, color: '#bf724f', trim: '#985236', weave: 'linen', sleeve: .77, ease: .016, neck: -.022, vee: .071,
     decorate(ctx) {
       const at = neckline(ctx);
       placket(ctx, { dye: ctx.main, count: 5, long: true, buttons: horn, width: .026 });
@@ -149,7 +150,7 @@ export const shirts = {
     },
   }),
   western_shirt: upper({
-    color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, ease: .009, neck: -.012, vee: .012, tucked: true,
+    collared: true, color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, ease: .009, neck: -.012, vee: .012, tucked: true,
     decorate(ctx) {
       const at = neckline(ctx);
       placket(ctx, { dye: ctx.trim, count: 7, width: .032, buttons: null });

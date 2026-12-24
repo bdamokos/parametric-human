@@ -61,11 +61,14 @@ test('a group rests calm rather than cross, and its look reaches the faces', () 
   const cross = mean(plain, ({ morphs }) => +((morphs.expr_brow_furrow ?? 0) > .05 || (morphs.expr_lid_tighten ?? 0) > .1));
   assert.ok(cross > .05 && cross < .4, 'cross at rest: ' + cross);
   assert.ok(mean(folded, ({ face }) => face.inner_fold) - mean(plain, ({ face }) => face.inner_fold) > .8, 'folded eyes');
+  const root = person => appearanceOf(person).face.nose_root, unfolded = samplePeople({ count: 200, seed: 6, look: { fair: 0, coiled: 0, folded: .6 } }).filter(({ look }) => !look.folded);
+  const [low, usual] = [true, false].map(broad => unfolded.filter(({ look }) => !!look.broad === broad));
+  assert.ok(low.length > 25 && usual.length > 15 && mean(usual, root) - mean(low, root) > .4, 'a low nose without the fold');
 });
 
-test('a fold of the eyes changes nobody but in the face', () => {
+test('a fold of the eyes changes nobody but in the face and the colour of hair and eyes', () => {
   const [plain, folded] = [0, 1].map(share => samplePeople({ count: 60, seed: 6, children: .3, look: { folded: share } }));
-  const body = ({ look, ...person }) => ({ ...person, look: { ...look, folded: null } }), clothes = ({ face, morphs, ...recipe }) => recipe;
+  const body = ({ look, ...person }) => ({ ...person, look: { ...look, folded: null, broad: null } }), clothes = ({ face, morphs, irisHex, brows, hair, facialHair, ...recipe }) => ({ ...recipe, hair: hair?.id, density: brows.density, beard: facialHair?.id });
   assert.deepEqual(folded.map(body), plain.map(body));
   const [worn, usual] = [folded, plain].map(group => group.filter(({ look }) => look).map(one => clothes(appearanceOf(one))));
   assert.deepEqual(worn, usual);
@@ -75,8 +78,14 @@ const options = { skip: !folder && 'Set HUMAN_BASES to a folder with the adult b
 
 test('a beard turns white before the head, and the brows after it', options, async () => {
   const base = await loadHuman(join(folder, 'male_base.glb'));
-  // Share of the hairs that are light, on somebody whose hair was black.
-  const white = ({ material, geometry: { attributes: { color } } }) => Array.from({ length: color.count }, (_, i) => material.color.r * color.getX(i) > .15).filter(Boolean).length / color.count;
+  // Share of the hairs that are light, on somebody whose hair was black. The
+  // hairs of a beard are in its texture.
+  const fibres = (pixels, tint) => {
+    let all = 0, light = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 250) all++, light += tint * (pixels[i] / 255) ** 2.2 > .15;
+    return light / all;
+  };
+  const white = ({ material, geometry: { attributes: { color } } }) => material.map ? fibres(material.map.image.data, material.color.r) : Array.from({ length: color.count }, (_, i) => material.color.r * color.getX(i) > .15).filter(Boolean).length / color.count;
   for (const age of [25, 58, 70]) {
     const human = assembleHuman(base, { level: 'preview', age, hair: { id: 'short', color: '#222222' }, facialHair: 'trim', brows: { color: '#222222' } }), { grey } = human.years;
     const [beard, brows] = [/facial_hair/, /brow_fibres/].map(name => white(human.lod[0].find(mesh => name.test(mesh.name))));

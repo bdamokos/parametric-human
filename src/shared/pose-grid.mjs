@@ -1,4 +1,100 @@
-let wanted = null;
+let wanted = null, hurry = false;
+
+// A solver may be a generator, which goes on in small steps. A step hands back
+// nothing when there is more to do, or a promise while it waits for a worker.
+// Whoever needs the shape at once finishes it here and now: `hurried` tells the
+// solver not to wait. The same goes for whoever comes back before the promise
+// has settled, as a plain loop does: it would never hear from a worker.
+export const hurried = () => hurry;
+export function finish(work) {
+  const before = hurry;
+  hurry = true;
+  try {
+    let step;
+    while (!(step = work.next()).done);
+    return step.value;
+  } finally {
+    hurry = before;
+  }
+}
+
+// What a call hands back, which may take short steps to make.
+export function* made(work) {
+  return typeof work?.next === 'function' ? yield* work : work;
+}
+
+// The rows of a picture, some fifty thousand texels at a time.
+export function* rows(height, visit, width = height) {
+  const most = Math.max(1, Math.floor(49152 / width));
+  for (let y = 0; y < height; y++) {
+    if (y && y % most === 0) yield;
+    visit(y);
+  }
+}
+
+// Remembers what a job waits for until that has settled.
+function waits(job, promise) {
+  const until = job.until = promise.then(() => { if (job.until === until) job.until = null; });
+}
+
+// Work that several may ask for. The next one takes it up from where it is, or
+// waits for the same worker.
+export function* shared(begun, key, begin) {
+  if (!begun.has(key)) begun.set(key, { work: begin(), until: null });
+  const job = begun.get(key);
+  while (job.work) {
+    const { until } = job;
+    if (until && !hurry) {
+      yield until;
+      if (job.until !== until) continue;
+    }
+    job.until = null;
+    let step;
+    try { step = job.work.next(); } catch (error) {
+      begun.delete(key);
+      throw error;
+    }
+    if (step.done) Object.assign(job, { work: null, value: step.value });
+    else if (step.value) waits(job, step.value);
+    else yield;
+  }
+  begun.delete(key);
+  return job.value;
+}
+
+// Several pieces of work, a few open at a time. The first that does not wait
+// takes the next step, so without workers they are done one after the other.
+export function* together(works, most = 8) {
+  const rest = works[Symbol.iterator](), open = [];
+  for (let more = true; ;) {
+    while (more && open.length < most) {
+      const { done, value } = rest.next();
+      if (done) more = false;
+      else open.push({ work: value, until: null });
+    }
+    if (!open.length) return;
+    const free = () => open.find(({ until }) => !until || hurry);
+    let job = free();
+    if (!job) {
+      yield Promise.race(open.map(({ until }) => until));
+      job = free() ?? open[0];
+    }
+    job.until = null;
+    const { done, value } = job.work.next();
+    if (done) open.splice(open.indexOf(job), 1);
+    else if (value) waits(job, value);
+    yield;
+  }
+}
+
+// Notes a shape that is not solved yet for whoever only asks what is missing,
+// as a solver in short steps. False while the shape itself is asked for.
+export function missing(owner, key, solve) {
+  if (!wanted) return false;
+  if (!wanted.has(owner)) wanted.set(owner, new Map());
+  wanted.get(owner).set(key, solve());
+  return true;
+}
 
 // Cloth solved at fixed poses and blended between them. A shell is simulated
 // at the corners of a grid over the few angles that shape it, each corner the
@@ -19,24 +115,18 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
   }
   // Solve a corner, or take up what was begun ahead of time.
   function* work(key, at) {
-    let job = started.get(key) ?? solve(Array.from(at, (i, a) => axes[a][i]));
-    if (typeof job?.next === 'function') {
-      started.set(key, job);
-      let step;
-      while (!(step = job.next()).done) {
-        yield;
-        if (corners.has(key)) return;
-      }
-      started.delete(key);
-      job = step.value;
-    }
-    corners.set(key, job);
+    if (corners.has(key)) return;
+    const shape = yield* shared(started, key, function* () {
+      const shape = solve(Array.from(at, (i, a) => axes[a][i]));
+      return typeof shape?.next === 'function' ? yield* shape : shape;
+    });
+    if (!corners.has(key)) corners.set(key, shape);
   }
   function corner(at) {
     const key = keyOf(at);
     if (!corners.has(key)) {
-      if (wanted) return void (wanted.has(solve) ? wanted.get(solve) : wanted.set(solve, new Map()).get(solve)).set(key, work(key, Int32Array.from(at)));
-      for (const _ of work(key, at));
+      if (missing(solve, key, () => work(key, Int32Array.from(at)))) return;
+      finish(work(key, at));
     }
     return corners.get(key);
   }
@@ -44,13 +134,12 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
     const shape = corner(at);
     if (shape) visit(shape, weight);
   }
-  // Every corner still to solve, the nearest to a pose first, handing back
-  // after each short step.
+  // Every corner still to solve, the nearest to a pose first, in short steps.
   function* ahead(values) {
     let all = [[]];
     for (const size of sizes) all = all.flatMap(at => Array.from({ length: size }, (_, i) => [...at, i]));
     const away = at => Math.hypot(...at.map((i, a) => (axes[a][i] - values[a]) / Math.max(1, axes[a].at(-1) - axes[a][0]) * sizes[a]));
-    for (const at of all.sort((p, q) => away(p) - away(q))) if (!corners.has(keyOf(at))) yield* work(keyOf(at), at);
+    yield* together(all.sort((p, q) => away(p) - away(q)).filter(at => !corners.has(keyOf(at))).map(at => work(keyOf(at), at)));
   }
   // The solved shapes around a pose and their weights. Beyond the grid the
   // outermost shape holds, unless the axis closes on itself.
@@ -98,6 +187,8 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
   }
   return {
     around, ahead,
+    // Solve what one pose needs, in short steps.
+    * ready(values) { yield* together(unsolved(() => around(values, () => {}, 1))); },
     blend(values, out) {
       out.fill(0);
       around(values, (shape, weight) => { for (let k = 0; k < out.length; k++) out[k] += weight * shape[k]; });
@@ -108,13 +199,27 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
 }
 
 // The shapes that come up for the first time in what `run` does, each as a
-// solver in short steps. Until then they are left out.
+// solver in short steps. Until then they are left out. Once one is missing,
+// what rests on it has to wait and can be spared: `incomplete` tells.
+export const incomplete = () => Boolean(wanted?.size);
 export function unsolved(run) {
+  const before = wanted;
   wanted = new Map();
   try {
     run();
     return [...wanted.values()].flatMap(jobs => [...jobs.values()]);
   } finally {
-    wanted = null;
+    wanted = before;
+  }
+}
+// The same for work in short steps. Whatever happens between them is not asked for.
+export function* asking(work) {
+  const jobs = new Map();
+  for (;;) {
+    let step;
+    wanted = jobs;
+    try { step = work.next(); } finally { wanted = null; }
+    if (step.done) return [...jobs.values()].flatMap(jobs => [...jobs.values()]);
+    yield step.value;
   }
 }

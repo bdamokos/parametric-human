@@ -77,7 +77,7 @@ function bentHead({ skeleton }, eyes, least) {
 // (including the attachment samples) and the existing pose basis. Project new
 // midpoints using the two tangent planes, avoiding changes to the eyelid
 // clearance.
-export function refineSkin(mesh, eyes, { all = true, hands, also, least = 5e-5, passes = 2 } = {}) {
+export function* refineSkin(mesh, eyes, { all = true, hands, also, least = 5e-5, passes = 2 } = {}) {
   const source = mesh.geometry, n = source.attributes.position.count, bent = bentHead(mesh, eyes, least), rounds = [];
   if (all) rounds.push(null);
   else if (hands) rounds.push(() => (a, b) => hands(a) && hands(b));
@@ -86,10 +86,11 @@ export function refineSkin(mesh, eyes, { all = true, hands, also, least = 5e-5, 
     const bends = bent(now), asked = also?.(now);
     return (a, b) => bends(a, b) || !!asked?.(a, b);
   });
-  const { geometry, edges } = divide(source, eyes, rounds);
+  const { geometry, edges } = yield* divide(source, eyes, rounds);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   geometry.userData.sourceIndex = source.index;
+  geometry.userData.sourceFull = source.userData.fullIndex;
   mesh.geometry = geometry;
   let restore;
   return {
@@ -119,10 +120,32 @@ function lengthen({ array, itemSize, normalized }, edges, joint = false) {
   return new BufferAttribute(values, itemSize, normalized);
 }
 
+// Figures of one base ask for the same midpoints. While one of them is there, the
+// next takes its edges and the targets lengthened by them, 60 MB, as they are.
+const common = [], targets = new WeakMap();
+function midpoints(ends) {
+  let edges;
+  for (let k = common.length - 1; k >= 0; k--) {
+    const known = common[k].deref();
+    if (!known) common.splice(k, 1);
+    else if (known.length === ends.length / 2 && known.every(([a, b], i) => a === ends[2 * i] && b === ends[2 * i + 1])) edges = known;
+  }
+  if (!edges) {
+    edges = Array.from({ length: ends.length / 2 }, (_, k) => [ends[2 * k], ends[2 * k + 1]]);
+    common.push(new WeakRef(edges));
+    targets.set(edges, new WeakMap());
+  }
+  const made = targets.get(edges);
+  return { edges, longer(target) {
+    if (!made.has(target)) made.set(target, lengthen(target, ends));
+    return made.get(target);
+  } };
+}
+
 // Number the midpoints of the edges in the triangles `list` from n on, all of
 // them or those that `keep(a, b)` picks. Returns their ends and `cut`, which
 // divides any triangles between the same n vertices to match.
-function halve(list, n, keep) {
+function* halve(list, n, keep) {
   // The edges from each vertex to a higher one form a chain; 0 ends it.
   const first = new Int32Array(n), next = new Int32Array(list.length + 1), high = new Int32Array(list.length + 1), middle = new Int32Array(list.length + 1);
   const edges = new Uint32Array(2 * list.length);
@@ -134,6 +157,7 @@ function halve(list, n, keep) {
     return e;
   }
   for (let k = 0; k < list.length; k++) {
+    if (!(k % 32768)) yield;
     const a = list[k], b = list[k % 3 === 2 ? k - 2 : k + 1], low = Math.min(a, b);
     if (find(a, b)) continue;
     high[++known] = Math.max(a, b);
@@ -171,21 +195,23 @@ function halve(list, n, keep) {
 // accessories fit the whole, untucked body, so that is divided along, and its
 // shape decides the curve. Returns the ends of the edges too, one pair per new
 // vertex.
-function divide(source, eyes, rounds) {
+function* divide(source, eyes, rounds) {
   const geometry = new BufferGeometry(), { fullIndex, fullPosition } = source.userData, start = source.attributes.position.count, split = [];
   let { position, normal, skinIndex, skinWeight } = source.attributes, index = source.index.array, full = fullIndex?.array;
   let whole = fullPosition === position ? undefined : fullPosition;
   const p = new Vector3(), q = new Vector3(), aNormal = new Vector3(), bNormal = new Vector3(), centre = new Vector3();
   for (const round of rounds) {
     const n = position.count, body = whole ?? position, keep = round?.({ position: body, normal, skinIndex, skinWeight });
-    const { edges, cut } = halve(keep && full || index, n, keep), blend = skinBlender({ skinIndex, skinWeight });
+    const { edges, cut } = yield* halve(keep && full || index, n, keep), blend = skinBlender({ skinIndex, skinWeight });
     index = cut(index);
     full &&= cut(full);
+    yield;
     split.push(edges);
     [position, normal] = [position, normal].map(a => lengthen(a, edges));
     [skinIndex, skinWeight] = [skinIndex, skinWeight].map(a => lengthen(a, edges, true));
     whole &&= lengthen(whole, edges);
     for (let k = 0; k < edges.length; k += 2) {
+      if (!(k % 8192)) yield;
       const i = edges[k], j = edges[k + 1], id = n + k / 2, skin = blend([[i, .5], [j, .5]]);
       for (let b = 0; b < skinIndex.itemSize && b < skin.length; b++) {
         skinIndex.setComponent(id, b, skin[b][0]);
@@ -210,11 +236,18 @@ function divide(source, eyes, rounds) {
   const done = { position, normal, skinIndex, skinWeight };
   for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, done[name] ?? lengthen(attribute, ends, name === 'skinFold'));
   geometry.morphTargetsRelative = source.morphTargetsRelative;
-  for (const [name, attributes] of Object.entries(source.morphAttributes)) geometry.morphAttributes[name] = attributes.map(a => lengthen(a, ends));
+  yield;
+  const { edges, longer } = midpoints(ends);
+  for (const [name, attributes] of Object.entries(source.morphAttributes)) {
+    const targets = geometry.morphAttributes[name] = [];
+    for (const attribute of attributes) {
+      if (!(targets.length % 8)) yield;
+      targets.push(longer(attribute));
+    }
+  }
   geometry.setIndex(new (index.some(i => i >= 65535) ? Uint32BufferAttribute : Uint16BufferAttribute)(index, 1));
   if (full) geometry.userData.fullIndex = new Uint32BufferAttribute(full, 1);
   if (whole) geometry.userData.fullPosition = whole;
-  const edges = Array.from({ length: ends.length / 2 }, (_, k) => [ends[2 * k], ends[2 * k + 1]]);
   if (geometry.attributes.skinFold) linkFolds(geometry, edges, start);
   return { geometry, edges };
 }

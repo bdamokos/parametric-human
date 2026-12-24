@@ -4,6 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { drapes } from '../shared/cloth.mjs';
 import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, letGo, nearRail, nearThigh, relaxFingers, restHand, roundThigh } from '../shared/lap-hands.mjs';
+import { incomplete } from '../shared/pose-grid.mjs';
 import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
@@ -155,7 +156,9 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     const delta = target.y - start.position.y;
     target.y += ramp(1 - release, 0, .14) * .5 * (Math.hypot(delta, .045 * L) - delta);
   }
-  const thigh = assistance === 'thigh_push', height = settling ? .029 * (1 - (2 * release - 1) ** 4) : (thigh ? .10 : .16) * Math.sin(Math.PI * release);
+  // The hand comes up first and travels then, so the fingers stay out of a coat on the lap.
+  const early = (Math.hypot(Math.sqrt(release), .05) - .05) / (Math.hypot(1, .05) - .05);
+  const thigh = assistance === 'thigh_push', height = settling ? .029 * (1 - (2 * release - 1) ** 4) : (thigh ? .10 : .16) * Math.sin(Math.PI * early);
   const away = thigh ? roundThigh(start, chain) : Y.clone().addScaledVector(across, .4).normalize();
   const lift = (thigh ? away : Y).clone().multiplyScalar(L * height).addScaledVector(Y, L * .08 * Math.sin(Math.PI * rest));
   // Turn the palm and drape the fingers ahead of wrist contact.
@@ -180,12 +183,14 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
     setWorld(rig[side].forearm, forearm);
     rig[side].arm.b.updateWorldMatrix(true, true);
   }
-  const worn = drapes.get(skeleton), clothes = clothedBody(skeleton, worn?.lay()), hands = {};
-  for (const side of sides) hands[side] = supportHand(skeleton, rig, side, plan, motion, body, clothes);
+  const worn = drapes.get(skeleton), level = worn?.lay(), hands = {};
+  // Whoever looks for missing folds comes again once the lap has them.
+  const clothes = incomplete() ? null : clothedBody(skeleton, level);
+  for (const side of sides) hands[side] = clothes ? supportHand(skeleton, rig, side, plan, motion, body, clothes) : { position: at(rig[side].hand.b), contact: null, gap: null };
   // A released arm clears the clothes and ends at its rest pose. The hands
   // leave the lap upwards, so contact at the sides eases in once they are past.
   const free = side => ramp(hands[side].release ?? 0, .55, 1);
-  solveArmClearance(skeleton, { left: free('left'), right: free('right') });
+  if (clothes) solveArmClearance(skeleton, { left: free('left'), right: free('right') });
   for (const side of sides) {
     if (hands[side].release) hands[side].position = at(rig[side].hand.b);
     delete hands[side].release;

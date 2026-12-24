@@ -5,6 +5,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { poseWalk } from './footstep-pose.mjs';
 import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
 import { giveBack, lend } from './loan.mjs';
+import { sampleMotorNoise } from './motor-variability.mjs';
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
@@ -13,13 +14,23 @@ const DEG = 180 / Math.PI, AHEAD = .3, CURL = 8, SLANTS = [30, 45, 60, 80].map(a
 // Joints to skin, as shares of the length of the palm.
 const PALM = .275, THUMB = .15;
 // How far out the elbow of a folded arm turns. Further, it would meet a wall
-// 5 cm behind the rail.
-const WIDE = .55;
-// Shoulder to wrist, as a share of the arm: nearly straight at the start of a
-// hold, and folded as far as an elbow goes with ease.
-const FAR = .98, FOLD = .36;
+// 5 cm behind the rail. Beside a body that a hand keeps up with it stays close.
+const WIDE = .55, CLOSE = .25;
+// Shoulder to wrist, as a share of the arm: at the start of a hold with the
+// elbow bent by some 50 degrees, at arm's length, and folded as far as an elbow
+// goes with ease.
+const EASY = .88, FAR = .98, FOLD = .36;
+// The same as the hand first comes to a rail that climbs: near the body, where
+// the rail is still low.
+const NEAR = .84;
+// How far back the upper arm goes in a hold up a stair.
+const BACK = 40 / DEG;
+// How far ahead of the shoulder the last hold up a stair ends, in arm lengths.
+const LEAVE = .55;
 // How far the grip opens while the hand slides to the next hold.
 const GIVE = .4;
+// How open a sliding hand is, and the time in seconds in which it slows down.
+const LOOSE = .5, SLOW = .18;
 // The least drop from the shoulder to the rail, in arm lengths: beside the body
 // and half an arm further on.
 const DROP = { beside: .33, ahead: .12 };
@@ -82,11 +93,12 @@ const linksOf = (skeleton, key) => {
 };
 const arm = (skeleton, side) => ['clavicle', 'upperarm', 'lowerarm', 'hand'].map(n => skeleton.getBoneByName(n + '_' + side));
 
-export function planHandrail({ skeleton, route, points, radius = .02, side, grip: style } = {}) {
+export function planHandrail({ skeleton, route, points, radius = .02, side, grip: style, seed = 0, variability = 1 } = {}) {
   if (!skeleton || !route?.steps) throw new TypeError('Expected a skeleton and a planned route');
   if (!(radius >= .01 && radius <= .04)) throw new RangeError('Expected a rail radius from 0.01 to 0.04 m');
   if (side !== undefined && side !== 'left' && side !== 'right') throw new RangeError('Expected the left or right hand');
   if (style !== undefined && style !== 'slide' && style !== 'hold') throw new RangeError("Expected the grip 'slide' or 'hold'");
+  if (!(variability >= 0 && variability <= 3)) throw new RangeError('Expected variability from 0 to 3');
   giveBack(skeleton);
   const rail = measure(points), saved = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
   const n = Math.ceil(route.duration / STEP) + 1, pose = i => poseWalk(skeleton, route, Math.min(route.duration, i * STEP), { arms: false });
@@ -105,23 +117,33 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   const last = i => Math.min(n - 1, i), middle = i => shoulders.l[last(i)].clone().lerp(shoulders.r[last(i)], .5);
   const beside = i => nearest(rail, path[last(i)]).s;
   const reach = (i, s) => grip(plan, s, middle(i)).wrist.distanceTo(path[last(i)]) / length;
-  // Furthest hold ahead that leaves the elbow a little bent.
+  const { weaker, strength = 2, balance = 1 } = route.walker ?? {}, sure = !(weaker || strength < 1.1 || balance < .7);
+  const climbs = forward * (rail.list.at(-1).y - rail.list[0].y) > .2 * rail.length;
+  const slides = (style ?? (climbs ? 'hold' : 'slide')) === 'slide';
+  // Only a hand that holds on the way down needs a folded elbow so far out.
+  plan.wide = climbs || slides ? CLOSE : WIDE;
+  // No two holds are alike: from -1 to 1.
+  const vary = (count, channel) => variability * clamp(.6 * sampleMotorNoise(count, { seed, channel, slowest: 1 }).value, -1, 1);
+  // The way up leaves time for a hold taken with the elbow well bent. On the way
+  // down the arm has to stretch for it.
+  const far = () => climbs ? EASY + .05 * vary(plan.holds.length, 90) : FAR;
   const ahead = i => {
-    const s = beside(i), body = middle(i);
-    let d = .8 * length;
-    while (d > -.2 * length && !(reach(i, s + forward * d) < FAR)) d -= .04 * length;
+    const s = beside(i), body = middle(i), easy = far();
+    let d = (climbs ? 1 : .8) * length;
+    while (d > -.2 * length && !(reach(i, s + forward * d) < easy)) d -= .04 * length;
     const to = clamp(s + forward * d, .05, rail.length - .05);
     // Not across the body.
     if (pointAt(rail, to).sub(body).dot(path[last(i)].clone().sub(body).setY(0)) < 0) return null;
-    return reach(i, to) < FAR + .01 ? to : null;
+    return reach(i, to) < easy + .01 ? to : null;
   };
-  // Let go before the hip comes up to the hand, so that the elbow never goes far
-  // back, at arm's length, or with the arm folded up. Someone sure of foot comes
-  // down too fast for that, and stays until the body is level with the hand.
-  const { weaker, strength = 2, balance = 1 } = route.walker ?? {}, sure = !(weaker || strength < 1.1 || balance < .7);
-  const climbs = forward * (rail.list.at(-1).y - rail.list[0].y) > .2 * rail.length;
-  const passed = (i, s, part = climbs ? .1 : sure ? .04 : .17) => forward * (s - beside(i)) < part * length;
-  const tired = (i, s) => passed(i, s) || reach(i, s) > FAR + .01 || reach(i, s) < FOLD;
+  // Up a stair the hand stays until the elbow is well behind the body.
+  // Down a stair and on the level it lets go before the elbow goes far back.
+  const passed = (i, s, part = sure ? .04 : .17) => forward * (s - beside(i)) < part * length;
+  const pulled = (i, s) => {
+    const { wrist, run } = grip(plan, s, middle(i)), to = wrist.clone().sub(path[last(i)]);
+    return Math.acos(Math.min(1, to.length() / length)) - Math.atan2(to.dot(run.setY(0).normalize()), -to.y) > BACK + .15 * vary(plan.holds.length, 91);
+  };
+  const spent = (i, s) => climbs ? pulled(i, s) : passed(i, s), tired = (i, s) => spent(i, s) || reach(i, s) > FAR + .01 || reach(i, s) < FOLD;
   // How the hand lies on the rail: the slant and roll a wrist can keep longest.
   const ways = SLANTS.flatMap(slant => ROLLS.flatMap(roll => WINGS.map(wing => ({ slant, roll, wing }))));
   const settle = (from, s) => {
@@ -145,10 +167,10 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     let best;
     for (let near = 0; near < 4; near++) {
       const at = s - forward * .05 * near;
-      if (near && passed(i, at)) break;
+      if (near && spent(i, at)) break;
       const way = settle(i, at);
       if (!best || way.end > best.end + 2) best = { ...way, s: at };
-      if (best.end >= n - 1 || passed(best.end, best.s)) break;
+      if (best.end >= n - 1 || spent(best.end, best.s)) break;
     }
     return best;
   };
@@ -156,7 +178,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   // cheapest path through what is comfortable at each moment and near to the last.
   const stroll = (from, at) => {
     const keys = [], turned = (a, b) => Math.abs(a.slant - b.slant) + Math.abs(a.roll - b.roll) + .5 * Math.abs(a.wing - b.wing);
-    for (let i = from; i < n && !passed(i, at(i)); i += 4) {
+    for (let i = from; i < n && !passed(i, at(i), 0); i += 4) {
       pose(i);
       const last = keys.at(-1);
       keys.push(ways.map(o => {
@@ -174,24 +196,28 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     const [slant, roll, wing] = ['slant', 'roll', 'wing'].map(key => path.map(mean(key)));
     return { from: from + 4 * start, end: from + 4 * (stop < 0 ? path.length - 1 : stop - 1), way: time => { const x = (time / STEP - from) / 4; return { slant: read(slant, x), roll: read(roll, x), wing: read(wing, x) }; } };
   };
-  const MOVE = Math.round(.55 / STEP), REACH = Math.round(.8 / STEP), HOLD = Math.round(.4 / STEP);
+  const MOVE = Math.round(.55 / STEP), REACH = Math.round(.8 / STEP), COME = Math.round(.65 / STEP), HOLD = Math.round(.4 / STEP);
   // A hand moves on while both feet carry the body, and holds while one does.
+  // Someone sure of foot who climbs uses the whole reach of the arm instead.
   const both = route.steps.map((step, i) => [i ? route.steps[i - 1].land : 0, step.lift]);
-  // A short way takes it less time than a long one, and someone who needs the
-  // rail hurries back to it.
-  const moving = (s, on) => clamp(.2 + .7 * Math.abs((ahead(Math.round(on / STEP)) ?? s) - s), .25, sure ? .6 : .4);
+  // A short way takes it less time than a long one. Up a stair there is time, on
+  // the way down the rail drops out of reach.
+  const [least, more, most] = climbs ? [.3, .4, sure ? .6 : .5] : [.2, .7, sure ? .6 : .4];
+  const moving = (s, on) => clamp(least + more * Math.abs((ahead(Math.round(on / STEP)) ?? s) - s), climbs ? .4 : .25, most);
   const span = ([a, b], s) => {
-    const middle = (a + b) / 2, half = moving(s, middle + .2) / 2;
+    const middle = (a + b) / 2, half = moving(s, middle + (climbs ? .28 : .2)) / 2;
     return [middle - half, middle + half].map(t => Math.round(t / STEP));
   };
   const onwards = (i, end, s) => {
+    if (climbs && sure) return [end, end + Math.round(moving(s, end * STEP + .5) / STEP)];
     const all = both.filter(([a, b]) => (a + b) / 2 / STEP > i && a / STEP < end + 10).map(pair => span(pair, s)).filter(([out, on]) => out <= end && forward * ((ahead(on) ?? s) - s) > .05);
-    return all.findLast(([out]) => out >= i + HOLD && !passed(out, s, .25)) ?? all.findLast(([out]) => out >= i + HOLD) ?? all.findLast(([out]) => out >= i + 7);
+    return all.findLast(([out]) => out >= i + HOLD && (climbs || !passed(out, s, .25))) ?? all.findLast(([out]) => out >= i + HOLD) ?? all.findLast(([out]) => out >= i + 8);
   };
-  // The last hold ends well before the hip, as the arm then has to come out from
-  // behind the rail, and with both feet down for someone who needs it.
+  // The last hold ends beside the body, where the arm hangs down, and with both
+  // feet down for someone who needs it. Up a stair the shoulder is close above
+  // the rail, and the hand leaves while the elbow is still beside the body.
   const leaving = (i, end, s) => {
-    for (let j = i; j < end; j++) if (passed(j, s, .28)) end = j;
+    for (let j = climbs ? i + HOLD : i; j < end; j++) if (passed(j, s, climbs ? LEAVE : .25)) end = j;
     const pair = !sure && both.findLast(([a]) => a / STEP <= end && a / STEP >= i + 5);
     return pair ? Math.min(end, Math.round((pair[0] + pair[1]) / 2 / STEP)) : end;
   };
@@ -200,23 +226,55 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   for (; i < n; i++) if ((s = ahead(i)) !== null && !passed(i, s)) break;
   let free = 0;
   // Up a stair a hand reaches ahead and holds while the body comes after it.
-  // Elsewhere someone sure of foot lets a loose hand run along and others hold on.
-  if ((style ?? (climbs || !sure ? 'hold' : 'slide')) === 'slide') {
+  // Elsewhere a loose hand runs along.
+  if (slides) {
     // The hand keeps a little ahead of the body and does not swing with the shoulder.
     const mean = list => list.map((_, j) => { let sum = 0; for (let k = -8; k <= 8; k++) sum += list[clamp(j + k, 0, n - 1)]; return sum / 17; });
     // It slows down towards an end of the rail and does not stop dead.
     const ease = d => (d + Math.hypot(d, .1)) / 2, within = s => clamp(rail.length - .05 - ease(rail.length - .05 - (.05 + ease(s - .05))), .05, rail.length - .05);
-    const line = mean(mean(path.map((_, j) => beside(j)))).map(s => within(s + forward * AHEAD * length)), at = j => line[last(j)];
+    const even = mean(mean(path.map((_, j) => beside(j))));
+    // As a foot lets the body down the hand closes and slows, harder for someone
+    // who needs the rail, and never twice the same.
+    const slows = route.steps.flatMap(({ lift, land }, j) => {
+      const [a, b] = [lift, land].map(t => last(Math.round(t / STEP))), k = last(Math.round((lift + .7 * (land - lift)) / STEP));
+      const by = path[a].y - path[b].y < .05 ? 0 : clamp((sure ? .3 : .75) + (sure ? .6 : .25) * vary(j, 92));
+      return by > .1 ? [{ at: k * STEP, by, brake: .7 * by * SLOW * (even[last(k + 1)] - even[Math.max(0, k - 1)]) / 2 / STEP }] : [];
+    });
+    const lag = j => slows.reduce((sum, { at, brake }) => { const x = (j * STEP - at) / SLOW; return sum - brake * x * Math.exp(-x * x / 2); }, 0);
+    const line = even.map((s, j) => within(s + forward * AHEAD * length + lag(j))), at = j => line[last(j)];
     i = Math.max(i, REACH);
-    while (i < n && (reach(i, at(i)) > .975 || passed(i, at(i)))) i++;
+    while (i < n && (reach(i, at(i)) > .975 || passed(i, at(i), 0))) i++;
     const slide = stroll(i, at);
     if (slide && slide.end - slide.from >= 10) {
       const { from, end, way } = slide;
-      plan.holds.push({ s: at(from), line, way, from: from * STEP, move: Math.min(from, REACH) * STEP, until: end < n - 1 ? end * STEP : Infinity });
+      plan.holds.push({ s: at(from), line, way, firm: time => Math.max(0, ...slows.map(({ at, by }) => by * smooth(1.5 - Math.abs(time - at) / SLOW / 1.6))), touch: from * STEP, from: from * STEP, move: Math.min(from, REACH) * STEP, until: end < n - 1 ? end * STEP : Infinity });
     }
     i = n;
   }
-  let late = false;
+  // The hand comes to the rail beside the walking body, glides on with it and
+  // stops where the first hold can last longest.
+  const glide = (first, near = NEAR) => {
+    const ways = [];
+    const even = path.map((_, j) => beside(j)).map((_, j, list) => { let sum = 0; for (let k = -6; k <= 6; k++) sum += list[clamp(j + k, 0, n - 1)]; return sum / 13; });
+    for (let on = first + 9; on < Math.min(n - 1, first + 36); on += 3) {
+      const most = ahead(on), shift = [0];
+      if (most === null) continue;
+      for (let j = on; j > Math.max(MOVE, first - 6); j--) shift.push(shift.at(-1) + (even[j] - even[j - 1]) * (1 - smooth((j - 1 - on) * STEP / .5 + 1)));
+      for (let to = most, touch = on; forward * (to - beside(on)) > .1 * length && touch > first; to -= forward * .03) {
+        touch = on - Math.max(0, shift.findIndex((by, j) => { const s = to - by; return j + 1 === shift.length || s < .05 || s > rail.length - .05 || reach(on - j - 1, s - (shift[j + 1] - by)) > near; }));
+        let end = on;
+        while (end < n - 1 && !tired(end, to)) end++;
+        if (on - touch > 6) ways.push({ on, to, touch, stay: end - on, late: Math.max(0, touch - first - 6), shift });
+      }
+    }
+    // The wrist may tire before the arm does.
+    const worth = ({ stay, late }) => stay - 2 * late - 3 * Math.max(0, HOLD - stay);
+    const best = ways.sort((a, b) => worth(b) - worth(a)).slice(0, 6).find(({ on, to, stay }) => take(on, to).end - on > .75 * stay);
+    if (!best) return near < far() ? glide(first, near + .06) : null;
+    return { ...best, line: Array.from({ length: n }, (_, j) => -best.shift[clamp(best.on - j, 0, best.on - best.touch)]) };
+  };
+  const lead = climbs && i < n && glide(i);
+  if (lead) { i = lead.on; s = lead.to; }
   while (i < n) {
     if (plan.holds.length && i - free > 2 * MOVE) break;
     if (s === null) { s = ahead(++i); continue; }
@@ -224,25 +282,29 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     // A hold too short to be one: reach again a little later.
     if (end < n - 1 && end - i < 5) { s = ahead(i += 2); continue; }
     const span = onwards(i, end, at);
-    // A first hold that would end over one leg, or at once, is taken a little later.
-    if (!late && !plan.holds.length && end < n - 1 && !(span?.[0] > i + 10)) {
-      const later = both.map(([a, b]) => Math.round(((a + b) / 2 + .2) / STEP)).find(on => on > i), to = later && ahead(later);
-      if (to && (!span || (onwards(later, take(later, to).end, to)?.[0] ?? 0) - later > span[0] - i + 10)) { late = true; i = later; s = to; continue; }
-    }
     const [out, on] = span ?? [end, end + Math.round(moving(at, end * STEP + .4) / STEP)], next = end < n - 1 ? ahead(on) : null, stays = next === null || forward * (next - at) < .05;
-    plan.holds.push({ s: at, slant, roll, wing, from: i * STEP, move: (plan.holds.length ? i - free : Math.min(i, REACH)) * STEP,
+    const glides = lead && !plan.holds.length, touch = glides ? lead.touch : i, from = i * STEP;
+    plan.holds.push({ s: at, slant, roll, wing, touch: touch * STEP, from, move: (plan.holds.length ? i - free : Math.min(touch, glides ? COME : REACH)) * STEP,
+      ...glides && { line: lead.line.map(by => at + by), way: () => ({ slant, roll, wing }), firm: time => smooth((time - from + .25) / .3) },
       until: end < n - 1 ? (stays ? end : out) * STEP : Infinity });
     if (stays) break;
     free = out; i = on; s = next;
   }
-  const final = plan.holds.at(-1);
-  if (final && !final.line && final.until < Infinity) final.until = STEP * leaving(Math.round(final.from / STEP), Math.round(final.until / STEP), final.s);
-  // No last touch that would end as soon as it began.
+  // Someone sure of foot does not take hold once more at the top of a stair only to let go.
+  for (let final; (final = plan.holds.at(-1)) && final.slant !== undefined && final.until < Infinity; plan.holds.pop()) {
+    final.until = STEP * leaving(Math.round(final.from / STEP), Math.round(final.until / STEP), final.s);
+    if (!climbs || !sure || plan.holds.length < 2 || final.s < rail.length - .1 || final.until - final.from > (HOLD + .5) * STEP) break;
+  }
+  // No first or last touch that would end as soon as it began.
+  if (plan.holds.length > 1 && plan.holds[0].until - plan.holds[0].from < (lead ? .26 : .3)) {
+    plan.holds.shift();
+    plan.holds[0].move = Math.min(plan.holds[0].touch, REACH * STEP);
+  }
   if (plan.holds.length > 1 && Math.min(plan.holds.at(-1).until, route.duration) - plan.holds.at(-1).from < .3) plan.holds.pop();
   if (plan.holds.length) {
     // The hand comes to the first hold and leaves the last one with the body.
     const first = plan.holds[0], end = plan.holds.at(-1), when = t => path[last(Math.round(t / STEP))].clone();
-    first.shoulder = when(first.from);
+    first.shoulder = when(first.touch);
     end.shoulderAfter = when(Math.min(end.until, route.duration));
     // The fingers close round the rail until they touch it.
     const curl = (h, j, s, way) => {
@@ -252,10 +314,10 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
       return close(skeleton, plan, target);
     };
     for (const h of plan.holds) {
-      const j = last(Math.round(h.from / STEP));
+      const j = last(Math.round(h.touch / STEP));
       if (!h.line) { h.curl = curl(h, j, h.s, h); continue; }
       h.curls = [];
-      for (let k = j; k < last(Math.round(h.until / STEP)) + CURL; k += CURL) h.curls.push(curl(h, last(k), h.line[last(k)], h.way(last(k) * STEP)));
+      for (let k = j; k < last(Math.round((h.slant === undefined ? h.until : h.from) / STEP)) + CURL; k += CURL) h.curls.push(curl(h, last(k), h.line[last(k)], h.way(last(k) * STEP)));
     }
   }
   for (const [b, p, q] of saved) { b.position.copy(p); b.quaternion.copy(q); }
@@ -312,11 +374,11 @@ function hold(skeleton, plan, target, wing) {
 // and above one that trails, so it never has to cross the line to the hand.
 // Beside an arm that points sideways it hangs down and back. `wing` turns it
 // outwards.
-function elbow(skeleton, { key, length }, { run, out, wrist }, held) {
+function elbow(skeleton, { key, length, wide }, { run, out, wrist }, held) {
   const shoulder = skeleton.getBoneByName('upperarm_' + key).getWorldPosition(new Vector3());
   // As the arm folds up beside the body the elbow goes out as well as back,
   // unless it hangs so low that the forearm would lie across the rail.
-  const wing = held + Math.max(0, WIDE - held) * smooth((.9 - wrist.distanceTo(shoulder) / length) / .35) * smooth(((shoulder.y - wrist.y) / length - .35) / .2);
+  const wing = held + Math.max(0, wide - held) * smooth((.9 - wrist.distanceTo(shoulder) / length) / .35) * smooth(((shoulder.y - wrist.y) / length - .35) / .2);
   const reach = wrist.clone().sub(shoulder).normalize(), across = Y.clone().cross(run).normalize();
   const rest = Y.clone().add(run).multiplyScalar(-.25), bent = across.clone().cross(reach).add(rest.addScaledVector(reach, -rest.dot(reach))).normalize(), outward = reach.cross(bent).multiplyScalar(Math.sign(across.dot(out)));
   bent.multiplyScalar(Math.cos(wing)).addScaledVector(outward, Math.sin(wing));
@@ -440,14 +502,20 @@ function frame(finger, palm) {
 const blend = (a, b, u) => ({ thumb: a.thumb.clone().slerp(b.thumb, u), open: a.open.clone().slerp(b.open, u),
   fingers: b.fingers.map((chain, f) => chain.map((to, j) => a.fingers[f][j] + (to - a.fingers[f][j]) * u)) });
 
+function curlOf({ curl, curls, touch, until }, time) {
+  if (curl) return curl;
+  const x = clamp((Math.min(time, until) - touch) / STEP / CURL, 0, curls.length - 1), k = Math.floor(x);
+  return blend(curls[k], curls[k + 1] ?? curls[k], x - k);
+}
+
 // Call after evaluateLocomotionPose for the same second.
 export function evaluateHandrail(skeleton, plan, seconds) {
   if (!Number.isFinite(seconds)) throw new TypeError('Expected time in seconds');
   const { holds, key, rail } = plan, time = Math.max(0, seconds);
-  let i = holds.findLastIndex(h => time >= h.from - h.move);
+  let i = holds.findLastIndex(h => time >= h.touch - h.move);
   if (i < 0) return { side: plan.side, hold: null, weight: 0, position: null };
-  const now = holds[i], before = holds[i - 1], OUT = now.line ? .8 : .75, LOOSE = .16, LIFT = .045, ON = .1, ROUND = .07;
-  const enter = i ? 1 : smooth((time - now.from) / now.move + 1);
+  const now = holds[i], before = holds[i - 1], OUT = .85, LIFT = .035, ROUND = .07;
+  const enter = i ? 1 : smooth((time - now.touch) / now.move + 1);
   const leave = holds[i + 1] ? 0 : smooth((time - now.until) / OUT);
   const weight = enter * (1 - leave);
   if (weight <= 0) return { side: plan.side, hold: null, weight: 0, position: null };
@@ -455,25 +523,24 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   const at = name => skeleton.getBoneByName(name).getWorldPosition(new Vector3());
   const from = at('upperarm_l').lerp(at('upperarm_r'), .5), shoulder = at('upperarm_' + key);
   // Between two holds the grip loosens and the hand slides along the rail.
-  const u = before ? clamp((time - now.from) / now.move + 1) : 1, s = now.line ? read(now.line, time / STEP) : before ? before.s + (now.s - before.s) * smooth(u) : now.s;
+  const u = before ? clamp((time - now.from) / now.move + 1) : 1, s = now.line ? read(now.line, clamp(time, now.touch, now.until) / STEP) : before ? before.s + (now.s - before.s) * smooth(u) : now.s;
   // From 0 on the rail to 1 back in the swinging arm.
-  const away = before && u < 1 ? 0 : Math.max(clamp((now.from - time) / now.move), holds[i + 1] ? 0 : clamp((time - now.until) / OUT));
-  // However slowly it returns, it comes off the rail at once.
-  const off = time > now.until ? away * OUT / .75 : away;
+  const away = before && u < 1 ? 0 : Math.max(clamp((now.touch - time) / now.move), holds[i + 1] ? 0 : clamp((time - now.until) / OUT));
   const lifted = Math.min(u, 1 - u), risen = smooth((lifted - .06) / .3);
   // The fingers loosen before the hand moves and close as the weight comes on
   // it, after they have touched.
   const loosen = (at, over) => smooth((time - at) / over + .5);
-  const slack = j => j ? GIVE * loosen(holds[j - 1].until + .05, .2) * (1 - smooth((time - holds[j].from + .2) / .25)) : 1 - smooth((time - holds[0].from + .2) / .4);
-  const open = Math.max(now.line ? LOOSE : 0, slack(i), before ? slack(i - 1) : 0, holds[i + 1] ? slack(i + 1) : .8 * loosen(now.until, .3));
+  const slack = j => j ? GIVE * loosen(holds[j - 1].until + .05, .2) * (1 - smooth((time - holds[j].from + .2) / .25)) : 1 - smooth((time - holds[0].touch + .2) / .4);
+  const open = Math.max(now.line ? LOOSE * (1 - now.firm(time)) : 0, slack(i), before ? slack(i - 1) : 0, holds[i + 1] ? slack(i + 1) : .8 * loosen(now.until, .3));
   const mix = (a, b) => a + (b - a) * smooth(u);
-  const way = now.way ? now.way(clamp(time, now.from, now.until)) : before ? { slant: mix(before.slant, now.slant), roll: mix(before.roll, now.roll), wing: mix(before.wing, now.wing) } : now;
+  const way = now.way ? now.way(clamp(time, now.touch, now.until)) : before ? { slant: mix(before.slant, now.slant), roll: mix(before.roll, now.roll), wing: mix(before.wing, now.wing) } : now;
   const target = grip(plan, s, from, way);
   const above = p => p.y - pointAt(rail, nearest(rail, p).s).y, start = above(target.wrist);
-  target.wrist.addScaledVector(target.up, .012 * risen);
-  if (enter < 1 && !now.line) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulder), 1 - ((time - now.from) / now.move + 1) ** 3);
-  // A hand that has let go keeps up with the body.
-  if (leave > 0) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulderAfter), smooth((time - now.until) / (now.line ? .2 : .35)));
+  target.wrist.addScaledVector(target.up, .03 * risen);
+  // It comes to the rail with the body, and slows down there if it is to stay.
+  if (enter < 1) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulder), now.line ? 1 : 1 - ((time - now.touch) / now.move + 1) ** 3);
+  // A hand that has let go keeps up with the body. One that held still first gathers speed.
+  if (leave > 0) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulderAfter), now.slant === undefined ? 1 : smooth((time - now.until) / .35));
   // A travelling hand keeps clear of its own shoulder, by going round and not down.
   const goRound = share => {
     const arch = target.wrist.clone().sub(shoulder), close = .47 * plan.length - arch.length();
@@ -500,8 +567,8 @@ export function evaluateHandrail(skeleton, plan, seconds) {
     const past = plan.radius + 1.05 * plan.size + target.wrist.clone().sub(target.spot).dot(target.out), aside = Math.max(0, past + back.dot(target.out)) * (1 - smooth((away - .6) / .4));
     const shift = target.out.clone().multiplyScalar((back.dot(target.out) - aside) * inward)
       .addScaledVector(target.run, back.dot(target.run) * smooth(away)).addScaledVector(target.up, back.dot(target.up) * down);
-    target.wrist.add(shift).addScaledVector(target.up, (LIFT * smooth(off / .3) + rise) * (1 - down)).addScaledVector(target.run, ON * smooth(off / .3) * (1 - down));
-    goRound(smooth(off / .3));
+    target.wrist.add(shift).addScaledVector(target.up, (LIFT * smooth(away / .3) + rise) * (1 - down));
+    goRound(smooth(away / .3));
     // The wrist gives way: the hand falls in line with the forearm.
     solve();
     const slack = links[3].getWorldPosition(new Vector3()).sub(links[2].getWorldPosition(new Vector3())).normalize().addScaledVector(Y, -.3).normalize();
@@ -510,8 +577,7 @@ export function evaluateHandrail(skeleton, plan, seconds) {
     target.fingerDir.set(1, 0, 0).applyQuaternion(turn); target.palmNormal.set(0, 1, 0).applyQuaternion(turn);
   }
   let result = solve();
-  const x = now.line && clamp((Math.min(time, now.until) - now.from) / STEP / CURL, 0, now.curls.length - 1), k = Math.floor(x);
-  const curl = now.line ? blend(now.curls[k], now.curls[k + 1] ?? now.curls[k], x - k) : blend((before ?? now).curl, now.curl, smooth(u)), wrap = () => bend(skeleton, plan, curl, result, open, open + (1 - open) * risen);
+  const curl = blend(curlOf(before ?? now, time), curlOf(now, time), smooth(u)), wrap = () => bend(skeleton, plan, curl, result, open, open + (1 - open) * risen);
   wrap();
   if (risen > 0) spare(skeleton, plan, risen);
   // A wrist at the end of its range lets the fingers hang: lift them over.
@@ -530,5 +596,5 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   if (weight < 1 / 3) links.forEach((b, j) => { const held = b.quaternion.clone(); b.quaternion.copy(free[j]).slerp(held, smooth(3 * weight)); });
   lend(skeleton, links, free);
   links[0].updateWorldMatrix(false, true);
-  return { side: plan.side, hold: u === 1 && weight === 1 ? i : null, weight, position: target.spot, wrist: links[3].getWorldPosition(new Vector3()), miss: result.positionError, turned: result.orientationError, wristFlex: result.wristFlex, wristDeviation: result.wristDeviation, elbowFlex: result.elbowFlex };
+  return { side: plan.side, hold: u === 1 && weight === 1 && time >= now.from ? i : null, weight, position: target.spot, wrist: links[3].getWorldPosition(new Vector3()), miss: result.positionError, turned: result.orientationError, wristFlex: result.wristFlex, wristDeviation: result.wristDeviation, elbowFlex: result.elbowFlex };
 }

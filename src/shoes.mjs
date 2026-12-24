@@ -2,7 +2,7 @@
 // and ankle of the fitted body, then transfer the skin once for both feet.
 import { Box3, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { contract } from './contract.mjs';
-import { bindGarment, fittedPositions, hideCovered, skinBlender, transferSkin } from './garment.mjs';
+import { bindGarment, fittedPositions, hideCovered, skinBlender, transferring } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { fabric } from './tailoring.mjs';
 
@@ -10,7 +10,7 @@ const skin = meshes => meshes.find(mesh => mesh.material.name === contract.asset
 const sides = 56;
 const { lerp, smoothstep } = MathUtils;
 
-function trainers(body, ankles, upper, trim) {
+function* trainers(body, ankles, upper, trim) {
   const points = fittedPositions(body), anchors = [], bindings = [];
   const positions = [], colors = [], indices = [], uv = [];
   const tread = new Color('#3c362f'), brass = new Color('#b8ab95');
@@ -38,6 +38,7 @@ function trainers(body, ankles, upper, trim) {
   }
 
   for (const ankle of ankles) {
+    yield;
     const foot = new Box3(), shin = new Box3(), p = new Vector3();
     for (let i = 0; i < points.length; i += 3) {
       p.fromArray(points, i);
@@ -242,7 +243,9 @@ function trainers(body, ankles, upper, trim) {
     }
   }
   const samples = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(anchors, 3));
-  const blend = skinBlender(transferSkin(samples, body).attributes);
+  yield;
+  const blend = skinBlender((yield* transferring(samples, body)).attributes);
+  yield;
   const joints = new Uint16Array(bindings.length * 4), weights = new Float32Array(bindings.length * 4);
   bindings.forEach((binding, i) => blend(binding).forEach(([joint, weight], j) => {
     joints[4 * i + j] = joint;
@@ -260,14 +263,15 @@ function trainers(body, ankles, upper, trim) {
 }
 
 export const shoes = {
-  slots: ['feet'],
-  install({ figure, options, own }) {
+  slots: ['feet'], options: ['color', 'trim'],
+  * install({ figure, options, own }) {
     const ankles = [worldPoint(figure.bones.foot_l), worldPoint(figure.bones.foot_r)];
     const body = skin(figure.lod[0]);
-    const geometry = own(trainers(body, ankles, new Color(options.color ?? '#34465b'), new Color(options.trim ?? '#e6decb')));
+    const geometry = own(yield* trainers(body, ankles, new Color(options.color ?? '#34465b'), new Color(options.trim ?? '#e6decb')));
     const material = fabric('feet', own, !figure.atLeast('cloth', 'woven'));
     material.bumpScale = .00055;
     bindGarment(figure, geometry, material);
+    yield;
     const restore = figure.lod.map(meshes => {
       const mesh = skin(meshes), fitted = fittedPositions(mesh);
       return hideCovered(mesh, i => fitted[3 * i + 1] < ankles[fitted[3 * i] > 0 ? 0 : 1].y + .009);

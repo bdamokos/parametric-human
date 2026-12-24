@@ -1,4 +1,5 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat } from 'three';
+import { finish } from '../shared/pose-grid.mjs';
 import { IOR } from './anatomy.mjs';
 
 const { cos, sin, sqrt, abs, max, min, PI, floor } = Math;
@@ -10,10 +11,12 @@ const { cos, sin, sqrt, abs, max, min, PI, floor } = Math;
 export const TILES = 16, WIDTH = 48, HEIGHT = 24, LOWEST = -.35;
 const RINGS = 110, TURNS = 180;
 
-export function causticMap(shape) {
+export const causticMap = shape => finish(tracedLight(shape));
+export function* tracedLight(shape) {
   const { reach, irisAngle, iris, radius } = shape, end = 1.02 * irisAngle;
   const table = new Float32Array(WIDTH * HEIGHT * (TILES + 1)), area = (2 * iris.radius / WIDTH) * (iris.radius / HEIGHT);
   for (let tile = 0; tile < TILES; tile++) {
+    yield;
     const lz = LOWEST + (1 - LOWEST) * tile / (TILES - 1), lx = sqrt(max(0, 1 - lz * lz)), first = tile * WIDTH * HEIGHT;
     for (let i = 0; i < RINGS; i++) {
       const a = end * (i + .5) / RINGS, c = cos(a), s = sin(a), r = reach(c), h = 1e-4;
@@ -46,6 +49,7 @@ export function causticMap(shape) {
       }
     }
   }
+  yield;
   // Tidy the counting noise, and carry the rim values past the edge of the disc.
   const inside = (i, j) => ((i + .5) / WIDTH * 2 - 1) ** 2 + ((j + .5) / HEIGHT) ** 2 < 1;
   for (let pass = 0; pass < 2; pass++) for (let tile = 0; tile < TILES; tile++) {
@@ -62,6 +66,7 @@ export function causticMap(shape) {
       if (weight) table[first + j * WIDTH + i] = sum / weight;
     }
   }
+  yield;
   // Even light from all round: the mean over the sky, by distance from the pupil.
   const last = TILES * WIDTH * HEIGHT;
   for (let i = 0; i < WIDTH; i++) {

@@ -11,19 +11,33 @@ const joints = Object.freeze({
 const sides = ['left', 'right'];
 
 export function expectNames(given, names, label) {
-  for (const name in given) if (!names.includes(name)) throw new RangeError('Unknown ' + name + ' in ' + label + '. Use ' + names.join(', '));
+  for (const name in given) if (given[name] !== undefined && !names.includes(name)) throw new RangeError('Unknown ' + name + ' in ' + label + '. ' + (names.length ? 'Use ' + names.join(', ') : 'It takes none'));
 }
 
 export function expectPoseNames(pose) {
   expectNames(pose, contract.poseEntry, 'pose');
 }
 
-export function checkPose({ joints: given, handForce, dominantHand }) {
+// Where a hand rests on a lap: how far along the thigh, how far in towards the
+// other one and how far its fingers turn there, on the other hand or on a rail.
+// `held` is what planSitting found there.
+const lap = ['along', 'inward', 'turn', 'on', 'rail', 'held'];
+
+export function checkPose({ joints: given, handForce, handRest, dominantHand }) {
   for (const name in given) {
     if (!Object.hasOwn(joints, name)) expectNames({ [name]: 1 }, Object.keys(joints), 'joints');
     expectNames(given[name], joints[name], 'joints.' + name);
   }
   if (dominantHand != null && !sides.includes(dominantHand)) throw new RangeError('Unknown dominantHand ' + dominantHand + '. Use left, right');
+  if (handRest != null) {
+    expectNames(handRest, sides, 'handRest');
+    for (const side of sides) if (handRest[side]) {
+      const { on, rail } = handRest[side];
+      expectNames(handRest[side], lap, 'handRest.' + side);
+      if (on != null && (!sides.includes(on) || on === side || handRest[on]?.on)) throw new RangeError('Expected handRest.' + side + '.on to be the other hand, which rests on the lap');
+      if (rail != null && !(rail.length === 3 && rail.every(Number.isFinite))) throw new TypeError('Expected [x, y, z] in metres for handRest.' + side + '.rail');
+    }
+  }
   if (handForce == null) return;
   if (Array.isArray(handForce) || handForce.isVector3) throw new TypeError('Expected handForce by side: { left: [x, y, z] }');
   expectNames(handForce, sides, 'handForce');

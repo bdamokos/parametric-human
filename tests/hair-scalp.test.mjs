@@ -46,7 +46,7 @@ test('the follicles lie a hair off the body and leave with the hair', () => {
     // Offline renderers and exports have no depth offset to tell the two apart.
     const [over, skin] = [layer, body].map(mesh => mesh.geometry.attributes.position), p = new Vector3(), q = new Vector3();
     for (const i of new Set(layer.geometry.index.array)) {
-      const gap = p.fromBufferAttribute(over, i).distanceTo(q.fromBufferAttribute(skin, i));
+      const gap = p.fromBufferAttribute(over, i).distanceTo(q.fromBufferAttribute(skin, layer.geometry.userData.under[i]));
       assert.ok(gap > .0001 && gap < .0003, 'vertex ' + i + ' is ' + 1e3 * gap + ' mm off');
     }
     assert.equal(layer.skeleton, body.skeleton);
@@ -61,17 +61,43 @@ test('the follicles lie a hair off the body and leave with the hair', () => {
   low.dispose();
 });
 
+// Catches a layer that is made anew whenever lips, lids or hands move, which
+// took half of each frame of a figure that talks.
+test('the follicles stay as they are while the face moves, and follow the skin under them', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'buzz' }), layer = layerOf(human), body = skinOf(human);
+  const { uv, color } = layer.geometry.attributes, { index } = layer.geometry, { under } = layer.geometry.userData, { position } = body.geometry.attributes;
+  const elsewhere = Array.from({ length: position.count }, (_, i) => i).find(i => !under.includes(i));
+  position.setX(elsewhere, position.getX(elsewhere) + .001);
+  position.needsUpdate = true;
+  human.setPose({ morphs: { blink: 1, jaw_open: .5 } });
+  assert.ok(layer.geometry.attributes.uv === uv && layer.geometry.attributes.color === color && layer.geometry.index === index, 'the layer is another');
+  const own = layer.geometry.attributes.position, before = own.getZ(7), { version } = own;
+  position.setZ(under[7], position.getZ(under[7]) + .001);
+  position.needsUpdate = true;
+  human.setPose({});
+  assert.ok(Math.abs(own.getZ(7) - before - .001) < 1e-6 && own.version > version, 'the layer stays behind the skin');
+  human.dispose();
+});
+
 // A coarser layer over a subdivided body dips below the skin between its
 // vertices and leaves bare diamonds along the hairline.
 test('the follicles lie on the very triangles that the body draws', () => {
   const human = assembleHuman(syntheticHuman(), { hair: 'low_ponytail', level: 'preview', wardrobe: ['basic_top'] });
-  const faces = mesh => Array.from({ length: mesh.geometry.index.count / 3 }, (_, k) => [0, 1, 2].map(j => mesh.geometry.index.getX(3 * k + j)).join());
+  const faces = ({ geometry: { index, userData: { under } } }) => Array.from({ length: index.count / 3 }, (_, k) => [0, 1, 2].map(j => index.getX(3 * k + j)).map(i => under?.[i] ?? i).join());
   const drawn = new Set(faces(skinOf(human, 0)));
   assert.ok(faces(layerOf(human, 0)).every(face => drawn.has(face)));
   human.dispose();
 });
 
 // A painted edge reads as a cap. The skin takes more than 2 mm to darken.
+test('partings of bare skin run between the locs all over the head', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'locs', level: 'preview' });
+  const crown = shares(human).filter(({ d }) => d.y > .55);
+  const bare = crown.filter(({ share }) => share < .3).length / crown.length, full = crown.filter(({ share }) => share > .6).length / crown.length;
+  assert.ok(bare > .06 && bare < .5 && full > .3, (100 * bare).toFixed(0) + ' % bare, ' + (100 * full).toFixed(0) + ' % covered');
+  human.dispose();
+});
+
 test('no hairline is a hard line', () => {
   for (const hair of ['bob', 'long', 'short', 'pixie', 'braid', 'low_ponytail', 'buzz', 'fade']) {
     const human = assembleHuman(syntheticHuman(), { hair }), { map, userData: { follicles: { span } } } = layerOf(human).material, { data, width } = map.image;

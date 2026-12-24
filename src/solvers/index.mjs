@@ -13,6 +13,13 @@ export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './g
 export { footprintsAt, pressFootprints } from './footprints.mjs';
 export { assessRoute, ROUTE_REFERENCES } from './route-report.mjs';
 export { typicalWalker } from './walker.mjs';
+export { measureOutline, withThings, riderOutline, outlineGap } from './outline.mjs';
+export { trackAt } from './track.mjs';
+export { planQueue, closestPair } from './queue.mjs';
+export { planPassing, yieldTo } from './passing.mjs';
+export { describeWalker, createMeetingActor } from './meeting-pose.mjs';
+export { describeRider, createRiderActor } from './meeting-aids.mjs';
+export { thingAt } from './track-wheels.mjs';
 export { planHandrail, evaluateHandrail } from './handrail.mjs';
 export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
@@ -30,6 +37,8 @@ export {
 export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, createHairSurface, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
 export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
 export { createEmotionTimeline } from './emotion-timeline.mjs';
+export { planSitting } from './ways-to-sit.mjs';
+export { planStanding } from './ways-to-stand.mjs';
 export { sampleMotorNoise, samplePosturalSway, sampleStance, sampleHandTremor, sampleGait } from './motor-variability.mjs';
 export { createIdleLife } from './idle-life.mjs';
 export { planArmMotion, prepareArmMotion, createArmMotion } from './arm-motion.mjs';
@@ -40,8 +49,12 @@ export {
 } from './ocular-gaze.mjs';
 export { createClothSim, extractClothColliders, bakeCloth } from './cloth-drape.mjs';
 export { createGarmentMotion } from './garment-motion.mjs';
+export { createPocketHands } from './pocket-hands.mjs';
 export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
+export { createTouch } from './touch.mjs';
+export { GRIPS as TOUCH_GRIPS } from './touch-grips.mjs';
+export { PLACE_NAMES as TOUCH_PLACES } from '../shared/touch-places.mjs';
 export { planDining } from './dining.mjs';
 export { planManipulation } from './manipulation.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';
@@ -50,6 +63,8 @@ export { planHandshape, solveHandshape } from './handshapes.mjs';
 export { planHandTransition } from './hand-transition.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';
+export { conversationLookahead, handSpans, planConversation, sampleConversation } from './conversation.mjs';
+export { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 export { planPush, planKerb, evaluatePush, samplePushedThing, chestTarget, assessPush, assessKerb, attendantPush } from './push.mjs';
 export { assessCorner } from './push-corner.mjs';
 export { fitRider, planRide, rideAlong, rideMotion, ridePose, carryRider, evaluateRide, rideHands } from './ride.mjs';

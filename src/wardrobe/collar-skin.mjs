@@ -1,4 +1,5 @@
 import { Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
+import { finish } from '../shared/pose-grid.mjs';
 
 const { abs, max } = Math;
 const { smoothstep } = MathUtils;
@@ -8,15 +9,17 @@ const { smoothstep } = MathUtils;
 // soon as the arms come down. Average the coat over a disc as wide as the fall
 // instead. The stand, the fall and the shoulder of the coat beneath them then
 // read one smooth field and keep their distance in every pose.
-export function easeCollar({ geometry: coat, neck, shoulder }, { geometry }) {
-  const field = [geometry, coat].map(g => smoothSkin(coat, g, neck, shoulder));
+export const easeCollar = (...given) => finish(easingCollar(...given));
+export function* easingCollar({ geometry: coat, neck, shoulder }, { geometry }) {
+  const field = [];
+  for (const g of [geometry, coat]) field.push(yield* smoothSkin(coat, g, neck, shoulder));
   [geometry, coat].forEach((g, i) => {
     g.setAttribute('skinIndex', new Uint16BufferAttribute(field[i].joints, 4));
     g.setAttribute('skinWeight', new Float32BufferAttribute(field[i].weights, 4));
   });
 }
 
-export function smoothSkin(coat, geometry, neck, shoulder) {
+export function* smoothSkin(coat, geometry, neck, shoulder) {
   const radius = .034, low = neck.y - .085, high = neck.y - .045;
   const { position, skinIndex, skinWeight } = geometry.attributes, from = coat.attributes;
   const cells = new Map(), cell = (x, y, z) => Math.round(x / radius) + 512 * (Math.round(y / radius) + 512 * Math.round(z / radius));
@@ -27,6 +30,7 @@ export function smoothSkin(coat, geometry, neck, shoulder) {
   }
   const joints = Uint16Array.from(skinIndex.array), weights = Float32Array.from(skinWeight.array);
   for (let i = 0; i < position.count; i++) {
+    if (!(i % 512)) yield;
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i), mix = smoothstep(y, low, high)
       * (1 - smoothstep(abs(x) / shoulder.x, .66, .86));
     if (!mix) continue;

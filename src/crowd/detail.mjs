@@ -11,7 +11,7 @@ const shade = 4;
 // Lists by the one they shorten, because figures may share a mesh.
 const known = new WeakMap();
 // Nothing of these shows while the lips are shut.
-const inside = /^Human_(teeth|gums|tongue|throat)$/, none = new BufferAttribute(new Uint16Array(0), 1);
+const inside = /^Human_(teeth|gums|tongue|throat)$/;
 
 // It takes about a second for a figure, so a worker does it. Where a page can't
 // start one, figures keep all their triangles.
@@ -63,7 +63,7 @@ function watch(mesh) {
 
 // `mouth` tells how far the lips of a figure stand apart, in millimetres.
 export function createDetail(roots, mouth) {
-  const meshes = new Set(), undo = [], waits = [];
+  const meshes = new Set(), hidden = [], undo = [], waits = [];
   let level = -1, seen = 0;
   // Eyes keep theirs: light bends at the exact shape of the cornea.
   for (const root of roots) root.traverse(object => { if (object.isMesh && object.geometry.index && object.material.name !== 'Human_eyes') meshes.add(object); });
@@ -74,8 +74,19 @@ export function createDetail(roots, mouth) {
     turn(material, FrontSide);
     undo.push(() => turn(material, DoubleSide));
   }
+  // three.js draws the two sides of such a sheet one after the other and sets its
+  // material up anew each time. Brows lie on the skin, so one go will do.
+  for (const { material } of meshes) if (material.name === 'Human_brows' && !material.forceSinglePass) {
+    material.forceSinglePass = true;
+    undo.push(() => { material.forceSinglePass = false; });
+  }
+  for (const { layers, material } of meshes) if (inside.test(material.name)) {
+    const { mask } = layers;
+    hidden.push(shut => { layers.mask = shut ? 0 : mask; });
+    undo.push(() => { layers.mask = mask; });
+  }
   for (const mesh of meshes) {
-    const { geometry } = mesh, { index } = geometry, hides = inside.test(mesh.material.name), hour = watch(mesh);
+    const { geometry } = mesh, { index } = geometry, hour = watch(mesh);
     if (!known.has(index)) known.set(index, shorter(mesh));
     let lists = null;
     waits.push(known.get(index).then(got => { lists = got; }));
@@ -87,13 +98,13 @@ export function createDetail(roots, mouth) {
     // Whoever gave the mesh another list since has a reason to.
     const borrow = (at, camera) => {
       if (geometry.index !== index) return;
-      const list = hides && mouth?.opening <= 1000 * seen ? { index: none } : lists?.[at];
+      const list = lists?.[at];
       if (!list) return;
       geometry.index = list.index;
       if (list.from) geometry.setDrawRange(camera ? list.from[hour(camera)] : 0, list.count);
     };
     const give = () => {
-      if (geometry.index !== none && !lists?.some(list => list.index === geometry.index)) return;
+      if (!lists?.some(list => list.index === geometry.index)) return;
       geometry.index = index;
       geometry.setDrawRange(0, Infinity);
     };
@@ -109,6 +120,7 @@ export function createDetail(roots, mouth) {
     fit(metres) {
       seen = blur * metres;
       level = errors.findLastIndex(error => error <= seen);
+      for (const hide of hidden) hide(mouth?.opening <= 1000 * seen);
     },
     dispose() { for (const each of undo.reverse()) each(); },
   };

@@ -574,7 +574,7 @@ function chinHeight(surfaces) {
 }
 
 function knitScarf(context) {
-  const { surfaces, figure, options: { color = '#b39068' } } = context;
+  const { surfaces, figure, local, options: { color = '#b39068' } } = context;
   const count = 88, stations = slices(surfaces, count, { low: -150, high: 10, reach: 170 });
   const facing = i => cos(tau * i / count), cloth = softParts(context, 'knit_scarf'), random = generator(811);
   // The first turn sits close to the neck. The second lies over it, rests on
@@ -625,9 +625,11 @@ function knitScarf(context) {
   cloth.add('knit', outer.shape, cloth.anchors(outer.anchors), outer.locate);
 
   const depth = frontRelief(surfaces, [-160, 160, -470, 10]);
-  for (const { side, drop, centre, slant } of [{ side: 1, drop: 244, centre: 50, slant: 1 }, { side: -1, drop: 172, centre: 56, slant: 6 }]) {
+  // Trousers rise in front when the wearer sits. The fringe ends above them.
+  const lap = lerp(local('thigh_l').y, local('neck_01').y, .41);
+  for (const { side, long, centre, slant } of [{ side: 1, long: 244, centre: 50, slant: 1 }, { side: -1, long: 172, centre: 56, slant: 6 }]) {
     const around = outer.profiles[mod(Math.round(side * 36 / 360 * count), count)].centre;
-    const top = around[1], rows = Math.round(drop / 7.4), across = 24, half = 3;
+    const top = around[1], drop = min(long, top - 55 - lap), rows = Math.round(drop / 7.4), across = 24, half = 3;
     const line = t => side * (centre - 12 * (1 - smoothstep(t, 0, .4)) + slant * t + 7 * sin(4.2 * t + 2 * side) * t), width = t => lerp(26, 41, smoothstep(t, 0, .7)) + 2.4 * sin(7 * t + 2 * side) * smoothstep(t, .05, .4);
     const y = t => top - drop * t, spread = (t, u) => line(t) + u * width(t);
     const base = hang(rows, across + 1, (i, j) => depth(spread(i / (rows - 1), 2 * j / across - 1), y(i / (rows - 1))), .9);
@@ -716,7 +718,7 @@ function neckerchief(context) {
   const band = roll(stations, 50, i => ({
     r: radii[i] + 6, y: level(i), a: 3.8 + 1.4 * near(i), b: lerp(16, 10, near(i)), lean: -.28,
   }), {
-    exponent: .7, gap: room(surfaces, count, 4.8), soften: 0, shift: angle => 3.2 * wander(angle),
+    exponent: .7, gap: room(surfaces, count, stiff(surfaces) ? 8 : 4.8), soften: 0, shift: angle => 3.2 * wander(angle),
     // Three lengthwise folds that gather towards the knot.
     folds: (phi, angle) => {
       const layer = mod(6.2 * phi / tau, 1);
@@ -731,7 +733,7 @@ function neckerchief(context) {
   const angle = tau * knot / count, [r0, y0] = band.profiles[knot].centre;
   const knotAt = (x, y, z) => {
     const p = point(x, y0 + y, r0 + z).applyAxisAngle(point(0, 1, 0), angle), r = Math.hypot(p.x, p.z);
-    const least = radial(Math.atan2(p.x, p.z) * 70, p.y) + 3.2 + .12 * (z + 4);
+    const least = radial(Math.atan2(p.x, p.z) * 70, p.y) + (stiff(surfaces) ? 12.5 : 3.2) + .12 * (z + 4);
     return r < least ? p.multiply(point(least / r, 1, least / r)) : p;
   };
   const fixed = cloth.anchors({ rows: 1, columns: 1, at: () => knotAt(0, 0, 0) });
@@ -949,9 +951,9 @@ function belt(context) {
   soft.finish({
     strap: { color, kind: 'leather', roughness: .52, colors: true, ...grain && { map: grain, bumpMap: grain }, bumpScale: .00022 },
     keeper: { color: shade(.8), kind: 'leather', roughness: .46 },
-    lips: { color: shade(.42), roughness: .42 },
-    holes: { color: '#0b0705', roughness: .95 },
-    stitching: { color: new Color(color).lerp(new Color('#e0cba6'), .38), roughness: .8 },
+    lips: { color: shade(.42), kind: 'leather', roughness: .42 },
+    holes: { color: '#0b0705', kind: 'leather', roughness: .95 },
+    stitching: { color: new Color(color).lerp(new Color('#e0cba6'), .38), kind: 'fabric', roughness: .8 },
     buckle: { color: silver, roughness: .3, metalness: .95 },
   });
 }
@@ -1117,13 +1119,13 @@ function lapelPin(context) {
   });
 }
 
-const dressed = { measure: dressedSurfaces };
+const dressed = { measure: dressedSurfaces }, sided = { ...dressed, options: ['side'] };
 export const parts = {
   knit_scarf: part('knit_scarf', ['neck'], knitScarf, dressed),
-  neckerchief: part('neckerchief', ['neck'], neckerchief, dressed),
+  neckerchief: part('neckerchief', ['neck'], neckerchief, sided),
   belt: part('belt', ['waist'], belt, dressed),
-  brooch: part('brooch', ['chest'], brooch, dressed),
-  lapel_pin: part('lapel_pin', ['chest'], lapelPin, dressed),
+  brooch: part('brooch', ['chest'], brooch, sided),
+  lapel_pin: part('lapel_pin', ['chest'], lapelPin, sided),
 };
 const scarf = { at: 'neck_01', offset: [0, -.115, .06], az: 14, el: 4, height: .46 };
 export const catalog = [

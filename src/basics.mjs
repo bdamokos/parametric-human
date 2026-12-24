@@ -1,9 +1,10 @@
 // The built-in clothes share the wearer's fitted surface and skin weights.
 import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from './contract.mjs';
-import { bindGarment, cutGarment, fittedPositions, hideCovered } from './garment.mjs';
+import { bindGarment, cutting, fittedPositions, hideCovered } from './garment.mjs';
 import { fabric, tailor } from './tailoring.mjs';
 import { worldPoint } from './math.mjs';
+import { trimColor } from './shared/trim.mjs';
 import { panelFit } from './drape.mjs';
 import { sleeveFit } from './sleeves.mjs';
 import { shoes } from './shoes.mjs';
@@ -15,12 +16,13 @@ import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
-import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, waist, watchedWrists } from './wardrobe/patterns.mjs';
+import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
-function garment(slot, color, pattern, trim) {
+// `length` names the option for the length of the sleeves or legs, on pieces that have one.
+function garment(slot, color, pattern, { trim, length = [] } = {}) {
   return {
-    slots: [slot],
-    install({ figure, recipe, options, own }) {
+    slots: [slot], options: ['color', ...trim ? ['trim'] : [], ...length],
+    * install({ figure, recipe, options, own }) {
       // A zipped jacket covers the entire top. Avoid two independently
       // bending layers inside the elbow or shoulder.
       if (slot === 'top' && coversTop(recipe)) {
@@ -30,20 +32,21 @@ function garment(slot, color, pattern, trim) {
       const main = new Color(options.color ?? color);
       const simple = !figure.atLeast('cloth', 'woven');
       const material = fabric(slot, own, simple, simple ? main : 0xffffff);
-      const edging = trim ? new Color(options.trim ?? trim) : main.clone().multiplyScalar(.84);
+      const edging = trimColor(main, trim ? options : {}, { color, trim });
       const restore = [], fits = [[], []], arms = [[], []];
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         const { cover, underBelt, atCollar, settle, reserve = () => 0 } = pattern(figure, body, options, recipe);
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
-        const { geometry, depth, inset } = cutGarment(body, cover, { thickness: .008, ease });
+        const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88);
-        const interior = simple ? inset : tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
+        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
         const covered = i => (depth[i] > reserve(i) && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
+          beneath: i => atCollar?.[i] === 2,
           tuck: i => Math.max(0, Math.min(depth[i] * .5, .015)),
         }));
         slim(body, i => reserve(i) && depth[i]);
@@ -98,7 +101,9 @@ function top(full, jacket = false) {
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
     const hem = waist(figure), neck = worldPoint(figure.bones.neck_01);
     // A cap sleeve ends inside the armpit, where skin of the arm and of the
-    // chest meet in an uneven line. Cut it round the whole arm instead.
+    // chest meet in an uneven line. Cut it round the whole arm instead. The skin
+    // in there runs along the arm, a few millimetres outside of that cut: count
+    // them many times over, or the hem spreads into a tab under the arm.
     const cap = !full && share(sleeve, .74) < .35 && limbRadius(figure, 'upperarm_', 'lowerarm_'), p = new Vector3();
     const girth = cap && .004 + fittedPositions(body).reduce((most, _, k, points) => k % 3 || !onArm(k / 3) || length(p.fromArray(points, k)) < -.03
       ? most : Math.max(most, cap(p)), 0);
@@ -118,11 +123,11 @@ function top(full, jacket = false) {
     const atCollar = new Uint8Array(body.geometry.attributes.position.count);
     function cover(p, i) {
       if (onArm(i) && !cap) return length(p);
-      const end = cap ? Math.max(length(p), cap(p) - girth) : Infinity;
+      const end = cap ? Math.max(length(p), 20 * (cap(p) - girth)) : Infinity;
       if (onArm(i)) return end;
       let depth = collar(p);
       if (depth > 0 && chin(i)) depth = -depth;
-      atCollar[i] = depth <= .006;
+      atCollar[i] = depth <= .006 ? 1 : depth <= underNeck(p.z - neck.z) ? 2 : 0;
       return Math.min(p.y - hem, depth, end);
     }
     return { cover, atCollar, settle: !jacket, reserve: i => full && onArm(i) ? bared : 0 };
@@ -132,11 +137,11 @@ function top(full, jacket = false) {
 export const basics = {
   wardrobe: includePatterns({
     shoes,
-    basic_shorts: garment('bottom', '#2f3b4c', bottom(false)),
-    basic_top: garment('top', '#8fa3b5', top(false)),
-    long_sleeve: garment('top', '#90402e', top(true), '#382932'),
-    trousers: garment('bottom', '#24334c', bottom(true), '#172135'),
-    jacket: garment('outerwear', '#1d5052', top(true, true), '#0e2931'),
+    basic_shorts: garment('bottom', '#2f3b4c', bottom(false), { length: ['leg'] }),
+    basic_top: garment('top', '#8fa3b5', top(false), { length: ['sleeve'] }),
+    long_sleeve: garment('top', '#90402e', top(true), { trim: '#382932' }),
+    trousers: garment('bottom', '#24334c', bottom(true), { trim: '#172135' }),
+    jacket: garment('outerwear', '#1d5052', top(true, true), { trim: '#0e2931' }),
     ...shirts, ...knits, ...coats, ...pants, ...skirts, ...footwear, ...evening,
   }),
 };

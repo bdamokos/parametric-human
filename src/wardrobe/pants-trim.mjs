@@ -133,9 +133,29 @@ function cargo({ at, panel, stitch, main, trim, fit }) {
   }
 }
 
+// The opening of the front pocket on the pattern, from the end nearest the fly
+// to the outer one, and how the cloth over a hand behaves there.
+export function frontPocket({ waist, style }) {
+  if (style === 'denim') return {
+    name: 'front', heading: .30, sink: .012, cloth: { spread: .06, edge: 4 },
+    mouth: Array.from({ length: 13 }, (_, i) => {
+      const a = 1.51 * i / 12;
+      return [.047 + .81 * (1 - cos(a)) + .046 * cos(a), waist + .003 + .068 * sin(a)];
+    }),
+  };
+  if (['track', 'linen', 'dinner'].includes(style)) return null;
+  // Behind the welt of the slanted pocket, down to the side seam.
+  return {
+    name: 'front', heading: .38, sink: .021, cloth: { spread: .08, edge: 3, round: .011 },
+    mouth: Array.from({ length: 9 }, (_, i) => [.337 + .603 * i / 8 + .04, waist + .002 + .139 * i / 8]),
+    // Between the two pleats.
+    grain: style === 'pleated' ? Array.from({ length: 9 }, (_, i) => [.078, waist + .012 + .03 * i]) : undefined,
+  };
+}
+
 // All distances are on the pattern. Following the same grain lines as the
 // shell keeps the pocket corners and folded-over fly attached on a stride.
-export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waistWidth }) {
+export function* finishBlock({ fit, spec, coarse, main, trim, grid, family, waistWidth, paired }) {
   const { legs, width } = fit, { waist, style } = spec;
   const denim = style === 'denim', thread = denim ? trim.clone().lerp(main, .26) : shade(main, 1.24);
   const dark = shade(main, .31), edge = shade(main, .64), light = shade(main, 1.12);
@@ -150,7 +170,7 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
   }
   function stitch(length, path, flip = false) {
     const count = Math.ceil(length / (coarse ? .012 : .0037)) * 2;
-    grid(1, count, (u, v) => {
+    return grid(1, count, (u, v) => {
       const crown = coarse || round(v * count) % 2;
       return path(u, v, crown ? thread : edge, crown ? .00064 : .00008);
     }, flip);
@@ -160,6 +180,7 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
     dark, edge, light, thread, copper, horn });
 
   for (const leg of legs) {
+    yield;
     const at = (...args) => [leg, ...args];
     const panel = (n, m, path) => grid(n, m, path, leg.sign < 0);
     if (style === 'dinner') {
@@ -184,6 +205,7 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
             lerp(start, hem, v), .0009 + lift, color), leg.sign < 0);
         }
       }
+      yield;
       // Curved front scoop with a narrow turned facing, two parallel
       // stitch lines, a rivet at each end and a recessed watch pocket.
       const scoop = (u, v, lift, dye) => {
@@ -201,13 +223,17 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
       }
       if (leg.sign < 0) {
         const watch = (u, v, lift, color) => at(.224 + .275 * u, waist + .018 + .005 * u + .027 * v, lift, color);
-        panel(7, 5, (u, v) => watch(u, v, .0014 + .0018 * (1 - v), v ? light : dark));
-        stitch(.049, (u, v, color, lift) => watch(v, .12 + .035 * u, .0034 + lift, color));
+        const [first] = panel(7, 5, (u, v) => watch(u, v, .0014 + .0018 * (1 - v), v ? light : dark));
+        const [, end] = stitch(.049, (u, v, color, lift) => watch(v, .12 + .035 * u, .0034 + lift, color));
+        // It is sewn on the piece behind the hand.
+        leg.watch = [first, end];
       }
+      yield;
       // A shaped back yoke runs all the way to the centre seam.
       const yoke = (u, v, lift, color) => at(1 + 1.5 * v, waist + .026 + .031 * v + .006 * u, lift, color);
       panel(3, 26, (u, v) => yoke(u, v, u === 0 ? .0009 : .002, u === 0 ? edge : light));
       for (const x of [.23, .79]) stitch(.234, (u, v, color, lift) => yoke(x + .15 * u, v, .0023 + lift, color));
+      yield;
       denimPatch({ at, panel, stitch, waist, main, edge });
     } else if (style === 'linen') {
       scoopPocket({ at, panel, stitch, fit, spec, coarse, main, edge });
@@ -225,6 +251,7 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
       stitch(.16, (u, v, color, lift) => slash(.32 + .091 * u, v, .0035 + lift, color));
       for (const v of [.024, .97]) panel(4, 1, (u, w) => slash(u, v + .014 * w, .005, edge));
       if (spec.elastic && leg.sign < 0) continue;
+      yield;
       const welt = (u, v, lift, color) => at(1.64 + .628 * u, waist + .058 + .009 * u + .012 * v, lift, color);
       panel(16, 6, (u, v) => welt(u, v, .001 + .002 * sin(2 * PI * v) ** 2, v === .5 ? dark : light));
       if (spec.elastic) continue;
@@ -233,11 +260,15 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
     }
 
     // One centre-back keeper and two on either side. Compress the ends
-    // of each loop into the band and let its centre arch over the belt.
+    // of each loop into the band and let its centre arch over the belt. The
+    // coarse cloth of a top would let that arch through as its wearer bends, so
+    // there the loop lies flat.
+    yield;
+    const arch = coarse && paired ? 0 : 1;
     for (const x of leg.sign > 0 ? [-.152, 1.421, 2.466] : [-.152, 1.421]) {
       const keeper = x < 0 && spec.pressed ? -.07 : x;
       const loop = (u, v, lift, color) => at(keeper + (u - .5) * (style === 'cargo' ? .098 : .068), .002 + (waist + .005) * v,
-        lift + .004 * sin(PI * v) + .0023 * (1 - smoothstep(v, .78, .93)), color);
+        lift + arch * (.004 * sin(PI * v) + .0023 * (1 - smoothstep(v, .78, .93))), color);
       panel(4, 9, (u, v) => loop(u, v, u === 0 || u === 1 ? .0013 : .003, u === 0 || u === 1 ? edge : light));
       if (!coarse) for (const side of [.19, .75]) {
         stitch(waist, (u, v, color, lift) => loop(side + .07 * u, v, .0034 + lift, color));

@@ -27,6 +27,9 @@ const patience = .3; // seconds that a live arm waits behind the body before it 
 const firm = 400, air = .003;
 // So does each metre that a hand is kept from a place it is meant to touch.
 const steady = 4000;
+// Metres a second above which a wrist gives way in time as well, unless its
+// target is that fast, and the price of a second at one metre a second more.
+const brisk = 1.9, hurry = .3;
 // The wrist would rather keep its place than the elbow, in metres a radian.
 const elbowPrice = .05, turning = .7;
 // Shares of its depth to which a sleeve gives where something meets it: at
@@ -251,6 +254,7 @@ function createCrew(skeleton, options) {
     const joint = r.bones[target.frame], turn = rotation(joint), now = { ...target, position: target.position.clone().applyMatrix4(joint.matrixWorld) };
     if (target.quaternion) now.quaternion = turn.clone().multiply(target.quaternion);
     for (const key of ['palmNormal', 'fingerDir']) if (target[key]) now[key] = target[key].clone().applyQuaternion(turn);
+    if (target.elbowPole) now.elbowPole = target.elbowPole.clone().applyMatrix4((target.elbowFrame ? r.bones[target.elbowFrame] : joint).matrixWorld);
     return now;
   }
 
@@ -393,7 +397,8 @@ function createCrew(skeleton, options) {
   // detours of both arms. `order` has for each group of parts the direction in
   // which the left arm passes the right one, if known. With `order.loose` only
   // parts that really cross are held to it. Everything closer than `margin` counts.
-  function contacts({ axes, outline, arms, trust, press = sleeves[0] }, detour, order, report, margin = .02) {
+  // Arms that were `laid` round each other by their targets meet the body alone.
+  function contacts({ axes, outline, arms, trust, laid, press = sleeves[0] }, detour, order, report, margin = .02) {
     const h = 1e-4, change = [0, 0, 0, 0], all = whole({ axes, arms }, detour), rider = arms.findIndex(pose => pose.carried);
     // How a point of arm i moves along `n` with each of the eight numbers.
     const lean = (slopes, i, e, w, n, sign) => {
@@ -430,8 +435,9 @@ function createCrew(skeleton, options) {
         // A hand that is meant to touch may go as deep as its target puts it.
         if (held && pose.contact) depth -= pose.contact * Math.max(0, depth - body.distance(outline, da.addVectors(pose.wrist, part === 'tip' ? pose.tips[t] : db.copy(pose.hand).multiplyScalar(t)), normal, table));
         depth -= body.distance(outline, p, normal, table);
-        // An arm at rest lies against the side of the chest by itself.
-        const rest = part === 'upper' ? .012 : 0;
+        // An arm at rest lies against the side of the chest by itself, and one that
+        // was laid there presses against it.
+        const rest = part === 'upper' ? laid ? .04 : .012 : 0;
         if (depth - rest <= -margin) continue;
         const slopes = new Float64Array(8);
         lean(slopes, i, e, w, normal, -1);
@@ -439,7 +445,7 @@ function createCrew(skeleton, options) {
       }
     });
     const [l, rr] = arms;
-    if (!l.free && !rr.free) return;
+    if (laid || !l.free && !rr.free) return;
     const pressedTo = { arm: squeezed(press), hand: squeezed(Math.max(press, underHand)) };
     for (const [x, y, group] of pairs) {
       const side = order[group];
@@ -728,9 +734,20 @@ function* makeWay(crew, moments, { order, start = [], from }, { dt, controls, w 
       }
     });
   });
+  // How each wrist moves past its shoulder before any detour. On its target it
+  // may be as fast as that is.
+  const moves = moments.map((_, k) => {
+    const from = Math.max(0, k - 1), to = Math.min(moments.length - 1, k + 1), time = (to - from) * dt;
+    return moments[k].arms.map(({ weight, free }, a) => {
+      if (!free) return null;
+      const [one, two] = [moments[from], moments[to]].map(({ axes, arms }) => { const d = v().subVectors(arms[a].wrist, arms[a].shoulder); return [d.dot(axes.x), d.dot(axes.y), d.dot(axes.z)]; });
+      const speed = two.map((x, j) => (x - one[j]) / time);
+      return { speed, free, fades: (moments[to].arms[a].free - moments[from].arms[a].free) / time, most: MathUtils.lerp(brisk, Math.max(brisk, Math.hypot(...speed)), smoothstep(weight, .8, 1)) };
+    });
+  });
   function look(x) {
     const fit = still.copy();
-    let clash = 0;
+    let clash = 0, rush = 0;
     moments.forEach((moment, k) => {
       const i = at(k);
       for (let j = 0; j < 8; j++) c[j] = w[0] * x[8 * i + j] + w[1] * x[8 * i + 8 + j] + w[2] * x[8 * i + 16 + j] + w[3] * x[8 * i + 24 + j];
@@ -764,8 +781,20 @@ function* makeWay(crew, moments, { order, start = [], from }, { dt, controls, w 
         for (let a = 0; a < 4; a++) row[8 * a + j] = w[a];
         fit.add(i, row, c[j] - far, firm * elbowPrice ** 2 * dt);
       }
+      // One arm that waits for the other catches up in good time.
+      moves[k].forEach((move, a) => {
+        if (!move) return;
+        const { free, fades, most } = move, own = [1, 2, 3].map(j => [0, 1, 2, 3].reduce((sum, b) => sum + (free * w[4 + b] + fades * w[b]) * x[8 * (i + b) + 4 * a + j], 0));
+        const now = move.speed.map((x, j) => x + own[j]), speed = Math.hypot(...now), over = speed - most;
+        if (!(over > 0)) return;
+        const price = hurry * dt;
+        rush += price * over * over;
+        row.fill(0);
+        for (let j = 0; j < 3; j++) for (let b = 0; b < 4; b++) row[8 * b + 4 * a + 1 + j] = now[j] / speed * (free * w[4 + b] + fades * w[b]);
+        fit.add(i, row, now.reduce((sum, x, j) => sum + x / speed * own[j], 0) - over, price);
+      });
     });
-    return { x, fit, clash, cost: clash + still.energy(x) };
+    return { x, fit, clash, rush, cost: clash + rush + still.energy(x) };
   }
   // A path to start from, given moment by moment.
   function follow() {
@@ -844,7 +873,7 @@ export async function prepareArmMotion(skeleton, targets, { budget = 5, signal, 
 }
 
 // The planner. It stops for a breath wherever the figure may be posed anew.
-function* planning(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...options } = {}) {
+function* planning(skeleton, targets, { from = 0, to, pose, laid = false, step = 1 / 30, ...options } = {}) {
   if (typeof targets !== 'function') throw new TypeError('Expected targets as a function of seconds');
   if (!Number.isFinite(from) || !(to > from) || !(step > 0)) throw new RangeError('Expected from < to in seconds and a positive step');
   const crew = createCrew(skeleton, options), count = Math.max(2, Math.ceil((to - from) / step) + 1), dt = (to - from) / (count - 1);
@@ -916,14 +945,14 @@ function* planning(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...op
     }
     return { start, order };
   };
-  const tries = [function* () { return { order }; }, felt(false), felt(true), ...[[1], [2], [0], [0, 1], [0, 2]].map(swapped)];
+  const tries = [function* () { return { order }; }, ...laid ? [] : [felt(false), felt(true), ...[[1], [2], [0], [0, 1], [0, 2]].map(swapped)]];
   search: for (const press of sleeves) {
-    const list = moments.map(m => ({ ...m, press, outline: { ...m.outline, table: crew.body.dressed(press) } }));
+    const list = moments.map(m => ({ ...m, press, laid, outline: { ...m.outline, table: crew.body.dressed(press) } }));
     way = null;
     for (const attempt of tries) {
       const path = yield* attempt(list), other = yield* makeWay(crew, list, path, { dt: beat, controls, w });
       if (!way || other.cost < way.cost) way = Object.assign(other, { list, order: path.order });
-      if (way.clash < .004 * (to - from) && way.cost < .085 * (to - from)) break search;
+      if (way.clash < .004 * (to - from) && way.cost - way.rush < .085 * (to - from)) break search;
     }
   }
   // Then squeeze out what overlap is left.
