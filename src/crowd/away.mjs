@@ -30,12 +30,11 @@ function pairsOf({ position: P, normal: N, index: I, part, parts }, rays, groupO
 // Give each of them a layer of its own, from 2 on and the outermost first. What
 // lies on it comes along: a brooch, the strap of a bag and the buckle on that.
 // Pieces of one material are one garment, and the body stays where it is.
-// `moments` are functions that put the figure into the poses it is baked in.
+// `moments` puts the figure into the poses it is baked in, one after the other.
 export function partClothes(soup, rays, moments) {
   const { index, parts } = soup, names = parts.map(({ name, mesh }) => name || mesh.uuid), known = [...new Set(names)], groupOf = parts.map(({ soft, layer }, i) => (soft || layer ? -1 : known.indexOf(names[i])));
-  const pairs = moments.length ? pairsOf(soup, rays, groupOf) : [], places = parts.map(() => new Matrix4()), corner = new Vector3(), ends = [new Vector3(), new Vector3()];
-  for (const pose of moments) {
-    pose();
+  const pairs = pairsOf(soup, rays, groupOf), places = parts.map(() => new Matrix4()), corner = new Vector3(), ends = [new Vector3(), new Vector3()];
+  for (const _ of moments) {
     parts.forEach((part, i) => { part.mesh.updateWorldMatrix(true, false); placeOf(part, places[i]); });
     for (const pair of pairs) if (!pair.off) {
       pair.points.forEach(([t, u, v], e) => {
