@@ -162,6 +162,8 @@ What a member shows depends on the camera and the time only, so any frame can be
 | Triangles on screen | 0.2 million | 0.6 million |
 | Graphics memory for 300 different people | 84 MB | 84 MB |
 
+With five [full figures](#walk-up-to-somebody) among the 300, their cloth from the bake, a frame takes 8 to 10 ms on a laptop with Apple M3 at the same size, and 95 of 100 frames stay within 12 ms. Without them it takes 3 ms there.
+
 Time depends more on how much of the picture people fill than on how many there are. A person takes 0.7 MB in the file and needs 20 to 40 seconds to bake on one processor core.
 
 ## Walk up to somebody
@@ -196,7 +198,7 @@ Cloth from the bake is shown as it was solved there. Without it the figure solve
 
 The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. The shadow itself comes from the double, one mesh instead of some thirty, until the figure is one and a half times as tall as when it took over. The inside of the skin and the teeth behind shut lips are left out. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
 
-You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures.
+You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures. That is the setting for phones and simple laptops: with `closeLevel` in the bake, doubles hold up to about 900 pixels.
 
 Without `cloth: true` in the bake the first steps hold pictures up, because each fold is solved when a pose first needs it. [`prepareClothes`](drape.md#solve-folds-before-they-are-needed) does that ahead of time, before somebody walks up.
 
