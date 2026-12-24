@@ -586,6 +586,12 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     }));
     relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object });
   }
+  if (fit.narrow) {
+    // The four patches guide the fingers to opposite sides of the rim.
+    // Let the pads settle against the surface without pulling them back
+    // towards the initial tripod or an exact bearing on the circle.
+    relax(skin, values, values.slice(), [], { steps: 10, stride: .06, object: { distance, held } });
+  }
   if (fit.rail) {
     // Once through the opening, draw the fingers against the post.
     relax(skin, values, wish, [], { steps: 10, loose: 1.6, stride: .06, object: { ...object, held } });
