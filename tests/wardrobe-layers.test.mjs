@@ -97,6 +97,7 @@ for (const file of folder ? await readdir(folder) : []) {
     for (const [level, meshes] of figure.lod.entries()) {
       figure.setLOD(level);
       figure.setPose({});
+      const shapes = () => meshes.map(m => m.geometry.attributes.position.array.slice()), untouched = shapes();
       motion.settle();
       const { mesh, data: { layers, forepart, closure } } = panel(figure, 'lapels');
       const { first, rows, cols } = forepart, button = closure.buttons.at(-1);
@@ -197,6 +198,9 @@ for (const file of folder ? await readdir(folder) : []) {
       motion.fasten(1);
       assert.ok(world(button.anchor).distanceTo(closed) < .0001);
       for (const [i, tip] of hands.entries()) assert.ok(at(tip).distanceTo(resting[i]) < .0001);
+      // Nothing of the open coat stays behind in the cloth.
+      motion.reset();
+      for (const [m, shape] of shapes().entries()) assert.deepEqual(shape, untouched[m], meshes[m].material.name + ' is not as it was');
     }
   });
 
