@@ -15,8 +15,8 @@ export const AGE = contract.ageing.age;
 export const ageingTraits = contract.ageing.traits;
 const [least, most] = contract.ageing.range;
 
-/** `{ sag: .4 }` checked and completed. */
-export function readAgeing(value = {}) {
+/** `{ sag: .4 }` checked and completed. Traits need an `age` to work on. */
+export function readAgeing(value = {}, age) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected ageing as an object of traits');
   const out = Object.fromEntries(ageingTraits.map(name => [name, 0]));
   for (const [name, v] of Object.entries(value)) {
@@ -24,6 +24,7 @@ export function readAgeing(value = {}) {
     if (finite(v, 'ageing.' + name) < least || v > most) throw new RangeError('Expected ageing.' + name + ' from ' + least + ' to ' + most);
     out[name] = v;
   }
+  if (age === undefined) throw new RangeError('Expected an age from ' + AGE.join(' to ') + ' with ageing');
   return out;
 }
 
@@ -42,7 +43,7 @@ export function faceClock(age, sex) {
 export function ageAmounts({ age, sex = 'female', ageing } = {}) {
   if (finite(age, 'age') < AGE[0] || age > AGE[1]) throw new RangeError('Expected age from ' + AGE.join(' to '));
   if (sex !== 'female' && sex !== 'male') throw new RangeError('Expected sex as female or male');
-  const own = readAgeing(ageing), male = sex === 'male', clock = faceClock(age, sex);
+  const own = readAgeing(ageing, age), male = sex === 'male', clock = faceClock(age, sex);
   // A trait of one is as far as ten to fifteen years ahead of the others.
   const more = (name, by = .45) => 1 + by * own[name], years = (name, by) => age + by * own[name];
   const loss = clock * more('volume'), sag = clock ** 1.1 * more('sag');

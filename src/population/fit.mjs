@@ -134,7 +134,7 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     fat = Math.min(Math.max(STEPS[i - 1] + (want.bmi - mass[i - 1]) / (mass[i] - mass[i - 1]), -1), 2);
   }
   // The stoop and the lost height of an older person count in every measure.
-  const years = age ? { age: Math.min(Math.max(age, AGE[0]), AGE[1]), ...look.ageing && { ageing: look.ageing } } : {};
+  const old = age ?? look.age, years = { ...old && { age: Math.min(Math.max(old, AGE[0]), AGE[1]) }, ...look.ageing && { ageing: look.ageing } };
   const morphs = Object.fromEntries(Object.entries({ ...look.morphs, ...flesh(fat) })
     .filter(([, v]) => v).map(([name, v]) => [name, +v.toFixed(3)]));
 

@@ -19,6 +19,8 @@ test('a wrong age or trait is refused by name', () => {
   assert.throws(make({ age: 120 }), /to 95/);
   assert.throws(make({ age: 70, ageing: { wrinkles: 1 } }), /wrinkles/);
   assert.throws(make({ age: 70, ageing: { sag: 2 } }), /ageing\.sag/);
+  assert.throws(make({ ageing: { wrinkles: 1 } }), /wrinkles/);
+  assert.throws(make({ ageing: { sag: .5 } }), /age from 18 to 95 with ageing/);
 });
 
 test('people change steadily with the years, and each trait changes only its own part', () => {
