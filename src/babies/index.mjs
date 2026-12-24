@@ -91,6 +91,13 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   const recipe = { skinHex, irisHex, level, name, skin: youngSkin, heightScale: length / meta.nativeHeight };
   const figure = yield* assembling('child', dressed, Object.fromEntries(Object.entries(recipe).filter(([, value]) => value !== undefined)), { ...options, registry, library });
   figure.meta = { ...figure.meta, kind: 'baby' };
+  // Some outfits move the body with them: a swaddling blanket takes the hands
+  // in. These targets belong to the clothes, so no pose or expression moves them.
+  for (const [target, weight] of Object.entries(meta.outfitTargets?.[outfit] ?? {})) {
+    for (const { morphTargetDictionary, morphTargetInfluences } of figure.lod.flat()) {
+      if (morphTargetDictionary?.[target] !== undefined) morphTargetInfluences[morphTargetDictionary[target]] = weight;
+    }
+  }
   const simple = !figure.atLeast('cloth', 'woven'), resources = [], materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
     const slot = /^Garment_(\w+)$/.exec(mesh.material.name)?.[1];
