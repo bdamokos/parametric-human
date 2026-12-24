@@ -89,7 +89,7 @@ A `thing` is an [aid with handles](aids.md): `'pram'`, `'pushchair'`, `'rollator
 import { createAid, moveAid } from 'parametric-human/props/aids';
 
 const plan = planPassenger({ human, motion, thing: 'pram', hold: 'pole', hand: 'right' });
-const pram = createAid(plan.thing);
+const pram = createAid(plan.thing), pole = createHold(plan.hold);
 
 function draw(seconds) {
   const { thing, hold } = evaluatePassenger(human, plan, seconds);
@@ -120,6 +120,7 @@ A shoulder bag is an [accessory](accessories.md) and stays on. To read a [phone]
 import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction } from 'parametric-human/solvers/phone-interaction';
 
+const plan = planPassenger({ human, motion, hold: 'strap', hand: 'right' });
 let now = 0, frame;
 const rider = { ...human, setPose: pose => { frame = evaluatePassenger(human, plan, now, { pose }); } };
 const reading = createPhoneInteraction(rider, createPhone('smartphone'), { hand: 'left', mode: 'scroll', freeHand: 'busy' });
