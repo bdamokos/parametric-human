@@ -9,7 +9,7 @@ const channels = [
   'smile_social_l', 'smile_social_r', 'upper_lip_raise_l', 'upper_lip_raise_r',
   'lip_press', 'upper_lid_raise', 'inner_brow_raise', 'chin_frown',
   'nose_wrinkle', 'jaw_drop', 'lip_stretch', 'dimpler_smirk_l', 'dimpler_smirk_r', 'lid_tighten',
-  'lip_roll', 'lower_lip_depress', 'cheek_puff_l', 'cheek_puff_r',
+  'lip_roll', 'lower_lip_depress', 'cheek_puff_l', 'cheek_puff_r', 'laugh',
 ];
 export const FACIAL_EXPRESSION_KEYS = Object.freeze(channels.map(name => 'expr_' + name));
 const unit = x => Math.max(0, Math.min(1, x));
@@ -133,7 +133,7 @@ function displayAt(p, t) {
 
 // Parts of the face that a laugh, a yawn or a sigh moves each in its own way.
 const partOf = name => name === 'jaw_drop' ? 'jaw' : /^cheek_puff/.test(name) ? 'puff'
-  : /^(lid_tighten|nose_wrinkle|nostril_flare)$/.test(name) ? 'squeeze'
+  : /^(laugh|lid_tighten|nose_wrinkle|nostril_flare)$/.test(name) ? 'squeeze'
     : /^(lip_part|lower_lip_depress|upper_lip_raise)/.test(name) ? 'lips' : 'rest';
 
 // The left side leads in these scores. The seed can mirror the whole
@@ -156,13 +156,11 @@ const scores = {
   neutral: pose(.55, {}, 0, 0, 0, 0, 1),
   contentment: pose(2.1, { smile_duchenne: .34, lid_tighten: .06, inner_brow_raise: .06, brow_raise: .06, lip_press: .05 },
     -2, 1, 2, -1, .84),
-  warm_affection: pose(1.35, { smile_duchenne: .92, smile_social_l: .12, smile_social_r: .12,
-    inner_brow_raise: .2, brow_raise: .16, lid_tighten: .3, lip_part: .1 }, 1, -2, 5, 2, 1.15),
+  warm_affection: pose(1.35, { smile_duchenne: .95, smile_social_l: .1, smile_social_r: .03, lip_part: .1 }, 1, -2, 5, 2, 1.15),
   amused_smirk: pose(.49, { smile_duchenne: .12, smile_social_l: .71, smile_social_r: .05, dimpler_smirk_l: .28,
     brow_raise: .2, inner_brow_raise: .16, lid_tighten: .26 }, 1, 4, -3, -1, .85, .6),
-  belly_laugh: pose(.32, { smile_duchenne: .95, smile_social_l: .12, smile_social_r: .12,
-    nose_wrinkle: .16, lip_part: .34, jaw_drop: .5, upper_lip_raise_l: .42, upper_lip_raise_r: .38, lower_lip_depress: .75,
-    inner_brow_raise: .3, brow_raise: .28, lid_tighten: .4, nostril_flare: .1, neck_strain: .05 }, -3, 0, 3, -6, 1.5),
+  belly_laugh: pose(.32, { smile_duchenne: .98, laugh: .75, smile_social_l: .1, smile_social_r: .03,
+    jaw_drop: .5, neck_strain: .05 }, -3, 0, 3, -6, 1.5),
   curious_quirk: pose(.48, { brow_raise: .56, inner_brow_raise: .54, upper_lid_raise: .2,
     lip_part: .2, dimpler_smirk_l: .12 }, 3, -5, 6, 1, .71, .96),
   startled_shock: pose(.15, { brow_raise: .58, inner_brow_raise: .6, upper_lid_raise: .82,
