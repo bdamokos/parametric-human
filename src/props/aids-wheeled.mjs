@@ -1,8 +1,10 @@
 // MIT code · CC0 1.0 procedural geometry. Light models of everything on wheels,
 // drawn from its record, with wheels and forks that turn. Metres.
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Group, LatheGeometry, MathUtils, Vector2 } from 'three';
+import { bolt, fork, forkSocket, pivot, turned } from './aid-joints.mjs';
+import { harness } from './aid-harness.mjs';
 import { bodies, controls, slab } from './aids-seated.mjs';
-import { builder, dress, outline, v } from './parts.mjs';
+import { builder, dress, hole, mouldedGrip, outline, smoothNormals, v } from './parts.mjs';
 
 // A tyre from the rim up to its crown: [part of half the width, depth below the
 // crown as a part of the width]. Close by it has a bead, ribs and cut blocks, or
@@ -31,12 +33,12 @@ function tyre(b, r, width, line, plain) {
       const u = x + (k === 0 || k === 3 ? inset : -inset) / w, angle = (i + late + a + (s > 0 ? .5 : 0)) * step + (k < 2 ? inset : -inset) / r, q = r - top(u) - sunk;
       return [s * u * w, q * Math.cos(angle), q * Math.sin(angle)];
     });
-    const rings = [ring(0, cut * 1.6), ring(0, .0004), ring(.0004, 0)], quad = (...c) => { for (const k of s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) points.push(...c[k]); };
-    for (let n = 1; n < 3; n++) for (let k = 0; k < 4; k++) quad(rings[n - 1][k], rings[n - 1][(k + 1) % 4], rings[n][(k + 1) % 4], rings[n][k]);
-    quad(...rings[2]);
+    const rings = [ring(-.0011, cut * 1.15), ring(-.0003, cut * .8), ring(0, cut * .45), ring(.0002, .0004), ring(.0008, 0)], quad = (...c) => { for (const k of s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) points.push(...c[k]); };
+    for (let n = 1; n < rings.length; n++) for (let k = 0; k < 4; k++) quad(rings[n - 1][k], rings[n - 1][(k + 1) % 4], rings[n][(k + 1) % 4], rings[n][k]);
+    quad(...rings.at(-1));
   }
   const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(points, 3));
-  g.computeVertexNormals();
+  smoothNormals(g);
   b.put('tyre', g);
 }
 
@@ -46,7 +48,20 @@ function wheel(detail, r, width, materials, name, plain) {
   b.lathe('plastic', [[w * .7, r - .9 * width], [w * .75, r - 1.3 * width], [-w * .75, r - 1.3 * width], [-w * .7, r - .9 * width]]);
   b.lathe('plastic', [[-w * 1.15, 0], [-w * 1.15, hub * .8], [-w * .9, hub], [w * .9, hub], [w * 1.15, hub * .8], [w * 1.15, 0]]);
   const arms = detail.spokes ? 5 : 3, rim = r - 1.2 * width;
-  for (let i = 0; i < arms; i++) {
+  if (detail.close) {
+    // Moulded spokes: broad at the hub, slim in the middle, running out into the rim.
+    for (let i = 0; i < arms; i++) {
+      const a = 2 * Math.PI * i / arms, c = Math.cos(a), s = Math.sin(a), from = hub * .6, to = r - 1.27 * width;
+      b.loft('plastic', Array.from({ length: 7 }, (_, j) => {
+        const t = j / 6, q = from + (to - from) * t, wide = hub * (.40 + .26 * (1 - t) ** 3 + .42 * t ** 6), thick = w * (.44 + .3 * (1 - t) ** 2 + .16 * t ** 5);
+        return outline(14, thick, wide, 3.2, (x, y) => v(x, q * c - y * s, q * s + y * c));
+      }));
+    }
+    // The rim ends in a lip on each side.
+    const lip = [[.62, .92], [.80, .90], [.86, .98], [.80, 1.10], [.72, 1.28]].map(([x, d]) => [w * x, r - d * width]);
+    b.lathe('plastic', lip);
+    b.lathe('plastic', lip.map(([x, q]) => [-x, q]).reverse());
+  } else for (let i = 0; i < arms; i++) {
     const a = 2 * Math.PI * i / arms, u = .16;
     for (const s of detail.spokes ? [-1, 1] : [0]) {
       const p = [0, hub * .7 * Math.cos(a), hub * .7 * Math.sin(a)], q = [0, rim * Math.cos(a + s * u), rim * Math.sin(a + s * u)];
@@ -64,18 +79,40 @@ function wheel(detail, r, width, materials, name, plain) {
 // The carrycot or seat sits on the same folding chassis.
 function chassis(b, thing) {
   const { handles, wheels: { fixed, casters } } = thing, h = handles.half, bar = [handles.y, handles.z];
-  const pivot = [.60, -.06];
+  const joint = [.60, -.06];
   for (const k of [-1, 1]) {
     const x = k * (casters.x - .005), rear = k * (fixed.x - .045);
     // Handle, long side tube and front leg in one line, rear leg crossing it.
-    b.tube('frame', [[k * (h + .02), bar[0] - .06, bar[1] + .015], [x * 1.16, pivot[0], pivot[1]], [x, casters.r * 2 + .075, casters.z]], .0125);
-    b.tube('frame', [[x * 1.13, pivot[0] - .06, pivot[1] + .055], [rear, fixed.r + .012, fixed.z]], .0125);
-    b.ball('plastic', v(x * 1.16, pivot[0], pivot[1]), .032, [.55, 1, 1]);
+    b.tube('frame', [[k * (h + .02), bar[0] - .06, bar[1] + .015], [x * 1.16, joint[0], joint[1]], [x, casters.r * 2 + .075, casters.z]], .0125);
+    const foot = [rear, fixed.r + .012, fixed.z];
+    let top = [x * 1.13, joint[0] - .06, joint[1] + .055];
+    if (b.detail.close) {
+      const end = v(x, casters.r * 2 + .075, casters.z), up = v(x * 1.16, ...joint).sub(end).normalize(), c = end.clone().addScaledVector(up, (joint[0] - .07 - end.y) / up.y);
+      const out = v(...foot).sub(c);
+      top = pivot(b, c, up, out.addScaledVector(up, -out.dot(up)).normalize(), .0125, .0125).toArray();
+      forkSocket(b, end, up, .0125);
+    }
+    b.tube('frame', [top, foot], .0125);
+    b.ball('plastic', v(x * 1.16, ...joint), .032, [.55, 1, 1]);
     b.rod('plastic', [rear - k * .012, fixed.r, fixed.z], [rear + k * .03, fixed.r, fixed.z], .021);
     // Brake pedal side by side with the wheel.
-    b.rod('plastic', [rear - k * .03, fixed.r + .02, fixed.z - .015], [rear - k * .03, fixed.r + .035, fixed.z - .075], .010, .008);
+    if (!b.detail.close) b.rod('plastic', [rear - k * .03, fixed.r + .02, fixed.z - .015], [rear - k * .03, fixed.r + .035, fixed.z - .075], .010, .008);
   }
   b.rod('frame', [-fixed.x + .05, fixed.r, fixed.z], [fixed.x - .05, fixed.r, fixed.z], .012);
+  if (b.detail.close) {
+    // One pedal sets the brake of both rear wheels, by a rod along the axle.
+    const { r, z } = fixed;
+    for (const k of [-1, 1]) {
+      const x = k * (fixed.x - .034);
+      b.lathe('plastic', [[-.007, 0], [-.007, .028], [-.005, .032], [.005, .032], [.007, .028], [.007, 0]], [x, r, z]);
+      b.rod('metal', [x, r + .021, z - .012], [k * .05, r + .021, z - .012], .0032);
+      b.rod('plastic', [k * .034, r, z], [k * .058, r, z], .0185);
+      b.tube('plastic', [[k * .046, r + .004, z - .004], [k * .046, r + .027, z - .030], [k * .046, r + .031, z - .062]], .0065, { fillet: .012 });
+    }
+    b.rod('plastic', [-.05, r, z], [.05, r, z], .0155);
+    slab(b, 'plastic', [0, r + .034, z - .062], [.064, .0055, .021], { tilt: -.14, power: 5 });
+    for (const d of [-.012, -.004, .004, .012]) b.rod('tyre', [-.05, r + .0395 + .14 * d, z - .062 + d], [.05, r + .0395 + .14 * d, z - .062 + d], .0014);
+  }
   b.rod('frame', [-casters.x, .36, casters.z - .13], [casters.x, .36, casters.z - .13], .010);
   // Shopping basket: a bag of cloth on a wire, with loops round the frame.
   const n = 28, basket = [];
@@ -97,8 +134,8 @@ function chassis(b, thing) {
   b.rod('grip', [-h + .03, bar[0], bar[1]], [h - .03, bar[0], bar[1]], r);
   // The adapter that carries the cot or the seat.
   if (b.detail.close) for (const k of [-1, 1]) {
-    b.rod('plastic', [k * casters.x * 1.13, pivot[0], pivot[1]], [k * .176, pivot[0] + .012, pivot[1]], .021, .019);
-    b.rod('plastic', [k * .183, pivot[0] + .005, pivot[1] - .004], thing.contacts ? [k * .172, pivot[0] - .02, pivot[1] - .082] : [k * .177, pivot[0] + .10, pivot[1] - .004], .0165, .012);
+    b.rod('plastic', [k * casters.x * 1.13, joint[0], joint[1]], [k * .176, joint[0] + .012, joint[1]], .021, .019);
+    b.rod('plastic', [k * .183, joint[0] + .005, joint[1] - .004], thing.contacts ? [k * .172, joint[0] - .02, joint[1] - .082] : [k * .177, joint[0] + .10, joint[1] - .004], .0165, .012);
   }
 }
 
@@ -107,15 +144,15 @@ function carrycot(b) {
   const body = [];
   for (const [y, k] of [[0, .02], [0, .6], [.004, .8], [.02, .92], [.07, .97], [.15, 1], [.215, 1.02], [.225, 1], [.215, .965]])
     body.push(outline(n, w * k, l * (1 - .55 * (1 - k)), 3.2, (x, z) => v(x, y0 + y, z + mid)));
-  b.loft('fabric', body, { slack: .0022 });
+  b.loft('fabric', body, { slack: .0008 });
   // Apron: domed over the foot end, buttoned under the hood.
   const apron = [];
   for (const [t, up] of [[1.022, .165], [1.026, .19], [1.02, .215], [.99, .234], [.9, .252], [.7, .272], [.4, .286], [.02, .29]])
     apron.push(outline(n, w * t, l * t, 3, (x, z) => v(x, y0 + up, z + mid)));
-  b.loft('fabric', apron, { slack: .003 });
+  b.loft('fabric', apron, { slack: .0012 });
   if (b.detail.close) {
     b.cord('lining', apron[0], .0032, { closed: true, slack: .003 });
-    b.cord('fabric', body[4], .0024, { closed: true, slack: .0022 });
+    b.cord('fabric', body[4], .0024, { closed: true, slack: .0008 });
     for (const i of [23, 25, 27, 33, 35, 37]) b.ball('metal', apron[1][i], .0055);
   }
   // Hood over the far half: ribs that the cloth sinks between.
@@ -127,8 +164,8 @@ function carrycot(b) {
       return v((w + .006) * Math.cos(u) * (1 - .10 * Math.abs(Math.cos(a - .7)) * Math.sin(u)), pivot.y + r * Math.cos(a), pivot.z + r * Math.sin(a) * 1.12);
     }));
   }
-  b.loft('fabric', hood, { close: false, both: true, slack: .003 });
-  if (b.detail.close) for (let i = 0; i < ribs; i++) b.cord(i % 2 ? 'fabric' : 'lining', hood[i * steps], .0035, { slack: .003 });
+  b.loft('fabric', hood, { close: false, both: true, slack: .0012 });
+  if (b.detail.close) for (let i = 0; i < ribs; i++) b.cord(i % 2 ? 'fabric' : 'lining', hood[i * steps], .0035, { slack: .0012 });
   else for (const i of [0, 2, 4]) b.tube('lining', hood[i * steps].map(p => p.clone()), .004);
   for (const k of [-1, 1]) b.ball('plastic', v(k * (w + .008), pivot.y, pivot.z), .02, [.5, 1, 1]);
 }
@@ -138,7 +175,7 @@ function childSeat(b, thing) {
   // A padded shell: backrest, seat and leg rest in one sweep, as cloth in front
   // and a cover behind that meet at a piped edge.
   const { close } = b.detail, corners = [[.47, -.27], [.36, -.235], [.22, -.19], [.08, -.145], [.015, -.115], [-.005, -.04], [0, .06], [-.005, .13], [-.035, .18], [-.09, .217], [-.17, .24]];
-  const sweep = new CatmullRomCurve3(corners.map(([dy, dz]) => v(0, y + dy, z + dz))), rows = close ? 24 : 10, across = close ? 24 : 12;
+  const sweep = new CatmullRomCurve3(corners.map(([dy, dz]) => v(0, y + dy, z + dz))), rows = close ? 48 : 10, across = close ? 24 : 12;
   // A point `u` across from -1 to 1 and `t` along from the top, `out` of the seat.
   const on = (u, t, out) => {
     const p = sweep.getPointAt(t), d = sweep.getTangentAt(t), end = Math.max(0, .06 - t, t - .94) / .06, narrow = .84 + .16 * Math.sqrt(Math.max(0, 1 - end * end));
@@ -147,34 +184,20 @@ function childSeat(b, thing) {
   };
   const sheet = depth => Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: across + 1 }, (_, j) => {
     const u = Math.sin(Math.PI * (j / across - .5)), t = i / rows;
-    return on(u, t, depth(u, t) * Math.sqrt(Math.max(0, 1 - u ** 6)) * Math.sqrt(Math.min(1, 16 * t, 16 * (1 - t))));
+    return on(u, t, depth(u, t));
   }));
   // Quilting: two seams along and one every 9 cm across.
   const seam = d => Math.exp(-((d / .006) ** 2)), long = sweep.getLength();
-  b.loft('lining', sheet((u, t) => .012 - (close ? .006 * Math.max(seam((Math.abs(u) - .62) * w), seam(((t * long / .09 + .5) % 1 - .5) * .09)) : 0)), { close: false });
-  b.loft('fabric', sheet(() => -.02).map(row => row.reverse()), { close: false });
+  const full = (u, t) => Math.sqrt(Math.max(0, 1 - u ** 6)) * Math.sqrt(Math.min(1, 16 * t, 16 * (1 - t)));
+  const lined = (u, t) => full(u, t) * (.012 - (close ? .006 * Math.max(seam((Math.abs(u) - .62) * w), seam(((t * long / .09 + .5) % 1 - .5) * .09)) : 0));
+  b.loft('lining', sheet(lined), { close: false });
+  b.loft('fabric', sheet((u, t) => -.02 * full(u, t)).map(row => row.reverse()), { close: false });
   if (close) {
-    const edge = Array.from({ length: 15 }, (_, i) => .5 - .5 * Math.cos(Math.PI * i / 14));
-    b.cord('fabric', [...edge.map(t => on(1, t, 0)), ...edge.map(t => on(-1, 1 - t, 0))], .0045, { closed: true });
+    const edge = Array.from({ length: 49 }, (_, i) => .5 - .5 * Math.cos(Math.PI * i / 48));
+    b.cord('fabric', [...edge.map(t => on(1.018, t, -.001)), ...edge.slice(1, -1).map(t => on(-1.018, 1 - t, -.001))], .0062, { closed: true });
     // The tube that the cloth is stretched on.
     for (const k of [-1, 1]) b.cord('frame', edge.map(t => on(k * 1.03, .17 + .81 * t, -.018)), .008);
-    // A harness: straps over the shoulders, across the lap and between the legs, to one buckle.
-    const strap = (from, to, side = .0125, lift = .017) => b.loft('plastic', Array.from({ length: 13 }, (_, i) => [-1, 1].map(k => {
-      const f = i / 12, u = from[0] + (to[0] - from[0]) * f, t = from[1] + (to[1] - from[1]) * f, du = (to[0] - from[0]) * w, dt = (to[1] - from[1]) * long, l = Math.hypot(du, dt);
-      return on(u + k * side * dt / l / w, t - k * side * du / l / long, lift * Math.min(1, .6 + 6 * f) + .008 * Math.sin(Math.PI * f));
-    })), { close: false, both: true });
-    for (const k of [-1, 1]) {
-      strap([k * .34, .10], [k * .06, .33]);
-      strap([k * .8, .40], [k * .08, .34]);
-      // Pads on the shoulders, a slot for the strap and the slide that sets its length.
-      strap([k * .34, .10], [k * .21, .207], .021, .024);
-      b.cord('plastic', [[-.17, 0], [.17, 0], [.17, .012], [-.17, .012]].map(([u, t]) => on(k * .34 + u, .092 + t, .0125)), .0025, { closed: true });
-      const slide = on(k * .17, .24, .026);
-      b.rod('plastic', slide.clone().add(v(-.017, 0, 0)).toArray(), slide.clone().add(v(.017, 0, 0)).toArray(), .005);
-    }
-    strap([0, .54], [0, .35], .016);
-    // The buckle.
-    b.ball('plastic', on(0, .34, .026), .024, [1, 1.15, .5]);
+    harness(b, (u, t, up) => on(u, t, lined(u, t) + up), w, long);
   }
   b.tube('plastic', [[-w * .7, y - .14, z + .21], [-w * .7, y - .24, z + .24], [w * .7, y - .24, z + .24], [w * .7, y - .14, z + .21]], .012, { fillet: .03 });
   if (close) slab(b, 'plastic', [0, y - .236, z + .262], [w * .72, .007, .05], { tilt: -.12 });
@@ -189,8 +212,8 @@ function childSeat(b, thing) {
       return v(joint.x * Math.sign(c) * Math.abs(c) ** .6, joint.y + up * Math.cos(a), joint.z + up * Math.sin(a));
     }));
   }
-  b.loft('fabric', hood, { close: false, both: true, slack: .003 });
-  if (close) for (const i of [0, 1, 2, 3]) b.cord('fabric', hood[i * steps], .0035, { slack: .003 });
+  b.loft('fabric', hood, { close: false, both: true, slack: .0012 });
+  if (close) for (const i of [0, 1, 2, 3]) b.cord('fabric', hood[i * steps], .0035, { slack: .0012 });
   for (const k of [-1, 1]) b.ball('plastic', v(k * joint.x, joint.y, joint.z), .02, [.5, 1, 1]);
 }
 
@@ -200,21 +223,53 @@ function rollatorFrame(b, thing) {
     const x = k * (handles.x + .0), rear = k * (fixed.x - .03), front = k * (casters.x);
     // Side frame: the post runs down to the front fork, a rear leg to the axle.
     b.tube('frame', [[x, handles.y - .10, post[1] + .015], [x, .56, post[1] + .05], [front, casters.r * 2 + .06, casters.z]], .016);
-    b.tube('frame', [[x, .60, post[1] + .045], [rear, .34, fixed.z + .05], [rear, fixed.r + .01, fixed.z]], .016);
+    const knee = v(rear, .34, fixed.z + .05), foot = v(rear, fixed.r + .01, fixed.z);
+    let leg = v(x, .60, post[1] + .045);
+    if (b.detail.close) {
+      const low = v(x, .56, post[1] + .05), up = v(x, handles.y - .10, post[1] + .015).sub(low).normalize(), c = low.clone().addScaledVector(up, (MathUtils.clamp(handles.y - .195, .60, .645) - low.y) / up.y);
+      const out = knee.clone().sub(c);
+      leg = pivot(b, c, up, out.addScaledVector(up, -out.dot(up)).normalize(), .016, .016);
+      const end = v(front, casters.r * 2 + .06, casters.z);
+      forkSocket(b, end, low.sub(end).normalize(), .016);
+    }
+    b.tube('frame', [leg, knee, foot], .016);
     b.tube('metal', [[x, handles.y - .16, post[1] + .024], [x, handles.y, post[1]], [x, handles.y, handles.z - .045]], .0125, { fillet: .04 });
     b.rod('plastic', [x, handles.y - .15, post[1] + .022], [x, handles.y - .09, post[1] + .013], .0205);
     b.ball('plastic', v(x + k * .024, handles.y - .12, post[1] + .018), .014);
     // Grip, thicker under the palm, and the brake lever below it.
     const g = [[0, .012], [.004, .0165], [.03, .0155], [.07, .0172], [.105, .0165], [.112, .012], [.114, 0]];
     const grip = new LatheGeometry(g.map(([d, r]) => new Vector2(r, d)), 2 * b.detail.tube).rotateX(-Math.PI / 2);
-    b.put('plastic', grip.translate(x, handles.y, handles.z + .06));
-    b.tube('tyre', [[x, handles.y - .02, handles.z + .09], [x + k * .012, handles.y - .10, post[1] + .05], [rear + k * .018, .34, fixed.z + .06], [rear + k * .012, .235, fixed.z + .034]], .003, { fillet: .06 });
+    if (b.detail.close) {
+      mouldedGrip(b, 'plastic', [x, handles.y, handles.z + .003], .0168, .116);
+      // The post slides in its socket and has a hole for every height.
+      const [low, high] = [v(x, handles.y - .16, post[1] + .024), v(x, handles.y, post[1])], along = high.clone().sub(low).normalize();
+      for (let i = 0; i < 3; i++) hole(b, low.clone().addScaledVector(along, .083 + .021 * i), along, v(k, 0, 0), .0125, .0032);
+    } else b.put('plastic', grip.translate(x, handles.y, handles.z + .06));
+    if (!b.detail.close) b.tube('tyre', [[x, handles.y - .02, handles.z + .09], [x + k * .012, handles.y - .10, post[1] + .05], [rear + k * .018, .34, fixed.z + .06], [rear + k * .012, .235, fixed.z + .034]], .003, { fillet: .06 });
     if (b.detail.close) {
       // A brake shoe over each rear wheel, where the cable ends.
       const wheel = k * fixed.x, high = 2 * fixed.r + .013;
-      b.rod('plastic', [rear, .25, fixed.z + .034], [rear, .205, fixed.z + .019], .0195);
+      const leaning = knee.clone().sub(foot).normalize();
+      turned(b, 'plastic', foot.clone().addScaledVector(leaning, .094), leaning, [[0, .0155], [0, .0182], [.0012, .0195], [.0468, .0195], [.048, .0182], [.048, .0155]]);
       b.tube('metal', [[rear, .228, fixed.z + .03], [wheel, high + .012, fixed.z + .02], [wheel, high, fixed.z + .008]], .006, { fillet: .01 });
       slab(b, 'plastic', [wheel, high - .006, fixed.z + .006], [.013, .005, .016]);
+      // One cable in a free loop from the lever, down the outside of the leg to
+      // a screw on the socket. Its wire pulls the arm of the shoe.
+      const beside = (y, far) => { const [p, q] = y > knee.y ? [knee, leg] : [foot, knee], at = p.clone().lerp(q, (y - p.y) / (q.y - p.y)); return at.setX(at.x + k * far); };
+      const y0 = handles.y, z0 = handles.z, line = [[.000, -.020, .090], [.003, -.021, .108], [.022, -.036, .134], [.039, -.085, .132], [.044, -.145, .104]].map(([a, h, d]) => v(x + k * a, y0 + h, z0 + d));
+      line.push(beside(leg.y + .015, .042), beside(leg.y - .075, .024), ...[.50, .43, .37, .33, .292].map(y => beside(y, .0212)));
+      b.cord('tyre', new CatmullRomCurve3(line, false, 'centripetal').getSpacedPoints(60), .0027);
+      turned(b, 'metal', line[0], v(0, -.05, 1).normalize(), [[0, .0044], [.014, .0044], [.016, .0034], [.016, 0]]);
+      for (const y of [.50, .39]) {
+        const p = beside(y, 0), way = beside(y + .01, 0).sub(p).normalize();
+        turned(b, 'plastic', p.clone().addScaledVector(way, -.006), way, [[0, .0155], [0, .0178], [.012, .0178], [.012, .0155]]);
+        turned(b, 'plastic', beside(y, .0212).addScaledVector(way, -.006), way, [[0, .0026], [0, .0050], [.012, .0050], [.012, .0026]]);
+      }
+      const stop = beside(.292, .0212), arm = v(rear + k * .0225, .227, fixed.z + .0215), down = arm.clone().sub(stop).normalize();
+      b.rod('plastic', beside(.278, .004).toArray(), beside(.278, .0225).toArray(), .0072);
+      turned(b, 'metal', stop.clone().addScaledVector(down, -.004), down, [[0, 0], [0, .0042], [.010, .0042], [.0105, .0030], [.024, .0030], [.024, 0]]);
+      b.rod('metal', stop.toArray(), arm.toArray(), .0009);
+      bolt(b, arm, v(0, 1, 0), .0040);
       // Hinges and struts of the folding seat.
       b.rod('frame', [x, y - .03, .045], [k * (x * k + .001), .445, .042], .008);
       b.rod('frame', [x, y - .03, .19], [front, .33, .165], .008);
@@ -233,17 +288,25 @@ function rollatorFrame(b, thing) {
   const band = [[-handles.x, handles.y - .13, post[1] + .02], [-handles.x * .86, handles.y - .1, .22], [0, handles.y - .08, contacts.back[2] + .014], [handles.x * .86, handles.y - .1, .22], [handles.x, handles.y - .13, post[1] + .02]];
   const bag = [];
   if (b.detail.close) {
-    // A padded band between two sockets, sewn along its edges.
+    // A padded band, sewn along its edges.
     const path = new CatmullRomCurve3(band.map(p => v(...p)), false, 'centripetal'), at = (t, up, out) => {
-      const p = path.getPointAt(t), d = path.getTangentAt(t), full = Math.min(1, .45 + 6 * t, .45 + 6 * (1 - t));
-      return p.add(v(-d.z, 0, d.x).normalize().multiplyScalar(out)).add(v(0, up * full, 0));
-    }, along = Array.from({ length: 25 }, (_, i) => i / 24);
-    b.loft('fabric', along.map(t => outline(16, .026, .007, 3, (up, out) => at(t, up, out))));
+      const p = path.getPointAt(t), d = path.getTangentAt(t), side = v(-d.z, 0, d.x).normalize();
+      return p.addScaledVector(side, out).add(v(0, up, 0));
+    }, along = Array.from({ length: 25 }, (_, i) => MathUtils.lerp(.05, .95, i / 24));
+    b.loft('fabric', along.map(t => outline(16, .026, .007, 3, (up, out) => at(t, -up, out))));
     for (const up of [-.020, .020]) b.cord('fabric', along.map(t => at(t, up, -.0068)), .0016);
-    for (const k of [-1, 1]) b.rod('plastic', at(k < 0 ? 0 : 1, 0, 0).toArray(), at(k < 0 ? .035 : .965, 0, 0).toArray(), .0165, .014);
+    // Each end is clamped in a moulded holder with two screws.
+    for (const e of [0, 1]) {
+      const go = d => e ? 1 - d : d, turn = e ? 1 : -1;
+      b.loft('plastic', [[0, .012, .0100], [.022, .013, .0105], [.030, .026, .0112], [.034, .0305, .0118], [.078, .0305, .0118], [.080, .0290, .0104], [.0801, .001, .001]].map(([d, h, w]) => outline(20, h, w, 4.5, (up, out) => at(go(d), turn * up, out))));
+      for (const s of [-1, 1]) for (const up of [-.015, .015]) {
+        const p = at(go(.058), up, s * .0114), way = p.clone().sub(at(go(.058), up, 0)).normalize();
+        bolt(b, p, way, .0036);
+      }
+    }
     // The bag closes with a zip under a flap and hangs from the seat by loops.
     for (const [yy, k, l] of [[.507, .02, .02], [.506, .6, .5], [.50, .93, .9], [.487, 1, 1], [.42, 1, 1.05], [.33, 1.01, 1.12], [.262, .98, 1.12], [.238, .9, .95], [.232, .5, .5], [.231, .05, .05]]) bag.push(outline(n, .16 * k, .052 * l, 4.5, (x, z) => v(x, yy, z + .2)));
-    b.loft('fabric', bag, { slack: .003 });
+    b.loft('fabric', bag.toReversed(), { slack: .003 });
     for (const i of [3, 6]) b.cord('fabric', bag[i], .0026, { closed: true, slack: .003 });
     const front = .2 + .0585;
     slab(b, 'fabric', [0, .352, front - .003], [.108, .008, .076], { tilt: Math.PI / 2 - .03, power: 7 });
@@ -266,9 +329,9 @@ function brakeLever(detail, materials, name) {
   const line = [[0, 0, 0], [0, -.027, -.035], [0, -.042, -.115], [0, -.036, -.14]];
   if (detail.close) {
     // Moulded, flat to the fingers, with its housing round the pivot.
-    const path = new CatmullRomCurve3(line.map(p => v(...p)), false, 'centripetal');
-    b.loft('plastic', Array.from({ length: 13 }, (_, i) => {
-      const p = path.getPointAt(i / 12), end = i % 12 ? 1 : .02;
+    const path = new CatmullRomCurve3(line.map(p => v(...p)), false, 'centripetal'), long = path.getLength();
+    b.loft('plastic', Array.from({ length: 33 }, (_, i) => {
+      const u = .5 - .5 * Math.cos(Math.PI * i / 32), p = path.getPointAt(u), end = Math.max(.02, Math.sqrt(1 - Math.max(0, 1 - long * Math.min(u, 1 - u) / .007) ** 2));
       return outline(12, .0085 * end, .0042 * end, 3, (x, y) => v(p.x + x, p.y - y, p.z));
     }));
     b.rod('plastic', [-.013, 0, 0], [.013, 0, 0], .011);
@@ -298,8 +361,12 @@ function spokedWheel(detail, r, side, thing, materials, name) {
   return b.group(materials, name);
 }
 
-function fork(detail, r, trail, width, materials, name) {
+function swivelFork(detail, r, trail, width, materials, name) {
   const b = builder(detail), top = 2 * r + .03, x = width / 2 + .009;
+  if (detail.close) {
+    fork(b, r, trail, width);
+    return b.group(materials, name);
+  }
   for (const s of [-1, 1]) b.tube('plastic', [[s * x / 2, top, 0], [s * x, top - .02, -.006], [s * x, r, -trail]], .008, { fillet: .02 });
   b.rod('plastic', [0, top - .012, 0], [0, top + .05, 0], .017);
   return b.group(materials, name);
@@ -323,7 +390,7 @@ export function createWheeledAid(thing, { detail, colors }) {
   });
   for (const [key, at, width] of [['caster', casters, narrow], ['rear', rear, narrow], ['steered', steered, wide]]) if (at) sides(at.x, (side, k) => {
     const part = key + side, w = wheel(detail, at.r, width, materials, part, hard), trail = at.trail ?? 0;
-    const swivel = trail ? fork(detail, at.r, trail, width, materials, part + '_fork') : new Group();
+    const swivel = trail ? swivelFork(detail, at.r, trail, width, materials, part + '_fork') : new Group();
     swivel.name = part + '_fork';
     w.position.set(0, at.r, -trail);
     swivel.add(w);

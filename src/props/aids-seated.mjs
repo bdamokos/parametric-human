@@ -1,6 +1,7 @@
 // MIT code · CC0 1.0 procedural geometry. Light bodies of a wheelchair, a power
 // chair and scooters, drawn from their records. Metres.
 import { Quaternion } from 'three';
+import { turned } from './aid-joints.mjs';
 import { builder, outline, v } from './parts.mjs';
 
 const X = v(1, 0, 0), both = [1, -1];
@@ -72,7 +73,9 @@ function wheelchair(b, thing) {
     plate(b, 'plastic', [k * (arms.x - .011), (s + arms.y) / 2 - .015, front - .285], [.002, (arms.y - s) / 2 - .03, .105]);
     b.rod('plastic', [k * x, fixed.r, fixed.z], [k * (fixed.x - .02), fixed.r, fixed.z], .015);
     b.rod('plastic', [k * x, s - .19, fixed.z], [k * x, fixed.r - .02, fixed.z], .02);
-    b.rod('plastic', [k * casters.x, low - .05, casters.z], [k * casters.x, low + .02, casters.z], .017);
+    // Close by, the frame's part of the head sits on the housing of the fork.
+    if (b.detail.close) turned(b, 'plastic', v(k * casters.x, 2 * casters.r + .0744, casters.z), v(0, 1, 0), [[0, 0], [0, .0197], [.0006, .0207], [.0320, .0207], [.0350, .0190], [.0366, .0145], [.0372, .0080], [.0372, 0]]);
+    else b.rod('plastic', [k * casters.x, low - .05, casters.z], [k * casters.x, low + .02, casters.z], .017);
     b.rod('plastic', [k * x, low, casters.z], [k * casters.x, low, casters.z], .014);
     if (thing.lever) b.rod('tyre', [k * thing.lever.x, thing.lever.y - .012, rear - .03], [k * thing.lever.x, thing.lever.y - .012, thing.lever.z - .02], .0145);
     b.rod('frame', [k * x, low, .02 * k], [-k * x, rail, .02 * k], .012);

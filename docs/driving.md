@@ -4,7 +4,10 @@ Give an aid, a person and a way or a goal. The solver finds the hand movements o
 
 ```js
 import { createIdleLife, evaluateDrive, fitDriver, planDrive } from 'parametric-human/solvers';
-import { moveAid } from 'parametric-human/props/aids';
+import { createAid, moveAid } from 'parametric-human/props/aids';
+
+const chair = createAid('power_chair');
+scene.add(human.root, chair);
 
 const plan = planDrive({ vehicle: 'power_chair', route: [[0, 0], [0, 1.7], [-1.35, 1.7], [-1.35, 3.6]] });
 const driver = fitDriver(human, plan);
@@ -53,6 +56,9 @@ If there is no way, `planDrive` throws a `RangeError` with a `reason`: `'start'`
 A route is the same list for [`planPropel`](wheelchair.md). To find one for a manual chair, ask the search for straights and turns on the spot:
 
 ```js
+import { findWay, planPropel } from 'parametric-human/solvers';
+
+const start = { x: 0, z: 0, yaw: 0 }, goal = { x: 1.5, z: 3, yaw: 0 }, free = (x, z, yaw, margin) => Math.abs(x) + margin < 3 && z - margin > -2 && z + margin < 5;
 const { points } = findWay({ start, goals: [goal], radius: 0, pivots: true, reverse: false, sweep: .9, free });
 planPropel({ rider: human, route: points, startYaw: start.yaw });
 ```

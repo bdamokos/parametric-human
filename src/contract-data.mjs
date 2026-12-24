@@ -1035,12 +1035,14 @@ export default {
     "./crowd": [
       "bakePerson",
       "closeLevel",
-      "crowdLevels",
       "createCrowd",
+      "crowdLevels",
       "followTrack",
       "personClips",
+      "glance",
       "packPeople",
       "standClip",
+      "towards",
       "unpackPeople",
       "walkClip"
     ],

@@ -86,7 +86,7 @@ import { closeLevel, crowdLevels } from 'parametric-human/crowd';
 const close = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip } });
 ```
 
-It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.4 MB per person to the file. Add `close` to the command above to bake a whole list with it. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
+It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.5 MB per person to the file. Add `close` to the command above to bake a whole list with it. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
 
 ## Draw them
 
@@ -109,6 +109,17 @@ renderer.setAnimationLoop(ms => {
 ```
 
 `add` returns a member. Set its `position`, `heading`, `clip`, `rate` and `visible` whenever you like, and take it away with `crowd.remove(member)`. A new clip fades in over 0.2 seconds: a loop goes on from the same part of its round, anything else starts at its beginning. Clips play in place, and `person.clips.walk.speed` holds the metres per second that keep the feet from sliding.
+
+Heads turn on their own. `member.look = [turn, nod]` holds two angles in radians, to the left and down, on top of whatever the clip does. Neck and hair come along, up to 69° to the side. `towards(member, point)` gives the angles that make somebody look at a point in the crowd and lets go of what is behind them, and `glance(seed, seconds)` those of somebody who walks along and looks about now and then:
+
+```js
+import { glance, towards } from 'parametric-human/crowd';
+
+// In your loop, before `crowd.update`.
+const [anna, ben] = members;
+members.forEach((member, i) => { member.look = glance(i, performance.now() / 1000); });
+anna.look = towards(anna, ben.position.clone().setY(1.6));
+```
 
 `crowd.root` can stand anywhere in the scene, at any scale.
 
@@ -134,25 +145,30 @@ What a member shows depends on the camera and the time only, so any frame can be
 | Triangles on screen | 0.2 million | 0.6 million |
 | Graphics memory for 300 different people | 84 MB | 84 MB |
 
-Time depends more on how much of the picture people fill than on how many there are. A person takes 0.6 MB in the file and needs 20 to 40 seconds to bake on one processor core.
+Time depends more on how much of the picture people fill than on how many there are. A person takes 0.7 MB in the file and needs 20 to 40 seconds to bake on one processor core.
 
 ## Walk up to somebody
 
 ```js
 import { assembleHuman } from 'parametric-human';
-import { standClip, walkClip } from 'parametric-human/crowd';
 
 const human = assembleHuman(base, { ...recipe, level: 'live' }); // the recipe the double was baked from
-const release = crowd.promote(members[0], human, { clips: { walk: walkClip, stand: standClip } });
+const release = crowd.promote(members[0], human);
 ```
 
-Once the member stands taller than `at` pixels (420, or 700 with `closeLevel`), the full figure takes over from the double. For a second each pixel shows one or the other, more and more of them the figure. `clips` are those the member was baked with. Both share the same pose at every moment, and the figure follows when you set `member.clip`.
+Once the member stands taller than `at` pixels (420, or 700 with `closeLevel`), the full figure takes over from the double. For a second each pixel shows one or the other, more and more of them the figure. Both share the same pose at every moment, and the figure follows when you set `member.clip`.
 
-Pass `things: [trolley]` as well when the person was baked with them. They then travel with the figure, and go back to where they stood in your scene on `release()`.
+The bake keeps every joint of a clip that has `settle`, so the figure goes through it again without solving a pose. Pass other clips once more as `clips: { wave }`, and those whose `pose` moves the face or pushes a bag aside.
+
+The full figure blinks, looks about and turns its eyes ahead of its head. A clip in `clips` whose `pose` gives `setPose` a `gaze`, `eyes` or a `blink` decides that itself.
+
+Pass `things: [trolley]` when the person was baked with them. They then travel with the figure, and go back to where they stood in your scene on `release()`.
 
 The figure gets ready while the member is still far away. As soon as the crowd is drawn, its large buffers and textures go to the graphics card in one picture, and shaders and the rest a little per frame. That one picture takes longer, so promote people behind your loading screen and draw a few frames there. From three quarters of that height on, cloth and hair swing in behind the double for a second, at the cost of one step per frame, or two below 40 frames a second. Out of view a full figure costs nothing.
 
 Once a clip has gone round, the figure shows the cloth of that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings the cloth anew. Hair is worked out all the time.
+
+The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. The inside of the skin and the teeth behind shut lips are left out. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
 
 You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures.
 
@@ -166,4 +182,4 @@ const crowd = createCrowd([ada]), member = crowd.add(ada);
 crowd.promote(member, human, { read: () => { human.setPose({ surfaceY: 0 }); return ada.read(); } });
 ```
 
-`release()` hands the member back to the crowd. Assembling a dressed figure takes some seconds and `promote` up to five more, to solve the poses of the clips. The page waits for both, so do it before the walk begins.
+`release()` hands the member back to the crowd. Assembling a dressed figure takes some seconds and `promote` up to one more, or several if it has to solve the poses of `clips`. The page waits for both, so do it before the walk begins.

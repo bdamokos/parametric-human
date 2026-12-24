@@ -4,7 +4,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 
 // How far each rubber gives way, as a part of the width of its tyre. Air gives
 // more than the solid rubber of a caster.
-const give = { tyre: .075, tread: .075, reflective_band: .075, caster_tyre: .02, Thing_tyre: .05 };
+const give = { tyre: .1, tread: .1, reflective_band: .1, caster_tyre: .035, Thing_tyre: .07 };
 export const isWheel = name => /^(fixed|caster|rear|steered)(_left|_right)?$/.test(name);
 const SLICES = 120, slice = a => Math.floor((a / (2 * Math.PI) + 1) * SLICES) % SLICES;
 const loaded = new WeakMap(), below = new Vector3(), way = new Quaternion(), place = new Matrix4(), hub = new Vector3();
