@@ -10,7 +10,7 @@ import { triangleCells } from '../shared/closest.mjs';
 import { generator } from '../strands.mjs';
 import { cap, defineStyle as define, fringe, hairlineHeight, lock, meander, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
-import { clipperLine } from './short.mjs';
+import { measureLine } from './short.mjs';
 
 const { sin, cos, abs, PI } = Math, { lerp, smoothstep } = MathUtils;
 const aim = (angle, h) => v(Math.sqrt(1 - h * h) * sin(angle), h, Math.sqrt(1 - h * h) * cos(angle));
@@ -18,8 +18,8 @@ const behind = axis => aim(PI, axis);
 
 // Hair pulled back still grows from around the ears: the skin there carries
 // roots down to the measured edge, and to the kit's hairline elsewhere.
-const defineStyle = (id, build, options) => define(id, build, { ...options, follicles({ figure, fit }) {
-  const near = clipperLine(figure, fit);
+const defineStyle = (id, build, options) => define(id, build, { ...options, * follicles({ figure, fit }) {
+  const near = yield* measureLine(figure, fit);
   return Object.assign(hairlineCover(angle => {
     const a = abs(MathUtils.euclideanModulo(angle + PI, tau) - PI), kit = hairlineHeight(angle);
     return lerp(kit, near(angle), smoothstep(a, 1.05, 1.2) * (1 - smoothstep(a, 1.85, 2.1)));
@@ -470,7 +470,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
   const { centre, radii, offset } = fit, { top, front, back, wide } = skin.ear;
   const tieOf = root => ties.length < 2 || root.x >= parting ? ties[0] : ties[1];
   if (!hair.cards) {
-    cap(hair, fit, { axis: ties[0].y, tied: true }, low);
+    yield* cap(hair, fit, { axis: ties[0].y, tied: true }, low);
     for (let i = -14; i <= 14; i++) {
       const root = aim(i * .225, hairlineHeight(i * .225) + .045), tie = tieOf(root);
       const curve = new CatmullRomCurve3(Array.from({ length: 11 }, (_, j) => {
@@ -732,7 +732,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     yield* card(hair.cards, curve, normal, 7, drop > .05 ? 3 : 1 + i % 2, t => half * (.22 + .78 * sin(.85 * PI * t)), t => .4 * sin(PI * t), t => 1.5 * sin(phase + 3 * t) * (1 - t));
   }
   // Short fine hairs pulled back along the whole hairline, a few escaped.
-  fringe(hair, fit, low, { tied: true, seed: seed + 7, crown: 5 });
+  yield* fringe(hair, fit, low, { tied: true, seed: seed + 7, crown: 5 });
 }
 
 // Free hair stays with the head at its tie and hands over to the upper spine

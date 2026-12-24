@@ -9,7 +9,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
-import { made } from '../shared/pose-grid.mjs';
+import { finish, made } from '../shared/pose-grid.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
 import { scalpLoss } from './loss.mjs';
@@ -113,7 +113,7 @@ export function scalp(figure) {
 // millimetres apart, in the unit space of the envelope: down to `below`, and
 // `aside` and `away` from its centre in millimetres. `free` is the share of
 // the skin there that does not turn with the head: the neck, the jaw.
-export function sampleSkin(figure, body, { origin, centre, radii }, { spacing, below, aside, away }, visit) {
+export function* sampleSkin(figure, body, { origin, centre, radii }, { spacing, below, aside, away }, visit) {
   const points = fittedPositions(body), index = (body.geometry.userData.fullIndex ?? body.geometry.index).array, count = points.length / 3;
   const head = figure.skeleton.bones.indexOf(figure.bones.head), { skinIndex, skinWeight } = body.geometry.attributes;
   const at = new Float64Array(points.length), out = new Uint8Array(count), free = new Float32Array(count).fill(-1);
@@ -129,6 +129,7 @@ export function sampleSkin(figure, body, { origin, centre, radii }, { spacing, b
   };
   const span = (a, b) => Math.sqrt((at[a] - at[b]) ** 2 + (at[a + 1] - at[b + 1]) ** 2 + (at[a + 2] - at[b + 2]) ** 2);
   for (let k = 0; k < index.length; k += 3) {
+    if (!(k % 24576)) yield;
     if (out[index[k]] || out[index[k + 1]] || out[index[k + 2]]) continue;
     const a = 3 * index[k], b = 3 * index[k + 1], c = 3 * index[k + 2], share = Math.max(loose(index[k]), loose(index[k + 1]), loose(index[k + 2]));
     const n = Math.ceil(Math.max(span(a, b), span(b, c), span(c, a)) / spacing);
@@ -143,14 +144,15 @@ export function sampleSkin(figure, body, { origin, centre, radii }, { spacing, b
 // unit space of the envelope. The envelope bridges the hollow of the temples
 // and the nape. Hair that lies on the skin itself measures from here.
 const reaches = new WeakMap(), bands = 90, sectors = 180;
-export function skinReach(fit) {
+export const skinReach = fit => finish(measureReach(fit));
+export function* measureReach(fit) {
   if (reaches.has(fit)) return reaches.get(fit);
   const { figure } = fit, table = new Float32Array(bands * sectors), slack = new Float32Array(bands * sectors);
   const body = figure?.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
   if (!body) return null;
   const cell = (x, y, z) => Math.min(bands - 1, floor(Math.acos(MathUtils.clamp(y, -1, 1)) / PI * bands)) * sectors +
     floor((Math.atan2(x, z) + tau) % tau / tau * sectors) % sectors;
-  sampleSkin(figure, body, fit, { spacing: figure.detail.hair === 'solid' ? 2.4 : 1.5, below: 110, aside: 140, away: 150 }, (x, y, z, free) => {
+  yield* sampleSkin(figure, body, fit, { spacing: figure.detail.hair === 'solid' ? 2.4 : 1.5, below: 110, aside: 140, away: 150 }, (x, y, z, free) => {
     const reach = Math.sqrt(x * x + y * y + z * z), at = cell(x / reach, y / reach, z / reach);
     if (reach > table[at]) table[at] = reach;
     if (free > slack[at]) slack[at] = free;
@@ -309,7 +311,7 @@ export function hairlineHeight(angle) {
 // point the flow lines converge on, `crest` lifts a swept front, `parted`
 // combs down from a parting and `tied` combs towards the axis. Without
 // `sideburns` the layer ends level at the temples.
-export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true } = {}, low) {
+export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true } = {}, low) {
   const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
@@ -382,7 +384,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
     return offset(d, distance);
   }
   if (radial) cards.hairline(comb, centre);
-  if (transition) fringe({ cards }, fit, low, { tied, ...transition });
+  if (transition) yield* fringe({ cards }, fit, low, { tied, ...transition });
 }
 
 // A seeded meander for a parting: the sideways drift, in units of the head
@@ -416,7 +418,7 @@ export const partedCover = (cover, beside) => Object.assign(d => cover(d) * (.4 
 // over the envelope where flyaways start. The hairline hugs the ears:
 // nothing grows over the ear cut-outs. Only LOD0 gets any of this.
 export const fringeBands = { brow: [0, .98], sideburn: [.99, 1.13], ear: [1.16, 2.18], nape: [2.2, PI] };
-export function fringe(hair, fit, low, {
+export function* fringe(hair, fit, low, {
   clip, kind = 'fine', tied = false, seed = 61, flyaways = true, crown = tied ? 5 : 8, bands = fringeBands,
 } = {}) {
   const { radii, offset } = fit, cards = hair.cards;
@@ -424,7 +426,7 @@ export function fringe(hair, fit, low, {
   const studio = !!cards.studio, random = generator(seed), coiled = kind === 'coiled';
   // Baby hairs lie on the skin, under the edge of the cap where it bridges
   // a hollow. Flyaways rise from the surface of the hair.
-  const reach = !clip && skinReach(fit), { centre } = fit;
+  const reach = !clip && (yield* measureReach(fit)), { centre } = fit;
   // Over the neck and jaw, which move under the head, they keep the room
   // that the cap keeps there.
   const onSkin = (d, lift) => {
@@ -464,6 +466,7 @@ export function fringe(hair, fit, low, {
     // Coils cover more skin each, so fewer of them make the edge.
     const span = to - from, count = Math.round(span * (studio ? 150 : 96) * (band === 'sideburn' ? 1.6 : 1) * (coiled ? .55 : tied ? 1.7 : 1));
     for (let i = 0; i < count; i++) {
+      if (!(i % 32)) yield;
       const side = i % 2 ? 1 : -1, a = side * (from + span * (i + random()) / count);
       // Most roots sit just inside the hairline and thin out across it.
       const inside = -.012 + .06 * random() ** 1.7, outer = smoothstep(-inside, -.03, .012);
@@ -673,7 +676,9 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // the free hair behaves: straight, wavy, curly, coily, tail or braid.
 // `follicles` returns the share of the scalp that roots and stubble cover in a
 // direction, which draws the hairline, the partings and a fade on the skin. A
-// style can consist of that alone: then `build` adds nothing. `options` lists
+// style can consist of that alone: then `build` adds nothing. Both may be
+// generators, which lay a style out in short steps. The `weight` of one figure
+// goes on its `lengths`, since several can be in the making. `options` lists
 // what a recipe may set besides the names that every style takes.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
@@ -723,7 +728,7 @@ export function defineStyle(id, build, {
           return moved;
         });
         yield;
-        depthShade(parts, fit, detailed ? light : 0);
+        yield* depthShade(parts, fit, detailed ? light : 0);
         // Flattened hair has all its layers at the surface, in the light. They
         // lie within a millimetre and cut through each other, so they take the
         // tone and the slope of the surface, or the cuts show as patches.
@@ -755,7 +760,7 @@ export function defineStyle(id, build, {
           return p.multiplyScalar(.001).add(fit.origin).toArray();
         }));
         function mount(part, skin, mat = material) {
-          const g = own(geometry(part, figure, fit, skin && weight));
+          const g = own(geometry(part, figure, fit, skin && (lengths.weight ?? weight)));
           const mesh = skin ? new SkinnedMesh(g, mat) : new Mesh(g, mat);
           mesh.name = 'LOD' + lod + '_hair_' + id + (skin ? '_lengths' : '') + (part.uv ? '_cards' : '');
           mesh.castShadow = !part.sparse;
@@ -782,7 +787,7 @@ export function defineStyle(id, build, {
       yield;
       generated.set(figure, meshes);
       if (!detailed && meshes.length) return;
-      const roots = follicles({ fit, figure, options }), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
+      const roots = yield* made(follicles({ fit, figure, options })), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
       const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
       return yield* follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });
     },

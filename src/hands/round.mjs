@@ -13,11 +13,15 @@ const out = .0025, into = .0004;
 // Shorter edges make no corner that shows.
 const shortest = .0022;
 
-export function roundHands(figure, mesh) {
+export function* roundHands(figure, mesh) {
   const { geometry } = mesh, { sourceEdges, sourceVertexCount, fullPosition: whole } = geometry.userData;
   if (!sourceEdges) return;
   const { position, normal, skinIndex, skinWeight } = geometry.attributes, { skeleton } = figure, joints = plain(skinIndex), shares = plain(skinWeight), size = skinIndex.itemSize;
-  const hands = ['l', 'r'].filter(side => figure.bones['hand_' + side]).map(side => build(side));
+  const hands = [];
+  for (const side of ['l', 'r']) if (figure.bones['hand_' + side]) {
+    hands.push(build(side));
+    yield;
+  }
 
   function build(side) {
     const arm = figure.bones['lowerarm_' + side], below = bone => { while (bone && bone !== arm) bone = bone.parent; return !!bone; };

@@ -291,12 +291,12 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && nailEdges(base) }));
+      if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && nailEdges(base) }));
       else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
       yield;
       refineHandRelief(skin.geometry);
       yield;
-      seatNails(skin, nails.seats);
+      yield* seatNails(skin, nails.seats);
     };
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) yield* finish();
@@ -323,7 +323,7 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
       installed.push({ dispose: mouth.dispose });
     }
     yield;
-    roundHands(figure, skin);
+    yield* roundHands(figure, skin);
     yield;
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.

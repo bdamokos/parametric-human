@@ -194,15 +194,16 @@ const scalpOf = spec => () => partedCover(hairlineCover(hairlineHeight), parting
 //   fringe    locks over the forehead
 //   tuck      the side, 1 or -1, that is tucked behind the ear
 //   rigid     the lengths ride on the head alone and tip with it
-function cut(spec, levels) {
+function cut(spec, weigh) {
   const { part, offCentre, beside } = partingOf(spec);
-  return ({ crown, lengths, fit, low, figure, studio }) => {
+  return function* ({ crown, lengths, fit, low, figure, studio }) {
     const { centre, radii, offset } = fit, m = skin(figure, fit), { chin } = m;
-    Object.assign(levels, { chin, shoulder: m.shoulder });
+    lengths.weight = weigh?.(m);
+    yield;
     const random = generator(spec.seed), cards = !!lengths.cards;
     // The kit combs its hairline cards from the hairline up to the crown,
     // across the fall of these cuts, which grow their own hairline instead.
-    cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true }, low);
+    yield* cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true }, low);
     if (cards && !low) openParting(crown, fit, beside);
     // Away from the head above the ears, away from the neck below them.
     const radial = p => v(p.x - centre.x, Math.max(0, p.y - centre.y), p.z - centre.z + 14 * smoothstep(-p.y, 0, 80));
@@ -327,6 +328,7 @@ function cut(spec, levels) {
         const root = from === 'part'
           ? part(lerp(span[0], span[1], u)).add(v(side * (.012 + .03 * (i % 2)) + .02 * shift, 0, .03 * jitter))
           : dir(angle, from + .05 * shift);
+        yield;
         strand({
           root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
           w: (layer.volume ?? spec.volume) + 2.5 * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? 0,
@@ -343,6 +345,7 @@ function cut(spec, levels) {
     if (!cards) return;
     // The locks are fitted along their centres. Bring the edges of their ends
     // out as well.
+    yield;
     const p = v(), { positions, uv } = lengths.cards;
     for (let i = 0, k = 1; i < positions.length; i += 3, k += 2) {
       if (uv[k] < .7 || positions[i + 1] > chin) continue;
@@ -351,7 +354,7 @@ function cut(spec, levels) {
     crown.parting = Array.from({ length: 25 }, (_, i) => offset(part(i / 24), 0));
     // Baby hairs at the open brow and down the front of the sideburns.
     // The lengths hide the nape.
-    fringe(crown, fit, low, { seed: spec.seed + 7, crown: 7, bands: { ...(!spec.fringe && { brow: [0, .98] }), sideburn: [.99, 1.13] } });
+    yield* fringe(crown, fit, low, { seed: spec.seed + 7, crown: 7, bands: { ...(!spec.fringe && { brow: [0, .98] }), sideburn: [.99, 1.13] } });
     // Comb the roots away from the parting on both sides. The fuller side
     // grows from just beyond the line and lies over it, so that the thin
     // roots of the two falls don't leave a seam of bare cap between them.
@@ -531,13 +534,12 @@ const tints = { french_bob: '#231917', wavy_bob: '#a98a5c', lob: '#4f3426', shag
 // The kit's rule for free lengths, but with all of the weight on the upper
 // spine by the time hair reaches the shoulders of this figure. On a short
 // neck a turn of the head would otherwise drag the ends through them.
+const weigh = ({ shoulder }) => (x, y, z) => {
+  const back = smoothstep(-z, 0, 100);
+  return smoothstep(-y, 38 - 38 * back, Math.min(169, 22 - shoulder) - 18 * back);
+};
 function style(id, spec) {
-  const levels = {};
-  const weight = (x, y, z) => {
-    const back = smoothstep(-z, 0, 100);
-    return smoothstep(-y, 38 - 38 * back, Math.min(169, 22 - levels.shoulder) - 18 * back);
-  };
-  return defineStyle(id, cut(spec, levels), { tint: tints[id], weight, structure: spec.wave?.depth > 3 ? 'wavy' : 'straight', follicles: scalpOf(spec) });
+  return defineStyle(id, cut(spec, weigh), { tint: tints[id], structure: spec.wave?.depth > 3 ? 'wavy' : 'straight', follicles: scalpOf(spec) });
 }
 export const styles = Object.fromEntries(Object.entries(specs).map(([id, spec]) => [id, style(id, spec)]));
 // The chin bob of the first release, cut the same way: a parting just off
@@ -549,7 +551,7 @@ const bob = {
     { count: 19, hem: (a, m) => m.chin + 8, width: 12, taper: .1, turn: -.6, ragged: 4, feather: 9, steps: 32, fine: { ...fine, to: .08 }, stray },
   ],
 };
-export const classics = { bob: defineStyle('bob', cut(bob, {}), { tint: '#9c4c30', weight: () => 0, follicles: scalpOf(bob) }) };
+export const classics = { bob: defineStyle('bob', cut(bob), { tint: '#9c4c30', weight: () => 0, follicles: scalpOf(bob) }) };
 export const catalog = [
   { id: 'french_bob', label: 'French bob with fringe', group: 'medium', family: 'female', color: tints.french_bob },
   { id: 'wavy_bob', label: 'Wavy bob, side part', group: 'medium', family: 'female', color: tints.wavy_bob },

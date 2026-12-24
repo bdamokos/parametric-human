@@ -7,6 +7,7 @@ import { contactSurfaces } from './cloth.mjs';
 import { onFingertip, split } from './fingertips.mjs';
 import { nearestHand, restingAngles } from './hand-library.mjs';
 import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise } from './hand-model.mjs';
+import { finish } from './pose-grid.mjs';
 
 const PALM = DIGITS.length;
 const cache = new WeakMap();
@@ -24,13 +25,14 @@ export function fittedPoints({ geometry, morphTargetInfluences = [] }) {
   return out;
 }
 
-export function handSkin(skeleton, side) {
+export const handSkin = (skeleton, side) => finish(measured(skeleton, side));
+function* measured(skeleton, side) {
   const s = side[0];
   let pair = cache.get(skeleton);
   if (!pair) cache.set(skeleton, pair = {});
   if (pair[s] === undefined) {
     const mesh = contactSurfaces.get(skeleton)?.find(m => m.material.name === 'Human_skin'), model = handModel(skeleton, side);
-    pair[s] = mesh && model.complete ? build(model, mesh) : null;
+    pair[s] = mesh && model.complete ? yield* build(model, mesh) : null;
   }
   return pair[s];
 }
@@ -87,7 +89,7 @@ function* triangles(mesh) {
   for (let k = 0; k < array.length; k += 3) yield* split(array[k], array[k + 1], array[k + 2], middle);
 }
 
-function build(model, mesh) {
+function* build(model, mesh) {
   const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fittedPoints(mesh);
   // Slots: the hand itself, then every joint, then every half-rotation
   // helper, then the flesh of every link.
@@ -101,11 +103,15 @@ function build(model, mesh) {
   slots.set(lower, 0);
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
   const weld = new Map(), heights = [], before = [], joint = plain(skinIndex), shares = plain(skinWeight), wrist = model.skeleton.bones.indexOf(model.hand), ids = new Int32Array(points.length / 3).fill(-1);
-  const shown = [...triangles(mesh)], used = new Uint8Array(ids.length);
+  const shown = [];
+  for (const corners of triangles(mesh)) if (!(shown.push(corners) % 16384)) yield;
+  const used = new Uint8Array(ids.length);
+  yield;
   for (const f of shown) for (const i of f) used[i] = 1;
   const position = [], slot = [], weight = [], region = [], link = [], sources = [];
   for (let i = 0; i < ids.length; i++) {
     if (!used[i]) continue;
+    if (!(i % 2048)) yield;
     let own = 0;
     for (let k = 4 * i; k < 4 * i + 4; k++) if (joint[k] === wrist || slots.get(joint[k]) > 0) own += shares[k];
     if (own < .5) continue;
@@ -141,6 +147,7 @@ function build(model, mesh) {
   }
   const faces = [], seen = new Set();
   const count = region.length;
+  yield;
   for (const corners of shown) {
     const f = corners.map(i => ids[i]), [a, b, c] = f, low = Math.min(a, b, c), high = Math.max(a, b, c);
     if (low < 0 || a === b || b === c || c === a) continue;
@@ -148,6 +155,7 @@ function build(model, mesh) {
     if (!seen.has(key)) faces.push(f);
     seen.add(key);
   }
+  yield;
   const fans = Array.from({ length: count }, () => []);
   faces.forEach((f, i) => f.forEach(v => fans[v].push(i)));
   const noted = new Int32Array(faces.length).fill(-1), rings = fans.map((fan, i) => {
@@ -158,10 +166,12 @@ function build(model, mesh) {
     }
     return ring;
   });
+  yield;
   const members = Array.from({ length: PALM + 1 }, (_, r) => region.flatMap((v, i) => v === r ? [i] : []));
   const rest = Float64Array.from(position);
   const outer = members.map((list, r) => r === PALM ? [] : list.filter(i => /_03$/.test(model.hinges[link[i]].name) || r && /_02$/.test(model.hinges[link[i]].name)));
   const kin = kindred(count, faces, rest);
+  yield;
   // Neighbours in small groups, so that a search can skip most of them.
   const surfaces = members.map(list => {
     const chunks = [], split = part => {
@@ -734,7 +744,8 @@ const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 7, abduct: 14, flex: 1
 // everywhere else. Starts from `values`, so the way in decides who is on top.
 // Flesh gives a little: how far two digits, or a digit and the palm, may sink in.
 const allowed = { digits: .00045, palm: .0012, object: .0005 }, target = { digits: -.0002, palm: -.0008, object: -.0003 };
-export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object } = {}) {
+export const relax = (...given) => finish(relaxing(...given));
+function* relaxing(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object } = {}) {
   const { model, region, faces, members, link } = skin, { angles, hinges } = model, n = angles.length;
   const chains = skin.chains ??= hinges.map((_, i) => {
     const chain = [];
@@ -760,6 +771,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
   const past = at => Math.max(buried(skin) - .0002, at.digits - allowed.digits, palm ? at.palm - allowed.palm : 0, sunk() - allowed.object);
   let largest = 0, depth = past(start);
   for (let step = 0; step < steps; step++) {
+    yield;
     A.fill(0);
     b.fill(0);
     angles.forEach((a, i) => {
@@ -927,23 +939,20 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
 // other proportions or more flesh move apart until its own skin has room, and
 // the pads of `goals` meet again.
 const fits = new WeakMap(), alike = .0005;
-export function fitDigits(model, name, values, goals = []) {
+export const fitDigits = (...given) => finish(fitting(...given));
+function* fitting(model, name, values, goals = []) {
   if (!(nearestHand(model, () => true)?.difference > alike)) return values;
   if (!fits.has(model)) fits.set(model, new Map());
   const own = fits.get(model), known = own.get(name);
   if (known?.from.every((value, i) => value === values[i])) return known.to;
-  const skin = handSkin(model.skeleton, model.side), to = Float64Array.from(values);
+  const skin = yield* measured(model.skeleton, model.side), to = Float64Array.from(values);
   if (skin?.members.every(list => list.length) && (goals.length || overlap(skin, values).digits > allowed.digits)) {
-    relax(skin, to, values, goals.map(goal => ({ ...goal })), { steps: 20, loose: goals.length ? 1.8 : 1 });
+    yield* relaxing(skin, to, values, goals.map(goal => ({ ...goal })), { steps: 20, loose: goals.length ? 1.8 : 1 });
   }
   own.set(name, { from: Float64Array.from(values), to });
   return to;
 }
 
-// Measure the skin of a hand that will need it to be fitted.
-export function meetHand(model) {
-  if (nearestHand(model, () => true)?.difference > alike) handSkin(model.skeleton, model.side);
-}
-
-// The hanging hand of one figure.
-export const restingHand = model => fitDigits(model, 'relaxed', restingAngles(model));
+// The hanging hand of one figure, at once or in short steps.
+export const restingHand = model => finish(restingSteps(model));
+export const restingSteps = model => fitting(model, 'relaxed', restingAngles(model));

@@ -8,7 +8,7 @@ import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { handModel } from './shared/hand-model.mjs';
 import { restingAngles } from './shared/hand-library.mjs';
-import { meetHand, restingHand } from './shared/hand-contact.mjs';
+import { restingSteps } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces, motionStates } from './shared/cloth.mjs';
@@ -76,10 +76,10 @@ function hangingArm(chest, s, sign, offset = {}) {
 }
 
 // Constant local rotations of the digits of a hanging hand.
-function hangingHand(skeleton, side, near) {
+function* hangingHand(skeleton, side, near) {
   const model = skeleton && handModel(skeleton, side);
   if (!model?.complete) return [];
-  model.solve(near ? restingHand(model) : restingAngles(model));
+  model.solve(near ? yield* restingSteps(model) : restingAngles(model));
   return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
 }
 
@@ -88,11 +88,8 @@ export function* restingHands(figure) {
   const hands = [];
   figure.root.updateMatrixWorld(true);
   for (const [s] of sides) {
-    const near = figure.atLeast?.('skin', 'mapped'), model = near && figure.skeleton && handModel(figure.skeleton, s);
     yield;
-    if (model?.complete) meetHand(model);
-    yield;
-    hands.push(hangingHand(figure.skeleton, s, near));
+    hands.push(yield* hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
   }
   return hands;
 }

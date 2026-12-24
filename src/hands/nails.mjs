@@ -105,7 +105,7 @@ export function nailEdges(body) {
 // Shape the skin as it is drawn to its nails: level under the plate, and a soft
 // round lip that lies on the plate, highest at the cuticle and gone at the
 // corners of the free edge.
-export function seatNails(mesh, nails) {
+export function* seatNails(mesh, nails) {
   if (!nails) return;
   const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, joints = plain(skinIndex), weights = plain(skinWeight), step = skinIndex.itemSize, corners = plain(index), points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
   const moved = new Set(), p = new Vector3(), q = new Vector3(), base = mesh.geometry.userData.sourceVertexCount ?? position.count;
@@ -126,6 +126,7 @@ export function seatNails(mesh, nails) {
     if (tipOf[a] && tipOf[a] === tipOf[b]) tipOf[a].edges.push(a, b);
   }
   for (const { bed, unit, toHand, back } of nails) {
+    yield;
     const { centre, end, root, rim, wide, over } = shape(bed), outside = outline(bed), { skin, edges } = tips.get(bed.joint.hinge.index), near = new Map();
     for (const i of skin) {
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
@@ -178,21 +179,24 @@ export function seatNails(mesh, nails) {
       moved.add(i);
     }
   }
-  if (moved.size) smoothNormals(mesh.geometry, moved);
+  yield;
+  if (moved.size) yield* smoothNormals(mesh.geometry, moved);
 }
 
 // Normals of moved vertices, shared along the seam of the texture.
-function smoothNormals({ index, attributes: { position, normal } }, moved) {
+function* smoothNormals({ index, attributes: { position, normal } }, moved) {
   const at = i => [0, 1, 2].map(k => Math.round(1e6 * position.getComponent(i, k))).join();
   const sums = new Map([...moved].map(i => [at(i), new Vector3()])), corner = [new Vector3(), new Vector3(), new Vector3()];
   const faces = [], corners = plain(index), marked = new Uint8Array(position.count);
   for (const i of moved) marked[i] = 1;
   for (let k = 0; k < corners.length; k += 3) if (marked[corners[k]] || marked[corners[k + 1]] || marked[corners[k + 2]]) faces.push([corners[k], corners[k + 1], corners[k + 2]]);
+  yield;
   for (const f of faces) {
     corner.forEach((v, j) => v.fromBufferAttribute(position, f[j]));
     const face = corner[1].sub(corner[0]).cross(corner[2].sub(corner[0]));
     for (const i of f) sums.get(at(i))?.add(face);
   }
+  yield;
   for (const i of moved) {
     const n = sums.get(at(i)).normalize();
     normal.setXYZ(i, n.x, n.y, n.z);
