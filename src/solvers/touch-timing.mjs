@@ -52,7 +52,7 @@ const unhaste = share => (1 + HASTE - Math.sqrt((1 + HASTE) ** 2 - 4 * HASTE * s
 const LEAD = { head: .13, trunk: .1 };
 export const LINGER = .15;
 
-export function timing({ path, start = 0, reach = .75, hold, leave = .8, cycles = 2, period = .5, loop = false }) {
+export function timing({ path, start = 0, reach = .8, hold, leave = .8, cycles = 2, period = .5, loop = false }) {
   // A stroke sets in as the hand comes down, and the hand leaves out of it.
   const lap = path ? Math.min(.12, .2 * reach, .2 * leave) : 0, stroke = path ? cycles * period : 0;
   const still = hold ?? (path ? 0 : .4), contact = start + reach, release = contact + Math.max(0, stroke - 2 * lap) + still, end = release + leave;

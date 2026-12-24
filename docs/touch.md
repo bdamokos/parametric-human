@@ -26,7 +26,7 @@ human.setPose(scratch.pose(.9)); // any second, in any order
 | `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. |
 | `path` | A list of such offsets to stroke along. The stroke is shorter where the wrist cannot follow. |
 | `cycles`, `period`, `loop` | How often the stroke runs (2), seconds for one (0.5), and `loop: true` to go round instead of back and forth |
-| `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.75), at rest there (0.4, or 0 after a stroke) and to leave (0.8) |
+| `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.8), at rest there (0.4, or 0 after a stroke) and to leave (0.8) |
 | `along` | Direction of the fingers, `[to the hand’s own side, up, forward]` as the touched part of the body faces. For arms and hands that is the way the chest faces. |
 | `palm` | Way the palm faces, in the same directions. The hand then keeps `along` and `palm`. Without it, the hand turns to suit wrist and arm. |
 | `turn` | Degrees that the hand may turn away from `along` and `palm` to suit the arm. Default 8 with `palm`. With `0` the hand only tilts a degree or two to lie on the surface. |
