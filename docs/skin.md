@@ -146,6 +146,39 @@ All of them add or remove melanin and blood. Inflamed skin is therefore red on f
 
 People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Vitiligo, bruises, scrapes, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
 
+## Tattoos
+
+A tattoo is ink in the dermis, so melanin, freckles, blood, pores and shine lie over it. The same red is bright on fair skin and a muted, warm dark on very dark skin. Tattoos are for adult figures.
+
+```js
+const human = assembleHuman(base, {
+  level: 'live',
+  skin: {
+    tattoos: [
+      { art: 'rose', at: 'forearm', side: 'left', years: 2 },
+      { art: 'armband', at: 'upper_arm', side: 'right', years: 25 },
+      { art: 'compass', at: 'calf', size: 80, years: 8, removal: .6 },
+    ],
+  },
+});
+```
+
+| Field | Meaning |
+| --- | --- |
+| `art` | `sprig`, `swallow`, `compass`, `wave`, `armband`, `rose`, or a drawing of your own |
+| `at`, `side`, `shift`, `turn` | As for [marks](#marks-and-conditions). `forearm` and `left` by default |
+| `size` | Longest side in millimetres, or the height of a band. The size of the drawing by default |
+| `wrap` | `true` closes the drawing round an arm or a leg with whole repeats |
+| `years` | 0 is fresh: dark, sharp, a little red and raised. Lines widen, colours fade and black turns blue-green grey. 3 by default, 80 at most |
+| `removal` | 0–1, how far a laser has cleared it. At 0.6 a patchy ghost is left, at 1 no ink |
+| `ink` | One colour for the whole drawing: `#rrggbb` or `black`, `red`, `dark_red`, `green`, `dark_green`, `blue`, `yellow`, `brown`, `white` |
+
+Around an arm or a leg a drawing follows the way over the skin, so it keeps its width. On coarse levels tattoos from 35 mm show in the vertex colours.
+
+A drawing of your own is `{ image: { data, width, height } }` with RGBA bytes from top to bottom, or `{ size: [width, height], shapes }` in millimetres with the middle at zero. `src/skin/tattoo-art.mjs` describes the shapes, and its six drawings are examples to start from.
+
+`appearanceOf(person, { tattoos: true })` gives tattoos to as many people as a US survey of 2023 found for their age and sex.
+
 ## Quality
 
 The [level](levels.md) of a figure decides the step of its skin: `plain` at `crowd`, `mapped` at `live`, and `layered` from `preview` up. `level: { name: 'live', skin: 'layered' }` gives a live figure pores.

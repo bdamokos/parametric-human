@@ -5,6 +5,7 @@ import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
 import { marksOf } from './marks.mjs';
 import { piercingsOf } from './piercings.mjs';
+import { tattoosOf } from './tattoos.mjs';
 import { ageAmounts } from '../ageing/amounts.mjs';
 import { createRandom, mixSeed, normalPoint } from './math.mjs';
 
@@ -142,9 +143,9 @@ function ageingOf(random) {
 // Recipe fields for fitPerson and assembleHuman, from the look the person was
 // drawn with. `outfits` is a list like OUTFITS for each sex. `nth` counts the
 // women or the men of a sampled group. It deals them clothes, hairstyles and
-// glasses in turn, so that a small group has few repeats. `piercings: true` adds
-// piercings to adults, as often as a survey found them.
-export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS, piercings = false } = {}) {
+// glasses in turn, so that a small group has few repeats. `piercings: true` and
+// `tattoos: true` add those to adults, as often as surveys found them.
+export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS, piercings = false, tattoos = false } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   // Spread over all bits, or person 21 of one seed would be person 31 of the next.
   let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
@@ -195,5 +196,6 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
     color: mix('#39251d', natural, .55),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
-  return { morphs: { ...morphs, ...kind.morphs }, face: { ...face, ...kind.face }, asymmetry: uneven, ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
+  const ink = tattoos ? tattoosOf({ sex, age }, hash) : null;
+  return { morphs: { ...morphs, ...kind.morphs }, face: { ...face, ...kind.face }, asymmetry: uneven, ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e), ...ink?.length && { tattoos: ink } }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
 }
