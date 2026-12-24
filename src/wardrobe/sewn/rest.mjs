@@ -196,22 +196,34 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
     best.forEach(([, k], j) => { around.push(k); share.push(w[j] / sum); });
   }
   const pose = (m, x, y, z, a) => m[a] * x + m[3 + a] * y + m[6 + a] * z;
-  // What lies beneath, in the pose, sorted into cubes.
   const first = source().array, taken = thin(first, .012, beneath, first.length / 3, i => first[3 * i] ** 2 + first[3 * i + 2] ** 2), count = taken.length, points = new Float32Array(3 * count), normals = new Float32Array(3 * count);
-  const buckets = 4096, start = new Int32Array(buckets + 1), next = new Int32Array(buckets), sorted = new Int32Array(count), bucket = new Int32Array(count), visited = new Int32Array(buckets);
-  const hash = (x, y, z) => ((x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0) % buckets, at = v => Math.floor(v / cell);
+  // What lies beneath, in the pose, sorted into a box of cubes just large enough.
+  const side = 32, most = side ** 3, start = new Int32Array(most + 1), next = new Int32Array(most), sorted = new Int32Array(count), bucket = new Int32Array(count), visited = new Int32Array(most), low = new Float64Array(3), dims = new Int32Array(3), high = new Float64Array(3);
+  const cube = (v, a) => Math.floor((v - low[a]) / cell);
   const steeper = (deepest - ball * cell * cell) / cell ** 4;
   let visit = 0;
   function gather() {
     const p = source().array, n = under.geometry.attributes.normal.array;
-    start.fill(0);
+    low.fill(Infinity);
+    high.fill(-Infinity);
     for (let k = 0; k < count; k++) {
       const i = taken[k], q = 3 * i, m = blended(bones, ownJoints, ownWeights, i);
       for (let a = 0; a < 3; a++) {
         points[3 * k + a] = pose(m, p[q], p[q + 1], p[q + 2], a) + m[9 + a];
         normals[3 * k + a] = pose(m, n[q], n[q + 1], n[q + 2], a);
       }
-      start[1 + (bucket[k] = hash(at(points[3 * k]), at(points[3 * k + 1]), at(points[3 * k + 2])))]++;
+      for (let a = 0; a < 3; a++) {
+        low[a] = Math.min(low[a], points[3 * k + a]);
+        high[a] = Math.max(high[a], points[3 * k + a]);
+      }
+    }
+    for (let a = 0; a < 3; a++) dims[a] = Math.min(side, cube(high[a], a) + 1);
+    const buckets = dims[0] * dims[1] * dims[2];
+    start.fill(0, 0, buckets + 1);
+    for (let k = 0; k < count; k++) {
+      let s = 0;
+      for (let a = 2; a >= 0; a--) s = s * dims[a] + Math.min(dims[a] - 1, cube(points[3 * k + a], a));
+      start[1 + (bucket[k] = s)]++;
     }
     for (let s = 0; s < buckets; s++) next[s] = start[s + 1] += start[s];
     for (let k = count; k--;) sorted[--next[bucket[k]]] = k;
@@ -232,9 +244,9 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
     let n = 0, top = -1;
     visit++;
     for (let far = 0; far < depth + cell / 2; far += cell) {
-      const cx = at(X + far * u), cy = at(Y + far * v), cz = at(Z + far * w);
-      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
-        const s = hash(cx + a, cy + b, cz + c);
+      const cx = cube(X + far * u, 0), cy = cube(Y + far * v, 1), cz = cube(Z + far * w, 2);
+      for (let c = Math.max(0, cz - 1); c <= Math.min(dims[2] - 1, cz + 1); c++) for (let b = Math.max(0, cy - 1); b <= Math.min(dims[1] - 1, cy + 1); b++) for (let a = Math.max(0, cx - 1); a <= Math.min(dims[0] - 1, cx + 1); a++) {
+        const s = a + dims[0] * (b + dims[1] * c);
         if (visited[s] === visit) continue;
         visited[s] = visit;
         for (let j = start[s]; j < start[s + 1]; j++) {
