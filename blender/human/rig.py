@@ -27,7 +27,14 @@ def joints(source, rest, eyes):
     for helper, bone in HELPERS.items():
         for side in 'lr':
             result[f'{helper}_{side}'] = dict(result[f'{bone}_{side}'])
+    size = source.height/1.745
     for side in 'lr':
+        skin = hinge.anchors(hinge.KNEE, rest[source.body], result, side, size)
+        for name, bone, ids in zip(hinge.KNEE['folds'], ('thigh', 'calf'), skin):
+            points = source.body[ids]
+            result[f'{name}_{side}'] = dict(result['calf_'+side], parent=f'{bone}_{side}', skin=points)
+            middle = rest[points].mean(axis=0)
+            result[f'{name}_{side}'].update(head=middle, tail=middle+result['calf_'+side]['tail']-result['calf_'+side]['head'])
         centre, radius = eyes[side]
         result['eye_'+side] = dict(head=centre, tail=centre+[0, -radius, 0], roll=0, parent='head')
     return result

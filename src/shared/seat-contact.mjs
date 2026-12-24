@@ -4,7 +4,7 @@ import { Box3, Matrix4, Mesh, Vector3 } from 'three';
 import { wornLevels } from './cloth.mjs';
 
 const cache = new WeakMap(), morphed = new Vector3(), blend = new Matrix4();
-const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0([123]|2_half|1_pad)_[lr]$/;
+const lapBone = /^(pelvis|thigh(_half|_fold)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0([123]|2_half|1_pad)_[lr]$/;
 const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 
 // Skin a fixed list of vertices to world space through the bones they use.
