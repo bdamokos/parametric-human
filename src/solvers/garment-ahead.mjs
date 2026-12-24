@@ -1,9 +1,13 @@
 import { motionStates } from '../shared/cloth.mjs';
 
-const idle = () => new Promise(resolve => {
-  if (globalThis.requestIdleCallback) globalThis.requestIdleCallback(resolve, { timeout: 100 });
+// Figures that get ready at the same time take turns, so that all of them
+// together take no more of a frame than one. A browser without time to spare
+// still lets one have its turn every 30 ms.
+let last = Promise.resolve();
+const idle = () => last = last.then(() => new Promise(resolve => {
+  if (globalThis.requestIdleCallback) globalThis.requestIdleCallback(resolve, { timeout: 30 });
   else setTimeout(resolve);
-});
+}));
 
 // Work out how the clothes on display fold before their wearer bends or sits.
 // Left alone, a figure solves each new fold as a pose first needs it, and that
@@ -19,12 +23,14 @@ export async function prepareClothes(figure, { poses, budget = 5, signal, wait =
   for (let done = false, busy; !done;) {
     // Workers solve the largest part. Nothing else may be left to do meanwhile.
     await busy;
-    await wait();
+    const left = await wait();
     if (signal?.aborted || !motionStates.has(figure)) return false;
     busy = undefined;
     state.quietly(() => {
       try {
-        for (const end = performance.now() + budget; !done && !busy && performance.now() < end;) ({ done, value: busy } = work.next());
+        // Stop when the browser wants to draw, unless it never has time to spare.
+        const end = performance.now() + (left?.didTimeout === false ? Math.min(budget, left.timeRemaining()) : budget);
+        do ({ done, value: busy } = work.next()); while (!done && !busy && performance.now() < end);
       } finally {
         state.back();
       }

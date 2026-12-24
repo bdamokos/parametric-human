@@ -98,3 +98,25 @@ test('a shirt that workers got ready lacks no fold and lies to the last digit as
   assert.equal(new Set(jobs).size, 4, 'the pose does not need every kind of fold');
   assert.ok(cloth.every((list, i) => list.every((v, k) => v === wanted[i][k])));
 });
+
+test('figures that get ready together share the spare time of a frame and stop when it is over', async t => {
+  const asked = [], { requestIdleCallback } = globalThis;
+  t.after(() => { globalThis.requestIdleCallback = requestIdleCallback; });
+  globalThis.requestIdleCallback = resolve => asked.push(resolve);
+  const figures = Array.from({ length: 2 }, () => assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] })), stop = new AbortController(), begun = new Set();
+  t.after(() => { for (const figure of figures) figure.dispose(); });
+  const work = figures.map(figure => prepareClothes(figure, { signal: stop.signal, budget: 1e6, poses: [({ bones }) => { begun.add(figure); bones.lowerarm_l.rotateX(-1); }] }));
+  for (let frame = 1; frame < 3; frame++) {
+    await new Promise(setImmediate);
+    assert.equal(asked.length, 1, 'more than one figure asks for the same frame');
+    asked.pop()({ didTimeout: false, timeRemaining: () => 0 });
+    await new Promise(setImmediate);
+    assert.equal(begun.size, frame, 'a slice goes on without time to spare, or the next in turn has to wait');
+  }
+  stop.abort();
+  while (asked.length) {
+    asked.pop()({ didTimeout: false, timeRemaining: () => 0 });
+    await new Promise(setImmediate);
+  }
+  assert.deepEqual(await Promise.all(work), [false, false]);
+});
