@@ -316,6 +316,11 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     }
     const [top] = moves;
     if (!top) return [];
+    const { knots } = parts[0], spot = (n, c) => top.own[3 * n + c] + top.out[6 * n + c];
+    for (let pass = 0; pass < 6; pass++) {
+      const next = knots.map(({ all: [n], near, w, share }) => [0, 1, 2].map(c => share * (near.reduce((sum, m, e) => sum + w[e] * spot(m, c), 0) - spot(n, c))));
+      knots.forEach(({ all }, k) => { for (const n of all) for (let c = 0; c < 3; c++) top.out[6 * n + c] += next[k][c]; });
+    }
     for (const [m, { out, own: from }] of moves.entries()) {
       const { ids, corners, shares, much, off, still, rest } = parts[m].foot;
       const own = new Float64Array(top.own.length + still.length), moved = new Float64Array(own.length), under = new Float64Array(3 * ids.length);
