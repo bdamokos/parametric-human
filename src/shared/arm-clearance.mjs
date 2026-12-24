@@ -75,8 +75,11 @@ function calibrate(skeleton, surfaces) {
   const arms = { l: new Map(), r: new Map() }, trunks = { l: new Map(), r: new Map() };
   const shoulder = at('upperarm_l').clone().lerp(at('upperarm_r'), .5), length = at('upperarm_l').distanceTo(at('lowerarm_l'));
   const p = new Vector3(), q = new Vector3(), from = new Vector3(), to = new Vector3();
-  function keep(cells, key, reach, joints, source) {
-    if (reach > (cells.get(key)?.reach ?? 0)) cells.set(key, { reach, joints, source, p: p.clone() });
+  // The joints of the point in hand, the heaviest first.
+  const held = new Uint16Array(9), shares = new Float64Array(9);
+  let holding = 0;
+  function keep(cells, key, reach, source) {
+    if (reach > (cells.get(key)?.reach ?? 0)) cells.set(key, { reach, joints: Array.from({ length: holding }, (_, j) => [held[j], shares[j]]), source, p: p.clone() });
   }
   for (const mesh of surfaces) {
     // Coat tails count here even when excluded from seat and floor contact.
@@ -84,18 +87,42 @@ function calibrate(skeleton, surfaces) {
     const { index, userData, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
     const count = userData.sourceVertexCount ?? position.count, used = new Uint8Array(position.count);
     if (index) for (const i of index.array) used[i] = 1;
-    const at = (i, out) => Mesh.prototype.getVertexPosition.call(mesh, i, out).applyMatrix4(mesh.bindMatrix);
-    const blend = new Map();
-    function landmark(i, end, t) {
-      blend.clear();
-      let arm = 0, main = 0, most = 0;
-      for (const [v, share] of t ? [[i, 1 - t], [end, t]] : [[i, 1]]) for (let j = 0; j < 4; j++) {
-        const b = skinIndex.getComponent(v, j), w = share * skinWeight.getComponent(v, j);
-        if (w) blend.set(b, (blend.get(b) ?? 0) + w);
+    // Many edges share a vertex, and each one goes through all the shapes of the mesh.
+    const places = new Float64Array(3 * position.count).fill(NaN), bound = new Float64Array(4 * position.count), bone = new Uint16Array(4 * position.count);
+    for (let i = 0; i < position.count; i++) for (let j = 0; j < 4; j++) {
+      bound[4 * i + j] = skinWeight.getComponent(i, j);
+      bone[4 * i + j] = skinIndex.getComponent(i, j);
+    }
+    const at = (i, out) => {
+      if (places[3 * i] === places[3 * i]) return out.fromArray(places, 3 * i);
+      Mesh.prototype.getVertexPosition.call(mesh, i, out).applyMatrix4(mesh.bindMatrix).toArray(places, 3 * i);
+      return out;
+    };
+    function add(v, part) {
+      for (let k = 4 * v; k < 4 * v + 4; k++) {
+        const w = part * bound[k];
+        if (!w) continue;
+        let j = 0;
+        while (j < holding && held[j] !== bone[k]) j++;
+        if (j === holding) [held[holding], shares[holding++]] = [bone[k], 0];
+        shares[j] += w;
       }
-      const joints = [...blend].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = joints.reduce((total, [, w]) => total + w, 0);
-      for (const joint of joints) {
-        const [b] = joint, w = joint[1] /= sum;
+    }
+    function landmark(i, end, t) {
+      let arm = 0, main = 0, most = 0, sum = 0;
+      holding = 0;
+      add(i, t ? 1 - t : 1);
+      if (t) add(end, t);
+      for (let k = 1; k < holding; k++) {
+        const b = held[k], w = shares[k];
+        let j = k;
+        for (; j && shares[j - 1] < w; j--) [held[j], shares[j]] = [held[j - 1], shares[j - 1]];
+        [held[j], shares[j]] = [b, w];
+      }
+      holding = Math.min(holding, 4);
+      for (let j = 0; j < holding; j++) sum += shares[j];
+      for (let j = 0; j < holding; j++) {
+        const b = held[j], w = shares[j] /= sum;
         if (segment[b] >= 0) arm += w;
         if (w > most) [main, most] = [b, w];
       }
@@ -109,12 +136,12 @@ function calibrate(skeleton, surfaces) {
         const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / ring);
         const fine = segment[main] < 3 ? 1 : 2; // a hand is slim
         const sector = fine * Math.round(Math.atan2(b, a) * 10 / Math.PI / fine), angle = sector * Math.PI / 10;
-        keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle), joints);
+        keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle));
       } else {
         q.copy(p).sub(shoulder);
         if (-q.y < armhole * length || -q.y > 4 * length) return;
         const column = Math.round(q.z / .02);
-        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 64 + column, Math.abs(q.x), joints, { mesh, i, end, t });
+        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 64 + column, Math.abs(q.x), { mesh, i, end, t });
       }
     }
     for (let i = 0; i < count; i++) if (!index || used[i]) {
