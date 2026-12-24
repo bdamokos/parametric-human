@@ -32,7 +32,7 @@ It compares with the commit where your branch left `main`, or the branch named w
 
 ## Nothing is left out in silence
 
-`test:changed` and `test:all` name what they skipped and why, such as `3 skipped: Set BLENDER to the Blender executable`. Give every `skip` its reason as text.
+`test:changed` and `test:all` name what they skipped and why, such as `3 skipped: Set BLENDER to the Blender executable`. Give every `skip` its reason as text. A test with `{ todo: 'planSitToStand: the elbow jumps by 11 mm' }` may fail until someone repairs that, and the summary names it as a known fault.
 
 A test that runs once for each figure in the folder does not exist when the figure is missing. So the runner knows what a build makes, two adults and five children, and says which are not there. `test:all` then ends with an error, even if nothing failed. It also lists slow tests that `tests/timings.json` knows and the run did not meet: renamed, removed, or lost by accident.
 
@@ -40,7 +40,7 @@ A test process that hangs is stopped together with the programs it started, name
 
 ## Splitting a full run
 
-`npm run test:all -- --shards 8 --via ./run-shard` starts `./run-shard <folder>` once for every 40 minutes of work, at most eight times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder, or ends with code 75 if it cannot start. It needs all figures of the bases folder; a machine with other ones refuses to run. Tests that measure time always run here, alone, after the rest. One of those that fails gets a second try, and the summary says so.
+`npm run test:all -- --shards 12 --via ./run-shard` starts `./run-shard <folder>` once for every 20 minutes of work, at most twelve times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder, or ends with code 75 if it cannot start. It needs all figures of the bases folder; a machine with other ones refuses to run. Tests that measure time always run here, one by one, while the others are away, so the script should not run its shards on this machine. One of those that fails gets a second try, and the summary says so.
 
 `npm run test:all -- --record` updates `tests/timings.json`, which holds the seconds and memory of each file and its slow tests. It decides the split. The full run also lists files that have grown by more than 30 seconds and by half.
 
@@ -55,12 +55,13 @@ A test process that hangs is stopped together with the programs it started, name
 **Never sweep a product.** Hair × clothes × bodies × poses multiplies with every list. Use `cover` from `tests/support/cover.mjs`:
 
 ```js
+import { library } from 'parametric-human';
 import { cover } from './support/cover.mjs';
 
 const figures = cover({
-  hair: styles,                                  // every item appears
+  hair: library.hair.ids(),                      // every item appears
   collar: ['none', 'hood', 'scarf'],             // the few worst cases, not all garments
-  body: builds, pose: Object.keys(poses), level: [0, 1],
+  body: ['lean', 'broad'], pose: ['standing', 'seated'], level: [0, 1],
 }, { pairs: [['hair', 'collar']] });             // every style with every collar
 ```
 
@@ -68,7 +69,7 @@ Every value and every declared pair appears; the other factors take turns. The l
 
 **Compare with a rule, not a snapshot.** Good rules hold for every item: the same second gives the same pose in any order, a small step in time moves nothing far, left mirrors right, a level of detail keeps the outline.
 
-**Give every movement the same check.** `smooth` from `tests/support/continuity.mjs` takes any function of time and finds seconds that depend on what was shown before, jumps of any size within a frame, and speeds no body reaches. `tests/continuity.test.mjs` has a line per solver and fails until a new one has its own.
+**Give every movement the same check.** `smooth` from `tests/support/continuity.mjs` takes any function of time and finds seconds that depend on what was shown before, jumps of any size within a frame, and speeds no body reaches. It reads the joints of the figure, place and turn, because an elbow can jump while the hand stays on its path. `tests/continuity.test.mjs` has a line per solver. It goes through all exports that could move something and fails until a new one is checked or named with a reason. `tests/continuity-tasks.test.mjs` gives the planners chairs, routes and errands drawn at random; `HUMAN_SEED=7` draws others.
 
 **Limit work by counting it.** Seconds depend on the machine, so `workOf` from `tests/support/work.mjs` counts the vector and triangle operations a call makes. The attach test of every hairstyle and accessory has a limit on them. A search that visits every triangle for every vertex exceeds it several times over. Where a budget has to be in milliseconds, `spent` from the same file reads the processor time of the test, which a busy machine hardly changes.
 

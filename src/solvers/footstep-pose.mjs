@@ -5,7 +5,7 @@ import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
-import { toesUnder } from './sole-profile.mjs';
+import { toesUnder } from '../shared/sole-profile.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';

@@ -1,49 +1,28 @@
 // Every movement the library can sample, under the same check: any second in
-// any order, no jumps, no impossible speeds. A new solver takes one line here,
-// and the last test fails until it has one.
+// any order, no jumps, no impossible speeds. What moves a figure is measured on
+// its joints, not on the thing it handles. The last test fails for an export
+// that no file named continuity uses and that has no reason to be left out.
+// continuity-tasks.test.mjs gives the planners tasks drawn at random.
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
-import * as solvers from 'parametric-human/solvers';
+import {
+  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateHandrail, evaluateLocomotionPose, evaluateSitToStandPose,
+  groundCobbles, groundStairs, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planInspection, planReading, planSitToStand, planSpeech, sampleBreathing, sampleEmphasis, sampleEyeLife,
+  sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance, sampleViseme,
+} from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
-import { smooth } from './support/continuity.mjs';
+import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
 import { random, twister, utter } from './support/speech.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-// Taking a solver from here counts as checking it.
-const covered = new Set();
-const {
-  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateHandrail, evaluateLocomotionPose,
-  evaluateSitToStandPose, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planSitToStand, planSpeech, sampleBreathing,
-  sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePupil, sampleStance, sampleViseme,
-} = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
-
-const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
-const joints = ['pelvis', 'head', ...['l', 'r'].flatMap(s => ['upperarm_', 'lowerarm_', 'hand_', 'middle_01_', 'index_03_', 'thumb_03_', 'thigh_', 'calf_', 'foot_', 'ball_'].map(name => name + s))];
-const body = () => Object.fromEntries(joints.map(name => [name, bones[name].getWorldPosition(new Vector3())]));
-// How far limbs bend against each other, in degrees. A wrist that carries weight goes the furthest.
-const bends = [['upperarm_', 'lowerarm_', 'hand_', 150], ['lowerarm_', 'hand_', 'middle_01_', 95], ['thigh_', 'calf_', 'foot_', 155], ['calf_', 'foot_', 'ball_', 100]];
-function bendable(places) {
-  for (const side of ['l', 'r']) for (const [from, joint, to, most] of bends) {
-    const [p, q, r] = [from, joint, to].map(name => places[name + side]);
-    const angle = q.clone().sub(p).angleTo(r.clone().sub(q)) * 180 / Math.PI;
-    assert.ok(angle <= most, joint + side + ' bends ' + angle.toFixed(0) + ' degrees');
-  }
-  return places;
-}
-const posed = place => t => (place(t), human.root.updateMatrixWorld(true), bendable(body()));
-// Metres a second. A foot swings at 4 to 5, a hand in daily life stays below 3.
-// A hand on a thigh, a rail or a phone feels its way to the surface in a few
-// rounds, which leaves steps of up to two millimetres, less than it moves in a frame.
-const walking = { fastest: 6 }, daily = { fastest: 3 }, touching = { ...daily, jump: 2e-3 };
-
-const stairs = rise => solvers.groundStairs({ rise, run: .29, count: 3, start: 1 });
-
+const human = assembleHuman(syntheticHuman()), { skeleton } = human, posed = posing(human), body = () => places(human);
+const stairs = rise => groundStairs({ rise, run: .29, count: 3, start: 1 });
 for (const [name, options] of Object.entries({
   'a walk': { targetPos: { x: 1, z: 3 }, targetYaw: 1.4 }, 'a side step': { targetPos: { x: .2, z: .08 } },
   'a turn on the spot': { targetPos: { x: 0, z: 0 }, targetYaw: Math.PI }, 'a brisk walk': { targetPos: { x: 0, z: 4 }, speed: 1.65 },
@@ -59,8 +38,8 @@ for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with 
   smooth('rail', posed(t => (evaluateLocomotionPose(skeleton, route, t), evaluateHandrail(skeleton, plan, t))), { to: route.duration, step: 1 / 30, ...walking });
 });
 
-for (const [name, ground] of Object.entries({ 'down stairs': stairs(-.17), 'over cobbles': solvers.groundCobbles({ seed: 3 }),
-  'onto ice': { height: () => 0, friction: (x, z) => z > 1.5 ? .1 : .8 }, 'up a kerb': solvers.groundStairs({ rise: .14, run: 5, count: 1, start: 1 }) })) test('a walk ' + name + ' is continuous', () => {
+for (const [name, ground] of Object.entries({ 'down stairs': stairs(-.17), 'over cobbles': groundCobbles({ seed: 3 }),
+  'onto ice': { height: () => 0, friction: (x, z) => z > 1.5 ? .1 : .8 }, 'up a kerb': groundStairs({ rise: .14, run: 5, count: 1, start: 1 }) })) test('a walk ' + name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...walking });
 });
@@ -120,14 +99,21 @@ test('faces and gaze are continuous', () => {
   const shapes = { fastest: 40 };
   const moods = createEmotionTimeline({ seed: 3, entries: [{ at: 1, state: 'belly_laugh' }, { at: 1.3, state: 'curious_quirk' }] });
   smooth('moods', t => moods.sample(t).expressions, { to: 5, ...shapes });
-  for (const emotion of solvers.FACIAL_EMOTIONS) {
+  for (const emotion of FACIAL_EMOTIONS) {
     const plan = planFacialExpression(emotion);
     smooth(emotion, t => sampleFacialExpression(plan, t).expressions, { to: 3, ...shapes });
   }
-  const plan = planGazeShifts({ seed: 2, luminance: 200, shifts: [{ t: .1, target: [1, 1.5, 1.4] }, { t: .6, target: [-.6, 1.2, 1] }] });
-  smooth('gaze', t => { const { gaze, head, eyes } = sampleOcularGaze(plan, t); return { gaze: [gaze.yaw, gaze.pitch], head: [head.yaw, head.pitch], eyes: [eyes.yaw, eyes.pitch] }; },
-    { to: 2, fastest: { gaze: 900, eyes: 900, head: 300 } });
-  smooth('pupil', t => ({ diameter: samplePupil(plan, t, 1).diameter }), { to: 2, fastest: 10 });
+  const shifts = planGazeShifts({ seed: 2, luminance: 200, shifts: [{ t: .1, target: [1, 1.5, 1.4] }, { t: .6, target: [-.6, 1.2, 1] }] });
+  // Someone reads a page and looks around, then goes on with the other.
+  const page = { origin: [-.09, 1.35, .4], right: [1, 0, 0], down: [0, -1, .2], width: .18, height: .25 }, room = [[1, 1.5, 1.4], { centre: [-.6, 1.2, 1], radius: .1 }, [.2, .8, 1.1]];
+  const reader = planReading(page, { seed: 5, text: { lines: 3, charsPerLine: 30 } }), visitor = planInspection(room, { seed: 5, fixations: 6 });
+  appendInspection(reader, room, { fixations: 4 });
+  appendReading(visitor, page, { lines: 2, charsPerLine: 30 });
+  for (const [name, plan, to] of [['gaze', shifts, 2], ['reading', reader, 9], ['looking around', visitor, 7]]) {
+    smooth(name, t => { const { gaze, head, eyes } = sampleOcularGaze(plan, t); return { gaze: [gaze.yaw, gaze.pitch], head: [head.yaw, head.pitch], eyes: [eyes.yaw, eyes.pitch] }; },
+      { to, fastest: { gaze: 900, eyes: 900, head: 300 } });
+  }
+  smooth('pupil', t => ({ diameter: samplePupil(shifts, t, 1).diameter }), { to: 2, fastest: 10 });
   smooth('blinks', t => { const { blink, eyes } = sampleEyeLife(t, { seed: 2 }); return { blink, eyes: [eyes.yaw, eyes.pitch] }; }, { to: 12, fastest: { blink: 40, eyes: 900 } });
 });
 
@@ -178,11 +164,24 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
   figure.dispose();
 });
 
-test('every solver that samples time is in this file', () => {
-  // Those that build on the frame before have their own tests, and the others are not functions of time.
-  const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createArmMotion', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
-  const timeless = ['createHairSurface', 'sampleBloodFlow', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
-  for (const name of Object.keys(solvers).filter(name => /^(sample|evaluate|create)[A-Z]/.test(name))) {
-    assert.ok(covered.has(name) || stepped.includes(name) || timeless.includes(name), name + ' needs a line in this file');
-  }
+// For every entry of the package that can move something.
+test('every export is checked for continuity or has a reason not to be', async () => {
+  const entries = Object.keys(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).exports).filter(entry => /^\.\/(solvers|children|props|crowd|export)\b/.test(entry));
+  const exported = Object.assign({}, ...await Promise.all(entries.map(entry => import('parametric-human' + entry.slice(1)))));
+  const used = readdirSync(new URL('.', import.meta.url)).filter(file => /^continuity.*\.test\.mjs$/.test(file)).map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('');
+  const reasons = {
+    'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createOcularGaze createTissueMotion stepBloodFlow stepBreathing',
+    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach',
+    'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
+    'makes the plan of a checked function another way': 'phoneUse prepareArmMotion',
+    'mixes or cuts movements, channel-mixer.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimSpeech composeChannels createChannelMixer',
+    'a relation between two quantities, or a measurement': `armPlane articulate assessLoad assessRoute breathingRate childGait clavicleDelta compressSoftTissue directionAt footprintsAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices
+      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue typicalWalker walkDuration`,
+    'reads or writes data, builds a figure or the ground under it, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createHairSurface createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound pressFootprints readSpeech rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA`,
+  };
+  const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
+  const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));
+  assert.deepEqual(names.filter(name => !checked.includes(name) && !known.includes(name)), [], 'check these, or say here why they need no check');
+  assert.deepEqual(known.filter(name => checked.includes(name) || !names.includes(name)), [], 'these are checked or gone, so take them off the list');
 });

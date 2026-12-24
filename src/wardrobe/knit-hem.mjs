@@ -24,7 +24,7 @@ export function blouse(a, gap, folds, pull, t) {
 // Keep the gauge change on the same continuous surface. Only the rib
 // face needs three or four samples per wale. The last courses roll under
 // the hem and go back to the wider spacing of the body.
-export function hoodieHem({ main, trim, level, simple }, fit, stitch, sew) {
+export function hoodieHem({ main, trim, stripe, level, simple }, fit, stitch, sew) {
   const { length, rim } = fit, fine = !simple && !level;
   const cols = fine ? 104 : 56, samples = fine ? 4 : 3;
   let prev = rim;
@@ -46,8 +46,9 @@ export function hoodieHem({ main, trim, level, simple }, fit, stitch, sew) {
   course(band + .008, main);
   course(band + .004, main, .0006);
   course(band + .0016, main.clone().multiplyScalar(.93));
-  course(band, trim.clone().multiplyScalar(.67), -.0006);
-  course(band - .002, trim, .0006, .48);
+  course(band, stripe ?? trim.clone().multiplyScalar(.67), -.0006);
+  if (stripe) course(band - .0022, stripe, .0004);
+  course(band - .0025, trim, .0006, .48);
   course(band - .005, trim, .0011, 1);
   course(.021, trim, .0014, 1);
   course(.004, trim, .001, 1);
