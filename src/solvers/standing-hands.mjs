@@ -334,7 +334,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // On the way there one hand leads and the other follows. Once the hands are
   // there, the weight goes to one leg and then to the other. On the way back the
   // outer arm falls first. Folded arms just fall apart, sooner than they folded.
-  const there = seconds + .3, away = there + 1.4, leaves = folded ? Math.max(.8, .7 * seconds) : .72 * seconds, end = away + leaves;
+  const there = seconds + .3, away = there + 1.4, leaves = folded ? Math.max(.86, .7 * seconds) : .72 * seconds, end = away + leaves;
   const going = (t, name) => !under ? ease(t / leaves) : folded ? swift((t / leaves - (name === side ? 0 : .1)) / .9) : name === side ? ease(t / leaves / .82) : ease((t / leaves - .16) / .84);
   const weight = (t, name) => t > away ? 1 - going(t - away, name) : !under ? ease(t / seconds) : folded ? swift(name === other ? t / seconds / .84 : (t / seconds - .14) / .86) : name === other ? ease(t / seconds / .8) : ease((t / seconds - .15) / .85);
   // Folding arms, the second one starts while the first is still on its way,
