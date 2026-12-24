@@ -56,6 +56,16 @@ for (const file of files) {
     }
   });
 
+  test(file + ' the corners of resting lips lie no higher than their middle', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    human.setPose({});
+    const seam = band(human, -.6, .6).map(p => [Math.abs(p.x), p.y * 1000]), half = Math.max(...seam.map(([x]) => x));
+    const height = (from, to) => { const part = seam.filter(([x]) => x >= from * half && x <= to * half); return part.reduce((sum, [, y]) => sum + y, 0) / part.length; };
+    const rise = height(.9, 1) - height(0, .1);
+    assert.ok(rise < .3 && rise > -2.5, rise + ' mm');
+    human.dispose();
+  });
+
   test(file + ' the lower lip meets the upper teeth for F and V', async () => {
     const base = await loadHuman(join(folder, file));
     for (const recipe of faces.slice(-2)) {
