@@ -244,7 +244,7 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     // Shorten the tuft where the tucked rim turns sharply into the nape.
     const tuckShare = tuck ? behindEar(min(turn, tau - turn)) * smoothstep(t, .73, .88) : 0;
     const size = (low ? .9 : 1) * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare);
-    const height = max(4 + .15 * size, reach * (body + (1 - body) * (.04 + .86 * rise)));
+    const height = max(4 + .15 * size, reach * (body + (1 - body) * (.04 + (mixed ? .8 : .86) * rise)));
     // Towards the outline the tufts are thin, so that it ends in single hairs.
     const lane = mixed && height > .8 * reach ? 2 + i % 2 : [0, 1, 1, 2, 2, 3][i % 6];
     if (reach < 7) continue;
@@ -864,7 +864,7 @@ const twistOut = defineStyle('twist_out', ({ crown, fit, low }) => {
       const d = direction(turn, t);
       return (50 + 20 * abs(d.x) + 10 * max(0, -d.z) - 6 * max(0, d.z)) * smoothstep(1 - t, 0, .17) ** .6;
     },
-    count: 330, radius: 6.4, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .36, bands: 3, tufts: 1000, tuft: .8, mixed: .6, shade: .3, bed: .88,
+    count: 300, radius: 6, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .52, bands: 3, tufts: 2200, tuft: .85, mixed: .6, shade: .3, bed: .88,
   });
   coilyEdge(crown, fit, low, { count: 2400, depth: 30 });
 }, coily);

@@ -599,18 +599,18 @@ export function temple(cards, fit, path, guide, side, width, seed) {
   }
   // A broad card shows several hairs as one cord from a step away.
   const start = cards.positions.length / 3, thin = cards.studio ? 1 : .5;
-  for (let i = 0; i < 8; i++) {
-    const sweep = width * (.64 + .44 * random()) + 4 + 9 * random();
-    const phase = tau * random(), drift = 3 + 5 * random(), lift = 1 + 4 * random();
+  for (let i = 0; i < 6; i++) {
+    const sweep = width * (.56 + .4 * random()) + 2 + 6 * random();
+    const phase = tau * random(), drift = 1.5 + 2.5 * random(), lift = 1 + 4 * random();
     const end = lerp(eye, jaw, random());
     for (let j = 0; j < (cards.studio ? 4 : 3); j++) {
-      const a = top * (.04 + .54 * random()), b = Math.min(1, lerp(top, end, .62 + .5 * random()));
-      const run = t => lerp(a, b, t), half = thin * (.58 + .63 * random()), fan = 4 * (random() - .5);
+      const a = top * (.2 + .5 * random()), b = Math.min(1, lerp(top, end, .62 + .5 * random()));
+      const run = t => lerp(a, b, t), half = thin * (.42 + .4 * random()), fan = 4 * (random() - .5);
       cards.ribbon(24, i % 3 === 0 && !j ? 2 : 3, t => {
         const f = run(t), p = path(f), spread = smoothstep(t, 0, .28);
         const radial = p.clone().sub(centre).setY(0).normalize();
         const forward = v(-side * radial.z, 0, side * radial.x);
-        const bow = i % 3 === 0 ? 9 * sin(PI * t) : 0;
+        const bow = i % 3 === 0 ? 4 * sin(PI * t) : 0;
         const reach = room * spread * (sweep + drift * sin(phase + 6 * t) + fan * t + bow);
         const fall = 1 - .66 * smoothstep(f, eye, jaw);
         p.addScaledVector(radial, spread * (lift + 1.6 * sin(PI * t)));
