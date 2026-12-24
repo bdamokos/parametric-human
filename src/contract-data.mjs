@@ -1094,7 +1094,8 @@ export default {
       "readAid",
       "createAid",
       "wearAid",
-      "moveAid"
+      "moveAid",
+      "strapIn"
     ],
     "./props/luggage": [
       "createTravelPack",
