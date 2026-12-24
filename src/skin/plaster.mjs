@@ -1,6 +1,7 @@
 // A sticking plaster: a strip of cloth that copies the skin below it, with its
 // joints and expressions, a little above the surface.
 import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, SkinnedMesh, SRGBColorSpace, Vector3 } from 'three';
+import { fittedPositions } from '../garment.mjs';
 import { smooth } from './chart.mjs';
 
 const { abs, hypot, max, min, round, sign, sqrt } = Math;
@@ -89,12 +90,12 @@ function touches([a, b, c], long, wide) {
 }
 
 /**
- * The plaster as a mesh. `points` are the vertices that `frame` was found on.
+ * The plaster as a mesh. `rest` holds the weights that `frame` was found with.
  * It takes every triangle that the strip touches, and its picture is clear
  * beyond the edges of the strip.
  */
-export function plaster(body, frame, { size, color }, points, lift) {
-  const { geometry } = body, { index, attributes, morphAttributes, morphTargetsRelative } = geometry;
+export function plaster(body, frame, { size, color }, rest, lift) {
+  const { geometry } = body, { index, attributes, morphAttributes, morphTargetsRelative } = geometry, points = fittedPositions({ geometry, morphTargetInfluences: rest });
   const long = .5 * size * 74 / 72, wide = .5 * size * WIDE * 21 / 19, seams = new Map(), own = new Int32Array(points.length / 3).fill(-1), corners = [], p = new Vector3(), far = (.004 * long + .06) ** 2;
   // Corners in millimetres on the frame, one for all the vertices of a seam.
   const corner = i => {
