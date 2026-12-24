@@ -19,6 +19,8 @@ import * as node from 'parametric-human/node';
 import * as population from 'parametric-human/population';
 import * as bodies from 'parametric-human/population/bodies';
 import * as countries from 'parametric-human/population/countries';
+import * as dining from 'parametric-human/props/dining';
+import * as objects from 'parametric-human/props/objects';
 import * as solvers from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -88,6 +90,7 @@ const planArmMotion = (skeleton, targets, options) => solvers.planArmMotion(skel
 const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path)));
 const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
   'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/facial-hair': facialHair, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo,
+  'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
   'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries };
 const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion } : {});
 // These need a browser, a file from elsewhere or another package.
@@ -103,7 +106,7 @@ after(() => { process.chdir(home); fs.rmSync(work, { recursive: true }); });
 for (const page of pages) {
   const blocks = examples(await read(page));
   // Faces, fingers and children need the skin of a built base.
-  const built = /hands|anthropometry|children/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
+  const built = /hands|anthropometry|children|manipulation|dining/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
   const skip = built && !folder && 'Set HUMAN_BASES to a folder with the adult bases' || young && 'HUMAN_BASES has no child bases';
   if (blocks.length) test(page + ' runs as it is written', { skip }, async () => run(page, blocks, built ? await node.loadHuman(join(folder, 'female_base.glb')) : syntheticHuman()));
 }
