@@ -100,7 +100,7 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
   if (!share) return place(0);
   const { across, shoulder, dir, forward, swing: start } = chain;
   const { depth, firm } = clothes.depth(across.clone().multiplyScalar(dir), forward);
-  place(0);
+  let posed = { swing: start, height: 0, position: place(0) }, seen = null;
   const outline = armOutline(skeleton, side[0]), line = new Vector3(), out = new Vector3(), q = new Vector3();
   // The two deepest points, of those that a turn moves and of those it does
   // not. A single one can catch on the edge of a fold and counts from 4 mm on.
@@ -108,30 +108,55 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
   const note = (found, value) => {
     if (value > found[0]) { found[1] = found[0]; found[0] = value; } else if (value > found[1]) found[1] = value;
   };
+  // The depth of a point is looked up once, and only if an answer needs it.
   function look(position) {
-    const turns = [0, 0], lifts = [0, 0], length = line.subVectors(position, shoulder).length();
+    const length = line.subVectors(position, shoulder).length();
     line.divideScalar(length);
     out.subVectors(at(chain.arm.forearm.b), shoulder);
     out.addScaledVector(line, -out.dot(line)).normalize();
-    for (const { p, hand } of outline()) {
-      if (hand && !moving) continue;
-      const deep = depth(p, dir);
-      if (!deep) continue;
-      q.subVectors(p, shoulder);
-      const turned = hand ? 0 : MathUtils.smoothstep(q.dot(out), .04, .09);
-      if (turned) note(turns, turned * (firm ? firm(p, dir) : deep));
-      if (turned < 1) note(lifts, (1 - turned) * deep * (hand ? moving : MathUtils.smoothstep(q.dot(line) / length, .4, .7)));
-    }
-    return { turn: pair(turns), lift: pair(lifts) };
+    const marks = outline(), known = new Float64Array(marks.length).fill(-1);
+    const deep = n => known[n] < 0 ? known[n] = depth(marks[n].p, dir) : known[n];
+    // How much a turn moves a point: more, the further off the line it lies.
+    const turned = ({ p, hand }) => hand ? 0 : MathUtils.smoothstep(q.subVectors(p, shoulder).dot(out), .04, .09);
+    return {
+      turn() {
+        const found = [0, 0];
+        marks.forEach((mark, n) => {
+          const share = turned(mark);
+          if (share && deep(n)) note(found, share * (firm ? firm(mark.p, dir) : deep(n)));
+        });
+        return pair(found);
+      },
+      lift() {
+        const found = [0, 0];
+        marks.forEach((mark, n) => {
+          const share = turned(mark), low = mark.hand ? moving : MathUtils.smoothstep(q.dot(line) / length, .4, .7);
+          if (low && share < 1) note(found, (1 - share) * deep(n) * low);
+        });
+        return pair(found);
+      },
+    };
   }
+  // Where the arm is already needs no second look.
+  const go = height => {
+    if (posed.swing !== chain.swing || posed.height !== height) {
+      posed = { swing: chain.swing, height, position: place(height) };
+      seen = null;
+    }
+    return posed.position;
+  };
+  const from = height => {
+    const position = go(height);
+    return seen ??= look(position);
+  };
   const swing = wayOut(bends, bend => {
     chain.swing = Math.min(bends.at(-1), start + bend);
-    return look(place(0)).turn;
+    return from(0).turn();
   }, 40);
   chain.swing = Math.min(bends.at(-1), start + share * swing);
   const stops = heights.filter(h => h < most);
   if (most < Infinity) stops.push(most);
-  return place(share * wayOut(stops, height => look(place(height)).lift, 3, settled));
+  return go(share * wayOut(stops, height => from(height).lift(), 3, settled));
 }
 
 // Point each phalanx along a direction in the frame of a straight hand: across

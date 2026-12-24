@@ -49,7 +49,7 @@ export function bakedClips({ name: who, bones: names, clips }, { root, skeleton 
     const list = unpackKeys(keys), spans = loop ? list.length : list.length - 1;
     if (list[0].length !== joints.length) throw new RangeError(`${who} was baked with ${list[0].length - bones.length - 1} \`things\``);
     return [name, {
-      settle, steps, home: true,
+      settle, steps, home: true, baked: true,
       pose(_, t) {
         const f = t / duration * spans, i = Math.min(spans - 1, Math.floor(f));
         mix(joints, list[i], list[(i + 1) % list.length], f - i);

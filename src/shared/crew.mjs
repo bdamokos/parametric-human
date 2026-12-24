@@ -46,7 +46,7 @@ function fail(kind) {
 // functions with their names.
 function hire() {
   const source = `const __name = f => f, port = globalThis.process?.getBuiltinModule?.('node:worker_threads').parentPort ?? self, solvers = [];
-const works = [${works.map(({ work }) => `() => (${work})()`).join(',\n')}];
+const works = [${works.map(({ work, base }) => `() => (${work})(${base ? `(${base})()` : ''})`).join(',\n')}];
 port.onmessage = ({ data: { kind, data } }) => port.postMessage((solvers[kind] ??= works[kind]()).solve(data));`;
   const member = { job: null, knows: works.length, worker: start(source, out => {
     const { job } = member;
@@ -90,8 +90,9 @@ function next() {
   }
 }
 
-export function crewOf(work) {
-  const kind = works.push({ work, able: true }) - 1;
+// Work may be built on that of another function, which it is then given.
+export function crewOf(work, base) {
+  const kind = works.push({ work, base, able: true }) - 1;
   const crew = {
     // A job, or nothing where there are no workers. `settled` is a promise that
     // it is done. Without a result the work is still to do.

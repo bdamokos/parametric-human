@@ -135,7 +135,8 @@ function phase(plan, time, rig) {
   const after = steps[i + 1];
   p.drop = tilt(step, knots[i], knots[i + 1], t) * (i ? 1 : smooth(t / .11)) + (after ? tilt(after, knots[i + 1], knots[i + 2], (time - after.start) / after.duration) : 0);
   // The shoulders lead the hips over the leg that carries.
-  p.over = p.drive * stance * Math.sin(Math.PI * (1 - (1 - t) ** 1.22));
+  p.weigh = stance * Math.sin(Math.PI * (1 - (1 - t) ** 1.22));
+  p.over = p.drive * p.weigh;
   p.sway = L * blend(plan.arrival && time > plan.arrival.start ? .031 : .041, (.0215 + .003 * breadth) * p.gait.pace ** -.7, drive) * shift;
   if (!i) {
     const load = apa ? minimumJerk(time / apa.end) : 0;
@@ -469,13 +470,18 @@ function body(rig, plan, frame) {
 
 function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
-  const lean = -.30 * p.drop - (.015 + p.gait.limp) * (p.over ?? 0);
-  // On a stair the steps are short, but shoulders and arms still go with the legs.
-  const free = 1 + .7 * (p.ground?.edge ?? 0), turn = free * (p.chest ?? p.twist);
+  // On a stair one leg lifts or lowers the whole body: the trunk comes over it,
+  // also where the other foot only joins it.
+  const edge = p.ground?.edge ?? 0;
+  const lean = -.30 * p.drop - (.015 + p.gait.limp) * (p.over ?? 0) - .055 * edge * (p.weigh ?? 0);
+  // The steps are short there, but shoulders and arms still go with the legs.
+  const free = 1 + 1.1 * edge, turn = free * (p.chest ?? p.twist);
+  // Who walks bent forward and with guarding arms out of caution stands at ease before and after.
+  const wary = smooth(p.time / .8) * (1 - smooth((p.time - plan.duration) / .9 + 1)), bent = p.gait.lean * wary, guard = p.gait.guard * wary;
   const chestYaw = p.facing.chest + p.gait.thorax * degree * turn;
   const carry = p.carry ?? 0, bow = carry + (p.brace ?? 0);
   const chest = face(chestYaw).multiply(rotation(Z, lean))
-    .multiply(rotation(X, degree * (1.5 * p.drive + 1.2 * p.twist ** 2) * p.gait.pace + bow + degree * (p.gait.lean + (p.ground?.lean ?? 0))));
+    .multiply(rotation(X, degree * (1.5 * p.drive + 1.2 * p.twist ** 2) * p.gait.pace + bow + degree * (bent + (p.ground?.lean ?? 0))));
   rig.spine.forEach((link, i) => setWorld(link, orient.clone().slerp(chest, (i + 1) / rig.spine.length)));
   if (plan.headLead !== false && rig.neck && rig.head) {
     // Hold the head level and steady in space. Only steering turns it.
@@ -490,12 +496,12 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     if (plan.armSwing === false || plan.armSwing[side] === false) continue;
     const arm = rig[side], dir = sign(side);
     // Braking throws both arms a little forward.
-    const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * Math.sqrt(free) * degree + 1.8 * carry;
-    const frame = chest.clone().multiply(rotation(Z, dir * (hang.abduct + .17 * p.gait.guard))).multiply(rotation(X, hang.back - angle))
+    const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * free * degree + 1.8 * carry;
+    const frame = chest.clone().multiply(rotation(Z, dir * (hang.abduct + .17 * guard))).multiply(rotation(X, hang.back - angle))
       .multiply(rotation(Y, -dir * hang.roll));
     carryArm(skeleton, side, arm.arm, frame);
     // The elbow gives a little more on the forward swing. The hand trails.
-    frame.multiply(rotation(X, -hang.flex - .35 * p.gait.guard - (13 * p.drive + 11 * dir * p.swing) * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
+    frame.multiply(rotation(X, -hang.flex - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
     frame.multiply(rotation(X, hang.wrist + .045 * dir * p.swing)).multiply(rotation(Y, dir * hang.hand));
     setWorld(arm.hand, frame);

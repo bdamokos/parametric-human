@@ -29,6 +29,8 @@ Give one handle to the active hand and optionally a second to the opposite hand.
 
 A `turn` moves the unfixed parts around a unit `axis` by `angleDeg` (right-hand rule). Read the accumulated turn in degrees from `frame.angleDeg`. Positive rotation about +Y is counterclockwise from above, with either hand. For a coaxial round handle the fingers lift and reset between strokes no larger than `strokeDeg`. Use `torqueNm` for starting resistance. Set `pitch` in metres per revolution to move along the thread while turning. The lid stays where it is during each regrip. Optional `rise` in metres lifts it clear after the last turn.
 
+On a threaded cap, set `motion.seed` to vary the length and timing of successive turns. The first turn uses the full available stroke. The last turns use up the remaining angle, with a shorter final push. Changing the seed varies the rhythm while replaying the same seed gives the same poses.
+
 For a general path use `{ "type": "path", "poses": [{ "offset": [0, 0.14, 0] }, { "offset": [0, 0, 0] }] }`. The first movement begins at rest. Each destination gives the translation from rest and an optional xyzw `rotation` about the origin. Set `seconds` on a destination to change the travel time.
 
 ## Description fields
@@ -46,7 +48,7 @@ Lengths and positions use metres, time uses seconds and angles use degrees. A ro
 | Handle | `part`, `style` | Part ID and one of `wrap`, `cap`, `lateral`, `press`, `pinch`, `grip`, `loop`, `tripod`, `quadrupod`, `cutting`, `scoop` |
 | Grip placement | `offset`, `yawDeg`, `point`, `normal`, `thumbRest` | Signed distance along the handle, approach angle, contact point and outward normal for opposed grips, or upper rail ID for a loop |
 | Motion | `type`, `held`, `carry` | One of `turn`, `path`, `sip`, `cut`, `bite`. Start in the hand with `held`. A carry vector lifts the assembly before the action |
-| Turn | `axis`, `angleDeg`, `strokeDeg`, `torqueNm`, `pitch`, `rise`, `returnSeconds` | Axis, total rotation, largest rotation per grip, resistance in N·m, thread travel per revolution, final lift, spring return time |
+| Turn | `axis`, `angleDeg`, `strokeDeg`, `torqueNm`, `pitch`, `rise`, `returnSeconds`, `seed` | Axis, total rotation, largest rotation per grip, resistance in N·m, thread travel per revolution, final lift, spring return time, variation between turns |
 | Path | `start`, `poses`, `mirror`, `ink`, `paperDeg` | Starting translation, destinations, mirror for the left hand, line colour and sheet angle by hand (`left`, `right`). A quadrupod needs a held writing path with ink |
 | Path destination | `offset`, `rotation`, `seconds`, `fill`, `pour` | Translation and orientation from rest, time to arrive, liquid fraction at arrival and whether to pour |
 | Sip | `rim`, `seconds`, `tiltDeg`, `after` | Part ID, time at the lips, peak tilt and remaining liquid fraction |

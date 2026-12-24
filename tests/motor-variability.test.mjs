@@ -250,15 +250,15 @@ test('soles stay flat on the spot while weight moves and arms rise', t => {
 });
 // A walk owns the figure up to its last step and leaves it where idle motion
 // goes on.
-function arrives(human, limit) {
+function arrives(human, limit, walker) {
   const target = { x: .4, z: 2.5 }, targetYaw = .5, mark = { root: { ...target, yaw: -targetYaw }, surfaceY: 0 };
   human.setPose(mark);
-  const { skeleton, bones } = human, route = planFootsteps({ skeleton, targetPos: target, targetYaw }), until = route.duration;
+  const { skeleton, bones } = human, route = planFootsteps({ skeleton, targetPos: target, targetYaw, walker }), until = route.duration;
   const idle = createIdleLife({ seed: 3, legs: measureLegs(skeleton) }), mixer = createChannelMixer({ layers: { walk: {} } });
   mixer.claim('walk', { channels: ['root', 'torso', 'head'], at: 0, fadeIn: 0, until });
   mixer.claim('walk', { channels: ['legs'], at: 0, fadeIn: 0, until, fadeOut: .4 });
   // The walk ends on soft knees.
-  const joints = Object.fromEntries(['l', 'r'].flatMap(k => [['hip_' + k, { raise: 5.7 }], ['knee_' + k, { flex: 11.5 }], ['ankle_' + k, { flex: -5.7 }]]));
+  const joints = Object.fromEntries(['l', 'r'].flatMap(k => [['hip_' + k, { raise: 6.1 }], ['knee_' + k, { flex: 11.9 }], ['ankle_' + k, { flex: -5.9 }]]));
   const layers = { walk: { root: mark.root, joints } }, names = ['pelvis', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'];
   let before = null, moved = 0;
   for (let i = -1; i < 180; i++) {
@@ -282,6 +282,7 @@ for (const file of files) test(file + ' stands on two planted feet', async t => 
   yields(human);
   poises(human, 1);
   arrives(human, .0045);
+  arrives(human, .0045, { age: 85 }); // bent forward and with guarding arms until it stands
 });
 
 test('hips answer an arm before it moves, and every seed stands in its own way', () => {

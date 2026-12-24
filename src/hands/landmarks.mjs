@@ -3,6 +3,7 @@
 // close to a millimetre on every base.
 import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { plain } from '../geometry.mjs';
 import { DIGITS, handModel } from '../shared/hand-model.mjs';
 
 // Wrist to the middle knuckle on the reference hand.
@@ -17,21 +18,17 @@ export function handUnit(model) {
 export function handSurface(mesh, side, positions = fittedPositions(mesh)) {
   const { index, attributes: { skinIndex, skinWeight, uv } } = mesh.geometry;
   const model = handModel(mesh.skeleton, side), unit = handUnit(model);
-  const own = new Set(mesh.skeleton.bones.flatMap((b, i) => new RegExp('^(hand|thumb|index|middle|ring|pinky)_(.*_)?' + model.side + '$').test(b.name) ? [i] : []));
-  const toHand = model.toHand.clone().multiply(mesh.bindMatrix), ids = new Map(), vertices = [], points = [], coords = [], digit = [], shares = [], p = new Vector3();
+  const ofHand = new RegExp('^(hand|thumb|index|middle|ring|pinky)_(.*_)?' + model.side + '$'), own = mesh.skeleton.bones.map(b => ofHand.test(b.name)), joints = plain(skinIndex), weights = plain(skinWeight), step = skinIndex.itemSize;
+  const toHand = model.toHand.clone().multiply(mesh.bindMatrix), ids = new Int32Array(positions.length / 3).fill(-1), vertices = [], points = [], coords = [], digit = [], shares = [], p = new Vector3();
   const names = mesh.skeleton.bones.map(b => DIGITS.findIndex(d => b.name.startsWith(d) && !b.name.includes('metacarpal')));
   for (let i = 0; i < positions.length / 3; i++) {
     let share = 0;
-    const parts = [0, 0, 0, 0, 0];
-    for (let k = 0; k < 4; k++) {
-      const at = skinIndex.getComponent(i, k), w = skinWeight.getComponent(i, k);
-      if (!own.has(at)) continue;
-      share += w;
-      if (names[at] >= 0) parts[names[at]] += w;
-    }
+    for (let k = step * i; k < step * i + 4; k++) if (own[joints[k]]) share += weights[k];
     if (share < .02) continue;
+    const parts = [0, 0, 0, 0, 0];
+    for (let k = step * i; k < step * i + 4; k++) if (own[joints[k]] && names[joints[k]] >= 0) parts[names[joints[k]]] += weights[k];
     p.fromArray(positions, 3 * i).applyMatrix4(toHand).divideScalar(unit);
-    ids.set(i, vertices.length);
+    ids[i] = vertices.length;
     vertices.push(i);
     points.push(p.x, p.y, p.z);
     coords.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
@@ -39,10 +36,10 @@ export function handSurface(mesh, side, positions = fittedPositions(mesh)) {
     shares.push(share);
   }
   const triangles = [], list = mesh.geometry.userData.fullIndex ?? index;
-  const at = i => list.isBufferAttribute ? list.getX(i) : list[i], n = list.count ?? list.length;
-  for (let i = 0; i < n; i += 3) {
-    const t = [0, 1, 2].map(k => ids.get(at(i + k)));
-    if (t.every(x => x !== undefined)) triangles.push(...t);
+  const corners = list.isBufferAttribute ? plain(list) : list;
+  for (let i = 0; i < corners.length; i += 3) {
+    const u = ids[corners[i]], v = ids[corners[i + 1]], w = ids[corners[i + 2]];
+    if (u >= 0 && v >= 0 && w >= 0) triangles.push(u, v, w);
   }
   // Split vertices along the texture seam share one normal.
   const weld = new Map(), same = vertices.map((_, i) => {

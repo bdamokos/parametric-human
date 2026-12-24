@@ -43,3 +43,7 @@ export function ownPoints(mesh, own) {
   if (fullPosition) geometry.userData.fullPosition = fullPosition === position ? geometry.attributes.position : fullPosition.clone();
   own(() => releaseShared(geometry, source));
 }
+
+// The numbers of an attribute, one after the other, for loops over all of them.
+export const plain = attribute => !attribute.normalized && !attribute.isInterleavedBufferAttribute ? attribute.array
+  : Float64Array.from({ length: attribute.itemSize * attribute.count }, (_, k) => attribute.getComponent(Math.floor(k / attribute.itemSize), k % attribute.itemSize));
