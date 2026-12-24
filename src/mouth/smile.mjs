@@ -100,8 +100,11 @@ export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infin
   return out;
 }
 
-/** Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none. */
-export function smile({ deltas, smiling, n }, weights, out) {
+/**
+ * Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none.
+ * `parting` scales how far the lower lip stays behind.
+ */
+export function smile({ deltas, smiling, n }, weights, out, parting = 1) {
   const w = name => weights[name] ?? 0, both = w('smile') + w(FELT);
   out.fill(0);
   if (!both && !w('expr_smile_social_l') && !w('expr_smile_social_r')) return false;
@@ -118,7 +121,7 @@ export function smile({ deltas, smiling, n }, weights, out) {
     for (const [drop, delta] of jaws) for (let i = q; i < q + 3; i++) out[i] -= k * drop * hold[v] * delta[i];
     out[q] += k * open * spread[v];
     out[q + 1] += k * open * abs(spread[v]);
-    out[q + 2] += max(felt, k * open) * (up * rise[v] - down * stay[v]);
+    out[q + 2] += max(felt, k * open) * (up * rise[v] - down * parting * stay[v]);
   }
   return true;
 }
