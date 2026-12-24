@@ -215,7 +215,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const manners = Object.keys(plan.manners ?? {});
   if (manner !== undefined && !manners.includes(manner)) throw new RangeError(`Unknown manner ${manner} of ${use}. Expected ${manners.join(', ') || 'none'}`);
   const { skeleton } = human, flip = side === 'left' ? mirror : x => x, other = side === 'left' ? 'right' : 'left', o = other[0], s = side[0];
-  const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton), seconds = (plan.seconds ?? 1.5) * pace;
+  const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton), seconds = (plan.seconds ?? 1.5) * (plan.folds ? .5 + .5 * pace : pace);
   // Clothes take their time to pose, so go back to a pose instead of asking for
   // it twice. The shoulders go back to what that pose asked of them as well.
   const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent, { controls } = shoulderGirdle(skeleton);
@@ -334,7 +334,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // On the way there one hand leads and the other follows. Once the hands are
   // there, the weight goes to one leg and then to the other. On the way back the
   // outer arm falls first. Folded arms just fall apart, sooner than they folded.
-  const there = seconds + .3, away = there + 1.4, leaves = (folded ? .7 : .72) * seconds, end = away + leaves;
+  const there = seconds + .3, away = there + 1.4, leaves = folded ? Math.max(.8, .7 * seconds) : .72 * seconds, end = away + leaves;
   const going = (t, name) => !under ? ease(t / leaves) : folded ? swift((t / leaves - (name === side ? 0 : .1)) / .9) : name === side ? ease(t / leaves / .82) : ease((t / leaves - .16) / .84);
   const weight = (t, name) => t > away ? 1 - going(t - away, name) : !under ? ease(t / seconds) : folded ? swift(name === other ? t / seconds / .84 : (t / seconds - .14) / .86) : name === other ? ease(t / seconds / .8) : ease((t / seconds - .15) / .85);
   // Folding arms, the second one starts while the first is still on its way,
@@ -458,6 +458,7 @@ function unwind(list) {
 // Take the haste out of a path, but keep both of its ends.
 function smooth(list) {
   const last = list.length - 1, at = (from, i) => i < 0 ? blend([from[0], from[-i]], [2, -1]) : i > last ? blend([from[last], from[2 * last - i]], [2, -1]) : from[i];
-  for (let pass = 0; pass < 3; pass++) list = list.map((_, i) => blend([at(list, i - 1), list[i], at(list, i + 1)], [.25, .5, .25]));
+  // Next to an end less of it, or the path would set out and arrive at speed.
+  for (let pass = 0; pass < 3; pass++) list = list.map((_, i) => { const share = .25 * Math.min(1, i / 3, (last - i) / 3); return blend([at(list, i - 1), list[i], at(list, i + 1)], [share, 1 - 2 * share, share]); });
   return list;
 }
