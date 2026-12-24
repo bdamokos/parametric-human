@@ -61,11 +61,14 @@ test('a group rests calm rather than cross, and its look reaches the faces', () 
   const cross = mean(plain, ({ morphs }) => +((morphs.expr_brow_furrow ?? 0) > .05 || (morphs.expr_lid_tighten ?? 0) > .1));
   assert.ok(cross > .05 && cross < .4, 'cross at rest: ' + cross);
   assert.ok(mean(folded, ({ face }) => face.inner_fold) - mean(plain, ({ face }) => face.inner_fold) > .8, 'folded eyes');
+  const root = person => appearanceOf(person).face.nose_root, unfolded = samplePeople({ count: 200, seed: 6, look: { fair: 0, coiled: 0, folded: .6 } }).filter(({ look }) => !look.folded);
+  const [low, usual] = [true, false].map(broad => unfolded.filter(({ look }) => !!look.broad === broad));
+  assert.ok(low.length > 25 && usual.length > 15 && mean(usual, root) - mean(low, root) > .4, 'a low nose without the fold');
 });
 
-test('a fold of the eyes changes nobody but in the face', () => {
+test('a fold of the eyes changes nobody but in the face and the colour of hair and eyes', () => {
   const [plain, folded] = [0, 1].map(share => samplePeople({ count: 60, seed: 6, children: .3, look: { folded: share } }));
-  const body = ({ look, ...person }) => ({ ...person, look: { ...look, folded: null } }), clothes = ({ face, morphs, ...recipe }) => recipe;
+  const body = ({ look, ...person }) => ({ ...person, look: { ...look, folded: null, broad: null } }), clothes = ({ face, morphs, irisHex, brows, hair, facialHair, ...recipe }) => ({ ...recipe, hair: hair?.id, density: brows.density, beard: facialHair?.id });
   assert.deepEqual(folded.map(body), plain.map(body));
   const [worn, usual] = [folded, plain].map(group => group.filter(({ look }) => look).map(one => clothes(appearanceOf(one))));
   assert.deepEqual(worn, usual);

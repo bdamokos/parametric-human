@@ -34,7 +34,7 @@
 - Heads have a smooth outline at the default level.
 - Groups of people with measured, correlated body dimensions, for 199 countries, by age and percentile, and bodies that have them
 - `proportions` sizes each body segment, with clothes, shoes, hair and solvers following
-- `face` shapes the face with 52 traits, and sampled people get faces, skin and hair of their own
+- `face` shapes the face with 53 traits, and sampled people get faces, skin and hair of their own
 - **Ages.** Any adult age from 18 to 95 (`age`, `ageing`): face, neck, hands, skin, hair and stance follow published measurements, with eight traits for how a person ages. See [Age](docs/ageing.md)
 - Hair thins hair by hair, down to a ring round the sides and back. New style `shaved`, a shaved head with 0 to 3 mm of hair
 - Hair loss from illness, chemotherapy and tight styles, with brows, lashes and beard, and regrowth
