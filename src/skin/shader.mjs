@@ -60,6 +60,11 @@ vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch;
 // Two of the three projections along the axes, those that face the surface most.
 struct SkinSides { vec2 a, b, ax, ay, bx, by, share; };
 vec2 skinOnto(vec3 p, int axis) { return axis == 0 ? p.yz : axis == 1 ? p.zx : p.xy; }
+// The square of the slope of a surface that climbs by this much from pixel to pixel along x and y.
+float skinSteep(vec2 rise, vec3 x, vec3 y) {
+  float xx = dot(x, x), xy = dot(x, y), yy = dot(y, y);
+  return max(0.0, yy * rise.x * rise.x - 2.0 * xy * rise.x * rise.y + xx * rise.y * rise.y) / max(1e-22, xx * yy - xy * xy);
+}
 float skinAlong(vec3 p, int axis) { return axis == 0 ? p.x : axis == 1 ? p.y : p.z; }
 SkinSides skinSides(float repeat, vec3 offset) {
   vec3 p = vSkinPlace.xyz / repeat + offset, side = vec3(vSkinCrease.w, vSkinPlace.w, vSkinMark.w), n = abs(side);
@@ -183,6 +188,9 @@ const relief = `
     vec2 open = vSkinCrease.xy * close;
     vec4 slope = (textureGrad(skinSlopes, face, gx * wide, gy * wide) * 2.0 - 1.004) * open.xxyy * skinGradient * vec2(1.0, 1.0 + ${f(FULL)} * calm).xxyy;
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
+    // A pose squeezes one triangle more than the next. The fold keeps the slope it
+    // is drawn with, or it would step at every edge.
+    rise *= clamp(sqrt(skinSteep(rise, dFdx(vSkinPlace.xyz), dFdy(vSkinPlace.xyz)) / max(1e-9, skinSteep(rise, dFdx(vViewPosition), dFdy(vViewPosition)))), 0.3, 1.2);
     vec2 low = (textureGrad(skinHeights, face, gx * wide, gy * wide).xy * 2.0 - 1.004) * open;
     // Light still reaches a shallow valley. Only the line at the bottom is dark.
     float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));

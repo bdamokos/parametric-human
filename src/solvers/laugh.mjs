@@ -50,12 +50,13 @@ export function sampleLaugh(t, key, style = laughs.belly_laugh) {
     spent = .9 * (n + ramp(0, .8, x)) / bursts;
   }
   const opens = (at, t) => ramp(at - READY, at + .14, t);
+  const squeeze = ramp(.55, .95, loud), tighter = ramp(.55, .95, next.loud);
   return {
     pulse, air: 1 - spent * (1 - intake),
     voice: Math.max(bursts ? loud * opens(now.at, t) * (1 - ramp(length - .25, length + .3, age)) : 0, next.loud * opens(next.at, t)),
     // The mouth that opened for the breath stays open for the first burst.
     gasp: ramp(next.at - INTAKE, next.at - .4 * INTAKE, t) * (1 - opens(next.at, t)) + (age < .14 && bursts ? 1 - opens(now.at, t) : 0),
-    shut: bursts ? ramp(.55, .95, loud) * ramp(.05, .3, age) * (1 - ramp(.35 * length, .85 * length, age)) : 0,
+    shut: Math.max(bursts ? squeeze * opens(now.at, t) * (1 - ramp(.35 * length, .85 * length, age)) : 0, tighter * opens(next.at, t)),
     mirth: loud * (bursts ? 1 - .3 * ramp(length, length + .8, age) : 1) * (1 - intake) + next.loud * intake,
   };
 }

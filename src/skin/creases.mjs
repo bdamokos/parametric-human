@@ -19,7 +19,9 @@ const SLOPE = 2;           // steepest slope the map can hold
 export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
-const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.121, .572], [.124, .606]];
+const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.117, .572], [.116, .606], [.107, .64]];
+// The hollow a few millimetres beside the corner of the mouth, where the cheek holds it.
+const TUCK = [[.0635, .566], [.0665, .582], [.0645, .598]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its
@@ -27,7 +29,8 @@ const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.121, .
 // whole fold at once. There the triangles beside it are pressed unevenly, which
 // would break the line into pieces, so `by` alone says how far it opens.
 const PULLS = [
-  { path: SMILE, from: .62, to: .56, by: { smile: .08, expr_smile_duchenne: .09, expr_smile_social: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
+  { path: SMILE, from: .66, to: .6, by: { smile: .08, expr_smile_duchenne: .09, expr_smile_social: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
+  { path: TUCK, reach: [.022, .01], from: .64, to: .61, by: { smile: .14, expr_smile_duchenne: .2, expr_smile_social: .18, expr_dimpler_smirk: .2 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
   { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } },
 ];
 
@@ -39,14 +42,14 @@ export function foldPull(name, s, y) {
   const [, whole, side] = /^(.+?)(_[lr])?$/.exec(name);
   if (side && (side === '_l') !== s > 0) return [0, 0];
   let sum = 0, instead = 0;
-  for (const { path, from, to, by, led } of PULLS) if (by[whole]) {
+  for (const { path, reach = [.05, .02], from, to, by, led } of PULLS) if (by[whole]) {
     let near = Infinity;
     for (let i = 0; i + 1 < path.length; i++) {
       const [[a, b], [c, d]] = [path[i], path[i + 1]], t = max(0, min(1, ((abs(s) - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
       near = min(near, hypot(abs(s) - a - t * (c - a), y - b - t * (d - b)));
     }
-    sum += by[whole] * smooth(.05, .02, near) * smooth(from, to, y);
-    if (led?.includes(whole)) instead = max(instead, smooth(.05, .02, near));
+    sum += by[whole] * smooth(...reach, near) * smooth(from, to, y);
+    if (led?.includes(whole)) instead = max(instead, smooth(...reach, near));
   }
   return [sum, instead];
 }
@@ -104,10 +107,10 @@ function anatomy() {
   line(across, .32, .7, [[.071, .374], [.09, .392], [.115, .401], [.152, .4]], { ends: [.3, .5], broken: .4, wander: 1.3 });
   line(across, .16, .7, [[.079, .399], [.092, .412], [.108, .418]], { ends: [.3, .5], broken: .5, wander: 1.5 });
   line(across, .12, .45, [[.121, .389], [.139, .388], [.158, .379]], { ends: [.4, .5], wander: 1.6 });
-  // Smile: the fold from the wing of the nose past the corner of the mouth, one
-  // narrow crease under the round edge of the cheek. It is deepest beside the
-  // nose and again beside the mouth.
-  line(down, .8, .62, SMILE, { wander: .35, roll: 1.05, turn: 3.8, course: [.55, 1, .95, .8, .74, .8, .8, .55, .25, 0] });
+  // Smile: the fold from the wing of the nose round the corner of the mouth, a
+  // soft valley under the round edge of the cheek. It is deepest beside the nose
+  // and again beside the mouth, and fades out below the corner.
+  line(down, .34, 1.4, SMILE, { wander: .35, roll: 1.25, turn: 6.5, course: [.5, .95, 1, .92, .85, .82, .85, .85, .65, .35, 0] });
   line(down, .6, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .16, wander: .3, soft: .78 });
   // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
   for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
@@ -137,6 +140,7 @@ function anatomy() {
     const s = .088 * (next() - .5), y = .662 + .045 * next(), a = 2 * PI * next(), r = .004 + .004 * next();
     line(across, .14 + .12 * next(), 1.6, [[s - r * cos(a), y - .6 * r * sin(a)], [s, y + .001], [s + r * cos(a), y + .6 * r * sin(a)]], { both: false, ends: [.4, .4] });
   }
+  line(down, .7, 1.8, TUCK, { ends: [.45, .45], swell: .35, wander: .2, soft: .8 });
   return lines;
 }
 
@@ -187,7 +191,7 @@ function* measuredCreases(size) {
   const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size), outer = new Float32Array(size * size), way = new Float32Array(size * size);
   let seen = 0;
   for (const { layer, depth, width, swell, soft, roll, turn, path } of traced()) {
-    const reach = max((4.6 + 2.6 * soft) * width, roll && 5 * turn), touched = [];
+    const reach = max((4.6 + 2.6 * soft) * width, roll && 3.2 * turn), touched = [];
     // Samples closer than a third of the half width add nothing. Each stands
     // for a short straight piece, so the floor of the crease stays even.
     const step = max(1, floor(width / 3 / .35)), half = .5 * step * .4;
@@ -226,8 +230,9 @@ function* measuredCreases(size) {
         // On the outer side the round edge drops into the crease, on the inner
         // side the skin runs down to it. The edge grows out of the flat skin at
         // the beginning and sinks back into it at the end.
-        const far = nearest[o] / turn, side = smooth(-.3 * width, .3 * width, outer[o]);
-        const flat = .7 * exp(-x / 1.1) + .3 * exp(-nearest[o] / 2.6), edge = depth * exp(-x) - roll * smooth(0, .24, way[o]) * smooth(1, .75, way[o]) * far * exp(1 - far) * smooth(5, 3.4, far);
+        const far = nearest[o] / turn, side = smooth(-.3 * width, .3 * width, outer[o]), up = hypot(far, .12) - .12;
+        const round = up * exp(1 - up) * smooth(3.2, 1.4, far) * smooth(0, .24, way[o]) * smooth(1, .75, way[o]);
+        const flat = .75 * exp(-.6 * x * x) + .25 * exp(-x * x / 6), edge = depth * exp(-.6 * x * x) - roll * round;
         h = -share[o] * (depth * flat + (edge - depth * flat) * side);
       }
       // A line cuts through the swelling of another without a step.
@@ -326,7 +331,7 @@ const groups = ['front', 'outer', 'under', 'frown', 'smile', 'mouth', 'lips', 'n
 export function lasting(s, y, age, own = () => 1) {
   const d = abs(s), here = own(s, y), L = typeof age === 'number' ? Object.fromEntries(groups.map(name => [name, name === 'neck' ? .5 * age : age])) : age;
   const all = groups.reduce((sum, name) => sum + L[name], 0) / groups.length;
-  const lips = bell(y, .582, .03) * smooth(.075, .05, d);
+  const lips = bell(y, .582, .03) * smooth(.062, .05, d); // they end at the corner
   const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y) * (1 - .5 * smooth(.49, .575, y));
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
   const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
