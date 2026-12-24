@@ -128,9 +128,9 @@ const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 
   stanceWidth: hips.l[0] - hips.r[0], stepWidth: .12 }); // arrive with the feet where idle motion wants them
 const mark = { root: { x: 0, z: 4 }, surfaceY: 0 };
 const knees = {
-  hip_l: { raise: 5.7 }, hip_r: { raise: 5.7 },
-  knee_l: { flex: 11.5 }, knee_r: { flex: 11.5 },
-  ankle_l: { flex: -5.7 }, ankle_r: { flex: -5.7 },
+  hip_l: { raise: 6.1 }, hip_r: { raise: 6.1 },
+  knee_l: { flex: 11.9 }, knee_r: { flex: 11.9 },
+  ankle_l: { flex: -5.9 }, ankle_r: { flex: -5.9 },
 };
 const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
 mixer.claim('walk', { channels: ['root', 'torso', 'head'], at: 0, fadeIn: 0, until: route.duration });
