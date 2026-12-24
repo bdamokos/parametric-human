@@ -394,8 +394,8 @@ export function planHands(person, strokes, { seed, restAt }) {
   function finish(next, random) {
     const talk = last.turn.to - last.at;
     // At the end of a turn the hands start down with the last word.
-    // Now and then they wait for the answer.
-    const stay = random() < .55 ? .45 + .8 * random() : -.35 + .35 * random();
+    // Now and then they wait for the answer, above all with an open palm.
+    const palm = unit.poses[unit.lead]?.[1][3] ?? 0, stay = random() < (palm > 20 ? .6 : .15) ? .45 + .8 * random() : -.35 + .35 * random();
     const hold = Math.min(talk < 1.4 ? Math.max(.3, talk + stay) : .4 + .5 * random(), next - last.at - 2.6);
     let until = last.at + hold;
     for (const side of raised()) settle(side, until, random);
