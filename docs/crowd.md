@@ -89,6 +89,8 @@ It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as 
 Bake people whom the camera meets as [full figures](#walk-up-to-somebody) with `cloth: true`:
 
 ```js
+import { standClip } from 'parametric-human/crowd';
+
 const met = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip, stand: standClip }, cloth: true });
 ```
 
