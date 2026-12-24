@@ -28,7 +28,7 @@ function palette(spec, options) {
 
 function pattern(spec, decorate) {
   return {
-    slots: ['feet'],
+    slots: ['feet'], options: ['color', 'trim'],
     install({ figure, options, own }) {
       const body = skin(figure.lod[0]), points = fittedPositions(body);
       const simple = !figure.atLeast('cloth', 'woven'), build = pair(body, simple);

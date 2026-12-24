@@ -260,7 +260,7 @@ function trainers(body, ankles, upper, trim) {
 }
 
 export const shoes = {
-  slots: ['feet'],
+  slots: ['feet'], options: ['color', 'trim'],
   install({ figure, options, own }) {
     const ankles = [worldPoint(figure.bones.foot_l), worldPoint(figure.bones.foot_r)];
     const body = skin(figure.lod[0]);
