@@ -123,7 +123,7 @@ class Rim {
 
 // `spaced` rows are those of a child, with room between the teeth.
 export function heightMap(parts, toMouth, headIndex, tongue, { spaced = false } = {}) {
-  const maps = {};
+  const maps = { spaced };
   for (const [jaw, sign] of [['upper', -1], ['lower', 1]]) {
     maps[jaw] = {
       // Backwards is positive, so the front is the smallest value.

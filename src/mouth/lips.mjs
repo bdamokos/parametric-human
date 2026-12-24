@@ -290,6 +290,14 @@ export function solveLips(level, weights, jaw, maps) {
     up[0][j] -= share * v;
     up[1][j] += (1 - share) * v;
   }
+  // Over small teeth that stand apart one column closes more than the next, and
+  // the edges of the lips would run in waves.
+  if (maps.spaced && !tuck) for (const side of [0, 1]) {
+    const line = up[side].map((v, j) => profile[slot(side, j, SEAM) + 2] + v);
+    let calmer = line;
+    for (let pass = 0; pass < 3; pass++) calmer = calmer.map((v, j) => j && j < COLUMNS - 1 ? .25 * calmer[j - 1] + .5 * v + .25 * calmer[j + 1] : v);
+    calmer.forEach((v, j) => { up[side][j] += v - line[j]; });
+  }
   const spread = 1 + .07 * max(...calm.map(abs));
   // A firm bite takes the lower lip under the edge of the teeth.
   const soft = 1 - .5 * smooth(.6, .9, tuck);
