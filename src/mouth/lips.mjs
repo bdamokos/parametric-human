@@ -6,6 +6,7 @@
 // where the lips meet. The chart cuts both lips into columns, and each column
 // is a cross-section from the lining to the skin around the lip.
 import { BufferAttribute, Vector3 } from 'three';
+import { plain } from '../geometry.mjs';
 import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
 import { slackOf, smile, smileOf, tightness } from './smile.mjs';
@@ -42,8 +43,10 @@ const charts = new WeakMap();
 function readChart(geometry) {
   const { uv1, position } = geometry.attributes;
   if (charts.has(uv1)) return charts.get(uv1);
-  const ids = [], at = [], lookup = new Int32Array(position.count).fill(-1);
+  const ids = [], at = [], lookup = new Int32Array(position.count).fill(-1), flat = plain(uv1);
   for (let i = 0; i < position.count; i++) {
+    // Most of the body lies far off the chart.
+    if (abs(flat[2 * i] - .5) > .65 || abs(.5 - flat[2 * i + 1]) > .65) continue;
     const c = chartAt(uv1, i);
     if (!c || c[0] > REACH || c[0] < -45) continue;
     lookup[i] = ids.length;
@@ -61,6 +64,7 @@ function readChart(geometry) {
   const inner = v => at[v][0] < -2 && at[v][0] > -40;
   for (let f = 0; f < array.length; f += 3) {
     const a = lookup[array[f]], b = lookup[array[f + 1]], c = lookup[array[f + 2]];
+    if (a < 0 && b < 0 && c < 0) continue;
     for (const v of [a, b, c]) if (v >= 0) own[v] = 1;
     if (a < 0 || b < 0 || c < 0) continue;
     if (inner(a) && inner(b) && inner(c)) for (const [v, w] of [[a, a], [b, b], [c, c], [a, b], [b, c], [c, a]]) lining.set(min(v, w) * ids.length + max(v, w), [v, w]);

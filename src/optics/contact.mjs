@@ -132,7 +132,9 @@ function bindMesh(mesh, eyes, lines) {
     if (!at.has(key)) at.set(key, welded++);
     weld[k] = at.get(key);
   }
-  const inside = sourceFaces(geometry).map(face => face.map(i => slots.get(i))).filter(face => face.every(k => k !== undefined));
+  const known = new Uint8Array(geometry.attributes.position.count);
+  for (const i of slots.keys()) known[i] = 1;
+  const inside = sourceFaces(geometry, known).map(face => face.map(i => slots.get(i)));
   // Every vertex to write, in the order of the solved values: both slices, then the middles.
   const seats = Int32Array.from([...ids, ...middles.flatMap(list => [...list.filter((_, k) => k % 3 === 0)])], i => 3 * i);
   const pick = attribute => Float32Array.from({ length: 3 * seats.length }, (_, k) => attribute.array[seats[Math.floor(k / 3)] + k % 3]);

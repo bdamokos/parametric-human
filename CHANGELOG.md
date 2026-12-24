@@ -20,7 +20,7 @@
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
 - Walks can vary from step to step and end in a living stance, and hands holding a phone tremble slightly
 - The same seed gives different idle motion than in 0.1.0
-- Posing dressed figures is up to five times faster
+- Posing dressed figures is up to five times faster, and assembling them takes a quarter less time
 - `prepareClothes` gets clothes ready in workers while the figure stays usable: five dressed figures in about three seconds. `cloth.step(seconds, { seen: false })` runs cloth in before a figure appears
 - 55 garments and shoes, 34 hairstyles and 79 accessories, up from 18 in all. Loose hair and clothes can swing
 - Four phones with working screens, and hands that hold, tap, type and film with them
