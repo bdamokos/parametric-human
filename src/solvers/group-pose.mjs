@@ -27,14 +27,15 @@ function turn(bone, axis, angle) {
 
 // The gestures and nods of somebody in a conversation, wherever they stand by
 // then. The group decides where they look, and hands wait while the feet move.
-function talk(human, track, { plan, id }) {
+function talk(human, group, i, { plan, id }) {
+  const track = group.people[i];
   human.setPose({ surfaceY: 0 });
   const rest = measureConversationRig(human), rig = structuredClone(rest), person = plan.participants[id];
   if (!person) throw RangeError(`Unknown participant "${id}". There are ${Object.keys(plan.participants).join(', ')}.`);
   // Hands on wheels, a handle or a stick stay there.
   const { outline, support: stick } = track.person, held = side => outline.rides || outline.grips || stick?.hand[0] === side;
   const gestures = person.gestures.filter(({ hand, from, to }) => !busy(track, from, to) && !(hand && held(hand))).map(({ support, ...gesture }) => ({ ...gesture, ...support && !held(support.hand) && { support } }));
-  const mine = { ...plan, participants: { ...plan.participants, [id]: { ...person, looks: [], gestures } } };
+  const mine = { ...plan, participants: { ...plan.participants, [id]: { ...person, looks: [], gestures, responses: person.responses.filter(({ from }) => heeds(group, i, from)) } } };
   const place = ({ x, z, yaw }) => {
     const c = cos(yaw), s = sin(yaw), round = ([a, b, d]) => [a * c - d * s, b, a * s + d * c], to = p => { const [a, b, d] = round(p); return [a + x, b, d + z]; };
     Object.assign(rig, { eye: to(rest.eye), forward: round(rest.forward), left: round(rest.left) });
@@ -102,6 +103,8 @@ function reaches({ skeleton }, gestures, pose, targets) {
   };
 }
 
+// Whoever talks aside nods to the other of the two, not to the one who speaks to all.
+const heeds = ({ asides, turns }, i, t) => !asides.some(({ at, until, who }) => who.includes(i) && at <= t && t < until) || turns.some(({ aside, addressee, until }) => aside && addressee === i && abs(t - until) < .4);
 const busy = ({ moves }, from, to) => moves.some(({ at, until }) => at - .7 < to && from < until + .3);
 
 // The weight on the other leg for as long as each shift lasts.
@@ -133,7 +136,7 @@ const wander = (t, seed) => {
  * which works between frames like `prepareArmMotion`.
  */
 export function createGroupActor(human, plan, i, { conversation, ...options } = {}) {
-  const track = plan.people[i], said = conversation && talk(human, track, conversation);
+  const track = plan.people[i], said = conversation && talk(human, plan, i, conversation);
   const load = otherLeg(track, plan.shifts[i], options), seed = track.person.seed ?? 0, lean = t => {
     const { x, z } = wander(t, seed), own = said?.lean(t);
     return { x: x + (own?.x ?? 0), z: z + (own?.z ?? 0), load: load(t) };
