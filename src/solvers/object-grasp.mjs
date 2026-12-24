@@ -56,29 +56,31 @@ export function obstruction({ model, values }, parts, wrist, turn) {
 
 // Lay the palm across the lid and flex around its edge. Measure the palm
 // clearance again after curling because the knuckle pads move with it.
-function cap({ skin, scale, size, spec, side }, wider) {
+function cap({ skin, scale, size, spec }, wider) {
   const { model } = skin, { part, yaw } = spec;
   if (part.type !== 'cylinder' || part.horizontal || part.radius > .7 * size)
     throw RangeError('Cap requires a round lid within hand span');
   if (part.radius < .28 * size) {
     // Keep the same hold from the first loaded turn to the lift.
     // The thumb opposes two pads, with the ring finger on the rim.
-    const gap = (2 * part.radius + (wider ? .003 : 0)) / scale;
-    const goals = ['index.pad', 'middle.pad'].map(b => ({ a: 'thumb.pad', b, gap, face: .4, slide: .3 }));
-    const { values } = planHandshape(model.skeleton, side, 'tripod');
-    relax(skin, values, values.slice(), goals, { steps: 24, loose: 2, stride: .055 });
+    const values = anglesOf(model, {
+      thumb: { abduct: 42, flex: -12, roll: wider ? 18 : 46, mcp: 54, ip: 60 },
+      index: { mcp: 44, spread: 14, pip: 96, dip: 32 },
+      middle: { mcp: 36, spread: 12, pip: 94, dip: 45 },
+      ring: { mcp: 45, spread: 10, pip: 99, dip: 48, cup: 6 },
+      pinky: { mcp: 44, spread: 4, pip: 85, dip: 46, cup: 10 },
+    });
+    poseSkin(skin, values);
     const point = name => patchPoint(skin, patch(skin, name));
-    // Orient the cap in the opening between the three pads. Keeping
-    // the palm horizontal instead can put the thumb under the skirt.
-    const thumb = point('thumb.pad'), pair = point('index.pad').lerp(point('middle.pad'), .5);
-    const across = thumb.clone().sub(pair).normalize();
-    const up = model.palm.normal.clone().negate();
-    up.addScaledVector(across, -across.dot(up)).normalize();
+    // The four pads form a rough quadrilateral. Its diagonals give
+    // the cap plane even when the fingers differ in length.
+    const thumb = point('thumb.pad'), index = point('index.pad');
+    const middle = point('middle.pad'), ring = point('ring.pad');
+    const up = thumb.clone().sub(middle).cross(index.clone().sub(ring)).normalize();
+    if (up.dot(model.palm.normal) > 0) up.negate();
     const forward = model.palm.along.clone().addScaledVector(up, -model.palm.along.dot(up)).normalize();
     const turn = basis(up.clone().cross(forward), up).invert();
-    // Centre the grip between the two outer pads as well. A tripod
-    // centred on the thumb and index alone leaves the ring finger wide.
-    const centre = thumb.clone().lerp(point('ring.pad'), .5).lerp(pair, .5);
+    const centre = thumb.add(index).add(middle).add(ring).multiplyScalar(.25);
     const normal = new Vector3(0, -1, 0);
     const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(centre.applyQuaternion(turn), -scale);
     // Keep the pad targets on the cap as the palm moves down. A target
@@ -589,7 +591,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   if (fit.narrow) {
     // The four patches guide the fingers to opposite sides of the rim.
     // Let the pads settle against the surface without pulling them back
-    // towards the initial tripod or an exact bearing on the circle.
+    // towards an exact bearing on the circle.
     relax(skin, values, values.slice(), [], { steps: 10, stride: .06, object: { distance, held } });
   }
   if (fit.rail) {
