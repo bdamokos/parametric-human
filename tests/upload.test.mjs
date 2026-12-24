@@ -64,8 +64,9 @@ test('the tables on the card move and tilt every vertex as the targets in the pa
 });
 
 // Three.js keeps a texture of 80 MB for each body unless it finds a small one when
-// it looks. Should it look another way one day, no picture would tell.
-test('three.js makes no texture of its own for a body, except for a material that reads it', () => {
+// it looks. Should it look another way one day, no picture would tell. And whoever
+// draws the body in another way needs the whole of it, or gets a body without shape.
+test('three.js makes no texture of its own for a body, except for those who read it', () => {
   const base = syntheticHuman(), [one, two] = [0, 1].map(() => assembleHuman(base, { level: 'preview' })), camera = new PerspectiveCamera(), read = new WeakMap(), sent = [], seen = new Set();
   const morphs = WebGLMorphtargets({}, { maxTextureSize: 4096 }), uniforms = { setValue: (gl, name, value) => { if (name === 'morphTargetsTexture') sent.push(value.image.data.length); } };
   const renderer = {
@@ -76,20 +77,31 @@ test('three.js makes no texture of its own for a body, except for a material tha
       seen.add(read.get(material).uniforms.morphTable?.value);
     },
   };
+  // Numbers in the texture that three.js has for a mesh once it is drawn.
   const draw = (mesh, material = mesh.material) => {
     mesh.onBeforeRender(renderer, {}, camera, mesh.geometry, material, null);
     renderer.renderBufferDirect(camera, {}, mesh.geometry, material, mesh, null);
+    mesh.onAfterRender(renderer, {}, camera, mesh.geometry, material, null);
     return sent.at(-1);
   };
   const [body, other] = [one, two].map(skinOf), { position } = body.geometry.morphAttributes, all = 4 * position.length * position[0].count;
   // The shadow comes first, when the renderer does not know the skin yet.
   body.onBeforeShadow(renderer, body, camera, camera, body.geometry, body.customDepthMaterial, null);
   renderer.renderBufferDirect(camera, null, body.geometry, body.customDepthMaterial, body, null);
-  assert.ok(draw(body) < all / 100, 'the first draws made ' + Math.max(...sent) + ' numbers');
+  body.onAfterShadow();
+  draw(body);
+  assert.ok(Math.max(...sent) < all / 100, 'the first draws made ' + Math.max(...sent) + ' numbers');
   assert.equal(seen.size, 1, 'the first draws read another table');
   assert.equal(body.geometry.morphAttributes.position, position);
-  assert.ok(draw(body, new MeshBasicMaterial()) >= all, 'another material finds no targets');
-  assert.ok(draw(body) >= all, 'the other material still needs them');
+  assert.ok(draw(body) < all / 100, 'a look at the targets costs a whole texture');
+
+  const [table, same] = [body, other].map(mesh => (draw(mesh), read.get(mesh.material).uniforms.morphTable.value));
+  const outline = Object.assign(new Mesh(body.geometry, new MeshBasicMaterial()), { morphTargetInfluences: body.morphTargetInfluences });
+  assert.ok(draw(outline) >= all, 'a second mesh over the body finds no targets');
+  assert.ok(draw(body) >= all, 'the second mesh still needs them');
+  assert.ok(draw(other) < all / 100);
+  assert.ok(draw(other, new MeshBasicMaterial()) >= all, 'another material finds no targets');
+  other.geometry.dispose();
   assert.ok(draw(other) < all / 100);
   const { material } = other;
   other.material = body.material;
@@ -98,7 +110,6 @@ test('three.js makes no texture of its own for a body, except for a material tha
   other.material = material;
 
   // Both figures read one table, which goes with the last of them.
-  const [table, same] = [body, other].map(mesh => read.get(mesh.material).uniforms.morphTable.value);
   let gone = false;
   table.addEventListener('dispose', () => { gone = true; });
   assert.equal(table, same);

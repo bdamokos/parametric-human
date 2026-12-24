@@ -90,8 +90,9 @@ function take(fill, position, normal) {
 
 const plain = a => a.array instanceof Float32Array && a.itemSize === 3 && !a.isInterleavedBufferAttribute;
 
-// The targets of a geometry while `spare` shows three.js others.
-let hidden = null;
+// The geometry that one of our materials is drawing, and its targets while
+// `spare` shows three.js others.
+let drawn = null, hidden = null;
 
 // What the materials of a body read. A solver may give the body another geometry
 // later, so look again whenever its targets are others.
@@ -180,29 +181,45 @@ export function readMorphs(material, mesh) {
   return material;
 }
 
-// By renderer and geometry: what frees the texture that three.js made, or null
-// where it needs a real one. A renderer that lost its context has new properties.
-const small = new WeakMap(), nothing = new BufferAttribute(new Float32Array(0), 3);
-
-// Three.js makes its texture at the first draw of a geometry, whether or not the
-// shader reads it, and keeps it for as long as the number of targets is the same.
+// Three.js makes a texture of all targets at the first draw of a geometry, whether
+// or not the shader reads it, and keeps it for as long as their number is the same.
 // So let it make one of a single vertex, in a draw that ends before the first
-// triangle. If a later version works in another way, that costs memory again,
-// but the picture stays right.
+// triangle. Anybody else who draws the geometry, with a material of their own or as
+// a second mesh, needs the real one. They can be told by looking at the targets
+// while none of ours is drawing: then the small one goes, and three.js makes its own.
+// Whatever a later version changes here costs memory again, never the picture.
+const watched = new WeakMap(), nothing = new BufferAttribute(new Float32Array(0), 3);
+function watch(geometry) {
+  // By renderer, what frees the small texture. After a lost context it has new properties.
+  const small = new Map(), forget = () => small.clear();
+  let targets = geometry.morphAttributes;
+  Object.defineProperty(geometry, 'morphAttributes', {
+    configurable: true, enumerable: true,
+    get() {
+      if (small.size && drawn !== geometry) {
+        for (const free of small.values()) free();
+        forget();
+      }
+      return targets;
+    },
+    set(value) { targets = value; },
+  });
+  geometry.addEventListener('dispose', forget);
+  watched.set(geometry, small);
+  return small;
+}
+
 function spare(renderer, scene, camera, geometry, material, object, group) {
-  if (!renderer.isWebGLRenderer || !geometry.morphAttributes.position) return;
-  const { properties } = renderer, reads = owners.has(material) && claim(material, object);
-  if (!small.has(properties)) {
-    const known = new WeakMap();
-    small.set(properties, { known, forget: ({ target }) => known.delete(target) });
-  }
-  const { known, forget } = small.get(properties), compiled = () => properties.get(material).uniforms;
+  drawn = null;
+  if (!renderer.isWebGLRenderer || !owners.has(material) || !claim(material, object)) return;
+  const small = watched.get(geometry) ?? watch(geometry), { properties } = renderer, compiled = () => properties.get(material).uniforms;
   // Whether a material reads the tables shows only once it is compiled.
-  if (!known.has(geometry) || reads && !compiled()) {
-    // The material's values are sent now, so they have to be current.
+  if (!small.has(properties) || !compiled()) {
+    // Its values are sent now, so they have to be current.
     if (scene) material.onBeforeRender(renderer, scene, camera, geometry, object, group);
+    drawn = geometry;
     const { attributes, morphAttributes, drawRange } = geometry;
-    let free = null;
+    let free = small.get(properties) ?? (() => {});
     hidden = morphAttributes;
     geometry.attributes = { ...attributes, position: { count: 1 } };
     geometry.morphAttributes = Object.fromEntries(Object.entries(morphAttributes).map(([name, list]) => [name, list.map(() => nothing)]));
@@ -214,16 +231,11 @@ function spare(renderer, scene, camera, geometry, material, object, group) {
     try { renderer.renderBufferDirect(camera, scene, geometry, material, object, group); } finally {
       Object.assign(geometry, { attributes, morphAttributes, drawRange });
       delete geometry.addEventListener;
-      hidden = null;
+      drawn = hidden = null;
     }
-    known.set(geometry, free ?? known.get(geometry) ?? null);
-    geometry.addEventListener('dispose', forget);
+    small.set(properties, free);
   }
-  // Somebody else's material reads the texture of three.js, so that has to be whole.
-  if (known.get(geometry) && !(reads && compiled()?.morphTable)) {
-    known.get(geometry)();
-    known.set(geometry, null);
-  }
+  if (compiled()?.morphTable) drawn = geometry;
 }
 
 /**
@@ -240,6 +252,7 @@ export function shareMorphs(mesh, own) {
   Object.assign(mesh, shades);
   mesh.onBeforeRender = (renderer, scene, camera, geometry, material, group) => spare(renderer, scene, camera, geometry, material, mesh, group);
   mesh.onBeforeShadow = (renderer, object, camera, shadowCamera, geometry, material, group) => spare(renderer, null, shadowCamera, geometry, material, mesh, group);
+  mesh.onAfterRender = mesh.onAfterShadow = () => { drawn = null; };
   own(() => {
     from.drop();
     for (const material of Object.values(shades)) material.dispose();
