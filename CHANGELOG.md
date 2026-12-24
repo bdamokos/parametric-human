@@ -34,6 +34,10 @@
 - `proportions` sizes each body segment, with clothes, shoes, hair and solvers following
 - `face` shapes the face with 21 traits, and sampled people get faces, skin and hair of their own
 - `asymmetry` makes the two sides of a figure differ, and sampled people have a little of it
+- **Mobility aids.** Sticks, crutches, walkers, rollators, prams, wheelchairs, power chairs and mobility scooters from `parametric-human/props/aids`, each a plain record that also takes [an aid of your own](docs/aids.md). `npm run build:aids` builds detailed models of the chairs and scooters
+- Figures [walk with a stick, crutches or a walker](docs/walking-aids.md), [drive a wheelchair by its rims](docs/wheelchair.md), and [push](docs/pushing.md) a wheelchair with a passenger, a pram or a rollator over slopes and kerbs
+- Figures [drive power chairs and scooters](docs/driving.md) with the hands on the joystick or the tiller, along a route or to a goal that the solver finds a way to
+- Passengers [ride in a bus, tram, metro, train or ferry](docs/passengers.md). They hold a pole, a rail or a strap, lean into the push and step before they fall, with a pram, a rollator or a seat on wheels too. `parametric-human/props/holds` has the pole, the rail and the strap
 - Sampled people can come with a stick, a rollator, a wheelchair or a pram, as often as surveys count them
 - `sitOnChair` seats a figure on a chair of any height with its feet on the floor
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
