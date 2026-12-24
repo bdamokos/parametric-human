@@ -6,3 +6,10 @@ export const trolleyCase = Object.freeze({
   wheels: { fixed: { x: .14, z: 0, r: .026 } },
   pull: { length: 1.0, z: -.014, half: .062, radius: .0125 },
 });
+
+// A backpack that stands on the floor and is carried by the loop on its top.
+// The loop runs along x, `height` above the floor at the middle of its grip.
+export const travelPack = Object.freeze({
+  id: 'travel_pack', label: 'Backpack', size: [.3, .46, .19],
+  loop: { height: .505, half: .042, radius: .009 },
+});

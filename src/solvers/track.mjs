@@ -2,10 +2,11 @@
 // question about a moment is answered from the plans, in any order.
 import { sampleWalk } from './footstep-pose.mjs';
 import { buildPlan } from './footstep-plan.mjs';
+import { bagAt, bent, HANDLING } from './bag.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
-import { handsOf, waitAt } from './waiting.mjs';
+import { handsOf, peekAt, waitAt } from './waiting.mjs';
 
 // What a person's steps are planned with.
 export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth }) => ({ legLength, profile, variability, walker, stanceWidth, stepWidth });
@@ -14,7 +15,7 @@ export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, s
 // person stands where it begins.
 export function createTrack(person, { x, z, yaw = 0 }) {
   const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ ...legsOf(person), startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
-  return { person, walks: [{ start: -Infinity, plan: rest }], from: -Infinity, until: Infinity, placed: new Map() };
+  return { person, walks: [{ start: -Infinity, plan: rest, ...person.bag && { bag: 'floor' } }], from: -Infinity, until: Infinity, placed: new Map() };
 }
 
 // Walk on from where the last walk ended.
@@ -28,7 +29,7 @@ export function planOnward(track, start, options) {
 const shortOf = seed => Math.max(-.03, Math.min(.04 + .035 * sampleMotorNoise(0, { seed, channel: 73 }).value, .09));
 
 // Hands that push, pull or lean on a stick don't swing, and the feet stay behind the wheels.
-export function burden({ outline, maxStep, support, hand = support?.hand }, load) {
+export function burden({ outline, maxStep, support, bag, hand = support?.hand ?? bag?.hand }, load) {
   return { ...(outline.grips || hand) && { armSwing: !outline.grips && { left: hand !== 'left', right: hand !== 'right' } }, ...(load || maxStep) && { load: maxStep ? s => ({ maxStep, ...load?.(s) }) : load } };
 }
 
@@ -42,6 +43,9 @@ export function walkAt({ walks }, t) {
 // slower than planned: planted feet stay planted, only the steps change pace.
 export const timeInto = ({ start, late }, t) => (start === -Infinity ? 0 : t - start - (late?.(t) ?? 0));
 
+// How far the trunk leans over for a bag on the floor, in radians.
+const STOOP = .5;
+
 // Position, turn and feet of the person at `t`, as from `sampleWalk`, or null
 // when they aren't there.
 export function trackAt(track, t) {
@@ -52,9 +56,15 @@ export function trackAt(track, t) {
     state.head = state.chest - (look?.(time) ?? 0);
     state.chest += twist(time);
   }
-  const { things } = track.person.outline, wait = waitAt(track, t);
+  const { things } = track.person.outline, wait = waitAt(track, t), peek = peekAt(track, t);
   if (wait) state.hold = { ...handsOf(wait.kind, wait.side, track.person.outline), weight: wait.weight };
-  if (things?.some(({ trail }) => trail)) state.trails = things.map((thing, i) => thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
+  if (peek) {
+    state.head = state.chest ?? state.yaw;
+    state.chest = state.head + peek.turn;
+    state.tilt = peek.tilt;
+  }
+  if (things?.some(({ trail, loose }) => trail || loose)) state.trails = things.map((thing, i) => thing.loose ? bagAt(track, t) : thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
+  if (track.person.bag) state.lean = Math.max(state.lean ?? 0, STOOP * bent(bagAt(track, t)));
   return state;
 }
 export const sampleAt = (plan, time) => plan.sample ? plan.sample(time) : sampleWalk(plan, time);
@@ -101,7 +111,7 @@ export function outlineAt(track, k) {
 
 // Add a walk, and forget what was placed after its start.
 export function append(track, walk) {
-  for (const k of track.placed.keys()) if (k * TICK > walk.start) track.placed.delete(k);
+  for (const k of track.placed.keys()) if (k * TICK > walk.start - (track.person.bag ? HANDLING : 0)) track.placed.delete(k);
   track.walks.push(walk);
 }
 

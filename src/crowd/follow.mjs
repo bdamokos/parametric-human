@@ -3,6 +3,7 @@
 import { createHelperDriver } from '../helpers.mjs';
 import { createRiderActor } from '../solvers/meeting-aids.mjs';
 import { createMeetingActor } from '../solvers/meeting-pose.mjs';
+import { peekAt } from '../solvers/waiting.mjs';
 import { append, createTrack, planOnward, sampleAt, timeInto, walkAt } from '../solvers/track.mjs';
 
 const { cos, floor, hypot, max, min, sin } = Math;
@@ -118,7 +119,7 @@ export function followTrack(member, track, { walk = 'walk', stand = 'stand', lea
     if (share > 0) add(go, of(3), share);
     if (share < 1) add(rest, seconds / rest.duration + offset, 1 - share);
     // The hips already face a part of the turn, which the feet don't take.
-    const hips = start > -Infinity && look ? look(time) : 0, whole = hips + (start > -Infinity && twist ? twist(time) : 0);
+    const hips = start > -Infinity && look ? look(time) : 0, whole = hips + (start > -Infinity && twist ? twist(time) : 0) + (peekAt(track, seconds)?.turn ?? 0);
     member.heading = hips - of(2);
     if (whole) turned.forEach((share, j) => { if (share) turn(j, -share * whole); });
     member.pose = pose;

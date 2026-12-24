@@ -1,9 +1,11 @@
 // People of a plan who ride in a chair, push a pram or sit in what somebody
 // else pushes. They keep to the same tracks as everybody else.
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
 import { fitAid } from './aid-fit.mjs';
 import { bendTrunk, holdAlong } from './aided.mjs';
+import { bagAt, bagThing, GAP } from './bag.mjs';
+import { smoothstep as ease } from './vectors.mjs';
 import { clamp, degree } from './footstep-plan.mjs';
 import { solveFingerGrasp, solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
@@ -22,6 +24,8 @@ const HZ = 30;
 // Lean of the trunk behind a light thing, and how much closer than a steady push
 // asks for they walk, so that the arms keep a bend at every sway.
 const LEAN = 5.5 * degree, GIVE = .04;
+// How straight the arm is that carries a bag, as a share of its length.
+const REACHED = .96;
 
 /**
  * What a person takes on by pushing `aid`: a wider outline, both hands on the
@@ -66,6 +70,16 @@ export function pulling(human, outline, aid, { hand = 'right' } = {}) {
   const box = [[-w / 2, 0, Math.min(-fixed.r, ...corner.map(p => p[0]))], [w / 2, Math.max(...corner.map(p => p[1])), Math.max(...corner.map(p => p[0]))]];
   const rods = [[-.08, .3, 0], [.08, fixed.r + rise + .03, along * s + .02]];
   return { aid, tilt, hand, outline: withThings(outline, { boxes: [box, rods], trail: along * s, hitch }) };
+}
+
+/**
+ * What a person takes on by carrying a `bag` by its loop in one `hand`: room
+ * beside them, and room before their feet, where it stands while they queue.
+ */
+export function carrying(human, outline, bag, { hand = 'right' } = {}) {
+  const arms = measureArms(human.skeleton, rigFor(human.skeleton)), { arm, forearm, leg, foot } = outline, { size: [w, , d], loop } = bag;
+  const shoulder = human.bones.upperarm_l.getWorldPosition(new Vector3()).y, high = Math.max(.03, shoulder - REACHED * (arms.upper + arms.fore) - .86 * arms.palm - loop.height), out = arm.x + arm.out + forearm.out;
+  return { bag: { record: bag, hand, high, out }, outline: withThings(outline, { boxes: [[[-w / 2, 0, -d / 2], [w / 2, loop.height + high, d / 2]]], loose: foot.toe + GAP + d / 2, wide: Math.max(out, leg.x + leg.r + d / 2) + d / 2 }) };
 }
 
 /** Who somebody in a chair of their own is for a planner. */
@@ -165,19 +179,77 @@ export function createRiderActor(human, track, { seed = track.person.seed ?? 0, 
   }, { beats: strokes.beats });
 }
 
+// One hand hooked over a bar at `grip` that runs along `out`, with the thumb
+// at its far end.
+function hook(human, hand, grip, out, radius, yaw) {
+  const { skeleton } = human, k = hand === 'left' ? 1 : -1, shoulder = human.bones['upperarm_' + hand[0]].getWorldPosition(new Vector3()), { palm } = measureArms(skeleton, rigFor(skeleton));
+  // The fingers come down over the bar and hook round it from the front.
+  const dir = grip.clone().sub(shoulder).normalize(), normal = out.clone().cross(dir).normalize();
+  const position = grip.clone().addScaledVector(dir, -.86 * palm).addScaledVector(normal, -(radius + .017));
+  const elbowPole = shoulder.clone().add(new Vector3(.2 * k, -.3, -.4).applyAxisAngle(new Vector3(0, 1, 0), -yaw));
+  return solveHandChain(skeleton, hand, { position, palmNormal: normal, fingerDir: dir, grasp: { type: 'cylinder', radius }, elbowPole }, { spine: false });
+}
+
+const gripOf = ({ bag: { record: { loop } } }, { x, y, z }) => new Vector3(x, y + loop.height, z);
+const tilted = (bone, axis, angle) => {
+  const q = bone.parent.getWorldQuaternion(new Quaternion()), turned = new Quaternion().setFromAxisAngle(axis, angle).multiply(bone.getWorldQuaternion(new Quaternion()));
+  bone.quaternion.copy(q.invert().multiply(turned)).normalize();
+  bone.updateWorldMatrix(false, true);
+};
+// How far the hips, the back and the knees go down for the lowest bag.
+const DOWN = { hips: 26 * degree, back: 34 * degree, drop: .3, behind: .1 };
+
+/**
+ * Bend down as far as the bag on the floor asks for, before the feet are put
+ * where they stand. `yaw` is the way faced, to the right.
+ */
+export function stoop(human, track, t, yaw) {
+  const at = bagAt(track, t);
+  if (!at.held) return;
+  const { bones, skeleton } = human, { hand } = track.person.bag, { upper, fore, palm } = measureArms(skeleton, rigFor(skeleton)), reach = REACHED * (upper + fore) + .86 * palm, grip = gripOf(track.person, at), joint = bones['upperarm_' + hand[0]];
+  const chain = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', hand === 'left' ? 'upperarm_r' : 'upperarm_l'].map(name => bones[name]), was = chain.map(bone => bone.quaternion.clone()), { pelvis } = bones, place = pelvis.position.clone(), here = pelvis.getWorldPosition(new Vector3()), across = new Vector3(Math.cos(yaw), 0, Math.sin(yaw)), legs = track.person.legLength;
+  const bend = share => {
+    chain.forEach((bone, i) => bone.quaternion.copy(was[i]));
+    pelvis.position.copy(place);
+    if (!share) return bones.pelvis.updateWorldMatrix(true, true);
+    pelvis.position.copy(pelvis.parent.worldToLocal(here.clone().add(new Vector3(DOWN.behind * legs * share * Math.sin(yaw), -DOWN.drop * legs * share, -DOWN.behind * legs * share * Math.cos(yaw)))));
+    pelvis.updateWorldMatrix(true, true);
+    [DOWN.hips, DOWN.back / 3, DOWN.back / 3, DOWN.back / 3, -.2 * DOWN.back, -.2 * DOWN.back, -.9 * (DOWN.hips + DOWN.back)].forEach((angle, i) => tilted(chain[i], across, angle * share));
+  };
+  const far = () => joint.getWorldPosition(new Vector3()).distanceTo(grip);
+  let least = 0, most = 1;
+  bend(0);
+  if (far() <= reach) return;
+  for (let i = 0; i < 12; i++) {
+    const share = (least + most) / 2;
+    bend(share);
+    if (far() > reach) least = share; else most = share;
+  }
+  bend(most * ease(at.held));
+}
+
+// The hand on the loop of the bag, as firmly as it has it.
+function holdBag(human, track, t) {
+  const thing = bagThing(track, t), at = bagAt(track, t), { bag: { hand, record } } = track.person;
+  if (!at.held) return { thing };
+  const arms = [];
+  for (const side of ['l', 'r']) human.bones['clavicle_' + side].traverse(bone => { if (bone.isBone) arms.push([bone, bone.quaternion.clone(), side === hand[0]]); });
+  restShoulders(human.skeleton);
+  const solved = hook(human, hand, gripOf(track.person, at), new Vector3(1, 0, 0).applyQuaternion(thing.quaternion), record.loop.radius, trackAt(track, t).yaw), weight = ease(at.held);
+  for (const [bone, was, own] of arms) if (own) bone.quaternion.slerp(was, 1 - weight); else bone.quaternion.copy(was);
+  human.bones.spine_03.updateWorldMatrix(false, true);
+  return { thing, hands: { [hand]: solved } };
+}
+
 // Both hands of somebody who walks or stands on the handles of their thing, or
 // one hand on the grip of what they pull.
 export function holdOn(human, track, t) {
+  if (track.person.bag) return holdBag(human, track, t);
   const thing = thingAt(track, t), { skeleton } = human, rig = rigFor(skeleton), { aid, hand } = track.person;
   if (aid.pull) {
     restShoulders(skeleton);
-    const k = hand === 'left' ? 1 : -1, world = (x, y, z) => new Vector3(x, y, z).applyQuaternion(thing.quaternion), shoulder = human.bones['upperarm_' + hand[0]].getWorldPosition(new Vector3());
-    const grip = world(0, aid.pull.length, aid.pull.z).add(thing.position), { palm } = measureArms(skeleton, rig);
-    // The fingers come down over the bar and hook round it from the front.
-    const dir = grip.clone().sub(shoulder).normalize(), out = new Vector3(1, 0, 0).applyQuaternion(thing.quaternion), normal = out.clone().cross(dir).normalize();
-    const position = grip.clone().addScaledVector(dir, -.86 * palm).addScaledVector(normal, -(aid.pull.radius + .017));
-    const elbowPole = shoulder.clone().add(world(.2 * k, -.3, -.4));
-    return { thing, hands: { [hand]: solveHandChain(skeleton, hand, { position, palmNormal: normal, fingerDir: dir, grasp: { type: 'cylinder', radius: aid.pull.radius }, elbowPole }, { spine: false }) } };
+    const world = (x, y, z) => new Vector3(x, y, z).applyQuaternion(thing.quaternion);
+    return { thing, hands: { [hand]: hook(human, hand, world(0, aid.pull.length, aid.pull.z).add(thing.position), world(1, 0, 0), aid.pull.radius, thing.yaw) } };
   }
   bendTrunk(rig, thing.yaw, LEAN);
   restShoulders(skeleton);

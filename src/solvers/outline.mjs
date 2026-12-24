@@ -89,11 +89,12 @@ const extent = (boxes, axis) => boxes.reduce(([lo, hi], [a, b]) => [Math.min(lo,
  * rollator before them, or a bag with `on: 'chest'` that turns with the
  * shoulders. With `trail`, metres from the hand to the wheels, it rolls behind
  * the hand at `hitch` [x, z], and its boxes start from the wheels. `grips`
- * [x, z] is where both hands hold on.
+ * [x, z] is where both hands hold on. A thing with `loose`, metres ahead of
+ * the hips, is a bag that a track places.
  */
 export function withThings(outline, ...things) {
   const { grips = outline.grips } = things.find(({ grips }) => grips) ?? {};
-  return { ...outline, ...grips && { grips }, things: [...outline.things ?? [], ...things.map(({ boxes, on = 'hips', trail, hitch = [-.28, -.1] }) => ({ boxes, on, trail, hitch, bars: boxes.flatMap(lay) }))] };
+  return { ...outline, ...grips && { grips }, things: [...outline.things ?? [], ...things.map(({ boxes, on = 'hips', trail, loose, wide, hitch = [-.28, -.1] }) => ({ boxes, on, trail, loose, wide, hitch, bars: boxes.flatMap(lay) }))] };
 }
 
 // How far the elbows of somebody who pushes the rims stick out over the wheels.
@@ -131,14 +132,14 @@ export const canTurn = ({ rides, things = [] }) => !rides && things.every(({ on,
 const ELBOW = .03;
 
 // From the middle to the outside of a hanging hand, an elbow or a wheel.
-export const halfWidth = ({ rides, grips, arm, forearm, trunk, things = [] }) => things.reduce((most, { boxes, trail }) => trail ? most : Math.max(most, ...extent(boxes, 0).map(Math.abs)),
+export const halfWidth = ({ rides, grips, arm, forearm, trunk, things = [] }) => things.reduce((most, { boxes, trail, wide }) => trail ? most : wide ? Math.max(most, wide) : Math.max(most, ...extent(boxes, 0).map(Math.abs)),
   rides ? 0 : Math.max(trunk.half + trunk.r, grips ? arm.x + ELBOW + arm.r : arm.x + arm.out + Math.max(arm.r, forearm.out + forearm.r)));
 
 // How far somebody who stands reaches ahead of and behind their middle.
 export function depth({ rides, trunk, hips, foot, things = [] }) {
   const body = rides ? { front: 0, behind: 0 } : { front: Math.max(trunk.z + trunk.r, hips.z + hips.r, foot.toe - .04), behind: Math.max(trunk.r - trunk.z, hips.r - hips.z) };
-  return things.reduce(({ front, behind }, { boxes, trail = 0, hitch }) => {
-    const [back, ahead] = extent(boxes, 2), by = trail ? hitch[1] - trail : 0;
+  return things.reduce(({ front, behind }, { boxes, trail = 0, loose = 0, hitch }) => {
+    const [back, ahead] = extent(boxes, 2), by = trail ? hitch[1] - trail : loose;
     return { front: Math.max(front, ahead + by), behind: Math.max(behind, -back - by) };
   }, body);
 }
@@ -153,31 +154,35 @@ export const placeBars = (bars, x, z, yaw, more = 0) => {
 // the body's own first.
 export function placeOutline(o, state) {
   const { x, z, yaw, chest = yaw, trails } = state;
-  const things = (o.things ?? []).flatMap(({ bars, on, trail }, i) => trail ? placeBars(bars, trails[i].x, trails[i].z, trails[i].yaw) : placeBars(bars, x, z, on === 'chest' ? chest : yaw));
+  const things = (o.things ?? []).flatMap(({ bars, on, trail, loose }, i) => trail || loose ? placeBars(bars, trails[i].x, trails[i].z, trails[i].yaw) : placeBars(bars, x, z, on === 'chest' ? chest : yaw));
   return o.rides ? things : [...placeBody(o, state), ...things];
 }
 
-function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0, hold = {} }) {
+// How much lower the hands get on the way, with straight arms and soft knees.
+const HANG = .06;
+function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0, tilt = 0, hold = {} }) {
   const at = (angle, a, b, [ox, oz] = [x, z]) => [ox + a * Math.cos(angle) - b * Math.sin(angle), oz + a * Math.sin(angle) + b * Math.cos(angle)];
   const { trunk, hips, arm, forearm, leg, foot } = o, tip = height => (height - leg.high) * Math.sin(lean);
+  // Out to the side, over the hips.
+  const out = height => at(yaw, -(height - leg.high) * Math.sin(tilt), 0);
   const bar = (angle, { half, z: ahead, r, low, high }, by, from) => [...at(angle, -half, ahead + by, from), ...at(angle, half, ahead + by, from), r, low, high];
   // The neck comes forward out of the chest, wherever the face looks.
   const neck = .5 * o.head.z + tip(o.head.high);
-  const parts = [bar(chest, trunk, .6 * tip(trunk.high)), bar(pelvis + .3 * (chest - pelvis), hips, .15 * tip(trunk.high)), bar(head, o.head, -.5 * o.head.z, at(chest, 0, neck))], shoulders = tip(arm.high);
+  const parts = [bar(chest, trunk, .6 * tip(trunk.high), out(.8 * trunk.high)), bar(pelvis + .3 * (chest - pelvis), hips, .15 * tip(trunk.high)), bar(head, o.head, -.5 * o.head.z, at(chest, 0, neck, out(o.head.high)))], shoulders = tip(arm.high), top = out(arm.high);
   for (const side of sides) {
     const s = side === 'left' ? 1 : -1, sole = feet[side], a = swing[side] ?? 0, b = a + (bend[side] ?? 0);
     const elbow = arm.z + arm.back + arm.upper * Math.sin(a) + .7 * shoulders, hand = elbow + forearm.ahead + (forearm.lower + .1) * Math.sin(b);
-    const joint = at(chest, s * (arm.x + arm.out), elbow);
+    const joint = at(chest, s * (arm.x + arm.out), elbow, top);
     if (o.grips) {
       const out = at(chest, s * (arm.x + ELBOW), arm.z + arm.back + .04 + shoulders);
       parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...out, arm.r, arm.low, arm.high], [...out, ...at(yaw, s * o.grips[0], o.grips[1]), forearm.r, forearm.low, arm.low + .1]);
-    } else parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...joint, arm.r, arm.low, arm.high]);
+    } else parts.push([...at(chest, s * arm.x, arm.z + shoulders, top), ...joint, arm.r, arm.low, arm.high]);
     if (!o.grips) {
       // The hips stay behind when the shoulders turn, and the hand in front of
       // them goes round.
       const round = .15 * Math.max(0, s * (chest - pelvis) - .05);
-      const [out, ahead] = hold[side] ?? [0, 0], w = hold[side] ? hold.weight : 0, x = s * (arm.x + arm.out + forearm.out + round);
-      parts.push([...joint, ...at(chest, x + w * (out - x), hand + w * (ahead - hand)), forearm.r, forearm.low, w && hold.high ? hold.high : arm.low + .1]);
+      const [across, ahead] = hold[side] ?? [0, 0], w = hold[side] ? hold.weight : 0, x = s * (arm.x + arm.out + forearm.out + round);
+      parts.push([...joint, ...at(chest, x + w * (across - x), hand + w * (ahead - hand), top), forearm.r, forearm.low - HANG, w && hold.high ? hold.high : arm.low + .1]);
     }
     // The knee of a leg bends as it trails and most early in its swing.
     const hip = at(pelvis, s * leg.x, leg.z), swung = sole.swing ?? 0, phase = Math.PI * swung, trail = (sole.x - hip[0]) * Math.sin(pelvis) - (sole.z - hip[1]) * Math.cos(pelvis);
