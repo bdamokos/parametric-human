@@ -72,11 +72,10 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
   const { angles = {}, contacts: wanted = [], lead, press } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
-  // The stored angles are those of short nails.
-  const stored = skin.nails ? null : preparedHandshape(model, shape);
+  const stored = preparedHandshape(model, shape);
   if (stored?.difference < SAME) {
     const values = roomFor(model, stored.values, wanted);
-    return { model, values, ...report(skin, values, wanted) };
+    if (!skin.nails || makeWay(skin, values, wanted, press)) return { model, values, ...report(skin, values, wanted) };
   }
   let best = null;
   for (const change of detours.slice(0, tries)) {
@@ -98,6 +97,16 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
     if (!best || miss < best.miss) best = { plan, miss };
   }
   return best.plan;
+}
+
+// The stored angles are those of short nails. Long ones that only graze the
+// skin get out of its way from there. False if they went in too deep for that.
+const SCRATCH = .0002;
+function makeWay(skin, values, wanted, { digits = 0, palm = 0 } = {}) {
+  if (overlap(skin, values).nails <= SCRATCH) return true;
+  relax(skin, values, values.slice(), wanted.map(goal => ({ ...goal })), { steps: 40, loose: 1.8, press: { digits, palm } });
+  const { contacts, overlap: left } = report(skin, values, wanted);
+  return left.nails <= SCRATCH && left.digits < digits + .0005 && contacts.every(({ gap }, i) => Math.abs(gap - (wanted[i].gap ?? 0)) < digits + .001);
 }
 
 const detours = [{}, { abduct: 8 }, { abduct: -8 }, { flex: 8 }, { flex: -8 }, { roll: 12 }, { roll: -12 }, { mcp: 14, ip: -14 }, { mcp: -14, ip: 14 },

@@ -9,9 +9,22 @@ export const longNails = (skeleton, digit, side) => worn.get(skeleton)?.[digit +
 // Whether any digit of this hand wears one.
 export const anyLongNails = (skeleton, side) => Object.entries(worn.get(skeleton) ?? {}).some(([name, points]) => name.endsWith('_' + side) && points.length > 0);
 
+// The point of a nail that goes furthest along a direction in the world.
+const p = new Vector3();
+export function nailEnd(nail, bone, direction, target = new Vector3()) {
+  let most = -Infinity;
+  for (let i = 0; i < nail.length; i += 3) {
+    const far = bone.localToWorld(p.fromArray(nail, i)).dot(direction);
+    if (far > most) {
+      most = far;
+      target.copy(p);
+    }
+  }
+  return target;
+}
+
 // How high the lowest point of a nail lies over a surface, and how far it is
 // from the point that touches it.
-const p = new Vector3();
 export function nailGap(nail, bone, point, normal) {
   let gap = Infinity, reach = 1;
   for (let i = 0; i < nail.length; i += 3) {

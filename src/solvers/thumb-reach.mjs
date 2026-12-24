@@ -3,7 +3,7 @@
 // take those closest to a comfortable `home`.
 import { Vector3 } from 'three';
 import { syncHelpers } from '../shared/hand-model.mjs';
-import { longNails, nailGap } from '../shared/nail-reach.mjs';
+import { longNails, nailEnd, nailGap } from '../shared/nail-reach.mjs';
 
 // How much a joint resists leaving home: abduct, flex, roll, mcp, ip.
 const STIFFNESS = [1, 1, 1.6, 1.5, 0.7];
@@ -34,15 +34,16 @@ function eliminate(rows, n) {
 
 // `target` and `normal` are in world space, the normal pointing out of the
 // surface under the pad. `support(normal, rise)` returns the lowest skin point of
-// the last joint along the normal, less `rise(point)`. Returns where the pad ends up.
-export function reachThumb(model, { target, normal, home, support }) {
+// the last joint along the normal, less `rise(point)`. With `tap: 'nail'` the end
+// of a long nail goes there instead of the pad. Returns where that ends up.
+export function reachThumb(model, { target, normal, home, support, tap = 'pad' }) {
   const { hand } = model,
     chain = model.digits.thumb;
   const controls = chain.flatMap(h => h.controls),
     tip = chain[2],
     n = controls.length;
   // A long nail leads the pad, so the thumb lies down until the nail is clear.
-  const nail = longNails(model.skeleton, 'thumb', model.side);
+  const nail = longNails(model.skeleton, 'thumb', model.side), leads = tap === 'nail';
   let tilt = DIP;
   const goal = target.clone(),
     out = normal.clone().transformDirection(hand.matrixWorld.clone().invert());
@@ -57,11 +58,11 @@ export function reachThumb(model, { target, normal, home, support }) {
   // The skin a little way up from the tip, found again as the joint bends. A pad
   // is flat across, so its middle goes before a point as low on one side.
   const across = new Vector3(), aside = point => -25 * tip.bone.worldToLocal(across.copy(point)).x ** 2;
-  const dip = new Vector3();
-  const findPatch = () =>
-    tip.bone.worldToLocal(
-      support(dip.set(0, -Math.sin(tilt), -Math.cos(tilt)).transformDirection(tip.bone.matrixWorld), aside)
-    );
+  const dip = new Vector3(), found = new Vector3();
+  const findPatch = () => {
+    dip.set(0, -Math.sin(tilt), -Math.cos(tilt)).transformDirection(tip.bone.matrixWorld);
+    return tip.bone.worldToLocal(leads ? nailEnd(nail, tip.bone, dip.negate()) : support(dip, aside));
+  };
   place();
   let patch = findPatch();
   const local = new Vector3(),
@@ -130,12 +131,13 @@ export function reachThumb(model, { target, normal, home, support }) {
     solve();
     patch = findPatch();
     const before = tilt;
-    if (nail.length) {
+    if (nail.length && !leads) {
       const { gap, reach } = nailGap(nail, tip.bone, target, normal);
       tilt = Math.max(-0.5, Math.min(DIP, tilt + (gap - CLEAR) / reach));
     }
     // A stretched thumb can touch with other skin first. Rest on that.
-    const sunk = target.clone().sub(support(normal)).dot(normal);
+    let sunk = target.clone().sub(support(normal)).dot(normal);
+    if (leads) sunk = Math.max(sunk, target.dot(normal) - nailEnd(nail, tip.bone, dip.copy(normal).negate(), found).dot(normal));
     if (tip.bone.localToWorld(local.copy(patch)).distanceTo(target) + Math.abs(sunk) + Math.abs(tilt - before) < 1e-7) break;
     goal.addScaledVector(normal, sunk);
   }

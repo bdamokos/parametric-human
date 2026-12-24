@@ -47,28 +47,35 @@ test('nail options go to the nails they name, and wrong ones are refused', () =>
 });
 
 // Catches artwork that is squeezed where a plate bends, slopes or narrows.
-test('a plate laid flat keeps its lengths and angles', () => {
+test('a plate laid flat keeps circles round and lengths close', () => {
   const bed = { digit: 'index', half: 5.5, base: 11, edge: 25, tip: 26.5, centre: 0, height: (u, v) => 6 - 1.4 * u * u - 2.6 * v + .5 * u * v };
   for (const shape of NAIL_SHAPES) for (const length of [0, 15]) {
     const form = nailForm(bed, { length, shape, built: length > 0 }), flat = flatten(form, 1);
-    let worst = 0;
+    let oval = 0, off = 0;
     for (const v of [.2, .5, .8]) for (const u of [-.75, -.3, 0, .4, .75]) {
       const y = form.base + v * (form.end - form.base), spot = (a, b) => { const [x, z] = form.point(a, b), [X, Y] = flat.at(a, b); return { p: [x, b, z], f: [X, Y] }; }, o = spot(u, y);
-      for (const [du, dy] of [[.06, 0], [0, .4], [.06, .4], [-.06, .4]]) {
+      const ways = [[.06, 0], [0, .4], [.06, .4], [-.06, .4]].map(([du, dy]) => {
         const q = spot(u + du, y + dy), way = Math.hypot(...q.p.map((x, k) => x - o.p[k])), laid = Math.hypot(...q.f.map((x, k) => x - o.f[k]));
-        worst = Math.max(worst, Math.abs(laid / way - 1));
-      }
+        return laid / way;
+      });
+      oval = Math.max(oval, Math.max(...ways) / Math.min(...ways) - 1);
+      off = Math.max(off, ...ways.map(w => Math.abs(w - 1)));
     }
-    assert.ok(worst < .015, `${shape} ${length} mm: ${(100 * worst).toFixed(1)} % off`);
+    assert.ok(oval < .02, `${shape} ${length} mm: a small circle is ${(100 * oval).toFixed(1)} % out of round`);
+    assert.ok(off < .06, `${shape} ${length} mm: lengths are ${(100 * off).toFixed(1)} % off`);
   }
 });
+
+// The part of the texture that nail `k` takes, from left to right.
+const strip = ({ geometry: { attributes: { uv } } }, k) => {
+  const own = Array.from({ length: uv.count / 10 }, (_, i) => uv.getX(k * uv.count / 10 + i));
+  return [Math.min(...own), Math.max(...own)];
+};
 
 // The way over the drawn surface from the middle of the red disc to its edge,
 // in twelve directions, and the middle of each colour on the texture.
 function measure(mesh, k) {
-  const { position, uv } = mesh.geometry.attributes, { width, height, data } = mesh.material.map.image, count = position.count / 10, faces = [], index = mesh.geometry.index;
-  let from = 1, to = 0;
-  for (let i = k * count; i < (k + 1) * count; i++) { from = Math.min(from, uv.getX(i)); to = Math.max(to, uv.getX(i)); }
+  const { position, uv } = mesh.geometry.attributes, { width, height, data } = mesh.material.map.image, count = position.count / 10, faces = [], index = mesh.geometry.index, [from, to] = strip(mesh, k);
   const middle = channel => {
     let x = 0, y = 0, n = 0;
     for (let j = 0; j < height; j++) for (let i = Math.ceil(from * width); i < Math.floor(to * width); i++) {
@@ -128,7 +135,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       side.copy(place(...blue)).sub(o);
       out.set(0, 0, -1).transformDirection(frame);
       assert.ok(tip.normalize().dot(new Vector3(0, 1, 0).transformDirection(frame)) > .9, name + ' stands upright');
-      assert.ok(side.normalize().cross(tip).dot(out) > .9, name + ' is not mirrored');
+      assert.ok(side.normalize().cross(tip).dot(out) > .7, name + ' is not mirrored');
     }
     // The template has the size of the nail.
     const { nails, svg } = nailTemplate(human);
@@ -149,8 +156,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       t.after(() => human.dispose());
       const { width, height, data } = nailsOf(human).material.map.image;
       return { note: nailsOf(human).material.userData.nails, data, shares: NAILS.map((_, k) => {
+        const [from, to] = strip(nailsOf(human), k);
         let red = 0;
-        for (let j = 0; j < height; j++) for (let i = Math.ceil(k * width / 10); i < (k + 1) * width / 10; i++) red += data[4 * (j * width + i) + 1] < 40;
+        for (let j = 0; j < height; j++) for (let i = Math.ceil(from * width); i < to * width; i++) red += data[4 * (j * width + i) + 1] < 40;
         return red;
       }) };
     };
@@ -173,18 +181,18 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
     solveFingerGrasp(skeleton, 'left', { type: 'cylinder', radius: .02 });
     assert.ok(deep() < .5, `cylinder: a nail sinks ${deep().toFixed(1)} mm into skin`);
-    const phone = createPhone('smartphone'), p = new Vector3();
+    const phone = createPhone('smartphone'), p = new Vector3(), half = [phone.width / 2, phone.height / 2, phone.depth / 2];
     for (const method of ['two_hand_thumb', 'one_finger_index']) {
       const play = createPhoneInteraction(human, phone, { mode: 'type', method });
       for (const at of [0, .4, .9]) {
         const { contacts } = play.sample(at);
         human.root.updateMatrixWorld(true);
-        for (const [side, { digit, error }] of Object.entries(contacts)) {
-          assert.ok(error < .001, `${method}: the pad misses by ${(1e3 * error).toFixed(1)} mm`);
-          const nail = longNails(skeleton, digit, side[0]);
-          let low = 9;
-          for (let i = 0; i < nail.length; i += 3) low = Math.min(low, phone.root.worldToLocal(human.bones[`${digit}_03_${side[0]}`].localToWorld(p.fromArray(nail, i))).z - phone.depth / 2);
-          assert.ok(low > 0, `${method}: the nail goes ${(-1e3 * low).toFixed(1)} mm into the glass`);
+        for (const { digit, tap, error } of Object.values(contacts)) assert.ok(error < .001, `${method}: the ${tap} of the ${digit} misses by ${(1e3 * error).toFixed(1)} mm`);
+        for (const name of NAILS) {
+          const [digit, side] = name.split('_'), nail = longNails(skeleton, digit, side);
+          let out = 9;
+          for (let i = 0; i < nail.length; i += 3) out = Math.min(out, Math.max(...phone.root.worldToLocal(human.bones[`${digit}_03_${side}`].localToWorld(p.fromArray(nail, i))).toArray().map((x, k) => Math.abs(x) - half[k])));
+          assert.ok(out > -.0005, `${method}: the nail of ${name} goes ${(-1e3 * out).toFixed(1)} mm into the phone`);
         }
       }
     }

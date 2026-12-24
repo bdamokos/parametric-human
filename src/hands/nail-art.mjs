@@ -228,8 +228,12 @@ export function installNails(figure, options) {
     for (const i of faces) index.push(first + i);
     // Shorter nails stay behind the pad, whatever it touches.
     if (nail.look.length >= 2) {
-      const bone = body.skeleton.boneInverses[bed.joint.hinge.index].clone().multiply(body.bindMatrix);
-      reaching.push([nail.name, points.flatMap(([, y], i) => i % 2 || y < bed.tip - 1 ? [] : p.fromArray(position, 3 * (first + i)).applyMatrix4(bone).toArray())]);
+      const bone = body.skeleton.boneInverses[bed.joint.hinge.index].clone().multiply(body.bindMatrix), kept = [];
+      // From the free edge back, one point for every millimetre and a half.
+      for (const i of points.map((_, i) => i).sort((a, b) => points[b][1] - points[a][1])) {
+        if (points[i][1] >= bed.tip - 1 && kept.every(k => hypot(...points[k].map((x, n) => x - points[i][n])) > 1.4)) kept.push(i);
+      }
+      reaching.push([nail.name, kept.flatMap(i => p.fromArray(position, 3 * (first + i)).applyMatrix4(bone).toArray())]);
     }
   }
   wearNails(figure.skeleton, Object.fromEntries(reaching));
