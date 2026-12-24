@@ -148,8 +148,8 @@ function largest(inside, dims) {
 // Fill pits and cut spikes a cell wide, and join cells that touch only along
 // an edge or at a corner, so that the net is a closed two-sided surface.
 function tidy(inside, [nx, ny, nz]) {
-  const sy = nx, sz = nx * ny, near = [1, -1, sy, -sy, sz, -sz];
-  const count = at => near.reduce((sum, s) => sum + inside[at + s], 0);
+  const sy = nx, sz = nx * ny, squares = [[1, sy], [1, sz], [sy, sz]], cubes = [[1, sy, sz], [-1, sy, sz], [1, -sy, sz], [1, sy, -sz]];
+  const count = at => inside[at + 1] + inside[at - 1] + inside[at + sy] + inside[at - sy] + inside[at + sz] + inside[at - sz];
   const every = visit => {
     for (let z = 1; z < nz - 2; z++) for (let y = 1; y < ny - 2; y++) for (let x = 1; x < nx - 2; x++) visit((z * ny + y) * nx + x);
   };
@@ -161,14 +161,16 @@ function tidy(inside, [nx, ny, nz]) {
     let changed = 0;
     const fill = at => { if (!inside[at]) { inside[at] = 1; changed++; } };
     every(at => {
-      for (const [a, b] of [[1, sy], [1, sz], [sy, sz]]) {
-        const [p, q, r, s] = [at, at + a, at + b, at + a + b];
-        if (inside[p] && inside[s] && !inside[q] && !inside[r]) fill(count(q) >= count(r) ? q : r);
-        else if (inside[q] && inside[r] && !inside[p] && !inside[s]) fill(count(p) >= count(s) ? p : s);
+      for (const square of squares) {
+        const q = at + square[0], r = at + square[1], s = q + square[1], here = inside[at];
+        if (inside[s] !== here || inside[q] === here || inside[r] === here) continue;
+        if (here) fill(count(q) >= count(r) ? q : r);
+        else fill(count(at) >= count(s) ? at : s);
       }
-      for (const [a, b, c] of [[1, sy, sz], [-1, sy, sz], [1, -sy, sz], [1, sy, -sz]]) {
-        const far = at + a + b + c;
-        if (inside[at] === inside[far] && [a, b, c, a + b, a + c, b + c].every(s => inside[at + s] !== inside[at])) fill(inside[at] ? at + a : at);
+      for (const cube of cubes) {
+        const a = cube[0], b = cube[1], c = cube[2], here = inside[at];
+        if (inside[at + a] === here || inside[at + b] === here || inside[at + c] === here || inside[at + a + b] === here || inside[at + a + c] === here || inside[at + b + c] === here || inside[at + a + b + c] !== here) continue;
+        fill(here ? at + a : at);
       }
     });
     if (!changed) break;
