@@ -151,7 +151,7 @@ const KINDS = {
   bcg_scar: { size: 9, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
     const next = random(seed), low = .26 + .14 * next(), light = 1 / (1 + 2.5 * skin.melanin), grain = .5 * (next() - .5);
     // On fair skin two of three stay pinkish brown. The others, and those on dark skin, are paler than the skin.
-    const pink = next() < .65 ? light : .4 * light, count = 4 + floor(3.5 * next()), wide = next() < .3 ? .2 : .29, from = 2 * PI * next();
+    const pink = next() < .65 ? light : .4 * light, count = 4 + floor(3.5 * next()), wide = next() < .3 ? .24 : .35, from = 2 * PI * next();
     // They lie in a broken ring or close together.
     const lobes = Array.from({ length: count }, (_, i) => {
       const t = from + 2 * PI * (i + .8 * next()) / (count + .8), far = size * (wide + .1 * (next() - .5));
