@@ -117,7 +117,7 @@ export function fields(value, uneven, marks, eye) {
     dz += 2.4 * v.cheeks * k;
 
     k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
-    dy += (v.lips < 0 ? 480 : 300) * (y - parting[1]) * v.lips * k;
+    dy += (v.lips < 0 ? 580 : 300) * (y - parting[1]) * v.lips * k;
     // Thin lips lie flat on the teeth, they don't sink into them.
     dz += (v.lips < 0 ? .4 : 1.5) * v.lips * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);

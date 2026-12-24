@@ -166,10 +166,10 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `family`, `variant` | Must match the asset. Both default to it. |
 | `build`, `age`, `stature` | Optional names from [the preset tables](#families). Omission preserves the base defaults. |
 | `heightScale` | Positive uniform multiplier applied after the stature preset. Without a preset, use `metres / nativeHeight` for a nominal height in metres. |
-| `morphs` | Identity and resting expression weights |
+| `morphs` | Identity and resting expression weights. Per-frame `morphs` play on top of a resting expression |
 | `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and a lighter swatch always gives a lighter person. `figure.skinHex` tells which colour is drawn. Pass your own `skinHex`, not that one, to make the same person again |
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
-| `skin` | [Freckles, moles and oil](docs/skin.md#traits-of-a-person) |
+| `skin` | [Freckles, moles, oil and the colour of the lips](docs/skin.md#traits-of-a-person) |
 | `nails` | [`length`, `gloss` and `color`](docs/hands.md#nails) |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |

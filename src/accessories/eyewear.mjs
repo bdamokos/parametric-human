@@ -365,34 +365,38 @@ function seat(face, samples, { tilt = 6, base = 300, nasal, clearance = 1.1 }) {
 // The centre line of a temple: straight from the hinge to just above the ear,
 // then down behind it along the skull. `half` is half its width, its height
 // over the ear and its height at the tip, where a chain may also need room.
-function templePath(face, hinge, half = [1.25, 2.3, 3.2]) {
-  const [w, h, end] = half, angle = degToRad(50), down = point(0, -sin(angle), -cos(angle)), gap = .9;
-  const level = face.top + h + gap;
+function templePath(face, hinge, half = [1.25, 2.3, 3.2], taper = () => half) {
+  const [, , end] = half, angle = degToRad(50), down = point(0, -sin(angle), -cos(angle)), gap = .9, tail = 34, round = 11;
+  // A temple is still tall and thick where it passes the front of a small ear.
+  const ahead = hinge.z - face.ear.reduce((z, p) => max(z, p.z), -35), level = face.top + max(half[1], taper(ahead / (ahead + 60))[1]) + gap;
   // The steepest line that still passes behind the whole ear.
   const reach = face.ear.reduce((r, p) => max(r, p.y * cos(angle) - p.z * sin(angle)), face.ear.length ? -Infinity : 6);
   const bend = (level * cos(angle) - reach - end - gap - 2.2) / sin(angle);
-  const need = (y, z, tall = h) => max(...[-1, -.5, 0, .5, 1].map(t => face.side(y + t * tall, z))) + w + gap;
+  // How far out the middle must lie to clear the skin over the whole height of the temple, which leans as the path turns down.
+  const need = (y, z, [w, h], lean = 0) => max(...[-1, -.5, 0, .5, 1].map(t => face.side(y + t * h * cos(lean), z - t * h * sin(lean)))) + w + gap;
   const start = point(hinge.x, hinge.y - face.eye.y, hinge.z);
   // Splay just enough to clear the side of the head on the way back.
   let splay = start.x;
   for (let z = start.z - 8; z >= bend; z -= 4) {
     const t = (start.z - z) / (start.z - bend);
-    splay = max(splay, start.x + (need(lerp(start.y, level, t), z) - start.x) / t);
+    const y = lerp(start.y, level, min(1, (start.z - z) / (start.z - bend - round)));
+    splay = max(splay, start.x + (need(y, z, taper((start.z - z) / (start.z - bend + tail))) - start.x) / t);
   }
-  const corner = point(0, level, bend), tail = 34, round = 11;
+  const corner = point(0, level, bend);
   const points = [];
   for (let i = 0; i <= 12; i++) {
     const t = i / 12;
     points.push(point(lerp(start.x, splay, t * (1 - round / (start.z - bend))), lerp(start.y, level, t), lerp(start.z, bend + round, t)));
   }
-  const back = [];
+  const back = [], leans = [];
   for (let i = 1; i <= 5; i++) {
     const t = i / 5;
+    leans.push(Math.atan2(t * sin(angle), 1 - t + t * cos(angle)));
     back.push(corner.clone().add(point(0, 0, round * (1 - t) ** 2)).addScaledVector(down, round * t * t));
   }
   for (let i = 1; i <= 5; i++) back.push(corner.clone().addScaledVector(down, round + (tail - round) * i / 5));
   // Follow the skull without copying its every bump.
-  const limits = back.map(p => need(p.y, p.z, end + .8));
+  const limits = back.map((p, i) => need(p.y, p.z, [half[0], end + .8], leans[i] ?? angle));
   let x = splay;
   for (const [i, p] of back.entries()) {
     p.x = x = max(max(limits[i], limits[i + 1] ?? 0), x - .75);
@@ -608,14 +612,12 @@ function acetate(spec) {
     const [lx, ly] = spec.lug[1].map(v => v * k);
     const corner = place(lx, ly, -depth);
     const wide = max(...edge.filter(p => abs(p.at[1] - ly) < 2).map(p => p.at[0]));
-    const path = templePath(face, point(wide - temple[0] - .5, corner.y, corner.z + .5));
+    const taper = t => [lerp(temple[0], 1.25, smoothstep(t, 0, .6)), lerp(temple[1], 2.3, smoothstep(t, .05, .62)) + .9 * smoothstep(t, .8, .95)];
+    const path = templePath(face, point(wide - temple[0] - .5, corner.y, corner.z + .5), undefined, taper);
     const curve = new CatmullRomCurve3(path), core = Array.from({ length: 15 }, (_, i) => curve.getPointAt(.02 + .93 * i / 14));
     for (const side of [-1, 1]) {
       lenses.push(lensShape(loop, side, place, { depth: -depth * .45, tints: look.tints, grow: .6 }));
-      frame.push(ribbon(mirrored(path, side), t => [
-        lerp(temple[0], 1.25, smoothstep(t, 0, .6)),
-        lerp(temple[1], 2.3, smoothstep(t, .05, .62)) + .9 * smoothstep(t, .8, .95),
-      ], { steps: 44 }));
+      frame.push(ribbon(mirrored(path, side), taper, { steps: 44 }));
       frame.push(mouldedPad(face, side, spec.padAt[0] * k, spec.padAt[1] * k, pad, heel, spec.rim[0] * k * .4));
       // The core wire inside the temple shows through clear acetate.
       if ((options.pattern ?? pattern) === 'crystal') hardware.push(ribbon(mirrored(core, side), t => [.45, lerp(1.1, .6, t)], { steps: 30, sides: 8 }));

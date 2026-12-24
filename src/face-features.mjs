@@ -76,8 +76,8 @@ export function featureFields(value, marks, centre) {
     out[2] += 2.4 * inner;
 
     // The margins slide on the eyeball.
-    const open = v.eye_opening * max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1);
-    const slide = open * lerp(-.85 * (1 - smoothstep(low - b, 0, 8)), 1.35 * (1 - smoothstep(t, 0, 9)), top);
+    const open = v.eye_opening * max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1), lift = v.eye_opening < 0 ? 1.35 : 1.75;
+    const slide = open * lerp(-.85 * (1 - smoothstep(low - b, 0, 8)), lift * (1 - smoothstep(t, 0, 9)), top);
     out[1] += slide;
     out[2] -= slide * b / max(c, 6);
     const long = (v.eye_width < 0 ? .5 : 1) * v.eye_width * (smoothstep(a, 0, 13) * 2.5 - smoothstep(-a, 2, 15) * 1.1) * (1 - smoothstep(rho, 16, 28)) * face;
@@ -142,11 +142,13 @@ export function featureFields(value, marks, centre) {
     out[0] += side * 4.4 * jaw;
     out[1] -= 5.5 * jaw;
 
-    const fat = v.chin_fat, below = y - chin[1], back = z - chin[2];
-    const sack = hump(x / 27, max(0, below) / 5 + min(0, below + 14) / 10, (back + 27) / 15);
-    out[1] -= (fat > 0 ? 9 : 3) * fat * sack;
-    out[2] += (fat > 0 ? 3 : 1) * fat * sack;
-    out[1] += 1.6 * max(0, fat) * hump(x / 20, below / 5, (back + 11) / 3.5);
+    // A second chin hangs behind the first, wider than it, with a fold between the two and one above the throat.
+    const fat = v.chin_fat, full = max(0, fat), below = y - chin[1], back = z - chin[2];
+    const sack = hump(x / (fat > 0 ? 33 : 27), max(0, below) / 5 + min(0, below + 14) / 10, (back + (fat > 0 ? 23 : 27)) / 15);
+    out[1] -= (fat > 0 ? 13 : 3) * fat * sack;
+    out[2] += (fat > 0 ? 7 : 1) * fat * sack;
+    out[1] += 3.4 * full * hump(x / 24, below / 5, (back + 10) / 3.5);
+    out[2] -= 2.5 * full * hump(x / 36, (below + 33) / 5, (back + 38) / 16);
     const sag = v.jowls * hump((wide - corner - 13) / 9, (y - parting[1] + 21) / 10, (z - parting[2] + 30) / 18);
     out[0] += side * 3.6 * sag;
     out[1] -= 4 * sag;
@@ -203,11 +205,14 @@ export function shapeBrows(value, points, skin, index, eye) {
     }
     return front;
   };
+  // An arch peaks over the outer half of the eye. A straight brow loses its peak and lifts its tail, but its
+  // head stays where it was: with a raised head it looks sad.
+  const bow = u => .001 * arch * (arch > 0 ? 2.7 * bell(u - .66, .19) - 1.1 * bell(u, .22) - 1.9 * smoothstep(u, .82, 1) : 1.9 * bell(u - .5, .2) + .4 * bell(u, .2) - 2.2 * smoothstep(u, .7, 1));
   return points.map(([x, y, z], i) => {
     const near = points.filter((p, j) => p[0] * x > 0 && abs(wides[j] - wides[i]) < .0025).map(p => p[1]), middle = (min(...near) + max(...near)) / 2;
     const u = (wides[i] - start) / (end - start);
     const to = x + sign(x) * .005 * gap * (1 - u) ** 1.5;
-    const up = middle + (y - middle) * (1 + (thick > 0 ? .6 : .42) * thick) + .001 * arch * (2.7 * bell(u - .66, .19) - 1.1 * bell(u, .22) - 1.9 * smoothstep(u, .82, 1));
+    const up = middle + (y - middle) * (1 + (thick > 0 ? .6 : .42) * thick) + bow(u);
     const from = depth(x, y), at = depth(to, up);
     return [to, up, Number.isFinite(from) && Number.isFinite(at) ? z + at - from : z];
   });

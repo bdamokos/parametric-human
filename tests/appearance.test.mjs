@@ -34,6 +34,11 @@ test('nobody in a small group is dressed like another', () => {
   }
 });
 
+test('groups with neighbouring seeds have no people in common', () => {
+  const group = seed => Array.from({ length: 41 }, (_, id) => JSON.stringify(appearanceOf({ id, sex: 'male', age: 40 }, { seed }).face)), first = group(92);
+  for (const seed of [93, 94, 124, 348]) assert.deepEqual(group(seed).filter(face => first.includes(face)), [], 'seeds 92 and ' + seed);
+});
+
 test('traits of a face vary on their own, and no two people share a face or a look at rest', () => {
   const looks = samplePeople({ count: 400, seed: 3, age: [20, 80] }).map(person => appearanceOf(person)), names = contract.face.traits.filter(name => !name.startsWith('skull')); // fitPerson sets those
   const columns = names.map(name => {

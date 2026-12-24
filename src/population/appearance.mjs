@@ -144,7 +144,8 @@ function ageingOf(random) {
 // glasses in turn, so that a small group has few repeats.
 export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
-  let hash = 2166136261 ^ seed;
+  // Spread over all bits, or person 21 of one seed would be person 31 of the next.
+  let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
   // One stream for each kind of trait, so that a change to one leaves the others as they are.
   const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds] = [1, 2, 3, 4].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
@@ -181,8 +182,8 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   const origin = { folded, coiled: coiled && tone > 2 };
   const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);
   const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
-  // Lips from as pale as the skin around them to a deep red.
-  const lips = +(kinds() + kinds()).toFixed(2) / 2;
+  // Lips from as pale as the skin around them to a deep red, paler on men.
+  const lips = +((kinds() + kinds()) * (sex === 'male' ? .33 : .45)).toFixed(2);
   if (features() < PARTED_RIGHT) hair.mirror = true;
   // Brows are darker than fair hair, and get thinner with age, more so in women.
   const beard = sex === 'male' ? facialHairOf(age, growth) : null, facialHair = beard && { id: beard, color: natural };
