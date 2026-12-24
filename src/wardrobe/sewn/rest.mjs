@@ -96,9 +96,10 @@ export function comeToRest(figure, garment, belt, hangs) {
   })];
   // A cuff closes round the wrist and needs none of this.
   if (!garment.long) for (const side of ['_l', '_r']) layers.push(layer(garment, bones, skin, {
-    gap: .0025,
+    gap: .003,
     depth: [.05, .05],
     cell: .04,
+    grain: .012,
     // At a bent elbow the skin that swells into the sleeve faces along the arm.
     facing: -1,
     turn: outwards(['upperarm', 'lowerarm'].map(name => joint(name + side))),
@@ -169,12 +170,12 @@ function carried({ mesh }, bones, names) {
   };
 }
 
-function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, cell, span, facing: least, beneath, hold, turn }) {
+function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, cell, span, grain = .02, facing: least, beneath, hold, turn }) {
   // Cloth further in than the depth is taken out only part of the way. Where
   // the way out turns, it goes through a thigh and is longer.
   const [short, long] = depth, deepest = long + .02;
   const { skinIndex: { array: ownJoints }, skinWeight: own } = under.geometry.attributes, ownWeights = Float32Array.from({ length: 4 * own.count }, (_, k) => own.getComponent(k >> 2, k & 3)), source = () => under.geometry.userData.fullPosition ?? under.geometry.attributes.position;
-  const ids = [], eased = [], around = [], share = [], held = Float32Array.from({ length: rest.length / 3 }, (_, i) => hold(i)), nodes = thin(rest, .02, i => held[i] > 0, cloth), size = nodes.length;
+  const ids = [], eased = [], around = [], share = [], held = Float32Array.from({ length: rest.length / 3 }, (_, i) => hold(i)), nodes = thin(rest, grain, i => held[i] > 0, cloth), size = nodes.length;
   // Each stitch takes the surface beneath it from the four nodes around it.
   for (let i = 0; i < held.length; i++) {
     if (!held[i]) continue;
