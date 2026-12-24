@@ -295,7 +295,7 @@ function clearScalp({ cards }, figure, fit, gap) {
   for (let k = 0; k < triangles.length; k += 3) {
     const corners = triangles.slice(k, k + 3);
     let by = 0;
-    for (const shares of [[1, 1, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1]]) {
+    for (const shares of [[1, 1, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [2, 1, 1], [1, 2, 1], [1, 1, 2]]) {
       p.set(0, 0, 0);
       corners.forEach((c, j) => p.addScaledVector(d.fromArray(positions, 3 * c), shares[j] / (shares[0] + shares[1] + shares[2])));
       by = max(by, short(.6 * gap));
@@ -523,9 +523,20 @@ function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, rad
       });
     }
   }
+  // Around the front of the parting short curls spring up from the scalp, where
+  // the long ones still lie flat.
+  if (hair.cards) for (let i = 0, n = low ? 8 : 26; i < n; i++) {
+    const turn = 2.1 * ((i + random()) / n - .5), t = .97 - .5 * random() ** 1.3, aside = turn + Math.sign(turn) * (.35 + .4 * random()), size = radius * (.55 + .35 * random()) * (low ? 1.25 : 1);
+    const points = [0, .3, .65, 1].map(s => place(fit, lerp(turn, aside, s), t - .12 * sin(PI * s) - .06 * s, lerp(.6 * size + 2.5, size + 5 + 7 * (1 - abs(turn)), smoothstep(s, 0, .3))));
+    const curve = new CatmullRomCurve3(points);
+    ringlet(hair, low, random, s => curve.getPointAt(min(s, 1)), {
+      length: curve.getLength(), radius: size, pitch: 2.1 * size, band: 1.05 * size, facing: points[0].clone().sub(fit.centre).normalize(), bands: 2, trail: true, stretch: .12, core: .3,
+    });
+  }
   curtain(hair, fit, body, low, random, tip(PI) + 60);
   behindEars(hair, fit, body, low, random);
-  lift(body, hair, 3.5, body.chin - 20);
+  clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
+  lift(body, hair, 5, body.chin + 10);
 }
 
 // A loc: matted hair wound into a cylinder, uneven along its length, with a
@@ -610,11 +621,12 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
       t, centre: p.clone().addScaledVector(radial, .8 * girth(t) + out * sin(.5 * PI * s)).addScaledVector(course, along * s), across,
     })), guide, .85);
   }
-  // The end is a loose brush.
-  for (const a of [phase, phase + PI / 2]) {
-    const { p, course, normal, binormal } = at(1 - 1.6 * radius / length), long = 1.6 * radius + 7 + 7 * random();
-    const across = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a)).multiplyScalar(.75 * radius);
-    strip(hair.cards, random, 1, [0, .5, 1].map(s => ({ t: 1, centre: p.clone().addScaledVector(course, long * s), across: across.clone().multiplyScalar(1 - .35 * s) })), guide, .9);
+  // The end is a loose brush of a few wisps of their own lengths.
+  for (let k = 0; k < 4; k++) {
+    const { p, course, normal, binormal } = at(1 - 1.8 * radius / length), a = phase + PI * (k + .5 * random()) / 4, long = 1.8 * radius + 3 + 12 * random();
+    const away = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a)), off = (k % 2 ? .4 : -.4) * radius;
+    const across = away.clone().multiplyScalar((.5 + .2 * random()) * radius), aside = away.clone().multiplyScalar(off);
+    strip(hair.cards, random, 2 + k % 2, [0, .5, 1].map(s => ({ t: 1, centre: p.clone().addScaledVector(course, long * s).addScaledVector(aside, 1 - .3 * s), across: across.clone().multiplyScalar(1 - .5 * s) })), guide, .95);
   }
   // The hair of its section lies flat on the scalp, turns in towards the middle
   // and winds up into the loc.
@@ -691,8 +703,8 @@ function locs(lengths, fit, low, random, body, figure) {
     });
     rope(lengths, low, random, section, path, length, radius, Math.floor((aside + PI) / tau * 13.999), fit.centre);
   }
-  clearScalp(lengths, figure, fit, low ? 2.6 : 1.2);
-  lift(body, lengths, 3, body.chin - 20);
+  clearScalp(lengths, figure, fit, low ? 2.6 : 1.8);
+  lift(body, lengths, 6, body.chin - 20);
 }
 
 // Hair beside the face turns with the head as far as the chin. Behind the
@@ -867,7 +879,7 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low, figure }) => {
   });
   haze(crown, fit, low, generator(811), depth, 3000);
   coilyEdge(crown, fit, low, { count: 3900, depth: 32 });
-  clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
+  clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
 }, { ...coily, cards: (studio, low) => nap(studio, low, true) });
 
 const afro = {
@@ -900,7 +912,7 @@ const shortCurls = defineStyle('short_curls', ({ crown, fit, low, figure }) => {
   });
   for (const part of [crown, crown.cards]) if (part) settle(part.positions, figure, fit, low ? 5 : part.cards ? 2.5 : 1.2);
   coilyEdge(crown, fit, low, { count: 3900, depth: 15, wide: .7 });
-  clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
+  clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
 }, coily);
 
 // Larger, separate coils with their own weight: fuller at the sides, and
@@ -915,7 +927,7 @@ const twistOut = defineStyle('twist_out', ({ crown, fit, low, figure }) => {
     count: 300, radius: 6, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .52, bands: 3, tufts: 2200, tuft: .85, mixed: .6, shade: .34, bed: .84,
   });
   coilyEdge(crown, fit, low, { count: 3600, depth: 30, wide: .5 });
-  clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
+  clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
 }, coily);
 
 const curlyBob = defineStyle('curly_bob', ({ crown, lengths, fit, low, figure }) => {
@@ -926,7 +938,8 @@ const curlyBob = defineStyle('curly_bob', ({ crown, lengths, fit, low, figure })
     rings: [[.12, 8], [.3, 14], [.5, 20], [.7, 24], [.88, 26], [.97, 20]],
     tip: () => max(body.chin - 4, body.shoulder + 40), volume: 34, flare: .2, radius: 10.5,
   });
-}, { ...curly, weight: (x, y) => smoothstep(-y, 40, 150) });
+  // Beside the face it turns with the jaw.
+}, { ...curly, weight: (x, y, z) => smoothstep(-y, 40 + 40 * smoothstep(z, -30, 30), 150 + 20 * smoothstep(z, -30, 30)) });
 
 const longCurls = defineStyle('long_curls', ({ crown, lengths, fit, low, figure }) => {
   const body = settled(figure, fit);
