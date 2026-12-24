@@ -309,6 +309,15 @@ function veil(mesh, hides, reach) {
   mesh.veiled = Uint8Array.from(way, v => +(v > 0));
 }
 
+// A piece that nowhere lies on a surface of its own layer has nothing to follow
+// and would stay behind on the ground. `own(front, back)` tells which faces do.
+function dropStray({ position, index, kinds, sides }, own) {
+  const root = Uint32Array.from({ length: position.length / 3 }, (_, v) => v), find = v => { while (root[v] !== v) v = root[v] = root[root[v]]; return v; }, held = new Uint8Array(root.length);
+  kinds.forEach((kind, t) => { if (kind !== 4) for (const v of index.subarray(3 * t + 1, 3 * t + 3)) root[find(v)] = find(index[3 * t]); });
+  kinds.forEach((kind, t) => { if (kind !== 4 && own(sides[2 * t], sides[2 * t + 1])) held[find(index[3 * t])] = 1; });
+  kinds.forEach((_, t) => { if (!held[find(index[3 * t])]) kinds[t] = 4; });
+}
+
 export function vertexNormals({ position, index }) {
   const normal = new Float32Array(position.length);
   for (let k = 0; k < index.length; k += 3) {
@@ -393,15 +402,16 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     zone = stepsTo(voxelise(soup, size, t => layerOf(t) !== 1 && !soup.base?.[t]).solid, dims, Math.round(.04 / size)).map(steps => +(steps === 255));
     grids[0].solid = grids[0].solid.map((v, i) => v | hair.solid[i] & zone[i]);
   }
-  // `over` lists the clothes that lie on this layer. What they hide counts as
-  // solid here as well, or one would look down into the trousers of somebody
-  // without a chest. It is open under their hems, and up to `gap` metres between
+  // `over` lists the clothes that lie on this layer. What they hide of the body
+  // and what stays on it counts as solid, or one would look down into the
+  // trousers of somebody without a chest. A coat under the strap of a bag is
+  // hollow like any other. It is open under their hems, and up to `gap` metres between
   // the cloth and the front of what it lies on, or this layer would follow the
   // inside of the jacket and not the trousers. A jacket alone has more openings
   // than one that somebody wears, so air must follow close below.
   const volume = (grid, over) => {
     const dark = grid.solid.slice(), inside = new Uint8Array(dark.length), [nx, ny, nz] = dims;
-    if (over.length) {
+    if (over.length && !grid.layer) {
       const { position: P, normal: N, index } = soup, free = dark.map((yes, i) => +(!yes && worn[i] < seen && !over.some(({ solid, cave }) => solid[i] || cave[i]))), front = new Uint8Array(dark.length);
       const cell = v => [2, 1, 0].reduce((at, k) => at * dims[k] + Math.floor((P[3 * v + k] + 2 * size * N[3 * v + k] - grid.lo[k]) / size), 0), covered = soup.part.map((_, t) => +(layerOf(t) === grid.layer && [0, 1, 2].some(k => free[cell(index[3 * t + k])])));
       for (let out = size; out <= gap; out += size) voxelise(soup, size, t => covered[t], out).solid.forEach((yes, i) => { if (yes) front[i] = free[i]; });
@@ -447,6 +457,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
       if (zone?.[back] && (layer === 1 || !clad(front))) return layer === 1;
       return others.some(({ inside }) => inside[front]) || !volume.cave[front] && all[front] < seen || volume.solid[back] && others.some(({ solid }) => solid[back]) && first(t) !== layer;
     }, stays);
+    if (all) dropStray(mesh, own);
     mesh.shows = new Uint8Array(mesh.position.length / 3).fill(layer);
     if (!layer) mesh.kinds.forEach((_, t) => { if (!all || zone?.[mesh.sides[2 * t + 1]]) for (const v of mesh.index.subarray(3 * t, 3 * t + 3)) if (!mesh.veiled?.[v]) mesh.shows[v] = anyLayer; });
     smooth(mesh, 2, .5);
