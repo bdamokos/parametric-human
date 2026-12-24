@@ -552,10 +552,11 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
   // Loose loops stand off it and roughen the outline.
   for (let w = 0; w < (fine ? 2 : 1); w++) {
     const a0 = phase + PI * w, turns = hand * tau * length / 95;
-    strip(hair.cards, random, 3, frames.map(({ t, normal, binormal }, i) => {
+    strip(hair.cards, random, 3, frames.flatMap(({ t, normal, binormal }, i) => {
+      if (!fine && i % 2 && i < n) return [];
       const a = a0 + turns * t, radial = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a));
       const course = centres[min(i + 1, n)].clone().sub(centres[max(i - 1, 0)]).normalize();
-      return { t, centre: centres[i].clone().addScaledVector(radial, .92 * girth(t)), across: course.cross(radial).normalize().addScaledVector(radial, .35 * sin(7 * t + w)).multiplyScalar(.6 * girth(t)) };
+      return [{ t, centre: centres[i].clone().addScaledVector(radial, .92 * girth(t)), across: course.cross(radial).normalize().addScaledVector(radial, .35 * sin(7 * t + w)).multiplyScalar(.6 * girth(t)) }];
     }), guide);
   }
   const at = t => {
@@ -580,11 +581,11 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
   }
   // The hair of its section lies flat on the scalp, turns in towards the middle
   // and winds up into the loc.
-  const tufts = fine ? 20 : 9;
+  const tufts = fine ? 22 : 12;
   for (let k = 0; k < tufts; k++) {
     const from = tau * (k + .8 * random()) / tufts, wind = hand * (.7 + .5 * random()), up = Math.min(.3, (6 + 7 * random()) / length);
     const { p, normal, binormal } = at(up), end = from - offset + wind;
-    const rim = f => base(from - offset + wind * (1 - f), f, .9 + 4.2 * (1 - f)), half = 2.2 + 1.3 * random(), out = .82 + .22 * random();
+    const rim = f => base(from - offset + wind * (1 - f), f, .9 + 4.2 * (1 - f)), half = 1.5 + 1.1 * random(), out = .82 + .22 * random();
     const top = p.addScaledVector(normal, .85 * girth(up) * cos(end)).addScaledVector(binormal, .85 * girth(up) * sin(end));
     const line = [rim(out), rim(.62), rim(.36), top];
     strip(hair.cards, random, [1, 2, 1, 1, 3][k % 5], line.map((centre, i) => {
