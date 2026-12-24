@@ -282,7 +282,7 @@ function coilyEdge(hair, fit, low, { count, depth, wide = .42, seed = 613 }) {
   const { figure } = fit, { inside, outline, ear, at } = scalpOf(figure, fit), random = generator(seed);
   const fine = hair.cards.studio, n = Math.round(count * (low ? .22 : fine ? 1.7 : 1)), big = low ? 1.7 : fine ? .85 : 1;
   for (let i = 0; i < n; i++) {
-    const turn = (i * .61803398875 % 1) * tau - PI, y = outline(turn) - .02 + (wide + .02) * random() ** 1.35, spin = tau * random(), pick = random(), high = random(), roll = random(), long = random();
+    const turn = (i * .61803398875 % 1) * tau - PI, y = outline(turn) - .02 + (wide + .02) * random() ** 1.15, spin = tau * random(), pick = random(), high = random(), roll = random(), long = random();
     if (abs(y) > .97) continue;
     const r = sqrt(1 - y * y), d = v(r * sin(turn), y, r * cos(turn)), rim = inside(d);
     if (rim < -.012 || rim > wide || pick > .3 + .7 * smoothstep(rim, -.01, .05)) continue;
@@ -297,9 +297,13 @@ function coilyEdge(hair, fit, low, { count, depth, wide = .42, seed = 613 }) {
     const over = inside(p.clone().addScaledVector(axis, .7 * size).sub(fit.centre).divide(fit.radii).normalize());
     if (over < -.015) axis.addScaledVector(axis.clone().projectOnPlane(normal), -1.6).normalize();
     const lane = rim < .035 ? 3 : rim < .1 ? 2 + i % 2 : rim < .2 ? i % 3 : i % 5 === 4 ? 2 : i % 2;
+    const start = hair.cards.colors.length;
     strip(hair.cards, random, lane, [0, .5, 1].map(s => ({
       centre: p.clone().addScaledVector(axis, size * (s - .3)).addScaledVector(normal, .3 * size * abs(axis.dot(normal)) + .7 + .16 * size * sin(PI * s)), across: side.clone().multiplyScalar(.5 * size),
     })));
+    // The mass behind it leans over the edge and takes its light. These stand in
+    // the open.
+    for (let c = start; c < hair.cards.colors.length; c++) hair.cards.colors[c] *= 1.3;
   }
 }
 
@@ -821,14 +825,14 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
     const angle = abs(MathUtils.euclideanModulo(turn + PI, tau) - PI);
     const inset = .038 * behindEar(angle) * smoothstep(t, .76, .92) + .02 * templeTurn(angle) * smoothstep(t, .87, .96);
     // A cloud, not a ball: it swells and sinks a little from place to place.
-    return (50 + 14 * abs(d.x) + 6 * max(0, -d.z) + 3.5 * sin(5 * turn + 3 * t) * sin(9 * t) + 2.5 * sin(11 * turn - 7 * t)) * smoothstep(1 - t - inset, 0, .3) ** .8;
+    return (50 + 14 * abs(d.x) + 6 * max(0, -d.z) + 3.5 * sin(5 * turn + 3 * t) * sin(9 * t) + 2.5 * sin(11 * turn - 7 * t)) * smoothstep(1 - t - inset, 0, lerp(.3, .44, smoothstep(cos(turn), .2, .9))) ** .8;
   }
   cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   coils(crown, fit, low, generator(211), {
-    depth, count: 280, radius: 4, pitch: 7.2, band: 4.2, splay: .75, core: .6, tufts: 3500, tuft: .7, overhang: .5, tuck: true, mixed: 1, shade: .34, bed: .88,
+    depth, count: 280, radius: 4, pitch: 7.2, band: 4.2, splay: .75, core: .6, tufts: 3300, tuft: .68, overhang: .5, tuck: true, mixed: 1, shade: .34, bed: .88,
   });
   haze(crown, fit, low, generator(811), depth, 1500);
-  coilyEdge(crown, fit, low, { count: 3300, depth: 32 });
+  coilyEdge(crown, fit, low, { count: 3900, depth: 32 });
 }, { ...coily, cards: (studio, low) => nap(studio, low, true) });
 
 const afro = {
