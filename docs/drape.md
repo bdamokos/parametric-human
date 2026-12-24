@@ -104,11 +104,19 @@ The controller follows the posed skeleton. When using `evaluateLocomotionPose`, 
 Both hands of a figure in a [single-breasted blazer](wardrobe.md) undo its button. One pinches the edge above the buttonhole and draws it forward, the other tips the button and sends it through, and both take the fronts apart before the arms go back to the pose.
 
 ```js
-figure.setPose(pose);
-cloth.unbutton(seconds / 3.4); // 0 is done up, 1 is open
+import { assembleHuman } from 'parametric-human';
+import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
+
+const wearer = assembleHuman(base, { wardrobe: ['oxford_shirt', 'blazer', 'trousers', 'derby'] });
+const jacket = createGarmentMotion(wearer);
+
+function undo(pose, seconds) {
+  wearer.setPose(pose);
+  jacket.unbutton(Math.min(seconds / 3.4, 1)); // 0 is done up, 1 is open
+}
 ```
 
-Call it after each `setPose` while the hands work, instead of `step`. `cloth.fasten(t)` runs the same way back. About 3.4 seconds look unhurried. A jacket left at 1 stays open under `step` while the figure sits, walks or turns.
+Call it after each `setPose` while the hands work, instead of `step`. `jacket.fasten(t)` runs the same way back. About 3.4 seconds look unhurried. A jacket left at 1 stays open under `step` while the figure sits, walks or turns.
 
 ### Controlling motion
 
