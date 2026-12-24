@@ -63,10 +63,10 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
 }
 
 // The plate laid flat, in millimetres: X from the middle line, Y from the
-// cuticle. Lengths are true along the middle and across every row. `at(u, y)` finds the place of a point of the plate
+// cuticle. Lengths are true along the middle. `at(u, y)` finds the place of a point of the plate
 // and `back(Y)` the points along one row of a picture.
 export function flatten({ base, end, point }, millimetre, rows = 32, columns = 32) {
-  const first = base - 1.5, step = (end - first) / rows, down = new Float64Array(rows + 1), across = [], ahead = [], wide = 2 * columns;
+  const first = base - 1.5, step = (end - first) / rows, down = new Float64Array(rows + 1), across = [], ahead = [], lines = [], wide = 2 * columns;
   for (let j = 0; j <= rows; j++) {
     const y = first + j * step, line = Array.from({ length: wide + 1 }, (_, i) => point(i / columns - 1, y)), next = Array.from({ length: wide + 1 }, (_, i) => point(i / columns - 1, y + .1));
     const X = new Float64Array(wide + 1), Y = new Float64Array(wide + 1);
@@ -82,7 +82,22 @@ export function flatten({ base, end, point }, millimetre, rows = 32, columns = 3
     for (let i = columns; i > 0; i--) go(i, i - 1);
     across.push(X);
     ahead.push(Y);
+    lines.push(line);
     if (j) down[j] = down[j - 1] + millimetre * hypot(step, point(0, y)[1] - point(0, y - step)[1]);
+  }
+  // A plate that bends both ways cannot lie flat: beside the middle the way along
+  // it grows. Half of that across as well keeps small and large circles round.
+  const plain = across.map(X => X.slice());
+  for (let j = 0; j <= rows; j++) {
+    const a = max(0, j - 1), b = min(rows, j + 1), stretch = i => {
+      const [x, z] = lines[a][i], [p, q] = lines[b][i], laid = hypot(plain[b][i] - plain[a][i], down[b] + ahead[b][i] - down[a] - ahead[a][i]);
+      return .5 + .5 * max(.9, min(1.1, laid / (millimetre * hypot(p - x, (b - a) * step, q - z))));
+    };
+    for (const way of [1, -1]) for (let i = columns, last = stretch(i); i + way >= 0 && i + way <= wide; i += way) {
+      const next = stretch(i + way);
+      across[j][i + way] = across[j][i] + .5 * (last + next) * (plain[j][i + way] - plain[j][i]);
+      last = next;
+    }
   }
   const place = (x, n) => { const i = max(0, min(n - 1, floor(x))); return [i, x - i]; };
   const row = (table, y) => {
@@ -101,11 +116,16 @@ export function flatten({ base, end, point }, millimetre, rows = 32, columns = 3
     const rate = step / (down[j + 1] - down[j]), y = first + step * j + rate * (Y + zero - down[j]), x = row(across, y), up = row(ahead, y);
     // The point at X, as [u, y].
     return { y, left: x(0), right: x(wide), find(X, out) {
-      while (i < wide - 1 && x(i + 1) < X) i++;
-      while (i > 0 && x(i) > X) i--;
-      const a = max(0, min(1, (X - x(i)) / (x(i + 1) - x(i))));
-      out[0] = (i + a) / columns - 1;
-      out[1] = y - rate * (up(i) + a * (up(i + 1) - up(i)));
+      out[1] = y;
+      // The point lies behind the row where the row bends forward, and a filed
+      // plate is wider there.
+      for (let again = 0, here = x, bend = up; again < 3; again++, here = row(across, out[1]), bend = row(ahead, out[1])) {
+        while (i < wide - 1 && here(i + 1) < X) i++;
+        while (i > 0 && here(i) > X) i--;
+        const a = max(0, min(1, (X - here(i)) / (here(i + 1) - here(i))));
+        out[0] = (i + a) / columns - 1;
+        out[1] = y - rate * (bend(i) + a * (bend(i + 1) - bend(i)));
+      }
     } };
   };
   const left = min(...across.map(X => X[0])), right = max(...across.map(X => X[wide]));

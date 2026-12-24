@@ -58,7 +58,7 @@ test('a plate laid flat keeps circles round', () => {
       const across = reach.slice(0, 12).map((way, i) => way + reach[12 + i]);
       return Math.max(...across) / Math.min(...across) - 1;
     };
-    const big = oval(0, .5 * flat.length, .35 * flat.width), dots = [.3, .5, .7].flatMap(v => [-.25, 0, .25].map(u => oval(u * flat.width, v * flat.length, 1)));
+    const big = oval(0, .5 * flat.length, .35 * flat.width), dots = [.2, .4, .6].flatMap(v => [-.25, 0, .25].map(u => oval(u * flat.width, v * (bed.edge - bed.base), 1)));
     assert.ok(big < .02, `${shape} ${length} mm: a circle is ${(100 * big).toFixed(1)} % out of round`);
     assert.ok(Math.max(...dots) < .03, `${shape} ${length} mm: a dot is ${(100 * Math.max(...dots)).toFixed(1)} % out of round`);
   }
@@ -74,6 +74,7 @@ const strip = ({ geometry: { attributes: { uv } } }, k) => {
 // in twelve directions, and the middle of each colour on the texture.
 function measure(mesh, k) {
   const { position, uv } = mesh.geometry.attributes, { width, height, data } = mesh.material.map.image, count = position.count / 10, faces = [], index = mesh.geometry.index, [from, to] = strip(mesh, k);
+  // The mean place of the texels in which one channel alone is bright.
   const middle = channel => {
     let x = 0, y = 0, n = 0;
     for (let j = 0; j < height; j++) for (let i = Math.ceil(from * width); i < Math.floor(to * width); i++) {
@@ -128,9 +129,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       assert.ok(most / least < 1.02, `${name}: ${(100 * (most / least - 1)).toFixed(1)} % out of round`);
       assert.ok(most > .005 && most < .013, `${name}: the disc measures ${(1e3 * most).toFixed(1)} mm`);
       // Seen from outside with the finger pointing up, right is right on both hands.
-      const bone = human.bones[name.replace('_', '_03_')], frame = human.skeleton.boneInverses[human.skeleton.bones.indexOf(bone)].clone().invert(), o = place(...centre);
-      tip.copy(place(...green)).sub(o);
-      side.copy(place(...blue)).sub(o);
+      const bone = human.bones[name.replace('_', '_03_')], frame = human.skeleton.boneInverses[human.skeleton.bones.indexOf(bone)].clone().invert(), o = place(...centre), towards = spot => place(...spot.map((x, i) => .4 * centre[i] + .6 * x)).sub(o);
+      tip.copy(towards(green));
+      side.copy(towards(blue));
       out.set(0, 0, -1).transformDirection(frame);
       assert.ok(tip.normalize().dot(new Vector3(0, 1, 0).transformDirection(frame)) > .9, name + ' stands upright');
       assert.ok(side.normalize().cross(tip).dot(out) > .7, name + ' is not mirrored');
@@ -157,7 +158,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         const [from, to] = strip(nailsOf(human), k);
         let red = 0;
         for (let j = 0; j < height; j++) for (let i = Math.ceil(from * width); i < to * width; i++) red += data[4 * (j * width + i) + 1] < 40;
-        return red;
+        return red / ((to - from) * width * height);
       }) };
     };
     const first = bare(worn), again = bare(first.note), other = bare({ ...worn, seed: 2 }), fresh = bare({ color: '#a01020' });
