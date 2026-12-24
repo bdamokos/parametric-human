@@ -49,10 +49,11 @@ function pieces({ positions, triangles }) {
 
 // Cut the solid backing along the edges of bare patches. Its triangles are far
 // wider than the edge of a patch, so dropping whole ones would leave corners.
-function cutAlong(part, lost) {
+// Vertices that `stay` are not cut.
+function cutAlong(part, lost, stay = () => false) {
   const { positions, triangles } = part, sizes = Object.entries({ positions: 3, colors: 3, normals: 3, strand: 4, bind: 2 }).filter(([key]) => part[key]?.length);
   const all = Object.fromEntries(sizes.map(([key]) => [key, Array.from(part[key])])), p = new Vector3(), a = new Vector3(), b = new Vector3();
-  const share = Array.from({ length: positions.length / 3 }, (_, i) => lost(p.fromArray(positions, 3 * i))), cuts = new Map(), out = [];
+  const share = Array.from({ length: positions.length / 3 }, (_, i) => stay(i) ? 0 : lost(p.fromArray(positions, 3 * i))), cuts = new Map(), out = [];
   const cut = (i, j) => {
     const key = min(i, j) + ' ' + max(i, j);
     if (cuts.has(key)) return cuts.get(key);
@@ -109,7 +110,17 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     const bareAt = long || standing ? .5 : .7, cut = solid && gone?.edge, even = solid ? gone?.even ?? 0 : 0;
     // Long hair is combed over the patches further in, so its backing stays there.
     if (cut) cutAlong(part, q => gone.edge * gone(at(q, d)) * (long && !tied ? 1 - smoothstep(d.y - hairline(atan2(d.x, d.z)), .12, .3) : 1));
-    if (plain && thinning > .01) cutAlong(part, q => .5 * lostAt(at(q, d), thinning, male, hairline) / bareAt);
+    // A solid lock falls over a bare place from a root beside it, and ends there
+    // only when hair has got thin at the root as well.
+    const locks = plain && part.guides?.length > 0;
+    if (plain && thinning > .01) {
+      const roots = locks && pieces(part), lostHere = q => .5 * lostAt(at(q, d), thinning, male, hairline) / bareAt, shares = new Map();
+      cutAlong(part, lostHere, i => {
+        if (!locks) return false;
+        if (!shares.has(roots[i])) shares.set(roots[i], lostHere(new Vector3().fromArray(part.positions, 3 * roots[i])));
+        return shares.get(roots[i]) < .3;
+      });
+    }
     const { positions, triangles, colors, uv, strand } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
     const count = positions.length / 3, lost = new Float32Array(count), whole = cut || even ? new Float32Array(count) : lost, thin = new Float32Array(count), aged = part.aged = new Float32Array(3 * count);
     for (let i = 0; i < count; i++) {
@@ -127,6 +138,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
         }
       }
       const share = seen(whiteAt(d));
+      if (locks && !gone) [lost, thin].forEach(list => { list[i] = min(list[i], list[group[i]]); });
       let piece = own.get(group[i]);
       if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0, gone: byRoot ? gone(d) : 0 });
       if (byRoot) lost[i] = max(lost[i], tied ? min(piece.gone, gone(d)) : piece.gone > .25 + .5 * piece.stay ? 1 : .6 * piece.gone);
@@ -160,7 +172,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       const flat = standing ? max(smoothstep(lost[i], .04, .3), .8 * smoothstep(thin[i], .05, .5))
         // Layers of solid hair sink through each other when they come down all the way.
         : plain ? gone ? smoothstep(max(lost[i], thin[i], even), .05, .5) : .45 * smoothstep(thin[i], .05, .6) : uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) : max(smoothstep(lost[i], 0, .1), smoothstep(thin[i], .05, .6));
-      const down = max(0, 1 - hangs) * (plain ? max(flat, smoothstep(lost[i], .6 * bareAt, bareAt)) : flat) * max(0, above - (uv || plain ? 1 : .5) * mm);
+      const down = max(0, 1 - hangs) * (plain ? max(flat, (locks ? .8 : 1) * smoothstep(lost[i], .6 * bareAt, bareAt)) : flat) * max(0, above - (uv || plain ? 1 : .5) * mm);
       // Where the temple has emptied, a card that starts on the skin beside it stays out of it.
       const up = uv && above > -2.5 * mm ? clamp(.7 * mm - above, 0, .9 * mm) : 0;
       if (down > 0 || up) p.multiplyScalar(1 + (up - down) / r).add(fit.centre).toArray(positions, 3 * i);
