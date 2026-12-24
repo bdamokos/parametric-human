@@ -59,7 +59,7 @@ Set `object.motion.course.servings` before planning to change the number of port
 
 `frame.meal.index` counts portions from zero. `frame.meal.remaining` measures what is still in the dish, in servings. `frame.eaten` turns from 0 to 1 once the lips have shut behind the food. The food yields under the knife and separates on the last stroke. The tines carry the piece past both lips in the pose in which they went into it. The lips close around the fork, and it pulls out empty along its own line.
 
-Each round differs a little: the lift, how far the actor bows and the five to eight strokes of the jaw. The jaw works on one side, swings towards that cheek and rests for a moment on the food. The hand loads the next piece meanwhile. A swallow ends the round, and `frame.meal.swallow` follows it from 0 to 1 and back. After the last piece the fork lies down on the plate and the actor looks up.
+Each round differs a little: the lift, how far the actor bows and the five to eight strokes of the jaw. The jaw works on one side, swings towards that cheek and rests for a moment on the food. The hand loads the next piece meanwhile. A swallow ends the round, and `frame.meal.swallow` follows it from 0 to 1 and back. In between, the actor looks across the table, to one side or at the plate, blinks and shifts a little on the seat. After the last piece the fork lies down on the plate and the actor sits back.
 
 A part that is bitten off, such as the roll, has a `bite`: the length of the mouthful at its top end. `frame.mouthful` says where the mouthful is and whether it has torn off.
 
