@@ -8,7 +8,7 @@ import { fine } from './face-features.mjs';
 import { reaches } from './ladder.mjs';
 import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
-import { creaseMaps, lasting, ownLines } from './skin/creases.mjs';
+import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
 import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
@@ -87,7 +87,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   const drawn = traits.veins + .6 * (1 - traits.veins) * (years?.hands ?? 0);
   const covers = traits.marks.some(({ id }) => id === 'plaster');
   if (!mapped && !visibleFar(traits) && !traits.tan_lines && !covers) return null;
-  const reference = meta.appearance?.albedoReference ?? 1, lines = years?.lines ?? 0;
+  const reference = meta.appearance?.albedoReference ?? 1, lines = years?.lines ?? 0, firm = isFirm(years?.lines);
   const age = years ? (lines.front + lines.outer + lines.smile + lines.mouth) / 4 : 0, dry = years?.dry ?? 0;
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
@@ -189,7 +189,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     // The lips and lids move in `position`. Pores stay where they were.
     geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));
     yield;
-    const maps = yield* creaseMaps(fine ? 2048 : 1024), marks = yield* marksTile(), grain = fine ? yield* grainTile() : { slopes: null, pits: null };
+    const maps = yield* creaseMaps(fine ? 2048 : 1024, firm), marks = yield* marksTile(), grain = fine ? yield* grainTile() : { slopes: null, pits: null };
     yield;
     const strain = strainTexture(table), work = new Float32Array(2 * TARGETS);
     cleanup.push(strain.release);
@@ -217,7 +217,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, layers });
     yield;
-    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald }));
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm }));
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
   const { mesh: finest, layers } = rich[0] ?? {}, whole = {};
@@ -271,7 +271,7 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
       const links = mesh.geometry.attributes.skinFold, rows = new Int32Array(2 * links.count);
       for (let i = 0; i < links.count; i++) rows.set([links.getZ(i), links.getW(i)], 2 * i);
       folds?.dispose();
-      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value), traits.melanin);
+      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value), traits.melanin, traits.firm);
       folds = relief.map;
       own ??= layers ? layerRelief(layers) : [];
       const other = had.displacement?.get ? had.displacement.get.call(film) : had.displacement?.value;

@@ -33,8 +33,8 @@ export function openings(strain, fold, give) {
 }
 
 // The folds that run down the face with everything narrower than `soft` millimetres rounded off.
-function relaxed(soft, size = 512) {
-  const height = creaseHeights(size)[1], sigma = .5 * soft / (1000 * METRES * WINDOW.size / size), reach = Math.ceil(2.5 * sigma), weights = [];
+function relaxed(soft, firm, size = 512) {
+  const height = creaseHeights(size, firm)[1], sigma = .5 * soft / (1000 * METRES * WINDOW.size / size), reach = Math.ceil(2.5 * sigma), weights = [];
   for (let i = -reach; i <= reach; i++) weights.push(exp(-.5 * (i / sigma) ** 2));
   const sum = weights.reduce((a, b) => a + b);
   const pass = (from, stride, other) => {
@@ -78,10 +78,10 @@ function evened({ geometry: { index, attributes: { position } } }, open, rounds 
   return from;
 }
 
-/** Height of the open creases in metres. */
-export function foldRelief(mesh, opening, melanin, width = 4096) {
+/** Height of the open creases in metres, on `firm` skin or on skin with lines of age. */
+export function foldRelief(mesh, opening, melanin, firm, width = 4096) {
   const open = evened(mesh, opening);
-  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width), soft = relaxed(SOFT), full = relaxed(3 * SOFT), data = new Float32Array(width * width);
+  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width, firm), soft = relaxed(SOFT, firm), full = relaxed(3 * SOFT, firm), data = new Float32Array(width * width);
   raster(uv, index.array, { ...WINDOW }, width, (at, t, w) => {
     const [a, b] = layers, x = (at % width + .5) / width, y = (floor(at / width) + .5) / width, calm = soft(x, y);
     if (!a[at] && !b[at] && abs(calm) < 1e-4) return;

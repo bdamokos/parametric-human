@@ -22,6 +22,11 @@ const across = 0, down = 1;
 // The smile fold and the fold below the corner of the mouth, on the flat map.
 export const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.1185, .57], [.12, .61]];
 export const CORNER = [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]];
+// Firm skin has no line to fold along yet. The cheek rounds over in a soft valley
+// that bends in below the corner of the mouth.
+const FIRM = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.117, .572], [.116, .606], [.107, .64]];
+/** Whether the skin of a face is still firm, from the shares of its lines of age. */
+export const isFirm = lines => !(lines?.smile >= .25);
 // The hollow a few millimetres beside the corner of the mouth, where the cheek holds it.
 const TUCK = [[.0635, .566], [.0665, .582], [.0645, .598]];
 
@@ -75,7 +80,7 @@ export function foldPull(name, s, y) {
   return [sum, instead];
 }
 
-function anatomy() {
+function anatomy(firm) {
   const lines = [];
   // `ends` thins a line towards its ends, `wander` lets it stray from the curve,
   // `swell` is how far the skin rounds up beside it, and `soft` is the share of
@@ -130,9 +135,14 @@ function anatomy() {
   line(across, .12, .45, [[.121, .389], [.139, .388], [.158, .379]], { ends: [.4, .5], wander: 1.6 });
   // Smile: the fold from the wing of the nose past the corner of the mouth, one
   // narrow crease under the round edge of the cheek. It is deepest beside the
-  // nose and again beside the mouth.
-  line(down, .62, 1.5, SMILE, { wander: .9, step: 4, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
-  line(down, .55, 1.4, CORNER, { ends: [.4, .55], wander: .6, step: 2.4 });
+  // nose and again beside the mouth. Firm skin folds in a soft valley instead.
+  if (firm) {
+    line(down, .34, 1.4, FIRM, { wander: .35, roll: 1.25, turn: 6.5, course: [.5, .95, 1, .92, .85, .82, .85, .85, .65, .35, 0] });
+    line(down, .6, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .16, wander: .3, soft: .78 });
+  } else {
+    line(down, .62, 1.5, SMILE, { wander: .9, step: 4, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
+    line(down, .55, 1.4, CORNER, { ends: [.4, .55], wander: .6, step: 2.4 });
+  }
   // Fine lines standing round the lips.
   const next = random(47);
   for (let i = 0; i < 9; i++) {
@@ -216,23 +226,24 @@ function crepe(s, y) {
   return [face * .062 * line(y + .3 * cheek * d + stray, s, .0066, .05, 7), face * cheek * .068 * line(d - .42 * (y - .45) + stray, y, .0056, .045, s < 0 ? 57 : 19)];
 }
 
-let drawn;
-const traced = () => drawn ??= (() => {
+const drawn = [];
+const traced = (firm = false) => drawn[+firm] ??= (() => {
   const next = random(11);
-  return anatomy().map(line => ({ ...line, path: trace(line, next) }));
+  return anatomy(firm).map(line => ({ ...line, path: trace(line, next) }));
 })();
 
 /**
  * Height of the fully open creases in millimetres, as two square images over
- * the window of the face. Rows run along V and columns along U.
+ * the window of the face. Rows run along V and columns along U. `firm` skin
+ * folds softly beside the mouth and has no fine lines.
  */
-export const creaseHeights = size => finish(measuredCreases(size));
-function* measuredCreases(size) {
+export const creaseHeights = (size, firm) => finish(measuredCreases(size, firm));
+function* measuredCreases(size, firm) {
   const layers = [new Float32Array(size * size), new Float32Array(size * size)];
   const texel = METRES * 1000 * WINDOW.size / size; // millimetres
   const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size), outer = new Float32Array(size * size), way = new Float32Array(size * size);
   let seen = 0;
-  for (const { layer, depth, width, swell, soft, roll, turn, step: slope, path } of traced()) {
+  for (const { layer, depth, width, swell, soft, roll, turn, step: slope, path } of traced(firm)) {
     const reach = max((4.6 + 2.6 * soft) * width, 3.2 * turn * (roll > 0), 4 * slope), touched = [];
     // Samples closer than a third of the half width add nothing. Each stands
     // for a short straight piece, so the floor of the crease stays even.
@@ -289,7 +300,7 @@ function* measuredCreases(size) {
       nearest[o] = Infinity;
     }
   }
-  yield* rows(size, j => {
+  if (!firm) yield* rows(size, j => {
     for (let i = 0; i < size; i++) {
       const o = j * size + i, [s, y] = chartAt(WINDOW.u + (i + .5) / size * WINDOW.size, WINDOW.v + (j + .5) / size * WINDOW.size), fine = crepe(s, y);
       // The floor of a deep line has no room for finer ones.
@@ -312,10 +323,11 @@ function filtered(texture) {
 
 const maps = new Map();
 
-/** Slopes and heights of both layers, shared by all figures of one level. */
-export function* creaseMaps(size = 1024) {
-  if (maps.has(size)) return maps.get(size);
-  const layers = yield* measuredCreases(size), slopes = new Uint8Array(4 * size * size), heights = new Uint8Array(2 * size * size);
+/** Slopes and heights of both layers, shared by all figures of one level with `firm` skin or with lines of age. */
+export function* creaseMaps(size = 1024, firm = false) {
+  const key = firm ? -size : size;
+  if (maps.has(key)) return maps.get(key);
+  const layers = yield* measuredCreases(size, firm), slopes = new Uint8Array(4 * size * size), heights = new Uint8Array(2 * size * size);
   const texel = METRES * 1000 * WINDOW.size / size, code = x => Math.round(127.5 + 127.5 * max(-1, min(1, x)));
   for (const [layer, h] of layers.entries()) yield* rows(size, j => {
     for (let i = 0; i < size; i++) {
@@ -326,13 +338,13 @@ export function* creaseMaps(size = 1024) {
     }
   });
   // Another figure may have drawn them in the meantime.
-  if (maps.has(size)) return maps.get(size);
+  if (maps.has(key)) return maps.get(key);
   const result = {
     slopes: filtered(new DataTexture(slopes, size, size, RGBAFormat)), heights: filtered(new DataTexture(heights, size, size, RGFormat)),
     // Multiply a coded slope with this to get metres per unit of UV.
     gradient: SLOPE * METRES,
   };
-  maps.set(size, result);
+  maps.set(key, result);
   return result;
 }
 
