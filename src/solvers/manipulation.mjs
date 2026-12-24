@@ -329,8 +329,11 @@ export function planManipulation(human, object, options = {}) {
     const watch = feedsWithFork ? origin.clone().add(move.support.offset) : p;
     const gaze = { target: watch.toArray(), headShare: .74, weight: ease(t / .23), headWeight: ease(t / .48) };
     const spine = pose.joints?.spine ?? {};
+    // A tall actor bends over a low counter to pick up the jar. As it
+    // comes in, straighten enough to clear the forearm across the lid.
+    const straighten = keepLid ? Math.max(0, workingLean - 18) * carry : 0;
     const lean = (spine.lean ?? 0) + workingLean * (1 - (move.approach ?? 0))
-      + on * (4 + 5 * weight + 6 * (move.effort ?? 0) - 3 * carry + bend);
+      + on * (4 + 5 * weight + 6 * (move.effort ?? 0) - 3 * carry + bend - straighten);
     const twist = (spine.twist ?? 0) - sign * on * (3 + 6 * ((move.stroke ?? 0) * effort - (move.effort ?? 0)) + face);
     const entry = { ...pose, gaze, joints: { ...pose.joints, spine: { ...spine, lean, twist } } };
     if (sip) sipping(entry, move);
@@ -440,7 +443,7 @@ export function planManipulation(human, object, options = {}) {
       // Arm clearance uses the actual fingertips, including a curled grip.
       model.apply(values);
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress,
-        holdOrientation: !held && (wall || sip || spec.pour) };
+        holdOrientation: !held && (wall || sip || spec.pour || (fit.braced && keepLid && !base)) };
       hands[side] = { open, values, part: spec.part.id };
     }
     if (support) {

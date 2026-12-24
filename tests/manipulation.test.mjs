@@ -329,10 +329,13 @@ actions.push({ name: 'pen', grip: 'quadrupod', family: 'male', hand: 'right', si
 actions.push({ name: 'waterBottle', family: 'female', hand: 'right', size: 1, build: 'lean' });
 // A broad index can cut into the cap as the palm bears down on it.
 actions.push({ name: 'waterBottle', family: 'male', hand: 'left', size: 1, build: 'athletic', live: true });
-if (folder) for (const { name, family, hand, build, size, grip, live } of actions) {
+// A deep lean puts the forearm against the chest as the jar comes in.
+actions.push({ name: 'jam', family: 'female', hand: 'right', size: 1.06, build: 'broad', stature: 'tall' });
+if (folder) for (const { name, family, hand, build, size, grip, live, stature } of actions) {
   test((grip ? grip + ' ' : '') + name + ' holds its load on the posed skin without piercing adjacent parts (' + hand + ', ' + family + ')', async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-      build, proportions: { hand: size }, level: name === 'pen' || live ? 'live' : { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+      build, stature, proportions: { hand: size }, level: name === 'pen' || live ? 'live' : { name: 'crowd', body: 'full' },
+      wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
     const object = structuredClone(OBJECTS[name]);
@@ -375,6 +378,7 @@ if (folder) for (const { name, family, hand, build, size, grip, live } of action
     const middle = (plan.contact + plan.release) / 2;
     const frame = check(middle);
     const released = check(plan.release);
+    if (stature) check(plan.contact + .25 * (plan.release - plan.contact));
     if (object.motion.rise) {
       const last = check(plan.duration);
       const [x, y] = last.moving.position;
