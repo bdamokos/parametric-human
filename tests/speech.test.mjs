@@ -57,7 +57,7 @@ test('lips open in every vowel and in the middle of s or sh', () => {
       // Lips press only where they meet. Rounding narrows them without that.
       const closed = t => {
         const { expr_lip_press, expr_lip_tuck } = sampleViseme(plan, t).morphs;
-        return Math.max(expr_lip_press / .07, expr_lip_tuck / .3);
+        return Math.max(expr_lip_press / .2 / poseSound('m').morphs.expr_lip_press, expr_lip_tuck / .3);
       };
       // A short vowel is open for a moment only, a hiss in its middle.
       const least = Math.min(...(/[sʃ]/.test(symbol) ? [.5] : [.1, .3, .5, .7, .9]).map(x => closed(start + x * (end - start))));
@@ -335,6 +335,27 @@ for (const [i, file] of files.entries()) {
         return human.mouth.opening;
       };
       for (const { phoneme, burst } of segments) if (burst) assert.ok(open(burst - 1 / 50) < .5 && open(burst + 1 / 30) > .5, [text, tempo, effort, phoneme, burst, open(burst - 1 / 50), open(burst + 1 / 30)].join(' '));
+    }
+    human.dispose();
+  });
+
+  test(file + ' opens its lips in a short vowel before p, b or m', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    const widest = (segments, effort, k) => {
+      const plan = planSpeech(segments, { effort }), { start, end } = segments[k];
+      return Math.max(...Array.from({ length: 13 }, (_, i) => {
+        human.setPose(sampleViseme(plan, start + (end - start) * i / 12));
+        return human.mouth?.opening ?? 1;
+      }));
+    };
+    for (const [text, symbol, least] of [['ə dʒˈɒb ɪz', 'ɒ', .5], ['ə tˈɛmpəl', 'ɛ', .75], ['tə ɹɪmˈɛmbɚ ðə', 'ɪ', .6], ['tə ɹɪmˈɛmbɚ ðə', 'ɛ', .75], ['ðə əmˈaʊnt', 'ə', .6]]) {
+      for (const [effort, tempo] of [['normal', 1], ['normal', 1.5], ['clear', 1]]) {
+        const segments = utter(text, { tempo }), k = segments.findLastIndex(({ phoneme }, i) => phoneme === symbol && /[pbm]/.test(segments[i + 1]?.phoneme));
+        // Next to the same vowel before sounds that leave the lips alone.
+        const free = segments.map((s, i) => i > k && /[pbm]/.test(s.phoneme) ? { ...s, phoneme: 'd' } : s);
+        const share = widest(segments, effort, k) / widest(free, effort, k);
+        assert.ok(share > (tempo > 1 ? least : Math.max(.75, least)), [text, symbol, effort, tempo, share].join(' '));
+      }
     }
     human.dispose();
   });

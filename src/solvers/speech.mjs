@@ -13,7 +13,8 @@ const even = (w, start) => start * w / (1 - w + start * w);
 const HOLD = .045;      // Longer than one frame at 24 fps.
 const PRESS = .3;       // Pressed lips take this share of their opening to let go of each other,
 const SHUT = .065;      // so they meet this long before they part, or HOLD where sounds crowd
-const BRIEF = .06;      // and after a vowel shorter than this, which would go under.
+const BRIEF = .1;       // and after a vowel up to this long, which would go under.
+const STRESSED = .8;    // Closing may take this share of a stressed vowel, and all of another.
 const LOOKAHEAD = .3;   // Rounding starts this early, if nothing stands in its way.
 const MERGE = .1;       // Lips that close twice within this time stay closed.
 // Lips reach their peak speed at 17 times their travel per second on the way in and
@@ -174,21 +175,22 @@ function gestures(sounds, wanted, slow, attack, release, { room = () => Infinity
   const list = [];
   let voiced = true;
   for (const [i, sound] of sounds.entries()) {
-    const [kind, depth = 1] = wanted(sound) ?? [];
+    const past = sounds[i - 1], [kind, depth = 1] = wanted(sound) ?? [];
     if (!kind) {
       voiced ||= Boolean(sound.vowel) || Boolean(sound.pause);
       continue;
     }
     const length = sound.end - sound.start, last = list.at(-1);
-    const before = i ? room(sounds[i - 1]) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1]) : Infinity;
-    // A hiss is loud to its end.
-    const hiss = before < Infinity && sounds[i - 1].teeth, at = sound.start - (hiss ? 0 : .01);
+    const before = i ? room(past) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1]) : Infinity;
+    const brief = kind === 'seal' && Boolean(past?.vowel) && sound.start - past.start <= BRIEF;
+    // A hiss is loud to its end, and a short vowel needs all of its time.
+    const hiss = before < Infinity && past.teeth, at = sound.start + (hiss ? 0 : brief ? .005 : -.01);
     const until = sound.burst ?? max(sound.start + length * sound.until, hiss ? at + HOLD : -Infinity);
     if (last?.kind === kind && !voiced && at - last.until < MERGE) {
       last.until = max(last.until, until);
       last.depth = max(last.depth, depth);
       last.release = min(after, sound.release ?? release * slow);
-    } else list.push({ kind, depth, brief: Boolean(sounds[i - 1]?.vowel) && sound.start - sounds[i - 1].start < BRIEF, at: kind === 'seal' ? min(at, until - HOLD) : at, until, hiss, attack: min(before, attack * slow), release: min(after, sound.release ?? release * slow) });
+    } else list.push({ kind, depth, brief, at: kind === 'seal' ? min(at, until - HOLD) : at, until, hiss, attack: min(before, past?.vowel && past.stress ? max(QUICK, STRESSED * before) : Infinity, attack * slow), release: min(after, sound.release ?? release * slow) });
     voiced = false;
   }
   // Least movement that keeps the order: pool neighbours that overlap.
