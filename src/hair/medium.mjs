@@ -6,6 +6,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { worldPoint } from '../math.mjs';
+import { closestOnTriangle } from '../shared/closest.mjs';
 import { cap, defineStyle, fringe, hairlineHeight, lock, meander, openParting, partedCover, stations as spaced, tau, temple, v } from './kit.mjs';
 import { brow } from './brow.mjs';
 import { scalpOf as skinOf } from './short.mjs';
@@ -41,41 +42,47 @@ function skin(figure, fit) {
   }
   const at = i => v().fromArray(points, 3 * i), cell = value => Math.floor(value / grid);
   const key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
-  const faces = [], normals = Array.from({ length: count }, () => v(0, 0, 0)), cells = new Map();
+  const faces = [], corners = [], boxes = [], normals = Array.from({ length: count }, () => v(0, 0, 0)), cells = new Map();
   for (let k = 0; k < index.length; k += 3) {
     const ids = [index[k], index[k + 1], index[k + 2]], face = new Triangle(...ids.map(at));
     const low = face.a.clone().min(face.b).min(face.c), high = face.a.clone().max(face.b).max(face.c);
     if (high.y < -380 || low.y > 170 || face.getArea() < 1e-6) continue;
     const normal = face.getNormal(v()).multiplyScalar(face.getArea());
     for (const i of ids) normals[i].add(normal);
-    faces.push({ face, ids, low, high, query: 0 });
+    const n = faces.push({ face, ids }) - 1;
+    corners.push(...face.a, ...face.b, ...face.c);
+    boxes.push(...low, ...high);
     for (let x = cell(low.x); x <= cell(high.x); x++) for (let y = cell(low.y); y <= cell(high.y); y++) for (let z = cell(low.z); z <= cell(high.z); z++) {
       const k = key(x, y, z);
       if (!cells.has(k)) cells.set(k, []);
-      cells.get(k).push(faces.at(-1));
+      cells.get(k).push(n);
     }
   }
+  const facets = Float64Array.from(corners), box = Float64Array.from(boxes), asked = new Int32Array(faces.length);
   // Signed distance to the skin, exact within one cell of it, with the way
   // out. Further away it only says so. Smooth normals decide which side a
   // point is on, so the thin rim of an ear has no false inside.
-  const q = v(), weights = v(), foot = v();
+  const q = [0, 0, 0], weights = v(), foot = v();
   let query = 0;
   function probe(p) {
+    const { x: px, y: py, z: pz } = p, cx = cell(px), cy = cell(py), cz = cell(pz);
     let best = grid * grid, hit = null;
     query++;
-    const cx = cell(p.x), cy = cell(p.y), cz = cell(p.z);
     for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) {
-      for (const entry of cells.get(key(x, y, z)) ?? []) {
-        if (entry.query === query) continue;
-        entry.query = query;
+      const list = cells.get(key(x, y, z));
+      if (list) for (let i = 0; i < list.length; i++) {
+        const n = list[i], o = 6 * n;
+        if (asked[n] === query) continue;
+        asked[n] = query;
         // No point of a face is nearer than the box around it.
-        const { low, high } = entry, aside = Math.max(low.x - p.x, 0, p.x - high.x), under = Math.max(low.y - p.y, 0, p.y - high.y), behind = Math.max(low.z - p.z, 0, p.z - high.z);
+        const aside = Math.max(box[o] - px, 0, px - box[o + 3]), under = Math.max(box[o + 1] - py, 0, py - box[o + 4]), behind = Math.max(box[o + 2] - pz, 0, pz - box[o + 5]);
         if (aside * aside + under * under + behind * behind >= best) continue;
-        const d = entry.face.closestPointToPoint(p, q).distanceToSquared(p);
+        closestOnTriangle(facets, 9 * n, px, py, pz, q);
+        const dx = q[0] - px, dy = q[1] - py, dz = q[2] - pz, d = dx * dx + dy * dy + dz * dz;
         if (d >= best) continue;
         best = d;
-        hit = entry;
-        foot.copy(q);
+        hit = faces[n];
+        foot.fromArray(q);
       }
     }
     if (!hit) return { gap: grid, out: null };

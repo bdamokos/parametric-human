@@ -8,7 +8,7 @@ import { planHandshape, readHandshape } from './handshapes.mjs';
 import { gripTarget, solveFingerGrasp } from './hand-ik.mjs';
 import { partDistance } from './part-distance.mjs';
 import { clamp, DEG, finite, triple } from './vectors.mjs';
-import { ease, vec } from './object-motion.mjs';
+import { vec } from './object-motion.mjs';
 
 const basis = (a, b) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(a, b, a.clone().cross(b)));
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
@@ -142,11 +142,19 @@ function wrap({ skin, scale, size, side, spec }) {
   const turn = handFrame(model, along, normal);
   const centre = vec(center).addScaledVector(radial, offset * (horizontal ? -model.sign : 1));
   if (spec.shallow) return pull(skin, scale, centre, radius);
-  const wrist = centre.addScaledVector(along, -.9 * size).addScaledVector(normal, -radius - .23 * size);
+  const wrist = centre.clone().addScaledVector(along, -.9 * size).addScaledVector(normal, -radius - .23 * size);
   solveFingerGrasp(model.skeleton, side, { type: 'cylinder', radius });
   const values = model.measure();
   const held = [0, 1, 2, 3, 4];
   const retreat = normal.clone().multiplyScalar(-.042).addScaledVector(along, -.077);
+  if (spec.steady) {
+    // Oppose the fingers across the wall, with the thumb high on the
+    // bottle. A contact near the base of the thumb leaves its tip free.
+    const out = along.clone().negate().addScaledVector(normal, .34).normalize();
+    const point = centre.addScaledVector(radial, .32 * size).addScaledVector(out, radius);
+    const spots = [{ place: 'thumb.pad', point, normal: out, slide: .7 }];
+    return { wrist, turn, values, normal, held, retreat, spots, open: mix(values, restingHand(model), .74) };
+  }
   // A diagonal drinking grip points uphill. Back the hand out beside
   // the glass without following that slope down through the table.
   if (spec.liftToFace && !horizontal) retreat.y = Math.max(0, retreat.y);
@@ -437,7 +445,43 @@ function seatPalm(skin, distance, scale, wrist, normal) {
 // A pinch must separate on both sides of the key before it can slide
 // off the bow. Use the same wrist path when fitting and playing it.
 export function withdrawal(open, separate = false) {
-  return separate ? ease((open - .32) / .68) : open * open;
+  return separate ? clamp((open - .18) / .82, 0, 1) : open * open;
+}
+
+// A clearance solve can put most of a curl in one short interval. Give
+// each interval enough time for its fastest joint and the wrist together.
+// A free reach can take longer. A transfer on a turning cap has a
+// fixed window, so reserve time for the motion before easing its ends.
+function pace(knots, seconds, fingerSpeed = 10, fixed = false) {
+  const times = [0];
+  for (let i = 1; i < knots.length; i++) {
+    const a = knots[i - 1], b = knots[i];
+    let dt = Math.max(a.position.distanceTo(b.position) / .8, a.quaternion.angleTo(b.quaternion) / 7);
+    for (let j = 0; j < a.digits.length; j++)
+      dt = Math.max(dt, Math.abs(b.digits[j] - a.digits[j]) / fingerSpeed);
+    times.push(times[i - 1] + dt);
+  }
+  const total = times.at(-1);
+  if (fixed && total > seconds)
+    throw new GripError('Not enough time to change grip on this cap without exceeding joint speeds.');
+  // The quintic reach has a peak slope of 1.875. On a cap, ramp up
+  // and down for at most a quarter of the window each, cruising between.
+  const duration = fixed ? seconds : Math.max(1.875 * total, seconds);
+  const ramp = fixed ? clamp(1 - total / duration, 0, .25) : 0;
+  const travel = duration * (fixed ? 1 - ramp : 1 / 1.875);
+  const steps = knots.length - 1;
+  for (let i = 1; i <= steps; i++) times[i] += (travel - total) * i / steps;
+  function at(u) {
+    if (u <= 0 || u >= 1) return u;
+    if (ramp) {
+      const edge = Math.min(u, 1 - u);
+      const along = edge < ramp ? edge * edge / (2 * ramp) : edge - ramp / 2;
+      u = u < .5 ? along / (1 - ramp) : 1 - along / (1 - ramp);
+    }
+    const t = u * times[steps], i = times.findIndex(v => v >= t);
+    return (i - 1 + (t - times[i - 1]) / (times[i] - times[i - 1])) / steps;
+  }
+  return { duration, at };
 }
 
 // Opening is planned backwards. Uncurl before drawing the wrist away,
@@ -465,72 +509,106 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
     if (overhang) clearance = .0015 * Math.min(1, 2 * u) / scale;
     if (spec.style === 'lateral') clearance = .0008 * Math.min(1, 3 * u) / scale;
     from.copy(wrist).addScaledVector(retreat, withdrawal(u, separate));
-    const wish = mix(values, open, Math.min(1, u * 1.65));
+    const wish = mix(values, open, separate ? u : Math.min(1, u * 1.65));
+    if (separate) {
+      // Separate the two pads slightly first. Straighten the index
+      // during withdrawal. The other three fingers need not spread.
+      for (const { index, digit } of skin.model.angles) {
+        const amount = digit === 'thumb' ? Math.min(1, 2 * u) : digit === 'index' ? u : 0;
+        wish[index] = values[index] + amount * (open[index] - values[index]);
+      }
+    }
     relax(skin, current, wish, [], { steps: 6, stride: .09, object: { distance } });
     path.push(current.slice());
   }
-  return u => {
+  const clock = pace(path.map((digits, i) => ({ digits, quaternion: turn,
+    position: wrist.clone().addScaledVector(retreat, withdrawal(i / steps, separate)) })),
+    separate ? .65 : spec.steady ? .72 : .51, separate ? 5 : spec.steady ? 6 : 10);
+  const fingers = u => {
     const t = u * (path.length - 1), i = Math.min(Math.floor(t), path.length - 2);
     return mix(path[i], path[i + 1], t - i);
   };
+  return Object.assign(fingers, { clock });
 }
 
 // Changing from the side of the folded index to its fingertip sweeps the
 // knuckle across the neck. Fit that arc just as we do the closing hand.
 // The cap is round so the changing turn about its axis cancels out.
-export function changePinch(fit, spread) {
+export function changePinch(fit, seconds) {
   const { model, loose, spec: { part } } = fit;
   const skin = handSkin(model.skeleton, model.side), scale = model.hand.getWorldScale(new Vector3()).x;
-  // The grip is unloaded during the change. Leave a small clearance
-  // around the skirt for the curved path between finger poses.
-  const clearance = .0006;
-  const neck = { ...part, radius: part.radius + clearance,
-    center: vec(part.center ?? [0, 0, 0]).add(new Vector3(0, -.05, 0)).toArray(), height: part.height + .10 + 2 * clearance };
-  // Carry the index around the rim. A straight line between the two
-  // bearing points would follow a chord through the cap.
-  const bearing = (grip, name) => {
+  const centre = vec(part.center ?? [0, 0, 0]), pad = patch(skin, 'thumb.pad');
+  const neck = { ...part, center: centre.clone().add(new Vector3(0, -.05, 0)).toArray(), height: part.height + .10 };
+  if (fit.spec.varied) {
+    // On the unloaded return the two pads spread around the same
+    // axis. Fit the open posture on a sleeve 8 mm outside the skirt.
+    const sleeve = { ...neck, radius: neck.radius + .008, height: neck.height + .016 };
+    const distance = surface([sleeve], loose.wrist, loose.turn, scale);
+    fit.unloaded = loose.values.slice();
+    relax(skin, fit.unloaded, loose.values, [], { steps: 20, stride: .09, object: { distance, held: [0, 1] } });
+  }
+  // Pivot about the thumb as the side of the folded index rolls onto
+  // its tip. Interpolating the wrist instead would lift both fingers.
+  function thumb(grip) {
     poseSkin(skin, grip.values);
-    return patchPoint(skin, patch(skin, name)).applyQuaternion(grip.turn).multiplyScalar(scale)
-      .add(grip.wrist).sub(vec(part.center ?? [0, 0, 0])).setY(0).normalize();
-  };
-  const outside = bearing(fit, 'index.middle.radial').add(bearing(loose, 'index.pad')).normalize();
-  const shape = (u, open) => {
-    const wrist = grip => grip.wrist.clone().addScaledVector(grip.retreat, open * open);
-    const position = wrist(fit).lerp(wrist(loose), u);
-    // Open the index away from the thumb before rolling onto its pad.
-    // Interpolating a folded finger straight to the pinch sweeps the
-    // middle joint through the axis of the neck.
-    const arc = 4 * u * (1 - u);
-    position.addScaledVector(outside, arc * part.radius);
-    position.y += arc * part.radius;
-    const digits = mix(fit.fingers(open), loose.fingers(open), u);
+    return patchPoint(skin, pad).applyQuaternion(grip.turn).multiplyScalar(scale).add(grip.wrist).sub(centre);
+  }
+  const start = thumb(fit), end = thumb(loose);
+  const steps = 24;
+  const knots = Array.from({ length: steps + 1 }, (_, i) => {
+    const u = i / steps, arc = 4 * u * (1 - u);
+    const quaternion = fit.turn.clone().slerp(loose.turn, u);
+    const digits = mix(fit.values, loose.values, u);
     for (const [control, degrees] of [['index.pip', 20], ['index.spread', 12]]) {
       const joint = model.find[control];
       digits[joint.index] = Math.max(joint.low, digits[joint.index] - arc * degrees * DEG);
     }
-    return { position, quaternion: fit.turn.clone().slerp(loose.turn, u), digits };
-  };
-  const steps = 24;
-  const knots = Array.from({ length: steps + 1 }, (_, i) => shape(i / steps, spread));
-  let path = knots.map(({ digits }) => digits);
-  // An isolated fit can clear the top on one sample and the side on
-  // the next. Smooth the angles between neighbours and solve for
-  // clearance again so that the finger goes around the corner.
-  for (const n of [12, 5, 5]) {
-    path = knots.map(({ position, quaternion, digits }, i) => {
-      if (!i || i === steps) return digits;
-      const wish = mix(path[i - 1], path[i + 1], .5);
-      const current = wish.slice(), distance = surface([neck], position, quaternion, scale);
-      relax(skin, current, wish, [], { steps: n, stride: .09, object: { distance } });
-      return current;
-    });
+    const target = start.clone().lerp(end, u);
+    const radius = (1 - u) * Math.hypot(start.x, start.z) + u * Math.hypot(end.x, end.z);
+    const y = target.y;
+    target.setY(0).setLength(radius).setY(y);
+    poseSkin(skin, digits);
+    const position = target.add(centre).addScaledVector(patchPoint(skin, pad).applyQuaternion(quaternion), -scale);
+    return { position, quaternion, digits };
+  });
+  // Keep the thumb seated as the other fingers clear the neck. Use
+  // neighbours as the preferred pose to avoid snapping over an edge.
+  for (const iterations of [12, 5, 5]) {
+    const path = knots.map(k => k.digits);
+    for (let i = 1; i < steps; i++) {
+      const knot = knots[i], wish = mix(path[i - 1], path[i + 1], .5);
+      const distance = surface([neck], knot.position, knot.quaternion, scale);
+      knot.digits = wish.slice();
+      relax(skin, knot.digits, wish, [], { steps: iterations, stride: .09, object: { distance, held: [0] } });
+    }
   }
-  const corrections = path.map((digits, i) => digits.map((v, j) => v - knots[i].digits[j]));
-  return (u, open) => {
-    const grasp = shape(u, open), k = u * steps, i = Math.min(steps - 1, Math.floor(k));
-    const delta = mix(corrections[i], corrections[i + 1], k - i);
-    grasp.digits = grasp.digits.map((v, j) => v + delta[j]);
-    return grasp;
+  function between(a, b, u) {
+    return { position: a.position.clone().lerp(b.position, u),
+      quaternion: a.quaternion.clone().slerp(b.quaternion, u), digits: mix(a.digits, b.digits, u) };
+  }
+  // An index moving from the top to the side can cut through the rim
+  // between two sound fits. Only split those intervals, then budget
+  // time for the correction just like the rest of the motion.
+  const path = [knots[0]];
+  function append(a, b, depth = 0) {
+    if (depth < 3) {
+      const mid = between(a, b, .5);
+      poseSkin(skin, mid.digits);
+      const distance = surface([neck], mid.position, mid.quaternion, scale);
+      if (skin.members[1].some(j => distance(skin.posed, 3 * j).gap * scale < -.0007)) {
+        relax(skin, mid.digits, mid.digits.slice(), [], { steps: 10, stride: .09, object: { distance, held: [0] } });
+        append(a, mid, depth + 1);
+        append(mid, b, depth + 1);
+        return;
+      }
+    }
+    path.push(b);
+  }
+  for (let i = 1; i < knots.length; i++) append(knots[i - 1], knots[i]);
+  const clock = pace(path, seconds, 10, true);
+  return u => {
+    const k = clock.at(u) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(k));
+    return between(path[i], path[i + 1], k - i);
   };
 }
 
