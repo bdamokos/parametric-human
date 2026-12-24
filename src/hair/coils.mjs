@@ -271,8 +271,8 @@ function haze(hair, fit, low, random, depth, count) {
     const side = normal.clone().cross(v(cos(spin), sin(spin) * .7, sin(spin))).normalize();
     const axis = side.clone().cross(normal).multiplyScalar(.9 * random()).add(normal).normalize();
     // A few separate hairs each: a denser one would stand there like a leaf.
-    const half = (.3 + .25 * random()) * size;
-    strip(hair.cards, random, i % 5 ? 3 : 2, [0, 1].map(s => ({ centre: p.clone().addScaledVector(axis, size * s), across: side.clone().multiplyScalar(half) })));
+    const half = (.22 + .2 * random()) * size;
+    strip(hair.cards, random, 3, [0, 1].map(s => ({ centre: p.clone().addScaledVector(axis, size * s), across: side.clone().multiplyScalar(half) })));
   }
 }
 
@@ -887,7 +887,7 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low, figure }) => {
   coils(crown, fit, low, generator(211), {
     depth, count: 280, radius: 4, pitch: 7.2, band: 4.2, splay: .75, core: .6, tufts: 3300, tuft: .68, overhang: .5, tuck: true, mixed: 1, shade: .34, bed: .88,
   });
-  haze(crown, fit, low, generator(811), depth, 3000);
+  haze(crown, fit, low, generator(811), depth, 3900);
   coilyEdge(crown, fit, low, { count: 3900, depth: 32 });
   clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
 }, { ...coily, cards: (studio, low) => nap(studio, low, true) });

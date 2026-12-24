@@ -71,7 +71,7 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 45,500 | 77,100 | 14,600 | 16,000 | 5,600 |
+| `afro` | Rounded afro | – | 47,400 | 78,900 | 14,800 | 16,000 | 5,600 |
 | `short_curls` | Short tapered curls | – | 42,100 | 95,100 | 12,800 | 15,700 | 5,500 |
 | `twist_out` | Twist-out | – | 37,500 | 82,200 | 11,700 | 16,000 | 5,600 |
 | `curly_bob` | Curly bob | `curly` | 25,400 | 66,600 | 10,100 | 31,200 | 11,700 |
