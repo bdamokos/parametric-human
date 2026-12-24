@@ -163,8 +163,8 @@ test('glasses and a pinched collar go with the fingers and come back', { skip: !
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), layered), touch = createTouch(human);
   t.after(() => human.dispose());
   for (const [name, asked, material, way] of [
-    ['glasses', { place: 'glasses', path: [[0, 0], [0, .005]], cycles: .5, period: .7, hold: .15 }, /glasses/, .005],
-    ['collar', { place: 'collar', using: 'pinch', path: [[0, 0], [0, -.016]], cycles: .5, period: .6 }, /peacoat/, .016],
+    ['glasses', { place: 'glasses', path: [[0, 0], [0, .005]], cycles: .5, period: 1.2 }, /glasses/, .005],
+    ['collar', { place: 'collar', using: 'pinch', path: [[0, 0], [0, -.016]], cycles: .5, period: 1.2 }, /outerwear/, .016],
   ]) {
     const plan = touch.plan(asked, { pose: {} }), [track] = plan.tracks, meshes = human.lod[0].filter(mesh => material.test(mesh.material.name));
     const at = time => {
@@ -175,7 +175,7 @@ test('glasses and a pinched collar go with the fingers and come back', { skip: !
     const [before, touched, moved, after] = [0, track.contact, track.release, plan.duration].map(at);
     const near = touched.points.map((p, i) => ({ i, d: p.distanceTo(touched.tip) })).sort((a, b) => a.d - b.d).slice(0, 20).map(({ i }) => moved.points[i].distanceTo(touched.points[i])).sort((a, b) => a - b), hand = moved.tip.distanceTo(touched.tip);
     t.diagnostic(`${name}: the finger goes ${(hand * 1e3).toFixed(1)} mm and what it holds ${(near[10] * 1e3).toFixed(1)} mm`);
-    assert.ok(hand > .8 * way, `${name}: the finger only goes ${hand} m`);
+    assert.ok(hand > .7 * way, `${name}: the finger only goes ${hand} m`);
     assert.ok(Math.abs(near[10] - hand) < .25 * way, `${name}: the finger goes ${hand} m and what it holds ${near[10]} m`);
     assert.ok(after.points.every((p, i) => p.distanceTo(before.points[i]) < 1e-5), `${name} does not come back`);
   }

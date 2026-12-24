@@ -232,10 +232,18 @@ export function createTouch(figure) {
   }
   function along(at, [x, y], { up, across }) {
     if (!x && !y) return at;
-    const point = at.point.clone().addScaledVector(across, x).addScaledVector(up, y);
-    if (at.kind === 'air' || at.held) return { ...at, point };
-    const hit = leave(at.parts, point.addScaledVector(at.normal, -.025), at.normal, .06, carries);
-    return hit ? spot(hit, at) : at;
+    const way = v().addScaledVector(across, x).addScaledVector(up, y);
+    if (at.kind === 'air' || at.held) return { ...at, point: way.add(at.point) };
+    // In short steps, because a body is round.
+    const steps = Math.ceil(way.length() / .025), step = v();
+    let here = at;
+    for (let i = 0; i < steps; i++) {
+      step.copy(way).addScaledVector(here.normal, -way.dot(here.normal)).setLength(way.length() / steps);
+      const hit = leave(at.parts, step.add(here.point).addScaledVector(here.normal, -.025), here.normal, .06, carries);
+      if (!hit) break;
+      here = spot(hit, at);
+    }
+    return here;
   }
 
   // Glasses or a hearing device may sit on the place. Look for the closest
