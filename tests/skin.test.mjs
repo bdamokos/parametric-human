@@ -100,6 +100,22 @@ if (folder) test('living skin on a real base', async t => {
     h.dispose();
   });
 
+  await t.test('the skin of the head runs into that of the neck where their maps are cut', () => {
+    const h = make({ level: 'live', skinHex: '#d9a588' }), { position, uv, color, skinZone, skinFlow } = bodyOf(h).geometry.attributes, heads = new Map();
+    const key = i => [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)).join();
+    const face = i => onHead(uv.getX(i), uv.getY(i)), inMouth = i => uv.getX(i) > .75 && uv.getY(i) > .86;
+    for (let i = 0; i < position.count; i++) if (face(i)) heads.set(key(i), i);
+    let met = 0;
+    for (let i = 0; i < position.count; i++) {
+      const other = !face(i) && !inMouth(i) ? heads.get(key(i)) : undefined;
+      if (other === undefined) continue;
+      met++;
+      for (const a of [color, skinZone, skinFlow]) for (let c = 0; c < a.itemSize; c++) close(a.getComponent(i, c), a.getComponent(other, c), .004);
+    }
+    assert.ok(met > 100, met + ' vertices on the cut');
+    h.dispose();
+  });
+
   await t.test('folds open where an expression presses the skin, and only there', async () => {
     // A layer of lines, across the face (0) or down it (1), and a box of the face map.
     const places = { forehead: [0, [0, .15], [.1, .25]], frown: [1, [0, .035], [.24, .32]], eye: [0, [.165, .22], [.3, .4]], fold: [1, [.06, .14], [.46, .56]], lips: [1, [0, .05], [.5, .62]] };
