@@ -97,7 +97,10 @@ function gaps(human) {
 const bases = process.env.HUMAN_BASES;
 if (!bases) test('hands lie on dressed laps', { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
 else for (const [file, recipe, past = {}] of [
-  ['male', { wardrobe: ['oxford_shirt', 'chinos', 'jacket'] }],
+  // The sleeve of a coat ends at the base of the thumb. Its cuff carries the wrist,
+  // so the hand tips on to its fingers: the palm is 6.7 mm up, and 2.5 with a cuff
+  // that ends 35 mm higher.
+  ['male', { wardrobe: ['oxford_shirt', 'chinos', 'jacket'] }, { hand_l: .008, hand_r: .008 }],
   ['female', { build: 'broad', wardrobe: ['hoodie', 'jeans'] }],
   // The left thumb reaches past the tail of this shirt and stays straight there.
   ['female', { wardrobe: ['oxford_shirt', 'pleated_skirt'] }, { thumb_03_l: .025 }],

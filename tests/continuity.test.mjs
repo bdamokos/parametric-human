@@ -22,7 +22,7 @@ import { random, twister, utter } from './support/speech.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const human = assembleHuman(syntheticHuman()), { skeleton } = human, posed = posing(human), body = () => places(human);
-const stairs = rise => groundStairs({ rise, run: .29, count: 3, start: 1 });
+const stairs = (rise, count = 3) => groundStairs({ rise, run: .29, count, start: 1 });
 for (const [name, options] of Object.entries({
   'a walk': { targetPos: { x: 1, z: 3 }, targetYaw: 1.4 }, 'a side step': { targetPos: { x: .2, z: .08 } },
   'a turn on the spot': { targetPos: { x: 0, z: 0 }, targetYaw: Math.PI }, 'a brisk walk': { targetPos: { x: 0, z: 4 }, speed: 1.65 },
@@ -32,8 +32,8 @@ for (const [name, options] of Object.entries({
 });
 
 for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with a hand on the rail: ' + grip, () => {
-  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground: stairs(.17) });
-  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.41, 1.58], [-.36, 1.41, 2]], grip });
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.5 }, ground: stairs(.17, 5) });
+  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.75, 2.16], [-.36, 1.75, 2.56]], grip });
   assert.equal(plan.holds.length > 1, grip === 'hold');
   smooth('rail', posed(t => (evaluateLocomotionPose(skeleton, route, t), evaluateHandrail(skeleton, plan, t))), { to: route.duration, step: 1 / 30, ...walking });
 });

@@ -99,15 +99,16 @@ function holdRail(seconds) {
 }
 ```
 
-Up a stair the hand reaches ahead, holds while the body climbs after it and moves on before the elbow is far behind, once for every two steps of an even climb. Down a stair and on the level, someone sure of foot lets a loose hand run along the rail, a little ahead of the body, and someone who needs the rail holds on. Downwards the rail falls away ahead, so the holds are shorter and more frequent.
+Up a stair the hand comes to the rail beside the walking body, glides on with it and closes. It holds while the body climbs past, then lifts about 3 cm and takes the next hold in 0.4 to 0.6 s, with the elbow well bent. Down a stair and on the level a loose hand runs along the rail a little ahead of the body. As a foot lets the body down the hand slows and closes, harder for someone who needs the rail. No two holds are quite alike.
 
-During a hold the wrist stays where it is. All four fingers close until they touch the rail, and loosen as the hand moves on. It does that while both feet are down, as far as its reach allows. At the end of the rail the hand lets go while it is still ahead of the hip, comes in beside the rail and drops back to its swing. The feet, trunk and other arm are untouched.
+During a hold the wrist stays where it is. All four fingers close until they touch the rail, and loosen as the hand moves on. Someone with a weak leg or poor balance moves the hand while both feet are down. The last hold ends beside the body, and the hand goes straight into its swing. The feet, trunk and other arm are untouched.
 
-- `grip` is `'slide'` or `'hold'`. By default a hand holds up a stair. Elsewhere the walker of the route decides: a weaker leg, `strength` below 1.1 or `balance` below 0.7 holds on. Step over step down a stair a hold lasts about a third of a second, so `'slide'` looks calmer.
+- `grip` is `'slide'` or `'hold'` for the whole rail. By default a hand holds up a stair and slides elsewhere. Step over step down a stair a hold lasts about a third of a second, so `'slide'` looks calmer.
+- `seed` varies the holds. `variability` runs from 0, all alike, to 3.
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
 - `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.
 - Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. A rail beside the body that is too high or too low for it throws a `RangeError` that says by how much. The highest is about 1 m on the way up, 1.05 m on the way down and 1.2 m on the level. For a woman of 1.50 m it is 0.9, 0.95 and 1.05 m.
-- `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `from` and `until` in seconds. A sliding hand has one. It is empty when the rail is too far to the side.
+- `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `touch`, `from` and `until` in seconds: the hand reaches the rail, takes hold and lets go. A sliding hand has one. It is empty when the rail is too far to the side.
 - `evaluateHandrail` returns `hold`, the number of the current hold or `null` while the hand moves, and `miss`, the distance in metres between wrist and target.
 
 The rail does not change the steps, and `assessRoute` takes no weight off the legs for it.
@@ -175,7 +176,7 @@ Processor time for a dressed figure on an Intel Core Ultra 9 185H, routes of 4 t
 | `evaluateLocomotionPose`, first call on a route | 40 to 330 ms |
 | `evaluateLocomotionPose`, any later call | 5 to 10 ms, nearly all to keep the arms clear of the clothes. 0.2 to 0.4 ms with `armSwing: false`. |
 | `evaluateHandrail` | 2 ms |
-| `planHandrail` | 200 to 450 ms |
+| `planHandrail` | 100 to 450 ms |
 | `assessRoute` | 80 to 280 ms |
 
 Plan and assess before the walk starts, not between two frames. A plan holds functions and belongs to one skeleton, so pose it in the thread that made it. The solver moves the skeleton, so every level of detail and every garment follows the same steps.

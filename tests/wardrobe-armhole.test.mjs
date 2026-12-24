@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { Box3, Triangle, Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 
@@ -154,6 +154,68 @@ function sewnPieces({ trims, joint, index, cut, pose }) {
   });
 }
 
+// Crests, letters, badges and pockets on the left of the chest: the parts of
+// each mesh whose faces hang together, up to the size of a hand.
+function chestPieces({ trims, joint }) {
+  return trims.flatMap(mesh => {
+    const { index: { array: index }, attributes: { position } } = mesh.geometry, first = new Map(), p = new Vector3();
+    const next = Array.from({ length: position.count }, (_, i) => {
+      const key = p.fromBufferAttribute(position, i).toArray().map(v => Math.round(1e5 * v)).join();
+      return first.get(key) ?? (first.set(key, i), i);
+    });
+    const top = i => { while (next[i] !== i) i = next[i] = next[next[i]]; return i; };
+    for (let k = 0; k < index.length; k += 3) for (const j of [1, 2]) next[top(index[k])] = top(index[k + j]);
+    const faces = Map.groupBy(Array.from({ length: index.length / 3 }, (_, f) => 3 * f), k => top(index[k]));
+    return [...faces.values()].map(faces => ({ mesh, faces })).filter(({ faces }) => {
+      const box = new Box3();
+      for (const k of faces) for (const j of [0, 1, 2]) box.expandByPoint(p.fromBufferAttribute(position, index[k + j]));
+      return box.min.x > .02 && box.max.x < joint.x && box.min.z > joint.z + .03 && box.max.y < joint.y + .03 && box.min.distanceTo(box.max) < .2;
+    });
+  });
+}
+
+// Square centimetres of each piece that somebody in front of the figure sees.
+function inSight({ mesh, trims, joint }, pieces) {
+  const size = .002, wide = 150, high = 200, depth = new Float64Array(wide * high).fill(-9), seen = new Int32Array(wide * high).fill(-1);
+  for (const cloth of [mesh, ...trims]) {
+    const { index: { array: index }, attributes: { position } } = cloth.geometry, faces = new Int32Array(index.length / 3).fill(-1);
+    pieces.forEach((piece, n) => { if (piece.mesh === cloth) for (const k of piece.faces) faces[k / 3] = n; });
+    const at = Array.from({ length: position.count }, (_, i) => {
+      const p = cloth.localToWorld(cloth.getVertexPosition(i, new Vector3()));
+      return p.set(p.x / size, (p.y - joint.y) / size + .75 * high, p.z);
+    });
+    for (let f = 0; f < faces.length; f++) {
+      const [a, b, c] = [0, 1, 2].map(j => at[index[3 * f + j]]), area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+      if (!area) continue;
+      const ends = axis => [Math.ceil(Math.min(a[axis], b[axis], c[axis])), Math.floor(Math.max(a[axis], b[axis], c[axis]))], [left, right] = ends('x'), [low, up] = ends('y');
+      for (let y = Math.max(0, low); y <= Math.min(high - 1, up); y++) for (let x = Math.max(0, left); x <= Math.min(wide - 1, right); x++) {
+        const u = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / area, v = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / area;
+        const z = a.z + u * (b.z - a.z) + v * (c.z - a.z), cell = y * wide + x;
+        if (u < 0 || v < 0 || u + v > 1 || z <= depth[cell]) continue;
+        depth[cell] = z;
+        seen[cell] = faces[f];
+      }
+    }
+  }
+  return pieces.map((_, n) => seen.reduce((sum, piece) => sum + (piece === n), 0) * (100 * size) ** 2);
+}
+
+// Cloth that a raised arm pushes together on the chest folds over a crest, of
+// which .2 showed. What is sewn on beside the collarbone tilts with it, and half
+// of a tab there still shows.
+function wholePieces(cloth) {
+  const pieces = chestPieces(cloth);
+  cloth.pose(lowered);
+  const rest = inSight(cloth, pieces);
+  for (const arm of raised) {
+    cloth.pose(arm);
+    inSight(cloth, pieces).forEach((area, n) => {
+      if (rest[n] < 1) return;
+      assert.ok(area > .45 * rest[n], `${(area / rest[n]).toFixed(2)} of a piece of ${rest[n].toFixed(0)} cm² shows at ${JSON.stringify(arm)}`);
+    });
+  }
+}
+
 // Her chest and steeper shoulders are the harder case, so he takes turns.
 test('cloth round the armhole keeps its shape when the arm goes up', { skip }, async t => {
   for (const file of bases) {
@@ -164,6 +226,7 @@ test('cloth round the armhole keeps its shape when the arm goes up', { skip }, a
         await t.test('the colour seam stays a line', () => colourSeam(cloth));
         await t.test('the hem stays even', () => evenHem(cloth));
         await t.test('nothing sewn on it sinks in', () => sewnPieces(cloth));
+        await t.test('crests and pockets stay in sight', () => wholePieces(cloth));
         cloth.figure.dispose();
         cloth = null; // Node keeps the functions of all subtests until the file ends
         if (!garment.sleeve) return;

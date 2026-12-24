@@ -151,6 +151,19 @@ test('soft ground gives way under the weight and keeps the prints', () => {
   human.dispose();
 });
 
+test('on a stair the trunk comes over the leg that carries it, also when the other foot only joins', () => {
+  const { skeleton } = assembleHuman(syntheticHuman()), at = n => skeleton.getBoneByName(n).getWorldPosition(new Vector3());
+  for (const [rise, walker] of [[.17], [-.17, { weaker: { side: 'left', strength: .4 } }]]) {
+    const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.5 }, walker, ground: groundStairs({ rise, run: .29, count: 4, start: 1 }) });
+    // Steps from one tread to the next.
+    for (const { side, lift, land, to } of plan.steps.filter(({ to }) => to.position.z > 1.2 && to.position.z < 1.9)) {
+      evaluateLocomotionPose(skeleton, plan, (lift + land) / 2);
+      const up = at('upperarm_l').add(at('upperarm_r')).sub(at('thigh_l')).sub(at('thigh_r')), over = Math.atan2(up.x, up.y) * deg * (side === 'left' ? -1 : 1);
+      assert.ok(over > .8 && over < 5, `the trunk leans ${over} degrees over the other leg above ${to.position.z}`);
+    }
+  }
+});
+
 test('a route report grows with the climb, names what is high and leaves the figure alone', () => {
   const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
   const report = (rise, walker) => assessRoute(skeleton, planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, variability: 0, walker, ground: groundStairs({ rise, run: .3, count: 4 }) }));
@@ -191,8 +204,9 @@ const figures = [['female', { wardrobe: ['a_line_skirt', 'evening_pump'], height
 for (const [family, recipe] of figures) {
   const file = folder && join(folder, family + '_base.glb');
   if (!file || !existsSync(file)) continue;
-  test(family + ' feet neither hover nor sink on uneven ground, and swing clear of it', async t => {
-    const human = assembleHuman(await loadHuman(file), { quality: 'low', ...recipe }), { skeleton } = human;
+  // The coarse shoes of a crowd have other soles.
+  for (const [level, names] of [['live', Object.keys(grounds)], ['crowd', ['up', 'down']]]) test(family + ' feet neither hover nor sink on uneven ground, and swing clear of it: ' + level, async t => {
+    const human = assembleHuman(await loadHuman(file), { level, ...recipe }), { skeleton } = human;
     t.after(() => human.dispose());
     const shoes = human.lod[0].find(m => m.material.name === 'Garment_feet');
     const { position, skinIndex } = shoes.geometry.attributes, sides = { left: [], right: [] }, p = new Vector3();
@@ -203,8 +217,8 @@ for (const [family, recipe] of figures) {
       if (p.y < .05) floor.push(i);
     }
     for (const i of floor) sides[skeleton.bones[skinIndex.getX(i)].name.endsWith('_l') ? 'left' : 'right'].push(i);
-    for (const [name, height] of Object.entries(grounds)) {
-      const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.4 }, ground: height, seed: 3 });
+    for (const name of names) {
+      const height = grounds[name], plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.4 }, ground: height, seed: 3 });
       let last = null, speed = null;
       for (let time = 0; time <= plan.duration; time += 1 / 30) {
         const pose = evaluateLocomotionPose(skeleton, plan, time);
@@ -236,7 +250,7 @@ for (const [family, recipe] of figures) {
     assert.ok(measureLegLength(skeleton) > .6);
   });
   test(family + ' knees never snap beside a riser, on a tread or in snow', async t => {
-    const human = assembleHuman(await loadHuman(file), { quality: 'low', wardrobe: [] }), { skeleton } = human;
+    const human = assembleHuman(await loadHuman(file), { level: 'crowd', wardrobe: [] }), { skeleton } = human;
     t.after(() => human.dispose());
     const at = name => skeleton.getBoneByName(name).getWorldPosition(new Vector3()), treads = rise => groundStairs({ rise, run: .29, count: 5, start: 1 }), end = { x: 0, z: 3.4 };
     // Metres a knee may land from where its last two frames were taking it.
