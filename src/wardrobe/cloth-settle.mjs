@@ -3,6 +3,7 @@
 // independent of how the underlying body or the render mesh is triangulated.
 import { MathUtils, Vector3 } from 'three';
 import { clothSystem } from '../shared/cloth.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 
 const { smoothstep, lerp } = MathUtils;
 const { sin, cos, min, max, abs, floor, round, hypot } = Math;
@@ -36,7 +37,7 @@ export function clothContact({ p, old, plane }, mu) {
 // A periodic proxy carries the long-wave motion. Interpolate only the
 // displacement so the high-resolution fold, hem and stitch relief survive.
 // Rows advance from the upper seam towards the hem. d grows downwards.
-function settle(grid, weave, contact, tucked, returnWidth = 0) {
+function* settle(grid, weave, contact, tucked, returnWidth = 0) {
   const material = cloth[weave], last = grid.length - 1, count = grid[0].length;
   const rows = min(last, tucked ? 12 : 22), cols = min(count, tucked ? 32 : 56);
   const points = [], indices = [], pins = [], planes = [];
@@ -71,7 +72,11 @@ function settle(grid, weave, contact, tucked, returnWidth = 0) {
       q.w = 1 / (1 / q.w + .5 * arc * returnWidth * density);
     }
   }
-  for (let i = 0; i < (tucked ? 24 : 42); i++) system.step(i);
+  for (let i = 0; i < (tucked ? 24 : 42); i++) {
+    if (!(i % 4)) yield;
+    system.step(i);
+  }
+  yield;
   for (const [i, p] of points.entries()) p.sub(planes[i].start);
   const delta = new Vector3();
   for (let j = 1, y = 0; j <= last; j++) {
@@ -91,16 +96,18 @@ function settle(grid, weave, contact, tucked, returnWidth = 0) {
   }
 }
 
-export function relaxSkirt(grid, fit, { weave }, returnWidth) {
+export const relaxSkirt = (...given) => finish(relaxingSkirt(...given));
+export function* relaxingSkirt(grid, fit, { weave }, returnWidth) {
   // At the hip the lining rests just inside the draft. Below the seat
   // the cloth can fall into the flare, down to the envelope of the legs.
-  settle(grid, weave, ({ x, z, d, a }) => {
+  yield* settle(grid, weave, ({ x, z, d, a }) => {
     const r = hypot(x, z);
     const reach = 1 / hypot(sin(a) / (fit.leg + .013), cos(a) / (z > 0 ? fit.front : fit.back));
     return lerp(.0012, max(.0012, r - reach), smoothstep(d, .17, .36));
   }, false, returnWidth);
 }
 
-export function relaxJersey(grid, weave) {
-  settle(grid, weave, ({ d }) => lerp(.0008, .004, smoothstep(d, .07, .19)), true);
+export const relaxJersey = (...given) => finish(relaxingJersey(...given));
+export function* relaxingJersey(grid, weave) {
+  yield* settle(grid, weave, ({ d }) => lerp(.0008, .004, smoothstep(d, .07, .19)), true);
 }

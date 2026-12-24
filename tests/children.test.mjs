@@ -6,7 +6,7 @@ import { basename, join } from 'node:path';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { assembleChild, childAges, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, pressButton } from 'parametric-human/children';
+import { assembleChild, childAges, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, prepareChild, pressButton } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { fitPerson } from 'parametric-human/population/bodies';
@@ -51,10 +51,11 @@ for (const age of childAges) test('at ' + age + ' a child is dressed, true to th
     assert.throws(() => assembleChild(base, recipe), Error, JSON.stringify(recipe));
   }
   assert.throws(() => assembleHuman(base, {}));
+  await assert.rejects(prepareChild(base, { build: 1 }));
   // The tallest and the shortest that the sampler can draw still assemble.
   const random = numbers(3), drawn = Array.from({ length: 3000 }, () => drawChild(random, { ages: [2.5, 13.5] })).filter(p => p.child.base === age)
     .sort((a, b) => a.dimensions.stature - b.dimensions.stature);
-  assembleChild(base, childRecipe(drawn[0])).dispose();
+  (await prepareChild(base, childRecipe(drawn[0]))).dispose();
   const figure = assembleChild(base, { ...childRecipe(drawn.at(-1)), stature: undefined });
   const clothes = figure.lod[0].filter(mesh => /^Garment_/.test(mesh.material.name));
   assert.ok(clothes.length);

@@ -6,6 +6,7 @@
 //
 // A vein is a line of points on the skin with a radius and a depth in
 // millimetres. Tissue above it blurs its colour, and a shallow one stands out.
+import { finish, made } from '../shared/pose-grid.mjs';
 import { random, smooth } from './chart.mjs';
 import { face, limb } from './places.mjs';
 
@@ -26,7 +27,7 @@ function wind(place, knots, next, stray, dense) {
   return out;
 }
 
-function arm(surface, side, next, lines) {
+function* arm(surface, side, next, lines) {
   const place = limb(surface, 'arm', side), [index, pinky, middle] = ['index_01', 'pinky_01', 'middle_01'].map(name => surface.joints.get(name + '_' + side));
   if (!place) return;
   const give = (amount, spread) => amount + spread * (2 * next() - 1), chance = share => next() < share;
@@ -40,6 +41,7 @@ function arm(surface, side, next, lines) {
   const basilic = [[2.5 + .15 * next(), -44], [2.25, -56], [2, -78], [1.78, -100], [1.5, give(-124, 12)], [1.2, -140], [.95, -146], [.7, -128]].map(([t, a]) => [t, a + turn[1]]);
   add(give(1.75, .3) * lerp(.85, 1.15, share), give(1.3, .5), cephalic, { ends: [.02, .3], rank: .25 * next() });
   add(give(1.7, .3) * lerp(1.15, .85, share), give(1.4, .5), basilic, { ends: [.02, .3], rank: .35 * next() });
+  yield;
   // Two that cross the back of the forearm on their way to the trunks.
   if (chance(.8)) add(give(1.5, .3), give(1.2, .4), [[2.06, give(12, 6)], [1.86, give(18, 8)], [1.66, give(38, 12)], [1.46, give(66, 12)], [1.24, 100 + turn[0]], [1.05, 124 + turn[0]]], { ends: [.12, .3], stray: 7, rank: .45 * next() });
   if (chance(.7)) add(give(1.35, .3), give(1.3, .4), [[2.02, give(-24, 7)], [1.8, give(-34, 9)], [1.58, give(-58, 12)], [1.36, give(-92, 12)], [1.18, -126 + turn[1]]], { ends: [.14, .3], stray: 7, rank: .2 + .5 * next() });
@@ -51,6 +53,7 @@ function arm(surface, side, next, lines) {
     add(1.5, give(1.3, .4), [[mid, 176], [mid - .12, 156], [mid - .28, 140 + turn[0]]], { rank: .5 * next() });
     add(1.5, give(1.3, .4), [[mid, 176], [mid - .12, 194], [mid - .3, 212 + turn[1]]], { rank: .5 * next() });
   }
+  yield;
   // The thin ones on the inner side of the wrist, seen by their colour alone.
   for (let i = 0, count = 2 + floor(3 * next()); i < count; i++) {
     const a = 150 + 62 * (i + next()) / count, reach = give(.42, .16);
@@ -59,10 +62,12 @@ function arm(surface, side, next, lines) {
   add(give(1.15, .3), give(1.7, .5), [[1.92, 176], [1.7, give(178, 14)], [1.48, give(180, 16)], [low, give(178, 8)]], { ends: [.25, .1], rank: .2 + .8 * next() });
   // Branches over the forearm, from one trunk towards the other.
   for (let i = 0, count = 3 + floor(4 * next()); i < count; i++) {
+    if (!(i % 3)) yield;
     const t = give(1.55, .32), way = chance(.5), start = way ? 112 : -118, size = give(1, .35), over = chance(.65) ? 0 : 1;
     const span = (over ? -1 : 1) * (way ? -1 : 1) * give(75, 35);
     add(size, give(1.7, .6), [[t, start], [t + give(.08, .1), start + .3 * span], [t + give(.17, .12), start + .7 * span], [min(1.97, t + give(.3, .12)), start + span]], { ends: [.04, .35], stray: 11, rank: next() });
   }
+  yield;
   // Back of the hand, in units of its length and millimetres towards the thumb.
   // A vein comes up between every two fingers, they join in twos and threes, and
   // an arch collects them.
@@ -91,6 +96,7 @@ function arm(surface, side, next, lines) {
     // Its two roots run beside the knuckles.
     for (const way of [-1, 1]) if (chance(.6)) net(.7, give(1.2, .4), [[top + .12, x + way * give(6, 1.5)], [top + .04, x + way * 3], [top - .06, x + give(0, 1)]], { ends: [.4, .1], stray: .6, rank: .4 + .6 * next() });
   });
+  yield;
   // From the arch to the trunks, and a few cross links.
   const goals = [[1.95, 21, .8], [1.93, -21, -.8], [1.75, give(4, 12), give(0, .4)]];
   goals.forEach(([t, a, share], i) => {
@@ -103,7 +109,7 @@ function arm(surface, side, next, lines) {
   }
 }
 
-function foot(surface, side, next, lines) {
+function* foot(surface, side, next, lines) {
   const leg = limb(surface, 'leg', side), place = leg && (([t, angle]) => leg([t + 1, angle]));
   if (!place) return;
   const give = (amount, spread) => amount + spread * (2 * next() - 1);
@@ -113,6 +119,7 @@ function foot(surface, side, next, lines) {
   };
   const arch = give(1.68, .07), bow = a => arch - .16 * (a / 60) ** 2;
   add(1.5, give(1.2, .4), [-62, -30, 0, 30, 60].map(a => [bow(a) + give(0, .02), a]), { ends: [.1, .02], rank: .4 * next() });
+  yield;
   // The long vein in front of the inner ankle, and the short one behind the outer.
   add(1.9, give(1.3, .4), [[bow(60), 60], [1.3, 72], [1.05, 64], [.9, 62], [.7, give(80, 12)], [.45, give(98, 14)]], { ends: [0, .45], rank: .25 * next() });
   add(1.4, give(1.6, .5), [[bow(-62), -62], [1.25, -82], [1, -116], [.8, -142], [.55, -165]], { ends: [0, .5], rank: .2 + .7 * next() });
@@ -129,16 +136,21 @@ function temple(surface, side, next, lines) {
 }
 
 /** The veins of a person, each with how strongly it shows for `amount` from 0 to 1. */
-export function veinLines(surface, { amount, seed }) {
+export const veinLines = (surface, options) => finish(drawVeins(surface, options));
+function* drawVeins(surface, { amount, seed }) {
   const lines = [];
-  [arm, foot, temple].forEach((make, i) => ['l', 'r'].forEach((side, j) => make(surface, side, random((seed ^ 0x7e1f + 977 * (2 * i + j)) >>> 0), lines)));
+  for (const [i, make] of [arm, foot, temple].entries()) for (const [j, side] of ['l', 'r'].entries()) {
+    yield;
+    yield* made(make(surface, side, random((seed ^ 0x7e1f + 977 * (2 * i + j)) >>> 0), lines));
+  }
   // With a little, only the largest show. With all, the thin ones follow.
   return lines.map(line => ({ ...line, show: smooth(-.05, .4, 1.15 * amount - .75 * line.rank) * min(1, .35 + .75 * amount) })).filter(line => line.show > .03);
 }
 
 /** One item of paint per vein, for `skinLayers`. `raise` is the height of a large vein in millimetres. */
-export function paintVeins(surface, { amount, seed, raise, clear = 1 }) {
-  return veinLines(surface, { amount, seed }).map(({ points, radius, depth, ends, show, phase }) => {
+export const paintVeins = (surface, options) => finish(paintingVeins(surface, options));
+export function* paintingVeins(surface, { amount, seed, raise, clear = 1 }) {
+  return (yield* drawVeins(surface, { amount, seed })).map(({ points, radius, depth, ends, show, phase }) => {
     const n = points.length, x = new Float64Array(3 * n), length = new Float64Array(n);
     points.forEach((p, i) => {
       p.toArray(x, 3 * i);

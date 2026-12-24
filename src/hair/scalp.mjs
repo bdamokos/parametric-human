@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { generator } from '../strands.mjs';
 import { lightness } from './shading.mjs';
 import { meshStrands } from './strands.mjs';
@@ -30,20 +31,22 @@ function unchart(x, z, target) {
 // before a point is. Every value is equally common, so that a threshold covers
 // just that share. Repeats every 14 mm.
 let grain;
-function follicles() {
+function* follicles() {
   if (grain) return grain;
   const n = 256, random = generator(733), height = new Float32Array(n * n);
   for (let i = 0; i < 5200; i++) {
+    if (i % 1300 === 0) yield;
     const x = n * random(), y = n * random(), a = .5 * (random() - .5) + PI / 2, long = 4 + 5 * random(), wide = 1.1 + .5 * random(), peak = .5 + .5 * random();
     for (let v = -long; v <= long; v++) for (let u = -3; u <= 3; u++) {
       const px = floor(x + u * sin(a) + v * cos(a) + n) % n, py = floor(y - u * cos(a) + v * sin(a) + n) % n;
       height[py * n + px] = max(height[py * n + px], peak * Math.exp(-u * u / (wide * wide)) * (1 - (v / long) ** 2));
     }
   }
+  yield;
   const order = Array.from(height.keys()).sort((a, b) => height[b] - height[a] || a % 97 - b % 97);
-  grain = new Uint8Array(n * n);
-  order.forEach((k, rank) => { grain[k] = 255 * rank / order.length; });
-  return grain;
+  const ranks = new Uint8Array(n * n);
+  order.forEach((k, rank) => { ranks[k] = 255 * rank / order.length; });
+  return grain = ranks;
 }
 
 function texture(name, data, size, repeat) {
@@ -108,14 +111,17 @@ export function coverAt({ geometry: { attributes: { uv, color } }, material }, .
 // unit vector in the frame of the fit. `cover.stroke` is how long the hairs
 // look, 1 for a millimetre at most. Returns the hook that keeps the layer on
 // the final body.
-export function follicleLayer({ figure, own }, fit, { color, cover }) {
+export function* follicleLayer({ figure, own }, fit, { color, cover }) {
   const { origin, centre, radii, offset } = fit, { stroke = 2.4 } = cover, d = new Vector3(), out = new Vector3();
   const size = figure.detail.hair === 'solid' ? 128 : 512, data = new Uint8Array(4 * size * size).fill(255);
   let any = false;
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+  for (let j = 0; j < size; j++) {
+    if (j % 16 === 0) yield;
+    for (let i = 0; i < size; i++) {
     const x = (2 * (i + .5) / size - 1) * rim, z = (2 * (j + .5) / size - 1) * rim, at = 4 * (j * size + i) + 3;
     data[at] = x * x + z * z > rim * rim ? 0 : 255 * clamp(cover(unchart(x, z, d)), 0, 1);
     any ||= data[at] > 0;
+    }
   }
   if (!any) return;
   // Any renderer can draw the layer from this map. The shader above only breaks
@@ -128,8 +134,9 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     name: 'Human_scalp', color: tint, map, vertexColors: true, roughness: 1, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   }));
+  yield;
   material.userData.follicles = {
-    cover: map, grain: own(texture('Scalp_follicles', follicles(), 256, true)),
+    cover: map, grain: own(texture('Scalp_follicles', yield* follicles(), 256, true)),
     span: 2 * (radii.x + radii.y + radii.z) / 3,
     // How much longer the hairs are than stubble, drawn as strands.
     reach: cover.reach ?? 1,
@@ -159,7 +166,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     return { body, mesh };
   });
   // The body may still be subdivided or tucked after this style is on.
-  function follow() {
+  function* follow() {
     for (const layer of layers) {
       const { body, mesh } = layer, source = body.geometry;
       if (layer.source === source && layer.index === source.index && layer.version === source.attributes.position.version) continue;
@@ -176,6 +183,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
         at.set([(x / rim + 1) / 2, (z / rim + 1) / 2], 2 * i);
         grows[4 * i + 3] = 255 * (1 - smoothstep(reach / envelope, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4)));
       }
+      yield;
       // A hair's breadth off the skin. Renderers without a depth offset would
       // otherwise find two surfaces in one place.
       const raised = new Float32Array(3 * position.count);
@@ -194,6 +202,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
         const face = [array[k], array[k + 1], array[k + 2]];
         if (face.some(covered) && face.some(shown)) index.push(...face);
       }
+      yield;
       // Its own copy of the skin under the hair, a tenth of the body, and the
       // body's vertex under each of its own. Targets that move none of it share
       // one row of zeros.
@@ -219,8 +228,9 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
       mesh.morphTargetDictionary = body.morphTargetDictionary;
     }
   }
-  follow();
+  yield* follow();
   return {
+    ready: follow,
     afterPose: follow,
     dispose() {
       for (const { mesh } of layers) mesh.removeFromParent();

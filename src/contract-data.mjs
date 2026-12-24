@@ -797,6 +797,7 @@ export default {
   "exports": {
     ".": [
       "assembleHuman",
+      "prepareHuman",
       "createPoseBridge",
       "groundPose",
       "hairStrands",
@@ -1221,6 +1222,7 @@ export default {
       "childStature",
       "childGait",
       "assembleChild",
+      "prepareChild",
       "measureChild",
       "pressButton",
       "childBase",

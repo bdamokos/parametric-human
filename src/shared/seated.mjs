@@ -3,7 +3,7 @@
 // corners around it, so it costs a weighted sum and depends on the pose alone.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { bends, gap, lapCrew, lapSolver, linksOf, packed, step, straight, turns } from './lap-solver.mjs';
-import { finish, poseGrid, shared } from './pose-grid.mjs';
+import { poseGrid, shared } from './pose-grid.mjs';
 
 const { smoothstep, clamp, lerp, degToRad, radToDeg } = MathUtils;
 const X = new Vector3(1, 0, 0), DOWN = new Vector3(0, -1, 0), ONE = new Vector3(1, 1, 1);
@@ -310,8 +310,8 @@ function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
   return solver.press();
 }
 
-export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false }, beneath, over) {
-  const { rest, frames, joints } = legsOf(figure), tubes = finish(tubesOf(rest, beneath));
+export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false }, beneath, over) {
+  const { rest, frames, joints } = legsOf(figure), tubes = yield* tubesOf(rest, beneath);
   const hip = rest.thigh_l, knee = rest.calf_l;
   // Hand the cloth over from the pelvis to the thighs and on to the shins, and
   // from the left leg to the right across the lap.
@@ -355,9 +355,11 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     return { ring, pattern, free, carriers, slide, lead, wefts, cols, close: .7 * 2.4 / cols, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: round && weave({ cols, rows, pattern, free, parted, give: give * round, stiff }) };
   }
   const cloth = clothOf({ cols, rows, pattern, free, parted }), half = { cols: cols / 2, rows: rows / 2 };
+  yield;
   const every = [...Array(half.cols * (half.rows + 1)).keys()].map(j => 2 * cols * Math.floor(j / half.cols) + 2 * (j % half.cols));
   const coarse = clothOf({ ...half, pattern: Float64Array.from(every.flatMap(j => [...pattern.subarray(3 * j, 3 * j + 3)])),
     free: Float64Array.from(every, j => free[j]), parted: j => parted(every[j]) || parted(every[j] + 1) });
+  yield;
   function refine(shape) {
     const out = new Float64Array(pattern.length), at = (r, c) => 3 * (Math.min(r, half.rows) * half.cols + c % half.cols);
     for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) for (let a = 0; a < 3; a++) {

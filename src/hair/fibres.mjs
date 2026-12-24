@@ -9,6 +9,7 @@ import {
   DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RGBAFormat,
 } from 'three';
 import { generator } from '../strands.mjs';
+import { rows } from '../shared/pose-grid.mjs';
 
 const { sin, cos, abs, min, max, floor, ceil, sqrt, PI } = Math, { clamp, lerp, smoothstep } = MathUtils;
 const tau = PI * 2;
@@ -76,13 +77,13 @@ export function bundle(kind, lane) {
 // height. Colour spreads into the gaps, and each smaller level averages it by
 // coverage, so that distant hair keeps the tone of its strands.
 const drawn = new Map();
-function draw(kind, size) {
+function* draw(kind, size) {
   const key = kind + size;
   if (drawn.has(key)) return drawn.get(key);
   // A mat shines along the cord it is wound into, whatever its hairs do.
   const { aspect } = structures[kind], grain = kind === 'matted' ? 4 * aspect : aspect, colour = new Float32Array(size * size * 4), flow = new Float32Array(size * size * 4);
   const width = size / 4, near = new Float32Array(size * size).fill(-Infinity);
-  for (let lane = 0; lane < 4; lane++) for (const hair of bundle(kind, lane)) {
+  const lay = (hair, lane) => {
     const { start, end, radius, tone, warm } = hair, r0 = radius * width;
     const from = floor(start * size), to = min(size, ceil(end * size));
     let [x, z] = hair.at(from / size);
@@ -110,31 +111,39 @@ function draw(kind, size) {
       x = nextX;
       z = nextZ;
     }
+  };
+  for (let lane = 0; lane < 4; lane++) for (const [i, hair] of bundle(kind, lane).entries()) {
+    if (i % 8 === 0) yield;
+    lay(hair, lane);
   }
   // Colour is premultiplied by coverage up to here, and through the pyramid.
   const levels = [{ size, colour, flow }];
   while (levels.at(-1).size > 1) {
-    const last = levels.at(-1), n = last.size / 2, half = a => {
+    const last = levels.at(-1), n = last.size / 2, half = function* (a) {
       const next = new Float32Array(n * n * 4);
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let c = 0; c < 4; c++) {
-        const o = 4 * (2 * y * last.size + 2 * x) + c, row = 4 * last.size;
-        next[4 * (y * n + x) + c] = (a[o] + a[o + 4] + a[o + row] + a[o + row + 4]) / 4;
-      }
+      yield* rows(n, y => {
+        for (let x = 0; x < n; x++) for (let c = 0; c < 4; c++) {
+          const o = 4 * (2 * y * last.size + 2 * x) + c, row = 4 * last.size;
+          next[4 * (y * n + x) + c] = (a[o] + a[o + 4] + a[o + row] + a[o + row + 4]) / 4;
+        }
+      });
       return next;
     };
-    levels.push({ size: n, colour: half(last.colour), flow: half(last.flow) });
+    levels.push({ size: n, colour: yield* half(last.colour), flow: yield* half(last.flow) });
   }
   // Fill what has no coverage from the next smaller level.
   for (let k = levels.length - 1; k >= 0; k--) {
     const { size: n, colour, flow } = levels[k], coarse = levels[k + 1];
-    for (let i = 0; i < n * n; i++) {
-      const o = 4 * i, cover = colour[o + 3], p = coarse && 4 * ((floor(i / n) >> 1) * coarse.size + (i % n >> 1));
-      const share = min(1, cover * 8);
-      for (let c = 0; c < 4; c++) {
-        if (c < 3) colour[o + c] = share * (cover ? colour[o + c] / cover : 0) + (1 - share) * (coarse ? coarse.colour[p + c] : .7);
-        flow[o + c] = share * (cover ? flow[o + c] / cover : 0) + (1 - share) * (coarse ? coarse.flow[p + c] : c === 1 ? 1 : 0);
+    yield* rows(n, y => {
+      for (let i = y * n; i < (y + 1) * n; i++) {
+        const o = 4 * i, cover = colour[o + 3], p = coarse && 4 * ((y >> 1) * coarse.size + (i % n >> 1));
+        const share = min(1, cover * 8);
+        for (let c = 0; c < 4; c++) {
+          if (c < 3) colour[o + c] = share * (cover ? colour[o + c] / cover : 0) + (1 - share) * (coarse ? coarse.colour[p + c] : .7);
+          flow[o + c] = share * (cover ? flow[o + c] / cover : 0) + (1 - share) * (coarse ? coarse.flow[p + c] : c === 1 ? 1 : 0);
+        }
       }
-    }
+    });
   }
   // The mat of a loc is closed. Its gaps are a little darker, not open.
   if (kind === 'matted') for (const { size: n, colour } of levels) for (let y = 0; y < n; y++) for (let x = 0; x < max(1, n / 4); x++) {
@@ -142,15 +151,18 @@ function draw(kind, size) {
     for (let c = 0; c < 3; c++) colour[o + c] *= shade;
     colour[o + 3] = 1;
   }
-  function pack(a, signed) {
+  function* pack(n, a, signed) {
     const bytes = new Uint8Array(a.length);
-    for (let i = 0; i < a.length; i++) bytes[i] = 255 * clamp(signed && i % 4 < 3 ? .5 + .5 * a[i] : a[i], 0, 1) + .5;
-    return bytes;
+    yield* rows(n, y => {
+      for (let i = 4 * n * y; i < 4 * n * (y + 1); i++) bytes[i] = 255 * clamp(signed && i % 4 < 3 ? .5 + .5 * a[i] : a[i], 0, 1) + .5;
+    });
+    return { width: n, height: n, data: bytes };
   }
-  const mips = {
-    colour: levels.map(({ size: n, colour }) => ({ width: n, height: n, data: pack(colour) })),
-    flow: levels.slice(1).map(({ size: n, flow }) => ({ width: n, height: n, data: pack(flow, true) })),
-  };
+  const mips = { colour: [], flow: [] };
+  for (const { size: n, colour, flow } of levels) {
+    mips.colour.push(yield* pack(n, colour));
+    if (mips.colour.length > 1) mips.flow.push(yield* pack(n, flow, true));
+  }
   drawn.set(key, mips);
   return mips;
 }
@@ -171,7 +183,7 @@ function texture(name, mips) {
 }
 
 // The colour and flow textures of one hair structure for a figure.
-export function atlas(kind, size) {
-  const mips = draw(kind, size);
+export function* atlas(kind, size) {
+  const mips = yield* draw(kind, size);
   return { map: texture('Strands_' + kind, mips.colour), flow: texture('Strands_' + kind + '_flow', mips.flow) };
 }

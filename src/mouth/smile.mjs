@@ -5,6 +5,7 @@
 // corners into the cheek keep their hold while the jaw drops, and pull them
 // further out. The jaw target alone would drag them down and in, and a laugh
 // would look like a shout.
+import { finish } from '../shared/pose-grid.mjs';
 import { smooth } from './lips.mjs';
 
 const { abs, hypot, max, min } = Math;
@@ -62,7 +63,8 @@ export function tightness(weights) {
  * little there. `wall(v, x, h)` is where the gums lie behind point `v`: in the
  * smallest children they lie in front of the lining.
  */
-export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infinity) {
+export const slackOf = (...given) => finish(measureSlack(...given));
+export function* measureSlack({ d, up, lining, own }, rest, deltas, wall = () => Infinity) {
   const out = new Float32Array(d.length).fill(Infinity);
   for (const pose of STRETCHED) {
     const moves = Object.entries(pose).filter(([name]) => deltas.has(name)).map(([name, weight]) => [weight, deltas.get(name)]);
@@ -74,6 +76,7 @@ export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infin
     const across = new Float64Array(lining.length), behind = new Float64Array(lining.length), high = new Float64Array(lining.length);
     lining.forEach(([v, w], k) => [across, behind, high].forEach((list, c) => { list[k] = (at(3 * v + c) + at(3 * w + c)) / 2; }));
     for (let v = 0; v < d.length; v++) {
+      if (!(v % 512)) yield;
       if (d[v] < 2 || d[v] > 36) continue;
       const x = at(3 * v), h = at(3 * v + 2);
       let sum = 0, total = 0, beside = Infinity;
@@ -89,6 +92,7 @@ export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infin
       if (gums < out[v]) out[v] = max(0, gums);
     }
   }
+  yield;
   // The red part bends evenly: beside a point that has to stay, others stay as well.
   // Only the points of the plain body count, so that a subdivided one smiles alike.
   const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), first = out.slice();

@@ -12,14 +12,16 @@ const cell = 40, bodies = new WeakMap();
 // waist, in millimetres in the head frame, with the few landmarks that place
 // long hair: the top of the head, the half width at the ears and the height of
 // the shoulder line.
-export function measure(figure, fit) {
+export function* measure(figure, fit) {
   if (bodies.has(figure)) return bodies.get(figure);
   const { origin } = fit, coarse = figure.detail.hair === 'solid', top = fit.centre.y + fit.radii.y, widths = [];
   const key = (x, y, z) => (floor(x / cell) * 512 + floor(y / cell)) * 512 + floor(z / cell);
   let ear = fit.radii.x;
   // One table of vertices with their normals per surface.
   const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && (mesh.material.name === contract.asset.materials.skin || mesh.material.name.startsWith('Garment_')));
-  const layers = surfaces.map(mesh => {
+  const layers = [];
+  for (const mesh of surfaces) {
+    yield;
     const points = restingPositions(figure, mesh), count = points.length / 3, bare = mesh.material.name === contract.asset.materials.skin, cells = new Map();
     const index = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index)?.array ?? Uint32Array.from({ length: count }, (_, i) => i);
     const at = new Float64Array(points.length), normals = new Float64Array(points.length);
@@ -28,6 +30,7 @@ export function measure(figure, fit) {
       at[i + 1] = (points[i + 1] - origin.y) * 1000;
       at[i + 2] = (points[i + 2] - origin.z) * 1000;
     }
+    yield;
     const outside = i => at[i + 1] > top - 90 || at[i + 1] < top - 820 || abs(at[i]) > 260;
     for (let k = 0; k < index.length; k += 3) {
       const i = 3 * index[k], j = 3 * index[k + 1], l = 3 * index[k + 2];
@@ -55,6 +58,7 @@ export function measure(figure, fit) {
       }
       add(x, y, at[i + 2], normals[i], normals[i + 1], normals[i + 2]);
     }
+    yield;
     // Fill large faces, or the surface between their corners goes unseen.
     const spacing = coarse ? 17 : 11, apart = (a, b) => sqrt((at[a] - at[b]) ** 2 + (at[a + 1] - at[b + 1]) ** 2 + (at[a + 2] - at[b + 2]) ** 2);
     for (let k = 0; k < index.length; k += 3) {
@@ -73,9 +77,10 @@ export function measure(figure, fit) {
         add(mix(at, 0), mix(at, 1), mix(at, 2), mix(normals, 0), mix(normals, 1), mix(normals, 2));
       }
     }
+    yield;
     for (const [id, list] of cells) cells.set(id, Float32Array.from(list));
-    return cells;
-  });
+    layers.push(cells);
+  }
   // The neck is the narrowest band under the jaw. The shoulder line is where
   // the trapezius has widened well beyond it.
   let neck = 19;

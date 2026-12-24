@@ -112,10 +112,10 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
 }
 
 /** Give a figure in its bind pose the shape of its age, or return null at 25 and below. */
-export function applyAge(parts, meta, identity, amounts, own) {
+export function* applyAge(parts, meta, identity, amounts, own) {
   if (!amounts?.clock) return null;
   // The front of the ear, from the midline and in depth.
   const { position, offsets } = meta.landmarks.ear_l;
   const ear = k => Object.entries(offsets).reduce((sum, [name, by]) => sum + (identity[name] ?? 0) * by[k], position[k]);
-  return applyShape(parts, meta, identity, AGED, (landmarks, eye) => fields(amounts, landmarks, eye, [ear(0) / mm, (ear(2) - eye.z) / mm]), own);
+  return yield* applyShape(parts, meta, identity, AGED, (landmarks, eye) => fields(amounts, landmarks, eye, [ear(0) / mm, (ear(2) - eye.z) / mm]), own);
 }
