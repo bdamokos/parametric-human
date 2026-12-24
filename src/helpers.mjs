@@ -29,20 +29,20 @@ function follow(helper, limb, rest) {
 }
 
 // The leg helpers take a share of their limb's swing, the folds behind the knees
-// give way on contact, the shoulder helpers follow the arm on its blade. Figures without helper joints get a driver that does nothing.
+// give way on contact, the helpers of shoulder and elbow follow the arm on its blade. Figures without helper joints get a driver that does nothing.
 export function createHelperDriver({ bones, skeleton, lod }) {
   const rig = skeleton ?? lod?.[0]?.find(mesh => mesh.skeleton)?.skeleton;
   const links = [], arms = [], folding = new Set();
   for (const [name, { follows, share, fold }] of Object.entries(contract.skeleton.helpers)) {
     const helper = bones[name], limb = bones[follows];
     if (!helper || !limb) continue;
-    if (fold) {
-      if (rig) folding.add(limb);
-      continue;
-    }
-    if (name.startsWith('upperarm_')) {
+    if (/^(upper|lower)arm_/.test(name)) {
       const side = name.at(-1);
       if (rig && !arms.includes(side)) arms.push(side);
+      continue;
+    }
+    if (fold) {
+      if (rig) folding.add(limb);
       continue;
     }
     const rest = restRotation(helper, rig);

@@ -29,9 +29,27 @@ KNEE = dict(
     ease=(.100, .055),      # how far its weight then takes to run out
     side=.020,              # the same beside the joint
     seat=(.04, .08),        # the fold joints rest in the skin at this height
-    reach=(.15, .20))       # the limbs keep their own weight beyond
-BENDS = np.radians(np.arange(25, 146, 7.5))  # from the resting pose
-CROSSING = 12               # a point beyond the plane counts more than one before it
+    reach=(.15, .20),       # the limbs keep their own weight beyond
+    bends=(25, 146),        # degrees from the resting pose
+    crossing=12,            # a point beyond the plane counts more than one before it
+    soft=0, sink=0,         # how gently the contact ends, and how far the sides may sink into each other
+    rounds=1)               # of evening out, which hides the step from one edge loop to the next
+# The forearm rests bent, so its crook is in front and its axis is known. The
+# twist joints of the upper arm share the skin above.
+ELBOW = dict(
+    kind='elbow', upper='upperarm', lower='lowerarm', end='hand', helper='lowerarm_half', folds=('upperarm_fold', 'lowerarm_fold'),
+    axis=None,
+    twist=('upperarm_twist_01', 'upperarm_twist_02'),
+    flesh=((0, 0), (.006, .004), (.012, .008), (-.004, -.003)),
+    cap=(.012, .010),
+    ease=(.075, .055),
+    side=.022,
+    seat=(.025, .055),
+    reach=(.11, .15),
+    bends=(10, 106),
+    crossing=1.8,
+    soft=.010, sink=.0015,
+    rounds=3)
 GAP = .001                  # metres left between a point and the plane
 STEP = .04                  # of the weights tried
 CURVE = json.loads((Path(__file__).parents[2]/'contract.json').read_text())['skeleton']['folds']
@@ -46,13 +64,13 @@ class Frame:
 
     def __init__(self, hinge, p, joints, side, size):
         start, self.joint, end = (joints[f'{hinge[name]}_{side}']['head'] for name in ('upper', 'lower', 'end'))
-        a, b, axis = unit(start-self.joint), unit(end-self.joint), np.array(hinge['axis'], float)
+        a, b, axis = unit(start-self.joint), unit(end-self.joint), np.cross(end-self.joint, start-self.joint) if hinge['axis'] is None else np.array(hinge['axis'], float)
         axis = unit(axis-(axis @ a)*a)
         out = -(a+b)
         out = unit(out-(out @ axis)*axis)
         normal = np.cross(axis, out)
         normal *= np.sign(normal @ a)
-        self.limbs, self.length = (a, b), np.linalg.norm(end-self.joint)
+        self.limbs, self.length, self.rest = (a, b), np.linalg.norm(end-self.joint), np.arccos(-a @ b)
         p = p-self.joint
         self.p, self.y, self.front, self.aside = p, p @ normal/size, p @ out/size, p @ axis/size
 
@@ -65,11 +83,11 @@ def anchors(hinge, p, joints, side, size):
     return [np.flatnonzero(behind & (sign*f.y > low) & (sign*f.y < high)) for sign in (1, -1)]
 
 
-def fold_share(kind, flesh, bend):
+def fold_share(kind, flesh, bend, rest):
     """As in src/shared/hinge-fold.mjs."""
     c = CURVE[kind]
     onset = np.clip(c['onset']-c['slope']*(flesh-c['depth']), *c['range'])
-    x = max(0, (np.degrees(bend)-onset)/c['width'])
+    x = max(0, (np.degrees(bend+c.get('straight', 0)*rest)-onset)/c['width'])
     return x*x/(x+c['ease'])
 
 
@@ -88,12 +106,14 @@ def share(hinge, f, flesh, size):
     y, cost = far[ids, None], .3*(h*h+g*g)+(50*np.maximum(half[ids, None]-h, 0))**2
     for more in hinge['flesh']:
         d = np.maximum(-f.front[ids]+np.where(above[ids], *more)*smooth(0, .03, -f.front[ids]), 0)[:, None]
-        for bend in BENDS:
+        for bend in np.radians(np.arange(*hinge['bends'], 7.5)):
             at = lambda q: y*np.cos(q)-d*np.sin(q)
             free = at(bend/2)
-            place = h*y+g*at((1-fold_share(hinge['kind'], flesh+sum(more)*size/f.length, bend))*bend/2)+(1-h-g)*free
-            off = 100*(place-np.maximum(free, 0))
-            cost = cost+np.where(place < GAP, CROSSING*(100*(place-GAP))**2, off**2)*(1 if bend < np.radians(131) else .5)
+            place = h*y+g*at((1-fold_share(hinge['kind'], flesh+sum(more)*size/f.length, bend, f.rest))*bend/2)+(1-h-g)*free
+            # Skin gives way a little before it touches, so the contact ends without a corner.
+            goal = (free+np.hypot(free, hinge['soft']))/2-hinge['sink']
+            floor = GAP-hinge['sink']
+            cost = cost+np.where(place < floor, hinge['crossing']*(100*(place-floor))**2, (100*(place-goal))**2)*(1 if bend < np.radians(131) else .5)
     best = cost.argmin(axis=1)
     half[ids] = np.maximum(half[ids], h[best])
     fold[ids] = np.minimum(g[best], 1-half[ids])
@@ -107,21 +127,26 @@ def weights(hinge, w, p, edges, joints, column, side, size):
     seats = [joints[f'{name}_{side}']['head']-f.joint for name in hinge['folds']]
     flesh = sum(np.linalg.norm(s-(s @ a)*a) for s, a in zip(seats, f.limbs))/f.length
     own = w[:, upper]+w[:, lower]
+    twist = [column[f'{name}_{side}'] for name in hinge.get('twist', ())]
+    turned = w[:, twist]/np.maximum(w[:, [upper, *twist]].sum(axis=1, keepdims=True), 1e-9)
+    own += w[:, twist].sum(axis=1)
     near = (own > 1e-6) & (np.linalg.norm(f.p, axis=1) < .24*size)
     half, fold = (np.where(near, v, 0) for v in share(hinge, f, flesh, size))
-    # One round of evening out hides the step from one edge loop to the next.
     inner = edges[near[edges].all(axis=1)]
     count = np.bincount(inner.ravel(), minlength=len(p)).clip(1)
 
     def even(v):
-        total = np.zeros(len(p))
-        for i, j in (inner.T, inner.T[::-1]):
-            np.add.at(total, i, v[j])
-        return (.5*v+.5*total/count)*smooth(*hinge['reach'][::-1], abs(f.y))
+        for _ in range(hinge['rounds']):
+            total = np.zeros(len(p))
+            for i, j in (inner.T, inner.T[::-1]):
+                np.add.at(total, i, v[j])
+            v = .5*v+.5*total/count
+        return v*smooth(*hinge['reach'][::-1], abs(f.y))
 
     half, fold = even(half), even(fold)
     limb, above = np.maximum(1-half-fold, 0), f.y > 0
-    parts = {helper: half, upper: limb*above, lower: limb*~above}
+    parts = {helper: half, upper: limb*above*(1-turned.sum(axis=1)), lower: limb*~above}
+    parts.update({i: limb*above*part for i, part in zip(twist, turned.T)})
     parts.update({column[f'{name}_{side}']: fold*(above == up) for name, up in zip(hinge['folds'], (True, False))})
     for i, part in parts.items():
         w[near, i] = (own*part)[near]

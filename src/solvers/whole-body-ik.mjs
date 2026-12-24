@@ -71,8 +71,9 @@ function restore(r) {
     if (r.saved && l.last.equals(l.b.quaternion)) l.b.quaternion.copy(l.initial);
     else l.initial.copy(l.b.quaternion);
   }
-  // The joints behind the knee also move.
+  // The joints of a bent knee or elbow also move.
   if (r.folded) turnKnees(r);
+  for (const { side, lower } of r.legs) if (r.reached?.[side]) turnFolds(r.skeleton, lower);
   r.pelvis.updateWorldMatrix(true, true);
 }
 
@@ -85,6 +86,7 @@ function save(r, targets, engaged) {
   }
   if (engaged) turnKnees(r);
   r.folded = engaged;
+  r.reached = Object.fromEntries(sides.map(side => [side, Boolean(targets[side])]));
   r.last.copy(r.pelvis.position);
   for (const l of r.layers) l.last.copy(l.b.quaternion);
   r.saved = true;

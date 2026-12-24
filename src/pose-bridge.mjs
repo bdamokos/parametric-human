@@ -6,6 +6,7 @@ import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
+import { turnFolds } from './shared/hinge-fold.mjs';
 import { handModel } from './shared/hand-model.mjs';
 import { restingAngles } from './shared/hand-library.mjs';
 import { restingHand } from './shared/hand-contact.mjs';
@@ -278,7 +279,7 @@ export function createPoseBridge(figure, options = {}) {
     root.updateMatrixWorld(true);
   }
 
-  const shared = shareArms(bones, apply, settleArms);
+  const shared = shareArms(bones, apply, settleArms, side => turnFolds(girdle.skeleton, bones['lowerarm_' + side[0]]));
   function setPose(entry, level) {
     checkPose(entry);
     const controls = figure.updateControls?.(entry, level);

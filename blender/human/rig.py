@@ -11,7 +11,7 @@ from mathutils import Vector
 from . import hands, hinge, shoulder
 from .source import smooth
 
-HELPERS = {'thigh_half': 'thigh', 'calf_half': 'calf', 'upperarm_half': 'upperarm',
+HELPERS = {'thigh_half': 'thigh', 'calf_half': 'calf', 'upperarm_half': 'upperarm', 'lowerarm_half': 'lowerarm',
            **{f'{digit}_0{k}_half': f'{digit}_0{k}' for digit in hands.FINGERS for k in (1, 2)},
            **{f'{digit}_01_pad': f'{digit}_02' for digit in hands.FINGERS}}
 
@@ -29,12 +29,13 @@ def joints(source, rest, eyes):
             result[f'{helper}_{side}'] = dict(result[f'{bone}_{side}'])
     size = source.height/1.745
     for side in 'lr':
-        skin = hinge.anchors(hinge.KNEE, rest[source.body], result, side, size)
-        for name, bone, ids in zip(hinge.KNEE['folds'], ('thigh', 'calf'), skin):
-            points = source.body[ids]
-            result[f'{name}_{side}'] = dict(result['calf_'+side], parent=f'{bone}_{side}', skin=points)
-            middle = rest[points].mean(axis=0)
-            result[f'{name}_{side}'].update(head=middle, tail=middle+result['calf_'+side]['tail']-result['calf_'+side]['head'])
+        for bend in (hinge.KNEE, hinge.ELBOW):
+            lower = result[f'{bend["lower"]}_{side}']
+            skin = hinge.anchors(bend, rest[source.body], result, side, size)
+            for name, bone, ids in zip(bend['folds'], (bend['upper'], bend['lower']), skin):
+                points = source.body[ids]
+                middle = rest[points].mean(axis=0)
+                result[f'{name}_{side}'] = dict(lower, parent=f'{bone}_{side}', skin=points, head=middle, tail=middle+lower['tail']-lower['head'])
         centre, radius = eyes[side]
         result['eye_'+side] = dict(head=centre, tail=centre+[0, -radius, 0], roll=0, parent='head')
     return result
@@ -122,6 +123,8 @@ def weights(source, rest, joints):
         split([column['pelvis']], column['thigh_'+side], column['thigh_half_'+side], near(hips[side], .2, .25))
         hinge.weights(hinge.KNEE, w, p, edges, joints, column, side, size)
     shoulder.weights(source, w, names)
+    for side in 'lr':
+        hinge.weights(hinge.ELBOW, w, p, edges, joints, column, side, size)
     # Subtracting the fifth weight leaves four without a jump where one drops out.
     w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
     w[w < 1e-4] = 0

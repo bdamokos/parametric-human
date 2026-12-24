@@ -524,7 +524,7 @@ function limbsOf({ parts, points }, cut, { bones }) {
     if (/^(foot|toe|ball)/.test(name)) return [];
     if (/^thigh_half/.test(name)) return [['pelvis', .5], ['thigh_' + side, .5]];
     if (/^calf_half/.test(name)) return [['thigh_' + side, .5], ['calf_' + side, .5]];
-    if (/_fold_/.test(name)) return [[name.replace('_fold', ''), 1]];
+    if (/^(thigh|calf)_fold_/.test(name)) return [[name.replace('_fold', ''), 1]];
     return [[limbs.includes(name) ? name : 'pelvis', 1]];
   });
   const rest = new Float64Array(points.length), weights = new Float64Array(limbs.length * points.length / 3);
