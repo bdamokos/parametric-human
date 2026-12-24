@@ -356,8 +356,12 @@ export function squeeze(skin, eased = null, passes = 4) {
       look(a, b);
       look(b, a);
     }
-    if (!deep.some(d => d >= 1e-4)) return false;
+    // A tenth of a millimetre is left alone, and what is hardly deeper gives a
+    // little, so that nothing jumps in a hand that closes slowly.
+    const share = Math.min(1, 1e4 * deep.reduce((most, d) => Math.max(most, d), 0) - 1);
+    if (share <= 0) return false;
     drag(skin, next);
+    for (let i = 0; i < 3 * count; i++) push[i] *= share;
     went(push);
     for (let i = 0; i < 3 * count; i++) {
       moved[i] += push[i];
