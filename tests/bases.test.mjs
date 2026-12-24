@@ -356,7 +356,9 @@ for (const file of files) {
       human.root.updateMatrixWorld(true);
       const vertices = skinned(cloth), indices = cloth.geometry.index.array;
       const points = Array.from({ length: vertices.length / 3 }, (_, i) => new Vector3().fromArray(vertices, i * 3));
-      const seat = Math.min(...points.filter(p => p.z < plan.seat.z + .24 * plan.legLength && p.y > plan.seat.y - .15).map(p => p.y));
+      // A chair is flat under the hips and rounded towards its rim.
+      const rim = p => 11 * plan.legLength * Math.max(0, Math.abs(p.z - plan.seat.z) / plan.legLength - .2) ** 2;
+      const seat = Math.min(...points.filter(p => p.y > plan.seat.y - .15).map(p => p.y + rim(p)));
       if (plan === sit || t <= .32) assert.ok(Math.abs(seat - plan.seat.y) < .001, 'seat clearance ' + (seat - plan.seat.y));
       else assert.ok(seat > plan.seat.y + .025);
       // Independent vertical rays through the dressed mesh. Checking

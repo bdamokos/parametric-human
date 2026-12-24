@@ -6,7 +6,7 @@
 //     --since <ref>      changed, looks: compare with this branch or commit (default main)
 //     --fresh            forget earlier passes
 //     --shards <n> --via <command>   all: split over up to n runs of `<command> <folder>`, one for
-//                        every 40 minutes of work, which must call `node scripts/test.mjs run <folder>`
+//                        every 20 minutes of work, which must call `node scripts/test.mjs run <folder>`
 //                        on the same commit. Exit code 75 says that it could not start.
 //     --jobs <n>         processes at a time; memory may allow fewer
 //     --record           all: update tests/timings.json; fast: choose its tests again
@@ -31,7 +31,7 @@ const bases = mode === 'fast' ? '' : resolve(flags.bases ?? process.env.HUMAN_BA
 const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'parametric-human-tests');
 const code = new Code(root), timings = existsSync(here('tests/timings.json')) ? JSON.parse(readFileSync(here('tests/timings.json'), 'utf8')) : {};
 // Seconds on a free core. From QUICK on, `npm test` leaves a test out; from LONG on, it gets a process of its own.
-const QUICK = .5, EXTRA = 30, LONG = 15, SHARD = 40 * 60, PATIENCE = Number(process.env.HUMAN_PATIENCE ?? 5 * 60);
+const QUICK = .5, EXTRA = 30, LONG = 15, SHARD = 20 * 60, PATIENCE = Number(process.env.HUMAN_PATIENCE ?? 5 * 60);
 // Tests that hold one rule for everything of a kind. `npm test` runs them whatever they take, `changed` starts with their files.
 const RULES = [/^tests\/continuity/, / attach (to|at live)/], isRule = (file, name = '') => RULES.some(rule => rule.test(file + ' › ' + name));
 
@@ -47,7 +47,8 @@ function unitsOf(file) {
   return [{ file, skip: over(LONG) }, ...over(LONG).map(only => ({ file, only }))];
 }
 const idOf = unit => unit.file + (unit.only ? ' › ' + unit.only : unit.skip.length ? ' without ' + digest(unit.skip.join()) : '');
-const expected = unit => unit.only ? timings[unit.file].slow[unit.only] : (timings[unit.file]?.seconds ?? 10) - unit.skip.reduce((sum, name) => sum + timings[unit.file].slow[name], 0);
+// A file without timings starts early: a long one that starts last keeps everybody waiting.
+const expected = unit => unit.only ? timings[unit.file].slow[unit.only] : (timings[unit.file]?.seconds ?? 120) - unit.skip.reduce((sum, name) => sum + timings[unit.file].slow[name], 0);
 const alone = unit => timings[unit.file]?.clock?.includes(unit.only ?? '') ?? false;
 
 // What a path held: a file, a listing or nothing.
@@ -360,7 +361,7 @@ else if (mode === 'run') {
     const split = todo.filter(unit => !alone(unit)), most = Math.ceil(split.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD);
     const shards = Array.from({ length: Math.min(Number(flags.shards), most) }, () => ({ units: [], sum: 0 })), refused = [];
     for (const unit of split.sort((a, b) => expected(b) - expected(a))) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
-    const parts = await Promise.all(shards.filter(s => s.units.length).map(({ units }, i) => new Promise(done => {
+    const timed = runAll(todo.filter(alone), { tell: print }), parts = await Promise.all(shards.filter(s => s.units.length).map(({ units }, i) => new Promise(done => {
       const folder = join(work, 'shard-' + i);
       mkdirSync(folder);
       writeFileSync(join(folder, 'plan.json'), JSON.stringify({ units, models: modelsHere(models.filter(name => !missing.includes(name))) }));
@@ -378,7 +379,7 @@ else if (mode === 'run') {
       console.error(`\n${plural(refused.length, 'shard')} of ${parts.length} could not start, so this is no result. What the others passed is kept for the next run.`);
       process.exit(2);
     }
-    results = [...parts.flat(), ...(await runAll(todo.filter(alone), { tell: print })).results];
+    results = [...parts.flat(), ...(await timed).results];
   } else ({ results, left } = await runAll(todo, { tell: print, until: mode === 'changed' ? began + Number(flags.minutes) * 60e3 : Infinity }));
 
   const count = list => list.reduce((sum, { tests }) => sum + tests.filter(test => !test.failed && !test.skipped).length, 0), failures = results.flatMap(({ failed }) => failed);

@@ -63,7 +63,7 @@ function draw(seconds) {
 
 - **Layers** return part of a [pose entry](../CONTRACT.md#pose-entries), as an object or as a function of time that runs only while the layer owns something. Placement on the support (`surfaceY`, `seat`, `base`, `scale`) belongs to the base pose, and a layer that sets it gets an error. `replace` layers take a channel over. `add` layers offset whatever is there: a nod also shows on a head that follows a target, and a beat on an arm that hangs freely. The higher `priority` wins, and of two equal claims the later one. A claim can set its own `priority`.
 - **Claims** name regions, single joints or expression targets. Fades start at `at` and `until`. Omit `until` and call `release(seconds)` when the end is not known yet. `weight: 0.8` lets a fifth of the mood show through. `fadeIn` and `fadeOut` override the defaults: `CHANNEL_REGIONS` lists the seconds for taking a region over, and letting go takes twice as long. An expression returns over 0.5 to 0.9 s.
-- **An owner speaks for its whole region.** Channels it leaves out go to rest, so pressed lips cannot leak into a spoken vowel. `root`, `pupilSize` and `controls` keep their values unless the owner sets them.
+- **An owner speaks for its whole region.** Channels it leaves out go to rest, so pressed lips cannot leak into a spoken vowel. `root`, `blood`, `pupilSize` and `controls` keep their values unless the owner sets them.
 - **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
 - **A held arm stays alive.** `wander` is the share of a raised arm’s natural unsteadiness that stays while the layer owns it. Set it on a layer or a claim. The default 0 keeps signs and contacts exact.
 - **Several gestures** can share a layer. List them in `layers: { task: { frames: ['point', 'wave'] } }`, pass both to `sample` and choose one with `claim('task', { frame: 'wave', … })`. Overlapping claims cross over.
@@ -72,6 +72,7 @@ function draw(seconds) {
 | Selector | Channels |
 | --- | --- |
 | `mouth`, `brows`, `eyelids`, `nose`, `throat`, or `face` for all five | Expression targets, sorted by the body part in their name, such as `expr_brow_raise` or `browInnerUp`. `mouth` also covers the [`tongue`](mouth.md#tongue). |
+| `blood` | [`blood`](skin.md#blood): `blush`, `heat` and `pallor`. `face` covers it too. |
 | `gaze` | `gaze`, `eyes` and `pupilSize` |
 | `head`, `spine`, `pelvis`, `torso`, `legs`, `root` | Joint controls and placement. `torso` is spine and pelvis. |
 | `arm_l`, `arm_r`, `arms`, `shoulders` | Shoulder, elbow and wrist controls |
@@ -89,6 +90,10 @@ Place targets of your own with `createChannelMixer({ regions: { glow: 'brows' } 
 A layer can own a hand and say where the wrist goes. Hips and chest counter the reach, and `planArmMotion` turns the mixed targets into [smooth arms](solvers.md#arms-in-motion):
 
 ```js
+import { createHelperDriver } from 'parametric-human';
+import { planArmMotion } from 'parametric-human/solvers';
+
+const driveHelpers = createHelperDriver(human);
 mixer.claim('task', { channels: ['hand_l'], at: 1, until: 3 });
 const layers = { task: { hands: { hand_l: { position: [.06, 1.25, .2], palmNormal: [0, 0, -1], fingerDir: [-1, .15, 0] } } } };
 const frame = seconds => idle.sample(seconds, { mixer, layers }).pose;
@@ -114,8 +119,10 @@ In a live session, pass `live: true` to the mixer. A claim or release that arriv
 A walk writes the skeleton after the pose bridge. Let it own everything from the feet to the head until its last step. Idle motion then takes over by itself: breath, sway and weight fade in over 1.2 s from the pose the walk ends in, upright on soft knees.
 
 ```js
+import { createHelperDriver } from 'parametric-human';
 import { createChannelMixer, evaluateLocomotionPose, measureLegs, planFootsteps } from 'parametric-human/solvers';
 
+const driveHelpers = createHelperDriver(human);
 const { hips } = measureLegs(human.skeleton);
 const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 },
   stanceWidth: hips.l[0] - hips.r[0], stepWidth: .12 }); // arrive with the feet where idle motion wants them
@@ -146,7 +153,7 @@ People never hold quite still and never repeat a movement exactly. These sampler
 | --- | --- |
 | `samplePosturalSway(seconds, { seed, amount })` | Sway of the centre of mass, `x` to the left and `z` forward, and of the `pressure` point under the feet, in metres |
 | `sampleStance(seconds, { seed, restlessness, habit })` | `load` from −1 (right leg) to 1 (left leg), and `moving` from 0 to 1 while it changes |
-| `sampleHandTremor(seconds, { seed, side, load, support })` | Offsets of a hand held in the air: `position` in metres and `rotation` in radians, three axes each. `load` is what it holds in kilograms. `support` from 0 to 1 steadies it. |
+| `sampleHandTremor(seconds, { seed, side, load, support })` | Offsets of a hand held in the air: `position` in metres and `rotation` in radians, three axes each. `side` is `'left'` or `'right'`, and `load` is what it holds in kilograms. `support` from 0 to 1 steadies it. |
 | `sampleGait(step, { seed })` | Fractions by which one step differs in `duration`, `length`, `width` and arm `swing`, and `yaw` of the foot in degrees |
 | `sampleMotorNoise(seconds, { seed, channel, slowest, fastest, fall })` | 1/f noise of unit variance with its `velocity` and `acceleration`, for anything else |
 
@@ -156,7 +163,7 @@ Add a hand offset to the target of an arm that holds a phone, a cup or a pointer
 import { sampleHandTremor } from 'parametric-human/solvers';
 
 function steadyTarget(seconds, [x, y, z]) {
-  const { position } = sampleHandTremor(seconds, { seed: 12, side: 'r', load: .3 });
+  const { position } = sampleHandTremor(seconds, { seed: 12, side: 'right', load: .3 });
   return [x + position[0], y + position[1], z + position[2]];
 }
 ```

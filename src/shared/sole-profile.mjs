@@ -1,13 +1,13 @@
 // Sagittal section of a fitted sole. Distances are relative to the ankle.
 // A skinned sample moves partly with the foot and partly about the MTP joint.
 import { Mesh, Vector3 } from 'three';
-import { contactSurfaces } from '../shared/cloth.mjs';
-import { degree } from './footstep-plan.mjs';
+import { DEG } from '../math.mjs';
+import { contactSurfaces } from './cloth.mjs';
 
 // How far the toes bend back under a lifting heel. Up to about twenty degrees
 // they stay flat. Then they give less and less, and the foot rolls on over
 // their tips, which raises the ankle further before it leaves the floor.
-const FLAT = 18 * degree, GIVE = 8 * degree;
+const FLAT = 18 * DEG, GIVE = 8 * DEG;
 export function toesUnder(lift) {
   const x = Math.max(0, lift - FLAT);
   return lift - .85 * x * x / (x + GIVE);
@@ -59,7 +59,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   // radian of pitch, and the toes turn at their own rate. Integrate the opposite
   // velocity of whichever vertex touches the ground, once at calibration.
   // This lets the contact migrate along a rounded heel without skating.
-  const increment = degree / 2;
+  const increment = DEG / 2;
   const zero = 180, travel = new Float64Array(zero + 61);
   function tabulate(dir, count) {
     for (let i = 1; i <= count; i++) {
@@ -97,7 +97,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
 export function solePoints(vertices, ball) {
   let floor = Infinity, back = Infinity, front = -Infinity;
   for (const v of vertices) floor = Math.min(floor, v.y + v.toeY);
-  const cells = new Map(), tips = [45, 60, 75].map(lift => lift * degree);
+  const cells = new Map(), tips = [45, 60, 75].map(lift => lift * DEG);
   for (const v of vertices) {
     const r = v.y + v.toeY - floor, z = v.z + v.toeZ, across = Math.round(v.x / .010);
     const q = { x: v.x, z, r, y: v.y, along: v.z, toeY: v.toeY, toeZ: v.toeZ };
@@ -105,7 +105,13 @@ export function solePoints(vertices, ball) {
     if (r <= .035) keep(across + ',' + Math.round(z / .010), r);
     for (const lift of tips) keep(across + ' tip ' + lift, rollPoint(q, -lift, toesUnder(lift))[1]);
   }
-  const points = [...new Set([...cells.values()].map(cell => cell.q))];
+  const points = [...new Set([...cells.values()].map(cell => cell.q))], rows = new Map();
+  // `behind` is the number of the next point towards the heel, if one is near.
+  for (const i of [...points.keys()].sort((a, b) => points[a].z - points[b].z)) {
+    const q = points[i], across = Math.round(q.x / .010), last = rows.get(across);
+    if (q.z - points[last]?.z < .025) q.behind = last;
+    rows.set(across, i);
+  }
   for (const { z } of points) { back = Math.min(back, z); front = Math.max(front, z); }
   return { points, back, front, ball };
 }
