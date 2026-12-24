@@ -15,6 +15,7 @@ import { parkThing } from './parked.mjs';
 import { evaluateSeated, planSeated } from './passenger-seat.mjs';
 import { readPusher } from './push-force.mjs';
 import { handleTargets } from './push.mjs';
+import { sampleMotorNoise } from './motor-variability.mjs';
 import { measureArms, takeHold } from './push-plan.mjs';
 import { table } from './rolling.mjs';
 
@@ -27,6 +28,12 @@ const aim = ({ b, q }) => b.getWorldQuaternion(new Quaternion()).multiply(q.clon
 const CENTRE = 1.13, REACH = .97, SINK = .04, GIVE = .1, BENT = .8;
 // Share of its length at which an arm takes the trunk along.
 const STRETCH = .92;
+// Metres by which the weight goes from foot to foot and back, for each metre of leg.
+const IDLE = { x: .016, z: .008 };
+// What a catching step does to the rest of the body: degrees that the arms go out
+// and forward and bend, that the head nods and the eyes drop, and the share of the
+// lean that the neck and the head take back, less by `loose`.
+const START = { out: 34, ahead: 22, bend: 32, nod: 9, eyes: 14, neck: .5, head: .88, loose: .45 };
 // What an arm does with each hold: newtons per metre, newton seconds per metre,
 // the most it gives, and the share of a push that it takes. A strap only pulls
 // back once it hangs aslant: `pull` is the weight that the hand puts on it.
@@ -42,7 +49,7 @@ const HOLDS = { pole: { stiffness: 420, damping: 60, most: 75, share: .55 }, rai
 // `thing` is what stands in front with its brakes on, and `hands` are those on
 // its handles. `seat` is what the person sits in, against a `board` or not.
 export function planPassenger(options) {
-  const { human, motion, hand = 'right', place = {}, stance = {}, person, steps = true, thing, load, hands, seat, board, seed } = options;
+  const { human, motion, hand = 'right', place = {}, stance = {}, person, steps = true, thing, load, hands, seat, board, seed = 0 } = options;
   let { hold } = options;
   expectOptions(options, ['human', 'motion', 'hold', 'hand', 'place', 'stance', 'person', 'steps', 'thing', 'load', 'hands', 'seat', 'board', 'seed'], 'option for a passenger');
   expectOptions(place, ['x', 'z', 'yaw'], 'part of a place');
@@ -86,7 +93,7 @@ export function planPassenger(options) {
   }
   const ride = (motion, duration) => {
     const balance = planBalance({ motion, duration, feet, shoe, height, mass, holds, steps, room });
-    const plan = { ...base, duration, balance, shoe, hold: held, holds, arms, mass, steps: balance.steps, ...stood && { thing: stood.thing, stood, margins: stood.parked.margins } };
+    const plan = { ...base, duration, balance, seed, shoe, hold: held, holds, arms, mass, steps: balance.steps, ...stood && { thing: stood.thing, stood, margins: stood.parked.margins } };
     return { ...plan, low: settle(plan, rig) };
   };
   if (held) checkHold(human, ride(() => ({}), .1));
@@ -118,10 +125,11 @@ function checkRide(human, plan) {
 // and how high the legs let it stand.
 function legs(plan, rig, t) {
   const now = { ...plan.balance.sample(t), busy: stepping(plan.steps, t) }, feet = plan.balance.feet(t);
-  const { height } = plan.balance, L = rig.legLength, { lean, base: under } = now;
+  const { height } = plan.balance, L = rig.legLength, idle = Object.fromEntries(['x', 'z'].map((key, channel) => [key, IDLE[key] * L * sampleMotorNoise(t, { seed: plan.seed, channel: 60 + channel, slowest: .07, fastest: .3 }).value]));
+  const { lean, base: under } = now;
   // The hips go the other way when the trunk bends, and keep the centre where
   // the balance has it.
-  const shift = key => under[key] + (now[key] - under[key] - .244 * height * lean[key]) / .84, orient = tip(lean, .45), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
+  const shift = key => idle[key] + under[key] + (now[key] - under[key] - .244 * height * lean[key]) / .84, orient = tip(lean, .45), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
   const middle = rig.left.offset.clone().lerp(rig.right.offset, .5), first = plan.balance.start;
   const base = new Vector3(first[0] + pelvis.x, 0, first[1] + pelvis.z);
   const heights = sides.map(side => {
@@ -157,8 +165,12 @@ function stand(plan, rig, t) {
   return { now, feet: body, orient, lean, pelvis: base.setY(y).sub(middle.clone().applyQuaternion(orient)) };
 }
 
-// 1 while a foot is in the air, and soon before and after.
-const stepping = (steps, t) => steps.reduce((most, { lift, land }) => Math.max(most, smooth((t - lift + .28) / .28) * (1 - smooth((t - land) / .4))), 0);
+// 1 while a foot catches the body, and soon before and after.
+const stepping = (steps, t) => steps.reduce((most, { lift, land, back }) => back ? most : Math.max(most, smooth((t - lift + .28) / .28) * (1 - smooth((t - land) / .4))), 0);
+
+// How far the arms or the head answer the catching steps, `late` by so many
+// seconds and back in `rest`. Each step moves the two arms differently.
+const answer = (steps, t, late, rest, size = () => 1) => 1 - steps.filter(s => !s.back).reduce((left, { lift, land }, i) => left * (1 - size(i) * smooth((t - late - lift + .2) / .3) * (1 - smooth((t - late - land) / rest))), 1);
 
 const tip = ({ x, z }, share) => rotation(X, z * share).multiply(rotation(Z, -x * share));
 
@@ -186,6 +198,11 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   const { skeleton, root } = human, { balance, arms, hold, stood } = plan, time = clamp(t, 0, plan.duration);
   // Eyes that look at a point in the world need the person in their place.
   const ahead = Z.clone().applyQuaternion(quaternion), entry = { ...pose, surfaceY: 0, root: { x: position.x, z: position.z, yaw: Math.atan2(ahead.x, ahead.z) } };
+  const start = answer(plan.steps, time, 0, .8), arm = Object.fromEntries(sides.map(side => {
+    const odd = side === 'left' ? 1 : 0;
+    return [side, { late: .08 + .08 * odd, up: answer(plan.steps, time, .08 + .08 * odd, .9, i => (i + odd) % 2 ? .55 : 1) }];
+  }));
+  if (start && !pose.gaze) entry.eyes = { ...pose.eyes, pitch: (pose.eyes?.pitch ?? 0) + START.eyes * start };
   human.setPose(life ? life.sample(t, { pose: entry, stance: false }).pose : entry);
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw RangeError('Replan for this skeleton scale');
@@ -201,11 +218,16 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   // Free arms hang down from a trunk that leans, and go out to the sides when
   // the person sways or steps.
   for (const side of sides) if (!plan.holds.some(h => h.side === side) && !pose.joints?.['shoulder_' + side[0]]) {
-    const out = sign(side) * (16 * degree * now.busy + .8 * Math.abs(body.lean.x));
-    carryArm(skeleton, side, rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * body.lean.z)).multiply(aim(rig[side].arm)));
+    const { up, late } = arm[side], lean = balance.sample(Math.max(0, time - late)).lean, out = sign(side) * (START.out * degree * up + .8 * Math.abs(lean.x));
+    carryArm(skeleton, side, rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * lean.z - START.ahead * degree * up)).multiply(aim(rig[side].arm)));
+    if (up) setWorld(rig[side].forearm, rotation(X, -START.bend * degree * up).multiply(aim(rig[side].forearm)));
   }
-  // The head stays level, a little late.
-  if (neck && head) { setWorld(neck, tip({ x: body.lean.x - .5 * lag.x, z: body.lean.z - .5 * lag.z }, 1).multiply(before[3])); setWorld(head, tip({ x: body.lean.x - .88 * lag.x, z: body.lean.z - .88 * lag.z }, 1).multiply(before[4])); }
+  // The head stays level, a little late. In a step it goes along with the trunk
+  // and looks for the floor.
+  if (neck && head) [[neck, START.neck, .4], [head, START.head, 1]].forEach(([link, share, nod], i) => {
+    const back = share * (1 - START.loose * start);
+    setWorld(link, tip({ x: body.lean.x - back * lag.x, z: body.lean.z - back * lag.z + nod * START.nod * degree * start }, 1).multiply(before[3 + i]));
+  });
   pelvis.b.updateWorldMatrix(true, true);
   // The knees give to reach low handles.
   if (stood) {
