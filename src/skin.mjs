@@ -1,7 +1,7 @@
 // Living skin: regions, pigment, relief and blood of one figure. All of it
 // comes from one description on the resting body, and only a few uniforms
 // change with a pose. Folds follow the weights of the expressions on the GPU.
-import { BufferAttribute, Vector2, Vector3, Vector4 } from 'three';
+import { BufferAttribute, FrontSide, Vector2, Vector3, Vector4 } from 'three';
 import { contract } from './contract.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
 import { fine } from './face-features.mjs';
@@ -191,6 +191,8 @@ export function installSkin(figure, { traits: given, identity, years }) {
         skinOwn: { get value() { return picture.value ??= layerTexture(layers, size); } } });
       cleanup.push(() => picture.value?.dispose());
     }
+    // The body is closed, so its inside is never in view.
+    material.side = FrontSide;
     material.onBeforeCompile = shader => skinShader(shader, own, fine);
     material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };

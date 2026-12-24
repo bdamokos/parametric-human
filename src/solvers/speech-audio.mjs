@@ -184,11 +184,51 @@ function guess(frames, room) {
   });
 }
 
+// Loudness every 2 ms of what lies above the hum of the voice, in decibels.
+const BEAT = .002;
+function brightness(samples, rate, from, to) {
+  const lag = max(1, Math.round(rate / 8000)), half = Math.round(.005 * rate), at = i => samples[i] ?? 0;
+  return Array.from({ length: max(0, Math.ceil((to - from) / BEAT)) }, (_, k) => {
+    const middle = Math.round((from + k * BEAT) * rate);
+    let sum = 0;
+    for (let i = -half; i <= half; i++) sum += (at(middle + i) - 2 * at(middle + i - lag) + at(middle + i - 2 * lag)) ** 2 * (1 - Math.abs(i) / half);
+    return 10 * log10(sum / half + 1e-9);
+  });
+}
+
+// The moment the lips let go of p, b or m: sound that was shut in bursts out, and
+// the hum of m turns bright. The times of engines and aligners are up to 60 ms late
+// for it. Without a clear jump the sound keeps the times it has.
+function burstOf(samples, rate, { start, end }, hum, next) {
+  const from = hum ? start + .4 * (end - start) : start - .03, to = min(end + .03, next);
+  const list = brightness(samples, rate, from - 3 * BEAT, to + 4 * BEAT), rise = list.map((_, k) => list[k + 3] - list[k - 3] || 0);
+  const least = hum ? 5 : 8, stop = list.length - 4, top = k => rise.slice(k, stop).reduce((a, b) => max(a, b), 0);
+  let k = 3;
+  if (!hum) for (let i = 3; i < stop && from + (i - 3) * BEAT <= end; i++) if (list[i] < list[k]) k = i;
+  const wanted = hum ? top(k) : max(least, .5 * top(k));
+  if (wanted < least) return;
+  while (k < stop && rise[k] < wanted) k++;
+  while (k < stop - 1 && rise[k + 1] > rise[k]) k++;
+  return k < stop ? from + (k - 3) * BEAT : undefined;
+}
+
+function withBursts(segments, samples, rate, shift) {
+  return segments.map((segment, i) => {
+    const text = segment.viseme === 'PP' ? 'p' : segment.phoneme ?? '', next = segments[i + 1];
+    if (!/[pbm]/.test(text) || !next || !(next.viseme ?? next.phoneme) || /^[.,]$|^sil$/.test(next.viseme ?? next.phoneme)) return segment;
+    const own = { start: segment.start - shift, end: segment.end - shift };
+    const burst = burstOf(samples, rate, own, !/[pb]/.test(text), (next.start + next.end) / 2 - shift);
+    return burst === undefined ? segment : { ...segment, burst: burst + shift };
+  });
+}
+
 // `samples` are one channel from -1 to 1, as in AudioBuffer.getChannelData(0).
-// `ipa` is what is said. Returns segments for planSpeech.
-export function hearSpeech(samples, { sampleRate, ipa, start = 0 } = {}) {
+// `ipa` is what is said, or `segments` when its times are known. Returns segments
+// for planSpeech.
+export function hearSpeech(samples, { sampleRate, ipa, segments, start = 0 } = {}) {
   if (!(sampleRate >= 8000)) throw new RangeError('Expected a sampleRate of 8000 or more');
   if (!samples?.length) throw new TypeError('Expected audio samples');
+  if (segments) return withBursts(segments, samples, sampleRate, start);
   if (ipa !== undefined && samples.length > LONGEST * sampleRate) throw new RangeError(`A text can be fitted to ${LONGEST} s of sound at most. Cut the recording in a pause, and pass each part with its own text and its \`start\``);
   const { frames, room, spoken } = listen(samples, sampleRate);
   if (ipa === undefined) return (spoken ? guess(frames, room) : [{ phoneme: ',', start: 0, end: frames.length * STEP }]).map(s => ({ ...s, start: s.start + start, end: s.end + start }));
@@ -198,5 +238,6 @@ export function hearSpeech(samples, { sampleRate, ipa, start = 0 } = {}) {
   if (!sounds.at(-1).pause) sounds.push({ symbol: 'sil', pause: true });
   // Every sound takes two frames or more.
   if (2 * sounds.filter(({ pause }) => !pause).length > frames.length) throw new RangeError('The recording is too short for its text');
-  return align(sounds, frames, room).map(s => ({ ...s, start: s.start + start, end: s.end + start })).filter(s => s.end > s.start || s.phoneme === '.');
+  const timed = align(sounds, frames, room).map(s => ({ ...s, start: s.start + start, end: s.end + start })).filter(s => s.end > s.start || s.phoneme === '.');
+  return withBursts(timed, samples, sampleRate, start);
 }
