@@ -152,8 +152,11 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // Cloth and hair move where the figure moves: across the scene. The solver
   // works on the meshes that show, so the light ones have tapes of their own.
   const light = () => +!!human.lod[1]?.some(mesh => mesh.visible && !human.lod[0].includes(mesh));
-  const flow = settles ? createFlow(human, put) : null, detail = createDetail([human.root, ...things]), sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
+  // The bake may have worked out the cloth of every clip already.
+  const names = Object.keys(clips), ready = !read && !light() && member.person.cloth && names.every(name => clips[name].baked && member.person.clips[name].cloth);
+  const flow = settles ? createFlow(human, put, !ready) : null, detail = createDetail([human.root, ...things]), sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
   let wardrobe = racks?.[light()];
+  const worn = ready && wardrobe?.baked(member.person, names);
   if (known) sender.load(known);
   flow?.prepare();
   let sent = false;
@@ -161,6 +164,13 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // solved while nothing changed.
   let taped = 0, since = 0;
   function dress(seconds, dt, calm, { wait, turn }) {
+    if (worn) {
+      if (wait) flow.reach(seconds, settles, rate);
+      else flow.step(seconds, false);
+      ran = wait ? settles : ran + dt;
+      wardrobe.play(plays(seconds).map(({ clip, at, share }) => ({ tape: worn.tapes[clip], at: at / member.person.clips[clip].duration, share })));
+      return;
+    }
     if (wardrobe !== racks[light()]) {
       wardrobe.restore();
       wardrobe = racks[light()];
@@ -285,6 +295,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       detail.dispose();
       for (const { userData } of hands) delete userData.stillness;
       wardrobe?.restore();
+      worn?.free();
       flow?.dispose();
       for (const clip of Object.values(clips)) clip.dispose?.();
       cast(true);

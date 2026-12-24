@@ -7,9 +7,9 @@ import { createHairPhysics } from '../solvers/hair-physics.mjs';
 export const cut = .25;
 
 // `move(t)` puts the figure where it is at a moment, in seconds, with its
-// matrices up to date.
-export function createFlow(human, move) {
-  const cloth = createGarmentMotion(human), hair = createHairPhysics(human), last = new Map([[cloth, NaN], [hair, NaN]]);
+// matrices up to date. Without `dressed` only the hair moves.
+export function createFlow(human, move, dressed = true) {
+  const cloth = dressed && createGarmentMotion(human), hair = createHairPhysics(human), lead = cloth || hair, last = new Map([cloth, hair].filter(Boolean).map(part => [part, NaN]));
   function swing(part, t) {
     const gap = t - last.get(part), follows = gap >= 0 && gap <= cut;
     part.step(follows ? gap : cut + .05);
@@ -23,7 +23,7 @@ export function createFlow(human, move) {
   function step(t, drape = true, rate = 60) {
     const gap = t - last.get(hair), half = gap <= cut && gap * rate > 1.5 ? step(t - gap / 2, drape, 0) : 0;
     move(t);
-    const swung = drape ? swing(cloth, t) : 0;
+    const swung = drape && cloth ? swing(cloth, t) : 0;
     swing(hair, t);
     return half + swung;
   }
@@ -34,19 +34,19 @@ export function createFlow(human, move) {
       for (let i = 0; i < 4; i++) for (const part of last.keys()) part.step(i ? 1 / 60 : cut + .05);
     },
     step,
-    follows: t => t >= last.get(cloth) && t - last.get(cloth) <= cut,
+    follows: t => t >= last.get(lead) && t - last.get(lead) <= cut,
     // To a moment in even steps, `rate` a second, from `before` seconds
     // earlier unless it follows the last one.
     reach(t, before, rate = 60) {
-      const from = this.follows(t) ? last.get(cloth) : t - before, steps = Math.max(1, Math.round((t - from) * rate));
-      if (from !== last.get(cloth)) step(from, true, 0);
+      const from = this.follows(t) ? last.get(lead) : t - before, steps = Math.max(1, Math.round((t - from) * rate));
+      if (from !== last.get(lead)) step(from, true, 0);
       for (let i = 1; i <= steps; i++) step(from + (t - from) * i / steps, true, 0);
     },
     // The next moment doesn't follow the last one.
     restart() { for (const part of last.keys()) last.set(part, NaN); },
     dispose() {
       hair.dispose?.();
-      cloth.dispose();
+      cloth?.dispose?.();
     },
   };
 }
