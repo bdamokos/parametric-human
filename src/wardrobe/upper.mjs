@@ -16,6 +16,7 @@ import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
+import { trimColor } from '../shared/trim.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
 
@@ -34,7 +35,7 @@ export function upper(spec) {
       const material = textile(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
       // Ribs and turned edges of the same yarn are a tone of its colour.
-      const edge = options.trim ?? spec.trim, trim = edge == null ? main.clone().multiplyScalar(spec.tone ?? .84) : new Color(edge);
+      const trim = trimColor(main, options, spec);
       const neck = worldPoint(figure.bones.neck_01), shoulder = worldPoint(figure.bones.upperarm_l);
       const belt = waist(figure) + (spec.waistRise ?? 0);
       // A buttoned Oxford reaches the stand across the entire chest.

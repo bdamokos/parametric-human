@@ -1,6 +1,6 @@
 # Dressing a figure
 
-Give `assembleHuman` a list of IDs or objects with an `id`. Set `color` and, on pieces with contrast details, `trim` using Three.js colours. Use `surfaceY` to ground the soles.
+Give `assembleHuman` a list of IDs or objects with an `id`. Set `color` and, on pieces with contrast details, `trim` using Three.js colours. With a `color` alone, the trim is a darker or lighter tone of it, and jeans keep their gold thread. Use `surfaceY` to ground the soles.
 
 ```js
 import { assembleHuman } from 'parametric-human';

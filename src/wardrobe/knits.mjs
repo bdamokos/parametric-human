@@ -1,6 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
+import { accentColor } from '../shared/trim.mjs';
 import { upper } from './upper.mjs';
 import { foldedNeck } from './roll-neck.mjs';
 import { fitHood, hoodie } from './knit-hood.mjs';
@@ -141,7 +142,7 @@ function sportPanels({ geometry, inset, shoulder, main, belt }, sleeve, rib, str
 
 // A chenille varsity letter with block serifs and a contrast cord around
 // the felt backing. Both halves finish flat at the base of the letter.
-const varsityRib = ({ main }) => ({ trim: main.clone().multiplyScalar(.64), stripe: new Color('#c09457') });
+const varsityRib = ctx => ({ trim: ctx.main.clone().multiplyScalar(.64), stripe: accentColor(ctx, '#c09457') });
 function varsity(ctx) {
   const { front, grid, band, main, trim, shoulder, neck, belt } = ctx;
   const { trim: rib, stripe } = varsityRib(ctx), gold = stripe;
@@ -173,7 +174,7 @@ function varsity(ctx) {
 function track(ctx) {
   const { grid, band, front, back, main, trim, shoulder, belt, button } = ctx;
   const tape = main.clone().multiplyScalar(.45), metal = new Color('#adbcc3');
-  const accent = new Color('#edac49');
+  const accent = accentColor(ctx, '#edac49');
   for (const side of sides) {
     for (const surface of [front, back]) {
       const stripe = (u, v) => {
@@ -209,7 +210,7 @@ function trackZip({ grid, front, main, belt, length }) {
 // axis on the back panel so both read correctly to a spectator.
 function jersey(ctx) {
   const { grid, front, back, main, trim, neck, shoulder } = ctx;
-  const ink = main.clone().multiplyScalar(.45), gold = new Color('#efb645');
+  const ink = main.clone().multiplyScalar(.45), gold = accentColor(ctx, '#efb645');
   sportPanels(ctx, ink, trim, gold, .016);
   for (const side of sides) {
     const print = side === 1 ? front : back;

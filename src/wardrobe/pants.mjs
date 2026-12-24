@@ -1,5 +1,6 @@
 import { Color } from 'three';
 import { contract } from '../contract.mjs';
+import { trimColor } from '../shared/trim.mjs';
 import { trouserBlock } from './pants-block.mjs';
 import { braid } from './pants-braid.mjs';
 import { trouserBreak } from './pants-break.mjs';
@@ -11,7 +12,7 @@ function pantsPattern(spec) {
   return {
     slots: ['bottom'],
     install({ figure, recipe, options, own }) {
-      const main = new Color(options.color ?? spec.color), trim = new Color(options.trim ?? spec.trim);
+      const main = new Color(options.color ?? spec.color), trim = trimColor(main, options, spec);
       const simple = !figure.atLeast('cloth', 'woven'), material = textile('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);
       const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
@@ -50,7 +51,7 @@ export const dinnerTrousers = pantsPattern({
 // in bind-space metres. A short cut is measured along the thigh instead.
 export const pants = {
   jeans: pantsPattern({
-    style: 'denim', weave: 'denim', color: '#101a2b', trim: '#89663e',
+    style: 'denim', weave: 'denim', color: '#101a2b', trim: '#89663e', thread: true,
     waist: .038, cuff: .015, knee: .073, opening: .056,
   }),
   pleated_trousers: pantsPattern({
