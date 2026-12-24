@@ -80,8 +80,8 @@ const KIND = {
 };
 const KINDS = ['inner_fold', 'brow_arch', 'lip_balance', 'mouth_corners', 'ear_angle', 'forehead_slope', 'cheek_fold'];
 const KIND_MEAN = {
-  female: { lid_crease: .3, brow_thickness: -.55, brow_arch: .4, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.7, ear_size: -.25, lip_bow: .1 },
-  male: { lid_crease: .15, lid_hood: .15, brow_thickness: .4, brow_arch: -.15, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
+  female: { eye_opening: .45, lid_crease: .3, brow_thickness: -.55, brow_arch: .4, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.7, ear_size: -.25, lip_bow: .1 },
+  male: { eye_opening: .25, lid_crease: .15, lid_hood: .15, brow_thickness: .4, brow_arch: -.15, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
 };
 const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .8, lip_balance: .8, eye_opening: .85, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
 // Expressions a face has at rest: the two ends of a pair, how strong each of

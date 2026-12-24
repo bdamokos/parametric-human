@@ -76,8 +76,8 @@ export function featureFields(value, marks, centre) {
     out[2] += 2.4 * inner;
 
     // The margins slide on the eyeball.
-    const open = v.eye_opening * max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1);
-    const slide = open * lerp(-.85 * (1 - smoothstep(low - b, 0, 8)), 1.35 * (1 - smoothstep(t, 0, 9)), top);
+    const open = v.eye_opening * max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1), lift = v.eye_opening < 0 ? 1.35 : 1.75;
+    const slide = open * lerp(-.85 * (1 - smoothstep(low - b, 0, 8)), lift * (1 - smoothstep(t, 0, 9)), top);
     out[1] += slide;
     out[2] -= slide * b / max(c, 6);
     const long = (v.eye_width < 0 ? .5 : 1) * v.eye_width * (smoothstep(a, 0, 13) * 2.5 - smoothstep(-a, 2, 15) * 1.1) * (1 - smoothstep(rho, 16, 28)) * face;
