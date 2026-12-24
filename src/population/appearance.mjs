@@ -4,6 +4,7 @@
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
 import { marksOf } from './marks.mjs';
+import { piercingsOf } from './piercings.mjs';
 import { ageAmounts } from '../ageing/amounts.mjs';
 import { createRandom, mixSeed, normalPoint } from './math.mjs';
 
@@ -141,8 +142,9 @@ function ageingOf(random) {
 // Recipe fields for fitPerson and assembleHuman, from the look the person was
 // drawn with. `outfits` is a list like OUTFITS for each sex. `nth` counts the
 // women or the men of a sampled group. It deals them clothes, hairstyles and
-// glasses in turn, so that a small group has few repeats.
-export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS } = {}) {
+// glasses in turn, so that a small group has few repeats. `piercings: true` adds
+// piercings to adults, as often as a survey found them.
+export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS, piercings = false } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   // Spread over all bits, or person 21 of one seed would be person 31 of the next.
   let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
@@ -178,6 +180,8 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
     }
   }
   if (age > 60 && things() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
+
+  if (piercings) accessories.push(...piercingsOf({ sex, age }, mixSeed(hash, 5)));
 
   const origin = { folded, broad, coiled: coiled && tone > 2 };
   const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);

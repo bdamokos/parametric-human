@@ -3,3 +3,4 @@ export { measureHuman } from './measure.mjs';
 export { sitOnChair } from './chair.mjs';
 export { TOLERANCE, fitPerson, prepareFit } from './fit.mjs';
 export { appearanceOf } from './appearance.mjs';
+export { piercingRates, piercingsOf } from './piercings.mjs';

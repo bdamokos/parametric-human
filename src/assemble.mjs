@@ -305,6 +305,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       const state = optics.update(entry);
       setWeights(meshes, frame);
       optics.afterPose({ gaze });
+      for (const hook of installed) hook.follow?.();
       dents.get(figure)?.press();
       return state;
     };

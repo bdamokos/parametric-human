@@ -19,7 +19,7 @@ const along = (origin, ...steps) => {
 };
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 
-function measureEar(surfaces, side) {
+export function measureEar(surfaces, side) {
   const faces = [], ray = new Ray(), hit = point(0, 0, 0), columns = new Map(), column = (y, z) => Math.floor(y / 2) * 4096 + Math.floor(z / 2);
   for (const { vertices, index } of surfaces) {
     const placed = vertices.map(p => point(side * p.x, p.y, p.z));
@@ -173,13 +173,13 @@ function crisp(points, indices, limit = .5) {
 }
 
 // Put a shape that faces +Z at `origin`, facing `front`.
-function place(shape, origin, front, above = up) {
+export function place(shape, origin, front, above = up) {
   const x = above.clone().cross(front).normalize(), y = front.clone().cross(x);
   return shape.applyMatrix4(new Matrix4().makeBasis(x, y, front).setPosition(origin));
 }
-const ball = (p, r, n = 18) => new SphereGeometry(r, n, Math.ceil(n * .7)).translate(p.x, p.y, p.z);
+export const ball = (p, r, n = 18) => new SphereGeometry(r, n, Math.ceil(n * .7)).translate(p.x, p.y, p.z);
 // Turned parts: [radius, height] pairs from the foot to the top, along +Z.
-function turned(outline, n = 40) {
+export function turned(outline, n = 40) {
   const points = outline.flatMap(([r, h]) => range(n, i => point(r * Math.cos(tau * i / n), r * Math.sin(tau * i / n), h))), indices = [];
   for (let i = 0; i + 1 < outline.length; i++) for (let j = 0; j < n; j++) {
     const a = i * n + j, b = i * n + (j + 1) % n;
@@ -240,7 +240,7 @@ function hoop(ear, { radius, turn, height = 5.6, inset = 5.6, depth = 1.9 }) {
 const polish = [.95, .2];
 
 // A round brilliant with a girdle of radius 1 at height 0, in flat facets.
-function brilliant() {
+export function brilliant() {
   const on = (r, h, step) => point(r * Math.cos(tau * step / 16), r * Math.sin(tau * step / 16), h);
   const table = k => on(.56, .34, 2 * k), star = k => on(.8, .21, 2 * k + 1), crown = k => on(1, .025, k);
   const girdle = k => on(1, -.025, k), main = k => on(.24, -.49, 2 * k), tip = point(0, 0, -.62), facets = [];
