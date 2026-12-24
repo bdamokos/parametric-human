@@ -2,11 +2,16 @@ import { releaseShared, shareGeometry } from './shared/own-geometry.mjs';
 
 export { releaseShared, shareGeometry };
 
+// How many targets a mesh has from its base. Those of one figure alone follow them.
+const given = new WeakMap();
+export const baseTargets = mesh => given.get(mesh) ?? mesh.geometry.morphAttributes.position?.length ?? 0;
+
 // Give one figure's mesh an identity target of its own. The template keeps its
 // geometry, and `own` takes the function that frees the copy.
 export function addIdentity(mesh, name, move, tilt, own) {
   const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
   const { position = [], normal = [] } = source.morphAttributes, k = position.length;
+  if (!given.has(mesh)) given.set(mesh, k);
   geometry.morphAttributes = { position: [...position, move] };
   if (normal.length === k) geometry.morphAttributes.normal = [...normal, tilt];
   geometry.morphTargetsRelative = true;
