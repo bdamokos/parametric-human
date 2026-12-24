@@ -33,25 +33,30 @@ function place(human, side, { grips, baseY }) {
   return at(grips.length === 2 ? 0 : pour ? .30 : .21, .90 - baseY, .74);
 }
 
+function lowerBody(bend) {
+  const hip = { raise: bend }, knee = { flex: 2 * bend }, ankle = { flex: -bend };
+  return { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee, ankle_l: ankle, ankle_r: ankle };
+}
+
 // Compare the height of the lower grip to the unloaded elbow. The wrist
 // can take a small difference. Further down, bend at hips and knees with
 // both feet on the floor. Keep the caller's seated and walking poses.
-function stance(human, pose, start, grip, wall, held) {
+function stance(human, pose, start, grip, wall, held, sip) {
   const { upperarm_r, lowerarm_r } = human.bones;
   const shoulder = point(upperarm_r), elbow = shoulder.y - shoulder.distanceTo(point(lowerarm_r));
   const height = start.y + (grip.part.center?.[1] ?? 0) + (grip.offset ?? 0);
   const low = elbow - height;
   const { joints = {} } = pose;
   if (pose.seat || held || pose.base || joints.hip_l || joints.hip_r) return { pose, low, lean: 0 };
-  const lean = clamp(low * 125 - (joints.spine?.lean ?? 0), 0, 32);
-  const drop = clamp(low - (wall ? .15 : .16), 0, .185);
+  // The grip on a drink must still work when it gets to the mouth.
+  // Lower the elbow to meet it instead of pointing the fingers down.
+  const lean = clamp(low * (sip ? 95 : 125) - (joints.spine?.lean ?? 0), 0, 32);
+  const drop = clamp(low - (wall ? .15 : sip ? .032 : .16), 0, .185);
   if (!drop) return { pose, low, lean };
   const leg = point(human.bones.thigh_r).distanceTo(point(human.bones.foot_r));
   const bend = Math.acos(1 - drop / leg) / DEG;
-  const hip = { raise: bend }, knee = { flex: 2 * bend }, ankle = { flex: -bend };
-  return { low, lean, pose: { ...pose, surfaceY: pose.surfaceY ?? pose.root?.y ?? 0, joints: {
-    hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee, ankle_l: ankle, ankle_r: ankle, ...joints,
-  } } };
+  return { low, lean, bend, pose: { ...pose, surfaceY: pose.surfaceY ?? pose.root?.y ?? 0,
+    joints: { ...lowerBody(bend), ...joints } } };
 }
 
 // For a raised vessel, leave the elbow forward and hanging below the
@@ -92,6 +97,7 @@ function* purchases(human, side, handle, parts, motion) {
   const rail = handle.style === 'wrap' && handle.part.horizontal && !handle.part.yaw;
   const tips = handle.style === 'lateral' ? [15, 27, 38, 45, 0]
     : handle.style === 'press' ? [15, 30, 45, 0]
+    : motion.type === 'sip' ? [-10, 0, 12, 20, 30]
     : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
     // Reaching across the body, the rail runs diagonally through the
     // hand. Rolling around it alone cannot relieve sideways wrist bend.
@@ -232,7 +238,8 @@ export function planManipulation(human, object, options = {}) {
   const lips = sip || object.motion.type === 'bite' || feedsWithFork ? lipReader(human) : null;
   const held = object.motion.held === true;
   const wall = grips[0].part.horizontal || ['press', 'lateral'].includes(grips[0].style);
-  const { pose, low, lean: workingLean } = stance(human, initial, start, grips.at(-1), wall, held && !object.motion.ink);
+  const { pose, low, lean: workingLean, bend: crouch } =
+    stance(human, initial, start, grips.at(-1), wall, held && !object.motion.ink, sip);
   const sign = hand === 'right' ? -1 : 1;
   // At a close rail the forearm needs room between the handle and the
   // chest. Turn towards a grip across the midline, leaning into a
@@ -264,6 +271,7 @@ export function planManipulation(human, object, options = {}) {
     const pitch = !i && beyond > 0 && spec.style === 'wrap' ? (beyond > .12 && room > .5 ? -45 : -15) * DEG
       : spec.style === 'lateral' ? 15 * DEG
       : spec.style === 'press' ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
+      : sip && low > .03 && !held ? -16 * DEG
       : spec.liftToFace && (low <= .03 || held) ? -Math.atan(.39)
       : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i) ? 12 * DEG : 0;
     const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, brace: !spec.part.fixed && path.regrip };
@@ -336,8 +344,13 @@ export function planManipulation(human, object, options = {}) {
       + on * (4 + 5 * weight + 6 * (move.effort ?? 0) - 3 * carry + bend - straighten);
     const twist = (spine.twist ?? 0) - sign * on * (3 + 6 * ((move.stroke ?? 0) * effort - (move.effort ?? 0)) + face);
     const entry = { ...pose, gaze, joints: { ...pose.joints, spine: { ...spine, lean, twist } } };
-    if (sip) sipping(entry, move);
-    else if (lips) eating(entry, move);
+    if (sip) {
+      sipping(entry, move);
+      if (crouch) {
+        const legs = lowerBody(crouch * (1 - move.approach));
+        for (const [joint, value] of Object.entries(legs)) if (!initial.joints?.[joint]) entry.joints[joint] = value;
+      }
+    } else if (lips) eating(entry, move);
     human.setPose(entry);
     let walking;
     if (route) {
@@ -421,7 +434,8 @@ export function planManipulation(human, object, options = {}) {
       const restPose = pickup[side];
       if (progress < 1) {
         position.lerp(restPose?.target.position ?? point(model.hand), 1 - progress);
-        position.x += (side === 'left' ? 1 : -1) * (arriving ? .27 : .17) * progress * (1 - progress);
+        const sweep = sip ? (arriving ? .05 : .095) : arriving ? .27 : .17;
+        position.x += (side === 'left' ? 1 : -1) * sweep * progress * (1 - progress);
         if (spec.part.horizontal) {
           position.z -= (arriving ? .45 : .31) * progress * (1 - progress);
           position.y += over * .6 * progress * (1 - progress);
@@ -429,14 +443,15 @@ export function planManipulation(human, object, options = {}) {
         if (restPose) {
           // A hand leaving a vertical loop still has hooked fingertips
           // until it has rolled palm down beside the mug.
-          const height = arriving ? .34 : spec.style === 'loop' ? .32 : .26;
+          const height = sip && spec.style !== 'loop' ? (arriving ? .25 : .14)
+            : arriving ? .34 : spec.style === 'loop' ? .32 : .26;
           position.y += height * progress * (1 - progress);
         } else if (spec.style === 'cap' || spec.style === 'loop' || spec.style === 'wrap' && !spec.part.horizontal) {
           const arc = progress * (1 - progress);
           position.y += .62 * arc;
           position.z -= .51 * arc;
         }
-        quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()), 1 - shape);
+        quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()), 1 - (sip ? progress : shape));
       }
       const startValues = restPose?.values ?? rest;
       const values = stroke?.values ?? digits.map((v, i) => startValues[i] + shape * (v - startValues[i]));
@@ -466,7 +481,7 @@ export function planManipulation(human, object, options = {}) {
       const arm = solveHandChain(human.skeleton, hand, target, { spine: false });
       const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
       const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
-      const pole = arm.elbow.clone().lerp(straight, .38);
+      const pole = arm.elbow.clone().lerp(straight, sip ? .61 : .38);
       frame = aim(t);
       frame.targets[hand].elbowPole = pole;
     },

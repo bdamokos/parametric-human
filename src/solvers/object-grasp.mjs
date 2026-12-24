@@ -146,7 +146,11 @@ function wrap({ skin, scale, size, side, spec }) {
   solveFingerGrasp(model.skeleton, side, { type: 'cylinder', radius });
   const values = model.measure();
   const held = [0, 1, 2, 3, 4];
-  return { wrist, turn, values, normal, held, retreat: normal.clone().multiplyScalar(-.042).addScaledVector(along, -.077) };
+  const retreat = normal.clone().multiplyScalar(-.042).addScaledVector(along, -.077);
+  // A diagonal drinking grip points uphill. Back the hand out beside
+  // the glass without following that slope down through the table.
+  if (spec.liftToFace && !horizontal) retreat.y = Math.max(0, retreat.y);
+  return { wrist, turn, values, normal, held, retreat };
 }
 
 function press({ skin, scale, spec }) {
@@ -553,6 +557,9 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   // or ring finger off the other side of a slender handle.
   if (spec.style === 'cutting' || spec.style === 'quadrupod')
     offsets.push([0, .0015], [0, -.0015], [.002, 0], [-.002, 0]);
+  // The straight index and the curled ring finger can lose contact
+  // on opposite sides of a fork. Try a finer lateral adjustment.
+  if (spec.style === 'cutting' && spec.serving) offsets.push([.001, 0], [-.001, 0]);
   for (const [a, b] of offsets) {
     if (score(best.contact) <= .0006 && (!broad || best.contact[0] < -.0001)) break;
     wrist.copy(original).addScaledVector(along, a).addScaledVector(across, b);

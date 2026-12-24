@@ -33,8 +33,10 @@ export function sipPath(motion, parts, weight, ease) {
   const fill = rim.liquid?.fill ?? .78;
   const after = finite(motion.after ?? fill - .11, 'after');
   if (after < 0 || fill > 1 || after >= fill) throw RangeError('Expected a falling fill level');
-  const lift = .89 + .22 * weight, drink = positive(motion.seconds ?? 1.34, 'seconds');
-  const duration = 2 * lift + drink;
+  // Give a full vessel more time to accelerate. The lighter return
+  // travels lower and extends towards the table sooner.
+  const lift = 1.12 + .49 * weight + .24 * fill, drink = positive(motion.seconds ?? 1.34, 'seconds');
+  const down = 1.01 + .40 * weight + .18 * after, duration = lift + drink + down;
   const tilt = DEG * finite(motion.tiltDeg ?? 53, 'tiltDeg');
   if (tilt <= 0 || tilt >= Math.PI / 2) throw RangeError('Expected a tilt between 0 and 90 degrees');
   // For an open cylinder, bring the liquid to the low lip as the glass
@@ -47,18 +49,19 @@ export function sipPath(motion, parts, weight, ease) {
   edge.y += rim.height / 2;
   edge.z -= rim.radius;
   return {
-    duration, checkpoints: [0, lift * .5, lift, lift + .5 * drink, lift + drink, duration],
+    duration, checkpoints: [0, lift * .5, lift, lift + .5 * drink, lift + drink, duration - down * .5, duration],
     at(t) {
-      const approach = ease(t / lift) * ease((duration - t) / lift);
+      const approach = ease(t / lift) * ease((duration - t) / down);
       const u = clamp((t - lift) / drink, 0, 1);
       const tip = ease(u / .42) * ease((1 - u) / .32);
-      const ready = ease(t / (lift * .82)) * ease((duration - t) / (lift * .82));
+      const ready = ease(t / (lift * .82)) * ease((duration - t) / (down * .82));
       const pitch = -arrival * approach - (tilt - arrival) * tip;
       const rotation = new Quaternion().setFromAxisAngle(X, pitch);
+      const arc = t <= lift ? new Vector3(0, .068, 0) : new Vector3(0, .033, .021);
       return {
         approach, ready, tip, rotation, edge,
         fill: fill + (after - fill) * ease((u - .23) / .44),
-        offset: new Vector3(0, .068 * 4 * approach * (1 - approach), 0),
+        offset: arc.multiplyScalar(4 * approach * (1 - approach)),
       };
     },
   };
@@ -71,8 +74,8 @@ export function sipping(entry, move) {
   // the rim without converging on a target just below the eyes.
   entry.gaze.weight *= 1 - ready;
   entry.eyes = { yaw: 0, pitch: ready * (19 + 6 * tip) };
-  entry.joints.head = { ...entry.joints.head, pitch: ready * (4 - tip * 17) };
-  entry.joints.spine.lean -= 5 * tip;
+  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - tip * 22) };
+  entry.joints.spine.lean += 6 * ready - 8 * tip;
   // Round the lips before the rim arrives, then close around it. Keep
   // a narrow opening for the sip. Lower the lids with the downward gaze.
   const seal = ready * move.approach;

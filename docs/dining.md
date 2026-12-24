@@ -35,7 +35,7 @@ Use a figure facing +Z with ordinary world axes. Supply the chair and tabletop. 
 
 The `hand` option defaults to `right`. Use the same hand when creating the object so that a mug handle faces the intended side. The knife uses this hand during a cut. The fork uses the opposite hand.
 
-Leave space beside a drink for the lifting hand to rest on the table. The hand rises, closes around the vessel and returns to the same spot after setting it down.
+Leave space beside a drink for the lifting hand to rest on the table. The hand rises, closes around the vessel and returns to the same spot after setting it down. For a low pickup, a standing figure bends at the hips and knees, then straightens as the drink rises.
 
 The dish starts in front of the centre of the chest. The actor leans over it to meet the food. The planner checks the handle angle at the dish, through the lift and at the lips. To place the dish on your own table, set `position` to its centre at tabletop height.
 
@@ -44,7 +44,7 @@ The dish starts in front of the centre of the chest. The actor leans over it to 
 | Object | Action |
 | --- | --- |
 | `glass`, `bottle`, `takeaway` | Wrap the hand around the body. Tip the rim towards the lower lip and lower the vessel again. |
-| `mug` | Hook the fingers through the handle and rest the thumb on the upper rail. |
+| `mug` | Hook the index and middle fingers through the handle and rest the thumb on the upper rail. |
 | `fork`, `spoon` | Pick up a portion from the plate or bowl, lift it to the mouth and bring the utensil back empty. |
 | `snack` | Bring a small roll to the mouth. The hand keeps the remaining portion. |
 | `cut` | Pin the food, cut off a piece, then lift it with the same fork. Eat the last piece without cutting again. |

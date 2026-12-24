@@ -139,4 +139,4 @@ A cylindrical vessel can have a wall `thickness` and `liquid: { color, fill }` w
 
 ## Drink from a glass
 
-Use `OBJECTS.tumbler` or set the motion to `{ type: 'sip', rim: 'glass', after: .67 }`. The rim names a round part. The lift ends at the posed lower lip and the rim stays there as the wrist turns and the head tips back. Set `seconds` for the time at the lips, `tiltDeg` for the steepest angle away from upright and `after` for the remaining volume fraction. The glass returns to its starting point. Use a base with a lip chart.
+Use `OBJECTS.tumbler` or set the motion to `{ type: 'sip', rim: 'glass', after: .67 }`. The rim names a round part. The lift ends at the posed lower lip and the rim stays there as the wrist turns and the head tips back. Set `seconds` for the time at the lips, `tiltDeg` for the steepest angle away from upright and `after` for the remaining volume fraction. The lift takes longer with a heavier vessel or higher fill. The glass returns to its starting point on a lower arc. Use a base with a lip chart.

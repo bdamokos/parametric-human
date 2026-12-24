@@ -84,6 +84,30 @@ test('a meal empties its dish and a backwards seek restores the cut and soup lev
   }
 });
 
+test('a full glass lifts more slowly and returns on a lower arc', () => {
+  const glass = diningObject('glass');
+  const path = readObject(glass, 'left');
+  const less = structuredClone(glass);
+  less.parts[0].liquid.fill = .5;
+  less.motion.after = .42;
+  less.massKg -= .1;
+  const light = readObject(less, 'left');
+  // Compare the two paths at the same progress between table and lips,
+  // independent of the duration of a sip.
+  function half(p, back) {
+    let a = 0, b = p.duration / 2;
+    for (let i = 0; i < 16; i++) {
+      const t = (a + b) / 2;
+      if (p.at(back ? p.duration - t : t).approach < .5) a = t;
+      else b = t;
+    }
+    return { elapsed: b, offset: p.at(back ? p.duration - b : b).offset };
+  }
+  const up = half(path, false), down = half(path, true);
+  assert.ok(up.elapsed > half(light, false).elapsed, 'lift ignores load');
+  assert.ok(up.offset.y - down.offset.y > .01, 'set-down retraces the lift');
+});
+
 const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'bottle', 'takeaway'],
   family: ['male', 'female'], hand: ['left', 'right'], mode: ['standing', 'seated'] }, {
   fixed: [
@@ -100,7 +124,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
   test(mode + ' with ' + name + ' keeps the working end and its holder together (' + hand + ')', async t => {
     const broad = name === 'spoon' || (name === 'fork' && mode === 'standing');
     const figure = broad ? { level: 'live', build: 'broad', proportions: { hand: 1.08 } }
-      : name === 'cut' && hand === 'right' ? { level: 'live', build: 'athletic' }
+      : name === 'cut' && hand === 'right' ? { level: 'live', build: 'athletic', proportions: { hand: 1.08 } }
       : { level: { name: 'crowd', body: 'full' } };
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
       ...figure, wardrobe: ['long_sleeve', 'trousers'],
@@ -204,6 +228,8 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       }
     } else {
       assert.equal(frame.approach, 1);
+      const { shoulder, elbow } = frame.arms[hand];
+      assert.ok(shoulder.y - elbow.y > .05, 'elbow at shoulder height while drinking');
       const part = object.parts.find(p => p.id === object.motion.rim);
       const inverse = new Quaternion().fromArray(frame.moving.rotation).invert();
       const centre = new Vector3().fromArray(frame.moving.position);
@@ -234,7 +260,8 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         assert.deepEqual(finish.moving.position, start.moving.position);
         assert.equal(finish.moving.position[1], plan.tableY);
         const { mesh, sources } = handSkin(human.skeleton, hand), p = new Vector3();
-        for (const time of [plan.release, 0, .4 * plan.contact, plan.duration]) {
+        // A tilted hand can pass through the table as the grip opens.
+        for (const time of [plan.release, 0, .4 * plan.contact, .65 * plan.contact, plan.release + .4, plan.duration]) {
           sample(time);
           let height = Infinity;
           for (const i of sources) {
