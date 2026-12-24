@@ -15,13 +15,15 @@ function start(source, heard, failed) {
   if (threads) {
     const worker = new threads.Worker(source, { eval: true, execArgv: [] });
     worker.on('message', heard);
-    worker.on('error', failed);
+    // One that runs out of memory or is stopped from outside may only leave.
+    for (const event of ['error', 'messageerror', 'exit']) worker.on(event, failed);
     // A program ends when its own work is done.
     return { post(data) { worker.ref(); worker.postMessage(data); }, rest() { worker.unref(); }, stop() { worker.terminate(); } };
   }
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' })), worker = new Worker(url);
   worker.onmessage = ({ data }) => heard(data);
   worker.onerror = event => { event.preventDefault?.(); failed(); };
+  worker.onmessageerror = failed;
   return { post(data) { worker.postMessage(data); }, rest() {}, stop() { worker.terminate(); URL.revokeObjectURL(url); } };
 }
 
@@ -46,7 +48,7 @@ function fail(kind) {
 // functions with their names.
 function hire() {
   const source = `const __name = f => f, port = globalThis.process?.getBuiltinModule?.('node:worker_threads').parentPort ?? self, solvers = [];
-const works = [${works.map(({ work }) => `() => (${work})()`).join(',\n')}];
+const works = [${works.map(({ work, base }) => `() => (${work})(${base ? `(${base})()` : ''})`).join(',\n')}];
 port.onmessage = ({ data: { kind, data } }) => port.postMessage((solvers[kind] ??= works[kind]()).solve(data));`;
   const member = { job: null, knows: works.length, worker: start(source, out => {
     const { job } = member;
@@ -55,6 +57,8 @@ port.onmessage = ({ data: { kind, data } }) => port.postMessage((solvers[kind] ?
     if (job) end(job, out);
     next();
   }, () => {
+    // It may fail more than once, or leave because it was dismissed.
+    if (!members.includes(member)) return;
     const { job } = member;
     dismiss(member);
     if (job) {
@@ -90,8 +94,9 @@ function next() {
   }
 }
 
-export function crewOf(work) {
-  const kind = works.push({ work, able: true }) - 1;
+// Work may be built on that of another function, which it is then given.
+export function crewOf(work, base) {
+  const kind = works.push({ work, base, able: true }) - 1;
   const crew = {
     // A job, or nothing where there are no workers. `settled` is a promise that
     // it is done. Without a result the work is still to do.

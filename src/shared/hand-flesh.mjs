@@ -147,8 +147,34 @@ function ease(skin) {
     if (most > 0) wide.push(i, most);
   });
   even(skin, wide, way, 8);
+  // Tight skin spans the hollows between the bones of the back.
+  const tight = [];
+  for (const { id, between, share } of skin.hollows ??= hollows(skin)) {
+    const w = share * smooth(1.1, 1.4, Math.min(...between.map(h => turns[h])));
+    if (w > 0) tight.push(id, w);
+  }
+  even(skin, tight, way, 10);
   skin.pose++;
   return way;
+}
+
+// The points on the back of the palm that lie between two knuckles or behind
+// them, with the joints on both sides.
+function hollows({ model, rest, region, count }) {
+  const p = new Vector3(), q = new Vector3(), list = [];
+  const roots = model.hinges.flatMap(({ name }, h) => palmar.test(name) ? [h] : []);
+  for (let i = 0; i < count; i++) if (region[i] === PALM) for (let k = 1; k < roots.length; k++) {
+    const between = [roots[k - 1], roots[k]], [a, b] = between.map(h => {
+      const { bindP, bindQ } = model.hinges[h];
+      p.fromArray(rest, 3 * i).sub(bindP);
+      return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(axis => p.dot(q.set(...axis).applyQuaternion(bindQ)));
+    });
+    if (a[0] * b[0] >= 0) continue;
+    const y = .5 * (a[1] + b[1]), aside = Math.min(Math.abs(a[0]), Math.abs(b[0]));
+    const share = smooth(.001, .005, aside) * smooth(-.04, -.026, y) * (1 - smooth(-.004, .004, y)) * (1 - smooth(-.008, -.003, Math.max(a[2], b[2])));
+    if (share > .01) list.push({ id: i, between, share });
+  }
+  return list;
 }
 
 // How much each bend of a finger concerns a point: near the joint, most on the

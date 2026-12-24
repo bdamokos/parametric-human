@@ -35,6 +35,18 @@ function basis({ x, y, z, w }, out) {
   return out;
 }
 
+// Work done a few steps at a time, which comes out the same. Hands back nothing
+// until it has been told to take enough of them.
+function inSteps(work) {
+  const steps = work();
+  return many => {
+    for (let n = 0; n < many; n++) {
+      const { done, value } = steps.next();
+      if (done) return value;
+    }
+  };
+}
+
 // One leg's shell. The draft supplies its rest shape in metres.
 export function legShell({ draft, lower, sign, ball }, colliders, spec) {
   const { density, bend, weft, bias, grip, hem = .0076 } = cloths[spec.weave];
@@ -263,9 +275,10 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
     // shin and up the vamp in front, and let the yarns draw the leg snug.
     // The cloth slips into place before it grips. Both sides carry small
     // creases of their own from being worn. The leg then takes up the pose.
-    dress(made, pose) {
+    // Nothing else is done with the shell before this is.
+    dress: (made, pose) => inSteps(function* () {
       aim(made.turn, made.toe);
-      for (let j = 0; j < top; j++) for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < top; j++, yield) for (let i = 0; i < cols; i++) {
         const k = 3 * id(i, j), a = 2 * PI * i / cols, h = j / top, u = sign * -cos(a), v = sin(a);
         const crease = .0016 * sin(PI * h) * (sin(a + (sign > 0 ? 7.1 : 8.3) * h + sign) + .7 * sin(2 * a - 9.7 * h + 2.1 * sign));
         const roll = .012 * max(0, v) * Math.exp(-(((h * span - .085) / .03) ** 2));
@@ -280,15 +293,14 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
         }
         x[k] += out * u; x[k + 1] += out * rise; x[k + 2] += out * v;
       }
-      run(dressing, 2, made, made, .7);
+      for (let step = 1; step <= dressing; step++, yield) run(dressing, 2, made, made, .7, step, step);
       v.fill(0);
       clearance.fill(0);
-      run(standing, 1, made, pose, 0);
+      for (let step = 1; step <= standing; step++, yield) run(standing, 1, made, pose, 0, step, step);
       return finish(pose);
-    },
+    }),
     // Move the leg from a shape already solved to a new pose. The folds stay
-    // where they formed, so neighbouring shapes blend without a jump. The
-    // work can be done a few steps at a time and comes out the same.
+    // where they formed, so neighbouring shapes blend without a jump.
     move(from, pose) {
       const own = [Float64Array.from(from.x), new Float64Array(v.length), new Float32Array(clearance.length)];
       let done = 0;
