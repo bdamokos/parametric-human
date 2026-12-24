@@ -87,7 +87,7 @@ export function upper(spec) {
         levels.push({ mesh, body, details, skin: fittedPositions(body), whole });
         // One can look a long way into a cuff. A watch draws it back further.
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
-          ? bared + .040 : bared;
+          ? bared + .060 : bared;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.
