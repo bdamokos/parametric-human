@@ -148,12 +148,12 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
     human.setPose(pose);
     const above = lowestSkin(human, scale) - seatY - PRESSED;
     if (above > 0 && above < .1) { pose.surfaceY -= above; human.setPose(pose); }
-    // A broad back, a coat or a loose shirt sits further forward: a backrest
-    // gives by 2 cm.
+    // A broad back, a coat or a loose shirt sits further forward. A backrest
+    // gives by half a centimetre.
     if (pass === 1) {
       const wide = (seat.width ?? .4) / 2 - .03, deep = around(human.skeleton, new Vector3(0, contacts.back[1], contacts.back[2]), .4).reduce((most, { x, y, z }) =>
-        Math.abs(x) > wide || y < seatY + .06 || y > seatY + .4 ? most : Math.max(most, contacts.back[2] + slope * (contacts.back[1] - y) - z), 0);
-      if (deep > .02) { pose.root.z += deep - .02; human.setPose(pose); }
+        Math.abs(x) > wide || y < seatY + .06 || y > seatY + .44 ? most : Math.max(most, contacts.back[2] + slope * (contacts.back[1] - y) - z), 0);
+      if (deep > .005) { pose.root.z += deep - .005; human.setPose(pose); }
     }
     const rig = rigFor(human.skeleton);
     for (const [s, name] of sides) {
