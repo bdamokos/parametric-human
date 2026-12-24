@@ -310,13 +310,13 @@ export function planHandInHand({ left, right, points, speed, apart, swing = 1, c
   const cycle = Math.min(1, 2 * plans.left.gait.stepLength / speed / duration);
   for (const steered of [false, true]) {
     for (let pass = 0; pass < 8; pass++) {
-      const sum = v(), aside = { left: v(), right: v() };
+      const sum = v(), aside = { left: [], right: [] };
       for (let i = 0; i < 6; i++) {
         const { strain, elbow } = evaluateHandInHand(plan, (.5 + (i / 6 - .5) * cycle) * duration);
         sum.add(strain);
-        for (const side in aside) aside[side].add(elbow[side]);
+        for (const side in aside) aside[side].push(elbow[side]);
       }
-      if (!steered) elbows = aside;
+      if (!steered) elbows = { left: usual(aside.left), right: usual(aside.right) };
       const angle = sum.multiplyScalar(1 / 6).length();
       if (angle < .004) break;
       plan.tilt.premultiply(new Quaternion().setFromAxisAngle(sum.normalize(), .8 * angle));
@@ -329,6 +329,14 @@ export function planHandInHand({ left, right, points, speed, apart, swing = 1, c
   }
   for (const { root } of [left, right]) root.updateMatrixWorld(true);
   return plan;
+}
+
+// The way that most of these point. Those that point against it do not count,
+// because an elbow has two good places at times and the middle is neither.
+function usual(ways) {
+  const support = way => ways.reduce((sum, other) => sum + Math.max(0, way.dot(other)), 0);
+  const main = ways.reduce((best, way) => support(way) > support(best) ? way : best);
+  return ways.filter(way => way.dot(main) > 0).reduce((sum, way) => sum.add(way), v());
 }
 
 function times(plan, t) {
