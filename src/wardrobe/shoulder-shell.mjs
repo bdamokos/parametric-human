@@ -151,6 +151,12 @@ export function shoulderShell({ points, patches, index, skin, hold, collar, lift
       for (let r = 0; r < ring.length; r++) for (let a = 0, n = ring[r]; a < 3; a++) home[3 * n + a] += collar[n] * share[3 * r + a];
     }
   }
+  // How near each stitch lies to the seam round the armhole.
+  const far = (n, m) => hypot(points[3 * n] - points[3 * m], points[3 * n + 1] - points[3 * m + 1], points[3 * n + 2] - points[3 * m + 2]);
+  const seam = [...hold.keys()].filter(n => beside[n].some(m => sleeve[m] !== sleeve[n])), heights = seam.map(n => points[3 * n + 1]), foot = heights.reduce((a, b) => min(a, b), 9), tall = heights.reduce((a, b) => max(a, b), -9) - foot;
+  const close = Float64Array.from(hold, (_, n) => 1 - smoothstep(seam.reduce((d, m) => min(d, far(n, m)), 1), .03, .08));
+  // The same for its lower half, under the arm.
+  const beneath = close.map((c, n) => c * (1 - smoothstep(points[3 * n + 1] - foot, .4 * tall, .7 * tall)));
   // Taut cloth hangs from the armpit. A pull travels one stitch at a time in
   // the loop below, so raise the side panel as a whole.
   const panel = [...lift.keys()].filter(n => lift[n] > 0), crest = panel.filter(n => lift[n] > .999);
@@ -312,22 +318,34 @@ export function shoulderShell({ points, patches, index, skin, hold, collar, lift
       }
     }
     // The seam under the arm takes most of the pull. Share it with the cloth
-    // round it, which also rounds off its corners. Across the chest the armpit
-    // stays low and its folds lie close together: leave those.
+    // round it, which also rounds off its corners. The rest of the armhole lies
+    // smooth as well where nothing pushes it together. Across the chest the
+    // armpit stays low and its folds lie close together: leave those.
     function even(passes) {
       const open = smoothstep(climb(), .03, .06);
       if (!open) return;
-      const tense = new Float64Array(size), mean = new Float64Array(count);
+      const tense = new Float64Array(size), mean = new Float64Array(count), length = new Float64Array(size), many = new Float64Array(size);
       for (let e = 0; e < edges; e++) {
-        const a = ends[2 * e], b = ends[2 * e + 1], long = sqrt(((now[b] - now[a]) ** 2 + (now[b + 1] - now[a + 1]) ** 2 + (now[b + 2] - now[a + 2]) ** 2) / limits[9 * e + 1]);
-        const t = smoothstep(long, 1.2, 1.7);
-        for (const n of [a / 3, b / 3]) tense[n] = max(tense[n], t);
+        const a = ends[2 * e], b = ends[2 * e + 1], square = (now[b] - now[a]) ** 2 + (now[b + 1] - now[a + 1]) ** 2 + (now[b + 2] - now[a + 2]) ** 2;
+        const t = smoothstep(sqrt(square / limits[9 * e + 1]), 1.2, 1.7), share = sqrt(square / limits[9 * e]);
+        for (const n of [a / 3, b / 3]) { tense[n] = max(tense[n], t); length[n] += share; many[n]++; }
       }
+      for (let n = 0; n < size; n++) if (close[n] && many[n]) tense[n] = max(tense[n], close[n] * smoothstep(length[n] / many[n], .8, .95));
       for (let ring = 0; ring < 2; ring++) { const last = tense.slice(); for (let n = 0; n < size; n++) for (const m of beside[n]) tense[n] = max(tense[n], .8 * last[m]); }
       for (let pass = 0; pass < passes; pass++) {
         mean.fill(0);
         for (let n = 0; n < size; n++) if (tense[n]) for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[3 * n + a] += now[3 * m + a] / beside[n].length;
         for (let n = 0; n < size; n++) if (tense[n] && free[n]) for (let a = 0; a < 3; a++) now[3 * n + a] += .5 * open * tense[n] * (1 - hold[n]) * (mean[3 * n + a] - now[3 * n + a]);
+      }
+      // Under the arm it spans the hollow beside the seam instead of lying in it.
+      for (let pass = 0; pass < 15; pass++) {
+        face(now, index, normal);
+        mean.fill(0);
+        for (let n = 0, i = 0; n < size; n++, i += 3) if (beneath[n] && free[n]) {
+          for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[i + a] += (now[3 * m + a] - now[i + a]) / beside[n].length;
+          if (mean[i] * normal[i] + mean[i + 1] * normal[i + 1] + mean[i + 2] * normal[i + 2] <= 0) mean.fill(0, i, i + 3);
+        }
+        for (let n = 0; n < size; n++) for (let a = 0; a < 3; a++) now[3 * n + a] += .6 * open * beneath[n] * mean[3 * n + a];
       }
       clear(true, false);
     }
@@ -351,7 +369,7 @@ export function shoulderShell({ points, patches, index, skin, hold, collar, lift
         if (k % 6 === 5) yield;
       }
       brace(now, turns, .8);
-      even(6);
+      even(10);
       if ((yield* clean()) || !kept.length) return { shape: now, part };
     }
   };
