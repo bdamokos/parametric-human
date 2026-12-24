@@ -22,6 +22,8 @@ const WIDE = .55, CLOSE = .25;
 const EASY = .88, FAR = .98, FOLD = .36;
 // How far back the upper arm goes in a hold up a stair.
 const BACK = 40 / DEG;
+// How far ahead of the shoulder the last hold up a stair ends, in arm lengths.
+const LEAVE = .45;
 // How far the grip opens while the hand slides to the next hold.
 const GIVE = .4;
 // How open a sliding hand is, and the time in seconds in which it slows down.
@@ -209,9 +211,10 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     return all.findLast(([out]) => out >= i + HOLD && (climbs || !passed(out, s, .25))) ?? all.findLast(([out]) => out >= i + HOLD) ?? all.findLast(([out]) => out >= i + 8);
   };
   // The last hold ends beside the body, where the arm hangs down, and with both
-  // feet down for someone who needs it.
+  // feet down for someone who needs it. Up a stair the shoulder is close above
+  // the rail, and the hand leaves while the elbow is still beside the body.
   const leaving = (i, end, s) => {
-    for (let j = i; j < end; j++) if (passed(j, s, .25)) end = j;
+    for (let j = climbs ? i + HOLD : i; j < end; j++) if (passed(j, s, climbs ? LEAVE : .25)) end = j;
     const pair = !sure && both.findLast(([a]) => a / STEP <= end && a / STEP >= i + 5);
     return pair ? Math.min(end, Math.round((pair[0] + pair[1]) / 2 / STEP)) : end;
   };
