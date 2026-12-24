@@ -3,8 +3,8 @@
 // as joint controls relative to the chest. Playback is a look-up.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { createBodyEnvelope, pressed, thickness } from '../shared/body-envelope.mjs';
-import { handModel, namedAngles } from '../shared/hand-model.mjs';
-import { restingHand } from '../shared/hand-contact.mjs';
+import { FINGERS, handModel, namedAngles } from '../shared/hand-model.mjs';
+import { handSkin, patch, patchPoint, poseSkin, restingHand } from '../shared/hand-contact.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { foldArms } from './folded-arms.mjs';
@@ -273,8 +273,9 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const line = body.shoulders[0].clone().sub(body.shoulders[1]).normalize(), up = body.shoulders[0].clone().lerp(body.shoulders[1], .5).sub(body.hip), ahead = line.clone().cross(up).normalize();
   const lean = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(line, ahead.clone().cross(line), ahead)), level = lean.clone().invert(), upright = p => p.applyQuaternion(level), leaned = p => p.applyQuaternion(lean);
   // A hand lies on the whole sleeve, which stands off a little where the arm bends.
-  const held = plan.folds && thickness(radii(o, 1.1).upper, .6);
-  const lay = holds => foldArms({ shoulders: body.shoulders.map((p, i) => upright(p.clone()).add(v(i ? -.012 : .012, 0, .048).multiplyScalar(scale))), upper: long, lower, palm: point('hand_' + s).distanceTo(point('middle_01_' + s)), scale, radii: [radii(o), radii(s)], held, holds,
+  const full = plan.folds && radii(o, 1.1).upper, held = full && thickness(full, .6);
+  const brought = i => upright(body.shoulders[i].clone()).add(v(i ? -.012 : .012, 0, .048).multiplyScalar(scale));
+  const lay = holds => foldArms({ shoulders: [brought(0), brought(1)], upper: long, lower, palm: point('hand_' + s).distanceTo(point('middle_01_' + s)), scale, radii: [radii(o), radii(s)], held, holds,
     gap: p => { const { gap, out } = across(leaned(p.clone())); return { gap, out: upright(out.setX(sign * out.x)) }; } });
   let folded = plan.folds && lay(grip(1) === 'hold');
   // A hand that does not get round the other arm goes under it.
@@ -296,6 +297,17 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   if (plan.elbows) over = fold(1, over, [arm.elbow, arm.hand]);
   const goal = under ? flip(over) : settle(outline, plan.flat, flip(over), scale);
   goals[side] = { ...on && under ? local(goal, bone(on + '_' + o), on + '_' + o) : carried(goal), ...pole(1) };
+  // The arm that is held comes to lie a little off its place, and the hand
+  // follows it there.
+  if (folded && grip(1) === 'hold') {
+    const at = (from, to) => from.clone().lerp(to, .67), meant = at(leaned(brought(0)), body.elbows[0]);
+    planArmMotion(skeleton, () => goals, { to: .1, pose: start, spine: false, laid: true }).solve(.1);
+    bone('pelvis').updateWorldMatrix(true, true);
+    const aside = at(point('upperarm_' + o), point('lowerarm_' + o)).sub(meant);
+    body.elbows[1].addScaledVector(aside, .5);
+    start();
+    goals[side] = { ...carried(flip({ ...over, position: over.position.clone().add(aside) })), ...pole(1) };
+  }
   // On the way there one hand leads and the other follows. Once the hands are
   // there, the weight goes to one leg and then to the other. On the way back the
   // outer arm falls first.
@@ -308,7 +320,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const open = (g, t) => ({ ...g, ...Object.fromEntries(Object.entries(apart).map(([key, to]) => [key, g[key].clone().lerp(to, clear(t))])) });
   const targets = t => Object.fromEntries(Object.entries(goals).map(([name, g]) => [name, { ...folded && name === side ? open(g, t) : g, weight: weight(t, name) }]));
   const bar = folded ? held : plan.grip * scale;
-  const model = handModel(skeleton, side), loose = restingHand(model), wrap = bar ? preparedWrap(model, bar) ?? planWrap(skeleton, side, bar) : loose;
+  const model = handModel(skeleton, side), loose = restingHand(model); let wrap = bar ? preparedWrap(model, bar) ?? planWrap(skeleton, side, bar) : loose;
   const fingers = u => Object.fromEntries((under ? [side, other] : [side]).map((name, i) => [name, grip(1 - i) === 'hold' ? namedAngles(model, loose.map((x, j) => x + u * (wrap[j] - x))) : {}]));
   const about = { use, strain: Math.max(...strain) / scale, manner: manner ?? manners[0], sides: under ? [side, other] : [side], body: plan.body };
   const load = t => seated ? 0 : -Math.sin(Math.PI / 2 * clamp((t - seconds) / .3, 0, 1)) + 2 * clamp(t - there, 0, 1) - Math.sin(Math.PI / 2 * clamp((t - there - 1) / .4, 0, 1));
@@ -323,6 +335,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   };
   const track = (from, long) => { const n = Math.round(long * 20); return Array.from({ length: n + 1 }, (_, i) => at(from + long * i / n)); };
   const path = smooth(unwind(track(0, seconds))), rest = path.at(-1), { bodyClearance, armClearance } = result;
+  if (folded && grip(1) === 'hold') wrap = laidRound(skeleton, side, wrap, { from: worldPoint(bone('upperarm_' + o)), to: worldPoint(bone('lowerarm_' + o)), width: t => thickness(full, t), press: .01 * scale });
   // Arms that get into each other's way end up elsewhere than they were laid,
   // at once or as the weight goes from leg to leg.
   if (body.elbows) {
@@ -345,6 +358,29 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const closing = u => ease((u - .45) / .5), opening = u => 1 - ease(u / .4);
   return { ...about, seconds, leaves, stir: plan.stir ?? 0, keys: keyed(path, closing), back: keyed(back, opening), shifts: sweep.map(joints => blend([joints, rest], [1, -1])),
     clearance: { body: bodyClearance, arms: armClearance } };
+}
+
+// Each finger closes until it lies on the sleeve it goes round. An arm that is
+// held at a slant is nearer to some fingers than to others.
+function laidRound(skeleton, side, shape, { from, to, width, press }) {
+  const skin = handSkin(skeleton, side), model = handModel(skeleton, side), hand = skeleton.getBoneByName('hand_' + side[0]), line = to.clone().sub(from);
+  if (!skin) return shape;
+  const bends = Array.from({ length: 14 }, (_, k) => .1 * k), most = FINGERS.map(() => 0), going = FINGERS.map(() => true);
+  const bent = share => shape.map((value, i) => { const { digit, control } = model.angles[i], f = FINGERS.indexOf(digit); return f < 0 || !['mcp', 'pip', 'dip'].includes(control) ? value : value * share(f); });
+  for (const bend of bends) {
+    poseSkin(skin, bent(() => bend));
+    FINGERS.forEach((digit, f) => {
+      const inside = ['tip', 'pad', 'middle.pad'].some(place => {
+        const p = hand.localToWorld(patchPoint(skin, patch(skin, digit + '.' + place)).clone()), t = clamp(p.clone().sub(from).dot(line) / line.lengthSq(), 0, 1);
+        return p.distanceTo(from.clone().addScaledVector(line, t)) < width(t) - press;
+      });
+      if (inside) going[f] = false;
+      if (going[f]) most[f] = bend;
+    });
+  }
+  // Neighbours lie side by side.
+  for (const f of [1, 2, 3, 2, 1, 0]) for (const g of [f - 1, f + 1]) if (g in most) most[f] = Math.min(most[f], most[g] + .25);
+  return bent(f => most[f]);
 }
 
 // Angles run on past half a turn.

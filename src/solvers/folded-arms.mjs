@@ -120,8 +120,8 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scal
     const fingerDir = arm.knuckle.clone().sub(arm.wrist).normalize();
     return { position: arm.wrist, fingerDir, palmNormal: to.addScaledVector(fingerDir, -to.dot(fingerDir)).normalize(), contact: 1 };
   };
-  // The forearm stays as it is between palm up and palm down.
-  const round = (arm, other) => goal(arm, beside(other, middle(arm), .5).sub(middle(arm)).setY(0));
+  const round = (arm, other) => goal(arm, beside(other, middle(arm), .5).sub(middle(arm)));
+  // This forearm stays as it is between palm up and palm down.
   const tucked = arm => goal(arm, gap(arm.knuckle).out.clone().negate().setY(0));
   return { elbows: [a.elbow, b.elbow], hands: [tucked(a), holds ? round(b, a) : tucked(b)], strain: Math.max(under(a, b, -1).short, holds ? slack(b, a) : under(b, a, 1).short) };
 }
