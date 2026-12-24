@@ -157,8 +157,8 @@ function stand(plan, rig, t) {
   return { now, feet: body, orient, lean, pelvis: base.setY(y).sub(middle.clone().applyQuaternion(orient)) };
 }
 
-// 1 while a foot is in the air, and soon before and after.
-const stepping = (steps, t) => steps.reduce((most, { lift, land }) => Math.max(most, smooth((t - lift + .28) / .28) * (1 - smooth((t - land) / .4))), 0);
+// 1 while a foot catches the body, and soon before and after.
+const stepping = (steps, t) => steps.reduce((most, { lift, land, back }) => back ? most : Math.max(most, smooth((t - lift + .28) / .28) * (1 - smooth((t - land) / .4))), 0);
 
 const tip = ({ x, z }, share) => rotation(X, z * share).multiply(rotation(Z, -x * share));
 

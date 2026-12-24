@@ -17,8 +17,9 @@ const ANKLE = { rate: 2 * Math.PI * .5, damping: .75 };
 // The trunk swings about the hips when the feet can't do any more. Head, arms
 // and trunk: share of the body mass, height of its centre over the hips as a
 // share of the height of the body's centre, and its inertia about it as a share
-// of its mass times that height squared.
-const TRUNK = { mass: .678, height: .36, spread: .55, rate: 2 * Math.PI * .75, damping: .7, most: .5, pull: 2.2 };
+// of its mass times that height squared. It bends by `most` ahead, by `side`
+// and by `back`, where the spine soon stops it.
+const TRUNK = { mass: .678, height: .36, spread: .55, rate: 2 * Math.PI * .75, damping: .7, most: .5, side: .35, back: .16, pull: 2.2 };
 // Newtons per metre in a straight arm, newton seconds per metre, and the most
 // that a hand holds on to.
 const ROPE = { stiffness: 5000, damping: 300 }, GRIP = 300;
@@ -29,13 +30,19 @@ const KNEES = { rate: 2 * Math.PI * 2.2, damping: .45 };
 // Who has a hold leans less. Who has none leans further into a push that lasts,
 // by the share FULL of what it takes, in about SETTLE seconds, and stops at once
 // when it ends.
-const EDGE = .035, LEAN = .07, HELD = .4, FULL = .7, SETTLE = 1.5;
+const EDGE = .035, LEAN = .07, HELD = .4, FULL = .5, SETTLE = 1.5;
 // The most of a push that the hands take together.
 const MOST = .7;
 // A step comes when the body would come to rest `late` metres beyond the shoes,
 // or without a hold as soon as the trunk is `bent`. Seconds from the decision to
-// lift-off, and in the air, with so much more for each metre.
-const STEP = { ready: .28, air: .2, long: .08, rest: 1.6, late: .02, bent: .15, most: .6, wide: .36 };
+// lift-off, and in the air, with so much more for each metre. The foot lands
+// `past` the place where the body would come to rest, and never leaves the feet
+// further apart than `apart`. In a push beyond `pushed` it does not come closer to
+// the other one. After `rest` quiet seconds people keep their feet where they
+// are, unless they are `wide` or `long` apart.
+const STEP = { ready: .28, air: .2, longer: .08, rest: 1.2, late: .02, bent: .15, most: .6, past: .04, apart: .72, pushed: .4, wide: .55, long: .45 };
+// Seconds in which the body goes over to where it stands from then on.
+const OVER = { step: .12, back: .5 };
 // Hardly anyone without a hold stands through a push beyond this, in m/s².
 const WILD = 2.7;
 // Seconds by which a step can come later, and metres by which it can go further.
@@ -91,15 +98,16 @@ function against(outline, x, z) {
 // result can be read at any time in any order.
 export function planBalance(options) {
   const { motion, duration, holds } = options, times = Array.from({ length: Math.ceil(duration * 10) }, (_, i) => motion(i / 10));
-  const attempt = changes => { try { return { plan: balance(options, changes) }; } catch (error) { if (!error.fall) throw error; return { error, changes, ...error.fall }; } };
+  const attempt = (changes, hurry) => { try { return { plan: balance(options, changes, hurry) }; } catch (error) { if (!error.fall) throw error; return { error, changes, ...error.fall }; } };
   let best = attempt([]);
   // Who would fall changes one of the last steps, up to a push that throws most
   // people, and goes on from the change that helps longest.
   const wild = holds?.length || times.some(({ x = 0, z = 0 }) => Math.hypot(x, z) > WILD);
+  if (!best.plan && !holds?.length) best = attempt([], true);
   for (let round = 0; !best.plan && !wild && round < 3; round++) {
     const { changes, steps } = best;
     for (let k = steps - 1; k >= Math.max(0, steps - 5); k--) for (const change of CHANGES) {
-      const next = attempt(Object.assign(changes.slice(0, k), { [k]: change }));
+      const next = attempt(Object.assign(changes.slice(0, k), { [k]: change }), true);
       if (next.plan) return next.plan;
       if (next.t > best.t) best = next;
     }
@@ -108,15 +116,15 @@ export function planBalance(options) {
   return best.plan;
 }
 
-function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps: stepping = true, room = Infinity }, changes) {
+function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps: stepping = true, room = Infinity }, changes, hurry) {
   const n = Math.ceil(duration * HZ) + 1, dt = 1 / (HZ * SUB), w2 = gravity / height, names = ['x', 'z', 'turnX', 'turnZ', 'dip', 'px', 'pz', 'gap'];
   const lists = Object.fromEntries(names.map(k => [k, []])), pulls = holds.map(() => [[], []]), steps = [], lag = Math.round(DELAY / dt), past = [];
   // Two hands share the work.
   const total = holds.reduce((sum, h) => sum + h.share, 0), taken = Math.min(MOST, total), part = holds.map(h => h.share * taken / total);
   const inertia = TRUNK.mass * TRUNK.height ** 2 * height * TRUNK.spread;
   const inside = { heel: shoe.heel + EDGE, toe: shoe.toe - EDGE, half: shoe.half - EDGE / 2 }, middle = f => [(f.left.x + f.right.x) / 2, (f.left.z + f.right.z) / 2 + (shoe.heel + shoe.toe) / 2];
-  let now = { left: { ...feet.left }, right: { ...feet.right } }, stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]), home = middle(now), move = null, calm = Infinity, made = 0;
-  const c = [...home], v = [0, 0], turn = [0, 0], spin = [0, 0], felt = [0, 0], settled = [0, 0], dip = [0, 0], start = [...home];
+  let now = { left: { ...feet.left }, right: { ...feet.right } }, stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]), home = middle(now), goal = home, over = OVER.step, move = null, calm = Infinity, made = 0;
+  const c = [...home = [...home]], v = [0, 0], turn = [0, 0], spin = [0, 0], felt = [0, 0], settled = [0, 0], dip = [0, 0], start = [...home];
   // How far the feet have gone from their first places, in the middle of both.
   // The body leans from there.
   const gone = t => { const [l, r] = ['left', 'right'].map(side => footAt(steps, side, feet[side], t)); return ['x', 'z'].map(key => (l[key] + r[key] - feet.left[key] - feet.right[key]) / 2); };
@@ -141,12 +149,13 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps
     });
     // What the hands do to the body's centre.
     const pushed = [0, 1].map(k => forces.reduce((sum, f, j) => sum + f[k] * holds[j].height, 0) / (mass * height));
+    for (const k of [0, 1]) home[k] += (goal[k] - home[k]) * dt / over;
     for (const k of [0, 1]) wish[k] = -(ANKLE.rate ** 2) * (c[k] - home[k] - lean[k]) - 2 * ANKLE.damping * ANKLE.rate * v[k] + felt[k] - pushed[k];
     // The ankles do what the shoes allow, the hips a part of the rest.
     const p = against(stand, ...[0, 1].map(k => c[k] - wish[k] / w2));
     [0, 1].forEach(k => {
       const under = [p.x, p.z][k], ankles = w2 * (c[k] - under), short = wish[k] - ankles;
-      const swing = soft(short, TRUNK.pull) * (1 - smooth(Math.abs(turn[k]) / TRUNK.most) * (short * -turn[k] > 0 ? 1 : 0));
+      const most = !k ? TRUNK.side : turn[k] < 0 ? TRUNK.back : TRUNK.most, swing = soft(short, TRUNK.pull) * (1 - smooth(Math.abs(turn[k]) / most) * (short * -turn[k] > 0 ? 1 : 0));
       const back = TRUNK.rate ** 2 * turn[k] + 2 * TRUNK.damping * TRUNK.rate * spin[k];
       // Turning the trunk one way takes the body the other way.
       const hips = swing + back * inertia;
@@ -164,37 +173,34 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps
       if (t >= move.land) {
         now = { ...now, [move.side]: move.to };
         stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]);
-        home = middle(now); move = null; calm = t;
+        goal = middle(now); over = move.back ? OVER.back : OVER.step; move = null; calm = t;
       }
       // A new push puts off the way back.
-      else if (move.back && t < move.lift && out.gap > -.03) { steps.pop(); move = null; home = middle(now); calm = t; }
+      else if (move.back && t < move.lift && out.gap > -.03) { steps.pop(); move = null; goal = middle(now); calm = t; }
       // Who has caught the balance meanwhile stays put.
       else if (t >= move.lift && !move.to && out.gap < -STEP.late) { steps.pop(); move = null; }
       else if (t >= move.lift && !move.to) {
         // The foot goes where the body will be caught when it lands.
-        const other = now[move.side === 'left' ? 'right' : 'left'];
-        stand = hull(corners(other, inside));
-        // A longer step takes longer, and the body falls on meanwhile.
-        const from = against(stand, ...aim);
-        for (let pass = 0, air = STEP.air; pass < 3; pass++) {
-          const grow = Math.exp(rate * air) + move.further / (from.gap || 1);
-          move.to = place(move, other, from.x + (aim[0] - from.x) * grow, from.z + (aim[1] - from.z) * grow, shoe, room);
-          air = STEP.air + STEP.long * Math.hypot(move.to.x - move.from.x, move.to.z - move.from.z);
-          move.land = move.lift + air;
-        }
-      } else if (move.back && t >= move.lift) stand = hull(corners(now[move.side === 'left' ? 'right' : 'left'], inside));
+        const way = side => catching(now, side, { x: c, v, floor: s => { const { x = 0, z = 0 } = motion(t + s); return [x, z]; }, pushed, rate, inside, shoe, room, further: move.further, again: steps.at(-2)?.side === side && t - steps.at(-2).land < 1 });
+        const best = way('left'), other = way('right');
+        Object.assign(move, best.cost < other.cost ? best.move : other.move);
+        move.land = move.lift + move.air;
+        stand = hull(corners(now[move.side === 'left' ? 'right' : 'left'], inside));
+      } else if (move.back && t >= move.lift && !move.up) {
+        const one = hull(corners(now[move.side === 'left' ? 'right' : 'left'], inside));
+        // The foot leaves the floor once the other one has the weight.
+        if (against(one, ...aim).gap > -.01) { move.lift += dt; move.land += dt; } else { move.up = true; stand = one; }
+      }
     } else if (stepping && t < duration - STEP.ready - STEP.air) {
-      const away = !['left', 'right'].every(s => Math.hypot(now[s].x - feet[s].x, now[s].z - feet[s].z) < .02);
       if (out.gap > (!holds.length && Math.hypot(...turn) > STEP.bent ? 0 : STEP.late)) {
-        const [later, further] = changes[made++] ?? [0, 0], lift = t + STEP.ready + later;
-        move = { side: catcher(now, aim, out), lift, land: lift + STEP.air, further };
+        const [later, further] = changes[made++] ?? [0, 0], lift = t + (t - calm < .5 && out.gap > (hurry ? 0 : .1) ? .12 : STEP.ready) + later;
+        move = { lift, land: lift + STEP.air, further };
       }
-      else if (away && t - calm > STEP.rest && out.gap < -.03 && Math.hypot(...v) < .05 && Math.hypot(...felt) < .5) {
-        move = giveBack(now, feet, t);
+      else if (t - calm > STEP.rest && out.gap < -.03 && Math.hypot(...v) < .05 && Math.hypot(...felt) < .5 && (move = giveBack(now, feet, t))) {
         const other = now[move.side === 'left' ? 'right' : 'left'];
-        home = [other.x, other.z + (shoe.heel + shoe.toe) / 2];
+        goal = [other.x, other.z + (shoe.heel + shoe.toe) / 2]; over = OVER.back / 2;
       }
-      if (move) { move.from = now[move.side]; steps.push(move); }
+      if (move) steps.push(move);
     }
     if (!holding || against(stand, ...c).gap > .45 || Math.hypot(...v) > 2.2) throw Object.assign(RangeError(`This ${!holds.length ? 'throws a person over without a hold' : holding ? 'throws a person over even with a hold' : 'tears the hand off its hold'}, after ${t.toFixed(1)} s: ask less of the floor${holds.length ? '' : ', or give a `hold`'}`), { fall: { t, steps: made } });
     if (i % SUB === 0) [c[0], c[1], turn[0], turn[1], dip[0], p.x, p.z, out.gap].forEach((value, k) => lists[names[k]].push(value)), forces.forEach((f, j) => f.forEach((value, k) => pulls[j][k].push(value)));
@@ -205,25 +211,53 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps
     sample: t => { const u = clamp(t, 0, duration), x = read.x(u) - start[0], z = read.z(u) - start[1], turn = { x: read.turnX(u), z: read.turnZ(u) }, [dx, dz] = gone(u); return { x, z, base: { x: dx, z: dz }, turn, lean: { x: (x - dx) / height + turn.x, z: (z - dz) / height + turn.z }, dip: read.dip(u), pressure: { x: read.px(u), z: read.pz(u) }, forces: pull.map(([x, z]) => ({ x: x(u), z: z(u) })), margin: -read.gap(u) }; } };
 }
 
-// The foot that is further from where the body falls goes past the other one.
-// Sideways the near foot goes out, and if they are apart already the far one
-// follows first.
-function catcher({ left, right }, aim, out) {
-  const dx = aim[0] - out.x, dz = aim[1] - out.z;
-  if (Math.abs(dx) > Math.abs(dz)) return dx > 0 === Math.abs(left.x - right.x) < STEP.wide ? 'left' : 'right';
-  return dz > 0 === left.z < right.z ? 'left' : 'right';
+const across = ({ left, right }) => Math.hypot(left.x - right.x, left.z - right.z);
+
+// A step of one foot that catches the body, and what it costs. The body falls on
+// over the other foot while this one is in the air, and the floor goes on as it
+// will.
+function catching(now, side, { x, v, floor, pushed, rate, inside, shoe, room, further, again }) {
+  const k = side === 'left' ? 1 : -1, from = now[side], other = now[k > 0 ? 'right' : 'left'], one = hull(corners(other, inside)), rest = [0, 1].map(i => x[i] + v[i] / rate), step = .02;
+  let to, air = STEP.air, short = 0, push = [0, 0];
+  for (let pass = 0; pass < 3; pass++) {
+    const at = [...rest];
+    for (let s = 0; s < air; s += step) {
+      push = floor(s);
+      const a = [0, 1].map(i => push[i] - pushed[i]), p = against(one, ...at.map((q, i) => q - a[i] / rate ** 2));
+      at.forEach((q, i) => { at[i] += step * (rate * (q - [p.x, p.z][i]) - a[i] / rate); });
+    }
+    // The strongest push that comes soon after it.
+    push = floor(air);
+    for (let s = step; s < .3; s += 2 * step) { const next = floor(air + s); if (Math.hypot(...next) > Math.hypot(...push)) push = next; }
+    const aim = at.map((q, i) => q - (push[i] - pushed[i]) / rate ** 2), near = against(one, ...aim), fall = Math.hypot(aim[0] - near.x, aim[1] - near.z) || 1e-6, way = [(aim[0] - near.x) / fall, (aim[1] - near.z) / fall];
+    const least = Math.hypot(...push) > STEP.pushed ? Math.min(across(now) - .02, STEP.apart) : 0;
+    // Along the fall, so that the body is caught and the feet are neither close nor
+    // far apart.
+    short = Infinity; let best = Infinity;
+    for (let more = further - .2; more < further + .6; more += .03) {
+      const x = aim[0] + way[0] * more, z = aim[1] + way[1] * more - (shoe.heel + shoe.toe) / 2, far = Math.hypot(x - from.x, z - from.z), part = Math.min(1, STEP.most / far);
+      const next = { x: k * Math.max(k * (from.x + (x - from.x) * part), k * other.x + 2 * shoe.half + .05), z: Math.min(room, from.z + (z - from.z) * part), yaw: from.yaw };
+      const wide = Math.hypot(next.x - other.x, next.z - other.z), gap = against(hull([...corners(next, inside), ...corners(other, inside)]), ...aim).gap + STEP.past + further;
+      const missing = Math.max(0, gap) + Math.max(0, least - wide) + Math.max(0, wide - STEP.apart), cost = missing + .1 * Math.hypot(next.x - from.x, next.z - from.z);
+      if (cost < best) { best = cost; to = next; short = missing; }
+    }
+    air = STEP.air + STEP.longer * Math.hypot(to.x - from.x, to.z - from.z);
+  }
+  // Rather the foot that does not carry the body.
+  const loaded = Math.hypot(x[0] - from.x, x[1] - from.z - (shoe.heel + shoe.toe) / 2) < Math.hypot(x[0] - other.x, x[1] - other.z - (shoe.heel + shoe.toe) / 2);
+  return { move: { side, from, to, air }, cost: Math.hypot(to.x - from.x, to.z - from.z) + 5 * short + .1 * loaded + .3 * again };
 }
 
-function place({ side, from }, other, x, z, shoe, room) {
-  const k = side === 'left' ? 1 : -1, on = z - (shoe.heel + shoe.toe) / 2 - from.z, far = Math.hypot(x - from.x, on), short = Math.min(1, STEP.most / far);
-  // Shoes keep clear of each other.
-  return { x: k * Math.max(k * (from.x + (x - from.x) * short), k * other.x + 2 * shoe.half + .05), z: Math.min(room, from.z + on * short), yaw: from.yaw };
-}
-
-// When it is quiet again the feet go back, one at a time.
+// Feet that stay too far apart when it is quiet again: one goes to the other, the
+// one that brings the body nearer to its first place.
 function giveBack(now, feet, t) {
-  const side = ['left', 'right'].sort((a, b) => Math.hypot(now[b].x - feet[b].x, now[b].z - feet[b].z) - Math.hypot(now[a].x - feet[a].x, now[a].z - feet[a].z))[0];
-  return { side, to: { ...feet[side] }, lift: t + .45, land: t + .45 + 1.4 * STEP.air, back: true };
+  if (Math.abs(now.left.x - now.right.x) < STEP.wide && Math.abs(now.left.z - now.right.z) < STEP.long) return null;
+  const ways = ['left', 'right'].map(side => {
+    const other = side === 'left' ? 'right' : 'left', to = { x: now[other].x + feet[side].x - feet[other].x, z: now[other].z + feet[side].z - feet[other].z, yaw: feet[side].yaw };
+    return { side, from: now[side], to, off: Math.hypot(...['x', 'z'].map(key => to[key] + now[other][key] - feet.left[key] - feet.right[key])) };
+  });
+  const { side, from, to } = ways[0].off < ways[1].off ? ways[0] : ways[1], lift = t + .3;
+  return { side, from, to, lift, land: lift + 1.6 * STEP.air, back: true };
 }
 
 function footAt(steps, side, first, t) {
