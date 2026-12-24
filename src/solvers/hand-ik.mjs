@@ -91,7 +91,7 @@ function rig(skeleton) {
 }
 
 function request(arm, target) {
-  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0, weight = 1, shoulder, force } = target;
+  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, elbowFixed = false, swivelBias = 0, weight = 1, shoulder, force } = target;
   if (!position?.isVector3 || !Number.isFinite(position.lengthSq()))
     throw new TypeError('Expected finite Vector3 target.position');
   if (elbowPole != null && (!elbowPole.isVector3 || !Number.isFinite(elbowPole.lengthSq())))
@@ -114,7 +114,7 @@ function request(arm, target) {
       throw new TypeError('Expected nonparallel palmNormal and fingerDir');
     desired = frame(dir, normal).multiply(arm.palmOffset);
   }
-  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias, weight, shoulderControls: shoulder, force,
+  return { arm, position: position.clone(), desired, dir, normal, elbowPole, elbowFixed: elbowFixed && Boolean(elbowPole), swivelBias, weight, shoulderControls: shoulder, force,
     grasp: grasp == null ? null : shape(grasp) };
 }
 
@@ -343,6 +343,7 @@ function swivel(g, c, axes, body, estimate = false) {
   // and the elbow hinge, including at the extension singularity.
   // Scratch belongs to this search. Only the winning frame escapes.
   const best = { cost: Infinity, u: v(), f: v(), h: v() };
+  let last;
   // A point on the axis gives no preference. The tangent reverses across
   // mirrored arms, so choose the uphill sense for positive scalar offsets.
   let preferred;
@@ -371,6 +372,7 @@ function swivel(g, c, axes, body, estimate = false) {
       best.w = w;
       best.blocked = blocked;
     }
+    last = cost;
     return w.excess;
   }
   const count = estimate ? 12 : 24, step = 2 * Math.PI / count;
@@ -378,16 +380,27 @@ function swivel(g, c, axes, body, estimate = false) {
     for (let i = 0; i < count; i++) sample(i * step);
     // Refine between the samples. A damped least-squares step on the
     // unachievable swing/roll residual helps narrow wrist cones at their edges.
-    for (let size = step / 2; size > (estimate ? .035 : .0008); size *= .5) {
-      const angle = best.angle, excess = best.w.excess;
-      const left = sample(angle - size), right = sample(angle + size);
+    // The step halves only where neither side is better, so the search also
+    // slides all the way to an edge that it first met from afar.
+    for (let size = step / 2; size > (estimate ? .035 : .0008);) {
+      const { angle, cost } = best, { excess } = best.w;
+      const left = sample(angle - size), below = last, right = sample(angle + size), above = last;
       if (excess > 0) {
         const j = (right - left) / (2 * size);
         sample(angle + clamp(-j * excess / (j*j + .0001), -size, size));
       }
+      if (best.cost < cost) continue;
+      size *= .5;
+      // The bottom of the parabola through the last three samples, so that the
+      // elbow follows a moving hand without small steps.
+      const curve = below + above - 2 * cost;
+      if (size <= (estimate ? .035 : .0008) && curve > 0) sample(angle + size * (below - above) / curve);
     }
   }
-  search();
+  // The best angle of one frame can lie far from that of the next. A caller
+  // that moves the hand can steer the elbow itself.
+  if (g.elbowFixed && preferred != null) sample(preferred);
+  else search();
   if (g.swivelBias) {
     const gradient = tangent.y * Math.cos(best.angle) - p.y * Math.sin(best.angle);
     preferred = best.angle + g.swivelBias * (Math.sign(gradient) || g.arm.sign);
@@ -417,7 +430,7 @@ function choose(g, axes, body) {
     if (!moved) break;
   }
   const intent = tryPoint(goal);
-  if (intent.blocked === 0) return intent;
+  if (intent.blocked === 0 || g.elbowFixed) return intent;
   // A point inside the body or outside the shoulder envelope cannot be
   // repaired by elbow swivel alone. Retreat towards an outward safe pose
   // and bisect the first contact, preserving the original error for callers.

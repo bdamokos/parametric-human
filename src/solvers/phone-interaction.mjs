@@ -654,7 +654,7 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       const { area, ...asked } = goal;
       contacts[side] = { ...asked, pad, tap, digit: index ? 'index' : 'thumb', error: pad.distanceTo(goal.point) };
     }
-    if (!both && !pointing) solveFingerGrasp(figure.skeleton, other(holder), 'relaxed');
+    if (!both && !pointing && options.freeHand !== 'busy') solveFingerGrasp(figure.skeleton, other(holder), 'relaxed');
     const device = phone.root;
     const wrist = bones['hand_' + holder[0]];
     if (device.parent !== wrist) wrist.add(device);
