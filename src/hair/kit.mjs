@@ -659,6 +659,9 @@ function mirror(part) {
   for (const { points } of part.guides ?? []) for (const p of points) p.x *= -1;
 }
 
+// On its own, or it would hold on to every list the hair was built from.
+const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
+
 // A hairstyle for the library. `build` lays out one level of detail:
 //   build({ id, crown, lengths, fit, low, detailed, studio, options, figure })
 // `crown` rides on the head socket. Anything added to `lengths` is skinned
@@ -755,7 +758,7 @@ export function defineStyle(id, build, {
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
           // Vertex ranges of the fine transition hairs and the line of a
           // parting, in the space of the mesh, for tools that inspect them.
-          if (part.uv) mesh.userData.film = { strands: human => meshStrands(mesh, { human }) };
+          if (part.uv) mesh.userData.film = filmed(mesh);
           if (part.temples) mesh.userData.temples = part.temples;
           if (part.fine) mesh.userData.fine = { ...part.fine };
           if (part.parting) mesh.userData.parting = part.parting.map(p => p.clone().multiplyScalar(.001).toArray());
