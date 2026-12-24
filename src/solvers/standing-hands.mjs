@@ -115,7 +115,7 @@ export const HAND_USES = {
     folds: true,
     shoulder: { lift: -3, protract: 11 },
     manners: { tucked: ['tuck', 'hold'], both: ['tuck', 'tuck'] },
-    seconds: 1.15,
+    seconds: 1.22,
     // Seconds in which the trunk gives before the arms start.
     lead: .2,
     // How far the arms loosen when they shift a little.
@@ -215,7 +215,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const manners = Object.keys(plan.manners ?? {});
   if (manner !== undefined && !manners.includes(manner)) throw new RangeError(`Unknown manner ${manner} of ${use}. Expected ${manners.join(', ') || 'none'}`);
   const { skeleton } = human, flip = side === 'left' ? mirror : x => x, other = side === 'left' ? 'right' : 'left', o = other[0], s = side[0];
-  const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton), seconds = (plan.seconds ?? 1.5) * (plan.folds ? .5 + .5 * pace : pace);
+  const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton), seconds = (plan.seconds ?? 1.5) * (plan.folds ? .6 + .4 * pace : pace);
   // Clothes take their time to pose, so go back to a pose instead of asking for
   // it twice. The shoulders go back to what that pose asked of them as well.
   const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent, { controls } = shoulderGirdle(skeleton);

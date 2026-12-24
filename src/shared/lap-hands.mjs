@@ -321,7 +321,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-  }, rail ? 1 : 0, 1, { most: (on ? 0 : rail ? .03 : .05) * L, settled });
+  }, rail ? 1 : 0, 1, { most: (on ? 0 : rail ? .03 : .015) * L, settled });
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
   const tip = rail ? 0 : target.distanceTo(landed) / span;
