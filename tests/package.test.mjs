@@ -16,7 +16,7 @@ test('the published exports match the contract', async () => {
 });
 
 test('the tables of the contract page name every export and field, and nothing that is gone', async () => {
-  const page = await read('CONTRACT.md'), { exports, recipe, poseEntry, schema } = JSON.parse(await read('contract.json'));
+  const page = await read('CONTRACT.md'), { exports, recipe, options, poseEntry, schema } = JSON.parse(await read('contract.json'));
   const table = heading => page.split('\n' + heading + '\n')[1].match(/(?:^\|.*\n)+/m)[0].trim().split('\n').slice(2).map(row => row.split('|').slice(1, -1));
   const names = cell => [...cell.matchAll(/`([\w$]+)(?=[`(:.])/g)].map(([, name]) => name);
   const paths = Object.fromEntries(table('## Package exports').map(([path, cell]) => [path.trim().replace(/^`parametric-human(.*)`$/, '.$1'), names(cell)]));
@@ -25,6 +25,7 @@ test('the tables of the contract page name every export and field, and nothing t
   for (const [heading, fields] of [['## Assembling a human', recipe], ['### Pose entries', poseEntry]]) {
     assert.deepEqual([...new Set(table(heading).flatMap(([field]) => names(field)))].sort(), [...fields].sort(), heading);
   }
+  assert.deepEqual(names(page.match(/^The third argument takes .*$/m)[0]).sort(), [...options].sort());
   assert.ok(page.includes('require schema ' + schema + '.'));
 });
 

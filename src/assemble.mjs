@@ -15,6 +15,7 @@ import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
+import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
@@ -64,11 +65,13 @@ export const assembleHuman = (source, recipe, options) => assembleFigure('body',
 
 // The same assembly for any kind of base. src/children passes its own registry and library.
 export function assembleFigure(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
+  expectNames(fit, contract.options, 'the options');
   const { scene, meta: native } = readAsset(source, kind);
   let meta = native;
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
   for (const plugin of plugins) r = plugin.recipe?.(r, { meta }) ?? r;
+  expectNames(r, contract.recipe, 'the recipe');
   const { detail, level } = detailSettings(r, meta), mapped = reaches(detail, 'skin', 'mapped');
   const person = personOf(r);
   // Explicit weights override the named identity. Resolve stature after fitting.

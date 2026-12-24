@@ -157,7 +157,7 @@ human.setLevel({ ms: 3, pixels: 200 });
 human.dispose();
 ```
 
-The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families.
+The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
 `base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
 
@@ -262,7 +262,7 @@ Both bases accept the same `contract.presets`.
 | `age` | `young_adult`, `middle_age`, `older_adult` | Facial shape at `adult_age` 0, 0.5 or 1 |
 | `stature` | `short`, `average`, `tall` | 1.58, 1.745 or 1.91 metres respectively, before `heightScale` |
 
-Plugin recipe hooks run first. Explicit `morphs` override preset weights, including zero. Unknown preset IDs throw.
+Plugin recipe hooks run first. A plugin with a recipe field of its own takes it out there. Explicit `morphs` override preset weights, including zero. Unknown preset IDs throw.
 
 `nativeHeight` includes identity offsets. A named stature scales the figure by `contract.presets.stature[id] / nativeHeight`, preserving the proportions set by `height_delta`. `state.height` reports nominal scaled height. Pose, hair and footwear affect visible bounds.
 
