@@ -161,6 +161,33 @@ function riding(garment, sides, axis) {
   });
 }
 
+// The end of a short sleeve in the crook of a bent arm: the forearm pushes it
+// up the arm, no further than the bisector of the two limbs plus some room.
+const crook = { room: .012, soft: .014, most: .085, reach: .22 };
+function pushed({ skeleton }, garment, { elbow, upper, lower, ids, id }) {
+  const { rest, arrays: { steps_seam: seam } } = garment, near = [], place = [], v = new Vector3(), across = new Vector3(), turn = new Matrix4(), back = new Matrix4();
+  for (const i of ids) {
+    const height = -v.fromArray(rest, 3 * i).sub(elbow).dot(upper);
+    if (seam[i] <= 0 || height > crook.reach) continue;
+    near.push(i);
+    place.push(height, ...v.addScaledVector(upper, height));
+  }
+  const matrix = (out, bone) => out.multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone]), arm = id('upperarm'), fore = id('lowerarm');
+  return { ids: near, push(p) {
+    across.copy(lower).transformDirection(turn.multiplyMatrices(matrix(back, arm).invert(), matrix(turn, fore)));
+    const cos = across.dot(upper), bent = Math.acos(clamp(cos, -1, 1)), share = smoothstep(bent, .5, 1.1);
+    if (!share) return false;
+    across.addScaledVector(upper, -cos).normalize();
+    const slope = Math.tan(min(bent, 2.4) / 2);
+    for (let k = 0; k < near.length; k++) {
+      const o = 4 * k, h = place[o], out = place[o + 1] * across.x + place[o + 2] * across.y + place[o + 3] * across.z, floor = min(crook.most, max(0, out) * slope + crook.room);
+      const by = share * crook.soft * Math.log1p(Math.exp((floor - h) / crook.soft)) * (1 - smoothstep(h, .1, crook.reach)), q = 3 * near[k];
+      p[q] -= by * upper.x; p[q + 1] -= by * upper.y; p[q + 2] -= by * upper.z;
+    }
+    return true;
+  } };
+}
+
 // Normals of the cloth where it changed shape, as a change of those it hung with.
 function shading({ geometry }, garment, moved) {
   const { rest } = garment, index = geometry.index.array, count = rest.length / 3, first = new Uint32Array(count), places = new Map();
@@ -254,9 +281,10 @@ export function steps(figure, garment) {
   geometry.setAttribute('skinWeight', new BufferAttribute(bound.weights, 4));
   geometry.attributes.position.array.set(garment.rest = rest);
   geometry.attributes.normal.array.set(garment.restNormal = light);
-  const { skeleton, bones } = figure, seam = garment.arrays.steps_seam, tube = outline(rest, seam, cloth), arms = riding(garment, sides, tube.axis), elbows = long ? fold(figure, garment, sides) : [];
+  const { skeleton, bones } = figure, seam = garment.arrays.steps_seam, tube = outline(rest, seam, cloth), arms = riding(garment, sides, tube.axis), elbows = long ? fold(figure, garment, sides) : [], ends = long ? [] : arms.map(({ side }) => pushed(figure, garment, sides[side]));
   const total = new Float32Array(rest.length / 3), moved = new Uint8Array(total.length), turns = new Float32Array(total.length), own = new Float32Array(total.length), free = Float32Array.from(seam, s => 1 - smoothstep(s, -2200, -600)), height = new Float32Array(total.length);
   for (const { ids, sleeve, pit } of arms) for (const i of [...ids, ...sleeve, ...pit]) moved[i] = 1;
+  for (const { ids } of ends) for (const i of ids) moved[i] = 1;
   for (let i = 0; i < total.length; i++) if (seam[i] < 0) {
     turns[i] = tube.turn(rest[3 * i], rest[3 * i + 2] - tube.axis);
     own[i] = tube.at(turns[i], rest[3 * i + 1]);
@@ -273,8 +301,8 @@ export function steps(figure, garment) {
     pose() {
       const p = geometry.attributes.position.array, { lift, slide } = ride[long];
       chest.multiplyMatrices(skeleton.bones[breast].matrixWorld, skeleton.boneInverses[breast]).invert();
-      const up = arms.map(raised);
-      if (max(...up) > 1e-4) {
+      const up = arms.map(raised), folded = ends.map(end => end.push(p)).includes(true);
+      if (folded || max(...up) > 1e-4) {
         total.fill(0);
         height.fill(0);
         for (const [j, { ids, lift: part, fold: ridge, sleeve, slide: share, away, pit, apart }] of arms.entries()) {
