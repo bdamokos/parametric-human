@@ -177,7 +177,7 @@ For artwork drawn one to one, `nailTemplate(human)` returns the `width`, `length
 
 ### Hands with long nails
 
-Nails of 2 mm and more count when a hand touches something. `solveHandshape`, the grips and the phone keep them out of the palm, the other fingers, the object and the glass. A pinch meets with the pads, a fist closes as far as the nails let it, and a finger lies flatter on a screen.
+Nails of 2 mm and more count when a hand touches something. `solveHandshape`, the grips and the phone keep them out of the palm, the other fingers, the object and the glass. A pinch meets with the pads and a fist closes as far as the nails let it. On a screen a finger lies flatter, and taps with its nail where the pad cannot get to the glass. The first fist with long nails takes a few seconds to find. Plan it while the scene loads: the figure remembers it.
 
 ## Sources
 
