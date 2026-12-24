@@ -93,6 +93,9 @@ const STRIDE = { half: .38, ahead: .045 };
 // What a found way may cost more than the best one, a column: it keeps the search
 // from trying every variant of an easy stretch.
 const EAGER = .2, BEAM = 20, LATER = 12;
+// People keep so far behind somebody who walks slower: metres from middle to
+// middle at a stand, and seconds of their pace on top.
+const BEHIND = [.5, .85];
 // Two who belong together come in so soon after each other, in seconds.
 const TOGETHER = 1.5;
 const SWIVEL = .7, CLOSE = .01, TRIES = [[.03], [.015], [.015, false, true], [.015, true], [0], [0, true], [-.015], [-.015, true], [0, false, true], [.015]];
@@ -697,6 +700,35 @@ export function planPassing(plan) {
     return want;
   }
 
+  // When somebody reaches each column who follows whoever is ahead on the same
+  // course, or null if nobody holds them up.
+  function behind(w, others, start, aside) {
+    const clock = [0], dt = TICK, usual = u => {
+      const c = clamp(Math.floor((u + LEAD) / COLUMN), 0, w.clock.length - 2);
+      return COLUMN / (w.clock[c + 1] - w.clock[c]);
+    };
+    let u = -LEAD, v = usual(u), held = false;
+    for (let k = Math.round(start / dt); clock.length < w.clock.length; k++) {
+      if ((k * dt - start) > w.clock.at(-1) * 3) return null;
+      const p = w.place(u, aside(u)), s = -sin(p.yaw), n = cos(p.yaw), wish = usual(u);
+      let push = 1 - (v / wish) ** 4;
+      for (const other of others) {
+        const now = outlineAt(other, k), next = now && outlineAt(other, k + 10);
+        if (!next) continue;
+        const ahead = (now.x - p.x) * s + (now.z - p.z) * n, speed = (next.x - now.x) * s + (next.z - now.z) * n;
+        if (ahead < .2 || ahead > 4 || speed < .2 || abs((now.x - p.x) * n - (now.z - p.z) * s) > .45) continue;
+        const room = BEHIND[0] + Math.max(0, BEHIND[1] * v + v * (v - speed) / 1.6);
+        push = Math.min(push, 1 - (v / wish) ** 4 - (room / ahead) ** 2);
+      }
+      if (push < -.3) held = true;
+      v = clamp(v + .8 * clamp(push, -1.5, 1) * dt, .3 * wish, wish);
+      const next = u + v * dt;
+      while (clock.length < w.clock.length && next >= -LEAD + clock.length * COLUMN) clock.push(k * dt - start + (-LEAD + clock.length * COLUMN - u) / v);
+      u = next;
+    }
+    return held ? clock : null;
+  }
+
   function settle(w, others, anew = false) {
     let want = wish(w);
     const before = anew ? null : w.track;
@@ -741,6 +773,25 @@ export function planPassing(plan) {
       const { gap: apart, who, time } = closest(track, others, ...span(track)), over = scrapes(w, track), gap = over.tight.length || over.towed.length ? Math.min(apart, -.001) : apart;
       if (!attempt && !again && gap < CLOSE) w.block = who;
       if (!kept || gap > kept.gap) kept = { track, times: track.times, gap, aside };
+      // Behind somebody slower they come up gently and take over the pace.
+      if (gap >= CLOSE && !w.mate && !stops.length) {
+        const clock = behind(w, others, start, aside);
+        if (clock) {
+          let own = clock.map((_, c) => (w.clock[Math.max(1, c)] - w.clock[Math.max(1, c) - 1]) / (clock[Math.max(1, c)] - clock[Math.max(1, c) - 1]));
+          for (let k = 0; k < 4; k++) {
+            step(even(own, .8));
+            const off = retime(track, clock), near = closest(track, others, ...span(track)).gap, over = scrapes(w, track);
+            if (near >= CLOSE && !over.tight.length && !over.towed.length) {
+              kept = { track, times: track.times, gap: near, aside };
+              if (off < .2) break;
+            }
+            own = own.map((v, c) => {
+              const [a, b] = [Math.max(0, c - 1), Math.min(clock.length - 1, c + 1)];
+              return clamp(v * ((times[b] - times[a]) / (clock[b] - clock[a])) ** .9, .3, 1.25);
+            });
+          }
+        }
+      }
       if (gap >= (again ? .002 : CLOSE) || attempt + 1 >= TRIES.length && kept.gap >= 0) break;
       // Where the walk itself came too close, plan more room and look again.
       if (again < 6) {

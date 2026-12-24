@@ -130,6 +130,18 @@ test('live neighbours are given way to by the same rule', () => {
   assert.ok(!back.turn && back.pace === 1, 'nothing left to do once past');
 });
 
+// Without a pace of their own to settle into, people surge up to a slower one, brake and surge again.
+test('someone behind a slower walker takes over the pace', () => {
+  const plan = planPassing({ people: cast(['woman', 'man'], i => [{ speed: .8 }, { speed: 1.4, enter: 2 }][i]), path: hall(12), width: 1.2, duration: 20 }), [ahead, track] = plan.people;
+  const half = .55, paces = [], apart = [];
+  for (let t = 6; t < ahead.until - 1; t += .5) {
+    paces.push((trackAt(track, t + half).z - trackAt(track, t - half).z) / (2 * half));
+    apart.push(trackAt(ahead, t).z - trackAt(track, t).z);
+  }
+  assert.ok(paces.every(v => Math.abs(v - .8) < .12), `paces of ${paces.map(v => v.toFixed(2))} m/s behind .8`);
+  assert.ok(Math.min(...apart) > .8 && Math.max(...apart) < 1.8, `${apart.map(v => v.toFixed(2))} m behind`);
+});
+
 test('a couple walks abreast, and one behind the other where it is narrow', () => {
   for (const [width, abreast] of [[3, true], [2, false]]) {
     const plan = planPassing({ people: [...cast(['woman', 'man'], i => i ? { beside: 0 } : {}), { ...passersby.man, seed: 3, from: 'end', enter: .3 }], path: hall(10), width, duration: 14 }), [a, b, c] = plan.people;

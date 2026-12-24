@@ -1,6 +1,6 @@
 # Queues and corridors
 
-`planQueue` plans a line of people that moves up, stops and takes new arrivals. `planPassing` plans people who meet in a corridor or a doorway, keep to a side, turn their shoulders where it is narrow and let others through where it is too narrow. Both plan whole bodies with the feet on the floor: a standing foot stays where it is, and strangers don't touch.
+`planQueue` plans a line of people that moves up, stops and takes new arrivals. `planPassing` plans people who meet in a corridor or a doorway, keep to a side, turn their shoulders where it is narrow, fall in behind somebody slower and let others through where it is too narrow. Both plan whole bodies with the feet on the floor: a standing foot stays where it is, and strangers don't touch.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -33,7 +33,7 @@ Plan once. Then ask for any second in any order, for scrubbing and for offline f
 | Field | Meaning |
 | --- | --- |
 | `seed` | Draws the walking speed, the side, the distance they keep and how soon they notice a gap |
-| `speed` | Walking speed in m/s |
+| `speed` | Walking speed in m/s. Behind somebody slower they take over that pace, about a step and a half away. |
 | `sex` | Most men turn towards the person they pass, most women away. `open: true` or `false` decides it. |
 | `beside` | Index of someone earlier in the list whom they walk or stand next to: a couple, a parent and a child. They keep to the pace of the slower one, may brush sleeves, and nobody goes between them. In a narrow place they go one after the other. |
 
