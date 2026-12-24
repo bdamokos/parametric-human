@@ -169,9 +169,15 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         for (const { digit, tap, error } of Object.values(contacts)) assert.ok(error < .001, `${method}: the ${tap} of the ${digit} misses by ${(1e3 * error).toFixed(1)} mm`);
         for (const name of NAILS) {
           const [digit, side] = name.split('_'), nail = longNails(skeleton, digit, side);
-          let out = 9;
-          for (let i = 0; i < nail.length; i += 3) out = Math.min(out, Math.max(...phone.root.worldToLocal(human.bones[`${digit}_03_${side}`].localToWorld(p.fromArray(nail, i))).toArray().map((x, k) => Math.abs(x) - half[k])));
+          let out = 9, front = -9;
+          for (let i = 0; i < nail.length; i += 3) {
+            const at = phone.root.worldToLocal(human.bones[`${digit}_03_${side}`].localToWorld(p.fromArray(nail, i))).toArray();
+            out = Math.min(out, Math.max(...at.map((x, k) => Math.abs(x) - half[k])));
+            front = Math.max(front, at[2] - half[2]);
+          }
           assert.ok(out > -.0005, `${method}: the nail of ${name} goes ${(-1e3 * out).toFixed(1)} mm into the phone`);
+          // Round the edge they would reach into the hand that points.
+          if (method === 'one_finger_index' && side === 'l' && ['middle', 'ring'].includes(digit)) assert.ok(front < 0, `the nail of ${name} stands ${(1e3 * front).toFixed(1)} mm in front of the glass`);
         }
       }
     }
