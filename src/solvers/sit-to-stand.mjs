@@ -156,7 +156,9 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     const delta = target.y - start.position.y;
     target.y += ramp(1 - release, 0, .14) * .5 * (Math.hypot(delta, .045 * L) - delta);
   }
-  const thigh = assistance === 'thigh_push', height = settling ? .029 * (1 - (2 * release - 1) ** 4) : (thigh ? .10 : .16) * Math.sin(Math.PI * release);
+  // The hand comes up first and travels then, so the fingers stay out of a coat on the lap.
+  const early = (Math.hypot(Math.sqrt(release), .05) - .05) / (Math.hypot(1, .05) - .05);
+  const thigh = assistance === 'thigh_push', height = settling ? .029 * (1 - (2 * release - 1) ** 4) : (thigh ? .10 : .16) * Math.sin(Math.PI * early);
   const away = thigh ? roundThigh(start, chain) : Y.clone().addScaledVector(across, .4).normalize();
   const lift = (thigh ? away : Y).clone().multiplyScalar(L * height).addScaledVector(Y, L * .08 * Math.sin(Math.PI * rest));
   // Turn the palm and drape the fingers ahead of wrist contact.

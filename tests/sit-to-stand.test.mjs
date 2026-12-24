@@ -170,7 +170,7 @@ for (const family of folder ? ['male', 'female'] : []) {
     human.setPose({});
     for (const assistance of ['unassisted', 'thigh_push', 'armrest_push']) {
       const plan = planSitToStand({ skeleton, assistance, duration: 1 });
-      for (const time of assistance === 'thigh_push' ? [0, .2, .42] : [.03, .12]) {
+      for (const time of assistance === 'thigh_push' ? [0, .2, .42] : [.03, .1, .12]) {
         evaluateSitToStandPose(skeleton, plan, time);
         const { hands, sleeves } = sinking(human);
         // A few stitches inside the forearm may brush deeper into a thick coat in passing.
