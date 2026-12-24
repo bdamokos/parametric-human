@@ -495,6 +495,12 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
     clearance: { body: bodyClearance, arms: armClearance } };
 }
 
+// Hands sketched with a few points have no pads to lay down.
+function padded(skeleton, side) {
+  const skin = handSkin(skeleton, side);
+  return skin && skin.members.slice(0, 5).every(list => list.length >= 30) ? skin : null;
+}
+
 // How deep a hand presses in a sleeve: up to a centimetre, but no more than
 // half of what the cloth stands off the arm.
 const give = ({ sleeve, skin }) => Math.min(.009, .5 * (sleeve - skin));
@@ -502,7 +508,7 @@ const give = ({ sleeve, skin }) => Math.min(.009, .5 * (sleeve - skin));
 // metres, and how far it has to roll round its fingers and tip them towards that
 // arm until both edges and its heel do.
 function palmOff(skeleton, side, shape) {
-  const skin = handSkin(skeleton, side), worn = drapes.get(skeleton), hand = skeleton.getBoneByName('hand_' + side[0]);
+  const skin = padded(skeleton, side), worn = drapes.get(skeleton), hand = skeleton.getBoneByName('hand_' + side[0]);
   if (!skin || !worn) return [0, 0, 0];
   poseSkin(skin, shape);
   const [palm, near, far] = ['palm', 'index.proximal.pad', 'pinky.proximal.pad'].map(name => hand.localToWorld(patchPoint(skin, patch(skin, name)).clone()));
@@ -536,7 +542,7 @@ function layOn(skeleton, side, shape) {
 // Each finger closes link by link until it lies on that sleeve. An arm that is
 // held at a slant is nearer to some fingers than to others.
 function laidRound(skeleton, side, shape, loose) {
-  const skin = handSkin(skeleton, side), worn = drapes.get(skeleton), model = handModel(skeleton, side), hand = skeleton.getBoneByName('hand_' + side[0]), links = ['mcp', 'pip', 'dip'];
+  const skin = padded(skeleton, side), worn = drapes.get(skeleton), model = handModel(skeleton, side), hand = skeleton.getBoneByName('hand_' + side[0]), links = ['mcp', 'pip', 'dip'];
   if (!skin || !worn) return shape;
   // Side by side, as they hang.
   shape = shape.map((value, i) => ['spread', 'cup'].includes(model.angles[i].control) ? loose[i] : value);
@@ -575,9 +581,8 @@ function laidRound(skeleton, side, shape, loose) {
 // Fingers that hang curled would dip into the clothes below them, so each one
 // opens until it lies on top.
 function laidFlat(skeleton, side, outline) {
-  const skin = handSkin(skeleton, side);
-  // Hands sketched with a few points have no pads to lay down.
-  if (!skin || skin.members.slice(0, 5).some(list => list.length < 30)) return null;
+  const skin = padded(skeleton, side);
+  if (!skin) return null;
   const model = handModel(skeleton, side), hand = skeleton.getBoneByName('hand_' + side[0]), loose = restingHand(model), open = FINGERS.map(() => 1);
   const bent = () => loose.map((value, i) => { const { digit, control } = model.angles[i], f = FINGERS.indexOf(digit); return f >= 0 && ['mcp', 'pip', 'dip'].includes(control) ? value * open[f] : value; });
   for (let pass = 0; pass < 12; pass++) {
