@@ -942,6 +942,12 @@ export default {
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation",
+      "claimConversation",
+      "measureConversationRig",
       "createIdleLife",
       "planStanding",
       "planSitting",
@@ -1095,7 +1101,8 @@ export default {
       "readAid",
       "createAid",
       "wearAid",
-      "moveAid"
+      "moveAid",
+      "strapIn"
     ],
     "./props/luggage": [
       "createTravelPack",
@@ -1157,6 +1164,16 @@ export default {
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
+    ],
+    "./solvers/conversation": [
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation"
+    ],
+    "./solvers/conversation-rig": [
+      "claimConversation",
+      "measureConversationRig"
     ],
     "./solvers/idle-life": [
       "createIdleLife"

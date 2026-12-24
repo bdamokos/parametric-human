@@ -19,11 +19,11 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 
 // How likely each use of the hands is on what this figure wears and carries.
 // `behind` waits to be asked for: arms need room to come back from there. A bag
-// or the panel of a wrap dress is in the way of hands before the lap.
+// is in the way of hands before the lap.
 function choices(human) {
   const { recipe } = human;
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
-  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^(crossbody_bag|wrap_dress)$/), { pockets } = createPocketHands(human);
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/), { pockets } = createPocketHands(human);
   return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, pocket: !pockets('left').length || !pockets('right').length ? 0 : has(trousers) && !coat ? 3.5 : 2, strap: bag ? 4 : 0 };
 }
 
@@ -102,11 +102,12 @@ function footholds(skeleton, legs, own, { ground, mark: { root: { x: x0 = 0, z: 
   const rig = rigFor(skeleton), land = readGround(ground ?? (() => surfaceY)), c = Math.cos(yaw), s = Math.sin(yaw);
   let level = null;
   return Object.fromEntries(['left', 'right'].map(name => {
-    const [hipX, , hipZ] = legs.hips[name[0]], { height: ankle, ball, under } = rig[name], sole = under ?? plainSole(legs.length, { height: ankle, ball: ball.z });
+    // At rest the ankles are under the hips, and those over the root.
+    const [hipX] = legs.hips[name[0]], { height: ankle, ball, under } = rig[name], sole = under ?? plainSole(legs.length, { height: ankle, ball: ball.z });
     const { x, z, turn } = own[name], asked = given[name + 'Foot'];
     // Where the ankle stands in the world. Walks count turns to the right.
     const facing = asked ? asked.yaw ?? -yaw : -yaw - turn / 57.29577951308232;
-    const [u, v] = [hipX + x, hipZ + z], from = asked?.position ?? { x: x0 + u * c + v * s, z: z0 - u * s + v * c };
+    const u = hipX + x, from = asked?.position ?? { x: x0 + u * c + z * s, z: z0 - u * s + z * c };
     if (asked && Math.hypot(from.x - x0 - hipX * c, from.z - z0 + hipX * s) > .8 * (legs.thigh + legs.shank)) throw new RangeError(`${name}Foot is out of reach of this figure`);
     let best = null;
     for (let ring = 0; ring <= (asked ? 0 : 12) && !(best?.good >= .97 - .012 * ring); ring++) for (let k = 0; k < (ring ? 12 : 1); k++) {
@@ -120,7 +121,7 @@ function footholds(skeleton, legs, own, { ground, mark: { root: { x: x0 = 0, z: 
     const { at, rest: { height, across, along } } = best, turned = -yaw - facing, up = tilt(across, along, [0, ankle, 0]);
     // The ankle leans over with the foot.
     const dx = at.x - x0, dz = at.z - z0, ct = Math.cos(turned), st = Math.sin(turned);
-    return [name, { x: dx * c - dz * s - hipX + up[0] * ct + up[2] * st, y: height - surfaceY + up[1] - ankle, z: dx * s + dz * c - hipZ + up[2] * ct - up[0] * st,
+    return [name, { x: dx * c - dz * s - hipX + up[0] * ct + up[2] * st, y: height - surfaceY + up[1] - ankle, z: dx * s + dz * c + up[2] * ct - up[0] * st,
       turn: turned * 57.29577951308232, across, along }];
   }));
 }
