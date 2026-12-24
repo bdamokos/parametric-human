@@ -54,7 +54,7 @@ function swallow() {
   const wing = (root, elbow, tip, trail, way) => {
     // The front edge, then feathers that fan from it, the longest at the tip.
     const front = t => [0, 1].map(k => (1 - t) ** 2 * root[k] + 2 * t * (1 - t) * elbow[k] + t * t * tip[k]);
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 8; i++) {
       const t = .12 + .088 * i, u = i / 9, end = [mix(trail[0], tip[0], u ** 1.15), mix(trail[1], tip[1], u ** 1.5)], [x, y] = front(t).map((v, k) => v + (end[k] - v) * Math.min(.5, 2.6 / hypot(end[0] - front(t)[0], end[1] - front(t)[1]))), dx = end[0] - x, dy = end[1] - y, l = hypot(dx, dy) || 1, n = [-dy / l * way, dx / l * way], w = mix(2, 1.15, u);
       const blade = [[x - n[0] * w, y - n[1] * w], [mix(x, end[0], .6) - n[0] * w, mix(y, end[1], .6) - n[1] * w], end, [mix(x, end[0], .55) + n[0] * w, mix(y, end[1], .55) + n[1] * w], [x + n[0] * w, y + n[1] * w]];
       list.push({ line: blade, closed: true, width: .75, clear: true }, { fill: blade, clear: true }, { fill: blade, shade: { from: [x, y], to: end, dense: [1, .42], grain: 'pepper' } }, { line: blade, closed: true, width: .3 }, { line: [[x, y], end], width: [.35, .15] });
@@ -143,7 +143,7 @@ function rose() {
   // foot and has a rim that rolls over.
   const petal = (a, from, to, wide, turn) => {
     const at = (r, s) => polar(r, a + s, cx, cy), edge = [at(from, -.9 * wide), at(mix(from, to, .6), -1.05 * wide), at(.97 * to, -.62 * wide), at(1.03 * to, -.12 * wide + turn), at(.98 * to, .55 * wide), at(mix(from, to, .6), 1.05 * wide), at(from, .9 * wide)];
-    const shape = [...edge, at(.4 * from, 0)], rim = [at(.95 * to, -.7 * wide), at(1.03 * to, -.12 * wide + turn), at(.97 * to, .6 * wide), at(.86 * to, .1 * wide + turn)];
+    const shape = [...edge, at(.4 * from, 0)], rim = [at(.95 * to, -.7 * wide), at(1.03 * to, -.12 * wide + turn), at(.97 * to, .6 * wide), at(.925 * to, .1 * wide + turn)];
     list.push({ line: shape, closed: true, width: .9, clear: true }, { fill: shape, clear: true }, { fill: shape, ink: 'red', opacity: .9 }, { fill: shape, ink: 'dark_red', shade: { from: at(from, 0), to: at(.95 * to, 0), dense: [1, 0], grain: 'smooth' } }, { fill: shape, shade: { from: at(from, .5 * wide), to: at(mix(from, to, .7), -.2 * wide), dense: [.75, 0], grain: 'pepper' } }, { fill: rim, ink: 'red' }, { line: rim.slice(2).concat([rim[0]]), width: [.12, .3, .12] }, { line: edge, width: [.3, .55, .75, .5, .7, .5, .3] });
   };
   for (let i = 0; i < 5; i++) petal(.35 + i * 2 * PI / 5, 8, 17.5, .74, i % 2 ? .1 : -.08);

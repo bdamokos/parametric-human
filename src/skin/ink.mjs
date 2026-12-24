@@ -233,7 +233,7 @@ export function ageInk(grid, years, seed = 0) {
     if (!a) continue;
     const x = i * cell, y = j * cell, light = clamp(2.4 * max(data[o], data[o + 1], data[o + 2]) / a - .04), some = noise(x / 9, y / 9, seed + 1);
     // Colours go first, black stays longest.
-    const kept = 1 - .45 * ((1 - light) * .8 * (1 - exp(-years / 28)) + light * (1 - exp(-years / 13))) * (.85 + .15 * noise(x / 5, y / 5, seed + 2));
+    const kept = 1 - .45 * ((1 - light) * .6 * (1 - exp(-years / 28)) + light * (1 - exp(-years / 13))) * (.85 + .15 * noise(x / 5, y / 5, seed + 2));
     // Heavy lines hold more ink that can wander.
     const share = clamp(.15 + .6 * near[o + 3] + .35 * some);
     for (let c = 0; c < 4; c++) {
@@ -347,10 +347,18 @@ export function placeInk(surface, tattoo, [wide, high]) {
   } };
 }
 
+// Side by side until a band goes round any limb, so that its repeats don't age alike.
+function repeated(grid) {
+  if (!grid.wrap) return grid;
+  const { w, h, cell, data } = grid, times = ceil(min(350 / (w * cell), 2 * MOST / (w * h))), out = new Float32Array(4 * times * w * h);
+  for (let j = 0; j < h; j++) for (let k = 0; k < times; k++) out.set(data.subarray(4 * j * w, 4 * (j + 1) * w), 4 * (j * times + k) * w);
+  return { ...grid, w: times * w, tile: w * cell, data: out };
+}
+
 /** Prepare the drawings of a person once, for every mesh and level. */
 export function drawTattoos(tattoos, seed) {
   return tattoos.map((tattoo, i) => {
-    const own = (seed + 104729 * (i + 1)) >>> 0, fresh = drawArt(tattoo.art, tattoo), aged = ageInk(fresh, tattoo.years, own);
+    const own = (seed + 104729 * (i + 1)) >>> 0, fresh = repeated(drawArt(tattoo.art, tattoo)), aged = ageInk(fresh, tattoo.years, own);
     return { tattoo, seed: own, grid: veiled(clearInk(aged, tattoo.removal, own), tattoo.years), shape: tattoo.removal ? blur(fresh, fresh.data, .5 / fresh.cell) : fresh.data };
   });
 }
@@ -372,7 +380,7 @@ function sample({ w, h, cell, wrap }, data, x, y, out) {
 export function paintTattoos(surface, drawn, { melanin }) {
   const ink = [], marks = [], fit = [], { points, normals, uv, index } = surface, v = new Float64Array(4);
   for (const { tattoo, grid, shape } of drawn) {
-    const wide = grid.w * grid.cell, high = grid.h * grid.cell, place = placeInk(surface, tattoo, [wide, high]);
+    const wide = grid.tile ?? grid.w * grid.cell, high = grid.h * grid.cell, place = placeInk(surface, tattoo, [wide, high]);
     if (!place) continue;
     const spots = [], within = .009;
     for (let i = 0; i < points.length; i += 3) {
@@ -472,7 +480,7 @@ export function stainInk(surface, drawn, tone, colour) {
   const { points, normals, index } = surface, over = inkFilter(tone), v = new Float64Array(4), sum = new Float64Array(4);
   for (const { tattoo, grid } of drawn) {
     if (!farTattoo(tattoo)) continue;
-    const place = placeInk(surface, tattoo, [grid.w * grid.cell, grid.h * grid.cell]);
+    const place = placeInk(surface, tattoo, [grid.tile ?? grid.w * grid.cell, grid.h * grid.cell]);
     if (!place) continue;
     // As wide as the triangles here are.
     let long = 0, edges = 0;
