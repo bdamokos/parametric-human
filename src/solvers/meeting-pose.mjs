@@ -9,7 +9,7 @@ import { evaluateAided, standAided } from './aided.mjs';
 import { bagAt } from './bag.mjs';
 import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, supportsOf } from './meeting-aids.mjs';
 import { timeInto, trackAt, walkAt, whileThere } from './track.mjs';
-import { naturalSpeed } from './walker.mjs';
+import { naturalSpeed, teenGait } from './walker.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
 import { lookAround, peekAt, standing, waitAt } from './waiting.mjs';
 
@@ -73,7 +73,12 @@ function turn(bone, angle, axis = up) {
 
 // Children walk at their own speed and with less even steps, shift about more
 // while they wait, and the small ones have no phone.
-const childhood = (age, legLength) => ({ profile: 'child', speed: naturalSpeed(legLength, 'child'), variability: age < 9 ? 3 : 2.5, restlessness: 3, ...age < 10 && { waits: ['clasp', 'belly', 'behind', 'hang'] } });
+// Past 13 they settle down as they grow up.
+const childhood = (age, legLength) => {
+  const gait = age > 13.5 ? teenGait(age) : { profile: 'child', variability: age < 9 ? 3 : 2.5 };
+  const restlessness = age > 13.5 ? Math.max(1.2, 3 - .45 * (age - 13)) : 3;
+  return { ...gait, speed: naturalSpeed(legLength, gait.profile), restlessness, ...age < 10 && { waits: ['clasp', 'belly', 'behind', 'hang'] } };
+};
 
 // Who somebody is for a planner: their outline and legs, as they stand. With
 // `pushes`, the name or the record of a pram, a rollator or a chair, they have

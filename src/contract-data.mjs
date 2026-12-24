@@ -1264,6 +1264,7 @@ export default {
       "survey",
       "statureRegions",
       "childAges",
+      "teenBases",
       "childOutfits",
       "childHair",
       "childStature",
@@ -1279,6 +1280,7 @@ export default {
     ],
     "./children/sample": [
       "childAges",
+      "teenBases",
       "childBase",
       "childRecipe",
       "childRegion",

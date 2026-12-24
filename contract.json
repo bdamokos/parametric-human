@@ -1263,6 +1263,7 @@
       "survey",
       "statureRegions",
       "childAges",
+      "teenBases",
       "childOutfits",
       "childHair",
       "childStature",
@@ -1278,6 +1279,7 @@
     ],
     "./children/sample": [
       "childAges",
+      "teenBases",
       "childBase",
       "childRecipe",
       "childRegion",

@@ -24,7 +24,7 @@ const FIELDS = ['speed', 'strength', 'ankle', 'knee', 'balance', 'weaker'];
 export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed = 0, ...given } = {}) {
   const other = [...Object.keys(given).filter(key => !FIELDS.includes(key)), ...Object.keys(given.weaker ?? {}).filter(key => !['side', 'strength', 'ankle', 'knee'].includes(key)).map(key => 'weaker.' + key)][0];
   if (other) throw new TypeError(`Unknown walker field "${other}". Expected age, sex, spread, ${FIELDS.join(', ')}`);
-  if (!(age >= 16 && age <= 110)) throw RangeError('Expected an age from 16 to 110');
+  if (!(age >= 14 && age <= 110)) throw RangeError('Expected an age from 14 to 110');
   if (sex !== undefined && !EXTENSION[sex]) throw RangeError('Expected sex female or male');
   if (!(spread >= 0 && spread <= 3)) throw RangeError('Expected spread from 0 to 3');
   // Fitness runs through all of it: strong people of an age also walk faster.
@@ -50,6 +50,15 @@ export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed
   for (const key of ['ankle', 'knee']) if (weaker?.[key] !== undefined && !(Number.isFinite(weaker[key]) && weaker[key] > 0))
     throw RangeError('Expected a positive weaker ' + key + ', in degrees');
   return walker;
+}
+
+// The walk of somebody from 13.5 to 18. Until 15 the steps are those of a
+// child, and they even out to an adult's by 18.
+const EVEN = [[13.5, 2.5], [14, 2.1], [15, 1.7], [16, 1.4], [17, 1.2], [18, 1]];
+export function teenGait(age) {
+  const k = Math.max(1, EVEN.findIndex(([at], i) => at >= age || i === EVEN.length - 1));
+  const [[a, low], [b, high]] = [EVEN[k - 1], EVEN[k]];
+  return { profile: age < 15 ? 'child' : 'adult', variability: +(low + (high - low) * clamp((age - a) / (b - a), 0, 1)).toFixed(2) };
 }
 
 // The same abilities for one leg.

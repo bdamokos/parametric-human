@@ -324,9 +324,16 @@ const grown = hairline(outline), young = hairline(round);
 // are installed, and covers keep the one that was current when they were made.
 let current = grown;
 export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
+// A child's line recedes to the grown one between 12 and 18.
+function lineOf({ kind, age }) {
+  if (kind !== 'child') return grown;
+  if (!(age > 12)) return young;
+  const t = smoothstep(age, 12, 18);
+  return angle => lerp(young(angle), grown(angle), t);
+}
 // Another figure may be made between two steps of this one.
 const inLine = install => function* (given) {
-  const line = given.figure.meta.kind === 'child' ? young : grown, work = install(given);
+  const line = lineOf(given.figure.meta), work = install(given);
   for (let step; ; yield step.value) {
     current = line;
     step = work.next();
