@@ -7,6 +7,7 @@ import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { worldPoint } from '../math.mjs';
 import { cap, defineStyle, fringe, hairlineHeight, lock, meander, openParting, partedCover, tau, temple, v } from './kit.mjs';
+import { brow } from './brow.mjs';
 import { hairlineCover } from './scalp.mjs';
 
 const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep, clamp } = MathUtils;
@@ -361,17 +362,7 @@ function cut(spec, levels) {
         return flat(offset(d, 5.8 + 1.6 * smoothstep(t, 0, .6)), half * (.5 + .5 * smoothstep(t, 0, .3)));
       });
     }
-    // Short fine hairs of uneven length grow along the open forehead and
-    // lie the way the fall on their side of the parting goes.
-    if (!spec.fringe) for (let i = 0, count = low ? 12 : 34; i < count; i++) {
-      const a = lerp(-.95, .95, (i + random()) / count), side = a < .55 * offCentre ? -1 : 1, reach = .14 + .22 * random();
-      const h = hairlineHeight(a) - .02 + .07 * random(), half = 2.5 + 2.5 * random(), height = 1.5 * random();
-      crown.cards.ribbon(low ? 3 : 6, i % 3 ? 2 : 3, t => {
-        const p = offset(dir(a + side * reach * t, h + .5 * reach * t), 5.4 + height * sin(PI * t));
-        const n = p.clone().sub(centre).normalize(), up = v(0, 1, 0).addScaledVector(n, -n.y).normalize();
-        return u => p.clone().addScaledVector(up, half * (1 - .5 * t) * u);
-      });
-    }
+    if (!spec.fringe) brow(crown, figure, fit, low, { part: .55 * offCentre, seed: spec.seed + 31 });
     // On the tucked side nothing hangs over the temple, so the hair that
     // grows there shows: it combs back from the hairline over the ear.
     if (spec.tuck) for (let i = 0, count = low ? 18 : spec.fringe ? 120 : 56; i < count; i++) {

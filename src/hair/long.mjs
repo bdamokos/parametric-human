@@ -5,6 +5,7 @@ import { CatmullRomCurve3, MathUtils } from 'three';
 import { generator } from '../strands.mjs';
 import { lift, measure, trace } from './drape.mjs';
 import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, openParting, partedCover, temple, v } from './kit.mjs';
+import { brow } from './brow.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { bends } from './thin.mjs';
 
@@ -249,7 +250,7 @@ function partingOf({ part = 0, fringe, seed }) {
 // parting, `hem` and `front` the depth of the tips below the head socket,
 // `layered` shortens the upper layers by varied amounts, `fringe` adds a
 // soft one and `tied` gathers the top section at the back of the crown.
-function mane({ crown, lengths, fit, low, studio }, body, look) {
+function mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   const { part = 0, hem = 420, front = 330, layered = 0, wave, fringe, tied } = look;
   const random = generator(look.seed), jitter = amount => amount * (2 * random() - 1);
   const locks = [];
@@ -310,6 +311,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
         for (let c = start; c < colors.length; c++) colors[c] *= lerp(1, 1 / mean, .8);
       }
     }
+    if (!fringe) brow(crown, figure, fit, low, { part: .9 * part, seed: look.seed + 31 });
     // The two sides meet flat at the parting, with roots that cross it, and
     // lie close over the skull down to the temples and the ears.
     for (const side of [-1, 1]) for (let k = 0; k < 11; k++) {
