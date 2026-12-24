@@ -126,7 +126,9 @@ def weights(w, p, edges, joints, column, side, size):
             v = .5*v+.5*total/count
         return v*smooth(*REACH[::-1], abs(f.y))
 
-    half, fold = even(half), even(fold)
+    # Skin that also hangs on the chest keeps its weights, and an armpit its folds.
+    free = smooth(.985, 1, own)
+    half, fold = even(half)*free, even(fold)*free
     limb, above = np.maximum(1-half-fold, 0), f.y > 0
     parts = {helper: half, upper: limb*above*(1-turned.sum(axis=1)), lower: limb*~above, folds[0]: fold*above, folds[1]: fold*~above}
     parts.update({i: limb*above*part for i, part in zip(twist, turned.T)})

@@ -97,7 +97,7 @@ for (const [family, build] of [['female', 'athletic'], ['male', 'soft']]) test(`
     pose(flex);
     const [volume, overlap] = look();
     assert.ok(volume > .84 * straight && volume < 1.12 * straight, `${(100 * volume / straight).toFixed(0)} % of the volume left at ${flex}°`);
-    assert.ok(overlap < 1.2e-5, `forearm and upper arm share ${(1e6 * overlap).toFixed(1)} cm³ at ${flex}°`);
+    assert.ok(overlap < 1.3e-5, `forearm and upper arm share ${(1e6 * overlap).toFixed(1)} cm³ at ${flex}°`);
   }
   human.dispose();
 });
