@@ -11,7 +11,7 @@ import { solveHandChain } from './hand-ik.mjs';
 import { behind, clearanceOf, contactPatch, meet, pierced, settle, sink, turnTo } from './touch-settle.mjs';
 import { createDents, dentOf } from './touch-dent.mjs';
 import { GRIPS } from './touch-grips.mjs';
-import { LINGER, spread, STEPS, timing } from './touch-timing.mjs';
+import { evenly, LINGER, spread, STEPS, timing } from './touch-timing.mjs';
 
 const DEG = Math.PI / 180;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -628,7 +628,8 @@ export function createTouch(figure) {
       if (wait > 0) two.time = timing({ ...two.touch, start: two.time.start + wait });
     }));
     // The hand below stays until the one on it has gone. Folded arms open together.
-    for (const one of asked) for (const two of asked) {
+    const inTime = [...asked].sort((a, b) => a.time.start - b.time.start);
+    for (const one of inTime) for (const two of inTime) {
       if (one === two || !meets(one, two) || !(onHand(two) || folds(one, two) && asked.indexOf(two) > asked.indexOf(one))) continue;
       const late = two.time.release - one.time.release;
       if (late > 0) one.time = timing({ ...one.touch, start: one.time.start, hold: one.time.hold + late });
@@ -673,7 +674,7 @@ export function createTouch(figure) {
         // Round again without a step.
         if (loop) keys[keys.length - 1] = keys[0];
       }
-      const track = { ...time, name: 'hand_' + side, keys, up: middle.way.toArray(), lift: grip.approach ?? .045, solved: [middle], reached: middle.reached, touch: one.touch };
+      const track = { ...time, name: 'hand_' + side, ...evenly(keys), up: middle.way.toArray(), lift: grip.approach ?? .045, solved: [middle], reached: middle.reached, touch: one.touch };
       track.at = t => time.sample(track, t);
       track.pose = (t, entry) => {
         const spec = track.at(t), before = entry.hands?.[track.name];

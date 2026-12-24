@@ -16,11 +16,25 @@ export function spread(path, loop = false, step = .006) {
   return points;
 }
 
+// How far along a stroke each key lies, from 0 to 1, so that the hand moves
+// evenly. Keys on the same spot count once.
+export function evenly(keys) {
+  const out = { keys: [keys[0]], marks: [0] };
+  for (const key of keys.slice(1)) {
+    const gone = Math.hypot(...key.position.map((x, k) => x - out.keys.at(-1).position[k]));
+    if (gone < 1e-4) continue;
+    out.marks.push(out.marks.at(-1) + gone);
+    out.keys.push(key);
+  }
+  const whole = out.marks.at(-1);
+  return whole ? { ...out, marks: out.marks.map(x => x / whole) } : out;
+}
+
 // A way round the body: offsets at even steps between setting out and arriving,
-// zero at both ends, with a smooth line through them.
+// zero at both ends and slow to begin with, with a smooth line through them.
 export const STEPS = 7;
 export function detourAt(nodes, u) {
-  const x = u * (STEPS + 1), i = Math.min(STEPS, Math.floor(x)), t = x - i, at = k => nodes[k - 1] ?? [0, 0, 0];
+  const x = u * (STEPS + 1), i = Math.min(STEPS, Math.floor(x)), t = x - i, at = k => nodes[(k < 0 ? -k : k > STEPS + 1 ? 2 * STEPS + 2 - k : k) - 1] ?? [0, 0, 0];
   const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
   return b.map((_, k) => {
     const m = .5 * (c[k] - a[k]), n = .5 * (d[k] - b[k]), s = c[k] - b[k];
@@ -30,14 +44,15 @@ export function detourAt(nodes, u) {
 
 const part = (u, from, to) => jerk((u - from) / (to - from));
 // A reach is fastest before halfway and slows down for the contact.
-const HASTE = .78;
-const haste = u => Math.max(0, Math.min(1, u)) ** HASTE;
+const HASTE = .3;
+const haste = u => { u = Math.max(0, Math.min(1, u)); return u * (1 + HASTE - HASTE * u); };
+const unhaste = share => (1 + HASTE - Math.sqrt((1 + HASTE) ** 2 - 4 * HASTE * share)) / (2 * HASTE);
 // Seconds that the head arrives before the hand and the trunk before it, and
 // that both come back later than the hand.
 const LEAD = { head: .13, trunk: .1 };
 export const LINGER = .15;
 
-export function timing({ path, start = 0, reach = .7, hold, leave = .7, cycles = 2, period = .5, loop = false }) {
+export function timing({ path, start = 0, reach = .75, hold, leave = .8, cycles = 2, period = .5, loop = false }) {
   // A stroke sets in as the hand comes down, and the hand leaves out of it.
   const lap = path ? Math.min(.12, .2 * reach, .2 * leave) : 0, stroke = path ? cycles * period : 0;
   const still = hold ?? (path ? 0 : .4), contact = start + reach, release = contact + Math.max(0, stroke - 2 * lap) + still, end = release + leave;
@@ -57,7 +72,7 @@ export function timing({ path, start = 0, reach = .7, hold, leave = .7, cycles =
   return {
     start, reach, contact, release, hold: still, end,
     // The moment when the hand has gone this share of the way there, or of the way back.
-    moment: (leaving, share) => leaving ? release + leave * (1 - share) ** (1 / HASTE) : start + reach * share ** (1 / HASTE),
+    moment: (leaving, share) => leaving ? release + leave * unhaste(1 - share) : start + reach * unhaste(share),
     // How far head and trunk come to meet the hand, how much weight they then
     // put on it, and how far the eyes glance at it.
     body(t) {
@@ -65,11 +80,10 @@ export function timing({ path, start = 0, reach = .7, hold, leave = .7, cycles =
       const glance = over(t, Math.min(start, Math.max(0, start - .2)), .16), back = over(t, contact + .15, .3);
       return { head: head(t), trunk: trunk(t), rest: jerk(over(t, contact + .02, .3)) - jerk(over(t, release - .1, .3)), eyes: jerk(glance) * (1 - .7 * jerk(back)) * (1 - jerk(over(t, release, .3))) };
     },
-    sample({ keys, up, lift, detour }, t) {
+    sample({ keys, marks, up, lift, detour }, t) {
       if (t < start || t === start && reach || t >= end) return null;
       const there = haste(over(t, start, reach)), back = t > release ? haste(over(t, release, leave)) : 0, share = back ? 1 - back : there;
-      const x = path ? along(t) * (keys.length - 1) : 0, i = Math.min(keys.length - 1, Math.floor(x)), next = keys[Math.min(keys.length - 1, i + 1)], u = x - i;
-      const key = keys[i];
+      const x = path ? along(t) : 0, i = Math.max(0, marks.findLastIndex(mark => mark <= x)), k = Math.min(keys.length - 1, i + 1), key = keys[i], next = keys[k], u = k > i ? (x - marks[i]) / (marks[k] - marks[i]) : 0;
       let position = mix(key.position, next.position, u);
       // The last third of the way also comes down on the place, in one movement.
       const weight = back ? 1 - jerk(back) : jerk(there), near = Math.max(0, 1 - (1 - weight) / .35), height = 1 - near * near;
