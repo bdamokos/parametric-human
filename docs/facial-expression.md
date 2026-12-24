@@ -73,7 +73,7 @@ To keep the lips of a felt smile together, add `expr_lip_seal: 1`. In a recipe, 
 While somebody smiles, an open jaw leaves the corners of the mouth up in the cheeks. A still laugh is therefore a felt smile with an open jaw and lifted brows. A quieter one opens the jaw to .15 and lowers the three lip weights to .3:
 
 ```js
-figure.setPose({ morphs: {
+human.setPose({ morphs: {
   expr_smile_duchenne: 1, jaw_open: .35, expr_lower_lip_depress: .75,
   expr_upper_lip_raise_l: .4, expr_upper_lip_raise_r: .4,
   expr_brow_raise: .3, expr_inner_brow_raise: .3,

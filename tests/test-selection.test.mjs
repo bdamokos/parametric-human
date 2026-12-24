@@ -2,7 +2,7 @@
 // here would hide a fault anywhere, so every kind of edit is tried on a small project.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -98,4 +98,55 @@ test('the comparison with main names what changed on an item', () => {
   const mesh = { count: 2, at: [0, 0, 0, 1, 0, 0], shape: 'a', finish: 'b', maps: 'c' }, was = { bob: { cards: mesh }, coat: { cloth: mesh }, ring: { band: mesh }, hat: { felt: mesh } };
   const now = { bob: { cards: { ...mesh, shape: 'd', at: [0, 0, 0, 1, .002, 0] } }, coat: { cloth: { ...mesh, finish: 'd', maps: 'e' } }, ring: { band: mesh, gem: mesh }, scarf: {} };
   assert.deepEqual(differences(was, now), [['bob', 'shape (up to 2.0 mm)'], ['coat', 'material, texture'], ['ring', 'with gem'], ['hat', 'is gone'], ['scarf', 'is new']]);
+});
+
+// Each of these once passed for a good run.
+test('a full run fails for a killed test, a hung one and a missing figure, says what it skipped and lets go of figures', () => {
+  const root = mkdtempSync(join(tmpdir(), 'human-runner-')), at = name => join(root, name), repo = name => fileURLToPath(new URL('../' + name, import.meta.url));
+  try {
+    for (const folder of ['bases', 'tests', 'src/children']) mkdirSync(at(folder), { recursive: true });
+    cpSync(repo('scripts/test'), at('scripts/test'), { recursive: true });
+    cpSync(repo('scripts/test.mjs'), at('scripts/test.mjs'));
+    symlinkSync(repo('node_modules'), at('node_modules'), 'junction');
+    const test = "import test from 'node:test';\n";
+    for (const [name, text] of Object.entries({
+      'package.json': '{ "name": "sample", "type": "module", "exports": { ".": "./src/children/sample.mjs" } }', 'package-lock.json': '{}', 'contract.json': '{ "families": { "female": {} } }',
+      'src/children/sample.mjs': 'export const childAges = [7];', 'bases/female_base.glb': 'figure',
+      'tests/skips.test.mjs': test + "test('fine', () => {}); test('rendered', { skip: 'no renderer' }, () => {});",
+      'tests/releases.test.mjs': test + `import { setFlagsFromString } from 'node:v8'; import { runInNewContext } from 'node:vm';
+        let figure; test('disposes', t => { const h = { dispose() {} }; figure = new WeakRef(h); t.after(() => h.dispose()); });
+        test('is let go', async () => { await new Promise(setImmediate); setFlagsFromString('--expose-gc'); runInNewContext('gc')(); if (figure.deref()) throw new Error('still there'); });`,
+      'tests/timings.json': '{ "tests/skips.test.mjs": { "seconds": 1, "memory": 100, "slow": { "lost": 0.6 }, "clock": [] } }',
+    })) writeFileSync(at(name), text);
+    const run = more => {
+      const { HUMAN_KNOWN, HUMAN_TRACE, ...env } = process.env, { status, stdout } = spawnSync(process.execPath, [at('scripts/test.mjs'), 'all', '--bases', at('bases')], { env: { ...env, HUMAN_TEST_CACHE: at('cache'), ...more }, encoding: 'utf8', timeout: 150e3 });
+      return { status, stdout };
+    };
+    const short = run();
+    assert.equal(short.status, 1, short.stdout);
+    for (const words of [/1 skipped: no renderer/, /has no child_07\.glb/, /skips\.test\.mjs › lost/, /incomplete, no failures: 3 tests passed/]) assert.match(short.stdout, words);
+    writeFileSync(at('bases/child_07.glb'), 'figure');
+    assert.equal(run().status, 0);
+    writeFileSync(at('tests/dies.test.mjs'), test + "test('too big', () => process.kill(process.pid, 'SIGKILL'));");
+    const killed = run();
+    assert.equal(killed.status, 1, killed.stdout);
+    assert.match(killed.stdout, /1 failure/);
+    // It waits for a program that never ends and holds on to the output. Both are stopped.
+    writeFileSync(at('tests/dies.test.mjs'), test + `import { spawnSync } from 'node:child_process';
+      test('passes', () => {});
+      test('waits', async () => { await new Promise(done => setTimeout(done, 200)); spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 200e3)'], { stdio: ['ignore', 'ignore', 'inherit'] }); });`);
+    const hung = run({ HUMAN_PATIENCE: '1' });
+    assert.equal(hung.status, 1, hung.stdout);
+    assert.match(hung.stdout, /hung: stopped after .* The last one before: passes/);
+    // Tests that never wait are heard of one by one: together they may take longer than the patience.
+    writeFileSync(at('tests/dies.test.mjs'), test + "for (let i = 0; i < 5; i++) test('busy ' + i, () => { for (const from = Date.now(); Date.now() - from < 800;); });");
+    const busy = run({ HUMAN_PATIENCE: '1' });
+    assert.equal(busy.status, 0, busy.stdout);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('few files run alone for watching the clock', () => {
+  // A clock read in code that every figure enters would mark them all, and whole runs would go one file at a time.
+  const timings = JSON.parse(readFileSync(new URL('timings.json', import.meta.url), 'utf8')), files = Object.keys(timings), alone = files.filter(file => timings[file].clock.length);
+  assert.ok(alone.length < files.length / 10, `${alone.length} of ${files.length} files: ${alone.slice(0, 5).join(', ')}…`);
 });

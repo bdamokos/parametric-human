@@ -255,6 +255,22 @@ test('layers can drive pupils and plugin controls, and nothing they set is dropp
   for (const field of ['surfaceY', 'seat', 'base', 'scale', 'pose']) assert.throws(() => at(3, { [field]: 1 }), new RegExp('task sets ' + field));
 });
 
+// A blush belongs to the mood. Speech owns the lips above it and says nothing
+// about blood.
+test('a mood layer blushes, and the layers above it leave the blush alone', () => {
+  const mixer = createChannelMixer({ layers: { mood: { priority: 0 }, speech: { priority: 1 }, heat: { priority: 2, mode: 'add' } } });
+  const mood = { blood: { blush: .6 } }, speech = { morphs: { viseme_aa: 1 } }, heat = { blood: { blush: .7, heat: .2 } };
+  mixer.claim('mood', { channels: ['face'], at: 1, until: 20 });
+  mixer.claim('speech', { channels: ['face'], at: 2, until: 20 });
+  mixer.claim('heat', { channels: ['blood'], at: 10, until: 20 });
+  const at = t => mixer.mix(t, { surfaceY: 0, blood: { pallor: .4 } }, { mood, speech, heat }).blood;
+  assert.deepEqual(at(0), { pallor: .4 });
+  assert.ok(at(2).blush > .1 && at(2).blush < .5 && at(2).pallor < .4);
+  assert.deepEqual(at(6), { pallor: 0, blush: .6 });
+  assert.deepEqual(at(15), { pallor: 0, blush: 1, heat: .2 });
+  assert.deepEqual(at(30), { pallor: .4 });
+});
+
 test('live claims that arrive late blend in, and two gestures of one layer cross over', () => {
   const mixer = createChannelMixer({ live: true, layers: { task: { frames: ['point', 'wave'] } } });
   const frames = { point: { joints: { shoulder_r: { raise: 80 } } }, wave: { joints: { shoulder_r: { raise: 20 } } } };
