@@ -187,7 +187,7 @@ const KINDS = {
         const u = x - a, v = y - b, d = hypot(u * c + v * s, 1.2 * (v * c - u * s)) / r + .22 * noise(x / 2.3 + .5, y / 2.3 + .5, seed + 5);
         if (d > 2.2) continue;
         put(out, strength * clear * smooth(1.3, .5, d), { melanin: -(.13 + .28 * skin.melanin), blood: -.05, gloss: .25, plain: .8 });
-        put(out, strength * clear, { height: .2 * bell(d, 1.1, .28) - .55 * smooth(1.05, .45, d), melanin: (.07 + .08 * skin.melanin) * bell(d, 1.55, .28), blood: .07 * bell(d, 1.55, .28) });
+        put(out, strength * clear, { height: .1 * bell(d, 1.1, .28) - .3 * smooth(1.1, .4, d), melanin: (.07 + .08 * skin.melanin) * bell(d, 1.55, .28), blood: .07 * bell(d, 1.55, .28) });
       }
     } };
   } },
