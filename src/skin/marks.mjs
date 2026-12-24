@@ -131,17 +131,17 @@ const KINDS = {
   // Scar tissue that grows out over the wound on all sides, in firm, shining lobes
   // with a steep round shoulder (Andrews et al. 2016, Matrix Biol 51:37).
   keloid: { size: 34, at: ['shoulder', 'breastbone', 'upper_back', 'jaw'], make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), count = 5 + floor(3 * next()), dark = skin.melanin / (1 + skin.melanin), tall = min(6, .15 * size), shoulder = min(11, .33 * size);
+    const next = random(seed), count = 5 + floor(3 * next()), dark = skin.melanin / (1 + skin.melanin), tall = min(6, .15 * size);
     const lobes = Array.from({ length: count }, (_, i) => {
-      const t = 2 * i / (count - 1) - 1, r = size * (.27 - .1 * t * t) * (.8 + .4 * next());
+      const t = 2 * i / (count - 1) - 1, r = size * (.29 - .1 * t * t) * (.8 + .4 * next());
       return [(i % 2 ? 1 : -1) * size * (.04 + .07 * next()), t * (.5 * size - r), r];
     });
     return { reach: .75 * size + 4, paint(x, y, out) {
-      // Lobes melt into each other.
+      // Round lobes melt into each other, and rise from the skin like a drop.
       let sum = 0;
-      for (const [a, b, r] of lobes) sum += exp(.9 * (r - hypot(x - a, y - b)));
-      const deep = Math.log(sum) / .9 + .35 * noise(x / 4, y / 4, seed + 3), core = smooth(-.3, .9, deep), t = max(0, min(1, deep / shoulder)), rim = smooth(-4, 0, deep) * (1 - core);
-      put(out, core, { blood: .5 * (1 - .75 * dark) + .08 * noise(x / 6, y / 6, seed + 4), melanin: .04 + .4 * dark, gloss: .7 - .25 * dark, plain: 1, height: strength * tall * (t * (2 - t)) ** .9 * (1 + .1 * noise(x / 7, y / 7, seed + 5)) });
+      for (const [a, b, r] of lobes) sum += max(0, 1 - ((x - a) ** 2 + (y - b) ** 2) / (1.8 * r * r)) ** 2;
+      const deep = .16 * size * (sum + .05 * noise(x / 5, y / 5, seed + 3) - .2), core = smooth(-.4, .5, deep), rise = max(0, 1 - exp(-deep / (.11 * size))) ** .6, rim = smooth(-1.6, 0, deep) * (1 - core);
+      put(out, core, { blood: .62 * (1 - .75 * dark) + .1 * noise(x / 6, y / 6, seed + 4), melanin: .02 + .4 * dark, gloss: .7 - .25 * dark, plain: 1, height: strength * tall * rise * (1 + .12 * noise(x / 9, y / 9, seed + 5)) });
       // The skin around it is stretched, and the end of the cut still shows.
       put(out, rim, { blood: .12, melanin: .22 * dark, gloss: .2, plain: .6 });
       put(out, .7 * smooth(1.1, .4, abs(x - .5 * noise(y / 6, 2, seed))) * smooth(.68 * size, .6 * size, abs(y)) * (1 - core), { blood: .2 * (1 - dark), melanin: -.1 - .14 * skin.melanin, gloss: .3, plain: .6 });
@@ -279,7 +279,8 @@ export function paintMarks(surface, marks, { seed, skin }) {
 }
 
 // Conditions spread over their usual sites. Each returns a list of `[place, reach, paint]`,
-// where a place is a name, a point of the face map, or `{ on, shift, turn }` beside one.
+// where a place is a name, a point of the face map, or `{ on, shift, turn, ahead }`
+// beside one. `ahead` looks straight at the face, where the lips turn every way.
 const sides = name => [name + '_l', name + '_r'];
 const SPREAD = {
   // Papules, pustules and blackheads, and the spots they leave: red on fair skin, dark on dark skin.
@@ -363,7 +364,7 @@ const SPREAD = {
       // A few large spots in the middle, and small ones along their common edge.
       const heart = Array.from({ length: 4 }, (_, i) => [2 * PI * (i + next()) / 4, .15 + .3 * next(), .3 + .2 * next()]), rim = Array.from({ length: 13 + floor(9 * next()) }, () => [2 * PI * next(), .07 + .15 * next() ** 1.6]);
       (name === 'mouth' ? ['m'] : ['l', 'r']).forEach(side => {
-        const way = side === 'r' ? -1 : 1, at = name === 'eye' ? [way * .105, .345] : name === 'mouth' ? [0, .585] : name + '_' + side, size = wide * share * (.88 + .24 * next()), seed = floor(1e6 * next());
+        const way = side === 'r' ? -1 : 1, at = name === 'eye' ? [way * .105, .345] : name === 'mouth' ? [0, .585] : name + '_' + side, ahead = name === 'mouth', size = wide * share * (.88 + .24 * next()), seed = floor(1e6 * next());
         // The other side has the same patch, a little different.
         const polar = (angle, far, r) => [way * broad * size * far * cos(angle), size * far * sin(angle), size * r], near = x => x * (.85 + .3 * next());
         const lobes = [...broad > 1 ? [[0, 0, .6 * size], [(.7 * broad - .42) * size, 0, .5 * size], [(.42 - .7 * broad) * size, 0, .5 * size]] : [[0, 0, .4 * size]], ...heart.map(([angle, far, r]) => polar(angle, near(far), near(r)))];
@@ -379,21 +380,22 @@ const SPREAD = {
         const bleach = (shape, soft, back) => (x, y, out) => {
           const deep = within(shape, x + .6 * noise(x / 2.4, y / 2.4, seed) + .25 * noise(x / .9, y / .9, seed + 3), y + .6 * noise(x / 2.4, y / 2.4, seed + 1));
           if (deep < -4) return;
-          let all = max(smooth(-.35, .35, deep), .45 * smooth(-1.3 * soft - .3, -.7 * soft, deep + .5 * noise(x / 3, y / 3, seed + 2)));
+          const band = soft * (.55 + .9 * noise(x / 8, y / 8, seed + 5)), half = band < .15 ? 0 : (.36 + .2 * noise(x / 5, y / 5, seed + 7)) * smooth(-1.4 * band - .3, -.5 * band, deep + .5 * noise(x / 3, y / 3, seed + 2));
+          let all = max(smooth(-.45, .45, deep), half);
           if (back) all = max(all, .7 * dots(x / 2.2, y / 2.2, seed + 6, .16) * smooth(-3.8, -1.5, deep));
           // Colour comes back as soft specks round a few hairs.
           if (back) for (const [a, b, r] of back) all *= 1 - .6 * exp(-(((x - a) ** 2 + (y - b) ** 2) / (r * r)));
           // Chalk white. Without pigment to weigh it down, the blood shows through in places.
           out[0] = lerp(out[0], .04 - melanin, all);
-          out[1] = lerp(out[1], .15 + .2 * rough(x / 9, y / 9, seed + 8) - blood, all);
+          out[1] = lerp(out[1], .19 + .24 * rough(x / 9, y / 9, seed + 8) - blood, all);
           out[6] = max(out[6], all);
         };
-        list.push([at, (.5 + broad) * size + 3, bleach(lobes, 1.6, back), 1.15]);
+        list.push([{ on: at, ahead }, (.5 + broad) * size + 3, bleach(lobes, 1.6, back), 1.15]);
         // Spots outside have a place of their own, so that a curve of the body doesn't stretch them.
         for (let i = 0, n = 7 + 10 * strength; i < n; i++) {
           const [a, b] = polar(2 * PI * next(), 1.05 + .7 * next() ** 1.5, 0), r = .5 + 2.6 * next() ** 3, soft = next() < .5 ? .9 : .2;
           const shape = Array.from({ length: 1 + floor(3 * next()) }, (_, k) => k ? [1.5 * r * (next() - .5), 1.8 * r * (next() - .5), r * (.4 + .5 * next())] : [0, 0, r]);
-          list.push([{ on: at, shift: [a, b] }, 2 * r + 3, bleach(shape, soft), 1.15]);
+          list.push([{ on: at, ahead, shift: [a, b] }, 2 * r + 3, bleach(shape, soft), 1.15]);
         }
       });
     }

@@ -82,10 +82,9 @@ export function scalpLoss(loss, hairline) {
     for (let k = -8; k <= 8; k++) inside = min(inside, hypot(.06 * k, d.y - hairline(abs(side + .06 * k))));
     if (above < 0) inside = -inside;
     // Widest over the temples. Its inner edge is uneven and thins out over centimetres.
-    const wide = (.05 + .22 * strength) * (.45 + .75 * smoothstep(side, .35, 1.1)) * (1 - smoothstep(side, 1.5, 1.95)) * (1 + .2 * sin(5.3 * side + 1) + .12 * sin(13 * side + 2));
-    if (wide < .01) return 0;
-    return min(.96, .5 + .8 * strength) * smoothstep(inside, .015, .06) * (1 - smoothstep(inside, .3 * wide, 1.9 * wide + .05));
-  }, { edge: 2.5, fuzz: .28 });
+    const wide = (.04 + .13 * strength) * (.45 + .75 * smoothstep(side, .35, 1.1)) * (1 - smoothstep(side, 1.5, 1.95)) * (1 + .2 * sin(5.3 * side + 1) + .12 * sin(13 * side + 2));
+        return min(.96, .5 + .8 * strength) * smoothstep(inside, .025, .075) * (1 - smoothstep(inside, .3 * wide, 1.7 * wide + .05));
+  }, { edge: 2.5, fuzz: .3 });
   // Patches of one to five centimetres that keep apart, some running together.
   const random = generator(9011 + 31 * loss.seed), many = 1 + floor(7 * strength), spots = [];
   for (let tries = 0; spots.length < many && tries < 200; tries++) {
@@ -98,8 +97,8 @@ export function scalpLoss(loss, hairline) {
     let lost = 0;
     for (const { at, size, phase } of spots) {
       const angle = d.angleTo(at);
-      if (angle < 1.4 * size) lost = max(lost, 1 - smoothstep(angle / size + .08 * sin(3 * atan2(d.x - at.x, d.z - at.z) + phase) + .05 * sin(8 * atan2(d.x - at.x, d.z - at.z) + 2 * phase), .74, 1.14));
+      if (angle < 1.5 * size) lost = max(lost, 1 - smoothstep(angle / size + .08 * sin(3 * atan2(d.x - at.x, d.z - at.z) + phase) + .05 * sin(8 * atan2(d.x - at.x, d.z - at.z) + 2 * phase), .62, 1.2));
     }
     return lost;
-  }, { roots: true, edge: 1.7, fuzz: .1 });
+  }, { roots: true, edge: 1.7, fuzz: .12 });
 }

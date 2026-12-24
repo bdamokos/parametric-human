@@ -95,13 +95,15 @@ export const pairedPlaces = Object.freeze(Object.keys({ ...PAIR, ...SIDES, ...Ob
  * A flat frame on the skin at a named place, in metres. A place on one side
  * ends in `_l` or `_r`, like a joint. `shift` moves it in
  * millimetres to the right and up as an onlooker sees it, and `turn` rotates it in degrees.
+ * `ahead` faces the front of the body instead of along the skin.
  */
-export function frameAt(surface, name, { shift = [0, 0], turn = 0 } = {}) {
+export function frameAt(surface, name, { shift = [0, 0], turn = 0, ahead = false } = {}) {
   let point = typeof name === 'string' ? PLACES[name](surface) : name;
   if (!point) return null;
   const up = (point.up ?? UP).clone(), { points, normals, index } = surface, all = surface.all ??= Array.from({ length: index.count / 3 }, (_, i) => 3 * i);
   // The mean slope of the skin within two centimetres, or as far as a coarse body needs.
   const normal = () => {
+    if (ahead) return FRONT.clone();
     const n = new Vector3();
     for (let far = 4e-4; far < 1 && !n.lengthSq(); far *= 2) for (let i = 0; i < points.length; i += 3) {
       const d = (points[i] - point.x) ** 2 + (points[i + 1] - point.y) ** 2 + (points[i + 2] - point.z) ** 2;

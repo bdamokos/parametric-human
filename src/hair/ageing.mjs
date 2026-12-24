@@ -190,7 +190,8 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   const roots = cover => Object.assign(d => {
     const lost = lostOn(d), share = cover(d);
     return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, male, hairline), .4, .9)
-      + (gone?.fuzz ?? 0) * min(share, 1) * lost * min(1, .3 + 2.8 * (1 - lost));
+      // Between longer hairs the fine ones make up for more of the skin.
+      + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(share, 1) * lost * min(1, .3 + 2.8 * (1 - lost));
   }, cover);
   return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
 }
