@@ -49,7 +49,7 @@ Weights run from 0 to 1 and add up. [Facial expression](facial-expression.md) dr
 | `back` | Drawn back and bunched, as in *oo* |
 | `out` | Resting over the lower lip, beyond the teeth |
 
-Where the tongue meets a tooth, the palate or the floor, it flattens against it. The sides of a raised tongue press against the upper teeth.
+Where the tongue meets a tooth, the palate or the floor, it flattens against it. The sides of a raised tongue press against the upper teeth. The floor of the mouth comes up under a tip that rises.
 
 ## Speech
 

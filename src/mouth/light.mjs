@@ -67,6 +67,12 @@ export function lightMouth(figure, toMouth, levels) {
             #ifdef USE_ENVMAP
               room = max(room, RECIPROCAL_PI * diffuseColor.rgb * getIBLIrradiance(geometryViewDir));
             #endif`}
+            ${teeth ? `// The tongue and the upper row keep it from the lower teeth further back.
+            vec3 kept = mix(vec3(1.0), vec3(0.62, 0.48, 0.44), smoothstep(0.5, -2.5, vMouth.z) * smoothstep(6.0, 24.0, vMouth.y - mouthPlane.x));
+            reflectedLight.directDiffuse *= kept;
+            reflectedLight.directSpecular *= kept;
+            reflectedLight.indirectSpecular *= kept;
+            room *= kept;` : ''}
             // A little comes through the cheeks too, so no corner is black.
             vec3 glow = dot(room, vec3(0.333)) * (0.4 + 0.6 * near) * vec3(0.25, 0.09, 0.075);
             reflectedLight.indirectDiffuse = room * around + ${lining ? 'smoothstep(-3.0, -8.0, vMouth.w) * ' : ''}(1.0 - seen) * glow;

@@ -92,6 +92,14 @@ for (const file of files) {
       assert.ok(depth(shape.points, teeth) < .5 && depth(teeth.points, shape) < 1.1, posture + ' enters the teeth');
     }
     assert.throws(() => human.setPose({ tongue: { sideways: 1 } }), /Unknown tongue posture/);
+    // In vowels and k the tip rests behind the lower teeth, or the tongue would hover over a dark gap.
+    const crowns = named(human, 'LOD0_teeth'), jaw = human.skeleton.bones.indexOf(human.bones.jaw);
+    for (const posture of ['palatal', 'velar', 'low', 'back']) {
+      human.setPose({ morphs: { jaw_open: .3 }, tongue: { [posture]: 1 } });
+      const front = list => list.reduce((a, b) => b.z > a.z ? b : a), lower = surface(crowns, i => crowns.geometry.attributes.skinIndex.getX(i) === jaw).faces.flat();
+      const above = 1000 * (front(surface(tongue).points).y - front(lower).y);
+      assert.ok(above < 0, posture + ' holds the tip ' + above.toFixed(1) + ' mm over the lower teeth');
+    }
     human.dispose();
   });
 
