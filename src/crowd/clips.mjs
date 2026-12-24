@@ -6,6 +6,7 @@ import { createHelperDriver } from '../helpers.mjs';
 import { evaluateLocomotionPose, planFootsteps } from '../solvers/footstep-pose.mjs';
 import { createIdleLife } from '../solvers/idle-life.mjs';
 import { mix, snap } from './keys.mjs';
+import { inManner, mannerOf } from './manner.mjs';
 
 // Solve a pose for every frame ahead. A figure that travels goes on from where
 // the round before left it.
@@ -21,15 +22,17 @@ function record({ root, bones: { pelvis }, skeleton }, { duration, frames }, sol
   };
 }
 
-// One stride at a steady pace. `speed` in m/s defaults to the figure's own.
-export function walkClip(human, { speed, walker } = {}) {
+// One stride at a steady pace. `speed` in m/s defaults to the figure's own. A
+// `manner` tells people of the same pace apart: any seed, or see mannerOf.
+export function walkClip(human, { speed, walker, manner } = {}) {
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
   const { skeleton } = human, helpers = createHelperDriver(human), plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, variability: 0, ...speed && { speed }, ...walker && { walker } });
   // Two steps of the same foot from the middle of the route.
   const lands = plan.steps.filter(step => step.side === plan.steps[0].side).map(step => step.land), middle = Math.floor(lands.length / 2), start = lands[middle];
   // Two steps of a sixtieth to a frame: hair falls a little otherwise in others.
-  const duration = lands[middle + 1] - start, clip = { duration, frames: Math.ceil(30 * duration), settle: 1 }, walk = record(human, { ...clip, frames: 48 }, t => { evaluateLocomotionPose(skeleton, plan, start + t); helpers(); });
+  const duration = lands[middle + 1] - start, clip = { duration, frames: Math.ceil(30 * duration), settle: 1 }, stride = t => evaluateLocomotionPose(skeleton, plan, start + t);
+  const pose = manner === undefined ? stride : inManner(human, mannerOf(manner), duration, stride), walk = record(human, { ...clip, frames: 48 }, t => { pose(t); helpers(); });
   return { ...clip, pose: (_, t) => walk(t) };
 }
 
