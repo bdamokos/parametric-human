@@ -97,7 +97,9 @@ export function createArrival(human, { route, seed = 0, ...options }) {
     pelvis.quaternion.copy(pelvis.parent.getWorldQuaternion(new Quaternion()).invert().multiply(q));
     pelvis.updateWorldMatrix(true, false);
     for (const { leg, foot, side, hip, ankle } of legs) {
-      poseLeg(leg, { ...foot, hip: hip.add(p), ankle }, yaw);
+      // The knee turns to where the stance has it, and takes .55 from the foot.
+      const own = yaw + .55 * (foot.yaw - yaw), faces = own + settled * Math.atan2(Math.sin(stood[side].facing - own), Math.cos(stood[side].facing - own));
+      poseLeg(leg, { ...foot, hip: hip.add(p), ankle }, (faces - .55 * foot.yaw) / .45);
       for (const [link, to] of [[leg.foot, stood[side].foot], [leg.toe, stood[side].toe]]) {
         const now = link.b.getWorldQuaternion(new Quaternion()).slerp(to, settled);
         link.b.quaternion.copy(link.b.parent.getWorldQuaternion(new Quaternion()).invert().multiply(now));

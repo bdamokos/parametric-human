@@ -412,7 +412,7 @@ export function buildPlan({
   const end = which => ({ position: ends[which].position.clone(), yaw: yaw + delta(ends[which].yaw - yaw) });
   // How far the walk goes until the braking foot is down, which often stands a
   // little ahead of the hips.
-  const reach = distance + (ends && distance && !micro ? end(other(carries)).position.sub(goal).dot(new Vector3(-Math.sin(path.heading(1)), 0, Math.cos(path.heading(1)))) : 0);
+  const reach = distance + (ends && distance && !micro ? ends[other(carries)].position.clone().sub(goal).dot(new Vector3(-Math.sin(path.heading(1)), 0, Math.cos(path.heading(1)))) : 0);
   // Nobody is quite symmetric. One arm swings further, one leg steps longer.
   const habit = channel => variability * sampleMotorNoise(0, { seed, channel }).value;
   const uneven = { swing: variability && clamp(.04 + .11 * habit(70), -.25, .25), length: clamp(.011 * habit(71), -.03, .03), time: clamp(.009 * habit(72), -.025, .025) };
