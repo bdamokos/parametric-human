@@ -350,7 +350,7 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
         yield;
         if (still) {
           pose.settleArms(() => {});
-          for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
+          for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
           return figure.state;
         }
         motion.quietly(() => {
@@ -370,7 +370,7 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
           yield;
         }
         for (const hook of [optics, ...others]) if (hook.afterPose) {
-          hook.afterPose(figure.state, entry);
+          yield* made(hook.afterPose(figure.state, entry));
           yield;
         }
       } finally {
@@ -382,10 +382,10 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
     figure.setPose = entry => finish(posing(entry));
     yield;
     yield* settleOnce();
-    for (const hook of clothes) yield* hook.fit?.() ?? [];
-    for (const hook of installed) yield* hook.ready?.() ?? [];
     // Arms are measured against the clothes as they were cut.
     yield* calibrate(figure.skeleton);
+    for (const hook of clothes) yield* hook.fit?.() ?? [];
+    for (const hook of installed) yield* hook.ready?.() ?? [];
     yield* settled(() => posing(r.pose ?? {}));
     yield;
     motion.guard();

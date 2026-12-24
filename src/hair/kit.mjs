@@ -696,7 +696,8 @@ export function defineStyle(id, build, {
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
-      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit) });
+      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit) });
+      yield;
       const light = lightness(new Color(aged ? aged.root : color));
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
@@ -752,7 +753,10 @@ export function defineStyle(id, build, {
           unbury(part);
           yield;
         }
-        if (aged) for (const part of parts) aged.apply(part, lengths.triangles.length > 0, structure === 'tail' || structure === 'braid', structure === 'coily' && !lengths.triangles.length);
+        if (aged) for (const part of parts) {
+          aged.apply(part, lengths.triangles.length > 0, structure === 'tail' || structure === 'braid', structure === 'coily' && !lengths.triangles.length);
+          yield;
+        }
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);

@@ -131,7 +131,7 @@ export function upper(spec) {
         if (!panels) return;
         const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
         const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
-        web = shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+        web = yield* shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
           skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
         yield;
         // The shell of the first level sets one drape for all layers.

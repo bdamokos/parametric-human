@@ -28,11 +28,19 @@ function reachable([x, y, twist], left) {
 // what they share. For a small turn it is the same as their average. Where four
 // joints hold a stitch, the least of them makes room: its share goes to the
 // largest of its own kind.
-function ease({ skinIndex, skinWeight }, joints) {
+function* ease({ skinIndex, skinWeight }, joints) {
   const near = joints.map(b => /^(spine|clavicle|scapula)_/.test(b.name)), slots = [0, 1, 2, 3];
   for (const side of ['l', 'r']) {
     const arm = joints.map(b => b.name === 'upperarm_' + side || /^upperarm_twist/.test(b.name) && b.name.endsWith('_' + side)), half = joints.findIndex(b => b.name === 'upperarm_half_' + side);
     if (half >= 0) for (let i = 0; i < skinIndex.count; i++) {
+      if (!(i % 8192)) yield;
+      let chest = 0, sleeve = 0;
+      for (let j = 0; j < 4; j++) {
+        const b = skinIndex.getComponent(i, j);
+        if (near[b]) chest += skinWeight.getComponent(i, j);
+        else if (arm[b]) sleeve += skinWeight.getComponent(i, j);
+      }
+      if (!chest || !sleeve) continue;
       const id = slots.map(j => skinIndex.getComponent(i, j)), w = slots.map(j => skinWeight.getComponent(i, j));
       const of = kind => w.reduce((sum, v, j) => sum + (kind[id[j]] ? v : 0), 0), held = of(near), own = of(arm);
       const share = min(held, own), given = share - share / (1 + share / .4);
@@ -116,11 +124,11 @@ function frames(points, index) {
 // turns of the shoulder as one sheet and blended between them. cut is that
 // sheet, a plain net of the whole pattern. levels holds, for each level of
 // detail, the shell and then every mesh sewn to it. grips tells that the hem stays on the waist.
-export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) {
+export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) {
   const { bones, skeleton } = figure, none = [];
   // A hanging arm rests against the clothes as cut. Let it read them first.
   solveArmClearance(skeleton, { left: 0, right: 0 });
-  for (const { attributes } of [cut, ...levels.flat().map(mesh => mesh.geometry)]) ease(attributes, skeleton.bones);
+  for (const { attributes } of [cut, ...levels.flat().map(mesh => mesh.geometry)]) yield* ease(attributes, skeleton.bones);
   // Patches are cut out when an arm is first raised. Measure the pattern
   // now, before any pose has moved it.
   const cuts = new Map(levels.flat().map(({ geometry: g }) => [g, { cut: g.attributes.position.array.slice(), lit: g.attributes.normal.array.slice() }]));

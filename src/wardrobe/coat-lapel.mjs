@@ -344,11 +344,11 @@ export function dart({ grid, main, level }, surface, s, back) {
 // Past the ends of the shirt front and down inside its collar the coat itself
 // shows, so there it takes the colour of the shirt. A face that reaches out from
 // under the collar of the coat keeps its own.
-function lined({ geometry: { index, attributes: { position, color } }, neck, recipe }, { at, belt, sx, sy, start, gorge, opening, peak }) {
+function* lined({ geometry: { index, attributes: { position, color } }, neck, recipe }, { at, belt, sx, sy, start, gorge, opening, peak }) {
   const dye = shade(new Color(linen(recipe, peak)), .82), p = new Vector3(), beneath = new Uint8Array(position.count);
   // How far from the seam of the neck the collar surely covers the coat.
-  const covers = .03;
-  const beyond = Float32Array.from(beneath, (_, i) => {
+  const covers = .03, beyond = new Float32Array(position.count);
+  const measure = i => {
     p.fromBufferAttribute(position, i);
     const t = ((p.y - belt) / sy - start) / (gorge - start), x = p.x - neck.x, z = p.z - neck.z;
     if (t < 0) return Infinity;
@@ -357,7 +357,12 @@ function lined({ geometry: { index, attributes: { position, color } }, neck, rec
     if (z > 0 && Math.abs(p.x) < sx * opening(min(1, t)) - .010) beneath[i] = 2;
     else if (down < covers) beneath[i] = 1;
     return down;
-  });
+  };
+  for (let i = 0; i < position.count; i++) {
+    if (!(i % 4096)) yield;
+    beyond[i] = measure(i);
+  }
+  yield;
   for (let k = 0; k < index.count; k += 3) {
     const face = [0, 1, 2].map(c => index.getX(k + c));
     if (face.some(i => beneath[i] < 2 && beyond[i] >= covers)) for (const i of face) if (beneath[i] === 1) beneath[i] = 0;
@@ -377,16 +382,19 @@ export function* tailoredFront(details, ctx, peak = false) {
     if (Math.abs(position.getX(i)) < 1.65 * ctx.shoulder.x || ctx.inset[i] > .033 || ctx.inset[i] < .002) continue;
     color.setXYZ(i, main.r, main.g, main.b);
   }
-  lined(ctx, cut);
+  yield* lined(ctx, cut);
   for (const s of sides) {
     yield;
     const leaf = lapel(ctx, cut, s);
+    yield;
     collar(ctx, cut, s, leaf);
     cut.panels.at(-1).end = ctx.vertexCount();
     if (!peak) {
       const wrist = cuff(ctx, s, ctx.spec.sleeve);
       cuffs.push(wrist);
+      yield;
       sleeveVent(ctx, wrist);
+      yield;
       // The outer forepart already ends at the dart.
       if (s !== cut.hand) dart(ctx, face, s, false);
       dart(ctx, reverse, s, true);

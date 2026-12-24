@@ -16,7 +16,7 @@ const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep, clamp } = MathUtil
 // a grid of triangles. Hair that hangs below the scalp envelope keeps its
 // distance from this instead of from assumed body sizes.
 const grid = 24, measured = new WeakMap();
-function skin(figure, fit) {
+function* skin(figure, fit) {
   if (measured.has(fit)) return measured.get(fit);
   const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
   const points = fittedPositions(body), index = body.geometry.index.array, count = points.length / 3;
@@ -37,10 +37,12 @@ function skin(figure, fit) {
     points[3 * i] += 6 * lifted * Math.sign(points[3 * i]);
     points[3 * i + 1] += 14 * lifted;
   }
+  yield;
   const at = i => v().fromArray(points, 3 * i), cell = value => Math.floor(value / grid);
   const key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
   const faces = [], corners = [], boxes = [], normals = Array.from({ length: count }, () => v(0, 0, 0)), cells = new Map();
   for (let k = 0; k < index.length; k += 3) {
+    if (!(k % 24576)) yield;
     const ids = [index[k], index[k + 1], index[k + 2]], face = new Triangle(...ids.map(at));
     const low = face.a.clone().min(face.b).min(face.c), high = face.a.clone().max(face.b).max(face.c);
     if (high.y < -380 || low.y > 170 || face.getArea() < 1e-6) continue;
@@ -197,7 +199,7 @@ const scalpOf = spec => () => partedCover(hairlineCover(hairlineHeight), parting
 function cut(spec, weigh) {
   const { part, offCentre, beside } = partingOf(spec);
   return function* ({ crown, lengths, fit, low, figure, studio }) {
-    const { centre, radii, offset } = fit, m = skin(figure, fit), { chin } = m;
+    const { centre, radii, offset } = fit, m = yield* skin(figure, fit), { chin } = m;
     lengths.weight = weigh?.(m);
     yield;
     const random = generator(spec.seed), cards = !!lengths.cards;

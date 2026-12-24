@@ -10,6 +10,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { measureLine, settle } from './short.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
@@ -781,8 +782,8 @@ const afro = {
     let fitted = false;
     return {
       ...hook,
-      afterPose() {
-        hook?.afterPose();
+      * afterPose() {
+        yield* made(hook?.afterPose());
         if (fitted) return;
         fitted = true;
         combAroundFrames(figure);

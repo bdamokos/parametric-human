@@ -970,7 +970,15 @@ function bag(id, sockets, design) {
       }
       yield;
       write();
-      return { contact: true, afterPose() { body.pose(); fit(body, contour(body)); write(); } };
+      return { contact: true, * afterPose() {
+        body.pose();
+        yield;
+        const map = contour(body);
+        yield;
+        fit(body, map);
+        yield;
+        write();
+      } };
     },
   };
 }

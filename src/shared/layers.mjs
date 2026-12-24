@@ -1301,8 +1301,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // Where one front laps the other, straight edges of the upper panel cut
   // corners that the panel beneath follows. Sample those edges and lift their
   // ends until the lap is in order again.
-  const rise = new Float64Array(count), fronts = closed ? null : overlap();
-  function overlap() {
+  const rise = new Float64Array(count), fronts = closed ? null : yield* overlap();
+  function* overlap() {
     const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set(), stitched = new Map(), rolled = [];
     let low = Infinity;
     panels.forEach(({ kind, mesh, data: { forepart, hand, panels: leaves = [] } = {} }) => {
@@ -1317,7 +1317,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
       });
     });
     if (low === Infinity) return null;
-    parts.forEach(({ mesh, ids }, m) => {
+    yield;
+    for (const [m, { mesh, ids }] of parts.entries()) {
       const y = cut.get(mesh), index = cornersOf(mesh, y), map = new Map(Array.from(ids, (i, v) => [i, offsets[m] + v]));
       const covered = panels.some(p => p.mesh.userData.coatInsert === mesh.uuid || p.kind === 'tails' && p.mesh === mesh);
       // The lapel of the lower front goes under the upper one too.
@@ -1333,7 +1334,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
         });
         else if ((covered || turned(index[k])) && !face.some(i => upper[i]) && Math.min(...high) < belt + .18 && Math.max(...high) > low - .02) beneath.push(...face);
       }
-    });
+      yield;
+    }
     if (!beneath.length) return null;
     const vertices = Uint32Array.from(new Set([...edges, ...beneath])), points = Uint32Array.from(new Set(edges));
     // A button or a tab rides on the stitches around it, and so does a lapel.
@@ -1341,11 +1343,28 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     parts.forEach(({ mesh, ids }, m) => ids.forEach((i, v) => {
       if (upper[offsets[m] + v]) stitched.set(offsets[m] + v, cut.get(mesh).subarray(3 * i, 3 * i + 3));
     }));
-    for (const { list, centre } of [...trims, ...rolled.map(([i, place]) => ({ list: [i], centre: Array.from(place) }))]) {
+    const spots = Array.from(points, i => stitched.get(i));
+    let looked = 0;
+    for (const { list, centre: [x, y, z] } of [...trims, ...rolled.map(([i, place]) => ({ list: [i], centre: place }))]) {
       if (list.some(i => upper[i])) continue;
-      const close = Array.from(points, i => [Math.hypot(...centre.map((v, a) => v - stitched.get(i)[a])), i]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+      if (looked++ % 32 === 31) yield;
+      // The six stitches closest to it.
+      const close = [];
+      let most = Infinity;
+      for (let n = 0; n < spots.length; n++) {
+        const a = x - spots[n][0], b = y - spots[n][1], c = z - spots[n][2];
+        if (a * a + b * b + c * c > most) continue;
+        const far = Math.hypot(a, b, c);
+        let k = close.length;
+        while (k && close[k - 1][0] > far) k--;
+        if (k === 6) continue;
+        close.splice(k, 0, [far, points[n]]);
+        close.length = Math.min(6, close.length);
+        if (close.length === 6) most = close[5][0] ** 2 * (1 + 1e-9);
+      }
       if (close[0][0] < .02) riders.push({ list, on: close.map(([, i]) => i) });
     }
+    yield;
     const settled = new Uint8Array(count);
     for (const i of vertices) settled[i] = 1;
     return { edges: Uint32Array.from(edges), vertices, settled, points, riders, field: triangleField(Uint32Array.from(beneath), placed) };
