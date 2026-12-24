@@ -25,7 +25,7 @@ PARTS = {
     'brow, middle': ((20, 32, 16, 28), (0, -.2, 0), (0, -.8, .1)),
     'brow, outer': ((36, 48, 10, 22), (0, -.4, .1), (-.1, -1, .2)),
     'beside the eye': ((42, 54, -8, 8), (-.1, .4, .7), (-.2, .7, 1.3)),
-    'under the eye': ((16, 38, -24, -12), (-.3, 4.2, 1.5), (-.8, 6.5, 2.3)),
+    'under the eye': ((16, 38, -24, -12), (-.2, 4, 1.3), (-.5, 5.6, 2)),
     'cheek': ((24, 44, -44, -26), (2.6, 6.4, 2.7), (2.8, 9.3, 3.9)),
     'side of the cheek': ((48, 62, -50, -20), (2, 2.8, 1.2), (2.2, 3.7, 1.6)),
     'bridge': ((0, 6, -20, 0), (0, .1, 0), (0, .4, .1)),
@@ -33,7 +33,7 @@ PARTS = {
     'fold, top': ((16, 22, -48, -38), (3.1, 5.2, -2.2), (3.8, 7.5, -3)),
     'fold, middle': ((22, 30, -58, -48), (5, 8.3, -5), (5, 9.6, -7)),
     'chin': ((0, 12, -92, -80), (0, 3, .2), None),
-    'side of the chin': ((16, 28, -90, -76), (1.5, 4.5, -1), (1.8, 4, 0)),
+    'side of the chin': ((16, 28, -90, -76), (1.5, 4.5, -1), (3, 4, 0)),
     'jaw line': ((40, 55, -85, -60), (1.1, 2.1, .7), (1.4, 2.8, .9)),
     'under the nose': ((0, 5, -46, -41), (0, .9, -.8), (0, 1.5, -1.2)),
 }
@@ -41,11 +41,11 @@ PARTS = {
 # opening, the corner (out, up, back), how far the lips go back in the middle,
 # and what is left of the red and of the thickness of the upper and lower lip.
 LIPS = {
-    'smile': dict(rise=4.9, gap=6.2, corner=(5, 7.5, 4.9), back=2.5, wide=.10, red=(.82, .95), thick=(.62, .85)),
-    'laugh': dict(rise=7, gap=16.3, corner=(5.6, 8, 5.8), back=3, wide=.10, red=(.76, .95), thick=(.52, .85)),
+    'smile': dict(rise=4.8, gap=6.2, corner=(5, 7.2, 4.9), back=2.6, wide=.10, red=(.76, .95), thick=(.54, .85)),
+    'laugh': dict(rise=6.6, gap=16.3, corner=(5.6, 7.4, 5.8), back=3.1, wide=.10, red=(.68, .95), thick=(.44, .85)),
 }
 FORMS = {'smile': 1., 'laugh': 1.5}
-LIDS = {'smile': 1.5, 'laugh': 3.}
+LIDS = {'smile': 1.6, 'laugh': 3.7}
 
 
 class Sculptor:
@@ -76,7 +76,7 @@ class Sculptor:
         """Signed distance to the fold at rest, positive on the cheek, and the
         place along it from 0 above the wing to 1 below the corner."""
         H, xc, zc = self.H, self.xc, self.zc
-        line = np.array([(13.5*H, -33*H), (17*H, -38*H), (21*H, .5*(-44*H+zc+13)), (xc+9, zc+6), (xc+11.5, zc-3), (xc+11, zc-13), (xc+8, zc-22)])
+        line = np.array([(13.5*H, -33*H), (17*H, -38*H), (23*H, .5*(-44*H+zc+13)), (xc+9, zc+6), (xc+11.5, zc-3), (xc+11, zc-13), (xc+8, zc-22)])
         t = np.linspace(0, len(line)-1, 121)
         k = np.clip(t.astype(int), 0, len(line)-2)
         w = (t-k)[:, None]
@@ -183,7 +183,7 @@ class Sculptor:
         rear = v['back']*H+np.where(top, 0, jaw)
         e = edge.copy()
         e[:, 0] = edge[:, 0]*(1+v['wide']+(out/self.xc-v['wide'])*t**2)
-        e[:, 2] += lift+(up-lift)*t**np.where(top, 1.8, 2.4)
+        e[:, 2] += lift+(up-lift)*np.where(top, t**2.6, 1-(1-t**2.2)**.62)
         e[:, 1] += rear+(back-rear)*t**2
         off = np.column_stack((self.x, self.y, self.z))-edge
         k = smooth(1, .8, t)
@@ -200,22 +200,28 @@ class Sculptor:
         face, k = self.face, LIDS[pose]
         t = face.moves['expr_lid_tighten']
         low = self.z < 0
-        size = np.where(low, k, {'smile': 0., 'laugh': .65}[pose])
+        size = np.where(low, k, {'smile': 0., 'laugh': .5}[pose])
         move = t*size[:, None]
         r = np.hypot(self.y, self.z)
         z = self.z+move[:, 2]
         slide = -np.sqrt((r*r-z*z).clip(1))-self.y
         move[:, 1] = np.where((r < 17) & (abs(move[:, 2]) > .01) & (self.y < -8), slide, move[:, 1])
-        return move, (np.linalg.norm(t, axis=1) > .3) & (self.z > -8) & (self.z < 8)
+        return move, (np.linalg.norm(t, axis=1) > .3) & (self.z > -self.rim(face)) & (self.z < 8)
+
+    def rim(self, face):
+        """How far below the eye the edge of the lower lid reaches, with a margin."""
+        lid = (face.moves['expr_lid_tighten'][:, 2] > .9) & (self.z < 0)
+        return -self.z[lid & (np.hypot(self.y, self.z) < face.ball+1.8)].min()+.5
 
     def forms(self, pose):
         """What lies on the moved skin, along its normal."""
         face, H, s = self.face, self.H, FORMS[pose]
-        ball = np.exp(-(((self.x-face.eye-3*H)/(13*H))**2+((self.z+29*H)/(9.5*H))**2))
+        ball = np.exp(-(((self.x-face.eye-3*H)/(13*H))**2+((self.z+32*H)/(11*H))**2))
+        roll = np.exp(-((self.x-face.eye)/(11*H))**2-((self.z+10*H)/(2.6*H))**2)
         fade = smooth(0, .12, self.along)*smooth(1, .62, self.along)
         bank = smooth(0, 7, self.off)*smooth(26, 9, self.off)*fade
         groove = np.exp(-(self.off/3.2)**2)*fade
-        return s*(2.2*ball+1.3*bank-1.5*groove)*self.skin
+        return s*(2.2*ball+.9*roll+1.3*bank-1.5*groove)*self.skin
 
     def pose(self, pose):
         face, H = self.face, self.H
