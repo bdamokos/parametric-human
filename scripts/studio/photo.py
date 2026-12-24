@@ -234,10 +234,11 @@ def respond(light, seed=0, grain=1):
     noise = .93*noise[..., 3:]+.37*noise[..., :3]
     light = np.maximum(light, 0)
     # The developer tires beside a bright spot and lasts longer beside a dark
-    # one, which draws fine edges a little stronger. Cameras imitate it.
+    # one, which draws fine edges a little stronger. Cameras imitate it. Beyond
+    # a limit it would draw an outline round a white shirt.
     level = light @ luma
     around = blur(level[..., None], 1.2*unit)[..., 0]
-    light = light*(np.clip(level/np.maximum(around, 1e-4), .5, 2)**.55)[..., None]
+    light = light*(np.clip(level/np.maximum(around, 1e-4), .8, 1.3)**.55)[..., None]
     level = light @ luma
     # The dyes of film overlap, so no colour comes out as pure as it went in.
     light = light+(level[..., None]-light)*.18
