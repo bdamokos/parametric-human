@@ -269,8 +269,11 @@ export function planManipulation(human, object, options = {}) {
   // Give the hand time to rise to a lock above the resting elbow.
   const highLock = grips[0].style === 'lateral' && low < -.08;
   const lead = path.varied && grips.length > 1 ? .14 : 0;
-  const reach = held ? 0 : 1 + lead + .14 * weight + (highLock ? 1.6 * Math.min(-low, .30) : 0), work = reach + lift;
-  const end = work + path.duration + lift;
+  const reach = held ? 0 : 1 + lead + .14 * weight + (highLock ? 1.6 * Math.min(-low, .30) : 0);
+  // Grip and load overlap. A cup starts to move as the last finger
+  // settles, and the fingers loosen as its weight goes into the table.
+  const blend = sip && !held ? .13 : 0, work = reach + lift - blend;
+  const end = work + path.duration + lift - .8 * blend;
   const choices = grips.map((spec, i) => {
     const side = i ? opposite(hand) : hand;
     const yaw = spec.yawDeg !== undefined ? finite(spec.yawDeg, 'yawDeg') * DEG
@@ -364,7 +367,12 @@ export function planManipulation(human, object, options = {}) {
     }
     const on = ease((t - .13) / .77) * ease((duration - t) / .71);
     const watch = feedsWithFork ? origin.clone().add(move.support.offset) : p;
-    const gaze = { target: watch.toArray(), headShare: .74, weight: ease(t / .23), headWeight: ease(t / .48) };
+    // The hand knows where the table is. The eyes leave the glass before
+    // it lands and the head never bows as far as on the way to it.
+    const handed = sip && !held ? ease((t - work - .5 * path.duration) / 1.2) : 0;
+    const up = after => sip && !held ? 1 - ease((t - end + .5) / after) : 1;
+    const gaze = { target: watch.toArray(), headShare: .74 - .34 * handed, weight: ease(t / .23) * up(.7),
+      headWeight: ease(t / .48) * up(1.1) };
     const spine = pose.joints?.spine ?? {};
     // A tall actor bends over a low counter to pick up the jar. As it
     // comes in, straighten enough to clear the forearm across the lid.
@@ -454,7 +462,7 @@ export function planManipulation(human, object, options = {}) {
       // still travelling, then leave by a lower, narrower arc.
       const arriving = t < reach, leaving = t > release && (!keep || setDown);
       const glass = sip && spec.style === 'wrap';
-      const progress = held ? 1 : arriving ? ease((t - .04 - delay) / (reach - (glass ? .24 : .34) - shift - delay))
+      const progress = held ? 1 : arriving ? ease((t - .04 - delay) / (reach - (glass ? .17 : .34) - shift - delay))
         : leaving ? ease((release + .95 - t - shift) / (glass ? .73 : .62)) : 1;
       const shape = 1 - (1 - progress) ** 2;
       const separate = leaving && !!fit.release;
@@ -489,9 +497,11 @@ export function planManipulation(human, object, options = {}) {
         if (restPose) {
           // A hand leaving a vertical loop still has hooked fingertips
           // until it has rolled palm down beside the mug.
-          const height = sip && spec.style !== 'loop' ? (arriving ? .25 : .14)
+          const height = sip && spec.style !== 'loop' ? (arriving ? .25 : .09)
             : arriving ? .34 : spec.style === 'loop' ? .32 : .26;
           position.y += height * progress * (1 - progress);
+          // Draw back towards the body, not up over the rim again.
+          if (sip && leaving) position.z -= .20 * progress * (1 - progress);
         } else if (spec.style === 'cap' || spec.style === 'loop' || spec.style === 'wrap' && !spec.part.horizontal) {
           const arc = progress * (1 - progress);
           position.y += .62 * arc;
