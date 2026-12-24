@@ -15,7 +15,7 @@ import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
-import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, waist } from './wardrobe/patterns.mjs';
+import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
 function garment(slot, color, pattern, trim) {
   return {
@@ -90,9 +90,11 @@ function bottom(full) {
 }
 
 function top(full, jacket = false) {
-  return (figure, body, { sleeve }) => {
-    const onArm = armTest(figure, body), chin = headTest(figure, body);
-    const length = full ? limbLength(figure, 'lowerarm_', 'hand_', jacket ? .97 : .95)
+  return (figure, body, { sleeve }, recipe) => {
+    const onArm = armTest(figure, body), chin = headTest(figure, body), watches = watchedWrists(recipe);
+    // Down to the wrist, or to the watch on it.
+    const long = full && ['wrist_l', 'wrist_r'].map(wrist => limbLength(figure, 'lowerarm_', 'hand_', watches.has(wrist) ? .83 : jacket ? .97 : .95));
+    const length = full ? p => long[p.x > 0 ? 0 : 1](p)
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
     const hem = waist(figure), neck = worldPoint(figure.bones.neck_01);
     // A cap sleeve ends inside the armpit, where skin of the arm and of the
