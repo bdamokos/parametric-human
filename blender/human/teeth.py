@@ -17,6 +17,8 @@ NAMES = ('central', 'lateral', 'canine', 'premolar1', 'premolar2', 'molar1', 'mo
 # Mesiodistal width, crown height, labiolingual depth.
 UPPER = ((8.5, 10.5, 7), (6.5, 9, 6), (7.5, 10, 8), (7, 8.5, 9), (7, 8.5, 9), (10, 7.5, 11), (9, 7, 11))
 LOWER = ((5, 9, 6), (5.5, 9.5, 6.5), (7, 11, 7.5), (7, 8.5, 7.5), (7, 8, 8), (11, 7.5, 10.5), (10.5, 7, 10))
+# Width of the neck of a front tooth in widths of the crown, from the same table.
+NECK = {1: {'central': .82, 'lateral': .77, 'canine': .73}, -1: {'central': .70, 'lateral': .73, 'canine': .79}}
 # Buccal tilt of the crown and how far each tip stands above the bite plane.
 TILT = {1: (17, 15, 8, 2, 0, -4, -8), -1: (13, 10, 4, -4, -9, -14, -18)}
 STEP = {1: (0, .55, .1, .3, .3, .3, .4), -1: (0, 0, -.5, .2, .3, .3, .3)}
@@ -110,13 +112,14 @@ def crown(kind, jaw, size, around, rows, caps, milk=False, young=False, root=ROO
     def section(t):
         """Half extents at share t of the height, from the tip to the neck."""
         if front:
-            mesial = np.interp(t, (0, .1, .28, .6, 1, 1.3), (.455, .485, .5, .465, .385, .34))
-            distal = np.interp(t, (0, .1, .28, .6, 1, 1.3), (.425, .47, .5, .46, .375, .33))
+            # Neighbours touch along the middle of the crown. Only the neck leaves room for the gum.
+            mesial = np.interp(t, (0, .1, .28, .55, 1, 1.3), (.455, .485, .5, .494, .5*NECK[jaw][kind]+.005, .5*NECK[jaw][kind]-.04))
+            distal = np.interp(t, (0, .1, .28, .55, 1, 1.3), (.425, .47, .5, .49, .5*NECK[jaw][kind]-.005, .5*NECK[jaw][kind]-.05))
             labial = np.interp(t, (0, .08, .35, .7, 1, 1.3), (.055, .11, .23, .30, .29, .24))
             lingual = np.interp(t, (0, .08, .35, .62, .85, 1, 1.3), (.055, .07, .10, .24, .43, .42, .32))
         else:
-            mesial = np.interp(t, (0, .12, .35, .7, 1, 1.3), (.40, .465, .5, .465, .42, .38))
-            distal = np.interp(t, (0, .12, .35, .7, 1, 1.3), (.39, .455, .5, .455, .41, .37))
+            mesial = np.interp(t, (0, .12, .35, .7, 1, 1.3), (.40, .465, .5, .485, .43, .38))
+            distal = np.interp(t, (0, .12, .35, .7, 1, 1.3), (.39, .455, .5, .48, .42, .37))
             labial = np.interp(t, (0, .15, .45, .8, 1, 1.3), (.33, .40, .47, .5, .46, .40))
             lingual = np.interp(t, (0, .15, .45, .8, 1, 1.3), (.34, .42, .49, .48, .43, .37))
         if milk:
