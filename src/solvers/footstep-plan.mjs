@@ -1,5 +1,6 @@
 // Floor geometry and timing, independent of animation state. Lengths in metres,
 // times in seconds. Facing +Z, anatomical right is -X. Positive yaw turns right.
+import { pregnancyAmounts } from '../pregnancy/amounts.mjs';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { sampleGait, sampleMotorNoise } from './motor-variability.mjs';
 import { planArrival } from './walk-arrival.mjs';
@@ -253,11 +254,11 @@ function meetGround(step, survey, legLength) {
 
 // Each step carries its own gait, so that a walk can turn careful on ice and
 // put the ball of the foot down first on stairs.
-function gaits({ steps, knots, gait, legLength, speed, caution, distance, preferred, walker, profile }) {
+function gaits({ steps, knots, gait, legLength, speed, caution, distance, preferred, walker, profile, pregnancy }) {
   knots.forEach(k => { k.gait = gait; });
   steps.forEach((step, i) => {
     const next = steps[i + 1], care = Math.max(caution, step.slip ?? 0, .5 * (step.after ?? 0));
-    let own = care > caution + .01 ? walkingProfile(legLength, speed * (1 - .35 * (care - caution)), { caution: care, profile }) : gait;
+    let own = care > caution + .01 ? walkingProfile(legLength, speed * (1 - .35 * (care - caution)), { caution: care, profile, pregnancy }) : gait;
     if (step.load) {
       const { both, turn, swing, ahead } = step.load;
       own = { ...own, transfer: own.transfer + both, pelvis: own.pelvis * turn, thorax: own.thorax * turn, shoulder: own.shoulder * swing, elbow: swing };
@@ -331,26 +332,28 @@ const girth = (legLength, profile) => profile === 'child' ? Math.min(1, legLengt
 export function buildPlan({
   legLength, targetPos, startPos = { x: 0, z: 0 }, startYaw = 0, targetYaw,
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
-  profile = 'adult', stanceWidth = clamp(.25 * legLength, .18 * girth(legLength, profile), .24), enableApa = true, apaDuration,
+  profile = 'adult', stanceWidth, pregnancy = 0, enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
   variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0,
 }) {
-  const small = girth(legLength, profile);
+  const small = girth(legLength, profile), carried = pregnancyAmounts(pregnancy)?.gait;
+  // A pregnancy widens and slows what the caller leaves open.
+  stanceWidth ??= Math.max(.15 * small, Math.min(legLength * .55, clamp(.25 * legLength, .18 * small, .24) + (carried?.stanceWidthAdd ?? 0)));
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
     || !(Math.abs(weightBias) <= 1) || !(stanceWidth >= .15 * small && stanceWidth <= legLength * .55))
     throw RangeError('Invalid leg length, yaw, weight bias or stance width');
   if (!(variability >= 0 && variability <= 3)) throw RangeError('Expected variability from 0 to 3');
   if (apaDuration !== undefined && !Number.isFinite(apaDuration)) throw RangeError('Invalid APA duration');
   const walker = typicalWalker({ legLength, seed, ...profile === 'child' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
-  speed ??= walker.speed;
+  speed ??= walker.speed * (carried?.speedFactor ?? 1);
   if (!(Number.isFinite(speed) && speed > 0)) throw RangeError('Expected positive walking speed');
   const load = readLoad(burden), ground = readGround(surface), caution = 1 - walker.balance;
   soles ??= ground && { left: plainSole(legLength), right: plainSole(legLength) };
   // Step length and cadence both increase with dimensionless speed. Bound
   // the length so the ankle spheres still overlap in double support.
-  const gait = walkingProfile(legLength, speed, { caution, profile });
+  const gait = walkingProfile(legLength, speed, { caution, profile, pregnancy });
   const { transfer } = gait, preferred = gait.stepLength * (1 - .18 * caution);
-  stepWidth ??= Math.min(stanceWidth, clamp(.118 * legLength, .092 * small, .13) * (1 + .5 * caution));
+  stepWidth ??= Math.min(stanceWidth, clamp(.118 * legLength, .092 * small, .13) * (1 + .5 * caution) + (carried?.stepWidthAdd ?? 0));
   if (!(stepWidth >= .09 * small && stepWidth <= .55 * legLength)) throw RangeError('Invalid step width');
   const passingWidth = Math.max(.135 * small, .17 * legLength);
   const half = stanceWidth / 2;
@@ -632,7 +635,7 @@ export function buildPlan({
   // t^3 of travel: still for the first instants, then 0.2 m/s at toe-off.
   if (apa) knots[0].velocity = forward.clone().multiplyScalar(3 * lean / apa.settle);
   if (!ground) for (const [i, step] of steps.entries()) turnOut(step, steps[i + 1]);
-  gaits({ steps, knots, gait, legLength, speed, caution, distance, preferred, walker, profile });
+  gaits({ steps, knots, gait, legLength, speed, caution, distance, preferred, walker, profile, pregnancy });
   const arrival = steps.length ? planArrival({ steps, knots, legLength, goal }) : null;
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
   return { kind, apa, cruise, beat, headLead, walker, ground, soles, gait, arrival, uneven,

@@ -2,6 +2,7 @@
 // Pure data in, pure data out: metres, kilograms, years. fitPerson turns a
 // person into a body. Sources and limits: docs/anthropometry.md.
 import { drawChild } from '../children/sample.mjs';
+import { drawPregnancy, readShare } from './pregnancy-data.mjs';
 import regionData from './region-data.mjs';
 import structureData from './structure-data.mjs';
 import walkerData from './walker-data.mjs';
@@ -323,6 +324,10 @@ function likelihood({ mean, covariance }, pinned) {
 //   children     share of children among them, for street scenes, or
 //                { share, ages: [4, 12] }. Off by default. The rest of the
 //                options is for adults
+//   pregnancy    true for the usual share of women from 18 to 44, a share of
+//                them, or { share, includeMale }. Off by default. Adds
+//                `pregnancy` in weeks to those who are. The dimensions are the
+//                ones from before the pregnancy
 //   look         { tones, fair, coiled }, in place of the population's own
 //   accept       person => boolean, for any other rule
 // The limits enter the draw itself: each sex and age counts by its share within
@@ -330,12 +335,13 @@ function likelihood({ mean, covariance }, pinned) {
 // seed and i alone, and the people are spread evenly however many there are.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, look, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, pregnancy = false, look, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   const { share: young, ...childhood } = typeof children === 'object' ? children : { share: children };
   if (!(young >= 0 && young <= 1)) throw new RangeError('Expected children as a share from 0 to 1, or { share, ages }');
+  const carrying = readShare(pregnancy);
   const table = resolve(population), band = checkAges(age);
   const share = shareOfWomen(table, { women, sex }, band), bounds = {};
   const narrow = (name, [low = 0, high = Infinity]) => {
@@ -407,6 +413,8 @@ export function samplePeople({
         return { id, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child(), fold()) }) };
       }
     }
+    // Its own stream as well, and the same numbers for whoever `accept` sees.
+    const carried = carrying && createRandom(mixSeed(mixSeed(seed, 6), id)), fate = carried && [carried(), carried()];
     let chosen;
     for (let attempt = 0; ; attempt++) {
       chosen = attempt ? pick(random(), women === undefined ? undefined : chosen.sex) : pick(evenly(seed, id, who));
@@ -431,6 +439,9 @@ export function samplePeople({
       if (aid) drawn.aid = aid;
       // The survey of walkers left out people who cannot walk alone.
       if (/chair/.test(aid?.type)) drawn.walker = { age: years };
+      let k = 0;
+      const weeks = fate ? drawPregnancy(years, s, () => fate[k++], pregnancy) : 0;
+      if (weeks) drawn.pregnancy = weeks;
       drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint(), fold());
       if (!accept || accept(drawn)) {
         dealt[s]++;

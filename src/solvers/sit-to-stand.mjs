@@ -1,6 +1,8 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
 import { Matrix4, Vector3 } from 'three';
+import { pregnancyAmounts } from '../pregnancy/amounts.mjs';
+import { pregnancyOf } from '../pregnancy/shape.mjs';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { drapes } from '../shared/cloth.mjs';
 import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, letGo, nearRail, nearThigh, relaxFingers, restHand, roundThigh } from '../shared/lap-hands.mjs';
@@ -21,7 +23,9 @@ export function planSitToStand({ skeleton, direction = 'rise', assistance = 'una
   const { x = 0, y = 0, z = 0 } = position;
   if (!['unassisted', 'thigh_push', 'armrest_push'].includes(assistance)) throw RangeError('Invalid assistance mode');
   if (!['rise', 'sit'].includes(direction)) throw RangeError('Expected direction rise or sit');
-  duration ??= 1.8 * Math.sqrt(L / .82);
+  const weeks = pregnancyOf(skeleton), carried = pregnancyAmounts(weeks);
+  // Slower with a belly, the feet a little further apart.
+  duration ??= 1.8 * Math.sqrt(L / .82) * (carried?.sitting.durationScale ?? 1);
   seatHeight ??= .53 * L;
   armrestHeight ??= .265 * L;
   armrestWidth ??= .64 * L;
@@ -34,12 +38,12 @@ export function planSitToStand({ skeleton, direction = 'rise', assistance = 'una
   const armrests = {}, ankles = {};
   for (const side of sides) {
     armrests[side] = point(sign(side) * armrestWidth / 2, seatHeight + armrestHeight, -.195 * L);
-    ankles[side] = point(rig[side].offset.x, rig[side].height, 0);
+    ankles[side] = point(rig[side].offset.x + sign(side) * .5 * (carried?.gait.stanceWidthAdd ?? 0), rig[side].height, 0);
   }
-  return { origin, yaw, duration, direction, assistance, seat, armrests, ankles, legLength: L };
+  return { origin, yaw, duration, direction, assistance, seat, armrests, ankles, legLength: L, ...weeks && { pregnancy: weeks } };
 }
 
-function timing(t) {
+function timing(t, pregnancy) {
   const phase = t < seatOff ? 'flexion_momentum' : t < transferEnd ? 'momentum_transfer'
     : t < upright ? 'extension' : 'stabilization';
   const rise = ramp(t, seatOff, upright);
@@ -47,7 +51,9 @@ function timing(t) {
   // the ankles return towards neutral, settling with a small recoil.
   const shin = 8 + 14 * ramp(t, .11, transferEnd) - 17.5 * ramp(t, transferEnd, upright)
     + .8 * ramp(t, upright, 1);
-  const lean = 6 + 37 * ramp(t, 0, .39) - 44 * ramp(t, .39, upright) + ramp(t, upright, 1);
+  // The trunk comes less far forward, so that the belly clears the thighs.
+  const lean = (6 + 37 * ramp(t, 0, .39) - 44 * ramp(t, .39, upright) + ramp(t, upright, 1))
+    * (pregnancyAmounts(pregnancy)?.sitting.trunkLeanScale ?? 1);
   return { t, phase, rise, shin: shin * degree, lean: lean * degree };
 }
 
@@ -87,7 +93,7 @@ function lowerBody(skeleton, rig, plan, motion) {
   // ascent depend on which trouser vertex happens to cross it.
   let height = seat.y + .11 * L;
   if (motion.rise < 1) {
-    const { place } = frame(motion.rise ? timing(seatOff) : motion);
+    const { place } = frame(motion.rise ? timing(seatOff, plan.pregnancy) : motion);
     for (let i = 0; i < 10; i++) {
       place(height);
       // The first two steps come close enough for the trousers to fold.
@@ -173,7 +179,7 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw RangeError('Replan for this skeleton scale');
   const time = clamp(seconds, 0, plan.duration);
   const u = time / plan.duration;
-  const motion = timing(plan.direction === 'rise' ? u : 1 - u);
+  const motion = timing(plan.direction === 'rise' ? u : 1 - u, plan.pregnancy);
   const body = lowerBody(skeleton, rig, plan, motion);
   // The hands meet the clothes as they lie at this moment, round hanging arms.
   // Where the arms were before has no say in it.
