@@ -130,7 +130,8 @@ export function mealPath(motion, hand, ease) {
   // 7–8 mm into the 18 mm portion, leaving the plate well clear.
   // A tender piece takes the points as far as its middle.
   const middle = course && !spoon ? .007 + course.piece[1] : 0;
-  const pierce = new Vector3(serving * .001, cut ? .0198 : middle - .003, 0);
+  // The slanting points go in at the middle of the top.
+  const pierce = new Vector3(serving * .001, cut ? .0198 : middle - .003, cut ? 0 : .0045);
   const pin = course && !spoon && { start, offset: new Vector3(0, middle, 0).sub(pierce) };
   const depth = pin ? Math.hypot(...course.piece) + .003 : spoon ? .030 : 0;
   const arc = new Vector3(serving * .016, cut ? .023 : .076, cut ? -.078 : -.025);
@@ -185,7 +186,7 @@ export function mealPath(motion, hand, ease) {
       const offset = new Vector3(course ? place : s * .035, height, spoon ? -.024 + .047 * load : 0);
       if (pin) {
         offset.x += pierce.x;
-        offset.z += draw * (1 - reset);
+        offset.z += pierce.z + draw * (1 - reset);
         offset.y = .054 + (pierce.y - .054) * load;
       }
       // With the plate empty the pinning fork comes to rest on it, handle low.
