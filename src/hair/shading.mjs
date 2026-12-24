@@ -29,7 +29,8 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
   vec3 tint = clamp( material.diffuseContribution * 1.4, vec3( .004 ), vec3( .96 ) );
   float rough = hairWidth * hairWidth, theta = sinL + sinV, tilt = .07 * ( hairTone - .7 );
   // Cuticle scales tilt the first highlight to the root, the second to the tip.
-  float fresnelR = .0465 + .9535 * pow( 1.0 - sqrt( saturate( .5 + .5 * VoL ) ), 5.0 );
+  // Ends that point every way never line up into a glaze against the light.
+  float fresnelR = .0465 + .9535 * ( 1.0 - .8 * smoothstep( .38, .5, hairWidth ) ) * pow( 1.0 - sqrt( saturate( .5 + .5 * VoL ) ), 5.0 );
   float R = hairLobe( rough * 1.4142 * max( cosHalf, .3 ), theta + .07 + tilt ) * .25 * cosHalf * fresnelR * 2.0;
   float fresnelT = .0465 + .9535 * pow( 1.0 - cosD * .5, 5.0 );
   vec3 TRT = hairLobe( rough * 2.0, theta - .14 + tilt ) * ( 1.0 - fresnelT ) * ( 1.0 - fresnelT ) * fresnelT
