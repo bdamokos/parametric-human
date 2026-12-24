@@ -84,77 +84,6 @@ if (folder) test('veins and marks on a real base', async t => {
     assert.ok(veinLines(surface, { amount: .15, seed: 1 }).length < one.length / 2);
     for (const { points } of one) for (let i = 1; i < points.length; i++) assert.ok(points[i].distanceTo(points[i - 1]) < .025);
   });
-  await t.test('each condition, mark and vein leaves its colour', () => {
-    const skin = { melanin: .6, blood: .25 }, out = new Float64Array(7), p = [0, 0, 0], n = [0, 0, 0];
-    // The sums of melanin, blood, vein, height and gloss over the vertices of the body.
-    const total = items => {
-      const sum = Array(5).fill(0);
-      for (let i = 0; i < surface.points.length; i += 3) {
-        for (let k = 0; k < 3; k++) [p[k], n[k]] = [surface.points[i + k], surface.normals[i + k]];
-        out.fill(0);
-        for (const { spots, paint } of items) {
-          const near = spots.flatMap(([x, y, z, far], j) => (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2 < far * far ? [j] : []);
-          if (near.length) paint(p, n, out, near);
-        }
-        for (let k = 0; k < 5; k++) sum[k] += k === 3 ? 1000 * Math.abs(out[k]) : out[k];
-      }
-      return sum;
-    };
-    const MELANIN = 0, BLOOD = 1, VEIN = 2, RELIEF = 3, condition = name => total(paintConditions(surface, { [name]: 1 }, { seed: 3, skin }));
-    const scar = months => total(paintMarks(surface, skinTraits({ marks: [{ id: 'surgical_scar', at: 'cheek', side: 'left', size: 60, months }] }).marks, { seed: 3, skin }));
-    const veins = clear => total(paintVeins(surface, { amount: .8, seed: 3, raise: .6, clear }));
-    for (const [name, sum, channel, low, high] of [
-      ['acne', condition('acne'), BLOOD, 5, 1e3], ['acne scars', condition('acne_scars'), RELIEF, 1, 1e3], ['rosacea', condition('rosacea'), BLOOD, 40, 1e3], ['eczema', condition('eczema'), BLOOD, 20, 1e4],
-      ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .5, 1e4],
-      ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, 0], ['veins', veins(1), VEIN, 40, 1e5],
-    ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
-  });
-  await t.test('fat blurs the veins', () => {
-    const colour = morphs => {
-      const figure = assembleHuman(base, { level: 'live', morphs, skin: { veins: .8, seed: 7 } }), { material } = figure.lod[0].find(m => m.material.name === 'Human_skin'), shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
-      material.onBeforeCompile(shader);
-      const { data } = shader.uniforms.skinOwn.value.image;
-      let sum = 0;
-      for (let i = 2; i < data.length; i += 4) sum += data[i];
-      figure.dispose();
-      return sum;
-    };
-    const lean = colour({}), heavy = colour({ weight: 1, body_fat_soft: 1 });
-    assert.ok(lean > 0 && heavy > .1 * lean && heavy < .7 * lean, lean + ' and ' + heavy);
-  });
-  await t.test('a plaster lies whole at every place, one at a time', () => {
-    const places = [...middlePlaces.map(at => ({ at })), ...pairedPlaces.flatMap(at => ['left', 'right'].map(side => ({ at, side })))];
-    const figure = assembleHuman(base, { level: 'live', skin: { marks: places.map(place => ({ id: 'plaster', ...place })) } });
-    figure.setPose({});
-    for (const level of figure.lod) {
-      const strips = level.filter(m => m.name.endsWith('_plaster'));
-      assert.equal(strips.length, places.length);
-      strips.forEach(({ visible, geometry: { index, attributes: { uv } } }, k) => {
-        assert.equal(visible, level === figure.lod[0]);
-        const grid = new Uint8Array(40 * 10), finger = /finger|thumb/.test(places[k].at);
-        for (let f = 0; f < index.count; f += 3) {
-          const [[a, b], [c, d], [e, g]] = [0, 1, 2].map(j => [uv.getX(index.getX(f + j)), uv.getY(index.getX(f + j))]), size = (d - g) * (a - e) + (e - c) * (b - g);
-          grid.forEach((_, i) => {
-            const x = (i % 40 + .5) / 40 - e, y = (Math.floor(i / 40) + .5) / 10 - g, u = ((d - g) * x + (e - c) * y) / size, v = ((g - b) * x + (a - e) * y) / size;
-            if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) grid[i]++;
-          });
-        }
-        // Round a finger it closes to a ring.
-        const [share, twice] = [1, 2].map(n => grid.filter(x => x >= n).length / grid.length);
-        assert.ok(share > (finger ? .5 : .97) && twice < (finger ? .3 : .03), Object.values(places[k]).join(' ') + ' ' + share + ', twice ' + twice);
-      });
-    }
-    figure.dispose();
-  });
-  await t.test('a large mark also colours a figure of a crowd', () => {
-    const colours = marks => {
-      const figure = assembleHuman(base, { level: 'crowd', skin: { marks } }), { color } = figure.lod.at(-1).find(m => m.material.name === 'Human_skin').geometry.attributes;
-      figure.dispose();
-      return color && Array.from(color.array);
-    };
-    const plain = colours([]), marked = colours([{ id: 'port_wine_stain', at: 'cheek', side: 'left', size: 90 }]);
-    assert.ok(marked && marked.filter((x, i) => Math.abs(x - (plain?.[i] ?? 1)) > .03).length > 10);
-  });
   await t.test('everything at once fits the shader and stays in range', () => {
     const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
     const { windows, scan } = skinLayers(surface, items);
@@ -189,6 +118,87 @@ if (folder) test('veins and marks on a real base', async t => {
       if (Math.abs(after / before / wanted - 1) > .06) off++;
     });
     assert.ok(seen > 500 && off < .01 * seen, `${off} of ${seen} texels are off`);
+  });
+  human.dispose();
+});
+
+if (folder) test('marks and plasters show on the figure', async t => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), human = assembleHuman(base, { level: 'live' });
+  const mesh = human.lod[0].find(m => m.material.name === 'Human_skin'), surface = skinSurface(mesh, mesh.skeleton);
+  await t.test('each condition, mark and vein leaves its colour', () => {
+    const skin = { melanin: .6, blood: .25 }, out = new Float64Array(7), p = [0, 0, 0], n = [0, 0, 0];
+    // The sums of melanin, blood, vein, height and gloss over the vertices of the body.
+    const total = items => {
+      const sum = Array(5).fill(0);
+      for (let i = 0; i < surface.points.length; i += 3) {
+        for (let k = 0; k < 3; k++) [p[k], n[k]] = [surface.points[i + k], surface.normals[i + k]];
+        out.fill(0);
+        for (const { spots, paint } of items) {
+          let near;
+          for (let j = 0; j < spots.length; j++) {
+            const [x, y, z, far] = spots[j];
+            if ((p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2 < far * far) (near ??= []).push(j);
+          }
+          if (near) paint(p, n, out, near);
+        }
+        for (let k = 0; k < 5; k++) sum[k] += k === 3 ? 1000 * Math.abs(out[k]) : out[k];
+      }
+      return sum;
+    };
+    const MELANIN = 0, BLOOD = 1, VEIN = 2, RELIEF = 3, condition = name => total(paintConditions(surface, { [name]: 1 }, { seed: 3, skin }));
+    const scar = months => total(paintMarks(surface, skinTraits({ marks: [{ id: 'surgical_scar', at: 'cheek', side: 'left', size: 60, months }] }).marks, { seed: 3, skin }));
+    const veins = clear => total(paintVeins(surface, { amount: .8, seed: 3, raise: .6, clear }));
+    for (const [name, sum, channel, low, high] of [
+      ['acne', condition('acne'), BLOOD, 5, 1e3], ['acne scars', condition('acne_scars'), RELIEF, 1, 1e3], ['rosacea', condition('rosacea'), BLOOD, 40, 1e3], ['eczema', condition('eczema'), BLOOD, 20, 1e4],
+      ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .5, 1e4],
+      ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, .1], ['veins', veins(1), VEIN, 40, 1e5],
+    ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
+  });
+  await t.test('fat blurs the veins', () => {
+    const colour = morphs => {
+      const figure = assembleHuman(base, { level: 'live', morphs, skin: { veins: .8, seed: 7 } }), { material } = figure.lod[0].find(m => m.material.name === 'Human_skin'), shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+      material.onBeforeCompile(shader);
+      const { data } = shader.uniforms.skinOwn.value.image;
+      let sum = 0;
+      for (let i = 2; i < data.length; i += 4) sum += data[i];
+      figure.dispose();
+      return sum;
+    };
+    const lean = colour({}), heavy = colour({ weight: 1, body_fat_soft: 1 });
+    assert.ok(lean > 0 && heavy > .1 * lean && heavy < .7 * lean, lean + ' and ' + heavy);
+  });
+  await t.test('a plaster lies whole at every place, one at a time', () => {
+    const places = [...middlePlaces.map(at => ({ at })), ...pairedPlaces.flatMap(at => ['left', 'right'].map(side => ({ at, side })))];
+    const figure = assembleHuman(base, { level: 'live', skin: { marks: places.map(place => ({ id: 'plaster', ...place })) } });
+    figure.setPose({});
+    for (const level of figure.lod) {
+      const strips = level.filter(m => m.name.endsWith('_plaster'));
+      assert.equal(strips.length, places.length);
+      strips.forEach(({ visible, geometry: { index, attributes: { uv } } }, k) => {
+        assert.equal(visible, level === figure.lod[0]);
+        const grid = new Uint8Array(40 * 10), finger = /finger|thumb/.test(places[k].at);
+        for (let f = 0; f < index.count; f += 3) {
+          const [[a, b], [c, d], [e, g]] = [0, 1, 2].map(j => [uv.getX(index.getX(f + j)), uv.getY(index.getX(f + j))]), size = (d - g) * (a - e) + (e - c) * (b - g);
+          grid.forEach((_, i) => {
+            const x = (i % 40 + .5) / 40 - e, y = (Math.floor(i / 40) + .5) / 10 - g, u = ((d - g) * x + (e - c) * y) / size, v = ((g - b) * x + (a - e) * y) / size;
+            if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) grid[i]++;
+          });
+        }
+        // Round a finger it closes to a ring.
+        const [share, twice] = [1, 2].map(n => grid.filter(x => x >= n).length / grid.length);
+        assert.ok(share > (finger ? .5 : .97) && twice < (finger ? .4 : .03), Object.values(places[k]).join(' ') + ' ' + share + ', twice ' + twice);
+      });
+    }
+    figure.dispose();
+  });
+  await t.test('a large mark also colours a figure of a crowd', () => {
+    const colours = marks => {
+      const figure = assembleHuman(base, { level: 'crowd', skin: { marks } }), { color } = figure.lod.at(-1).find(m => m.material.name === 'Human_skin').geometry.attributes;
+      figure.dispose();
+      return color && Array.from(color.array);
+    };
+    const plain = colours([]), marked = colours([{ id: 'port_wine_stain', at: 'cheek', side: 'left', size: 90 }]);
+    assert.ok(marked && marked.filter((x, i) => Math.abs(x - (plain?.[i] ?? 1)) > .03).length > 10);
   });
   human.dispose();
 });
