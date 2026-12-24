@@ -5,6 +5,7 @@
 // https://academysoftwarefoundation.github.io/OpenPBR/
 import { BackSide, Color, DoubleSide, Matrix3, Matrix4, Vector3 } from 'three';
 import { contract } from './contract.mjs';
+import { asCut } from './shared/cloth.mjs';
 import { floats, readTexture } from './shared/read.mjs';
 
 export const figureFormat = Object.freeze({ name: 'parametric-human/figure', version: 1 });
@@ -363,7 +364,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     if (material.side === BackSide) part.normal.forEach((v, i, a) => { a[i] = -v; });
     // Where a vertex sits on the unposed surface. Procedural detail that is
     // placed by it stays on the skin while the figure moves.
-    part.rest = floats(attributes.position);
+    part.rest = material.name?.startsWith('Garment_') && asCut(mesh)?.slice() || floats(attributes.position);
     if (covered?.length) part.covered = covered;
     if (standsAlone(mesh)) part.stands = true;
     if (mesh.userData.garment) {

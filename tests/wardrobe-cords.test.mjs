@@ -7,15 +7,16 @@ import { motionPanels } from '../src/shared/cloth.mjs';
 import { cordMotion } from '../src/solvers/garment-cords.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const cords = figure => motionPanels(figure).filter(p => p.kind === 'cords');
 const ring = (c, i) => c.start + c.sides * i;
 const shift = (position, base, i) => new Vector3().fromBufferAttribute(position, i)
   .sub(new Vector3().fromArray(base, 3 * i));
 
-test('drawcords bend from pinned eyelets, damp out and carry the whole ferrule', t => {
+test('drawcords bend from pinned eyelets, damp out and carry the whole ferrule', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['hoodie', 'joggers'] });
-  t.after(() => figure.dispose());
+  release(figure);
   for (const level of [0, 1]) {
     figure.setLOD(level);
     const panels = cords(figure).filter(p => p.mesh.visible);
@@ -55,9 +56,9 @@ test('drawcords bend from pinned eyelets, damp out and carry the whole ferrule',
 });
 
 for (const id of ['runner', 'derby']) {
-  test(id + ' bow reacts to its own ankle without pulling either knot or the fixed crossings', t => {
+  test(id + ' bow reacts to its own ankle without pulling either knot or the fixed crossings', () => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: [id] });
-    t.after(() => figure.dispose());
+    release(figure);
     const [{ mesh, data }] = cords(figure);
     const { position } = mesh.geometry.attributes, base = position.array.slice();
     const motion = createGarmentMotion(figure);
@@ -88,9 +89,9 @@ for (const id of ['runner', 'derby']) {
   });
 }
 
-test('free hiking laces stay clear of tongue, crossings and speed hooks during braking', t => {
+test('free hiking laces stay clear of tongue, crossings and speed hooks during braking', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['hiking_boot'] });
-  t.after(() => figure.dispose());
+  release(figure);
   const [{ mesh, data }] = cords(figure);
   const { position } = mesh.geometry.attributes, fixed = new Set(), loose = new Set();
   for (let i = 0; i < position.count; i++) fixed.add(i);

@@ -8,6 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 test('a misspelled break cannot silently change the cut', () => {
   const wardrobe = [{ id: 'pleated_trousers', break: 'full' }, 'derby'];
@@ -170,9 +171,9 @@ for (const family of ['male', 'female']) {
     }
   });
 
-  test(family + ' a walking foot drives the break without ankle controls', async t => {
+  test(family + ' a walking foot drives the break without ankle controls', async () => {
     const figure = assembleHuman(await loadHuman(path), { wardrobe: ['pleated_trousers', 'derby'] });
-    t.after(() => figure.dispose());
+    release(figure);
     const motion = createGarmentMotion(figure), helpers = createHelperDriver(figure);
     const { skeleton } = figure;
     const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, speed: 1.35 });
@@ -193,10 +194,10 @@ for (const family of ['male', 'female']) {
     }
   });
 
-  test(family + ' wide cuffs clear the swinging bow on hiking boots after toe-off', async t => {
+  test(family + ' wide cuffs clear the swinging bow on hiking boots after toe-off', async () => {
     const base = await loadHuman(path);
     const figure = assembleHuman(base, { wardrobe: ['cargo_pants', 'hiking_boot'] });
-    t.after(() => figure.dispose());
+    release(figure);
     const motion = createGarmentMotion(figure);
     motion.settle();
     for (const flex of [0, -8, -16, -25, -32, 32, 23]) {

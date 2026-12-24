@@ -210,15 +210,9 @@ export function replan(level, figure, { parts: built }) {
   return next;
 }
 
-// What the figure takes as it stands: counted per part, and the time of its
-// last few poses. The time depends on the machine and on nothing else.
-export function costOf(figure, { poses = 5 } = {}) {
-  const work = count(figure, figure.lod[0].some(mesh => mesh.visible) ? 0 : 1), entry = figure.state?.pose ?? {}, times = [];
-  for (let i = 0; i < poses; i++) {
-    const start = performance.now();
-    figure.setPose(entry);
-    times.push(performance.now() - start);
-  }
-  times.sort((a, b) => a - b);
-  return { parts: work, pose: times[times.length >> 1] };
+// What the figure takes as it stands: counted per part, and the middle one of
+// the times its last few poses took. Asking leaves the figure as it is.
+export function costOf(figure, times) {
+  const parts = count(figure, figure.lod[0].some(mesh => mesh.visible) ? 0 : 1);
+  return { parts, pose: times.toSorted((a, b) => a - b)[times.length >> 1] };
 }

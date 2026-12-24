@@ -163,28 +163,34 @@ writeFigure('figures/wave', function* () {
 A file can hold colours and pictures, but not your shader. When a plugin paints in `onBeforeCompile`, tell what other programs should show instead. `film: false` and the [exchange formats](exports.md) use it.
 
 ```js
-mesh.userData.plain = () => ({ material, uv, index });
+import { MeshStandardMaterial } from 'three';
+
+function showPainted(mesh, picture) {
+  mesh.userData.plain = () => ({ material: new MeshStandardMaterial({ map: picture }) });
+}
 ```
 
-Return only what differs from the mesh: a standard material with the picture in `map`, two texture coordinates per vertex, or the triangles to keep. Return `null` to leave the mesh out. The eyes use this for the iris.
+Return only what differs from the mesh: `material`, a standard one with the picture in `map`, `uv` with two texture coordinates per vertex, or `index` with the triangles to keep. Return `null` to leave the mesh out. The eyes use this for the iris.
 
 ## Add detail that WebGL can’t draw
 
 Attach it to the mesh it belongs to, in a plugin or in your own code. The exporter knows nothing about the mesh and copies what you give it.
 
 ```js
-mesh.userData.film = {
-  // OpenPBR inputs that replace or add to the material.
-  surface: { subsurface_weight: .4, subsurface_radius: .003, coat_weight: 1 },
-  // Relief in metres along the normal, or a list of them to add up.
-  displacement: { map: texture, scale: .0004, mid: .5 },
-  // Curves in metres, drawn instead of the mesh, or on it where it is skin.
-  strands: human => ({ space: 'world', points, counts, radius: [.00004, .00001], melanin: .8, roughness: .28 }),
-  // Meshes that the live figure doesn't have, placed in the world.
-  meshes: human => [finerCornea, finerIris],
-  // Leave the live mesh out.
-  hidden: true,
-};
+function refine(mesh, { relief, points, counts, finer }) {
+  mesh.userData.film = {
+    // OpenPBR inputs that replace or add to the material.
+    surface: { subsurface_weight: .4, subsurface_radius: .003, coat_weight: 1 },
+    // Relief in metres along the normal, or a list of them to add up.
+    displacement: { map: relief, scale: .0004, mid: .5 },
+    // Curves in metres, drawn instead of the mesh, or on it where it is skin.
+    strands: human => ({ space: 'world', points, counts, radius: [.00004, .00001], melanin: .8, roughness: .28 }),
+    // Meshes that the live figure doesn't have, placed in the world.
+    meshes: human => finer,
+    // Leave the live mesh out.
+    hidden: true,
+  };
+}
 ```
 
 - `points` is a `Float32Array` of positions and `counts` holds the points per strand.

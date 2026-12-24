@@ -6,6 +6,7 @@ import { Color } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { wrapSkirt } from '../src/wardrobe/wrap-skirt.mjs';
+import { release } from './support/release.mjs';
 
 // A small gap can start directly below the sash even when the two
 // fronts have plenty of overlap around the knees. Check every course
@@ -30,10 +31,10 @@ test('the inner front stays behind the free edge from the knot down to the knee'
 // whole chest, including the cloth behind the edge of the opening.
 const base = process.env.HUMAN_BASES && join(process.env.HUMAN_BASES, 'female_base.glb');
 if (base && existsSync(base)) {
-  test('the wrap fronts meet at a V without an upturned fold hiding its point', async t => {
+  test('the wrap fronts meet at a V without an upturned fold hiding its point', async () => {
     const recipe = { wardrobe: ['wrap_dress'], build: 'lean', level: 'live' };
     const figure = assembleHuman(await loadHuman(base), recipe);
-    t.after(() => figure.dispose());
+    release(figure);
     for (const lod of figure.lod) {
       const { index, attributes: { position: p } } = lod.find(m => m.material.name === 'Garment_top').geometry;
       function lip(x) {

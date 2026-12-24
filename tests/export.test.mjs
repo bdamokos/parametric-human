@@ -219,5 +219,7 @@ test('a dressed figure on a real base comes through whole', { skip: !bases && 's
     const top = Math.max(...heights), low = Math.min(...heights), mean = list => list.reduce((a, b) => a + b, 0) / list.length;
     if (name === 'jeans') assert.ok(mean(limbs.filter((_, i) => heights[i] < low + .2)) > .9 && mean(limbs.filter((_, i) => heights[i] > top - .03)) < .3, 'jeans follow the legs below and the trunk at the waist');
     else assert.ok(limbs.some(v => v > .9) && limbs.some(v => v < .05), 'a blazer follows arms and trunk');
+    // Without its canvas a blazer hangs from the shoulders like a shirt.
+    assert.ok(worn(name).every(m => !!m.structured === (name === 'blazer')), `${name} says whether it holds its own shape`);
   }
 });

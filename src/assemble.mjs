@@ -140,12 +140,12 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
   const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
-  const motion = registerMotion(figure);
+  const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
   // A hook that brings clothes takes up the pose before the others.
-  const installed = [], clothes = new Set();
+  const installed = [];
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
   let shown = detail.body === 'coarse' ? 1 : 0, disposed = false, refinement, mouth;
 
@@ -163,13 +163,30 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   // With joints alone, clothes and what is worn over them settle once, on the
   // standing figure, and move with its joints from there.
   let still = false;
+  const spent = [];
   function settleOnce() {
     const entry = figure.state?.pose, wanted = figure.level.parts.motion === 'joints';
     if (wanted === still) return;
+    // A solver may have moved the joints since the last setPose.
+    const joints = [root, ...Object.values(bones)].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
     still = false;
-    if (wanted) figure.setPose({});
+    if (wanted) {
+      figure.setPose({});
+      for (const level of [0, 1]) {
+        motion.drape(level);
+        motion.sleeves(level);
+      }
+    }
     still = wanted;
-    if (entry) figure.setPose(entry);
+    spent.length = 0;
+    if (!entry) return;
+    figure.setPose(entry);
+    for (const [joint, position, quaternion, scale] of joints) {
+      joint.position.copy(position);
+      joint.quaternion.copy(quaternion);
+      joint.scale.copy(scale);
+    }
+    root.updateMatrixWorld(true);
   }
   // Move to a cheaper level and back, without building anything again.
   figure.setLevel = (next = level) => {
@@ -178,7 +195,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     figure.setLOD(figure.level.parts.body === 'coarse' ? 1 : 0);
     return figure.level;
   };
-  figure.cost = () => costOf(figure);
+  figure.cost = () => costOf(figure, spent);
   figure.refinePaused = () => {
     if (disposed || shown !== 0 || !refinement) return false;
     root.updateMatrixWorld(true);
@@ -203,9 +220,9 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     // Take back the still's own corrections before the lips move.
     refinement?.update();
     const frame = shapeMouth(entry);
-    motion.restore();
+    if (!still) motion.restore();
     setWeights(meshes, frame);
-    return Object.assign({}, ...installed.map(hook => hook.update?.(entry)));
+    return Object.assign({}, ...installed.map(hook => still && hook.drape ? null : hook.update?.(entry)));
   };
   figure.dispose = () => {
     if (disposed) return;
@@ -279,31 +296,42 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
       + meta.jointOffsets[PROPORTIONS].thigh_l[1];
+    const others = installed.filter(hook => !clothes.has(hook) && hook !== optics);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head });
     figure.setPose = entry => {
+      const start = performance.now();
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);
       try {
-        figure.state = pose(entry);
+        figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
         if (still) {
           pose.settleArms(() => {});
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
           return figure.state;
         }
-        motion.pose(figure.state.pose);
-        for (const hook of clothes) hook.afterPose?.(figure.state, entry);
+        motion.quietly(() => {
+          motion.pose(figure.state.pose);
+          for (const hook of clothes) hook.afterPose?.(figure.state, entry);
+        });
+        // What is worn over the clothes measures the detailed level.
+        const read = others.some(hook => hook.afterPose) ? 0 : shown;
         // Free arms come to rest on the settled clothes. The skeleton is final then.
-        pose.settleArms(() => motion.settle(0));
-        motion.settle(shown);
-        for (const hook of installed) if (!clothes.has(hook)) hook.afterPose?.(figure.state, entry);
+        motion.quietly(() => pose.settleArms(() => motion.drape(read)));
+        for (const level of new Set([read, shown])) {
+          motion.drape(level);
+          motion.sleeves(level);
+        }
+        for (const hook of [optics, ...others]) hook.afterPose?.(figure.state, entry);
       } finally {
         if (shown) show(shown);
+        if (spent.push(performance.now() - start) > 5) spent.shift();
       }
       return figure.state;
     };
     settleOnce();
     figure.setPose(r.pose ?? {});
+    motion.guard();
     return figure;
   } catch (error) {
     figure.dispose();
