@@ -105,14 +105,14 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
   const { depth, firm } = clothes.depth(across.clone().multiplyScalar(dir), forward);
   place(0);
   const outline = armOutline(skeleton, side[0]), line = new Vector3(), out = new Vector3(), q = new Vector3();
-  // The two deepest points, of those that a turn moves and of those it does
+  // The three deepest points, of those that a turn moves and of those it does
   // not. A single one can catch on the edge of a fold and counts from 4 mm on.
-  const pair = found => Math.max(found[1], found[0] - .004);
+  const deepest = found => Math.max((found[1] + found[2]) / 2, found[0] - .004);
   const note = (found, value) => {
-    if (value > found[0]) { found[1] = found[0]; found[0] = value; } else if (value > found[1]) found[1] = value;
+    for (let k = 0; k < 3; k++) if (value > found[k]) [found[k], value] = [value, found[k]];
   };
   function look(position) {
-    const turns = [0, 0], lifts = [0, 0], length = line.subVectors(position, shoulder).length();
+    const turns = [0, 0, 0], lifts = [0, 0, 0], length = line.subVectors(position, shoulder).length();
     line.divideScalar(length);
     out.subVectors(at(chain.arm.forearm.b), shoulder);
     out.addScaledVector(line, -out.dot(line)).normalize();
@@ -125,7 +125,7 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
       if (turned) note(turns, turned * (firm ? firm(p, dir) : deep));
       if (turned < 1) note(lifts, (1 - turned) * deep * (hand ? moving : MathUtils.smoothstep(q.dot(line) / length, .4, .7)));
     }
-    return { turn: pair(turns), lift: pair(lifts) };
+    return { turn: deepest(turns), lift: deepest(lifts) };
   }
   const swing = wayOut(bends, bend => {
     chain.swing = Math.min(bends.at(-1), start + bend);
