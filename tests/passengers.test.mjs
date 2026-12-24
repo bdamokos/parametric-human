@@ -1,8 +1,11 @@
+import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { evaluatePassenger, planPassenger, standHold, vehicleMotion, vehicles } from 'parametric-human/solvers';
+import { aids } from 'parametric-human/props/aids';
 import { createHold, moveHold } from 'parametric-human/props/holds';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -114,4 +117,22 @@ test('a strap hangs in the hand, in a vehicle that stands anywhere', () => {
   const bar = strap.getObjectByName('strap').localToWorld(new Vector3(0, -plan.hold.length, 0));
   assert.ok(bar.distanceTo(o.hold.point) < 1e-6);
   strap.userData.dispose();
+});
+
+if (process.env.HUMAN_BASES) test('a hand rests on top of a coat, and behind a joystick', async () => {
+  const rider = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'male_base.glb')), { level: 'live', wardrobe: ['oxford_shirt', 'chinos', 'peacoat', 'derby'] }), { bones, skeleton } = rider, p = new Vector3();
+  evaluatePassenger(rider, planPassenger({ human: rider, motion: push(0), seat: 'power_chair', hands: { left: 'lap', right: 'armrests' } }), 0);
+  rider.root.updateMatrixWorld(true);
+  const hand = at(bones.middle_01_l), arm = skeleton.bones.map(b => /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
+  rider.root.traverse(mesh => {
+    if (!mesh.isSkinnedMesh || !mesh.visible) return;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      if ([0, 1, 2, 3].some(j => arm[skinIndex.getComponent(i, j)] && skinWeight.getComponent(i, j) > .1)) continue;
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      if (Math.hypot(p.x - hand.x, p.z - hand.z) < .02) assert.ok(p.y < hand.y, `the clothes lie ${p.y - hand.y} m over the hand`);
+    }
+  });
+  assert.ok(at(bones.middle_03_r).z < aids.power_chair.joystick.at[2] - .01, 'the fingers reach ' + at(bones.middle_03_r).z);
+  rider.dispose();
 });

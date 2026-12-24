@@ -34,7 +34,7 @@ export function createAid(aid, { side = 'left', level = 'live', colors = {}, wea
   return root;
 }
 
-const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), turn = new Quaternion(), resting = new WeakMap();
+const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), turn = new Quaternion(), line = new Vector3(), hub = new Vector3(), resting = new WeakMap(), places = new WeakMap();
 // Turns a named part about its own axis, from the way it rests in the model.
 function turnPart(root, name, axis, angle) {
   const part = root.getObjectByName(name);
@@ -43,16 +43,43 @@ function turnPart(root, name, axis, angle) {
   part.quaternion.copy(resting.get(part)).multiply(turn.setFromAxisAngle(axis, angle));
 }
 
+function raise(part, by) {
+  if (!places.has(part)) places.set(part, part.position.y);
+  part.position.y = places.get(part) + by;
+}
+
+// Moves a sprung wheel up by `lift`: its arm swings about the hinge until the
+// hub is there. Without an arm the fork slides.
+function liftWheel(root, name, lift) {
+  const wheel = root.getObjectByName(name), arm = root.getObjectByName(name + '_arm');
+  if (!wheel) return;
+  if (!arm) {
+    const part = root.getObjectByName(name + '_fork') ?? wheel;
+    raise(part, lift);
+    return;
+  }
+  turnPart(root, name + '_arm', X, 0);
+  wheel.updateWorldMatrix(true, false);
+  arm.worldToLocal(hub.setFromMatrixPosition(wheel.matrixWorld));
+  const above = Math.asin(Math.max(-1, Math.min(1, (hub.y + lift) / Math.hypot(hub.y, hub.z)))), from = Math.atan2(hub.y, Math.abs(hub.z));
+  turnPart(root, name + '_arm', X, (hub.z > 0 ? 1 : -1) * (from - above));
+}
+
 // Puts a model where a solver says, `aids.left` or `thing`, and turns its parts:
-// the wheels, and the brake levers by `squeeze` from 0 to 1. Works for any
-// object whose parts have the names in docs/aids.md.
-export function moveAid(root, { position, quaternion, wheels = {}, squeeze }) {
+// the wheels, which `lift` where they are sprung, the brake levers by `squeeze`
+// from 0 to 1, and in `parts` any other by an { axis, angle }. `armrests` says how
+// far both stand above their height in the record. Works for any object whose
+// parts have the names in docs/aids.md.
+export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, squeeze, armrests }) {
   root.position.copy(position);
   root.quaternion.copy(quaternion);
-  for (const [name, { spin, steer }] of Object.entries(wheels)) {
+  for (const [name, { spin, steer, lift }] of Object.entries(wheels)) {
     turnPart(root, name, X, spin);
     if (steer !== undefined) turnPart(root, name + '_fork', Y, -steer);
+    if (lift !== undefined) liftWheel(root, name, lift);
   }
-  if (!root.userData.rigid) loadTyres(root);
+  for (const [name, { axis, angle }] of Object.entries(parts)) turnPart(root, name, line.fromArray(axis), angle);
+  if (!root.userData.rigid) loadTyres(root, wheels);
   if (squeeze !== undefined) for (const side of ['left', 'right']) turnPart(root, 'brake_' + side, X, .13 * squeeze);
+  if (armrests !== undefined) for (const side of ['left', 'right']) { const part = root.getObjectByName('armrest_' + side); if (part) raise(part, armrests); }
 }

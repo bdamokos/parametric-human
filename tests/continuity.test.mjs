@@ -17,11 +17,12 @@ import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 // Taking a solver from here counts as checking it.
 const covered = new Set();
 const {
-  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateAided, evaluateHandrail, evaluateLocomotionPose,
-  evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitRider, planAided, planArmMotion, planFacialExpression,
-  planFootsteps, planGazeShifts, planHandrail, planPassenger, planPropel, planPush, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleEmphasis,
-  sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled,
-  samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
+  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateAided, evaluateDrive, evaluateHandrail,
+  evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitDriver, fitRider,
+  planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planPassenger, planPropel,
+  planPush, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive, sampleEmphasis, sampleEyeLife, sampleFacialExpression,
+  sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil,
+  samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
 const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
@@ -71,6 +72,28 @@ for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuou
     const plan = planSitToStand({ skeleton, direction, assistance });
     smooth(direction + ' ' + assistance, posed(t => evaluateSitToStandPose(skeleton, plan, t)), { to: plan.duration, ...touching });
   }
+});
+
+// A joystick, and a tiller that goes to its stops, with a look over the shoulder.
+const drives = { power_chair: { route: [[0, 0], [0, .6], [-.6, .6]] }, scooter: { start: { x: 0, z: 0, yaw: 0 }, goal: { x: 0, z: -.6, yaw: .3 } } };
+
+test('drives are continuous', () => {
+  for (const [vehicle, options] of Object.entries(drives)) {
+    const plan = planDrive({ vehicle, ...options });
+    smooth(vehicle, t => { const { axle, speed, turning, control } = sampleDrive(plan, t); return { axle: [axle.x, axle.z], speed, turning, control: Object.values(control) }; },
+      { to: plan.duration, fastest: { axle: 2, speed: 3 } });
+  }
+});
+
+// The grip needs the skin of real fingertips.
+test('drivers are continuous', { skip: !process.env.HUMAN_BASES }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')));
+  for (const [vehicle, options] of Object.entries(drives)) {
+    const plan = planDrive({ vehicle, ...options }), driver = fitDriver(figure, plan);
+    smooth(vehicle, t => (evaluateDrive(figure, driver, plan, t), figure.root.updateMatrixWorld(true),
+      Object.fromEntries(joints.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: .35, ...touching });
+  }
+  figure.dispose();
 });
 
 test('arms that fold are continuous', () => {
@@ -211,7 +234,7 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
 test('every solver that samples time is in this file', () => {
   // Those that build on the frame before have their own tests, and the others are not functions of time.
   const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createArmMotion', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
-  const timeless = ['createHairSurface', 'sampleBloodFlow', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
+  const timeless = ['createHairSurface', 'sampleBloodFlow', 'sampleGait', 'samplePath', 'sampleSoftTissue', 'createChannelMixer'];
   for (const name of Object.keys(solvers).filter(name => /^(sample|evaluate|create)[A-Z]/.test(name))) {
     assert.ok(covered.has(name) || stepped.includes(name) || timeless.includes(name), name + ' needs a line in this file');
   }
