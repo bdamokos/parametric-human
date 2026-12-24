@@ -21,7 +21,7 @@
 - Walks can vary from step to step and end in a living stance, and hands holding a phone tremble slightly
 - The same seed gives different idle motion than in 0.1.0
 - Posing dressed figures is up to five times faster
-- 55 garments and shoes, 33 hairstyles and 78 accessories, up from 18 in all. Loose hair and clothes can swing
+- 55 garments and shoes, 34 hairstyles and 79 accessories, up from 18 in all. Loose hair and clothes can swing
 - Four phones with working screens, and hands that hold, tap, type and film with them
 - Earrings are fitted about three times as fast
 - **Levels.** `level` replaces `quality` and `detail`: a name, or a budget in milliseconds that buys the best steps for every part of a figure. `figure.level` says what it bought, what it takes and what it left out.
@@ -36,6 +36,8 @@
 - `face` shapes the face with 52 traits, and sampled people get faces, skin and hair of their own
 - **Ages.** Any adult age from 18 to 95 (`age`, `ageing`): face, neck, hands, skin, hair and stance follow published measurements, with eight traits for how a person ages. See [Age](docs/ageing.md)
 - Hair thins hair by hair, down to a ring round the sides and back. New style `shaved`, a shaved head with 0 to 3 mm of hair
+- Hair loss from illness, chemotherapy and tight styles, with brows, lashes and beard, and regrowth
+- Stubble, moustaches and beards through `facialHair` in a recipe
 - Skulls have the measured width and length, and every sampled person their own (`skull_width`, `skull_length`)
 - `asymmetry` makes the two sides of a figure differ, and sampled people have a little of it
 - Sampled people can come with a stick, a rollator, a wheelchair or a pram, as often as surveys count them
@@ -46,6 +48,8 @@
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck
 - Skin no longer shadows itself in rings under shadow-casting lights
 - [Skin](docs/skin.md) folds with the expression, blushes and pales, and has pores, oil, down, freckles and moles through `recipe.skin`
+- Veins that differ from person to person, on hands, arms and feet
+- Birthmarks, scars, bruises, plasters and skin conditions, on every skin tone. Sampled people carry them as often as surveys find them
 - `skinHex` draws the nearest colour that measured faces have, and `human.skinHex` tells which. Light behind an ear shines red through it
 - Exported figures keep their iris and pupil at every level, and GLB, VRM and USDZ files carry skin tone, freckles and moles in one colour map
 - Hair lies on shoulders, collars, hoods, scarves, straps and packs, and parts round them
