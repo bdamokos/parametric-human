@@ -74,8 +74,8 @@ def crown(kind, jaw, size, around, rows, caps):
         if kind == 'canine':
             return -(.26*np.abs(m-.02*width)+.06*m*m/width)
         if front:
-            # The distal corner is rounder than the mesial one.
-            corner = np.where(m > 0, .55, 1.0)*np.abs(2*m/width)**4.5
+            # The distal corner is rounder than the mesial one, and both more so on a lateral.
+            corner = np.where(m > 0, .7, 1.5)*(1.35 if kind == 'lateral' else 1)*np.abs(2*m/width)**(3.6 if kind == 'lateral' else 4)
             lobes = .10*np.cos(3*2*np.pi*m/width)*np.exp(-(2.2*m/width)**4)
             return -corner+(lobes if jaw > 0 else .4*lobes)-.10
         # The one buccal cusp of a premolar has broad shoulders.
@@ -131,13 +131,13 @@ def row(jaw, scale, *, width, around=16, rows=10, caps=3):
             outward = np.array([tangent[1], -tangent[0]])
             # Everyone's teeth are a little irregular. The two sides differ.
             wobble = np.sin(np.array([1.7, 2.9, 4.3])*(k+1)*(1 if side > 0 else 1.31)+(0 if jaw > 0 else 2))
-            turn, lean = np.radians(2.2*wobble[0]), np.radians(TILT[jaw][k]+1.3*wobble[1])
+            turn, lean = np.radians(3.4*wobble[0]), np.radians(TILT[jaw][k]+2.2*wobble[1])
             m, b, h = local.reshape(-1, 3).T
             m, b = m*np.cos(turn)-b*np.sin(turn), m*np.sin(turn)+b*np.cos(turn)
             b, h = b*np.cos(lean)+h*np.sin(lean), h*np.cos(lean)-b*np.sin(lean)
             # Local mesial points back towards the midline.
             flat = here-m[:, None]*tangent+(b-seat[k])[:, None]*outward
-            tip = -(STEP[jaw][k]+.15*wobble[2])*scale
+            tip = -(STEP[jaw][k]+.2*wobble[2])*scale
             z = jaw*-(h+tip)
             xyz = np.column_stack((side*flat[:, 0], flat[:, 1], z))
             rings = len(local)

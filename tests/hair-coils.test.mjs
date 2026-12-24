@@ -6,6 +6,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { firstCrossing } from './support/clearance.mjs';
 import { hairSuite } from './support/catalog.mjs';
+import { check } from './support/known.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const compact = ['afro', 'short_curls', 'twist_out'], hanging = ['curly_bob', 'long_curls', 'locs'];
@@ -62,7 +63,7 @@ test('curl cards carry coiled fibres and stay within the standard budgets', () =
 
 // Measure over the protruding helix, independently of the scalp envelope.
 // A single stray strand in an otherwise bare strip does not count as cover.
-function checkEarNap(human, gap = .008) {
+async function checkEarNap(t, human, gap = .008, worn = []) {
   human.root.updateMatrixWorld(true);
   const skin = human.lod[0].find(m => m.material.name === 'Human_skin');
   const cards = meshes(human, 0).find(m => m.material.map);
@@ -77,17 +78,17 @@ function checkEarNap(human, gap = .008) {
     for (const dz of [-.006, 0, .006]) {
       const close = hairs.filter(p => Math.abs(p.z - rim.z - dz) < .003 && p.y > rim.y &&
         p.y < rim.y + gap && Math.abs(p.x - ear.x) < .013);
-      assert.ok(close.length > 10, human.level.name + ' leaves a bare strip above ear ' + side + ' at ' + dz);
+      await check(t, close.length > 10, [human.level.name, 'leaves a bare strip above ear', side, 'at', dz, 'with', close.length, 'hairs', ...worn.map(item => item.id ?? item)].join(' '));
     }
   }
 }
 
 for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
-  test(family + ' afro tapers to both ears and leaves room for frames and processors', async () => {
+  test(family + ' afro tapers to both ears and leaves room for frames and processors', async t => {
     const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'));
     for (const quality of ['live', 'preview']) {
       const human = assembleHuman(base, { hair: 'afro', level: quality });
-      checkEarNap(human);
+      await checkEarNap(t, human);
       human.dispose();
     }
     const panto = [
@@ -97,7 +98,7 @@ for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
     ];
     for (const accessories of [...panto, ['cat_eye', 'hearing_aid_classic']]) {
       const human = assembleHuman(base, { level: 'preview', hair: 'afro', accessories });
-      if (panto.includes(accessories)) checkEarNap(human, .009);
+      if (panto.includes(accessories)) await checkEarNap(t, human, .009, accessories);
       for (const [level, lod] of human.lod.entries()) {
         human.setLOD(level);
         const gear = lod.filter(m => m.material.name.startsWith('Accessory_') || m.material.name === 'Human_skin');

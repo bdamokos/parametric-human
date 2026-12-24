@@ -4,7 +4,7 @@
 // It lies on the triangles of the body, so it follows every pose and expression.
 import {
   BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshStandardMaterial,
-  RedFormat, RepeatWrapping, RGBAFormat, SkinnedMesh, Vector3,
+  RedFormat, RepeatWrapping, RGBAFormat, SkinnedMesh, Vector2, Vector3,
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
@@ -58,26 +58,41 @@ function texture(name, data, size, repeat) {
   return map;
 }
 
+// Each hair is a stroke that runs out of the whorl in a slight spiral. `way` is
+// one of 16 directions round it, `dx` and `dy` the derivatives of the chart.
+const strokes = `
+uniform sampler2D follicles;
+uniform vec2 patches;
+float strokesOf( float way, float share, vec2 chart, vec2 dx, vec2 dy ) {
+  float angle = .3927 * way + .25;
+  mat2 turn = mat2( cos( angle ), sin( angle ), - sin( angle ), cos( angle ) );
+  vec2 place = turn * chart * patches + .37 * mod( way, 16.0 );
+  dx = turn * dx * patches;
+  dy = turn * dy * patches;
+  float rank = textureGrad( follicles, place, .5 * dx, .5 * dy ).r;
+  float step = 14.0 * max( length( vec2( dx.x, dy.x ) ), .4 * length( vec2( dx.y, dy.y ) ) );
+  // From further off the hairs run together, first into small tufts. A hair
+  // is a tenth of a millimetre wide, so wider pixels blur its edge as well.
+  float far = smoothstep( .08, .30, step ), soft = mix( .07, .6, far );
+  float hairs = smoothstep( rank - soft - .05, rank + soft - .05, share ) * smoothstep( .0, .05, share );
+  float tufts = ( .5 - textureGrad( follicles, .25 * place, .125 * dx, .125 * dy ).r ) * ( 1.0 - smoothstep( .8, 2.4, step ) );
+  return mix( hairs, share + 1.5 * tufts * share * ( 1.0 - share ), far );
+}
+`;
+
 function compile(shader) {
-  const { grain: detail, span, stroke } = this.userData.follicles, ring = 4 * Math.round(2 * PI * .6 * span / 56);
-  Object.assign(shader.uniforms, { follicles: { value: detail }, chartSpan: { value: span } });
-  shader.fragmentShader = 'uniform sampler2D follicles;\nuniform float chartSpan;\n' + shader.fragmentShader
+  const { grain: detail, span, stroke } = this.userData.follicles;
+  Object.assign(shader.uniforms, { follicles: { value: detail }, patches: { value: new Vector2(span / 14, span / 14 / stroke) } });
+  shader.fragmentShader = strokes + shader.fragmentShader
     .replace('#include <color_fragment>', '')
     .replace('#include <map_fragment>', `
       float share = texture2D( map, vMapUv ).a * vColor.a;
-      vec2 chart = ( vMapUv * 2.0 - 1.0 ) * ${rim.toFixed(2)};
-      // Each hair is a stroke that runs out of the whorl.
-      const float ring = ${ring.toFixed(1)};
-      vec2 place = vec2( atan( chart.x, chart.y ) * ring / ${(2 * PI).toFixed(5)}, length( chart ) * chartSpan / ${(14 * stroke).toFixed(1)} );
-      vec2 dx = dFdx( place ), dy = dFdy( place );
-      dx.x -= ring * floor( dx.x / ring + .5 );
-      dy.x -= ring * floor( dy.x / ring + .5 );
-      float rank = textureGrad( follicles, place, .5 * dx, .5 * dy ).r;
-      float step = 14.0 * max( abs( dx.x ) + abs( dy.x ), .4 * ( abs( dx.y ) + abs( dy.y ) ) );
-      float hairs = smoothstep( rank - .12, rank + .02, share ) * smoothstep( .0, .05, share );
-      // From further off the hairs run together, first into small tufts.
-      float tufts = ( .5 - textureGrad( follicles, .25 * place, .125 * dx, .125 * dy ).r ) * ( 1.0 - smoothstep( .8, 2.4, step ) );
-      diffuseColor.a = .94 * mix( hairs, share + 1.5 * tufts * share * ( 1.0 - share ), smoothstep( .14, .55, step ) );
+      vec2 chart = ( vMapUv * 2.0 - 1.0 ) * ${rim.toFixed(2)}, dx = dFdx( chart ), dy = dFdy( chart );
+      // Between two directions some tufts run one way and some the other.
+      float ways = atan( chart.x, chart.y ) / .3927, way = floor( ways );
+      float tuft = textureGrad( follicles, .31 * chart * patches, .31 * dx * patches, .31 * dy * patches ).r;
+      float next = smoothstep( tuft - .06, tuft + .06, smoothstep( .05, .95, ways - way ) );
+      diffuseColor.a = .94 * mix( strokesOf( way, share, chart, dx, dy ), strokesOf( way + 1.0, share, chart, dx, dy ), next );
       if ( diffuseColor.a < .004 ) discard;`);
 }
 
@@ -94,7 +109,7 @@ export function coverAt({ geometry: { attributes: { uv, color } }, material }, .
 // look, 1 for a millimetre at most. Returns the hook that keeps the layer on
 // the final body.
 export function follicleLayer({ figure, own }, fit, { color, cover }) {
-  const { origin, centre, radii } = fit, { stroke = 2.4 } = cover, d = new Vector3();
+  const { origin, centre, radii, offset } = fit, { stroke = 2.4 } = cover, d = new Vector3(), out = new Vector3();
   const size = figure.detail.hair === 'solid' ? 128 : 512, data = new Uint8Array(4 * size * size).fill(255);
   let any = false;
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
@@ -121,7 +136,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     stroke,
   };
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => ['follicles', material.userData.follicles.span, stroke].join();
+  material.customProgramCacheKey = () => 'follicles';
   const layers = figure.lod.map((level, lod) => {
     const body = level.find(mesh => mesh.material.name === contract.asset.materials.skin);
     const mesh = new SkinnedMesh(own(new BufferGeometry()), material);
@@ -156,10 +171,10 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
         const reach = p.length();
         grows[4 * i + 3] = 0;
         if (!(reach < 1.6)) continue;
-        const [x, z] = chart(p.divideScalar(reach));
+        const [x, z] = chart(p.divideScalar(reach)), envelope = offset(out.copy(p).multiply(radii), 0).sub(centre).divide(radii).length();
         // An ear stands off the head. Nothing grows on it.
         at.set([(x / rim + 1) / 2, (z / rim + 1) / 2], 2 * i);
-        grows[4 * i + 3] = 255 * (1 - smoothstep(reach, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4)));
+        grows[4 * i + 3] = 255 * (1 - smoothstep(reach / envelope, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4)));
       }
       // A hair's breadth off the skin. Renderers without a depth offset would
       // otherwise find two surfaces in one place.

@@ -74,12 +74,12 @@ function tieWork({ around, pick, smoothstep }) {
   }
 
   // Tie points of the cut to the net round them, given their normals.
-  function* tie(P, lit, { points, index, pit, beside, cells, hold, slip, low, side, deep, tight, slope, normal, first, second }) {
+  function* tie(P, lit, { points, index, pit, seam, beside, cells, hold, slip, low, side, deep, tight, slope, normal, first, second }) {
     const size = hold.length, step = new Int32Array(size).fill(-1), reach = .05, cell = v => floor(v / reach) + 512;
     const apart = new Float64Array(size), found = new Int32Array(size), reached = new Int32Array(size), ring = new Int32Array(size);
     const faces = beside.map(() => []), wall = new Triangle(), spot = new Vector3(), foot = new Vector3(), best = new Vector3(), flat = new Vector3(), out = new Vector3(), lean = new Vector3();
     for (let k = 0; k < index.length; k++) faces[index[k]].push(k - k % 3);
-    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [], slips = [], creased = [];
+    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [], slips = [], creased = [], flush = [];
     for (let i = 0; i < P.length / 3; i++) {
       if (i % 1000 === 999) yield;
       const x = P[3 * i], y = max(low, P[3 * i + 1]), z = P[3 * i + 2];
@@ -137,7 +137,8 @@ function tieWork({ around, pick, smoothstep }) {
       const crease = edge ? 0 : smoothstep(bent, .02, .08) * (1 - smoothstep(hypot(x - pit.x, y - pit.y), .06, .10));
       // A raised arm draws the cloth round the armpit smooth. What gathers it in
       // the pattern, such as the groove of the seam, goes flat on the net.
-      const flush = edge ? 0 : 1 - smoothstep(hypot(x - pit.x, y - pit.y), .12, .20);
+      let even = edge ? 0 : 1 - smoothstep(hypot(x - pit.x, y - pit.y), .09, .15);
+      if (even) even *= 1 - smoothstep(seam.reduce((d, n) => min(d, hypot(points[3 * n] - x, points[3 * n + 1] - y, points[3 * n + 2] - z)), 1), .03, .06);
       let least = Infinity, on = -1;
       if (crease) {
         spot.set(x, y, z);
@@ -158,7 +159,7 @@ function tieWork({ around, pick, smoothstep }) {
         free += w[e] * slip[k / 3];
         const dx = x - points[k], dy = y - points[k + 1], dz = z - points[k + 2];
         const p = dx * first[k] + dy * first[k + 1] + dz * first[k + 2], q = dx * second[k] + dy * second[k + 1] + dz * second[k + 2];
-        place.push(p, q, (1 - flush) * (dx * normal[k] + dy * normal[k + 1] + dz * normal[k + 2]));
+        place.push(p, q, dx * normal[k] + dy * normal[k + 1] + dz * normal[k + 2]);
         inside += w[e] * (deep[k / 3] + slope[2 * k / 3] * p + slope[2 * k / 3 + 1] * q);
         const a = lit[3 * i], b = lit[3 * i + 1], c = lit[3 * i + 2];
         w[e] *= 1 - faced;
@@ -173,13 +174,9 @@ function tieWork({ around, pick, smoothstep }) {
         lz += plain;
         [foot.x, foot.y, foot.z].forEach((share, j) => {
           const k = 3 * index[on + j], s = faced * share, a = lean.x, b = lean.y, c = lean.z;
-          near.push(k); w.push(s); place.push(0, 0, (1 - flush) * away);
+          near.push(k); w.push(s); place.push(0, 0, away);
           lx += s * (a * first[k] + b * first[k + 1] + c * first[k + 2]); ly += s * (a * second[k] + b * second[k + 1] + c * second[k + 2]); lz += s * (a * normal[k] + b * normal[k + 1] + c * normal[k + 2]);
         });
-      }
-      if (flush && lz > 0) {
-        const l = hypot(lx, ly, lz);
-        lx *= 1 - flush; ly *= 1 - flush; lz += flush * (l - lz);
       }
       const long = 1 / (hypot(lx, ly, lz) || 1);
       // What lies thick on the back, as a hood does, moves along but does not
@@ -187,10 +184,10 @@ function tieWork({ around, pick, smoothstep }) {
       const top = y > low + .2, within = top ? smoothstep(inside, -.01, .04) : 1, lies = top ? (1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3)) : 1, worn = within * lies;
       ids.push(i); starts.push(w.length); held.push(h / total); fade.push(P[3 * i + 1] < low ? -keep : keep * worn); drop.push(smoothstep(low - P[3 * i + 1], 0, .03));
       band.push(within * (1 - lies) * smoothstep(side * x, 0, .04));
-      shade.push(lx * long, ly * long, lz * long); inner.push(lz < 0 && inside < .09); slips.push(P[3 * i + 1] < low ? 0 : keep * worn * free); creased.push(crease);
+      shade.push(lx * long, ly * long, lz * long); inner.push(lz < 0 && inside < .09); slips.push(P[3 * i + 1] < low ? 0 : keep * worn * free); creased.push(crease); flush.push(even);
     }
     return { ids: Uint32Array.from(ids), starts: Uint32Array.from(starts), near: Uint32Array.from(near), w: Float64Array.from(w), place: Float64Array.from(place),
-      held: Float64Array.from(held), fade: Float64Array.from(fade), drop: Float64Array.from(drop), band: Float64Array.from(band), shade: Float64Array.from(shade), inner: Uint8Array.from(inner), creased: Float32Array.from(creased), slips: Float64Array.from(slips), points: pick(P, ids), light: pick(lit, ids) };
+      held: Float64Array.from(held), fade: Float64Array.from(fade), drop: Float64Array.from(drop), band: Float64Array.from(band), shade: Float64Array.from(shade), inner: Uint8Array.from(inner), creased: Float32Array.from(creased), flush: Float32Array.from(flush), slips: Float64Array.from(slips), points: pick(P, ids), light: pick(lit, ids) };
   }
   // Two sides of the cloth meet in the crease of the armpit, and a stitch there
   // may hold on to the wrong one. These are the stitches with those around each,
@@ -203,15 +200,20 @@ function tieWork({ around, pick, smoothstep }) {
       slot.set(i, first.get(key));
       twins.get(first.get(key)).push(n);
     });
+    const faces = [];
+    for (let k = 0; k < index.length; k += 3) {
+      const face = [0, 1, 2].map(j => slot.get(index[k + j]));
+      if (!face.includes(undefined) && new Set(face).size === 3) faces.push(...face);
+    }
     for (let k = 0; k < index.length; k++) {
       const a = slot.get(index[k]), b = slot.get(index[k - k % 3 + (k + 1) % 3]);
       if (a === undefined || b === undefined || a === b) continue;
       for (const [n, m] of [[a, b], [b, a]]) if (creased[n]) near.set(n, (near.get(n) ?? new Map()).set(m, 1 / max(.001, at(n, m))));
     }
-    return [...near].map(([n, around]) => {
+    return { faces, beside: around(faces, ids.length), twins, loose: [...near].map(([n, around]) => {
       const sum = [...around.values()].reduce((a, b) => a + b);
       return { all: twins.get(n), near: [...around.keys()], w: [...around.values()].map(w => w / sum), share: .7 * min(1, 3 * creased[n]) };
-    });
+    }) };
   }
   function* feet(part, top, { cut: P, index }, work) {
     const { inner, ids } = top, slot = new Int32Array(P.length / 3).fill(-1);

@@ -2,7 +2,7 @@ import { Box3, MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { finish, poseGrid, shared, together, unsolved } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
-import { around, face, held, pick, raise, shoulderCrew, shoulderShell, skinned } from './shoulder-shell.mjs';
+import { around, face, held, pick, raise, shoulderCrew, shoulderShell, skinned, tangled } from './shoulder-shell.mjs';
 import { lattice, tieCrew, ties } from './shoulder-ties.mjs';
 
 const { smoothstep, clamp } = MathUtils;
@@ -185,6 +185,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     yield;
     const carry = skinned(attributes, sheet.ids);
     const { beside, cells, cell } = lattice({ points, index: sheet.index });
+    // The stitches beside the seam round the armhole.
+    const onSleeve = Uint8Array.from(sheet.ids, i => sleeved(i) > .5), seam = [...hold.keys()].filter(n => beside[n].some(m => onSleeve[m] !== onSleeve[n]));
     // The stitch nearest to a vertex of some pattern, or -1.
     const under = (C, i, reach) => {
       const x = cell(C[3 * i]), y = cell(C[3 * i + 1]), z = cell(C[3 * i + 2]);
@@ -217,10 +219,10 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       return over < 0 || collar[over] || sleeved(sheet.ids[over]) > .2 ? -1 : over;
     }, joint, side).map(list => [...new Set(list.flatMap(v => [v, ...beside[v]]))].filter(v => !collar[v]));
     yield;
-    const shell = { points, patches, index: sheet.index, skin: held(attributes, sheet.ids), hold, collar, lift, worn, high, sleeve: Uint8Array.from(sheet.ids, i => sleeved(i) > .5), fabric,
+    const shell = { points, patches, index: sheet.index, skin: held(attributes, sheet.ids), hold, collar, lift, worn, high, sleeve: onSleeve, fabric,
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: held(skin.attributes, body.ids) } };
     const { normal, first, second } = frame;
-    return { points, frame, carry, shell, net: { points, index: sheet.index, pit: { x: joint.x, y: joint.y - .13 }, hold, slip, low, side, deep, tight, slope: frame.slope(deep), normal, first, second } };
+    return { points, frame, carry, shell, net: { points, index: sheet.index, pit: { x: joint.x, y: joint.y - .13 }, seam, hold, slip, low, side, deep, tight, slope: frame.slope(deep), normal, first, second } };
   }
 
   // Stitches under each small piece sewn on, such as a crest or a pocket with
@@ -255,11 +257,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     return parts.filter(part => part.ids.length);
   }
   // Where the net puts the stitches tied to it.
-  function lay({ ids, starts, near, w, place }, { shape, A, B, N }, out) {
+  function lay({ ids, starts, near, w, place, flush }, { shape, A, B, N }, out, kept) {
     for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
+      const stand = 1 - flush[n] * (1 - (kept?.[n] ?? 0));
       let x = 0, y = 0, z = 0;
       for (let e = starts[n]; e < starts[n + 1]; e++) {
-        const v = near[e], a = place[3 * e], b = place[3 * e + 1], c = place[3 * e + 2], s = w[e];
+        const v = near[e], a = place[3 * e], b = place[3 * e + 1], c = stand * place[3 * e + 2], s = w[e];
         x += s * (shape[v] + a * A[v] + b * B[v] + c * N[v]);
         y += s * (shape[v + 1] + a * A[v + 1] + b * B[v + 1] + c * N[v + 1]);
         z += s * (shape[v + 2] + a * A[v + 2] + b * B[v + 2] + c * N[v + 2]);
@@ -269,9 +272,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     return out;
   }
   // How far each stitch goes from its skinned place, and how its normal turns.
-  function bake(part, solved, plain, joints, points, skins) {
+  function bake(part, solved, plain, joints, points, { skins, kept } = {}) {
     const { ids, starts, near: ties, w, held, fade, drop, band, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
-    const now = lay(part, solved, new Float64Array(size)), then = lay(part, plain, new Float64Array(size));
+    const now = lay(part, solved, new Float64Array(size), kept), then = lay(part, plain, new Float64Array(size), kept);
     const own = skins ?? part.carry(joints, part.points, new Float64Array(size)), light = skins ? part.light : part.carry(joints, part.light, new Float64Array(size), true);
     const { A, N } = solved, n = new Vector3();
     for (let v = 0, k = 0; v < ids.length; v++, k += 3) {
@@ -292,13 +295,15 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         for (let e = starts[v]; e < starts[v + 1]; e++) shift += w[e] * (solved.shape[ties[e] + c] - points[ties[e] + c]);
         out[2 * k + c] += band[v] * shift;
       }
+      // Cloth drawn smooth is lit as the net is.
+      const even = shade[k + 2] > 0 ? part.flush[v] * (1 - (kept?.[v] ?? 0)) : 0, lean = [(1 - even) * shade[k], (1 - even) * shade[k + 1], shade[k + 2] + even * (1 - shade[k + 2])];
       n.set(0, 0, 0);
       for (let e = starts[v]; e < starts[v + 1]; e++) {
         const j = ties[e], s = w[e];
         let ax = A[j], ay = A[j + 1], az = A[j + 2];
         const x = N[j], y = N[j + 1], z = N[j + 2], d = ax * x + ay * y + az * z, l = 1 / (hypot(ax - d * x, ay - d * y, az - d * z) || 1);
         ax = (ax - d * x) * l; ay = (ay - d * y) * l; az = (az - d * z) * l;
-        const [a, b, c] = [shade[k], shade[k + 1], shade[k + 2]];
+        const [a, b, c] = lean;
         n.x += s * (a * ax + b * (y * az - z * ay) + c * x); n.y += s * (a * ay + b * (z * ax - x * az) + c * y); n.z += s * (a * az + b * (x * ay - y * ax) + c * z);
       }
       n.normalize();
@@ -314,12 +319,27 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       moves.push(bake(part, ...solved));
       yield;
     }
-    const [top] = moves;
-    if (!top) return [];
-    const { knots } = parts[0], spot = (n, c) => top.own[3 * n + c] + top.out[6 * n + c];
-    for (let pass = 0; pass < 6; pass++) {
-      const next = knots.map(({ all: [n], near, w, share }) => [0, 1, 2].map(c => share * (near.reduce((sum, m, e) => sum + w[e] * spot(m, c), 0) - spot(n, c))));
-      knots.forEach(({ all }, k) => { for (const n of all) for (let c = 0; c < 3; c++) top.out[6 * n + c] += next[k][c]; });
+    if (!moves.length) return [];
+    // Where the sheet lies folded, cloth drawn smooth could pass through itself.
+    // It keeps the stand of its pattern there.
+    const [shell] = parts, { faces, beside, twins, loose } = shell.knots, kept = new Float64Array(shell.ids.length), place = new Float64Array(3 * kept.length);
+    let top;
+    for (let again = false; ; again = true) {
+      [top] = moves;
+      const { out, own } = top;
+      for (let k = 0; k < place.length; k++) place[k] = own[k] + out[2 * k - k % 3];
+      for (let pass = 0; pass < 6; pass++) {
+        const next = loose.map(({ all: [n], near, w, share }) => [0, 1, 2].map(c => share * (near.reduce((sum, m, e) => sum + w[e] * place[3 * m + c], 0) - place[3 * n + c])));
+        loose.forEach(({ all }, k) => { for (const n of all) for (let c = 0; c < 3; c++) place[3 * n + c] += next[k][c]; });
+      }
+      for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
+      const crossed = tangled(place, faces);
+      if (!crossed.size || again) break;
+      const near = new Set(crossed);
+      for (let ring = 0; ring < 3; ring++) for (const n of [...near]) for (const m of beside[n]) near.add(m);
+      for (const n of near) for (const twin of twins.get(n)) kept[twin] = 1;
+      yield;
+      moves[0] = bake(shell, ...solved, { kept });
     }
     for (const [m, { out, own: from }] of moves.entries()) {
       const { ids, corners, shares, much, off, still, rest } = parts[m].foot;
@@ -329,7 +349,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       for (let k = 0; k < top.own.length; k++) moved[k] = top.out[2 * k - k % 3];
       const mix = (from, n, c) => shares[3 * n] * from[3 * corners[3 * n] + c] + shares[3 * n + 1] * from[3 * corners[3 * n + 1] + c] + shares[3 * n + 2] * from[3 * corners[3 * n + 2] + c];
       ids.forEach((n, v) => { for (let c = 0; c < 3; c++) under[3 * v + c] = mix(own, n, c); });
-      const smooth = bake(parts[m].foot, ...solved, under).out;
+      const smooth = bake(parts[m].foot, ...solved, { skins: under }).out;
       ids.forEach((n, v) => { for (let c = 0; c < 3; c++) out[6 * n + c] += much[n] * (mix(moved, n, c) - smooth[6 * v + c]); });
       // In a crease it still lies as far from its face as in the cut, or nearly.
       for (let k = 0; k < own.length; k++) own[k] += moved[k];

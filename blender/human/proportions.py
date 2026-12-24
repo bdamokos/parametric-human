@@ -51,6 +51,8 @@ def apply(source, proportions):
         source.rest = source.rest+high*offset
     if 'cheekWidth' in proportions:
         face(source, proportions['cheekWidth'], proportions['jawWidth'])
+    if 'headBreadth' in proportions:
+        skull(source, proportions['headBreadth'], proportions['headLength'])
 
 
 def face(source, cheeks, jaw):
@@ -76,3 +78,34 @@ def face(source, cheeks, jaw):
     for _ in range(6):
         for name, goal, low, high in (('cheeks', cheeks, eye[2]-32*mm, eye[2]-12*mm), ('jaw', jaw, lips-14*mm, lips-4*mm)):
             source.rest[:, 0] += np.sign(x)*step[name]*.5*(goal-width(low, high))
+
+
+def cranium(source):
+    """How far each point belongs to the vault of the skull, 0 to 1: it starts
+    above the ears and behind the temples. The eyes and the root of the ear don't."""
+    eye = np.mean([source.rest[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'], axis=0)
+    _, y, z = (source.rest-eye).T*1000
+    vault = smooth(4, 42, z)*smooth(25, 85, y)
+    vault[source.groups['ears']] = 0
+    return vault
+
+
+def skull(source, breadth, length):
+    """Bring the skull to its measured width over the ears and its measured length
+    from the forehead to the back. The face, the ears and the neck stay."""
+    mm = .001
+    eye = np.mean([source.rest[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'], axis=0)
+    skin = np.setdiff1d(source.body, source.groups['ears'])
+    vault = cranium(source)
+
+    def level(low, high):
+        z = source.rest[skin, 2]-eye[2]
+        return source.rest[skin[(z > low*mm) & (z < high*mm)]]
+
+    _, y, z = (source.rest-eye).T/mm
+    behind = np.clip((y-108)/(level(0, 50)[:, 1].max()/mm-eye[1]/mm-108), 0, None)
+    back = behind**1.5/(.4+.6*behind)*smooth(-75, -30, z)
+    for _ in range(8):
+        source.rest[:, 0] *= 1+vault*(breadth/(2*level(20, 70)[:, 0].max())-1)
+        brow = level(20, 40)
+        source.rest[:, 1] += back*(length-np.ptp(brow[abs(brow[:, 0]) < 8*mm][:, 1]))
