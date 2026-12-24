@@ -94,7 +94,7 @@ class Sculptor:
         """Signed distance to the fold at rest, positive on the cheek, and the
         place along it from 0 above the wing to 1 below the corner."""
         H, xc, zc = self.H, self.xc, self.zc
-        line = np.array([(13.5*H, -33*H), (17*H, -38*H), (23*H, .5*(-44*H+zc+13)), (xc+9, zc+6), (xc+11.5, zc-3), (xc+11, zc-13), (xc+8, zc-22)])
+        line = np.array([(13.5*H, -33*H), (17*H, -38*H), (23*H, .5*(-44*H+zc+12.3*H)), (xc+8.5*H, zc+5.7*H), (xc+10.8*H, zc-2.8*H), (xc+10.4*H, zc-12.3*H), (xc+7.5*H, zc-20.8*H)])
         t = np.linspace(0, len(line)-1, 121)
         k = np.clip(t.astype(int), 0, len(line)-2)
         w = (t-k)[:, None]
@@ -223,7 +223,7 @@ class Sculptor:
         face, k = self.face, LIDS[pose]
         t = face.moves['expr_lid_tighten']
         low = self.z < 0
-        size = np.where(low, k, {'smile': 0., 'laugh': .8}[pose])
+        size = np.where(low, k, {'smile': 0., 'laugh': .8}[pose])*self.opening()
         wide = abs(self.x-face.eye)
         # Higher over the middle of the eye, so the lid makes an arch.
         move = t*(size*(1.25-.5*smooth(3, 12, wide)))[:, None]
@@ -232,6 +232,14 @@ class Sculptor:
         slide = -np.sqrt((r*r-z*z).clip(1))-self.y
         move[:, 1] = move[:, 1]+np.where((r < 17) & (abs(move[:, 2]) > .01) & (self.y < -8), slide-move[:, 1], 0)*smooth(11, 5, wide)
         return move, (np.linalg.norm(t, axis=1) > .3) & (self.z > -self.rim(face)) & (self.z < 8)
+
+    def opening(self):
+        """Opening of the lids for each millimetre that the tightened lower lid
+        rises, against 6 in the average adult."""
+        t = self.face.moves['expr_lid_tighten'][:, 2]
+        near = (abs(self.x-self.face.eye) < 3) & (self.front > -.5) & (abs(self.z) < 9) & (self.y < 0)
+        low, high = near & (t > .6*t[near].max()), near & (t < .6*t[near].min())
+        return (self.z[high].min()-self.z[low].max())/t[low].max()/6
 
     def rim(self, face):
         """How far below the eye the edge of the lower lid reaches, with a margin."""
@@ -243,10 +251,11 @@ class Sculptor:
         face, H, s = self.face, self.H, FORMS[pose]
         ball = np.exp(-(((self.x-face.eye-3*H)/(14*H))**2+((self.z+37*H)/(12*H))**2))
         roll = np.exp(-((self.x-face.eye)/(11*H))**2-((self.z+10*H)/(2.6*H))**2)
+        off = self.off/H
         fade = smooth(.06, .3, self.along)*smooth(1, .62, self.along)
-        bank = smooth(0, 7, self.off)*smooth(26, 9, self.off)*fade
-        groove = np.exp(-(self.off/4.2)**2)*fade
-        return s*(2.4*ball+.25*roll+1.2*bank-1.3*groove)*self.skin
+        bank = smooth(0, 6.6, off)*smooth(25, 8.5, off)*fade
+        groove = np.exp(-(off/4)**2)*fade
+        return s*H**2*(2.2*ball+.23*roll+1.1*bank-1.2*groove)*self.skin
 
     def clear(self, u, pose):
         """Keep the skin in front of the gums and the lining between the two."""
@@ -305,12 +314,12 @@ class Sculptor:
         # The skin between nose and lip loses most of its own shape.
         lip = smooth(1, -3, self.off)*smooth(38, 30, face.d)*(face.up > .1)*(self.z < -40*H)*self.skin*(self.front > .3)
         shape = -(.7*lip)[:, None]*self.bend(face.p)
-        crease = np.exp(-(self.off/3)**2)*smooth(.04, .25, self.along)*smooth(1, .6, self.along)*self.skin
+        crease = np.exp(-(self.off/(2.8*H))**2)*smooth(.04, .25, self.along)*smooth(1, .6, self.along)*self.skin
         soft = 1-.93*crease
         u = self.solve(given, hold, parts, shape, soft)+base
         # Where the cheek meets the lid and the lip the skin rounds off its bends.
         under = smooth(-6*H, -8*H, self.z)*smooth(-24*H, -17*H, self.z)*smooth(10*H, 16*H, self.x)*smooth(60*H, 50*H, self.x)
-        beside = .5*np.exp(-(self.off/8)**2)*smooth(.35, .55, self.along)
+        beside = .5*np.exp(-(self.off/(7.6*H))**2)*smooth(.35, .55, self.along)
         share = np.maximum(under, beside)*(self.skin & (self.front > 0) & ~hold & self.used)
         u += face.even(face.p+u, share, 6)-face.p-u
         u += face.even(face.p+u, under*share, 8)-face.p-u
