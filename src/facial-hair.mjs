@@ -18,16 +18,17 @@ const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) 
 // fibres turns white, each on its own, and the others keep the `tint`.
 const encoded = value => 255 * (value < .0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - .055);
 function fibres(tint, share) {
-  const width = 128, height = 512, size = width * 4, random = generator(4711), age = generator(7103);
+  const width = 128, height = 512, size = width * 4, random = generator(4711);
+  let hairs = 0;
   const pixels = new Uint8Array(size * height * 4);
   for (const [lane, count] of [26, 17, 9, 4].entries()) for (let i = 0; i < count; i++) {
     const centre = .1 + .8 * (i + random()) / count, lean = (random() - .5) * .22;
     const curl = .012 + .05 * random() ** 2, turns = 4 + 7 * random(), phase = 6.3 * random();
     // Staggered roots keep the base of a card from reading as a cut edge.
     const start = .13 * random(), end = 1 - .5 * random() ** 1.5, radius = 1.15 + 1.15 * random();
-    const odd = random(), warm = .84 + .16 * random(), white = age() < share, level = .55 + .3 * age();
-    const tone = odd < .07 ? .88 + .12 * random() : .35 + .41 * random();
-    const [red, green, blue] = white ? [WHITE.r * level, WHITE.g * level, WHITE.b * level]
+    const odd = random(), warm = .84 + .16 * random(), rank = ++hairs * .61803398875 % 1, level = .4 + .26 * (7 * rank % 1);
+    const tone = odd < .07 ? .94 + .06 * random() : .46 + .46 * random();
+    const [red, green, blue] = rank < share ? [WHITE.r * level, WHITE.g * level, WHITE.b * level]
       : [tint.r * tone, tint.g * tone * (.5 + .5 * warm), tint.b * tone * warm];
     for (let y = Math.floor(start * height); y < end * height; y++) {
       const t = y / height, near = Math.min(1, 3 * t);
@@ -46,7 +47,7 @@ function fibres(tint, share) {
     }
   }
   // Bleed colour into the gaps so filtered edges stay hair-coloured.
-  const mean = [[tint.r, WHITE.r, .41], [tint.g, WHITE.g, .39], [tint.b, WHITE.b, .37]].map(([own, white, level]) => encoded(lerp(own * level, white * .6, share)));
+  const mean = [[tint.r, WHITE.r, .41], [tint.g, WHITE.g, .39], [tint.b, WHITE.b, .37]].map(([own, white, level]) => encoded(lerp(own * level, white * .45, share)));
   for (let i = 0; i < pixels.length; i += 4) if (!pixels[i + 3]) pixels.set(mean, i);
   const map = new DataTexture(pixels, size, height);
   map.name = 'Facial_hair_fibres';
@@ -64,9 +65,8 @@ const shapes = {
   bristle: { points: [[0, -1, 0, .82], [0, 1, 0, .82], [1, 0, 1, 1]], faces: [0, 1, 2] },
   // A tuft that narrows to an irregular point.
   card: {
-    points: [[0, -.85, 0, .5], [0, .85, 0, .5], [.34, -1, .62, .86], [.34, 1, .62, .86],
-      [.7, -.74, 1.02, 1.05], [.7, .74, 1.02, 1.05], [1, -.26, 1, 1.15], [1, .26, 1, 1.15]],
-    faces: [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7],
+    points: [[0, -.85, 0, .55], [0, .85, 0, .55], [.48, -1, .84, .95], [.48, 1, .84, .95], [1, -.36, 1, 1.15], [1, .36, 1, 1.15]],
+    faces: [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5],
   },
   flat: { points: [[0, -1, 0, .6], [0, 1, 0, .6], [1, -.6, 1, 1.1], [1, .6, 1, 1.1]], faces: [0, 1, 2, 2, 1, 3] },
 };
@@ -135,11 +135,11 @@ const profiles = {
     },
   },
   moustache: {
-    lods: cards(2.5, .9),
+    lods: cards(3.2, .9),
     grow: spot => onLip(spot.x, spot.down) ? longLip(spot, 9.5) : undefined,
   },
   goatee: {
-    lods: cards(2.2, .8),
+    lods: cards(3, .8),
     grow(spot) {
       const { x, down, z } = spot;
       if (onLip(x, down)) return longLip(spot, 9);
@@ -153,14 +153,14 @@ const profiles = {
     },
   },
   full_beard: {
-    lods: cards(1.12, .5),
+    lods: cards(1.48, .5),
     grow(spot) {
       const { x, down, z } = spot;
       if (onLip(x, down)) return longLip(spot, 10.5);
       const edge = Math.min(jaw(spot, sideburnLine), down + 17, z + 72 - 40 * smoothstep(down, 82, 108));
       const low = smoothstep(down, 50, 104), chin = low * smoothstep(z, -8, 18);
       return {
-        growth: smoothstep(edge, -6, 9), cover: feather(edge, .4),
+        growth: smoothstep(edge, -6, 9), cover: feather(edge, .48),
         length: (8.5 + 6.5 * low + 8 * chin) * (1 + .14 * wave(spot, .5)) * (.45 + .55 * smoothstep(edge, -2, 17)),
         sweep: -.3 * smoothstep(x, 4, 40) + .22 * wave(spot, .45), comb: -.3 + .5 * chin, stray: .85,
         lift: [.09, .26], width: [.46, .5], shade: 1 + .13 * wave(spot, .6),
@@ -184,7 +184,7 @@ function groom(point, normal, female, random, { grow, reach = 124 }, fine) {
   const side = Math.sign(point.x);
   // Exclude the insides of the mouth and nose, the ears and the lower neck.
   if (down < -20 || down > reach || z < -60 || x > 73 ||
-    normal.x * side + normal.z - normal.y < .45 || (onLip(x, down) && z < 29 - .47 * x)) return;
+    normal.x * side + normal.z - normal.y < .45 || (onLip(x, down) && z < Math.min(26, 28.3 - .47 * x))) return;
   const spot = { x, down, z, across: point.x, height: down };
   // Let the outline wander, more on the cheeks than around the mouth.
   const stroll = .9 + 1.8 * smoothstep(x, 24, 46);

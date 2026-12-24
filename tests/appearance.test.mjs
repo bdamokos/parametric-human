@@ -77,12 +77,12 @@ test('a beard turns white before the head, and the brows after it', options, asy
   const base = await loadHuman(join(folder, 'male_base.glb'));
   // Share of the hairs that are light, on somebody whose hair was black. The
   // hairs of a beard are in its texture.
-  const fibres = pixels => {
+  const fibres = (pixels, tint) => {
     let all = 0, light = 0;
-    for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 250) all++, light += pixels[i] > 110;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 250) all++, light += tint * (pixels[i] / 255) ** 2.2 > .15;
     return light / all;
   };
-  const white = ({ material, geometry: { attributes: { color } } }) => material.map ? fibres(material.map.image.data) : Array.from({ length: color.count }, (_, i) => material.color.r * color.getX(i) > .15).filter(Boolean).length / color.count;
+  const white = ({ material, geometry: { attributes: { color } } }) => material.map ? fibres(material.map.image.data, material.color.r) : Array.from({ length: color.count }, (_, i) => material.color.r * color.getX(i) > .15).filter(Boolean).length / color.count;
   for (const age of [25, 58, 70]) {
     const human = assembleHuman(base, { level: 'preview', age, hair: { id: 'short', color: '#222222' }, facialHair: 'trim', brows: { color: '#222222' } }), { grey } = human.years;
     const [beard, brows] = [/facial_hair/, /brow_fibres/].map(name => white(human.lod[0].find(mesh => name.test(mesh.name))));
