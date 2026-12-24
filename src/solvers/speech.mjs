@@ -23,8 +23,8 @@ const MERGE = .1;       // Lips that close twice within this time stay closed.
 // Lips reach their peak speed at 17 times their travel per second on the way in and
 // at 13 on the way out (lower lip, Huber and Chandrasekaran 2006, PMC3454449).
 const CLOSE = .11, OPEN = .14;
-const LIFT = .08;      // How far the upper lip rises over speech on average, in people who show their teeth twice as much as others.
-const LEAN = .3;       // The lower lip opens this much further on one side in people at the end of the range.
+const LIFT = [.1, .27]; // How far the upper lip rises in consonants and in vowels, in people who show their teeth twice as much as others.
+const LEAN = 3;        // The lower lip opens further on one side with the jaw: by a quarter of the opening in people at the end of the range.
 const QUICK = .06, HISS = .04; // The least time lips take next to a vowel, and next to s or sh.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
@@ -157,7 +157,7 @@ function averages(sounds, { jaw, lips, round, slow }, own) {
       }
       if (name === 'lips') {
         values = values.map(x => x * lips * own.lips);
-        if (!sound.pause) values[3] = max(0, values[3] + LIFT * (own.teeth - 1));
+        if (!sound.pause) values[3] += LIFT[sound.vowel ? 1 : 0] * (own.teeth - 1);
       }
       if (name === 'round') values = values.map(x => x * lips * min(1, round));
       keys.push({ start: sound.start, end: sound.end, values, weight });
@@ -363,7 +363,10 @@ export function sampleViseme(timeline, t) {
     expr_lip_pucker: pucker * (1 - .7 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),
   };
   // One side opens further, and lets go of it before the lips meet.
-  if (side) morphs['expr_lower_lip_depress_' + (side > 0 ? 'l' : 'r')] = LEAN * abs(side) * morphs.jaw_open * free;
+  if (side) {
+    const lean = min(2, LEAN * abs(side) * morphs.jaw_open);
+    morphs['expr_lower_lip_depress_' + (side > 0 ? 'l' : 'r')] = lean * (1 - .25 * lean) * free;
+  }
   if (left) morphs.expr_dimpler_smirk_l = left;
   if (right) morphs.expr_dimpler_smirk_r = right;
   if (drop) morphs.expr_lip_part += .5 * drop;

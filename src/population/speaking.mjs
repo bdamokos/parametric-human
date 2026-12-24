@@ -21,8 +21,10 @@ export function speakingOf(sex, random) {
   };
   const [jaw, shared] = within('jaw', z => Math.exp(SPREADS.jaw * z)), own = Math.sqrt(1 - TOGETHER ** 2);
   const factor = name => within(name, z => Math.exp(SPREADS[name] * z))[0];
+  // Teeth come into sight with the jaw. Who lifts the upper lip less than most shows
+  // no fewer of them, so half of the people have 1.
   return {
     jaw, lips: within('lips', z => Math.exp(SPREADS.lips * (TOGETHER * shared + own * z)))[0],
-    round: factor('round'), teeth: factor('teeth'), side: within('side', z => SIDE[sex] + SIDED * z)[0], tempo: factor('tempo'), brows: factor('brows'),
+    round: factor('round'), teeth: within('teeth', z => Math.max(1, Math.exp(SPREADS.teeth * z)))[0], side: within('side', z => SIDE[sex] + SIDED * z)[0], tempo: factor('tempo'), brows: factor('brows'),
   };
 }

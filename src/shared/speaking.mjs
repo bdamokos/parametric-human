@@ -2,7 +2,7 @@
 // mouth that opens alike on both sides. Sources: docs/speech.md.
 export const SPEAKING = Object.freeze({
   jaw: Object.freeze([.6, 1.6]), lips: Object.freeze([.7, 1.4]), round: Object.freeze([.6, 1.6]),
-  teeth: Object.freeze([.5, 2]), side: Object.freeze([-1, 1]), brows: Object.freeze([.4, 2.2]), tempo: Object.freeze([.85, 1.2]),
+  teeth: Object.freeze([1, 2]), side: Object.freeze([-1, 1]), brows: Object.freeze([.4, 2.2]), tempo: Object.freeze([.85, 1.2]),
 });
 const TYPICAL = Object.freeze({ jaw: 1, lips: 1, round: 1, teeth: 1, side: 0, brows: 1, tempo: 1 });
 
