@@ -45,6 +45,8 @@ export { solveGrip } from './grip.mjs';
 export { createTouch } from './touch.mjs';
 export { GRIPS as TOUCH_GRIPS } from './touch-grips.mjs';
 export { PLACE_NAMES as TOUCH_PLACES } from '../shared/touch-places.mjs';
+export { planDining } from './dining.mjs';
+export { planManipulation } from './manipulation.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';
 export { gripTarget } from './hand-ik.mjs';
 export { planHandshape, solveHandshape } from './handshapes.mjs';

@@ -726,10 +726,17 @@ function combAroundFrames(figure) {
       }
       // Move the whole curl. Raising just the vertices inside the rail
       // leaves its neighbours spanning the frame or folds the ribbon.
-      const lift = rise(low, high) * .001;
-      if (lift > 0) {
-        // The skull widens above the ears.
-        const out = .3 * lift * Math.sign(high.x + low.x);
+      let lift = 0, out = 0;
+      // The skull widens above the ears, so a curl moves outwards as it rises
+      // and can meet a higher part of the frame.
+      for (let k = 0; k < 4; k++) {
+        const up = rise(low, high), aside = .3 * up * Math.sign(high.x + low.x);
+        if (!up) break;
+        for (const corner of [low, high]) corner.set(corner.x + aside, corner.y + up, corner.z);
+        lift += .001 * up;
+        out += .001 * aside;
+      }
+      if (lift) {
         for (let i = start; i < end; i++) position.setXYZ(i, position.getX(i) + out, position.getY(i) + lift, position.getZ(i));
         moved = true;
       }

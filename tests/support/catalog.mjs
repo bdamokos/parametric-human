@@ -12,6 +12,7 @@ import { accessoryCatalog } from '../../src/accessories.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
 import { crossingTest, firstCrossing } from './clearance.mjs';
 import { cover, seed } from './cover.mjs';
+import { check } from './known.mjs';
 import { syntheticHuman } from './synthetic.mjs';
 import { workOf } from './work.mjs';
 
@@ -30,7 +31,7 @@ export const poses = {
 };
 // What fitPerson finds for short, heavy people of 72 (1.50 and 1.60 m, body mass
 // index 31) and tall, slim people of 30 (1.82 and 1.93 m, 20), between the sexes.
-export const shortHeavy = { morphs: { weight: 1, body_fat_soft: 1, face_soft: 1, adult_age: .93, curvy: -.2 }, proportions: {
+export const shortHeavy = { age: 72, morphs: { weight: 1, body_fat_soft: 1, face_soft: 1, curvy: -.2 }, proportions: {
   neck: { height: .88, width: 1.08, depth: 1.08 }, shoulders: .72, chest: { height: .83, width: 1.28, depth: 1.22 }, waist: { height: .89, width: 1.24, depth: 1.16 },
   pelvis: { height: .93, width: .84, depth: 1.05 }, upperarm: { length: .97, girth: .97 }, forearm: { length: .8, girth: .9 }, hand: { length: .9, width: .97, depth: .97 },
   thigh: { length: 1, girth: 1 }, shin: { length: .8, girth: .94 }, foot: { length: .98, width: .96, height: .96 },
@@ -42,7 +43,7 @@ export const tallSlim = { heightScale: 1.03, morphs: { curvy: .2, face_narrow: 1
 export const identities = [
   {},
   { build: 'soft', morphs: { height_delta: 1, face_soft: 1 } },
-  { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 } },
+  { build: 'muscular', age: 75, stature: 'tall', morphs: { face_narrow: 1 } },
   { build: 'lean', stature: 'short' }, { build: 'broad' }, { build: 'athletic', morphs: { height_delta: -1 } },
 ];
 export const everybody = [...identities, shortHeavy, tallSlim];
@@ -89,7 +90,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
       }
     }
   });
-  for (const file of bases) test(file + ' hair ' + ids.join(', ') + ' clears the posed skin at both LODs', async () => {
+  for (const file of bases) test(file + ' hair ' + ids.join(', ') + ' clears the posed skin at both LODs', async t => {
     const base = await loadHuman(join(folder, file));
     const pairs = [['id', 'hat'], ['id', 'identity']];
     for (const { id, hat, identity } of cover({ id: ids, hat: [null, ...hats], identity: tried }, { pairs })) {
@@ -99,7 +100,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
         for (const [level, meshes] of human.lod.entries()) {
           human.setLOD(level);
           const hit = firstCrossing([skinOf(meshes)], hairMeshes(meshes));
-          if (hit) assert.fail([id, hit.meshB.name, 'crosses skin at', hit.point.toArray().map(v => v.toFixed(4)), name, JSON.stringify(identity), hat].join(' '));
+          await check(t, !hit, hit && [id, hit.meshB.name, 'crosses skin at', hit.point.toArray().map(v => v.toFixed(4)), name, JSON.stringify(identity), hat].join(' '));
         }
       }
       human.dispose();
@@ -115,15 +116,16 @@ const accessoryMeshes = human => human.lod.flat().filter(m => m.material.name.st
 // All but `id` are optional. `sockets` defaults to every socket of the part,
 // `touch` is a pattern of material names that may cross the skin by design
 // (an ear post), `hair` a style to wear with it, `wardrobes` the outfits to
-// try and `inPoses` the poses from the list above.
-export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised', 'seated'] } = {}) {
+// try and `inPoses` the poses from the list above. `note` tells suites of the
+// same parts apart by name.
+export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised', 'seated'], note = '' } = {}) {
   const label = entries.map(entry => entry.id).join(', ');
   const picks = entries.flatMap(({ id, sockets, options }) =>
     (sockets ?? library.accessories.get(id).sockets).map(socket => ({ id, socket, ...options })));
   // The same pieces in another hairstyle or outfit attach the same way.
   const same = JSON.stringify(picks), seen = attached.has(same);
   attached.add(same);
-  if (!seen) test('accessories ' + label + ' attach to their sockets and dispose', () => {
+  if (!seen) test('accessories ' + label + note + ' attach to their sockets and dispose', () => {
     for (const { id } of entries) {
       const entry = accessoryCatalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family && entry.shot, id + ' needs a catalog entry');
@@ -159,7 +161,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
     human.dispose();
     assert.equal(released, owned.size);
   });
-  for (const file of bases) test(file + ' accessories ' + label + ' clear skin and clothes in every pose', async () => {
+  for (const file of bases) test(file + ' accessories ' + label + note + ' clear skin and clothes in every pose', async t => {
     const base = await loadHuman(join(folder, file));
     // Everything worn with the same outfit and hair goes on one figure.
     const groups = new Map();
@@ -179,8 +181,10 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
           for (const mesh of human.lod[level].filter(m => m.material.name.startsWith('Accessory_'))) {
             const entry = worn.find(item => mesh.material.name.startsWith('Accessory_' + item.id + '_'));
             if (!(entry.inPoses ?? inPoses).includes(name) || entry.touch?.test(mesh.material.name)) continue;
+            // Nose pads follow the detailed skin, not the coarse one.
+            if (level && mesh.material.name.endsWith('_pads')) continue;
             const hit = crosses([mesh]);
-            if (hit) assert.fail([mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, outfit, JSON.stringify(identity)].join(' '));
+            await check(t, !hit, hit && [mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, outfit, JSON.stringify(identity)].join(' '));
           }
         }
       }

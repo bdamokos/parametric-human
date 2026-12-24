@@ -543,7 +543,7 @@ function shape(grasp) {
       return { type, strength, directions, grip };
     }
     case 'flat_palm': case 'open_support': case 'relaxed': case 'pinch': return { type, strength };
-    case 'cylinder': return { type, strength, radius };
+    case 'cylinder': return { type, strength, radius, bar: grasp.bar };
     default: throw new RangeError('Unknown grasp ' + type);
   }
 }
@@ -563,6 +563,7 @@ function poseDigits(arm, grasp) {
   else if (type === 'cylinder') {
     const radius = grasp.radius / v().setFromMatrixScale(arm.hand.matrixWorld).x;
     values = fitDigits(model, 'cylinder', makeRoom(model, preparedWrap(model, radius) ?? wrapped(model, radius)));
+    if (grasp.bar) values = closedOn(arm, values, grasp);
   }
   else if (type === 'relaxed') values = restingHand(model);
   else values = anglesOf(model, known(model, presets[type].angles));
@@ -619,6 +620,30 @@ function hold(arm, grasp) {
   }
   model.apply(fit.values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
   return driven(model);
+}
+
+// The ready grasps are for a bar straight across the palm. One that lies aslant
+// needs its own angle in every finger. `bar` is { at, axis } from the wrist, as
+// parts across the palm, out of it and along the fingers.
+const aslant = new WeakMap();
+function closedOn(arm, values, { radius, bar }) {
+  const { model, dir, normal } = arm, skin = model.complete && handSkin(model.skeleton, model.side);
+  if (!skin?.members.every(list => list.length)) return values;
+  const scale = v().setFromMatrixScale(arm.hand.matrixWorld).x, key = [radius, scale, ...bar.at, ...bar.axis].map(x => x.toFixed(5)).join();
+  let fits = aslant.get(model);
+  if (!fits) aslant.set(model, fits = new Map());
+  if (!fits.has(key)) {
+    const across = cross(dir, normal), own = ([x, y, z]) => across.clone().multiplyScalar(x).addScaledVector(normal, y).addScaledVector(dir, z);
+    const at = own(bar.at).divideScalar(scale), axis = own(bar.axis).normalize(), from = v(), to = Float64Array.from(values);
+    const distance = (P, i) => {
+      from.set(P[i], P[i + 1], P[i + 2]).sub(at);
+      const far = from.addScaledVector(axis, -from.dot(axis)).length() || 1e-9;
+      return { gap: far - radius / scale, normal: from.divideScalar(far).toArray() };
+    };
+    relax(skin, to, values, [], { steps: 40, stride: .08, loose: 1.5, object: { distance, held: DIGITS.map((_, i) => i), round: true } });
+    fits.set(key, to);
+  }
+  return fits.get(key);
 }
 
 export function solveFingerGrasp(skeleton, side, grasp = 'relaxed') {

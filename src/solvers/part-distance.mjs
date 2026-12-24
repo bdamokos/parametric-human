@@ -30,14 +30,16 @@ function shell(part) {
     }
   };
   const gaps = new Float64Array(3), walls = new Float64Array(9);
+  const radius = part.cornerRadius ?? 0;
   if (part.half) return (px, py, pz, out) => {
     const dx = px - cx, dy = py - cy, dz = pz - cz;
     for (let i = 0; i < 3; i++) {
       const s = dot(axes[i], dx, dy, dz), sign = s < 0 ? -1 : 1;
-      gaps[i] = Math.abs(s) - part.half[i];
+      gaps[i] = Math.abs(s) - part.half[i] + radius;
       for (let k = 0; k < 3; k++) walls[3 * i + k] = sign * axes[i][k];
     }
     join(out, 3, gaps, walls);
+    out[0] -= radius;
   };
   const line = part.horizontal ? x : y, faces = [];
   if (part.type === 'prism') {
