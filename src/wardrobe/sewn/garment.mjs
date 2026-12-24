@@ -1,14 +1,14 @@
 // Clothes sewn from flat patterns and simulated once on the body, at build
 // time. The file holds the cloth as it hangs on a standing figure, in the bind
-// pose. A motion then says how it follows the joints.
+// pose. A few steps then move it with the joints.
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { contract } from '../../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../../garment.mjs';
 import { motionStates } from '../../shared/cloth.mjs';
 import { waist } from '../patterns.mjs';
 import { textile } from '../textiles.mjs';
-import { motions } from './motions.mjs';
 import { comeToRest } from './rest.mjs';
+import { steps } from './steps.mjs';
 
 const views = { f32: Float32Array, u32: Uint32Array, u16: Uint16Array, i16: Int16Array, u8: Uint8Array, i8: Int8Array };
 
@@ -52,7 +52,7 @@ function covered(points, normals, { position, inset }, cloth, sleeve) {
   });
 }
 
-export function sewn({ kind, weave, color, motion: usual = 'shapes', long = false }) {
+export function sewn({ kind, weave, color, long = false }) {
   return {
     slots: ['top'],
     install({ figure, options, own }) {
@@ -77,12 +77,12 @@ export function sewn({ kind, weave, color, motion: usual = 'shapes', long = fals
         restore.push(hideCovered(body, i => depth[i] > .03, { tuck: i => Math.min(.012, .3 * depth[i]) }));
       }
       const garment = { mesh, header, arrays, rest: arrays.position, restNormal: arrays.normal, long, cloth: drawn };
-      const motion = motions[options.motion ?? usual]?.(figure, garment);
+      const motion = steps(figure, garment);
       mesh.userData.sewn = true;
-      const { position, normal } = geometry.attributes, rests = motion?.rests ?? true, state = motionStates.get(figure);
+      const { position, normal } = geometry.attributes, state = motionStates.get(figure);
       let settle, posed;
       function comeDown() {
-        if (rests) (settle ??= comeToRest(figure, garment, waist(figure), motion?.hangs ?? true))();
+        (settle ??= comeToRest(figure, garment, waist(figure)))();
         position.needsUpdate = normal.needsUpdate = true;
       }
       // Runs when the arms are in place. In motion the trousers still move
@@ -90,25 +90,22 @@ export function sewn({ kind, weave, color, motion: usual = 'shapes', long = fals
       function hang() {
         position.array.set(garment.rest);
         normal.array.set(garment.restNormal);
-        // A motion that solves every step on its own need not do so twice.
-        if (!(state.owner && motion?.alone)) motion?.pose(0);
+        motion.pose();
         posed ??= [position, normal].map(({ array }) => new Float32Array(array.length));
         posed[0].set(position.array);
         posed[1].set(normal.array);
         if (!state.owner) comeDown();
       }
-      state.swing = (seconds, still) => {
+      state.swing = () => {
         position.array.set(posed[0]);
         normal.array.set(posed[1]);
-        motion?.step?.(seconds, still);
         comeDown();
       };
-      figure.sewn = { garment, motion };
+      figure.sewn = { garment };
       return {
         drape() {},
         sleeves: { hang, release() {} },
         dispose() {
-          motion?.dispose?.();
           for (const undo of restore.reverse()) undo();
         },
       };
