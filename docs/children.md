@@ -30,7 +30,7 @@ Each age has a base of its own, with the head, limbs and trunk of that age. A ba
 | `colors` | `{ top, trim, bottom, feet, sole }` as `#rrggbb` |
 | `hair` | A name from `childHair`, or `{ id, color }` |
 | `skinHex`, `irisHex` | Any colour |
-| `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults |
+| `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults. Children have wide eyes: `eye_opening` is 0.5 unless you set it |
 | `skin` | [Traits of the skin](skin.md#traits-of-a-person). A child’s has less shine and finer pores unless you say otherwise |
 | `stature` | Metres. Defaults to today’s mean for the age and scales the whole figure, up to 25% either way |
 | `pose` | As for [adults](../CONTRACT.md#pose-entries) |
