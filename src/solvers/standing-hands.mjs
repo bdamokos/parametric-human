@@ -107,7 +107,7 @@ export const HAND_USES = {
   crossed: {
     on: 'spine_03',
     folds: true,
-    shoulder: { lift: 0, protract: 13 },
+    shoulder: { lift: -3, protract: 11 },
     manners: { tucked: ['tuck', 'hold'], both: ['tuck', 'tuck'] },
     seconds: 2,
     // How far the arms loosen when they shift a little.
