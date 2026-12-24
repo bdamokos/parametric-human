@@ -203,14 +203,16 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
         shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + lean.z * lean.z);
       }
     }
+    // Every burst of a laugh tosses the shoulders and bends the trunk forward.
+    const jolt = finite(breath.jolt ?? 0);
     for (const [side, sign] of [['l', 1], ['r', -1]]) {
       const collar = joints['clavicle_' + side];
-      joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * finite(breath.lift) + sign * trunk.shrug + 5 * chest.up[side] };
+      joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * (finite(breath.lift) + jolt) + sign * trunk.shrug + 5 * chest.up[side] };
     }
     const spine = joints.spine ?? {};
     joints.spine = { ...spine, side: (spine.side ?? 0) + sway + trunk.side + away,
       lean: (spine.lean ?? 0) + .3 * gain * vary(94, .05, 1.6) + 60 * lean.z - 120 * chest.z
-        - 120 * finite(breath.lift) - 35 * finite(breath.abdomen),
+        - 120 * finite(breath.lift) - 35 * finite(breath.abdomen) + 250 * jolt,
       ...trunk.bend && { bend: (spine.bend ?? 0) + trunk.bend }, twist: (spine.twist ?? 0) + .5 * gain * vary(95, .05, .8) + trunk.twist + turn };
     // An explicit world target must retain automatic head aim. Even an
     // empty head entry would disable it in the pose bridge.

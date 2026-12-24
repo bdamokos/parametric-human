@@ -34,7 +34,7 @@ Cycles defaults to CPU and 72 samples. Set `PLATE_DEVICE` to a backend such as `
 - **Expression.** In panel 30, each eye’s local +Y axis must point within 0.005° of `[0.42, 1.77, 0.92]` metres. The label rounds to two decimals. The last five panels sample [expression scores](facial-expression.md).
 - **Optics.** Only `pupilSize` changes across the three close-ups. The ratio is the one seen through the cornea.
 - **Build.** Camera, clothing and pose stay fixed. Joint studies use the original triangles, neutral shading and raking light. Coincident skin vertices share normals across UV seams.
-- **Stature.** Projection scale stays fixed while stature, age and hair tint vary together. The age key changes facial shape.
+- **Stature.** Projection scale stays fixed while stature, age and hair tint vary together. Age changes the face, skin, hair and stance.
 - **Level.** Dressed scenes use `preview`.
 
 ## Style sheets
