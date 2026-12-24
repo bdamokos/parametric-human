@@ -242,8 +242,10 @@ export function solveLips(level, weights, jaw, maps) {
     up[1][j] = held[j] * min(12, h + .15 - profile[crest + 2]);
   }
   for (let j = 0; j < COLUMNS; j++) for (const side of [0, 1]) {
-    // The flesh behind a tucked lip gives way by itself.
-    for (let k = side && held[j] ? SEAM - 2 : 0; k < SEAM + 3; k++) {
+    // The flesh behind a tucked lip gives way by itself. So does the bottom of
+    // the shallow pocket behind a child's lip: were it to carry the lip along,
+    // the lower one would stand in front of the upper one.
+    for (let k = side && held[j] ? SEAM - 2 : maps.spaced ? 3 : 0; k < SEAM + 3; k++) {
       const q = slot(side, j, k), x = profile[q], a = profile[q + 1] + side * back[j], h = profile[q + 2] + up[side][j];
       const upper = inside(maps.upper, -1, x, a, h);
       if (upper && !(side && upper.away < upper.forward)) forward[side][j] = max(forward[side][j], min(6, upper.forward));
