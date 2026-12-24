@@ -11,7 +11,7 @@ import { assembleHuman, hairStrands } from '../../src/index.mjs';
 import { assembleChild } from '../../src/children/index.mjs';
 import { loadChild, loadHuman } from '../../src/node/index.mjs';
 import { saveStrands } from './freeze.mjs';
-import { eachSurface } from './surfaces.mjs';
+import { eachSurface, splitMetal } from './surfaces.mjs';
 import { scenes } from './children-scenes.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
@@ -55,26 +55,9 @@ function snapshot(figure) {
       film: mesh.userData.film?.surface };
     if (m.map) surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap), srgb: m.map.colorSpace === 'srgb',
       alpha: m.transparent, cutoff: m.alphaTest, bump: m.bumpScale, fabric: m.map.name === 'Cotton', uv: [...g.attributes.uv.array] };
-    meshes.push(...m.metalnessMap && g.attributes.metalness ? hardware(surface, g.attributes.metalness) : [surface]);
+    meshes.push(...splitMetal(surface, mesh));
   });
   return meshes;
-}
-
-// Cloth and its buttons share a mesh, and a vertex attribute tells them apart.
-// The renderer takes one amount of metal for each surface.
-function hardware(surface, metalness) {
-  const metal = [], cloth = [];
-  for (let i = 0; i < surface.indices.length; i += 3) {
-    const face = surface.indices.slice(i, i + 3);
-    (face.some(k => metalness.getX(k) > .4) ? metal : cloth).push(...face);
-  }
-  const parts = [{ ...surface, indices: cloth, metal: 0 }];
-  if (metal.length) {
-    const ids = [...new Set(metal)], place = new Map(ids.map((id, i) => [id, i])), pick = (array, n) => ids.flatMap(i => array.slice(n * i, n * i + n));
-    parts.push({ ...surface, positions: pick(surface.positions, 3), colors: pick(surface.colors, 4), indices: metal.map(i => place.get(i)), metal: .8,
-      ...surface.maps && { maps: { ...surface.maps, uv: pick(surface.maps.uv, 2) } } });
-  }
-  return parts;
 }
 
 // A plain mesh of the set, such as a wall or a bench.

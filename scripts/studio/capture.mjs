@@ -10,7 +10,7 @@ import { loadHuman } from 'parametric-human/node';
 import { tattoo } from 'parametric-human/examples/tattoo';
 import { jewellery } from 'parametric-human/examples/jewellery';
 import { solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
-import { eachSurface } from './surfaces.mjs';
+import { eachSurface, splitMetal } from './surfaces.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
 mkdirSync(out, { recursive: true });
@@ -95,7 +95,7 @@ function capture(name, family, recipe, settings = {}) {
         srgb: m.map.colorSpace === 'srgb', alpha: m.transparent, cutoff: m.alphaTest,
         bump: m.bumpScale, fabric: m.map.name === 'Cotton', uv: [...g.attributes.uv.array] };
     }
-    meshes.push(surface);
+    meshes.push(...splitMetal(surface, mesh));
   });
   const centre = typeof target === 'function' ? target(h).toArray() : target ?? [0, .89, 0];
   const frame = { centre, meshes, orthographic: Boolean(study) || name.startsWith('stature-'), az: 0, el: 3, height: 2, width: 650, pixels: 1440, ...camera };
