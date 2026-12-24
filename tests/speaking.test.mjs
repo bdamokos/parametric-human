@@ -93,13 +93,17 @@ test('speech blinks where a phrase ends or before its main word, on top of the m
   for (let t = 0; t < plan.end; t += .02) assert.ok(lids(t).blink === 1 && lids(t).expr_brow_raise >= .2);
 });
 
-test('glances leave a target for a moment and come back to it', () => {
+test('glances turn the eyes away from a target for a moment', () => {
   for (let seed = 0; seed < 20; seed++) {
     const plan = planSpeech(sounds, { seed }), mixer = createChannelMixer({ layers: { look: {}, speech: { priority: 1 } } }), target = [0, 1.6, 2];
     mixer.claim('look', { channels: ['gaze'], at: -5 });
     const speech = claimSpeech(mixer, plan, { glances: true }), look = { gaze: { target } };
-    const held = t => mixer.mix(t, {}, { speech: speech.frame, look }).gaze?.weight ?? 0;
-    for (const { from, until } of plan.face.glances) assert.ok(held((from + until) / 2) < .01 && held(from - .05) > .99 && held(until + .2) > .99);
-    assert.ok(held(plan.end) > .99);
+    const aside = t => {
+      const { gaze } = mixer.mix(t, {}, { speech: speech.frame, look });
+      assert.deepEqual([gaze.target, gaze.weight], [target, 1]);
+      return Math.abs(gaze.eyeOffset?.yaw ?? 0);
+    };
+    for (const { from, until } of plan.face.glances) assert.ok(aside((from + until) / 2) >= 8 && aside(from - .05) < .01 && aside(until + .2) < .01);
+    assert.ok(aside(plan.end) < .01);
   }
 });

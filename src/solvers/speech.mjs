@@ -434,7 +434,7 @@ export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause =
   const claims = spans.map(({ start, end }) => mixer.claim(layer, { channels: ['mouth'], at: at + start - .32, until: at + end + .08, fadeOut: .5, ...options }));
   if (face) claims.push(...spans.map(({ start, end }) => mixer.claim(layer, { ...options, channels: ['brows', 'eyelids'], at: at + start - .32, until: at + end + .3, fadeOut: .5, mode: 'add' })));
   const { glances: aside } = timeline.face;
-  if (glances) claims.push(...aside.map(({ from, until }) => mixer.claim(layer, { fadeIn: .08, fadeOut: .1, ...options, channels: ['gaze'], at: at + from, until: at + until })));
+  if (glances) claims.push(...aside.map(({ from, until }) => mixer.claim(layer, { fadeIn: .08, fadeOut: .1, ...options, channels: ['gaze'], at: at + from, until: at + until, mode: 'add' })));
   const frame = t => {
     const mouth = sampleViseme(timeline, t - at);
     const eyes = glances && aside.findLast(({ from }) => at + from <= t);
