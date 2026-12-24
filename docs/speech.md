@@ -61,7 +61,7 @@ Time that no sound claims is a pause, and the mouth rests.
 
 ### The burst of p, b and m
 
-People see a *p*, *b* or *m* most clearly when the lips part, and that is the moment the sound bursts out. Engines and aligners put the end of these sounds up to 0.06 s later. If you have the sound as well as its times, let `hearSpeech` find the burst in it:
+People see a *p*, *b* or *m* most clearly when the lips part, and that is the moment the sound bursts out. Engines and aligners put the end of these sounds up to 0.06 s later, and other sounds a few hundredths off too. If you have the sound as well as its times, let `hearSpeech` listen for them:
 
 ```js
 import { hearSpeech, planSpeech, readSpeech } from 'parametric-human/solvers';
@@ -72,7 +72,7 @@ function planVoice({ alignment }, samples, sampleRate) {
 }
 ```
 
-It returns the same segments, with a `burst` in seconds for each *p*, *b* and *m* whose release it can hear. You can also set `burst` yourself. Without one, the lips part at 72% of a *p* or *b* and at 90% of an *m*. Both shares are set by hand. In five recordings of [BEAT](https://arxiv.org/abs/2203.05297) the burst came at 74% of *p* and *b* and at 95% of an *m* before an open sound, in the median of 190 bursts. A recording fitted to its text gets its bursts by itself.
+It returns the same segments with each border moved by up to 0.1 s to where the recording has it, and with a `burst` in seconds for each *p*, *b* and *m* whose release it can hear. Times that don't fit the recording at all come back unchanged. You can also set `burst` yourself. Without one, the lips part at 72% of a *p* or *b* and at 90% of an *m*. Both shares are set by hand. In five recordings of [BEAT](https://arxiv.org/abs/2203.05297) the burst came at 74% of *p* and *b* and at 95% of an *m* before an open sound, in the median of 190 bursts. A recording fitted to its text gets its bursts by itself.
 
 `spell(text, language)` gives the IPA of a text by spelling rules. Write numbers and signs such as `&` and `%` as words. A word that the rules can't read, such as one in another script, throws an error that names it. In a list of timed words it gets plain syllables instead, so that one number doesn't stop a whole transcript. Hungarian and Vietnamese follow their spelling closely. English and French have many exceptions, so prefer the phonemes of your voice, or a tool such as [espeak-ng](https://github.com/espeak-ng/espeak-ng), which writes IPA for over a hundred languages.
 

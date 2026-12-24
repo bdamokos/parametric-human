@@ -80,6 +80,15 @@ test('a short vowel opens the lips between two consonants that need them', () =>
   }
 });
 
+test('lips wait for the end of ng, and the mouth is open soon after they part', () => {
+  const plan = planSpeech([['ŋ', 0, .07], ['b', .07, .1], ['ˈa', .1, .28], ['s', .28, .4]].map(([phoneme, start, end]) => ({ phoneme, start, end, ...phoneme === 'b' && { burst: .095 } })));
+  const at = t => sampleViseme(plan, t).morphs, times = Array.from({ length: 200 }, (_, i) => i / 500);
+  assert.ok(at(.035).expr_lip_seal < .3, 'closes in the middle of ng');
+  assert.ok(Math.max(...times.map(t => at(t).expr_lip_seal)) > .99, 'closes for b');
+  const open = t => at(t).jaw_open * (1 - at(t).expr_lip_seal), most = Math.max(...times.map(open));
+  assert.ok(open(.17) > .9 * most, ['opens late', open(.17), most].join(' '));
+});
+
 test('vowels open less when speech is fast or mumbled', () => {
   const open = (tempo, effort) => {
     const plan = planSpeech(utter('tatatatata', { tempo }), { effort }), { start, end } = plan.sounds[5];
