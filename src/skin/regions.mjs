@@ -23,8 +23,13 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function face(s, y, light, melanin, red, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
-  // The border of the red, which narrows to the corners faster than an ellipse.
-  const along = max(0, 1 - (d / .072) ** 2), lips = smooth(.0045, -.0025, y < .582 ? .582 - .035 * along ** .8 - y : y - .582 - .036 * along ** .6) * smooth(.076, .066, d);
+  // The border of the red, softened over ~0.7 mm and narrowing cleanly towards the corners.
+  const along = max(0, 1 - (d / .072) ** 2), lips = smooth(.0075, -.0035, y < .582 ? .582 - .034 * along ** .8 - y : y - .582 - .035 * along ** .6) * smooth(.076, .064, d);
+  // The base diffuse map already bakes fair-skin vermilion into the lip zone.
+  // Replace part of it linearly with the same mask so dark skin gets a darker upper lip
+  // and a distinct warm-pink lower lip without ever dipping into beige putty.
+  const span = max(0, 1 - (d / .078) ** 2), mouth = smooth(1.8, .4, y < .582 ? (.582 - y) / (.034 * span ** .4 + .004) : (y - .582) / (.034 * span ** .6 + .004)) * smooth(.084, .068, d);
+  const dark = smooth(.5, 1.7, melanin), lower = smooth(.576, .592, y), upper = 1 - lower, rim = 4 * mouth * (1 - mouth), centre = smooth(.062, .016, d);
   const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
   const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
   const cheek = bell(d, .125, .055) * bell(y, .455, .06), medial = bell(d, .075, .03) * bell(y, .43, .05);
@@ -39,15 +44,19 @@ function face(s, y, light, melanin, red, out) {
   Object.assign(out, {
     pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin + .38 * upperLip - .1 * scalp),
     lines: max(.62 * lids, open * (.33 + .08 * forehead + .33 * below + .06 * side)),
-    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .7 * upperLip) + .22 * lids,
+    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .7 * upperLip) + .22 * lids - .5 * mouth * smooth(.4, .8, mouth),
     fuzz: open * (1 - .9 * nose) * min(1, .34 + .5 * jaw + .4 * side + .3 * upperLip + .12 * forehead) + .5 * ear,
     thin: .04 + .94 * ear + .5 * wing + .28 * tip + .3 * lids + .22 * lips,
     freckle: open * min(1, .25 + .9 * cheek + .9 * medial + .8 * bell(d, 0, .05) * bell(y, .42, .06) + .4 * forehead) * (1 - .8 * below) * smooth(.04, .12, y),
     mole: open * (1 - .8 * nose) * smooth(1.15, 1.6, hypot(d / .066, (y - .582) / .04)),
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
-    melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek + .04 * melanin * forehead + .12 * melanin * (.5 - red) * lips,
-    blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead + (.24 + .14 * light) * (.35 + 1.3 * red) * lips + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
+    melanin: (.055 * under + .05 * corner + .035 * lids + .028 * bell(y, .6, .06) * bell(d, .08, .03)) * (1 + .45 * melanin) + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) - .012 * cheek + .04 * melanin * forehead
+      + .10 * melanin * (.5 - red) * mouth * (1 - dark)
+      + dark * melanin * (mouth * (.14 * upper - .09 * lower * centre + .04 * (.5 - red)) + .04 * rim),
+    blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead
+      + mouth * lerp(-.42 + (.26 + .14 * light) * (.35 + 1.15 * red), -.60 + upper * (.16 + .14 * red) + lower * (.34 + .23 * red) * (.7 + .3 * centre), dark)
+      + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
     // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
     palm: 0,

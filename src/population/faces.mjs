@@ -24,7 +24,7 @@ const SEX = {
 // One standard deviation in units of a trait, from the same survey where it
 // measures the trait. Large ones level off towards the end of the range.
 const SPREAD = { lips: .8, brow_height: .7, mouth_width: .5, jaw_width: .5, chin_height: .6, nose_width: .6, nose_length: .75, nose_projection: .75, eye_distance: .65, eye_tilt: .7, usual: .55 };
-const levelled = x => x / (1 + x ** 4) ** .25;
+const levelled = x => x / (1 + abs(x) ** 2.6) ** (1 / 2.6);
 // `face_narrow` by sex: mean at a body mass index of 25, change with every
 // point of it, and spread. Cheeks and jaw widen with body mass as they do in
 // ANSUR II and in the NIOSH survey.
@@ -42,7 +42,7 @@ const NARROW = { female: [.25, -.055, .25], male: [.45, -.06, .25] };
 const LOOK = {
   broad: { nose_root: -.9, nose_bridge: -.55, nose_projection: -.5, nose_width: .5, nose_hump: -.4, eye_depth: -.75, eye_distance: .4, eye_opening: -.2, eye_tilt: .2, lid_crease: -.45, lid_hood: .2, brow_ridge: -.6, cheekbones: .5, mouth_projection: .3 },
   folded: { inner_fold: 1.35, lid_crease: -.45, lid_hood: .2, eye_width: -.3, eye_tilt: .15 },
-  coiled: { nose_width: .8, nose_length: -.5, nose_root: -.3, nose_wings: .3, lips: .8, lip_balance: .3, mouth_projection: .3, eye_width: .4 },
+  coiled: { nose_width: .8, nose_length: -.5, nose_root: -.3, nose_wings: .3, lips: .55, lip_balance: -.15, mouth_projection: .15, eye_width: .4 },
 };
 function meansOf(own, look, weight) {
   const mean = { ...own };
@@ -83,19 +83,19 @@ const KIND = {
 };
 const KINDS = ['inner_fold', 'brow_arch', 'lip_balance', 'mouth_corners', 'ear_angle', 'forehead_slope', 'cheek_fold'];
 const KIND_MEAN = {
-  female: { eye_opening: .05, lid_crease: .3, brow_thickness: -.55, brow_arch: .35, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.7, ear_size: -.25, lip_bow: .1 },
-  male: { eye_opening: 0, lid_crease: .15, lid_hood: .15, brow_thickness: .4, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
+  female: { eye_opening: .05, lid_crease: .3, brow_thickness: -.55, brow_arch: .35, lip_balance: -.15, mouth_corners: .1, nose_hump: -.15, forehead_slope: -.15, jaw_angle: -.35, ear_size: -.25, lip_bow: .1 },
+  male: { eye_opening: 0, lid_crease: .15, lid_hood: .15, brow_thickness: .4, lip_balance: -.15, mouth_corners: .1, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
 };
-const KIND_SPREAD = { brow_arch: .65, mouth_corners: .7, lip_seam: .8, lip_balance: .8, eye_opening: .45, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
+const KIND_SPREAD = { brow_arch: .65, mouth_corners: .55, lip_seam: .6, lip_balance: .55, eye_opening: .45, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
 // How far brows rise outwards on average, and how much of that the base already has.
 const SLANT = { female: [.1, 0], male: [.55, .5] };
-// Expressions a face has at rest: calm and attentive, never staring, startled or scowling.
-const SMILE = { female: .195, male: .175 };
+// Expressions a face has at rest: calm and attentive, never staring, startled, puckered or scowling.
+const SMILE = { female: .13, male: .11 };
 const restOf = sex => [
-  [['expr_smile_social_l', 'expr_smile_social_r'], SMILE[sex], [], 0, .5],
-  [['expr_brow_raise'], .1, ['expr_brow_furrow'], .035, .4],
+  [['expr_smile_social_l', 'expr_smile_social_r'], SMILE[sex], [], 0, .4],
+  [['expr_brow_raise'], .09, ['expr_brow_furrow'], .035, .4],
   [[], 0, ['expr_lid_tighten'], .18, -.15],
-  [['expr_lip_pucker'], .08, ['expr_lip_press'], .16, 0],
+  [['expr_lip_pucker'], .025, ['expr_lip_press'], .12, -.15],
 ];
 
 export function kindOf(sex, random, bmi = 25, look = {}) {
@@ -112,6 +112,7 @@ export function kindOf(sex, random, bmi = 25, look = {}) {
     face[name] = +levelled((mean[name] ?? 0) + (KIND_SPREAD[name] ?? KIND_SPREAD.usual) * ((sum[name] ?? 0) + own)).toFixed(2);
   }
   if (face.eye_opening > .35) face.eye_opening = .35;
+  if (face.lip_balance > .25) face.lip_balance = .25;
   for (const [up, high, down, low, middle] of restOf(sex)) {
     const x = middle + normal(), w = +((x > 0 ? high : low) * Math.min(abs(x) / 1.8, 1)).toFixed(3);
     for (const name of x > 0 ? up : down) if (w) morphs[name] = w;

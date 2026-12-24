@@ -50,7 +50,7 @@ export function featureFields(value, marks, centre) {
   const { lids, ear } = marks, over = heightOf(lids.upper), under = heightOf(lids.lower);
   const lobe = mm(ear.lobe), skull = ear.skull * 1000, corner = ear.corner * 1000;
   // How far back the eye sits, and how far forward the mouth.
-  const sunk = -(v.eye_depth < 0 ? 1.1 : 2.5) * v.eye_depth, jut = 3.4 * v.mouth_projection;
+  const sunk = -(v.eye_depth < 0 ? 1.1 : 2.5) * v.eye_depth, jut = 2.0 * v.mouth_projection;
   // Narrowing a face pulls the lid margins apart vertically; restore normal resting aperture when stretched.
   const gap = max(0, over(0) - under(0) - 8.1);
   // A heavy upper hood drops the fold while positive eye_opening lifts the margin into a stare; couple them.
@@ -114,16 +114,22 @@ export function featureFields(value, marks, centre) {
   function lips(x, wide, y, z, out) {
     const h = y - parting[1], side = sign(x), near = bell(z - parting[2] - 4, 11);
     out[1] += .42 * v.lip_balance * h * sign(h) * hump(x / 19, h / 9) * near;
-    // The fuller lip also stands out further. The other one stays on the teeth.
-    out[2] += 1.6 * abs(v.lip_balance) * hump(x / 17, (h - 6 * sign(v.lip_balance)) / 4.5) * near;
+    // Keep upper-lip fullness from forming a forward shelf; lower lip can project softly.
+    const balOut = v.lip_balance > 0 ? .45 : .85;
+    out[2] += balOut * abs(v.lip_balance) * hump(x / 16, (h - 6 * sign(v.lip_balance)) / 4.5) * near;
     const border = upper[1] - parting[1] + 3.2;
     out[1] += v.lip_bow * bell(h - border, 3) * near * (1.3 * bell(wide - 5.8, 2.6) - 1.2 * bell(x, 2.6) - .5 * bell(wide - 14, 5));
     // Both lips bend together, so they stay closed.
     const seam = hump(h / 6, (z - parting[2]) / 16);
-    out[1] += v.lip_seam * seam * (.7 * bell(wide - 13, 5) - 1.3 * bell(x, 6.5));
+    out[1] += .5 * v.lip_seam * seam * (.7 * bell(wide - 13, 5) - 1.3 * bell(x, 6.5));
     const end = hump((wide - corner) / 7, h / 7, (z - parting[2] + 8) / 16);
-    out[1] += 2.2 * v.mouth_corners * end;
+    out[1] += (v.mouth_corners < 0 ? .95 : 1.15) * v.mouth_corners * end;
     out[2] += jut * hump(x / 25, h / 15, (z - parting[2]) / 24);
+    // Natural resting lip contour: soft two-lobe lower lip, slight upper-lip overlap, recessed corners.
+    const lower = smoothstep(-h, 0, 4) * bell(h + 5.5, 4.5) * near;
+    out[2] += lower * (.32 * bell(wide - 7.5, 4.5) - .55 * bell(x, 4.5));
+    out[2] += .32 * smoothstep(h, 0, 3.5) * bell(h - 4, 3.8) * bell(x, 12) * near;
+    out[2] -= 1.2 * hump((wide - corner) / 5.5, h / 5.5, (z - parting[2] + 6) / 10);
 
     // From the wing of the nose past the corner of the mouth.
     const from = [18.5, base[1] + 5], to = [corner + 9, parting[1] - 9], length = hypot(to[0] - from[0], to[1] - from[1]);
@@ -216,9 +222,8 @@ export function shapeBrows(value, points, skin, index, eye, rise) {
     }
     return front;
   };
-  // An arch peaks over the outer half of the eye. A straight brow loses its peak and lifts its tail, but its
-  // head stays where it was: with a raised head it looks sad.
-  const bow = u => .001 * arch * (arch > 0 ? 2.7 * bell(u - .66, .19) - 1.1 * bell(u, .22) - 1.9 * smoothstep(u, .82, 1) : 1.9 * bell(u - .5, .2) + .4 * bell(u, .2) - 2.2 * smoothstep(u, .7, 1)) + .0044 * slant * (u - .42);
+  // An arch peaks over the outer half of the eye. Keep heads level and outer tails lifted off a sad droop.
+  const bow = u => .001 * arch * (arch > 0 ? 2.2 * bell(u - .66, .19) - .9 * bell(u, .22) - 1.3 * smoothstep(u, .82, 1) : 1.7 * bell(u - .5, .2) + .3 * bell(u, .2) - 1.8 * smoothstep(u, .7, 1)) + .0038 * slant * (u - .42);
   return points.map(([x, y, z], i) => {
     const near = points.filter((p, j) => p[0] * x > 0 && abs(wides[j] - wides[i]) < .0025).map(p => p[1]), middle = (min(...near) + max(...near)) / 2;
     const u = (wides[i] - start) / (end - start);

@@ -89,8 +89,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     k = bell(w - ex - 1, 13) * bell(y + 19 + .16 * (w - ex) - .012 * (w - ex) ** 2, 3.2) * smoothstep(z, -20, -6) * (.5 * hollow + .7 * bags);
     dz -= 1.7 * k;
     k = near(54, mouthY + 14, -34, 14, 16, 24) * hollow;
-    dx -= 4.6 * k;
-    dz -= 3.2 * k;
+    dx -= 2.5 * k;
+    dz -= 1.8 * k;
 
     // The cheek slides down until the smile fold holds it. Under the nostrils the
     // lip is too thin to sink in.
@@ -99,22 +99,22 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     k = along * max(0, 1 - exp(-(off + .5) / 5)) * bell(max(0, off - 7), 11) * sag;
     dz += 4.4 * k;
     k = near(ex + 12, -38, -14, 17, 15, 26) * sag;
-    dy -= 2.6 * k;
+    dy -= 3.8 * k;
+    dz += 1.8 * k;
 
-    // The corner of the mouth turns down, and a fold runs from it to the jaw:
-    // the cheek hangs over it, the chin lies behind. It opens into a soft dip.
-    dy -= 1.5 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
+    // A fold runs from the corner of the mouth to the jaw without forcing a bitter downturn.
+    dy -= .45 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
     const [below, aside] = beside ? besideLine(corner, w, y) : [0, 0];
     k = beside ? smoothstep(below, 0, .3 * long) * (1 - smoothstep(below, .5 * long, 1.2 * long)) * max(0, 1 - exp(-(aside + .5) / 4.5)) * bell(max(0, aside - 5), 9) * front * min(sag, 1.4) * (1 - .7 * along) : 0;
     dz += 3.5 * k;
     dx += 1.5 * k;
-    // The jowl breaks the line of the jaw.
-    k = near(44, chinY + 13, mouthZ - 36, 13, 12, 22) * sag;
-    dy -= 7.5 * k;
-    dx += 3.4 * k;
+    // The jowl rounds forward gently along the jaw line.
+    k = near(38, chinY + 13, mouthZ - 30, 14, 12, 22) * sag;
+    dy -= 5.2 * k;
+    dx += 2.0 * k;
     // The skin below the chin fills the angle of the throat.
     k = bell(w, 26) * bell(y - chinY + 10, 15) * bell(z - lipZ + 54, 24) * sag;
-    dy -= 5 * k;
+    dy -= 3.8 * k;
     dz += 1.2 * k;
     // Two bands stand out on either side of the windpipe. They end where the skin
     // turns forward below the chin.
@@ -156,6 +156,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     k = bell(w - ex - 7, 11) * bell(y - 11.5, 4.4) * (1 - smoothstep(y, 14, 19)) * smoothstep(z, -30, -12) * smoothstep(r, 12.5, 16) * hood;
     dy -= 3.1 * k;
     dz += 1.7 * k;
+    // Let the inner brow head settle along with the outer peak so older brows stay level rather than worried.
+    dy -= 1.6 * bell(w - ex + 10, 12) * bell(y - 14.5, 5.5) * smoothstep(z, -24, -6) * hood;
     k = bell(w - ex + 1, 11) * bell(y + 13.5, 3.8) * smoothstep(z, -20, -6) * bags;
     dz += 2 * k;
     dy -= .7 * k;

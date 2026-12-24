@@ -184,8 +184,15 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
   const merged = { ...face, ...kind.face };
   if (merged.eye_opening - merged.brow_ridge > .8) merged.eye_opening = +(merged.brow_ridge + .8).toFixed(2);
-  // Lips from as pale as the skin around them to a deep red, paler on men.
-  const lips = +((kinds() + kinds()) * (sex === 'male' ? .33 : .45)).toFixed(2);
+  // Keep full lips, upper-lip balance and mouth projection from stacking into a single extreme beak.
+  const mouthLoad = Math.max(0, merged.lips) + Math.max(0, merged.lip_balance) + Math.max(0, merged.mouth_projection);
+  if (mouthLoad > 1.35) {
+    const scale = 1.35 / mouthLoad;
+    for (const k of ['lips', 'lip_balance', 'mouth_projection']) if (merged[k] > 0) merged[k] = +(merged[k] * scale).toFixed(2);
+  }
+  // Lips distinct from the surrounding skin, especially on dark tones where pale values read as putty.
+  const lipDraw = .5 * (kinds() + kinds());
+  const lips = +(tone >= 4 ? .38 + .42 * lipDraw : .18 + (sex === 'male' ? .5 : .68) * lipDraw).toFixed(2);
   if (features() < PARTED_RIGHT) hair.mirror = true;
   // Brows are darker than fair hair, and get thinner with age, more so in women.
   const beard = sex === 'male' ? facialHairOf(age, growth) : null, facialHair = beard && { id: beard, color: natural };

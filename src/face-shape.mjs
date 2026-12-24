@@ -112,18 +112,20 @@ export function fields(value, uneven, marks, eye) {
     dz += 5 * v.chin_projection * near([21, 12, 28], x, y, z, chin[1] + .012, lower[2] - .008) * MathUtils.smoothstep(parting[1] - y, .010, .030);
 
     k = near([17, 12, 30], wide, y, z, eye.y - .029, eye.z - .012, .05);
-    dx += 3.6 * v.cheekbones * k * toward;
-    dz += 2 * v.cheekbones * k;
+    dx += 3 * v.cheekbones * k * toward;
+    dz += 1.7 * v.cheekbones * k;
     // Cheeks fill or hollow beside the mouth. Its corners stay on the teeth, and
     // a hollow stays off the molars, which a smile pulls it against.
     k = near([14, 14, 26], wide, y, z, parting[1] + .010, parting[2] - .026, .042) * MathUtils.smoothstep(wide, v.cheeks < 0 ? .030 : .024, .042);
-    dx += 3.6 * v.cheeks * k * side;
-    dz += 2.4 * v.cheeks * k;
+    dx += (v.cheeks < 0 ? 2.6 : 3.4) * v.cheeks * k * side;
+    dz += (v.cheeks < 0 ? 1.7 : 2.3) * v.cheeks * k;
 
     k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
     dy += (v.lips < 0 ? 580 : 300) * (y - parting[1]) * v.lips * k;
-    // Thin lips lie flat on the teeth, they don't sink into them.
-    dz += (v.lips < 0 ? .4 : 1.5) * v.lips * k;
+    // Full lips roll smoothly with a soft two-lobe lower lip instead of a forward shelf.
+    const below = MathUtils.smoothstep(parting[1] - y, 0, .004);
+    const lobes = 1 + below * (.14 * bell(wide * 1000 - 7, 5) - .16 * bell(wide * 1000, 4.5));
+    dz += (v.lips < 0 ? .4 : .95 * bell(x * 1000, 14) * lobes) * v.lips * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
     dx += broad * aside(x, .025) * k;
     dy += .9 * v.mouth_tilt * aside(x, .025) * k;
