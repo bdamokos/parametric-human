@@ -17,7 +17,7 @@ const SIZE = .42, INNER = .8, WIDE = .6;                     // Lift of the arch
 const APART = .5, BLINKS = 1, LONG = 1.3;                    // Least time between two brow moves, two blinks, and before a blink within a phrase.
 const STANCE = { ahead: .2, takes: .5, brows: .3, lids: .25 }; // How far brows and lower lids go from phrase to phrase at most, and how fast.
 // Looks aside, about 17 a minute (30 speakers of BEAT): off between two phrases, and back in the next.
-const ASIDE = { often: .5, before: .25, lasts: .55, spread: .6, yaw: 8, up: 7, more: 5 };
+const ASIDE = { often: .6, before: .25, lasts: .55, spread: .6, yaw: 8, up: 7, more: 5 };
 const SQUEEZE = .2;                                          // Lower lids rise with lips spread wide.
 
 // Timed moves of brows and lids for `beats` and `phrases` of a plan. `brows` is
