@@ -243,7 +243,7 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     const rise = random() ** (low ? 4 : 2), tilt = .06 + (.3 + .65 * rise) * random(), spin = tau * random();
     // Shorten the tuft where the tucked rim turns sharply into the nape.
     const tuckShare = tuck ? behindEar(min(turn, tau - turn)) * smoothstep(t, .73, .88) : 0;
-    const size = (low ? 1.1 : 1) * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare);
+    const size = (low ? 1.1 : 1) * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare) * (mixed ? 1 - .45 * smoothstep(rise, .55, .9) : 1);
     const height = max(4 + .15 * size, reach * (body + (1 - body) * (.04 + (mixed ? .8 : .86) * rise)));
     // Towards the outline the tufts are thin, so that it ends in single hairs.
     const lane = mixed && height > .8 * reach ? 2 + i % 2 : [0, 1, 1, 2, 2, 3][i % 6];
@@ -265,12 +265,12 @@ function haze(hair, fit, low, random, depth, count) {
   for (let i = 0, n = low ? count >> 3 : count; i < n; i++) {
     const turn = i * 2.39996 + random(), t = .9 * sqrt((i + random()) / n), reach = depth(turn, t);
     if (reach < 12) continue;
-    const p = place(fit, turn, t, reach * (.76 + .2 * random())), normal = p.clone().sub(fit.centre).normalize(), spin = tau * random(), size = 6 + 14 * random() ** 1.5;
+    const p = place(fit, turn, t, reach * (.76 + .2 * random())), normal = p.clone().sub(fit.centre).normalize(), spin = tau * random(), size = 5 + 11 * random() ** 1.6;
     const side = normal.clone().cross(v(cos(spin), sin(spin) * .7, sin(spin))).normalize();
     const axis = side.clone().cross(normal).multiplyScalar(.9 * random()).add(normal).normalize();
-    strip(hair.cards, random, i % 4 ? 2 : 3, [0, .5, 1].map(s => ({
-      centre: p.clone().addScaledVector(axis, size * s), across: side.clone().multiplyScalar((.2 + .14 * random()) * size),
-    })));
+    // A few separate hairs each: a denser one would stand there like a leaf.
+    const half = (.3 + .25 * random()) * size;
+    strip(hair.cards, random, i % 5 ? 3 : 2, [0, 1].map(s => ({ centre: p.clone().addScaledVector(axis, size * s), across: side.clone().multiplyScalar(half) })));
   }
 }
 
@@ -827,13 +827,13 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
     const angle = abs(MathUtils.euclideanModulo(turn + PI, tau) - PI);
     const inset = .038 * behindEar(angle) * smoothstep(t, .76, .92) + .02 * templeTurn(angle) * smoothstep(t, .87, .96);
     // A cloud, not a ball: it swells and sinks a little from place to place.
-    return (50 + 14 * abs(d.x) + 6 * max(0, -d.z) + 3.5 * sin(5 * turn + 3 * t) * sin(9 * t) + 2.5 * sin(11 * turn - 7 * t)) * smoothstep(1 - t - inset, 0, lerp(.3, .44, smoothstep(cos(turn), .2, .9))) ** .8;
+    return (50 + 14 * abs(d.x) + 6 * max(0, -d.z) + 3.5 * sin(5 * turn + 3 * t) * sin(9 * t) + 2.5 * sin(11 * turn - 7 * t)) * smoothstep(1 - t - inset, 0, lerp(.27, .36, smoothstep(cos(turn), .2, .9))) ** .8;
   }
   cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   coils(crown, fit, low, generator(211), {
     depth, count: 280, radius: 4, pitch: 7.2, band: 4.2, splay: .75, core: .6, tufts: 3300, tuft: .68, overhang: .5, tuck: true, mixed: 1, shade: .34, bed: .88,
   });
-  haze(crown, fit, low, generator(811), depth, 1500);
+  haze(crown, fit, low, generator(811), depth, 3000);
   coilyEdge(crown, fit, low, { count: 3900, depth: 32 });
 }, { ...coily, cards: (studio, low) => nap(studio, low, true) });
 

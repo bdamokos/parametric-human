@@ -337,7 +337,7 @@ const softNape = (field, cover) => Object.assign(d => lerp(cover(d), .7 * smooth
 function cut({ field: reshape = field => field, ...spec }) {
   const build = ({ crown, lengths, fit, low, studio, figure, options }) => {
     const field = reshape(skinField(figure, fit, spec.seed, options.sideburn)), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
-    const { length, edge = a => .15 + .1 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
+    const { length, edge = a => .15 + .2 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
     if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1), beside: spec.beside } : {
       edge: spec.solid ?? (() => .05),
       height: (d, rim) => ((low || studio ? .85 : .93) + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
@@ -402,6 +402,9 @@ const strands = (id, color, studio, own) => strandMaterial(id, color, studio, ow
 const style = (id, { build, follicles }, options) => defineStyle(id, build, { strands, ...options, follicles });
 
 const tapered = (rim, short, long, band = .42) => short + (long - short) * smoothstep(rim, 0, band);
+// The nape is graduated over a longer way, or the hair above would end over it in a hem.
+const graded = (d, rim, short, long, band) => tapered(rim, lerp(short, 2, nape(d)), long, band + .3 * nape(d));
+const thinned = (d, rim) => lerp(1, .1 + .9 * smoothstep(rim, 0, .3) ** 1.5, nape(d));
 
 // An even clipper length straight on the skin, which shows through it. The
 // hairline thins out over a centimetre.
@@ -502,8 +505,8 @@ const texturedCrop = cut({
     return Object.assign(d => cover(d) * lerp(1, .3 + .7 * smoothstep(field.inside(d), 0, .22), nape(d)), cover);
   },
   density: (d, rim) => (1 - .5 * top(d)) * lerp(1, .02 + .98 * smoothstep(rim, 0, .36) ** 2, nape(d)),
-  length: (d, rim) => lerp(tapered(rim, lerp(6, 2, nape(d)), 17), 36 + 5 * sin(9 * d.x + 7 * d.z), blend(d)),
-  volume: (d, rim) => lerp(1 + .25 * tapered(rim, 6, 17), 9 - 2 * front(d), blend(d)),
+  length: (d, rim) => lerp(graded(d, rim, 6, 17, .42), 36 + 5 * sin(9 * d.x + 7 * d.z), blend(d)),
+  volume: (d, rim) => lerp(1 + .25 * graded(d, rim, 6, 17, .42), 9 - 2 * front(d), blend(d)),
   lift: d => lerp(.5, .6, top(d)),
   flick: d => 4 * top(d),
   over: (d, chance) => .02 + .14 * chance * chance * smoothstep(cos(turn(d)), .55, .9),
@@ -526,9 +529,9 @@ const sidePart = cut({
   beside: off(parting),
   count: 4000, seed: 67, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.72, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(parting(d)), .01, .1)),
-  density: d => 1 - .42 * top(d) * smoothstep(abs(parting(d)), .03, .12),
-  length: (d, rim) => lerp(tapered(rim, 4, 26, .5), parting(d) < 0 ? 70 : lerp(46, 32, parted(d)), top(d)),
-  volume: (d, rim) => lerp(1.2 + .15 * tapered(rim, 4, 26, .5),
+  density: (d, rim) => (1 - .42 * top(d) * smoothstep(abs(parting(d)), .03, .12)) * thinned(d, rim),
+  length: (d, rim) => lerp(graded(d, rim, 4, 26, .5), parting(d) < 0 ? 70 : lerp(46, 32, parted(d)), top(d)),
+  volume: (d, rim) => lerp(1.2 + .15 * graded(d, rim, 4, 26, .5),
     (4.5 + 1.5 * smoothstep(-parting(d), 0, .3) * (1 - smoothstep(-parting(d), .5, 1.1)) + 2.5 * front(d) * smoothstep(-parting(d), -.05, .25)) *
       flat(d, parting) * (1 + .1 * sin(31 * d.z + 9 * d.y)), top(d)),
   lift: d => lerp(.5, .3 + .25 * front(d) * smoothstep(-parting(d), -.1, .02), top(d)),
@@ -542,9 +545,9 @@ const crop = cut({
   beside: off(cropParting),
   count: 5000, seed: 131, stray: .14, even: .45, soft: .11, wisps: 260, down: 1700, layers: [.7, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(cropParting(d)), .01, .1)),
-  density: d => 1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12),
-  length: (d, rim) => lerp(tapered(rim, 5, 17, .45), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),
-  volume: (d, rim) => lerp(1 + .18 * tapered(rim, 5, 17, .45),
+  density: (d, rim) => (1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12)) * thinned(d, rim),
+  length: (d, rim) => lerp(graded(d, rim, 5, 17, .45), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),
+  volume: (d, rim) => lerp(1 + .18 * graded(d, rim, 5, 17, .45),
     (4.5 + 3 * front(d) * smoothstep(-cropParting(d), -.05, .25)) * flat(d, cropParting), top(d)),
   lift: d => lerp(.5, .3 + .35 * front(d) * smoothstep(-cropParting(d), -.1, .02), top(d)),
   flow: (d, off) => mix(fall(d, .6), mix(from(d, off), cropParting(d) < 0 ? v(1, .1, -.2 - .3 * front(d)) : closing(d, v(-1, -.5, -.4), v(1, .1, -.5)), parted(d)), top(d)),
