@@ -496,6 +496,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
         const slot = hold(k);
         if (slot >= 0) show(k, slot, 1 - taken, 0);
       }
+      if (!drawn && taken) hero.alone();
       if (casts) shade.show(id, person, Math.max(0, member.level));
       pose(member, seconds, data, 4 * start(id));
       matrix.makeRotationY(member.heading).setPosition(member.position);
