@@ -358,14 +358,15 @@ function cover(mesh, soup, rays, accept, { reach = .09, thin = .02 } = {}) {
   }
 }
 
-// Steps from cell to cell to the nearest solid one, up to `most`.
-function stepsTo(solid, [nx, ny], most) {
+// Steps from cell to cell to the nearest solid one, up to `most`, by way of
+// `free` cells if they are given.
+function stepsTo(solid, [nx, ny], most, free) {
   const out = new Uint8Array(solid.length).fill(255), near = [1, -1, nx, -nx, nx * ny, -nx * ny];
   let front = [];
   for (let i = 0; i < solid.length; i++) if (solid[i]) { out[i] = 0; front.push(i); }
   for (let d = 1; d <= most; d++) {
     const next = [];
-    for (const at of front) for (const s of near) if (out[at + s] === 255) { out[at + s] = d; next.push(at + s); }
+    for (const at of front) for (const s of near) if (out[at + s] === 255 && (!free || free[at + s])) { out[at + s] = d; next.push(at + s); }
     front = next;
   }
   return out;
@@ -381,7 +382,7 @@ function stepsTo(solid, [nx, ny], most) {
 // They come as one list of triangles. Every vertex has its `layer`, `veiled`
 // where another layer covers it, and `shows`: the layer it lies on, or `anyLayer`
 // where it stands for all of them.
-export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, reach = .05, below = .08, rim = .02 } = {}) {
+export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, reach = .05, below = .08, rim = .02, gap = .05 } = {}) {
   const layerOf = t => soup.parts[soup.part[t]].layer ?? 0, layers = [...new Set([0, ...soup.parts.map(({ layer }) => layer ?? 0)])].sort((a, b) => a - b), grids = layers.map(layer => voxelise(soup, size, t => layerOf(t) === layer)), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
   const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, look = solid => even(expose({ solid, dims }, lines), solid, dims);
   let zone = null;
@@ -393,11 +394,16 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
   }
   // `over` lists the clothes that lie on this layer. What they hide counts as
   // solid here as well, or one would look down into the trousers of somebody
-  // without a chest. Only under their hems it is open. A jacket alone has more
-  // openings than one that somebody wears, so air must follow close below.
+  // without a chest. It is open under their hems and up to `gap` metres from the
+  // cloth, or this layer would follow the inside of the jacket and not the
+  // trousers. A jacket alone has more openings than one that somebody wears, so
+  // air must follow close below.
   const volume = (grid, over) => {
     const dark = grid.solid.slice(), inside = new Uint8Array(dark.length), [nx, ny, nz] = dims;
-    if (over.length) for (let i = 0; i < dark.length; i++) if (worn[i] < seen && !over.some(({ solid, cave }) => solid[i] || cave[i])) dark[i] = 1;
+    if (over.length) {
+      const free = dark.map((yes, i) => +(!yes && worn[i] < seen && !over.some(({ solid, cave }) => solid[i] || cave[i]))), steps = stepsTo(united(over), dims, Math.round(gap / size), free);
+      for (let i = 0; i < dark.length; i++) if (free[i] && steps[i] === 255) dark[i] = 1;
+    }
     const exposure = look(dark), open = at => {
       if (!worn) return true;
       for (let k = 0; k < deep && !outfit[at]; k++, at -= nx) if (worn[at] >= seen || over.some(({ cave }) => cave[at])) return true;
