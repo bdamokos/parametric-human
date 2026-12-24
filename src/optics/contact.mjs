@@ -569,12 +569,13 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     for (let k = lo; k < hi; k++) h[k] = height[k];
     shut.fill(0, 3 * lo, 3 * hi);
     shutLift.fill(0, lo, hi);
+    const laugh = part.laughIndex >= 0 ? influences[part.laughIndex] : 0;
     for (const { index, delta, travel, height: rise, closing, raises, tightens } of part.reaching[e]) {
       const w = influences[index], to = closing ? shut : p, up = closing ? shutLift : h;
       if (!w) continue;
       // The muscle that raises the lid lets go as another one closes it, and
-      // a squint yields slightly so a full blink does not double-fold the lid.
-      const v = raises ? w * (1 - eye.closed) : tightens ? w * (1 - .65 * eye.closed) : w;
+      // a laugh squint yields slightly so a full blink does not double-fold the lid.
+      const v = raises ? w * (1 - eye.closed) : tightens ? w * (1 - .65 * eye.closed * laugh) : w;
       for (let k = 3 * lo; k < 3 * hi; k++) {
         raw[k] += w * delta[k];
         to[k] += v * travel[k];
@@ -612,7 +613,6 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     unfold(part, e);
     clear(part, e);
     cover(part, e);
-    const laugh = part.laughIndex >= 0 ? influences[part.laughIndex] : 0;
     if (laugh) {
       const { browDrop } = part;
       for (let k = lo; k < hi; k++) if (browDrop[k]) posed[3 * k + 1] -= .0014 * laugh * browDrop[k];
