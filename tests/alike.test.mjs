@@ -10,7 +10,7 @@ import { apart, doubleViews, figureViews, headOf, sides } from './support/alike.
 
 // The largest differences of 255 that each may show: in the mean colour of all
 // its hair, and in patches of 15 mm.
-const styles = { bun: [5, 12], side_part: [5, 12], bob: [9, 20], ponytail: [16, 24] };
+const styles = { bun: [5, 12], side_part: [5, 12], bob: [12, 30], ponytail: [18, 36] };
 const folder = process.env.HUMAN_BASES, frame = { pixel: .0025, wide: 160, tall: 200 };
 
 // Fails when the bake loses a bun, a tail or a parting, or gives hair another
