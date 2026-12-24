@@ -97,9 +97,9 @@ export function nailEdges(body) {
     if (!nail) return false;
     const { bed, unit, toHand, outside } = nail;
     ends.forEach((i, k) => p[k].fromBufferAttribute(position, i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p));
-    if (p[0].distanceTo(p[1]) < .5 || p.some(q => q.dot(bed.z) < bed.height(0, .5) - 6)) return false;
+    if (p[0].distanceTo(p[1]) < .55 || p.some(q => q.dot(bed.z) < bed.height(0, .5) - 6)) return false;
     const [a, b] = p.map(q => outside(q.dot(bed.x), q.dot(bed.y)));
-    return min(a, b) < 1.8 && max(a, b) > -.8 && min(p[0].dot(bed.y), p[1].dot(bed.y)) < bed.edge + 1;
+    return min(a, b) < 1.6 && max(a, b) > -.8 && min(p[0].dot(bed.y), p[1].dot(bed.y)) < bed.edge + 1;
   };
 }
 

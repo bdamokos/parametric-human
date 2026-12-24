@@ -10,6 +10,7 @@ import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction, evaluateSitToStandPose, planHandTransition, planSitToStand, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
 import { nailOptions } from '../src/hands/nails.mjs';
 import { handSurface, nailBeds } from '../src/hands/landmarks.mjs';
+import { handFlesh } from '../src/shared/hand-flesh.mjs';
 import { handSkin, patch, patchPoint } from '../src/shared/hand-contact.mjs';
 import { digitDepth } from './support/digits.mjs';
 
@@ -33,13 +34,17 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     const pose = shape => { solveHandshape(human.skeleton, 'left', shape); human.root.updateMatrixWorld(true); };
     pose('flat');
     const before = position.array.slice();
-    // Bent as far as the fingers go without touching the palm, which would squeeze them.
+    // Bent as far as the fingers go without touching the palm. Where the flesh
+    // of a fold gives way, the curve is no longer the measure.
     const hook = { angles: Object.fromEntries(['index', 'middle', 'ring', 'pinky'].map((digit, k) => [digit, { mcp: 50, pip: 85, dip: 40, spread: 12 - 8 * k }])) };
     pose(hook);
+    const flesh = handFlesh(human.skeleton, 'left'), given = flesh.update();
+    const gives = i => i < sourceVertexCount ? flesh.skin.ids[i] >= 0 && Math.hypot(...given.subarray(3 * flesh.skin.ids[i], 3 * flesh.skin.ids[i] + 3)) > 1e-5 : sourceEdges[i - sourceVertexCount].some(gives);
     const [p, q, m, n, o] = Array.from({ length: 5 }, () => new Vector3());
     let bent = 0, high = 0;
     for (const id of rounded) {
       const [a, b] = sourceEdges[id - sourceVertexCount];
+      if (gives(a) || gives(b)) continue;
       mesh.getVertexPosition(a, p); mesh.getVertexPosition(b, q); mesh.getVertexPosition(id, m);
       // The normals follow the same blend of joints as the points.
       for (const [v, i, at] of [[n, a, p], [o, b, q]]) {

@@ -26,7 +26,7 @@ const shortest = .0022;
 // far away can do with more: set `userData.stillness` of its skin.
 const fine = .003;
 
-// Picks the edges of the skin over the knuckles that are still long enough to
+// Picks the edges of the skin round the joints that are still long enough to
 // show as corners when a hand closes.
 export function knuckleEdges({ bindMatrix, skeleton: { bones, boneInverses } }) {
   const at = name => new Vector3().setFromMatrixPosition(place(name)), place = name => {
@@ -35,8 +35,8 @@ export function knuckleEdges({ bindMatrix, skeleton: { bones, boneInverses } }) 
   };
   const joints = ['l', 'r'].flatMap(side => ['index', 'middle', 'ring', 'pinky'].flatMap(name => {
     const [first, second, third] = [1, 2, 3].map(k => at(`${name}_0${k}_${side}`)), pad = new Vector3().setFromMatrixColumn(place(`${name}_01_${side}`), 2).normalize();
-    return [{ centre: first, reach: .62 * first.distanceTo(second), pad, side: 1 }, { centre: second, reach: .5 * second.distanceTo(third), pad, side: 1 }];
-  })).filter(({ reach }) => reach > 0);
+    return [{ centre: first, reach: .62 * first.distanceTo(second), pad, side: .25 }, { centre: second, reach: .5 * second.distanceTo(third), pad, side: .5 }];
+  }).concat([1, 2].map(k => ({ centre: at(`thumb_0${k}_${side}`), reach: .6 * at(`thumb_0${k}_${side}`).distanceTo(at(`thumb_0${k + 1}_${side}`)) })))).filter(({ reach }) => reach > 0);
   const p = new Vector3(), q = new Vector3(), middle = new Vector3();
   return ({ position }) => (a, b) => {
     p.fromBufferAttribute(position, a);
@@ -44,7 +44,8 @@ export function knuckleEdges({ bindMatrix, skeleton: { bones, boneInverses } }) 
     const length = p.distanceTo(q);
     if (length < .0026 || length > .02) return false;
     middle.addVectors(p, q).multiplyScalar(.5);
-    return joints.some(({ centre, reach, pad, side }) => middle.distanceTo(centre) < reach && p.subVectors(middle, centre).dot(pad) < side * reach);
+    // The knuckles draw the outline of a fist, and need the finest points.
+    return joints.some(({ centre, reach, pad, side }) => middle.distanceTo(centre) < reach && (length > .0036 || pad && p.subVectors(middle, centre).dot(pad) < side * reach));
   };
 }
 
