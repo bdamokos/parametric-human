@@ -24,9 +24,16 @@ function hash(i, j) {
   const s = sin(i * 127.1 + j * 311.7) * 43758.5453;
   return s - floor(s);
 }
+// A map asks for the same few thousand whole places again and again.
+const WHOLE = 256, known = new Float64Array(4 * WHOLE * WHOLE).fill(-1);
+function whole(i, j) {
+  if (i < -WHOLE || i >= WHOLE || j < -WHOLE || j >= WHOLE) return hash(i, j);
+  const at = 2 * WHOLE * (j + WHOLE) + i + WHOLE;
+  return known[at] < 0 ? known[at] = hash(i, j) : known[at];
+}
 function noise(x, y) {
   const i = floor(x), j = floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
-  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+  return (whole(i, j) * (1 - u) + whole(i + 1, j) * u) * (1 - v) + (whole(i, j + 1) * (1 - u) + whole(i + 1, j + 1) * u) * v;
 }
 
 // The furrows between the small cells of the skin: 1 along their edges, 0 inside.
@@ -34,7 +41,7 @@ function cells(x, y) {
   const i = floor(x), j = floor(y);
   let first = 9, second = 9;
   for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
-    const h = hash(a, b), d = hypot(a + .15 + .7 * h - x, b + .15 + .7 * (61.7 * h % 1) - y);
+    const h = whole(a, b), dx = a + .15 + .7 * h - x, dy = b + .15 + .7 * (61.7 * h % 1) - y, d = sqrt(dx * dx + dy * dy);
     if (d < first) {
       second = first;
       first = d;
@@ -109,6 +116,8 @@ function sampler(surface) {
   const { model } = surface, joints = handJoints(model), beds = nailBeds(surface), outlines = beds.map(outline), lines = palmLines(model, joints);
   const { along, radial, normal } = model.palm, p = new Vector3(), n = new Vector3(), q = new Vector3();
   const chains = DIGITS.map(d => joints[d]);
+  // The numbers that make each fold unlike the others.
+  const numbers = [], own = (fold, make) => numbers[fold] ??= Array.from({ length: 11 }, (_, k) => make(k));
   const cords = DIGITS.slice(1).map(d => {
     const k = joints[d][0].p, r = k.dot(radial), a = k.dot(along);
     return curve([[r * .34 + 1, 14], [r * .62, .55 * a], [r, a - 3], [r, a + 7]]);
@@ -142,8 +151,8 @@ function sampler(surface) {
         // halfway to the next finger.
         const at = .5 * j.length + .012 * c * c + .9 * (noise(.35 * c, seed) - .5), g = smooth(-.15, .5, up) * smooth(0, 3, Math.sqrt(beside) - Math.sqrt(best));
         if (abs(s - at) < 9) {
-          const h = j => hash(seed, 5.7 * j), lean = .1 * (h(1) - .5) * c;
-          const f = (.34 + .2 * h(2)) * furrow(s - at + 1.3 + lean, .7) + (.08 + .3 * h(3)) * furrow(s - at - 1 - h(4) + 2 * lean, .6);
+          const h = own(digit, j => hash(seed, 5.7 * j)), lean = .1 * (h[1] - .5) * c;
+          const f = (.34 + .2 * h[2]) * furrow(s - at + 1.3 + lean, .7) + (.08 + .3 * h[3]) * furrow(s - at - 1 - h[4] + 2 * lean, .6);
           fold -= f * g;
           dark += .75 * f * g;
         }
@@ -154,11 +163,11 @@ function sampler(surface) {
       if (inside > 0) {
         // Every finger folds in its own way: one line or two, wide or close,
         // that slant, run together or stop short of the side.
-        const h = j => hash(seed + 1.9, 3.3 * j), lean = .16 * (h(1) - .5) * c, half = 5 + 4 * h(2), off = 5 * (h(3) - .5);
-        const part = (depth, at, width, i) => depth * (.55 + .8 * noise(.35 * c + 13 * i, seed + i)) * furrow(s + at + wave * (1 - .5 * i) + lean * (1 - 1.4 * i) - (.008 + .01 * h(4)) * c * c, width);
+        const h = own(10 + 3 * digit + k, j => hash(seed + 1.9, 3.3 * j)), lean = .16 * (h[1] - .5) * c, half = 5 + 4 * h[2], off = 5 * (h[3] - .5);
+        const part = (depth, at, width, i) => depth * (.55 + .8 * noise(.35 * c + 13 * i, seed + i)) * furrow(s + at + wave * (1 - .5 * i) + lean * (1 - 1.4 * i) - (.008 + .01 * h[4]) * c * c, width);
         const short = 1 - smooth(.6, 1.2, abs(c - off) / half);
-        const f = k === 1 && digit ? part(.5 + .12 * h(5), 1 + h(6), .7, 0) + part(.14 + .34 * h(7), -.8 - 1.5 * h(8), .6, 1) * (h(9) > .5 ? short : 1) + part(.14, 3.6 + h(10), .5, 2) * short
-          : part(.44 + .12 * h(5), .2 + .8 * h(6), .65, 0) + part(.08 + .2 * h(7), -2 - 1.2 * h(8), .5, 1) * short + part(.13, 3 + h(10), .5, 2) * short;
+        const f = k === 1 && digit ? part(.5 + .12 * h[5], 1 + h[6], .7, 0) + part(.14 + .34 * h[7], -.8 - 1.5 * h[8], .6, 1) * (h[9] > .5 ? short : 1) + part(.14, 3.6 + h[10], .5, 2) * short
+          : part(.44 + .12 * h[5], .2 + .8 * h[6], .65, 0) + part(.08 + .2 * h[7], -2 - 1.2 * h[8], .5, 1) * short + part(.13, 3 + h[10], .5, 2) * short;
         // At the base of the thumb they run out where the cushion of the palm begins.
         const g = digit || k > 1 ? inside : .6 * inside * (1 - smooth(5, 10, abs(c)));
         fold -= .85 * f * g;
@@ -170,12 +179,12 @@ function sampler(surface) {
         const main = k === 1, wide = main ? 7 : 5, folds = main ? 6 : 4;
         let f = 0;
         for (let i = 0; i < folds; i++) {
-          const h = j => hash(3.7 * i + j, seed + 11 * j), place = i - .5 * (folds - 1) + .7 * (h(1) - .5);
-          const mid = 5 * (h(2) - .5), half = wide * (.45 + .6 * h(3)), x = (c - mid) / half;
+          const h = own(100 + 10 * (3 * digit + k) + i, j => hash(3.7 * i + j, seed + 11 * j)), place = i - .5 * (folds - 1) + .7 * (h[1] - .5);
+          const mid = 5 * (h[2] - .5), half = wide * (.45 + .6 * h[3]), x = (c - mid) / half;
           if (abs(x) > 1.4) continue;
-          const at = place * (main ? 1.9 : 1.5) * (1 - .3 * (c / wide) ** 2) + .16 * (h(4) - .5) * c + 1.5 * (noise(.4 * c + 9 * i, seed) - .5);
+          const at = place * (main ? 1.9 : 1.5) * (1 - .3 * (c / wide) ** 2) + .16 * (h[4] - .5) * c + 1.5 * (noise(.4 * c + 9 * i, seed) - .5);
           const width = (main ? .62 : .5) * (.7 + .7 * noise(.5 * c + 5 * i, seed + 3));
-          f += (.35 + .8 * h(5)) * (.45 + .9 * noise(.45 * c, seed + 7 * i)) * exp(-(x ** 4)) * exp(-((place / (.55 * folds)) ** 2)) * furrow(s - at, width);
+          f += (.35 + .8 * h[5]) * (.45 + .9 * noise(.45 * c, seed + 7 * i)) * exp(-(x ** 4)) * exp(-((place / (.55 * folds)) ** 2)) * furrow(s - at, width);
         }
         f *= outside * (main ? .34 : .2);
         // The skin itself is creased across, much finer than the folds.
@@ -200,20 +209,20 @@ function sampler(surface) {
     if (dorsal > 0) for (const [i, cord] of cords.entries()) {
       // Each cord runs up onto its knuckle and widens there.
       const hit = cord(r, a), wide = hit && 2 + 1.1 * smooth(.6, 1, hit[1]) + .5 * noise(4 * hit[1], i);
-      if (hit) steady += (.4 + .16 * hash(i, 2)) * (.75 + .5 * noise(5 * hit[1], i + 4)) * exp(-((hit[0] / wide) ** 2)) * smooth(0, .5, hit[1]) * smooth(0, .3, 1 - hit[1]) * dorsal;
+      if (hit) steady += (.4 + .16 * whole(i, 2)) * (.75 + .5 * noise(5 * hit[1], i + 4)) * exp(-((hit[0] / wide) ** 2)) * smooth(0, .5, hit[1]) * smooth(0, .3, 1 - hit[1]) * dorsal;
     }
     // The heads of the bones behind the fingers stand up a little even in a flat
     // hand, under skin that lies in shallow wrinkles.
     if (dorsal > 0) for (let d = 1; d < 5; d++) {
       const j = chains[d][0], s = q.copy(p).sub(j.p).dot(j.along) - 1, c = q.dot(j.across), size = d === 4 ? .85 : 1, off = hypot(s / 8.5, c / 7) / size;
       if (off > 2.2) continue;
-      steady += (.8 + .3 * hash(d, 4)) * dorsal * (exp(-(off ** 2)) - .45 * exp(-(((off - 1.35) / .5) ** 2)));
+      steady += (.8 + .3 * whole(d, 4)) * dorsal * (exp(-(off ** 2)) - .45 * exp(-(((off - 1.35) / .5) ** 2)));
       let f = 0;
       for (let i = 0; i < 6; i++) {
-        const h = k => hash(5.3 * i + k, 17 + d), mid = 4 * (h(1) - .5), half = size * (5 + 4 * h(2)), x = (c - mid) / half;
+        const h = own(300 + 10 * d + i, k => hash(5.3 * i + k, 17 + d)), mid = 4 * (h[1] - .5), half = size * (5 + 4 * h[2]), x = (c - mid) / half;
         if (abs(x) > 1.4) continue;
-        const at = (i - 2.5 + .8 * (h(3) - .5)) * 2.3 * (1 - .25 * (c / 8) ** 2) + .25 * (h(4) - .5) * c + 1.8 * (noise(.35 * c + 7 * i, 31 + d) - .5);
-        f += (.4 + .8 * h(5)) * (.3 + noise(.4 * c, 3 * i + d)) * exp(-(x ** 4)) * furrow(s - at, .5 + .35 * h(6));
+        const at = (i - 2.5 + .8 * (h[3] - .5)) * 2.3 * (1 - .25 * (c / 8) ** 2) + .25 * (h[4] - .5) * c + 1.8 * (noise(.35 * c + 7 * i, 31 + d) - .5);
+        f += (.4 + .8 * h[5]) * (.3 + noise(.4 * c, 3 * i + d)) * exp(-(x ** 4)) * furrow(s - at, .5 + .35 * h[6]);
       }
       fold -= .13 * dorsal * f * exp(-(off ** 2));
       dark += .05 * dorsal * f * exp(-(off ** 2));
