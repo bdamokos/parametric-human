@@ -72,7 +72,7 @@ export function handFlesh(skeleton, side) {
     });
     placeSkin(skin);
     given.fill(0);
-    const eased = gather(skin, ease(skin)), moved = squeeze(skin, eased);
+    const eased = gather(skin, crease(skin, ease(skin))), moved = squeeze(skin, eased);
     pressed = !!moved;
     if (moved) for (let i = 0; i < count; i++) {
       const x = moved[3 * i], y = moved[3 * i + 1], z = moved[3 * i + 2];
@@ -153,12 +153,79 @@ function nearness({ model, rest, region, count }) {
       p.fromArray(rest, 3 * i).sub(bindP);
       const y = p.dot(q.set(0, 1, 0).applyQuaternion(bindQ)), z = p.dot(pad.set(0, 0, 1).applyQuaternion(bindQ));
       const wide = root ? 1 - smooth(.008, .016, Math.abs(p.dot(q.set(1, 0, 0).applyQuaternion(bindQ)))) : 1;
-      const w = wide * (1 - smooth(.009, root ? .02 : .016, Math.abs(y))) * (.35 + .65 * smooth(-.004, .003, z));
+      const w = wide * (1 - smooth(.009, root ? .02 : .016, Math.abs(y))) * (root ? smooth(-.002, .005, z) : .35 + .65 * smooth(-.004, .003, z));
       if (w > 0) list.push([h, w]);
     }
     return list;
   });
 }
+
+// The palmar skin of a bent finger folds against itself. Where two of its links
+// come closer than their flesh is thick, both end halfway between their bones,
+// and meet there in one line.
+const thinnest = .0025;
+function crease(skin, way) {
+  const { model, rest, posed, count, region, matrices, link } = skin, digits = skin.rays ??= DIGITS.map((digit, r) => {
+    const links = skin.cores.filter(core => core.digit === r).map(({ hinge, end }) => {
+      const { bindP, bindQ, bone, rest: straight } = model.hinges[hinge];
+      return { hinge, bone, straight, from: bindP, to: end.clone().applyQuaternion(bindQ).add(bindP), a: new Vector3(), b: new Vector3() };
+    });
+    const p = new Vector3(), pad = new Vector3(), y = new Vector3();
+    const own = Array.from({ length: count }, (_, i) => i).filter(i => region[i] === r && links.some(l => l.hinge === link[i])).map(i => {
+      const { bindP, bindQ } = model.hinges[link[i]];
+      p.fromArray(rest, 3 * i).sub(bindP);
+      return { i, at: links.findIndex(l => l.hinge === link[i]), share: smooth(-.003, .001, p.dot(pad.set(0, 0, 1).applyQuaternion(bindQ))) };
+    }).filter(({ share }) => share > 0);
+    return { links, own };
+  });
+  const x = new Vector3(), foot = new Vector3(), other = new Vector3(), aim = new Vector3();
+  const place = (m, v, to) => to.set(m[0] * v.x + m[1] * v.y + m[2] * v.z + m[3], m[4] * v.x + m[5] * v.y + m[6] * v.z + m[7], m[8] * v.x + m[9] * v.y + m[10] * v.z + m[11]);
+  const nearest = ({ a, b }, p, to) => {
+    const t = Math.max(0, Math.min(1, to.subVectors(b, a).dot(aim.subVectors(p, a)) / to.lengthSq()));
+    return to.multiplyScalar(t).add(a);
+  };
+  let any = false;
+  for (const { links, own } of digits) {
+    const bends = links.map(({ straight, bone }) => 2 * Math.acos(Math.min(1, Math.abs(straight.dot(bone.quaternion)))));
+    const strength = smooth(.6, 1.1, Math.max(...bends.slice(1)));
+    if (!strength) continue;
+    for (const l of links) {
+      place(matrices[1 + l.hinge], l.from, l.a);
+      place(matrices[1 + l.hinge], l.to, l.b);
+    }
+    for (const { i, at, share } of own) {
+      x.fromArray(posed, 3 * i);
+      nearest(links[at], x, foot);
+      const deep = x.distanceTo(foot);
+      let most = 0;
+      links.forEach((l, k) => {
+        if (k === at) return;
+        // Towards the own bone until the other one is as far.
+        let by = 0;
+        for (let step = 0; step < 4; step++) {
+          other.copy(x).lerp(foot, by / deep);
+          const gap = other.distanceTo(nearest(l, other, aim2)) - (deep - by);
+          if (gap >= -1e-5 && !step) return;
+          const turn = other.sub(aim2).normalize().dot(aim.subVectors(foot, x).divideScalar(deep));
+          by = Math.max(0, Math.min(deep - thinnest, by - gap / Math.max(.4, 1 + turn)));
+        }
+        most = Math.max(most, by);
+      });
+      if (!(most > 0)) continue;
+      if (!any) way ??= (skin.way ??= new Float64Array(3 * count)).fill(0);
+      any = true;
+      aim.subVectors(foot, x).multiplyScalar(strength * share * most / deep);
+      for (let k = 0; k < 3; k++) {
+        const d = aim.getComponent(k);
+        way[3 * i + k] += d;
+        posed[3 * i + k] += d;
+      }
+    }
+  }
+  if (any) skin.pose++;
+  return way;
+}
+const aim2 = new Vector3();
 
 // The muscles below the little finger that cup the palm thicken as they
 // shorten, so the outer palm stands up beside a clenched little finger.
