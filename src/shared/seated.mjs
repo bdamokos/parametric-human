@@ -90,7 +90,7 @@ const past = .10;
 // How far below the hips a coat may hang, and how the room opens beside it.
 const skirts = .45, hanging = { edge: .004, along: 12, around: 12 };
 // A skirt pressed under a coat stays under it a little past its edge.
-const pressed = { turns: 192, step: .004, edge: .05 };
+const pressed = { turns: 192, step: .004, edge: .09 };
 function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, edge = 0, along = 3, around = 2, hung }) {
   const rows = Math.ceil((length + past) / step) + 1, all = rows * turns, room = new Float32Array(all).fill(Infinity);
   // Each point across, in front and along the limb.

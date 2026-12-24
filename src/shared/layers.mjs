@@ -23,7 +23,7 @@ const lie = .0015;
 const chord = .008;
 // Room between a skirt and the coat that lies on it, and how much of that the
 // legs may not take when they push the skirt out.
-const spare = .007, kept = .004;
+const spare = .010, kept = .004;
 // On the lap what is up to the thin measure behind the face keeps its spacing,
 // and the rest is pressed flat. An upper front clears the one beneath by the
 // tight measure.
@@ -608,7 +608,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // A narrow skirt gives a little over two thighs side by side, and a wrap
   // opens. A coat leaves room for the skirt beneath it. The coarse level of
   // detail lies as the fine one does.
-  const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
+  const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .018 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
   limbsOf(innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton), above?.over);
   // Both nets have the same columns, and their rows divide the same lengths.
@@ -1259,7 +1259,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
           const over = thin - room[i];
           if (!(over > 0 && lapped[i])) continue;
           // Cloth far outside the coat goes past it and not under it.
-          const shift = (over - thin * (1 - Math.exp(-over / thin))) * (1 - MathUtils.smoothstep(over, .08, .14));
+          const shift = (over - thin * (1 - Math.exp(-over / thin))) * (1 - MathUtils.smoothstep(over, .2, .26));
           for (let a = 0; a < 3; a++) placed[3 * i + a] -= shift * out[3 * i + a];
         }
       }
