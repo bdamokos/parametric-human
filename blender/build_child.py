@@ -130,7 +130,7 @@ def build(age, out, *, assets, quality, outfits):
     frown.MM = smile.MM = .001*drop/FACE_DROP
     print('face scale', round(drop/FACE_DROP, 3))
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
-    smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression)
+    smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)

@@ -45,6 +45,22 @@ class HeightMap {
     return out;
   }
 
+  // The same surface carried on past its far edge, as the bone goes on behind the
+  // gums. `sign` is the way to the bite, where the walk along each column starts.
+  carried(sign, reach) {
+    const { w, h, y0, values } = this, out = Object.assign(Object.create(HeightMap.prototype), this, { values: values.slice() });
+    for (let i = 0; i < w; i++) {
+      let last = NaN, left = reach;
+      for (let j = Math.round(-y0 / STEP); j >= 0 && j < h && left; j -= sign) {
+        const value = values[j * w + i];
+        // Behind the edge the palate or the floor of the mouth may show.
+        if (last !== last || Math.abs(value - last) < 3) last = value;
+        else if (left--) out.values[j * w + i] = last;
+      }
+    }
+    return out;
+  }
+
   // Bilinear where all four corners are known, otherwise the nearest known one.
   // Off the surface the result is NaN.
   at(x, y) {
@@ -126,5 +142,7 @@ export function heightMap(parts, toMouth, headIndex, tongue) {
     }
   }
   rim.smooth();
+  maps.upper.wall = maps.upper.front.carried(-1, 5);
+  maps.lower.wall = maps.lower.front.carried(1, 5);
   return maps;
 }
