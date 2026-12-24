@@ -397,7 +397,8 @@ function createCrew(skeleton, options) {
   // detours of both arms. `order` has for each group of parts the direction in
   // which the left arm passes the right one, if known. With `order.loose` only
   // parts that really cross are held to it. Everything closer than `margin` counts.
-  function contacts({ axes, outline, arms, trust, press = sleeves[0] }, detour, order, report, margin = .02) {
+  // Arms that were `laid` round each other by their targets meet the body alone.
+  function contacts({ axes, outline, arms, trust, laid, press = sleeves[0] }, detour, order, report, margin = .02) {
     const h = 1e-4, change = [0, 0, 0, 0], all = whole({ axes, arms }, detour), rider = arms.findIndex(pose => pose.carried);
     // How a point of arm i moves along `n` with each of the eight numbers.
     const lean = (slopes, i, e, w, n, sign) => {
@@ -434,8 +435,9 @@ function createCrew(skeleton, options) {
         // A hand that is meant to touch may go as deep as its target puts it.
         if (held && pose.contact) depth -= pose.contact * Math.max(0, depth - body.distance(outline, da.addVectors(pose.wrist, part === 'tip' ? pose.tips[t] : db.copy(pose.hand).multiplyScalar(t)), normal, table));
         depth -= body.distance(outline, p, normal, table);
-        // An arm at rest lies against the side of the chest by itself.
-        const rest = part === 'upper' ? .012 : 0;
+        // An arm at rest lies against the side of the chest by itself, and one that
+        // was laid there presses against it.
+        const rest = part === 'upper' ? laid ? .04 : .012 : 0;
         if (depth - rest <= -margin) continue;
         const slopes = new Float64Array(8);
         lean(slopes, i, e, w, normal, -1);
@@ -443,7 +445,7 @@ function createCrew(skeleton, options) {
       }
     });
     const [l, rr] = arms;
-    if (!l.free && !rr.free) return;
+    if (laid || !l.free && !rr.free) return;
     const pressedTo = { arm: squeezed(press), hand: squeezed(Math.max(press, underHand)) };
     for (const [x, y, group] of pairs) {
       const side = order[group];
@@ -868,7 +870,7 @@ export async function prepareArmMotion(skeleton, targets, { budget = 5, signal, 
 }
 
 // The planner. It stops for a breath wherever the figure may be posed anew.
-function* planning(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...options } = {}) {
+function* planning(skeleton, targets, { from = 0, to, pose, laid = false, step = 1 / 30, ...options } = {}) {
   if (typeof targets !== 'function') throw new TypeError('Expected targets as a function of seconds');
   if (!Number.isFinite(from) || !(to > from) || !(step > 0)) throw new RangeError('Expected from < to in seconds and a positive step');
   const crew = createCrew(skeleton, options), count = Math.max(2, Math.ceil((to - from) / step) + 1), dt = (to - from) / (count - 1);
@@ -940,9 +942,9 @@ function* planning(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...op
     }
     return { start, order };
   };
-  const tries = [function* () { return { order }; }, felt(false), felt(true), ...[[1], [2], [0], [0, 1], [0, 2]].map(swapped)];
+  const tries = [function* () { return { order }; }, ...laid ? [] : [felt(false), felt(true), ...[[1], [2], [0], [0, 1], [0, 2]].map(swapped)]];
   search: for (const press of sleeves) {
-    const list = moments.map(m => ({ ...m, press, outline: { ...m.outline, table: crew.body.dressed(press) } }));
+    const list = moments.map(m => ({ ...m, press, laid, outline: { ...m.outline, table: crew.body.dressed(press) } }));
     way = null;
     for (const attempt of tries) {
       const path = yield* attempt(list), other = yield* makeWay(crew, list, path, { dt: beat, controls, w });
