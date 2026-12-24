@@ -115,9 +115,10 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
     // The lips part along a line, and share the skin around the corners.
     const blend = .02 + .16 * smooth(0, 7, abs(chart.d[v]));
     top[v] = smooth(-blend, blend, chart.up[v]);
-    // A face at rest stays as it is, also where its skin is thinner.
+    // A face at rest stays as it is, also where its skin is thinner. Only the
+    // thin chin of a small child keeps off the gums that would show through it.
     const room = wall(v, rest[3 * v], rest[3 * v + 2]) - SKIN - rest[3 * v + 1];
-    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(27, 17, chart.d[v]) * (room < FLESH ? room : FLESH);
+    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(27, 17, chart.d[v]) * min(FLESH, maps.spaced ? max(.5, room) : room);
   }
   const position = mesh.geometry.attributes.position;
   const { uv1 } = mesh.geometry.attributes, distance = new Float32Array(uv1.count);
