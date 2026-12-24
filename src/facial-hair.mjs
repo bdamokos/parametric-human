@@ -73,9 +73,9 @@ const shapes = {
 
 // Outlines in millimetres from the midpoint of the template eyes: `x` to the
 // side, `down`, and `z` forwards. Each returns a distance inside the edge.
-const cheekLine = z => 62 + .6 * (z - 10) - 44 * smoothstep(-z, 18, 42);
+const cheekLine = z => 62 + .6 * (z - 10) - 44 * smoothstep(-z, 23, 49);
 // The same cheek under a full-width sideburn that reaches into the hairline.
-const sideburnLine = z => 62 + .6 * (z - 10) - 48 * smoothstep(-z, 14, 37);
+const sideburnLine = z => 62 + .6 * (z - 10) - 48 * smoothstep(-z, 19, 45);
 // Passes below the lower lip and rises outside the corners of the mouth.
 const mouthLine = x => 95 - 8 * (1 - smoothstep(x, 2, 14)) - 32 * smoothstep(x, 13, 31);
 const onLip = (x, down) => x < 30 && down < 70;
@@ -205,9 +205,9 @@ function groom(point, normal, female, random, { grow, reach = 124 }, fine) {
   // Cards bow sideways, twist and thin out towards the edge of the beard.
   if (!fine) return strand;
   return {
-    ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.78 + .5 * random()),
+    ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.96 + .56 * random()),
     warm: .93 + .14 * random(), bend: .4 * (random() - .5), roll: 1.8 * (random() - .5),
-    lane: clamp(Math.floor(4 * (1 - growth) + 1.6 * random()), 0, 3), slice: random(), flip: random() < .5,
+    lane: clamp(Math.floor(4 * (1 - growth) + 1.3 * random()), 0, 3), slice: random(), flip: random() < .5,
   };
 }
 

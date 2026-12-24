@@ -25,11 +25,11 @@ Pass a style ID or `{ id, color }`. Without a `color`, the beard has the colour 
 
 | `id` | Look | Triangles at LOD0 / LOD1 |
 |---|---|---|
-| `trim` | Close trimmed beard, sideburns and moustache | 42,000 / 13,900 |
-| `stubble` | A few days of short growth over the jaw, chin, upper lip and upper neck, fading out on the cheeks | 28,100 / 9,500 |
+| `trim` | Close trimmed beard, sideburns and moustache | 41,200 / 13,400 |
+| `stubble` | A few days of short growth over the jaw, chin, upper lip and upper neck, fading out on the cheeks | 27,400 / 9,300 |
 | `moustache` | Natural moustache, parted under the nose and combed outwards | 10,400 / 1,500 |
 | `goatee` | Moustache joined to a chin beard, with clean cheeks | 33,000 / 4,300 |
-| `full_beard` | Medium-length beard with sideburns, longest at the chin | 59,300 / 10,100 |
+| `full_beard` | Medium-length beard with sideburns, longest at the chin | 57,700 / 9,600 |
 
 Counts are for the male base. `library.facialHair.ids()` lists the styles, and `library.facialHair.register(id, part)` adds one of your own. Vertex colours vary by strand and darken the roots.
 
