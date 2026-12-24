@@ -5,6 +5,7 @@
 import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { sendAhead } from './ahead.mjs';
 import { createDetail } from './detail.mjs';
+import { createDrape } from './drape.mjs';
 import { liveFace } from './face.mjs';
 import { createFlow } from './flow.mjs';
 import { turnFigure } from './look.mjs';
@@ -154,9 +155,10 @@ export function createHero(root, member, human, { clips, read, things, height, b
   const light = () => +!!human.lod[1]?.some(mesh => mesh.visible && !human.lod[0].includes(mesh));
   // The bake may have worked out the cloth of every clip already.
   const names = Object.keys(clips), ready = !read && !light() && member.person.cloth && names.every(name => clips[name].baked && member.person.clips[name].cloth);
-  const flow = settles ? createFlow(human, put, !ready) : null, detail = createDetail([human.root, ...things], human.mouth), sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
+  const flow = settles ? createFlow(human, put, !ready) : null, drape = flow && ready ? createDrape(human.lod[0], member.person, names) : null;
+  const detail = createDetail([human.root, ...things], human.mouth), sender = sendAhead([human.root, ...things, veil.mesh]);
+  const racks = flow && !drape && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
   let wardrobe = racks?.[light()];
-  const worn = ready ? wardrobe?.baked(member.person, names) : null;
   if (known) sender.load(known);
   flow?.prepare();
   let sent = false;
@@ -164,11 +166,11 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // solved while nothing changed.
   let taped = 0, since = 0;
   function dress(seconds, dt, calm, { wait, turn }) {
-    if (worn) {
+    if (drape) {
       if (wait) flow.reach(seconds, settles, rate);
       else flow.step(seconds, false);
       ran = wait ? settles : ran + dt;
-      wardrobe.play(plays(seconds).map(({ clip, at, share }) => ({ tape: worn.tapes[clip], at: at / member.person.clips[clip].duration, share })));
+      drape.play(plays(seconds).map(({ clip, at, share }) => ({ clip, at: at / member.person.clips[clip].duration, share })));
       return;
     }
     if (wardrobe !== racks[light()]) {
@@ -224,8 +226,6 @@ export function createHero(root, member, human, { clips, read, things, height, b
     // Whether it still has to send what holds a picture up, and doing so.
     get large() { return sender.large; },
     load: stage => sender.load(stage),
-    // Work out one more frame of the cloth from the bake, if there is one left.
-    unpack: seconds => !!worn && moments(seconds).some(({ clip, at }) => worn.tapes[clip]?.ahead(at / member.person.clips[clip].duration)),
     // Bring the figure to a moment and return how much of it is seen. `wait`
     // gets it ready at once, however long that takes. Otherwise it only solves
     // its cloth in its `turn`, only sends to the GPU when it may, and fades out
@@ -297,7 +297,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       detail.dispose();
       for (const { userData } of hands) delete userData.stillness;
       wardrobe?.restore();
-      worn?.free();
+      drape?.free();
       flow?.dispose();
       for (const clip of Object.values(clips)) clip.dispose?.();
       cast(true);

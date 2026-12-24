@@ -693,26 +693,50 @@ test('a tape shows between its samples what the solver wrote, late starters incl
 let skirted;
 const inSkirt = () => skirted ??= assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] });
 
+// Where the graphics card draws a mesh whose cloth comes from the bake: the
+// steps of the shader, on the table and the numbers that it gets.
+function drawn({ geometry, material }) {
+  const { position, normal } = geometry.attributes, uniforms = {};
+  material.onBeforeCompile({ uniforms, vertexShader: '', fragmentShader: '' });
+  if (!uniforms.clothTable) return position.array.slice();
+  const { clothTable: { value: { image: { data } } }, clothPlan: { value: [lines, rows, stride, playing] }, clothMoving, clothClips: { value: clips }, clothMoves: { value: moves } } = uniforms, out = position.array.slice();
+  for (let v = 0; v < position.count; v++) {
+    const [slot, moved] = data.subarray(4 * (lines + v)), first = rows + (slot & 0xffff) * stride;
+    if (!moved) continue;
+    for (let k = 0; k < 3; k++) {
+      let sum = 0;
+      for (let i = 0; i < playing; i++) {
+        const mean = 4 * (first + clips[4 * i]);
+        sum += data[mean + 3] ? clips[4 * i + 2] * data[mean + k] : clips[4 * i + 1] * position.array[3 * v + k];
+      }
+      for (let i = 0; i < clothMoving.value; i++) sum += moves[3 * i + 1] * (data[4 * (first + moves[3 * i]) + k] << 24 >> 24);
+      out[3 * v + k] = sum;
+    }
+  }
+  return out;
+}
+
 test('a full figure that brings its cloth from the bake never solves it, and hangs as if it had', () => {
   const human = inSkirt(), swing = { duration: 1, frames: 10, settle: .4, steps: 20, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
-  const [person] = unpackPeople(packPeople([bakePerson(human, { levels: small.slice(1), clips: { swing }, cloth: true })])), { array } = human.lod[0].find(mesh => /^Garment_bottom/.test(mesh.material.name)).geometry.attributes.position;
+  const [person] = unpackPeople(packPeople([bakePerson(human, { levels: small.slice(1), clips: { swing }, cloth: true })])), skirt = human.lod[0].find(mesh => /^Garment_bottom/.test(mesh.material.name));
   const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0), hangs = person => {
     const crowd = createCrowd([person], options), member = crowd.add(person, { position: [0, 0, -2.5], clip: 'swing' }), release = crowd.promote(member, human, { at: 420 }), seen = [.31, .33, .62].map(t => {
       crowd.update(camera, t, { height: 1080, wait: true });
-      return array.slice();
-    });
+      return drawn(skirt);
+    }), { version } = skirt.geometry.attributes.position;
     for (let f = 0; person.cloth && f < 60; f++) {
       crowd.update(camera, 2 + f / 60, { height: 1080 });
       assert.ok(!member.hero.waits, `picture ${f} has cloth to solve`);
     }
+    if (person.cloth) assert.equal(skirt.geometry.attributes.position.version, version, 'cloth from the bake is sent only once');
     assert.ok(member.hero.shown);
     release();
     crowd.dispose();
     return seen;
   };
   human.setPose({ surfaceY: 0 });
-  const before = array.slice(), [first, second, third] = hangs(person);
-  assert.ok(far(array, before) < 1e-6, 'the figure gets its own cloth back');
+  const before = drawn(skirt), { material } = skirt, [first, second, third] = hangs(person);
+  assert.ok(far(drawn(skirt), before) < 1e-6 && skirt.material === material && !skirt.customDepthMaterial, 'the figure gets its own cloth back');
   assert.ok(far(first, second) > .002 && far(first, third) > .02, `${far(first, second)} m in a fiftieth of a second`);
   hangs({ ...person, cloth: undefined }).forEach((solved, i) => assert.ok(far([first, second, third][i], solved) < .008, `${far([first, second, third][i], solved)} m from the solved cloth`));
 });
