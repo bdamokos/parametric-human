@@ -10,10 +10,11 @@
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
 - Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
+- Pupils rest at 36% of the visible iris (4.1 mm), as in a lit room
 - Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
 - Brows sit level at rest, stay at LOD1 and move the forehead. The Duchenne smile lifts the cheeks and narrows the eyes
 - Offline renderers get glass, iris and tear layers through `mesh.userData.film`
-- Soft shadow edges in the studio lights
+- Soft shadow edges in the studio lights, without a weave of dots on skin
 - Speech, gaze, gestures and ambient motion can share a figure through a channel mixer with smooth, seekable hand-over
 - Raised brows and smiles read as intended, and a smile can last through speech
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
@@ -24,7 +25,7 @@
 - Four phones with working screens, and hands that hold, tap, type and film with them
 - Earrings are fitted about three times as fast
 - **Levels.** `level` replaces `quality` and `detail`: a name, or a budget in milliseconds that buys the best steps for every part of a figure. `figure.level` says what it bought, what it takes and what it left out.
-- **Crowds.** `parametric-human/crowd` bakes any dressed figure, plugins included, into a light double with its own atlas and motion, and draws hundreds in a few draw calls. A closer level holds up to 900 pixels, and full figures take over from it at 700 without a jump. Hair keeps a surface of its own where it lies on a collar, a scarf or the back, so it swings away from them. `things` keeps a stick, pram or trolley moving with the person who uses it. Cloth and hair of a full figure keep swinging without a frozen frame: the cloth of a repeating clip is solved once and shown again, several figures take turns, and `createCrowd(people, { full })` says how many milliseconds a frame full figures may take together.
+- **Crowds.** `parametric-human/crowd` bakes any dressed figure, plugins included, into a light double with its own atlas and motion, and draws hundreds in a few draw calls. A closer level holds up to 900 pixels, and full figures take over from it at 700 without a jump. Hair keeps a surface of its own where it lies on a collar, a scarf or the back, so it swings away from them. Everybody can turn the head to what they look at (`member.look`), alone or in a talk. A full figure needs nothing but the member it stands in for, blinks and looks about on its own, and draws only the triangles that its size on screen can show. `things` keeps a stick, pram or trolley moving with the person who uses it. Cloth and hair of a full figure keep swinging without a frozen frame: the cloth of a repeating clip is solved once and shown again, several figures take turns, and `createCrowd(people, { full })` says how many milliseconds a frame full figures may take together.
 - Dressed child figures of about 2, 4, 7, 10 and 13 years for street scenes and for studies of reach and sightlines, with statures by age and region. They load separately and are off by default. `samplePeople({ children: .15 })` draws them into a group
 - Two people of any height walk hand in hand
 - **Offline rendering.** `parametric-human/export` and `scripts/studio/film.py` render any figure in Cycles, with strands, pores, woven yarns and refracting eyes.
@@ -32,7 +33,10 @@
 - Heads have a smooth outline at the default level.
 - Groups of people with measured, correlated body dimensions, for 199 countries, by age and percentile, and bodies that have them
 - `proportions` sizes each body segment, with clothes, shoes, hair and solvers following
-- `face` shapes the face with 21 traits, and sampled people get faces, skin and hair of their own
+- `face` shapes the face with 52 traits, and sampled people get faces, skin and hair of their own
+- **Ages.** Any adult age from 18 to 95 (`age`, `ageing`): face, neck, hands, skin, hair and stance follow published measurements, with eight traits for how a person ages. See [Age](docs/ageing.md)
+- Hair thins hair by hair, down to a ring round the sides and back. New style `shaved`, a shaved head with 0 to 3 mm of hair
+- Skulls have the measured width and length, and every sampled person their own (`skull_width`, `skull_length`)
 - `asymmetry` makes the two sides of a figure differ, and sampled people have a little of it
 - Sampled people can come with a stick, a rollator, a wheelchair or a pram, as often as surveys count them
 - `sitOnChair` seats a figure on a chair of any height with its feet on the floor

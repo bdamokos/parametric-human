@@ -136,7 +136,7 @@ function draw(seconds) {
 }
 ```
 
-For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
+The hips are still when `route.duration` ends. Where a walk ends [higher or lower](walking.md#ground), on a tread or a kerb, set `mark.root` to `route.targetPos` and `mark.surfaceY` to `route.steps.at(-1).to.rest.height`. Idle motion stands on level ground. Where the walk ends on a slope, on stones or with a shoe over the edge of a tread, hold its last pose instead: keep calling `evaluateLocomotionPose(human.skeleton, route, route.duration)`. For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
 
 ## Natural variability
 
@@ -161,7 +161,7 @@ function steadyTarget(seconds, [x, y, z]) {
 }
 ```
 
-`planFootsteps({ skeleton, targetPos, variability: 1, seed: 12 })` varies a walk from step to step. The route, the last footprints and the feet on the ground stay exact.
+`planFootsteps({ skeleton, targetPos, seed: 12 })` varies a walk from step to step. The route, the last footprints and the feet on the ground stay exact. `variability` scales the differences and 0 gives even steps.
 
 ### Measurements behind the motion
 

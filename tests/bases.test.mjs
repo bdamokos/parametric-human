@@ -321,7 +321,8 @@ for (const file of files) {
         const flex = at(bones.calf_l).sub(at(bones.thigh_l)).angleTo(at(bones.foot_l).sub(at(bones.calf_l))) * angle;
         if (!frame) assert.ok(flex < 8 && hips.z * shoulders.z < 0);
         if (frame === 15) assert.ok(flex > 15 && flex < 18);
-        if (frame === 20) assert.ok(Math.asin(hips.y / hips.length()) * angle > 3);
+        // The free side of the pelvis drops furthest just after toe-off.
+        if (frame === 15) assert.ok(Math.asin(hips.y / hips.length()) * angle > 3);
         if (frame === 40) assert.ok(flex < 7);
         if (frame === 74) assert.ok(flex > 55 && flex < 65);
         for (const side of ['left', 'right']) {
