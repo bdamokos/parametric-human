@@ -258,14 +258,16 @@ function picture(width, height, paint, colour) {
 
 // The living nail shows the blood of its bed through a clear plate, so it is a
 // cooler pink than the skin round it: pale moon, pink body, a deeper band where
-// the plate lets go, and an ivory free edge. The moon is a lighter shade of the
+// the plate lets go, and an ivory free edge. A film of dry skin, the cuticle,
+// grows out of the fold onto the plate. The moon is a lighter shade of the
 // bed under it, so it stays quiet on dark skin.
 function tones(skin, paint) {
   const light = min(1, (.3 * skin.r + .6 * skin.g + .1 * skin.b) / .35);
   const bed = skin.clone().multiply(new Color(1.1, .9, 1)).lerp(new Color(.66, .34, .32), .2 + .4 * light);
   const moon = bed.clone().lerp(new Color(.82, .68, .66), .04 + .24 * light), band = bed.clone().multiply(new Color(1.02, .86, .84));
   const free = skin.clone().lerp(new Color(.8, .7, .57), .5), fold = skin.clone().multiply(new Color(.62, .43, .4));
-  return { bed, moon, band, free, fold, paint: paint && new Color(paint) };
+  const cuticle = skin.clone().multiply(new Color(1.12, 1.02, .98)).lerp(new Color(.8, .7, .64), .1 + .12 * light);
+  return { bed, moon, band, free, fold, cuticle, paint: paint && new Color(paint) };
 }
 
 // One strip per digit, side by side. The moon is large on the thumb and mostly
@@ -274,7 +276,7 @@ const MOON = [1, .72, .66, .45, 0], GROWN = [.2, -.1, .15, 0, -.2];
 function colourMap(tone, beds, length) {
   const c = new Color(), forms = beds.map(bed => shape(bed, length));
   return picture(64 * beds.length, 96, (a, b, out) => {
-    const d = min(beds.length - 1, Math.floor(a * beds.length)), { half, base, edge } = beds[d], { end, rim } = forms[d];
+    const d = min(beds.length - 1, Math.floor(a * beds.length)), { half, base, edge } = beds[d], { end, rim, root } = forms[d];
     const u = 2 * (a * beds.length - d) - 1, y = b * (end - base), body = edge - base;
     c.copy(tone.bed);
     // Its front is a clear arc.
@@ -284,8 +286,10 @@ function colourMap(tone, beds, length) {
     const line = rim(u) - base - .75 - length - GROWN[d] + .12 * sin(5 * u + 2 * d) + .07 * sin(13 * u + d);
     c.lerp(tone.band, .55 * exp(-(((y - line + .9) / .8) ** 2)));
     c.lerp(tone.free, smooth(line - .35, line + .45, y));
-    if (tone.paint) c.lerp(tone.paint, smooth(.01, .025, b));
-    c.lerp(tone.fold, (tone.paint ? .35 : .6) * max(1 - smooth(0, .05, b), smooth(.9, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
+    const grown = y + base - root(u), film = .55 + .1 * sin(7 * u + d) + .06 * sin(17 * u + 3 * d);
+    c.lerp(tone.cuticle, .75 * (1 - smooth(film - .15, film + .1, grown)));
+    if (tone.paint) c.lerp(tone.paint, smooth(film - .15, film, grown));
+    c.lerp(tone.fold, (tone.paint ? .35 : .6) * max(1 - smooth(-.05, .3, grown), smooth(.92, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
     c.convertLinearToSRGB().toArray(out);
   }, true);
 }
