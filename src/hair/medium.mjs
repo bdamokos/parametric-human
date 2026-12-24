@@ -304,7 +304,7 @@ function cut(spec, levels) {
       if (facing && !tucked) temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, ...fine });
-      if (stray) fibres(lengths, low, path, lean, key, random, steps, { lanes: [3, 2, 3], half: 4, reach: 1.4 * width, room: fan, rise: surface, lift: 3, drift: 4, from: .34, to: .45, over: feather, calm: free, ...stray });
+      if (stray) fibres(lengths, low, path, lean, key, random, steps, { lanes: [3, 2, 3], half: 4, reach: 1.4 * width, room: fan, rise: surface, lift: 3, drift: 2, from: .34, to: .45, over: feather, calm: free, ...stray });
     }
 
     // The parting runs from behind the hairline to the back of the crown.

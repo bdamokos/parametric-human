@@ -508,7 +508,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   const edgeAt = angle => {
     const a = MathUtils.euclideanModulo(angle + PI, tau) - PI, kit = hairlineHeight(a);
     const temple = .05 * Math.exp(-(((abs(a) - .72) / .17) ** 2)) * (a > 0 ? 1 : .65);
-    const high = kit + temple + .016 * sin(7 * a + 1) + .012 * sin(17 * a + 2.3) + .009 * sin(31 * a + 4);
+    const high = kit + temple + .016 * sin(7 * a + 1) + .012 * sin(17 * a + 2.3) + .009 * sin(31 * a + 4) + (low ? 0 : .045 * (1 - smoothstep(abs(a), 1.2, 1.45)));
     if (!wide || abs(sin(a)) < .45) return high;
     const level = offset(aim(a, kit), 0).y, y = shore(centre.z + wide * cos(a) / abs(sin(a)), level);
     return y < level - 1 ? kit - (level - y) / radii.y : high;
@@ -610,7 +610,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     // overlap like shingles, so that they leave no gaps between them.
     const along = low ? 15 : studio ? 70 : 40;
     for (let j = 0; j < 2 * along; j++) {
-      const turn = lerp(.5, 3.6, ((j >> 1) + .3 + .4 * random()) / along), root = parted(turn), away = j % 2 ? -1 : 1, phase = tau * random();
+      const turn = lerp(.58, 3.6, ((j >> 1) + .3 + .4 * random()) / along), root = parted(turn), away = j % 2 ? -1 : 1, phase = tau * random();
       const edge = parted(turn + .02).sub(parted(turn - .02)).multiply(radii).normalize();
       root.setX(root.x + away * (.007 + .004 * random())).normalize();
       const [curve, rest] = grow(root, away > 0 ? ties[0] : ties[1], .75 + .22 * random(), 2 + .8 * nape(root), 16, -.2 + .5 * random()), half = (low ? 11 : studio ? 3.6 : 5.6) * (.85 + .3 * random());
@@ -668,12 +668,12 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     card(hair.cards, curve, normal, low ? 6 : 12, y < top - 6 ? 2 + i % 2 : rise < 1 ? 2 : i % 2, t => half * (.45 + .55 * smoothstep(t, 0, .15)) * (1 - .6 * smoothstep(t, .6, 1)),
       t => .3 + bow * sin(PI * t), t => 1.2 * sin(phase + 4 * t) * t);
   }
-  // The sides grow out of the scalp itself: fine short hairs at the edge, from the
-  // temple past the sideburn to behind the ear, thicker further in, all of
-  // them swept up into the comb.
-  const { scalp } = skin, side = generator(seed + 131), fine = low ? 110 : studio ? 1000 : 620;
+  // The edge grows out of the scalp itself: fine short hairs from the brow past the
+  // temple and the sideburn to behind the ear, thicker further in, all of them
+  // swept up into the comb.
+  const { scalp } = skin, side = generator(seed + 131), fine = low ? 130 : studio ? 1500 : 940;
   for (let i = 0; i < fine; i++) {
-    const mirror = i % 2 ? 1 : -1, turn = lerp(.6, scalp.ear.back + .32, (i + side()) / fine), deep = side(), foot = scalp.outline(mirror * turn);
+    const mirror = i % 2 ? 1 : -1, turn = lerp(0, scalp.ear.back + .32, (i + side()) / fine), deep = side(), foot = scalp.outline(mirror * turn);
     const y = foot - .012 + .27 * deep ** 1.25, high = hairlineHeight(turn) + .06, phase = tau * side(), long = side(), thick = side();
     const from = aim(mirror * turn, y), rim = scalp.inside(from);
     if (side() > .35 + .65 * smoothstep(rim, -.01, .07)) continue;
