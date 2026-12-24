@@ -13,6 +13,7 @@ import { fitPerson } from 'parametric-human/population/bodies';
 import { createAid, moveAid, strapIn } from 'parametric-human/props/aids';
 import { createGarmentMotion, evaluateLocomotionPose, evaluateRide, fitRider, planFootsteps, planPush, rideAlong, samplePushedThing } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+import { clipperLine } from '../src/hair/short.mjs';
 import { chartAt } from '../src/mouth/lips.mjs';
 import { seatShell } from '../src/props/aids-wheeled.mjs';
 
@@ -203,6 +204,21 @@ test('a child and an adult walk hand in hand', { skip: without(7) || without(10)
   }
   left.dispose();
   right.dispose();
+});
+
+// Cards that start lower than the roots in the skin stand on the bare forehead as rows of dashes.
+test('the curls of a child start on the line of their roots', { skip: without(2) }, async () => {
+  const child = assembleChild(await loadChild(file(2)), { hair: 'short_curls', level: 'live' });
+  const { centre, radii } = child.lod[0].find(mesh => mesh.userData.groom).userData.groom, p = new Vector3(), low = new Float32Array(15).fill(9);
+  const bind = child.skeleton.boneInverses[child.skeleton.bones.indexOf(child.bones.head)].clone().invert(), origin = new Vector3().setFromMatrixPosition(bind);
+  const still = bind.multiply(child.bones.head.matrixWorld.clone().invert()), line = clipperLine(child, { origin, centre: centre.clone().sub(origin).multiplyScalar(1000), radii: radii.clone().multiplyScalar(1000) });
+  for (const mesh of child.lod[0].filter(mesh => /^Hair_/.test(mesh.material.name))) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+    mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(still).sub(centre).divide(radii).normalize();
+    const at = Math.round(10 * Math.atan2(p.x, p.z)) + 7;
+    if (at >= 0 && at < 15) low[at] = Math.min(low[at], p.y);
+  }
+  low.forEach((y, at) => close(y, line((at - 7) / 10), .09, 'the lowest hair ' + (at - 7) / 10 + ' from the middle'));
+  child.dispose();
 });
 
 // The hem of a long top hangs behind the hips, where the backrest is.

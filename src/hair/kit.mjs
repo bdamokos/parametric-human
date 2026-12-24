@@ -298,7 +298,8 @@ export const outline = [
   [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
 // A child's hair grows further down at the forehead and temples, in one round line.
-const round = [[0, .40], [.44, .38], [.68, .30], [.88, .18], [1.01, .07], ...outline.slice(5)];
+export const childFront = [[0, .40], [.44, .38], [.68, .30], [.88, .18]];
+const round = [...childFront, [1.01, .07], ...outline.slice(5)];
 export function elevation(angle, along = outline) {
   const a = Math.min(angle, tau - angle);
   const k = along.findIndex(([end]) => a <= end);
@@ -324,6 +325,8 @@ const grown = hairline(outline), young = hairline(round);
 // are installed, and covers keep the one that was current when they were made.
 let current = grown;
 export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
+// How much further down than an adult's it runs there.
+export const lowered = angle => current === grown ? 0 : grown(angle) - current(angle);
 // Another figure may be made between two steps of this one.
 const inLine = install => function* (given) {
   const line = given.figure.meta.kind === 'child' ? young : grown, work = install(given);
