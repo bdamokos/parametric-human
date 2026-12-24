@@ -10,6 +10,8 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { followTrack } from 'parametric-human/crowd';
+import { trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import {
   FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPortraitAttention,
@@ -17,7 +19,7 @@ import {
   evaluateSitToStandPose, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts,
   planHandrail, planInspection, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing,
   sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled,
-  samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
+  samplePupil, samplePushedThing, sampleStance, sampleViseme, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -92,6 +94,23 @@ test('people who pass in a doorway move without jumps', () => {
   const people = [['start', 0], ['end', .4]].map(([from, enter], i) => describeWalker(human, measureOutline(human), { seed: 3 + i, from, enter }));
   const plan = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 6 }], width: s => Math.abs(s - 3) < .15 ? .9 : 1.6, duration: 12 }), [one] = plan.people, [{ time }] = one.meets;
   smooth('doorway', posed(createMeetingActor(human, one, { people: plan.people })), { from: time - .5, to: time + 2.5, step: 1 / 30, ...holding });
+});
+
+test('people on the way, their cases and prams, and their doubles in a crowd move without jumps', () => {
+  human.setPose({});
+  const person = describeWalker(human, measureOutline(human), { seed: 3 });
+  const { people } = planPassing({ people: [person, { ...person, seed: 4, from: 'end', enter: .4 }], path: [{ x: 0, z: 0 }, { x: 0, z: 6 }], width: 1, duration: 9 });
+  const whole = ({ from, until }) => ({ from: Math.max(0, from), to: until - 1e-3, step: 1 / 30 });
+  smooth('track', t => { const { x, z, yaw, chest, feet } = trackAt(people[0], t); return { place: [x, z], turn: [yaw, chest], left: [feet.left.x, feet.left.z], right: [feet.right.x, feet.right.z] }; }, { ...whole(people[0]), ...walking });
+  // The hips and one arm of a double, with clips that swing them.
+  const swing = (duration, most) => ({ duration, speed: 1.2, frames: 24, data: Float32Array.from({ length: 24 * 24 }, (_, i) => (i % 12 % 5 ? 0 : 1) + most * Math.sin(2 * Math.PI * Math.floor(i / 24) / 24) * (i % 12 === 11)) });
+  const double = { height: 1.7, joints: ['pelvis', 'upperarm_l'], clips: { walk: swing(1.1, .2), stand: swing(4, .02) }, levels: [{ position: [0, 1, 0, .2, 1.4, 0], joints: [0, 0, 0, 0, 1, 0, 0, 0], weights: [1, 0, 0, 0, 1, 0, 0, 0] }] };
+  const member = { person: double, position: new Vector3() }, draw = followTrack(member, people[0]);
+  smooth('double', t => (draw(t), { place: member.position, turn: [member.heading], pose: [...member.pose] }), { ...whole(people[0]), fastest: 8, memory: 1e-6 });
+  for (const things of [{ pulls: trolleyCase, hand: 'left' }, { pushes: 'pram' }]) {
+    const { people: [track] } = planPassing({ people: [describeWalker(human, measureOutline(human), things)], path: [{ x: 0, z: 0 }, { x: 0, z: 3 }, { x: 2, z: 5 }], width: 3, duration: 9 });
+    smooth(Object.keys(things)[0], t => ({ ...moved(thingAt(track, t)), behind: (trackAt(track, t).trails ?? []).flatMap(({ x, z }) => [x, z]) }), { ...whole(track), fastest: 4 });
+  }
 });
 
 test('people who drive their own wheelchair move without jumps', () => {
@@ -220,13 +239,13 @@ test('every export is checked for continuity or has a reason not to be', async (
   const used = readdirSync(new URL('.', import.meta.url)).filter(file => /^continuity.*\.test\.mjs$/.test(file)).map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('');
   const reasons = {
     'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createOcularGaze createTissueMotion stepBloodFlow stepBreathing',
-    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach',
+    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach yieldTo',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
-    'makes the plan of a checked function another way': 'phoneUse prepareArmMotion',
+    'makes the plan of a checked function another way': 'personClips phoneUse prepareArmMotion',
     'mixes or cuts movements, channel-mixer.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimSpeech composeChannels createChannelMixer',
-    'a relation between two quantities, or a measurement': `armPlane articulate assessLoad assessRoute breathingRate childGait clavicleDelta compressSoftTissue directionAt footprintsAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices
-      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue typicalWalker walkDuration`,
-    'reads or writes data, builds a figure or the ground under it, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createHairSurface createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
+    'a relation between two quantities, or a measurement': `armPlane articulate assessLoad assessRoute breathingRate childGait clavicleDelta closestPair compressSoftTissue directionAt footprintsAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry outlineGap partVertices
+      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor riderOutline saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue typicalWalker walkDuration withThings`,
+    'reads or writes data, builds a figure or the ground under it, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createHairSurface createPhoneScreen createTrolleyCase describeFigure drawChild extractClothColliders extractHairColliders
       extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound pressFootprints readSpeech rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
