@@ -602,9 +602,9 @@ function survey(skin, reach, found) {
 // ball of the thumb belongs to the palm up to its last row of triangles.
 // Whether the skin of digit `r` closes round a point. Beside a folded joint the
 // nearest skin can face away from a point that is outside.
-export function within(skin, i, r) {
+export const within = (skin, i, r) => encloses(skin, r, skin.posed[3 * i], skin.posed[3 * i + 1], skin.posed[3 * i + 2]);
+export function encloses(skin, r, x, y, z) {
   const { posed: P, faces, region } = skin, corners = (skin.sheets ??= [])[r] ??= Int32Array.from(faces.filter(f => f.some(k => region[k] === r)).flat(), k => 3 * k);
-  const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
   let sum = 0;
   for (let f = 0; f < corners.length; f += 3) {
     const a = corners[f], b = corners[f + 1], c = corners[f + 2];

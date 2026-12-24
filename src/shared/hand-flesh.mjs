@@ -4,7 +4,7 @@
 // Works on the drawn skin as it is posed, in metres.
 import { Matrix4, Vector3 } from 'three';
 import { DIGITS } from './hand-model.mjs';
-import { drawnHandSkin, handSkin, placeSkin, probe, within } from './hand-contact.mjs';
+import { drawnHandSkin, encloses, handSkin, placeSkin, probe, within } from './hand-contact.mjs';
 
 const PALM = DIGITS.length, pairs = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [1, 3], [2, 4]];
 const smooth = (a, b, x) => {
@@ -413,7 +413,7 @@ function pressing(coarse, skin) {
     has[id] = 1;
     between.push([id, ids[a], ids[b]]);
   });
-  const start = new Float64Array(3 * coarse.count), way = new Float64Array(3 * count), moved = new Float64Array(3 * count), rooms = new Map();
+  const start = new Float64Array(3 * coarse.count), way = new Float64Array(3 * count), moved = new Float64Array(3 * count), none = new Float64Array(3 * count);
   const apart = (a, b) => Math.sqrt((posed[3 * a] - posed[3 * b]) ** 2 + (posed[3 * a + 1] - posed[3 * b + 1]) ** 2 + (posed[3 * a + 2] - posed[3 * b + 2]) ** 2);
   return eased => {
     at.forEach((k, i) => {
@@ -424,27 +424,35 @@ function pressing(coarse, skin) {
       if (skin.folded) (coarse.folded ??= new Float64Array(coarse.count))[i] = skin.folded[k];
     });
     coarse.pose++;
-    const strength = smooth(...least, deepest(coarse)), pushed = strength && squeeze(coarse, eased && start, strength);
-    if (!pushed || pushed === start) return eased;
-    way.fill(0);
-    at.forEach((k, i) => { for (let r = 0; r < 3; r++) way[3 * k + r] = pushed[3 * i + r] - start[3 * i + r]; });
-    for (const [id, a, b] of between) for (let r = 0; r < 3; r++) way[3 * id + r] = .5 * ((a < 0 ? 0 : way[3 * a + r]) + (b < 0 ? 0 : way[3 * b + r]));
-    for (let i = 0; i < 3 * count; i++) {
-      moved[i] = way[i] + (eased ? eased[i] : 0);
-      posed[i] += way[i];
+    let strength = smooth(...least, deepest(coarse));
+    const pushed = strength && squeeze(coarse, eased && start, strength), left = pushed && pushed !== start ? coarse.left : coarse.seen.room;
+    moved.set(eased ?? none);
+    if (left === coarse.left) {
+      way.fill(0);
+      at.forEach((k, i) => { for (let r = 0; r < 3; r++) way[3 * k + r] = pushed[3 * i + r] - start[3 * i + r]; });
+      for (const [id, a, b] of between) for (let r = 0; r < 3; r++) way[3 * id + r] = .5 * ((a < 0 ? 0 : way[3 * a + r]) + (b < 0 ? 0 : way[3 * b + r]));
+      for (let i = 0; i < 3 * count; i++) {
+        moved[i] += way[i];
+        posed[i] += way[i];
+      }
+      skin.pose++;
     }
-    skin.pose++;
     // A point between two others has as much room as either, less the way there.
-    for (const [key, left] of coarse.left) {
+    const { room: rooms } = skin.seen ??= { posed: new Float64Array(3 * count), room: new Map() };
+    skin.seen.posed.set(posed);
+    for (const [key, own] of left) {
       if (!rooms.has(key)) rooms.set(key, new Float32Array(count));
       const room = rooms.get(key);
-      at.forEach((k, i) => { room[k] = left[i] - spare; });
+      at.forEach((k, i) => { room[k] = own[i] - spare; });
       for (const [id, a, b] of between) room[id] = Math.max(0, a < 0 ? 0 : room[a] - apart(id, a), b < 0 ? 0 : room[b] - apart(id, b));
     }
-    const { round } = parting(skin, moved, strength, rooms);
-    // What still looks deep lies behind a fold.
-    for (let pass = 0; pass < 3 && round(() => false); pass++);
-    return moved;
+    // Between the shared points the drawn skin is rounder, and can press alone.
+    strength = Math.max(strength, smooth(...least, deepest(skin)));
+    if (!strength) return eased;
+    const { round } = parting(skin, moved, strength), inside = (_, i, r) => encloses(coarse, r, posed[3 * i], posed[3 * i + 1], posed[3 * i + 2]);
+    let any = left === coarse.left;
+    for (let pass = 0; pass < 4 && round(inside); pass++) any = true;
+    return any ? moved : eased;
   };
 }
 
@@ -471,7 +479,7 @@ function squeeze(skin, eased, strength, passes = 4) {
 
 // One round at a time, moves the points that press into each other apart and
 // adds their ways to `moved`. Goes by what `deepest` has seen.
-function parting(skin, moved, strength, seen = skin.seen.room) {
+function parting(skin, moved, strength) {
   const { members, surfaces, posed, count, faces, region, outer, model } = skin, root = rooted(skin);
   const soft = skin.soft ??= softness(skin), next = skin.next ??= neighbours(skin);
   const push = skin.push ??= new Float64Array(3 * count), deep = skin.deep ??= new Float64Array(count);
@@ -506,7 +514,7 @@ function parting(skin, moved, strength, seen = skin.seen.room) {
   const gone = new Float64Array(PALM + 1), room = new Map();
   const look = (a, b) => {
     const key = 8 * a + b, by = gone[a] + gone[b];
-    if (!room.has(key)) room.set(key, seen.get(key).slice());
+    if (!room.has(key)) room.set(key, skin.seen.room.get(key).slice());
     const left = room.get(key), list = (a === PALM || b !== PALM ? members[a] : outer[a]).filter(i => left[i] <= by);
     for (const i of list) left[i] = by + .0003;
     if (list.length) probe(skin, list, surfaces[b], reach, (i, face, u, v, w, nx, ny, nz, gap) => {
