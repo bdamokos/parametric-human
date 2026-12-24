@@ -24,7 +24,7 @@ function draw(seconds) { // the second at which the recording plays
 
 `sampleViseme` returns the `morphs` and `tongue` of a [pose](mouth.md). If your speech engine already reports times, `readSpeech` replaces `hearSpeech`. To speak with a smile, a blink or a gesture, see [Mood, head and hands](#mood-head-and-hands).
 
-[`examples/speech.html`](../examples/speech.html) is a page that speaks any recording: choose a sound file, type what is said and press **Speak**. Build the base meshes with `npm run build:bases`, start a static web server in the repository folder and open `/examples/speech.html`.
+[`examples/speech.html`](../examples/speech.html) is a page that speaks any recording: choose a sound file, type what is said, set the [manner](#manners) of the speaker and press **Speak**. Build the base meshes with `npm run build:bases`, start a static web server in the repository folder and open `/examples/speech.html`.
 
 ## Where the sounds come from
 
