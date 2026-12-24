@@ -88,10 +88,11 @@ export function comeToRest(figure, garment, belt) {
     beneath: i => own.getY(i) > belt - .34 && own.getY(i) < high + .03,
     hold: i => 1 - MathUtils.smoothstep(rest[3 * i + 1], belt + .02, high),
   })];
-  for (const side of ['_l', '_r']) layers.push(layer(garment, bones, skin, {
+  // A cuff closes round the wrist and needs none of this.
+  if (!garment.long) for (const side of ['_l', '_r']) layers.push(layer(garment, bones, skin, {
     gap: .0025,
     depth: .03,
-    // Straight away from the bone, whichever way a folded cuff faces.
+    // Straight away from the bone, whichever way a fold faces.
     turn: outwards(['upperarm', 'lowerarm', 'hand'].map(name => joint(name + side))),
     beneath: i => arm(skin.geometry.attributes, i, side) > .6,
     hold: i => inset[3 * i + 1] < .14 && arm({ skinIndex, skinWeight }, i, side) > .3 ? 1 - MathUtils.smoothstep(inset[3 * i + 1], .09, .14) : 0,
@@ -233,7 +234,7 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
       a += part * found[j + 1]; b += part * found[j + 2]; c += part * found[j + 3];
     }
     support[k] = n ? height / total : -1;
-    const steep = n ? 2 * ball / total : 0;
+    const steep = n ? 2 * ball / Math.max(total, 1.4 * ball * Math.sqrt(a * a + b * b + c * c)) : 0;
     slope[o] = steep * a; slope[o + 1] = steep * b; slope[o + 2] = steep * c;
   }
   return function lay() {
