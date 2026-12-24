@@ -27,10 +27,11 @@ const ROPE = { stiffness: 5000, damping: 300 }, GRIP = 300;
 const KNEES = { rate: 2 * Math.PI * 2.2, damping: .45 };
 // The pressure under a shoe stays this far inside its edge, and people lean into
 // a push by so much at most.
-// Who has a hold leans less. Who has none leans further into a push that lasts,
+// Who has a hold leans less, or sways at `EASY` of the pace and leans further as
+// long as that takes no step. Who has none leans further into a push that lasts,
 // by the share FULL of what it takes, in about SETTLE seconds, and stops at once
 // when it ends.
-const EDGE = .035, LEAN = .07, HELD = .4, FULL = .5, SETTLE = 1.5;
+const EDGE = .035, LEAN = .07, HELD = .4, FULL = .5, SETTLE = 1.5, EASY = { pace: .7, lean: .8 };
 // The most of a push that the hands take together.
 const MOST = .7;
 // A step comes when the body would come to rest `late` metres beyond the shoes,
@@ -98,16 +99,17 @@ function against(outline, x, z) {
 // result can be read at any time in any order.
 export function planBalance(options) {
   const { motion, duration, holds } = options, times = Array.from({ length: Math.ceil(duration * 10) }, (_, i) => motion(i / 10));
-  const attempt = (changes, hurry) => { try { return { plan: balance(options, changes, hurry) }; } catch (error) { if (!error.fall) throw error; return { error, changes, ...error.fall }; } };
+  const attempt = (changes, way) => { try { return { plan: balance(options, changes, way) }; } catch (error) { if (!error.fall) throw error; return { error, changes, ...error.fall }; } };
+  if (holds?.length) { const { plan } = attempt([], { easy: true }); if (plan && !plan.steps.length) return plan; }
   let best = attempt([]);
   // Who would fall changes one of the last steps, up to a push that throws most
   // people, and goes on from the change that helps longest.
   const wild = holds?.length || times.some(({ x = 0, z = 0 }) => Math.hypot(x, z) > WILD);
-  if (!best.plan && !holds?.length) best = attempt([], true);
+  if (!best.plan && !holds?.length) best = attempt([], { hurry: true });
   for (let round = 0; !best.plan && !wild && round < 3; round++) {
     const { changes, steps } = best;
     for (let k = steps - 1; k >= Math.max(0, steps - 5); k--) for (const change of CHANGES) {
-      const next = attempt(Object.assign(changes.slice(0, k), { [k]: change }), true);
+      const next = attempt(Object.assign(changes.slice(0, k), { [k]: change }), { hurry: true });
       if (next.plan) return next.plan;
       if (next.t > best.t) best = next;
     }
@@ -116,7 +118,8 @@ export function planBalance(options) {
   return best.plan;
 }
 
-function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps: stepping = true, room = Infinity }, changes, hurry) {
+function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps: stepping = true, room = Infinity }, changes, { hurry, easy } = {}) {
+  const ankle = ANKLE.rate * (easy ? EASY.pace : 1);
   const n = Math.ceil(duration * HZ) + 1, dt = 1 / (HZ * SUB), w2 = gravity / height, names = ['x', 'z', 'turnX', 'turnZ', 'dip', 'px', 'pz', 'gap'];
   const lists = Object.fromEntries(names.map(k => [k, []])), pulls = holds.map(() => [[], []]), steps = [], lag = Math.round(DELAY / dt), past = [];
   // Two hands share the work.
@@ -135,7 +138,7 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps
     for (const k of [0, 1]) {
       felt[k] += (known[k] - felt[k]) * dt / FELT;
       // Lean into what the hands leave to do, and pull towards that place.
-      lean[k] = clamp((holds.length ? HELD * (1 - taken) : 1) * felt[k] / w2, -LEAN, LEAN);
+      lean[k] = clamp((holds.length ? (easy ? EASY.lean : HELD) * (1 - taken) : 1) * felt[k] / w2, -LEAN, LEAN);
       const more = FULL * felt[k] / w2 - lean[k] - settled[k];
       if (!holds.length) lean[k] += settled[k] += more * dt / (more * settled[k] < 0 ? FELT : SETTLE);
     }
@@ -150,7 +153,7 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps
     // What the hands do to the body's centre.
     const pushed = [0, 1].map(k => forces.reduce((sum, f, j) => sum + f[k] * holds[j].height, 0) / (mass * height));
     for (const k of [0, 1]) home[k] += (goal[k] - home[k]) * dt / over;
-    for (const k of [0, 1]) wish[k] = -(ANKLE.rate ** 2) * (c[k] - home[k] - lean[k]) - 2 * ANKLE.damping * ANKLE.rate * v[k] + felt[k] - pushed[k];
+    for (const k of [0, 1]) wish[k] = -(ankle ** 2) * (c[k] - home[k] - lean[k]) - 2 * ANKLE.damping * ankle * v[k] + felt[k] - pushed[k];
     // The ankles do what the shoes allow, the hips a part of the rest.
     const p = against(stand, ...[0, 1].map(k => c[k] - wish[k] / w2));
     [0, 1].forEach(k => {
