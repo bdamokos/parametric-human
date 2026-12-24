@@ -38,7 +38,12 @@ patch['normal'] = np.where(np.arange(len(patch['normal']))[:, None] % 2, patch['
 # As uneven as anything worn. An exact cylinder has no side to fold to.
 at = coat['position']
 at[:, :2] *= 1+.01*np.sin(3*np.arctan2(at[:, :1], -at[:, 1:2])+40*at[:, 2:])
-cloth.hang([coat, patch], (pillar[0], pillar[2]), shoes=[(boot[0], boot[2])], floor=0, steps=40)
+# Like the fall of a collar: sewn to the coat somewhere, but clear of it.
+fall = part('coat', 'linen', tube(.2, .55, .65, -.5, 1))
+rows = np.sort(fall['faces'][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1)
+sides = lambda: np.linalg.norm(fall['position'][rows[:, 0]].astype(float)-fall['position'][rows[:, 1]], axis=1)
+flat = sides()
+cloth.hang([coat, fall, patch], (pillar[0], pillar[2]), shoes=[(boot[0], boot[2])], floor=0, steps=40)
 x, f = coat['position'].astype(float), coat['faces']
 f = f[:len(f)//2]  # The half of the triangles whose second edge runs down the coat.
 f = f[(x[f, 2] > .3).all(1)]  # Clear of the boot, where it stays as it was put on.
@@ -47,7 +52,7 @@ sheet = cloth.BVHTree.FromPolygons(x.tolist(), coat['faces'].tolist())
 covered = [sheet.ray_cast(p.tolist(), (p*(1, 1, 0)).tolist())[0] is not None for p in patch['position'].astype(float)]
 reach = np.hypot(x[:, 0], x[:, 1])
 result = dict(stretch=float(np.median(length(x)/length(coat['cut']))), inside=float(reach.min()), folds=float(np.ptp(reach[(x[:, 2] > .3) & (x[:, 2] < .7)])),
-              boot=float(reach[x[:, 2] < .13].min()), covered=float(np.mean(covered)), left=len(bpy.data.objects))
+              boot=float(reach[x[:, 2] < .13].min()), covered=float(np.mean(covered)), torn=float(np.abs(sides()/flat-1).max()), left=len(bpy.data.objects))
 with open(out, 'w') as file:
     json.dump(result, file)
 `;
@@ -56,7 +61,7 @@ test('cloth keeps its cut, folds, rests on the body and covers boots and what it
   const folder = await mkdtemp(join(tmpdir(), 'cloth-')), out = join(folder, 'result.json');
   t.after(() => rm(folder, { recursive: true }));
   runBlender(drape, [studio, out], { label: 'cloth' });
-  const { stretch, inside, folds, boot, covered, left } = JSON.parse(await readFile(out, 'utf8'));
+  const { stretch, inside, folds, boot, covered, torn, left } = JSON.parse(await readFile(out, 'utf8'));
   // The coat starts squeezed to .93 of its cut, and Blender keeps it there if
   // it overlooks the rest shape.
   assert.ok(Math.abs(stretch - 1) < .02, 'lengths are ' + stretch + ' of the cut');
@@ -67,6 +72,9 @@ test('cloth keeps its cut, folds, rests on the body and covers boots and what it
   // Without keep() the patch comes out through the coat as it settles. If it
   // follows the normals of the patch, the edges of pockets still do.
   assert.ok(covered > .98, 'only ' + covered + ' of the patch is still under the coat');
+  // Folds turn the triangles below a collar, and it stands off by more than
+  // they are wide. Following each turn tears it.
+  assert.ok(torn < .15, 'what stands off the coat is pulled by ' + torn);
   assert.equal(left, 0, 'nothing of the simulation stays in the scene');
 });
 

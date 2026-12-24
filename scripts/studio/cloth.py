@@ -97,7 +97,9 @@ def frames(corners):
 
 
 def follow(points, before, after, faces):
-    """Points that ride on the nearest triangle of a surface that moved."""
+    """Points that ride on the nearest triangle of a surface that moved. What
+    is sewn flat turns with it. What stands off, such as the fall of a collar,
+    only shifts, or every small turn below would swing it out."""
     tree = BVHTree.FromPolygons(before.tolist(), faces.tolist())
     hits = [tree.find_nearest(p) for p in points]
     at, k = np.array([tuple(h[0]) for h in hits]), np.array([h[2] for h in hits])
@@ -108,8 +110,10 @@ def follow(points, before, after, faces):
     area = (uu*vv-uv*uv).clip(1e-18)
     s, t = (vv*wu-uv*wv)/area, (uu*wv-uv*wu)/area
     share = np.stack((1-s-t, s, t), 1)
-    local = np.einsum('nij,nj->ni', frames(a), points-at)
-    return (share[:, :, None]*b).sum(1)+np.einsum('nij,ni->nj', frames(b), local)
+    off = points-at
+    turned = np.einsum('nij,ni->nj', frames(b), np.einsum('nij,nj->ni', frames(a), off))
+    flat = np.clip((.008-np.linalg.norm(off, axis=1))/.005, 0, 1)[:, None]
+    return (share[:, :, None]*b).sum(1)+off+flat*(turned-off)
 
 
 def distance(points, others):
@@ -391,7 +395,7 @@ def garment(parts, body, straps, options):
     hold = np.maximum(hold, still)
 
     def lay(hung):
-        moved = follow(x, x[ids], hung, used)
+        moved = x+evened(follow(x, x[ids], hung, used)-x, f, options.get('even', 6))
         moved[ids] = hung
         moved = moved[place]
         for part, start, end in zip(parts, sizes, sizes[1:]):
