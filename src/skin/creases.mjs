@@ -100,8 +100,8 @@ function anatomy() {
   // Smile: the fold from the wing of the nose past the corner of the mouth, one
   // narrow crease under the round edge of the cheek. It is deepest beside the
   // nose and again beside the mouth.
-  line(down, .9, .7, SMILE, { wander: .5, step: 2.6, course: [.55, 1, .95, .85, .74, .7, .62, .42, .2, 0] });
-  line(down, .75, .8, [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]], { ends: [.12, .6], wander: .6, step: 2.4 });
+  line(down, 1.3, .7, SMILE, { wander: .5, step: 2.6, course: [.55, 1, .95, .85, .74, .7, .62, .42, .2, 0] });
+  line(down, 1.05, .8, [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]], { ends: [.12, .6], wander: .6, step: 2.4 });
   // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
   for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
     line(down, depth, 1.6, [[s + .012, top], [s + .004, (2 * top + bottom) / 3], [s - .006, (top + 2 * bottom) / 3], [s - .022, bottom]], { ends: [.35, .4], broken: .35, wander: 1.2, soft: .6 });
@@ -165,17 +165,17 @@ function trace({ points, wander, broken, ends, width, course }, next) {
 
 // Noise between 0 and 1 that is smooth over one unit each way.
 const table = (next => Float32Array.from({ length: 4096 }, next))(random(83));
-const noise = (x, y) => {
+function noise(x, y) {
   const i = floor(x), j = floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
-  const at = (p, q) => table[(p * 157 + q * 1013 & 0x7fffffff) % 4093];
-  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
-};
+  const o = Math.imul(i, 157) + Math.imul(j, 1013), p = table[o & 4095], q = table[o + 1013 & 4095];
+  return (p + (table[o + 157 & 4095] - p) * u) * (1 - v) + (q + (table[o + 1170 & 4095] - q) * u) * v;
+}
 // Old skin is finely lined all over. The lines are the levels of a noise that is
 // long one way and short the other, so they wander, part and meet again. One set
 // runs with the smile fold, the other crosses it and lies level on the forehead.
 function crepe(s, y) {
   const d = abs(s);
-  const face = smooth(.08, .13, y) * smooth(.73, .69, y) * smooth(.285, .25, d) * (1 - bell(y, .582, .034) * smooth(.1, .07, d)) * (1 - smooth(.056, .04, d) * smooth(.3, .34, y) * smooth(.5, .47, y));
+  const face = smooth(.08, .13, y) * smooth(.73, .69, y) * smooth(.285, .25, d) * (1 - bell(y, .582, .034) * smooth(.1, .07, d)) * (1 - smooth(.085, .05, d) * smooth(.3, .34, y) * smooth(.5, .47, y)) * (1 - .5 * smooth(.6, .66, y));
   if (!face) return [0, 0];
   const cheek = smooth(.3, .42, y), stray = .012 * noise(40 * s + 9, 34 * y) + .004 * noise(130 * s, 120 * y + 5);
   const line = (across, along, near, long, seed) => {
