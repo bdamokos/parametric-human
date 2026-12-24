@@ -151,11 +151,11 @@ const KINDS = {
   bcg_scar: { size: 9, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
     const next = random(seed), low = .26 + .14 * next(), light = 1 / (1 + 2.5 * skin.melanin), grain = .5 * (next() - .5);
     // On fair skin two of three stay pinkish brown. The others, and those on dark skin, are paler than the skin.
-    const pink = next() < .65 ? light : .3 * light, count = 4 + floor(3.5 * next()), wide = next() < .3 ? .2 : .29, from = 2 * PI * next();
+    const pink = next() < .65 ? light : .4 * light, count = 4 + floor(3.5 * next()), wide = next() < .3 ? .2 : .29, from = 2 * PI * next();
     // They lie in a broken ring or close together.
     const lobes = Array.from({ length: count }, (_, i) => {
       const t = from + 2 * PI * (i + .8 * next()) / (count + .8), far = size * (wide + .1 * (next() - .5));
-      return [far * cos(t), .85 * far * sin(t), -sin(t), cos(t), size * (.06 + .09 * next() ** 2), 1 - .7 * next() ** 1.5];
+      return [far * cos(t), .85 * far * sin(t), -sin(t), cos(t), size * (.075 + .085 * next() ** 1.5), 1 - .6 * next() ** 1.5];
     });
     return { reach: 1.05 * size, paint(x, y, out) {
       const r = hypot(x, 1.15 * y) / ((wide + .2) * size) + .3 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), core = strength * smooth(1.3, .5, r);
@@ -166,8 +166,8 @@ const KINDS = {
       }
       // Fine creases run across the arm through the middle.
       const crease = noise(x / 2.6, (y + grain * x) / .55, seed + 3);
-      put(out, core, { melanin: -(.05 + .42 * skin.melanin) * (1 - lobe), blood: -.04 * (1 - lobe), gloss: .25, plain: .75, height: .17 * crease * (1 - .5 * lobe) + .12 * (1 - lobe) });
-      put(out, strength * lobe, { blood: .16 * light + .5 * pink, vein: .22 * pink, melanin: .05 + .24 * pink, height: -low });
+      put(out, core, { melanin: -(.03 + .4 * skin.melanin) * (1 - lobe), blood: -.03 * (1 - lobe), gloss: .25, plain: .75, height: .17 * crease * (1 - .5 * lobe) + .12 * (1 - lobe) });
+      put(out, strength * lobe, { blood: .2 * light + .85 * pink, vein: .3 * pink, melanin: .08 + .3 * pink, height: -low });
     } };
   } },
   // A stamp of nine needles 4.5 mm apart, pressed twice, one above the other (Japan BCG Laboratory,
@@ -186,7 +186,7 @@ const KINDS = {
       for (const [a, b, r, clear, c, s] of spots) {
         const u = x - a, v = y - b, d = hypot(u * c + v * s, 1.2 * (v * c - u * s)) / r + .22 * noise(x / 2.3 + .5, y / 2.3 + .5, seed + 5);
         if (d > 2.2) continue;
-        put(out, strength * clear * smooth(1.3, .5, d), { melanin: -(.16 + .38 * skin.melanin), blood: -.06, gloss: .35, plain: .8 });
+        put(out, strength * clear * smooth(1.3, .5, d), { melanin: -(.13 + .28 * skin.melanin), blood: -.05, gloss: .25, plain: .8 });
         put(out, strength * clear, { height: .2 * bell(d, 1.1, .28) - .55 * smooth(1.05, .45, d), melanin: (.07 + .08 * skin.melanin) * bell(d, 1.55, .28), blood: .07 * bell(d, 1.55, .28) });
       }
     } };
@@ -212,7 +212,7 @@ const KINDS = {
         fold = max(fold, high * smooth(1.6, 0, abs(aside) / wide) * smooth(from - .15, from + .3, r) * smooth(to + .3, to - .2, r));
       }
       put(out, core, { melanin: -(.04 + .28 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .02 + .06 * pit, gloss: .15, plain: .7 });
-      put(out, strength, { height: -deep * (smooth(1.18, .6 + .2 * off * noise(1.7 * a + 1, 1.7 * b, seed + 9), r) * (1 + .4 * off * noise(1.2 * a + 6, 1.2 * b, seed + 3)) + .5 * pit) + .5 * fold + .2 * noise(x / 2.4, (y + .3 * x) / .7, seed + 4) * smooth(1.1, .7, r), blood: .1 * edge, melanin: (.09 + .1 * skin.melanin) * edge - (.05 + .1 * skin.melanin) * fold });
+      put(out, strength, { height: -deep * (smooth(1.18, .6 + .2 * off * noise(1.7 * a + 1, 1.7 * b, seed + 9), r) * (1 + .4 * off * noise(1.2 * a + 6, 1.2 * b, seed + 3)) + .5 * pit) + .5 * fold + .2 * noise(x / 2.4, (y + .3 * x) / .7, seed + 4) * smooth(1.1, .7, r), blood: .16 * edge, melanin: (.14 + .1 * skin.melanin) * edge - (.05 + .1 * skin.melanin) * fold });
     } };
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
