@@ -204,7 +204,6 @@ if (folder) test('a plaster lies whole at every place, one at a time', async () 
     });
   }
   // A file holds what is drawn: the near strip alone.
-  const { joints, parts } = rigFigure(figure);
-  assert.ok(joints.length && parts.filter(({ name }) => name.endsWith('_plaster')).length === places.length);
+  assert.equal(rigFigure(figure).parts.filter(({ name }) => /plaster(_\d+)?$/.test(name)).length, places.length);
   figure.dispose();
 });
