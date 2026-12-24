@@ -99,7 +99,6 @@ def shrink(ctx, factor):
 FACE_DROP = .062   # from the eye to the corner of the mouth of the adult bases
 CALM_LIDS = .09    # share of a blink in the open eye
 LIP_RED = .55, .9  # of an adult's, at 2 and at 13 years
-SOCKETS = .3, .6   # of the brown and the fine lines round an adult's eyes
 # A small round face needs less of an adult's smile, or its cheeks bulge beside
 # the mouth. Shares at 2, 13 and 18 years.
 SMILE = .4, .75, 1
@@ -111,7 +110,7 @@ JAW = .64, .84
 
 def soften(age):
     """Fit the amounts of the smile to a face of this age."""
-    skin.SOCKETS = float(np.interp(age, (2, 13), SOCKETS))
+    skin.SOCKETS = skin.sockets(age)
     share = float(np.interp(age, (2, 13, 18), SMILE))
     for name in ('LEAN', 'THIN', 'FLAT'):
         setattr(lips, name, tuple(share*v for v in getattr(lips, name)))
