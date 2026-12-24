@@ -178,18 +178,23 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   // no bounds here, and the result stays a smooth function of the pose.
   for (let k = 0; k < 9; k++) {
     point();
-    DIGITS.map((_, i) => patchGap(skeleton, keys[i][0], surface)).forEach((gap, i) => {
-      if (Number.isFinite(gap)) angles[i] = clamp(angles[i] + gap / (.05 * length), lowest, top[i]);
+    const turns = DIGITS.map((_, i) => {
+      const gap = patchGap(skeleton, keys[i][0], surface), from = angles[i];
+      if (Number.isFinite(gap)) angles[i] = clamp(from + gap / (.05 * length), lowest, top[i]);
+      return Math.abs(angles[i] - from);
     });
+    if (Math.max(...turns) < 1e-4) break;
   }
   angles.forEach((angle, i) => { rests[i] = angle; });
   // Then the outer joints close on, between bounds.
   const ends = DIGITS.map((_, i) => [lowest, top[i]]), gaps = DIGITS.map(() => [0, 0]);
-  for (let k = 0; k < 9; k++) {
+  for (let k = 0, done; k < 9 && !done; k++) {
     point();
+    done = true;
     DIGITS.forEach((_, i) => {
-      const gap = Math.min(...keys[i].slice(1).map(key => patchGap(skeleton, key, surface))), end = gap > 0 ? 0 : 1;
+      const gap = patchGap(skeleton, keys[i][1], surface, patchGap(skeleton, keys[i][2], surface)), end = gap > 0 ? 0 : 1;
       if (!Number.isFinite(gap) || Math.abs(gap) < .00002) return;
+      done = false;
       ends[i][end] = angles[i];
       gaps[i][end] = gap;
       const [lo, hi] = ends[i], [over, under] = gaps[i], found = over && under;
