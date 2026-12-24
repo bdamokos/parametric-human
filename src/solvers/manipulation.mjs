@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import { expectPoseNames } from '../shared/pose-names.mjs';
 import { changePinch, fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
@@ -9,6 +10,7 @@ import { solveHandChain } from './hand-ik.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { clamp, DEG, finite, handSide, triple } from './vectors.mjs';
 import { checkObjectOptions } from './object-options.mjs';
+import { checkObjectMotion } from './object-check.mjs';
 
 const point = b => b.getWorldPosition(new Vector3());
 const opposite = side => side === 'right' ? 'left' : 'right';
@@ -135,6 +137,9 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail) {
     const angles = spec.shallow ? [0]
       : spec.style === 'cap' || spec.orientVessel || (spec.pour || spec.liftToFace) && spec.style === 'wrap'
       ? Array.from({ length: 23 }, (_, i) => (i - 11) * .14)
+      // The thumb and folded index can turn together on the two flat
+      // faces of a key. At a high lock this leaves the elbow underneath.
+      : spec.highLock ? [0, -.26, .26, -.52, .52]
       : spec.utensil ? Array.from({ length: 16 }, (_, i) => (i - 8) * Math.PI / 8)
       : spec.style === 'scoop' ? [0, Math.PI] // Either broad face of the flat handle.
       : spec.style === 'wrap' && !part.yaw ? [0, .22, -.22, .44, -.44, .66, -.66] : [0];
@@ -160,7 +165,7 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail) {
         const arm = solveHandChain(human.skeleton, side, target, { spine: false });
         option.residual = Math.max(option.residual, arm.positionError + .16 * arm.orientationError);
         if (option.residual > .001) option.limit = reachLimit(arm, target);
-        let cost = elbowPole ? comfort(arm) : arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2;
+        let cost = elbowPole || spec.highLock ? comfort(arm) : arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2;
         // The pinning grip cannot turn in the hand. Favour a side
         // approach when coming straight in would fold the wrist back.
         if (spec.serving && spec.style === 'cutting') cost += 5 * (arm.wristFlex ** 2 + arm.wristDeviation ** 2);
@@ -217,6 +222,7 @@ export function planManipulation(human, object, options = {}) {
   checkObjectOptions(options, ['hand', 'position', 'pose', 'route', 'supportPoint']);
   const { hand = 'right', position, route } = options;
   const initial = structuredClone(options.pose ?? {});
+  expectPoseNames(initial);
   let { supportPoint } = options;
   handSide(hand);
   object = structuredClone(object);
@@ -258,7 +264,9 @@ export function planManipulation(human, object, options = {}) {
   const keepLid = object.motion.type === 'turn' && object.motion.rise > 0;
   const clearance = keepLid ? Math.min(object.motion.rise, (grips[0].part.height ?? Infinity) / 2) : 0;
   const pen = !!object.motion.ink && held && grips.length === 1 && ['tripod', 'quadrupod'].includes(grips[0].style);
-  const reach = held ? 0 : 1 + .14 * weight, work = reach + lift;
+  // Give the hand time to rise to a lock above the resting elbow.
+  const highLock = grips[0].style === 'lateral' && low < -.08;
+  const reach = held ? 0 : 1 + .14 * weight + (highLock ? 1.6 * Math.min(-low, .30) : 0), work = reach + lift;
   const end = work + path.duration + lift, duration = end + (held ? .25 : .95);
   const choices = grips.map((spec, i) => {
     const side = i ? opposite(hand) : hand;
@@ -269,12 +277,13 @@ export function planManipulation(human, object, options = {}) {
     // For a reach well past the centre line, leave wrist travel for
     // the bottom of the turn instead of starting against the limit.
     const pitch = !i && beyond > 0 && spec.style === 'wrap' ? (beyond > .12 && room > .5 ? -45 : -15) * DEG
-      : spec.style === 'lateral' ? 15 * DEG
+      : spec.style === 'lateral' ? (highLock ? 0 : 15 * DEG)
       : spec.style === 'press' ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
       : sip && low > .03 && !held ? -16 * DEG
       : spec.liftToFace && (low <= .03 || held) ? -Math.atan(.39)
       : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i) ? 12 * DEG : 0;
-    const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, brace: !spec.part.fixed && path.regrip };
+    const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, highLock: !i && highLock,
+      brace: !spec.part.fixed && path.regrip };
     return purchases(human, side, handle, path.parts, object.motion);
   });
   const fits = choices.map(choice => {
@@ -377,7 +386,8 @@ export function planManipulation(human, object, options = {}) {
       // Move the standing figure to reproduce the default horizontal
       // reach. The caller keeps the fitting and the floor where they are.
       if (position && !blocked && !route && !held && !initial.seat && !initial.base &&
-          !initial.root?.yaw && start.z > chest.z && Math.abs(start.y - preferred.y) < .20) {
+          !initial.root?.yaw && start.z > chest.z && Math.abs(start.y - preferred.y) < .20 &&
+          Math.hypot(start.x - preferred.x, start.z - preferred.z) > .001) {
         const x = (initial.root?.x ?? 0) + start.x - preferred.x;
         const z = (initial.root?.z ?? 0) + start.z - preferred.z;
         error.suggestedRoot = { ...initial.root, x, z };
@@ -457,8 +467,12 @@ export function planManipulation(human, object, options = {}) {
       const values = stroke?.values ?? digits.map((v, i) => startValues[i] + shape * (v - startValues[i]));
       // Arm clearance uses the actual fingertips, including a curled grip.
       model.apply(values);
+      // The nib and the screw thread constrain the wrist. Once the lid
+      // clears the neck, let it follow the hand without raising the elbow.
+      const threaded = fit.braced && keep && move.lifted * object.motion.rise < clearance;
+      const turning = wall && (!spec.highLock || progress === 1);
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress,
-        holdOrientation: !held && (wall || sip || spec.pour || (fit.braced && keepLid && !base)) };
+        holdOrientation: !!writing || !held && (turning || sip || spec.pour || threaded) };
       hands[side] = { open, values, part: spec.part.id };
     }
     if (support) {
@@ -469,27 +483,32 @@ export function planManipulation(human, object, options = {}) {
   }
   // The target function reads the pose set for this exact instant, both
   // while planning the elbow paths and on an arbitrary seek in playback.
-  let frame;
-  const motion = planArmMotion(human.skeleton, () => frame.targets, {
+  let frame, motion;
+  const planArms = retry => planArmMotion(human.skeleton, () => frame.targets, {
     to: duration, step: 1 / 15, spine: false, pose(t) {
       frame = aim(t);
-      if (!writing && !keepLid && !(sip && !held) && !grips[0].pour) return;
+      if (!retry && !writing && !keepLid && !(sip && !held) && !grips[0].pour) return;
       // Guide the whole path through grasps that leave some wrist travel.
       // A feasible elbow at one instant supplies a preference only. The
       // planner smooths it along with the reach and the other arm.
-      const target = frame.targets[hand];
-      const arm = solveHandChain(human.skeleton, hand, target, { spine: false });
-      const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
-      const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
-      const pole = arm.elbow.clone().lerp(straight, sip ? .61 : .38);
+      const side = retry ?? hand;
+      const target = frame.targets[side];
+      const arm = solveHandChain(human.skeleton, side, target, { spine: false });
+      const pole = arm.elbow.clone();
+      if (!retry) {
+        const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
+        const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
+        pole.lerp(straight, sip ? .61 : .38);
+      }
       frame = aim(t);
-      frame.targets[hand].elbowPole = pole;
+      frame.targets[side].elbowPole = pole;
     },
   });
   function sample(seconds) {
     frame = aim(seconds);
     const { origin, move, p, entry, walking, t, hands, targets } = frame;
     const arms = motion.solve(t);
+    for (const side of Object.keys(targets)) arms[side].orientationError /= DEG;
     // Keep the planned elbow path even at a wrist limit. In free space
     // the tool, vessel or loose lid follows the grip. At the table its
     // position belongs to the surface again.
@@ -513,5 +532,25 @@ export function planManipulation(human, object, options = {}) {
       angleDeg: move.angle === undefined ? undefined : move.angle / DEG, approach: move.approach,
       fill: move.fill, stream: move.stream, segment: move.segment, progress: move.progress };
   }
-  return { sample, duration, contact: reach, release: end, fits, bites: path.bites?.map(t => t + work) };
+  const plan = { sample, duration, contact: reach, release: end, fits, bites: path.bites?.map(t => t + work) };
+  function attempt(side) {
+    motion = planArms(side);
+    return checkObjectMotion(human, plan);
+  }
+  let miss = attempt();
+  if (!miss) return plan;
+  // First follow the elbow of the feasible single-frame solution more
+  // closely. A pinch can also approach the key at another angle.
+  miss = attempt(miss.side);
+  if (!miss) return plan;
+  if (grips[0].style === 'lateral' && fits.length === 1) {
+    for (const fit of choices[0]) {
+      if (choosePurchase(human, [fit], checks, prepare, path.parts, closeRail).failed) continue;
+      fits[0] = fit;
+      miss = attempt();
+      if (!miss) return plan;
+    }
+  }
+  const part = fits.find(f => f.side === miss.side)?.spec.part ?? grips[0].part;
+  throw RangeError('No reachable grip for ' + miss.side + ' hand on ' + part.id + '. ' + miss.reason);
 }

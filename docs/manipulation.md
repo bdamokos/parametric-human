@@ -38,7 +38,7 @@ Lengths and positions use metres, time uses seconds and angles use degrees. A ro
 | Where | Fields | Meaning |
 | --- | --- | --- |
 | Object | `massKg`, `parts`, `handles`, `motion` | Positive mass in kg, a list of solids, one or two grips, and one motion |
-| Part | `id`, `type`, `center`, `yaw`, `fixed` | Unique name, shape, local position, turn about Y, whether this part stays with the support |
+| Part | `id`, `type`, `center`, `yaw`, `fixed` | Unique name, shape, local position, turn about Y, a boolean that keeps this part with the support when true |
 | Box | `half`, `cornerRadius` | Half extents along X, Y and Z. An optional radius rounds the grip surface and the mesh inside these dimensions |
 | Cylinder or prism | `radius`, `height`, `sides`, `horizontal` | Extrusion along Y or, for a horizontal rail, X. A prism defaults to three sides |
 | Appearance | `color`, `metalness`, `opacity`, `bands`, `marker`, `flutes`, `thickness`, `liquid` | The mesh can carry bands of [height, width, colour], a lid mark, ridges or a vessel wall. A liquid has `color` and `fill` |
@@ -57,6 +57,8 @@ Positive `offset` runs along +Y on an upright cylinder and +X on a horizontal on
 ## Place a handle within reach
 
 The planner copies `pose` when you call it. For a low work surface it leans the torso forward and bends the knees, keeping both feet on the floor. When the figure is seated, supply the seat height and leg pose in `pose`. The planner preserves those leg positions. For a wall fitting, place its pivot in front of the working shoulder. It can help to move the figure a little closer or turn it towards the fitting.
+
+For a one-handed task at a table, pass `supportPoint` as a world-space `THREE.Vector3` on the tabletop where the other hand can rest. Writing places that hand beside the sheet automatically. To carry an object while walking, pass a plan from `planFootsteps` as `route` and disable arm swing on the carrying side. The object follows the displacement of the chest.
 
 The fingers can point down towards a low button or key. A hand around a cylinder can turn to another side or take a diagonal grip. If the motion would carry the wrist past a joint limit, the error names the hand, part and a change to try. Include neighbouring solids such as a drawer front in `parts` so their clearance counts when choosing a grip. If a part blocks the hand, increase the space between it and the handle.
 
@@ -85,7 +87,7 @@ function draw(t) {
 
 The planner calls `human.setPose`, then poses the arms and fingers. It uses [arm motion](solvers.md#arms-in-motion) to plan both elbow paths across the action. The hands approach in a loose version of the grip. Once they take the load, the solver keeps the pads on the object using the planned elbow as a guide. Plan once and reuse the result. Run the helper driver after sampling. Supply the underlying pose with the `pose` option. Place the prop under an identity scene root. Call `prop.dispose()` to detach it and release its materials and geometry.
 
-For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in radians when fitting an object into a scene.
+For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in degrees when fitting an object into a scene.
 
 For a handle with opposed sides, allow roughly 68 mm of clear length for a fingertip pinch or 100 mm for a whole-hand grip. The fingers need room behind the handle too. Use `style: 'grip'` or `'pinch'` with the local `point` and outward `normal` of [solveGrip](solvers.md#contact-geometry). A `wrap` can set `yawDeg` in degrees to turn the fingers from straight ahead towards the body's midline. The solver rejects a missing part, a cylinder wider than the hand can wrap or a handle that cannot be pinched.
 
@@ -112,7 +114,9 @@ For a movable object set `motion.carry` to a translation, for example `[0, .03, 
 
 For a carry, pour or sip from rest, the hands start beside the vessel on a horizontal surface. Set the table height to the lowest point of the vessel in its starting pose. Include the jar body in that measurement when the lid turns. Keep the table separate from the prop so it stays put during the lift.
 
-The planner compares wrist bend and forearm roll at the ends of each stroke and along the path. For a pour it gives the tilted position extra weight when choosing where to take hold of the glass. This follows the idea of [end-state comfort](https://pubmed.ncbi.nlm.nih.gov/26705898/). Measurements include the posed shoulder and the distance between the fitted wrist and the target. A `RangeError` with “No reachable grip” names the hand and part if the planner cannot keep the selected hold.
+The planner compares wrist bend and forearm roll along the path. For a pour it gives the tilted position extra weight when choosing where to take hold of the glass. This follows the idea of [end-state comfort](https://pubmed.ncbi.nlm.nih.gov/26705898/).
+
+The planner samples the finished motion from approach to withdrawal. It tries another arm path if a loaded finger is more than 3 mm from the surface in either direction or an elbow moves faster than 3 m/s between samples. If it cannot find a suitable path, a `RangeError` with “No reachable grip” names the hand, part and reason.
 
 A `loop` grips an upright post. Set `thumbRest` to the part ID of its top rail to hook the fingers through the opening, as on the [mug](dining.md). Without a rail the thumb and index pads pinch the two Z faces. Use `returnSeconds` for the spring on a single-turn lever. A `press` places the index fingertip on the negative-Z face of a button box. A `tripod` brings the thumb, index and middle fingers to a narrow cylinder. Its `offset` is measured along Y from the cylinder centre.
 

@@ -652,5 +652,5 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   const fingers = opening(ctx, fit, clearance);
   const release = spec.style === 'lateral' ? opening(ctx, fit, clearance, true) : undefined;
   const rest = restingHand(model);
-  return { ...fit, side, spec, model, contact, rest, fingers, release };
+  return { ...fit, side, spec, model, contact, load, rest, fingers, release };
 }

@@ -14,11 +14,13 @@ import { cover } from './support/cover.mjs';
 
 test('a misspelled grip or mesh option cannot silently select the defaults', () => {
   assert.throws(() => planManipulation(null, OBJECTS.jar, { hands: 'left' }), /hands.*hand.*position/);
+  assert.throws(() => planManipulation(null, OBJECTS.jar, { pose: { joint: {} } }), /joint.*joints/);
   assert.throws(() => createObjectProp(OBJECTS.jar, { segment: 12 }), /segment.*segments/);
 });
 
 test('a misspelt field cannot silently remove resistance, move a part or stop a path', () => {
   for (const [source, edit, message] of [
+    ['jar', o => o.parts[1].fixed = 'no', /fixed.*boolean/],
     ['jar', o => o.motion.torqueNM = 3, /torqueNM.*torqueNm/],
     ['jar', o => o.handles[1].offest = .02, /offest.*offset/],
     ['jar', o => o.parts[1].centre = [1, 0, 0], /centre.*center/],
@@ -136,6 +138,51 @@ test('seeking before the pen touches paper removes the entire stroke', t => {
 });
 
 const folder = process.env.HUMAN_BASES;
+// Default horizontal reach on the adult male base, with the work surface
+// moved to desk height or the lock raised above the elbow.
+if (folder) for (const [name, x, z] of [
+  ['pen', .033108, .409982], ['waterBottle', 0, .387864], ['key', .121395, .420971],
+]) {
+  test('a left-handed ' + name + ' reach keeps contact without a fast elbow swing', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), {
+      level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+      ...(name === 'pen' ? {} : { build: 'muscular' }),
+    });
+    t.after(() => human.dispose());
+    const object = structuredClone(OBJECTS[name]), hand = 'left';
+    if (name === 'pen') object.handles[0].style = 'quadrupod';
+    const hip = { raise: 91, abduct: 6 }, knee = { flex: 95 };
+    const pose = { seat: true, surfaceY: .45, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } };
+    const options = name === 'key' ? { position: [x, 1.30, z] }
+      : { position: [x, .74 - readObject(object, hand).baseY, z], pose };
+    const plan = planManipulation(human, object, { hand, ...options });
+    const last = {};
+    for (let i = 0; i <= Math.ceil(plan.duration * 20); i++) {
+      const time = i / 20, frame = plan.sample(time);
+      for (const side of ['left', 'right']) {
+        const arm = frame.arms[side];
+        if (!arm) continue;
+        const elbow = human.bones['lowerarm_' + side[0]].getWorldPosition(new Vector3());
+        if (last[side]) assert.ok(elbow.distanceTo(last[side]) <= .15, side + ' elbow over 3 m/s at ' + time);
+        last[side] = elbow;
+        const grip = frame.hands[side];
+        if (!grip || grip.open) continue;
+        if (name === 'pen') {
+          const target = new Quaternion().fromArray(frame.moving.rotation).multiply(plan.fits[0].turn);
+          const degrees = arm.quaternion.angleTo(target) * 180 / Math.PI;
+          assert.ok(Math.abs(arm.orientationError - degrees) < .0001, 'wrist error must be in degrees');
+        }
+        const fingers = name === 'pen' ? ['thumb', 'index', 'middle', 'ring']
+          : side === hand ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
+        const part = object.parts.find(p => p.id === grip.part);
+        const gaps = objectContact(human, side, [part], frame)[grip.part];
+        for (const digit of fingers) assert.ok(Math.abs(gaps[digit]) < .003,
+          `${side} ${digit} misses ${grip.part} by ${gaps[digit]} m at ${time}, wrist error ${arm.orientationError}`);
+      }
+    }
+  });
+}
+
 if (folder) test('a close lever across the body stays in the hand through the spring return', async t => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
     level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],

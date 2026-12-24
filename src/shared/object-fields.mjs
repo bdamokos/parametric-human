@@ -25,6 +25,8 @@ export function checkObjectFields(object, { meshOnly = false } = {}) {
   if (!Array.isArray(parts) || !parts.length) throw TypeError('Expected object parts');
   parts.forEach((part, i) => {
     check(part, 'parts[' + i + ']', partFields);
+    if (part.fixed !== undefined && typeof part.fixed !== 'boolean')
+      throw TypeError('Expected parts[' + i + '].fixed to be boolean');
     if (part.cornerRadius !== undefined && (!Array.isArray(part.half) || part.sections || part.morsel ||
         !Number.isFinite(part.cornerRadius) || part.cornerRadius < 0 || part.cornerRadius > Math.min(...part.half)))
       throw RangeError('Expected cornerRadius between zero and the shortest box half extent');
