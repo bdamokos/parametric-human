@@ -18,7 +18,7 @@ const KINDS = {
   alopecia_universalis: { strength: 1, scalp: 1, brows: 1, lashes: 1, beard: 1, down: 1 },
   // Hair that grows fast goes first. Brows and lashes follow after some months
   // and seldom go entirely (Trueb 2009, Semin Cutan Med Surg 28:11).
-  chemotherapy: { strength: 1, scalp: 1, brows: .8, lashes: .75, beard: .9, down: .9, months: true },
+  chemotherapy: { strength: 1, scalp: 1, brows: .9, lashes: .85, beard: .9, down: .9, months: true },
   // Pulled out along the front and over the ears by braids, buns and weaves. A
   // thin fringe stays in front of the bare band (Samrao et al. 2011, Dermatol Online J 17:1).
   traction_alopecia: { strength: .5, line: true },
@@ -39,9 +39,9 @@ export function readHairLoss(value) {
     if (finite(v, 'hairLoss.' + name) < 0 || v > top) throw new RangeError('Expected hairLoss.' + name + ' from 0 to ' + top);
     loss[name] = v;
   }
-  // What the face and the body lose, each from 0 to 1.
-  const share = loss.strength * (1 - back(loss.months));
-  loss.lost = Object.fromEntries(['brows', 'lashes', 'beard', 'down'].map(part => [part, share * (kind[part] ?? 0)]));
+  // What the face and the body lose, each from 0 to 1. Brows and lashes come back a month after the scalp.
+  const share = late => loss.strength ** .8 * (1 - back((loss.months ?? 0) - late));
+  loss.lost = Object.fromEntries(['brows', 'lashes', 'beard', 'down'].map((part, i) => [part, share(i < 2 ? 1 : 0) * (kind[part] ?? 0)]));
   return loss;
 }
 
@@ -49,14 +49,21 @@ export function readHairLoss(value) {
 // centimetre a month.
 const back = months => smoothstep(months ?? 0, .7, 3);
 
+// Beyond this share of a loss all over, long hair would be a few single strands.
+const VEIL = .55;
+
 /**
- * The hairstyle that is left. For the first months after chemotherapy it is as
- * short as it has grown by then, whatever style the recipe names. A wig stays.
+ * The hairstyle that is left. Hair that has lost more than half of its number is
+ * cut down to short fuzz, as most people do. For the first months after
+ * chemotherapy it is as short as it has grown by then, whatever style the recipe
+ * names. A wig stays.
  */
 export function hairAfter(hair, loss) {
-  if (!hair || hair.wig || loss?.id !== 'chemotherapy' || !(loss.months > 0) || loss.months >= 4 || loss.strength < .5) return hair;
+  if (!hair || hair.wig || !loss || !KINDS[loss.id].scalp || loss.months >= 4 || loss.strength < (loss.months ? .5 : VEIL)) return hair;
   const { color, mirror } = typeof hair === 'string' ? {} : hair, keep = { ...color && { color }, ...mirror && { mirror } };
-  return loss.months < 1.6 ? { id: 'shaved', ...keep, length: clamp(10 * (loss.months - 1), 0, 3) } : { id: 'buzz', ...keep };
+  if (!loss.months) return { id: 'shaved', ...keep, length: 3 };
+  if (loss.months < 1.6) return { id: 'shaved', ...keep, length: clamp(10 * (loss.months - 1), 0, 3) };
+  return (hair.id ?? hair) === 'shaved' ? hair : { id: 'buzz', ...keep };
 }
 
 /** The share of hairs lost at a direction from the middle of the scalp, as a function, or null. */
@@ -66,7 +73,7 @@ export function scalpLoss(loss, hairline) {
   if (kind.scalp) {
     const all = strength * (1 - back(loss.months));
     // Before all of it is gone, hair thins out unevenly.
-    return all > .01 ? Object.assign(d => all >= .97 ? 1 : clamp(all * (1 + .35 * (1 - all) * sin(7 * d.x + 3 * d.z) * sin(6 * d.y - 4 * d.z)), 0, 1), { even: all }) : null;
+    return all > .01 ? Object.assign(d => all >= .97 ? 1 : clamp(all * (1 + .7 * (1 - all) * (sin(7 * d.x + 3 * d.z) * sin(6 * d.y - 4 * d.z) + .4 * sin(17 * d.x - 9 * d.y) * sin(15 * d.z + 5 * d.x))), 0, 1), { even: all, fuzz: all < .97 ? .3 : 0 }) : null;
   }
   if (kind.line) return Object.assign(d => {
     const side = abs(atan2(d.x, d.z)), above = d.y - hairline(side);
@@ -74,10 +81,10 @@ export function scalpLoss(loss, hairline) {
     let inside = abs(above);
     for (let k = -8; k <= 8; k++) inside = min(inside, hypot(.06 * k, d.y - hairline(abs(side + .06 * k))));
     if (above < 0) inside = -inside;
-    const wide = (.06 + .3 * strength) * (.8 + .5 * smoothstep(side, .45, 1.1)) * (1 - smoothstep(side, 1.5, 1.95));
-    if (wide < .01) return 0;
-    return min(.98, .55 + .9 * strength) * smoothstep(inside, .012, .04) * (1 - smoothstep(inside, .6 * wide, wide + .04));
-  }, { edge: 2.5 });
+    // Widest over the temples. Its inner edge is uneven and thins out over centimetres.
+    const wide = (.04 + .13 * strength) * (.45 + .75 * smoothstep(side, .35, 1.1)) * (1 - smoothstep(side, 1.5, 1.95)) * (1 + .2 * sin(5.3 * side + 1) + .12 * sin(13 * side + 2));
+        return min(.96, .5 + .8 * strength) * smoothstep(inside, .035, .09) * (1 - smoothstep(inside, .3 * wide, 1.7 * wide + .05));
+  }, { edge: 2.5, fuzz: .42 });
   // Patches of one to five centimetres that keep apart, some running together.
   const random = generator(9011 + 31 * loss.seed), many = 1 + floor(7 * strength), spots = [];
   for (let tries = 0; spots.length < many && tries < 200; tries++) {
@@ -90,8 +97,8 @@ export function scalpLoss(loss, hairline) {
     let lost = 0;
     for (const { at, size, phase } of spots) {
       const angle = d.angleTo(at);
-      if (angle < 1.4 * size) lost = max(lost, 1 - smoothstep(angle / size + .08 * sin(3 * atan2(d.x - at.x, d.z - at.z) + phase), .84, 1.06));
+      if (angle < 1.5 * size) lost = max(lost, 1 - smoothstep(angle / size + .08 * sin(3 * atan2(d.x - at.x, d.z - at.z) + phase) + .05 * sin(8 * atan2(d.x - at.x, d.z - at.z) + 2 * phase), .62, 1.2));
     }
     return lost;
-  }, { roots: true, edge: 1 });
+  }, { roots: true, edge: 1.7, fuzz: .12 });
 }

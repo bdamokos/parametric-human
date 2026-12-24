@@ -27,7 +27,8 @@ export function markRates({ sex, age, tone }) {
     // Keloids and raised scars on 0.4 % of white, 1.1 % of Asian and 2.4 % of
     // Black people in the UK Biobank (Ung et al. 2023, JAMA Dermatol 159:172).
     keloid: tone > 4 ? .024 : tone > 2 ? .011 : .004,
-    // Burwell et al. 1982 (Arch Dis Child 57:631) found one spot on 20 % of schoolchildren.
+    // One spot on 20 % of white schoolchildren (Burwell et al. 1982, Arch Dis Child 57:631), and at
+    // least one on 27 % of African American children under ten (Tekin et al. 2001, Pediatr Rev 22:82).
     cafe_au_lait: tone > 4 ? .27 : .2,
     // 3 to 5 in 1,000 newborns, and they stay (StatPearls 2023, Nevus flammeus, NBK563254).
     port_wine_stain: .003,
