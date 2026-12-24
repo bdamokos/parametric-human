@@ -69,7 +69,7 @@ export function createTapes(meshes) {
     // worked out when it is first shown, or `ahead` of that, one at a time. `free` gives the meshes back as they were.
     baked({ cloth, clips }, names) {
       const before = parts.map(({ attributes }) => attributes.map(({ array }) => array.slice())), garments = parts.filter((_, p) => worn(meshes[p])), still = unpackRest(cloth);
-      if (garments.length !== still.length || garments.some(({ known }, g) => 3 * known.length !== still[g][0].length)) throw new RangeError('The clothes differ from those in the bake. Assemble the recipe that the member was baked from');
+      if (garments.length !== still.length || garments.some(({ known }, g) => 3 * known.length !== still[g][0].length)) throw new RangeError('The clothes differ from those in the bake. Assemble the recipe that the member was baked from, and bake again after an update');
       for (const part of parts) part.at = new Uint32Array(0);
       garments.forEach((part, g) => {
         for (const name of names) for (const v of clips[name].cloth[g].at) part.known[v] = 2;
