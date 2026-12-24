@@ -12,7 +12,7 @@ const cache = new WeakMap();
 // Digits that can touch, and the palm for the outer links.
 const pairs = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [1, 3], [2, 4]];
 
-function fitted({ geometry, morphTargetInfluences = [] }) {
+export function fittedPoints({ geometry, morphTargetInfluences = [] }) {
   const position = geometry.userData.fullPosition ?? geometry.attributes.position, out = new Float64Array(position.count * 3);
   for (let i = 0; i < out.length; i++) out[i] = position.getComponent(Math.floor(i / 3), i % 3);
   (geometry.morphAttributes.position ?? []).forEach((target, m) => {
@@ -34,15 +34,16 @@ export function handSkin(skeleton, side) {
 }
 
 // Skin that is joined by a short way over the surface folds together in a web.
-// It says nothing about two digits running into each other.
+// It says nothing about two digits running into each other. Only points of digits
+// that touch are ever asked about, so each looks over its surroundings then.
 const web = .016;
 function kindred(count, faces, rest) {
-  const next = Array.from({ length: count }, () => []), kin = new Uint8Array(count * count);
+  const next = Array.from({ length: count }, () => []), rows = [];
   for (const f of faces) for (const a of f) for (const b of f) if (a !== b && !next[a].includes(b)) next[a].push(b);
   const steps = next.map((list, a) => Float64Array.from(list, b => Math.hypot(rest[3 * a] - rest[3 * b], rest[3 * a + 1] - rest[3 * b + 1], rest[3 * a + 2] - rest[3 * b + 2])));
   const way = new Float64Array(count).fill(Infinity), queue = new Int32Array(count), waiting = new Uint8Array(count);
-  for (let i = 0; i < count; i++) {
-    const near = [i];
+  const around = i => {
+    const near = [i], kin = new Uint8Array(count);
     let first = 0, length = 1;
     way[i] = 0;
     queue[0] = i;
@@ -62,11 +63,12 @@ function kindred(count, faces, rest) {
       }
     }
     for (const j of near) {
-      kin[i * count + j] = 1;
+      kin[j] = 1;
       way[j] = Infinity;
     }
-  }
-  return kin;
+    return kin;
+  };
+  return (i, j) => (rows[i] ??= around(i))[j];
 }
 
 // Triangles of the skin as it was built, with the fingertips as they are drawn:
@@ -82,7 +84,7 @@ function* triangles(mesh) {
 }
 
 function build(model, mesh) {
-  const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fitted(mesh);
+  const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fittedPoints(mesh);
   // Slots: the hand itself, then every joint, then every half-rotation
   // helper, then the flesh of every link.
   const slots = new Map([[model.skeleton.bones.indexOf(model.hand), 0]]), n = model.hinges.length;
@@ -386,7 +388,7 @@ function cornerAngle(P, face, k) {
 // Every sample of one surface that lies closer than `reach` to the other, with
 // the signed gap (negative inside), the normal and the triangle it belongs to.
 function probe(skin, samples, surface, reach, visit) {
-  const P = skin.posed, { rings, fans, faces, region, kin, count } = skin;
+  const P = skin.posed, { rings, fans, faces, region, kin } = skin;
   const { chunks, whole, last } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
   // The nearest corner is at most .58 of an edge from the nearest point.
   const limit = Math.max(reach, .004) ** 2 + .0062 ** 2;
@@ -427,7 +429,7 @@ function probe(skin, samples, surface, reach, visit) {
     }
     if (near < 0) continue;
     last[i] = near;
-    if (kin[i * count + near]) continue;
+    if (kin(i, near)) continue;
     let least = Infinity, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
     const search = list => { for (const f of list) {
       const [a, b, c] = faces[f];
