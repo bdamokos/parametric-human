@@ -74,7 +74,7 @@ export function placeSetting(course, bite, segments) {
     table,
     apply({ meal, eaten }) {
       table.position.fromArray(meal.table);
-      const { x, shift, take, remaining, step, pin } = meal;
+      const { x, shift, take, remaining, step, pin, compression = 0 } = meal;
       if (bowl) {
         const height = .007 + .040 * remaining / servings;
         const radius = height < .027 ? .055 + (height - .007) * 1.35 : .082 + (height - .027) * .5;
@@ -85,7 +85,9 @@ export function placeSetting(course, bite, segments) {
         food.visible = meal.index < servings - 1;
         food.children.forEach((piece, i) => {
           piece.visible = i >= meal.index;
-          piece.position.set(x + (i + 1 - meal.index) * step, .016, 0);
+          const press = i === meal.index ? compression : 0;
+          piece.scale.y = 1 - press;
+          piece.position.set(x + (i + 1 - meal.index) * step, .016 - .009 * press, 0);
         });
       }
       // A slice rotates with the tines after it comes free. A spoonful
@@ -99,14 +101,15 @@ export function placeSetting(course, bite, segments) {
         if (!bowl) pose.multiply(flat);
       }
       point.applyQuaternion(holder.quaternion).add(holder.position).sub(table.position);
-      // Once the lips hold the bite only the empty fork moves back out.
-      if (pin) point.z -= meal.withdrawal + .007 * eaten;
+      // At the lips the food passes from the tines to the mouth.
+      // Keep following the moving lips as the empty fork withdraws.
+      if (meal.inside) point.lerp(new Vector3().fromArray(meal.inside).sub(table.position), meal.transfer);
       lifted.position.set(x + shift, .016, meal.draw).lerp(point, take);
       lifted.quaternion.identity().slerp(pose, take);
       const amount = (bowl ? take : 1) * (1 - eaten);
       lifted.visible = amount > 0;
-      if (pin) lifted.scale.set(1, 1 - .6 * eaten, amount);
-      else lifted.scale.setScalar(amount);
+      lifted.scale.set(amount, amount * (1 - compression), amount);
+      lifted.position.y -= .009 * compression;
     },
   };
 }
