@@ -298,9 +298,9 @@ function evaluate(plan, elapsed, from) {
       // Every burst lifts the cheeks and narrows the eyes. The head goes back
       // for the breath and sinks as the air runs out.
       envelope = .68 + .12 * mirth + .2 * pulse;
-      squeeze = .4 + .5 * mirth + .8 * pulse;
+      squeeze = .35 + .45 * mirth + .9 * pulse;
       lips = .45 + .35 * voice + .2 * pulse;
-      jaw = .04 + .66 * voice + .3 * pulse + .26 * gasp;
+      jaw = .04 + .66 * voice + .3 * pulse + .34 * gasp;
       nod = (3 + 6 * mirth) * (1 - air) + 2.6 * pulse;
     } else if (name === 'sleepy_yawn') {
       const inhale = ramp(.15, 2.2, t);
