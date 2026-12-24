@@ -17,11 +17,13 @@ const tau = PI * 2;
 // number of small bundles they gather into. `coil` is the number of turns a
 // hair makes along a card and `swing` the radius of its helix. `phase` is how
 // far hairs of a bundle lock into step, from 0 for a frizzy mass to 1 for one
-// clean curl. `aspect` is the usual length of a card over its half-width.
+// clean curl. `wild` is how much the turns of one hair differ in length and
+// width. `fan` is how far a bundle opens from its root like a brush, with
+// ragged ends. `aspect` is the usual length of a card over its half-width.
 export const structures = {
   straight: { hairs: [150, 96, 30, 6], bundles: [9, 7, 5, 6], coil: 0, swing: 0, phase: 1, bend: .05, aspect: 26 },
   curly: { hairs: [110, 70, 24, 6], bundles: [6, 5, 4, 6], coil: 6, swing: .15, phase: .86, bend: .05, aspect: 9 },
-  coily: { hairs: [92, 62, 26, 9], bundles: [9, 7, 6, 9], coil: 9, swing: .15, phase: .45, bend: .07, aspect: 4 },
+  coily: { hairs: [92, 62, 26, 9], bundles: [9, 7, 6, 9], coil: 8, swing: .14, phase: .06, bend: .12, aspect: 4, wild: .7, fan: 1 },
   matted: { hairs: [230, 130, 34, 12], bundles: [14, 10, 8, 12], coil: 5, swing: .1, phase: .1, bend: .2, aspect: 5 },
 };
 
@@ -32,7 +34,7 @@ const bundles = new Map();
 export function bundle(kind, lane) {
   const key = kind + lane;
   if (bundles.has(key)) return bundles.get(key);
-  const { hairs, bundles: groups, coil, swing, phase: lock, bend } = structures[kind];
+  const { hairs, bundles: groups, coil, swing, phase: lock, bend, wild = 0, fan = 0 } = structures[kind];
   const random = generator(307 + 31 * lane + 977 * Object.keys(structures).indexOf(kind)), list = [];
   const count = groups[lane], loose = lane === 3;
   // Overlapping bundles with their own depth, tone and end. Within a bundle
@@ -48,7 +50,7 @@ export function bundle(kind, lane) {
     const x = (random() + random() - 1), z = random(), own = tau * random(), step = lerp(own, clump.phase, lock) ;
     const reach = swing * (.65 + .7 * random()), lean = bend * (random() - .5) * (stray ? 2.4 : .6), kink = tau * random();
     // Staggered roots: a card that starts on top of others shows no edge.
-    const start = .24 * random() ** 1.3, end = clamp(clump.end - (stray ? .26 : .16) * random() ** 1.5, .5, 1);
+    const start = .24 * random() ** 1.3, end = clamp(clump.end * (1 - .3 * fan * clump.x ** 2) - (stray ? .26 : lerp(.16, .62, fan)) * random() ** 1.5, lerp(.5, .24, fan), 1);
     // Loose hairs are finer. Darker, lower hairs give the bundle its depth.
     const radius = (loose ? .8 : 1) * (.0068 + .0052 * random());
     const tone = .66 + .2 * clump.tone + .26 * random() - .2 * (1 - z), warm = lerp(...WARMTH, random());
@@ -57,11 +59,12 @@ export function bundle(kind, lane) {
       start, end, radius, tone, warm, clump: i % count,
       at(t) {
         const close = smoothstep(t, .25, 1);
-        const spread = clump.wide * (stray ? 1.35 : 1) * lerp(1, stray ? .8 : .22, close);
-        const a = turns * t + step, open = smoothstep(t, 0, .12);
+        const spread = clump.wide * (stray ? 1.35 : 1) * lerp(1, stray ? .8 : lerp(.22, 1.1, fan), close);
+        const a = turns * t * (1 + .5 * wild * sin(3 * own)) + step + 2.4 * wild * sin(kink + 5.3 * t), open = smoothstep(t, 0, .12) * (1 + .9 * wild * sin(own + 9 * t));
+        const spray = lerp(1, .42 + .58 * smoothstep(t, 0, .6), fan);
         const drift = clump.drift * sin(clump.wave + 5 * t) + lean * sin(kink + 7 * t) * (.3 + t);
         return [
-          clamp(clump.x * (1 - .1 * close) + spread * x + drift + reach * open * sin(a), -.985, .985),
+          clamp(spray * (clump.x * (1 - .1 * close) + spread * x + drift) + reach * open * sin(a), -.985, .985),
           clump.z + .4 * z + reach * open * cos(a),
         ];
       },

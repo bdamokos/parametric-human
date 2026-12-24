@@ -60,7 +60,7 @@ export function createMouth(figure) {
   if (!hard.length) hard.push(...lod[1].filter(m => m.material.name === asset.materials.mouth));
   const headIndex = skeleton.bones.indexOf(bones.head);
   const tongueJoints = skeleton.bones.flatMap((bone, i) => bone.name.startsWith('tongue_') ? [i] : []);
-  const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints);
+  const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints, { spaced: meta.kind === 'child' });
 
   const cleanup = [], levels = [];
   for (const [level, meshes] of lod.entries()) for (const mesh of meshes) {

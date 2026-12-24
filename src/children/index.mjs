@@ -1,15 +1,18 @@
 // Dressed child figures for street scenes and for studies of reach and
 // sightlines. They have their own bases: each one is a head, two hands and a
 // set of complete outfits. An outfit is always worn.
-import { Color } from 'three';
+import { Color, MathUtils } from 'three';
 import { assembleFigure } from '../assemble.mjs';
 import { contract } from '../contract.mjs';
 import { library as people } from '../library.mjs';
 import { finite } from '../math.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
 import { textile } from '../wardrobe/textiles.mjs';
+import { CALM, applyCalm } from './face.mjs';
 import { childStature } from './sample.mjs';
 import survey from './survey-data.mjs';
+import { loses, loseTooth, toothPlaces } from './teeth.mjs';
+import { youngFace } from './traits.mjs';
 
 export { measureChild, pressButton } from './reach.mjs';
 export { childAges, childBase, childRecipe, childRegion, childStature, drawChild, statureRegions } from './sample.mjs';
@@ -33,12 +36,12 @@ export const childOutfits = Object.freeze({
 export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', 'pixie', 'bob', 'french_bob', 'lob',
   'ponytail', 'low_ponytail', 'twin_braids', 'side_braid', 'half_up', 'long_straight', 'short_curls', 'curly_bob', 'afro', 'twist_out']);
 
-// A child's skin has finer pores, less shine and shallower folds than an adult's.
-const youngSkin = { oil: .15, pores: .4, creases: .6, moles: .1 };
+// A child's skin has finer pores and less shine than an adult's, and round cheeks fold without a sharp line.
+const youngSkin = age => ({ oil: .15, pores: .4, creases: .15 + .45 * MathUtils.smoothstep(age, 3, 14), moles: .1 });
 
 const own = (table, name) => Object.hasOwn(table, name);
 const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale'];
-const fields = ['outfit', 'colors', ...contract.recipe.filter(name => !adult.includes(name))], options = ['fitSupports', 'floorY', 'seatBox'];
+const fields = ['outfit', 'colors', 'lostTooth', ...contract.recipe.filter(name => !adult.includes(name))], options = ['fitSupports', 'floorY', 'seatBox'];
 
 // Options of planFootsteps for the walk of a child of this age. Strides vary
 // more from one to the next than an adult's, most in the youngest.
@@ -58,7 +61,7 @@ export function assembleChild(base, child = {}, fit = {}) {
   const { scene, meta } = childMeta(base);
   expectNames(child, fields, 'the recipe of a child');
   expectNames(fit, options, 'the options of a child');
-  let { outfit, colors = {}, hair = 'textured_crop', stature, skin, ...recipe } = child;
+  let { outfit, colors = {}, hair = 'textured_crop', stature, skin, face, lostTooth = null, ...recipe } = child;
   outfit ??= meta.outfits[0];
   if (!meta.outfits.includes(outfit)) throw new RangeError('Unknown outfit ' + outfit + '. This base has ' + meta.outfits.join(', '));
   const cloth = childOutfits[outfit].cloth;
@@ -72,6 +75,9 @@ export function assembleChild(base, child = {}, fit = {}) {
   const mean = meta.nativeHeight, height = finite(stature ?? childStature(Math.max(meta.age, 2.5)), 'stature');
   if (Math.abs(height / mean - 1) > .25) throw new RangeError('Expected a stature within 25% of ' + mean + ' m for this age');
 
+  if (lostTooth !== null && !toothPlaces.includes(lostTooth)) throw new RangeError('Expected lostTooth as one of ' + toothPlaces.join(', '));
+  if (lostTooth !== null && !loses(meta.age)) throw new RangeError('Only the bases of 7 and 10 lose a tooth');
+
   // Only the chosen outfit goes on.
   const dressed = scene.clone();
   const spare = [];
@@ -81,11 +87,23 @@ export function assembleChild(base, child = {}, fit = {}) {
   });
   for (const object of spare) object.removeFromParent();
 
+  const resources = [];
+  if (lostTooth) dressed.traverse(object => {
+    if (/^LOD0_teeth|^LOD1_mouth/.test(object.name) && object.isMesh) resources.push(object.geometry = loseTooth(object, meta.age, lostTooth));
+  });
+
   const registry = { variant: () => meta.variant, get: () => ({ stage: 'child' }) };
-  const library = { wardrobe: people.wardrobe, resolve: r =>
-    people.resolve({ hair: r.hair }).map(plugin => ({ ...plugin, families: null })) };
-  const figure = assembleFigure('child', dressed, { ...recipe, hair, skin: { ...youngSkin, ...skin }, heightScale: height / mean }, { ...fit, registry, library });
-  const resources = [], simple = !figure.atLeast('cloth', 'woven');
+  const library = {
+    wardrobe: people.wardrobe,
+    resolve: r => people.resolve({ hair: r.hair }).map(plugin => ({ ...plugin, families: null })),
+    settle(parts, meta, identity, release) {
+      const calm = applyCalm(parts, meta, identity, release);
+      identity[CALM] = 1;
+      return calm;
+    },
+  };
+  const figure = assembleFigure('child', dressed, { ...recipe, hair, face: { ...youngFace, ...face }, skin: { ...youngSkin(meta.age), ...skin }, heightScale: height / mean }, { ...fit, registry, library });
+  const simple = !figure.atLeast('cloth', 'woven');
   const materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
     const slot = /^Garment_(\w+)$/.exec(mesh.material.name)?.[1];
