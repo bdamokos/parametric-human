@@ -243,8 +243,11 @@ function coat(hair, field, low, studio, {
     }
     const full = strands(l), narrow = broad ? fine(root, rim) : 0;
     const members = low ? 1 : studio ? full : Math.round(lerp(ceil(.6 * full), full, narrow)), wide = low ? 2.3 : studio ? 1 : lerp(full > 1 ? 2 : 1.6, 1, narrow), half = .5 * width(l) * wide;
+    // Light reaches the roots of hair this short. A card with a dark root and
+    // a bright tip would lie on the next like a scale.
+    const cropped = low ? 0 : 1 - smoothstep(l, 9, 24);
     // What lies deep in the coat gets less light. In fair hair that is all the depth there is.
-    const tone = (1 + (1 - calm) * .5 * (random() - .5)) * (low ? 1 : lerp(.7, 1.1, pick[2]));
+    const tone = (1 + (1 - calm) * .5 * (random() - .5)) * (low ? 1 : lerp(lerp(.7, .86, cropped), lerp(1.1, 1.04, cropped), pick[2]));
     // A broad card lies as close to its neighbours as the narrow ones it replaces.
     const stand = low ? 1 : 1 / wide;
     for (let m = 0; m < members; m++) {
@@ -270,10 +273,7 @@ function coat(hair, field, low, studio, {
       let mean = 0;
       for (let c = start; c < cards.colors.length; c++) mean += cards.colors[c] / (cards.colors.length - start);
       const gain = tone * lerp(1, 1.3 / mean, .5 + .5 * calm);
-      // Light reaches the roots of hair this short. A card with a dark root and
-      // a bright tip would lie on the next like a scale.
-      const cropped = low ? 0 : 1 - smoothstep(l, 9, 24);
-      for (let c = start; c < cards.colors.length; c++) cards.colors[c] = gain * lerp(cards.colors[c], mean, .6 * cropped);
+      for (let c = start; c < cards.colors.length; c++) cards.colors[c] = gain * lerp(cards.colors[c], mean, .75 * cropped);
       for (let c = 2 * start / 3 + 1; c < cards.uv.length; c += 2) cards.uv[c] = lerp(.13 * cropped, 1, cards.uv[c]);
     }
   }
@@ -348,7 +348,7 @@ function cut({ field: reshape = field => field, ...spec }) {
     const density = (d, rim) => (.25 + .75 * smoothstep(rim, -.01, .11 + .05 * nape(d))) * lerp(1, spec.density?.(d, rim) ?? 1, smoothstep(d.distanceTo(whorl), .08, .3));
     // At `live` the cards inside are broad. At the hairline and along a parting,
     // where single ones show, they are as fine as anywhere.
-    const live = !low && !studio, fine = (d, rim) => max(1 - smoothstep(rim, .16, .42), spec.beside ? 1 - smoothstep(spec.beside(d), .05, .14) : 0);
+    const live = !low && !studio, fine = (d, rim) => max(1 - smoothstep(rim, .16, .42), .5 * (1 - blend(d)), spec.beside ? 1 - smoothstep(spec.beside(d), .05, .14) : 0);
     const spare = live ? (d, rim) => density(d, rim) * lerp(.62, 1, fine(d, rim)) : density;
     if (spec.stubble) coat(crown, field, low, studio, spec.stubble);
     coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 20), ...spec, count: spec.count * (live ? 1.3 : 1), volume, density: spare, fine });
