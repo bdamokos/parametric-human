@@ -153,7 +153,6 @@ export function* sampleSkin(figure, body, { origin, centre, radii }, { spacing, 
 // unit space of the envelope. The envelope bridges the hollow of the temples
 // and the nape. Hair that lies on the skin itself measures from here.
 const reaches = new WeakMap(), bands = 90, sectors = 180;
-export const skinReach = fit => finish(measureReach(fit));
 export function* measureReach(fit) {
   if (reaches.has(fit)) return reaches.get(fit);
   const { figure } = fit, table = new Float32Array(bands * sectors), slack = new Float32Array(bands * sectors);
@@ -583,7 +582,7 @@ export function lock(hair, low, path, steps, radial, size, sides = 18, feather =
 // bends and ends. Follow its actual fall, including waves and the swing of
 // the guide, but spread towards the face in the tangent plane. The longest
 // hairs settle back into the lock below the cheek.
-export function temple(cards, fit, path, guide, side, width, seed) {
+export function* temple(cards, fit, path, guide, side, width, seed) {
   if (!cards || cards.low) return;
   const random = generator(seed), { centre } = fit;
   // The paths use different parameterisations. Measure the fall to eye
@@ -604,7 +603,7 @@ export function temple(cards, fit, path, guide, side, width, seed) {
   // A wisp can sweep round the corner of the forehead beyond the fitted
   // guide, especially on narrow faces. Check both edges against the skin
   // in the actual direction of the strand, leaving room for its chords.
-  const skin = skinReach(fit);
+  const skin = yield* measureReach(fit);
   function overBrow(p) {
     if (!skin || p.y < centre.y - 15) return p;
     const d = p.clone().sub(centre).divide(fit.radii), surface = skin(d);

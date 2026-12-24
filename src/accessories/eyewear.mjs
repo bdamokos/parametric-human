@@ -9,7 +9,7 @@ import {
 import { skinBlender } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { made } from '../shared/pose-grid.mjs';
-import { columns, ink, part, point, silver, tau, tube } from './kit.mjs';
+import { ink, part, point, silver, sorted, tau, tube } from './kit.mjs';
 
 const { clamp, degToRad, lerp, smoothstep } = MathUtils;
 const { abs, ceil, cos, hypot, max, min, sign, sin } = Math;
@@ -23,15 +23,15 @@ const faceSurfaces = (socket, material) => /^Human_(skin|brows|lashes|brow_fibre
 function* measureFace({ local, surfaces }) {
   const eye = local('eye_l').lerp(local('eye_r'), .5);
   const near = p => p.y > eye.y - 62 && p.y < eye.y + 42;
-  const ahead = columns(surfaces, ['x', 'y', 'z'], p => near(p) && p.z > eye.z - 45);
+  const ahead = yield* sorted(surfaces, ['x', 'y', 'z'], p => near(p) && p.z > eye.z - 45);
   yield;
-  const across = columns(surfaces.filter(s => s.material === 'Human_skin'), ['z', 'y', 'x'], near);
+  const across = yield* sorted(surfaces.filter(s => s.material === 'Human_skin'), ['z', 'y', 'x'], near);
   yield;
   // The foremost surface on either side of the midline.
   const front = (x, y) => max(...ahead(x, eye.y + y), ...ahead(-x, eye.y + y));
   // The detailed skin comes first. The coarse one lies up to 2 mm further out
   // beside a narrow nose, so pads on wire touch the detailed one alone.
-  const skin = surfaces.filter(s => s.material === 'Human_skin').slice(0, 1), detailed = columns(skin, ['x', 'y', 'z'], p => near(p) && p.z > eye.z - 45);
+  const skin = surfaces.filter(s => s.material === 'Human_skin').slice(0, 1), detailed = yield* sorted(skin, ['x', 'y', 'z'], p => near(p) && p.z > eye.z - 45);
   const nose = (x, y) => max(...detailed(x, eye.y + y), ...detailed(-x, eye.y + y));
   yield;
   // The side of the skull, from the inside out, so that the ear is left out.
@@ -48,12 +48,13 @@ function* measureFace({ local, surfaces }) {
   // The rim of a small ear hardly stands out from a wide head. There the skin
   // steps outwards, or a line from the side meets skin behind it.
   yield;
-  const layers = columns(skin, ['z', 'y', 'x'], p => near(p) && p.z < 30);
+  const layers = yield* sorted(skin, ['z', 'y', 'x'], p => near(p) && p.z < 30);
   const covers = (y, z) => [1, -1].some(s => {
     const [here, above] = [y, y + 1].map(h => layers(z, eye.y + h).map(x => s * x).filter(x => x > 40));
     return here.length && above.length && max(...here) - min(...here, max(...above)) > 1.5;
   });
   let top = ear.reduce((y, p) => max(y, p.y), ear.length ? -Infinity : 3);
+  yield;
   for (let y = ceil(top); y < 18; y += .5) for (let z = -34; z < 24; z += 2) if (covers(y, z)) top = y;
   const half = side(6, eye.z - 30) || 68;
   return { eye, front, nose, side, ear, top, scale: clamp((half + 2.6) / 71, .82, 1.12) };

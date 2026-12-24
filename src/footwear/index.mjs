@@ -2,6 +2,7 @@ import { Color } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { pair, shell } from './construction.mjs';
 import { fitLast } from './last.mjs';
@@ -41,7 +42,7 @@ function pattern(spec, decorate) {
         yield;
         shell(ctx, edge, colors, spec.roll);
         yield;
-        decorate(ctx, colors);
+        yield* made(decorate(ctx, colors));
       }
       const material = yield* textileInSteps('feet', own, simple, spec.weave ?? 'leather');
       if (spec.polished) polish(material);

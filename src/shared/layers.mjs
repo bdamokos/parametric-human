@@ -299,6 +299,7 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
     if (seams.has(key)) root[i] = seams.get(key);
     else seams.set(key, i);
   }
+  yield;
   for (let k = 0; k < faces.length; k += 3) {
     const a = find(faces[k]);
     root[find(faces[k + 1])] = a;
@@ -312,6 +313,7 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
     }
     return { list, low, high, extent: Math.hypot(...high.map((v, a) => v - low[a])) };
   });
+  yield;
   const widest = Math.max(...pieces.map(p => p.extent)), patch = new Uint8Array(count);
   for (const { list, extent } of pieces) if (extent < .5 * widest) for (const i of list) patch[i] = 1;
 
@@ -321,7 +323,10 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
   const settled = new Uint8Array(cols * levels);
   for (const small of [0, 1]) {
     for (let k = 0; k < depth.length; k++) settled[k] = depth[k] > 0;
-    for (let k = 0; k < faces.length; k += 3) if (patch[faces[k]] === small) project(k);
+    for (let k = 0; k < faces.length; k += 3) {
+      if (k % 12288 === 12285) yield;
+      if (patch[faces[k]] === small) project(k);
+    }
   }
   function project(k) {
     const [i, j, l] = faces.slice(k, k + 3), a = angle[i];
@@ -375,6 +380,7 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
   // Each node rides on the triangle it was cut from.
   const corners = new Int32Array(3 * size), mix = new Float64Array(3 * size), pattern = new Float64Array(3 * size);
   for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) {
+    if (r % 16 === 15 && !c) yield;
     const y = Math.round(hem[c] * r / rows), found = [];
     if (closed) {
       const at = beside(c, k => depth[k * levels + y] > 0) * levels + y;

@@ -47,7 +47,7 @@ function* readChart(geometry) {
   for (let i = 0; i < position.count; i++) {
     // Most of the body lies far off the chart.
     if (abs(flat[2 * i] - .5) > .65 || abs(.5 - flat[2 * i + 1]) > .65) continue;
-    if (ids.length % 1024 === 1023) yield;
+    if (i % 4096 === 4095) yield;
     const c = chartAt(uv1, i);
     if (!c || c[0] > REACH || c[0] < -45) continue;
     lookup[i] = ids.length;
@@ -65,7 +65,7 @@ function* readChart(geometry) {
   const inner = v => at[v][0] < -2 && at[v][0] > -40;
   yield;
   for (let f = 0; f < array.length; f += 3) {
-    if (!(f % 49152)) yield;
+    if (!(f % 12288)) yield;
     const a = lookup[array[f]], b = lookup[array[f + 1]], c = lookup[array[f + 2]];
     if (a < 0 && b < 0 && c < 0) continue;
     for (const v of [a, b, c]) if (v >= 0) own[v] = 1;
@@ -85,6 +85,7 @@ function* readChart(geometry) {
       shares.set([1 - v - w, v, w], 3 * g);
     }
   }
+  yield;
   if (samples.includes(-1)) throw new Error('The lip chart has holes');
   const chart = { ids, d: at.map(c => c[0]), across: at.map(c => c[1]), up: at.map(c => c[2]), lining: [...lining.values()], own, samples, shares };
   charts.set(uv1, chart);
@@ -96,6 +97,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
   const chart = yield* readChart(mesh.geometry), { ids } = chart, n = ids.length;
   const rest = new Float64Array(3 * n), p = new Vector3(), m = toMouth.elements;
   ids.forEach((i, v) => p.fromArray(positions, 3 * i).applyMatrix4(toMouth).toArray(rest, 3 * v));
+  yield;
   // Morph targets that reach the mouth, turned into the same frame.
   const deltas = new Map();
   for (const name of names) {
@@ -127,7 +129,10 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
   yield;
   const position = mesh.geometry.attributes.position;
   const { uv1 } = mesh.geometry.attributes, distance = new Float32Array(uv1.count);
-  for (let i = 0; i < distance.length; i++) distance[i] = chartAt(uv1, i)?.[0] ?? 99;
+  for (let i = 0; i < distance.length; i++) {
+    if (i % 8192 === 8191) yield;
+    distance[i] = chartAt(uv1, i)?.[0] ?? 99;
+  }
   mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
   const slack = yield* measureSlack(chart, rest, deltas, wall);
   const level = {
@@ -136,6 +141,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
     fit: null, hidden: new Float64Array(COLUMNS), open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
   // The fitted face at rest decides how far its lips are from meeting.
+  yield;
   pointsOf(level, {});
   sections(level);
   level.fit = Float64Array.from({ length: COLUMNS }, (_, j) => -gapAt(level, j) - press);

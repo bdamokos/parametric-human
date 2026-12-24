@@ -7,7 +7,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
-import { made } from '../shared/pose-grid.mjs';
+import { finish, made } from '../shared/pose-grid.mjs';
 
 export const tau = 2 * Math.PI;
 export const gold = '#e0b478', sea = '#197e81', ink = '#202632';
@@ -98,10 +98,12 @@ export const directions = Array.from({ length: count }, (_, i) => point(Math.cos
 
 // Every depth at which a line along axis `c` crosses the surfaces, as a
 // function of the other two coordinates.
-export function columns(surfaces, [a, b, c], keep = () => true) {
+export const columns = (...given) => finish(sorted(...given));
+export function* sorted(surfaces, [a, b, c], keep = () => true) {
   const { abs, min, max } = Math;
   const cells = new Map(), size = 4, cell = v => Math.floor(v / size);
   for (const { vertices, index } of surfaces) for (let k = 0; k < index.length; k += 3) {
+    if (k % 24576 === 24573) yield;
     const face = [vertices[index[k]], vertices[index[k + 1]], vertices[index[k + 2]]];
     if (!face.every(keep)) continue;
     const bounds = [a, b].map(axis => [cell(min(...face.map(p => p[axis]))), cell(max(...face.map(p => p[axis])))]);

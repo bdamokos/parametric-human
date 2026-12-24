@@ -404,19 +404,20 @@ function* mane({ crown, lengths, fit, low, studio }, body, look) {
       spec: { root: direction(.62 * x, .75 - .07 * abs(s) + jitter(.015)), end: v(1.25 * x + jitter(.03), low, 1).normalize(), arch: .12,
         lifts: [3, 7, 7 + jitter(1)], tip: from => v(from.x * 1.04, from.y - 28 - 24 * s * s + jitter(4), from.z + 5) } });
   }
-  const draw = ({ spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape }) => {
+  function* draw({ spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape }) {
+    yield;
     const hair = scalp ? crown : lengths, strandOf = scalp ? swept(fit, spec) : strand(body, fit, spec);
     if (hair.cards) {
       if (shape.facing && !low) shape.width *= tied ? .8 : .72;
       const guide = sheaf(hair, low, studio, random, strandOf, { ...shape, steps, loose: spec.way === 1 && !tied });
-      if (shape.facing) temple(hair.cards, fit, strandOf.path, guide, shape.facing, shape.width * (tied ? 1.1 : 1), look.seed + shape.facing);
+      if (shape.facing) yield* temple(hair.cards, fit, strandOf.path, guide, shape.facing, shape.width * (tied ? 1.1 : 1), look.seed + shape.facing);
     } else solid(hair, low, strandOf, { ...shape, steps });
-  };
-  locks.forEach(draw);
+  }
+  for (const lock of locks) yield* draw(lock);
   // The lock at the face is narrow. Another closes the gap that it leaves over
   // the temple, a little under the two beside it.
   if (!tied && lengths.cards && !low) for (const side of [-1, 1]) for (const [u, angle] of [[.07, .96], [.12, 1.03]]) {
-    draw({ width: 13, thickness: 3, key: 'front' + side, spread: .62,
+    yield* draw({ width: 13, thickness: 3, key: 'front' + side, spread: .62,
       spec: { root: partingOf(look).rootAt(u).add(v(side * .02, 0, 0)).normalize(), end: v(side * sin(angle), .1, cos(angle)), arch: .1 + .05 * abs(part), lifts: [3, 5.2, 8], ...ahead(side, .7) } });
   }
 }
