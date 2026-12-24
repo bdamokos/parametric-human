@@ -54,37 +54,65 @@ function opening({ geometry, neck }) {
   return top - .003;
 }
 
+// How far up the front goes at each distance from the middle: to the seam of
+// the neckband, and beside it to the line of the shoulder.
+const neckSeam = .0295;
+function ceiling({ geometry, inset, neck }) {
+  const { position } = geometry.attributes, index = geometry.index.array, edges = [], step = .002;
+  for (let i = 0; i < index.length; i++) {
+    const a = index[i], b = index[i % 3 === 2 ? i - 2 : i + 1];
+    if (Math.max(position.getY(a), position.getY(b)) > neck.y - .07 && position.getX(a) < position.getX(b)) edges.push([a, b]);
+  }
+  const at = new Map();
+  return x => {
+    const k = Math.round(x / step);
+    if (!at.has(k)) {
+      let top = neck.y - .07;
+      for (const [a, b] of edges) {
+        const t = (k * step - position.getX(a)) / (position.getX(b) - position.getX(a));
+        if (!(t >= 0 && t <= 1) || lerp(inset[a], inset[b], t) < neckSeam || lerp(position.getZ(a), position.getZ(b), t) < neck.z + .012) continue;
+        top = Math.max(top, lerp(position.getY(a), position.getY(b), t));
+      }
+      at.set(k, top);
+    }
+    return at.get(k);
+  };
+}
+
 // Each cable has two plies. At each crossing one rises while the other
 // sinks into the knit. The narrow cables at either side turn oppositely.
-// They run on below the waist to the rib of the hem.
+// They run from the neckband on below the waist to the rib of the hem.
 function cables(ctx) {
   const { front, grid, main, neck, belt, shoulder, length } = ctx;
-  const low = length ? hemBand - length : 0;
+  // Pieces below the waist are sewn from the top down.
+  const low = length ? hemBand - length : 0, seam = length ? null : ceiling(ctx);
   const offset = shoulder.x * .38;
+  // The height at a share of the way, sheared at the top to follow the seam.
+  const climb = (centre, x, t) => seam ? lerp(belt, seam(centre), t) + (seam(x) - seam(centre)) * smoothstep(t, .8, 1) : belt + low * t;
   for (const column of [-1, 0, 1]) {
     const centre = column * offset, turns = column ? 5 : 4;
     const width = column ? .010 : .014, direction = column < 0 ? -1 : 1;
-    const top = neck.y - .046 + .005 * Math.abs(column), tall = top - belt;
-    // Pieces below the waist are sewn from the top down.
-    const end = length ? low / tall : 1, share = Math.abs(end);
+    // A turn takes the same length of cloth on every piece.
+    const pitch = (neck.y - .046 + .005 * Math.abs(column) - belt) / turns, reach = climb(centre, centre, 1) - belt;
     for (const ply of sides) {
-      const phase = v => turns * 2 * PI * v;
-      grid(fine(ctx) ? 6 : 4, Math.ceil(share * turns * (fine(ctx) ? 18 : 10)), (u, t) => {
-        const v = end * t;
-        const a = phase(v), over = ply * direction * sin(a);
+      const phase = t => 2 * PI * reach * t / pitch;
+      const edge = t => smoothstep((1 - t) * Math.abs(reach), 0, .011);
+      grid(fine(ctx) ? 6 : 4, Math.ceil(Math.abs(reach) / pitch * (fine(ctx) ? 18 : 10)), (u, t) => {
+        const a = phase(t), over = ply * direction * sin(a);
         const x = centre + width * (ply * cos(a) + 1.65 * (u - .5));
-        const edge = smoothstep(Math.min(length ? v - end : 1, 1 - v), 0, .026);
         const height = .003 + .0025 * over + .0036 * sin(PI * u) ** .65;
-        return front(x, lerp(belt, top, v), .0008 + height * edge);
-      }, (u, t) => main.clone().multiplyScalar(.69 + .34 * sin(PI * u)
-        + .08 * ply * direction * sin(phase(end * t))));
+        return front(x, climb(centre, x, t), .0008 + height * edge(t));
+      }, (u, t) => main.clone().multiplyScalar(lerp(1, .69 + .34 * sin(PI * u)
+        + .08 * ply * direction * sin(phase(t)), edge(t))));
     }
   }
   // Slim raised wales separate the three chains.
   for (const side of sides) for (const fraction of [.56, 1.48]) {
-    const top = neck.y - .042 - .024 * (fraction - .56);
-    grid(4, length ? 8 : fine(ctx) ? 48 : 25, (u, v) => front(side * offset * fraction + .009 * (u - .5),
-      belt + v * (length ? low : top - belt), .001 + .0027 * sin(PI * u)), main);
+    const centre = side * offset * fraction;
+    grid(4, length ? 8 : fine(ctx) ? 48 : 25, (u, v) => {
+      const x = centre + .009 * (u - .5);
+      return front(x, climb(centre, x, v), .001 + .0027 * sin(PI * u));
+    }, main);
   }
 }
 
