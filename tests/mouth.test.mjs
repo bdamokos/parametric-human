@@ -56,13 +56,14 @@ for (const file of files) {
     }
   });
 
-  test(file + ' the corners of resting lips lie no higher than their middle', async () => {
+  test(file + ' the line between resting lips waves, and its corners lie no higher than the rest', async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)));
     human.setPose({});
     const seam = band(human, -.6, .6).map(p => [Math.abs(p.x), p.y * 1000]), half = Math.max(...seam.map(([x]) => x));
     const height = (from, to) => { const part = seam.filter(([x]) => x >= from * half && x <= to * half); return part.reduce((sum, [, y]) => sum + y, 0) / part.length; };
-    const rise = height(.9, 1) - height(0, .1);
+    const rise = height(.9, 1) - height(0, .6), dip = height(.25, .55) - height(0, .1);
     assert.ok(rise < .3 && rise > -2.5, rise + ' mm');
+    assert.ok(dip > .3 && dip < 2, 'the middle dips by ' + dip + ' mm');
     human.dispose();
   });
 
