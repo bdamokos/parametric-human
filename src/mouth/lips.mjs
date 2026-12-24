@@ -104,13 +104,14 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
   }
   // Where each vertex sits between two columns, and how far a lip carries it.
   const place = new Float32Array(n), top = new Float32Array(n), flesh = new Float32Array(n);
+  const wall = (v, x, h) => maps[w0(top[v]) ? 'lower' : 'upper'].wall.at(x, h);
   for (let v = 0; v < n; v++) {
     place[v] = min(COLUMNS - 1.001, max(0, Math.acos(min(1, max(-1, chart.across[v]))) / PI * COLUMNS - .5));
     // The lips part along a line, and share the skin around the corners.
     const blend = .02 + .16 * smooth(0, 7, abs(chart.d[v]));
     top[v] = smooth(-blend, blend, chart.up[v]);
     // A face at rest stays as it is, also where its skin is thinner.
-    const room = maps[w0(top[v]) ? 'lower' : 'upper'].wall.at(rest[3 * v], rest[3 * v + 2]) - SKIN - rest[3 * v + 1];
+    const room = wall(v, rest[3 * v], rest[3 * v + 2]) - SKIN - rest[3 * v + 1];
     flesh[v] = smooth(3, 8, chart.d[v]) * smooth(27, 17, chart.d[v]) * (room < FLESH ? room : FLESH);
   }
   const position = mesh.geometry.attributes.position;
@@ -119,7 +120,7 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
   mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
   const level = {
     mesh, chart, rest, deltas, place, top, flesh, n, base: position.array.slice(),
-    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), slack: slackOf(chart, rest, deltas), smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
+    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), slack: slackOf(chart, rest, deltas, wall), smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
     fit: null, hidden: new Float64Array(COLUMNS), open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
   // The fitted face at rest decides how far its lips are from meeting.
