@@ -329,7 +329,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       seat.visible = cover > 0;
       detail.fit(member.person.height / pixels);
       cast(hero.casts = cover >= .5 && !(lends && pixels < lent * height));
-      veil.draw(1 - cover, seat, human.skeleton, pixels / member.person.height);
+      veil.draw(1 - cover, seat, human.skeleton);
       return cover;
     },
     release() {

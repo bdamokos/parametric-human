@@ -492,9 +492,9 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
         for (const each of held) show(...each);
       }
       // Not loaded yet: show whatever level is there.
-      for (let k = l + 1; k < depth && !drawn && !taken; k++) {
+      for (let k = taken ? 1 : l + 1; k < depth && !drawn; k++) {
         const slot = hold(k);
-        if (slot >= 0) show(k, slot, 1, 0);
+        if (slot >= 0) show(k, slot, 1 - taken, 0);
       }
       if (casts) shade.show(id, person, Math.max(0, member.level));
       pose(member, seconds, data, 4 * start(id));

@@ -648,6 +648,49 @@ test('while a figure takes over it is hidden in the part of a pixel that its dou
   human.dispose();
 });
 
+// Catches people who dissolve while they walk past: because the veil of another
+// figure reaches before them, because their double finds no place in the finest
+// level or because it walks beside its figure.
+test('people who walk past together all keep one whole body while their figures take over', () => {
+  const humans = [0, 1].map(() => assembleHuman(syntheticHuman())), nodding = { nod: { ...nod, frames: 20, settle: .2 } }, zoom = camera.projectionMatrix.elements[5] * 540;
+  const person = bakePerson(humans[0], { levels: small, clips: nodding, name: 'a' }), two = [person, { ...person, name: 'b' }], rest = assembleHuman(syntheticHuman());
+  // Where the joints were when the bake began.
+  const [hips, head] = ['pelvis', 'head'].map(name => rest.bones[name].getWorldPosition(new Vector3())), points = [hips.sub(head).add(new Vector3(...person.looks.head.at)), new Vector3(...person.looks.head.at)];
+  for (const wait of [false, true]) {
+    const crowd = createCrowd(two, { ...options, slots: [1] }), shader = { uniforms: {}, vertexShader: '', fragmentShader: '' }, place = new Matrix4();
+    crowd.root.children.find(({ name }) => name === 'Crowd_0').material.onBeforeCompile(shader);
+    const { data } = shader.uniforms.crowdJoints.value.image;
+    const members = humans.map((human, i) => {
+      const member = crowd.add(two[i], { position: [0, 0, -5], heading: Math.PI / 2 });
+      crowd.promote(member, human, { clips: nodding, at: 420 });
+      return { member, human, veil: member.hero.seat.children.find(({ name }) => name === 'Crowd_veil') };
+    });
+    let together = 0;
+    for (let f = 0; f < 150; f++) {
+      // They come nearer as they go, the first one a little ahead.
+      members.forEach(({ member }, i) => member.position.set(1.4 * f / 60 - 1.5 + .6 * i, 0, -member.person.height * zoom / (400 + 30 * f / 60 - 6 * i)));
+      crowd.update(camera, f / 60, { height: 1080, wait });
+      const fading = members.filter(({ member, veil }) => member.hero.seat.visible && veil.visible), share = ({ veil }) => veil.material.uniforms.share.value;
+      assert.ok(crowd.stats.shown[0] + crowd.stats.shown[1] >= members.filter(({ member, veil }) => !member.hero.seat.visible || veil.visible).length, `picture ${f}: a double is missing`);
+      if (fading.length === 2 && Math.abs(share(fading[0]) - share(fading[1])) > .01) together++;
+      for (const one of fading) for (const other of fading) assert.ok(other.member.hero.seat.renderOrder >= one.member.hero.seat.renderOrder || share(other) <= share(one), `picture ${f}: a veil drawn before the figure hides ${share(other).toFixed(2)}, its double shows ${share(one).toFixed(2)}`);
+      for (const { member, human } of fading) {
+        assert.ok(human.lod[0].every(mesh => mesh.visible), `picture ${f}: part of the figure is missing`);
+        human.root.updateWorldMatrix(true, true);
+        place.makeRotationY(member.heading).setPosition(member.position);
+        ['pelvis', 'head'].forEach((name, k) => {
+          const { x, y, z } = points[k], o = 12 * (member.id * person.joints.length + person.joints.indexOf(name)), m = data.subarray(o, o + 12);
+          const apart = new Vector3(...[0, 4, 8].map(r => m[r] * x + m[r + 1] * y + m[r + 2] * z + m[r + 3])).applyMatrix4(place).distanceTo(human.bones[name].getWorldPosition(new Vector3()));
+          assert.ok(apart < .01, `picture ${f}: ${name} of the figure ${apart} m from that of its double`);
+        });
+      }
+    }
+    assert.ok(together > 20, `only ${together} pictures with both of them on their way`);
+    crowd.dispose();
+  }
+  for (const human of [...humans, rest]) human.dispose();
+});
+
 test('a figure gets ready behind its double in a few pictures, and keeps moving when the clip starts over', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
   // The skin of the hands is most of a step, so it waits until somebody sees it.
