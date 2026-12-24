@@ -69,7 +69,7 @@ test('one step is enough for a push that lasts, and people without a hold stand 
     const { lean } = evaluatePassenger(human, plan, 5);
     assert.ok(lean.z * Math.sign(size) > 0 && Math.abs(lean.z) < 12, `leans ${lean.z}° at ${size}`);
   }
-  for (const kind of ['bus', 'tram', 'metro']) for (let seed = 0; seed < 24; seed++) planPassenger({ human, motion: vehicleMotion(kind, { seed }), hold: null });
+  for (const kind of ['bus', 'tram', 'metro']) for (let seed = 0; seed < 24; seed++) planPassenger({ human, motion: vehicleMotion(kind, { seed }), hold: null, place: { yaw: [0, -60, 90][seed % 3] } });
   // A push that ends while the foot is in the air.
   for (const size of [-2, 2]) for (const seconds of [.3, .6, 1]) for (const way of ['x', 'z']) planPassenger({ human, motion: { duration: 6, at: t => ({ [way]: size * (smooth((t - 1) / .4) - smooth((t - 1 - seconds) / .4)) }) }, hold: null });
 });
