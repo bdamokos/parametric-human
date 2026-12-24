@@ -353,7 +353,7 @@ A number sets all axes of a segment. Factors run from 0.5 to 1.6. Joints, socket
 
 ## How the bases were built
 
-The builder sets arm lengths and shoulder placement from adult measurements. The legs retain MakeHuman’s proportions.
+The builder sets arm lengths, shoulder placement and wrist girth from adult measurements. The legs retain MakeHuman’s proportions.
 
 ### Sources of the bases
 
@@ -361,14 +361,15 @@ The builder sets arm lengths and shoulder placement from adult measurements. The
 | --- | --- | --- |
 | P. de Leva (1996), *Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters*, J. Biomechanics 29(9), 1223–1230, Tables 2 and 4 | 15 women (mean 1.735 m) and 100 men (mean 1.741 m) | Upper arm, forearm, depth of the shoulder joint |
 | [ANSUR II](https://www.openlab.psu.edu/ansur2/) (2012), public data | 975 women and 2,817 men in the US Army who reported their race as White only | Hand length, shoulder breadth, length and breadth of the head, the place of the eyes and nine comparisons with the assembled bases |
+| [Anthropometric Source Book, volume II](https://ntrs.nasa.gov/citations/19790005540) (NASA RP-1024, 1978) | 1,905 women (mean 1.62 m) and 2,420 men (mean 1.77 m) in the US Air Force | Wrist girth. A lean build lies near the 5th percentile, 138 and 162 mm, and a soft one near the 95th, 162 and 192 mm |
 
 The ANSUR II subset follows the population sampled by de Leva. Limb proportions vary across populations. Use [variants](building.md#adding-a-family) for other proportions.
 
-### Target lengths
+### Target measures
 
-The builder reads fixed lengths in metres from each variant’s `proportions` in [`contract.json`](../contract.json). The table gives millimetres at the native stature of 1.745 m.
+The builder reads fixed measures in metres from each variant’s `proportions` in [`contract.json`](../contract.json). The table gives millimetres at the native stature of 1.745 m.
 
-| Length (mm) | Female | Male | Origin |
+| Measure (mm) | Female | Male | Origin |
 | --- | ---: | ---: | --- |
 | Shoulder joint to elbow joint | 276.7 | 282.3 | de Leva 275.1 and 281.7, scaled by stature |
 | Elbow joint to wrist joint | 265.8 | 269.5 | de Leva 264.3 and 268.9, scaled by stature |
@@ -377,6 +378,7 @@ The builder reads fixed lengths in metres from each variant’s `proportions` in
 | Half the breadth between the acromia | 190.9 | 206.3 | ANSUR II regression on stature |
 | Breadth of the head over the ears | 148 | 155 | ANSUR II |
 | Length of the head from the forehead to the back | 190 | 199.5 | ANSUR II |
+| Girth of the wrist at the tip of the bone on the thumb side | 152 | 175 | US Air Force 1967 and 1968, means 150 and 176 |
 
 The joints inside the hand follow [their own proportions](hands.md#proportions). Both bases use ANSUR II hand lengths. Its female sample includes 975 direct measurements, compared with 15 in de Leva’s estimate of 170.1 mm.
 
