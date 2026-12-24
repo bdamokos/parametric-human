@@ -154,7 +154,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   const light = () => +!!human.lod[1]?.some(mesh => mesh.visible && !human.lod[0].includes(mesh));
   // The bake may have worked out the cloth of every clip already.
   const names = Object.keys(clips), ready = !read && !light() && member.person.cloth && names.every(name => clips[name].baked && member.person.clips[name].cloth);
-  const flow = settles ? createFlow(human, put, !ready) : null, detail = createDetail([human.root, ...things]), sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
+  const flow = settles ? createFlow(human, put, !ready) : null, detail = createDetail([human.root, ...things], human.mouth), sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
   let wardrobe = racks?.[light()];
   const worn = ready && wardrobe?.baked(member.person, names);
   if (known) sender.load(known);

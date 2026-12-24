@@ -174,7 +174,7 @@ The figure gets ready while the member is still far away. As soon as the crowd i
 
 Cloth from the bake is shown as it was solved there. Without it the figure solves its cloth until a clip has gone round, and then shows that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings such cloth anew, but not cloth from the bake. Hair is worked out all the time.
 
-The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
+The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. The inside of the skin and the teeth behind shut lips are left out. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
 
 You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures.
 
