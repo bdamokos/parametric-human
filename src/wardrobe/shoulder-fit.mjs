@@ -574,12 +574,13 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   const active = [[], []];
   // The arms that are raised in the present pose, with their side and how far
   // they rise along the trunk. Those that are still to be cut out are left out
-  // while somebody only asks what is missing.
-  function up(level) {
+  // while somebody only asks what is missing. `almost` counts an arm that much
+  // lower as well.
+  function up(level, almost = 0) {
     point(trunk, 'neck_01').sub(point(origin, 'spine_01')).normalize();
     return ['l', 'r'].flatMap((side, i) => {
       const rise = trunk.dot(point(along, 'lowerarm_' + side).sub(point(origin, 'upperarm_' + side)).normalize());
-      if (!smoothstep(rise, -.86, -.42)) return [];
+      if (!smoothstep(rise, -.86 - almost, -.42)) return [];
       let arm;
       patches[i].around([level], patch => { arm = patch; });
       if (!arm) return [];
@@ -597,8 +598,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       for (const [arm] of active[level].reverse()) arm.release(level);
       active[level] = [];
     },
-    // Ask for the folds of the present pose without laying them.
-    ask(level) { for (const [arm] of up(level)) arm.ask(level); },
+    // Ask for the folds of the present pose without laying them. A movement may go
+    // a degree or two further between two of the poses it is prepared from.
+    ask(level) { for (const [arm] of up(level, .015)) arm.ask(level); },
     hang(level) {
       still.multiplyMatrices(skeleton.bones[chest].matrixWorld, skeleton.boneInverses[chest]).invert();
       fresh.fill(0);

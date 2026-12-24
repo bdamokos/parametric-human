@@ -8,7 +8,7 @@ import { prepareClothes } from 'parametric-human/solvers';
 import { motionStates } from '../src/shared/cloth.mjs';
 import { crewOf } from '../src/shared/crew.mjs';
 import { lapCrew, lapSolver } from '../src/shared/lap-solver.mjs';
-import { poseGrid } from '../src/shared/pose-grid.mjs';
+import { poseGrid, unsolved } from '../src/shared/pose-grid.mjs';
 import { shoulderCrew } from '../src/wardrobe/shoulder-shell.mjs';
 import { tieCrew } from '../src/wardrobe/shoulder-ties.mjs';
 import { sleeveCrew } from '../src/wardrobe/sleeve-shell.mjs';
@@ -155,6 +155,24 @@ test('a skirt that got ready for a stride has the folds between two of its poses
     motionStates.get(figure).follow(0);
     assert.equal(asked.length, 0, `a fold was not ready at ${k} of 16`);
   }
+});
+
+// A quick arm turns by more than 20 degrees from one pose to the next and goes
+// through folds that neither calls for. A coat solved them in the middle of
+// sitting down, for most of a second.
+test('a shirt that got ready for a quick arm has the folds between two of its poses too', async t => {
+  const [figure, guide] = [['oxford_shirt'], []].map(wardrobe => assembleHuman(syntheticHuman(), { wardrobe }));
+  t.after(() => { figure.dispose(); guide.dispose(); });
+  const turn = share => {
+    guide.setPose({ joints: { shoulder_l: { abduct: 40 + 22 * share, raise: 10 * share } } });
+    figure.skeleton.bones.forEach((bone, i) => bone.quaternion.copy(guide.skeleton.bones[i].quaternion));
+  };
+  await prepareClothes(figure, { poses: [() => turn(0), () => turn(1)] });
+  for (let k = 0; k <= 8; k++) assert.equal(unsolved(() => {
+    turn(k / 8);
+    figure.root.updateMatrixWorld(true);
+    motionStates.get(figure).follow(0);
+  }).length, 0, `a fold was not ready at ${k} of 8`);
 });
 
 test('figures that get ready together share the spare time of a frame and stop when it is over', async t => {
