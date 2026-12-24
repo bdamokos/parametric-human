@@ -81,7 +81,9 @@ export function sendAhead(roots) {
   const list = [], textures = new Set(), jobs = [], map = new WebGLRenderTarget(1, 1);
   for (const root of roots) root.traverseVisible(object => {
     if (!plain(object) || !object.material) return;
-    list.push({ object, mask: object.layers.mask, whole: trim(object) });
+    list.push({ object, mask: object.layers.mask, culled: object.frustumCulled, whole: trim(object) });
+    // Shaders get finished out of view, too.
+    object.frustumCulled = false;
     // The renderer sorts by it and would find it in the first picture.
     if (object.isSkinnedMesh && !object.boundingSphere) object.computeBoundingSphere();
     for (const material of [object.material].flat()) for (const value of Object.values(material)) {
@@ -140,8 +142,9 @@ export function sendAhead(roots) {
       over = true;
       map.dispose();
       for (const shade of shades) shade.dispose();
-      for (const { object, mask, whole } of list) {
+      for (const { object, mask, culled, whole } of list) {
         object.layers.mask = mask;
+        object.frustumCulled = culled;
         whole();
       }
     },

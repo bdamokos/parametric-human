@@ -401,7 +401,8 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return seen;
   }
 
-  const stats = { members: 0, triangles: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
+  // `loading` is how many full figures still have to go to the GPU.
+  const stats = { members: 0, triangles: 0, loading: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
   // Set everybody up for a camera and a time in seconds. `height` is the
   // height of the picture in pixels. With `wait` nothing is left for a later
   // update, for pictures that are made one by one.
@@ -455,7 +456,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       member.level = l - t;
       // A full figure is drawn where its double leaves part of a pixel out.
       const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: free || turn.has(hero), first: !swung && (!runner || runner === hero), room: wait || seen.has(hero) }) ?? 0;
-      if (hero && !hero.sent && member.inView) send = false;
+      if (hero && !hero.sent) send = false;
       if (hero?.solved === seconds) free = false;
       // One of them per picture, also when it gets there halfway.
       swung ||= hero?.swung === seconds;
@@ -502,6 +503,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     if (shade) shade.table.needsUpdate = true;
     jointMap.needsUpdate = true;
     stats.members = members.length;
+    stats.loading = members.filter(({ hero }) => hero && !hero.sent).length;
     return stats;
   }
 

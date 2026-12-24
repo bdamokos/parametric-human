@@ -271,9 +271,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (!near || !able || !inView) run = NaN;
       if (!near || !able) ran = cover = 0;
       if (stage && !sent && !wait) {
-        if (!inView || !send) return 0;
+        if (!send) return 0;
         // Everything goes to the GPU from inside the hips of the double, too
-        // small to see, best while that is far away.
+        // small to see, best while that is far away or out of view.
         seat.matrix.makeScale(.001, .001, .001).setPosition(member.position.x, member.position.y + .5 * member.person.height, member.position.z);
         seat.updateWorldMatrix(false, true, true);
         // With its shadow, which has shaders of its own.

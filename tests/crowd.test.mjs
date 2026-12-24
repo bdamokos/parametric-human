@@ -846,6 +846,30 @@ test('a figure that joins before the first picture goes to the GPU while it is f
   human.dispose();
 });
 
+// A page that draws until nothing is `loading` can open its curtain then: no
+// picture waits for a shader afterwards, wherever the figures stand.
+test('figures out of view go to the GPU, too, and the crowd says how many are left', () => {
+  const renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } };
+  const crowd = createCrowd(people, options), humans = [assembleHuman(syntheticHuman()), assembleHuman(syntheticHuman())];
+  const members = humans.map((human, i) => {
+    const member = crowd.add(people[0], { position: [i, 0, i ? 5 : -60] });
+    crowd.promote(member, human, { clips: { nod } });
+    return member;
+  });
+  const [{ geometry, material, onBeforeRender }] = crowd.root.children, counts = [crowd.update(camera, 0, { height: 1080 }).loading];
+  onBeforeRender.call(crowd.root.children[0], renderer, null, camera, geometry, material);
+  // The clock stands still behind a curtain.
+  while (crowd.update(camera, 0, { height: 1080 }).loading) {
+    assert.ok(counts.push(crowd.stats.loading) < 200, 'it never ends');
+    const { hero: { seat, human } } = members[1];
+    if (seat.visible) assert.ok(human.lod[0].every(mesh => !mesh.frustumCulled), 'nothing is left out that stands behind the camera');
+  }
+  assert.deepEqual([...new Set(counts)], [2, 1]);
+  assert.ok(members.every(({ hero }) => hero.sent && !hero.shown && !hero.seat.visible));
+  crowd.dispose();
+  for (const human of humans) human.dispose();
+});
+
 test('figures that share a geometry get ready without taking it from each other', () => {
   const renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } }, drawn = [];
   const shared = new PlaneGeometry(1, 1, 4, 4), stage = { renderer, scene: null, camera: null, target: null }, [a, b] = [1, 2].map(() => new Mesh(shared, new MeshStandardMaterial()));

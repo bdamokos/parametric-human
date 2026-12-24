@@ -172,7 +172,16 @@ The full figure blinks, looks about and turns its eyes ahead of its head. A clip
 
 Pass `things: [trolley]` when the person was baked with them. They then travel with the figure, and go back to where they stood in your scene on `release()`.
 
-The figure gets ready while the member is still far away. As soon as the crowd is drawn, its large buffers and textures go to the graphics card in one picture, and shaders and the rest a little per frame. That one picture takes longer, so promote people behind your loading screen and draw a few frames there. From three quarters of that height on, cloth and hair swing in behind the double, one figure after the other and 4 ms per frame, so each is ready within a few tenths of a second. Out of view a full figure costs nothing.
+As soon as the crowd is drawn, the buffers, textures and shaders of the figure go to the graphics card. That holds a few pictures up, so do it behind your loading screen. `crowd.update` says how many figures still have to go:
+
+```js
+while (crowd.update(camera, 0, { height: renderer.domElement.height }).loading) {
+  renderer.render(scene, camera);
+  await new Promise(requestAnimationFrame);
+}
+```
+
+Whoever is promoted later sends everything while the member is still far away or out of view. From three quarters of that height on, cloth and hair swing in behind the double, one figure after the other and 4 ms per frame, so each is ready within a few tenths of a second. Out of view a full figure costs nothing.
 
 Cloth from the bake is shown as it was solved there. Without it the figure solves its cloth until a clip has gone round, and then shows that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings such cloth anew, but not cloth from the bake. Hair is worked out all the time.
 
