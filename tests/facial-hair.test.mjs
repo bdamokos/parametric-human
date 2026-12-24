@@ -190,10 +190,12 @@ for (const file of folder ? (await readdir(folder)).filter(name => name === 'mal
         const mesh = beard(human.lod[lod]), { index, attributes: { position } } = mesh.geometry;
         // A strand of n vertices has n - 2 triangles. Its broad root is centred
         // between its first two vertices.
-        const strand = Math.round(2 + 2 / (3 * position.count / index.count - 1));
-        assert.ok(Number.isInteger(position.count / strand));
+        // The shade of stubble comes after the strands.
+        const { spread } = mesh.geometry.attributes, count = spread ? spread.array.findIndex((v, i) => i % 4 === 3 && v) >> 2 : position.count;
+        const strand = spread ? 3 : Math.round(2 + 2 / (3 * count / index.count - 1));
+        assert.ok(Number.isInteger(count / strand));
         const root = i => world(mesh, i).lerp(world(mesh, i + 1), .5);
-        const roots = Array.from({ length: position.count / strand }, (_, i) => root(i * strand));
+        const roots = Array.from({ length: count / strand }, (_, i) => root(i * strand));
         for (const [place, [point, wearers]] of Object.entries(growth)) for (const side of [1, -1]) {
           const target = new Vector3(point[0] * side, point[1], point[2]).multiplyScalar(.001).add(eyes);
           const near = roots.some(p => p.distanceTo(target) < .006);

@@ -215,7 +215,7 @@ function scatter(body, { eyes, family }, profile, { density, shape, radius }, { 
   const { index, attributes: { position } } = body.geometry;
   const centre = new Vector3().fromArray(eyes.l).lerp(new Vector3().fromArray(eyes.r), .5);
   const face = new Triangle(), p = new Vector3(), normal = new Vector3();
-  const corners = new Map(), patches = [], sheet = [], around = new Map();
+  const corners = new Map(), patches = [], cheeks = [], around = new Map();
   const point = i => new Vector3().fromBufferAttribute(position, i).sub(centre).multiplyScalar(1000);
   function corner(i) {
     if (!corners.has(i)) corners.set(i, new Vector3());
@@ -243,7 +243,7 @@ function scatter(body, { eyes, family }, profile, { density, shape, radius }, { 
     if (shape !== 'bristle') continue;
     // How much of the skin round each corner the bristles cover, and their tone.
     const area = face.getArea() * 1e-6, hair = strands.reduce((sum, { width, length }) => sum + width * radius * length, 0);
-    sheet.push([a, b, c]);
+    cheeks.push([a, b, c]);
     for (const i of [a, b, c]) {
       const sum = around.get(i) ?? around.set(i, { skin: 0, hair: 0, strands: [] }).get(i);
       sum.skin += area;
@@ -251,8 +251,13 @@ function scatter(body, { eyes, family }, profile, { density, shape, radius }, { 
       sum.strands.push(...strands);
     }
   }
-  const bare = i => !around.get(i).hair;
-  return { corners, patches, sheet: sheet.filter(triangle => !triangle.every(bare)).map(triangle => triangle.map(i => ({ at: corner(i), ...around.get(i) }))) };
+  const faces = cheeks.filter(triangle => triangle.some(i => around.get(i).hair)), points = new Map();
+  for (const triangle of faces) for (const i of triangle) if (!points.has(i)) {
+    const { skin, hair, strands } = around.get(i);
+    // The bare corners at the edge fade out in the tone of the others.
+    points.set(i, { id: points.size, at: corner(i), cover: hair / skin, strands: hair ? strands : triangle.flatMap(j => around.get(j).strands) });
+  }
+  return { corners, patches, sheet: { points: [...points.values()], faces: faces.flat().map(i => points.get(i).id) } };
 }
 
 function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
@@ -274,29 +279,23 @@ function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
     for (const i of faces) indices.push(first + i);
   }
   if (uv.length) geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  const bristles = colors.length / 3, spread = sheet.length && new Float32BufferAttribute(new Float32Array(4 * (bristles + 3 * sheet.length)), 4).setUsage(DynamicDrawUsage);
+  const bristles = colors.length / 3, spread = sheet.points.length && new Float32BufferAttribute(new Float32Array(4 * (bristles + sheet.points.length)), 4).setUsage(DynamicDrawUsage);
   // Tapers show more of their pale tip than of their root, by area.
-  const bristle = shapes.bristle.points.reduce((sum, [, , , shade]) => sum + shade / 3, 0), first = [];
-  const toneOf = strands => {
+  const bristle = shapes.bristle.points.reduce((sum, [, , , shade]) => sum + shade / 3, 0);
+  for (const { cover, strands } of sheet.points) {
     const mean = [0, 0, 0], all = strands.reduce((sum, { width, length }) => sum + width * length, 0);
     for (const { tone, width, length, shade = [1, 1, 1] } of strands) shade.forEach((v, k) => { mean[k] += bristle * tone * v * width * length / all; });
-    return mean;
-  };
-  for (const triangle of sheet) for (const { skin, hair, strands } of triangle) {
-    // The bare corners at the edge fade out in the tone of the others.
-    first.push(colors.length / 3);
-    spread.setW(colors.length / 3, 1 + hair / skin);
-    colors.push(...toneOf(hair ? strands : triangle.flatMap(corner => corner.strands)));
+    spread.setW(colors.length / 3, 1 + cover);
+    colors.push(...mean);
   }
-  indices.unshift(...first);
   const position = new Float32BufferAttribute(colors.length, 3).setUsage(DynamicDrawUsage);
   const normals = new Float32BufferAttribute(colors.length, 3).setUsage(DynamicDrawUsage);
-  geometry.setIndex(indices).setAttribute('position', position).setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.setIndex([...sheet.faces.map(k => bristles + k), ...indices]).setAttribute('position', position).setAttribute('color', new Float32BufferAttribute(colors, 3));
   geometry.setAttribute('normal', normals);
   if (spread) geometry.setAttribute('spread', spread);
   const toHead = new Matrix4(), root = new Vector3(), normal = new Vector3();
   const along = new Vector3(), across = new Vector3(), point = new Vector3(), out = new Vector3();
-  const moved = new Set();
+  const moved = new Set(), slopes = sheet.points.map(() => new Vector3());
   let at;
   function vertex(t, side, height) {
     point.copy(root).addScaledVector(along, t).addScaledVector(across, side).addScaledVector(normal, height);
@@ -331,27 +330,24 @@ function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
         for (const [t, side, rise] of points) vertex(t, side + drift * t * t, rise * height + twist * t * side);
       }
     }
-    // A triangle of the sheet waits in its middle until the shader opens it.
-    const slopes = new Map(sheet.flat().map(({ at: corner }) => [corner, new Vector3()]));
-    for (const triangle of sheet) {
-      const [a, b, c] = triangle.map(({ at: corner }) => corner);
-      across.subVectors(b, a).cross(along.subVectors(c, a));
-      for (const corner of [a, b, c]) slopes.get(corner).add(across);
+    // The sheet waits in one point until the shader opens it, so nobody else
+    // who reads the mesh finds it beside the hairs.
+    for (const slope of slopes) slope.set(0, 0, 0);
+    for (let i = 0; i < sheet.faces.length; i += 3) {
+      const a = sheet.faces[i], b = sheet.faces[i + 1], c = sheet.faces[i + 2], { at: from } = sheet.points[a];
+      across.subVectors(sheet.points[b].at, from).cross(along.subVectors(sheet.points[c].at, from));
+      slopes[a].add(across);
+      slopes[b].add(across);
+      slopes[c].add(across);
     }
-    sheet.forEach((triangle, t) => {
-      root.set(0, 0, 0);
-      for (const { at: corner } of triangle) root.addScaledVector(corner, 1 / 3);
-      triangle.forEach(({ at: corner }, k) => {
-        const i = bristles + 3 * t + k;
-        // Hair that lies downwards faces up a little more than the skin.
-        out.copy(slopes.get(corner)).normalize();
-        point.copy(corner).addScaledVector(out, .0002).sub(root);
-        out.y += .3;
-        out.normalize();
-        position.setXYZ(i, root.x, root.y, root.z);
-        normals.setXYZ(i, out.x, out.y, out.z);
-        spread.setXYZ(i, point.x, point.y, point.z);
-      });
+    sheet.points.forEach(({ at: corner }, k) => {
+      const i = bristles + k;
+      point.copy(corner).addScaledVector(slopes[k].normalize(), .0002);
+      // Hair that lies downwards faces up a little more than the skin.
+      out.copy(slopes[k]).y += .3;
+      out.normalize();
+      normals.setXYZ(i, out.x, out.y, out.z);
+      spread.setXYZ(i, point.x, point.y, point.z);
     });
     if (spread) spread.needsUpdate = true;
     position.needsUpdate = normals.needsUpdate = true;
