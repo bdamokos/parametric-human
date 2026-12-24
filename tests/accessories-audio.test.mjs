@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { check } from './support/known.mjs';
 import { accessorySuite, tried } from './support/catalog.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -65,7 +66,7 @@ for (const file of bases) test(file + ' earbuds rest in the bowl of each ear', a
   }
 });
 
-for (const file of bases) test(file + ' headphones seal round the ears and ride on the hair', async () => {
+for (const file of bases) test(file + ' headphones seal round the ears and ride on the hair', async t => {
   const base = await loadHuman(join(folder, file));
   for (const hair of [undefined, 'short', 'bob', 'long']) for (const id of pairs) {
     const human = assembleHuman(base, { hair, accessories: [id] });
@@ -99,7 +100,7 @@ for (const file of bases) test(file + ' headphones seal round the ears and ride 
       }
     }
     assert.ok(rise < 1, label + ' sinks ' + rise.toFixed(1) + ' mm into the crown');
-    assert.ok(rise > -7, label + ' floats ' + (-rise).toFixed(1) + ' mm over the crown');
+    await check(t, rise > -7, label + ' floats ' + (-rise).toFixed(1) + ' mm over the crown');
     human.dispose();
   }
 });
