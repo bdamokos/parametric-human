@@ -35,7 +35,7 @@ function tuckedIn(figure, { mesh, data: { belt, closure: { cotton } } }, shirt) 
 const raise = .045, hem = .015;
 
 function jacket(figure, panel, tail, surface) {
-  const { mesh, data: { layers, forepart, closure: { buttons, hand, wool, cotton, lips, facing } } } = panel;
+  const { mesh, data: { layers, forepart, closure: { buttons, hand, wool, cotton, lips, facing, tucked } } } = panel;
   const { quarters, seam } = tail.data, button = buttons.at(-1);
   function patch(object, stride, list, hardware = []) {
     const { geometry } = object, { position } = geometry.attributes;
@@ -45,7 +45,7 @@ function jacket(figure, panel, tail, surface) {
     return { position, ...surface(geometry, mask) };
   }
   const front = patch(mesh, 4, wool, buttons), shirt = patch(layers[0], 4, cotton);
-  const skirt = patch(tail.mesh, 4, quarters);
+  const skirt = patch(tail.mesh, 4, [...quarters, ...seam.flatMap((id, i) => i % 2 ? [] : [id, 0, 0, 0])]);
   const { belt } = panel.data, { lean, into } = tuckedIn(figure, panel, shirt.position);
   const leans = y => lean * (1 - smoothstep(y - belt, .006, .13));
   // The body of the coat runs on under the shirt and gives way with it, a little
@@ -161,7 +161,7 @@ function jacket(figure, panel, tail, surface) {
       shirt.position.setX(id, hand * x * width);
       shirt.position.setZ(id, shirt.position.getZ(id) + cotton[j + 1] * smoothstep(t, .57, .645)
         - (into * (1 - Math.cos(turn)) + leans(shirt.position.getY(id))) * outer);
-      if (turn) shirt.position.setY(id, shirt.position.getY(id) - .010 * Math.sin(turn) * outer);
+      if (turn) shirt.position.setY(id, shirt.position.getY(id) - tucked * (Math.sin(turn) - cotton[j + 2]) * outer);
     }
     for (let j = 0; j < under.length; j += 2) body.position.setZ(under[j], body.position.getZ(under[j]) - under[j + 1] * outer);
     // The quarters hang from the waist, so the hem trails the hands and
@@ -214,7 +214,7 @@ function jacket(figure, panel, tail, surface) {
   // The pattern of the outfit with the fronts drawn fully apart. It is asked
   // for while they are held open, so everything is put back as it was.
   function part(cut) {
-    const cloth = [mesh, layers[0], tail.mesh], parted = new Map(cut), geometries = cloth.map(m => m.geometry.attributes);
+    const cloth = [mesh, layers[0], tail.mesh], parted = new Map(cut), geometries = [...cloth, shell].map(m => m.geometry.attributes);
     const copy = () => geometries.map(({ position, normal }) => [position.array.slice(), normal.array.slice()]);
     const write = kept => geometries.forEach(({ position, normal }, i) => { position.array.set(kept[i][0]); normal.array.set(kept[i][1]); });
     const shown = copy();
