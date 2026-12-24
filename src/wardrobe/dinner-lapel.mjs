@@ -123,6 +123,6 @@ export function shawl({ grid, level, simple }, cut, s) {
     grid(edge ? 2 : 4, rows, (u, v) => {
       const { p, q, out } = ends[Math.round(v * rows)];
       return p.clone().lerp(q, u).addScaledVector(out, .0009 * sin(PI * u));
-    }, u => shade(black, .95 - .56 * u));
+    }, u => shade(black, .95 - .56 * u), { under: !edge });
   }
 }
