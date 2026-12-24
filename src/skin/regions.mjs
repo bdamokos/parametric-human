@@ -20,7 +20,7 @@ import { lining, palmar, shift } from './tone.mjs';
 const { abs, hypot, max, min } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
 
-function face(s, y, light, melanin, red, out) {
+function face(s, y, light, melanin, red, eyeTone, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
   // The border of the red, softened over ~0.7 mm and narrowing cleanly towards the corners.
@@ -51,12 +51,12 @@ function face(s, y, light, melanin, red, out) {
     mole: open * (1 - .8 * nose) * smooth(1.15, 1.6, hypot(d / .066, (y - .582) / .04)),
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
-    melanin: (.055 * under + .05 * corner + .035 * lids + .028 * bell(y, .6, .06) * bell(d, .08, .03)) * (1 + .45 * melanin) + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) - .012 * cheek + .04 * melanin * forehead
+    melanin: ((.055 * under + .05 * corner + .035 * lids) * eyeTone + .028 * bell(y, .6, .06) * bell(d, .08, .03)) * (1 + .45 * melanin) + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) - .012 * cheek + .04 * melanin * forehead
       + .08 * melanin * (.5 - red) * mouth * (1 - dark)
       + dark * melanin * (mouth * (.14 * upper - .04 * lower * centre + .04 * (.5 - red)) + .03 * rim),
     blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead
       + mouth * lerp((.22 + .12 * light) * (.35 + 1.25 * red), upper * (.10 + .16 * red) + lower * (.26 + .32 * red) * (.75 + .25 * centre), dark)
-      + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
+      + .1 * ear + .03 * chin + (.05 * under + .1 * corner + .06 * lids) * eyeTone + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
     // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
     palm: 0,
@@ -197,6 +197,9 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
   // Little melanin lets the blood below show.
   const light = smooth(1.2, .5, melanin);
   const next = random(seed), tan = patches(next), flush = patches(next);
+  // Periorbital tone starts light in young adults (no makeup smudge), deepens gently with age,
+  // and varies naturally from person to person.
+  const eyeTone = min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
   const parting = [];
@@ -236,7 +239,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       freckle: .12 + .4 * fore + .45 * upper + .3 * chest + .1 * throat, heat: .15 + .5 * throat + .35 * chest, blush: .35 * throat + .25 * chest };
     if (head + neck > .5 && uv && onFace(u, v)) {
       const [s, y] = chartAt(u, v);
-      face(s, y, light, melanin, lips, r);
+      face(s, y, light, melanin, lips, eyeTone, r);
       if (rich && folds.smile) {
         const [smile, mouth] = foldShade(s, y);
         crease = 1.6 * max(folds.smile * smile, folds.mouth * mouth);
