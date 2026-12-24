@@ -1,0 +1,132 @@
+# Riding in a vehicle
+
+People ride in a bus, a tram, a metro, a train or on a ferry while the floor speeds up, brakes and sways. Who stands holds on to a pole, a rail or a strap, or to a pram or a rollator with its brakes on. The body leans into the push, the hand pulls, the hips swing when that is not enough, and a foot steps out before the person would fall. Who rides in a wheelchair, a power chair or on a scooter sways in the seat while the wheels stay put. Everything is a function of time, so you can seek to any frame.
+
+```js
+import { evaluatePassenger, planPassenger, vehicleMotion } from 'parametric-human/solvers';
+import { createHold, moveHold } from 'parametric-human/props/holds';
+
+const motion = vehicleMotion('tram');
+const plan = planPassenger({ human, motion, hold: 'strap', hand: 'right' });
+const strap = createHold(plan.hold);
+scene.add(strap);
+
+function draw(seconds) {
+  const { hold } = evaluatePassenger(human, plan, seconds);
+  moveHold(strap, hold);
+}
+```
+
+Lengths are in metres, forces in newtons, times in seconds and angles in radians.
+
+## The ride
+
+`vehicleMotion(kind, options)` is a ride from one stop to the next.
+
+| `kind` | Speeds up, brakes (m/s²) | The floor |
+|---|---|---|
+| `'bus'` | 1.3, 1.8 | shakes the most |
+| `'tram'` | 1.0, 1.2 | hums and sways |
+| `'metro'` | 1.1, 1.1 | shakes sideways |
+| `'train'` | 0.55, 0.7 | sways slowly |
+| `'ferry'` | 0.12, 0.15 | rolls on the waves |
+
+- `legs`: your own ride, such as `[{ speed: 9, seconds: 12 }, { speed: 9, seconds: 5, radius: 60 }, { speed: 0, seconds: 8 }]`. The vehicle goes to each `speed` in m/s and holds it. A positive `radius` bends to the left.
+- `seed`: other bumps.
+- `speed`, `acceleration`, `braking`, `jerk`, `shake`, `waves`: replace a number of the vehicle. `shake: null` gives a smooth floor.
+
+`motion.at(t)` returns the acceleration of the floor `{ x, y, z }` in m/s², with +Z ahead and +X left, and `motion.speed(t)` the speed. A bend and a tilted floor push sideways. For a recorded ride, or a single jolt, pass an object of your own: `{ duration, at: t => ({ x, z }) }`.
+
+## The person
+
+`planPassenger` options:
+
+- `human`: the assembled figure. `motion`: the ride.
+- `hold`: `'pole'`, `'rail'` or `'strap'` in a good place for this person, or `null` for none. `standHold(human, 'rail', { height: 1.9 })` returns the hold for you to change. `at` is the place of the hand as `[x, y, z]` in front of the person.
+- `hand`: the hand that holds on, `'right'` by default.
+- `place`: `{ x, z, yaw }` in the vehicle. With a `yaw` of 0 the person faces ahead, with `Math.PI / 2` to the right.
+- `stance`: `width` between the feet, `stagger`, how far the left foot is ahead, and `out`, the turn of the toes.
+- `person`: `{ mass, strength }`.
+- `steps`: `false` keeps the feet where they are.
+
+A ride that would throw this person over or tear the hand off its hold raises a `RangeError` that says when. A hold out of reach does too.
+
+`evaluatePassenger(human, plan, t, options)` poses the figure and returns:
+
+- `hands`, with elbow and wrist angles, and `feet`
+- `force`: what each hand pulls with, `{ left: { x, z }, right: { x, z } }`, to the left and ahead
+- `margin`: how far inside the shoes the body would come to rest. Negative means it needs a step.
+- `lean` of the trunk, `pressure`, the point under the shoes that carries the body, and `step`, the side of the foot in the air
+- `hold` for `moveHold` and `thing` for `moveAid`
+
+A seated person has `hands`, `force`, `lean`, `hold` and `thing`.
+
+Its options are `pose`, for the free arm, the head and the face, `life` from `createIdleLife({ seekable: true })` for breathing and blinking, and `vehicle`, `{ position, quaternion }` of a vehicle that drives through your scene.
+
+After it, run the [helper driver](../CONTRACT.md#rig), and then a [garment controller](drape.md#animate-fitted-clothing) if skirts and coats should hang and swing.
+
+## With wheels
+
+A `thing` is an [aid with handles](aids.md): `'pram'`, `'pushchair'`, `'rollator'` or your own record. It stands in front of the person with its brakes on.
+
+```js
+import { createAid, moveAid } from 'parametric-human/props/aids';
+
+const plan = planPassenger({ human, motion, thing: 'pram', hold: 'pole', hand: 'right' });
+const pram = createAid(plan.thing), pole = createHold(plan.hold);
+
+function draw(seconds) {
+  const { thing, hold } = evaluatePassenger(human, plan, seconds);
+  moveAid(pram, thing);
+  moveHold(pole, hold);
+}
+```
+
+Without a `hold` both hands are on the handles. `hands: 'left'` or `'right'` leaves one free, and `load` is what the thing carries in kilograms.
+
+A `seat` is an aid to sit in: `'wheelchair'`, `'power_chair'`, `'scooter'`, `'scooter_3w'` or your own record. `place` is where it stands.
+
+```js
+const plan = planPassenger({ human, motion, seat: 'wheelchair', board: true, place: { x: -0.6, z: 1.7, yaw: Math.PI }, hold: 'rail', hand: 'left' });
+```
+
+- `board: true`: the back of the chair is against a board, as in the wheelchair space of many buses, where people face the rear.
+- `hold`: a `'pole'` or a `'rail'` beside the seat. The other hand rests on `'armrests'` or the `'lap'`, as `hands: { right: 'lap' }` says.
+- `seed`: other small movements.
+
+`plan.margins` tells how far the thing or the chair is from tipping over (`tip`) and from sliding with its brakes on (`slide`), as shares: 1 is no push at all and 0 is the limit. Below 0 the person keeps it from sliding with up to 120 N. A ride that needs more, or that tips it over, raises a `RangeError`.
+
+## The free hand
+
+A shoulder bag is an [accessory](accessories.md) and stays on. To read a [phone](phones.md) with the other hand, give the phone a figure whose `setPose` stands in the vehicle:
+
+```js
+import { createPhone } from 'parametric-human/props/phones';
+import { createPhoneInteraction } from 'parametric-human/solvers/phone-interaction';
+
+const plan = planPassenger({ human, motion, hold: 'strap', hand: 'right' });
+let now = 0, frame;
+const rider = { ...human, setPose: pose => { frame = evaluatePassenger(human, plan, now, { pose }); } };
+const reading = createPhoneInteraction(rider, createPhone('smartphone'), { hand: 'left', mode: 'scroll', freeHand: 'busy' });
+
+function draw(seconds) {
+  now = seconds;
+  reading.sample(now);
+  moveHold(strap, frame.hold);
+}
+```
+
+`freeHand: 'busy'` leaves the hand on the hold alone. Use a mode that needs one hand: `read`, `scroll`, `idle`, or `type` with `one_hand_thumb`.
+
+## How it works
+
+1. **Balance.** The body stands on the floor as an inverted pendulum with a trunk that can swing about the hips. The ankles move the point of pressure under the shoes. When it reaches their edge, the trunk turns with the fall and holds the rest of the body back. Nerves and muscles answer a push after 0.1 s, as [Krašna et al. 2021](https://doi.org/10.3389/fbioe.2021.680883) measured on 24 volunteers.
+2. **Hold.** A hand on a pole or a rail takes about half of a push, up to 75 and 48 N, and a strap about a third, up to 45 N. Two hands on a pram or a rollator take up to 70 N each. High above the head these forces work on a longer lever. An arm that gets straight holds up to 300 N. A strap hangs aslant, in line with the pull, and the hand goes along.
+3. **Steps.** The place where the body would come to rest follows from its position and speed. When it leaves the shoes, one foot goes there, and in a push that lasts the body leans in, so that one step is enough. When the floor is quiet again, the feet go back.
+4. **Wheels.** Only the fixed wheels have brakes, and rubber on the floor holds 0.6 of the weight on them. When the vehicle brakes, that weight moves to the front wheels, so a chair that faces ahead slides sooner than one that faces the rear. A thing tips over the wheels when the push on its centre of mass is stronger than its weight: a manual chair with a person of 70 kg tips back at 2.1 m/s². On its tyres it rocks by up to 1°.
+5. **Seat.** Trunk and head sway like two damped pendulums, as in a [pushed wheelchair](pushing.md). The trunk leans into a push that lasts, and a hand on a pole takes half of it.
+6. **Body.** Pelvis and trunk follow the balance, the knees give a little and take up the shaking, and the head stays level. The palm lies on the hold in every frame, and the shoulder blade comes up with a raised arm.
+
+Without a hold people stand through about 1 m/s² and with a hold through 2 to 2.5, close to the limits of 0.9 and 2.0 that vehicles should keep to in [Karekla and Tyler 2018](https://discovery.ucl.ac.uk/id/eprint/10059606/). A push of 1.5 m/s² makes the free person step after 0.4 to 0.5 s, against 0.4 to 0.6 s in the volunteers of Krašna et al. From the side, with the feet apart, a free person stands through 2 m/s² and a held one through about 3.
+
+Planning a ride of 45 s takes about 35 ms and a frame 2 to 4 ms, most of it for the arm that hangs beside the clothes.

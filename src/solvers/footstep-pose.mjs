@@ -503,10 +503,26 @@ function poseUpper(skeleton, rig, plan, p, orient) {
   return chestYaw;
 }
 
-// Where the hips travel, without posing anything.
-export function sampleHips(skeleton, plan, t) {
-  const rig = walkingRig(skeleton, plan), time = clamp(t, 0, plan.duration), frame = frameAt(rig, plan, time);
+// The body over its feet at one moment.
+function frameOf(rig, plan, time) {
+  const frame = frameAt(rig, plan, time);
   body(rig, plan, frame);
+  return frame;
+}
+
+// The same, on the ground that the plan walks on.
+function settled(rig, plan, time) {
+  // The swings of the whole route come first: they shape every frame.
+  if (plan.ground) readyGround(rig, plan, at => frameOf(rig, plan, at));
+  const frame = frameOf(rig, plan, time);
+  if (plan.ground) groundFeet(rig, plan, frame);
+  return frame;
+}
+
+// Where the hips travel, without posing anything. `grounded` also takes them to
+// the height that uneven or sloping ground asks for.
+export function sampleHips(skeleton, plan, t, grounded = false) {
+  const rig = walkingRig(skeleton, plan), frame = (grounded ? settled : frameOf)(rig, plan, clamp(t, 0, plan.duration));
   return { position: frame.center, yaw: frame.p.yaw };
 }
 
@@ -519,16 +535,8 @@ export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   giveBack(skeleton);
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);
-  const settled = at => {
-    const f = frameAt(rig, plan, at);
-    body(rig, plan, f);
-    return f;
-  };
-  // The swings of the whole route come first: they shape every frame.
-  if (plan.ground) readyGround(rig, plan, settled);
-  const frame = settled(time);
+  const frame = settled(rig, plan, time);
   const { p, center, orient, pelvisYaw, feet } = frame;
-  if (plan.ground) groundFeet(rig, plan, frame);
   for (const side of sides) feet[side].hip.add(center);
   const pelvis = rig.pelvis.b;
   pelvis.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.parent.matrixWorld).invert());
