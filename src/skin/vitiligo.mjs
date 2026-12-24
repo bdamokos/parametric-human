@@ -99,9 +99,9 @@ function onHand(surface, side, power, kind, next) {
 
 function patch(seeds, seed, strength, { melanin, blood }) {
   const BAND = 7, FLOW = 1.5, spots = seeds.map(({ point, r }) => [point.x, point.y, point.z, .001 * (r + BAND)]), chief = seeds.reduce((a, b) => b.r > a.r ? b : a);
-  const pale = min(.34, .8 * blood), bare = min(.1, .4 * melanin), edge = random(seed), returns = edge() < .5;
+  const pale = min(.34, .8 * blood), bare = min(.16, .5 * melanin), edge = random(seed), returns = edge() < .5;
   // Colour comes back round a few hairs of the older patches, never at the tips of the fingers, which have none.
-  const back = returns ? seeds.filter(({ r, tip }) => r > 5 && !tip).flatMap(({ point, r }) => Array.from({ length: 3 * edge() }, () => [point.x + .0012 * r * (edge() - .5), point.y + .0012 * r * (edge() - .5), point.z, .5 + .9 * edge() ** 2])) : [];
+  const back = returns ? seeds.filter(({ r, tip }) => r > 5 && !tip).flatMap(({ point, r }) => Array.from({ length: 3 * edge() }, () => [point.x + .0014 * r * (edge() - .5), point.y + .0014 * r * (edge() - .5), point.z, .7 + 1.3 * edge() ** 2, .3 + .4 * edge()])) : [];
   return {
     point: chief.point, n: FRONT, spots, white: true, large: strength > .3,
     paint(p, n, out, near) {
@@ -117,9 +117,9 @@ function patch(seeds, seed, strength, { melanin, blood }) {
       // Along parts of the border a band has lost half its colour.
       const band = 1.6 * (.4 + 1.6 * noise(u / 14 + .3, v / 14 + .6, seed + 5)), half = band < .2 ? 0 : (.36 + .2 * noise(u / 5, v / 5, seed + 7)) * smooth(-1.4 * band - .3, -.5 * band, deep);
       let all = max(smooth(-.45, .45, deep), half);
-      for (const [x, y, z, r] of back) if (abs(p[1] - y) < .005) all *= 1 - .8 * exp(-((1000 * hypot(p[0] - x, p[1] - y, .5 * (p[2] - z)) / r) ** 3));
-      out[0] = lerp(out[0], bare * (1 + .7 * rough(u / 7, v / 7, seed + 9)) - melanin, all);
-      out[1] = lerp(out[1], pale + .15 * rough(u / 11, v / 11, seed + 8) - blood, all);
+      for (const [x, y, z, r, brown] of back) if (abs(p[1] - y) < .006) all *= 1 - brown * exp(-((1000 * hypot(a - x, b - y, .5 * (p[2] - z)) / r) ** 2));
+      out[0] = lerp(out[0], bare * (1 + .7 * rough(u / 9, v / 9, seed + 9)) - melanin, all);
+      out[1] = lerp(out[1], pale + .32 * rough(u / 9, v / 9, seed + 8) - blood, all);
       out[6] = max(out[6], all);
     },
   };

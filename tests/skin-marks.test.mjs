@@ -179,6 +179,17 @@ if (folder) test('marks and plasters show on the figure', async t => {
     }
     assert.ok(reached > .25, 'the lines lie where the patches are ' + reached);
   });
+  await t.test('a white fingertip has a pale nail', () => {
+    const figure = assembleHuman(base, { level: 'live', skinHex: '#4a2d20', skin: { vitiligo: .6, seed: 4 } }), nails = figure.lod[0].find(m => m.material.name === 'Human_nails'), { uv, position } = nails.geometry.attributes, { image } = nails.material.map;
+    const green = { true: [], false: [] };
+    for (let i = 0; i < uv.count; i++) {
+      const v = uv.getY(i);
+      if (v > .4 && v < .6) green[!!figure.skin.white({ x: position.getX(i), y: position.getY(i), z: position.getZ(i) })].push(image.data[4 * (Math.floor(v * image.height) * image.width + Math.floor(uv.getX(i) * image.width)) + 1]);
+    }
+    const mean = list => list.reduce((sum, x) => sum + x, 0) / list.length;
+    assert.ok(mean(green.true) > 1.6 * mean(green.false), mean(green.true) + ' and ' + mean(green.false));
+    figure.dispose();
+  });
   await t.test('fat blurs the veins', () => {
     const colour = morphs => {
       const figure = assembleHuman(base, { level: 'live', morphs, skin: { veins: .8, seed: 7 } }), { material } = figure.lod[0].find(m => m.material.name === 'Human_skin'), shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };

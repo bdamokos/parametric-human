@@ -238,14 +238,17 @@ function tones(skin, paint) {
   return { bed, moon, band, free, fold, paint: paint && new Color(paint) };
 }
 
+const unpigmented = (skin, { melanin, filter }) => new Color(...skin.toArray().map((x, k) => min(.9, x * Math.exp(max(0, melanin - .15) * filter[k]))));
+
 // One strip per digit, side by side. The moon is large on the thumb and mostly
-// hidden on the little finger, and no two free edges are the same.
+// hidden on the little finger, and no two free edges are the same. Each of
+// the `sets` of tones has its own strips.
 const MOON = [1, .72, .66, .45, 0], GROWN = [.2, -.1, .15, 0, -.2];
-function colourMap(tone, beds, length) {
-  const c = new Color(), forms = beds.map(bed => shape(bed, length));
-  return picture(64 * beds.length, 96, (a, b, out) => {
-    const d = min(beds.length - 1, Math.floor(a * beds.length)), { half, base, edge } = beds[d], { end, rim } = forms[d];
-    const u = 2 * (a * beds.length - d) - 1, y = b * (end - base), body = edge - base;
+function colourMap(sets, beds, length) {
+  const c = new Color(), forms = beds.map(bed => shape(bed, length)), strips = sets.length * beds.length;
+  return picture(64 * strips, 96, (a, b, out) => {
+    const strip = min(strips - 1, Math.floor(a * strips)), tone = sets[Math.floor(strip / beds.length)], d = strip % beds.length, { half, base, edge } = beds[d], { end, rim } = forms[d];
+    const u = 2 * (a * strips - strip) - 1, y = b * (end - base), body = edge - base;
     c.copy(tone.bed);
     c.lerp(tone.moon, MOON[d] * (1 - smooth(.55, 1.25, Math.hypot(u / .62, y / (.25 * body)))));
     // The plate lets go of the bed in an uneven line.
@@ -259,14 +262,14 @@ function colourMap(tone, beds, length) {
 }
 
 // Fine ridges along the plate, never quite straight or evenly spaced.
-function ridges(strength) {
+function ridges(strength, strips) {
   const slope = (u, v) => {
     let s = 0;
     for (const [f, p, w] of [[31, .4, 1], [53, 1.9, .8], [83, 4.1, .55], [19, 2.6, .7]]) s += w * cos(f * u + p + .5 * sin(3 * v + p));
     return strength * s;
   };
-  return picture(320, 16, (a, b, out) => {
-    const s = slope(2 * (5 * a % 1) - 1 + 4 * Math.floor(5 * a), b), n = 1 / Math.sqrt(1 + s * s);
+  return picture(64 * strips, 16, (a, b, out) => {
+    const s = slope(2 * (strips * a % 1) - 1 + 4 * (Math.floor(strips * a) % DIGITS.length), b), n = 1 / Math.sqrt(1 + s * s);
     out[0] = .5 - .5 * s * n;
     out[1] = .5;
     out[2] = .5 + .5 * n;
@@ -279,17 +282,26 @@ export function* installNails(figure, options) {
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
   const fine = figure.atLeast('body', 'smooth');
   const across = fine ? 21 : 13, along = fine ? 26 : 15;
-  const position = [], uv = [], index = [], joint = [], p = new Vector3(), seats = yield* nailSeats(body), sample = seats.slice(0, DIGITS.length).map(({ bed }) => bed);
+  const skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1), sets = [tones(skin, color)];
+  const position = [], uv = [], index = [], joint = [], strip = [], p = new Vector3(), seats = yield* nailSeats(body), sample = seats.slice(0, DIGITS.length).map(({ bed }) => bed);
   for (const [k, { bed, unit, back }] of seats.entries()) {
     const { points, uv: own, index: faces } = plate(bed, length / (1e3 * unit), across, along), first = position.length / 3;
+    let pale = 0;
     for (const [x, y, z] of points) {
       p.copy(bed.joint.p).addScaledVector(bed.x, x).addScaledVector(bed.y, y).addScaledVector(bed.z, z).multiplyScalar(unit).applyMatrix4(back);
       position.push(p.x, p.y, p.z);
       joint.push(bed.joint.hinge.index);
+      if (figure.skin?.white?.(p)) pale++;
     }
-    for (let i = 0; i < own.length; i += 2) uv.push((k % DIGITS.length + .5 + .47 * (2 * own[i] - 1)) / DIGITS.length, own[i + 1]);
+    // Where the skin has lost its pigment, so has the bed.
+    const set = pale > .5 * points.length ? 1 : 0;
+    if (set) sets[1] ??= tones(unpigmented(skin, figure.skin.tone), color);
+    strip.push(k % DIGITS.length + set * DIGITS.length);
+    for (let i = 0; i < own.length; i += 2) uv.push(strip[k] + .5 + .47 * (2 * own[i] - 1), own[i + 1]);
     for (const i of faces) index.push(first + i);
   }
+  const strips = sets.length * DIGITS.length;
+  for (let i = 0; i < uv.length; i += 2) uv[i] /= strips;
   yield;
   const count = joint.length, geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
@@ -299,9 +311,8 @@ export function* installNails(figure, options) {
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   yield;
-  const skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
   const material = new MeshPhysicalMaterial({
-    name: 'Human_nails', map: colourMap(tones(skin, color), sample, length), normalMap: ridges(color ? .02 : .05),
+    name: 'Human_nails', map: colourMap(sets, sample, length), normalMap: ridges(color ? .02 : .05, strips),
     roughness: .62 - .36 * gloss, ior: 1.5, clearcoat: smooth(.3, 1, gloss), clearcoatRoughness: .3 - .24 * gloss,
   });
   material.userData.nails = { length, gloss, ...(color && { color }) };
