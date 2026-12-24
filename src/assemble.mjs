@@ -15,6 +15,7 @@ import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
+import { shareMorphs } from './shared/morphs.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
@@ -289,6 +290,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       installed.push({ dispose: mouth.dispose });
     }
     roundHands(figure, skin);
+    for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) shareMorphs(mesh, release => cleanup.push(release));
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
