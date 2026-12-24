@@ -1,7 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
-import { cutGarment, nearestSkin, skinBlender } from '../garment.mjs';
+import { cutting, nearestSkin, skinBlender } from '../garment.mjs';
 import { foundation, jersey } from './foundation.mjs';
-import { relaxJersey } from './cloth-settle.mjs';
+import { relaxingJersey } from './cloth-settle.mjs';
 import { sleevePattern } from './sleeve-pattern.mjs';
 
 const { abs, sin, cos, atan2, min, max, PI, hypot } = Math;
@@ -11,8 +11,8 @@ const tau = PI * 2;
 // Only the two sewn edges come from the fitted figure. Keep all waist
 // corners and their exact weights for compatibility with the foundation
 // trousers. The upper, back, shoulder and sleeves have their own topology.
-function seams({ body, neck, belt, shoulder }, cover) {
-  const { geometry, inset, depth } = cutGarment(body, cover, { thickness: .008 });
+function* seams({ body, neck, belt, shoulder }, cover) {
+  const { geometry, inset, depth } = yield* cutting(body, cover, { thickness: .008 });
   const { position } = geometry.attributes, blend = skinBlender(geometry.attributes);
   const waist = [], collar = [];
   for (const [i, d] of inset.entries()) {
@@ -114,10 +114,11 @@ function easeShoulder(geometry, inset, pit, level, wrap) {
   for (const [i, { p }] of patch) pos.setXYZ(i, p.x, p.y, p.z);
 }
 
-export function bodice(ctx, cover) {
+export function* bodice(ctx, cover) {
   const { figure, simple, level, shoulder, belt, neck } = ctx;
   const { vertex, indices, finish, inset } = patternMesh();
-  const { waist: hem, collar, depth } = seams(ctx, cover);
+  const { waist: hem, collar, depth } = yield* seams(ctx, cover);
+  yield;
   const { panel, section, pit, heavy, span, mid } = foundation(ctx);
   const fine = !simple && !level, up = fine ? 24 : 12;
   const across = (ctx.spec.waistRise ? 3 : 2) * (fine ? 16 : 8);
@@ -149,7 +150,7 @@ export function bodice(ctx, cover) {
       return { a, d, ...panel(a, pit - d) };
     });
   });
-  if (stretch) relaxJersey(rows, ctx.spec.weave);
+  if (stretch) yield* relaxingJersey(rows, ctx.spec.weave);
   for (const course of rows.reverse()) {
     const next = [];
     for (const { a, d, x, z } of course) {
@@ -176,6 +177,7 @@ export function bodice(ctx, cover) {
   // Carry the canvas as far as the sleeve head. With a soft shoulder
   // the cloth begins to roll onto the deltoid slightly before the seam.
   const fitted = tailored && figure.meta.family === 'female';
+  yield;
   const skinBelow = nearestSkin(ctx.body, .06);
   const radius = shoulder.x + (fitted ? .046 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);
   const top = span + (fitted ? .071 : tailored ? .062 : .050 + .006 * heavy);
@@ -195,6 +197,7 @@ export function bodice(ctx, cover) {
   for (const face of [1, -1]) {
     let prev = Array.from({ length: across + 1 }, (_, i) => rowAt(face, i));
     for (let j = 1; j <= up; j++) {
+      if (!(j % 4)) yield;
       const v = j / up, t = .7 * v + .15 * (1 - cos(v * PI)), arch = sin(v * PI);
       const next = prev.map((_, i) => {
         const u = 2 * i / across - 1, amount = abs(u), s = u < 0 ? 0 : 1;
@@ -254,7 +257,11 @@ export function bodice(ctx, cover) {
     }
   }
   const sleeveStart = inset.length;
-  for (const [i, side] of sides.entries()) sleevePattern({ ...ctx, side, rim: armholes[i], vertex, indices });
+  for (const [i, side] of sides.entries()) {
+    yield;
+    sleevePattern({ ...ctx, side, rim: armholes[i], vertex, indices });
+  }
+  yield;
   const shell = finish(belt + pit, level, ctx.spec.waistRise);
   if (!ctx.spec.raglan) shell.seam = setInSeam(shell.geometry, armholes, sleeveStart);
   return { ...shell, depth };

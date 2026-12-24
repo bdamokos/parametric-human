@@ -27,7 +27,7 @@ function fitted(mesh, names) {
   return out;
 }
 
-export function createMouth(figure) {
+export function* createMouth(figure) {
   const { bones, skeleton, meta, lod } = figure, info = meta.mouth;
   if (!info || !bones.jaw || !bones.head) return null;
   const identity = meta.targets.identity;
@@ -60,8 +60,10 @@ export function createMouth(figure) {
   if (!hard.length) hard.push(...lod[1].filter(m => m.material.name === asset.materials.mouth));
   const headIndex = skeleton.bones.indexOf(bones.head);
   const tongueJoints = skeleton.bones.flatMap((bone, i) => bone.name.startsWith('tongue_') ? [i] : []);
+  yield;
   const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints, { spaced: meta.kind === 'child' });
 
+  yield;
   const cleanup = [], levels = [];
   for (const [level, meshes] of lod.entries()) for (const mesh of meshes) {
     if (mesh.material.name !== asset.materials.skin || !mesh.geometry.attributes.uv1) continue;
@@ -71,10 +73,13 @@ export function createMouth(figure) {
       mesh.geometry = source;
       releaseShared(geometry, source);
     });
-    levels.push(prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level, maps));
+    yield;
+    levels.push(yield* prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level, maps));
   }
+  yield;
   filmMouth(lod[0]);
   const light = lightMouth(figure, toMouth, levels);
+  yield;
   const tongue = createTongue({
     figure, rests, posed, toMouth, frame, maps, fitted: mesh => fitted(mesh, identity),
     info: { tip: at(info.tongue.tip), above: info.tongue.above },

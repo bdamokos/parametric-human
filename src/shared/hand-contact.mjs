@@ -8,6 +8,7 @@ import { onFingertip, split } from './fingertips.mjs';
 import { nearestHand, ownRestingHands, restingAngles } from './hand-library.mjs';
 import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise } from './hand-model.mjs';
 import { anyLongNails, longNails } from './nail-reach.mjs';
+import { finish } from './pose-grid.mjs';
 
 const PALM = DIGITS.length;
 const cache = new WeakMap();
@@ -27,19 +28,18 @@ export function fittedPoints({ geometry, morphTargetInfluences = [] }) {
   return out;
 }
 
-export function handSkin(skeleton, side) {
-  return skinOf(skeleton, side, side[0]);
-}
+// Each may take short steps to measure.
+export const handSkin = (skeleton, side) => finish(measureHand(skeleton, side));
+export const measureHand = (skeleton, side) => measured(skeleton, side);
 // The same with every point that is drawn, for flesh that gives as you look at it.
-export function drawnHandSkin(skeleton, side) {
-  return skinOf(skeleton, side, side[0] + ' drawn');
-}
-function skinOf(skeleton, side, s) {
+export const drawnHandSkin = (skeleton, side) => finish(measureDrawn(skeleton, side));
+export const measureDrawn = (skeleton, side) => measured(skeleton, side, side[0] + ' drawn');
+function* measured(skeleton, side, s = side[0]) {
   let pair = cache.get(skeleton);
   if (!pair) cache.set(skeleton, pair = {});
   if (pair[s] === undefined) {
     const mesh = contactSurfaces.get(skeleton)?.find(m => m.material.name === 'Human_skin'), model = handModel(skeleton, side);
-    pair[s] = mesh && model.complete ? build(model, mesh, s === side[0]) : null;
+    pair[s] = mesh && model.complete ? yield* build(model, mesh, s === side[0]) : null;
   }
   return pair[s];
 }
@@ -101,7 +101,7 @@ function* drawn({ geometry: { index, userData } }) {
   for (let k = 0; k < array.length; k += 3) yield [array[k], array[k + 1], array[k + 2]];
 }
 
-function build(model, mesh, shared) {
+function* build(model, mesh, shared) {
   const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fittedPoints(mesh);
   // Slots: the hand itself, then every joint, then every half-rotation
   // helper, then the flesh of every link.
@@ -117,11 +117,15 @@ function build(model, mesh, shared) {
   if (shared) for (const [i, way] of geometry.userData.reshaped ?? []) for (let k = 0; k < 3; k++) points[3 * i + k] -= way[k];
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
   const weld = new Map(), heights = [], before = [], joint = plain(skinIndex), shares = plain(skinWeight), wrist = model.skeleton.bones.indexOf(model.hand), ids = new Int32Array(points.length / 3).fill(-1);
-  const shown = [...shared ? triangles(mesh) : drawn(mesh)], used = new Uint8Array(ids.length);
+  const shown = [];
+  for (const corners of shared ? triangles(mesh) : drawn(mesh)) if (!(shown.push(corners) % 16384)) yield;
+  const used = new Uint8Array(ids.length);
+  yield;
   for (const f of shown) for (const i of f) used[i] = 1;
   const position = [], slot = [], weight = [], region = [], link = [], sources = [];
   for (let i = 0; i < ids.length; i++) {
     if (!used[i]) continue;
+    if (!(i % 2048)) yield;
     let own = 0;
     for (let k = 4 * i; k < 4 * i + 4; k++) if (joint[k] === wrist || slots.get(joint[k]) > 0) own += shares[k];
     if (own < .5) continue;
@@ -157,6 +161,7 @@ function build(model, mesh, shared) {
   }
   const faces = [], seen = new Set();
   const count = region.length;
+  yield;
   for (const corners of shown) {
     const f = corners.map(i => ids[i]), [a, b, c] = f, low = Math.min(a, b, c), high = Math.max(a, b, c);
     if (low < 0 || a === b || b === c || c === a) continue;
@@ -164,6 +169,7 @@ function build(model, mesh, shared) {
     if (!seen.has(key)) faces.push(f);
     seen.add(key);
   }
+  yield;
   const fans = Array.from({ length: count }, () => []);
   faces.forEach((f, i) => f.forEach(v => fans[v].push(i)));
   const noted = new Int32Array(faces.length).fill(-1), rings = fans.map((fan, i) => {
@@ -174,13 +180,16 @@ function build(model, mesh, shared) {
     }
     return ring;
   });
+  yield;
   const members = Array.from({ length: PALM + 1 }, (_, r) => region.flatMap((v, i) => v === r ? [i] : []));
   const rest = Float64Array.from(position);
   const outer = members.map((list, r) => r === PALM ? [] : list.filter(i => /_03$/.test(model.hinges[link[i]].name) || r && /_02$/.test(model.hinges[link[i]].name)));
   const kin = kindred(count, faces, rest);
+  yield;
   // Neighbours in small groups, so that a search can skip most of them.
-  const leaf = shared ? 14 : 40;
-  const surfaces = members.map(list => {
+  const leaf = shared ? 14 : 40, surfaces = [];
+  for (const list of members) {
+    yield;
     const chunks = [], split = part => {
       if (part.length < leaf) return chunks.push(part);
       const spread = [0, 1, 2].map(k => {
@@ -192,8 +201,8 @@ function build(model, mesh, shared) {
       split(part.slice(part.length >> 1));
     };
     if (list.length) split([...list]);
-    return { list, chunks, boxes: new Float64Array(6 * chunks.length), whole: new Float64Array(6), pose: -1, last: new Int32Array(count).fill(-1) };
-  });
+    surfaces.push({ list, chunks, boxes: new Float64Array(6 * chunks.length), whole: new Float64Array(6), pose: -1, last: new Int32Array(count).fill(-1) });
+  }
   const chunk = new Uint16Array(count);
   for (const { chunks } of surfaces) chunks.forEach((list, c) => { for (const i of list) chunk[i] = c; });
   // Long nails come after the skin. They meet the other digits, the palm and
@@ -217,6 +226,7 @@ function build(model, mesh, shared) {
   store(skin.matrices[0], identity);
   const m = new Matrix4(), one = new Vector3(1, 1, 1);
   for (const h of model.hinges) skin.inverse.push(m.compose(h.bindP, h.bindQ, one).invert().clone());
+  yield;
   skin.patches = {};
   skin.cores = cores(skin);
   return skin;
@@ -467,13 +477,13 @@ function search(P, corners, list, x, y, z) {
 // Every sample of one surface that lies closer than `reach` to the other, with
 // the signed gap (negative inside), the normal and the triangle it belongs to.
 // `far` hears of the samples with nothing in reach, and how far that is.
-export function probe(skin, samples, surface, reach, visit, far) {
+export function probe(skin, samples, surface, reach, visit, far, beside = [], from = 0, to = samples.length) {
   const P = skin.posed, { rings, fans, faces, corners, region, kin, count } = skin;
   const { chunks, whole, last } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
   // The nearest corner is at most .58 of an edge from the nearest point.
   const limit = Math.max(reach, .004) ** 2 + .0062 ** 2;
   // Only a few groups of the surface lie near a group of samples.
-  const theirs = samples.length ? bounds(skin, skin.surfaces[region[samples[0]]]) : null, beside = [];
+  const theirs = samples.length ? bounds(skin, skin.surfaces[region[samples[0]]]) : null;
   const nearby = at => {
     const list = [];
     for (let c = 0; c < chunks.length; c++) {
@@ -483,8 +493,8 @@ export function probe(skin, samples, surface, reach, visit, far) {
     }
     return list;
   };
-  for (const i of samples) {
-    const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
+  for (let s = from; s < to; s++) {
+    const i = samples[s], x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
     if (x < whole[0] - reach || y < whole[1] - reach || z < whole[2] - reach || x > whole[3] + reach || y > whole[4] + reach || z > whole[5] + reach) {
       far?.(i, reach);
       continue;
@@ -566,20 +576,27 @@ function probeNails(skin, d, r, reach, visit) {
   }
 }
 
+function* probing(skin, samples, surface, reach, visit) {
+  const beside = [];
+  for (let from = 0; from < samples.length; from += 256) {
+    yield;
+    probe(skin, samples, surface, reach, visit, undefined, beside, from, Math.min(from + 256, samples.length));
+  }
+}
+
 // Visit all near contacts of the posed hand. `reach` is the gap to report. A
 // survey is kept until the hand moves, and answers any shorter reach as well.
 export function contacts(skin, reach, visit, { palm = true } = {}) {
-  const found = skin.found ??= { pose: -1, reach: 0, count: 0, digits: 0, at: new Uint32Array(2048), values: new Float64Array(7 * 1024) };
-  if (found.pose !== skin.pose || found.reach < reach) survey(skin, reach, found);
-  const { at, values } = found;
+  const found = finish(looking(skin, reach)), { at, values } = found;
   for (let k = 0, end = palm ? found.count : found.digits; k < end; k++) {
     const v = 7 * k;
     if (values[v + 6] < reach) visit(at[2 * k], at[2 * k + 1], values[v], values[v + 1], values[v + 2], values[v + 3], values[v + 4], values[v + 5], values[v + 6]);
   }
 }
 
-function survey(skin, reach, found) {
-  const { members, outer, surfaces } = skin;
+function* looking(skin, reach) {
+  const { members, outer, surfaces } = skin, found = skin.found ??= { pose: -1, reach: 0, count: 0, digits: 0, at: new Uint32Array(2048), values: new Float64Array(7 * 1024) };
+  if (found.pose === skin.pose && found.reach >= reach) return found;
   Object.assign(found, { pose: skin.pose, reach, count: 0 });
   const keep = (i, face, ...rest) => {
     const k = found.count++;
@@ -601,12 +618,13 @@ function survey(skin, reach, found) {
   };
   for (const [a, b] of pairs) {
     if (apart(a, b)) continue;
-    probe(skin, members[a], surfaces[b], reach, keep);
-    probe(skin, members[b], surfaces[a], reach, keep);
+    yield* probing(skin, members[a], surfaces[b], reach, keep);
+    yield* probing(skin, members[b], surfaces[a], reach, keep);
   }
   if (skin.nails) skin.nails.forEach((list, d) => { if (list.length) for (let r = 0; r <= PALM; r++) probeNails(skin, d, r, reach, keep); });
   found.digits = found.count;
-  for (let d = 0; d < PALM; d++) if (!apart(d, PALM)) probe(skin, outer[d], surfaces[PALM], reach, keep);
+  for (let d = 0; d < PALM; d++) if (!apart(d, PALM)) yield* probing(skin, outer[d], surfaces[PALM], reach, keep);
+  return found;
 }
 
 // Deepest overlap between two digits, and between a digit and the palm. The
@@ -831,13 +849,14 @@ export function press(A, b, near, low, high, x) {
 
 const DEG = Math.PI / 180;
 // How far each joint may leave the wish, one standard deviation in degrees.
-const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 3, abduct: 14, flex: 14, roll: 16, ip: 15 };
+const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 7, abduct: 14, flex: 14, roll: 16, ip: 15 };
 
 // One relaxation: keep close to `wish`, bring the goals together, stay apart
 // everywhere else. Starts from `values`, so the way in decides who is on top.
 // Flesh gives a little: how far two digits, or a digit and the palm, may sink in.
 const allowed = { digits: .00045, palm: .0012, object: .0005 }, target = { digits: -.0002, palm: -.0008, object: -.0003 };
-export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object, press: { digits = 0, palm: flesh = 0 } = {} } = {}) {
+export const relax = (...given) => finish(relaxing(...given));
+function* relaxing(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object, hollow, press: { digits = 0, palm: flesh = 0 } = {} } = {}) {
   const { model, region, faces, members, link } = skin, { angles, hinges } = model, n = angles.length;
   const chains = skin.chains ??= hinges.map((_, i) => {
     const chain = [];
@@ -854,6 +873,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
   };
   const x = new Float64Array(n), low = new Float64Array(n), high = new Float64Array(n), next = new Float64Array(n);
   poseSkin(skin, values);
+  yield* looking(skin, 0);
   const start = overlap(skin);
   const sunk = () => {
     let deep = 0;
@@ -863,10 +883,11 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
   const past = at => Math.max(buried(skin) - .0002, at.nails - NAIL, at.digits - digits - allowed.digits, palm ? at.palm - flesh - allowed.palm : 0, sunk() - allowed.object);
   let largest = 0, depth = past(start);
   for (let step = 0; step < steps; step++) {
+    yield;
     A.fill(0);
     b.fill(0);
     angles.forEach((a, i) => {
-      const w = 1 / ((stiff?.[i] ?? 1) * loose * give[a.control] * DEG) ** 2;
+      const w = 1 / ((stiff?.[i] ?? 1) * loose * (hollow && a.control === 'cup' ? 3 : give[a.control]) * DEG) ** 2;
       A[i * n + i] += w + 4;
       b[i] += w * (wish[i] - values[i]);
     });
@@ -878,10 +899,10 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
       row[p.index] = -.6;
       add(wish[d.index] - values[d.index] - .6 * (wish[p.index] - values[p.index]), w);
     }
-    // The hand hollows from its outer edge: the bone behind the ring finger
-    // follows the one behind the little finger, and never sinks on its own.
+    // A closing hand hollows from its outer edge: the bone behind the ring
+    // finger follows the one behind the little finger, and never sinks alone.
     const { 'ring.cup': ringCup, 'pinky.cup': pinkyCup } = model.find;
-    if (ringCup && pinkyCup) {
+    if (hollow && ringCup && pinkyCup) {
       row.fill(0);
       row[ringCup.index] = 1;
       row[pinkyCup.index] = -.4;
@@ -1040,19 +1061,29 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
 // other proportions or more flesh move apart until its own skin has room, and
 // the pads of `goals` meet again.
 const fits = new WeakMap(), alike = .0005;
-export function fitDigits(model, name, values, goals = [], stored = true) {
+export const fitDigits = (...given) => finish(fitting(...given));
+function* fitting(model, name, values, goals = [], stored = true) {
   const nails = anyLongNails(model.skeleton, model.side);
   if (stored && !nails && !(nearestHand(model, () => true)?.difference > alike)) return values;
   if (!fits.has(model)) fits.set(model, new Map());
   const own = fits.get(model), known = own.get(name);
   if (known?.from.every((value, i) => value === values[i])) return known.to;
-  const skin = handSkin(model.skeleton, model.side), to = Float64Array.from(values);
-  if (skin?.members.every(list => list.length) && (goals.length || overlap(skin, values).digits > allowed.digits || nails && overlap(skin, values).nails > NAIL)) {
-    relax(skin, to, values, goals.map(goal => ({ ...goal })), { steps: 20, loose: goals.length ? 1.8 : 1 });
+  const skin = yield* measured(model.skeleton, model.side), to = Float64Array.from(values);
+  if (!skin?.members.every(list => list.length)) goals = null;
+  else if (!goals.length) {
+    yield;
+    poseSkin(skin, values);
+    yield* looking(skin, 0);
+    const deep = overlap(skin);
+    if (deep.digits <= allowed.digits && !(nails && deep.nails > NAIL)) goals = null;
+  }
+  if (goals) {
+    yield* relaxing(skin, to, values, goals.map(goal => ({ ...goal })), { steps: 20, loose: goals.length ? 1.8 : 1 });
   }
   own.set(name, { from: Float64Array.from(values), to });
   return to;
 }
 
-// The hanging hand of one figure.
-export const restingHand = model => fitDigits(model, 'relaxed', restingAngles(model), [], !ownRestingHands(model.skeleton));
+// The hanging hand of one figure, at once or in short steps.
+export const restingHand = model => finish(restingSteps(model));
+export const restingSteps = model => fitting(model, 'relaxed', restingAngles(model), [], !ownRestingHands(model.skeleton));

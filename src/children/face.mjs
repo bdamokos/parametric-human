@@ -20,8 +20,8 @@ function rise(wide) {
 }
 
 // Returns the metadata with one more identity target, whose weight is one.
-export function applyCalm(parts, meta, identity, own) {
-  return applyShape(parts, meta, identity, CALM, (landmarks, eye, { mesh, points, chart }) => {
+export function* applyCalm(parts, meta, identity, own) {
+  return yield* applyShape(parts, meta, identity, CALM, (landmarks, eye, { mesh, points, chart }) => {
     const seam = points.filter((p, i) => abs(chartAt(chart, i)?.[0] ?? 9) < 1.3);
     const corner = max(...seam.map(p => p[0])), fill = 3 - 1.5 * smoothstep(meta.age, 4, 13);
     // On the round forehead of the youngest the head of the brow lies higher.

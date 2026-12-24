@@ -5,7 +5,7 @@
 // The head is the unit: it never changes shape. Use heightScale for its size.
 import { Float32BufferAttribute, MathUtils, Matrix3, Vector3 } from 'three';
 import { contract } from './contract.mjs';
-import { addIdentity } from './geometry.mjs';
+import { addIdentity, plain } from './geometry.mjs';
 import { X, Y, Z, finite } from './math.mjs';
 
 export const PROPORTIONS = 'proportions';
@@ -111,16 +111,16 @@ function jointMaps(bones, factors, tilt, at) {
 // been rebound. Returns the metadata with one more identity target, whose
 // weight is one, or null for a figure with neutral proportions. `asymmetry`
 // raises one shoulder and lowers the other.
-export function applyProportions(parts, meta, identity, value, asymmetry, own) {
+export function* applyProportions(parts, meta, identity, value, asymmetry, own) {
   const factors = value && readProportions(value), tilt = HIGHER * (asymmetry?.shoulders ?? 0);
   if (!factors && !tilt) return null;
-  return applyJointMaps(parts, meta, identity, PROPORTIONS, at => jointMaps(parts.bones, factors ?? {}, tilt, at), own);
+  return yield* applyJointMaps(parts, meta, identity, PROPORTIONS, at => jointMaps(parts.bones, factors ?? {}, tilt, at), own);
 }
 
 // Move joints and the skin they carry as the identity target `target`.
 // `build` gets the place of a joint by name and returns one map for every
 // joint, `{ matrix, shift }` for x -> matrix * x + shift.
-export function applyJointMaps({ root, bones, meshes }, meta, identity, target, build, own) {
+export function* applyJointMaps({ root, bones, meshes }, meta, identity, target, build, own) {
   root.updateMatrixWorld(true);
   const place = {};
   for (const [name, bone] of Object.entries(bones)) {
@@ -133,57 +133,59 @@ export function applyJointMaps({ root, bones, meshes }, meta, identity, target, 
 
   const p = new Vector3(), n = new Vector3(), q = new Vector3(), blend = new Matrix3(), shift = new Vector3();
   const floor = [Infinity, Infinity];
-  const moved = meshes.map(mesh => {
-    const { geometry, skeleton } = mesh, { position, normal, skinIndex, skinWeight } = geometry.attributes;
+  const moved = [];
+  for (const mesh of meshes) {
+    const { geometry, skeleton } = mesh, { position, normal, skinIndex, skinWeight } = geometry.attributes, count = position.count;
     const active = Object.entries(mesh.morphTargetDictionary ?? {}).filter(([name]) => identity[name]).map(([name, k]) => [k, identity[name]]);
-    const at = (attribute, targets, i, out) => {
-      out.fromBufferAttribute(attribute, i);
+    // The mesh as the targets so far leave it.
+    const now = (attribute, targets) => {
+      const out = Float64Array.from(plain(attribute));
       if (targets) for (const [k, w] of active) {
-        const t = targets[k];
-        out.x += w * t.getX(i); out.y += w * t.getY(i); out.z += w * t.getZ(i);
+        const by = plain(targets[k]);
+        for (let i = 0; i < out.length; i++) out[i] += w * by[i];
       }
       return out;
     };
+    const P = now(position, geometry.morphAttributes.position), N = normal && now(normal, geometry.morphAttributes.normal), bone = plain(skinIndex), weight = plain(skinWeight);
     const joints = skeleton.bones.map(bone => maps.get(bone.name)), skull = joints.map(map => map === maps.get('head'));
-    const move = new Float32Array(position.count * 3), tilt = new Float32Array(position.count * 3);
-    for (let i = 0; i < position.count; i++) {
-      blend.elements.fill(0);
+    const move = new Float32Array(3 * count), tilt = new Float32Array(3 * count), b = blend.elements;
+    for (let i = 0; i < count; i++) {
+      if (i % 4000 === 3999) yield;
+      b.fill(0);
       shift.set(0, 0, 0);
       let total = 0, head = 0, whole = 0;
-      for (let j = 0; j < 4; j++) {
-        const w = skinWeight.getComponent(i, j);
-        whole += w;
-        if (skull[skinIndex.getComponent(i, j)]) head += w;
+      for (let j = 4 * i; j < 4 * i + 4; j++) {
+        whole += weight[j];
+        if (skull[bone[j]]) head += weight[j];
       }
       // Skin that mostly moves with the head belongs to it, down to the hollow
       // behind the ears, so eyewear and hearing aids keep their seat.
       const share = whole ? head / whole : 0, held = MathUtils.smoothstep(share, 0, .7);
-      for (let j = 0; j < 4; j++) {
-        const bone = skinIndex.getComponent(i, j);
-        const w = skinWeight.getComponent(i, j) * (share > 0 && share < 1 ? skull[bone] ? held / share : (1 - held) / (1 - share) : 1);
+      for (let j = 4 * i; j < 4 * i + 4; j++) {
+        const w = weight[j] * (share > 0 && share < 1 ? skull[bone[j]] ? held / share : (1 - held) / (1 - share) : 1);
         if (!w) continue;
-        const map = joints[bone];
-        for (let k = 0; k < 9; k++) blend.elements[k] += w * map.matrix.elements[k];
+        const map = joints[bone[j]], m = map.matrix.elements;
+        for (let k = 0; k < 9; k++) b[k] += w * m[k];
         shift.addScaledVector(map.shift, w);
         total += w;
       }
       if (total) {
-        for (let k = 0; k < 9; k++) blend.elements[k] /= total;
+        for (let k = 0; k < 9; k++) b[k] /= total;
         shift.multiplyScalar(1 / total);
       }
-      at(position, geometry.morphAttributes.position, i, p);
+      p.fromArray(P, 3 * i);
       q.copy(p).applyMatrix3(blend).add(shift);
       if (p.y < floor[0]) floor[0] = p.y;
       if (q.y < floor[1]) floor[1] = q.y;
-      move.set([q.x - p.x, q.y - p.y, q.z - p.z], 3 * i);
+      q.sub(p).toArray(move, 3 * i);
       if (!normal) continue;
-      at(normal, geometry.morphAttributes.normal, i, n);
+      n.fromArray(N, 3 * i);
       const size = n.length();
-      q.copy(n).applyMatrix3(blend.invert().transpose()).setLength(size).sub(n);
-      tilt.set([q.x, q.y, q.z], 3 * i);
+      q.copy(n).applyMatrix3(blend.invert().transpose()).setLength(size).sub(n).toArray(tilt, 3 * i);
     }
-    return { mesh, move, tilt };
-  });
+    moved.push({ mesh, move, tilt });
+    yield;
+  }
   // Longer legs raise the body: the soles stay where they were.
   const lift = floor[0] - floor[1];
   for (const { mesh, move, tilt } of moved) {

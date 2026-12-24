@@ -497,12 +497,17 @@ export function refineHandRelief({ attributes: { handSkin }, userData: { sourceE
 
 // Install on a figure in its fitted bind pose. The finger joints are
 // read whenever the hand is drawn.
-export function installHandRelief(figure) {
+export function* installHandRelief(figure) {
   const body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l || !body.material.map) return {};
   const size = figure.atLeast('skin', 'layered') ? 2048 : 1024, source = body.geometry;
   const { count } = source.attributes.position, attribute = new BufferAttribute(new Float32Array(4 * count), 4);
-  const fitted = fittedPositions(body), surfaces = ['left', 'right'].map(side => handSurface(body, side, fitted)), hinges = [];
+  const fitted = fittedPositions(body), surfaces = [], hinges = [];
+  for (const side of ['left', 'right']) {
+    yield;
+    surfaces.push(handSurface(body, side, fitted));
+  }
+  yield;
   const frames = surfaces.map(s => frameOf(s.uv)), p = new Vector3(), n = new Vector3(), q = new Vector3();
   surfaces.forEach((surface, hand) => {
     const { model, points, normals, uv, digit, shares, vertices } = surface, joints = handJoints(model), frame = frames[hand];
@@ -532,6 +537,7 @@ export function installHandRelief(figure) {
       attribute.setXYZW(vertices[i], u, v, slot, min(.999, smooth(-.2, .4, n.dot(pad))) + 2 * Math.round(64 * smooth(.04, .8, shares[i])));
     }
   });
+  yield;
   // Where the rest of the skin falls beside the two hands, for the height map.
   const sheetUv = new BufferAttribute(new Float32Array(2 * count), 2), { position, uv } = source.attributes;
   for (let i = 0; i < count; i++) {
