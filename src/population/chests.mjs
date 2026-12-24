@@ -22,7 +22,7 @@ export function chestOf(sex, age, bmi = 25, random) {
       // One side in five has a tenth more than the other or beyond (Cheong et al. 2019, 87 women; mean difference .13 on MRI). The left is larger a little more often.
       uneven: limit(.1 + .42 * g) };
   }
-  // The chest of a man gets softer with fat and with age (Rohrich et al. 2003), and lower and further out
+  // The chest of a man gets softer with fat and with age, and lower and further out
   // with body mass (Arambula-Sanchez et al. 2025, 100 men). Shares and spread are rough estimates.
   const size = limit(-.08 + .03 * heavy + .003 * (age - 30) + .14 * a), soft = Math.max(size, 0);
   return { chest: { size, droop: limit(.35 * soft + .12 * b, .7), fullness: limit(.3 * c), projection: limit(-.1 + .25 * d), spacing: limit(.03 * heavy + .3 * e), splay: limit(.2 * f), pectoral: limit(.1 - .009 * (age - 30) - .02 * Math.max(heavy, 0) + .33 * g) },
