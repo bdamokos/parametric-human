@@ -144,6 +144,7 @@ function hardware(material, own) {
   strip.minFilter = strip.magFilter = LinearFilter;
   strip.needsUpdate = true;
   const metal = own(material.clone());
+  metal.onBeforeCompile = material.onBeforeCompile;
   metal.metalness = 1;
   metal.metalnessMap = strip;
   metal.clearcoat = .81;
@@ -168,10 +169,17 @@ export function withHardware(geometry, material) {
   return variant();
 }
 
+// Cloth shows both its sides. The shadow test starts a little off the side that
+// is seen, whichever way the piece was sewn.
+function seenSide(shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>',
+    'transformedNormal = faceforward(transformedNormal, mvPosition.xyz, transformedNormal);\n#include <shadowmap_vertex>');
+}
+
 export function textile(slot, own, simple, weave = 'cotton', color = 0xffffff, vertexColors = true) {
   const { rough, depth, sheen, specular, anisotropy = 0, sheenRoughness } = fabrics[weave];
   const base = { name: 'Garment_' + slot, vertexColors, color, side: DoubleSide };
-  if (simple) return own(new MeshStandardMaterial({ ...base, roughness: rough }));
+  if (simple) return own(Object.assign(new MeshStandardMaterial({ ...base, roughness: rough }), { onBeforeCompile: seenSide }));
   const { size, albedo, normal, surface } = swatch(weave);
   const relief = tile(own, weave + ' surface', surface, size);
   const material = own(new MeshPhysicalMaterial({
@@ -183,6 +191,7 @@ export function textile(slot, own, simple, weave = 'cotton', color = 0xffffff, v
     sheen, sheenColor: 0xcac6c1, sheenRoughness: sheenRoughness ?? (anisotropy ? .41 : .79),
     specularIntensity: specular, anisotropy,
   }));
+  material.onBeforeCompile = seenSide;
   if (slot === 'feet') sole(material, size);
   material.userData.textile = weave;
   let metal;

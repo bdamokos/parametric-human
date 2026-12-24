@@ -1,4 +1,4 @@
-# Contract v0.1.0
+# Contract
 
 [`contract.json`](contract.json) lists the names, ranges and registry defaults.
 
@@ -14,8 +14,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 | Subpath | Exports |
 | --- | --- |
-| `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
-| `parametric-human/solvers` | `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `planSitToStand`, `evaluateSitToStandPose`, `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta`, `BONE_PIN`, `walkDuration`, `plateauSpeed` |
+| `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
+| `parametric-human/solvers` | `prepareClothes`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, and everything in the solver subpaths below |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
@@ -28,26 +28,36 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/emotion-timeline` | `createEmotionTimeline` |
 | `parametric-human/solvers/portrait-attention` | `createPortraitAttention`, `sampleEyeLife` |
 | `parametric-human/solvers/ocular-gaze` | `createOcularGaze`, `planGazeShifts`, `planReading`, `planInspection`, `appendReading`, `appendInspection`, `sampleOcularGaze`, `samplePupil`, `pupilDiameter`, `pupilSizeFor`, `saccadeDuration`, `saccadeMainSequence`, `gazeAnatomyOf`, `ocularLimits` |
-| `parametric-human/solvers/speech`, `speech-input`, `speech-audio`, `spelling` | Lip-sync from timings, text and sound. See [lip-sync](docs/speech.md) |
+| `parametric-human/solvers/articulation` | `articulate`, `VISEMES` |
+| `parametric-human/solvers/speech` | `planSpeech`, `sampleViseme`, `poseSound`, `sampleEmphasis`, `claimSpeech`, `SPEECH_EFFORTS`. See [lip-sync](docs/speech.md) |
+| `parametric-human/solvers/speech-input` | `readSpeech`, `SPEECH_FORMATS` |
+| `parametric-human/solvers/speech-audio` | `hearSpeech` |
+| `parametric-human/solvers/spelling` | `spell`, `SPELLED_LANGUAGES` |
+| `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`. See [Crowds](docs/crowd.md) |
-| `parametric-human/children` | `assembleChild`, `childOutfits`, `childHair`, `childGait`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
-| `parametric-human/children/sample` | The sampler and the statures without Three.js |
+| `parametric-human/children` | `assembleChild`, `childOutfits`, `childHair`, `childGait`, `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`, `survey`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
+| `parametric-human/children/sample` | `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`. No Three.js |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
 | `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `sitOnChair` |
-| `parametric-human/export` | `describeFigure`. See [Offline rendering](docs/offline.md) |
+| `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
+| `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`. See [Aids](docs/aids.md) |
+| `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
-| `parametric-human/examples/tattoo`, `parametric-human/examples/facial-hair`, `parametric-human/examples/jewellery` | Optional `tattoo()`, `facialHair()` and `jewellery()` plugins. `facial-hair` also exports its `styles` |
-| `parametric-human/solvers/scapulohumeral` | `shoulderRhythm`, `armPlane`, `shoulderYield`, `clavicleDelta`, `scapulaDelta` and the angles they start from, with no imports |
-| `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, `verifyAsset(bytes, options)`. Pass `{ extensions: true }` for bases with extra targets |
+| `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next two |
+| `parametric-human/examples/facial-hair` | `facialHair`, `styles` |
+| `parametric-human/examples/jewellery` | `jewellery` |
+| `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
+| `parametric-human/solvers/scapulohumeral` | `shoulderRhythm`, `armPlane`, `shoulderYield`, `clavicleDelta`, `scapulaDelta`, `SHOULDER_REST`, `SHOULDER_RAISED`, `SHOULDER_STRETCH`. No imports |
+| `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, [`loadChild(path)`](docs/children.md), `verifyAsset(bytes, options)`, [`writeFigure(figure, folder)`](docs/offline.md). Pass `{ extensions: true }` for bases with extra targets |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
 
-`parametric-human/solvers` also re-exports every solver subpath. See the [solver guide](docs/solvers.md) for units and conventions.
+See the [solver guide](docs/solvers.md) for units and conventions.
 
 `three` is a peer dependency. All modules except `parametric-human/node` run in browsers and Node.
 
@@ -84,7 +94,7 @@ The bridge aims after fitting the figure to its supports. Angles are in degrees.
 | `gaze: { target, headTarget, headWeight }` | `headWeight` (0–1) stops the head part way from `joints.head` to `headTarget`, by default the same target. |
 | `gaze: { target, headOffset }` | Adds `pitch`, `yaw` and `tilt` on top of the aimed head, such as a nod. |
 | `gaze: { target, steady }` | `steady` (0–1) keeps the eyes on their line while the head turns. |
-| `gaze: { line: { yaw, pitch }, steady }` | `line` names the sight line to keep, in the body’s frame. |
+| `gaze: { target, line: { yaw, pitch }, steady }` | `line` names the sight line to keep, in the body’s frame. |
 | `joints.head` or `joints.neck` | Preserves the specified pose. Only the eyes track `gaze`. |
 | `eyes: { yaw, pitch }` | Sets the [line of sight](docs/optics.md#what-an-eye-looks-at) relative to the head, overriding eye tracking while leaving head aim intact. |
 | `pupilSize` | Share of the visible iris that the pupil fills, as seen from the front (0.15–0.85, default 0.45). Overrides the recipe for one frame. Read `human.state.pupilSize`. |
@@ -134,20 +144,24 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `base` | With `fitSupports` enabled, `'kneel'` adjusts knee contact and `'floor_sit'` adjusts heel contact. |
 | `gaze`, `eyes`, `pupilSize` | [Head aim and eye gaze](#head-aim-and-eye-gaze) |
 | `tongue` | [Named places](docs/mouth.md#tongue) with weights from 0 to 1, such as `{ alveolar: 1 }` |
+| `blood` | [`blush`, `heat` and `pallor`](docs/skin.md#blood), each from 0 to 1 |
+| `hands` | [Wrist targets](docs/life.md#share-the-figure-between-layers) for `solveHandChain`. The bridge itself does not read them. |
 | `morphs`, `controls` | Per-frame expression weights and plugin inputs, respectively |
 
 ## Assembling a human
 
 ```js
-const human = assembleHuman(gltf, recipe, { plugins, fitSupports, floorY, seatBox });
-human.setPose(entry);
+import { assembleHuman } from 'parametric-human';
+
+const human = assembleHuman(base, { hair: 'bob', wardrobe: ['jacket', 'trousers', 'shoes'] }, { fitSupports: true });
+human.setPose({ surfaceY: 0 });
 human.setLevel({ ms: 3, pixels: 200 });
 human.dispose();
 ```
 
-Pass `library` or `registry` in the options to override the default parts or families.
+The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families.
 
-`gltf` accepts a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
+`base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
 
 | Recipe field | Meaning |
 | --- | --- |
@@ -157,6 +171,8 @@ Pass `library` or `registry` in the options to override the default parts or fam
 | `morphs` | Identity and resting expression weights |
 | `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and a lighter swatch always gives a lighter person. `figure.skinHex` tells which colour is drawn. Pass your own `skinHex`, not that one, to make the same person again |
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
+| `skin` | [Freckles, moles and oil](docs/skin.md#traits-of-a-person) |
+| `nails` | [`length`, `gloss` and `color`](docs/hands.md#nails) |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |
 | `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
@@ -174,7 +190,7 @@ Read `targets` from the asset for family-specific names. Both core families supp
 | --- | --- |
 | `weight`, `muscle`, `curvy`, `height_delta` | −1 to 1. A unit of `height_delta` changes stature by 60 mm at 1.745 m. |
 | `face_narrow`, `face_soft`, `muscle_upper`, `muscle_lower`, `body_fat_soft`, `abdomen_tone`, `adult_age`, `shoulder_width` | 0 to 1 |
-| 28 per-frame controls in `targets.expression` | 0 to 1, default 0 |
+| Per-frame controls in `targets.expression` | 0 to 1, default 0 |
 
 ## Levels
 
@@ -199,7 +215,7 @@ A level says how much work a figure may take. [The guide](docs/levels.md) shows 
 
 `contract.parts` holds the smallest feature of each step in millimetres and `contract.levels` the steps of each level. The same recipe and level give the same steps on every machine, unless you pass a `device` from `measureDevice(renderer)`.
 
-`figure.level` is `{ name, budget, parts, estimate, skipped }`. `figure.detail` holds the steps the figure was built with, and `figure.atLeast(part, step)` compares with them. `setLevel(level)` moves `body` and `motion` within what was built and `setLevel()` goes back. `setLOD(0 | 1)` switches between full and light meshes and nothing else. `cost()` counts draws, vertices and triangles per part and times `setPose`. `planLevel(level, { recipe })` plans without building. `definePart(name, { steps, levels })` adds a part.
+`figure.level` is `{ name, budget, parts, estimate, skipped }`. `figure.detail` holds the steps the figure was built with, and `figure.atLeast(part, step)` compares with them. `setLevel(level)` moves `body` and `motion` within what was built and `setLevel()` goes back. `setLOD(0 | 1)` switches between full and light meshes and nothing else. `cost()` counts draws, vertices and triangles per part and gives the middle one of the last five times of `setPose`. `planLevel(level, { recipe })` plans without building. `definePart(name, { steps, levels })` adds a part.
 
 Base maps belong to `skin`. A base built with `--quality low` has none and stays `plain`. `layered` skin requires a normal map.
 
@@ -268,10 +284,21 @@ Plugin recipe hooks run first. Explicit `morphs` override preset weights, includ
 In a solver plugin, create the helper driver once in `install` and call it after the solver rotates the limbs.
 
 ```js
-install({ figure }) {
-  const driveHelpers = createHelperDriver(figure);
-  return { afterPose(state, entry) { mySolver(figure.skeleton, entry.controls); driveHelpers(); } };
-}
+import { createHelperDriver, definePlugin } from 'parametric-human';
+import { solveFingerGrasp } from 'parametric-human/solvers';
+
+const rail = definePlugin({
+  id: 'rail',
+  install({ figure }) {
+    const driveHelpers = createHelperDriver(figure);
+    return {
+      afterPose(state, entry) {
+        solveFingerGrasp(figure.skeleton, 'left', { type: 'cylinder', radius: entry.controls?.rail ?? .02 });
+        driveHelpers();
+      },
+    };
+  },
+});
 ```
 
 ## Library
@@ -279,15 +306,22 @@ install({ figure }) {
 `library.wardrobe`, `library.hair` and `library.accessories` expose `register(id, part)`, `get`, `has` and `ids`. `createLibrary({ wardrobe, hair, accessories })` creates a separate library containing only the supplied parts.
 
 ```js
+import { Mesh, MeshStandardMaterial, SphereGeometry } from 'three';
+import { assembleHuman, library } from 'parametric-human';
+
 library.hair.register('my_bob', {
-  install({ addMesh }) { addMesh(bobMesh.clone()); },            // follows the head
+  install({ addMesh }) {                                 // follows the head
+    addMesh(new Mesh(new SphereGeometry(.12).translate(0, 1.66, -.01), new MeshStandardMaterial({ color: '#3a2318' })));
+  },
 });
 library.accessories.register('my_stud', {
   sockets: ['ear_l', 'ear_r'],                           // the first is the default
-  install({ addMesh, options }) { addMesh(makeStud(options.color)); },
+  install({ addMesh, options: { color = 'silver' } }) {
+    addMesh(new Mesh(new SphereGeometry(.003), new MeshStandardMaterial({ color, metalness: 1, roughness: .2 })));
+  },
 });
 
-assembleHuman(base, {
+const human = assembleHuman(base, {
   wardrobe: ['basic_shorts', { id: 'basic_top', color: '#aa3344', sleeve: .5 }],
   hair: 'my_bob',
   accessories: ['my_stud', { id: 'my_stud', socket: 'ear_r', color: 'gold' }],
@@ -317,7 +351,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts supp
 | `ear_l/r` | Earlobe landmark | Figure axes |
 | `wrist_l/r` | 94% from `lowerarm` to `hand` | +Y towards the hand |
 | `finger_thumb_l/r` | 55% from `thumb_02` to `thumb_03` | +Y towards the tip |
-| `finger_index_l/r`, `finger_middle_l/r`, `finger_ring_l/r`, `finger_pinky_l/r` | 55% from joint `01` to `02` | +Y towards the tip |
+| `finger_index_l/r`, `finger_middle_l/r`, `finger_ring_l/r`, `finger_pinky_l/r` | 69 to 74% from joint `01` to `02` | +Y towards the tip |
 | `chest` | Halfway from `spine_03` to `neck_01` | Figure axes |
 | `waist` | `spine_01` joint | Figure axes |
 | `shoulder_l/r` | `scapula` | Figure axes |
@@ -325,13 +359,17 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts supp
 ## Plugins
 
 ```js
+import { CylinderGeometry, Mesh, MeshStandardMaterial } from 'three';
+import { definePlugin } from 'parametric-human';
+
 export const hat = definePlugin({
   id: 'hat',
   families: ['female', 'male'],               // optional, default all
   targets: { identity: [], signed: [], expression: [] }, // extra names this plugin owns
   recipe(recipe) { return recipe; },          // adjust before validation
   install({ figure, recipe, meta, addMesh, own }) {
-    addMesh(hatMesh, { lod: [0, 1], bone: 'head' });
+    const felt = own(new MeshStandardMaterial({ color: '#4a4038' })), shape = own(new CylinderGeometry(.09, .1, .1));
+    addMesh(new Mesh(shape.translate(0, 1.8, 0), felt), { lod: [0, 1], bone: 'head' });
     return {
       update(entry) {},      // each pose, before contact is measured. May return state.
       afterPose(state, entry) {}, // each pose, after the skeleton is final
