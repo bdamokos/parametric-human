@@ -270,37 +270,6 @@ class Sculptor:
         curve = np.where(lid > cheek, .012, np.where(lip > cheek, .008, curve))
         return curve, np.maximum(np.maximum(.9*cheek*young, .92*lip), .9*lid)*skin
 
-    def gather(self, u):
-        """Slide the skin on both sides towards the fold, evenly from end to end.
-        The drawn crease opens where the skin is pressed together across it."""
-        p, tri, H = self.face.p, self.face.tri, self.H
-        zone = self.skin & (abs(self.off) < 24*H)
-        tri = tri[zone[tri].all(axis=1)]
-        e, f = p[tri[:, 1]]-p[tri[:, 0]], p[tri[:, 2]]-p[tri[:, 0]]
-        n = np.cross(e, f)
-        size = np.linalg.norm(n, axis=1).clip(1e-9)[:, None]
-        n /= size
-        v, w = np.cross(f, n)/size, np.cross(n, e)/size
-        a, b, c = self.off[tri].T
-        across = (b-a)[:, None]*v+(c-a)[:, None]*w
-        across /= np.linalg.norm(across, axis=1).clip(1e-9)[:, None]
-        way = np.zeros_like(p)
-        for _ in range(3):
-            a, b, c = (u[tri[:, i]] for i in range(3))
-            posed = across+(v*across).sum(axis=1)[:, None]*(b-a)+(w*across).sum(axis=1)[:, None]*(c-a)
-            long = np.linalg.norm(posed, axis=1)
-            near, place = abs(self.off[tri].mean(axis=1)) < 5*H, self.along[tri].mean(axis=1)
-            steps = np.linspace(.1, .9, 17)
-            share = size[:, 0]*near*np.exp(-((place-steps[:, None])/.06)**2)
-            slack = .1-(share@(1-long))/share.sum(axis=1).clip(1e-9)
-            way[:] = 0
-            for i in range(3):
-                np.add.at(way, tri[:, i], posed*size)
-            way /= np.linalg.norm(way, axis=1).clip(1e-9)[:, None]
-            k = np.interp(self.along, steps, slack.clip(0, .3))*smooth(0, .12, self.along)*smooth(1, .85, self.along)
-            u = u-(k*self.off*np.exp(-(self.off/(9*H))**2)*(self.skin & (self.face.d > 9)))[:, None]*way
-        return u
-
     def clear(self, u, pose):
         """Keep the skin in front of the gums and the lining between the two."""
         face, p = self.face, self.face.p
@@ -363,7 +332,7 @@ class Sculptor:
         # The points along the fold lie unevenly. Take out the dents between them.
         share = .5*np.exp(-(self.off/(7*H))**2)*smooth(.1, .25, self.along)*(self.skin & (self.front > 0) & ~hold & self.used)
         u += face.even(face.p+u, share, 2)-face.p-u
-        return self.even_sides(self.clear(self.even_sides(self.gather(u)), pose))
+        return self.even_sides(self.clear(self.even_sides(u), pose))
 
 
 def poses(face):
