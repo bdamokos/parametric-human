@@ -110,7 +110,7 @@ test('people who pass in a doorway move without jumps', () => {
   human.setPose({});
   const people = [['start', 0], ['end', .4]].map(([from, enter], i) => describeWalker(human, measureOutline(human), { seed: 3 + i, from, enter }));
   const plan = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 6 }], width: s => Math.abs(s - 3) < .15 ? .9 : 1.6, duration: 12 }), [one] = plan.people, [{ time }] = one.meets;
-  smooth('doorway', posed(createMeetingActor(human, one, { people: plan.people })), { from: time - 2, to: time + 2, step: 1 / 30, ...holding });
+  smooth('doorway', posed(createMeetingActor(human, one, { people: plan.people })), { from: time - .5, to: time + 2.5, step: 1 / 30, ...holding });
 });
 
 test('people who drive their own wheelchair move without jumps', () => {
