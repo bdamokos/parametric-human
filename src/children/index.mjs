@@ -8,8 +8,9 @@ import { library as people } from '../library.mjs';
 import { finite } from '../math.mjs';
 import { textile } from '../wardrobe/textiles.mjs';
 import { CALM, applyCalm } from './face.mjs';
-import { childStature, youngFace } from './sample.mjs';
+import { childStature } from './sample.mjs';
 import survey from './survey-data.mjs';
+import { youngFace } from './traits.mjs';
 
 export { measureChild, pressButton } from './reach.mjs';
 export { childAges, childBase, childRecipe, childRegion, childStature, drawChild, statureRegions } from './sample.mjs';

@@ -4,6 +4,7 @@ import { asymmetryOf } from '../population/faces.mjs';
 import { createRandom, normalPoint } from '../population/math.mjs';
 import { statures } from './stature-data.mjs';
 import survey from './survey-data.mjs';
+import { youngFace } from './traits.mjs';
 
 export const statureRegions = Object.freeze(Object.keys(statures));
 export const childAges = Object.freeze([2, 4, 7, 10, 13]);
@@ -79,8 +80,6 @@ const BOTTOMS = { sweatshirt: ['#3a4152', '#5b6470', '#2b2f36', '#6d6252'], hood
 // Traits of the face in which children differ, in units of `recipe.face`.
 const FACE = ['nose_width', 'nose_length', 'nose_bridge', 'nose_tilt', 'jaw_width', 'chin_height', 'cheeks', 'cheekbones', 'lips', 'mouth_width',
   'brow_height', 'brow_tilt', 'eye_distance', 'eye_tilt', 'eye_opening', 'brow_arch', 'brow_thickness'];
-// Where the average child is not at the middle of a trait. Their eyes are open wide.
-export const youngFace = Object.freeze({ eye_opening: .5 });
 function drawFace(random) {
   return Object.fromEntries(FACE.map(name => [name, +Math.max(-1, Math.min(1, (youngFace[name] ?? 0) + .4 * normalPoint(.003 + .994 * random()))).toFixed(2)]));
 }
