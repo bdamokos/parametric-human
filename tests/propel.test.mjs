@@ -165,6 +165,25 @@ test('the trunk comes up before a turn, the shoulders turn with the hands, and l
   assert.ok(head[0].distanceTo(head[1]) > 1e-5, 'the figure freezes');
 });
 
+// Catches a driver who glides up a ramp as if with a motor, with one stroke like
+// the other, and one who sits and waits before and after a turn.
+test('a ramp takes speed between the strokes and a rest on the way, and a turn follows without a wait', () => {
+  const { cycle } = plan({ route: [[0, 0], [0, 7]], ground: groundSlope({ pitch: 4.8, start: -3, length: 12 }) }).pieces[0], ways = cycle.phases.filter(p => p.kind === 'recovery').slice(0, -1);
+  assert.ok(ways.every(({ speedIn, speedOut }) => speedOut < .8 * speedIn), 'the chair rolls on uphill');
+  const arcs = cycle.phases.filter(p => p.kind === 'push').map(p => p.wheelArc);
+  assert.ok(Math.max(...arcs) > 1.15 * Math.min(...arcs), 'every push is as long as the other');
+  const rest = cycle.phases.slice(0, -4).filter(p => p.kind === 'settle');
+  assert.ok(rest.length === 1 && rest[0].duration > .4 && rest[0].duration < 1, `${rest.length} rests`);
+  const turning = plan({ route: [[0, 0], [0, 2], [2, 2]] });
+  let still = 0, most = 0;
+  for (let t = 1; t < turning.duration - 1.5; t += .02) {
+    const [a, b] = [t, t + .02].map(x => samplePropelled(turning, x));
+    still = a.position.distanceTo(b.position) + .27 * Math.abs(a.yaw - b.yaw) < 4e-4 ? still + .02 : 0;
+    most = Math.max(most, still);
+  }
+  assert.ok(most < .85, `the chair stands for ${most.toFixed(2)} s at a turn`);
+});
+
 test('on a slope one hand always holds a rim, and the force in every hand is a number', () => {
   for (const pitch of [0, 4, -4]) {
     const p = plan(pitch ? { ground: groundSlope({ pitch, start: -3 }) } : {}), [{ cycle }] = p.pieces;
@@ -203,7 +222,7 @@ test('real figures move without a snap and lean as far as it was measured', { sk
   for (const [family, heightScale, wardrobe] of [['female', 1, []], ['male', 1, ['oxford_shirt', 'pleated_trousers', 'derby']], ['male', .905, []]]) {
     const rider = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { heightScale, wardrobe, level: 'crowd' });
     for (const [pitch, least, most] of measured) {
-      const p = planPropel({ rider, route: [[0, 0], [0, 3]], ...pitch && { ground: groundSlope({ pitch, start: -3 }) } }), push = p.pieces[0].cycle.phases.filter(x => x.kind === 'push'), lean = [];
+      const p = planPropel({ rider, route: [[0, 0], [0, pitch ? 3 : 4.5]], ...pitch && { ground: groundSlope({ pitch, start: -3 }) } }), push = p.pieces[0].cycle.phases.filter(x => x.kind === 'push'), lean = [];
       let before = null, earlier = null;
       // A push with the ways back around it, and on one ramp also the end, where
       // the hands go back while the trunk comes upright.
