@@ -142,9 +142,9 @@ test('transition hairs are shorter and finer than the combed cards around them',
   const base = syntheticHuman();
   for (const id of ['long_layers', 'ponytail', 'wavy_bob', 'afro', 'bun']) {
     const human = assembleHuman(base, { hair: id });
-    const cards = cardsOf(human), { start, strays, end } = cards.userData.fine;
+    const cards = cardsOf(human), { start, strays, end, grown: [from, to] = [end, end] } = cards.userData.fine;
     const median = values => values.sort((a, b) => a - b)[values.length >> 1];
-    const fine = ribbons(cards, start, strays), main = [...ribbons(cards, 0, start), ...ribbons(cards, end, cards.geometry.attributes.position.count)];
+    const fine = ribbons(cards, start, strays), main = [...ribbons(cards, 0, start), ...ribbons(cards, end, from), ...ribbons(cards, to, cards.geometry.attributes.position.count)];
     const [fineLength, mainLength] = [fine, main].map(r => median(r.map(x => x.span)));
     const [fineWidth, mainWidth] = [fine, main].map(r => median(r.map(x => x.width)));
     assert.ok(fineLength < .5 * mainLength && fineLength > 1.5, id + ' baby hairs are ' + fineLength.toFixed(1) + ' mm, the cards ' + mainLength.toFixed(1));

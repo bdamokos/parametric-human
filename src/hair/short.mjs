@@ -466,7 +466,9 @@ const fadeSides = {
   strands: () => 1,
   stepsAt: l => l > 5 ? 2 : 1,
   density(d, rim) {
-    return smoothstep(rim, .18, .8) ** 1.6 * (1 - .7 * smoothstep(fadeBlend(d), .5, 1));
+    // There is less room for the gradient over an ear.
+    const near = exp(-(((abs(atan2(d.x, d.z)) - 1.57) / .35) ** 2));
+    return smoothstep(rim * (1 + .55 * near), .18, lerp(.8, .62, near)) ** (1.6 - .6 * near) * (1 - .7 * smoothstep(fadeBlend(d), .5, 1));
   },
   lane(d, rim, i) {
     const level = 2.55 * smoothstep(rim, .24, .62);
