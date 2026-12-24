@@ -2,7 +2,7 @@
 // weights, the way worn things ride on their joint, and optionally how the
 // clothes settle.
 import { Quaternion, Vector3 } from 'three';
-import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, worldPose } from './walk.mjs';
+import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, worldPose } from './rig.mjs';
 
 /**
  * Sample `motion` on a figure and add what it does to `rig`, which rigFigure

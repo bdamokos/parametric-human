@@ -76,7 +76,7 @@ const device = await measureDevice(renderer); // takes under a second
 assembleHuman(base, { ...recipe, level: { ms: 8, device } });
 ```
 
-`human.cost()` counts what a figure draws and times its poses.
+`human.cost()` returns `{ parts, pose }`: what the figure draws, counted per part, and the milliseconds that `setPose` takes, the middle one of the last five calls. Asking changes nothing, so a running scene can do it at any time.
 
 ## Change level while running
 
@@ -89,9 +89,14 @@ assembleHuman(base, { ...recipe, level: { ms: 8, device } });
 Read the step of a part instead of the name of the level:
 
 ```js
-install({ figure }) {
-  const segments = figure.atLeast('trim', 'fine') ? 48 : 16;
-}
+import { definePlugin } from 'parametric-human';
+
+const beads = definePlugin({
+  id: 'beads',
+  install({ figure }) {
+    const segments = figure.atLeast('trim', 'fine') ? 48 : 16;
+  },
+});
 ```
 
 `figure.detail` holds the step of every part, for example `figure.detail.hair === 'solid'`. Meshes that a plugin adds are counted, timed, [baked into crowds](crowd.md) and [exported](offline.md) without registration.

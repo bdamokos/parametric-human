@@ -6,7 +6,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 
 | Function | Purpose |
 | --- | --- |
-| `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [22 facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
+| `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [Facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
 | `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from speech engines, aligners, text and recordings, in any language written in IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
@@ -51,6 +51,7 @@ Many elbow positions fit one wrist. `solveHandChain` picks the best one for a si
 
 ```js
 import { Vector3 } from 'three';
+import { createHelperDriver } from 'parametric-human';
 import { planArmMotion } from 'parametric-human/solvers';
 
 const ease = x => { const u = Math.min(1, Math.max(0, x)); return u * u * u * (10 + u * (6 * u - 15)); };
@@ -58,6 +59,7 @@ const chest = { position: new Vector3(.06, 1.25, .2), palmNormal: new Vector3(0,
 const targets = t => ({ left: { ...chest, weight: ease(t / .8) * (1 - ease((t - 1.6) / .8)) } });
 const pose = t => human.setPose({});
 const reach = planArmMotion(human.skeleton, targets, { to: 2.4, pose });
+const driveHelpers = createHelperDriver(human);
 
 function draw(seconds) {
   pose(seconds);

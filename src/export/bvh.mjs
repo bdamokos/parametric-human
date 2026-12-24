@@ -3,7 +3,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { checkClips } from './clips.mjs';
-import { worldPose } from './walk.mjs';
+import { worldPose } from './rig.mjs';
 
 const degrees = 180 / Math.PI, clean = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);
 
