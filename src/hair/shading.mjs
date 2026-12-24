@@ -366,7 +366,7 @@ export function shade(parts, { centre, radii }, light = 0) {
   const around = [0, 1, nx, nx + 1, layer, layer + 1, layer + nx, layer + nx + 1], aims = new Float32Array(3 * ways), slants = new Float32Array(ways), view = new Float32Array(wide);
   directions.forEach((d, m) => { aims.set(d, 3 * m); slants[m] = 1 + .5 * d[1]; });
   const deep = shadeOf(light), backing = 1 - .8 * light, rooted = 1 - .5 * light, cards = parts.some(part => part.uv);
-  const n = new Vector3(), g = new Vector3(), t = new Vector3();
+  const n = new Vector3(), g = new Vector3(), t = new Vector3(), sky = new Vector3();
   // Turns the normal at a point `out` of the groom, by its own share, and
   // returns how much light reaches it.
   function shadeAt(px, py, pz, own, normals, a, share) {
@@ -382,8 +382,9 @@ export function shade(parts, { centre, radii }, light = 0) {
     g.set(view[ways], view[ways + 1], view[ways + 2]);
     const steep = g.length(), out = t.set(px - centre.x, .5 * max(0, py - centre.y), pz - centre.z).normalize();
     g.addScaledVector(out, .06 + .2 * max(0, .1 - steep)).normalize();
+    sky.copy(g);
     // Thin hair on the scalp in front of a mass of it faces away from the head,
-    // not away from the mass.
+    // not away from the mass. What it sees stays the same.
     const level = (py - centre.y) / radii.y, short = .6 - g.dot(out);
     if (short > 0 && level > -.35) g.addScaledVector(out, 1.3 * short * min(1, (level + .35) / .3)).normalize();
     n.set(own[a], own[a + 1], own[a + 2]);
@@ -397,7 +398,7 @@ export function shade(parts, { centre, radii }, light = 0) {
     // How much sky reaches the vertex through the hair around it.
     let open = 0, total = 0;
     for (let m = 0; m < ways; m++) {
-      const weight = max(.08, aims[3 * m] * g.x + aims[3 * m + 1] * g.y + aims[3 * m + 2] * g.z) * slants[m];
+      const weight = max(.08, aims[3 * m] * sky.x + aims[3 * m + 1] * sky.y + aims[3 * m + 2] * sky.z) * slants[m];
       open += weight * view[m];
       total += weight;
     }
@@ -432,7 +433,7 @@ export function shade(parts, { centre, radii }, light = 0) {
       // A strand at the surface still has half of the groom behind it.
       // Fine hair in front of the hairline lies in the open.
       // Light goes through fair hair: what shows between its strands is not black.
-      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .85 : cards && !uv ? .6 * light : 0, min(1, 1.25 * seen));
+      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .85 : cards ? (uv ? .5 : .6) * light : 0, min(1, 1.25 * seen));
       const value = deep + (1 - deep) * open;
       // So are its roots.
       for (let j = a; j < a + 3; j++) colors[j] = value * (light ? colors[j] ** (uv ? colors[j] < 1 ? rooted : 1 : backing) : colors[j]);
