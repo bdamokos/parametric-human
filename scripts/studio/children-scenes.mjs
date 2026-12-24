@@ -135,7 +135,7 @@ scenes.bench = { people: [child(0), child(1), child(2), { ...child(3), options: 
         holds: { left: { back: .13, turn: 55, out: .05 }, right: { back: .11, turn: 40, out: .04 } } },
       // Turned to the others with a hand on each knee.
       { root: { x: .84, yaw: -.30 }, morphs: { expr_smile_social_l: .7, expr_brow_raise: .1, blink: .05 },
-        joints: { spine: { lean: 12, side: -4 }, hip_l: { raise: 82, abduct: 16 }, hip_r: { raise: 81.5, abduct: 10 }, knee_l: { flex: 88 }, knee_r: { flex: 74 }, ankle_l: { flex: -5 }, ankle_r: { flex: 8 } } },
+        joints: { spine: { lean: 12, side: -4 }, hip_l: { raise: 79.8, abduct: 16 }, hip_r: { raise: 81.5, abduct: 10 }, knee_l: { flex: 88 }, knee_r: { flex: 74 }, ankle_l: { flex: -8.8 }, ankle_r: { flex: 7.1 } } },
     ];
     figures.forEach((figure, i) => sitOnBench(figure, { ...bench, ...poses[i] }));
     const looks = [eyesOf(seven), eyesOf(four), new Vector3(1.6, 1.25, 3.5), eyesOf(seven).add(new Vector3(0, -.03, .02))];

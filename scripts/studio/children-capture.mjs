@@ -85,7 +85,8 @@ for (const [name, { people, prepare, ...camera }] of Object.entries(scenes)) {
   const { centre, ...view } = camera;
   const at = typeof centre === 'function' ? centre(figures) : centre ?? [0, .89, 0];
   // Close up every hair counts, in a street a share of thicker ones will do.
-  const hair = figures.map((figure, i) => saveStrands(out, name + '-' + i, hairStrands(figure, { limit: view.height < .75 ? 140000 : 45000, spacing: .005 })));
+  const limit = view.height < .75 ? 140000 : figures.length < 5 ? 45000 : 15000;
+  const hair = figures.map((figure, i) => saveStrands(out, name + '-' + i, hairStrands(figure, { limit, spacing: .005 })));
   const frame = { hair, centre: at.toArray?.() ?? at, meshes: [...figures.flatMap(snapshot), ...props.map(frozen)], level, az: 0, el: 3, height: 2, width: 1200, pixels: 1200, ...view };
   writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
   console.log(name, figures.map(f => f.age ?? 'adult').join(' '), 'saved');
