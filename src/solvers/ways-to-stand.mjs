@@ -18,10 +18,10 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 
 // How likely each use of the hands is on what this figure wears and carries.
 // `behind` waits to be asked for: arms need room to come back from there. A bag
-// or the panel of a wrap dress is in the way of hands before the lap.
+// is in the way of hands before the lap.
 function choices({ recipe }) {
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
-  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^(crossbody_bag|wrap_dress)$/);
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/);
   return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
 }
 

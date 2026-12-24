@@ -170,12 +170,24 @@ function about({ use, lead, seconds, leaves, look, rest = 0 }, t, stays) {
   const there = lead + seconds, much = use === 'crossed' ? 1 : .35, gone = 1 - soft((t - stays) / 1.1), next = Math.min(there + 2.6 + 2 * rest, .55 * stays), last = Math.min(next + 5 + 4 * rest, stays - 1);
   const [first, second] = look, turned = t => { const one = soft((t - .1) / .7) - soft((t - next) / .8), two = soft((t - next) / .8) - soft((t - last) / 1); return [0, 1].map(k => first[k] * one + second[k] * two); };
   const [yaw, pitch] = turned(t), ahead = turned(t + .16);
-  const swing = late => { const u = t - stays - leaves + .3 - late; return u > 0 ? much * soft(u / .5) * Math.exp(-u / .45) * Math.sin(2 * Math.PI * u / 1.1) : 0; };
+  const swing = late => { const u = t - stays - leaves + .4 - late; return u > 0 ? much * soft(u / .45) * Math.exp(-u / .5) * Math.sin(2 * Math.PI * u / 1.2) : 0; };
   return { lean: much * (2.6 * pulse(t, 0, lead + .25, there) + 1.8 * pulse(t, there - .3, there + .15, there + .9)),
-    lift: much * (3 * pulse(t, .1, there - .35, there + .1) - gone * (2.6 * pulse(t, there - .2, there + .75, there + 3.4) + 1.2 * soft((t - there) / 1.5))),
+    lift: much * (4.5 * pulse(t, .1, there - .35, there + .1) - gone * (2.6 * pulse(t, there - .2, there + .75, there + 3.4) + 1.2 * soft((t - there) / 1.5))),
     protract: much * 4 * pulse(t, there - .35, there + .12, there + 1),
     yaw, pitch, eyes: { yaw: 1.2 * (ahead[0] - yaw), pitch: 1.2 * (ahead[1] - pitch) },
-    shift: soft((t - Math.max(0, lead - .15)) / 1.5) - soft((t - stays + .15) / 1.7), swing: [swing(0), swing(.07)] };
+    shift: soft(t / 1.1) - soft((t - stays + .15) / 1.3), swing: [swing(0), swing(.07)] };
+}
+
+// Whoever begins to do something with the hands does not change legs in the
+// middle of it. For each use near this moment, when it begins (`since`) and how far
+// the weight keeps to where it was then, from 0 to 1.
+export function sampleKept({ ways, first, every }, t, way) {
+  const n = ways?.length ?? 0, k = Math.floor(t / every + .5);
+  if (n < 2 || way != null) return [];
+  return [k - 1, k, k + 1].filter(k => ways[((first + k) % n + n) % n]).map(k => {
+    const since = (k - .5) * every;
+    return { since, share: soft((t - since + 1.5) / 1.5) * (1 - soft((t - since - 4.5) / 2.6)) };
+  }).filter(({ share }) => share > 0);
 }
 
 // The same from the clock of sampleWays, with the moment `since` which.

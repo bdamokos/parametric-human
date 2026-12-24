@@ -2,7 +2,7 @@
 // drawn from its record, with wheels and forks that turn. Metres.
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Group, LatheGeometry, MathUtils, Vector2 } from 'three';
 import { bolt, fork, forkSocket, pivot, turned } from './aid-joints.mjs';
-import { harness } from './aid-harness.mjs';
+import { harness, lying } from './aid-harness.mjs';
 import { bodies, controls, slab } from './aids-seated.mjs';
 import { builder, dress, hole, mouldedGrip, outline, smoothNormals, v } from './parts.mjs';
 
@@ -170,26 +170,31 @@ function carrycot(b) {
   for (const k of [-1, 1]) b.ball('plastic', v(k * (w + .008), pivot.y, pivot.z), .02, [.5, 1, 1]);
 }
 
-function childSeat(b, thing) {
+// The padded shell of a seat: its backrest, seat and leg rest in one sweep.
+export function seatShell(thing, close = true) {
   const [, y, z] = thing.contacts.seat, w = thing.seat.width / 2;
-  // A padded shell: backrest, seat and leg rest in one sweep, as cloth in front
-  // and a cover behind that meet at a piped edge.
-  const { close } = b.detail, corners = [[.47, -.27], [.36, -.235], [.22, -.19], [.08, -.145], [.015, -.115], [-.005, -.04], [0, .02], [-.005, .065], [-.035, .092], [-.09, .108], [-.17, .12]];
-  const sweep = new CatmullRomCurve3(corners.map(([dy, dz]) => v(0, y + dy, z + dz))), rows = close ? 48 : 10, across = close ? 24 : 12;
+  const corners = [[.47, -.27], [.36, -.235], [.22, -.19], [.08, -.145], [.015, -.115], [-.005, -.04], [0, .02], [-.005, .065], [-.035, .092], [-.09, .108], [-.17, .12]];
+  const sweep = new CatmullRomCurve3(corners.map(([dy, dz]) => v(0, y + dy, z + dz)));
   // A point `u` across from -1 to 1 and `t` along from the top, `out` of the seat.
   const on = (u, t, out) => {
     const p = sweep.getPointAt(t), d = sweep.getTangentAt(t), end = Math.max(0, .06 - t, t - .94) / .06, narrow = .84 + .16 * Math.sqrt(Math.max(0, 1 - end * end));
     const wing = .05 * Math.abs(u) ** 4 * (1 - .8 * MathUtils.smoothstep(t, .6, .8));
     return v(-u * w * narrow, p.y + d.z * (out + wing), p.z - d.y * (out + wing));
   };
-  const sheet = depth => Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: across + 1 }, (_, j) => {
-    const u = Math.sin(Math.PI * (j / across - .5)), t = i / rows;
-    return on(u, t, depth(u, t));
-  }));
   // Quilting: two seams along and one every 9 cm across.
   const seam = d => Math.exp(-((d / .006) ** 2)), long = sweep.getLength();
   const full = (u, t) => Math.sqrt(Math.max(0, 1 - u ** 6)) * Math.sqrt(Math.min(1, 16 * t, 16 * (1 - t)));
   const lined = (u, t) => full(u, t) * (.012 - (close ? .006 * Math.max(seam((Math.abs(u) - .62) * w), seam(((t * long / .09 + .5) % 1 - .5) * .09)) : 0));
+  return { on, full, lined, w, long, above: (u, t, up) => on(u, t, lined(u, t) + up) };
+}
+
+function childSeat(b, thing) {
+  // Cloth in front and a cover behind that meet at a piped edge.
+  const [, y, z] = thing.contacts.seat, { close } = b.detail, { on, full, lined, w } = seatShell(thing, close), rows = close ? 48 : 10, across = close ? 24 : 12;
+  const sheet = depth => Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: across + 1 }, (_, j) => {
+    const u = Math.sin(Math.PI * (j / across - .5)), t = i / rows;
+    return on(u, t, depth(u, t));
+  }));
   b.loft('lining', sheet(lined), { close: false });
   b.loft('fabric', sheet((u, t) => -.02 * full(u, t)).map(row => row.reverse()), { close: false });
   if (close) {
@@ -197,7 +202,6 @@ function childSeat(b, thing) {
     b.cord('fabric', [...edge.map(t => on(1.018, t, -.001)), ...edge.slice(1, -1).map(t => on(-1.018, 1 - t, -.001))], .0062, { closed: true });
     // The tube that the cloth is stretched on.
     for (const k of [-1, 1]) b.cord('frame', edge.map(t => on(k * 1.03, .17 + .81 * t, -.018)), .008);
-    harness(b, (u, t, up) => on(u, t, lined(u, t) + up), w, long);
   }
   b.tube('plastic', [[-w * .7, y - .14, z + .10], [-w * .7, y - .24, z + .23], [w * .7, y - .24, z + .23], [w * .7, y - .14, z + .10]], .012, { fillet: .03 });
   if (close) slab(b, 'plastic', [0, y - .236, z + .225], [w * .72, .007, .05], { tilt: -.12 });
@@ -401,6 +405,11 @@ export function createWheeledAid(thing, { detail, colors }) {
     swivel.position.set(k * at.x, 0, at.z);
     root.add(swivel);
   });
+  if (name === 'pushchair' && detail.close) {
+    const belts = builder(detail), { above, w, long } = seatShell(thing);
+    harness(belts, lying({ on: above, w, long }));
+    root.add(belts.group(materials, 'harness'));
+  }
   if (thing.brake) for (const [side, k] of [['left', 1], ['right', -1]]) {
     const lever = brakeLever(detail, materials, 'brake_' + side);
     lever.position.set(k * thing.handles.x, thing.handles.y - .02, thing.handles.z + .085);

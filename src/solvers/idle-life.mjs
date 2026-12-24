@@ -4,7 +4,7 @@ import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
-import { joinBody, sampleAbout, sampleWays, settled, solveStanding, strideOf } from './standing.mjs';
+import { joinBody, sampleAbout, sampleKept, sampleWays, settled, solveStanding, strideOf } from './standing.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -67,14 +67,12 @@ function held(given, { joints, fingers, body, bent, armShare, leaves }, asked) {
 // Where a wrist target is from the middle of the figure, to its left (x) and
 // forward (z), in metres. One on a joint is taken where that joint is at rest,
 // which only a measured figure tells.
-function placeOf({ position, frame, over, share = 1 }, { x = 0, z = 0, yaw = 0 } = {}, places) {
-  if (!position) return null;
-  const [px, py, pz] = Array.isArray(position) ? position : [position.x, position.y, position.z];
-  const on = frame && places?.[frame], below = over && placeOf(over, { x, z, yaw }, places), dx = px - x, dz = pz - z;
-  if (frame && !on) return below;
-  const place = on ? { x: on[0] * px + on[4] * py + on[8] * pz + on[12], z: on[2] * px + on[6] * py + on[10] * pz + on[14] }
+function placeOf({ position, frame }, { x = 0, z = 0, yaw = 0 } = {}, places) {
+  const on = frame && places?.[frame];
+  if (!position || frame && !on) return null;
+  const [px, py, pz] = Array.isArray(position) ? position : [position.x, position.y, position.z], dx = px - x, dz = pz - z;
+  return on ? { x: on[0] * px + on[4] * py + on[8] * pz + on[12], z: on[2] * px + on[6] * py + on[10] * pz + on[14] }
     : { x: dx * cos(yaw) - dz * sin(yaw), z: dx * sin(yaw) + dz * cos(yaw) };
-  return below ? { x: below.x + share * (place.x - below.x), z: below.z + share * (place.z - below.z) } : place;
 }
 
 // How far the arms carry the body's centre of mass forward (z) and to the left
@@ -94,14 +92,20 @@ function armLoad({ joints = {}, armShare = {}, hands }, reference, root, places)
     load.turn -= share * sign * sin(raise);
     load.up[side] = share * ease((Math.max(raise, open) - .3) / 1.2);
   }
-  // A wrist target says where the hand will be, in the world or on a joint.
+  // A wrist target says where the hand will be. One mixed across frames counts
+  // each of its targets by its share.
+  function wristLoad({ over, share = 1, ...target }, sign, weight) {
+    if (over) wristLoad(over, sign, weight * (1 - share));
+    const place = placeOf(target, root, places), much = over ? weight * share : weight;
+    if (!place || !much) return;
+    const ahead = clamp(place.z / .6, -.5, 1), out = clamp((sign * place.x - .2) / .6, -.6, 1);
+    load.z += much * .0173 * ahead;
+    load.x += much * sign * .0173 * Math.max(0, out);
+    load.turn -= much * sign * ahead;
+  }
   for (const [side, name, sign] of [['l', 'left', 1], ['r', 'right', -1]]) {
-    const target = hands?.['hand_' + side] ?? hands?.[name], { weight = 1 } = target ?? {}, place = target && weight && placeOf(target, root, places);
-    if (!place) continue;
-    const share = weight * reference, ahead = clamp(place.z / .6, -.5, 1), out = clamp((sign * place.x - .2) / .6, -.6, 1);
-    load.z += share * .0173 * ahead;
-    load.x += share * sign * .0173 * Math.max(0, out);
-    load.turn -= share * sign * ahead;
+    const goal = hands?.['hand_' + side] ?? hands?.[name];
+    if (goal) wristLoad(goal, sign, (goal.weight ?? 1) * reference);
   }
   return load;
 }
@@ -181,9 +185,13 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
   // adds. Hips go little further than over one foot.
   function stanceAt(t) {
     const stance = sampleStance(t, { seed, restlessness, habit });
-    if (standing) stance.load = settled(stance.load);
-    // Whoever settles down to something leans over towards the other leg.
-    for (const { shift, since } of (standing && sampleAbout(standing, t, way)?.shifts) || []) stance.load -= .4 * shift * (stance.load + .85 * Math.sign(settled(sampleStance(since, { seed, restlessness, habit }).load)));
+    if (standing) {
+      const loadAt = t => settled(sampleStance(t, { seed, restlessness, habit }).load);
+      stance.load = settled(stance.load);
+      for (const { since, share } of sampleKept(standing, t, way)) { stance.load += share * (loadAt(since) - stance.load); stance.moving *= 1 - share; }
+      // Whoever settles down to something leans over towards the other leg.
+      for (const { shift, since } of sampleAbout(standing, t, way)?.shifts ?? []) stance.load -= .3 * shift * (stance.load + .85 * Math.sign(loadAt(since)));
+    }
     if (!asked) return { ...stance, ahead: 0 };
     const { x = 0, z = 0 } = asked(t) ?? {}, load = stance.load + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
     return { ...stance, load: load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)), ahead: .05 * Math.tanh(finite(z) / .05) };
