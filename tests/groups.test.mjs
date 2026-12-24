@@ -232,16 +232,18 @@ test('hands go where a gesture has them, on their own half', () => {
   const conversation = { id: 'a', plan: planConversation({ participants: [{ id: 'a', hand: 'r', rate: 40, size: 1.5 }, { id: 'b' }], turns: [{ speaker: 'a', at: 1, words }], seed: 3 }) };
   const person = describeWalker(human, measureOutline(human)), plan = planGroup({ people: [1, 2].map(seed => ({ ...person, seed })), turns, relation: 'close', duration: 8, seed: 1 });
   const draw = createGroupActor(human, plan, 0, { conversation, standing: planStanding(human, { seed: 2, uses: ['clasp'] }) });
-  let full = 0;
+  let full = 0, exact = 0;
   for (let t = 1; t < 5; t += .1) for (const [name, { position, frame, weight = 1 }] of Object.entries(draw(t).pose.hands ?? {})) if (weight > .99) {
     const goal = new Vector3(...position).applyMatrix4(human.bones[frame].matrixWorld), off = human.bones[name].getWorldPosition(new Vector3()).distanceTo(goal);
-    assert.ok(off < .03, `the hand is ${off.toFixed(2)} m from its gesture at ${t.toFixed(1)} s`);
+    // An arm at rest beside the trunk gives way to it by a few centimetres.
+    assert.ok(off < .06, `the hand is ${off.toFixed(2)} m from its gesture at ${t.toFixed(1)} s`);
     full++;
+    exact += off < .01;
     const [own, other] = plan.people.map(track => trackAt(track, t)), dx = other.x - own.x, dz = other.z - own.z, tip = human.bones[name.replace('hand', 'middle_03')].getWorldPosition(new Vector3());
     const past = ((tip.x - own.x) * dx + (tip.z - own.z) * dz) / Math.hypot(dx, dz) - Math.hypot(dx, dz) / 2;
     assert.ok(past < .03, `a hand is ${past.toFixed(2)} m past the middle at ${t.toFixed(1)} s`);
   }
-  assert.ok(full > 2, 'nobody gestured');
+  assert.ok(full > 2 && exact > .8 * full, `${exact} of ${full} hands are where a gesture has them`);
   human.dispose();
 });
 
