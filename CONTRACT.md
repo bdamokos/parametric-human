@@ -50,7 +50,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/objects` | `OBJECTS`, `createObjectProp` |
 | `parametric-human/solvers/manipulation` | `planManipulation` |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
-| `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`. See [Aids](docs/aids.md) |
+| `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`, `strapIn`. See [Aids](docs/aids.md) |
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
