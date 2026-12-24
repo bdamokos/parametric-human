@@ -8,7 +8,7 @@ import { createIdleLife } from './idle-life.mjs';
 import { evaluateAided, standAided } from './aided.mjs';
 import { bagAt } from './bag.mjs';
 import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, supportsOf } from './meeting-aids.mjs';
-import { timeInto, trackAt, walkAt } from './track.mjs';
+import { timeInto, trackAt, walkAt, whileThere } from './track.mjs';
 import { naturalSpeed } from './walker.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
 import { lookAround, peekAt, standing, waitAt } from './waiting.mjs';
@@ -149,8 +149,8 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     // Hips and legs let go together, or the feet would slide.
     mixer.claim('walk', { channels: ['root', 'pelvis', 'legs'], at, fadeIn, until, fadeOut: .5 });
   }
-  return function draw(t, state = {}) {
-    const walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
+  return function draw(seconds, state = {}) {
+    const t = whileThere(track, seconds), walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
     const early = walking && time < .5 * plan.duration, stood = stands[track.walks.indexOf(walk) + !early], place = early ? plan.apa.rest.center : plan.targetPos;
     const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) };
     const seen = walking && glance(track, people, t), wait = waitAt({ waits }, t), peek = peekAt(track, t);

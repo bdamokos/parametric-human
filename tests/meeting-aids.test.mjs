@@ -35,6 +35,16 @@ test('what people ride and push rolls on its wheels, at any second in any order'
   }
 });
 
+test('people with things can be drawn before they come and after they have gone', () => {
+  const hiker = planQueue({ people: [walker({ carries: travelPack, hand: 'right', seed: 3 })], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], exit: [{ x: -1.2, z: .2 }, { x: -4, z: -2 }], service: 4, duration: 30 }).people[0];
+  const { people: [mother] } = planPassing({ people: [walker({ pushes: 'pram', enter: 2, seed: 3 })], path: [{ x: 0, z: 0 }, { x: 0, z: 4 }], duration: 9 });
+  for (const track of [pram, driver, pair, traveller, mother, hiker]) for (const act of [createMeetingActor(human, track, { people: plan.people }), ...track === pair ? [createRiderActor(human, track)] : []]) {
+    const hips = t => (act(t), human.bones.pelvis.getWorldPosition(new Vector3()));
+    if (track.from > -Infinity) assert.ok(hips(track.from - 3).distanceTo(hips(track.from)) < .01, 'they wait where they come in');
+    assert.ok(hips(track.until + 3).distanceTo(hips(track.until)) < .01, 'they stay where they went');
+  }
+});
+
 test('hands stay on the handles and turn with the rims', () => {
   for (const track of [pram, pair]) {
     const act = createMeetingActor(human, track, { people: plan.people }), held = {};

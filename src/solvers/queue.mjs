@@ -113,7 +113,7 @@ export function planQueue(plan) {
     const crowded = (still, others, air, a, b, soon = a, known = new Map()) => {
       for (let k = a; k <= b; k++) {
         const key = 2 * k + (k <= soon);
-        if (!known.has(key)) known.set(key, closest(still, others.filter(({ moves }) => k <= soon || !moves.at(-1).leaves || moves.at(-1).start > k * TICK), k, k).gap < air);
+        if (!known.has(key)) known.set(key, closest(still, others.filter(({ moves }) => k <= soon || !moves.at(-1).leaves || moves.at(-1).start > k * TICK), k, k, air).gap < air);
         if (known.get(key)) return true;
       }
       return false;
@@ -176,7 +176,7 @@ export function planQueue(plan) {
         when = start + (Math.hypot(first.x - next.x, first.z - next.z) + Math.max(0, line.length - s)) / speed;
       } while (++plans < 3);
       if (ahead) for (const was = ahead.moves.filter(m => m.start <= when).at(-1) ?? ahead.moves[0], k = Math.ceil(Math.max(when, was.end) / TICK); s < line.length + 5; s += .03)
-        if (closest(createTrack(person, place(s)), company, k, k).gap >= CLEAR + room / 3) break;
+        if (closest(createTrack(person, place(s)), company, k, k, CLEAR + room / 3).gap >= CLEAR + room / 3) break;
       const goal = settled(s, when + 4), waypoints = [...rest, ...line.at.filter(a => a > s + .4).reverse().map(a => line.point(a))];
       since = when;
       const later = (mate ?? ahead)?.moves.find(m => m.start > when)?.start + notice;
@@ -233,7 +233,7 @@ export function planQueue(plan) {
 export function closestPair({ people, duration }) {
   let best = { gap: Infinity };
   people.forEach((track, i) => {
-    const found = closest(track, people.slice(0, i), 0, Math.floor(duration / TICK));
+    const found = closest(track, people.slice(0, i), 0, Math.floor(duration / TICK), Infinity);
     if (found.gap < best.gap) best = { gap: found.gap, time: found.time, pair: [people.indexOf(found.who), i] };
   });
   return best;
