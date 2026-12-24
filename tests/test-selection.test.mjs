@@ -118,14 +118,21 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
         test('is let go', async () => { await new Promise(setImmediate); setFlagsFromString('--expose-gc'); runInNewContext('gc')(); if (figure.deref()) throw new Error('still there'); });`,
       'tests/timings.json': '{ "tests/skips.test.mjs": { "seconds": 1, "memory": 100, "slow": { "lost": 0.6 }, "clock": [] } }',
     })) writeFileSync(at(name), text);
-    const run = more => {
-      const { HUMAN_KNOWN, HUMAN_TRACE, ...env } = process.env, { status, stdout } = spawnSync(process.execPath, [at('scripts/test.mjs'), 'all', '--bases', at('bases')], { env: { ...env, HUMAN_TEST_CACHE: at('cache'), ...more }, encoding: 'utf8', timeout: 150e3 });
+    const run = (more, ...words) => {
+      const { HUMAN_KNOWN, HUMAN_TRACE, ...env } = process.env, { status, stdout } = spawnSync(process.execPath, [at('scripts/test.mjs'), 'all', '--bases', at('bases'), ...words], { env: { ...env, HUMAN_TEST_CACHE: at('cache'), ...more }, encoding: 'utf8', timeout: 150e3 });
       return { status, stdout };
     };
     const short = run();
     assert.equal(short.status, 1, short.stdout);
     for (const words of [/1 skipped: no renderer/, /has no child_07\.glb/, /skips\.test\.mjs › lost/, /incomplete, no failures: 3 tests passed/]) assert.match(short.stdout, words);
+    // A shard that brings nothing back leaves the recorded times alone.
+    const before = readFileSync(at('tests/timings.json'), 'utf8'), gone = run({}, '--fresh', '--shards', '2', '--via', 'false', '--record');
+    assert.match(gone.stdout, /no result came back/);
+    assert.equal(readFileSync(at('tests/timings.json'), 'utf8'), before);
     writeFileSync(at('bases/child_07.glb'), 'figure');
+    writeFileSync(at('tests/dies.test.mjs'), test + "test('twin', () => {}); test('twin', () => {});");
+    assert.match(run().stdout, /Rename:\n  tests\/dies\.test\.mjs › twin[^]*incomplete, no failures/);
+    rmSync(at('tests/dies.test.mjs'));
     assert.equal(run().status, 0);
     writeFileSync(at('tests/dies.test.mjs'), test + "test('too big', () => process.kill(process.pid, 'SIGKILL'));");
     const killed = run();

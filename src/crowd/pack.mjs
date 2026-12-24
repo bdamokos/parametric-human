@@ -1,5 +1,5 @@
 // People in one buffer: a JSON table of contents, then their arrays.
-const kinds = { Float32Array, Uint16Array, Uint8Array, Int8Array, Uint32Array };
+const kinds = { Float32Array, Uint16Array, Uint8Array, Int8Array, Int16Array, Uint32Array };
 const magic = 0x31504850;
 
 export function packPeople(people) {

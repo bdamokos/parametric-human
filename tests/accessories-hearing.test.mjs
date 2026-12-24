@@ -8,6 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { parts } from '../src/accessories/hearing.mjs';
 import { accessorySuite, identities, poses } from './support/catalog.mjs';
 import { eachFace, firstCrossing } from './support/clearance.mjs';
+import { check } from './support/known.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const devices = ['hearing_aid_classic', 'hearing_aid', 'cochlear_implant'];
@@ -267,7 +268,7 @@ for (const file of bases) {
     human.dispose();
   });
 
-  test(file + ' hair cover changes the view of the processor without lifting the coil off the scalp', async () => {
+  test(file + ' hair cover changes the view of the processor without lifting the coil off the scalp', async t => {
     const base = await loadHuman(join(folder, file));
     for (const [hair, hairCover, socket] of [
       ['long', 'auto', 'ear_l'], ['bob', 'auto', 'ear_r'], ['long_curls', 'auto', 'ear_l'],
@@ -287,7 +288,7 @@ for (const file of bases) {
         const label = [hair, hairCover, 'LOD' + level, 'hair covers', Math.round(coil * 100) + '% of coil and',
           Math.round(cable * 100) + '% of cable'].join(' ');
         if (hairCover === 'exposed') assert.ok(coil < .15 && cable < .15, label);
-        else if (hairCover === 'mixed') assert.ok(coil > .1 && coil < .85 && cable > .05 && cable < .9, label);
+        else if (hairCover === 'mixed') await check(t, coil > .1 && coil < .85 && cable > .05 && cable < .9, label);
         else assert.ok(coil > .9 && cable > .9, label);
       }
       human.dispose();

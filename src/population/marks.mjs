@@ -19,9 +19,6 @@ export function markRates({ sex, age, tone }) {
   const woman = sex === 'female', out = {};
   for (const [name, [share, factor]] of Object.entries(CONDITIONS)) out[name] = share[band(age)] * (woman ? factor : 2 - factor) * (name === 'rosacea' && tone > 2 ? .53 : 1);
   return Object.assign(out, {
-    // Reviews give 20 % of fair people under 35 and 90 % over 60, without a
-    // survey behind it. In Indonesia 30 % at every age (Du et al. 2022, Skin Res Technol 28:719).
-    age_spots: tone > 2 ? .3 : .2 + .7 * min(1, max(0, (age - 35) / 25)),
     // No survey counts both sexes. Reviews find them in 43 to 88 % after a
     // pregnancy and 2.5 times as often in women, so this is an estimate.
     stretch_marks: woman ? .35 : .14,
@@ -41,11 +38,11 @@ export function markRates({ sex, age, tone }) {
 export function marksOf({ sex, age, tone }, hash) {
   const next = createRandom(hash), rates = markRates({ sex, age, tone }), skin = {}, marks = [], has = name => next() < rates[name];
   const pick = list => list[floor(next() * list.length)], side = at => ({ at, side: next() < .5 ? 'left' : 'right' }), two = x => round(100 * x) / 100;
-  // Hardly any visible veins to prominent ones. They show more with age.
-  const veins = two(min(1, 1.05 * next() ** 1.3 * (.8 + .3 * min(1, age / 70))));
+  // Hardly any visible veins to prominent ones. Age brings out more.
+  const veins = two(.84 * next() ** 1.3);
   if (veins > .08) skin.veins = veins;
   // Most cases are mild.
-  for (const name of [...Object.keys(CONDITIONS), 'age_spots', 'stretch_marks']) if (has(name)) skin[name] = two(.2 + .75 * next() ** 1.8 * (name === 'age_spots' ? min(1, age / 60) : 1));
+  for (const name of [...Object.keys(CONDITIONS), 'stretch_marks']) if (has(name)) skin[name] = two(.2 + .75 * next() ** 1.8);
   // Half of the adults with acne have lasting scars or spots from it (Poli et al. 2001, J Eur Acad Dermatol Venereol 15:541).
   if (skin.acne && next() < .49) skin.acne_scars = two(.2 + .5 * next());
   if (has('scar')) for (let i = 0, n = min(5, 1 + floor(-3.1 * Math.log(1 - next()))); i < n; i++) {

@@ -5,6 +5,7 @@
 // skin: red travels furthest, so it rounds off the shading of small relief and
 // bleeds past the edge of a shadow (after Penner 2011 and Jimenez et al. 2015).
 import { ShaderChunk } from 'three';
+import { softShadow } from '../soft-shadow.mjs';
 import { BLOOD, MELANIN } from './tone.mjs';
 import { DEEP } from './creases.mjs';
 import { COLUMNS, TARGETS } from './strain.mjs';
@@ -15,16 +16,16 @@ import { GRAIN, MARKS, RELIEF } from './patterns.mjs';
 const f = x => Number(x).toFixed(6), v3 = list => 'vec3(' + list.map(f).join() + ')';
 
 const vertexHead = `
-attribute vec4 skinZone, skinFlow, skinFold; attribute vec3 skinPlace; attribute vec3 skinMark;
+attribute vec4 skinZone, skinFlow, skinFold; attribute vec3 skinPlace; attribute vec3 skinMark; attribute vec4 skinBack;
 uniform sampler2D skinStrain; uniform int skinTargets; uniform vec2 skinWork[${TARGETS}];
-varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark;
+varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack;
 vec3 strainOf(int row, int target) {
   return texelFetch(skinStrain, ivec2(row % ${COLUMNS} * skinTargets + target, row / ${COLUMNS}), 0).xyz;
 }
 `;
 
 const vertexBody = `
-vSkinZone = skinZone; vSkinFlow = skinFlow; // The normal travels in what these three leave free: each varying costs time.
+vSkinZone = skinZone; vSkinFlow = skinFlow; vSkinBack = skinBack; // The normal travels in what these three leave free: each varying costs time.
 vSkinPlace = vec4(skinPlace, normal.y); vSkinMark = vec4(skinMark, normal.z);
 {
   // Sum the strain of every target that is at work on this face.
@@ -51,7 +52,8 @@ vec2 skinOpen(vec2 press, vec2 lasting) {
 `;
 
 const fragmentHead = `
-varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark;
+varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack;
+uniform vec2 skinAge;
 uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain, skinPits;
 uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
 vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch;
@@ -111,6 +113,32 @@ void readOwn(vec2 at, vec2 gx, vec2 gy) {
 #endif
 `;
 
+// Tendons run to the four knuckles, with hollows between them. Height
+// in millimetres at a place on the back of the hand.
+const hand = `
+float skinHand(vec2 at) {
+  float u = at.x, v = at.y, scale = 1.0 / mix(0.36, 1.0, clamp(v, 0.0, 1.0));
+  float ends = smoothstep(0.02, 0.35, v) * smoothstep(1.02, 0.86, v), inside = smoothstep(-0.45, 0.1, u) * smoothstep(3.5, 2.9, u);
+  float d = (u - clamp(floor(u + 0.5), 0.0, 3.0)) / (0.13 * scale);
+  float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(1.05, 0.85, v) * inside;
+  return 0.70 * tendon - 0.9 * hollow;
+}
+`;
+
+// Folds that run round the throat, from ear to ear and lowest in front. Each is
+// a soft valley with a line at its bottom, deep here and faint there. Height in
+// millimetres.
+const throat = `
+float skinRing(vec2 at, float level, float phase) {
+  float d = (at.y - level + 0.11 * at.x * at.x - 0.016 * sin(2.7 * at.x + phase) - 0.005 * sin(8.0 * at.x + 2.3 * phase)) / 0.014;
+  return (0.62 + 0.38 * sin(1.9 * at.x + 1.7 * phase)) * (0.5 * exp(-d * d) + 0.5 * exp(-0.09 * d * d));
+}
+float skinThroat(vec2 at) {
+  float phase = 6.0 * skinSeed.x;
+  return -skinRing(at, -0.05, phase) - 0.6 * skinRing(at, 0.05, phase + 2.0) - skinRing(at, 0.18, phase + 4.0) - 0.7 * skinRing(at, 0.34, phase + 1.0);
+}
+`;
+
 const pigment = `
 {
   float blood = skinBlood.x * vSkinFlow.x + skinBlood.y * vSkinFlow.y - skinBlood.z * (0.55 + 0.45 * vSkinFlow.y);
@@ -127,6 +155,13 @@ const pigment = `
     blood += ownColour.y;
     diffuseColor.rgb *= exp(-ownColour.z * skinVein - ownColour.x * skinFilter);
   #endif
+  if (skinAge.x * vSkinBack.w > 0.01) {
+    // Flat brown spots of 3 to 10 mm that the sun leaves. Each has its own depth
+    // and an edge that frays.
+    vec4 old = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy));
+    float from = 0.70 - 0.50 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
+    melanin += (0.24 + 0.36 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
+  }
   diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
 }
 `;
@@ -152,6 +187,17 @@ const relief = `
     vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy)) * ${f(SLOPE)};
     normal = skinTurn(-vViewPosition, normal, bump, faceDirection);
   #endif
+  if (skinAge.y * vSkinBack.z > 0.01) {
+    vec2 at = vSkinBack.xy;
+    float here = skinHand(at);
+    rise += 0.001 * skinAge.y * vSkinBack.z * vec2(skinHand(at + dFdx(at)) - here, skinHand(at + dFdy(at)) - here);
+  }
+  if (vSkinBack.z < -0.01) {
+    vec2 at = vSkinBack.xy;
+    float here = skinThroat(at), much = 0.0010 * vSkinBack.z;
+    rise -= much * vec2(skinThroat(at + dFdx(at)) - here, skinThroat(at + dFdy(at)) - here);
+    skinCavity = max(skinCavity, 0.3 * vSkinBack.z * here);
+  }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
     float lost = smoothstep(0.06, 0.85, pixel);
@@ -236,14 +282,15 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <shadowmap_pars_fragment>', softShadow);
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
   // Little light finds its way into a fold, and what does comes back red.
-  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.74, 1.0, 1.08));
+  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.58, 1.0, 1.08));
   hidden *= pow(vec3(1.0 - 0.35 * vSkinMark.z), vec3(0.7, 1.0, 1.1)) * (1.0 - 0.15 * skinPit);
   float gleam = (1.0 - 0.7 * skinCavity) * (1.0 - 0.6 * skinPit) * (1.0 - 0.9 * vSkinMark.z);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;

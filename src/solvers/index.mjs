@@ -9,6 +9,11 @@ export { shoulderRhythm, armPlane, shoulderYield, clavicleDelta, scapulaDelta, S
 export { claspHands, planHandInHand, evaluateHandInHand } from './hand-holding.mjs';
 export { planSitToStand, evaluateSitToStandPose } from './sit-to-stand.mjs';
 export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
+export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './ground.mjs';
+export { footprintsAt, pressFootprints } from './footprints.mjs';
+export { assessRoute, ROUTE_REFERENCES } from './route-report.mjs';
+export { typicalWalker } from './walker.mjs';
+export { planHandrail, evaluateHandrail } from './handrail.mjs';
 export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
 } from './facial-expression.mjs';
@@ -37,9 +42,25 @@ export { createClothSim, extractClothColliders, bakeCloth } from './cloth-drape.
 export { createGarmentMotion } from './garment-motion.mjs';
 export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
+export { planDining } from './dining.mjs';
+export { planManipulation } from './manipulation.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';
 export { gripTarget } from './hand-ik.mjs';
 export { planHandshape, solveHandshape } from './handshapes.mjs';
 export { planHandTransition } from './hand-transition.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';
+export { planPush, planKerb, evaluatePush, samplePushedThing, chestTarget, assessPush, assessKerb, attendantPush } from './push.mjs';
+export { assessCorner } from './push-corner.mjs';
+export { fitRider, planRide, rideAlong, rideMotion, ridePose, carryRider, evaluateRide, rideHands } from './ride.mjs';
+export { pushCycle, handPoint, MANUAL_RIM, PUSH_DEFAULTS, RECOVERY } from './push-cycle.mjs';
+export { planPropel, samplePropelled, propelPose, evaluatePropel } from './propel.mjs';
+export { fitAid, planAided, evaluateAided } from './aided.mjs';
+export { vehicles, vehicleMotion } from './vehicle-motion.mjs';
+export { planPassenger, evaluatePassenger } from './passenger.mjs';
+export { standHold } from './hand-holds.mjs';
+export { steadyCycle } from './steady-cycle.mjs';
+export { planDrive, readVehicle, sampleDrive, samplePath } from './drive.mjs';
+export { fitDriver, poseDriver, evaluateDrive, checkDriver } from './drive-body.mjs';
+export { findWay } from './drive-route.mjs';
+export { bodyCapsules } from './body-capsules.mjs';

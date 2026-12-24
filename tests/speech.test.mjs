@@ -304,7 +304,7 @@ const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_ba
 for (const [i, file] of files.entries()) {
   const turn = i + seed;
   test(file + ' closes its lips and bites in fast speech on top of a laugh', async () => {
-    const human = assembleHuman(await loadHuman(join(folder, file)), { morphs: { face_narrow: .5, adult_age: .8 } });
+    const human = assembleHuman(await loadHuman(join(folder, file)), { age: 72, morphs: { face_narrow: .5 } });
     const teeth = named(human, 'LOD0_teeth');
     if (!teeth) return human.dispose();
     const plan = planSpeech(utter(sentences.en, { tempo: 3, next: random(9) }), { effort: 'loud' }), mood = planFacialExpression('belly_laugh', 2);
