@@ -41,7 +41,8 @@ export function matchViewport(mesh) {
 
 // Hairs that have lost their pigment. `share` of the strands turn white, the
 // others keep the colour of the material. `seed` keeps the other hairs in place.
-const WHITE = new Color(0xe9e4da), plain = [1, 1, 1];
+export const WHITE = new Color(0xe9e4da);
+const plain = [1, 1, 1];
 export function whiten(strands, tint, share, seed) {
   if (!(share > 0)) return strands;
   const random = randomSource(seed), ratio = [WHITE.r / max(tint.r, .002), WHITE.g / max(tint.g, .002), WHITE.b / max(tint.b, .002)];
