@@ -103,7 +103,7 @@ function anatomy() {
   line(down, 1.3, .7, SMILE, { wander: .9, step: 2.6, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
   // It parts beside the corner of the mouth.
   line(down, .5, .6, [[.1, .515], [.1125, .545], [.127, .572], [.137, .604]], { ends: [.5, .5], wander: 1, step: 2 });
-  line(down, 1.05, .8, [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]], { ends: [.12, .6], wander: .6, step: 2.4 });
+  line(down, 1.05, .8, [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]], { ends: [.4, .55], wander: .6, step: 2.4 });
   // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
   for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
     line(down, depth, 1.6, [[s + .012, top], [s + .004, (2 * top + bottom) / 3], [s - .006, (top + 2 * bottom) / 3], [s - .022, bottom]], { ends: [.35, .4], broken: .35, wander: 1.2, soft: .6 });
