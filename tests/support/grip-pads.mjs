@@ -101,7 +101,7 @@ export function armFaults(human, side, { arms }) {
   const hinge = upper.clone().cross(fore).normalize().multiplyScalar(side === 'right' ? 1 : -1);
   const degrees = { 'wrist bent': along.angleTo(fore) / DEG, 'forearm turned': Math.abs(Math.PI - facing.angleTo(hinge)) / DEG,
     'upper arm lifted': Math.acos(Math.max(-1, Math.min(1, -upper.y))) / DEG };
-  const most = { 'wrist bent': 38, 'forearm turned': 85, 'upper arm lifted': 72 };
+  const most = { 'wrist bent': 38, 'forearm turned': 85, 'upper arm lifted': 60 };
   return Object.entries(degrees).filter(([what, value]) => value > most[what]).map(([what, value]) => `${what} ${value.toFixed(0)} > ${most[what]}`);
 }
 

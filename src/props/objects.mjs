@@ -42,7 +42,7 @@ export const OBJECTS = {
         bands: [[-.046, .003, '#f5cb80'], [0, .051, '#ede2ca'], [.046, .003, '#f5cb80']] },
     ],
     handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: -.004 }],
-    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 68, strokeDeg: 34, torqueNm: 1.36, pitch: .014, rise: .089, carry: [0, .012, -.02] },
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 68, strokeDeg: 34, torqueNm: 1.36, pitch: .014, rise: .089, carry: [0, .02, -.02] },
   },
   switch: {
     massKg: .018,
@@ -110,7 +110,7 @@ export const OBJECTS = {
       { id: 'body', type: 'cylinder', radius: .0335, height: .115, center: [0, -.073, 0], fixed: true,
         color: '#ac6031', bands: [[0, .048, '#e8dabe'], [.026, .004, '#973c30'], [-.026, .004, '#973c30']] },
     ],
-    handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: .002 }],
+    handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: -.003 }],
     motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 34, torqueNm: 1.24, pitch: .012, rise: .068, carry: [0, .02, -.01] },
   },
   waterBottle: {

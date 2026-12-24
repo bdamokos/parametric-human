@@ -75,7 +75,7 @@ function seat(ctx, held, frame, centre, radius, height, level) {
 // Close the pads in `held` on the wall of `part` from a first guess of the
 // frame. `distance` returns the outside of everything that is in the way for
 // the present frame.
-export function closePads(ctx, frame, { part, held, height, wish, distance, level = 0, passes = 6 }) {
+export function closePads(ctx, frame, { part, held, height, wish, distance, level = 0, passes = 4 }) {
   // The thumb must come round with its pad, not bend in from its side.
   const { find, angles } = ctx.skin.model, stiff = angles.map(a => a === find['thumb.roll'] || a === find['thumb.mcp'] ? .5 : 1);
   const { skin, scale } = ctx, { values, wrist, turn } = frame, centre = new Vector3().fromArray(part.center ?? [0, 0, 0]);

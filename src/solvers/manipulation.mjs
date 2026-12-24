@@ -351,6 +351,20 @@ export function planManipulation(human, object, options = {}) {
       move.rotation.premultiply(counter);
       move.handRotation.premultiply(counter);
     }
+    if (overLid && lift) {
+      // Tip the lid towards the hand that turns it and a little to the chest.
+      // That forearm then comes in line with its hand while the elbow hangs,
+      // and the wrist of the hand around the vessel straightens as well. The
+      // tilt comes ahead of the lift, before the first turn takes effect. A
+      // lid that stays in the hand keeps it when the vessel goes down.
+      const tip = share => new Quaternion().setFromAxisAngle(new Vector3(-Math.cos(65 * DEG), 0, -sign * Math.sin(65 * DEG)), 22 * DEG * share * (2 - share));
+      const vessel = tip(carry), lid = !setDown && t > work + path.duration ? tip(1) : vessel;
+      move.support ??= { rotation: new Quaternion(), offset: new Vector3() };
+      move.support.rotation.premultiply(vessel);
+      move.rotation.premultiply(lid);
+      move.handRotation.premultiply(lid);
+      move.offset.applyQuaternion(lid);
+    }
     const p = origin.clone().add(writing ? move.offset.clone().applyQuaternion(writing.paper) : move.offset);
     const away = setDown ? end - lift - .12 : end;
     if (keepLid && !held && object.motion.axis[1] > .99 && t > away) {
@@ -442,7 +456,7 @@ export function planManipulation(human, object, options = {}) {
     }
     fits[i] = next.value;
   }
-  const capSpread = .48;
+  const capSpread = .15;
   function aim(seconds) {
     const { origin, move, p, entry, walking, t, stroke } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);

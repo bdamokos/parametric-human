@@ -62,9 +62,11 @@ function cap({ skin, scale, size, spec }) {
   if (part.type !== 'cylinder' || part.horizontal || part.radius > .7 * size)
     throw RangeError('Cap requires a round lid within hand span');
   if (part.radius < .28 * size) {
-    const values = anglesOf(model, { thumb: { abduct: 34, flex: 14, roll: 48, mcp: 12, ip: 10 },
-      index: { mcp: 46, pip: 38, dip: 14, spread: 2 }, middle: { mcp: 50, pip: 40, dip: 14, spread: 0 },
-      ring: { mcp: 56, pip: 60, dip: 34, spread: -2, cup: 4 }, pinky: { mcp: 56, pip: 62, dip: 34, spread: -6, cup: 10 } });
+    // The two fingers bend over the cap and bring the palm close to it. The
+    // others fold away under the palm.
+    const values = anglesOf(model, { thumb: { abduct: 42, flex: 20, roll: 52, mcp: 4, ip: 10 },
+      index: { mcp: 22, pip: 64, dip: 16, spread: 2 }, middle: { mcp: 26, pip: 66, dip: 16, spread: 0 },
+      ring: { mcp: 60, pip: 90, dip: 45, spread: -2, cup: 4 }, pinky: { mcp: 62, pip: 92, dip: 45, spread: -6, cup: 10 } });
     const gap = 2 * part.radius / scale;
     relax(skin, values, values.slice(), ['index', 'middle'].map(d => ({ a: 'thumb.pulp.pad', b: d + '.pulp.pad', slide: .2, face: .5, gap })),
       { steps: 24, loose: 2, stride: .055 });
@@ -82,12 +84,12 @@ function cap({ skin, scale, size, spec }) {
   const normal = new Vector3(0, -1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(normal, model.sign * yaw);
   const turn = handFrame(model, along, normal);
-  // The palm arches close over a wide lid. The fingers bend at
-  // the middle joint and come down on the rim with their ends nearly straight.
+  // The palm arches close over a wide lid. The fingers reach across it and
+  // curve down on the rim.
   const values = anglesOf(model, {
     thumb: { abduct: 42, flex: 20, roll: 52, mcp: 0, ip: 10 },
-    index: { mcp: 24, pip: 62, dip: 10, spread: 13 }, middle: { mcp: 24, pip: 62, dip: 10, spread: 3 },
-    ring: { mcp: 26, pip: 64, dip: 10, spread: -9, cup: 5 }, pinky: { mcp: 28, pip: 60, dip: 10, spread: -22, cup: 12 },
+    index: { mcp: 0, pip: 55, dip: 30, spread: 13 }, middle: { mcp: 0, pip: 55, dip: 30, spread: 3 },
+    ring: { mcp: 2, pip: 57, dip: 30, spread: -9, cup: 5 }, pinky: { mcp: 4, pip: 53, dip: 30, spread: -22, cup: 12 },
   });
   poseSkin(skin, values);
   const across = patchPoint(skin, patch(skin, 'middle.pad')).lerp(patchPoint(skin, patch(skin, 'thumb.pad')), .5);
