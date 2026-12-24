@@ -180,11 +180,11 @@ function loop({ support, cone }, side, { y, width, clearance, slack = 0, rest = 
 
 // An accessory for either wrist. `make` works in wrist axes and `finish` puts
 // its shapes in the frame of the socket.
-const worn = (id, make) => part(id, ['wrist_l', 'wrist_r'], ({ surfaces, side, color, options, finish }) => {
+const worn = (id, make, options) => part(id, ['wrist_l', 'wrist_r'], ({ surfaces, side, color, options, finish }) => {
   const place = new Matrix4().makeBasis(point(0, side, 0), point(0, 0, -1), point(-side, 0, 0));
   make({ side, color, options, place, skin: measure(surfaces, side),
     finish: (name, tint, shapes, ...rest) => finish(name, tint, shapes.map(shape => shape.applyMatrix4(place)), ...rest) });
-});
+}, { options });
 
 // A tileable greyscale swatch from a height function of u and v.
 function swatch(name, size, value) {
@@ -567,7 +567,7 @@ function dress({ skin, side, color = '#5f3421', options, place, finish }) {
 
 export const parts = {
   tennis_bracelet: worn('tennis_bracelet', tennis), chain_bracelet: worn('chain_bracelet', chain),
-  cuff_bracelet: worn('cuff_bracelet', cuff), beaded_bracelet: worn('beaded_bracelet', beads), dress_watch: worn('dress_watch', dress),
+  cuff_bracelet: worn('cuff_bracelet', cuff), beaded_bracelet: worn('beaded_bracelet', beads), dress_watch: worn('dress_watch', dress, ['time', 'readings']),
 };
 // New builds of original parts, under the ids they have always had.
 export const classics = { bracelet: worn('bracelet', enamelled) };

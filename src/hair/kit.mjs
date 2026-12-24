@@ -676,7 +676,7 @@ export function defineStyle(id, build, {
   follicles = () => hairlineCover(hairlineHeight),
 } = {}) {
   return {
-    families,
+    families, options: ['color', 'mirror'],
     install({ figure, options, addMesh, own }) {
       const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');

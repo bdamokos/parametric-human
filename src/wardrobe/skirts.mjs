@@ -34,7 +34,7 @@ function skirt(pattern) {
   const bodice = pattern.bodice && upper({ ...pattern.bodice,
     color: pattern.color, trim: pattern.trim, weave: pattern.weave });
   return {
-    slots: bodice ? ['top', 'bottom'] : ['bottom'],
+    slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim'],
     install(context) {
       const { figure, recipe, options, own } = context;
       const top = bodice?.install(context);
