@@ -169,6 +169,17 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 
+  // Skin of the folded web that only lies behind the ring finger must not hold
+  // the little finger back.
+  test(file + ' brings the thumb to the little finger', async t => {
+    const h = assembleHuman(await loadHuman(join(folder, file)), { level: 'live' });
+    t.after(() => h.dispose());
+    const shape = { angles: { index: { mcp: 12, pip: 20, dip: 10, spread: 5 }, middle: { mcp: 18, pip: 24, dip: 12 }, ring: { cup: 8, mcp: 38, pip: 34, dip: 16, spread: -2 },
+      pinky: { cup: 22, mcp: 62, pip: 38, dip: 14, spread: -2 }, thumb: { abduct: 30, flex: 38, roll: 44, mcp: 34, ip: 14 } }, contacts: [{ a: 'thumb.pad', b: 'pinky.pad', face: .8 }] };
+    const { contacts: [{ gap }], overlap: { digits } } = planHandshape(h.skeleton, 'left', shape);
+    assert.ok(Math.abs(gap) < .001 && digits < .0005, `leaves ${gap}, overlaps by ${digits}`);
+  });
+
   test(file + ' hangs the hands of each person in their own way, with every finger clear', async t => {
     const base = await loadHuman(join(folder, file)), make = options => {
       const h = assembleHuman(base, options);
