@@ -282,7 +282,9 @@ function coilyEdge(hair, fit, low, { count, depth, wide = .42, seed = 613 }) {
   const { figure } = fit, { inside, outline, ear, at } = scalpOf(figure, fit), random = generator(seed);
   const fine = hair.cards.studio, n = Math.round(count * (low ? .18 : fine ? 1.7 : 1)), big = low ? 1.7 : fine ? .85 : 1;
   for (let i = 0; i < n; i++) {
-    const turn = (i * .61803398875 % 1) * tau - PI, y = outline(turn) - .02 + (wide + .02) * random() ** 1.15, spin = tau * random(), pick = random(), high = random(), roll = random(), long = random();
+    // One in eight grows along the top of an ear, where a gap would show.
+    const above = i % 8 === 7, around = lerp(ear.front - .1, ear.back + .1, random()) * (i % 16 === 7 ? 1 : -1);
+    const turn = above ? around : (i * .61803398875 % 1) * tau - PI, y = outline(turn) - .02 + (above ? .12 : wide + .02) * random() ** 1.15, spin = tau * random(), pick = random(), high = random(), roll = random(), long = random();
     if (abs(y) > .97) continue;
     const r = sqrt(1 - y * y), d = v(r * sin(turn), y, r * cos(turn)), rim = inside(d);
     if (rim < -.012 || rim > wide || pick > .3 + .7 * smoothstep(rim, -.01, .05)) continue;
@@ -589,7 +591,7 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
   for (let k = 0; k < tufts; k++) {
     const from = tau * (k + .8 * random()) / tufts, wind = hand * (.7 + .5 * random()), up = Math.min(.3, (6 + 7 * random()) / length);
     const { p, normal, binormal } = at(up), end = from - offset + wind;
-    const rim = f => base(from - offset + wind * (1 - f), f, 1.7 + 3.8 * (1 - f)), half = 1.5 + 1.1 * random(), out = .82 + .22 * random();
+    const rim = f => base(from - offset + wind * (1 - f), f, 2.3 + 3.2 * (1 - f)), half = 1.5 + 1.1 * random(), out = .82 + .22 * random();
     const top = p.addScaledVector(normal, .85 * girth(up) * cos(end)).addScaledVector(binormal, .85 * girth(up) * sin(end));
     const line = [rim(out), rim(.62), rim(.36), top];
     strip(hair.cards, random, [1, 2, 1, 1, 3][k % 5], line.map((centre, i) => {

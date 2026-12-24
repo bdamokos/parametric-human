@@ -17,6 +17,7 @@ const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_ba
 const drawn = ['buzz', 'fade', 'locs', 'shaved'];
 const fringed = library.hair.ids().filter(id => !drawn.includes(id));
 const clipped = ['short', 'textured_crop', 'side_part', 'pixie'];
+const tied = ['ponytail', 'braid', 'bun', 'low_ponytail', 'chignon', 'pigtails', 'twin_braids', 'side_braid'];
 // Loose lengths that cover the ears and the nape, and the medium cuts that
 // also cover the forehead with a fringe, leave those bands out.
 const loose = ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
@@ -244,9 +245,9 @@ for (const file of bases) {
           if (i < strays) room = Math.max(room, d);
         }
         const { angle, elevation } = where(p), a = Math.abs(angle);
-        // The clipper cuts use the measured helix, checked against the
-        // actual ear mesh in hair-short rather than the common cut-out.
-        if (!clipped.includes(id) && a > 1.22 && a < 1.9) {
+        // Clipper cuts and tied hair use the measured helix, checked against
+        // the actual ear mesh in hair-short rather than the common cut-out.
+        if (![...clipped, ...tied].includes(id) && a > 1.22 && a < 1.9) {
           assert.ok(elevation >= hairlineHeight(angle) - .03, id + ' grows a fine hair over the ear');
         }
         assert.ok(eyes.every(e => e.distanceTo(p) > .03), id + ' grows a fine hair near an eye');

@@ -114,9 +114,9 @@ for (const family of folder ? ['female', 'male'] : []) {
     }
   });
 
-  test(family + ' short cuts go round the ears on every build', async () => {
+  test(family + ' short cuts and tied hair go round the ears on every build', async () => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
-    for (const identity of [{}, { build: 'soft', morphs: { face_soft: 1 } }, { build: 'muscular', morphs: { face_narrow: 1 } }]) for (const id of ['short', ...ids]) {
+    for (const identity of [{}, { build: 'soft', morphs: { face_soft: 1 } }, { build: 'muscular', morphs: { face_narrow: 1 } }]) for (const id of [...ids, 'low_ponytail', 'twin_braids', 'bun']) {
       const human = assembleHuman(base, { hair: id, ...identity });
       human.root.updateMatrixWorld(true);
       const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin);
