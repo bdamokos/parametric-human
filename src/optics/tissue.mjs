@@ -67,9 +67,10 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   const ledges = [0, .08, .16, .24, .32].map(lids.trace).find(rows => rows.every(Boolean)) ?? rims;
   const columns = rims[0].upper.length, rows = ROWS.length + 2;
   const sheet = mesh(columns, rows, [false, true], 4), film = mesh(columns, TEAR, [false, true, true, false]);
+  // Wet light on the rim comes from the tears alone. At its outer edge the lining would mirror the sky in one white line.
   const lining = new MeshPhysicalMaterial({
     name: 'Human_waterline', vertexColors: true, transparent: true, roughness: .5, ior: 1.38,
-    specularIntensity: .5, clearcoat: .25, clearcoatRoughness: .2,
+    specularIntensity: .06,
     onBeforeCompile: shader => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', softShadow);
     },
@@ -149,7 +150,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   }
   // The rim of a lid is hardly paler than the skin around it, and it is darker in dark skin.
   const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), depth = lerp(.6, 1, smoothstep(.2126 * skin.r + .7152 * skin.g + .0722 * skin.b, .03, .32));
-  const [flesh, pale, plump, white] = [[.38, .165, .135], [.33, .17, .14], [.5, .21, .17], [.45, .325, .28]].map(c => new Color(...c).multiplyScalar(depth));
+  const [flesh, pale, plump, white] = [[.3, .115, .092], [.28, .12, .098], [.4, .155, .125], [.4, .28, .24]].map(c => new Color(...c).multiplyScalar(depth));
   flesh.lerp(skin, .3);
   pale.lerp(skin, .3);
   const p = new Vector3();
@@ -182,7 +183,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
       lx /= rl; ly /= rl; lz /= rl;
       const fu = ux * fx + uy * fy + uz * fz, fl = lx * fx + ly * fy + lz * fz, hu = ru - reach(fu), hl = rl - reach(fl);
       const u = i / (columns - 1), first = e * columns * rows + i * rows;
-      const inner = 1 - smoothstep(u, .03, .32), outer = smoothstep(u, .82, .98), rolls = [HEM, RIM].map(least => lerp(least, .0021, max(inner, .7 * outer)));
+      const inner = 1 - smoothstep(u, .03, .32), outer = smoothstep(u, .82, .98), rolls = [HEM, RIM].map(least => lerp(least, .0021, max(inner, .4 * outer)));
       // Between the caruncle and the white the lining lies over the eye and is nearly as pale.
       const veil = .8 * smoothstep(u, .13, .22) * (1 - smoothstep(u, .90, .98));
       const total = acos(clamp(ux * lx + uy * ly + uz * lz, -1, 1)), s = sin(total), flat = s < 1e-5, wide = smoothstep(gap, .0008, .0032), lit = .62 + .38 * smoothstep(gap, 0, .006);

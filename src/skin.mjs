@@ -154,9 +154,17 @@ export function installSkin(figure, { traits: given, identity, years }) {
   };
   const rich = [];
   let bald = null, white = null;
+  // The mesh keeps the shape of the base, but the joints have moved with the identity.
+  const { jointOffsets } = figure.meta, eyes = ['eye_l', 'eye_r'].flatMap(name => {
+    const bone = skeleton.bones.findIndex(b => b.name === name);
+    if (bone < 0) return [];
+    const at = new Vector3().setFromMatrixPosition(skeleton.boneInverses[bone].clone().invert());
+    for (const [target, share] of Object.entries(identity)) if (jointOffsets[target]?.[name]) at.addScaledVector(new Vector3().fromArray(jointOffsets[target][name]), -share);
+    return [at];
+  });
   for (const mesh of bodies) {
     const { position, uv } = mesh.geometry.attributes;
-    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines });
+    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines, eyes });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && visibleFar(traits)) stain(mesh, fields.tone);
     const geometry = recolour(mesh, fields.tone);
