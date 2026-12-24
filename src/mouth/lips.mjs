@@ -289,6 +289,13 @@ export function solveLips(level, weights, jaw, maps) {
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
   }
+  // The upper lip arches over a round opening, or its edge would stay a straight line.
+  const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
+  if (arch) for (let j = 0; j < COLUMNS; j++) {
+    const b = beside(j), bend = max(-.8 * open[j], arch * (1 - 1.8 * smooth(.1, .7, b)) * smooth(1, .8, b));
+    up[0][j] += bend;
+    open[j] += bend;
+  }
   const calm = close.map((v, j) => max(v, .25 * (close[j - 1] ?? v) + .5 * v + .25 * (close[j + 1] ?? v)));
   for (let j = 0; j < COLUMNS; j++) {
     const v = calm[j] - level.fit[j];
