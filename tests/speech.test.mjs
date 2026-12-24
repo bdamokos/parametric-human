@@ -367,9 +367,12 @@ for (const [i, file] of files.entries()) {
       }
     }
     // Between two closures it turns back on the way, or the mouth would snap open and shut.
-    const between = utter('tə ɹɪmˈɛmbɚ ðə'), k = between.findIndex(({ phoneme }) => phoneme === 'ɛ');
-    const share = widest(between, 'normal', k) / widest(between.map((s, i) => Math.abs(i - k) === 1 ? { ...s, phoneme: 'd' } : s), 'normal', k);
-    assert.ok(share > .3 && share < .75, ['remember', share].join(' '));
+    const between = utter('ɹɪmˈɛmbɐ maɪ');
+    for (const [symbol, least, most] of [['ɛ', .3, .9], ['ɐ', .05, .6]]) {
+      const k = between.findIndex(({ phoneme }) => phoneme.endsWith(symbol)), free = between.map((s, i) => /[pbm]/.test(s.phoneme) ? { ...s, phoneme: 'd' } : s);
+      const share = widest(between, 'normal', k) / widest(free, 'normal', k);
+      assert.ok(share > least && share < most, ['remember my', symbol, share].join(' '));
+    }
     human.dispose();
   });
 
