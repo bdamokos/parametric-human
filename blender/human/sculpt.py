@@ -41,7 +41,7 @@ PARTS = {
 # opening, the corner (out, up, back), how far the lips go back in the middle,
 # and what is left of the red and of the thickness of the upper and lower lip.
 LIPS = {
-    'smile': dict(rise=4.8, gap=6.2, corner=(5, 7.2, 4.9), back=2.6, wide=.10, red=(.76, .95), thick=(.54, .85)),
+    'smile': dict(rise=4.8, gap=5.6, corner=(5, 7.2, 4.9), back=2.6, wide=.10, red=(.76, .95), thick=(.54, .85)),
     'laugh': dict(rise=6.6, gap=16.3, corner=(5.6, 7.4, 5.8), back=3.1, wide=.10, red=(.68, .95), thick=(.44, .85)),
 }
 FORMS = {'smile': 1., 'laugh': 1.5}
@@ -206,7 +206,7 @@ class Sculptor:
         rear = v['back']*H+np.where(top, 0, jaw)
         e = edge.copy()
         e[:, 0] = edge[:, 0]*(1+v['wide']+(out/self.xc-v['wide'])*t**2)
-        e[:, 2] += lift+(up-lift)*np.where(top, t**3.2, 1-(1-t**2.2)**.62)
+        e[:, 2] += lift+(up-lift)*np.where(top, t**4, 1-(1-t**2.2)**.62)
         e[:, 1] += rear+(back-rear)*t**2
         off = np.column_stack((self.x, self.y, self.z))-edge
         k = smooth(1, .8, t)
@@ -315,7 +315,7 @@ class Sculptor:
         lip = smooth(1, -3, self.off)*smooth(38, 30, face.d)*(face.up > .1)*(self.z < -40*H)*self.skin*(self.front > .3)
         shape = -(.7*lip)[:, None]*self.bend(face.p)
         crease = np.exp(-(self.off/(2.8*H))**2)*smooth(.04, .25, self.along)*smooth(1, .6, self.along)*self.skin
-        soft = 1-.93*crease
+        soft = 1-.93*crease*smooth(.6, 1.05, H)
         u = self.solve(given, hold, parts, shape, soft)+base
         # Where the cheek meets the lid and the lip the skin rounds off its bends.
         under = smooth(-6*H, -8*H, self.z)*smooth(-24*H, -17*H, self.z)*smooth(10*H, 16*H, self.x)*smooth(60*H, 50*H, self.x)
