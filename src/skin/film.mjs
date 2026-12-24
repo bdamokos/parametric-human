@@ -3,7 +3,7 @@
 // the face as it is posed at that moment. Each is made when an exporter reads it.
 import { DataTexture, FloatType, LinearFilter, RedFormat, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector3 } from 'three';
 import { random, WINDOW } from './chart.mjs';
-import { creaseHeights } from './creases.mjs';
+import { creaseHeights, METRES, NARROW, SOFT } from './creases.mjs';
 import { MARKS, markFields } from './patterns.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD, MELANIN, veinTint } from './tone.mjs';
@@ -32,18 +32,41 @@ export function openings(strain, fold, give) {
   return out;
 }
 
+// The folds that run down the face as they lie in relaxed skin, wide and soft.
+function relaxed(size = 512) {
+  const height = creaseHeights(size)[1], sigma = .5 * SOFT / (1000 * METRES * WINDOW.size / size), reach = Math.ceil(2.5 * sigma), weights = [];
+  for (let i = -reach; i <= reach; i++) weights.push(exp(-.5 * (i / sigma) ** 2));
+  const sum = weights.reduce((a, b) => a + b);
+  const pass = (from, stride, other) => {
+    const out = new Float32Array(size * size);
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      let h = 0;
+      for (let k = -reach; k <= reach; k++) h += weights[k + reach] * from[j * other + max(0, min(size - 1, i + k)) * stride];
+      out[j * other + i * stride] = h / sum;
+    }
+    return out;
+  };
+  const soft = pass(pass(height, 1, size), size, 1);
+  return (x, y) => {
+    const u = max(0, min(size - 1.001, x * size - .5)), v = max(0, min(size - 1.001, y * size - .5)), i = floor(u), j = floor(v), a = u - i, b = v - j, o = j * size + i;
+    return (1 - b) * ((1 - a) * soft[o] + a * soft[o + 1]) + b * ((1 - a) * soft[o + size] + a * soft[o + size + 1]);
+  };
+}
+
 /** Height of the open creases in metres. */
 export function foldRelief(mesh, open, melanin, width = 4096) {
-  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width), data = new Float32Array(width * width);
+  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width), soft = relaxed(), data = new Float32Array(width * width);
   raster(uv, index.array, { ...WINDOW }, width, (at, t, w) => {
-    const [a, b] = layers;
-    if (!a[at] && !b[at]) return;
+    const [a, b] = layers, calm = soft((at % width + .5) / width, (floor(at / width) + .5) / width);
+    if (!a[at] && !b[at] && abs(calm) < 1e-4) return;
     let first = 0, second = 0;
     for (let k = 0; k < 3; k++) {
       first += w[k] * open[2 * t[k]];
       second += w[k] * open[2 * t[k] + 1];
     }
-    data[at] = .001 * (a[at] * first + b[at] * second);
+    // As in the shader, a fold draws in as it is pressed.
+    const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first);
+    data[at] = .001 * (a[at] * first + (b[at] + (calm - b[at]) * wide) * second);
   });
   const map = image(data, width, RedFormat, FloatType);
   map.name = 'Skin_folds';

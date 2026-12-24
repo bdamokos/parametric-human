@@ -11,8 +11,10 @@ import { bell, chartAt, random, smooth, UNIT, uvAt, WINDOW } from './chart.mjs';
 
 const { abs, cos, exp, floor, hypot, max, min, PI, sin } = Math;
 export const DEEP = 2;    // millimetres that a full scale height stands for
+export const SOFT = 2.2;   // millimetres over which a fold down a relaxed face is rounded
+export const NARROW = [.3, .62]; // opening at which it begins to draw in, and at which it is a narrow line
 const SLOPE = 2;           // steepest slope the map can hold
-const METRES = UNIT / 1000 / .3; // metres to one unit of UV
+export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
 const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.121, .572], [.124, .606]];
@@ -77,10 +79,10 @@ function anatomy() {
   line(across, .3, .8, [[.02, .368], [.036, .383], [.048, .405]]);
   line(across, .2, .7, [[.024, .392], [.035, .402], [.044, .42]]);
   // Crow's feet fan out from a centimetre beside the corner of the eye. Each
-  // starts at its own distance, the lowest bend down over the cheekbone, and
+  // starts at its own distance, the lowest bend a little towards the cheekbone, and
   // finer lines lie between.
-  for (const [angle, from, to, depth, bend] of [[-33, .036, .082, .34, -.22], [-16, .031, .099, .62, -.1], [3, .035, .104, .66, .1], [21, .032, .1, .6, .32], [41, .036, .094, .44, .55],
-    [-24, .058, .092, .15, -.12], [-7, .05, .088, .18, .02], [12, .061, .104, .17, .16], [31, .054, .087, .15, .35]]) {
+  for (const [angle, from, to, depth, bend] of [[-33, .034, .08, .34, -.18], [-16, .029, .097, .62, -.08], [3, .032, .102, .66, .05], [20, .029, .097, .6, .13], [37, .032, .088, .44, .2],
+    [-24, .058, .092, .15, -.1], [-7, .05, .088, .18, .02], [12, .061, .104, .17, .08], [28, .054, .085, .15, .15]]) {
     const points = [];
     for (let i = 0; i <= 4; i++) {
       const r = from + (to - from) * i / 4, a = angle * PI / 180 + bend * (i / 4) ** 2;
@@ -291,11 +293,12 @@ export function openingAt(u, v, out = [0, 1, 1, 0]) {
 }
 
 // How far lines stand open on a relaxed face. A young face keeps the pleats of
-// the lips and a trace of the smile folds. Age leaves the others behind.
+// the lips and a trace of the smile folds, deepest beside the nose. Age leaves the
+// others behind.
 export function lasting(s, y, age) {
   const d = abs(s);
   const lips = bell(y, .582, .03) * smooth(.075, .05, d);
-  const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y);
+  const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y) * (1 - .5 * smooth(.49, .575, y));
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
   const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
   const outer = smooth(.15, .17, d) * smooth(.25, .22, d) * bell(y, .35, .06);
