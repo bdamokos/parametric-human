@@ -166,10 +166,8 @@ function planSpeaker(person, turn, seed) {
 
   // Whoever has finished lifts chin and brows a little and waits for the
   // answer with the lips not quite closed.
-  if (turn.addressee !== undefined) {
-    const peak = turn.to + .06 + .16 * random(), away = random() < .5 ? -1 : 1;
-    person.emphasis.push({ from: peak - .36, peak, to: peak + 1.1 + .4 * random(), pitch: -1.8 - 2.4 * random(), tilt: away * (1.5 + 3 * random()), yaw: 0, lean: 0, brow: .28 + .3 * random(), knit: 0, lips: .16 + .12 * random() });
-  }
+  const closes = turn.to + .06 + .16 * random(), away = random() < .5 ? -1 : 1;
+  person.emphasis.push({ from: closes - .36, peak: closes, to: closes + 1.1 + .4 * random(), pitch: -1.8 - 2.4 * random(), tilt: away * (1.5 + 3 * random()), yaw: 0, lean: 0, brow: .28 + .3 * random(), knit: 0, lips: .16 + .12 * random() });
 
   for (let i = 0; i < turn.phrases.length; i++) {
     const { from, to } = turn.phrases[i], endBefore = turn.phrases[i - 1]?.to ?? previous?.to ?? -Infinity;
@@ -329,7 +327,8 @@ function shake(from, size, random) {
 }
 
 // Hands at rest change between hanging and clasped, mostly while their owner
-// speaks and has them in the air, and never for two people at once.
+// speaks and has them in the air, and never for two people at once. Whoever
+// sees somebody with folded hands is less likely to fold their own.
 function planRests(person, floor, others, seed) {
   if (person.occupied.length) return;
   let value = person.clasped, free = -Infinity;
@@ -339,7 +338,8 @@ function planRests(person, floor, others, seed) {
   });
   for (const chance of chances.sort(order)) {
     const random = randomOf(seed, person.id, chance.from, 'rest'), from = chance.from + 1.4 * random(), to = from + 1 + .5 * random();
-    if (random() > (chance.own ? .6 : .35) || from < free || others.some(rest => Math.abs(rest.from - from) < 2.2)) continue;
+    if (random() > (chance.own ? .6 : .35) || from < free || others.some(other => other.rests.some(rest => Math.abs(rest.from - from) < 2.2))) continue;
+    if (!value && random() < .9 && others.some(other => restAt(other, to) > .5)) continue;
     person.rests.push({ from, to, before: value, after: 1 - value });
     value = 1 - value;
     free = to + 2.5;
@@ -394,7 +394,7 @@ export function planConversation(options) {
   const people = [...members.values()];
   for (const person of people) {
     person.room = roomOf(person, people);
-    planRests(person, floor, people.flatMap(other => other === person ? [] : other.rests), seed);
+    planRests(person, floor, people.filter(other => other !== person), seed);
     const strokes = person.turns.flatMap(turn => strokesOf(person, turn, seed));
     Object.assign(person, planHands(person, strokes, { seed, restAt: t => restAt(person, t) }));
     for (const g of person.gestures) if (g.kind === 'point') {

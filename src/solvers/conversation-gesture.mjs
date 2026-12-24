@@ -440,8 +440,10 @@ export function planHands(person, strokes, { seed, restAt }) {
       continue;
     }
     // Hands without anything to do for a while go to rest, if there is time to
-    // get there and back.
-    if (unit && idle > (turn !== last.turn ? 2.6 : raised().length > 1 ? patience : 3.3)) finish(apex, random);
+    // get there and back. In a quick exchange both may wait in front of the
+    // waist until it is this person's turn again.
+    const stays = unit && turn !== last.turn && raised().length > 1 && idle < 5.4 && random() < .5;
+    if (unit && !stays && idle > (turn !== last.turn ? 2.6 : raised().length > 1 ? patience : 3.3)) finish(apex, random);
 
     const after = unit ? last.at + .07 : -Infinity;
     let chosen, times, start, least;
