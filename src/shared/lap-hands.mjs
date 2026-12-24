@@ -161,79 +161,43 @@ const fan = [0, -.055, -.015, .08, .14];
 // digit lands first, it stays there and the outer two joints close on.
 function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * DEG - (rail ? tip : 0));
-  const lowest = -.18 - tip, limits = DIGITS.map((_, i) => [lowest, i ? 1.05 : 1.26]);
-  const top = limits.map(([, high]) => high), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
-  const keys = DIGITS.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
-  const dir = sign(side), gaps = DIGITS.map(() => [0, 0]), open = DIGITS.map(() => false);
-  const point = () => pointFingers(skeleton, side, angles.flatMap((angle, i) => [0, 1, 2].map(j => {
-    const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * DEG + (j === 2 ? tips[i] : 0);
-    const spread = dir * (i ? fan[i] : -[.56, .28, .08][j]);
-    return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
-  })));
+  const lowest = -.18 - tip, top = DIGITS.map((_, i) => i ? 1.05 : 1.26), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
+  const keys = DIGITS.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0])), dir = sign(side);
+  // Closing a finger also moves the skin around its knuckle, so every pose seats the palm again.
   let palmGap;
-  // A rail is flat: first see how far each digit bends until its root lands,
-  // then close the outer joints on. Either end is a smooth function of the pose.
-  if (rail) {
-    const find = (values, most, gapOf, lever) => {
-      const low = DIGITS.map(() => lowest), high = most.slice(), under = DIGITS.map(() => 0), over = DIGITS.map(() => 0);
-      for (let k = 0; k < 9; k++) {
-        point();
-        palmGap = correct();
-        let done = true;
-        DIGITS.forEach((_, i) => {
-          const gap = gapOf(i);
-          if (!Number.isFinite(gap) || Math.abs(gap) < .00002) return;
-          if (gap > 0) { low[i] = values[i]; over[i] = gap; } else { high[i] = values[i]; under[i] = gap; }
-          const next = values[i] + gap / (lever * length), between = over[i] && under[i] ? low[i] + (high[i] - low[i]) * over[i] / (over[i] - under[i]) : next;
-          values[i] = clamp(k % 3 === 2 && over[i] && under[i] ? (low[i] + high[i]) / 2 : between, low[i], high[i]);
-          done = false;
-        });
-        if (done) break;
-      }
-    };
-    find(angles, top, i => patchGap(skeleton, keys[i][0], surface), .05);
-    angles.forEach((angle, i) => { rests[i] = angle; });
-    find(angles, top, i => Math.min(...keys[i].slice(1).map(key => patchGap(skeleton, key, surface))), .095);
-    point();
+  const point = () => {
+    pointFingers(skeleton, side, angles.flatMap((angle, i) => [0, 1, 2].map(j => {
+      const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * DEG + (j === 2 ? tips[i] : 0);
+      const spread = dir * (i ? fan[i] : -[.56, .28, .08][j]);
+      return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
+    })));
     palmGap = correct();
-  } else for (let k = 0; k <= 12; k++) {
-    // At the edge of a fold a pad is either clear or deep. End short of it by
-    // as much as it would drop there.
-    if (k === 12) open.forEach((still, i) => { if (still) angles[i] = Math.max(lowest, limits[i][0] - (gaps[i][0] - gaps[i][1]) / (.095 * length)); });
+  };
+  // First how far each digit bends until its root lands. A gap divided by a lever
+  // estimates the turn that closes it. The digits move the palm and so each other:
+  // no bounds here, and the result stays a smooth function of the pose.
+  for (let k = 0; k < 9; k++) {
     point();
-    // Closing a finger also moves the skin around its knuckle. Re-seat
-    // the palm before narrowing the final angular bounds.
-    palmGap = correct();
-    if (k === 12) break;
-    let done = true;
-    for (let i = 0; i < DIGITS.length; i++) {
-      const [root, ...outer] = keys[i].map(key => patchGap(skeleton, key, surface));
-      let gap = Math.min(...outer), turn = gap / (.095 * length);
-      if (rests[i] === Infinity) {
-        if (root < .001 && gap > .0003) {
-          rests[i] = angles[i] + Math.min(0, root) / (.05 * length);
-          limits[i][1] = top[i];
-        } else if (root < gap) {
-          // A root close above the lap hardly sinks as its digit closes.
-          turn = root > 0 ? Math.min(turn, root / (.02 * length)) : root / (.095 * length);
-          gap = root;
-        }
-      }
-      open[i] = Number.isFinite(gap) && Math.abs(gap) >= .00004;
-      if (!Number.isFinite(gap)) continue;
-      if (Math.abs(gap) < .00004) continue;
-      const end = gap > 0 ? 0 : 1;
-      limits[i][end] = angles[i];
-      gaps[i][end] = gap;
-      const [lo, hi] = limits[i];
-      // The gap divided by finger length estimates a small correction
-      // in radians. Fall back to bisection when it would overshoot.
-      const estimate = angles[i] + turn;
-      angles[i] = lo < estimate && estimate < hi ? estimate : (lo + hi) / 2;
-      done = false;
-    }
-    if (done) break;
+    DIGITS.map((_, i) => patchGap(skeleton, keys[i][0], surface)).forEach((gap, i) => {
+      if (Number.isFinite(gap)) angles[i] = clamp(angles[i] + gap / (.05 * length), lowest, top[i]);
+    });
   }
+  angles.forEach((angle, i) => { rests[i] = angle; });
+  // Then the outer joints close on, between bounds.
+  const ends = DIGITS.map((_, i) => [lowest, top[i]]), gaps = DIGITS.map(() => [0, 0]);
+  for (let k = 0; k < 9; k++) {
+    point();
+    DIGITS.forEach((_, i) => {
+      const gap = Math.min(...keys[i].slice(1).map(key => patchGap(skeleton, key, surface))), end = gap > 0 ? 0 : 1;
+      if (!Number.isFinite(gap) || Math.abs(gap) < .00002) return;
+      ends[i][end] = angles[i];
+      gaps[i][end] = gap;
+      const [lo, hi] = ends[i], [over, under] = gaps[i], found = over && under;
+      const next = found ? lo + (hi - lo) * over / (over - under) : angles[i] + gap / (.095 * length);
+      angles[i] = clamp(found && k % 3 === 2 ? (lo + hi) / 2 : next, lo, hi);
+    });
+  }
+  point();
   // Past the round of the thigh, where the middle joint lies, the last one curls
   // on to it. Over an edge, where a pad is either clear or deep, it stays straight.
   const clear = DIGITS.map(() => 0), below = DIGITS.map(() => 0);
