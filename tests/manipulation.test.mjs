@@ -9,6 +9,7 @@ import { OBJECTS, createObjectProp } from '../src/props/objects.mjs';
 import { planManipulation } from '../src/solvers/manipulation.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from '../src/shared/hand-contact.mjs';
+import { gripFaults } from './support/grip-pads.mjs';
 import { objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
@@ -303,6 +304,7 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
         if (open === 0) {
           assert.ok(Math.abs(gaps[part].thumb) < .001, `${side} thumb off ${part}`);
           assert.ok(Math.min(gaps[part].index, gaps[part].middle) < .001, `${side} fingers off ${part}`);
+          assert.deepEqual(gripFaults(human, side, plan, frame), [], `${side} hand on ${part} at ${time}`);
         }
       }
       return human.bones['hand_' + hand[0]].matrixWorld.clone();
@@ -435,12 +437,7 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
         if (part === 'cap' && open === 1 && time >= plan.contact && time <= plan.release)
           assert.ok(Math.min(gaps.cap.thumb, gaps.cap.index) > .005, 'fingers slide around the unloaded cap');
         if (!open) {
-          if (part === 'cap' && name === 'waterBottle') {
-            if (frame.angleDeg < object.motion.strokeDeg)
-              assert.ok(gaps.cap.palm < .01, 'palm too far above the tight cap');
-            assert.ok(gaps.cap.middle < .001, 'middle finger off the cap');
-            assert.ok(gaps.cap.ring < .001, 'ring finger off the rim');
-          }
+          if (object.motion.rise) assert.deepEqual(gripFaults(human, side, plan, frame), [], `${side} hand on ${part} at ${time}`);
           const loaded = name === 'switch' ? ['index'] : name === 'key' || part === 'cap'
             ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
           if (grip === 'quadrupod') loaded.push('ring');
@@ -473,19 +470,6 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
       const work = (plan.release + plan.contact - path.duration) / 2;
       const turn = check(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
       assert.ok(turn.angleDeg > 0 && turn.angleDeg < object.motion.strokeDeg);
-      // The thumb base can touch while the pad hooks away. Check the
-      // curved surface of the distal pad on the posed mesh.
-      const side = hand === 'left' ? 'right' : 'left';
-      const skin = handSkin(human.skeleton, side);
-      const pad = patch(skin, 'thumb.pad');
-      const body = object.parts.find(p => p.id === 'body');
-      const centre = new Vector3().fromArray(turn.fixed.position).add(new Vector3().fromArray(body.center));
-      const point = new Vector3();
-      const touches = i => {
-        skin.mesh.getVertexPosition(skin.sources[i], point).applyMatrix4(skin.mesh.matrixWorld).sub(centre);
-        return Math.abs(point.y) < body.height / 2 && Math.abs(Math.hypot(point.x, point.z) - body.radius) < .001;
-      };
-      assert.ok(pad.ring.some(f => skin.faces[f].some(touches)), 'holding thumb hooks away from bottle');
       assert.ok(Math.abs(released.angleDeg - object.motion.angleDeg) < 1e-8, 'turn must report the full travel in degrees');
       // Check the first release as densely as the earlier transfer.
       for (let t = path.checkpoints[2]; t < path.duration; t += .005) {

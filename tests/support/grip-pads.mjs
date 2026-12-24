@@ -75,12 +75,22 @@ export function gripPads(human, side, part, pose, load, values) {
 // The limits come from holds that look right on the smallest and the largest
 // hand. Two fingers beside each other on a narrow cap meet it a little inside
 // the middle of their pads, and the little finger reaches round a wide lid.
-export const LIMITS = {
+const LIMITS = {
   cap: { height: .35, below: 5, thumb: [35, 40], finger: [50, 25], opposed: 155, pip: 70, dip: 40 },
   lid: { height: .35, below: 5.5, thumb: [35, 40], finger: [60, 25], opposed: 155 },
   wrap: { thumb: [45, 40], finger: [55, 25], opposed: 110, slope: 35, level: 30 },
 };
-export function gripFaults({ digits, opposed }, kind) {
+const kindOf = ({ style, part }) => style === 'wrap' ? 'wrap' : part.radius < .02 ? 'cap' : 'lid';
+
+// Everything about the hold of one hand in this frame that does not look like
+// a hold. Empty for a good one.
+export function gripFaults(human, side, { fits }, frame) {
+  const { spec, load } = fits.find(fit => fit.side === side), { part } = spec;
+  const { digits, opposed } = gripPads(human, side, part, part.fixed ? frame.fixed : frame.moving, load.map(d => DIGITS[d]), frame.hands[side].values);
+  return faultsOf({ digits, opposed }, kindOf(spec));
+}
+
+export function faultsOf({ digits, opposed }, kind) {
   const limit = LIMITS[kind], faults = [];
   const over = (what, value, most) => { if (most !== undefined && value > most) faults.push(`${what} ${value.toFixed(value < 1 ? 2 : 0)} > ${most}`); };
   const under = (what, value, least) => { if (value < least) faults.push(`${what} ${value.toFixed(0)} < ${least}`); };

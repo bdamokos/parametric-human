@@ -506,7 +506,7 @@ export function planManipulation(human, object, options = {}) {
       model.apply(values);
       // The nib and the screw thread constrain the wrist. Once the lid
       // clears the neck, let it follow the hand without raising the elbow.
-      const threaded = fit.narrow && keep && (move.lifted * object.motion.rise < clearance || setDown && t > placed - .36);
+      const threaded = spec.style === 'cap' && keep && (move.lifted * object.motion.rise < clearance || setDown && t > placed - .36);
       const turning = wall && (!spec.highLock || progress === 1);
       // A small wrist error lifts the thumb off a table knife or moves
       // the far end of a long utensil clear of the lips.
