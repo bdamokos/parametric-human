@@ -6,25 +6,28 @@ import { clamp } from './vectors.mjs';
 const { atan2, cos, hypot, max, min, PI, sin, tan } = Math;
 export const wrap = a => atan2(sin(a), cos(a));
 
-// From the middle of the ring to the hips, by the number of people.
+// From the middle of the ring to the hips, by the number of people at a party.
 const RING = [0, .44, .44, .54, .61, .66, .67, .93, 1];
 // How much further apart than friends other people stand.
 export const RELATIONS = { close: .85, friends: 1, acquaintances: 1.12, strangers: 1.25 };
 // Every decibel of noise brings two who stand 2 cm closer, from the level of a
-// living room on, until shoulders are in the way.
-const QUIET = 60, CLOSER = .01;
-// Two face to face stay this far apart, unless it is loud.
+// living room on, until shoulders are in the way. A party is this loud.
+const QUIET = 60, PARTY = 72, CLOSER = .01;
+const quieter = noise => CLOSER * (PARTY - max(QUIET, noise));
+// Two face to face stay this far apart at a party.
 const FACES = .8;
-export const faceToFace = ({ relation = 'friends', noise = QUIET } = {}) => FACES * RELATIONS[relation] - 2 * CLOSER * max(0, noise - QUIET);
+export const faceToFace = ({ relation = 'friends', noise = QUIET } = {}) => FACES * RELATIONS[relation] + 2 * quieter(noise);
 // Nobody looks up or down more steeply at a face than this for long.
 const STEEP = tan(35 * PI / 180);
 // Room between a head and the line on which two others look at each other.
 const SEEN = .18;
 // Air between two shoulders, and behind a back.
 const AIR = .04, BEHIND = .12;
+// Half the width of somebody of middling build, elbows included.
+const SHOULDER = .26;
 
 export const ringRadius = (n, { relation = 'friends', noise = QUIET } = {}) =>
-  max(.8 * RING[2], RING[n] * RELATIONS[relation] - CLOSER * max(0, noise - QUIET));
+  max(.8 * RING[2], RING[n] * RELATIONS[relation] + quieter(noise));
 
 // Point and distance to whatever keeps people away: a wall as a line with its
 // free side on the left of its direction, a round or square table, a way that
@@ -53,7 +56,8 @@ export function outOf({ from, to, wide = 0, x, z, radius, size, yaw = 0 }, p, ro
  * Let `members` settle around a middle. Each has a place { x, z }, `half` and
  * `behind`, the room their body takes to the side and to the back, `eyes`, the
  * height of the eyes, and `loose`, how much further out they like to stand than
- * the others, and `wide`, their share of the ring. Those who feel no pressure
+ * the others, `deep`, the metres that their belly takes, and `wide`, their share
+ * of the ring. Those who feel no pressure
  * stay where they are. `arc` is the part of the ring they use in radians, open
  * towards `open`, `fixed` holds the middle at a table, and `pair` is how close
  * two come who face each other. Returns the middle and a place for each with the
@@ -65,14 +69,14 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
   // Some take more of the ring than others.
   const loose = share * min(1 / 3, 1.2 / n);
   const wide = 2 * members.reduce((sum, m) => sum + m.wide, 0) / n;
-  const apart = (a, b) => max(a.half + b.half + AIR, n === 2 && whole ? pair : 0, .82 * min(chord, 1), Math.abs(a.eyes - b.eyes) / STEEP);
+  const apart = (a, b) => max(a.half + b.half + AIR, n === 2 && whole ? pair : 0, .82 * min(chord, 1) + a.half + b.half - 2 * SHOULDER, Math.abs(a.eyes - b.eyes) / STEEP);
   for (let k = 0; k < rounds; k++) {
     const angle = p.map(q => atan2(q.x - c.x, q.z - c.z)), push = p.map(() => [0, 0]);
     const add = (i, x, z, w = 1) => { push[i][0] += w * x; push[i][1] += w * z; };
     const drift = [0, 0];
     // On the ring, each at their own distance.
     p.forEach((q, i) => {
-      const d = hypot(q.x - c.x, q.z - c.z) || 1e-6, off = radius * members[i].loose - d, ux = (q.x - c.x) / d, uz = (q.z - c.z) / d;
+      const d = hypot(q.x - c.x, q.z - c.z) || 1e-6, off = radius * members[i].loose + members[i].deep - d, ux = (q.x - c.x) / d, uz = (q.z - c.z) / d;
       add(i, ux * off, uz * off, .5);
       drift[0] -= ux * off / n;
       drift[1] -= uz * off / n;

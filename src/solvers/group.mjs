@@ -3,7 +3,7 @@
 // Planned once from the outlines and a seed. Every question about a second is
 // answered from the plan, in any order.
 import { randomOf } from './conversation-timing.mjs';
-import { asidesOf, company, EYES, follow, followed, HEAD, HEAD_SHARE, LAG, leaning, planGlances, planLeans, planShifts, planTurns, trunkFor } from './group-attention.mjs';
+import { asidesOf, bowFor, company, EYES, follow, followed, HEAD, HEAD_SHARE, LAG, leaning, planGlances, planLeans, planShifts, planTurns, trunkFor } from './group-attention.mjs';
 import { faceToFace, gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
 import { planRests } from './group-table.mjs';
 import { depth, halfWidth } from './outline.mjs';
@@ -18,10 +18,18 @@ const SHAPES = { circle: {}, facing: {}, corner: { arc: 90, wider: 1.4 }, side: 
 const STEP = .1, TURN = 30 * DEG;
 // Where a gap is wide enough, this many of ten newcomers just stand in it.
 const FITS = .6;
+// The eyes of somebody of middling height who stands, and how far their belly reaches.
+const EYE = 1.58, BELLY = .17;
 // Air that has to stay between two people while they move, and as they stand.
 const AIR = .006, SPARE = .05;
 // Somebody who comes within this many metres of the ring is noticed.
 const NOTICE = 1.2;
+// One leg carries, the other foot points out more.
+function toesOf(seed) {
+  const random = randomOf(seed, 'toes'), held = 2 + 7 * random(), free = 10 + 16 * random();
+  return random() < .5 ? { left: held, right: free } : { left: free, right: held };
+}
+
 const PERSON = ['arrive', 'from', 'leave', 'to'];
 
 /**
@@ -48,9 +56,14 @@ export function planGroup(plan) {
   const table = obstacles.find(({ table }) => table), fixed = !!table && hypot(table.x - middle.x, table.z - middle.z) < .3;
   // How somebody stands in a group, drawn once.
   const bell = () => (random() + random() + random() - 1.5) / 1.5;
-  const members = people.map((person, i) => {
-    const { outline } = person, { front, behind } = depth(outline);
-    return { i, person, half: (outline.rides ? 1 : .92) * halfWidth(outline), front, behind, eyes: .935 * outline.head.high, loose: 1 + .28 * min(1, 4 / people.length) * bell(), wide: 1 + .5 * bell(), off: 25 * DEG * bell(), slow: .5 + .5 * random(), wheels: !!outline.rides };
+  const members = people.map((given, i) => {
+    const person = given.outline.rides || given.outline.grips || given.support ? given : { ...given, toes: given.toes ?? toesOf(given.seed ?? i) };
+    const { outline } = person, { front, behind } = depth(outline), { trunk, hips } = outline, eyes = .935 * outline.head.high, stands = !outline.rides && !outline.grips;
+    return { i, person, half: (outline.rides ? 1 : .92) * halfWidth(outline), front, behind, eyes,
+      // The tall and the stout keep more room in front of them, a child less.
+      loose: (stands ? clamp(eyes / EYE, .9, 1.15) : 1) * (1 + .28 * min(1, 4 / people.length) * bell()), deep: stands ? max(0, max(trunk.z + trunk.r, hips.z + hips.r) - BELLY) : 0,
+      // More of the ring for a chair, so that nobody's back is in front of it.
+      wide: (outline.rides ? 1.4 : 1) * (1 + .5 * bell()), off: 25 * DEG * bell(), slow: .5 + .5 * random(), wheels: !!outline.rides };
   });
   // Some groups stand closer than others.
   const close = max(.9, 1 + .22 * bell());
@@ -507,7 +520,7 @@ const roomAt = ({ room }, t) => {
   return room[k] + (next - room[k]) * smoothstep(x - k);
 };
 
-const ELSEWHERE = { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0, lean: 0, tilt: 0 };
+const ELSEWHERE = { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0, lean: 0, tilt: 0, bow: 0 };
 // How far eyes, head and trunk of person `i` turn against the feet. `ahead` is
 // where the way alone would have the face, in radians to the right.
 function attend(plan, i, t, own) {
@@ -519,16 +532,17 @@ function attend(plan, i, t, own) {
   const value = g => aim(plan, i, g, t, own);
   const eyes = follow(list, t, { lag: LAG.eyes, long: g => EYES(g.angle), value });
   const head = follow(list, t, { lag: LAG.head, long: g => HEAD(g.angle), value: g => value(g).map(x => x * (g.away ? .55 * HEAD_SHARE : HEAD_SHARE)) });
-  const trunk = follow(list, t, { lag: LAG.trunk, long: g => .5 + HEAD(g.angle), value: g => [g.away ? 0 : trunkFor(value(g)[0], g.near)] });
+  const trunk = follow(list, t, { lag: LAG.trunk, long: g => .5 + HEAD(g.angle), value: g => g.away ? [0, 0] : [trunkFor(value(g)[0], g.near), bowFor(value(g)[1])] });
   const now = list.findLast(({ at }) => at <= t) ?? list[0], [lean, tilt] = leaning(plan.leans[i], t).map(x => x * free);
-  return { looksAt: free > .5 ? now.to ?? null : null, free, ahead: own.head ?? own.yaw, eyes: eyes.map(x => x * free), head: head.map(x => x * free), trunk: trunk[0] * free * roomAt(track, t), lean, tilt };
+  return { looksAt: free > .5 ? now.to ?? null : null, free, ahead: own.head ?? own.yaw, eyes: eyes.map(x => x * free), head: head.map(x => x * free), trunk: trunk[0] * free * roomAt(track, t), lean, tilt, bow: trunk[1] * free };
 }
 
 /**
  * Person `i` at a second, or null when they aren't there: the state of their
  * feet as from `trackAt`, whether they speak, whom they look at, and how far
  * eyes, head and trunk turn against the feet, in degrees to the left and down.
- * `lean` is how far they lean in and `tilt` how far the head tilts to the left.
+ * `lean` is how far they lean in, `tilt` how far the head tilts to the left and
+ * `bow` how far they bend to somebody who sits or is small.
  */
 export function sampleGroup(plan, i, t) {
   const own = trackAt(plan.people[i], t);

@@ -9,12 +9,12 @@ import { DEG } from './vectors.mjs';
 import { handsOf, waitAt } from './waiting.mjs';
 
 // What a person's steps are planned with.
-export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth }) => ({ legLength, profile, variability, walker, stanceWidth, stepWidth });
+export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth, toes }) => ({ legLength, profile, variability, walker, stanceWidth, stepWidth, ...toes && { toes } });
 
 // `walks` are { start, plan }, in order of time. Before the first one the
 // person stands where it begins.
 export function createTrack(person, { x, z, yaw = 0 }) {
-  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ ...legsOf(person), startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
+  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ ...legsOf(person), startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false, ...person.toes && { short: (person.toes.left < person.toes.right ? -1 : 1) * shortOf(person.seed ?? 0) } });
   return { person, walks: [{ start: -Infinity, plan: rest }], from: -Infinity, until: Infinity, placed: new Map() };
 }
 

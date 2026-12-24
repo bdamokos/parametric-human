@@ -42,7 +42,9 @@ Plan once, then ask for any second in any order. The same people and seed give t
 
 A person with `arrive` and `from` walks up from there at that second. One with `leave` and `to` takes leave.
 
-Shoulders decide where there is little room: a ring is never so small that people touch. It widens on the side of a chair or a pram until the heads lie on one curve. Somebody much shorter gets a little more distance to the tallest, so that neither has to look up steeply.
+In a quiet room four friends stand 0.9 to 1.2 m from their neighbours, tall and stout people a little further out. Shoulders decide where there is little room: a ring is never so small that people touch. It widens on the side of a chair or a pram until the heads lie on one curve. Somebody much shorter gets a little more distance to the tallest, so that neither has to look up steeply. Those beside a wheelchair leave it a wider gap, so that nobody's back is in front of it.
+
+Everybody rests on one leg, and the other foot points out further. The seed decides how, or give a person `toes: { left, right }` in degrees.
 
 ## Coming and going
 
@@ -64,6 +66,7 @@ Whoever leaves says so with the body first: half a step back and a turn away, th
 | `eyes`, `head` | How far the look and the head turn against the feet, `[yaw, pitch]` in degrees to the left and down |
 | `trunk` | How far the shoulders follow, in degrees to the left |
 | `lean`, `tilt` | How far the trunk leans forward and the head tilts to the left shoulder, in degrees |
+| `bow` | How far the trunk bends to somebody who sits or is small, in degrees |
 
 Eyes go first, then the head, then, for a look far to the side, the shoulders. The feet stay until somebody has to move anyway. Heads and shoulders keep following the talk during small steps.
 
@@ -72,6 +75,8 @@ Among four or more, two neighbours now and then talk aside for a few seconds. Th
 Whoever takes the floor sometimes moves their weight to the other leg, and sometimes a few of the others do the same a little later, never all of them. `plan.shifts[i]` lists these as `{ at, until }`. `plan.rests[i]` lists the hands on a table, `{ at, until, side }`. A hand leaves it for a gesture and before a step.
 
 Listeners don't stand like statues either. They lean in a little or back, tilt the head and settle anew every few seconds, each at their own moments, and the whole body sways slightly all the time. `plan.leans[i]` lists the settling. A double in a crowd turns head and shoulders but doesn't lean.
+
+What their hands do comes from [`planStanding`](life.md): arms crossed, hands clasped, a hand in a pocket or on the strap of a bag. Pass it as `standing` with `uses: 1` for one such habit or `uses: 2` for two in turn, each kept for about half a minute.
 
 ## Words and gestures
 
@@ -99,8 +104,8 @@ People who talk together keep a space between them that each can reach and look 
 
 | What | Value | From |
 | --- | --- | --- |
-| From the middle to the hips | 0.44, 0.44, 0.54, 0.61, 0.66, 0.67 and 0.93 m for 1 to 7 people, as friends | [Hedayati et al. 2020](https://arxiv.org/abs/2008.07668), from the SALSA recordings. 1 m for eight is chosen. |
-| Noise | 1 cm less radius, so 2 cm less between two, for each decibel | [Miles et al. 2023](https://doi.org/10.1038/s41598-023-47396-y). The start at 60 dB is chosen. |
+| From the middle to the hips | 0.44, 0.44, 0.54, 0.61, 0.66, 0.67 and 0.93 m for 1 to 7 people, as friends | [Hedayati et al. 2020](https://arxiv.org/abs/2008.07668), from the SALSA recordings of a party. Taken as 72 dB, which is chosen like the 1 m for eight. |
+| Noise | 1 cm less radius, so 2 cm less between two, for each decibel | [Miles et al. 2023](https://doi.org/10.1038/s41598-023-47396-y). Chosen: it holds from 60 dB on, so a quiet ring is 12 cm wider than at the party. |
 | Relation | Friends stand closer than strangers | [Willis 1966](https://doi.org/10.3758/BF03328362) for the order. The factors 0.85, 1, 1.12 and 1.25 are chosen. |
 | Listeners look over to the next speaker | Six in ten before the turn ends | [Holler and Kendrick 2015](https://doi.org/10.3389/fpsyg.2015.00098) |
 | Listeners look at the speaker, speakers at the one they talk to | In a group about 65% and 48% of the time, in a pair 80% and 56% | [Vertegaal et al. 2001](https://doi.org/10.1145/365024.365119) measured 62% and 40% in groups. The shares for a pair are chosen. |
@@ -111,7 +116,9 @@ People who talk together keep a space between them that each can reach and look 
 | Feet stay with the group meanwhile | Shoulders turn half of the way to the other | [Schegloff 1998](https://conversationanalysis.org/mp-files/body-torque.pdf): the lower body is the home to which head and trunk come back. The half is chosen. |
 | Weight moves to the other leg as a turn begins | For 27% of the turns, within 2.5 s | [Cassell et al. 2001](https://aclanthology.org/P01-1016/). That four in ten spread to others, one or two seconds apart, is chosen. |
 | Lean of a listener, tilt of the head | Up to 8° around a slight forward lean, up to 12° | Chosen |
+| Bend to somebody lower | 0.4° for each degree beyond 6° that they look down, up to 10° | Chosen |
+| Feet point out | 2 to 9° for the leg that carries, 10 to 26° for the other | Chosen around the 14° between both feet of [McIlroy and Maki 1997](https://doi.org/10.1016/S0268-0033%2896%2900040-X), wider for the free foot |
 | Newcomers who take a gap as it is | 6 of 10, where it is wide enough | Chosen |
 | How uneven the ring stays | Gaps up to a third wider or narrower than an equal share, less from five people on | Chosen |
-| Two face to face | At least 0.8 m from hip to hip as friends | Chosen just beyond the close half of personal distance, 0.76 m in Hall 1966 |
+| Two face to face | At least 0.8 m from hip to hip as friends at a party, 1.04 m in quiet | Chosen just beyond the close half of personal distance, 0.76 m in Hall 1966 |
 | Somebody who comes is noticed | 1.2 m from the ring | The end of personal distance in Hall 1966 |

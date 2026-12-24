@@ -197,6 +197,8 @@ export const HEAD_SHARE = .69;
 // head does it alone. For a talk aside the shoulders turn to the other, while the
 // feet stay with the group.
 export const trunkFor = (angle, near) => near ? ASIDE.trunk * angle : Math.sign(angle) * .35 * Math.max(0, Math.abs(angle) - 30);
+// Whoever looks down at somebody who sits or is small bends to them a little.
+export const bowFor = angle => Math.min(10, .4 * Math.max(0, angle - 6));
 
 /**
  * Follow a list of goals: each takes over from the last from `goal.at + lag` on,

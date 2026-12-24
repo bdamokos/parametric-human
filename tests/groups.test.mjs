@@ -69,6 +69,43 @@ test('a wheelchair user and a child stand in the ring like everybody else', () =
   }
 });
 
+test('neighbours leave each other room, and less of it in noise', () => {
+  const apart = options => {
+    const gaps = [];
+    for (let seed = 1; seed <= 6; seed++) {
+      const { people } = planGroup({ people: cast([man, woman, man, woman]), duration: 3, seed, ...options }), at = people.map(track => trackAt(track, 0));
+      // The two nearest of each.
+      for (const p of at) gaps.push(...at.filter(o => o !== p).map(o => Math.hypot(p.x - o.x, p.z - o.z)).sort((a, b) => a - b).slice(0, 2));
+    }
+    return gaps.sort((a, b) => a - b)[gaps.length >> 1];
+  };
+  const calm = apart(), loud = apart({ noise: 75 });
+  assert.ok(calm > .9 && calm < 1.25, `friends in a quiet room stand ${calm.toFixed(2)} m apart`);
+  assert.ok(loud < calm - .1, `${loud.toFixed(2)} m in noise and ${calm.toFixed(2)} m without`);
+});
+
+test('people who stand bend to somebody who sits and leave the space before them free', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const seated = { ...chair, outline: { ...chair.outline, head: { high: 1.3 } } }, plan = planGroup({ people: cast([man, seated, woman, man, woman]), turns: [{ speaker: 1, at: 1, until: 9 }], duration: 10, seed });
+    const at = plan.people.map((_, i) => sampleGroup(plan, i, 5)), sits = at[1];
+    const bows = [0, 2, 3, 4].map(i => Math.max(...[2, 3, 4, 5, 6, 7, 8].map(t => sampleGroup(plan, i, t).bow)));
+    assert.ok(Math.min(...bows) > 2, `they bend by ${bows.map(b => b.toFixed(1))} degrees (seed ${seed})`);
+    for (const [i, p] of at.entries()) if (i !== 1) for (const [k, o] of at.entries()) if (k !== 1 && k !== i) {
+      const dx = p.x - sits.x, dz = p.z - sits.z, l = Math.hypot(dx, dz), along = ((o.x - sits.x) * dx + (o.z - sits.z) * dz) / l, off = Math.abs((o.x - sits.x) * dz - (o.z - sits.z) * dx) / l;
+      assert.ok(along < 0 || along > l || off > .4, `person ${k} hides ${i} from the one who sits, ${off.toFixed(2)} m beside the line (seed ${seed})`);
+    }
+  }
+});
+
+test('feet do not stand parallel, and stay out after a small step', () => {
+  const { people } = planGroup({ people: cast([man, woman, man]), duration: 60, seed: 2 });
+  assert.ok(people.some(({ walks }) => walks.length > 1), 'nobody makes a step');
+  for (const { walks, person } of people) for (const { plan: { feet, targetYaw } } of walks) for (const [side, sign] of [['left', 1], ['right', -1]]) {
+    const out = sign * (targetYaw - feet[side].yaw) * 180 / Math.PI;
+    assert.ok(Math.abs(out - person.toes[side]) < .01, `the ${side} foot points out by ${out.toFixed(1)} degrees instead of ${person.toes[side].toFixed(1)}`);
+  }
+});
+
 test('eight people keep to one ring, so that they see each other', () => {
   let spread = 0;
   for (let seed = 1; seed <= 10; seed++) {

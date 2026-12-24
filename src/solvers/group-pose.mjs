@@ -154,6 +154,14 @@ const wander = (t, seed) => {
   return { x: drift(140), z: drift(141) };
 };
 
+// In company hands rarely just hang: they stay with whatever they do for tens of
+// seconds. The leg that carries is the one whose foot points ahead.
+function atEase(standing, { toes }) {
+  if (!standing) return standing;
+  const busy = standing.ways?.filter(Boolean) ?? [], leg = toes && Math.sign(toes.right - toes.left);
+  return { ...standing, ...busy.length && { ways: busy }, ...leg && { habit: leg * max(.35, abs(standing.habit)) } };
+}
+
 /**
  * Draw `human` as person `i` of a plan from `planGroup`. Trunk, head and eyes
  * follow the talk, while they stand and through every small step. The options
@@ -164,8 +172,8 @@ const wander = (t, seed) => {
  * are planned when it is first drawn, or before that with `await draw.prepare()`,
  * which works between frames like `prepareArmMotion`.
  */
-export function createGroupActor(human, plan, i, { conversation, ...options } = {}) {
-  const track = plan.people[i], said = conversation && talk(human, plan, i, conversation);
+export function createGroupActor(human, plan, i, { conversation, standing, ...rest } = {}) {
+  const track = plan.people[i], options = { ...rest, standing: atEase(standing, track.person) }, said = conversation && talk(human, plan, i, conversation);
   // A conversation brings small postures of its own.
   const calm = said ? .5 : 1, load = otherLeg(track, plan.shifts[i], options), seed = track.person.seed ?? 0, lean = t => {
     const { x, z } = wander(t, seed), own = said?.lean(t) ?? { x: 0, z: 0 };
@@ -186,9 +194,9 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
       return { at, frame };
     };
     if (!turned) return keep();
-    const { head, trunk, free, ahead: way, lean, tilt } = turned, { yaw } = at;
+    const { head, trunk, free, ahead: way, lean, tilt, bow } = turned, { yaw } = at;
     // Hands on wheels keep the shoulders where they are.
-    const held = outline.rides || track.person.support || outline.grips, round = held ? 0 : trunk, bent = held ? 0 : calm * lean;
+    const held = outline.rides || track.person.support || outline.grips, round = held ? 0 : trunk, bent = held ? 0 : calm * lean + bow;
     const hold = round || bent ? holdHands(human, frame.handUse) : null;
     // They lean to where the shoulders face.
     side.set(cos(yaw - round * DEG), 0, sin(yaw - round * DEG));
