@@ -101,8 +101,17 @@ for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind o
     for (const human of [bare, plain, dressed, flat]) human.dispose();
   });
   await t.test('film gets the whole form as one closed surface, without the shade of the screen', () => {
-    const human = make({}, { level: 'preview' }), { near } = around(human), part = describeFigure(human).meshes.find(m => m.name.startsWith('LOD0_body'));
+    const human = make({}, { level: 'preview' }), figure = describeFigure(human), part = figure.meshes.find(m => m.name.startsWith('LOD0_body'));
     assert.ok(part, 'the body is exported');
+    assert.ok(figure.bounds.flat().every(Number.isFinite), 'every corner of a face exists');
+    const { position } = part, count = position.length / 3, near = new Set();
+    assert.ok(count < 18000 && part.normal.length === position.length && part.uv[0].length === 2 * count, 'only the corners in use');
+    let best = 1, at = 0;
+    for (let i = 0; i < count; i++) {
+      const d = Math.hypot(part.uv[0][2 * i] - .3805, part.uv[0][2 * i + 1] - .4363);
+      if (d < best) [best, at] = [d, i];
+    }
+    for (let i = 0; i < count; i++) if (Math.hypot(...[0, 1, 2].map(k => position[3 * i + k] - position[3 * at + k])) < .03) near.add(i);
     const edges = new Map();
     for (let f = 0; f < part.index.length; f += 3) for (let k = 0; k < 3; k++) {
       const a = part.index[f + k], b = part.index[f + (k + 1) % 3];

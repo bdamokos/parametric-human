@@ -396,7 +396,17 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
       if (sets) part.strands = [sets].flat().map(set => strandSet(mesh, set, surface, triangles));
     }
     if (modelled) {
-      const cut = values => values.subarray(0, modelled * values.length / attributes.position.count);
+      // The faces round a navel also use some of the corners that were added.
+      const added = [...new Set(index)].filter(i => i >= modelled).sort((a, b) => a - b), moved = new Map(added.map((i, k) => [i, modelled + k]));
+      index.forEach((i, k) => { if (i >= modelled) index[k] = moved.get(i); });
+      const cut = values => {
+        const size = values.length / attributes.position.count, own = values.subarray(0, modelled * size);
+        if (!added.length) return own;
+        const out = new values.constructor(own.length + added.length * size);
+        out.set(own);
+        added.forEach((i, k) => out.set(values.subarray(i * size, (i + 1) * size), own.length + k * size));
+        return out;
+      };
       for (const key of ['position', 'normal', 'rest']) part[key] = cut(part[key]);
       for (const key in part.uv) part.uv[key] = cut(part.uv[key]);
       for (const entry of [part.color, ...Object.values(part.attributes)]) if (entry) entry.data = cut(entry.data);

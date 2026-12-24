@@ -59,8 +59,8 @@ function outline({ a, b, bar, hood }, f) {
   if (!bar) return oval;
   // A T: one flat arch over the upright cleft, which narrows quickly below its arms.
   const up = (hood < 0 ? -1 : 1) * sin(f), arm = (a + 5) * bar;
-  const top = arm / hypot(cos(f), up * arm / (.42 * b)), arch = up > 0 ? top : arm * bump(Math.asin(-up), 0, .24);
-  return (((1 - .55 * bar * smoothstep(up, -.1, .3)) * oval) ** 4 + arch ** 4) ** .25;
+  const top = arm / hypot(cos(f), up * arm / (.42 * b)), arch = up > 0 ? top : arm * bump(Math.asin(-up), 0, .3);
+  return (((1 - .55 * bar * smoothstep(up, -.1, .3)) * oval) ** 3 + arch ** 3) ** (1 / 3);
 }
 
 // The rings of the profile in the direction f: [to the side, up, out], in millimetres.
@@ -69,14 +69,15 @@ function rings(shape, f, ring, seed) {
   const { a, b, depth, button: p, hood, rim } = shape, c = cos(f), s = sin(f), A = outline(shape, f), free = ring / hypot(c, s / TALL), end = RINGS * free;
   const up = hood < 0 ? -1 : 1, above = r => smoothstep(up * s * r / b, -.6, 1), cover = abs(hood) * mostCover(b) * (1 - .35 * shape.bar), over = above(A), low = smoothstep(-up * s, -.5, .9);
   // Folds of the scar run up the walls from the floor.
-  const knot = .6 * cos(2 * f + seed) + .5 * cos(3 * f + 2.3 * seed), folds = 1 + .07 * cos(3 * f + 1.7 * seed) + .05 * cos(5 * f + .6 * seed);
+  const knot = cos(2 * f + seed) + .8 * cos(3 * f + 2.3 * seed), folds = 1 + .11 * cos(3 * f + 1.7 * seed) + .08 * cos(5 * f + .6 * seed);
   // A slit opens into a rounder pocket.
   const pocket = folds * lerp(A, 1 / hypot(c / max(a, .62 * b), s / max(.8 * b, .7 * a)), .75), lift = .22 * b * up;
-  // Above, the skin turns in sharply. Below, it slopes in.
-  const cup = [[0, lift, 2.2 - depth], [.4 * pocket, lift, 1.1 * knot + .4 - depth], [.88 * pocket, .7 * lift, (.16 * low - .95) * depth], [1.02 * lerp(A, pocket, .6), .1 * lift, (.2 * low - .6) * depth],
-    [A, 0, -(.16 + .05 * low) * depth - .4], [A + 2.2, 0, rim - .9 - .5 * low]];
-  const wide = max(4.4, .9 * A), uneven = 1 + .1 * cos(f + 1.3 * seed), dome = 1 + 5 * p;
-  const out = [[0, 0, .86 * dome], [.44 * wide * uneven, 0, .9 * dome + .8 * knot], [.84 * wide * uneven, 0, .5 * dome + .7 * knot], [1.04 * wide, 0, -.9], [1.2 * wide + .4, 0, -1.9], [1.35 * wide + 2.2, 0, -.5]];
+  // Above, the skin turns in sharply. Below, it rolls over a round lip and slopes to the floor.
+  const slope = 1 - .3 * low, lip = 2.2 + 1.3 * low;
+  const cup = [[0, lift, 2.2 - depth], [.4 * pocket, lift, 1.1 * knot + .4 - depth], [.88 * pocket * slope, .7 * lift, (.3 * low - .95) * depth], [lerp(A, pocket, .6) * (1.02 - .22 * low), .1 * lift, (.27 * low - .6) * depth],
+    [A * (1 - .04 * low), 0, -(.16 + .05 * low) * depth - .4], [A + lip, 0, rim - .9 - .4 * low]];
+  const wide = max(4.4, .9 * A), uneven = 1 + .13 * cos(f + 1.3 * seed) + .07 * cos(3 * f + seed), dome = 1 + 4.4 * p;
+  const out = [[0, 0, .5 * dome], [.44 * wide * uneven, 0, .95 * dome + .9 * knot], [.84 * wide * uneven, 0, .5 * dome + .6 * knot], [1.04 * wide, 0, -.9], [1.2 * wide + .4, 0, -1.9], [1.35 * wide + 2.2, 0, -.5]];
   const k = smoothstep(p, 0, 1), list = cup.map((ring, i) => ring.map((v, j) => lerp(v, out[i][j], k)));
   // From there the skin is drawn in evenly.
   const edge = list[5][0];
@@ -89,7 +90,7 @@ function rings(shape, f, ring, seed) {
   });
   const place = ([r, v, h]) => [r * c, r * s + v, h], at = list.map(place), far = i => [i * free * c, i * free * s, 0];
   // Through the middle, which is as high from every side, to the ring on the other side.
-  const level = lerp(1.6 - depth, .873 * dome, k);
+  const level = lerp(1.6 - depth, .65 * dome, k);
   at[0][2] = 1.5 * level - .5 * at[1][2];
   at.unshift(place([-list[1][0], list[1][1], list[1][2]]));
   at.push(far(8), far(9), far(10));
@@ -293,7 +294,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     if (!shade || deep < .1) continue;
     // Light that reaches the wall is passed on between the walls, and gets redder each time.
     const sky = lerp(1, max(.07, opening(shape, a, b, h, du.toArray())), smoothstep(deep, .9 - .8 * shape.button, 4 - 1.6 * shape.button));
-    [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * sky / (1 - min(.75, .85 * skin[k]) * (1 - sky))));
+    [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * sky / (1 - min(.75, .85 * skin[k]) * (1 - sky)) * (skin[k] / skin[0]) ** (.4 * (1 - sky))));
     shade.changed = true;
   }
   position.needsUpdate = normal.needsUpdate = true;
