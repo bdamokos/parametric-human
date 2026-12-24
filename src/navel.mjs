@@ -225,9 +225,11 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
   // Clothes over it hide what it would show.
   const { array } = geometry.index, close = new Set(near.filter(i => at(points, i, p).distanceTo(c) < .02));
   if (!array.some(i => close.has(i))) return [];
+  // Midpoints of subdivision crowd round the navel, so the vertices of the base decide on its surroundings.
+  const ours = near.filter(i => i < (sourceVertexCount ?? position.count));
   // Skin at a hem is drawn in under the cloth. It stays where it is, and an edge
   // that crosses the opening leaves no room for one.
-  const hem = !full || full === position ? [] : near.filter(i => [0, 1, 2].some(k => position.getComponent(i, k) !== full.getComponent(i, k)));
+  const hem = !full || full === position ? [] : ours.filter(i => [0, 1, 2].some(k => position.getComponent(i, k) !== full.getComponent(i, k)));
   if (hem.some(i => at(points, i, p).distanceTo(c) < .014)) return [];
   // The belly round the navel as a smooth surface over the plane that touches it.
   const ringed = list => list.filter(([u, v]) => hypot(u, v / TALL) > 13 && hypot(u, v) < 52);
@@ -235,8 +237,6 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
   y.set(0, 1, 0);
   n.set(0, 0, 1);
   const local = i => (at(points, i, p).sub(c), [1000 * p.dot(x), 1000 * p.dot(y), 1000 * p.dot(n)]);
-  // Midpoints of subdivision crowd round the navel, so the vertices of the base decide.
-  const ours = near.filter(i => i < (sourceVertexCount ?? position.count));
   let Q = surfaceThrough(ringed(ours.map(local)));
   n.set(-(Q(.5, 0) - Q(-.5, 0)), -(Q(0, .5) - Q(0, -.5)), 1).normalize();
   y.addScaledVector(n, -y.dot(n)).normalize();
@@ -260,7 +260,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     place(u, v, o);
     return out.set(o[0], o[1], Q(o[0], o[1]) + o[2]);
   };
-  const hems = hem.map(local), clear = max(12, 1.9 * abs(shape.shift)), beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
+  const hems = hem.map(local), clear = max(14, 1.9 * abs(shape.shift)), beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
   for (const i of near) {
     const [u, v, w] = local(i), rho = hypot(u, v / TALL) / ring;
     if (rho > 11 && hypot(u, v) > 62) continue;

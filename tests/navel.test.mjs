@@ -65,7 +65,8 @@ function around(human, reach = .034) {
     if (!t.every(i => near.has(i))) continue;
     const [a, b, d] = t.map(p), u = b.map((v, k) => v - a[k]), v = d.map((w, k) => w - a[k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], size = Math.hypot(...n) / 2;
     area += size;
-    longest = Math.max(longest, Math.hypot(...u));
+    // Further out the base has long faces of its own.
+    if (t.every(i => Math.hypot(...p(i).slice(0, 2)) < 21)) longest = Math.max(longest, Math.hypot(...u));
     if (t.reduce((sum, i) => sum + n[0] * normal.getX(i) + n[1] * normal.getY(i) + n[2] * normal.getZ(i), 0) < 0) turned += size;
   }
   return { mesh, points, near, p, turned: turned / area, longest, depth: Math.max(...[...near].map(i => p(i)[2])) - Math.min(...[...near].map(i => p(i)[2])) };
