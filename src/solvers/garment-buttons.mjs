@@ -45,7 +45,7 @@ function jacket(figure, panel, tail, surface) {
     return { position, ...surface(geometry, mask) };
   }
   const front = patch(mesh, 4, wool, buttons), shirt = patch(layers[0], 4, cotton);
-  const skirt = patch(tail.mesh, 4, quarters);
+  const skirt = patch(tail.mesh, 4, [...quarters, ...seam.flatMap((id, i) => i % 2 ? [] : [id, 0, 0, 0])]);
   const { belt } = panel.data, { lean, into } = tuckedIn(figure, panel, shirt.position);
   const leans = y => lean * (1 - smoothstep(y - belt, .006, .13));
   // The body of the coat runs on under the shirt and gives way with it, a little
@@ -196,7 +196,7 @@ function jacket(figure, panel, tail, surface) {
   // The pattern of the outfit with the fronts drawn fully apart. It is asked
   // for while they are held open, so everything is put back as it was.
   function part(cut) {
-    const cloth = [mesh, layers[0], tail.mesh], parted = new Map(cut), geometries = cloth.map(m => m.geometry.attributes);
+    const cloth = [mesh, layers[0], tail.mesh], parted = new Map(cut), geometries = [...cloth, shell].map(m => m.geometry.attributes);
     const copy = () => geometries.map(({ position, normal }) => [position.array.slice(), normal.array.slice()]);
     const write = kept => geometries.forEach(({ position, normal }, i) => { position.array.set(kept[i][0]); normal.array.set(kept[i][1]); });
     const shown = copy();
