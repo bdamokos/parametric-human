@@ -408,6 +408,8 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
           for (const [digit, gap] of Object.entries(digits))
             assert.ok(gap > -.001, `${side} ${digit} in ${id} by ${-gap} at ${time}`);
         }
+        if (part === 'cap' && open && time >= plan.contact && time <= plan.release)
+          assert.ok(Math.min(gaps.cap.thumb, gaps.cap.index) < .001, 'both fingers leave the cap during the grip change');
         if (!open) {
           if (part === 'cap' && name === 'waterBottle') {
             if (frame.angleDeg < object.motion.strokeDeg)
