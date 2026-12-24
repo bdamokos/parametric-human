@@ -24,7 +24,8 @@ const places = {
   'on open ground': { people: [goes(man, 30, 5, -2), woman, child, comes(chair, 10, -4, 2)] },
   'beside a wall': { people: [woman, goes(man, 30, 4, 2), woman, comes(man, 10, -4, 1)], obstacles: [wall(-.75)] },
   'at a table': { people: [woman, man, goes(woman, 30, 4, 3), comes(man, 10, -4, 1)], obstacles: [{ x: 0, z: 0, radius: .35, table: true }] },
-  'near a doorway': { people: [man, goes(woman, 30, -4, 1.5), woman, comes(man, 10, 4, 1.2)], middle: { x: -.9, z: -.6 }, obstacles: [{ from: { x: -.5, z: -1.4 }, to: { x: -4, z: -1.4 } }, { from: { x: 4, z: -1.4 }, to: { x: .5, z: -1.4 } }], clear: [{ from: { x: 0, z: -2.5 }, to: { x: 0, z: 2.5 }, wide: .9 }] },
+  'near a doorway': { people: [man, goes(woman, 30, -4, 1.5), woman, comes(man, 10, 4, 1.2)], middle: { x: -.9, z: -.6 }, obstacles: [{ from: { x: -.5, z: -1.4 }, to: { x: -4, z: -1.4 } }, { from: { x: 4, z: -1.4 }, to: { x: .5, z: -1.4 } }], clear: [{ from: { x: 0, z: -2.5 }, to: { x: 0, z: 2.5 }, wide: .9 }],
+    passers: [{ person: man, at: 20, from: { x: 0, z: 2.6 }, to: { x: 0, z: -2.7 } }] },
   'with a pram': { people: [pram, woman, comes(man, 10, 4, 1)] },
   'eight of them': { people: [woman, man, woman, man, child, chair, woman, comes(man, 10, 5, 1)], seed: 1 },
 };

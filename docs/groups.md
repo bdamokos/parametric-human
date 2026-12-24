@@ -50,7 +50,7 @@ Where the ring has a wide gap, somebody who comes often just stands in it and no
 
 Whoever leaves says so with the body first: half a step back and a turn away, the face still with the others. The ring closes a few seconds later.
 
-`plan.people[i].moves` lists the steps, `{ at, until, why }`, and `plan.late` whoever found no way in or out. In a narrow place, check `late` and take another seed or more room.
+`plan.people[i].moves` lists the steps, `{ at, until, why }`, and `plan.late` whoever found no way in, out or past. In a narrow place, check `late` and take another seed or more room.
 
 ## Who looks where
 

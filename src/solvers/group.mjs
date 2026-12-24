@@ -378,7 +378,10 @@ export function planGroup(plan) {
 
   function pass(list, { person, from, to }, at) {
     const track = Object.assign(createTrack(person, { ...from, yaw: atan2(from.x - to.x, to.z - from.z) }), { free: 0, moves: [], passes: true });
-    go(track, at, { targetPos: to, waypoints: around(from, to, centre, rim(list, { half: .38 }), list, { half: .38 }) }, { why: 'pass', latest: at + 10, near: others() });
+    // Past the backs, or straight on where that is free and the way round isn't.
+    const ways = [around(from, to, centre, rim(list, { half: .38 }), list, { half: .38 }), []];
+    const gone = [1, 10].some(wait => ways.some(waypoints => go(track, at, { targetPos: to, waypoints }, { why: 'pass', latest: at + wait, near: others() }) !== null));
+    if (!gone) late.push({ person: tracks.length, at, why: 'pass' });
     track.from = at;
     const { start, plan } = track.walks.at(-1);
     track.until = start + (plan.arrival?.start ?? plan.duration);
