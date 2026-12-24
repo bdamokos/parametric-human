@@ -382,13 +382,14 @@ for (const [i, file] of files.entries()) {
     const measure = pose => {
       human.setPose(pose);
       const tops = edges.up.map(list => Math.min(...list.map(height))), open = tops.map((y, j) => edges.low[j] ? y - Math.max(...edges.low[j].map(height)) : 0);
-      return { share: open.filter(x => x > .6).length / open.length, middle: open[columns / 2], lip: tops[columns / 2] };
+      return { share: open.filter(x => x > .6).length / open.length, middle: open[columns / 2], lip: tops[columns / 2], arch: tops[columns / 2] - (tops[columns / 4] + tops[3 * columns / 4]) / 2 };
     };
     const rest = measure({}), a = measure(poseSound('a'));
     for (const [symbol, most] of [['u', .7], ['w', .7], ['ʃ', .75], ['ɔ', .85]]) {
       const m = measure(poseSound(symbol));
       assert.ok(m.middle > 1 && m.share < most * a.share, [symbol, 'opens', m.middle, 'mm over', m.share, 'of the lips, a over', a.share].join(' '));
       if (symbol !== 'ʃ') assert.ok(m.lip < rest.lip, symbol + ' leaves the upper lip up');
+      if (/[uw]/.test(symbol)) assert.ok(m.arch > .5, [symbol, 'leaves a slot under a straight upper lip', m.arch].join(' '));
     }
     human.dispose();
   });

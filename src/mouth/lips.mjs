@@ -293,8 +293,11 @@ export function solveLips(level, weights, jaw, maps) {
   const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
   if (arch) for (let j = 0; j < COLUMNS; j++) {
     const b = beside(j), bend = max(-.8 * open[j], arch * (1 - 1.5 * smooth(.1, .75, b)) * smooth(1, .65, b));
+    // The lower lip follows it, so the opening stays small.
+    const rise = min(.7 * arch, .5 * (open[j] + bend)) * smooth(1, .65, b);
     up[0][j] += bend;
-    open[j] += bend;
+    up[1][j] += rise;
+    open[j] += bend - rise;
   }
   const calm = close.map((v, j) => max(v, .25 * (close[j - 1] ?? v) + .5 * v + .25 * (close[j + 1] ?? v)));
   for (let j = 0; j < COLUMNS; j++) {
