@@ -108,14 +108,34 @@ else for (const [file, uses, recipe] of [
   });
   // At the end of the way there and at the start of the way back.
   const idle = createIdleLife({ seed: 5, standing }), names = ['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r'], { every, ways } = standing, begin = 3.5 - standing.first;
-  let jolt = 0;
+  let jolt = 0, when;
   for (const start of [begin * every + ways[1].seconds - .4, (begin + 1) * every - .1]) for (let i = 0, before = null, speed = null; i < 48; i++) {
     show(human, idle.sample(start + i / 60, { pose: { surfaceY: 0 } }).pose);
     const now = names.map(name => at(human, name)), moved = before && now.map((p, k) => p.clone().sub(before[k]));
-    if (speed) jolt = Math.max(jolt, ...moved.map((d, k) => d.distanceTo(speed[k])));
+    if (speed) moved.forEach((d, k) => { const by = d.distanceTo(speed[k]); if (by > jolt) [jolt, when] = [by, `${names[k]} at ${(start + i / 60 - begin * every).toFixed(2)} s`]; });
     [before, speed] = [now, moved];
   }
-  assert.ok(jolt < .005, `a hand or an elbow jolts by ${1000 * jolt} mm between pictures`);
+  assert.ok(jolt < .005, `${when} jolts by ${1000 * jolt} mm between pictures`);
+  if (uses[0] !== 'crossed') return;
+  // Each arm goes in one go, there and back, and takes another way back: both
+  // let go at once and fall apart sooner than they folded.
+  const { lead, seconds, leaves, sides } = ways[1], chest = human.bones.spine_03, take = (from, long) => {
+    const path = Array.from({ length: Math.ceil(30 * long) }, (_, i) => { show(human, idle.sample(from + i / 30, { pose: { surfaceY: 0 } }).pose); return sides.map(side => chest.worldToLocal(at(human, 'hand_' + side[0]))); });
+    return sides.map((_, k) => path.map(hands => hands[k]));
+  };
+  const there = take(begin * every, lead + seconds + .3), back = take((begin + 1) * every, leaves + .3);
+  assert.ok(leaves < .8 * seconds, `opening takes ${leaves} s, folding ${seconds} s`);
+  for (const [k, side] of sides.entries()) {
+    for (const [name, path] of [['folds', there[k]], ['opens', back[k]]]) {
+      const speed = path.slice(1).map((p, i) => 30 * p.distanceTo(path[i])), most = Math.max(...speed), top = speed.indexOf(most);
+      const stops = [speed.slice(0, top).reverse(), speed.slice(top + 1)].map(list => { let low = most, dip = 0; for (const x of list) { low = Math.min(low, x); dip = Math.max(dip, x - low); } return dip; });
+      assert.ok(Math.max(...stops) < .15 * most, `the ${side} arm ${name} in two goes: ${speed.map(x => x.toFixed(2)).join(' ')}`);
+    }
+    const apart = Math.max(...back[k].map(p => Math.min(...there[k].map(q => p.distanceTo(q)))));
+    assert.ok(apart > .025, `the ${side} arm opens ${1000 * apart} mm from where it folded`);
+  }
+  const starts = back.map(path => path.findIndex(p => p.distanceTo(path[0]) > .02));
+  assert.ok(Math.abs(starts[0] - starts[1]) < 7, `one arm falls ${starts} pictures after the arms let go`);
 });
 
 if (bases) test('people of any build fold their arms one way or another, elbows at their sides', async () => {

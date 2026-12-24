@@ -152,7 +152,10 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
     human.setPose(pose);
     human.root.updateMatrixWorld(true);
     const body = createBodyEnvelope(human.skeleton), outline = body.read([], .5, { legs: false }), n = new Vector3(), { share } = findLap(human.skeleton, undefined, handRest);
-    if (Math.min(share.left, share.right) < .9 || sides.some(([, name]) => [.7, 1].some(share => body.distance(outline, at('upperarm_' + name).lerp(at('lowerarm_' + name), share), n) < .02))) {
+    // The front of a thick jacket holds the wrists off the thighs, and the hands
+    // would stand on their fingertips.
+    const tipped = ([, name]) => { const along = b => at(b + name), drop = (from, to) => Math.asin(from.sub(to).normalize().y) * degrees; return drop(along('hand_'), along('middle_01_')) - drop(along('thigh_'), along('calf_')); };
+    if (Math.min(share.left, share.right) < .9 || use === 'thighs' && Math.max(...sides.map(tipped)) > 15 || sides.some(([, name]) => [.7, 1].some(share => body.distance(outline, at('upperarm_' + name).lerp(at('lowerarm_' + name), share), n) < .02))) {
       delete pose.handRest;
       return together('clasp');
     }
