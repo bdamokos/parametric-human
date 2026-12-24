@@ -15,6 +15,7 @@ const PRESS = .3;       // Pressed lips take this share of their opening to let 
 const SHUT = .065;      // so they meet this long before they part, or HOLD where sounds crowd
 const BRIEF = .1;       // and after a vowel up to this long, which would go under.
 const STRESSED = .8;    // Closing may take this share of a stressed vowel, and all of another.
+const SHARED = .035;    // Seconds that lips closing beside a vowel take from its time to open.
 const LOOKAHEAD = .3;   // Rounding starts this early, if nothing stands in its way.
 const MERGE = .1;       // Lips that close twice within this time stay closed.
 // Lips reach their peak speed at 17 times their travel per second on the way in and
@@ -139,8 +140,9 @@ function averages(sounds, { jaw, lips, round, slow }) {
         weight = sound.glide ? sound.vowel[2] ? 2 : .8 : sound.symbol === 'ə' ? .6 : 1;
         // Stressed syllables open further, and the rest of their word less.
         const accent = sound.stress === 2 ? 1.12 : sound.stress === 1 || !accented.has(sound.word) ? 1 : .85;
-        // A short vowel has no time to open (Lindblom 1963).
-        const time = 1 - .5 * Math.exp((sound.start - sound.end) / .06);
+        // A short vowel has no time to open (Lindblom 1963),
+        // and lips that close beside it take some of what it has.
+        const shuts = (sounds[i - 1]?.lips === 'seal') + (next?.lips === 'seal'), time = 1 - .5 * Math.exp(-max(0, sound.end - sound.start - SHARED * shuts) / .06);
         if (name === 'jaw') values = values.map(x => x * accent * time * sound.level * jaw);
         if (name === 'round' && sound.round) values = [max(values[0], .7 * sound.round), values[1], values[2]];
       } else {
