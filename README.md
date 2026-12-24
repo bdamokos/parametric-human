@@ -102,7 +102,7 @@ human.setPose({ surfaceY: 0, joints: { shoulder_l: { raise: 25, abduct: 23 }, el
 solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ```
 
-- **Arms and hands.** [Shoulders](docs/shoulder.md) move as collarbone, blade and arm together, with shrugs, loads and long reaches. [Hands](docs/hands.md) fold and spread like measured adult hands.
+- **Arms and hands.** [Shoulders](docs/shoulder.md) move as collarbone, blade and arm together, with shrugs, loads and long reaches. [Hands](docs/hands.md) fold and spread like measured adult hands. [`createTouch`](docs/touch.md) lays one on a face, a coat or the other hand.
 - **Moving objects.** [`solveGrip`](docs/solvers.md#grips-and-loads) fits opposing fingers to panels, rails and corners. `assessLoad` checks the force and torque against adult grip strength.
 - **Using objects.** [Manipulation](docs/manipulation.md) covers turning a key, opening a jar, pouring and writing. [Dining](docs/dining.md) covers drinking, cutting food and taking a bite.
 - **Whole-body motion.** [`planFootsteps`](docs/walking.md) walks on floors, stairs, slopes and soft ground, with a hand on the rail if you like, `planSitToStand` handles chair transfers, and `solveWholeBodyReach` recruits the spine and legs when arms fall short.

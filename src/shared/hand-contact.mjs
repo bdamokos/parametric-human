@@ -211,7 +211,7 @@ function cores({ model, members, link, rest }) {
 }
 
 const segment = { a: new Vector3(), b: new Vector3(), u: new Vector3(), v: new Vector3(), w: new Vector3(), n: new Vector3() };
-function crossCores({ cores, model }, reach, visit) {
+export function crossCores({ cores, model }, reach, visit) {
   const { a, b, u, v, w, n } = segment, { hinges } = model;
   for (let i = 0; i < cores.length; i++) for (let j = i + 1; j < cores.length; j++) {
     const p = cores[i], q = cores[j];
@@ -391,7 +391,7 @@ function bounds(skin, surface) {
   return surface.boxes;
 }
 
-function cornerAngle(P, face, k) {
+export function cornerAngle(P, face, k) {
   const a = 3 * face[k], b = 3 * face[(k + 1) % 3], c = 3 * face[(k + 2) % 3];
   const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
   return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1))));
@@ -670,7 +670,7 @@ function cholesky(A, b, n) {
 // springs that only push. Projected Newton with a line search, so a joint that
 // touches a limit or a spring on the way is free to leave it again.
 const stiffness = 1 / .00008 ** 2;
-function press(A, b, near, low, high, x) {
+export function press(A, b, near, low, high, x) {
   const n = x.length, B = new Float64Array(n * n), slope = new Float64Array(n), step = new Float64Array(n), next = new Float64Array(n);
   const held = new Uint8Array(n);
   const cost = x => {
