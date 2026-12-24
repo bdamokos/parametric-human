@@ -360,7 +360,7 @@ export function planManipulation(human, object, options = {}) {
       // tilt comes ahead of the lift, before the first turn takes effect. The
       // loose lid keeps it when the vessel goes down, until it is put down too.
       const tip = share => new Quaternion().setFromAxisAngle(new Vector3(-Math.cos(65 * DEG), 0, -sign * Math.sin(65 * DEG)), 22 * DEG * share * (2 - share));
-      const vessel = tip(carry), lid = t > end - carryTime ? tip(setDown ? 1 - lower : 1) : vessel;
+      const vessel = tip(carry), lid = t > end - carryTime ? tip(1 - lower) : vessel;
       move.support ??= { rotation: new Quaternion(), offset: new Vector3() };
       move.support.rotation.premultiply(vessel);
       move.rotation.premultiply(lid);

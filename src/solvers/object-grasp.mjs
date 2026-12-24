@@ -131,7 +131,9 @@ function wrap({ skin, scale, size, side, spec }) {
   const turn = handFrame(model, along, normal);
   const centre = vec(center).addScaledVector(radial, offset * (horizontal ? -model.sign : 1));
   if (spec.shallow) return pull(skin, scale, centre, radius);
-  const wrist = centre.clone().addScaledVector(along, -(spec.opposed ? 1.03 : .9) * size).addScaledVector(normal, -radius - .23 * size);
+  // A wide vessel sits further out in a small hand, so that the thumb clears
+  // it and the end of its pad comes down flat.
+  const wrist = centre.clone().addScaledVector(along, -(spec.opposed ? .83 * size + .6 * radius : .9 * size)).addScaledVector(normal, -radius - .23 * size);
   solveFingerGrasp(model.skeleton, side, { type: 'cylinder', radius });
   // The vessel lies at the roots of the fingers, so that the thumb has room
   // to come round the near side. Start it nearly straight and turned to face
