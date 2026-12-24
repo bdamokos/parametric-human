@@ -951,9 +951,9 @@ function belt(context) {
   soft.finish({
     strap: { color, kind: 'leather', roughness: .52, colors: true, ...grain && { map: grain, bumpMap: grain }, bumpScale: .00022 },
     keeper: { color: shade(.8), kind: 'leather', roughness: .46 },
-    lips: { color: shade(.42), roughness: .42 },
-    holes: { color: '#0b0705', roughness: .95 },
-    stitching: { color: new Color(color).lerp(new Color('#e0cba6'), .38), roughness: .8 },
+    lips: { color: shade(.42), kind: 'leather', roughness: .42 },
+    holes: { color: '#0b0705', kind: 'leather', roughness: .95 },
+    stitching: { color: new Color(color).lerp(new Color('#e0cba6'), .38), kind: 'fabric', roughness: .8 },
     buckle: { color: silver, roughness: .3, metalness: .95 },
   });
 }

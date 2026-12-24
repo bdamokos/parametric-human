@@ -5,8 +5,8 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { check } from './support/known.mjs';
 import { accessorySuite, tried } from './support/catalog.mjs';
+import { check } from './support/known.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const buds = ['earbuds_stem', 'earbuds_pro', 'earbuds_pebble'];
