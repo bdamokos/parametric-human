@@ -220,11 +220,11 @@ export function linen(recipe, peak) {
   return peak && !shirt ? '#bdb5a1' : shirt?.color ?? (peak ? '#a7c7df' : '#f6f1e5');
 }
 
-export function oxford(ctx, cut, cuffs) {
+export function* oxford(ctx, cut, cuffs) {
   const shirt = selected(ctx.recipe, 'oxford_shirt');
   const dye = new Color(linen(ctx.recipe, cut.peak));
   const trim = shirt?.trim == null ? shade(dye, cut.peak ? .79 : .86) : new Color(shirt.trim);
-  const insert = sew(ctx, inset => {
+  const insert = yield* sew(ctx, inset => {
     if (cut.peak) {
       bib(inset, cut, dye, trim);
       collar(inset, cut, dye, trim);
@@ -242,8 +242,8 @@ export function oxford(ctx, cut, cuffs) {
   });
   line(ctx, insert, 'oxford');
   const layers = [insert];
-  if (!cut.peak) turndown(ctx, cut, dye, trim, shirt?.buttoned ?? false, make => {
-    const part = sew(ctx, make);
+  if (!cut.peak) yield* turndown(ctx, cut, dye, trim, shirt?.buttoned ?? false, function* (make) {
+    const part = yield* sew(ctx, make);
     line(ctx, part, 'oxford');
     layers.push(part);
     return part;
@@ -254,9 +254,9 @@ export function oxford(ctx, cut, cuffs) {
 
 // A narrow fisherman's rib fills the opening under the storm collar.
 // Keep the wales parallel on the chest and turn them around the neck.
-export function ribInsert(ctx, { at, face, low, start, opening, gorge, throat }) {
+export function* ribInsert(ctx, { at, face, low, start, opening, gorge, throat }) {
   const dye = new Color(linen(ctx.recipe, true)), ribs = ctx.level || ctx.simple ? 36 : 58;
-  const insert = sew(ctx, ({ grid }) => {
+  const insert = yield* sew(ctx, ({ grid }) => {
     const wale = x => cos(2 * PI * x / .0065);
     grid(ctx.level ? 26 : 54, ctx.level ? 13 : 26, (u, v) => {
       const y = lerp(throat - .004, low - .003, v);

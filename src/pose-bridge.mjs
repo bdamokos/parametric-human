@@ -13,7 +13,7 @@ import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation }
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces, motionStates } from './shared/cloth.mjs';
 import { findLap, restHands } from './shared/lap-hands.mjs';
-import { incomplete } from './shared/pose-grid.mjs';
+import { finish, incomplete } from './shared/pose-grid.mjs';
 import { limitRoll, shoulderGirdle } from './shared/shoulder-girdle.mjs';
 import { checkPose, expectNames } from './shared/pose-names.mjs';
 import { groundPose } from './support-fit.mjs';
@@ -83,7 +83,18 @@ function hangingHand(skeleton, side, near) {
   return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
 }
 
-export function createPoseBridge(figure, options = {}) {
+// Both hands as they hang, the left one first.
+export function* restingHands(figure) {
+  const hands = [];
+  figure.root.updateMatrixWorld(true);
+  for (const [s] of sides) {
+    yield;
+    hands.push(hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
+  }
+  return hands;
+}
+
+export function createPoseBridge(figure, options = {}, hands = finish(restingHands(figure))) {
   expectNames(options, ['heightScale', 'fitSupports', 'floorY', 'seatBox', 'hipHeight', 'headTilt'], 'the options');
   const { root, bones } = figure;
   const nativeHeight = positive(figure.nativeHeight, 'nativeHeight');
@@ -105,7 +116,6 @@ export function createPoseBridge(figure, options = {}) {
     const axis = bind[to + '_' + s].p.clone().sub(start.p).normalize();
     start.q.premultiply(new Quaternion().setFromUnitVectors(axis, DOWN));
   }
-  const hands = sides.map(([s]) => hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
   const girdle = shoulderGirdle(figure.skeleton ?? figure.lod[0].find(mesh => mesh.skeleton).skeleton);
   const armBones = sides.flatMap(([s]) => ['clavicle_', 'scapula_', 'upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
   let world = new Quaternion(), hanging = null;

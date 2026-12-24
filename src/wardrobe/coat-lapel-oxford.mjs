@@ -317,15 +317,17 @@ function collarWeights({ figure, neck, geometry, shoulder }, cut, mesh) {
   }
 }
 
-export function turndown(ctx, cut, dye, trim, buttoned, bind) {
+// `bind` sews one of the two in short steps.
+export function* turndown(ctx, cut, dye, trim, buttoned, bind) {
   const patterns = sides.map(s => bandPattern(ctx, cut, s, buttoned));
   for (const piece of [band, collarLeaf]) {
-    const mesh = bind(panel => {
+    const mesh = yield* bind(panel => {
       for (const pattern of patterns) {
         if (piece === band) band(panel, pattern, dye, trim);
         else collarLeaf(panel, cut, pattern, dye, trim);
       }
     });
+    yield;
     collarWeights(ctx, cut, mesh);
     mesh.userData.shirtPart = piece === band ? 'stand' : 'fall';
   }

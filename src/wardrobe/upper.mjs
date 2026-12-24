@@ -16,6 +16,7 @@ import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
@@ -83,7 +84,7 @@ export function upper(spec) {
         const tail = spec.extend?.({ ...ctx, mesh, inset: interior });
         if (tail) fits[level].push(tail);
         yield;
-        const details = spec.decorate && sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate);
+        const details = spec.decorate && (yield* sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate));
         if (details) spec.finishDetails?.(details, ctx);
         if (details) trimPockets(figure, slot, level, details);
         yield;
@@ -125,40 +126,49 @@ export function upper(spec) {
           yield* web.ahead(level);
         },
       };
+      // Fit the folds to the finished clothes, once.
+      function* fit() {
+        if (!panels) return;
+        const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
+        const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
+        web = shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+          skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
+        yield;
+        // The shell of the first level sets one drape for all layers.
+        const drapes = {};
+        for (const arm of motion) {
+          const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
+          yield;
+          if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
+        }
+        for (const panel of panels) {
+          yield;
+          const level = Number(!figure.lod[0].includes(panel.mesh));
+          panel.data = elbowFit(panel, drapes, level);
+          arms[level].push(...panel.data);
+        }
+        for (const [level, { body, skin }] of long ? levels.entries() : []) {
+          const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
+          yield;
+          if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn });
+        }
+        yield;
+        panels = null;
+        // The trunk bends below the seam of a dress, in its skirt.
+        const outer = slot === 'outerwear';
+        if (!spec.waistRise && (outer || !coversTop(recipe))) {
+          const own = figure.lod.map(level => level.filter(m => m.material.name === material.name));
+          trunk = trunkFit(figure, own, {
+            belt, top: belt + .23, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
+            stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, calmed: outer ? 0 : .5, heavy: outer ? 3 : 0, shares: Object.values(contract.pose.trunkShares),
+            beneath: figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom', outer && 'Garment_top'].includes(m.material.name)),
+          });
+        }
+      }
       return {
+        fit,
         update() {
-          if (panels) {
-            const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
-            const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
-            web = shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
-              skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
-            // The shell of the first level sets one drape for all layers.
-            const drapes = {};
-            for (const arm of motion) {
-              const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
-              if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
-            }
-            for (const panel of panels) {
-              const level = Number(!figure.lod[0].includes(panel.mesh));
-              panel.data = elbowFit(panel, drapes, level);
-              arms[level].push(...panel.data);
-            }
-            for (const [level, { body, skin }] of long ? levels.entries() : []) {
-              const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
-              if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn });
-            }
-            panels = null;
-            // The trunk bends below the seam of a dress, in its skirt.
-            const outer = slot === 'outerwear';
-            if (!spec.waistRise && (outer || !coversTop(recipe))) {
-              const own = figure.lod.map(level => level.filter(m => m.material.name === material.name));
-              trunk = trunkFit(figure, own, {
-                belt, top: belt + .23, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
-                stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, calmed: outer ? 0 : .5, heavy: outer ? 3 : 0, shares: Object.values(contract.pose.trunkShares),
-                beneath: figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom', outer && 'Garment_top'].includes(m.material.name)),
-              });
-            }
-          }
+          finish(fit());
           for (const level of [0, 1]) trunk?.release(level);
           for (const fit of fits.flat()) fit.update();
         },

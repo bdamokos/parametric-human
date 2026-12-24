@@ -365,7 +365,7 @@ function lined({ geometry: { index, attributes: { position, color } }, neck, rec
   beneath.forEach((on, i) => { if (on) color.setXYZ(i, dye.r, dye.g, dye.b); });
 }
 
-export function tailoredFront(details, ctx, peak = false) {
+export function* tailoredFront(details, ctx, peak = false) {
   const { strip, face, reverse, main } = details;
   const cut = draft(ctx, face, peak);
   const cuffs = [];
@@ -379,6 +379,7 @@ export function tailoredFront(details, ctx, peak = false) {
   }
   lined(ctx, cut);
   for (const s of sides) {
+    yield;
     const leaf = lapel(ctx, cut, s);
     collar(ctx, cut, s, leaf);
     cut.panels.at(-1).end = ctx.vertexCount();
@@ -391,10 +392,12 @@ export function tailoredFront(details, ctx, peak = false) {
       dart(ctx, reverse, s, true);
     }
   }
+  yield;
   fastening(ctx, cut);
+  yield;
   if (!peak) cut.closure = releasePattern(ctx, cut);
   if (!peak) cut.square = breastPocket(ctx, face, cut.single ? .067 : .075);
-  const layers = !peak || selected(ctx.recipe, 'oxford_shirt') ? oxford(ctx, cut, cuffs) : ribInsert(ctx, cut);
+  const layers = !peak || selected(ctx.recipe, 'oxford_shirt') ? yield* oxford(ctx, cut, cuffs) : yield* ribInsert(ctx, cut);
   ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, hand: cut.hand, closure: cut.closure, belt: cut.belt, sy: cut.sy,
     throat: cut.throat, gorge: cut.gorge, start: cut.start, peak });
   strip([0, .0005], [0, .439], .0022, shade(main, .62), .002, reverse);

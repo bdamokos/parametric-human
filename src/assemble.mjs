@@ -20,14 +20,14 @@ import { onHand } from './shared/fingertips.mjs';
 import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
-import { createPoseBridge } from './pose-bridge.mjs';
+import { createPoseBridge, restingHands } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
-import { finish as complete, hurried } from './shared/pose-grid.mjs';
+import { finish as complete, hurried, made } from './shared/pose-grid.mjs';
 import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
@@ -283,7 +283,7 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
     // Hair and accessories sit on the finished skin, clothes on the plain one.
     const skin = lod[0].find(object => object.material.name === asset.materials.skin);
     let finished = false;
-    const finish = () => {
+    const finish = function* () {
       if (finished) return;
       finished = true;
       installed.push(installHandRelief(figure));
@@ -293,29 +293,31 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
       if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && nailEdges(base) }));
       else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
+      yield;
       refineHandRelief(skin.geometry);
+      yield;
       seatNails(skin, nails.seats);
     };
     for (const plugin of all) {
-      if (/^(hair|accessories)\//.test(plugin.id)) finish();
+      if (/^(hair|accessories)\//.test(plugin.id)) yield* finish();
       yield;
-      const worn = garments(), made = plugin.install?.({
+      const worn = garments(), hook = (yield* made(plugin.install?.({
         figure, recipe: r, meta,
         addMesh: (mesh, options) => attachMesh(figure, mesh, options, jointShift),
         own(resource) {
           cleanup.push(() => resource.dispose());
           return resource;
         },
-      }), hook = (typeof made?.next === 'function' ? yield* made : made) ?? {};
+      }))) ?? {};
       installed.push(hook);
       if (garments() > worn) clothes.add(hook);
       figure.plugins.set(plugin.id, hook);
     }
     yield;
-    finish();
+    yield* finish();
     yield;
     // Last, because it moves the lips of the meshes as they will be drawn.
-    mouth = createMouth(figure);
+    mouth = yield* createMouth(figure);
     if (mouth) {
       figure.mouth = mouth.state;
       installed.push({ dispose: mouth.dispose });
@@ -328,7 +330,7 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
       + meta.jointOffsets[PROPORTIONS].thigh_l[1];
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics);
-    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head });
+    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head }, yield* restingHands(figure));
     figure.setPose = entry => {
       const start = performance.now();
       // Contact is always measured on LOD0, whichever level is on display.

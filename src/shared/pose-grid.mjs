@@ -18,6 +18,11 @@ export function finish(work) {
   }
 }
 
+// What a call hands back, which may take short steps to make.
+export function* made(work) {
+  return typeof work?.next === 'function' ? yield* work : work;
+}
+
 // Remembers what a job waits for until that has settled.
 function waits(job, promise) {
   const until = job.until = promise.then(() => { if (job.until === until) job.until = null; });

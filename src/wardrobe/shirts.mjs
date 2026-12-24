@@ -113,7 +113,7 @@ export const shirts = {
     extend: tails('oxford'),
     collared: true, color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012,
     neck: -.017, vee: .065, veeWidth: .045,
-    decorate(ctx) {
+    * decorate(ctx) {
       const { belt, neck, shoulder, options, main, trim } = ctx;
       const at = collarEdge(ctx), sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
       // Grade the closed stand from the throat. An open front follows
@@ -124,8 +124,9 @@ export const shirts = {
       const cut = { at, sx, sy, belt, low, face: details(ctx).face, hand: overlapSide(ctx),
         stand: oxfordStand(ctx, at, low) };
       sewOxford(ctx, cut, main, trim, buttoned);
-      turndown(ctx, cut, main, trim, buttoned, make => {
-        const part = sew(ctx, make);
+      yield;
+      yield* turndown(ctx, cut, main, trim, buttoned, function* (make) {
+        const part = yield* sew(ctx, make);
         fitStand(ctx, part);
         return part;
       });

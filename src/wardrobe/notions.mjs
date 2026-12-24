@@ -3,6 +3,7 @@
 import { BufferGeometry, Float32BufferAttribute, Triangle, Vector3 } from 'three';
 import { bindGarment, transferSkin } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { panelGrain } from './textiles.mjs';
 
 function projection(geometry) {
@@ -118,7 +119,7 @@ export function faceOut(positions, indices, pieces, outward) {
   }
 }
 
-export function sew(ctx, decorate) {
+export function* sew(ctx, decorate) {
   const { figure, geometry, mesh, own, level } = ctx;
   const point = projection(geometry), positions = [], uv = [], colors = [], indices = [];
   const cords = [], metals = [], pieces = [];
@@ -182,12 +183,13 @@ export function sew(ctx, decorate) {
   }
 
   const panels = [];
-  decorate({ ...ctx, front: point(1), back: point(-1), grid, band, button,
+  yield* made(decorate({ ...ctx, front: point(1), back: point(-1), grid, band, button,
     vertexCount: () => positions.length / 3,
     vertexAt: i => new Vector3().fromArray(positions, 3 * i),
     lower: (i, d) => { positions[3 * i + 2] -= d; },
     panel: (kind, data) => panels.push({ kind, data }),
-  });
+  }));
+  yield;
   if (!indices.length) return;
   const trim = own(new BufferGeometry());
   trim.setAttribute('position', new Float32BufferAttribute(positions, 3));
@@ -196,9 +198,11 @@ export function sew(ctx, decorate) {
   if (metals.some(Boolean)) trim.setAttribute('metalness', new Float32BufferAttribute(metals, 1));
   const outward = new Float32Array(positions.length);
   transferSkin(trim, mesh, { outward });
+  yield;
   faceOut(positions, indices, pieces, outward);
   trim.setIndex(indices);
   trim.computeVertexNormals();
+  yield;
   const sewn = bindGarment(figure, trim, mesh.material, { lod: level });
   sewn.userData.coatInsert = mesh.uuid;
   for (const { kind, data } of panels) motionPanel(figure, sewn, kind, data);

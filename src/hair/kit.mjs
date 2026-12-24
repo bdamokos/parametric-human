@@ -9,6 +9,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
 import { scalpLoss } from './loss.mjs';
@@ -701,7 +702,7 @@ export function defineStyle(id, build, {
         yield;
         const create = () => surface(detailed ? cards(studio, low) : null);
         const crown = create(), lengths = create();
-        build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
+        yield* made(build({ id, crown, lengths, fit, low, detailed, studio, options, figure }));
         yield;
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         if (!parts.length) continue;
@@ -783,7 +784,7 @@ export function defineStyle(id, build, {
       if (!detailed && meshes.length) return;
       const roots = follicles({ fit, figure, options }), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
       const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
-      return follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });
+      return yield* follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });
     },
   };
 }

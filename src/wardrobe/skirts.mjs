@@ -51,6 +51,7 @@ function skirt(pattern) {
       }
       if (top) pieces.unshift(top);
       return {
+        * fit() { yield* top?.fit() ?? []; },
         update() { top?.update(); },
         drape(state, level) { top?.drape(state, level); },
         sleeves: top?.sleeves,
