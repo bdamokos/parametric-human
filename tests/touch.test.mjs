@@ -179,7 +179,9 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
   // Two touches on one hand: that hand stays until the second one has gone.
   const both = touch.plan([{ hand: 'left', place: front, using: 'flat' }, { place: 'palm', using: 'flat', start: .5, hold: 2 }, { place: 'palm', using: 'flat', start: 3.2, hold: 2 }], { rounds: 1 }).tracks;
   assert.ok(both[0].release >= both[2].release, 'the hand below leaves while the other one rests on it');
-  // The next touch of a hand takes over on the way back from the one before.
+  // The next touch of a hand takes over on the way back from the one before, at
+  // 2.5 m/s. That is half a millimetre in .2 ms, and a whole one is a jump.
+  // The continuity test limits the speed itself.
   const plan = touch.plan([{ place: 'cheek', hold: .8 }, { place: 'sternum', using: 'palm', start: 1.9 }]), at = t => { human.setPose(plan.pose(t)); return human.bones.hand_r.getWorldPosition(new Vector3()); };
   assert.ok(at(1.8999).distanceTo(at(1.9001)) < .001, 'the hand jumps where one touch takes over from another');
   assert.equal(createTouch(human), touch);
