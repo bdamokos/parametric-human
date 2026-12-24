@@ -767,7 +767,8 @@ export default {
     "face",
     "asymmetry",
     "level",
-    "pupilSize"
+    "pupilSize",
+    "pregnancy"
   ],
   "options": [
     "plugins",
@@ -828,7 +829,11 @@ export default {
       "createStudioLights",
       "definePart",
       "measureDevice",
-      "planLevel"
+      "planLevel",
+      "PREGNANT",
+      "readPregnancy",
+      "pregnancyAmounts",
+      "pregnancyOf"
     ],
     "./solvers": [
       "solveArmClearance",
@@ -1499,6 +1504,17 @@ export default {
         "axes": []
       }
     }
+  },
+  "pregnancy": {
+    "weeks": [
+      0,
+      40
+    ],
+    "minAge": 18,
+    "families": [
+      "female",
+      "male"
+    ]
   },
   "ageing": {
     "age": [
