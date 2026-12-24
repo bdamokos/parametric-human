@@ -86,12 +86,13 @@ export function flatten({ base, end, point }, millimetre, rows = 32, columns = 3
     if (j) down[j] = down[j - 1] + millimetre * hypot(step, point(0, y)[1] - point(0, y - step)[1]);
   }
   // A plate that bends both ways cannot lie flat: beside the middle the way along
-  // it grows. Half of that across as well keeps small and large circles round.
+  // it grows. Taking some of that across as well shares the error between small
+  // circles at the side and one that fills the nail.
   const plain = across.map(X => X.slice());
   for (let j = 0; j <= rows; j++) {
     const a = max(0, j - 1), b = min(rows, j + 1), stretch = i => {
       const [x, z] = lines[a][i], [p, q] = lines[b][i], laid = hypot(plain[b][i] - plain[a][i], down[b] + ahead[b][i] - down[a] - ahead[a][i]);
-      return .5 + .5 * max(.9, min(1.1, laid / (millimetre * hypot(p - x, (b - a) * step, q - z))));
+      return .75 + .25 * max(.9, min(1.1, laid / (millimetre * hypot(p - x, (b - a) * step, q - z))));
     };
     for (const way of [1, -1]) for (let i = columns, last = stretch(i); i + way >= 0 && i + way <= wide; i += way) {
       const next = stretch(i + way);

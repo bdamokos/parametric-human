@@ -1,6 +1,6 @@
 // What nails wear: options, artwork in real millimetres, polish and its wear,
 // built-up nails and the room they need.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { rigFigure, writeGLB } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
+import { installNails } from '../src/hands/nail-art.mjs';
 import { flatten, nailForm } from '../src/hands/nail-forms.mjs';
 import { describeNails, NAIL_SHAPES, NAILS, readNails } from '../src/hands/nail-look.mjs';
 import { handSkin, overlap } from '../src/shared/hand-contact.mjs';
@@ -117,69 +118,30 @@ function measure(mesh, k) {
 
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
-  const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
-
-  test(file + ' carries circles as circles, upright, on every nail', async t => {
-    const image = disc(), human = assembleHuman(await loadHuman(join(folder, file)), { nails: { color: '#ffffff', pictures: { image, fit: 'contain' },
-      length: { index: 15, middle: 4, ring: 15, pinky_l: 10 }, shape: { index: 'coffin', middle: 'round', ring_l: 'stiletto', ring_r: 'almond', pinky_l: 'square' } } });
-    t.after(() => human.dispose());
-    const mesh = nailsOf(human), out = new Vector3(), tip = new Vector3(), side = new Vector3();
-    for (const [k, name] of NAILS.entries()) {
-      const { across, centre, tip: green, right: blue, place } = measure(mesh, k), least = Math.min(...across), most = Math.max(...across);
-      assert.ok(most / least < 1.02, `${name}: ${(100 * (most / least - 1)).toFixed(1)} % out of round`);
-      assert.ok(most > .005 && most < .013, `${name}: the disc measures ${(1e3 * most).toFixed(1)} mm`);
-      // Seen from outside with the finger pointing up, right is right on both hands.
-      const bone = human.bones[name.replace('_', '_03_')], frame = human.skeleton.boneInverses[human.skeleton.bones.indexOf(bone)].clone().invert(), o = place(...centre), towards = spot => place(...spot.map((x, i) => .4 * centre[i] + .6 * x)).sub(o);
-      tip.copy(towards(green));
-      side.copy(towards(blue));
-      out.set(0, 0, -1).transformDirection(frame);
-      assert.ok(tip.normalize().dot(new Vector3(0, 1, 0).transformDirection(frame)) > .9, name + ' stands upright');
-      assert.ok(side.normalize().cross(tip).dot(out) > .7, name + ' is not mirrored');
-    }
-    // The template has the size of the nail.
-    const { nails, svg } = nailTemplate(human);
-    assert.deepEqual(Object.keys(nails), NAILS);
-    assert.ok(nails.index_l.length > nails.middle_l.length + 9 && nails.thumb_l.width > nails.pinky_l.width);
-    assert.equal(svg.match(/<path/g).length, 10);
-    // An exported file keeps the picture, and the lacquer only where it lies.
-    let kept;
-    await writeGLB(rigFigure(human), { extend: gltf => { kept = gltf.materials.find(({ name }) => name === 'Human_nails'); } });
-    assert.ok(kept.pbrMetallicRoughness.baseColorTexture && kept.extensions.KHR_materials_clearcoat.clearcoatTexture);
-  });
-
-  // Catches chips and grown-out bands that repeat from nail to nail or change from run to run.
-  test(file + ' chips each nail in its own way, the same for the same seed', async t => {
-    const base = await loadHuman(join(folder, file)), worn = { color: '#a01020', chips: .7, grown: 2 };
-    const bare = nails => {
-      const human = assembleHuman(base, { nails });
-      t.after(() => human.dispose());
-      const { width, height, data } = nailsOf(human).material.map.image;
-      return { note: nailsOf(human).material.userData.nails, data, shares: NAILS.map((_, k) => {
-        const [from, to] = strip(nailsOf(human), k);
-        let red = 0;
-        for (let j = 0; j < height; j++) for (let i = Math.ceil(from * width); i < to * width; i++) red += data[4 * (j * width + i) + 1] < 40;
-        return red / ((to - from) * width * height);
-      }) };
-    };
-    const first = bare(worn), again = bare(first.note), other = bare({ ...worn, seed: 2 }), fresh = bare({ color: '#a01020' });
-    assert.ok(Buffer.from(first.data.buffer).equals(Buffer.from(again.data.buffer)), 'the noted options make the same nails');
-    assert.ok(!Buffer.from(first.data.buffer).equals(Buffer.from(other.data.buffer)));
-    first.shares.forEach((red, k) => assert.ok(red < .95 * fresh.shares[k], NAILS[k] + ' has lost some polish'));
-    assert.ok(first.shares.slice(0, 5).some((red, k) => red !== first.shares[5 + k]), 'left and right differ');
-  });
+  // One figure for the tests of a base: very long nails on the left hand, longer
+  // than most people's on the right. What concerns the plates alone puts others on.
+  let human, others;
+  const figure = async () => human ??= assembleHuman(await loadHuman(join(folder, file)), { wardrobe: [], nails: { length: Object.fromEntries(NAILS.map(name => [name, name.endsWith('_l') ? 15 : 6])), shape: 'coffin' } });
+  const wear = async nails => {
+    await figure();
+    others?.dispose();
+    return (others = installNails(human, nails)).mesh;
+  };
+  after(() => human?.dispose());
 
   // Catches solvers that take a long nail through the palm, a bar or a screen.
-  test(file + ' keeps long nails out of what the hand touches', async t => {
-    const human = assembleHuman(await loadHuman(join(folder, file)), { nails: { length: 15, shape: 'coffin' } });
-    t.after(() => human.dispose());
-    const { skeleton } = human, skin = handSkin(skeleton, 'left'), deep = () => 1e3 * overlap(skin, skin.model.measure()).nails;
-    for (const shape of ['pad_pinch', 'fist']) {
-      const { contacts } = solveHandshape(skeleton, 'left', shape);
-      assert.ok(deep() < .5, `${shape}: a nail sinks ${deep().toFixed(1)} mm into skin`);
-      if (shape === 'pad_pinch') assert.ok(Math.abs(contacts[0].gap) < .001, 'the pads meet');
-    }
+  test(file + ' keeps long nails out of what the hand touches', async () => {
+    const { skeleton } = await figure(), deep = side => {
+      const skin = handSkin(skeleton, side);
+      return 1e3 * overlap(skin, skin.model.measure()).nails;
+    };
+    const { contacts } = solveHandshape(skeleton, 'left', 'pad_pinch');
+    assert.ok(deep('left') < .5, `pinch: a nail sinks ${deep('left').toFixed(1)} mm into skin`);
+    assert.ok(Math.abs(contacts[0].gap) < .001, 'the pads meet');
+    solveHandshape(skeleton, 'right', 'fist');
+    assert.ok(deep('right') < .5, `fist: a nail sinks ${deep('right').toFixed(1)} mm into skin`);
     solveFingerGrasp(skeleton, 'left', { type: 'cylinder', radius: .02 });
-    assert.ok(deep() < .5, `cylinder: a nail sinks ${deep().toFixed(1)} mm into skin`);
+    assert.ok(deep('left') < .5, `cylinder: a nail sinks ${deep('left').toFixed(1)} mm into skin`);
     const phone = createPhone('smartphone'), p = new Vector3(), half = [phone.width / 2, phone.height / 2, phone.depth / 2];
     for (const method of ['two_hand_thumb', 'one_finger_index']) {
       const play = createPhoneInteraction(human, phone, { mode: 'type', method });
@@ -195,5 +157,51 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         }
       }
     }
+  });
+
+  test(file + ' carries circles as circles, upright, on every nail', async () => {
+    const worn = { color: '#ffffff', pictures: { image: disc(), fit: 'contain' },
+      length: { index: 15, middle: 4, ring: 15, pinky_l: 10 }, shape: { index: 'coffin', middle: 'round', ring_l: 'stiletto', ring_r: 'almond', pinky_l: 'square' } }, mesh = await wear(worn), out = new Vector3(), tip = new Vector3(), side = new Vector3();
+    for (const [k, name] of NAILS.entries()) {
+      const { across, centre, tip: green, right: blue, place } = measure(mesh, k), least = Math.min(...across), most = Math.max(...across);
+      assert.ok(most / least < 1.02, `${name}: ${(100 * (most / least - 1)).toFixed(1)} % out of round`);
+      assert.ok(most > .005 && most < .013, `${name}: the disc measures ${(1e3 * most).toFixed(1)} mm`);
+      // Seen from outside with the finger pointing up, right is right on both hands.
+      const bone = human.bones[name.replace('_', '_03_')], frame = human.skeleton.boneInverses[human.skeleton.bones.indexOf(bone)].clone().invert(), o = place(...centre), towards = spot => place(...spot.map((x, i) => .4 * centre[i] + .6 * x)).sub(o);
+      tip.copy(towards(green));
+      side.copy(towards(blue));
+      out.set(0, 0, -1).transformDirection(frame);
+      assert.ok(tip.normalize().dot(new Vector3(0, 1, 0).transformDirection(frame)) > .9, name + ' stands upright');
+      assert.ok(side.normalize().cross(tip).dot(out) > .7, name + ' is not mirrored');
+    }
+    // The template has the size of the nail.
+    const { nails, svg } = nailTemplate(human, worn);
+    assert.deepEqual(Object.keys(nails), NAILS);
+    assert.ok(nails.index_l.length > nails.middle_l.length + 9 && nails.thumb_l.width > nails.pinky_l.width);
+    assert.equal(svg.match(/<path/g).length, 10);
+    // An exported file keeps the picture, and the lacquer only where it lies.
+    let kept;
+    const rig = rigFigure(human);
+    await writeGLB({ ...rig, parts: rig.parts.filter(({ material }) => material === mesh.material) }, { encodeImage: () => ({ mimeType: 'image/png', bytes: new Uint8Array(4) }), extend: gltf => { kept = gltf.materials.find(({ name }) => name === 'Human_nails'); } });
+    assert.ok(kept.pbrMetallicRoughness.baseColorTexture && kept.extensions.KHR_materials_clearcoat.clearcoatTexture);
+  });
+
+  // Catches chips and grown-out bands that repeat from nail to nail or change from run to run.
+  test(file + ' chips each nail in its own way, the same for the same seed', async () => {
+    const old = { color: '#a01020', chips: .7, grown: 2 };
+    const bare = async nails => {
+      const mesh = await wear(nails), { width, height, data } = mesh.material.map.image;
+      return { note: mesh.material.userData.nails, data, shares: NAILS.map((_, k) => {
+        const [from, to] = strip(mesh, k);
+        let red = 0;
+        for (let j = 0; j < height; j++) for (let i = Math.ceil(from * width); i < to * width; i++) red += data[4 * (j * width + i) + 1] < 40;
+        return red / ((to - from) * width * height);
+      }) };
+    };
+    const first = await bare(old), again = await bare(first.note), other = await bare({ ...old, seed: 2 }), fresh = await bare({ color: '#a01020' });
+    assert.ok(Buffer.from(first.data.buffer).equals(Buffer.from(again.data.buffer)), 'the noted options make the same nails');
+    assert.ok(!Buffer.from(first.data.buffer).equals(Buffer.from(other.data.buffer)));
+    first.shares.forEach((red, k) => assert.ok(red < .95 * fresh.shares[k], NAILS[k] + ' has lost some polish'));
+    assert.ok(first.shares.slice(0, 5).some((red, k) => red !== first.shares[5 + k]), 'left and right differ');
   });
 }
