@@ -55,7 +55,7 @@ function deepest(skeleton, side, points) {
         const distance = nearest(p).distanceTo(p);
         if (distance >= best) continue;
         best = distance;
-        const inside = f.some(j => rim.has(j) || id !== undefined && skin.kin[id * skin.count + j]) ? 0 : Math.max(...f.map(j => ap.subVectors(q, p).dot(normals[j])));
+        const inside = f.some(j => rim.has(j) || id !== undefined && skin.kin(id, j)) ? 0 : Math.max(...f.map(j => ap.subVectors(q, p).dot(normals[j])));
         depth = inside > 0 && f.every(j => ap.subVectors(q, p).dot(normals[j]) > 0) ? distance : 0;
       }
       if (depth > worst.depth) Object.assign(worst, { depth, pair: name + ' in ' + DIGITS[d] });

@@ -92,7 +92,7 @@ for (const file of folder ? await readdir(folder) : []) {
     const base = await loadHuman(join(folder, file));
     const identities = [
       {}, { morphs: { height_delta: 1, face_narrow: 1, weight: .4 } },
-      ...Object.keys(contract.presets.build).map(build => ({ build, age: 'older_adult', stature: 'tall' })),
+      ...Object.keys(contract.presets.build).map(build => ({ build, age: 75, stature: 'tall' })),
     ];
     for (const top of ['basic_top', 'long_sleeve', 'jacket']) for (const recipe of identities) {
       const human = assembleHuman(base, { ...recipe, wardrobe: [top], accessories: ['collar'] });
@@ -115,7 +115,7 @@ for (const file of folder ? await readdir(folder) : []) {
     for (const recipe of [
       {},
       { wardrobe: ['long_sleeve'], morphs: { height_delta: 1, face_narrow: 1, weight: .4 } },
-      { wardrobe: ['jacket'], build: 'broad', age: 'older_adult', stature: 'tall' },
+      { wardrobe: ['jacket'], build: 'broad', age: 75, stature: 'tall' },
     ]) {
       const human = assembleHuman(base, { ...recipe, accessories: all });
       const pose = recipe.wardrobe ? {

@@ -94,6 +94,9 @@ def _match_hands(hands, xyz, mesh, uv, vertices, colour):
     return np.where(drawn[:, :, :1] > 0, drawn[:, :, 1:], 1)
 
 
+LIPS = 1.       # strength of the red of the lips
+
+
 def _lips(source, chart):
     """Distance from the line between the lips in mm, and the angle around it."""
     out = np.tile([30., 0, 0], (len(source.rest), 1))
@@ -204,6 +207,7 @@ def _detail(assets, asset, regions, gain=None):
     lining = _smooth((-1.5-reach)/5)[:, None]
     pigment = pigment*(1-lining)+lining*[.98, .43, .42]
     pigment[:, 1:] *= 1-.10*(lips*_smooth((9-reach)/9)*(1-lining[:, 0]))[:, None]
+    pigment = 1+(pigment-1)*(1-(1-LIPS)*lips*(1-lining[:, 0]))[:, None]
     # Channels 0..2 are linear RGB. Channel 3 adjusts the roughness, channel 4
     # is relief and channel 5 mutes the pores.
     detail = np.zeros((*inside.shape, 6), np.float32)
@@ -273,7 +277,8 @@ def _maps(detail, size):
     # Extract shallow creases, excluding the broader colour variations.
     field = detail[:, :, 1]
     creases = field-sum(np.roll(field, step, axis) for axis in (0, 1) for step in (2, -2))*.25
-    pores = .012*grain-.045*np.maximum(grain-1.1, 0)**2+.13*_resize(creases, size)
+    # The rarest grains would square into lone holes, so depth ends at 2.5.
+    pores = .012*np.minimum(grain, 2.5)-.045*np.clip(grain-1.1, 0, 1.4)**2+.13*_resize(creases, size)
     height = pores*(1-.92*np.clip(_resize(detail[:, :, 5], size), 0, 1))+_resize(detail[:, :, 4], size)
     du = np.roll(height, 1, 1)-np.roll(height, -1, 1)
     dv = np.roll(height, 1, 0)-np.roll(height, -1, 0)

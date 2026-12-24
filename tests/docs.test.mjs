@@ -12,13 +12,15 @@ import * as children from 'parametric-human/children';
 import * as crowd from 'parametric-human/crowd';
 import * as offline from 'parametric-human/export';
 import * as formats from 'parametric-human/export/formats';
-import * as facialHair from 'parametric-human/examples/facial-hair';
 import * as jewellery from 'parametric-human/examples/jewellery';
 import * as tattoo from 'parametric-human/examples/tattoo';
 import * as node from 'parametric-human/node';
 import * as population from 'parametric-human/population';
 import * as bodies from 'parametric-human/population/bodies';
 import * as countries from 'parametric-human/population/countries';
+import * as aids from 'parametric-human/props/aids';
+import * as holds from 'parametric-human/props/holds';
+import * as phones from 'parametric-human/props/phones';
 import * as solvers from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -87,8 +89,9 @@ const bakeClip = (human, rig, motion, options) => formats.bakeClip(human, rig, m
 const planArmMotion = (skeleton, targets, options) => solvers.planArmMotion(skeleton, targets, { ...options, step: .2 });
 const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path)));
 const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
-  'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/facial-hair': facialHair, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo,
-  'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries };
+  'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo,
+  'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
+  'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/phones': phones };
 const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion } : {});
 // These need a browser, a file from elsewhere or another package.
 const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|GLTFLoader|meshoptimizer|\.\/support\//;
@@ -102,13 +105,14 @@ after(() => { process.chdir(home); fs.rmSync(work, { recursive: true }); });
 
 for (const page of pages) {
   const blocks = examples(await read(page));
-  // Faces, fingers and children need the skin of a built base.
-  const built = /hands|anthropometry|children/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
+  // Ages, faces, fingers, phones in a hand and children need the skin of a built base, and rims the length of real arms.
+  const built = /README|ageing|hands|anthropometry|children|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
   const skip = built && !folder && 'Set HUMAN_BASES to a folder with the adult bases' || young && 'HUMAN_BASES has no child bases';
-  if (blocks.length) test(page + ' runs as it is written', { skip }, async () => run(page, blocks, built ? await node.loadHuman(join(folder, 'female_base.glb')) : syntheticHuman()));
+  if (blocks.length) test(page + ' runs as it is written', { skip }, async () => run(page, blocks, built && await node.loadHuman(join(folder, 'female_base.glb'))));
 }
 
-async function run(page, blocks, base) {
+async function run(page, blocks, built) {
+  const base = built || syntheticHuman();
   const child = page === 'docs/children.md' && await loadChild('child_07.glb');
   const bases = { female: base, male: base, ...Object.fromEntries(children.childAges.map(age => [age, child])) }, missing = new Set(), log = console.log;
   const scope = { bases, base, recipe: {}, scene: new three.Scene(), camera: given.camera, renderer: { render() {} } };
@@ -122,6 +126,7 @@ async function run(page, blocks, base) {
     release(defines);
     if (!scope.human && takes.includes('human')) scope.human = assembleHuman(base, { hair: 'ponytail', wardrobe: ['basic_top'] });
     const values = { ...scope, ...Object.fromEntries(imported.map(({ from, name, local }) => [local, moduleOf(from)[name]])) };
+    if (built && values.loadHuman) values.loadHuman = async () => built;
     for (const name of body.flatMap(declaration)) delete values[name];
     const calls = body.filter(({ type, params }) => type === 'FunctionDeclaration' && params.flatMap(bound).every(name => name in given || name in scope))
       .map(({ id, params }) => 'await ' + id.name + '(' + params.flatMap(bound).map(name => '$given.' + name) + ');');

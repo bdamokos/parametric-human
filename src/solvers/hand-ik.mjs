@@ -90,7 +90,7 @@ function rig(skeleton) {
 }
 
 function request(arm, target) {
-  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0, weight = 1, shoulder, force } = target;
+  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, elbowFixed = false, swivelBias = 0, weight = 1, shoulder, force } = target;
   if (!position?.isVector3 || !Number.isFinite(position.lengthSq()))
     throw new TypeError('Expected finite Vector3 target.position');
   if (elbowPole != null && (!elbowPole.isVector3 || !Number.isFinite(elbowPole.lengthSq())))
@@ -113,7 +113,7 @@ function request(arm, target) {
       throw new TypeError('Expected nonparallel palmNormal and fingerDir');
     desired = frame(dir, normal).multiply(arm.palmOffset);
   }
-  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias, weight, shoulderControls: shoulder, force,
+  return { arm, position: position.clone(), desired, dir, normal, elbowPole, elbowFixed: elbowFixed && Boolean(elbowPole), swivelBias, weight, shoulderControls: shoulder, force,
     grasp: grasp == null ? null : shape(grasp) };
 }
 
@@ -342,6 +342,7 @@ function swivel(g, c, axes, body, estimate = false) {
   // and the elbow hinge, including at the extension singularity.
   // Scratch belongs to this search. Only the winning frame escapes.
   const best = { cost: Infinity, u: v(), f: v(), h: v() };
+  let last;
   // A point on the axis gives no preference. The tangent reverses across
   // mirrored arms, so choose the uphill sense for positive scalar offsets.
   let preferred;
@@ -370,6 +371,7 @@ function swivel(g, c, axes, body, estimate = false) {
       best.w = w;
       best.blocked = blocked;
     }
+    last = cost;
     return w.excess;
   }
   const count = estimate ? 12 : 24, step = 2 * Math.PI / count;
@@ -377,16 +379,27 @@ function swivel(g, c, axes, body, estimate = false) {
     for (let i = 0; i < count; i++) sample(i * step);
     // Refine between the samples. A damped least-squares step on the
     // unachievable swing/roll residual helps narrow wrist cones at their edges.
-    for (let size = step / 2; size > (estimate ? .035 : .0008); size *= .5) {
-      const angle = best.angle, excess = best.w.excess;
-      const left = sample(angle - size), right = sample(angle + size);
+    // The step halves only where neither side is better, so the search also
+    // slides all the way to an edge that it first met from afar.
+    for (let size = step / 2; size > (estimate ? .035 : .0008);) {
+      const { angle, cost } = best, { excess } = best.w;
+      const left = sample(angle - size), below = last, right = sample(angle + size), above = last;
       if (excess > 0) {
         const j = (right - left) / (2 * size);
         sample(angle + clamp(-j * excess / (j*j + .0001), -size, size));
       }
+      if (best.cost < cost) continue;
+      size *= .5;
+      // The bottom of the parabola through the last three samples, so that the
+      // elbow follows a moving hand without small steps.
+      const curve = below + above - 2 * cost;
+      if (size <= (estimate ? .035 : .0008) && curve > 0) sample(angle + size * (below - above) / curve);
     }
   }
-  search();
+  // The best angle of one frame can lie far from that of the next. A caller
+  // that moves the hand can steer the elbow itself.
+  if (g.elbowFixed && preferred != null) sample(preferred);
+  else search();
   if (g.swivelBias) {
     const gradient = tangent.y * Math.cos(best.angle) - p.y * Math.sin(best.angle);
     preferred = best.angle + g.swivelBias * (Math.sign(gradient) || g.arm.sign);
@@ -416,7 +429,7 @@ function choose(g, axes, body) {
     if (!moved) break;
   }
   const intent = tryPoint(goal);
-  if (intent.blocked === 0) return intent;
+  if (intent.blocked === 0 || g.elbowFixed) return intent;
   // A point inside the body or outside the shoulder envelope cannot be
   // repaired by elbow swivel alone. Retreat towards an outward safe pose
   // and bisect the first contact, preserving the original error for callers.
@@ -530,7 +543,7 @@ function shape(grasp) {
       return { type, strength, directions, grip };
     }
     case 'flat_palm': case 'open_support': case 'relaxed': case 'pinch': return { type, strength };
-    case 'cylinder': return { type, strength, radius };
+    case 'cylinder': return { type, strength, radius, bar: grasp.bar };
     default: throw new RangeError('Unknown grasp ' + type);
   }
 }
@@ -550,6 +563,7 @@ function poseDigits(arm, grasp) {
   else if (type === 'cylinder') {
     const radius = grasp.radius / v().setFromMatrixScale(arm.hand.matrixWorld).x;
     values = fitDigits(model, 'cylinder', makeRoom(model, preparedWrap(model, radius) ?? wrapped(model, radius)));
+    if (grasp.bar) values = closedOn(arm, values, grasp);
   }
   else if (type === 'relaxed') values = restingHand(model);
   else values = anglesOf(model, known(model, presets[type].angles));
@@ -606,6 +620,30 @@ function hold(arm, grasp) {
   }
   model.apply(fit.values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
   return driven(model);
+}
+
+// The ready grasps are for a bar straight across the palm. One that lies aslant
+// needs its own angle in every finger. `bar` is { at, axis } from the wrist, as
+// parts across the palm, out of it and along the fingers.
+const aslant = new WeakMap();
+function closedOn(arm, values, { radius, bar }) {
+  const { model, dir, normal } = arm, skin = model.complete && handSkin(model.skeleton, model.side);
+  if (!skin?.members.every(list => list.length)) return values;
+  const scale = v().setFromMatrixScale(arm.hand.matrixWorld).x, key = [radius, scale, ...bar.at, ...bar.axis].map(x => x.toFixed(5)).join();
+  let fits = aslant.get(model);
+  if (!fits) aslant.set(model, fits = new Map());
+  if (!fits.has(key)) {
+    const across = cross(dir, normal), own = ([x, y, z]) => across.clone().multiplyScalar(x).addScaledVector(normal, y).addScaledVector(dir, z);
+    const at = own(bar.at).divideScalar(scale), axis = own(bar.axis).normalize(), from = v(), to = Float64Array.from(values);
+    const distance = (P, i) => {
+      from.set(P[i], P[i + 1], P[i + 2]).sub(at);
+      const far = from.addScaledVector(axis, -from.dot(axis)).length() || 1e-9;
+      return { gap: far - radius / scale, normal: from.divideScalar(far).toArray() };
+    };
+    relax(skin, to, values, [], { steps: 40, stride: .08, loose: 1.5, object: { distance, held: DIGITS.map((_, i) => i), round: true } });
+    fits.set(key, to);
+  }
+  return fits.get(key);
 }
 
 export function solveFingerGrasp(skeleton, side, grasp = 'relaxed') {
