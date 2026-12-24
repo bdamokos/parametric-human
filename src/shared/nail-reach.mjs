@@ -6,6 +6,8 @@ import { Vector3 } from 'three';
 const worn = new WeakMap();
 export const wearNails = (skeleton, nails) => { worn.set(skeleton, nails); };
 export const longNails = (skeleton, digit, side) => worn.get(skeleton)?.[digit + '_' + side] ?? [];
+// Whether any digit of this hand wears one.
+export const anyLongNails = (skeleton, side) => Object.entries(worn.get(skeleton) ?? {}).some(([name, points]) => name.endsWith('_' + side) && points.length > 0);
 
 // How high the lowest point of a nail lies over a surface, and how far it is
 // from the point that touches it.

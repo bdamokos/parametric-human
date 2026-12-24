@@ -14,11 +14,11 @@ const most = 96, least = 12;
 // pressed in there. A clenched hand lets go of that as it opens.
 const pressed = (values, { digits = 0, palm = 0 } = {}, share = 1) => Float64Array.of(...values, share * digits, share * palm);
 // Every digit clear of the others and of the palm, but for a slight press.
-// `depths` keeps how deep the digits are.
+// `depths` keeps how deep the digits and their nails are.
 const clear = (skin, pose, depths, i) => {
-  const { digits, palm } = overlap(skin, pose), [softDigits, softPalm] = pose.slice(-2);
-  if (depths) depths[i] = digits - softDigits;
-  return digits < .0005 + softDigits && palm < .0014 + softPalm && buried(skin) < .0003;
+  const { digits, palm, nails } = overlap(skin, pose), [softDigits, softPalm] = pose.slice(-2);
+  if (depths) depths[i] = max(digits - softDigits, nails);
+  return digits < .0005 + softDigits && nails < .0005 && palm < .0014 + softPalm && buried(skin) < .0003;
 };
 const mix = (a, b, t) => a.map((value, i) => value + (b[i] - value) * t);
 const span = (a, b) => a.reduce((most, value, i) => Math.max(most, Math.abs(value - b[i])), 0);
@@ -126,7 +126,7 @@ export function planHandTransition(skeleton, side, from, to) {
   };
   // Part any two digits that still press into each other, there or halfway to
   // the next sample.
-  const deep = (half, i) => depths[half][i] ??= (pose => overlap(skin, pose).digits - pose.at(-2))(half ? curve(i, .5) : path[i]);
+  const deep = (half, i) => depths[half][i] ??= (pose => { const { digits, nails } = overlap(skin, pose); return max(digits - pose.at(-2), nails); })(half ? curve(i, .5) : path[i]);
   if (skin) for (let round = 0; round < 3; round++) {
     const tight = path.map((p, i) => i > 0 && i < samples && deep(0, i) > .0003);
     for (let i = 0; i < samples; i++) if (deep(1, i) > .0004) tight[i] = tight[i + 1] = true;

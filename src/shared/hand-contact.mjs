@@ -6,7 +6,7 @@ import { contactSurfaces } from './cloth.mjs';
 import { onFingertip, split } from './fingertips.mjs';
 import { nearestHand, restingAngles } from './hand-library.mjs';
 import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise } from './hand-model.mjs';
-import { longNails } from './nail-reach.mjs';
+import { anyLongNails, longNails } from './nail-reach.mjs';
 
 const PALM = DIGITS.length;
 const cache = new WeakMap();
@@ -997,7 +997,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
 // the pads of `goals` meet again.
 const fits = new WeakMap(), alike = .0005;
 export function fitDigits(model, name, values, goals = []) {
-  const nails = DIGITS.some(digit => longNails(model.skeleton, digit, model.side).length);
+  const nails = anyLongNails(model.skeleton, model.side);
   if (!nails && !(nearestHand(model, () => true)?.difference > alike)) return values;
   if (!fits.has(model)) fits.set(model, new Map());
   const own = fits.get(model), known = own.get(name);

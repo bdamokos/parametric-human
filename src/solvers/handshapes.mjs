@@ -72,7 +72,8 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
   const { angles = {}, contacts: wanted = [], lead, press } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
-  const stored = preparedHandshape(model, shape);
+  // The stored angles are those of short nails.
+  const stored = skin.nails ? null : preparedHandshape(model, shape);
   if (stored?.difference < SAME) {
     const values = roomFor(model, stored.values, wanted);
     return { model, values, ...report(skin, values, wanted) };
