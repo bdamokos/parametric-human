@@ -4,7 +4,7 @@ import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
-import { solveStanding } from './standing.mjs';
+import { joinBody, sampleAbout, sampleWays, settled, solveStanding, strideOf } from './standing.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -18,8 +18,12 @@ function ease(x) {
 }
 
 const swayed = ['hip_l', 'hip_r', 'knee_l', 'knee_r', 'ankle_l', 'ankle_r', 'pelvis'];
-const standing = ({ root = {}, joints, seat, base }) => !(seat || base === 'kneel' || base === 'floor_sit'
+const upright = ({ root = {}, joints = {}, seat, base }) => !(seat || base === 'kneel' || base === 'floor_sit'
   || root.pitch || root.roll || swayed.some(name => joints[name]));
+
+// What hands may be about only while nobody else needs an arm or the feet.
+const taken = ['root', ...swayed, 'arm_l', 'arm_r', 'hand_l', 'hand_r'];
+const handsFree = ({ joints = {}, hands, armShare }) => !hands && !armShare && !Object.keys(joints).some(name => /^(shoulder|elbow|wrist)_/.test(name));
 
 // How far the arms carry the body's centre of mass forward (z) and to the left
 // (x), in metres, how far they reach round to one side (turn, −1 to 1), and
@@ -77,19 +81,22 @@ const LATE = .16, CHEST = .34, HEAD = .4, BEND = .0022, SIDE = .009;
 // against the start and stop of a shift (`push`, in g to the left) and is
 // carried outwards by the ribs. It leans on the body a little more than one
 // at attention. Degrees on top of the hang.
-function looseArms(vary, share, push, breath) {
+function looseArms(vary, share, push, breath, own, usual = {}) {
   const arms = {};
   for (const [side, name, sign, channel] of [['l', 'left', 1, 100], ['r', 'right', -1, 110]]) {
     const drift = (k, size, slowest, quickest) => share * size * vary(channel + k, slowest, quickest);
+    const { raise = 0, abduct = 0, twist = 0, elbow = 0, wrist = 0 } = usual[name] ?? {};
     arms[name] = {
-      ['shoulder_' + side]: { raise: drift(0, .9, .04, .7) + drift(1, .25, .7, 1.4), abduct: drift(2, .45, .05, .8)
-        - 1.5 * share - share * sign * 110 * push + share * 220 * breath.chest, twist: drift(3, 1.6, .04, .4) },
-      ['elbow_' + side]: { flex: drift(4, 1.8, .04, .8) },
-      ['wrist_' + side]: { flex: drift(5, 2.2, .05, .8), twist: drift(6, 1.6, .04, .4) },
+      ['shoulder_' + side]: { raise: own * raise + drift(0, .9, .04, .7) + drift(1, .25, .7, 1.4), abduct: own * abduct + drift(2, .45, .05, .8)
+        - 1.5 * share - share * sign * 110 * push + share * 220 * breath.chest, twist: own * twist + drift(3, 1.6, .04, .4) },
+      ['elbow_' + side]: { flex: own * elbow + drift(4, 1.8, .04, .8) },
+      ['wrist_' + side]: { flex: own * wrist + drift(5, 2.2, .05, .8), twist: drift(6, 1.6, .04, .4) },
     };
   }
   return arms;
 }
+
+const placed = (foot, share) => Object.fromEntries(Object.entries(foot).map(([key, value]) => [key, share * value]));
 
 // Nobody holds an arm up like a statue. The higher it is raised, the more it
 // wanders: just under a centimetre at the hand. Degrees on top of the pose.
@@ -107,17 +114,22 @@ function heldArm(joints, side, vary, share) {
   add('wrist_', { flex: drift(4, 1.4, .2, 2), abduct: drift(5, .8, .2, 2) });
 }
 
-export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, restlessness = 1.8, habit = 0, unsteadiness = 1, fastest = Infinity, lean: asked, seekable = false } = {}) {
+export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = standing ? 1.2 : 1.8, habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
   const length = typeof legs === 'object' ? legs.thigh + legs.shank : legs;
   if (finite(length) <= 0) throw RangeError('Expected positive leg length in metres');
   if (!(finite(unsteadiness) >= 0)) throw RangeError('Expected unsteadiness of 0 or more');
   // Weight moves with the feet's distance. A bare length gets a small shift.
-  const stride = typeof legs === 'object' ? .25 * (legs.hips.l[0] - legs.hips.r[0]) : .031 * length;
+  // With feet of its own a figure stands over the middle between them.
+  const { left, right } = standing?.feet ?? {}, gap = typeof legs === 'object' ? legs.hips.l[0] - legs.hips.r[0] : 0;
+  const { x: stride, z: along } = standing ? strideOf(standing) : { x: gap ? .25 * gap : .031 * length, z: 0 };
   if (asked != null && typeof asked !== 'function') throw new TypeError('Expected lean as a function of seconds');
   // The weight at a moment, from one leg (-1) to the other, with what the caller
   // adds. Hips go little further than over one foot.
   function stanceAt(t) {
     const stance = sampleStance(t, { seed, restlessness, habit });
+    if (standing) stance.load = settled(stance.load);
+    // Whoever settles down to something goes over to the other leg once.
+    for (const { shift, moved } of (standing && sampleAbout(standing, t, way)?.shifts) || []) stance.load += shift * (-.85 * Math.sign(settled(sampleStance(moved, { seed, restlessness, habit }).load)) - stance.load);
     if (!asked) return { ...stance, ahead: 0 };
     const { x = 0, z = 0 } = asked(t) ?? {}, load = stance.load + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
     return { ...stance, load: load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)), ahead: .05 * Math.tanh(finite(z) / .05) };
@@ -152,10 +164,16 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
   }
 
   function sample(t, state = {}) {
-    const { pose: base = {}, face = {}, stance = true, mixer, layers } = state;
+    const { pose: given = {}, face = {}, stance = true, mixer, layers } = state;
     const mask = state.owned && channelMask(state.owned);
     const owned = (name, at = t) => Math.max(mask?.(name) ?? 0, mixer?.owned(name, at) ?? 0);
     const gain = motion(finite(t), 'glance'), still = motion(t, 'stance'), view = attention.sample(t);
+    const free = Math.min(1, 1 - Math.max(...taken.map(name => owned(name))));
+    const able = standing?.ways && stance && upright(given) && handsFree(given), busy = able ? sampleWays(standing, t, { way, free, load: free * still * stanceAt(t).load, stir: still * ease(.8 * sampleMotorNoise(t, { seed, channel: 98, slowest: .04, fastest: Math.max(.04, Math.min(.5, fastest)) }).value - .6) }) : null;
+    const mood = able && sampleAbout(standing, t, way), minds = mood ? free * still : 0;
+    // Folded arms ride on the chest, which lifts them with each breath.
+    const rides = 1 + (busy?.body ? 1.8 * busy.bent * Math.min(...Object.values(busy.armShare)) : 0);
+    const base = busy ? { ...given, joints: { ...joinBody(given.joints, busy.body, busy.bent), ...busy.joints }, fingers: { ...busy.fingers, ...given.fingers }, armShare: busy.armShare } : given;
     const vary = (channel, slowest, quickest) => sampleMotorNoise(t, { seed, channel, slowest,
       fastest: Math.max(slowest, Math.min(fastest, quickest)) }).value;
     const breath = state.breath ?? sampleBreathing(t, { ...state, breathCue: face.breathCue ?? state.breathCue,
@@ -166,40 +184,43 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
     const pose = { ...base, joints, morphs };
 
     // Raising an arm shifts the whole body, a moment before the arm gets there.
-    const arms = ahead => armLoad(mixer ? mixer.mix(t, { joints: base.joints, armShare: base.armShare, hands: base.hands }, layers, { ahead }) : base, still, base.root);
+    // Hands at rest on the body were planned with it as it stands.
+    const arms = ahead => armLoad(mixer ? mixer.mix(t, { joints: given.joints, armShare: given.armShare, hands: given.hands }, layers, { ahead }) : given, still, given.root);
     const hips = arms(EARLY.hips), chest = arms(EARLY.chest);
     const sway = gain * (.34 * vary(92, .05, 1.6) - 60 * chest.x);
     const turn = 7 * chest.turn, away = 2.2 * (chest.up.r - chest.up.l);
     const lean = { x: 0, z: 0 }, trunk = { side: 0, twist: 0, bend: 0, shrug: 0 };
     // What the legs and hips do goes on after the mixer. It already gives way
     // to whoever owns them, all parts together, which keeps the feet in place.
-    let shift = 0, stand = null, hipped;
-    if (stance && standing(pose)) {
+    let shift = 0, stand = null, hipped, usual = 0, centre = 0;
+    if (stance && upright(pose)) {
       // The hips only move over legs that nobody else is using.
-      const free = still * (1 - Math.max(...['root', ...swayed].map(name => owned(name))));
+      const own = 1 - Math.max(...['root', ...swayed].map(name => owned(name))), free = still * own;
+      if (standing) { usual = own; centre = own * (left.z + right.z) / 2; }
       const { load, moving, ahead } = stanceAt(t), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
-      lean.x = stride * weight + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
-      lean.z = free * (ahead + drift.z - .9 * hips.z - .006 * moving);
-      if (free && typeof legs === 'object') {
+      lean.x = stride * weight + (standing ? own * (left.x + right.x) / 2 : 0) + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
+      lean.z = along * weight + (standing ? own * (left.z + right.z) / 2 : 0) + free * (ahead + drift.z - .9 * hips.z - .006 * moving);
+      if ((standing ? own : free) && typeof legs === 'object') {
         // The hips lead. The one over the free leg drops and comes forward.
         // The spine curves back the other way, so the head stays over the
         // feet and the shoulders slope against the hips.
-        const list = -5.5 * weight - free * 40 * hips.x, round = 2.6 * weight + free * 2 * hips.turn;
-        hipped = { lean: free * (.3 * vary(93, .05, .8) + .5 * moving), side: list, twist: round };
+        const deep = standing ? 1.6 : 1, list = -5.5 * deep * weight - free * 40 * hips.x, round = 2.6 * weight + free * 2 * hips.turn;
+        hipped = { lean: free * (.3 * vary(93, .05, .8) + .5 * moving), side: list, twist: round + own * (standing?.hips ?? 0) };
         const earlier = k => stanceAt(t - k * LATE).load;
         const after = free * earlier(1), push = free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * 9.81);
         const chestLags = CHEST * (load - earlier(1)), headLags = HEAD * (load - earlier(2)), way = free * stride / length;
         const aside = way * (chestLags - headLags) / SIDE;
         trunk.side = .4 * weight + aside;
-        trunk.bend = -9 * weight - (way * chestLags + .0015 * aside) / BEND;
-        trunk.shrug = -4 * after;
-        trunk.twist = -1.6 * after;
-        if (!base.armShare) pose.armOffset = looseArms(vary, free, push, breath);
+        trunk.bend = -9 * deep * weight - (way * chestLags + .0015 * aside) / BEND;
+        trunk.shrug = -4 * deep * after;
+        trunk.twist = -1.6 * after + own * (standing?.chest ?? 0);
+        if (!given.armShare) pose.armOffset = looseArms(vary, free, push, breath, own, standing?.arms);
       } else trunk.side = -38 * stride * weight;
-      const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free });
-      if (free) {
-        stand = { y, joints: { ...limbs, ...hipped && { pelvis: hipped } } };
+      const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 * own * own : 0),
+        ...standing && { feet: { left: placed(left, own), right: placed(right, own) } } });
+      if (standing ? own : free) {
+        stand = { y, low: own * (standing?.low ?? 0), joints: { ...limbs, ...hipped && { pelvis: hipped } } };
         shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + lean.z * lean.z);
       }
     }
@@ -207,12 +228,13 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
     const jolt = finite(breath.jolt ?? 0);
     for (const [side, sign] of [['l', 1], ['r', -1]]) {
       const collar = joints['clavicle_' + side];
-      joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * (finite(breath.lift) + jolt) + sign * trunk.shrug + 5 * chest.up[side] };
+      joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * (rides * finite(breath.lift) + jolt) + sign * trunk.shrug + 5 * chest.up[side] + (mood ? minds * mood.lift : 0),
+        ...mood && { protract: (collar?.protract ?? 0) + minds * mood.protract } };
     }
     const spine = joints.spine ?? {};
     joints.spine = { ...spine, side: (spine.side ?? 0) + sway + trunk.side + away,
-      lean: (spine.lean ?? 0) + .3 * gain * vary(94, .05, 1.6) + 60 * lean.z - 120 * chest.z
-        - 120 * finite(breath.lift) - 35 * finite(breath.abdomen) + 250 * jolt,
+      lean: (spine.lean ?? 0) + (mood ? minds * mood.lean : 0) + usual * (standing?.spine ?? 0) + .3 * gain * vary(94, .05, 1.6) + 60 * (lean.z - centre) - 120 * chest.z
+        - 120 * rides * finite(breath.lift) - 35 * finite(breath.abdomen) + 250 * jolt,
       ...trunk.bend && { bend: (spine.bend ?? 0) + trunk.bend }, twist: (spine.twist ?? 0) + .5 * gain * vary(95, .05, .8) + trunk.twist + turn };
     // An explicit world target must retain automatic head aim. Even an
     // empty head entry would disable it in the pose bridge.
@@ -222,15 +244,15 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
     const scan = .7 * spontaneous * (1 - view.weight) * vary(96, .05, .4);
     if (base.gaze == null) {
       const head = joints.head ?? {};
-      joints.head = { ...head, yaw: (head.yaw ?? 0) + 1.7 * scan - .8 * (trunk.twist + turn) + attending * view.head.yaw,
-        pitch: (head.pitch ?? 0) + (face.headNodDeg ?? 0) + .25 * spontaneous * vary(97, .1, 1.6) + attending * view.head.pitch,
-        tilt: (head.tilt ?? 0) + (face.headTiltDeg ?? 0) - .55 * (sway + trunk.side + away) + attending * view.head.tilt };
+      joints.head = { ...head, yaw: (head.yaw ?? 0) + usual * (standing?.head.yaw ?? 0) + 1.7 * scan - .8 * (trunk.twist + turn) + attending * (view.head.yaw + (mood ? minds * mood.yaw : 0)),
+        pitch: (head.pitch ?? 0) + usual * (standing?.head.pitch ?? 0) + (face.headNodDeg ?? 0) + .25 * spontaneous * vary(97, .1, 1.6) + attending * (view.head.pitch + (mood ? minds * mood.pitch : 0)),
+        tilt: (head.tilt ?? 0) + usual * (standing?.head.tilt ?? 0) + (face.headTiltDeg ?? 0) - .55 * (sway + trunk.side + away) + attending * view.head.tilt };
     }
     if (!manual) {
       const aim = eyeAim(view, joints);
       pose.eyes = {
-        yaw: (face.gazeYawDeg ?? 0) + 2.8 * scan + gain * eye.eyes.yaw + attending * aim.yaw,
-        pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * aim.pitch,
+        yaw: (face.gazeYawDeg ?? 0) + 2.8 * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? minds * mood.eyes.yaw : 0)),
+        pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * (aim.pitch + (mood ? minds * mood.eyes.pitch : 0)),
       };
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);
     }
@@ -238,17 +260,18 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
     // Whatever the caller owns goes on last, so nothing above can touch it.
     const own = mask ? composeChannels(pose, [{ frame: base, weight: mask }]) : pose;
     const out = mixer ? mixer.mix(t, own, layers) : own;
-    if (stance && unsteadiness && standing(pose)) {
+    if (stance && unsteadiness && upright(pose)) {
       out.joints = { ...out.joints };
       for (const side of ['l', 'r']) {
         const reaching = out.hands?.['hand_' + side]?.weight ?? +!!out.hands?.['hand_' + side];
-        heldArm(out.joints, side, vary, unsteadiness * still * (1 - reaching) * (1 - (mask?.('shoulder_' + side) ?? 0)) * (mixer?.wander?.('shoulder_' + side, t) ?? 1));
+        if (!busy?.joints['shoulder_' + side]) heldArm(out.joints, side, vary, unsteadiness * still * (1 - reaching) * (1 - (mask?.('shoulder_' + side) ?? 0)) * (mixer?.wander?.('shoulder_' + side, t) ?? 1));
       }
     }
     if (stand) {
       const { x = 0, y = 0, z = 0, yaw = 0, ...root } = out.root ?? {};
       out.root = { ...root, yaw, x: x + lean.x * cos(yaw) + lean.z * sin(yaw), y: y + stand.y,
         z: z - lean.x * sin(yaw) + lean.z * cos(yaw) };
+      if (stand.low && out.surfaceY != null) out.surfaceY += stand.low;
       for (const [name, turn] of Object.entries(stand.joints)) {
         const below = out.joints[name] ?? {}, sum = out.joints[name] = { ...below };
         for (const key in turn) sum[key] = (below[key] ?? 0) + turn[key];

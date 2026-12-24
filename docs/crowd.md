@@ -41,6 +41,8 @@ writeFileSync('people.bin', packPeople([ada]));
 
 Add `settle: 1` to a clip and cloth and hair swing with it. They are worked out from that many seconds before each clip starts, so they are in full swing from its first frame. `walkClip` and `standClip` do this.
 
+`standClip(human, { seed, way })` stands the way of that seed. `way: 0` lets the arms hang, 1 and 2 give the hands [something to do](life.md#ordinary-ways-to-stand). Bake two or three of them for each person and nobody in the queue matches the next.
+
 A bake needs no list of parts. It reads the finished meshes, including those added by plugins:
 
 1. The visible outside of the figure becomes one surface, open at the hems.
