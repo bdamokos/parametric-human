@@ -525,22 +525,51 @@ export function fringe(hair, fit, low, {
   cards.fine = { start: first, strays: firstStray, end: cards.positions.length / 3 };
 }
 
+// Where to put the rows of a lock along `path`: closer together where it bends,
+// further apart where it runs straight. `at` turns an even count from 0 to 1
+// into a place on the path, `of` turns a place back.
+export function stations(path) {
+  const n = 96, points = Array.from({ length: n + 1 }, (_, i) => path(i / n)), sums = [0];
+  for (let i = 0, before; i < n; i++) {
+    const way = points[i + 1].clone().sub(points[i]), length = way.length();
+    way.divideScalar(length || 1);
+    // A quarter turn counts for as much as 60 mm.
+    sums.push(sums[i] + length + 38 * (before ? Math.acos(MathUtils.clamp(before.dot(way), -1, 1)) : 0));
+    before = way;
+  }
+  // A share stays even, so that every part keeps some rows.
+  const share = sums.map((sum, i) => .25 * i / n + .75 * sum / (sums[n] || 1));
+  return {
+    at(s) {
+      let i = 0;
+      while (i < n - 1 && share[i + 1] < s) i++;
+      return MathUtils.clamp((i + (s - share[i]) / (share[i + 1] - share[i])) / n, 0, 1);
+    },
+    of(t) {
+      const i = Math.min(n - 1, Math.floor(t * n));
+      return lerp(share[i], share[i + 1], t * n - i);
+    },
+  };
+}
+
 // Sweep a fluted elliptical section along a centreline. The radial vector
 // points away from the head, keeping a broad ribbon flat against the scalp.
 // The body of a lock that starts among others is `sink` millimetres deeper at
-// its root, so that its blunt end does not show between them.
-export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0) {
+// its root, so that its blunt end does not show between them. `at` spaces the
+// rows, evenly unless given.
+export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0, at = s => s) {
   const { row, cards } = hair, guide = hair.guide(key, path);
   const plain = !low && !cards?.studio, count = cards ? (low ? 5 : plain ? 6 : 7) : low ? 8 : Math.min(sides, 10);
   const n = low ? Math.ceil(steps / 2) : steps, frames = [];
   // Under cards the body stops short, so that the lock ends in strands.
-  const last = cards ? Math.round(.82 * n) : n;
-  const shown = plain && new Set(bends(Array.from({ length: last + 1 }, (_, i) => path(i / n))));
+  let last = n;
+  while (cards && at(last / n) > .82 + .5 / n) last--;
+  const shown = plain && new Set(bends(Array.from({ length: last + 1 }, (_, i) => path(at(i / n)))));
   // Subtle differences between neighbouring locks and darker fine grooves.
   const tone = .96 + .09 * cos(.37 * path(.4).x);
   let previous;
   for (let i = 0; i <= n; i++) {
-    const t = i / n, p = path(t), [width, thickness] = size(t);
+    const t = at(i / n), p = path(t), [width, thickness] = size(t);
     const tangent = path(Math.min(t + .001, 1)).sub(path(Math.max(t - .001, 0))).normalize();
     const side = tangent.clone().cross(radial(p, t)).normalize();
     if (previous && previous.dot(side) < 0) side.negate();
