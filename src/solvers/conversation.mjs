@@ -180,7 +180,7 @@ function carry(person, floor, seed, from) {
     if (at < last + (talking ? .9 : 1.6)) return;
     const { x } = chain.at(-1)?.to ?? { x: 0 };
     const to = talking
-      ? { pitch: between(-4.5, 5), yaw: between(-8, 8), tilt: between(-7, 7), lean: between(-3, 7.5), twist: 5 * lean + between(-9, 9), side: -1.6 * lean + between(-3.4, 3.4),
+      ? { pitch: between(-5, 6), yaw: between(-10, 10), tilt: between(-8.5, 8.5), lean: between(-3, 7.5), twist: 5 * lean + between(-9, 9), side: -1.6 * lean + between(-3.4, 3.4),
         x: .03 * lean + between(-.018, .018), z: between(.006, .024) }
       : { pitch: between(-3, 5), yaw: between(-4.5, 4.5), tilt: between(-7.5, 7.5), lean: between(-4.5, 5), twist: between(-5, 5), side: between(-3.5, 3.5),
         x: (x > 0 ? -1 : 1) * between(.004, .024), z: between(-.012, .009) };
