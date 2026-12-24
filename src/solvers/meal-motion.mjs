@@ -116,7 +116,7 @@ export function mealPath(motion, hand, ease) {
   // A steep fork goes into the food from above and keeps the hand over the
   // rim. Between mouthfuls the hand lies beside the dish, its edge on the
   // table, and holds the utensil almost level over the rim.
-  const start = cut ? pinningFork(serving, 0) : utensil(s * .75, spoon ? .51 : .90, -.18);
+  const start = cut ? pinningFork(serving, 0) : utensil(s * .75, spoon ? .84 : .90, -.18);
   // Its working end dips and rises a little while the hand stays put.
   const aside = t => {
     const level = spoon ? .17 : .33, dip = .045 * Math.sin(.93 * t) + .03 * Math.sin(1.61 * t + 2);
