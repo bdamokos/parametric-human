@@ -15,8 +15,9 @@ export const KINDS = {
 
 /** Shares of the kinds at an age and body mass. Weight and age pull an upright navel round and across (Fell et al. 2023). By how much is our estimate. */
 export function navelRates({ sex, age, bmi = 25 }) {
-  const own = KINDS[sex], pull = min(.75, max(0, .03 * (bmi - 23)) + max(0, .006 * (age - 30))), lost = pull * (own.upright + own.tee);
-  return { upright: own.upright * (1 - pull), tee: own.tee * (1 - pull), round: own.round + .35 * lost, across: own.across + .65 * lost, out: own.out };
+  const own = KINDS[sex], pull = min(.75, max(0, .03 * (bmi - 23)) + max(0, .006 * (age - 30)));
+  const upright = own.upright * (1 - pull), tee = own.tee * (1 - pull), round = (own.round + .4 * pull * (own.upright + own.tee)) * (1 - .4 * pull);
+  return { upright, tee, round, across: 1 - own.out - upright - tee - round, out: own.out };
 }
 
 /** The `navel` of a recipe for a sampled person. `hash` makes it repeatable. */

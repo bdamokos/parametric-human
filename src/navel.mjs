@@ -51,23 +51,23 @@ export function navelShape({ size, aspect, depth, button, hood, bar, height, tur
 }
 
 const bump = (x, at, size) => exp(-.5 * ((x - at) / size) ** 2);
-const wrap = x => atan2(sin(x), cos(x));
 const mostCover = b => min(8, .85 * b);
 
 // The opening as a distance from its middle in the direction f, in millimetres.
 function outline({ a, b, bar, hood }, f) {
-  const up = hood < 0 ? -1 : 1, oval = (1 - .3 * bar * bump(wrap(f - up * PI / 2), 0, .5)) / hypot(cos(f) / a, sin(f) / b);
+  const oval = 1 / hypot(cos(f) / a, sin(f) / b);
   if (!bar) return oval;
-  // The two arms of a T, level with the lower edge of the fold.
-  const wing = (a + 6) * bar * max(bump(wrap(f - up * .3), 0, .34), bump(wrap(f - up * (PI - .3)), 0, .34));
-  return (oval ** 4 + wing ** 4) ** .25;
+  // A T: one flat arch over the upright cleft, which narrows quickly below its arms.
+  const up = (hood < 0 ? -1 : 1) * sin(f), arm = (a + 5) * bar;
+  const top = arm / hypot(cos(f), up * arm / (.42 * b)), arch = up > 0 ? top : arm * bump(Math.asin(-up), 0, .24);
+  return (((1 - .55 * bar * smoothstep(up, -.1, .3)) * oval) ** 4 + arch ** 4) ** .25;
 }
 
 // The rings of the profile in the direction f: [to the side, up, out], in millimetres.
 // `ring` is the distance between them on a body of this size.
 function rings(shape, f, ring, seed) {
   const { a, b, depth, button: p, hood, rim } = shape, c = cos(f), s = sin(f), A = outline(shape, f), free = ring / hypot(c, s / TALL), end = RINGS * free;
-  const up = hood < 0 ? -1 : 1, above = r => smoothstep(up * s * r / b, -.6, 1), cover = abs(hood) * mostCover(b), over = above(A), low = smoothstep(-up * s, -.5, .9);
+  const up = hood < 0 ? -1 : 1, above = r => smoothstep(up * s * r / b, -.6, 1), cover = abs(hood) * mostCover(b) * (1 - .35 * shape.bar), over = above(A), low = smoothstep(-up * s, -.5, .9);
   // Folds of the scar run up the walls from the floor.
   const knot = .6 * cos(2 * f + seed) + .5 * cos(3 * f + 2.3 * seed), folds = 1 + .07 * cos(3 * f + 1.7 * seed) + .05 * cos(5 * f + .6 * seed);
   // A slit opens into a rounder pocket.
@@ -75,11 +75,12 @@ function rings(shape, f, ring, seed) {
   // Above, the skin turns in sharply. Below, it slopes in.
   const cup = [[0, lift, 2.2 - depth], [.4 * pocket, lift, 1.1 * knot + .4 - depth], [.88 * pocket, .7 * lift, (.16 * low - .95) * depth], [1.02 * lerp(A, pocket, .6), .1 * lift, (.2 * low - .6) * depth],
     [A, 0, -(.16 + .05 * low) * depth - .4], [A + 2.2, 0, rim - .9 - .5 * low]];
-  const wide = max(4.4, .9 * A), uneven = 1 + .1 * cos(f + 1.3 * seed), dome = 1 + 3.8 * p;
+  const wide = max(4.4, .9 * A), uneven = 1 + .1 * cos(f + 1.3 * seed), dome = 1 + 5 * p;
   const out = [[0, 0, .86 * dome], [.44 * wide * uneven, 0, .9 * dome + .8 * knot], [.84 * wide * uneven, 0, .5 * dome + .7 * knot], [1.04 * wide, 0, -.9], [1.2 * wide + .4, 0, -1.9], [1.35 * wide + 2.2, 0, -.5]];
   const k = smoothstep(p, 0, 1), list = cup.map((ring, i) => ring.map((v, j) => lerp(v, out[i][j], k)));
-  const last = max(list[5][0] + 3.4, lerp(list[5][0], end, .3));
-  list.push([last, 0, rim * (.8 + .2 * over)], [lerp(last, end, .52), 0, .5 * rim]);
+  // From there the skin is drawn in evenly.
+  const edge = list[5][0];
+  list.push([max(edge + 3.4, lerp(edge, end, .33)), 0, rim * (.8 + .2 * over)], [lerp(edge, end, .67), 0, .5 * rim]);
   // The fold hangs over the opening and keeps its thickness.
   [0, 0, .04, .22, .95, .85, .3, 0].forEach((share, i) => {
     const held = cover * above(list[i][0]);
@@ -224,6 +225,10 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
   // Clothes over it hide what it would show.
   const { array } = geometry.index, close = new Set(near.filter(i => at(points, i, p).distanceTo(c) < .02));
   if (!array.some(i => close.has(i))) return [];
+  // Skin at a hem is drawn in under the cloth. It stays where it is, and an edge
+  // that crosses the opening leaves no room for one.
+  const hem = !full || full === position ? [] : near.filter(i => [0, 1, 2].some(k => position.getComponent(i, k) !== full.getComponent(i, k)));
+  if (hem.some(i => at(points, i, p).distanceTo(c) < .014)) return [];
   // The belly round the navel as a smooth surface over the plane that touches it.
   const ringed = list => list.filter(([u, v]) => hypot(u, v / TALL) > 13 && hypot(u, v) < 52);
   x.set(1, 0, 0);
@@ -246,11 +251,16 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     count++;
   }
   const shape = navelShape(traits, { fat, slack }), ring = STEP * wider / count, map = field(shape, ring, seed % 6.283), o = [0, 0, 0], e = .02, moved = [];
-  const surface = (u, v, out) => {
-    map(u, v, o);
+  const place = (u, v, out) => {
+    map(u, v, out);
+    const share = hems.reduce((least, [a, b]) => min(least, smoothstep(hypot(u - a, v - b), 0, clear)), 1);
+    if (share < 1) [out[0], out[1], out[2]] = [lerp(u, out[0], share), lerp(v, out[1], share), out[2] * share];
+    return out;
+  }, surface = (u, v, out) => {
+    place(u, v, o);
     return out.set(o[0], o[1], Q(o[0], o[1]) + o[2]);
   };
-  const beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
+  const hems = hem.map(local), clear = max(12, 1.9 * abs(shape.shift)), beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
   for (const i of near) {
     const [u, v, w] = local(i), rho = hypot(u, v / TALL) / ring;
     if (rho > 11 && hypot(u, v) > 62) continue;
@@ -259,7 +269,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     surface(u, v, m);
     surface(u + e, v, du).sub(m);
     surface(u, v + e, dv).sub(m);
-    const [a, b, h] = map(u, v, inner), before = Q(u, v);
+    const [a, b, h] = place(u, v, inner), before = Q(u, v);
     // Turn the normal of the vertex as far as the smooth surface turns.
     was.set(-(Q(u + e, v) - before) / e, -(Q(u, v + e) - before) / e, 1).normalize();
     du.cross(dv).normalize();

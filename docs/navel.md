@@ -1,0 +1,54 @@
+# Navel
+
+Every adult figure has a navel: a rim, a cup and the folded scar on its floor. Without a recipe it is the usual one for the sex, and weight and age change it. `navel` in the recipe shapes it.
+
+```js
+import { assembleHuman } from 'parametric-human';
+
+const human = assembleHuman(base, { navel: { aspect: .8, hood: .6, size: -.2 } });
+```
+
+| `recipe.navel` | Range | Default | Effect |
+| --- | --- | --- | --- |
+| `size` | -1 to 1 | 0 | Width of the opening, from 10 to 20 mm |
+| `aspect` | -1 to 1 | 0.25 for women, -0.1 for men | From a slit that lies across, over round (0), to an upright slit |
+| `depth` | -1 to 1 | 0 | From 6 to 19 mm on a slim body |
+| `button` | 0 to 1 | 0 | How far the floor stands out. It is level with the skin at about 0.5 |
+| `hood` | -1 to 1 | 0.4 | The fold that hangs over the opening from above, or from below when negative |
+| `bar` | 0 to 1 | 0 | Two arms under the upper fold, which make a T with an upright opening |
+| `height` | -1 to 1 | 0 | Up to 12 mm lower or higher |
+| `turn` | -1 to 1 | 0 | Up to 20° to either side |
+
+`navel: false` leaves the belly smooth. Children’s figures have no such trait.
+
+Common kinds, as surgeons name them:
+
+| Kind | Traits |
+| --- | --- |
+| Upright oval | `{ aspect: .8, hood: .45 }` |
+| T | `{ aspect: .6, hood: .65, bar: .9 }` |
+| Round | `{ aspect: 0, hood: .25 }` |
+| Lying across | `{ aspect: -.7, hood: .5 }` |
+| Standing out | `{ button: 1, hood: .1 }` |
+
+## Body and age
+
+Fat makes the navel up to 6 mm deeper, wider and 5 mm lower, and the skin around it rises. Slack skin of old age lowers the fold and the navel, and draws the opening across. The direction follows measurements, the amounts are our estimate.
+
+[`appearanceOf`](anthropometry.md#hair-skin-and-faces) gives each sampled person a navel. Men have the kinds as often as a count of 81 men found them: 42% round, 36% across, 9% upright, 4% a T and about one in ten standing out. We found no open count for women. Slim young women’s navels are 1.4 times as tall as wide on average, so our estimate has more upright ones. With weight and age, more lie across.
+
+## Detail
+
+The skin is shaped once, when the figure is assembled. It adds no morph target and no texture. From the `live` [level](levels.md) up, the body has vertices about 1.5 mm apart there, and the fold really hangs over the opening. On the screen, the shade inside is in the vertex colours. A [film renderer](offline.md) gets the same form without that shade and finds its own. `crowd` leaves the navel out, since it would be two pixels wide.
+
+Clothes that cover the navel leave the skin as it is. So does a hem that crosses it. Near a hem the skin stays under the cloth.
+
+## Sources
+
+| What | Source |
+| --- | --- |
+| Width of 23 ± 7 mm and height of 21 ± 6 mm across the rim, 43 women and 37 men | [Yu et al. 2016](https://doi.org/10.1097/SAP.0000000000000478) |
+| Depth of 15 mm, deeper and lower with body mass, lower with age, 39 women and 31 men | [Delpierre et al. 2012](https://pubmed.ncbi.nlm.nih.gov/22206899/) |
+| Kinds, folds and protrusion of 81 men | [Graham and Livingston 2022](https://doi.org/10.1007/s00266-022-02798-7) |
+| T shapes only in adults, and twice as many lying across as in children, 200 people | [Correia et al. 2018](https://doi.org/10.1093/asj/sjx184) |
+| Height to width of 1.4 in 81 women, and the effect of weight and age | [Fell et al. 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10350878/), a review |
