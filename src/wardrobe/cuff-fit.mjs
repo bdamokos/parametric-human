@@ -2,9 +2,10 @@ import { MathUtils, Vector3 } from 'three';
 
 // A wrist socket and a cuff both follow the forearm. Measure the rigid
 // parts once in bind space, after accessories have been installed and
-// before shoulder relaxation saves the original cut.
+// before shoulder relaxation saves the original cut. Returns how far each
+// cuff went up, by side.
 export function fitCuffs(figure, sleeves) {
-  const p = new Vector3();
+  const p = new Vector3(), drawn = {};
   for (const { side, elbow, axis, cuff } of sleeves[0].data) {
     const socket = figure.bones['lowerarm_' + side].getObjectByName('socket_wrist_' + side);
     if (!socket?.children.length) continue;
@@ -36,6 +37,7 @@ export function fitCuffs(figure, sleeves) {
     }
     const pull = Math.min(.050, edge + .003 - stop);
     if (pull <= 0) continue;
+    drawn[side] = pull;
     for (const { mesh, vertices } of patches) {
       const { position } = mesh.geometry.attributes;
       for (const i of vertices) {
@@ -53,4 +55,5 @@ export function fitCuffs(figure, sleeves) {
       mesh.geometry.computeVertexNormals();
     }
   }
+  return drawn;
 }
