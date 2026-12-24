@@ -109,13 +109,13 @@ function even(seen, solid, [nx, ny, nz], passes = 8) {
 }
 
 // Openings that face down, such as a hem, are closed by a lid. Set it back by
-// `depth` cells, so cloth that swings never uncovers it. Returns the cells
-// under the lids.
-function hollow(inside, solid, [nx, ny, nz], depth) {
+// `depth` cells, so cloth that swings never uncovers it. `open` tells whether
+// the cell below leads outside. Returns the cells under the lids.
+function hollow(inside, solid, open, [nx, ny, nz], depth) {
   const cave = new Uint8Array(inside.length);
   for (let z = 1; z < nz - 1; z++) for (let x = 1; x < nx - 1; x++) for (let y = 4; y < ny - 1; y++) {
     let at = (z * ny + y) * nx + x;
-    if (!inside[at] || solid[at] || inside[at - nx]) continue;
+    if (!inside[at] || solid[at] || inside[at - nx] || !open(at - nx)) continue;
     cave[at - nx] = cave[at - 2 * nx] = 1;
     for (let k = 0; k < depth && inside[at] && !solid[at] && y < ny - 1; k++, y++, at += nx) {
       inside[at] = 0;
@@ -286,23 +286,25 @@ function openUp({ position, index, kinds, veiled, shows }, size) {
   return { position: Float32Array.from(points), index: Uint32Array.from(faces), wall: Uint8Array.from(wall), under: Float32Array.from(under), veiled: Uint8Array.from(hidden), shows: Uint8Array.from(lies) };
 }
 
-// What another layer hides stays only `reach` metres along the surface from
-// what is seen: enough for the inside of hair and for the leg under a hem.
+// What another layer hides stays only a little way along the surface from what
+// is seen: enough for the inside of hair and for the leg under a hem.
 // `hides(front, back, t)` tells it by the cells on both sides of a face, and
-// `goes(front)` whether it goes farther off: a back stays whole when the hair on
-// it swings to the side. Marks the faces that go (4) and the vertices that are
-// hidden and stay.
-function veil(mesh, hides, reach, goes) {
+// `reach(front, back)` how many metres of it stay. Marks the faces that go (4)
+// and the vertices that are hidden and stay.
+function veil(mesh, hides, reach) {
   const { position, index, kinds, sides } = mesh, way = new Float32Array(position.length / 3).fill(Infinity), dark = kinds.map((_, t) => hides(sides[2 * t], sides[2 * t + 1], t));
   dark.forEach((yes, t) => { if (!yes) for (const v of index.subarray(3 * t, 3 * t + 3)) way[v] = 0; });
   for (let changed = true; changed;) {
     changed = false;
     for (let k = 0; k < index.length; k++) {
       const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1], to = way[a] + Math.hypot(position[3 * a] - position[3 * b], position[3 * a + 1] - position[3 * b + 1], position[3 * a + 2] - position[3 * b + 2]);
-      if (to < way[b] - 1e-6 && to < 2 * reach) { way[b] = to; changed = true; }
+      if (to < way[b] - 1e-6 && to < .16) { way[b] = to; changed = true; }
     }
   }
-  dark.forEach((yes, t) => { if (yes && index.subarray(3 * t, 3 * t + 3).some(v => way[v] > reach) && goes(sides[2 * t])) kinds[t] = 4; });
+  dark.forEach((yes, t) => {
+    const most = yes ? reach(sides[2 * t], sides[2 * t + 1]) : Infinity;
+    if (index.subarray(3 * t, 3 * t + 3).some(v => way[v] > most)) kinds[t] = 4;
+  });
   mesh.veiled = Uint8Array.from(way, v => +(v > 0));
 }
 
@@ -379,28 +381,33 @@ function stepsTo(solid, [nx, ny], most) {
 // They come as one list of triangles. Every vertex has its `layer`, `veiled`
 // where another layer covers it, and `shows`: the layer it lies on, or `anyLayer`
 // where it stands for all of them.
-export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, reach = .05, below = .08 } = {}) {
+export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, reach = .05, below = .08, rim = .02 } = {}) {
   const layerOf = t => soup.parts[soup.part[t]].layer ?? 0, layers = [...new Set([0, ...soup.parts.map(({ layer }) => layer ?? 0)])].sort((a, b) => a - b), grids = layers.map(layer => voxelise(soup, size, t => layerOf(t) === layer)), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
   const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, look = solid => even(expose({ solid, dims }, lines), solid, dims);
   let zone = null;
   if (hair) hair.solid = close(hair.solid, dims, Math.round(.016 / size));
-  const whole = hair && look(united(grids)), worn = clothes.length ? look(united([grids[0], ...clothes])) : null, all = whole ?? worn;
+  const whole = hair && look(united(grids)), outfit = clothes.length ? united([grids[0], ...clothes]) : null, worn = outfit && look(outfit), all = whole ?? worn, deep = Math.round(.07 / size);
   if (hair) {
     zone = stepsTo(voxelise(soup, size, t => layerOf(t) !== 1 && !soup.base?.[t]).solid, dims, Math.round(.04 / size)).map(steps => +(steps === 255));
     grids[0].solid = grids[0].solid.map((v, i) => v | hair.solid[i] & zone[i]);
   }
   // `over` lists the clothes that lie on this layer. What they hide counts as
   // solid here as well, or one would look down into the trousers of somebody
-  // without a chest. Only under their hems it is open.
+  // without a chest. Only under their hems it is open. A jacket alone has more
+  // openings than one that somebody wears, so air must follow close below.
   const volume = (grid, over) => {
     const dark = grid.solid.slice(), inside = new Uint8Array(dark.length), [nx, ny, nz] = dims;
     if (over.length) for (let i = 0; i < dark.length; i++) if (worn[i] < seen && !over.some(({ solid, cave }) => solid[i] || cave[i])) dark[i] = 1;
-    const exposure = look(dark);
+    const exposure = look(dark), open = at => {
+      if (!worn) return true;
+      for (let k = 0; k < deep && !outfit[at]; k++, at -= nx) if (worn[at] >= seen || over.some(({ cave }) => cave[at])) return true;
+      return false;
+    };
     for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
       const at = (z * ny + y) * nx + x;
       inside[at] = dark[at] || y > 2 && exposure[at] < seen ? 1 : 0;
     }
-    const cave = hollow(inside, grid.solid, dims, Math.round(.07 / size)), wide = Math.round(.024 / size);
+    const cave = hollow(inside, grid.solid, open, dims, deep), wide = Math.round(.024 / size);
     largest(inside, dims);
     tidy(inside, dims);
     lower(inside, cave, dims, wide);
@@ -416,11 +423,20 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, hit = rays.cast(...at.map((x, k) => x + 1.2 * size * n[k] / l), ...n.map(x => -x / l), 3 * size, accept);
       return hit ? layerOf(hit.triangle) : layer;
     };
+    const own = (front, back) => [0, 1, 2].some(k => volume.solid[back + k * (back - front)]), clad = front => over.some(other => other !== volume && other.inside[front]) || !volume.cave[front] && worn?.[front] < seen;
+    // A back stays whole when only the hair on it hides it, as that swings to the
+    // side. Where clothes hide something with nothing of its own beneath, such as
+    // the way from a shirt out to the jacket over it, only a rim stays.
+    const stays = (front, back) => {
+      if (layer === 1) return reach;
+      if (!clad(front)) return Infinity;
+      return own(front, back) ? below : rim;
+    };
     accept.layer = null;
     if (all) veil(mesh, (front, back, t) => {
-      if (zone?.[back]) return layer === 1;
+      if (zone?.[back] && (layer === 1 || own(front, back))) return layer === 1;
       return others.some(({ inside }) => inside[front]) || !volume.cave[front] && all[front] < seen || volume.solid[back] && others.some(({ solid }) => solid[back]) && first(t) !== layer;
-    }, layer === 1 ? reach : below, layer === 1 ? () => true : front => over.some(other => other !== volume && other.inside[front]) || worn?.[front] < seen);
+    }, stays);
     mesh.shows = new Uint8Array(mesh.position.length / 3).fill(layer);
     if (!layer) mesh.kinds.forEach((_, t) => { if (!all || zone?.[mesh.sides[2 * t + 1]]) for (const v of mesh.index.subarray(3 * t, 3 * t + 3)) if (!mesh.veiled?.[v]) mesh.shows[v] = anyLayer; });
     smooth(mesh, 2, .5);

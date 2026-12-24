@@ -1147,7 +1147,7 @@ test('a jacket that rests on the trousers comes away from them at its hem', () =
     },
   });
   const human = assembleHuman(syntheticHuman(), {}, { plugins: [jacket] }), step = { duration: 1, frames: 4, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { raise: 60 * t } } }) };
-  const { levels: [{ position, index, joints, weights }], clips: { step: { data, frames } } } = bakePerson(human, { levels: [{ ...small[0], texels: 64, size: .014 }], clips: { step } }), size = data.length / frames;
+  const { levels: [{ position, index, joints, weights }], clips: { step: { data, frames } } } = bakePerson(human, { levels: [{ ...small[0], texels: 128, size: .02 }], clips: { step } }), size = data.length / frames;
   human.dispose();
   const place = v => [0, 1, 2].map(row => [0, 1, 2, 3].reduce((sum, k) => sum + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((all, c) => all + data[(frames - 1) * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0), 0));
   const inLeg = v => Math.hypot(position[3 * v] - .1, position[3 * v + 2]) < .12 && Math.abs(position[3 * v + 1] - .7) < .1, long = (a, b, at) => { const [p, q] = [at(a), at(b)]; return Math.hypot(...p.map((x, k) => x - q[k])); }, still = v => position.subarray(3 * v, 3 * v + 3);
