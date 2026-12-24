@@ -269,9 +269,10 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const pole = i => body.elbows && { elbowFrame: seat, elbowPole: bone(seat).worldToLocal(body.elbows[i].clone().setX(sign * body.elbows[i].x)) };
   if (use === 'strap' && !(body.strap = strapOf(human, body.chest.y + .1 * scale))) throw new Error('No strap to hold in front of the shoulder');
   // The shoulders come forward for folded arms, which lie on a trunk that leans
-  // as on an upright one.
-  const trunk = body.shoulders[0].clone().lerp(body.shoulders[1], .5).sub(body.hip), tilt = plan.folds ? Math.atan2(trunk.z, trunk.y) : 0, upright = p => p.applyAxisAngle(X, -tilt), leaned = p => p.applyAxisAngle(X, tilt);
-  const lay = holds => foldArms({ shoulders: body.shoulders.map(p => upright(p.clone()).add(v(p.x > 0 ? .012 : -.012, 0, .048).multiplyScalar(scale))), upper: long, lower, palm: point('hand_' + s).distanceTo(point('middle_01_' + s)), scale, radii: [radii(o), radii(s)], holds,
+  // or turns as on an upright one.
+  const line = body.shoulders[0].clone().sub(body.shoulders[1]).normalize(), up = body.shoulders[0].clone().lerp(body.shoulders[1], .5).sub(body.hip), ahead = line.clone().cross(up).normalize();
+  const lean = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(line, ahead.clone().cross(line), ahead)), level = lean.clone().invert(), upright = p => p.applyQuaternion(level), leaned = p => p.applyQuaternion(lean);
+  const lay = holds => foldArms({ shoulders: body.shoulders.map((p, i) => upright(p.clone()).add(v(i ? -.012 : .012, 0, .048).multiplyScalar(scale))), upper: long, lower, palm: point('hand_' + s).distanceTo(point('middle_01_' + s)), scale, radii: [radii(o), radii(s)], holds,
     gap: p => { const { gap, out } = across(leaned(p.clone())); return { gap, out: upright(out.setX(sign * out.x)) }; } });
   let folded = plan.folds && lay(grip(1) === 'hold');
   // A hand that does not get round the other arm goes under it.
