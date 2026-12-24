@@ -1,22 +1,27 @@
 // A sticking plaster: a strip of cloth that copies the skin below it, with its
 // joints and expressions, a little above the surface.
 import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, SkinnedMesh, SRGBColorSpace, Vector3 } from 'three';
-import { fittedPositions } from '../garment.mjs';
+import { fittedPositions, skinBlender } from '../garment.mjs';
 import { smooth } from './chart.mjs';
 
-const { abs, hypot, max, min, round, sign, sqrt } = Math;
+const { abs, cos, hypot, max, min, PI, round, sign, sin, sqrt } = Math;
 const WIDE = 19 / 72, W = 256, H = 72;
+// The outline of a strip of 72 mm in its picture, which covers 74 by 21 mm: two round ends of 9.5 mm.
+const OUTLINE = Array.from({ length: 18 }, (_, i) => {
+  const turn = PI * (i % 9 / 8 - .5) + (i < 9 ? 0 : PI);
+  return [.5 + ((i < 9 ? 26.5 : -26.5) + 9.5 * cos(turn)) / 74, .5 + 9.5 * sin(turn) / 21];
+});
 let cloth;
-// Rounded ends, air holes in the strip and the outline of the pad below.
+// Air holes in the strip and the outline of the pad below.
 function weave() {
   if (cloth) return cloth;
   const data = new Uint8Array(4 * W * H);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const x = ((i + .5) / W - .5) * 74, y = ((j + .5) / H - .5) * 21, end = max(0, abs(x) - 26.5);
-    const inside = smooth(.35, -.35, hypot(end, y) - 9.5), pad = smooth(.8, -.8, max(abs(x) - 12, abs(y) - 7));
+    const x = ((i + .5) / W - .5) * 74, y = ((j + .5) / H - .5) * 21;
+    const pad = smooth(.8, -.8, max(abs(x) - 12, abs(y) - 7));
     const hole = pad ? 0 : smooth(.75, .35, hypot((x + 100) % 4 - 2, (y + 100) % 4 - 2)), edge = pad * (1 - pad) * 4;
     const light = 255 * (.94 - .4 * hole - .12 * edge + .06 * pad);
-    data.set([light, light, light, 255 * inside].map(round), 4 * (j * W + i));
+    data.set([light, light, light, 255].map(round), 4 * (j * W + i));
   }
   cloth = new DataTexture(data, W, H);
   Object.assign(cloth, { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
@@ -72,7 +77,8 @@ function alongLine({ line, loop }, u, h) {
   let best = Infinity, s = 0, out;
   for (let i = 0; i + 1 < line.length; i++) {
     const [a, b, from] = line[i], [c, d, to] = line[i + 1], long = (c - a) ** 2 + (d - b) ** 2;
-    if (!long) continue;
+    // Where the middle lies on an edge, a step of next to nothing has no direction.
+    if (long < 1e-6) continue;
     const w = max(!loop && !i ? -Infinity : 0, min(!loop && i + 2 === line.length ? Infinity : 1, ((u - a) * (c - a) + (h - b) * (d - b)) / long));
     const off = (u - a - w * (c - a)) ** 2 + (h - b - w * (d - b)) ** 2;
     if (off < best) [best, s, out] = [off, from + w * (to - from), [(b - d) / sqrt(long), (c - a) / sqrt(long)]];
@@ -89,10 +95,27 @@ function touches([a, b, c], long, wide) {
   return [long, wide].every((far, k) => min(a[k], b[k], c[k]) < far && max(a[k], b[k], c[k]) > -far);
 }
 
+// The part of a triangle inside the outline, as corners that hold the share of each corner of the triangle.
+function cutOut(uv) {
+  let ring = uv.map(([u, v], k) => ({ u, v, of: [0, 1, 2].map(j => +(j === k)) }));
+  for (let i = 0; i < OUTLINE.length && ring.length; i++) {
+    const [a, b] = OUTLINE[i], [c, d] = OUTLINE[(i + 1) % OUTLINE.length], inside = ({ u, v }) => (c - a) * (v - b) - (d - b) * (u - a), next = [];
+    ring.forEach((p, k) => {
+      const q = ring[(k + 1) % ring.length], from = inside(p), to = inside(q);
+      if (from >= 0) next.push(p);
+      if (from >= 0 === to >= 0) return;
+      const w = from / (from - to), mix = (x, y) => x + w * (y - x);
+      next.push({ u: mix(p.u, q.u), v: mix(p.v, q.v), of: p.of.map((x, j) => mix(x, q.of[j])) });
+    });
+    ring = next;
+  }
+  return ring;
+}
+
 /**
  * The plaster as a mesh. `rest` holds the weights that `frame` was found with.
- * It takes every triangle that the strip touches, and its picture is clear
- * beyond the edges of the strip.
+ * It takes every triangle that the strip touches and cuts it along the outline,
+ * so that its shape holds at any distance and in files.
  */
 export function plaster(body, frame, { size, color }, rest, lift) {
   const { geometry } = body, { index, attributes, morphAttributes, morphTargetsRelative } = geometry, points = fittedPositions({ geometry, morphTargetInfluences: rest });
@@ -128,25 +151,31 @@ export function plaster(body, frame, { size, color }, rest, lift) {
     // The inside of a lip lies behind the outside.
     const [a, b, c] = t.map(k => corners[k]), u = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), h = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), { out: way } = lies[t[0]];
     if (u * way[0] + h * way[1] < 0) continue;
-    t.at.forEach((i, k) => {
-      const key = i + ' ' + round(1e3 * lap[k][0]);
-      if (!use.has(key)) use.set(key, { i, uv: [.5 + .5 * lap[k][0] / long, .5 + .5 * lap[k][1] / wide], id: use.size });
-      out.push(use.get(key).id);
+    const ids = cutOut(lap.map(([s, v]) => [.5 + .5 * s / long, .5 + .5 * v / wide])).map(({ u, v, of }) => {
+      const parts = t.at.map((i, k) => [i, of[k]]).filter(([, share]) => share > 1e-9), key = [...parts.map(([i, share]) => i + ':' + round(1e6 * share)).sort(), round(1e6 * u)].join(' ');
+      if (!use.has(key)) use.set(key, { parts, uv: [u, v], id: use.size });
+      return use.get(key).id;
     });
+    for (let k = 2; k < ids.length; k++) out.push(ids[0], ids[k - 1], ids[k]);
     for (const k of t) for (const other of beside.get(k)) seen.add(other);
   }
-  const list = [...use.values()], strip = new BufferGeometry(), copy = source => {
-    const { itemSize, normalized } = source, array = source.array ?? source.data.array, values = new array.constructor(itemSize * list.length);
-    list.forEach(({ i }, k) => { for (let c = 0; c < itemSize; c++) values[itemSize * k + c] = source.getComponent(i, c); });
-    return new BufferAttribute(values, itemSize, normalized);
-  };
+  const list = [...use.values()], strip = new BufferGeometry(), blend = skinBlender(attributes), at = (source, parts, c) => parts.reduce((sum, [i, share]) => sum + share * source.getComponent(i, c), 0);
+  const copy = source => new BufferAttribute(Float32Array.from(list.flatMap(({ parts }) => [0, 1, 2].map(c => at(source, parts, c)))), 3);
+  const joints = new Uint16Array(4 * list.length), weights = new Float32Array(4 * list.length);
+  list.forEach(({ parts }, k) => blend(parts).forEach(([joint, weight], j) => {
+    joints[4 * k + j] = joint;
+    weights[4 * k + j] = weight;
+  }));
   strip.setIndex(out);
-  for (const name of ['normal', 'skinIndex', 'skinWeight']) strip.setAttribute(name, copy(attributes[name]));
-  strip.setAttribute('position', new BufferAttribute(Float32Array.from(list.flatMap(({ i }) => [0, 1, 2].map(k => attributes.position.getComponent(i, k) + lift * attributes.normal.getComponent(i, k)))), 3));
+  strip.setAttribute('normal', copy(attributes.normal));
+  strip.normalizeNormals();
+  strip.setAttribute('skinIndex', new BufferAttribute(joints, 4));
+  strip.setAttribute('skinWeight', new BufferAttribute(weights, 4));
+  strip.setAttribute('position', new BufferAttribute(Float32Array.from(list.flatMap(({ parts }) => [0, 1, 2].map(c => at(attributes.position, parts, c) + lift * at(attributes.normal, parts, c)))), 3));
   strip.setAttribute('uv', new BufferAttribute(Float32Array.from(list.flatMap(({ uv }) => uv)), 2));
   for (const [name, all] of Object.entries(morphAttributes)) strip.morphAttributes[name] = all.map(copy);
   strip.morphTargetsRelative = morphTargetsRelative;
-  const map = weave(), mesh = new SkinnedMesh(strip, new MeshStandardMaterial({ name: 'Skin_plaster', color, map, alphaTest: .5, roughness: .8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
+  const map = weave(), mesh = new SkinnedMesh(strip, new MeshStandardMaterial({ name: 'Skin_plaster', color, map, roughness: .8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
   mesh.name = body.name.slice(0, 4) + '_plaster';
   // It moves with the face because it shares the weights of the skin.
   mesh.morphTargetDictionary = body.morphTargetDictionary;

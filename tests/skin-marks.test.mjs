@@ -184,29 +184,35 @@ if (folder) test('marks and plasters show on the figure', async t => {
 });
 
 if (folder) test('a plaster lies whole at every place, one at a time', async () => {
-  const base = await loadHuman(join(folder, 'female_base.glb'));
-  const places = [...middlePlaces.map(at => ({ at })), ...pairedPlaces.flatMap(at => ['left', 'right'].map(side => ({ at, side })))];
-  const figure = assembleHuman(base, { level: 'live', skin: { marks: places.map(place => ({ id: 'plaster', ...place })) } });
-  figure.setPose({});
-  for (const level of figure.lod) {
-    const strips = level.filter(m => m.name.endsWith('_plaster'));
-    assert.equal(strips.length, places.length);
-    strips.forEach(({ visible, geometry: { index, attributes: { uv } } }, k) => {
-      assert.equal(visible, level === figure.lod[0]);
-      const grid = new Uint8Array(40 * 10), finger = /finger|thumb/.test(places[k].at);
-      for (let f = 0; f < index.count; f += 3) {
-        const [[a, b], [c, d], [e, g]] = [0, 1, 2].map(j => [uv.getX(index.getX(f + j)), uv.getY(index.getX(f + j))]), size = (d - g) * (a - e) + (e - c) * (b - g);
-        grid.forEach((_, i) => {
-          const x = (i % 40 + .5) / 40 - e, y = (Math.floor(i / 40) + .5) / 10 - g, u = ((d - g) * x + (e - c) * y) / size, v = ((g - b) * x + (a - e) * y) / size;
-          if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) grid[i]++;
-        });
-      }
-      // Round a finger it closes to a ring.
-      const [share, twice] = [1, 2].map(n => grid.filter(x => x >= n).length / grid.length);
-      assert.ok(share > (finger ? .5 : .97) && twice < (finger ? .4 : .03), Object.values(places[k]).join(' ') + ' ' + share + ', twice ' + twice);
-    });
+  const middle = middlePlaces.map(at => ({ at })), all = [...middle, ...pairedPlaces.flatMap(at => ['left', 'right'].map(side => ({ at, side })))];
+  // How far a point of the picture lies outside a strip of 72 mm.
+  const beyond = (u, v) => Math.hypot(Math.max(0, 74 * Math.abs(u - .5) - 26.5), 21 * (v - .5)) - 9.5;
+  // On the lean man the middle of the belly lies on an edge between two triangles.
+  for (const [family, build, places] of [['female', {}, all], ['male', { build: 'lean' }, middle]]) {
+    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { ...build, level: 'live', skin: { marks: places.map(place => ({ id: 'plaster', ...place })) } });
+    figure.setPose({});
+    for (const level of figure.lod) {
+      const strips = level.filter(m => m.name.endsWith('_plaster'));
+      assert.equal(strips.length, places.length);
+      strips.forEach(({ visible, geometry: { index, attributes: { uv } } }, k) => {
+        assert.equal(visible, level === figure.lod[0]);
+        const { array } = uv, grid = new Uint8Array(40 * 10), finger = /finger|thumb/.test(places[k].at);
+        for (let f = 0; f < index.count; f += 3) {
+          const [[a, b], [c, d], [e, g]] = [0, 1, 2].map(j => [uv.getX(index.getX(f + j)), uv.getY(index.getX(f + j))]), size = (d - g) * (a - e) + (e - c) * (b - g);
+          grid.forEach((_, i) => {
+            const x = (i % 40 + .5) / 40 - e, y = (Math.floor(i / 40) + .5) / 10 - g, u = ((d - g) * x + (e - c) * y) / size, v = ((g - b) * x + (a - e) * y) / size;
+            if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) grid[i]++;
+          });
+        }
+        // Nothing is left beyond the round ends, where a picture would smear from afar.
+        for (let n = 0; n < array.length; n += 2) assert.ok(beyond(array[n], array[n + 1]) < .01, Object.values(places[k]).join(' ') + ' reaches ' + beyond(array[n], array[n + 1]) + ' mm too far');
+        // Round a finger it closes to a ring.
+        const strip = grid.filter((_, i) => beyond((i % 40 + .5) / 40, (Math.floor(i / 40) + .5) / 10) < -.3), [share, twice] = [1, 2].map(n => strip.filter(x => x >= n).length / strip.length);
+        assert.ok(share > (finger ? .5 : .97) && twice < (finger ? .4 : .03), family + ' ' + Object.values(places[k]).join(' ') + ' ' + share + ', twice ' + twice);
+      });
+    }
+    // A file holds what is drawn: the near strip alone.
+    assert.equal(rigFigure(figure).parts.filter(({ name }) => /plaster(_\d+)?$/.test(name)).length, places.length);
+    figure.dispose();
   }
-  // A file holds what is drawn: the near strip alone.
-  assert.equal(rigFigure(figure).parts.filter(({ name }) => /plaster(_\d+)?$/.test(name)).length, places.length);
-  figure.dispose();
 });
