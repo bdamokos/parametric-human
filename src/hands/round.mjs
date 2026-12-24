@@ -108,16 +108,11 @@ export function roundHands(figure, mesh) {
       const px = x - M[3], py = y - M[7], pz = z - M[11];
       const c0 = M[5] * M[10] - M[6] * M[9], c1 = M[6] * M[8] - M[4] * M[10], c2 = M[4] * M[9] - M[5] * M[8], det = M[0] * c0 + M[1] * c1 + M[2] * c2;
       if (Math.abs(det) < .05) continue;
-      let dx = (c0 * px + (M[2] * M[9] - M[1] * M[10]) * py + (M[1] * M[6] - M[2] * M[5]) * pz) / det - at.x;
-      let dy = (c1 * px + (M[0] * M[10] - M[2] * M[8]) * py + (M[2] * M[4] - M[0] * M[6]) * pz) / det - at.y;
-      let dz = (c2 * px + (M[1] * M[8] - M[0] * M[9]) * py + (M[0] * M[5] - M[1] * M[4]) * pz) / det - at.z;
-      // At rest a point stays where it was made, to the last digit.
-      if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 1e-6) dx = dy = dz = 0;
-      array[3 * id] = own.x + dx;
-      array[3 * id + 1] = own.y + dy;
-      array[3 * id + 2] = own.z + dz;
+      array[3 * id] = own.x - at.x + (c0 * px + (M[2] * M[9] - M[1] * M[10]) * py + (M[1] * M[6] - M[2] * M[5]) * pz) / det;
+      array[3 * id + 1] = own.y - at.y + (c1 * px + (M[0] * M[10] - M[2] * M[8]) * py + (M[2] * M[4] - M[0] * M[6]) * pz) / det;
+      array[3 * id + 2] = own.z - at.z + (c2 * px + (M[1] * M[8] - M[0] * M[9]) * py + (M[0] * M[5] - M[1] * M[4]) * pz) / det;
       // The body without its clothes keeps the same hand.
-      if (bare) whole.setXYZ(id, bare.x + dx, bare.y + dy, bare.z + dz);
+      if (bare) whole.setXYZ(id, bare.x + array[3 * id] - own.x, bare.y + array[3 * id + 1] - own.y, bare.z + array[3 * id + 2] - own.z);
     }
     upload(drawn, hand.ranges);
   }

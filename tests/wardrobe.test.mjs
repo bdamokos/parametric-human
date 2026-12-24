@@ -26,8 +26,10 @@ test('wardrobe fit, occlusion and disposal do not depend on recipe order', () =>
   for (const level of [0, 1]) {
     const meshes = first.lod[level], reverse = other.lod[level];
     assert.deepEqual(skin(meshes).geometry.index.array, skin(reverse).geometry.index.array);
+    // The points that keep a wrist round are written again under a cuff, which
+    // can change their last digit (2.4e-7 m).
     const whole = fittedPositions(skin(bare.lod[level]));
-    assert.ok(fittedPositions(skin(meshes)).every((v, i) => v === whole[i]), 'clothes changed the body under them');
+    assert.ok(fittedPositions(skin(meshes)).every((v, i) => Math.abs(v - whole[i]) < 1e-6), 'clothes changed the body under them');
     assert.equal(clothes(meshes).length, 3); // the closed jacket hides the inner shirt
     for (const mesh of clothes(meshes)) {
       const match = reverse.find(m => m.material.name === mesh.material.name);
