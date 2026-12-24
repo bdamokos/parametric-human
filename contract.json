@@ -762,6 +762,7 @@
     "proportions",
     "face",
     "asymmetry",
+    "speaking",
     "level",
     "pupilSize"
   ],
@@ -886,6 +887,8 @@
       "claimSpeech",
       "SPEECH_EFFORTS",
       "readSpeech",
+      "readSpeaking",
+      "SPEAKING",
       "SPEECH_FORMATS",
       "hearSpeech",
       "spell",

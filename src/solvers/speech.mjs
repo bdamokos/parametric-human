@@ -3,6 +3,7 @@
 // a lip on the teeth and a tongue against the palate are gestures of their own:
 // they always arrive, and stay long enough for a film frame to show them.
 import { parseIpa, toIpa } from './phonemes.mjs';
+import { readSpeaking } from './speaking.mjs';
 
 const { abs, max, min } = Math;
 // Quintic, so speed and acceleration start and end at rest.
@@ -20,6 +21,8 @@ const MERGE = .1;       // Lips that close twice within this time stay closed.
 // Lips reach their peak speed at 17 times their travel per second on the way in and
 // at 13 on the way out (lower lip, Huber and Chandrasekaran 2006, PMC3454449).
 const CLOSE = .11, OPEN = .14;
+const LIFT = .08;      // How far the upper lip rises over speech on average, in people who show their teeth twice as much as others.
+const LEAN = .3;       // The lower lip opens this much further on one side in people at the end of the range.
 const QUICK = .06, HISS = .04; // The least time lips take next to a vowel, and next to s or sh.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
@@ -122,7 +125,7 @@ function soundsOf(segments, notation) {
   return sounds;
 }
 
-function averages(sounds, { jaw, lips, round, slow }) {
+function averages(sounds, { jaw, lips, round, slow }, own) {
   const careful = max(0, round - 1), accented = new Set(sounds.filter(s => s.stress === 2).map(s => s.word));
   const out = {};
   for (const [name, { lead, lag, size }] of Object.entries(groups)) {
@@ -149,7 +152,10 @@ function averages(sounds, { jaw, lips, round, slow }) {
         values = shape.slice(0, size);
         weight = shape[size];
       }
-      if (name === 'lips') values = values.map(x => x * lips);
+      if (name === 'lips') {
+        values = values.map(x => x * lips * own.lips);
+        if (!sound.pause) values[3] = max(0, values[3] + LIFT * (own.teeth - 1));
+      }
       if (name === 'round') values = values.map(x => x * lips * min(1, round));
       keys.push({ start: sound.start, end: sound.end, values, weight });
     }
@@ -280,15 +286,18 @@ function phrasing(sounds) {
 
 // Turn timed sounds into a timeline: plain data that can be stored, sent to a
 // worker and sampled at any second in any order.
-export function planSpeech(segments, { effort = 'normal', notation = 'ipa' } = {}) {
+// `speaking` is the manner of one person. Clear speech is for viewers who read the
+// lips, so it has no manners.
+export function planSpeech(segments, { effort = 'normal', notation = 'ipa', speaking } = {}) {
   if (!Array.isArray(segments)) throw new TypeError('Expected a list of timed sounds');
-  const chosen = effortOf(effort), sounds = soundsOf(segments, notation);
+  const habits = readSpeaking(speaking), own = effort === 'clear' ? readSpeaking() : habits, chosen = effortOf(effort), sounds = soundsOf(segments, notation);
+  for (const name of ['jaw', 'round']) chosen[name] = min(2, chosen[name] * own[name]);
   const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }) => lips ? Infinity : vowel ? max(QUICK, end - start) : teeth ? max(HISS, .5 * (end - start)) : Infinity });
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
   const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07);
   return {
     start: sounds[0]?.start ?? 0, end: sounds.at(-1)?.end ?? 0,
-    tracks: averages(sounds, chosen), gestures: { lips, tongue, teeth, clicks: clickMoves(sounds) }, ...phrasing(sounds),
+    tracks: averages(sounds, chosen, own), side: own.side, gestures: { lips, tongue, teeth, clicks: clickMoves(sounds) }, ...phrasing(sounds),
     sounds: sounds.map(({ symbol, start, end, word, stress }) => ({ symbol, start, end, word, stress })),
   };
 }
@@ -329,7 +338,7 @@ function contacts({ kind, depth, from, at, until, to }, t) {
 // The mouth at second t as the `morphs` and `tongue` of a pose.
 export function sampleViseme(timeline, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected finite time');
-  const { tracks, gestures } = timeline;
+  const { tracks, gestures, side } = timeline;
   const [jaw] = average(tracks.jaw, t), [stretch, part, lower, upper] = average(tracks.lips, t);
   const [pucker, funnel, narrow] = average(tracks.round, t), [low, back, palatal] = average(tracks.body, t);
   const { seal = 0, bite = 0 } = contacts(gestures.lips, t), { teeth = 0 } = contacts(gestures.teeth, t), tongue = contacts(gestures.tongue, t);
@@ -349,6 +358,8 @@ export function sampleViseme(timeline, t) {
     expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
     expr_lip_pucker: pucker * (1 - .7 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),
   };
+  // One side opens further, and lets go of it before the lips meet.
+  if (side) morphs['expr_lower_lip_depress_' + (side > 0 ? 'l' : 'r')] = LEAN * abs(side) * morphs.jaw_open * free;
   if (left) morphs.expr_dimpler_smirk_l = left;
   if (right) morphs.expr_dimpler_smirk_r = right;
   if (drop) morphs.expr_lip_part += .5 * drop;

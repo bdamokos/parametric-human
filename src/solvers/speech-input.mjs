@@ -2,6 +2,7 @@
 // Every reader returns segments for planSpeech: { phoneme, start, end, word }
 // in the International Phonetic Alphabet and seconds.
 import { parseIpa, toIpa } from './phonemes.mjs';
+import { readSpeaking } from './speaking.mjs';
 import { spell } from './spelling.mjs';
 
 const { max } = Math;
@@ -164,16 +165,17 @@ const readers = {
   oculus: source => visemeFrames(json(source)),
   words: (source, { language }) => timedWords(json(source), language),
   elevenlabs: (source, { language }) => timedWords(characters(json(source)), language),
-  ipa(source, { duration, notation }) {
+  ipa(source, { duration, notation, speaking }) {
     const sounds = parseIpa(toIpa(source, notation));
-    return spread(sounds, 0, duration ?? pace(sounds));
+    return spread(sounds, 0, duration ?? pace(sounds) / readSpeaking(speaking).tempo);
   },
-  text: (source, options) => readers.ipa(spell(source, options.language), { duration: options.duration }),
+  text: (source, options) => readers.ipa(spell(source, options.language), { duration: options.duration, speaking: options.speaking }),
 };
 
 export const SPEECH_FORMATS = Object.freeze(Object.keys(readers));
 
-// `start` shifts the result in time. `language` is a code such as 'hu'.
+// `start` shifts the result in time. `speaking` is the manner of one person, whose
+// tempo sets the pace of text without a duration. `language` is a code such as 'hu'.
 export function readSpeech(source, { format, start = 0, ...options } = {}) {
   if (!Object.hasOwn(readers, format)) throw new RangeError('Unknown format. Use ' + SPEECH_FORMATS.join(', '));
   const swaps = format === 'text' || format === 'ipa' ? {} : habits[options.language?.slice(0, 2).toLowerCase()] ?? {};

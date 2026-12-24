@@ -20,6 +20,7 @@ export {
 export { articulate, VISEMES } from './articulation.mjs';
 export { claimSpeech, planSpeech, poseSound, sampleEmphasis, sampleViseme, SPEECH_EFFORTS } from './speech.mjs';
 export { readSpeech, SPEECH_FORMATS } from './speech-input.mjs';
+export { readSpeaking, SPEAKING } from './speaking.mjs';
 export { hearSpeech } from './speech-audio.mjs';
 export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
 export { breathingRate, sampleBreathing, stepBreathing } from './breathing.mjs';

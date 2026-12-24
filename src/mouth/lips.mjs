@@ -14,6 +14,9 @@ const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
 const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
+// The halves of a target of the base. The driver makes them, so no base has them.
+const WHOLE = 'expr_lower_lip_depress';
+export const HALVES = [WHOLE + '_l', WHOLE + '_r'];
 const SKIN = .25;   // Clearance to the teeth.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
@@ -132,6 +135,17 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
   return level;
 }
 
+// Lowers the lower lip on one side.
+function lean({ deltas, smiling: { left }, n }, weights, out) {
+  const [l, r] = HALVES.map(name => weights[name] ?? 0), delta = deltas.get(WHOLE);
+  if (!delta || !l && !r) return false;
+  for (let v = 0; v < n; v++) {
+    const w = r + (l - r) * left[v];
+    if (w) for (let i = 3 * v; i < 3 * v + 3; i++) out[i] += w * delta[i];
+  }
+  return true;
+}
+
 function pointsOf(level, weights) {
   const { points, rest, deltas } = level;
   points.set(rest);
@@ -198,7 +212,8 @@ export function solveLips(level, weights, jaw, maps) {
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
   pointsOf(level, { ...weights, [SEAL]: 0 });
   // A smile bares the teeth and holds the corners while the jaw drops.
-  if (smile(level, weights, level.smiled)) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
+  const smiles = smile(level, weights, level.smiled), leans = lean(level, weights, level.smiled);
+  if (smiles || leans) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
   sections(level);
   let raised = 0, apart;
   if (seal) {

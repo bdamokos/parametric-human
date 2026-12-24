@@ -1,6 +1,7 @@
 // Children as plain data: age, stature and what they wear. No Three.js, so this
 // also runs in a worker. Metres and years.
 import { asymmetryOf } from '../population/faces.mjs';
+import { speakingOf } from '../population/speaking.mjs';
 import { createRandom, normalPoint } from '../population/math.mjs';
 import { statures } from './stature-data.mjs';
 import survey from './survey-data.mjs';
@@ -107,7 +108,7 @@ export function drawChild(random, { ages = [3.5, oldest], sex, region = 'western
   const features = createRandom(Math.floor(u[13] * 4294967296));
   return { sex: gender, age, dimensions: { stature }, child: { base: childBase(age), outfit, colors,
     hair: { id: pick(STYLES[gender][coiled ? 'coiled' : 'straight'], u[9]), color: pick(colours.hair, u[10]) },
-    skinHex: pick(colours.skin, u[11]), irisHex: pick(colours.eyes, u[12]), face: drawFace(features), asymmetry: asymmetryOf(gender, age, features) } };
+    skinHex: pick(colours.skin, u[11]), irisHex: pick(colours.eyes, u[12]), face: drawFace(features), asymmetry: asymmetryOf(gender, age, features), speaking: speakingOf(gender, features) } };
 }
 
 // Options of assembleChild for a child that was drawn. Load the base of the age
