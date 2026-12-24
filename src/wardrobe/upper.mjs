@@ -4,11 +4,11 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
-import { armTest, coversTop, limbLength, waist } from './patterns.mjs';
+import { armTest, headTest, coversTop, limbLength, waist, watchedWrists } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
-import { cuffRest } from './cuff-rest.mjs';
+import { bared, cuffRest, slim } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
@@ -44,16 +44,16 @@ export function upper(spec) {
       const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
       const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], cuffs = [[], []];
       let web, trunk, net;
-      const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
-        .map(a => a.socket ?? 'wrist_l'));
+      const watches = watchedWrists(recipe);
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin), whole = body.geometry.index.array.slice();
-        const arm = armTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
+        const arm = armTest(figure, body), chin = headTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
         function cover(p, i) {
           if (arm(i)) return length(p);
           const z = p.z - neck.z;
           const plunge = opening * Math.max(0, 1 - Math.abs(p.x) / (spec.veeWidth ?? .075)) * MathUtils.smoothstep(z, .01, .048);
-          const collar = height - p.y - .35 * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
+          let collar = height - p.y - .35 * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
+          if (collar > 0 && chin(i)) collar = -collar;
           atNeck[i] = collar <= .006;
           return Math.min(p.y - belt, collar);
         }
@@ -82,13 +82,15 @@ export function upper(spec) {
           if (details) motionPanel(figure, details, 'sleeve', motion);
         }
         levels.push({ mesh, body, details, skin: fittedPositions(body), whole });
+        // One can look a long way into a cuff. A watch draws it back further.
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
-          ? .059 : .041;
+          ? bared + .060 : bared;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.
           tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),
         }));
+        if (long) slim(body, i => arm(i) ? depth[i] : 0);
       }
       if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
       let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
@@ -114,7 +116,7 @@ export function upper(spec) {
       return {
         update() {
           if (panels) {
-            if (panels.length && watches.size) fitCuffs(figure, panels);
+            const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
             const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
             web = shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
               skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
@@ -131,7 +133,7 @@ export function upper(spec) {
             }
             for (const [level, { body, skin }] of long ? levels.entries() : []) {
               const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
-              if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, geometry: body.geometry });
+              if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn });
             }
             panels = null;
             // The trunk bends below the seam of a dress, in its skirt.

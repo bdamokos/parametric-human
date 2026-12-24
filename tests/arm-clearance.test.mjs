@@ -8,6 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, createIdleLife, evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitToStand,
   solveArmClearance } from 'parametric-human/solvers';
 import { firstCrossing } from './support/clearance.mjs';
+import { sinking } from './support/sinking.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
 
@@ -16,8 +17,8 @@ const down = new Vector3(0, -1, 0);
 const opening = ({ bones }, s) => at(bones['lowerarm_' + s]).sub(at(bones['upperarm_' + s])).angleTo(down);
 
 // Check the actual posed triangles including coat tails, cuffs and fingers.
-// Exclude the armpit, where arm and chest rest against each other: the
-// continuous transition and the first part of the arm below the shoulder.
+// Exclude the upper arm and the transition above it, which rest against the
+// side of the chest and sink in a little.
 function surfaces(human, level = 0) {
   const shells = human.lod[level].filter(m => m.skeleton === human.skeleton &&
     (m.material.name === 'Human_skin' || m.material.name.startsWith('Garment_')));
@@ -43,7 +44,7 @@ function surfaces(human, level = 0) {
     free.set(mesh, Array.from({ length: skinIndex.count }, (_, i) => {
       p.fromArray(rest, 3 * i);
       p.x = Math.abs(p.x);
-      return p.distanceTo(shoulder) > .6 * length;
+      return p.distanceTo(shoulder) > .95 * length;
     }));
   }
   return () => firstCrossing(shells, shells, {
@@ -267,5 +268,32 @@ for (const file of folder ? await readdir(folder) : []) {
     motion.settle();
     const hit = surfaces(h)();
     assert.ok(!hit, hit && hit.meshA.material.name + ' crosses ' + hit.meshB.material.name);
+  });
+}
+
+// The crossing checks above leave out the upper arm, because it rests against the
+// side. This one says how deep it may lie there and how far it may stand off.
+for (const [family, build, wardrobe, widest] of [['female', undefined, ['basic_top', 'jeans'], 12], ['male', 'soft', ['basic_top', 'jeans'], 13], ['male', 'soft', ['peacoat', 'trousers'], 18]]) {
+  test(`the upper arm of a ${family} figure in a ${wardrobe[0]} rests against the side and hardly sinks in`, async () => {
+    const h = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build, wardrobe, level: 'live' });
+    release(h);
+    const helpers = createHelperDriver(h), degrees = opening(h, 'l') * 180 / Math.PI;
+    assert.ok(degrees < widest, `the arm stands ${degrees.toFixed(1)} degrees off`);
+    const check = where => {
+      const { hands, sleeves } = sinking(h, 0, { upper: true }), deep = 1000 * Math.max(hands, sleeves);
+      assert.ok(deep < 5, `the arm lies ${deep.toFixed(1)} mm deep: ${where}`);
+    };
+    check('standing');
+    for (const side of [-25, 25]) {
+      h.setPose({ joints: { spine: { side } } });
+      check('leaning ' + side + ' degrees to the side');
+    }
+    h.setPose({});
+    const plan = planFootsteps({ skeleton: h.skeleton, targetPos: { x: 0, z: 5 }, speed: 1.35 }), from = plan.steps[4].land, stride = plan.steps[6].land - from;
+    for (const share of [0, .3, .6]) {
+      evaluateLocomotionPose(h.skeleton, plan, from + share * stride);
+      helpers();
+      check('walking, ' + share + ' of a stride');
+    }
   });
 }
