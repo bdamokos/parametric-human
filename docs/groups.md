@@ -108,7 +108,7 @@ People who talk together keep a space between them that each can reach and look 
 | Head takes this part of a look aside | 69% | [Stiefelhagen and Zhu 2002](https://doi.org/10.1145/506443.506634) |
 | Shoulders follow | From 30° on, a quarter of a second later | Chosen |
 | Two talk aside | Among four or more | One conversation rarely holds more than about four ([Dunbar et al. 1995](https://doi.org/10.1007/BF02912493)). How often and how long is chosen. |
-| Feet stay with the group meanwhile | Shoulders turn half of the way to the other | [Schegloff 1998](https://www.jstor.org/stable/40971262) on turning only the upper body for something that will soon be over. The half is chosen. |
+| Feet stay with the group meanwhile | Shoulders turn half of the way to the other | [Schegloff 1998](https://conversationanalysis.org/mp-files/body-torque.pdf): the lower body is the home to which head and trunk come back. The half is chosen. |
 | Weight moves to the other leg as a turn begins | For 27% of the turns, within 2.5 s | [Cassell et al. 2001](https://aclanthology.org/P01-1016/). That four in ten spread to others, one or two seconds apart, is chosen. |
 | Lean of a listener, tilt of the head | Up to 8° around a slight forward lean, up to 12° | Chosen |
 | Newcomers who take a gap as it is | 6 of 10, where it is wide enough | Chosen |
