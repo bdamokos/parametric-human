@@ -76,7 +76,9 @@ function cap({ skin, scale, size, spec, side }, wider) {
     up.addScaledVector(across, -across.dot(up)).normalize();
     const forward = model.palm.along.clone().addScaledVector(up, -model.palm.along.dot(up)).normalize();
     const turn = basis(up.clone().cross(forward), up).invert();
-    const centre = thumb.lerp(pair, .5);
+    // Centre the grip between the two outer pads as well. A tripod
+    // centred on the thumb and index alone leaves the ring finger wide.
+    const centre = thumb.clone().lerp(point('ring.pad'), .5).lerp(pair, .5);
     const normal = new Vector3(0, -1, 0);
     const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(centre.applyQuaternion(turn), -scale);
     // Keep the pad targets on the cap as the palm moves down. A target
@@ -84,10 +86,10 @@ function cap({ skin, scale, size, spec, side }, wider) {
     const held = [0, 1, 2, 3];
     const spots = held.map(i => {
       const place = DIGITS[i] + '.pad';
-      const radial = point(place).applyQuaternion(turn).multiplyScalar(scale).add(wrist)
-        .sub(vec(part.center ?? [0, 0, 0])).setY(0).normalize();
+      const bearing = [145, 65, 0, -70][i] * DEG;
+      const radial = new Vector3(-model.sign * Math.sin(bearing), 0, Math.cos(bearing));
       const target = vec(part.center ?? [0, 0, 0]).addScaledVector(radial, part.radius);
-      return { place, normal, point: target, slide: 1.2 };
+      return { place, normal, point: target, slide: .7 };
     });
     return { wrist, turn, values, normal, narrow: true, held, spots,
       open: mix(values, restingHand(model), .32), retreat: new Vector3(0, .057, -.012) };
