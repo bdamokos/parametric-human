@@ -145,6 +145,28 @@ test('one frame at the other LOD preserves the full motion history', () => {
   }
 });
 
+// A figure that is about to appear swings its cloth for a second first. A spring
+// that waits meanwhile would start from rest in full view.
+test('cloth that nobody sees swings on, and is laid with the first step that is seen', () => {
+  const figure = outfit(['hoodie', 'maxi_skirt', 'runner']), motion = createGarmentMotion(figure), arrays = buffers(figure, 0);
+  function run(seen) {
+    figure.root.position.x = 0;
+    figure.setPose(stride);
+    motion.settle();
+    for (let i = 1; i <= 12; i++) {
+      figure.root.position.x = .5 * 3.5 * (i / 30) ** 2;
+      const before = snapshot(arrays);
+      motion.step(1 / 30, { seen: seen || i > 9 });
+      if (!seen && i > 1 && i < 10) unchanged(arrays, before);
+    }
+    return snapshot(arrays);
+  }
+  const reference = run(true);
+  unchanged(run(false), reference);
+  motion.reset();
+  assert.ok(arrays.some((array, i) => array.some((v, k) => Math.abs(v - reference[i][k]) > .002)), 'nothing swings');
+});
+
 test('reusing the input pose for another frame cannot move a cuff or coat tail', () => {
   const figure = outfit(['hoodie', 'joggers']), motion = createGarmentMotion(figure);
   const pose = { seat: false, joints: { ankle_l: { flex: 0 } } };

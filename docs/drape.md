@@ -92,6 +92,8 @@ function animate(pose, seconds) {
 
 Pass elapsed seconds, for example `1 / 60`. Apply root motion and pose changes before the step. The controller reads the waist acceleration, root turn rate and stride, then displaces the visible panels. Soft hems trail a turn. A trouser cuff pulls up as the knee bends. Loose cords and lace loops swing from their attachments. A fitted skirt constrains the moving hem against the legs.
 
+A figure that is about to appear needs a run-up, about a second in small steps, before its cloth swings as if it had always been there. Nobody sees those steps, so take all but the last with `cloth.step(seconds, { seen: false })`. The cloth then swings without being laid, in a few percent of the time.
+
 The controller follows the posed skeleton. When using `evaluateLocomotionPose`, run the [helper driver](../CONTRACT.md#rig) after the walk solver and before stepping the cloth.
 
 - On tailored long sleeves, bending the arm pulls the cuff back and tightens the cloth over the elbow point. The static fit already shortens the cuff on a wrist wearing a watch.

@@ -188,7 +188,9 @@ export function createGarmentMotion(figure) {
     state.owner = null;
     state = sample = figure = button = null;
   }
-  function step(seconds) {
+  // Cloth that nobody sees swings on without being laid, for a small part of the
+  // time. The next step that is seen shows it as if every one had been.
+  function step(seconds, { seen = true } = {}) {
     if (!state) throw new Error('Garment motion has been disposed');
     if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Expected nonnegative seconds');
     restore();
@@ -203,6 +205,12 @@ export function createGarmentMotion(figure) {
     // it analytically, and a long pause invalidates the history altogether.
     const settle = fresh || seconds > .25;
     const frame = sample(seconds, settle);
+    if (!seen) {
+      frame.hidden = true;
+      for (const { apply } of pieces) for (const swing of apply) swing(frame);
+      fresh = false;
+      return null;
+    }
     const level = state.level();
     state.follow(level);
     // Where nothing swings near the layers, those of the still pose stand.
