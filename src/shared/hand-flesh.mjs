@@ -95,10 +95,10 @@ export function handFlesh(skeleton, side) {
 // its shape over its neighbours there, as one sheet would: the smooth part
 // comes from the pose, the detail from the hand at rest. Returns the way of
 // every point, or null for a hand without such a bend.
-const rounds = 5;
+const rounds = 5, palmar = /^(index|middle|ring|pinky)_01/;
 function ease(skin) {
   const { model, rest, posed, count, matrices, slot, weight } = skin, next = skin.next ??= neighbours(skin);
-  const bends = model.hinges.map(({ rest: r, bone }) => smooth(.75, 1.35, 2 * Math.acos(Math.min(1, Math.abs(r.dot(bone.quaternion))))));
+  const bends = model.hinges.map(({ name, rest: r, bone }) => smooth(...palmar.test(name) ? [.3, .9] : [.75, 1.35], 2 * Math.acos(Math.min(1, Math.abs(r.dot(bone.quaternion))))));
   if (!bends.some(b => b > 0)) {
     skin.folded?.fill(0);
     return null;
@@ -147,11 +147,13 @@ function nearness({ model, rest, region, count }) {
   const p = new Vector3(), q = new Vector3(), pad = new Vector3();
   return Array.from({ length: count }, (_, i) => {
     const list = [];
-    if (region[i] !== PALM) for (const [h, { name, digit, bindP, bindQ }] of model.hinges.entries()) {
-      if (DIGITS[region[i]] !== digit || !/_0[23]$/.test(name)) continue;
+    for (const [h, { name, digit, bindP, bindQ }] of model.hinges.entries()) {
+      const root = palmar.test(name);
+      if (DIGITS[region[i]] !== digit && !(root && region[i] === PALM) || !(root || /_0[23]$/.test(name))) continue;
       p.fromArray(rest, 3 * i).sub(bindP);
       const y = p.dot(q.set(0, 1, 0).applyQuaternion(bindQ)), z = p.dot(pad.set(0, 0, 1).applyQuaternion(bindQ));
-      const w = (1 - smooth(.009, .016, Math.abs(y))) * (.35 + .65 * smooth(-.004, .003, z));
+      const wide = root ? 1 - smooth(.008, .016, Math.abs(p.dot(q.set(1, 0, 0).applyQuaternion(bindQ)))) : 1;
+      const w = wide * (1 - smooth(.009, root ? .02 : .016, Math.abs(y))) * (.35 + .65 * smooth(-.004, .003, z));
       if (w > 0) list.push([h, w]);
     }
     return list;

@@ -3,7 +3,7 @@
 // small map over the hand's part of the skin texture. The folds are stored
 // apart from the steady relief, so that a shader can deepen the creases of the
 // palm and smooth the knuckles as the joints bend.
-import { BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter, Vector3 } from 'three';
+import { BufferAttribute, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, UnsignedByteType, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { shareGeometry, releaseShared } from '../geometry.mjs';
 import { fittedPositions } from '../garment.mjs';
@@ -16,7 +16,8 @@ const smooth = (a, b, x) => {
   const t = max(0, min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-// Heights are stored around the middle of a byte.
+// Millimetres of one unit of the map. Half floats, because the steps of a byte
+// show as terraces on skin that fills the picture.
 export const RELIEF_SPAN = 2;
 
 function hash(i, j) {
@@ -200,6 +201,22 @@ function sampler(surface) {
       const hit = cord(r, a), wide = hit && 2 + 1.1 * smooth(.6, 1, hit[1]) + .5 * noise(4 * hit[1], i);
       if (hit) steady += (.4 + .16 * hash(i, 2)) * (.75 + .5 * noise(5 * hit[1], i + 4)) * exp(-((hit[0] / wide) ** 2)) * smooth(0, .5, hit[1]) * smooth(0, .3, 1 - hit[1]) * dorsal;
     }
+    // The heads of the bones behind the fingers stand up a little even in a flat
+    // hand, under skin that lies in shallow wrinkles.
+    if (dorsal > 0) for (let d = 1; d < 5; d++) {
+      const j = chains[d][0], s = q.copy(p).sub(j.p).dot(j.along) - 1, c = q.dot(j.across), size = d === 4 ? .85 : 1, off = hypot(s / 8.5, c / 7) / size;
+      if (off > 2.2) continue;
+      steady += (.8 + .3 * hash(d, 4)) * dorsal * (exp(-(off ** 2)) - .45 * exp(-(((off - 1.35) / .5) ** 2)));
+      let f = 0;
+      for (let i = 0; i < 6; i++) {
+        const h = k => hash(5.3 * i + k, 17 + d), mid = 4 * (h(1) - .5), half = size * (5 + 4 * h(2)), x = (c - mid) / half;
+        if (abs(x) > 1.4) continue;
+        const at = (i - 2.5 + .8 * (h(3) - .5)) * 2.3 * (1 - .25 * (c / 8) ** 2) + .25 * (h(4) - .5) * c + 1.8 * (noise(.35 * c + 7 * i, 31 + d) - .5);
+        f += (.4 + .8 * h(5)) * (.3 + noise(.4 * c, 3 * i + d)) * exp(-(x ** 4)) * furrow(s - at, .5 + .35 * h(6));
+      }
+      fold -= .13 * dorsal * f * exp(-(off ** 2));
+      dark += .05 * dorsal * f * exp(-(off ** 2));
+    }
     const back = dorsal * (1 - reach);
     if (back > 0) {
       for (const vein of veins) {
@@ -308,8 +325,8 @@ function raster({ uv, triangles }, frame, size, visit) {
 }
 
 const byte = x => max(0, min(255, Math.round(x)));
-function sheet(data, width, height) {
-  const texture = new DataTexture(data, width, height);
+function sheet(data, width, height, type = UnsignedByteType) {
+  const texture = new DataTexture(data, width, height, RGBAFormat, type);
   texture.minFilter = LinearMipmapLinearFilter;
   texture.magFilter = LinearFilter;
   texture.generateMipmaps = true;
@@ -321,15 +338,14 @@ function sheet(data, width, height) {
 
 function draw(surface, frame, size) {
   const { points, normals } = surface, sample = sampler(surface), out = [0, 0, 0, 0];
-  const data = new Uint8Array(4 * size * size), fine = size >= 2048;
-  for (let i = 0; i < size * size; i++) data.set([128, 128, 0, 0], 4 * i);
+  const data = new Uint16Array(4 * size * size), fine = size >= 2048, { toHalfFloat } = DataUtils;
   const mix = (list, t, w, k) => w[0] * list[3 * t[0] + k] + w[1] * list[3 * t[1] + k] + w[2] * list[3 * t[2] + k];
   const seen = raster(surface, frame, size, (at, t, w) => {
     sample(mix(points, t, w, 0), mix(points, t, w, 1), mix(points, t, w, 2), mix(normals, t, w, 0), mix(normals, t, w, 1), mix(normals, t, w, 2), fine, out);
-    data[4 * at] = byte(127.5 + 255 * out[0] / RELIEF_SPAN);
-    data[4 * at + 1] = byte(127.5 + 255 * out[1] / RELIEF_SPAN);
-    data[4 * at + 2] = byte(255 * out[2]);
-    data[4 * at + 3] = byte(255 * out[3]);
+    data[4 * at] = toHalfFloat(out[0] / RELIEF_SPAN);
+    data[4 * at + 1] = toHalfFloat(out[1] / RELIEF_SPAN);
+    data[4 * at + 2] = toHalfFloat(out[2]);
+    data[4 * at + 3] = toHalfFloat(out[3]);
   });
   // Carry the edge colours outwards, or filtering would show the seams.
   let front = [];
@@ -345,7 +361,7 @@ function draw(surface, frame, size) {
     }
     front = next;
   }
-  return sheet(data, size, size);
+  return sheet(data, size, size, HalfFloatType);
 }
 
 const drawn = new WeakMap();
@@ -382,19 +398,29 @@ varying float vHandPart;
 `;
 const fragmentNormal = /* glsl */`
 #ifndef FLAT_SHADED
-if (vHandSkin.z > 0.0) {
-  vec2 dx = dFdx(vHandSkin.xy), dy = dFdy(vHandSkin.xy), part = vec2(vHandSkin.w, 1.0) * vHandSkin.z;
-  float here = dot(texture2D(handRelief, vHandSkin.xy).rg, part);
-  vec2 slope = vec2(dot(texture2D(handRelief, vHandSkin.xy + dx).rg, part), dot(texture2D(handRelief, vHandSkin.xy + dy).rg, part)) - here;
-  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-  float det = dot(sx, r1) * faceDirection;
-  vec3 tilt = handHeight * sign(det) * (slope.x * r1 + slope.y * r2);
-  // Skin that is squeezed into a fold, or lies askew under its smooth normal,
-  // shows no lines. Elsewhere they get no steeper than 35 degrees.
-  float squeezed = handSpan * handSpan * (dot(dx, dx) + dot(dy, dy)) / max(dot(sx, sx) + dot(sy, sy), 1e-20);
-  tilt *= min(1.0, 3.0 / squeezed) * smoothstep(0.1, 0.5, abs(det) / max(length(cross(sx, sy)), 1e-20));
-  tilt *= min(1.0, 0.7 * abs(det) / max(length(tilt), 1e-12));
-  normal = normalize(abs(det) * normal - tilt);
+{
+  vec2 dx = dFdx(vHandSkin.xy), dy = dFdy(vHandSkin.xy);
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+  // Metres of skin under a pixel. Where one covers several lines, the map has
+  // averaged them away and needn't be read.
+  float seen = 1.0 - smoothstep(0.0011, 0.0015, handSpan * max(length(dx), length(dy)));
+  if (vHandSkin.z > 0.0 && seen > 0.0) {
+    vec2 part = vec2(vHandSkin.w, 1.0) * vHandSkin.z;
+    // Steps of a point of the map at least, for a slope without corners.
+    float point = 1.0 / float(textureSize(handRelief, 0).x);
+    vec2 far = max(vec2(1.0), point / max(vec2(length(dx), length(dy)), 1e-9));
+    float here = dot(textureGrad(handRelief, vHandSkin.xy, dx, dy).rg, part);
+    vec2 slope = (vec2(dot(textureGrad(handRelief, vHandSkin.xy + far.x * dx, dx, dy).rg, part), dot(textureGrad(handRelief, vHandSkin.xy + far.y * dy, dx, dy).rg, part)) - here) / far;
+    vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+    float det = dot(sx, r1) * faceDirection;
+    vec3 tilt = seen * handHeight * sign(det) * (slope.x * r1 + slope.y * r2);
+    // Skin that is squeezed into a fold, or lies askew under its smooth normal,
+    // shows no lines. Elsewhere they get no steeper than 35 degrees.
+    float squeezed = handSpan * handSpan * (dot(dx, dx) + dot(dy, dy)) / max(dot(sx, sx) + dot(sy, sy), 1e-20);
+    tilt *= min(1.0, 3.0 / squeezed) * smoothstep(0.1, 0.5, abs(det) / max(length(cross(sx, sy)), 1e-20));
+    tilt *= min(1.0, 0.7 * abs(det) / max(length(tilt), 1e-12));
+    normal = normalize(abs(det) * normal - tilt);
+  }
 }
 #endif
 `;
@@ -421,7 +447,7 @@ function strength(bend, part) {
 
 // One height map for both hands as they are bent now, the left one first.
 function heights(picture, surfaces, frames, attribute, bend) {
-  const { data, width: size } = picture.image, both = new Uint8Array(8 * size * size).fill(128);
+  const { data, width: size } = picture.image, { fromHalfFloat } = DataUtils, both = new Uint8Array(8 * size * size).fill(128);
   surfaces.forEach((surface, hand) => {
     const { vertices } = surface, frame = frames[hand], mirrored = frame.lean !== frames[0].lean;
     const weights = Array.from(vertices, id => strength(bend[Math.round(attribute.getZ(id))], attribute.getW(id)));
@@ -433,7 +459,7 @@ function heights(picture, surfaces, frames, attribute, bend) {
         fold += w[k] * own.fold * own.steady;
         steady += w[k] * own.steady;
       }
-      const value = byte(127.5 + fold * (data[4 * from] - 127.5) + steady * (data[4 * from + 1] - 127.5));
+      const value = byte(127.5 + 255 * (fold * fromHalfFloat(data[4 * from]) + steady * fromHalfFloat(data[4 * from + 1])));
       const to = 4 * (2 * size * Math.floor(from / size) + from % size + hand * size);
       both.fill(value, to, to + 3);
     });

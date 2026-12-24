@@ -35,7 +35,7 @@ export function knuckleEdges({ bindMatrix, skeleton: { bones, boneInverses } }) 
   };
   const joints = ['l', 'r'].flatMap(side => ['index', 'middle', 'ring', 'pinky'].flatMap(name => {
     const [first, second, third] = [1, 2, 3].map(k => at(`${name}_0${k}_${side}`)), pad = new Vector3().setFromMatrixColumn(place(`${name}_01_${side}`), 2).normalize();
-    return [{ centre: first, reach: .5 * first.distanceTo(second), pad, side: .25 }, { centre: second, reach: .5 * second.distanceTo(third), pad, side: .5 }];
+    return [{ centre: first, reach: .62 * first.distanceTo(second), pad, side: 1 }, { centre: second, reach: .5 * second.distanceTo(third), pad, side: 1 }];
   })).filter(({ reach }) => reach > 0);
   const p = new Vector3(), q = new Vector3(), middle = new Vector3();
   return ({ position }) => (a, b) => {

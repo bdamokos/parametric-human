@@ -30,13 +30,18 @@ export function nailOptions({ length = 0, gloss, color } = {}) {
 // from -1 to 1 across the nail and `y` from the last joint to the fingertip.
 function shape(bed, length = 0) {
   const { half, base, edge, tip, centre, height } = bed, end = tip - .5 + length;
-  // Oval at the cuticle. The free edge follows the round of the fingertip.
-  const root = u => base + .26 * half * u * u + .4 * half * u ** 6;
+  // A shallow arc at the cuticle that turns into straight sides, rounder on a
+  // finger than on the thumb. The free edge follows the round of the fingertip.
+  const [arc, corner] = bed.digit === 'thumb' ? [.1, .24] : [.17, .3];
+  const root = u => base + arc * half * u * u + corner * half * u ** 8;
   const rim = u => end - (.34 + .012 * length) * half * u * u - .3 * half * u ** 6;
-  const wide = y => half * (.88 + .12 * smooth(base, base + .5 * (edge - base), y)) * (1 - .012 * max(0, y - tip));
-  const flat = (u, v) => v <= .9 ? height(u, v) : height(u, .9) + (height(u, .9) - height(u, .8)) * (v - .9) * 2.2;
-  // More arched than the soft bed below.
-  const over = (u, y) => flat(u, (y - base) / (edge - base)) + .5 - .95 * u * u - .012 * max(0, y - tip) ** 1.6;
+  const wide = y => half * (.95 + .05 * smooth(base, base + .6 * (edge - base), y)) * (1 - .012 * max(0, y - tip));
+  // Straight from the cuticle to the tip but for a slight curve of its own, and
+  // more arched across than the soft bed below.
+  const over = (u, y) => {
+    const v = (y - base) / (edge - base), a = height(u, 0), b = height(u, .9), t = v / .45 - 1;
+    return a + (b - a) * v / .9 + .35 * (t < 1 ? 1 - t * t : 2 - 2 * t) + .15 - .95 * u * u - .012 * max(0, y - tip) ** 1.6;
+  };
   return { centre, end, root, rim, wide, over };
 }
 
@@ -65,10 +70,10 @@ const ROOT = 1.1, SIDE = .4;
 
 // Distance outside the outline of the plate, negative on the plate.
 export function outline(bed) {
-  const { centre, root, wide } = shape(bed);
+  const { centre, root, wide } = shape(bed), turn = c => (root(c + 1e-3) - root(c - 1e-3)) / (2e-3 * bed.half);
   return (x, y) => {
     const u = (x - centre) / wide(y), c = max(-1, min(1, u)), side = (abs(u) - 1) * wide(y);
-    const behind = (root(c) - y) / Math.hypot(1, .52 * c + 2.4 * c ** 5);
+    const behind = (root(c) - y) / Math.hypot(1, turn(c));
     return side > 0 && behind > 0 ? Math.hypot(side, behind) : max(side, behind);
   };
 }
@@ -92,9 +97,9 @@ export function nailEdges(body) {
     if (!nail) return false;
     const { bed, unit, toHand, outside } = nail;
     ends.forEach((i, k) => p[k].fromBufferAttribute(position, i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p));
-    if (p[0].distanceTo(p[1]) < .55 || p.some(q => q.dot(bed.z) < bed.height(0, .5) - 6)) return false;
+    if (p[0].distanceTo(p[1]) < .5 || p.some(q => q.dot(bed.z) < bed.height(0, .5) - 6)) return false;
     const [a, b] = p.map(q => outside(q.dot(bed.x), q.dot(bed.y)));
-    return min(a, b) < 1.4 && max(a, b) > -.8 && min(p[0].dot(bed.y), p[1].dot(bed.y)) < bed.edge + 1;
+    return min(a, b) < 1.8 && max(a, b) > -.8 && min(p[0].dot(bed.y), p[1].dot(bed.y)) < bed.edge + 1;
   };
 }
 
@@ -103,7 +108,7 @@ export function nailEdges(body) {
 // corners of the free edge.
 export function seatNails(mesh, nails) {
   if (!nails) return;
-  const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
+  const { index, attributes: { position, normal, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
   const moved = new Set(), p = new Vector3(), q = new Vector3(), base = mesh.geometry.userData.sourceVertexCount ?? position.count;
   const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
   for (const { bed, unit, toHand, back } of nails) {
@@ -114,7 +119,7 @@ export function seatNails(mesh, nails) {
       if (share < .5) continue;
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
       const x = p.dot(bed.x), y = p.dot(bed.y), z = p.dot(bed.z), out = outside(x, y);
-      if (out < 5 && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 4) near.set(i, { x, y, z, out, dx: 0, dy: 0 });
+      if (out < 5 && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 8) near.set(i, { x, y, z, out, up: q.fromBufferAttribute(normal, i).transformDirection(toHand).dot(bed.z), dx: 0, dy: 0 });
     }
     // Lay the vertices nearest to the outline on it, so that the lip ends in
     // one clean line. Vertices along a seam of the texture move together. Those
@@ -129,8 +134,7 @@ export function seatNails(mesh, nails) {
     }
     // The fold beside the plate ends before the free edge, where the skin dives under it.
     const lip = y => {
-      const v = (y - bed.base) / (bed.edge - bed.base);
-      return .32 - .04 * smooth(0, .45, v) - .9 * smooth(.68, 1, v);
+      return .5 - .06 * smooth(0, .45, (y - bed.base) / (bed.edge - bed.base)) - .9 * smooth(rim(1) - 1.5, rim(1) + 1.5, y);
     };
     for (const [i, at] of near) if (snap.has(place(i)) && lip(at.y) > .05) {
       const { x, y } = at, e = .05, gx = (outside(x + e, y) - outside(x - e, y)) / (2 * e), gy = (outside(x, y + e) - outside(x, y - e)) / (2 * e), g = max(.5, gx * gx + gy * gy);
@@ -138,19 +142,33 @@ export function seatNails(mesh, nails) {
       at.dy = max(-.8, min(.8, -at.out * gy / g));
       at.out = 0;
     }
-    for (const [i, { x, y, z, out, dx, dy }] of near) {
-      const X = x + dx, Y = y + dy, u = (X - centre) / wide(Y), c = max(-1, min(1, u)), past = Y - rim(c), v = (Y - bed.base) / (bed.edge - bed.base), beyond = Y - end;
+    for (const at of near.values()) {
+      const { x, y, z, out, up, dx, dy } = at;
+      at.to = [x, y, z];
+      at.soft = 0;
+      const X = x + dx, Y = y + dy, u = (X - centre) / wide(Y), c = max(-1, min(1, u)), past = Y - rim(c), beyond = Y - end;
       if (beyond > 1.5) continue;
-      // Beside the root the skin goes on round the finger, further out the folds stand up at the edge of the plate.
-      const level = over(c + max(-.6, min(.6, u - c)) * (1 - .8 * smooth(.1, .5, v)), max(root(c), Y)), rise = lip(Y), round = min(1, max(0, out) / 1.1);
+      const beside = max(0, abs(X - centre) - wide(Y)), side = out > 0 ? min(1, (beside / out) ** 2) : 0;
+      // The folds rise in a round roll at the edge of the plate. Beside it the
+      // roll turns over into the side of the finger.
+      const level = over(c, max(root(c), Y)), rise = lip(Y), round = min(1, max(0, out) / .9);
       let target = level + .03;
       if (out < 0) target -= .4 * smooth(0, .6, -out) + .03;
-      else target += rise * Math.sqrt(1 - (1 - round) ** 2);
-      if (rise < 0 || past > 0) target = min(z, out < 0 ? target : level + min(0, rise));
-      // The steep side of the finger stays as it is.
-      const flank = smooth(.9, 1.2, abs(u)), deep = level - z, reach = rise < 0 ? 2 : 5 - 2.4 * flank;
-      const amount = (1 - smooth(.8, reach, out)) * (1 - smooth(0, 1.5, beyond)) * (1 - flank * smooth(.4, 1.8, deep)) * (1 - smooth(1.5, 3.5, deep));
-      const move = max(-1.4, min(1.4, target - z)) * amount;
+      else target += max(0, rise) * Math.sqrt(1 - (1 - round) ** 2) - .55 * side * max(0, out - 1.4 * max(0, rise)) ** 2;
+      // Past the folds the skin only gives way, and keeps some of its shoulder.
+      if (rise < 0 || past > 0) {
+        const above = z - target + .1 * max(0, past) ** 2 - (out > 0 ? min(0, rise) : 0);
+        target = above > 0 ? z - above * (1 - .4 * smooth(0, .5, out)) : z;
+      }
+      const deep = target - z, reach = 5 - 1.8 * side;
+      const amount = (1 - smooth(.8 + side, reach, out)) * (1 - smooth(0, 1.5, beyond)) * (1 - smooth(1.2, 3, deep)) * (1 - side * smooth(.7, 1.6, out) * (1 - smooth(0, .6, up)));
+      at.to = [X, Y, z + max(-1.4, min(1.4, target - z)) * amount];
+      const roll = smooth(0, .3, rise);
+      at.soft = smooth(rim(1) - 4, rim(1) - 1.5, Y) * smooth(.2 + roll, .8 + 1.6 * roll, Math.hypot(max(0, out), max(0, past))) * (1 - smooth(3.5, 5, out)) * (1 - smooth(5, 7, deep));
+    }
+    soften(near, index, place);
+    for (const [i, { x, y, z, to }] of near) {
+      const dx = to[0] - x, dy = to[1] - y, move = to[2] - z;
       if (abs(move) + abs(dx) + abs(dy) < 1e-3) continue;
       p.set(0, 0, 0).addScaledVector(bed.x, dx).addScaledVector(bed.y, dy).addScaledVector(bed.z, move);
       const far = p.length() * unit;
@@ -163,6 +181,40 @@ export function seatNails(mesh, nails) {
     }
   }
   if (moved.size) smoothNormals(mesh.geometry, moved);
+}
+
+// Even out the skin round the corners of the free edge, where it turns over
+// into the sides of the fingertip.
+function soften(near, index, place) {
+  const spots = new Map(), of = new Map();
+  for (const [i, at] of near) {
+    const key = place(i);
+    if (!spots.has(key)) spots.set(key, { to: at.to, soft: at.soft, own: [], round: new Set() });
+    const spot = spots.get(key);
+    spot.own.push(at);
+    of.set(i, spot);
+  }
+  for (let k = 0; k < index.count; k++) {
+    const a = of.get(index.getX(k)), b = of.get(index.getX(k % 3 === 2 ? k - 2 : k + 1));
+    if (a && b) a.round.add(b), b.round.add(a);
+    else if (a || b) (a ?? b).soft = 0;
+  }
+  const moving = [...spots.values()].filter(({ soft }) => soft > 0);
+  // Near points count more, so that those of a dense part stay where they are.
+  for (const spot of moving) {
+    const pull = [...spot.round].map(other => [other, 1 / max(.05, Math.hypot(...other.to.map((v, k) => v - spot.to[k])))]), sum = pull.reduce((all, [, w]) => all + w, 0);
+    spot.round = pull.map(([other, w]) => [other, w / sum]);
+  }
+  for (let pass = 0; pass < 16; pass++) {
+    // Every second pass swells what the one before has shrunk (Taubin 1995).
+    const share = pass % 2 ? -.62 : .6, next = moving.map(({ to, soft, round }) => {
+      const mean = [0, 0, 0];
+      for (const [{ to }, w] of round) for (let k = 0; k < 3; k++) mean[k] += w * to[k];
+      return mean.map((v, k) => to[k] + share * soft * (v - to[k]));
+    });
+    moving.forEach((spot, k) => { spot.to = next[k]; });
+  }
+  for (const { to, own } of moving) for (const at of own) at.to = to;
 }
 
 // Normals of moved vertices, shared along the seam of the texture.
