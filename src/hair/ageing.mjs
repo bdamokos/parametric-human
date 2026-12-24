@@ -98,7 +98,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
   const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
   const p = new Vector3(), d = new Vector3(), beside = new Vector3();
-  function apply(part, long = false, tied = false, standing = false) {
+  function* apply(part, long = false, tied = false, standing = false) {
     const solid = !part.uv && !part.guides?.length;
     const cut = solid && gone?.edge, even = solid ? gone?.even ?? 0 : 0;
     // Long hair is combed over the patches further in, so its backing stays there.
@@ -106,6 +106,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     const { positions, triangles, colors, uv, strand } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
     const count = positions.length / 3, lost = new Float32Array(count), whole = cut || even ? new Float32Array(count) : lost, thin = new Float32Array(count), aged = part.aged = new Float32Array(3 * count);
     for (let i = 0; i < count; i++) {
+      if (i % 4096 === 4095) yield;
       at(p.fromArray(positions, 3 * i), d);
       const byRoot = gone?.roots && uv;
       lost[i] = lostOn(d, byRoot);
@@ -131,6 +132,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       for (let c = 0; c < 3; c++) colors[3 * i + c] *= 1 + w * (white[c] - 1);
     }
     if (!bare) return;
+    yield;
     // What is left lies flatter, all layers alike, or they would cut through
     // each other. The edge of the backing lies just above the skin. Locks that
     // hang keep their shape.
@@ -142,6 +144,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       span[b] = max(span[b], far);
     }
     if (uv || solid) for (let i = 0; i < count; i++) {
+      if (i % 4096 === 0) yield;
       p.fromArray(positions, 3 * i).sub(fit.centre);
       const r = d.copy(p).divide(fit.radii).length();
       // Hair that hangs beside the face stays where it hangs. A mass comes down to the

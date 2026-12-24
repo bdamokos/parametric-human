@@ -34,20 +34,20 @@ function* sample(points, faces) {
     }
   }
   for (const [n, [i, j, k]] of faces.entries()) {
-    if (n % 1024 === 1023) yield;
+    if (n % 384 === 383) yield;
     const a = points[i], b = points[j], c = points[k];
     split(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, 0);
   }
   for (const p of points) if (p) { list.push(p.x, p.y, p.z); share.push(p.w); }
   yield;
-  span(list, share);
+  yield* span(list, share);
   yield;
   return { at: Float32Array.from(list), share };
 }
 
 // Taut cloth spans a heel loop or the waist of a sole. Close every
 // horizontal section to its convex outline.
-function span(list, share) {
+function* span(list, share) {
   const layers = new Map();
   for (let i = 0; i < share.length; i++) {
     const y = floor(list[3 * i + 1] / cell);
@@ -56,7 +56,13 @@ function span(list, share) {
   }
   const turn = (a, b, c) => (list[3 * b] - list[3 * a]) * (list[3 * c + 2] - list[3 * a + 2])
     - (list[3 * b + 2] - list[3 * a + 2]) * (list[3 * c] - list[3 * a]);
+  yield;
+  let seen = 0;
   for (const [y, ids] of layers) {
+    if ((seen += ids.length) > 4096) {
+      seen = 0;
+      yield;
+    }
     ids.sort((a, b) => list[3 * a] - list[3 * b] || list[3 * a + 2] - list[3 * b + 2]);
     const outline = [];
     for (const side of [ids, ids.toReversed()]) {
@@ -81,6 +87,7 @@ function span(list, share) {
 export function* distanceField(points, faces) {
   const { at, share } = yield* sample(points, faces), count = at.length / 3;
   if (!count) return null;
+  yield;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < at.length; i++) {
     low[i % 3] = min(low[i % 3], at[i]);
@@ -143,6 +150,7 @@ export function* distanceField(points, faces) {
     }
   }
   for (const sign of [1, -1, 1]) yield* sweep(sign);
+  yield;
   const value = new Float32Array(size), blend = new Float32Array(size);
   for (let n = 0; n < size; n++) {
     blend[n] = nearest[n] < 0 ? 0 : share[nearest[n]];
@@ -213,6 +221,7 @@ export function* footColliders(figure, meshes, leg, reach, loose) {
       }
       own[i] = between + 2 * high;
     }
+    yield;
     for (let k = 0; k < index.length; k += 3) {
       const i = index[k], j = index[k + 1], l = index[k + 2], both = own[i] & own[j] & own[l];
       if (both & 1) foot.faces.push([ids[i], ids[j], ids[l]]);

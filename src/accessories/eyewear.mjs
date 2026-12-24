@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { skinBlender } from '../garment.mjs';
 import { generator } from '../strands.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { columns, ink, part, point, silver, tau, tube } from './kit.mjs';
 
 const { clamp, degToRad, lerp, smoothstep } = MathUtils;
@@ -163,14 +164,17 @@ function* frontOutline(loop, { rim: widths, bridge, lug, fillet = 5, bevel = .8 
     const band = max(y - high + archTop * u, low - archLow * u - y, x - nasal - 2);
     return blend(blend(blend(near, far, fillet * scale), band, fillet * scale), arm(x, y), fillet * scale);
   };
-  const cross = (from, step) => {
+  function* cross(from, step) {
     let y = from;
-    while (field(0, y) > 0) y += step;
+    for (let n = 1; field(0, y) > 0; n++) {
+      if (n % 128 === 0) yield;
+      y += step;
+    }
     return y;
-  };
-  const top = cross(high + 12, -.02);
+  }
+  const top = yield* cross(high + 12, -.02);
   yield;
-  const bottom = cross(low - 12, .02);
+  const bottom = yield* cross(low - 12, .02);
   yield;
   const path = yield* walk(field, { at: [0, top], normal: [0, 1] }, x => x < .6);
   path.push({ at: [0, bottom], normal: [0, -1] });
@@ -421,7 +425,7 @@ const mirrored = (points, side) => points.map(p => point(side * p.x, p.y, p.z));
 
 // A nose pad, turned to the side of the nose and resting on it. Returns its
 // centre, the direction away from the skin and the solid.
-function nosePad(face, side, x, y, [long, wide, thick], front = face.front, gap = .25) {
+function* nosePad(face, side, x, y, [long, wide, thick], front = face.front, gap = .25) {
   const z = (u, v) => front(u, v) - face.eye.z, e = 2.5;
   const out = point((z(x - e, y) - z(x + e, y)) / (2 * e), (z(x, y - e) - z(x, y + e)) / (2 * e), 1);
   if (!Number.isFinite(out.x + out.y)) out.set(1, .2, 1);
@@ -430,6 +434,7 @@ function nosePad(face, side, x, y, [long, wide, thick], front = face.front, gap 
   const centre = point(x, y, max(z(x, y), 0)).addScaledVector(out, thick);
   // Each move slides the pad over the curve of the nose, so measure again.
   for (let pass = 0; pass < 10; pass++) {
+    if (pass % 3 === 0) yield;
     let sink = -Infinity;
     for (let i = 0; i < 24; i++) for (const r of [0, .3, .6, .8, .93, 1]) {
       const q = centre.clone().addScaledVector(a, r * wide * cos(tau * i / 24)).addScaledVector(b, r * long * sin(tau * i / 24))
@@ -449,8 +454,8 @@ function nosePad(face, side, x, y, [long, wide, thick], front = face.front, gap 
 
 // An acetate pad, moulded in one piece with the back of the rim. `root` is
 // the middle of the rim beside it.
-function mouldedPad(face, side, x, y, size, root, reach) {
-  const { shape, at, out, a, b } = nosePad(face, side, x, y, size), [long, wide, thick] = size;
+function* mouldedPad(face, side, x, y, size, root, reach) {
+  const { shape, at, out, a, b } = yield* nosePad(face, side, x, y, size), [long, wide, thick] = size;
   shape.dispose();
   const target = solid(p => [p.x * grain, (p.y + .6 * p.z) * grain]), sides = 28, rows = [];
   const ring = make => rows.push(Array.from({ length: sides }, (_, i) => {
@@ -488,10 +493,11 @@ function mouldedPad(face, side, x, y, size, root, reach) {
 const brushed = '#c8a26a', metal = [.92, .29];
 
 // Mottled acetate, as a pattern that the frame colour tints.
-function tortoise() {
+function* tortoise() {
   const size = 256, random = generator(419), field = new Float32Array(size * size);
   // Large soft clouds with smaller flecks between them.
   for (let k = 0; k < 130; k++) {
+    if (k === 23 || k === 46) yield;
     const cloud = k < 46, r = cloud ? 17 + 20 * random() : 4 + 8 * random(), squash = .45 + .4 * random();
     const x = Math.floor(random() * size), y = Math.floor(random() * size), angle = random() * tau;
     const c = cos(angle), s = sin(angle), weight = cloud ? .75 : .4, reach = Math.ceil(1.7 * r);
@@ -500,6 +506,7 @@ function tortoise() {
       field[((y + j + size) % size) * size + (x + i + size) % size] += weight * Math.exp(-1.8 * (u * u + v * v));
     }
   }
+  yield;
   const pixels = new Uint8Array(size * size * 4);
   field.forEach((v, i) => {
     // Honey turns to chestnut at the edge of a patch and to espresso inside.
@@ -514,15 +521,15 @@ function tortoise() {
 
 // `pattern` is the cut of the acetate: polished and solid, mottled like
 // tortoiseshell, crystal clear or matte.
-function acetateFinish(finish, color, shapes, pattern) {
+function* acetateFinish(finish, color, shapes, pattern) {
   const cuts = {
     solid: () => [.2, { kind: 'enamel' }],
-    tortoise: () => [.2, { kind: 'enamel', uv: true, map: tortoise() }],
+    * tortoise() { return [.2, { kind: 'enamel', uv: true, map: yield* tortoise() }]; },
     crystal: () => [.06, { kind: 'lens', transparent: true, opacity: .4 }],
     matte: () => [.46, {}],
   };
   if (!Object.hasOwn(cuts, pattern)) throw new RangeError('Expected an acetate pattern from ' + Object.keys(cuts).join(', '));
-  const [roughness, look] = cuts[pattern]();
+  const [roughness, look] = yield* made(cuts[pattern]());
   finish('frame', color, shapes, 0, roughness, look);
 }
 
@@ -634,7 +641,7 @@ function acetate(spec) {
       lenses.push(lensShape(loop, side, place, { depth: -depth * .45, tints: look.tints, grow: .6 }));
       yield;
       frame.push(ribbon(mirrored(path, side), taper, { steps: 44 }));
-      frame.push(mouldedPad(face, side, spec.padAt[0] * k, spec.padAt[1] * k, pad, heel, spec.rim[0] * k * .4));
+      frame.push(yield* mouldedPad(face, side, spec.padAt[0] * k, spec.padAt[1] * k, pad, heel, spec.rim[0] * k * .4));
       // The core wire inside the temple shows through clear acetate.
       if ((options.pattern ?? pattern) === 'crystal') hardware.push(ribbon(mirrored(core, side), t => [.45, lerp(1.1, .6, t)], { steps: 30, sides: 8 }));
       hardware.push(...hinge(path, side, { thick: temple[0], tall: min(5.4, 1.5 * temple[1]) }));
@@ -645,7 +652,7 @@ function acetate(spec) {
       }
     }
     yield;
-    acetateFinish(finish, options.color ?? spec.tint, frame, options.pattern ?? pattern);
+    yield* acetateFinish(finish, options.color ?? spec.tint, frame, options.pattern ?? pattern);
     yield;
     finish('hardware', metalColor, hardware, ...metal);
     lensFinish(finish, lenses, look);
@@ -706,7 +713,7 @@ function wire(spec) {
       frame.push(ribbon(mirrored(path, side), t => [lerp(.8, .6, t), lerp(1.6, 1, smoothstep(t, 0, .6))], { steps: 30, sides: 10 }));
       tips.push(ribbon(mirrored(tail, side), t => [lerp(1.05, 1.45, smoothstep(t, 0, .3)), lerp(1.5, 2.5, smoothstep(t, 0, .75))], { steps: 16 }));
       yield;
-      const pad = nosePad(face, side, padAt[0] * k, padAt[1] * k, [6.2, 3.4, 1], face.nose);
+      const pad = yield* nosePad(face, side, padAt[0] * k, padAt[1] * k, [6.2, 3.4, 1], face.nose);
       pads.push(pad.shape);
       // A fine arm loops back from the rim to a box on the pad.
       const box = pad.at.clone().addScaledVector(pad.out, 1.1), [rx, ry] = rimless ? [spans[0].at.at(-1)[0] - 1, spans[0].at.at(-1)[1] - .5] : onRim(padAt[1] * k + 7, false);
@@ -724,7 +731,7 @@ function wire(spec) {
     }
     yield;
     finish(brow ? 'rims' : 'frame', brow ? spec.metalColor : options.color ?? color, frame, ...metal);
-    if (edge) acetateFinish(finish, options.color ?? spec.tint, [...bar, ...tips], options.pattern ?? spec.pattern);
+    if (edge) yield* acetateFinish(finish, options.color ?? spec.tint, [...bar, ...tips], options.pattern ?? spec.pattern);
     else finish('tips', tipColor, tips, 0, .22, { kind: 'enamel' });
     finish('pads', '#eadfd2', pads, 0, .28, { transparent: true, opacity: .62 }).castShadow = false;
     if (rimless) finish('edges', '#dfeeea', edges, 0, .12, { transparent: true, opacity: .5, depthWrite: false }).castShadow = false;

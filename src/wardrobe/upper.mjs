@@ -150,7 +150,7 @@ export function upper(spec) {
         for (const [level, { body, skin }] of long ? levels.entries() : []) {
           const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
           yield;
-          if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn });
+          if (layers.length) cuffs[level] = yield* cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn });
         }
         yield;
         panels = null;

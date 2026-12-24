@@ -99,7 +99,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     return [start, positions.length / 3];
   }
   yield;
-  finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width, paired });
+  yield* finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width, paired });
   yield;
   const geometry = own(new BufferGeometry());
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));

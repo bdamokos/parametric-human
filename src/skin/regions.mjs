@@ -68,20 +68,24 @@ const onNail = (u, v, bare) => {
 
 // How deep each vertex sits in a hollow narrower than about a centimetre, such
 // as the groove beside the nostril, from the bend of the surface along its edges.
-function hollows({ attributes: { position, normal }, index }) {
+function* hollows({ attributes: { position, normal }, index }) {
   const at = new Map(), same = Int32Array.from({ length: position.count }, (_, i) => {
     const key = [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)).join();
     if (!at.has(key)) at.set(key, i);
     return at.get(key);
   });
   const bend = new Float64Array(position.count), count = new Uint16Array(position.count), p = new Vector3(), q = new Vector3(), n = new Vector3();
-  const pass = visit => {
-    for (let k = 0; k < index.count; k += 3) for (let c = 0; c < 3; c++) {
-      const i = same[index.getX(k + c)], j = same[index.getX(k + (c + 1) % 3)];
-      if (i !== j) visit(i, j);
+  yield;
+  function* pass(visit) {
+    for (let k = 0; k < index.count; k += 3) {
+      if (k % 24576 === 24573) yield;
+      for (let c = 0; c < 3; c++) {
+        const i = same[index.getX(k + c)], j = same[index.getX(k + (c + 1) % 3)];
+        if (i !== j) visit(i, j);
+      }
     }
-  };
-  pass((i, j) => {
+  }
+  yield* pass((i, j) => {
     p.fromBufferAttribute(position, i);
     q.fromBufferAttribute(position, j).sub(p);
     const reach = 2 / max(q.lengthSq(), 1e-8);
@@ -91,7 +95,8 @@ function hollows({ attributes: { position, normal }, index }) {
     count[j]++;
   });
   const deep = bend.map((b, i) => count[i] ? smooth(70, 380, b / count[i]) : 0), out = deep.slice();
-  pass((i, j) => {
+  yield;
+  yield* pass((i, j) => {
     out[i] = max(out[i], .5 * deep[j]);
     out[j] = max(out[j], .5 * deep[i]);
   });
@@ -119,7 +124,7 @@ function patches(next) {
 export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, uneven = 0, folds = 0 }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
-  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
+  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? yield* hollows(mesh.geometry) : () => 0;
   yield;
   const names = skeleton.bones.map(b => b.name);
   const at = new Map();

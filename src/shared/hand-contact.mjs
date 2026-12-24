@@ -173,7 +173,9 @@ function* build(model, mesh) {
   const kin = kindred(count, faces, rest);
   yield;
   // Neighbours in small groups, so that a search can skip most of them.
-  const surfaces = members.map(list => {
+  const surfaces = [];
+  for (const list of members) {
+    yield;
     const chunks = [], split = part => {
       if (part.length < 14) return chunks.push(part);
       const spread = [0, 1, 2].map(k => {
@@ -185,8 +187,8 @@ function* build(model, mesh) {
       split(part.slice(part.length >> 1));
     };
     if (list.length) split([...list]);
-    return { list, chunks, boxes: new Float64Array(6 * chunks.length), whole: new Float64Array(6), pose: -1, last: new Int32Array(count).fill(-1) };
-  });
+    surfaces.push({ list, chunks, boxes: new Float64Array(6 * chunks.length), whole: new Float64Array(6), pose: -1, last: new Int32Array(count).fill(-1) });
+  }
   const chunk = new Uint16Array(count);
   for (const { chunks } of surfaces) chunks.forEach((list, c) => { for (const i of list) chunk[i] = c; });
   const skin = { model, mesh, count, rest, slot: Uint8Array.from(slot), weight: Float64Array.from(weight), region, link, faces, fans, rings, members, outer, surfaces, chunk, pose: 0,
@@ -194,6 +196,7 @@ function* build(model, mesh) {
     inverse: [], size: model.bind.middle_01.p.length() };
   const m = new Matrix4(), one = new Vector3(1, 1, 1);
   for (const h of model.hinges) skin.inverse.push(m.compose(h.bindP, h.bindQ, one).invert().clone());
+  yield;
   skin.patches = {};
   skin.cores = cores(skin);
   return skin;

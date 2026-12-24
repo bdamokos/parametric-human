@@ -764,7 +764,7 @@ export function defineStyle(id, build, {
           yield;
         }
         if (aged) for (const part of parts) {
-          aged.apply(part, lengths.triangles.length > 0, structure === 'tail' || structure === 'braid', structure === 'coily' && !lengths.triangles.length);
+          yield* aged.apply(part, lengths.triangles.length > 0, structure === 'tail' || structure === 'braid', structure === 'coily' && !lengths.triangles.length);
           yield;
         }
         // Guide chains in the space of the skinned lengths, in metres.
