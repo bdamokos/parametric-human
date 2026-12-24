@@ -106,7 +106,9 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
       for (const { id, options: { socket, ...options } } of list(recipe.accessories, 'accessories')) {
         const part = library.accessories.get(id), name = socket ?? part.sockets[0];
         if (!part.sockets.includes(name)) throw new RangeError('Accessory ' + id + ' does not fit socket ' + name);
-        add('accessories/' + id + '@' + name, part, options, { socket: name }, { socket: name });
+        // A second hole beside the first is a place of its own.
+        const hole = part.options.includes('hole') ? '#' + (options.hole ?? 2) : '';
+        add('accessories/' + id + '@' + name + hole, part, options, { socket: name }, { socket: name });
       }
       return plugins;
     },
