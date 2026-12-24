@@ -317,19 +317,35 @@ function shares({ rest, bone, weight }, i, matrices, segment, part, o) {
   }
 }
 
+// The frame of one arm: metres of the fitted figure from the shoulder, with x outwards.
+function frameOf({ sign, upper, lower, hand }, turned, scale) {
+  const frame = new Matrix4().makeRotationFromQuaternion(turned)
+    .multiply(new Matrix4().makeScale(sign * scale, scale, scale)).setPosition(new Vector3().setFromMatrixPosition(upper.matrixWorld)).invert();
+  const joint = b => new Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(frame);
+  return { frame, elbow: joint(lower), wrist: joint(hand) };
+}
+
+// The turns of the upper arm, its second joint, the forearm and the hand.
+function turnsOf(along, fore, lift, tilt) {
+  const raised = rotation(Z, lift), hung = rotation(Z, tilt), axis = along.clone().applyQuaternion(raised);
+  // Roll towards the plane through the new forearm. The slack of the elbow
+  // takes up the other half. A straight elbow has no plane and keeps its roll.
+  const a = fore.clone().applyQuaternion(raised).projectOnPlane(axis), b = fore.clone().applyQuaternion(hung).projectOnPlane(axis);
+  const roll = .5 * Math.atan2(a.clone().cross(b).dot(axis), a.dot(b) + .004);
+  const shoulder = raised.multiply(rotation(along, roll));
+  return [shoulder, new Quaternion().slerp(shoulder, .5), hung.clone().multiply(rotation(fore, (1 - share) * roll)), hung];
+}
+
 // Find the balance of one arm, a pendulum of two links. Lift swings the upper
 // arm out from the shoulder and tilt the forearm out from plumb. The elbow is
 // a hinge, so where they differ the upper arm also rolls inwards and the elbow
 // bends. Work in metres of the fitted figure with x pointing outwards from the
 // shoulder, so both sides share the geometry.
-function settle(side, trunk, profile, turned, scale, swing, amount) {
-  const { sign, arm, parts, slopes, live, upper, half, lower, hand } = side, { skeleton, segment, matrices, length, gap, sink } = profile;
-  const origin = new Vector3().setFromMatrixPosition(upper.matrixWorld);
-  const frame = new Matrix4().makeRotationFromQuaternion(turned)
-    .multiply(new Matrix4().makeScale(sign * scale, scale, scale)).setPosition(origin).invert();
-  const joint = b => new Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(frame);
-  const elbow = joint(lower), wrist = joint(hand), gain = amount * smoothstep(-elbow.y / length, .5, .8);
-  if (!gain) return 0;
+// Returns { lift, tilt } in radians, or null for an arm that doesn't hang.
+function weigh(side, trunk, profile, turned, scale, swing, amount) {
+  const { arm, parts, slopes, live } = side, { skeleton, segment, matrices, length, gap, sink } = profile;
+  const { frame, elbow, wrist } = frameOf(side, turned, scale), gain = amount * smoothstep(-elbow.y / length, .5, .8);
+  if (!gain) return null;
   skeleton.bones.forEach((b, i) => matrices[i].multiplyMatrices(b.matrixWorld, skeleton.boneInverses[i]).premultiply(frame));
   // Keep the samples on the near side of the arm. The far side follows them.
   let near = 0, lift = 0, front = -Infinity, back = Infinity, low = Infinity;
@@ -367,17 +383,10 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
   const shifts = new Float64Array(20), m = [0, 1, 2, 3, 4].map(() => new Matrix4()), v = new Vector3();
   // Stiff cloth answers to the order of magnitude, hence the steep power.
   const k = contact.stiffness * gain ** 4;
-  let tilt = lift, turns;
+  let tilt = lift;
   for (let i = 0; i < near; i++) live[i] = 20 * i;
-  for (let pass = 0; ; pass++) {
-    const raised = rotation(Z, lift), hung = rotation(Z, tilt), axis = along.clone().applyQuaternion(raised);
-    // Roll towards the plane through the new forearm. The slack of the elbow
-    // takes up the other half. A straight elbow has no plane and keeps its roll.
-    const a = fore.clone().applyQuaternion(raised).projectOnPlane(axis), b = fore.clone().applyQuaternion(hung).projectOnPlane(axis);
-    const roll = .5 * Math.atan2(v.crossVectors(a, b).dot(axis), a.dot(b) + .004);
-    const shoulder = raised.multiply(rotation(along, roll));
-    turns = [shoulder, new Quaternion().slerp(shoulder, .5), hung.clone().multiply(rotation(fore, (1 - share) * roll)), hung];
-    if (pass === passes) break;
+  for (let pass = 0; pass < passes; pass++) {
+    const turns = turnsOf(along, fore, lift, tilt), [shoulder, , , hung] = turns;
     // Rigid motion of each share about its own joint.
     const e = elbow.clone().applyQuaternion(shoulder), w = wrist.clone().sub(elbow).applyQuaternion(hung).add(e);
     [[zero, zero], [zero, zero], [elbow, e], [wrist, w]].forEach(([from, to], i) => {
@@ -437,8 +446,14 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
     lift += clamp(ease * da, -.4, .4);
     tilt += clamp(ease * db, -.4, .4);
   }
+  return { lift, tilt };
+}
+
+// Take the arm to that balance.
+function hangArm(side, turned, scale, { lift, tilt }) {
+  const { sign, upper, half, lower, hand } = side, { elbow, wrist } = frameOf(side, turned, scale);
+  const turns = turnsOf(elbow.clone().normalize(), wrist.sub(elbow).normalize(), lift, tilt), inverse = turned.clone().invert();
   // Mirror the turns back and apply them from the hand up, in world space.
-  const inverse = turned.clone().invert();
   const world = q => new Quaternion(q.x, sign * q.y, sign * q.z, q.w).premultiply(turned).multiply(inverse);
   const placed = [upper, half, lower, hand].map((b, i) => b && world(turns[i]).multiply(b.getWorldQuaternion(new Quaternion())));
   [upper, half, lower, hand].forEach((b, i) => {
@@ -446,26 +461,48 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
     b.quaternion.copy(b.parent.getWorldQuaternion(new Quaternion()).invert()).multiply(placed[i]).normalize();
     b.updateWorldMatrix(false, i > 0);
   });
-  return lift;
 }
 
 // Up is the direction the arms hang from. Pass the figure's own when it lies
 // or tilts as a whole. A side takes a number from 0 to 1 to ease contact in,
 // or false to leave that arm alone. Swing is 1 for a full walking arm swing.
 export function solveArmClearance(skeleton, enabled = {}) {
-  const surfaces = contactSurfaces.get(skeleton), result = { left: 0, right: 0 };
-  if (!surfaces || enabled === false || (enabled.left === false && enabled.right === false)) return result;
-  const profile = profiles.get(skeleton) ?? calibrate(skeleton, surfaces);
-  skeleton.getBoneByName('pelvis').updateWorldMatrix(true, true);
+  const angles = weighArms(skeleton, enabled), result = { left: 0, right: 0 };
+  hangArms(skeleton, enabled, angles);
+  for (const side in angles) result[side] = angles[side].lift;
+  return result;
+}
+
+function chestOf(skeleton, profile, up = Y) {
   // Upright axes that turn with the chest: its rotation less the shortest
   // swing that brings it upright, which holds through any lean.
-  const up = enabled.up ?? Y, chest = skeleton.getBoneByName('spine_03');
+  const chest = skeleton.getBoneByName('spine_03');
   const turned = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(chest.matrixWorld.clone().multiply(profile.inverse)));
   turned.premultiply(new Quaternion().setFromUnitVectors(Y.clone().applyQuaternion(turned), up));
-  const scale = chest.matrixWorld.getMaxScaleOnAxis() / profile.inverse.clone().invert().getMaxScaleOnAxis();
+  return { turned, scale: chest.matrixWorld.getMaxScaleOnAxis() / profile.inverse.clone().invert().getMaxScaleOnAxis() };
+}
+
+// The balance of the arms in the present pose, without moving them, as
+// { left: { lift, tilt }, right }. An arm that doesn't hang freely is missing.
+export function weighArms(skeleton, enabled = {}) {
+  const surfaces = contactSurfaces.get(skeleton), angles = {};
+  if (!surfaces || enabled === false || (enabled.left === false && enabled.right === false)) return angles;
+  const profile = profiles.get(skeleton) ?? calibrate(skeleton, surfaces);
+  skeleton.getBoneByName('pelvis').updateWorldMatrix(true, true);
+  const { turned, scale } = chestOf(skeleton, profile, enabled.up);
   for (const side of ['left', 'right']) {
     const trunk = enabled.posed ? profile[side].posed : profile[side].trunk;
-    result[side] = settle(profile[side], trunk, profile, turned, scale, clamp(enabled.swing ?? 0, 0, 1), Number(enabled[side] ?? 1));
+    const found = weigh(profile[side], trunk, profile, turned, scale, clamp(enabled.swing ?? 0, 0, 1), Number(enabled[side] ?? 1));
+    if (found) angles[side] = found;
   }
-  return result;
+  return angles;
+}
+
+// Turn the arms of the present pose by the angles of `weighArms`.
+export function hangArms(skeleton, { up } = {}, angles = {}) {
+  const profile = profiles.get(skeleton);
+  if (!profile || !(angles.left || angles.right)) return;
+  skeleton.getBoneByName('pelvis').updateWorldMatrix(true, true);
+  const { turned, scale } = chestOf(skeleton, profile, up);
+  for (const side in angles) hangArm(profile[side], turned, scale, angles[side]);
 }
