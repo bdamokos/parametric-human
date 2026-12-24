@@ -17,9 +17,9 @@ import {
   FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPortraitAttention,
   createRiderActor, describeRider, describeWalker, evaluateAided, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
   evaluateSitToStandPose, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts,
-  planHandrail, planInspection, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing,
-  sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled,
-  samplePupil, samplePushedThing, sampleStance, sampleViseme, thingAt, trackAt, vehicleMotion,
+  planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech, rideAlong,
+  sampleBreathing, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
+  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -27,8 +27,10 @@ import { random, twister, utter } from './support/speech.mjs';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const human = assembleHuman(syntheticHuman()), { skeleton } = human, posed = posing(human), body = () => places(human);
-// Whoever walks with a hand on something: limits of a walk, and of a hand that feels its way.
-const holding = { ...walking, jump: 2e-3 }, stairs = rise => groundStairs({ rise, run: .29, count: 3, start: 1 });
+// Hands on a rail, a handle or a pole feel their way like hands that touch.
+const holding = { ...walking, jump: 2e-3 };
+const stairs = rise => groundStairs({ rise, run: .29, count: 3, start: 1 });
+
 for (const [name, options] of Object.entries({
   'a walk': { targetPos: { x: 1, z: 3 }, targetYaw: 1.4 }, 'a side step': { targetPos: { x: .2, z: .08 } },
   'a turn on the spot': { targetPos: { x: 0, z: 0 }, targetYaw: Math.PI }, 'a brisk walk': { targetPos: { x: 0, z: 4 }, speed: 1.65 },
@@ -111,6 +113,12 @@ test('people on the way, their cases and prams, and their doubles in a crowd mov
     const { people: [track] } = planPassing({ people: [describeWalker(human, measureOutline(human), things)], path: [{ x: 0, z: 0 }, { x: 0, z: 3 }, { x: 2, z: 5 }], width: 3, duration: 9 });
     smooth(Object.keys(things)[0], t => ({ ...moved(thingAt(track, t)), behind: (trackAt(track, t).trails ?? []).flatMap(({ x, z }) => [x, z]) }), { ...whole(track), fastest: 4 });
   }
+});
+
+test('a pram goes up a kerb without jumps', () => {
+  const plan = planKerb({ skeleton, thing: 'pram', kerb: { height: .1, distance: 1.6 }, beyond: 1.2 });
+  smooth('kerb', posed(t => { human.setPose({}); evaluatePush(skeleton, plan, t); }), { to: plan.duration, step: 1 / 30, ...holding });
+  smooth('pram', t => moved(samplePushedThing(plan, t)), { to: plan.duration, fastest: 3 });
 });
 
 test('people who drive their own wheelchair move without jumps', () => {
@@ -239,14 +247,15 @@ test('every export is checked for continuity or has a reason not to be', async (
   const used = readdirSync(new URL('.', import.meta.url)).filter(file => /^continuity.*\.test\.mjs$/.test(file)).map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('');
   const reasons = {
     'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createOcularGaze createTissueMotion stepBloodFlow stepBreathing',
-    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach yieldTo',
+    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach yieldTo handPoint propelPose pushCycle rideHands ridePose standHold',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
-    'makes the plan of a checked function another way': 'personClips phoneUse prepareArmMotion',
+    'puts a thing where a checked function says': 'carryRider moveAid moveHold wearAid',
+    'makes the plan of a checked function another way': 'personClips phoneUse planRide prepareArmMotion rideMotion',
     'mixes or cuts movements, channel-mixer.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimSpeech composeChannels createChannelMixer',
-    'a relation between two quantities, or a measurement': `armPlane articulate assessLoad assessRoute breathingRate childGait clavicleDelta closestPair compressSoftTissue directionAt footprintsAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry outlineGap partVertices
-      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor riderOutline saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue typicalWalker walkDuration withThings`,
-    'reads or writes data, builds a figure or the ground under it, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createHairSurface createPhoneScreen createTrolleyCase describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound pressFootprints readSpeech rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA`,
+    'a relation between two quantities, or a measurement': `armPlane articulate assessCorner assessKerb assessLoad assessPush assessRoute breathingRate chestTarget childGait clavicleDelta closestPair compressSoftTissue directionAt fitAid footprintsAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry outlineGap partVertices
+      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor riderOutline saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration withThings`,
+    'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen createTrolleyCase describeFigure drawChild extractClothColliders extractHairColliders
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound pressFootprints readAid readSpeech rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

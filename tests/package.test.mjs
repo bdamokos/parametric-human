@@ -15,6 +15,10 @@ test('the published exports match the contract', async () => {
   }
 });
 
+test('the generated modules are current', async () => {
+  for (const [source, target] of Object.entries(modules)) assert.equal(await read(target), render(await read(source), source));
+});
+
 test('the tables of the contract page name every export and field, and nothing that is gone', async () => {
   const page = await read('CONTRACT.md'), { exports, recipe, poseEntry, schema } = JSON.parse(await read('contract.json'));
   const table = heading => page.split('\n' + heading + '\n')[1].match(/(?:^\|.*\n)+/m)[0].trim().split('\n').slice(2).map(row => row.split('|').slice(1, -1));
@@ -26,10 +30,6 @@ test('the tables of the contract page name every export and field, and nothing t
     assert.deepEqual([...new Set(table(heading).flatMap(([field]) => names(field)))].sort(), [...fields].sort(), heading);
   }
   assert.ok(page.includes('require schema ' + schema + '.'));
-});
-
-test('the generated modules are current', async () => {
-  for (const [source, target] of Object.entries(modules)) assert.equal(await read(target), render(await read(source), source));
 });
 
 // A gallery change can leave either a broken image or an old plate in the package.
@@ -64,7 +64,7 @@ test('browser modules import only each other and three', async () => {
 
 test('the two layers stay separate', async () => {
   for (const name of await readdir(new URL('src/solvers/', root))) {
-    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:scapulohumeral|shoulder-girdle|cloth|arm-clearance|aids|body-envelope|fingertips|hand-model|hand-library|hand-contact|handshape-angles|hair-motion|hanging-arms|limb-rig|lap-hands|pose-names|seat-contact|seated|sole-profile|upload)\.mjs')/, name);
+    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|cloth|fingertips|hair-motion|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging-arms|lap-hands|limb-rig|pose-names|scapulohumeral|seat-contact|seated|shoulder-girdle|sole-profile|upload)\.mjs')/, name);
   }
   for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
     for (const name of await readdir(new URL(folder, root))) {
