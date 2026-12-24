@@ -172,7 +172,7 @@ function clearScalp({ attributes: { position }, index }, toEar, skin, outer, rea
     p.fromBufferAttribute(position, a).applyMatrix4(toEar);
     q.fromBufferAttribute(position, b).applyMatrix4(toEar);
     const span = Math.hypot(p.y - q.y, p.z - q.z);
-    if (span < 12) continue;
+    if (span < 6) continue;
     const steps = Math.ceil(span / 2);
     for (let j = 1; j < steps; j++) {
       const t = j / steps, base = skin(lerp(p.y, q.y, t), lerp(p.z, q.z, t));
@@ -224,7 +224,7 @@ function partHair(geometry, toEar, coil, cover, loose, earpiece) {
         // A broad card that only comes near the lead stays, or the whole lead would lie bare.
         const beside = open ? 4 : 4 - 2 * smoothstep(extent, 9, 18);
         if ((open || !loose) && slit.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < beside ** 2)) continue;
-      } else if (earpiece.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < 3.25 ** 2)) continue;
+      } else if (earpiece.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < 4.2 ** 2)) continue;
     }
     kept.push(a, b, c);
   }
@@ -256,6 +256,7 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
     const strands = cover === 'over' && !loose && mesh.geometry.attributes.uv;
     // The coarse cards run straight for up to 30 mm.
     const wide = strands && figure.lod[1].includes(mesh) ? 13 : 0;
+    const coarse = figure.lod[1].includes(mesh);
     let moved = false;
     if (cover === 'over' && !loose) {
       // Draw the hairline and the backing below it over the lead.
@@ -296,7 +297,7 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
       } else {
         // A closer cut behind the case. Leave more hair at the crown,
         // where the cards turn over the upper rim of the ear.
-        const room = .85 + .03 * distance + 1.65 * smoothstep(p.y, earFit.top - 16, earFit.top - 9);
+        const room = (coarse ? 2 : .85) + .03 * distance + 1.65 * smoothstep(p.y, earFit.top - 16, earFit.top - 9);
         const x = skin(p.y, p.z);
         target[i] = min(0, x + room - p.x);
       }
