@@ -197,20 +197,15 @@ export function planHands(person, strokes, { seed, restAt }) {
   const free = ['l', 'r'].filter(side => !person.occupied.includes(side));
   // Next to a hand with something in it, the free one keeps to its own side.
   const beside = person.occupied.length ? .2 : 0, { room } = person;
-  // Below the shoulder, and on this side of the middle between two people. The
-  // forearm of a high hand is steep: a palm turned down would face ahead like
-  // a stop sign, and one turned up would face the speaker.
+  // Below the shoulder, and on this side of the middle between two people.
   function clear(side, p) {
     const out = p.slice(), sign = side === 'l' ? 1 : -1;
     if (beside) out[0] = Math.max(out[0], out[1] < -.45 ? .2 : .1);
     if (out[1] > HIGH) out[1] = HIGH + .35 * (out[1] - HIGH);
-    const high = clamp((out[1] + .55) / .27, 0, 1), near = lerp(.4, .52, high);
-    out[3] = clamp(out[3], lerp(-85, -16, high), lerp(95, 34, high));
-    // With the palm down the wrist holds the hand up.
-    out[4] = Math.min(out[4], lerp(12, -13, clamp((-out[3] - 4) / 32, 0, 1)));
-    // Towards the listener, not folded back to the own shoulder.
-    if (out[2] < near) out[2] = near - .35 * (near - out[2]);
     if (out[0] > WIDE) out[0] = WIDE + .4 * (out[0] - WIDE);
+    // Towards the listener, not folded back to the own shoulder.
+    const high = clamp((out[1] + .55) / .22, 0, 1), near = lerp(.4, .52, high);
+    if (out[2] < near) out[2] = near - .35 * (near - out[2]);
     if (room) {
       const over = out[2] * room.ahead + sign * (out[0] - MIDLINE) * room.left - (room.metres - REACH) / ARM;
       if (over > 0) {
@@ -218,6 +213,13 @@ export function planHands(person, strokes, { seed, restAt }) {
         out[0] = Math.max(MIDLINE + .06, out[0] - sign * over * room.left);
       }
     }
+    // The forearm of a high hand is steep, and in front of the chest it points
+    // inwards. A palm turned down would face ahead like a stop sign there, and
+    // one turned up would face the speaker.
+    const inward = clamp((.15 - out[0]) / .3, 0, 1);
+    out[3] = clamp(out[3], lerp(-85, lerp(-16, -42, inward), high), lerp(95, lerp(45, -12, inward), high));
+    // With the palm down the wrist holds the hand up.
+    out[4] = Math.min(out[4], lerp(12, -13, clamp((-out[3] - 4) / 32, 0, 1)));
     return out;
   }
   const waitAt = (side, random, options) => clear(side, waiting(random, options));
@@ -295,7 +297,10 @@ export function planHands(person, strokes, { seed, restAt }) {
   function timing(side, poses, pace, t) {
     const [wind, end, over] = poses;
     const stroke = clamp(over ? Math.max(seconds(wind, end, pace) + seconds(wind, over, 1.5), seconds(over, end, pace) / .62) : seconds(wind, end, pace * 1.12), .2, .8);
-    return { stroke, overlap: .24 * stroke, prepare: hands[side].up ? seconds(hands[side].pose, wind, tempo * .92) : fromRest(t, wind, tempo) };
+    if (!hands[side].up) return { stroke, overlap: .24 * stroke, prepare: fromRest(t, wind, tempo) };
+    // By then the hand may have sunk towards the waist.
+    const now = hands[side].pose, sunk = mix(now, [-.15, -.6, .45, ...now.slice(3)], clamp(.4 * (t - hands[side].ready - .5), 0, .7));
+    return { stroke, overlap: .24 * stroke, prepare: Math.max(seconds(now, wind, tempo * .92), seconds(sunk, wind, tempo * .92)) };
   }
   const starts = (at, { stroke, overlap, prepare }) => at - stroke + overlap - prepare;
   const prepared = (at, times, start) => ({ ...times, prepare: at - times.stroke + times.overlap - start });
@@ -358,7 +363,7 @@ export function planHands(person, strokes, { seed, restAt }) {
     let beats = small.filter(({ t }) => t > last.at + .3 && t < until - .12);
     if (!beats.length && until - last.at > .6 && later() < .85) beats = [{ t: after, strength: .35 }];
     const short = .26 + .1 * random();
-    hand.move(last.at - .03, last.at + (beats.length ? short : clamp(until - last.at + .1, short, .95)), end.map((x, i) => i < 3 ? x - (wind ? give * (x - wind[i]) : [.05, .08, .06][i]) : i === 3 ? lerp(x, 6, ease) + roll : i === 4 ? x * .6 : i > 5 && i < 11 ? lerp(x, .2, ease) : x));
+    hand.move(last.at - .03, last.at + (beats.length ? short : clamp(until - last.at + .1, short, .95)), end.map((x, i) => i < 3 ? x - (wind ? give * (x - wind[i]) : [.05, .08, .06][i]) : i === 3 ? lerp(x, clamp(x, -20, 6), ease) + roll : i === 4 ? x * .6 : i > 5 && i < 11 ? lerp(x, .2, ease) : x));
     linger(side, until, random, beats);
   }
 
@@ -475,7 +480,7 @@ export function planHands(person, strokes, { seed, restAt }) {
     if (unit) {
       // Hold what was said. With time to spare, go on holding or rest at the waist.
       const held = Math.min(start - last.at, .22 + .5 * random() + .25 * (last.strength ?? 1)), spare = start - last.at - held;
-      if (spare > .8 && (turn !== last.turn || random() < .4 + .4 * (spare - .8))) {
+      if (spare > .8 && !again && (turn !== last.turn || random() < .4 + .4 * (spare - .8))) {
         for (const side of raised()) {
           settle(side, last.at + held, random);
           wait(side, last.at + held + (side === unit.lead ? 0 : .05 + .16 * random()), start - .25, random);
