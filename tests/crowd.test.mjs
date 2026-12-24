@@ -8,7 +8,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, followTrack, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
-import { describeWalker, planPassing, trackAt } from 'parametric-human/solvers';
+import { createMeetingActor, describeWalker, planPassing } from 'parametric-human/solvers';
 import { sendAhead } from '../src/crowd/ahead.mjs';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
 import { openPose } from '../src/crowd/bake.mjs';
@@ -887,6 +887,12 @@ test('a member walks a plan in the step of a full figure and turns the shoulders
   human.setPose({ surfaceY: 0 });
   const person = describeWalker(human, passersby.woman.outline), plan = planPassing({ people: [{ ...person, seed: 3 }, { ...passersby.man, seed: 4, from: 'end', enter: .3 }], path: [{ x: 0, z: 0 }, { x: 0, z: 8 }], width: 1.1, duration: 14 });
   const [track] = plan.people, crowd = createCrowd([ada], { members: 1 }), member = crowd.add(ada, { clip: 'walk' }), draw = followTrack(member, track), rest = human.bones, point = new Vector3(), up = new Vector3(0, 1, 0);
+  const actor = createMeetingActor(human, track, { people: plan.people }), times = Array.from({ length: 70 }, (_, i) => 1 + i / 10), feet = ['foot_l', 'foot_r'];
+  const drawn = times.map(t => {
+    actor(t);
+    human.root.updateMatrixWorld(true);
+    return feet.map(name => rest[name].getWorldPosition(new Vector3()));
+  });
   human.setPose(openPose);
   human.root.updateMatrixWorld(true);
   // Where a joint of the member is in the world.
@@ -896,16 +902,15 @@ test('a member walks a plan in the step of a full figure and turns the shoulders
   };
   const seen = [];
   let apart = 0, turned = 0;
-  for (let t = 1; t < 8; t += .1) {
+  times.forEach((t, i) => {
     draw(t);
     seen.push([t, member.pose.slice()]);
-    const { feet, chest } = trackAt(track, t), l = at('foot_l'), r = at('foot_r');
-    apart = Math.max(apart, Math.abs(l.z - r.z - (feet.left.z - feet.right.z)));
-    const a = at('upperarm_l').sub(at('upperarm_r'));
+    const off = feet.map((name, k) => at(name).distanceTo(drawn[i][k])), a = at('upperarm_l').sub(at('upperarm_r'));
+    apart = Math.max(apart, ...off);
     turned = Math.max(turned, Math.abs(Math.atan2(a.z, a.x)));
-    if (process.env.SHOW) console.log(t.toFixed(1), (l.z - r.z).toFixed(2), (feet.left.z - feet.right.z).toFixed(2), Math.atan2(a.z, a.x).toFixed(2), chest.toFixed(2));
-  }
-  assert.ok(apart < .2, `the feet are ${apart} m off`);
+    if (process.env.SHOW) console.log(t.toFixed(1), off.map(v => v.toFixed(2)).join(' '), Math.atan2(a.z, a.x).toFixed(2));
+  });
+  assert.ok(apart < .15, `a foot is ${apart} m off`);
   assert.ok(turned > .6);
   for (const [t, pose] of seen.reverse()) {
     draw(t);

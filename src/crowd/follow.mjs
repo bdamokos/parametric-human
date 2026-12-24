@@ -112,12 +112,11 @@ export function followTrack(member, track, { walk = 'walk', stand = 'stand', lea
     const { table, count } = courseOf(plan, lead, go.speed * go.duration || 1), at = min(count - 1.001, time / TICK), i = 6 * floor(at), k = at - floor(at), of = c => table[i + c] + k * ((table[i + 6 + c] ?? table[i + c]) - table[i + c]);
     member.position.x = of(0) - on * sin(of(2));
     member.position.z = of(1) + on * cos(of(2));
-    // Short steps are a share of the long ones, down to standing. Longer steps
-    // go as much beyond them: 1.25 times makes a leg 3% longer.
-    const share = rest ? min(1.25, of(5)) : 1;
+    // Short steps are a share of the long ones, down to standing.
+    const share = rest ? min(1, of(5)) : 1;
     pose.fill(0);
     if (share > 0) add(go, of(3), share);
-    if (share !== 1) add(rest, seconds / rest.duration + offset, 1 - share);
+    if (share < 1) add(rest, seconds / rest.duration + offset, 1 - share);
     // The hips already face a part of the turn, which the feet don't take.
     const hips = start > -Infinity && look ? look(time) : 0, whole = hips + (start > -Infinity && twist ? twist(time) : 0);
     member.heading = hips - of(2);
