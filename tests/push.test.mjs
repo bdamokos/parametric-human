@@ -240,3 +240,19 @@ test('a short person fits a rollator, a ramp and the tipping lever', { skip: !fo
   }
   person.dispose();
 });
+
+test('a broad person in a jacket sits in front of the backrest, not in it', { skip: !folder }, async () => {
+  const thing = readAid('wheelchair'), { back: [, height, depth], seat: [, low] } = thing.contacts, p = new Vector3();
+  const person = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { level: 'crowd', morphs: { weight: 1, body_fat_soft: 1 }, proportions: { waist: { depth: 1.2 }, pelvis: { depth: 1.2 } }, wardrobe: ['field_jacket', 'jeans'] });
+  person.setPose(fitRider(person, thing).pose);
+  let through = 0;
+  person.root.traverse(o => {
+    for (let i = 0; /^Garment/.test(o.material?.name) && i < o.geometry.attributes.position.count; i++) {
+      const { x, y, z } = o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld);
+      // The backrest leans 5 degrees and is 3 cm thick.
+      if (Math.abs(x) < .15 && y > low + .06 && y < low + .4) through = Math.max(through, depth + (height - y) * Math.tan(5 / deg) - z);
+    }
+  });
+  assert.ok(through > 0 && through < .03, `${(through * 1000).toFixed()} mm into the backrest`);
+  person.dispose();
+});
