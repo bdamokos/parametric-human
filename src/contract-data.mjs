@@ -956,8 +956,10 @@ export default {
       "closeLevel",
       "crowdLevels",
       "createCrowd",
+      "glance",
       "packPeople",
       "standClip",
+      "towards",
       "unpackPeople",
       "walkClip"
     ],
