@@ -13,7 +13,7 @@ test('a lip bends evenly beside a point without room behind it', () => {
   const across = Array.from({ length: 21 }, (_, i) => i - 10), mm = across.length;
   // A row of the lower red part, a millimetre from point to point, and the lining five behind it but for one point.
   const rest = Float32Array.from([...across.flatMap(x => [x, 0, -4]), ...across.flatMap(x => [x, x ? 5 : 1, -4])]);
-  const chart = { d: [...across.map(() => 4), ...across.map(() => -9)], up: Array(2 * mm).fill(-1), lining: across.map((_, i) => [mm + i, mm + i]) };
+  const chart = { d: [...across.map(() => 4), ...across.map(() => -9)], up: Array(2 * mm).fill(-1), own: Array(2 * mm).fill(1), lining: across.map((_, i) => [mm + i, mm + i]) };
   const room = [...slackOf(chart, rest, new Map())].slice(0, mm);
   assert.ok(room[10] < .5, 'the point itself stays');
   assert.ok(room[0] > 2, 'the far end is free');

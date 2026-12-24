@@ -576,6 +576,13 @@ export function buildPlan({
     // Nobody is back at full pace on the first step after a stair.
     steps.forEach((step, i) => { step.duration += Math.max(slower[i], .55 * (slower[i - 1] ?? 0), .3 * (slower[i - 2] ?? 0), .35 * (slower[i + 1] ?? 0)); step.duration *= 1 + .2 * step.after; });
   }
+  // No two treads take the same time. Whoever brings both feet on to each also
+  // rests a little longer now and then.
+  steps.forEach((step, i) => {
+    if (!(step.edge > .1)) return;
+    const [beat, rest] = [73, 74].map(channel => clamp(variability * sampleMotorNoise(i, { seed, channel, slowest: 1 }).value, -2, 2));
+    step.duration *= 1 + (step.paired ? .045 : .02) * beat + (step.paired && Math.abs(step.ledge) < .06 ? .3 * smooth(rest - .3) : 0);
+  });
   for (const step of steps) {
     if (step.vary) step.duration *= 1 + step.vary.duration;
     if (spared && step.kind === 'walk') step.duration *= 1 + (step.side === walker.weaker.side ? .15 : -.15) * spared * step.roll;

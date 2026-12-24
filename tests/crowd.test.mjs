@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, Skeleton, SkinnedMesh, SphereGeometry, TorusGeometry, Triangle, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Raycaster, Scene, Skeleton, SkinnedMesh, SphereGeometry, SpotLight, TorusGeometry, Triangle, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
@@ -510,6 +510,28 @@ test('a member who comes close becomes the full figure in the same pose', () => 
   for (const thing of [human, twin, crowd]) thing.dispose();
 });
 
+// Thirty meshes for one shadow cost more than the figure itself.
+test('the double casts the shadow of its full figure until that fills the picture', () => {
+  const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, { ...options, shadows: true }), member = crowd.add(people[0]), shade = crowd.root.children.find(mesh => mesh.name === 'Crowd_shadow');
+  crowd.promote(member, human, { clips: { nod }, at: 420 });
+  const zoom = camera.projectionMatrix.elements[5] * 540, casts = pixels => {
+    member.position.set(0, 0, -member.person.height * zoom / pixels);
+    look(crowd, .3);
+    const own = human.lod[0].filter(mesh => mesh.castShadow).length;
+    assert.ok(!own || !shade.getVisibleAt(member.id), 'two shadows');
+    return [own > 0, shade.getVisibleAt(member.id), member.level];
+  };
+  assert.deepEqual([300, 500, 620, 700].map(casts), [[false, true, 0], [false, true, -1], [false, true, -1], [true, false, -1]]);
+  // It stands where the figure does.
+  member.position.x = .2;
+  casts(500);
+  const place = new Matrix4();
+  shade.getMatrixAt(member.id, place);
+  assert.ok(new Vector3().setFromMatrixPosition(place).distanceTo(member.position) < 1e-5);
+  crowd.dispose();
+  human.dispose();
+});
+
 test('a head turns to what its member looks at, on the double and on the full figure alike', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), [member, near] = [0, 0].map(() => crowd.add(people[0], { position: [0, 0, -2], heading: .4 })), { person } = member, release = crowd.promote(near, human, { clips: { nod }, at: 420 });
   const image = crowd.root.children.find(mesh => mesh.name === 'Crowd_0').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
@@ -626,19 +648,28 @@ test('while a figure takes over it is hidden in the part of a pixel that its dou
   human.dispose();
 });
 
-test('a figure gets ready behind its double, one step a picture, and keeps moving when the clip starts over', () => {
+test('a figure gets ready behind its double in a few pictures, and keeps moving when the clip starts over', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
+  // The skin of the hands is most of a step, so it waits until somebody sees it.
+  const [hand] = human.lod[0].filter(({ geometry }) => geometry?.userData.rounded), idle = [];
   let steps = 0;
-  const release = crowd.promote(member, human, { clips: { nod: { ...nod, settle: 1, pose(h, t) { steps++; nod.pose(h, t); } } }, at: 420 }), { seat } = member.hero, seen = [];
+  const release = crowd.promote(member, human, { clips: { nod: { ...nod, settle: 1, pose(h, t) { steps++; idle.push(hand.userData.stillness === Infinity); nod.pose(h, t); } } }, at: 420 }), { seat } = member.hero, seen = [];
+  let before = 0;
   for (let f = 0; f < 200; f++) {
     steps = 0;
     crowd.update(camera, f / 60, { height: 1080 });
-    assert.ok(steps <= 1, `${steps} steps in picture ${f}`);
+    if (!seat.visible) before += steps;
+    else assert.ok(steps === 1 || seen.at(-1) < 0, `${steps} steps in picture ${f}`);
     assert.ok(seat.visible || crowd.stats.shown[0] === 1, 'nobody is missing');
     seen.push(seat.visible ? 1 - crowd.stats.shown[0] : -1);
   }
-  // Not before it swings as its double does, then a second of both.
-  assert.ok(seen.indexOf(0) > 58 && seen.indexOf(0) < 64 && seen.indexOf(1) - seen.indexOf(0) > 50 && seen.slice(125).every(v => v === 1), seen.join(' '));
+  // Not before it has swung for a second as its double does, but sooner than
+  // that takes. Then a second of both.
+  const first = seen.findIndex(v => v >= 0);
+  assert.ok(first < 59 && seen.indexOf(1) - first > 50 && seen.slice(125).every(v => v === 1), seen.join(' '));
+  assert.ok(before > 40, `${before} steps before it shows`);
+  const looks = idle.indexOf(false);
+  assert.ok(looks >= before - 1 && !idle.slice(looks).some(Boolean), idle.map(Number).join(''));
   // Longer steps would throw cloth and hair further, so it takes two of them.
   const count = [1 / 30, 1 / 20, 1 / 12].map(later => { steps = 0; crowd.update(camera, 199 / 60 + later, { height: 1080 }); return steps; });
   assert.deepEqual(count, [2, 1, 2]);
@@ -657,6 +688,31 @@ test('a figure gets ready behind its double, one step a picture, and keeps movin
   assert.ok(member.hero.seat.visible && crowd.stats.shown[0] === 0);
   crowd.dispose();
   human.dispose();
+});
+
+// All at once, a group that comes near would hold a picture up for as long as
+// everybody in it needs.
+test('figures that come near together get ready one after the other', () => {
+  const crowd = createCrowd(people, options), steps = [0, 0], humans = [0, 1].map(() => assembleHuman(syntheticHuman())), members = humans.map((human, i) => {
+    const member = crowd.add(people[0], { position: [i - .5, 0, -2.5 - i / 10] });
+    crowd.promote(member, human, { at: 420, clips: { nod: { ...nod, settle: 1, pose(h, t) {
+      steps[i]++;
+      nod.pose(h, t);
+      for (const until = performance.now() + 1; performance.now() < until;);
+    } } } });
+    return member;
+  });
+  let both = 0;
+  for (let f = 0; members.some(({ hero }) => !hero.shown); f++) {
+    assert.ok(f < 200, 'they never get ready');
+    steps.fill(0);
+    crowd.update(camera, f / 60, { height: 1080 });
+    assert.ok(Math.max(...steps) < 8, `${steps} steps in picture ${f}`);
+    both += Math.min(...steps) > 1;
+  }
+  assert.equal(both, 0);
+  crowd.dispose();
+  for (const human of humans) human.dispose();
 });
 
 test('a tape shows between its samples what the solver wrote, late starters included', () => {
@@ -690,8 +746,59 @@ test('a tape shows between its samples what the solver wrote, late starters incl
   assert.equal(other.geometry.attributes.position.version, 0, 'what stays still is not sent again');
 });
 
+let skirted;
+const inSkirt = () => skirted ??= assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] });
+
+// Where the graphics card draws a mesh whose cloth comes from the bake: the
+// steps of the shader, on the table and the numbers that it gets.
+function drawn({ geometry, material }) {
+  const { position, normal } = geometry.attributes, uniforms = {};
+  material.onBeforeCompile({ uniforms, vertexShader: '', fragmentShader: '' });
+  if (!uniforms.clothTable) return position.array.slice();
+  const { clothTable: { value: { image: { data } } }, clothPlan: { value: [lines, rows, stride, playing] }, clothMoving, clothClips: { value: clips }, clothMoves: { value: moves } } = uniforms, out = position.array.slice();
+  for (let v = 0; v < position.count; v++) {
+    const [slot, moved] = data.subarray(4 * (lines + v)), first = rows + (slot & 0xffff) * stride;
+    if (!moved) continue;
+    for (let k = 0; k < 3; k++) {
+      let sum = 0;
+      for (let i = 0; i < playing; i++) {
+        const mean = 4 * (first + clips[4 * i]);
+        sum += data[mean + 3] ? clips[4 * i + 2] * data[mean + k] : clips[4 * i + 1] * position.array[3 * v + k];
+      }
+      for (let i = 0; i < clothMoving.value; i++) sum += moves[3 * i + 1] * (data[4 * (first + moves[3 * i]) + k] << 24 >> 24);
+      out[3 * v + k] = sum;
+    }
+  }
+  return out;
+}
+
+test('a full figure that brings its cloth from the bake never solves it, and hangs as if it had', () => {
+  const human = inSkirt(), swing = { duration: 1, frames: 10, settle: .4, steps: 20, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
+  const [person] = unpackPeople(packPeople([bakePerson(human, { levels: small.slice(1), clips: { swing }, cloth: true })])), skirt = human.lod[0].find(mesh => /^Garment_bottom/.test(mesh.material.name));
+  const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0), hangs = person => {
+    const crowd = createCrowd([person], options), member = crowd.add(person, { position: [0, 0, -2.5], clip: 'swing' }), release = crowd.promote(member, human, { at: 420 }), seen = [.31, .33, .62].map(t => {
+      crowd.update(camera, t, { height: 1080, wait: true });
+      return drawn(skirt);
+    }), { version } = skirt.geometry.attributes.position;
+    for (let f = 0; person.cloth && f < 60; f++) {
+      crowd.update(camera, 2 + f / 60, { height: 1080 });
+      assert.ok(!member.hero.waits, `picture ${f} has cloth to solve`);
+    }
+    if (person.cloth) assert.equal(skirt.geometry.attributes.position.version, version, 'cloth from the bake is sent only once');
+    assert.ok(member.hero.shown);
+    release();
+    crowd.dispose();
+    return seen;
+  };
+  human.setPose({ surfaceY: 0 });
+  const before = drawn(skirt), { material } = skirt, [first, second, third] = hangs(person);
+  assert.ok(far(drawn(skirt), before) < 1e-6 && skirt.material === material && !skirt.customDepthMaterial, 'the figure gets its own cloth back');
+  assert.ok(far(first, second) > .002 && far(first, third) > .02, `${far(first, second)} m in a fiftieth of a second`);
+  hangs({ ...person, cloth: undefined }).forEach((solved, i) => assert.ok(far([first, second, third][i], solved) < .008, `${far([first, second, third][i], solved)} m from the solved cloth`));
+});
+
 test('the light meshes of a full figure keep swinging once their cloth is shown again', () => {
-  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
+  const human = inSkirt(), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
   const stride = { ...nod, settle: .2, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
   crowd.promote(member, human, { clips: { nod: stride } });
   const run = (from, to) => { for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080 }); };
@@ -708,7 +815,6 @@ test('the light meshes of a full figure keep swinging once their cloth is shown 
     assert.ok(far() > .01, `level ${level}: the skirt moves ${far()} m in a third of a round`);
   }
   crowd.dispose();
-  human.dispose();
 });
 
 test('cloth goes on swinging when the clock is set back, and in a clip of two frames', () => {
@@ -762,6 +868,30 @@ test('a figure that joins before the first picture goes to the GPU while it is f
   human.dispose();
 });
 
+// A page that draws until nothing is `loading` can open its curtain then: no
+// picture waits for a shader afterwards, wherever the figures stand.
+test('figures out of view go to the GPU, too, and the crowd says how many are left', () => {
+  const renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } };
+  const crowd = createCrowd(people, options), humans = [assembleHuman(syntheticHuman()), assembleHuman(syntheticHuman())];
+  const members = humans.map((human, i) => {
+    const member = crowd.add(people[0], { position: [i, 0, i ? 5 : -60] });
+    crowd.promote(member, human, { clips: { nod } });
+    return member;
+  });
+  const [{ geometry, material, onBeforeRender }] = crowd.root.children, counts = [crowd.update(camera, 0, { height: 1080 }).loading];
+  onBeforeRender.call(crowd.root.children[0], renderer, null, camera, geometry, material);
+  // The clock stands still behind a curtain.
+  while (crowd.update(camera, 0, { height: 1080 }).loading) {
+    assert.ok(counts.push(crowd.stats.loading) < 200, 'it never ends');
+    const { hero: { seat, human } } = members[1];
+    if (seat.visible) assert.ok(human.lod[0].every(mesh => !mesh.frustumCulled), 'nothing is left out that stands behind the camera');
+  }
+  assert.deepEqual([...new Set(counts)], [2, 1]);
+  assert.ok(members.every(({ hero }) => hero.sent && !hero.shown && !hero.seat.visible));
+  crowd.dispose();
+  for (const human of humans) human.dispose();
+});
+
 test('figures that share a geometry get ready without taking it from each other', () => {
   const renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } }, drawn = [];
   const shared = new PlaneGeometry(1, 1, 4, 4), stage = { renderer, scene: null, camera: null, target: null }, [a, b] = [1, 2].map(() => new Mesh(shared, new MeshStandardMaterial()));
@@ -778,6 +908,22 @@ test('figures that share a geometry get ready without taking it from each other'
   second.finish();
   assert.equal(both(), '96 96 96 96');
   assert.ok(!Object.hasOwn(a, 'onBeforeRender') && shared.drawRange.count === Infinity);
+});
+
+// Three.js asks for the shader of a shadow when it draws the first one, and the
+// picture waits for it.
+test('a figure asks for the shaders of its shadows ahead of time, too', () => {
+  const asked = [], scene = new Scene(), material = new MeshStandardMaterial({ alphaTest: .4 }), mesh = new Mesh(new PlaneGeometry(1, 1), material), quiet = new Mesh(new PlaneGeometry(1, 1), new MeshStandardMaterial()), fog = scene.fog = new Fog('#fff');
+  scene.add(...[new DirectionalLight(), new SpotLight(), new PointLight()].map(light => Object.assign(light, { castShadow: true })), new PointLight());
+  mesh.castShadow = true;
+  const renderer = { shadowMap: { enabled: true }, getRenderTarget: () => null, setRenderTarget(target) { this.target = target; }, render() {}, initTexture() {}, properties: { get: () => ({}) }, compile(object) {
+    asked.push({ object, material: object.material, fog: scene.fog, target: this.target });
+    return [object.material];
+  } }, sender = sendAhead([mesh, quiet]);
+  while (!sender.next({ renderer, scene, camera: null, target: null }));
+  const shades = asked.filter(({ target }) => target);
+  assert.deepEqual(shades.map(({ object, material: { type, side, alphaTest }, fog }) => [object === mesh, type, side, alphaTest, fog]), [[true, 'MeshDepthMaterial', BackSide, .4, null], [true, 'MeshDistanceMaterial', BackSide, .4, null]]);
+  assert.ok(asked.filter(({ target }) => !target).every(({ material, fog: seen }) => material.isMeshStandardMaterial && seen === fog) && mesh.material === material && scene.fog === fog);
 });
 
 test('a figure keeps its shape, its seams and its rims with fewer triangles', () => {
@@ -930,17 +1076,16 @@ test('lashes lose rings before their curl shows, and each still reaches from its
 });
 
 test('teeth are drawn as soon as the lips are far enough apart to show them', () => {
-  const teeth = new Mesh(new SphereGeometry(.01, 16, 12), new MeshStandardMaterial({ name: 'Human_teeth' })), { index } = teeth.geometry, mouth = {}, detail = createDetail([teeth], mouth);
+  const teeth = new Mesh(new SphereGeometry(.01, 16, 12), new MeshStandardMaterial({ name: 'Human_teeth' })), { layers } = new PerspectiveCamera(), mouth = {}, detail = createDetail([teeth], mouth);
   const drawn = (opening, metres) => {
     mouth.opening = opening;
     detail.fit(metres);
-    teeth.onBeforeRender();
-    const { count } = teeth.geometry.index;
-    teeth.onAfterRender();
-    assert.equal(teeth.geometry.index, index);
-    return count;
+    return teeth.layers.test(layers);
   };
-  assert.deepEqual([drawn(undefined, .003), drawn(0, .003), drawn(1, .003), drawn(1, .001), drawn(9, .003)].map(count => count > 0), [true, false, false, true, true]);
+  assert.deepEqual([drawn(undefined, .003), drawn(0, .003), drawn(1, .003), drawn(1, .001), drawn(9, .003)], [true, false, false, true, true]);
+  drawn(0, .003);
+  detail.dispose();
+  assert.ok(teeth.layers.test(layers), 'the figure on its own has teeth again');
 });
 
 test('the nearest become full figures as far as time allows, and make way when somebody else comes nearer', () => {

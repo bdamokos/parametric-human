@@ -90,6 +90,7 @@ export function* refineSkin(mesh, eyes, { all = true, hands, also, least = 5e-5,
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   geometry.userData.sourceIndex = source.index;
+  geometry.userData.sourceFull = source.userData.fullIndex;
   mesh.geometry = geometry;
   let restore;
   return {
