@@ -239,7 +239,7 @@ vaccineScarRates({ country: 'USA', born: 1980 }); // all 0
 vaccineScarRates({ country: 'JPN', born: 1960 }); // null for each: nobody counted them
 ```
 
-`null` means that we found no count, and nobody gets that scar. `vaccineCountries` lists the 48 countries with at least one share. Nobody born after a country stopped vaccinating against smallpox has its scar. The [marks](skin.md#marks) are `bcg_scar`, `bcg_multipuncture_scar` from the stamp of Japan, Korea and, until 2000, South Africa, and `smallpox_scar`. Rarely a BCG scar has grown to a keloid.
+`null` means that we found no count, and nobody gets that scar. `vaccineCountries` lists the 48 countries with at least one share. Nobody born after a country stopped vaccinating against smallpox has its scar. The [marks](skin.md#marks-and-conditions) are `bcg_scar`, `bcg_multipuncture_scar` from the stamp of Japan, Korea and, until 2000, South Africa, and `smallpox_scar`. Rarely a BCG scar has grown to a keloid.
 
 | | From |
 | --- | --- |
