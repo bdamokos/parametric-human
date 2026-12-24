@@ -144,7 +144,8 @@ function ageingOf(random) {
 // glasses in turn, so that a small group has few repeats.
 export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
-  let hash = 2166136261 ^ seed;
+  // Spread over all bits, or person 21 of one seed would be person 31 of the next.
+  let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
   // One stream for each kind of trait, so that a change to one leaves the others as they are.
   const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds] = [1, 2, 3, 4].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
