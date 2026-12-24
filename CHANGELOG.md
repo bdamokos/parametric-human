@@ -17,12 +17,13 @@
 - Soft shadow edges in the studio lights, without a weave of dots on skin
 - Speech, gaze, gestures and ambient motion can share a figure through a channel mixer with smooth, seekable hand-over
 - Raised brows read as intended, and a smile can last through speech
+- Conversations: speakers gesture from stroke to stroke with varied hand shapes, their head and trunk move with the stress, and listeners shift, nod, blink and look away
 - Smiles and laughs move the whole face, from the lids to the chin. A laugh has a target of its own, `expr_laugh`, and comes in bursts on the breath. See [smiles and laughs](docs/facial-expression.md#smiles-and-laughs)
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
 - Walks can vary from step to step and end in a living stance, and hands holding a phone tremble slightly
 - The same seed gives different idle motion than in 0.1.0
 - Posing dressed figures is up to five times faster, and assembling them takes a quarter less time
-- `prepareHuman` and `prepareChild` assemble a figure between frames, in steps of a few milliseconds, so a page goes on drawing. Sitting down takes a tenth less time per frame
+- `prepareHuman` and `prepareChild` assemble a figure between frames, in steps of a few milliseconds, so a page goes on drawing. Sitting down takes a tenth less time per frame, and a dressed figure that stands and talks takes half the time
 - `prepareClothes` gets clothes ready in workers while the figure stays usable: five dressed figures in about three seconds. `cloth.step(seconds, { seen: false })` runs cloth in before a figure appears
 - 55 garments and shoes, 34 hairstyles and 79 accessories, up from 18 in all. Loose hair and clothes can swing
 - Four phones with working screens, and hands that hold, tap, type and film with them
