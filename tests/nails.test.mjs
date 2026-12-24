@@ -143,8 +143,8 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   };
   after(() => human?.dispose());
 
-  // Catches solvers that take a long nail through the palm, a bar or a screen.
-  test(file + ' keeps long nails out of what the hand touches', async () => {
+  // Catches solvers that take a long nail through the palm or another finger.
+  test(file + ' keeps long nails out of the hand itself', async () => {
     const { skeleton } = await figure(), deep = side => {
       const skin = handSkin(skeleton, side);
       return 1e3 * overlap(skin, skin.model.measure()).nails;
@@ -156,7 +156,11 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     assert.ok(deep('right') < .5, `fist: a nail sinks ${deep('right').toFixed(1)} mm into skin`);
     solveFingerGrasp(skeleton, 'left', { type: 'cylinder', radius: .02 });
     assert.ok(deep('left') < .5, `cylinder: a nail sinks ${deep('left').toFixed(1)} mm into skin`);
-    const phone = createPhone('smartphone'), p = new Vector3(), half = [phone.width / 2, phone.height / 2, phone.depth / 2];
+  });
+
+  // Catches a thumb or finger whose nail goes into the glass, or which misses the key because of it.
+  test(file + ' types with long nails', async () => {
+    const { skeleton } = await figure(), phone = createPhone('smartphone'), p = new Vector3(), half = [phone.width / 2, phone.height / 2, phone.depth / 2];
     for (const method of ['two_hand_thumb', 'one_finger_index']) {
       const play = createPhoneInteraction(human, phone, { mode: 'type', method });
       for (const at of [0, .4, .9]) {
