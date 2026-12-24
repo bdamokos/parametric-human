@@ -765,6 +765,14 @@
     "level",
     "pupilSize"
   ],
+  "options": [
+    "plugins",
+    "library",
+    "registry",
+    "fitSupports",
+    "floorY",
+    "seatBox"
+  ],
   "poseEntry": [
     "root",
     "scale",
@@ -826,6 +834,8 @@
       "solveFingerGrasp",
       "solveGrip",
       "solveHandshape",
+      "planDining",
+      "planManipulation",
       "createPhoneInteraction",
       "createPocketHands",
       "samplePhoneGesture",
@@ -1033,6 +1043,19 @@
       "PHONE_APPS",
       "createPhoneScreen",
       "phoneKeyboard"
+    ],
+    "./props/dining": [
+      "diningObject"
+    ],
+    "./solvers/dining": [
+      "planDining"
+    ],
+    "./props/objects": [
+      "OBJECTS",
+      "createObjectProp"
+    ],
+    "./solvers/manipulation": [
+      "planManipulation"
     ],
     "./props/phones": [
       "PHONE_MODELS",

@@ -7,18 +7,21 @@ import { facialHair } from './facial-hair.mjs';
 import { hair } from './hair.mjs';
 import { contract } from './contract.mjs';
 import { definePlugin } from './plugins.mjs';
+import { expectNames } from './shared/pose-names.mjs';
 
 const { wardrobeSlots } = contract.library;
 
+// `options` lists what a recipe may set on a part next to its id.
 function createRegistry(kind, check) {
   const parts = new Map();
   const registry = {
     register(id, part) {
       if (!/^[a-z][a-z0-9_]*$/.test(id)) throw new TypeError('Invalid ' + kind + ' id ' + id);
       if (parts.has(id)) throw new RangeError(kind + ' ' + id + ' already exists');
-      const { families = null, targets, install, ...rest } = part;
+      const { families = null, targets, options = [], install, ...rest } = part;
       if (typeof install !== 'function') throw new TypeError(kind + ' ' + id + ' needs an install function');
-      parts.set(id, Object.freeze({ id, families, targets, install, ...check(rest, kind + ' ' + id) }));
+      if (!Array.isArray(options)) throw new TypeError('Expected the options of ' + kind + ' ' + id + ' as a list of names');
+      parts.set(id, Object.freeze({ id, families, targets, options: Object.freeze([...options]), install, ...check(rest, kind + ' ' + id) }));
       return registry;
     },
     has: id => parts.has(id),
@@ -71,16 +74,19 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
     // The plugins for one recipe, in the order in which they go on.
     resolve(recipe) {
       const plugins = [], taken = new Map();
-      const add = (id, part, options, extra = {}, place) => plugins.push(definePlugin({
-        id, families: part.families, targets: part.targets,
-        install: context => part.install({
-          ...context, ...extra, options,
-          addMesh(mesh, settings = {}) {
-            const placed = mesh.isSkinnedMesh || settings.bone || settings.socket;
-            return context.addMesh(mesh, { ...placed ? {} : place, ...settings });
-          },
-        }),
-      }));
+      const add = (id, part, options, extra = {}, place) => {
+        expectNames(options, extra.socket ? ['socket', ...part.options] : part.options, part.id);
+        plugins.push(definePlugin({
+          id, families: part.families, targets: part.targets,
+          install: context => part.install({
+            ...context, ...extra, options,
+            addMesh(mesh, settings = {}) {
+              const placed = mesh.isSkinnedMesh || settings.bone || settings.socket;
+              return context.addMesh(mesh, { ...placed ? {} : place, ...settings });
+            },
+          }),
+        }));
+      };
       for (const { id, options } of list(recipe.wardrobe, 'wardrobe')) {
         const part = library.wardrobe.get(id);
         for (const slot of part.slots) {

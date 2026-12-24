@@ -301,8 +301,11 @@ export function hideCovered(bodyMesh, covered, { tuck } = {}) {
     geometry.setAttribute('position', inset);
   }
   bodyMesh.geometry = geometry;
-  return function restore() {
-    if (bodyMesh.geometry === geometry) bodyMesh.geometry = source;
-    releaseShared(geometry, source);
-  };
+  return uncover(bodyMesh, geometry, source);
 }
+
+// On its own, or it would hold on to all that `covered` was worked out from.
+const uncover = (bodyMesh, geometry, source) => () => {
+  if (bodyMesh.geometry === geometry) bodyMesh.geometry = source;
+  releaseShared(geometry, source);
+};

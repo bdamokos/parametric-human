@@ -130,6 +130,18 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
     assert.match(gone.stdout, /no result came back/);
     assert.equal(readFileSync(at('tests/timings.json'), 'utf8'), before);
     writeFileSync(at('bases/child_07.glb'), 'figure');
+    // Known faults are listed at any depth, and so is one that has gone.
+    mkdirSync(at('tests/support'));
+    writeFileSync(at('tests/support/known.mjs'), "export const faults = [[/a/, /b/, 'a sleeve is torn'], [/a/, /b/, 'a shoe floats']];");
+    writeFileSync(at('tests/dies.test.mjs'), test + "const torn = () => { throw new Error('torn'); }; test('wears', t => t.test('a', { todo: 'a sleeve is torn' }, torn)); test('stands', { todo: 'a knee jumps' }, torn); test('sits', () => {});");
+    const faulty = run();
+    assert.equal(faulty.status, 0, faulty.stdout);
+    assert.match(faulty.stdout, /known faults: 2\n  a sleeve is torn\n  a knee jumps\n\n.*known\.mjs.*\n  a shoe floats\n\n/);
+    assert.equal(run().stdout.match(/known faults: 2/)?.length, 1, 'a pass that is used again keeps its faults');
+    rmSync(at('tests/support'), { recursive: true });
+    writeFileSync(at('tests/dies.test.mjs'), test + "test('twin', () => {}); test('twin', () => {});");
+    assert.match(run().stdout, /Rename:\n  tests\/dies\.test\.mjs › twin[^]*incomplete, no failures/);
+    rmSync(at('tests/dies.test.mjs'));
     assert.equal(run().status, 0);
     writeFileSync(at('tests/dies.test.mjs'), test + "test('too big', () => process.kill(process.pid, 'SIGKILL'));");
     const killed = run();

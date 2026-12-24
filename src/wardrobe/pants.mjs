@@ -10,7 +10,7 @@ import { textile } from './textiles.mjs';
 
 function pantsPattern(spec) {
   return {
-    slots: ['bottom'],
+    slots: ['bottom'], options: ['color', 'trim', 'break'],
     install({ figure, recipe, options, own }) {
       const main = new Color(options.color ?? spec.color), trim = trimColor(main, options, spec);
       const simple = !figure.atLeast('cloth', 'woven'), material = textile('bottom', own, simple, spec.weave);
