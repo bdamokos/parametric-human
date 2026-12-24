@@ -5,7 +5,7 @@ const partFields = ['id', 'type', 'center', 'yaw', 'fixed', 'half', 'cornerRadiu
 const handleFields = ['part', 'style', 'offset', 'yawDeg', 'point', 'normal', 'thumbRest'];
 const styles = ['wrap', 'cap', 'press', 'lateral', 'loop', 'tripod', 'quadrupod', 'pinch', 'grip', 'cutting', 'scoop'];
 const motionFields = {
-  turn: ['axis', 'angleDeg', 'torqueNm', 'strokeDeg', 'pitch', 'rise', 'returnSeconds'],
+  turn: ['axis', 'angleDeg', 'torqueNm', 'strokeDeg', 'pitch', 'rise', 'returnSeconds', 'seed'],
   path: ['poses', 'start', 'mirror', 'ink', 'paperDeg'],
   sip: ['rim', 'after', 'tiltDeg', 'seconds'],
   cut: ['course', 'seconds'],

@@ -17,6 +17,7 @@ import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
+import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
@@ -27,6 +28,7 @@ import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
+import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
@@ -244,6 +246,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
     refinement?.update();
+    dents.get(figure)?.lift();
     const frame = shapeMouth(entry);
     if (!still) motion.restore();
     setWeights(meshes, frame);
@@ -270,10 +273,12 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
+      dents.get(figure)?.lift();
       const frame = shapeMouth(entry);
       const state = optics.update(entry);
       setWeights(meshes, frame);
       optics.afterPose({ gaze });
+      dents.get(figure)?.press();
       return state;
     };
     // Hair and accessories sit on the finished skin, clothes on the plain one.
@@ -303,7 +308,10 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
         },
       }) ?? {};
       installed.push(hook);
-      if (garments() > worn) clothes.add(hook);
+      if (garments() > worn) {
+        clothes.add(hook);
+        for (const mesh of lod.flat()) if (mesh.material.name?.startsWith('Garment_')) mesh.userData.garment ??= plugin.id;
+      }
       figure.plugins.set(plugin.id, hook);
     }
     finish();
@@ -314,6 +322,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       installed.push({ dispose: mouth.dispose });
     }
     roundHands(figure, skin);
+    for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) shareMorphs(mesh, release => cleanup.push(release));
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight

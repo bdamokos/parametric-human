@@ -2,14 +2,11 @@
 import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
 import { withHardware } from './wardrobe/textiles.mjs';
 import { attachMesh } from './attach.mjs';
-import { releaseShared, shareGeometry } from './geometry.mjs';
+import { triangleCells } from './shared/closest.mjs';
+import { plain, releaseShared, shareGeometry } from './geometry.mjs';
 
 // The whole body surface, also after hideCovered has left part of it out.
 const fullIndex = geometry => geometry.userData.fullIndex ?? geometry.index;
-
-// The numbers of an attribute, one after the other.
-const plain = attribute => !attribute.normalized && !attribute.isInterleavedBufferAttribute ? attribute.array
-  : Float64Array.from({ length: attribute.itemSize * attribute.count }, (_, k) => attribute.getComponent(Math.floor(k / attribute.itemSize), k % attribute.itemSize));
 
 // Bind-space positions with the current morph weights applied, without skinning.
 export function fittedPositions({ geometry, morphTargetInfluences = [] }) {
@@ -24,60 +21,84 @@ export function fittedPositions({ geometry, morphTargetInfluences = [] }) {
   return out;
 }
 
-function triangleGrid(points, index, size) {
-  const cells = new Map(), key = (x, y, z) => x + ',' + y + ',' + z;
-  const cell = v => Math.floor(v / size);
-  const triangles = [];
+// Whoever asks for the skin of the same body again while a figure is put together
+// gets the same search. It is let go right after.
+const recent = new Map();
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+function triangleGrid(body, points, index, size) {
+  const known = recent.get(body);
+  if (known && same(known.points, points) && same(known.index, index)) return known.nearest;
+  const list = [], corners = [], a = new Vector3(), b = new Vector3(), c = new Vector3(), triangle = new Triangle(a, b, c);
   for (let k = 0; k < index.length; k += 3) {
-    const ids = [index[k], index[k + 1], index[k + 2]];
-    const triangle = new Triangle(...ids.map(i => new Vector3().fromArray(points, 3 * i)));
+    a.fromArray(points, 3 * index[k]);
+    b.fromArray(points, 3 * index[k + 1]);
+    c.fromArray(points, 3 * index[k + 2]);
     if (triangle.getArea() < 1e-12) continue;
-    const at = triangles.push({ ids, triangle }) - 1;
-    const bounds = ['x', 'y', 'z'].map(axis => {
-      const values = [triangle.a[axis], triangle.b[axis], triangle.c[axis]];
-      return [cell(Math.min(...values)), cell(Math.max(...values))];
-    });
-    for (let x = bounds[0][0]; x <= bounds[0][1]; x++)
-      for (let y = bounds[1][0]; y <= bounds[1][1]; y++)
-        for (let z = bounds[2][0]; z <= bounds[2][1]; z++) {
-          const id = key(x, y, z);
-          if (cells.has(id)) cells.get(id).push(at);
-          else cells.set(id, [at]);
-        }
+    list.push(k);
+    corners.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
   }
-  const closest = new Vector3();
-  return function nearest(p, maxDistance) {
-    const [cx, cy, cz] = [cell(p.x), cell(p.y), cell(p.z)];
-    let best = null, distance = Infinity;
-    for (let ring = 0; (ring - 1) * size <= Math.min(distance, maxDistance); ring++) {
-      for (let x = -ring; x <= ring; x++) for (let y = -ring; y <= ring; y++) for (let z = -ring; z <= ring; z++) {
-        if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) !== ring) continue;
-        for (const at of cells.get(key(cx + x, cy + y, cz + z)) ?? []) {
-          triangles[at].triangle.closestPointToPoint(p, closest);
-          const d = closest.distanceTo(p);
-          if (d < distance) [distance, best] = [d, { ...triangles[at], point: closest.clone() }];
-        }
-      }
-    }
-    return distance <= maxDistance ? best : null;
+  const flat = Float64Array.from(corners), cells = triangleCells(flat, size), limit = { least: Infinity }, point = new Vector3();
+  let best = -1, p;
+  const visit = (n, spot) => {
+    const x = spot[0] - p.x, y = spot[1] - p.y, z = spot[2] - p.z, d = Math.sqrt(x * x + y * y + z * z);
+    if (!(d < limit.least)) return;
+    limit.least = d;
+    best = n;
+    point.fromArray(spot);
   };
+  // The triangle and the point on it stay as they are until the next question.
+  const hit = { ids: [0, 0, 0], triangle, point };
+  function nearest(from, maxDistance) {
+    p = from;
+    best = -1;
+    limit.least = Infinity;
+    cells.begin();
+    for (let ring = 0; (ring - 1) * size <= Math.min(limit.least, maxDistance); ring++) cells.ring(p.x, p.y, p.z, ring, limit, visit);
+    if (!(limit.least <= maxDistance)) return null;
+    for (let k = 0; k < 3; k++) hit.ids[k] = index[list[best] + k];
+    a.fromArray(flat, 9 * best);
+    b.fromArray(flat, 9 * best + 3);
+    c.fromArray(flat, 9 * best + 6);
+    return hit;
+  }
+  if (!recent.size) queueMicrotask(() => recent.clear());
+  recent.set(body, { points, index, nearest });
+  return nearest;
 }
 
 // The four strongest joints of a weighted mix of vertices, as [joint, weight].
 export function skinBlender({ skinIndex, skinWeight }) {
+  const joints = plain(skinIndex), weights = plain(skinWeight), size = skinIndex.itemSize, own = [], held = [];
   return parts => {
-    const sum = [];
-    for (const [vertex, share] of parts) for (let j = 0; j < 4; j++) {
-      const w = skinWeight.getComponent(vertex, j) * share, joint = skinIndex.getComponent(vertex, j);
-      if (!(w > 0)) continue;
-      const known = sum.find(entry => entry[0] === joint);
-      if (known) known[1] += w; else sum.push([joint, w]);
+    let count = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const [vertex, share] = parts[i];
+      for (let k = size * vertex; k < size * vertex + 4; k++) {
+        const w = weights[k] * share, joint = joints[k];
+        if (!(w > 0)) continue;
+        let j = 0;
+        while (j < count && own[j] !== joint) j++;
+        if (j === count) held[count++] = 0;
+        own[j] = joint;
+        held[j] += w;
+      }
     }
-    if (sum.length > 1) sum.sort((a, b) => b[1] - a[1]);
-    if (sum.length > 4) sum.length = 4;
+    // The strongest first, equal ones as they came.
+    for (let i = 1; i < count; i++) {
+      const joint = own[i], w = held[i];
+      let j = i;
+      for (; j && held[j - 1] < w; j--) {
+        own[j] = own[j - 1];
+        held[j] = held[j - 1];
+      }
+      own[j] = joint;
+      held[j] = w;
+    }
+    const sum = [];
     let total = 0;
-    for (const entry of sum) total += entry[1];
-    for (const entry of sum) entry[1] /= total;
+    count = Math.min(count, 4);
+    for (let j = 0; j < count; j++) total += held[j];
+    for (let j = 0; j < count; j++) sum.push([own[j], held[j] / total]);
     return sum;
   };
 }
@@ -88,14 +109,18 @@ export function skinBlender({ skinIndex, skinWeight }) {
 export function nearestSkin(bodyMesh, maxDistance = .15) {
   const body = bodyMesh.geometry;
   const index = fullIndex(body)?.array ?? Uint32Array.from({ length: body.attributes.position.count }, (_, i) => i);
-  const nearest = triangleGrid(fittedPositions(bodyMesh), index, .025);
-  const share = new Vector3(), blendSkin = skinBlender(body.attributes);
+  const nearest = triangleGrid(body, fittedPositions(bodyMesh), index, .025);
+  const share = new Vector3(), blendSkin = skinBlender(body.attributes), parts = [[0, 0], [0, 0], [0, 0]];
   return (p, normal) => {
     const hit = nearest(p, maxDistance);
     if (!hit) return null;
     if (normal) hit.triangle.getNormal(normal);
     hit.triangle.getBarycoord(hit.point, share);
-    return blendSkin(hit.ids.map((vertex, corner) => [vertex, share.getComponent(corner)]));
+    for (let corner = 0; corner < 3; corner++) {
+      parts[corner][0] = hit.ids[corner];
+      parts[corner][1] = share.getComponent(corner);
+    }
+    return blendSkin(parts);
   };
 }
 
@@ -109,10 +134,7 @@ export function transferSkin(geometry, bodyMesh, { maxDistance = .15, outward } 
     const skin = nearest(p.fromBufferAttribute(position, i), outward && normal);
     if (!skin) throw new RangeError('Garment vertex ' + i + ' is more than ' + maxDistance + ' m from the body');
     if (outward) normal.toArray(outward, 3 * i);
-    skin.forEach(([joint, w], j) => {
-      joints[4 * i + j] = joint;
-      weights[4 * i + j] = w;
-    });
+    for (let j = 0; j < skin.length; j++) [joints[4 * i + j], weights[4 * i + j]] = skin[j];
   }
   geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
   geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4));
@@ -274,8 +296,10 @@ export function bindGarment(figure, geometry, material, { lod = [0, 1] } = {}) {
 }
 
 // Leave out the body triangles that lie completely under clothing. `covered`
-// is a flag per vertex or a function of the vertex index.
-export function hideCovered(bodyMesh, covered, { tuck } = {}) {
+// is a flag per vertex or a function of the vertex index. `tuck` says how far
+// covered corners of the triangles that stay go inwards, `beneath` which
+// uncovered ones do too.
+export function hideCovered(bodyMesh, covered, { tuck, beneath } = {}) {
   const source = bodyMesh.geometry, test = typeof covered === 'function' ? covered : i => covered[i];
   if (!source.index) throw new Error('Expected an indexed body mesh');
   const visible = [];
@@ -294,7 +318,7 @@ export function hideCovered(bodyMesh, covered, { tuck } = {}) {
   if (tuck) {
     const inset = position.clone(), p = new Vector3(), n = new Vector3();
     for (const i of new Set(visible)) {
-      if (!test(i)) continue;
+      if (!test(i) && !beneath?.(i)) continue;
       p.fromBufferAttribute(position, i).addScaledVector(n.fromBufferAttribute(normal, i), -tuck(i));
       inset.setXYZ(i, p.x, p.y, p.z);
     }

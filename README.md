@@ -61,6 +61,8 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 | `preview` | WebGL stills, or Cycles in seconds |
 | `still`, `film` | [Cycles](docs/offline.md), minutes to hours |
 
+Offline, a figure can [stand in a real place](docs/offline.md#stand-in-a-real-place), lit by its panorama and dressed in clothes that fall as cloth.
+
 ![Three hundred different people on a square](docs/media/crowd.webp)
 
 A bare figure has about 29,000 triangles at `crowd`, 121,000 at `live` and 223,000 from `preview` up. `human.setLOD(1)` switches to a [mesh of 16,000](docs/building.md) for the distance, and `human.refinePaused()` sharpens a WebGL still after the last pose or solver update.
@@ -100,7 +102,7 @@ human.setPose({ surfaceY: 0, joints: { shoulder_l: { raise: 25, abduct: 23 }, el
 solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ```
 
-- **Arms and hands.** [Shoulders](docs/shoulder.md) move as collarbone, blade and arm together, with shrugs, loads and long reaches. [Hands](docs/hands.md) fold and spread like measured adult hands.
+- **Arms and hands.** [Shoulders](docs/shoulder.md) move as collarbone, blade and arm together, with shrugs, loads and long reaches. [Hands](docs/hands.md) fold and spread like measured adult hands. [`createTouch`](docs/touch.md) lays one on a face, a coat or the other hand.
 - **Moving objects.** [`solveGrip`](docs/solvers.md#grips-and-loads) fits opposing fingers to panels, rails and corners. `assessLoad` checks the force and torque against adult grip strength.
 - **Using objects.** [Manipulation](docs/manipulation.md) covers turning a key, opening a jar, pouring and writing. [Dining](docs/dining.md) covers drinking, cutting food and taking a bite.
 - **Whole-body motion.** [`planFootsteps`](docs/walking.md) walks on floors, stairs, slopes and soft ground, with a hand on the rail if you like, `planSitToStand` handles chair transfers, and `solveWholeBodyReach` recruits the spine and legs when arms fall short.
@@ -150,7 +152,7 @@ The [expression engine](docs/facial-expression.md) blends FACS-inspired channels
 ## Limits
 
 - Seated jackets and skirts can still clip or bunch, and stepping multiple garment layers is slow ([#52](https://github.com/bdamokos/parametric-human/issues/52)).
-- Hands can touch clothing during chair transfers ([#63](https://github.com/bdamokos/parametric-human/issues/63), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
+- Hands can touch clothing during chair transfers ([#52](https://github.com/bdamokos/parametric-human/issues/52), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
 
 ## Extending the library
 

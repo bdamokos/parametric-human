@@ -48,10 +48,11 @@ const tissue = {
 };
 
 // The finishes that accessories name in `material.userData.finish`. A tinted
-// lens is clear glass whose colour deepens with the opacity WebGL gave it.
+// lens is clear glass whose colour deepens with the opacity WebGL gave it, and
+// more so in a solid piece than in a thin one, which doesn't write depth.
 const finishes = {
-  lens: ({ rgb, opacity }) => ({ transmission_weight: 1, specular_ior: 1.5, specular_roughness: .01,
-    base_color: rgb.map(c => c ** (1 + 4 * opacity)), geometry_opacity: 1 }),
+  lens: ({ rgb, opacity, thin }) => ({ transmission_weight: 1, specular_ior: 1.5, specular_roughness: .01,
+    base_color: rgb.map(c => c ** ((thin ? 0 : 1) + 4 * opacity)), geometry_opacity: 1, geometry_thin_walled: thin }),
   vinyl: ({ opacity }) => ({ transmission_weight: 1 - .45 * opacity, specular_ior: 1.47, specular_roughness: .12, coat_weight: .12, geometry_opacity: 1 }),
   gem: () => ({ transmission_weight: .9, specular_ior: 1.76, specular_roughness: .01 }),
   pearl: () => ({ coat_weight: 1, coat_roughness: .14, fuzz_weight: .2, subsurface_weight: .3, subsurface_radius: .0008, subsurface_radius_scale: [1, .85, .7] }),
@@ -290,7 +291,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     const cover = m.alphaMap ? texture(m.alphaMap, 'g', m.opacity) : m.map ? texture(m.map, 'a', m.opacity) : m.opacity;
     surface.geometry_opacity = seeThrough ? cover : 1;
     if (detailed) {
-      Object.assign(surface, tissue[role]?.(m), finishes[finish]?.({ rgb: rgb(m.color ?? 1), opacity: m.transparent ? m.opacity : 1 }));
+      Object.assign(surface, tissue[role]?.(m), finishes[finish]?.({ rgb: rgb(m.color ?? 1), opacity: m.transparent ? m.opacity : 1, thin: !m.depthWrite }));
       if (finish === 'screen') {
         // A lit display glows with its picture from under a glass coat.
         const lit = m.emissiveIntensity && (m.emissiveMap || m.emissive?.getHex());
@@ -327,6 +328,28 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     return out;
   }
 
+  // Whether no joint moves a mesh: a chair, a table, anything a figure uses.
+  function standsAlone(mesh) {
+    let at = mesh;
+    while (at && at !== root && !at.isBone && !at.isSkinnedMesh) at = at.parent;
+    return at === root;
+  }
+
+  // How far each vertex follows an arm or a leg, from 0 on the trunk to 1.
+  function alongLimbs({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton }) {
+    const limb = skeleton.bones.map(({ name }) => /^(upperarm|lowerarm|hand|thigh|calf|foot)_/.test(name) ? 1 : 0);
+    return Float32Array.from({ length: skinIndex.count }, (_, i) =>
+      [0, 1, 2, 3].reduce((sum, k) => sum + limb[skinIndex.getComponent(i, k)] * skinWeight.getComponent(i, k), 0));
+  }
+
+  // The faces that clothes cover. They are not drawn, but cloth can rest on them.
+  function coveredFaces({ array }, index) {
+    const key = (list, k) => list[k] + ' ' + list[k + 1] + ' ' + list[k + 2], drawn = new Set(), out = [];
+    for (let k = 0; k < index.length; k += 3) drawn.add(key(index, k));
+    for (let k = 0; k < array.length; k += 3) if (!drawn.has(key(array, k))) out.push(array[k], array[k + 1], array[k + 2]);
+    return Uint32Array.from(out);
+  }
+
   function describePart(mesh, material, triangles, film, name, first, uv) {
     const { geometry: g, matrixWorld } = mesh, { attributes } = g;
     if (!triangles.length) return;
@@ -337,13 +360,21 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     // rounded from the corners it was modelled with. What clothes hide stays out.
     const { sourceIndex, sourceVertexCount } = g.userData, modelled = detailed && sourceIndex && sourceVertexCount;
     const index = Uint32Array.from(modelled ? shownFaces(sourceIndex, triangles) : triangles);
-    if (flipped) for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2], index[k + 1]];
+    const full = modelled ? g.userData.sourceFull : g.userData.fullIndex, covered = detailed && full && coveredFaces(full, index);
+    if (flipped) for (const faces of [index, covered || []]) for (let k = 0; k < faces.length; k += 3) [faces[k + 1], faces[k + 2]] = [faces[k + 2], faces[k + 1]];
     const picture = whole && mesh.userData.wholeColour?.(detailed ? 4096 : 2048);
     const part = { name, material: describeMaterial(material, film?.surface, picture), index, position: surface.position, normal: surface.normal };
     if (material.side === BackSide) part.normal.forEach((v, i, a) => { a[i] = -v; });
     // Where a vertex sits on the unposed surface. Procedural detail that is
     // placed by it stays on the skin while the figure moves.
     part.rest = material.name?.startsWith('Garment_') && asCut(mesh)?.slice() || floats(attributes.position);
+    if (covered?.length) part.covered = covered;
+    if (standsAlone(mesh)) part.stands = true;
+    if (mesh.userData.garment) {
+      part.garment = mesh.userData.garment;
+      if (mesh.userData.structured) part.structured = true;
+      if (detailed && mesh.isSkinnedMesh) part.limb = alongLimbs(mesh);
+    }
     part.uv = {};
     part.attributes = {};
     for (const [key, attribute] of Object.entries(attributes)) {

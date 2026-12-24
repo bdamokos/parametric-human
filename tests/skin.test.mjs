@@ -238,9 +238,9 @@ if (folder) test('living skin on a real base', async t => {
     twins[0].dispose();
     assert.equal(alive.size, count, 'the twin still needs its texture');
     twins[1].dispose();
-    assert.equal(alive.size, count - 1);
+    assert.equal(alive.size, count - 2, 'the picture of the skin and the table of its targets go with the last twin');
     for (const nose_width of [-.4, .2, .8]) visit({ nose_width }).dispose();
-    assert.equal(alive.size, count - 1);
+    assert.equal(alive.size, count - 2);
   });
 
   await t.test('blood moves the uniforms of one figure and rests by default', () => {

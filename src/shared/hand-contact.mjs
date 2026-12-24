@@ -2,6 +2,7 @@
 // own skin. The solver bends the joints within their limits until the asked
 // patches meet and nothing else overlaps. Lengths are in metres at bind scale.
 import { Matrix4, Vector3 } from 'three';
+import { plain } from '../geometry.mjs';
 import { contactSurfaces } from './cloth.mjs';
 import { onFingertip, split } from './fingertips.mjs';
 import { nearestHand, restingAngles } from './hand-library.mjs';
@@ -13,11 +14,12 @@ const cache = new WeakMap();
 const pairs = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [1, 3], [2, 4]];
 
 export function fittedPoints({ geometry, morphTargetInfluences = [] }) {
-  const position = geometry.userData.fullPosition ?? geometry.attributes.position, out = new Float64Array(position.count * 3);
-  for (let i = 0; i < out.length; i++) out[i] = position.getComponent(Math.floor(i / 3), i % 3);
+  const out = Float64Array.from(plain(geometry.userData.fullPosition ?? geometry.attributes.position));
   (geometry.morphAttributes.position ?? []).forEach((target, m) => {
     const weight = morphTargetInfluences[m];
-    if (weight) for (let i = 0; i < out.length; i++) out[i] += weight * target.getComponent(Math.floor(i / 3), i % 3);
+    if (!weight) return;
+    const by = plain(target);
+    for (let i = 0; i < out.length; i++) out[i] += weight * by[i];
   });
   return out;
 }
@@ -50,7 +52,7 @@ function kindred(count, faces, rest) {
     queue[0] = i;
     while (length) {
       const a = queue[first], list = next[a], step = steps[a];
-      first = (first + 1) % count;
+      if (++first === count) first = 0;
       length--;
       waiting[a] = 0;
       for (let k = 0; k < list.length; k++) {
@@ -60,7 +62,8 @@ function kindred(count, faces, rest) {
         way[b] = d;
         if (waiting[b]) continue;
         waiting[b] = 1;
-        queue[(first + length++) % count] = b;
+        const last = first + length++;
+        queue[last < count ? last : last - count] = b;
       }
     }
     for (const j of near) {
@@ -97,29 +100,30 @@ function build(model, mesh) {
   const lower = model.skeleton.bones.findIndex(b => b.name === 'lowerarm_' + model.side);
   slots.set(lower, 0);
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
-  const weld = new Map(), ids = new Int32Array(points.length / 3).fill(-1);
+  const weld = new Map(), heights = [], before = [], joint = plain(skinIndex), shares = plain(skinWeight), wrist = model.skeleton.bones.indexOf(model.hand), ids = new Int32Array(points.length / 3).fill(-1);
   const shown = [...triangles(mesh)], used = new Uint8Array(ids.length);
   for (const f of shown) for (const i of f) used[i] = 1;
   const position = [], slot = [], weight = [], region = [], link = [], sources = [];
   for (let i = 0; i < ids.length; i++) {
     if (!used[i]) continue;
     let own = 0;
-    for (let k = 0; k < 4; k++) if (slots.get(skinIndex.getComponent(i, k)) > 0 || skinIndex.getComponent(i, k) === model.skeleton.bones.indexOf(model.hand)) own += skinWeight.getComponent(i, k);
+    for (let k = 4 * i; k < 4 * i + 4; k++) if (joint[k] === wrist || slots.get(joint[k]) > 0) own += shares[k];
     if (own < .5) continue;
     p.fromArray(points, 3 * i).applyMatrix4(toHand);
-    const key = [p.x, p.y, p.z].map(v => Math.round(v * 1e6)).join();
-    if (weld.has(key)) {
-      ids[i] = weld.get(key);
-      continue;
-    }
-    const id = region.length;
-    weld.set(key, id);
-    ids[i] = id;
+    // Points in one place, to a thousandth of a millimetre, are one.
+    const column = Math.round(p.x * 1e6) * 0x200000 + Math.round(p.y * 1e6), height = Math.round(p.z * 1e6), id = region.length, above = weld.get(column) ?? -1;
+    let known = above;
+    while (known >= 0 && heights[known] !== height) known = before[known];
+    ids[i] = known < 0 ? id : known;
+    if (known >= 0) continue;
+    weld.set(column, id);
+    heights.push(height);
+    before.push(above);
     sources.push(i);
     position.push(p.x, p.y, p.z);
     const share = new Float64Array(PALM), links = new Float64Array(n + 1);
     for (let k = 0; k < 4; k++) {
-      const at = slots.get(skinIndex.getComponent(i, k)) ?? 0, w = skinWeight.getComponent(i, k);
+      const at = slots.get(joint[4 * i + k]) ?? 0, w = shares[4 * i + k];
       slot.push(at);
       weight.push(w);
       if (!at) continue;
@@ -136,17 +140,24 @@ function build(model, mesh) {
     link.push(free ? links.indexOf(Math.max(...links)) : -1);
   }
   const faces = [], seen = new Set();
+  const count = region.length;
   for (const corners of shown) {
-    const f = corners.map(i => ids[i]);
-    if (f.some(i => i < 0) || new Set(f).size < 3) continue;
-    const key = f.slice().sort((a, b) => a - b).join();
+    const f = corners.map(i => ids[i]), [a, b, c] = f, low = Math.min(a, b, c), high = Math.max(a, b, c);
+    if (low < 0 || a === b || b === c || c === a) continue;
+    const key = (low * count + a + b + c - low - high) * count + high;
     if (!seen.has(key)) faces.push(f);
     seen.add(key);
   }
-  const count = region.length;
   const fans = Array.from({ length: count }, () => []);
   faces.forEach((f, i) => f.forEach(v => fans[v].push(i)));
-  const rings = fans.map(fan => [...new Set(fan.flatMap(f => faces[f].flatMap(v => fans[v])))]);
+  const noted = new Int32Array(faces.length).fill(-1), rings = fans.map((fan, i) => {
+    const ring = [];
+    for (const f of fan) for (const v of faces[f]) for (const other of fans[v]) if (noted[other] !== i) {
+      noted[other] = i;
+      ring.push(other);
+    }
+    return ring;
+  });
   const members = Array.from({ length: PALM + 1 }, (_, r) => region.flatMap((v, i) => v === r ? [i] : []));
   const rest = Float64Array.from(position);
   const outer = members.map((list, r) => r === PALM ? [] : list.filter(i => /_03$/.test(model.hinges[link[i]].name) || r && /_02$/.test(model.hinges[link[i]].name)));
@@ -200,7 +211,7 @@ function cores({ model, members, link, rest }) {
 }
 
 const segment = { a: new Vector3(), b: new Vector3(), u: new Vector3(), v: new Vector3(), w: new Vector3(), n: new Vector3() };
-function crossCores({ cores, model }, reach, visit) {
+export function crossCores({ cores, model }, reach, visit) {
   const { a, b, u, v, w, n } = segment, { hinges } = model;
   for (let i = 0; i < cores.length; i++) for (let j = i + 1; j < cores.length; j++) {
     const p = cores[i], q = cores[j];
@@ -380,7 +391,7 @@ function bounds(skin, surface) {
   return surface.boxes;
 }
 
-function cornerAngle(P, face, k) {
+export function cornerAngle(P, face, k) {
   const a = 3 * face[k], b = 3 * face[(k + 1) % 3], c = 3 * face[(k + 2) % 3];
   const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
   return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1))));
@@ -659,7 +670,7 @@ function cholesky(A, b, n) {
 // springs that only push. Projected Newton with a line search, so a joint that
 // touches a limit or a spring on the way is free to leave it again.
 const stiffness = 1 / .00008 ** 2;
-function press(A, b, near, low, high, x) {
+export function press(A, b, near, low, high, x) {
   const n = x.length, B = new Float64Array(n * n), slope = new Float64Array(n), step = new Float64Array(n), next = new Float64Array(n);
   const held = new Uint8Array(n);
   const cost = x => {

@@ -1340,8 +1340,10 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     const room = where ? tight : tight + .0015;
     for (let e = 0; e < fronts.edges.length; e += 2) {
       const a = fronts.edges[e], b = fronts.edges[e + 1], i = 3 * a, j = 3 * b;
-      if (where && !where[near[slots * a + 4]] && !where[near[slots * b + 4]]) continue;
-      const steps = Math.ceil(span(placed, i, j) / .004);
+      // The middle of a long edge can pass over what its ends know nothing of.
+      const long = span(placed, i, j);
+      if (where && long < .03 && !where[near[slots * a + 4]] && !where[near[slots * b + 4]]) continue;
+      const steps = Math.ceil(long / .004);
       const u = faced[i] + faced[j], v = faced[i + 1] + faced[j + 1], w = faced[i + 2] + faced[j + 2];
       let push = 0;
       const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
@@ -1599,7 +1601,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         if (skirt) show(0);
       },
     };
-  }, { over, lap, asked: baked, ahead: baked.ahead });
+  }, { over, lap, ask: baked.ask, ahead: baked.ahead });
 }
 
 // A level is settled once in each pose, when it is shown or read.
@@ -1645,10 +1647,11 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
     },
     settled: level => Boolean(settled[level]),
     shade(level) { if (!incomplete()) states[level + '-lap']?.shade(); },
-    // Ask for the laps of the present pose without laying them.
-    ask(level) {
+    // Ask for the laps of the present pose without laying them, and of the way to
+    // it from the last one.
+    ask(level, along) {
       cast(level);
-      for (const key of [level, level + '-lap']) nets[key]?.asked();
+      for (const key of [level, level + '-lap']) nets[key]?.ask(along);
     },
     stands: (level, moving) => !!states[level]?.stands(moving),
     hold(level) { states[level]?.hold(); },

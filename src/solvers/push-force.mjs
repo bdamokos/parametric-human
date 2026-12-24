@@ -1,6 +1,7 @@
 // Forces between a person and a thing on wheels. No Three.js. Metres,
 // kilograms, newtons, seconds, radians. Sources: docs/pushing.md.
 import { readAid } from '../shared/aids.mjs';
+import { expectOptions } from '../shared/options.mjs';
 
 export const gravity = 9.81;
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
@@ -30,7 +31,9 @@ export function centreOfMass({ mass, com, contacts }, load) {
 }
 
 // Without a mass: a body mass index of 23.5 at the height of these legs.
-export function readPusher(legLength, { mass = 23.5 * (legLength / .488) ** 2, strength = 1 } = {}) {
+export function readPusher(legLength, person = {}) {
+  expectOptions(person, ['mass', 'strength'], 'part of a person');
+  const { mass = 23.5 * (legLength / .488) ** 2, strength = 1 } = person;
   if (!(mass > 20 && mass < 300) || !(strength > 0 && strength <= 3)) throw RangeError('Invalid pusher mass or strength');
   return { mass, strength, weight: mass * gravity, legLength };
 }

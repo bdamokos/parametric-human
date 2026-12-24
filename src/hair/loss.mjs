@@ -97,8 +97,8 @@ export function scalpLoss(loss, hairline) {
     let lost = 0;
     for (const { at, size, phase } of spots) {
       const angle = d.angleTo(at);
-      if (angle < 1.5 * size) lost = max(lost, 1 - smoothstep(angle / size + .08 * sin(3 * atan2(d.x - at.x, d.z - at.z) + phase) + .05 * sin(8 * atan2(d.x - at.x, d.z - at.z) + 2 * phase), .62, 1.2));
+      if (angle < 1.5 * size) lost = max(lost, 1 - smoothstep(angle / size + .08 * sin(3 * atan2(d.x - at.x, d.z - at.z) + phase) + .05 * sin(8 * atan2(d.x - at.x, d.z - at.z) + 2 * phase), .5, 1.4));
     }
     return lost;
-  }, { roots: true, edge: 1.7, fuzz: .12 });
+  }, { roots: true, edge: 2.6, fuzz: .3 });
 }

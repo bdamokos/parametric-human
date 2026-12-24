@@ -276,9 +276,9 @@ function fastening(ctx, cut) {
   // edge meets the facing below the waist at the same physical station.
   const edge = y => peak ? -sx * lerp(.068, .079, y / start) : -.032;
   const turn = forepart(peak, sx), cols = turn.length - 1, seam = waistTurn(ctx), lower = .021;
-  // The second horn stays on the underlap. A little ease over its rim
-  // lifts the outer cloth, with the unoccupied eye just past centre.
-  const loose = -.029 * hand;
+  // The second horn stays on the underlap, wholly beneath the outer cloth,
+  // which a little ease lifts over it. Its eye is empty, just past centre.
+  const loose = -.0195 * hand;
   const ease = (x, y) => peak || cut.single ? 0
     : .0029 * (1 - smoothstep(Math.hypot(x - loose, y - lower), .010, .039));
   // Keep the 5 mm stitch spacing over the waist folds on both LODs.
@@ -320,7 +320,6 @@ function fastening(ctx, cut) {
       return face(offset / sx, y + dy, .0029 + ease(offset, y + dy) + h * .55);
     }, shade(main, .91), .023, .0023, y === start);
     // The unfastened underlap has sprung out towards the cutaway.
-    // Part of the horn rim peeks out beyond the unoccupied eye.
     const lift = y === lower ? .0001 : .0037;
     const centre = y === lower ? loose : 0;
     const first = ctx.vertexCount();
