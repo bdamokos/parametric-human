@@ -35,7 +35,7 @@ export function fitCuffs(figure, sleeves) {
       }
       if (vertices.length) patches.push({ mesh, vertices });
     }
-    const pull = Math.min(.050, edge + .003 - stop);
+    const pull = Math.min(.070, edge + .003 - stop);
     if (pull <= 0) continue;
     drawn[side] = pull;
     for (const { mesh, vertices } of patches) {

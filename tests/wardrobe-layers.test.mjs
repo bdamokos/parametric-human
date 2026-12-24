@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { CylinderGeometry, MeshStandardMaterial, Raycaster, SkinnedMesh, Uint16BufferAttribute, Float32BufferAttribute, Vector3 } from 'three';
+import { CylinderGeometry, MeshStandardMaterial, Ray, Raycaster, SkinnedMesh, Uint16BufferAttribute, Float32BufferAttribute, Vector3 } from 'three';
 import { assembleHuman, createHelperDriver, definePlugin } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
-import { crossings, crossingTest, firstCrossing } from './support/clearance.mjs';
+import { crossings, crossingTest, eachFace, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { digitDepth } from './support/digits.mjs';
 import { release } from './support/release.mjs';
@@ -134,24 +134,23 @@ for (const file of folder ? await readdir(folder) : []) {
         assert.ok(sewn().every((d, k) => d < lapped[k] + .001), 'the front tore from its quarter at ' + time);
       }
       // Between the open fronts the shirt runs down into the trousers. It may
-      // stand over the waistband a little, not end above it like a shelf.
-      const seen = new Raycaster(), waist = closed.y;
-      const shown = meshes.filter(m => m.visible && (m.material.name.startsWith('Garment_') || m.material.name === 'Human_skin'));
-      for (const x of [-.015, 0, .015]) {
-        let above;
-        for (let y = waist + .02; y > waist - .16; y -= .002) {
-          seen.set(new Vector3(x, y, .6), new Vector3(0, 0, -1));
-          const [hit] = seen.intersectObjects(shown, false);
-          assert.ok(hit && hit.object.material.name !== 'Human_skin', 'a gap between shirt and trousers at ' + y);
-          if (hit.object.material.name === 'Garment_bottom') {
-            assert.ok(above, 'no shirt between the open fronts');
-            assert.ok(above.z - hit.point.z < .010, `the shirt ends ${(1000 * (above.z - hit.point.z)).toFixed(1)} mm in front of the waistband`);
-            above = null;
-            break;
-          }
-          if (layers.includes(hit.object)) above = hit.point;
+      // stand over the waistband a little, not end above it like a shelf, and
+      // no other cloth of the coat runs across.
+      const waist = closed.y, seen = new Ray(new Vector3(), new Vector3(0, 0, -1)), hit = new Vector3(), faces = [];
+      for (const m of meshes) if (m.visible && /^(Garment_|Human_skin)/.test(m.material.name)) eachFace(m, face => {
+        if (face.some(p => p.z > 0 && Math.abs(p.x) < .03 && p.y < waist + .06 && p.y > waist - .20)) faces.push([m, face.map(p => p.clone())]);
+      });
+      for (const x of [-.015, 0, .015]) for (let y = waist + .02, above = null; ; y -= .002) {
+        seen.origin.set(x, y, .6);
+        let first, z = -Infinity;
+        for (const [m, face] of faces) if (seen.intersectTriangle(...face, false, hit) && hit.z > z) [first, z] = [m, hit.z];
+        assert.ok(y > waist - .16 && first && first.material.name !== 'Human_skin', 'no shirt or trousers at ' + y);
+        if (first.material.name === 'Garment_bottom') {
+          assert.ok(above !== null && above - z < .010, `the shirt ends ${(1000 * (above - z)).toFixed(1)} mm in front of the waistband`);
+          break;
         }
-        assert.equal(above, null, 'the shirt never reaches the waistband');
+        assert.ok(layers.includes(first), 'the coat runs across the opening at ' + y);
+        above = z;
       }
       // Each front ends on its quarter, in one line from the lapel to the hem.
       const { data: { edges, forepart: lap }, mesh: { geometry: { attributes: { position: p } } } } = tail;

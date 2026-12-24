@@ -202,7 +202,7 @@ function quilting(x, y) {
 const chamber = h => 1 - Math.cos((h - .04) * Math.PI / .08) ** 4;
 
 const puffer = coat({
-  color: '#8d4731', trim: '#2c2d2e', weave: 'nylon', ribbed: true, ease: .016, padding: .013, neck: .012,
+  color: '#8d4731', trim: '#2c2d2e', weave: 'nylon', ribbed: true, sleeve: .93, ease: .016, padding: .013, neck: .012,
   yoke(p, { shoulder, neck, belt }) {
     return quilting(.18 * Math.abs(p.x) / shoulder.x, .47 * (p.y - belt) / (neck.y - belt)) - .36;
   },

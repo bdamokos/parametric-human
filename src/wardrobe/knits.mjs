@@ -208,7 +208,7 @@ export const knits = {
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
   }),
   hoodie: upper({
-    color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, ribbed: true, sleeve: .95, neck: -.022,
+    color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
     ease: .013, extend: tails('hoodie'), decorate: hoodie, finishDetails: fitHood,
   }),
   varsity_sweatshirt: upper({
