@@ -77,7 +77,7 @@ export function comeToRest(figure, garment, belt) {
   const layers = [layer(garment, bones, trousers, {
     gap: .0045,
     facing: .35,
-    depth: [.05, .13],
+    depth: [.05, .21],
     // On a lap the cloth spans the gap between the thighs.
     span: 1 / (2 * .09),
     // In front, the way out turns with the thighs: forwards when standing,
