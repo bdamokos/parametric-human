@@ -260,6 +260,28 @@ test('conversation layers preserve the seated support, mouth and reserved hand o
   assert.ok(arm.solve(g.apex).left.positionError < .03);
 });
 
+test('the chest turns back from a target without a snap when the talk goes on', () => {
+  const minute = Array.from({ length: 6 }, (_, i) => i * 2.1).flatMap(t => [
+    { word: 'Maybe', start: t, end: t + .33, stress: .7 }, { word: 'another', start: t + .38, end: t + .77, stress: .65 }, { word: 'time.', start: t + .8, end: t + 1.28, stress: 1 }]);
+  const arm = x => ({ shoulder: [x, 1.4, 0], length: .54, upper: .28 });
+  const rig = { eye: [0, 1.6, 0], forward: [0, 0, 1], left: [1, 0, 0], seated: false, arms: { l: arm(.18), r: arm(-.18) } };
+  const aside = [-2, 1.3, .1], ahead = [-.9, 1.3, 1.6], step = 1 / 60;
+  for (const cues of [[[5.2, aside]], [[5.2, ahead], [6.5, null]], [[5.2, aside], [6.6, [2, 1.3, .4]]]]) for (let seed = 0; seed < 12; seed++) {
+    const plan = planConversation({ seed, participants: [{ id: 'a', eye: rig.eye }], turns: [{ speaker: 'a', words: minute,
+      cues: cues.map(([t, target]) => target ? { kind: 'point', t, target } : { kind: 'beat', t }) }] });
+    const body = claimConversation(createChannelMixer(), plan, 'a', { rig })['conversation:body'];
+    let before = body(3).joints.spine, fastest = 0, turned = 0;
+    for (let t = 3 + step; t < 9; t += step) {
+      const { spine } = body(t).joints;
+      fastest = Math.max(fastest, Math.abs(spine.twist - before.twist) / step);
+      turned = Math.max(turned, Math.abs(spine.twist));
+      before = spine;
+    }
+    assert.ok(turned > 5, 'the chest takes part');
+    assert.ok(fastest < 140, seed + ': ' + fastest.toFixed(0) + ' degrees a second');
+  }
+});
+
 test('finger counting changes the intended digit and blends the next count in on the beat', () => {
   function frame(countFrom) {
     const plan = planConversation({ participants: [{ ...participants[0], countFrom }], turns: [{

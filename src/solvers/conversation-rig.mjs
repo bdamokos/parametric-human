@@ -128,7 +128,10 @@ function aimAt(look, eye, eyes, rig) {
   return ray.add(vector(eye)).toArray();
 }
 
-function bodyFrame(person, t, rig, { head: { ...head }, brows, lids, lips, face, breath, gesture, trunk, shrug }) {
+// Seconds in which the chest at least turns back from a target.
+const TURN_BACK = .6;
+
+function bodyFrame(points, t, rig, { head: { ...head }, brows, lids, lips, face, breath, trunk, shrug }) {
   const joints = { head }, morphs = { ...brows, ...lids, ...lips };
   for (const [key, weight] of Object.entries(face)) morphs[key] = Math.max(morphs[key] ?? 0, weight);
   let { lean, twist, side } = trunk;
@@ -140,14 +143,15 @@ function bodyFrame(person, t, rig, { head: { ...head }, brows, lids, lips, face,
     morphs.expr_brow_raise = Math.max(morphs.expr_brow_raise, .43 * shrug);
   }
 
-  // This window begins before the wrist's claim takes the arm.
-  const next = person.gestures[lastAt(person.gestures, t) + 1];
-  const point = [gesture, next].find(g => g?.kind === 'point' && t >= g.bodyFrom && t <= g.to);
-  if (rig && point) {
+  // The chest turns to a target before the wrist's claim takes the arm, and back
+  // from it while the next gesture or the turn to the next target begins.
+  if (rig) for (const point of points) {
+    const back = Math.max(point.to, point.release + TURN_BACK);
+    if (t < point.bodyFrom || t >= back) continue;
     const delta = vector(point.target).sub(vector(rig.eye));
     const yaw = Math.atan2(delta.dot(vector(rig.left)), delta.dot(vector(rig.forward))) / DEG;
     const gain = conversationEase((t - point.bodyFrom) / (point.apex - point.bodyFrom)) *
-      (1 - conversationEase((t - point.release) / (point.to - point.release)));
+      (1 - conversationEase((t - point.release) / (back - point.release)));
     twist += clamp(yaw * .29, -23, 23) * gain;
     lean += 2.3 * gain;
   }
@@ -186,6 +190,7 @@ export function claimConversation(mixer, plan, id, options = {}) {
   let moment, latest;
   const sample = t => t === moment ? latest : (latest = sampleConversation(plan, id, moment = t));
   const body = name + ':body', hands = name + ':hands', gaze = name + ':look', blink = name + ':blink';
+  const points = person.gestures.filter(({ kind }) => kind === 'point');
   const pointing = Object.fromEntries(sides.map(side => [side, pointingShares(person, side)]));
 
   function target(side, t) {
@@ -207,7 +212,7 @@ export function claimConversation(mixer, plan, id, options = {}) {
   }
 
   const layers = {
-    [body]: t => bodyFrame(person, t, rig, sample(t)),
+    [body]: t => bodyFrame(points, t, rig, sample(t)),
     [blink]: t => ({ morphs: { blink: sample(t).blink } }),
     [hands]: t => {
       if (!rig) return {};
