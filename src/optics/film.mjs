@@ -30,6 +30,7 @@ let drawing;
 function irisMaps(tone, arcus) {
   const { width, height, light, brown, relief } = drawing ??= stroma(4096, 1024);
   const brownTone = pigmentTone(tone), size = width * height;
+  const gain = 1.38 + (2.35 - 1.38) * smooth(.2126 * tone.r + .7152 * tone.g + .0722 * tone.b, .012, .065);
   const color = new Uint8ClampedArray(4 * size), normal = new Uint8ClampedArray(4 * size), rise = new Uint8ClampedArray(4 * size);
   // Slopes match the live shader: per texel of its map, 0.55 and 0.75.
   const step = 4;
@@ -38,7 +39,7 @@ function irisMaps(tone, arcus) {
     // The pale ring of age lies in the cornea above the outer iris.
     const ring = arcus * smooth(y / height, .55, .75) * (1 - .6 * smooth(y / height, .88, .97));
     for (let x = 0; x < width; x++, i++) {
-      const b = min(1, max(0, brown[i])), l = light[i] * 2.35;
+      const b = min(1, max(0, brown[i])), l = light[i] * gain;
       color[4 * i] = encode((tone.r + b * (brownTone.r - tone.r)) * l * (1 - .8 * ring) + .8 * ring * .3);
       color[4 * i + 1] = encode((tone.g + b * (brownTone.g - tone.g)) * l * (1 - .8 * ring) + .8 * ring * .3);
       color[4 * i + 2] = encode((tone.b + b * (brownTone.b - tone.b)) * l * (1 - .8 * ring) + .8 * ring * .3);

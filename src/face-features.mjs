@@ -50,7 +50,11 @@ export function featureFields(value, marks, centre) {
   const { lids, ear } = marks, over = heightOf(lids.upper), under = heightOf(lids.lower);
   const lobe = mm(ear.lobe), skull = ear.skull * 1000, corner = ear.corner * 1000;
   // How far back the eye sits, and how far forward the mouth.
-  const sunk = -(v.eye_depth < 0 ? 1.6 : 2.5) * v.eye_depth, jut = 3.4 * v.mouth_projection;
+  const sunk = -(v.eye_depth < 0 ? 1.1 : 2.5) * v.eye_depth, jut = 3.4 * v.mouth_projection;
+  // Narrowing a face pulls the lid margins apart vertically; restore normal resting aperture when stretched.
+  const gap = max(0, over(0) - under(0) - 8.1);
+  // A heavy upper hood drops the fold while positive eye_opening lifts the margin into a stare; couple them.
+  const effOpen = v.eye_opening - .75 * max(0, v.lid_hood) * max(0, v.eye_opening);
 
   function lid(a, b, c, out) {
     const rho = hypot(a, b, c), high = over(a), low = under(a), t = b - high, middle = .5 * (high + low);
@@ -75,9 +79,12 @@ export function featureFields(value, marks, centre) {
     out[1] -= 2.2 * inner;
     out[2] += 2.4 * inner;
 
-    // The margins slide on the eyeball.
-    const open = v.eye_opening * max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1), lift = v.eye_opening < 0 ? 1.35 : 1.75;
-    const slide = open * lerp(-.85 * (1 - smoothstep(low - b, 0, 8)), lift * (1 - smoothstep(t, 0, 9)), top);
+    // The margins slide on the eyeball, staying over the top of the iris and never dropping below it at rest.
+    const band = max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1);
+    const lift = effOpen < 0 ? 1.35 : .7, drop = effOpen < 0 ? .85 : .35;
+    const upperSlide = (effOpen * lift - .55 * gap) * (1 - smoothstep(t, 0, 9));
+    const lowerSlide = (-effOpen * drop + .45 * gap) * (1 - smoothstep(low - b, 0, 8));
+    const slide = band * lerp(lowerSlide, upperSlide, top);
     out[1] += slide;
     out[2] -= slide * b / max(c, 6);
     const long = (v.eye_width < 0 ? .5 : 1) * v.eye_width * (smoothstep(a, 0, 13) * 2.5 - smoothstep(-a, 2, 15) * 1.1) * (1 - smoothstep(rho, 16, 28)) * face;

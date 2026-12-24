@@ -18,7 +18,7 @@ const OWN = ['nose_tilt', 'lips', 'brow_height', 'eye_tilt'], UNEVEN = ['nose_si
 // two bases have. Set so that sampled people have the face length, jaw, nose
 // and mouth widths of the NIOSH survey.
 const SEX = {
-  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: -.05, jaw_width: -.25, chin_width: -.5, mouth_width: .45, eye_distance: .45, brow_height: .5, brow_ridge: -.75 },
+  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: -.05, jaw_width: -.25, chin_width: -.5, mouth_width: .45, eye_distance: .45, brow_height: .5, brow_ridge: -.35 },
   male: { nose_width: .1, lips: -.55, jaw_width: -.7, chin_width: .25, cheekbones: .35, mouth_width: .75, brow_height: .05, brow_ridge: .5 },
 };
 // One standard deviation in units of a trait, from the same survey where it
@@ -83,22 +83,18 @@ const KIND = {
 };
 const KINDS = ['inner_fold', 'brow_arch', 'lip_balance', 'mouth_corners', 'ear_angle', 'forehead_slope', 'cheek_fold'];
 const KIND_MEAN = {
-  female: { eye_opening: .45, lid_crease: .3, brow_thickness: -.55, brow_arch: .4, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.7, ear_size: -.25, lip_bow: .1 },
-  male: { eye_opening: .25, lid_crease: .15, lid_hood: .15, brow_thickness: .4, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
+  female: { eye_opening: .05, lid_crease: .3, brow_thickness: -.55, brow_arch: .35, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.7, ear_size: -.25, lip_bow: .1 },
+  male: { eye_opening: 0, lid_crease: .15, lid_hood: .15, brow_thickness: .4, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
 };
-const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .8, lip_balance: .8, eye_opening: .6, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
+const KIND_SPREAD = { brow_arch: .65, mouth_corners: .7, lip_seam: .8, lip_balance: .8, eye_opening: .45, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
 // How far brows rise outwards on average, and how much of that the base already has.
 const SLANT = { female: [.1, 0], male: [.55, .5] };
-// Expressions a face has at rest: the two ends of a pair, how strong each of
-// them gets, and the mean between them. A face at rest looks calm, not cross, so a
-// hint of a smile, raised brows and open eyes are more frequent than their opposites.
-// Inner brows that rise further than this look worried. The smile of the male base is wider.
+// Expressions a face has at rest: calm and attentive, never staring, startled or scowling.
 const SMILE = { female: .195, male: .175 };
 const restOf = sex => [
   [['expr_smile_social_l', 'expr_smile_social_r'], SMILE[sex], [], 0, .5],
-  [['expr_brow_raise'], .22, ['expr_brow_furrow'], .1, .4],
-  [['expr_inner_brow_raise'], .14, [], 0, 0],
-  [['expr_upper_lid_raise'], .2, ['expr_lid_tighten'], .2, .15],
+  [['expr_brow_raise'], .1, ['expr_brow_furrow'], .035, .4],
+  [[], 0, ['expr_lid_tighten'], .18, -.15],
   [['expr_lip_pucker'], .08, ['expr_lip_press'], .16, 0],
 ];
 
@@ -115,11 +111,12 @@ export function kindOf(sex, random, bmi = 25, look = {}) {
     const own = Math.sqrt(1 - (known[name] ?? 0)) * normal();
     face[name] = +levelled((mean[name] ?? 0) + (KIND_SPREAD[name] ?? KIND_SPREAD.usual) * ((sum[name] ?? 0) + own)).toFixed(2);
   }
+  if (face.eye_opening > .35) face.eye_opening = .35;
   for (const [up, high, down, low, middle] of restOf(sex)) {
     const x = middle + normal(), w = +((x > 0 ? high : low) * Math.min(abs(x) / 1.8, 1)).toFixed(3);
     for (const name of x > 0 ? up : down) if (w) morphs[name] = w;
   }
-  face.brow_slant = +Math.max(levelled(SLANT[sex][0] + .5 * normal()) - SLANT[sex][1], -1).toFixed(2);
+  face.brow_slant = +Math.max(levelled(SLANT[sex][0] + .4 * normal()) - SLANT[sex][1], -1).toFixed(2);
   return { face, morphs };
 }
 
