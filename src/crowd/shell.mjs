@@ -3,6 +3,9 @@
 // and the inside of a skirt disappear without any rule about garments.
 import { sample } from './soup.mjs';
 
+// Stands for all layers where a vertex may show any of them.
+export const anyLayer = 255;
+
 function directions(count) {
   const out = [];
   for (let i = 0; i < count; i++) {
@@ -284,11 +287,11 @@ function openUp({ position, index, kinds, veiled, shows }, size) {
 }
 
 // What another layer hides stays only `reach` metres along the surface from
-// what is seen: enough for the inside of hair, while a back shows whole when
-// the hair on it swings to the side. `hides(front, back, t)`
-// tells it by the cells on both sides of a face. Marks the faces that go (4) and
-// the vertices that are hidden and stay.
-function veil(mesh, hides, reach) {
+// what is seen: enough for the inside of hair and for the leg under a hem.
+// `hides(front, back, t)` tells it by the cells on both sides of a face, and
+// `stays(t)` which of those faces stay all the same. Marks the faces that go (4)
+// and the vertices that are hidden and stay.
+function veil(mesh, hides, reach, stays) {
   const { position, index, kinds, sides } = mesh, way = new Float32Array(position.length / 3).fill(Infinity), dark = kinds.map((_, t) => hides(sides[2 * t], sides[2 * t + 1], t));
   dark.forEach((yes, t) => { if (!yes) for (const v of index.subarray(3 * t, 3 * t + 3)) way[v] = 0; });
   for (let changed = reach < Infinity; changed;) {
@@ -298,7 +301,7 @@ function veil(mesh, hides, reach) {
       if (to < way[b] - 1e-6 && to < 2 * reach) { way[b] = to; changed = true; }
     }
   }
-  dark.forEach((yes, t) => { if (yes && index.subarray(3 * t, 3 * t + 3).some(v => way[v] > reach)) kinds[t] = 4; });
+  dark.forEach((yes, t) => { if (yes && index.subarray(3 * t, 3 * t + 3).some(v => way[v] > reach) && !stays(t)) kinds[t] = 4; });
   mesh.veiled = Uint8Array.from(way, v => +(v > 0));
 }
 
@@ -369,20 +372,21 @@ function stepsTo(solid, [nx, ny], most) {
 // What is loose has a mesh of its own where it comes near other things, so that
 // hair that lies on a shoulder can swing away from it. Farther off it is one
 // surface with what it grows from, marked by `soup.base` per triangle, so the
-// hairline is painted.
+// hairline is painted. Clothes that come away from what they lie on have layers
+// from 2 on, each a mesh of its own, and what they hide goes on a little way
+// under their hems.
 // They come as one list of triangles. Every vertex has its `layer`, `veiled`
-// where the other layer covers it, and `shows`: the layer it lies on, or 2 for
-// both.
-export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, reach = .05 } = {}) {
-  const layerOf = t => soup.parts[soup.part[t]].layer ?? 0, grids = [voxelise(soup, size, t => !layerOf(t))], { dims } = grids[0];
-  let solid = grids[0].solid, zone = null;
-  if (soup.parts.some(({ layer }) => layer)) {
-    const loose = voxelise(soup, size, layerOf);
-    loose.solid = close(loose.solid, dims, Math.round(.016 / size));
-    zone = stepsTo(voxelise(soup, size, t => !layerOf(t) && !soup.base?.[t]).solid, dims, Math.round(.04 / size)).map(steps => +(steps === 255));
-    solid = solid.map((v, i) => v | loose.solid[i]);
-    grids[0].solid = grids[0].solid.map((v, i) => v | loose.solid[i] & zone[i]);
-    grids.push(loose);
+// where another layer covers it, and `shows`: the layer it lies on, or `anyLayer`
+// where it stands for all of them.
+export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, reach = .05, below = .08 } = {}) {
+  const layerOf = t => soup.parts[soup.part[t]].layer ?? 0, layers = [...new Set([0, ...soup.parts.map(({ layer }) => layer ?? 0)])].sort((a, b) => a - b), grids = layers.map(layer => voxelise(soup, size, t => layerOf(t) === layer)), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothed = layers.at(-1) > 1;
+  let zone = null;
+  if (hair) hair.solid = close(hair.solid, dims, Math.round(.016 / size));
+  const solid = grids[0].solid.slice();
+  for (const grid of grids.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i];
+  if (hair) {
+    zone = stepsTo(voxelise(soup, size, t => layerOf(t) !== 1 && !soup.base?.[t]).solid, dims, Math.round(.04 / size)).map(steps => +(steps === 255));
+    grids[0].solid = grids[0].solid.map((v, i) => v | hair.solid[i] & zone[i]);
   }
   const volumes = grids.map(grid => {
     const exposure = even(expose(grid, lines), grid.solid, dims), inside = new Uint8Array(solid.length), [nx, ny, nz] = dims;
@@ -396,52 +400,55 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     lower(inside, cave, dims, wide);
     return { ...grid, inside, cave, wide };
   });
-  const all = zone && even(expose({ solid, dims }, lines), solid, dims);
-  const meshes = volumes.map((volume, layer) => {
-    const mesh = net(volume), other = volumes[1 - layer];
-    // Where a cell holds both, the one that a line inwards meets first hides the
-    // other. Near what the loose layer grows from, only the first mesh shows.
-    const first = t => {
+  const all = grids.length > 1 && even(expose({ solid, dims }, lines), solid, dims);
+  const meshes = volumes.map((volume, l) => {
+    const layer = layers[l], mesh = net(volume), others = volumes.filter(other => other !== volume);
+    // What a line from `from` metres outside of a face meets first.
+    const meets = (t, from, way, far) => {
       const P = mesh.position, [a, b, c] = mesh.index.subarray(3 * t, 3 * t + 3).map(v => 3 * v), at = [0, 1, 2].map(k => (P[a + k] + P[b + k] + P[c + k]) / 3), u = [0, 1, 2].map(k => P[b + k] - P[a + k]), v = [0, 1, 2].map(k => P[c + k] - P[a + k]);
-      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, hit = rays.cast(...at.map((x, k) => x + 1.2 * size * n[k] / l), ...n.map(x => -x / l), 3 * size, accept);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(...n) || 1, hit = rays.cast(...at.map((x, k) => x + from * n[k] / length), ...n.map(x => way * x / length), far, accept);
       return hit ? layerOf(hit.triangle) : layer;
     };
-    if (zone) veil(mesh, (front, back, t) => {
-      if (zone[back]) return layer === 1;
-      return other.inside[front] || !volume.cave[front] && all[front] < seen || other.solid[back] && volume.solid[back] && +!!first(t) !== layer;
-    }, layer ? reach : Infinity);
+    accept.layer = null;
+    // Where a cell holds two layers, the one that a line inwards meets first
+    // hides the other. Near what the loose layer grows from, only the first mesh
+    // shows. A back stays whole behind hair, which swings far to the side.
+    if (all) veil(mesh, (front, back, t) => {
+      if (zone?.[back]) return layer === 1;
+      return others.some(({ inside }) => inside[front]) || !volume.cave[front] && all[front] < seen || volume.solid[back] && others.some(other => other.solid[back]) && meets(t, 1.2 * size, -1, 3 * size) !== layer;
+    }, layer === 1 ? reach : clothed ? below : Infinity, t => layer !== 1 && meets(t, .5 * size, 1, .1) === 1);
     mesh.shows = new Uint8Array(mesh.position.length / 3).fill(layer);
-    if (!layer) mesh.kinds.forEach((_, t) => { if (!zone || zone[mesh.sides[2 * t + 1]]) for (const v of mesh.index.subarray(3 * t, 3 * t + 3)) if (!mesh.veiled?.[v]) mesh.shows[v] = 2; });
+    if (!layer) mesh.kinds.forEach((_, t) => { if (!all || zone?.[mesh.sides[2 * t + 1]]) for (const v of mesh.index.subarray(3 * t, 3 * t + 3)) if (!mesh.veiled?.[v]) mesh.shows[v] = anyLayer; });
     smooth(mesh, 2, .5);
     const normal = vertexNormals(mesh), { position } = mesh;
     // The grid stands about half a cell proud. Pull it back onto the surface.
     for (let i = 0; i < position.length; i += 3) {
       const [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]], out = 1.2 * size;
-      accept.layer = mesh.shows[i / 3] === 2 ? null : mesh.shows[i / 3];
+      accept.layer = mesh.shows[i / 3] === anyLayer ? null : mesh.shows[i / 3];
       const hit = rays.cast(position[i] + out * x, position[i + 1] + out * y, position[i + 2] + out * z, -x, -y, -z, 3 * size, accept);
       const move = hit ? out - hit.t : -.3 * size;
       position[i] += move * x; position[i + 1] += move * y; position[i + 2] += move * z;
     }
+    accept.layer = null;
     smooth(mesh, 1, .35);
     const open = openUp(mesh, size);
-    if (!layer) {
+    if (layer !== 1) {
       cover(open, soup, rays, accept);
       open.veiled.forEach((yes, v) => { if (yes) open.under[v] = 1; });
     }
     return open;
   });
-  accept.layer = null;
-  return join(meshes);
+  return join(meshes, layers);
 }
 
-function join(meshes) {
+function join(meshes, layers) {
   const total = key => meshes.reduce((sum, mesh) => sum + mesh[key].length, 0), n = total('wall'), each = ['wall', 'under', 'veiled', 'shows'];
   const out = { position: new Float32Array(3 * n), index: new Uint32Array(total('index')), layer: new Uint8Array(n), ...Object.fromEntries(each.map(key => [key, new meshes[0][key].constructor(n)])) };
   let v = 0, k = 0;
-  meshes.forEach((mesh, layer) => {
+  meshes.forEach((mesh, l) => {
     out.position.set(mesh.position, 3 * v);
     for (const key of each) out[key].set(mesh[key], v);
-    out.layer.fill(layer, v, v + mesh.wall.length);
+    out.layer.fill(layers[l], v, v + mesh.wall.length);
     out.index.set(mesh.index.map(i => i + v), k);
     v += mesh.wall.length;
     k += mesh.index.length;

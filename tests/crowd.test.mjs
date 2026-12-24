@@ -1135,6 +1135,33 @@ test('a leg counts as covered where a jacket hangs over it, and only there', () 
   assert.ok(Math.min(...seen) > 200, `${seen}`);
 });
 
+test('a jacket that rests on the trousers comes away from them at its hem', () => {
+  // Shells that made one surface of both drew triangles 15 cm long from the hem
+  // to the thigh as soon as the leg swung forward.
+  const jacket = definePlugin({
+    id: 'jacket',
+    install({ addMesh, own }) {
+      const tube = (name, bone, r, top, low) => addMesh(new Mesh(own(new CylinderGeometry(r, r, top - low, 48, 24, true).translate(.1, (top + low) / 2, 0)), own(new MeshStandardMaterial({ name, side: DoubleSide }))), { bone, space: 'template' });
+      tube('Trousers', 'thigh_l', .09, .9, .55);
+      tube('Jacket', 'pelvis', .094, 1, .7);
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [jacket] }), step = { duration: 1, frames: 4, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { raise: 60 * t } } }) };
+  const { levels: [{ position, index, joints, weights }], clips: { step: { data, frames } } } = bakePerson(human, { levels: [{ ...small[0], texels: 64, size: .014 }], clips: { step } }), size = data.length / frames;
+  human.dispose();
+  const place = v => [0, 1, 2].map(row => [0, 1, 2, 3].reduce((sum, k) => sum + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((all, c) => all + data[(frames - 1) * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0), 0));
+  const inLeg = v => Math.hypot(position[3 * v] - .1, position[3 * v + 2]) < .12 && Math.abs(position[3 * v + 1] - .7) < .1, long = (a, b, at) => { const [p, q] = [at(a), at(b)]; return Math.hypot(...p.map((x, k) => x - q[k])); }, still = v => position.subarray(3 * v, 3 * v + 3);
+  let most = 0, top = 0;
+  for (let k = 0; k < index.length; k++) {
+    const [a, b] = [index[k], index[k % 3 === 2 ? k - 2 : k + 1]];
+    if (inLeg(a) && inLeg(b)) most = Math.max(most, long(a, b, place) - long(a, b, still));
+  }
+  // The trousers go on under the hem, so nobody looks into the leg.
+  for (let v = 0; v < position.length / 3; v++) if (inLeg(v) && Math.hypot(place(v)[1] - position[3 * v + 1], place(v)[2] - position[3 * v + 2]) > .05) top = Math.max(top, position[3 * v + 1]);
+  assert.ok(most < .02, `triangles at the hem grow by ${most} m`);
+  assert.ok(top > .75, `the leg ends at ${top} m, the jacket at .7 m`);
+});
+
 test('a sheet hung between two joints learns to run evenly from one to the other', () => {
   // Every point starts on one joint or the other, with a tear in the middle.
   const { attributes: { position }, index } = new PlaneGeometry(.4, .4, 16, 16), n = position.count, limit = 3, weights = new Float32Array(n * limit);
