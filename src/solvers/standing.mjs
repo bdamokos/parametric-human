@@ -163,27 +163,29 @@ const pulse = (t, from, top, to) => soft((t - from) / (top - from)) * (1 - soft(
 // do something with the hands: the trunk gives before the arms start, the chest
 // fills as they rise, the shoulders close round what the hands have found, and
 // a breath out lets them sink. The look goes elsewhere, twice, the eyes ahead of the
-// head, and the weight goes over to the other leg once. All of it ends with the
-// use. Degrees, `shift` from 0 to 1.
-function about({ use, lead, seconds, look, rest = 0 }, t, stays) {
+// head. Some of the weight goes over to the other leg, just before the arms set
+// out. All of it ends with the use. Then the arms swing on past where they hang
+// and come back. Degrees, `shift` from 0 to 1.
+function about({ use, lead, seconds, leaves, look, rest = 0 }, t, stays) {
   const there = lead + seconds, much = use === 'crossed' ? 1 : .35, gone = 1 - soft((t - stays) / 1.1), next = Math.min(there + 2.6 + 2 * rest, .55 * stays), last = Math.min(next + 5 + 4 * rest, stays - 1);
   const [first, second] = look, turned = t => { const one = soft((t - .1) / .7) - soft((t - next) / .8), two = soft((t - next) / .8) - soft((t - last) / 1); return [0, 1].map(k => first[k] * one + second[k] * two); };
   const [yaw, pitch] = turned(t), ahead = turned(t + .16);
-  const moved = Math.min(there + 1 + 2 * rest, .45 * stays);
+  const swing = late => { const u = t - stays - leaves + .3 - late; return u > 0 ? much * soft(u / .5) * Math.exp(-u / .45) * Math.sin(2 * Math.PI * u / 1.1) : 0; };
   return { lean: much * (2.6 * pulse(t, 0, lead + .25, there) + 1.8 * pulse(t, there - .3, there + .15, there + .9)),
     lift: much * (3 * pulse(t, .1, there - .35, there + .1) - gone * (2.6 * pulse(t, there - .2, there + .75, there + 3.4) + 1.2 * soft((t - there) / 1.5))),
     protract: much * 4 * pulse(t, there - .35, there + .12, there + 1),
     yaw, pitch, eyes: { yaw: 1.2 * (ahead[0] - yaw), pitch: 1.2 * (ahead[1] - pitch) },
-    shift: soft((t - moved) / 1.7) - soft((t - stays + .3) / 2), moved };
+    shift: soft((t - Math.max(0, lead - .15)) / 1.5) - soft((t - stays + .15) / 1.7), swing: [swing(0), swing(.07)] };
 }
 
-// The same from the clock of sampleWays, with the moment at which the weight moves.
+// The same from the clock of sampleWays, with the moment `since` which.
 export function sampleAbout({ ways, first, every }, t, way) {
   const n = ways?.length ?? 0;
   if (n < 2 || way != null) return null;
   const k = Math.floor(t / every + .5), at = k => ways[((first + k) % n + n) % n], from = k => (k - .5) * every;
-  const parts = [k - 1, k].filter(at).map(k => { const { moved, ...rest } = about(at(k), t - from(k), every); return { ...rest, moved: from(k) + moved }; });
+  const parts = [k - 1, k].filter(at).map(k => ({ ...about(at(k), t - from(k), every), since: from(k), sides: at(k).sides }));
   if (!parts.length) return null;
   const sum = key => parts.reduce((total, part) => total + part[key], 0);
-  return { lean: sum('lean'), lift: sum('lift'), protract: sum('protract'), yaw: sum('yaw'), pitch: sum('pitch'), eyes: { yaw: parts.reduce((x, part) => x + part.eyes.yaw, 0), pitch: parts.reduce((x, part) => x + part.eyes.pitch, 0) }, shifts: parts.filter(part => part.shift > 0) };
+  return { lean: sum('lean'), lift: sum('lift'), protract: sum('protract'), yaw: sum('yaw'), pitch: sum('pitch'), eyes: { yaw: parts.reduce((x, part) => x + part.eyes.yaw, 0), pitch: parts.reduce((x, part) => x + part.eyes.pitch, 0) }, shifts: parts.filter(part => part.shift > 0),
+    swing: Object.fromEntries(['left', 'right'].map(side => [side, parts.reduce((total, { sides, swing }) => total + (swing[sides.indexOf(side)] ?? 0), 0)])) };
 }

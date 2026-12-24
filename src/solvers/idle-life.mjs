@@ -130,16 +130,18 @@ const LATE = .16, CHEST = .34, HEAD = .4, BEND = .0022, SIDE = .009;
 // A free arm never hangs still. It wanders by a centimetre at the hand, swings
 // against the start and stop of a shift (`push`, in g to the left) and is
 // carried outwards by the ribs. It leans on the body a little more than one
-// at attention. Degrees on top of the hang.
-function looseArms(vary, share, push, breath, own, usual = {}) {
+// at attention. Arms that have just let go `swing` on past the hang. Degrees on
+// top of the hang.
+const SWING = 14;
+function looseArms(vary, share, push, breath, own, usual = {}, swing = {}) {
   const arms = {};
   for (const [side, name, sign, channel] of [['l', 'left', 1, 100], ['r', 'right', -1, 110]]) {
     const drift = (k, size, slowest, quickest) => share * size * vary(channel + k, slowest, quickest);
     const { raise = 0, abduct = 0, twist = 0, elbow = 0, wrist = 0 } = usual[name] ?? {};
     arms[name] = {
-      ['shoulder_' + side]: { raise: own * raise + drift(0, .9, .04, .7) + drift(1, .25, .7, 1.4), abduct: own * abduct + drift(2, .45, .05, .8)
+      ['shoulder_' + side]: { raise: own * raise - SWING * share * (swing[name] ?? 0) + drift(0, .9, .04, .7) + drift(1, .25, .7, 1.4), abduct: own * abduct + drift(2, .45, .05, .8)
         - 1.5 * share - share * sign * 110 * push + share * 220 * breath.chest, twist: own * twist + drift(3, 1.6, .04, .4) },
-      ['elbow_' + side]: { flex: own * elbow + drift(4, 1.8, .04, .8) },
+      ['elbow_' + side]: { flex: own * elbow + SWING * share * (swing[name] ?? 0) ** 2 + drift(4, 1.8, .04, .8) },
       ['wrist_' + side]: { flex: own * wrist + drift(5, 2.2, .05, .8), twist: drift(6, 1.6, .04, .4) },
     };
   }
@@ -180,8 +182,8 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
   function stanceAt(t) {
     const stance = sampleStance(t, { seed, restlessness, habit });
     if (standing) stance.load = settled(stance.load);
-    // Whoever settles down to something goes over to the other leg once.
-    for (const { shift, moved } of (standing && sampleAbout(standing, t, way)?.shifts) || []) stance.load += shift * (-.85 * Math.sign(settled(sampleStance(moved, { seed, restlessness, habit }).load)) - stance.load);
+    // Whoever settles down to something leans over towards the other leg.
+    for (const { shift, since } of (standing && sampleAbout(standing, t, way)?.shifts) || []) stance.load -= .4 * shift * (stance.load + .85 * Math.sign(settled(sampleStance(since, { seed, restlessness, habit }).load)));
     if (!asked) return { ...stance, ahead: 0 };
     const { x = 0, z = 0 } = asked(t) ?? {}, load = stance.load + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
     return { ...stance, load: load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)), ahead: .05 * Math.tanh(finite(z) / .05) };
@@ -270,7 +272,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
         trunk.bend = -9 * deep * weight - (way * chestLags + .0015 * aside) / BEND;
         trunk.shrug = -4 * deep * after;
         trunk.twist = -1.6 * after + own * (standing?.chest ?? 0);
-        if (!given.armShare) pose.armOffset = looseArms(vary, free, push, breath, own, standing?.arms);
+        if (!given.armShare) pose.armOffset = looseArms(vary, free, push, breath, own, standing?.arms, mood?.swing);
       } else trunk.side = -38 * stride * weight;
       const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 * own * own : 0), apart: free * apart,
         ...standing && { feet: { left: placed(left, own), right: placed(right, own) } } });
