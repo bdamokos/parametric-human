@@ -629,7 +629,7 @@ function* springs(crown, figure, fit, low, random, radius) {
 // it grows on, `section(angle, f, lift)`, into the cylinder within a
 // centimetre. A mat of fibres is wrapped round a dark core.
 function rope(hair, low, random, section, path, length, radius, key, middle) {
-  const fine = !low && !!hair.cards?.studio, guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 38 : fine ? 9 : hair.cards ? 18 : 20)));
+  const fine = !low && !!hair.cards?.studio, guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 30 : fine ? 9 : hair.cards ? 18 : 20)));
   // It closes over its blunt end in a few short rows.
   // The scalp lets go of it over a few more.
   const sprout = low ? [] : fine ? [4, 8, 13] : [6, 13], cap = low ? [.45] : fine ? [.75, .35, .1] : [.6, .15];

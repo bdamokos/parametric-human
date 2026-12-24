@@ -76,7 +76,7 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 | `twist_out` | Twist-out | – | 37,300 | 81,000 | 11,600 | 16,000 | 5,600 |
 | `curly_bob` | Curly bob | `curly` | 25,400 | 66,600 | 10,100 | 31,200 | 11,700 |
 | `long_curls` | Long ringlets | `curly` | 47,200 | 123,000 | 14,900 | 66,300 | 19,100 |
-| `locs` | Shoulder-length locs | `coily` | 50,200 | 148,400 | 13,300 | 25,800 | 8,200 |
+| `locs` | Shoulder-length locs | `coily` | 50,200 | 148,400 | 15,500 | 25,800 | 9,900 |
 
 ### Updos, tails and braids
 
