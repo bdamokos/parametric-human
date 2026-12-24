@@ -60,16 +60,17 @@ export function rimReach(human, fit, chair, arms) {
     const point = [rims.x + out, fixed.r + r * Math.cos(angle), fixed.z + r * Math.sin(angle)];
     return rimHand(chair, { point, angle, lift, out, grip: lift ? 0 : 1 }, 'left', from, lean, arms).wrist.distanceTo(from) / arm;
   };
-  // Arms that fall short of the shortest useful stroke would push against the air.
-  const missing = lean => (Math.max(...[4, 12, 31].map(a => share(a * degree, lean))) - REACH) * arm;
-  let ready = READY[0];
-  for (let lean = ready; lean < READY[1] && missing(ready) > 0; lean += .5 * degree) if (missing(lean) < missing(ready)) ready = lean;
-  if (missing(ready) > 0) throw RangeError(`Expected rims within reach: from this seat the hands stay ${Math.ceil(missing(ready) * 100)} cm short of them`);
+  // The trunk goes as far ahead as a good stroke needs. Arms that then fall short
+  // of the shortest useful one would push against the air.
+  const missing = (lean, front = 31) => (Math.max(...[4, 12, front].map(a => share(a * degree, lean))) - REACH) * arm;
+  const leans = Array.from({ length: 15 }, (_, i) => READY[0] + (READY[1] - READY[0]) * i / 14);
+  const ready = leans.find(lean => missing(lean) <= 0) ?? leans.findLast(lean => missing(lean, 27) <= 0);
+  if (ready === undefined) throw RangeError(`Expected rims within reach: from this seat the hands stay ${Math.ceil(Math.min(...leans.map(lean => missing(lean, 27))) * 100)} cm short of them`);
   // Contact from the furthest back to the furthest ahead that these arms allow,
   // with the trunk as it is at the catch and at the release. A few degrees are
   // left for the rim that carries the hand along as it lets go.
   const limits = (begin, end, most = REACH) => {
-    let front = 20, back = 10;
+    let front = 16, back = 10;
     while (front < 55 && share((front + 11) * degree, end) < most) front++;
     while (back > -25 && share((back - 6) * degree, begin) < most) back--;
     return { back: back * degree, front: front * degree };
