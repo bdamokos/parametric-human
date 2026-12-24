@@ -278,7 +278,7 @@ function haze(hair, fit, low, random, depth, count) {
 
 // Lifts what dips into the scalp clear of it, by a few millimetres at most: a card
 // that lies further in passes behind an ear.
-function clearScalp({ cards }, figure, fit, gap = 1.2) {
+function clearScalp({ cards }, figure, fit, gap) {
   if (!cards) return;
   const { at, inside } = scalpOf(figure, fit), { positions } = cards, p = v(0, 0, 0), d = v(0, 0, 0);
   for (let i = 0; i < positions.length; i += 3) {
@@ -676,7 +676,7 @@ function locs(lengths, fit, low, random, body, figure) {
     });
     rope(lengths, low, random, section, path, length, radius, Math.floor((aside + PI) / tau * 13.999), fit.centre);
   }
-  clearScalp(lengths, figure, fit);
+  clearScalp(lengths, figure, fit, low ? 2.6 : 1.2);
   lift(body, lengths, 3, body.chin - 20);
 }
 
@@ -852,7 +852,7 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low, figure }) => {
   });
   haze(crown, fit, low, generator(811), depth, 3000);
   coilyEdge(crown, fit, low, { count: 3900, depth: 32 });
-  clearScalp(crown, figure, fit);
+  clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
 }, { ...coily, cards: (studio, low) => nap(studio, low, true) });
 
 const afro = {
@@ -885,7 +885,7 @@ const shortCurls = defineStyle('short_curls', ({ crown, fit, low, figure }) => {
   });
   for (const part of [crown, crown.cards]) if (part) settle(part.positions, figure, fit, low ? 5 : part.cards ? 2.5 : 1.2);
   coilyEdge(crown, fit, low, { count: 3900, depth: 15, wide: .7 });
-  clearScalp(crown, figure, fit);
+  clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
 }, coily);
 
 // Larger, separate coils with their own weight: fuller at the sides, and
@@ -900,7 +900,7 @@ const twistOut = defineStyle('twist_out', ({ crown, fit, low, figure }) => {
     count: 300, radius: 6, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .52, bands: 3, tufts: 2200, tuft: .85, mixed: .6, shade: .3, bed: .88,
   });
   coilyEdge(crown, fit, low, { count: 2400, depth: 30 });
-  clearScalp(crown, figure, fit);
+  clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
 }, coily);
 
 const curlyBob = defineStyle('curly_bob', ({ crown, lengths, fit, low, figure }) => {
