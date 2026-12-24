@@ -33,7 +33,7 @@ KNEE = dict(
     reach=(.15, .20),       # the limbs keep their own weight beyond
     bends=(25, 146),        # degrees from the resting pose
     crossing=2.5,           # a point beyond the plane counts more than one before it
-    soft=.015, sink=.003,   # how gently the contact ends, and how far the sides may sink into each other
+    soft=.010, sink=.004,   # how gently the contact ends, and how far the sides may sink into each other
     crook=(.015, .05),      # but not at the bottom of the fold, where the inside would show
     rounds=3)               # of evening out, which hides the step from one edge loop to the next
 # The forearm rests bent, so its crook is in front and its axis is known. The
