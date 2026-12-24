@@ -324,12 +324,12 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
       if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && (yield* nailEdges(base)), three: meta.stage === 'adult' && navelEdges(base) || undefined }));
-      else if (nails.seats || navel) ownPoints(skin, release => cleanup.push(release));
+      else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
       yield;
       refineHandRelief(skin.geometry);
       yield;
       yield* seatNails(skin, nails.seats);
-      if (navel) seatNavel(skin, navel, { fat: Math.max(0, Math.min(1, .75 * (identity.weight ?? 0) + .35 * (identity.body_fat_soft ?? 0))), slack: years ? Math.min(1, years.sag) : 0, seed: traits.seed, colour: drawn });
+      if (navel && refinement) seatNavel(skin, navel, { fat: Math.max(0, Math.min(1, .75 * (identity.weight ?? 0) + .35 * (identity.body_fat_soft ?? 0))), slack: years ? Math.min(1, years.sag) : 0, seed: traits.seed, colour: drawn });
     };
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();

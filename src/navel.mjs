@@ -88,7 +88,9 @@ function rings(shape, f, ring, seed) {
     list[i][2] += [0, 0, 0, 0, .1, .22, .12, 0][i] * held;
   });
   const place = ([r, v, h]) => [r * c, r * s + v, h], at = list.map(place), far = i => [i * free * c, i * free * s, 0];
-  // Through the middle to the ring on the other side.
+  // Through the middle, which is as high from every side, to the ring on the other side.
+  const level = lerp(1.6 - depth, .873 * dome, k);
+  at[0][2] = 1.5 * level - .5 * at[1][2];
   at.unshift(place([-list[1][0], list[1][1], list[1][2]]));
   at.push(far(8), far(9), far(10));
   return at;
@@ -250,7 +252,11 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     wider += at(points, i, q).distanceTo(c) / d;
     count++;
   }
-  const shape = navelShape(traits, { fat, slack }), ring = STEP * wider / count, map = field(shape, ring, seed % 6.283), o = [0, 0, 0], e = .02, moved = [];
+  const shape = navelShape(traits, { fat, slack }), ring = STEP * wider / count, hems = hem.map(local), o = [0, 0, 0], e = .02, moved = [];
+  // The skin moves less towards a hem, but the opening keeps its form and stays away from it.
+  const room = hems.reduce((least, [u, v]) => min(least, hypot(u, v / TALL)), Infinity), clear = max(5, min(14, room - 5.5 * ring));
+  if (hems.length) shape.shift = max(-clear / 1.9, min(clear / 1.9, shape.shift));
+  const map = field(shape, ring, seed % 6.283);
   const place = (u, v, out) => {
     map(u, v, out);
     const share = hems.reduce((least, [a, b]) => min(least, smoothstep(hypot(u - a, v - b), 0, clear)), 1);
@@ -260,7 +266,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     place(u, v, o);
     return out.set(o[0], o[1], Q(o[0], o[1]) + o[2]);
   };
-  const hems = hem.map(local), clear = max(14, 1.9 * abs(shape.shift)), beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
+  const beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
   for (const i of near) {
     const [u, v, w] = local(i), rho = hypot(u, v / TALL) / ring;
     if (rho > 11 && hypot(u, v) > 62) continue;
@@ -286,7 +292,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     const deep = -h - .85 * shape.dish;
     if (!shade || deep < .1) continue;
     // Light that reaches the wall is passed on between the walls, and gets redder each time.
-    const sky = lerp(1, max(.07, opening(shape, a, b, h, du.toArray())), smoothstep(deep, .1, 2.4));
+    const sky = lerp(1, max(.07, opening(shape, a, b, h, du.toArray())), smoothstep(deep, .9 - .8 * shape.button, 4 - 1.6 * shape.button));
     [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * sky / (1 - min(.75, .85 * skin[k]) * (1 - sky))));
     shade.changed = true;
   }
