@@ -75,11 +75,12 @@ export const scenes = {
     { at: [1.18, 0, -.3], look: 3, stance: { on: 'right', foot: [.05, .08], turn: 18, shift: .05 }, morphs: { expr_smile_duchenne: .4, jaw_open: .08 }, armOffset: { left: arm('l', 10, 32) } },
   ]) },
 };
+// Most of them look at whoever takes the picture, with their lips closed.
 const moments = [
-  { morphs: smiling, look: new Vector3(.75, 1.05, 1.6) },
-  { morphs: asking, look: new Vector3(.5, 1.35, 1.6) },
-  { morphs: { expr_smile_duchenne: .8, expr_lip_part: .3 }, look: new Vector3(.55, 1.32, 1.8) },
-  { morphs: thinking, look: new Vector3(-.2, 1.35, 2) },
+  { morphs: { expr_smile_social_l: .45, expr_smile_social_r: .35 }, look: new Vector3(.56, .92, 1.9) },
+  { morphs: smiling, look: new Vector3(.38, 1.16, 1.8) },
+  { morphs: { expr_smile_social_l: .5, expr_smile_social_r: .55, expr_lid_tighten: .15 }, look: new Vector3(.64, 1.26, 1.9) },
+  { morphs: { expr_smile_social_l: .15, expr_smile_social_r: .35 }, look: new Vector3(.56, 1.43, 1.9) },
 ];
 looks.forEach((look, i) => { scenes['portrait-' + look.base] = portrait(look, { height: .30, pose: moments[i] }); });
 
