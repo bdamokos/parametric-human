@@ -331,8 +331,8 @@ function lastFeet({ legs, feet, plants, mark }, goal, facing, ground) {
     throw new RangeError('Plan the stance where the walk ends: planStanding with the same ground and mark { root: { x, z, yaw: -targetYaw } }');
   return Object.fromEntries(['left', 'right'].map(side => {
     if (plants) return [side, { position: point(plants[side].position), yaw: plants[side].yaw }];
-    const { x, z, turn } = feet[side], ankle = legs.joints['foot_' + side[0]];
-    return [side, { position: goal.clone().addScaledVector(left(facing), ankle[12] + x).add(new Vector3(-Math.sin(facing), 0, Math.cos(facing)).multiplyScalar(ankle[14] + z)), yaw: facing - turn * degree }];
+    const { x, z, turn } = feet[side], [hipX] = legs.hips[side[0]];
+    return [side, { position: goal.clone().addScaledVector(left(facing), hipX + x).add(new Vector3(-Math.sin(facing), 0, Math.cos(facing)).multiplyScalar(z)), yaw: facing - turn * degree }];
   }));
 }
 
