@@ -225,7 +225,9 @@ const palmLength = ({ bones, root }, suffix) =>
 function phoneHold(ctx, side) {
   const { figure, holds, half, high, depth, both, landscape, active, phone } = ctx;
   const scale = figure.root.scale.x, size = palmLength(figure, '_' + side[0]);
-  const name = both ? 'pair' : 2 * half > 0.95 * size ? 'along' : 'wrap';
+  // Long nails round the far edge would stand up in front of the glass.
+  const round = 2 * half <= 0.95 * size && !['middle', 'ring'].some(digit => longNails(figure.skeleton, digit, side[0]).length);
+  const name = both ? 'pair' : round ? 'wrap' : 'along';
   const key = [side, name, scale, landscape && active].join();
   if (!holds.has(key)) {
     const thumb = PHONE_HOLDS[name].thumb.map(MathUtils.degToRad);
@@ -303,9 +305,9 @@ const POINTING = {
 // the others lift off the glass.
 const LYING = {
   index: { mcp: -14, pip: 4, dip: -2, spread: 4 },
-  middle: { mcp: 14, pip: 62, dip: 30, spread: 2 },
-  ring: { mcp: 18, pip: 68, dip: 32, spread: -3 },
-  pinky: { mcp: 20, pip: 70, dip: 32, spread: -9 },
+  middle: { mcp: -6, pip: 58, dip: 30, spread: 2 },
+  ring: { mcp: 2, pip: 66, dip: 32, spread: -3 },
+  pinky: { mcp: 8, pip: 70, dip: 32, spread: -9 },
 };
 
 function pointFinger(ctx, side, goal) {
