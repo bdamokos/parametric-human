@@ -76,7 +76,7 @@ test('a change of handshape is continuous', { skip: !base && 'set HUMAN_BASES to
   smooth(label('handshape', [side, from, to]), t => (change.apply(2 * t), human.root.updateMatrixWorld(true), Object.fromEntries(links.map(name => [name, bones[name].getWorldPosition(new Vector3())]))), { to: .5, ...daily });
 });
 
-test('a walk hand in hand is continuous for both', { todo: 'evaluateHandInHand moves the arm of the child in steps of 1 to 6 mm', skip: !base ? 'set HUMAN_BASES to the folder with the GLB files' : !existsSync(child) && 'no child_07.glb' }, async () => {
+test('a walk hand in hand is continuous for both', { skip: !base ? 'set HUMAN_BASES to the folder with the GLB files' : !existsSync(child) && 'no child_07.glb' }, async () => {
   const right = assembleChild(await loadChild(child), { pose: { surfaceY: 0 } }), points = [{ x: 0, z: 0 }, { x: among(-.5, .5), z: 1.2 }, { x: among(-1, 1), z: 2.4 }];
   human.setPose({ surfaceY: 0 });
   const plan = planHandInHand({ left: human, right, points, variability: { left: 1, right: 1 }, seed });
