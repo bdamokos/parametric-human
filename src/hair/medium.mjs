@@ -10,6 +10,7 @@ import { cap, defineStyle, fringe, hairlineHeight, lock, meander, openParting, p
 import { brow } from './brow.mjs';
 import { scalpOf as skinOf } from './short.mjs';
 import { hairlineCover } from './scalp.mjs';
+import { cardsOf } from './thin.mjs';
 
 const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep, clamp } = MathUtils;
 
@@ -347,11 +348,18 @@ function cut(spec, levels) {
     spec.fringe?.({ lengths, fit, low, m, random, cards, radial, hang });
     if (!cards) return;
     // The locks are fitted along their centres. Bring the edges of their ends
-    // out as well.
-    const p = v(), { positions, uv } = lengths.cards;
-    for (let i = 0, k = 1; i < positions.length; i += 3, k += 2) {
-      if (uv[k] < .7 || positions[i + 1] > chin) continue;
-      m.clear(p.fromArray(positions, i), 8).toArray(positions, i);
+    // out as well, and the rows above them part of the way, so that no hair kinks.
+    const { positions, uv } = lengths.cards;
+    for (const { start, across, rows } of cardsOf(uv)) for (let j = 0; j < across; j++) {
+      const at = r => 3 * (start + r * across + j), move = v();
+      for (let r = rows - 1; r > 0; r--) {
+        const p = v().fromArray(positions, at(r)), from = p.clone(), wanted = uv[2 * (start + r * across) + 1] >= .7 && p.y <= chin;
+        if (wanted) m.clear(p, 8);
+        p.sub(from);
+        if (p.length() < .75 * move.length()) p.copy(move).multiplyScalar(.75);
+        move.copy(p);
+        if (move.lengthSq() > .01) m.clear(from.add(move), 5).toArray(positions, at(r));
+      }
     }
     crown.parting = Array.from({ length: 25 }, (_, i) => offset(part(i / 24), 0));
     // Baby hairs at the open brow and down the front of the sideburns.
@@ -501,8 +509,8 @@ const specs = {
     layers: [
       { ...under, from: .30, hem: (a, m) => m.shoulder + 10, width: 17, taper: .6, turn: .8, ragged: 16, volume: 8.5 },
       { count: 15, first: .76, span: [.04, 1], hem: (a, m) => lerp(m.chin, m.shoulder, .45), width: 12, taper: .65, turn: i => i % 2 ? .9 : .3,
-        ragged: 20, steps: 22, lift: 2, fine, stray: { count: 3 } },
-      { count: 8, first: 1.0, span: [.3, 1], hem: (a, m) => m.chin + 34, width: 13, taper: .65, turn: .7, ragged: 14, volume: 20, lift: 4, steps: 16,
+        ragged: 20, steps: 22, lift: 2, fine, stray },
+      { count: 8, first: 1.0, span: [.3, 1], hem: (a, m) => m.chin + 34, width: 13, taper: .65, turn: .7, ragged: 14, volume: 20, lift: 4, steps: 14,
         fine: { ...fine, count: 3 }, stray },
     ],
   },
