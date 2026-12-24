@@ -32,6 +32,7 @@ FOLLOW = 32    # how far from the corner of the mouth the skin still goes along 
 TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
 FLESH = 2      # what stays between the skin around the lips and what lies behind it
 LAUGH = .3     # how far the upper lip is raised in a laugh
+OPEN = .5      # and how far the jaw drops
 CALM = .3      # share of a polite smile in the face at rest
 MUSCLE = .02   # and how firmly the muscle moves the cheek
 SHARE = {'expr_smile_duchenne': (1, 1), 'smile': (.6, 0), 'expr_smile_social_l': (.55, 0), 'expr_smile_social_r': (.55, 0)}
@@ -226,6 +227,10 @@ def lift(source, rest, eyes, chart, expression, gums):
     half = smooth(-8, 8, rest[:, :1]/MM)
     expression[left] += half*more
     expression[right] += (1-half)*more
+    # The open jaw draws the skin under the nose tight, close to what lies behind it.
+    laugh += LAUGH*more+OPEN*expression['expr_jaw_drop']
+    more = (cover(chart, rest, laugh, gums)-laugh)/OPEN
+    expression['expr_jaw_drop'][chart.ids] += smooth(0, .2, chart.upper)[:, None]*more[chart.ids]
 
 
 def calm(rest, expression):
