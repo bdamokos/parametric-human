@@ -100,11 +100,12 @@ function footholds(skeleton, legs, own, { ground, mark: { root: { x: x0 = 0, z: 
   const rig = rigFor(skeleton), land = readGround(ground ?? (() => surfaceY)), c = Math.cos(yaw), s = Math.sin(yaw);
   let level = null;
   return Object.fromEntries(['left', 'right'].map(name => {
-    const [hipX, , hipZ] = legs.hips[name[0]], { height: ankle, ball, under } = rig[name], sole = under ?? plainSole(legs.length, { height: ankle, ball: ball.z });
+    // At rest the ankles are under the hips, and those over the root.
+    const [hipX] = legs.hips[name[0]], { height: ankle, ball, under } = rig[name], sole = under ?? plainSole(legs.length, { height: ankle, ball: ball.z });
     const { x, z, turn } = own[name], asked = given[name + 'Foot'];
     // Where the ankle stands in the world. Walks count turns to the right.
     const facing = asked ? asked.yaw ?? -yaw : -yaw - turn / 57.29577951308232;
-    const [u, v] = [hipX + x, hipZ + z], from = asked?.position ?? { x: x0 + u * c + v * s, z: z0 - u * s + v * c };
+    const u = hipX + x, from = asked?.position ?? { x: x0 + u * c + z * s, z: z0 - u * s + z * c };
     if (asked && Math.hypot(from.x - x0 - hipX * c, from.z - z0 + hipX * s) > .8 * (legs.thigh + legs.shank)) throw new RangeError(`${name}Foot is out of reach of this figure`);
     let best = null;
     for (let ring = 0; ring <= (asked ? 0 : 12) && !(best?.good >= .97 - .012 * ring); ring++) for (let k = 0; k < (ring ? 12 : 1); k++) {
@@ -118,7 +119,7 @@ function footholds(skeleton, legs, own, { ground, mark: { root: { x: x0 = 0, z: 
     const { at, rest: { height, across, along } } = best, turned = -yaw - facing, up = tilt(across, along, [0, ankle, 0]);
     // The ankle leans over with the foot.
     const dx = at.x - x0, dz = at.z - z0, ct = Math.cos(turned), st = Math.sin(turned);
-    return [name, { x: dx * c - dz * s - hipX + up[0] * ct + up[2] * st, y: height - surfaceY + up[1] - ankle, z: dx * s + dz * c - hipZ + up[2] * ct - up[0] * st,
+    return [name, { x: dx * c - dz * s - hipX + up[0] * ct + up[2] * st, y: height - surfaceY + up[1] - ankle, z: dx * s + dz * c + up[2] * ct - up[0] * st,
       turn: turned * 57.29577951308232, across, along }];
   }));
 }
