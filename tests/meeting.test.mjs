@@ -83,7 +83,7 @@ test('a parent keeps to the pace of the child', () => {
 test('nobody touches a pram, a case or a pushed chair, however long it is', () => {
   const long = { ...passersby.pram, outline: withThings(passersby.woman.outline, { boxes: [[[-.3, 0, .43], [.3, 1.1, 2.6]]], grips: [.165, .3] }) };
   const corner = { path: [{ x: 0, z: 0 }, { x: 0, z: -1.6 }, { x: 6, z: -1.6 }], exit: [{ x: -1.2, z: .2 }, { x: -5, z: -1 }], service: 5, duration: 40 }, behind = names => ({ people: cast(names, i => ({ seed: 1 + i, enter: i })), path: hall(10), width: 2, duration: 20 });
-  const plans = { 'round a corner': planQueue({ people: cast(['woman', 'case', 'pram'], i => ({ seed: 1 + i })), ...corner }), 'behind a case': planPassing(behind(['case', 'pram'])), 'behind a pram': planPassing(behind(['pram', 'pram'])), 'behind a woman': planPassing(behind(['woman', 'pram'])),
+  const plans = { 'round a corner': planQueue({ people: cast(['woman', 'case', 'pram'], i => ({ seed: 1 + i })), ...corner }), 'as a case turns to go': planQueue({ people: cast(['chair', 'case', 'bag', 'pram']), ...corner, path: [{ x: 0, z: 0 }, { x: 0, z: -1.2 }, { x: 8, z: -1.2 }] }), 'behind a case': planPassing(behind(['case', 'pram'])), 'behind a pram': planPassing(behind(['pram', 'pram'])), 'behind a woman': planPassing(behind(['woman', 'pram'])),
     'with 2.6 m before them': planPassing({ ...behind(['man', 'man']), people: [passersby.man, { ...long, seed: 2, enter: 1.5 }] }) };
   for (const [name, plan] of Object.entries(plans)) {
     let least = Infinity, when;

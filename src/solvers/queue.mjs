@@ -60,6 +60,8 @@ const NUDGE = .7;
 // Smallest gaps between two in a line, in metres: on the move, for sleeves of
 // a pair, and standing, where the line bends and shoulders sway.
 const AIR = .06, BRUSH = -.03, CLEAR = .05;
+// What rolls behind a hand swings round when they turn to leave: room for that.
+const SWING = .1;
 
 /**
  * `people` from the head of the line to its tail, each with an `outline`, a
@@ -96,7 +98,7 @@ export function planQueue(plan) {
   people.forEach(({ speed }, i) => speed && paces.set(head(i), Math.min(speed, paces.get(head(i)) ?? Infinity)));
   let last = null, served = 0;
   people.forEach((person, i) => {
-    const { room, patience, notice } = habits(person), body = depth(person.outline), mate = tracks[person.beside], ahead = mate ? null : last;
+    const { room, patience, notice } = habits(person), body = depth(person.outline), swings = person.outline.things?.some(({ trail }) => trail) ? SWING : 0, mate = tracks[person.beside], ahead = mate ? null : last;
     if (person.beside !== undefined && !mate) throw RangeError('`beside` is the index of someone earlier in the line');
     const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate), usual = paces.get(head(i)), speed = person.pace ?? Math.min(usual ?? 1.2, 1.1);
     const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .04) : 0;
@@ -109,11 +111,12 @@ export function planQueue(plan) {
     const company = mate ? mate.company : near.filter(track => { for (let t = track; t; t = t.mate) if (t === ahead) return true; return false; });
     // Whether somebody comes too close to one who stands from tick `a` to `b`.
     // Others may still come round a corner. Those who leave are left out after
-    // `soon`, when this one has moved up as well.
+    // `soon`, when this one has moved up as well, or a little later if a case
+    // swings round behind them.
     const crowded = (still, others, air, a, b, soon = a, known = new Map()) => {
       for (let k = a; k <= b; k++) {
         const key = 2 * k + (k <= soon);
-        if (!known.has(key)) known.set(key, closest(still, others.filter(({ moves }) => k <= soon || !moves.at(-1).leaves || moves.at(-1).start > k * TICK), k, k, air).gap < air);
+        if (!known.has(key)) known.set(key, closest(still, others.filter(({ moves, swings }) => k <= soon + (swings ? 15 : 0) || !moves.at(-1).leaves || moves.at(-1).start > k * TICK), k, k, air).gap < air);
         if (known.get(key)) return true;
       }
       return false;
@@ -132,7 +135,7 @@ export function planQueue(plan) {
     const behind = s => s + space + (s ? 0 : apart);
     let track, s, free = 0, since = -Infinity;
     const stand = spot => {
-      track = Object.assign(createTrack(person, spot), { behind: body.behind, off, side: mate && side, company, half: halfWidth(person.outline), served: null, moves: [] });
+      track = Object.assign(createTrack(person, spot), { behind: body.behind + swings, swings, off, side: mate && side, company, half: halfWidth(person.outline), served: null, moves: [] });
     };
     // Walk as soon as nobody is in the way, from `earliest` on.
     const go = (move, earliest, options, soon = duration) => {
