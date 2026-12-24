@@ -98,17 +98,20 @@ function strokesOf(person, turn, seed) {
   const loudest = accents.reduce((high, accent) => Math.max(high, accent.strength), 0);
   const quiet = loudest < .71 && randomOf(seed, person.id, from, 'still hands')() < .58;
   if (!person.rate || !person.size || quiet) return chosen;
-  const random = randomOf(seed, person.id, from, 'strokes'), liveliness = phrases.map(() => .4 * random());
+  const random = randomOf(seed, person.id, from, 'strokes'), liveliness = phrases.map(() => .6 * random());
   const budget = Math.max(1, Math.round(person.rate / 60 * (to - from) + random() - .5));
   const scored = accents.map(accent => ({ accent, score: accent.strength + (accent.nuclear ? .16 : 0) + liveliness[accent.phrase] + .3 * random() }));
-  const best = accents.find(accent => accent.strength === loudest);
-  for (const entry of scored) if (entry.accent === best) entry.score += 9;
-  let left = budget;
-  for (const { accent } of scored.sort((a, b) => b.score - a.score)) {
-    if (!left) break;
-    if (accent.strength <= 0 || chosen.some(s => s.t > accent.t - (s.automatic ? .54 : .62) && s.t < accent.t + (s.automatic ? .54 : .7))) continue;
+  scored.find(({ accent }) => accent.strength === loudest).score += 9;
+  // Lively phrases get several strokes, but no long stretch stays without one.
+  const alone = ({ t }) => Math.max(0, chosen.reduce((near, s) => Math.min(near, Math.abs(s.t - t)), 6) - 2.6);
+  const fits = ({ t, strength }) => strength > 0 && !chosen.some(s => s.t > t - (s.automatic ? .54 : .62) && s.t < t + (s.automatic ? .54 : .7));
+  for (let left = budget; left > 0; left--) {
+    const { accent } = scored.reduce((best, entry) => {
+      const value = fits(entry.accent) ? entry.score + .4 * alone(entry.accent) : -Infinity;
+      return value > best.value ? { accent: entry.accent, value } : best;
+    }, { value: -Infinity });
+    if (!accent) break;
     chosen.push({ ...accent, kind: 'accent', automatic: true, turn });
-    left--;
   }
   const small = accents.filter(accent => accent.strength > .2 && !chosen.some(s => Math.abs(s.t - accent.t) < .4));
   return [...chosen, ...small.map(accent => ({ ...accent, automatic: true, small: true, turn }))].sort((a, b) => a.t - b.t);
@@ -170,7 +173,7 @@ function planSpeaker(person, turn, seed) {
 // next, seldom twice the same, and never back to zero in between.
 function carry(person, floor, seed, from) {
   const random = randomOf(seed, person.id, 'posture'), lean = person.leanSide ?? (random() - .5), chain = person.posture;
-  const between = (lo, hi) => lo + (hi - lo) * random();
+  const lively = Math.min(1.25, .4 + .6 * person.size), between = (lo, hi) => lo + (hi - lo) * random();
   let last = from;
   function move(at, talking, length) {
     if (at < last + (talking ? .9 : 1.6)) return;
@@ -180,6 +183,8 @@ function carry(person, floor, seed, from) {
         x: .03 * lean + between(-.018, .018), z: between(.006, .024) }
       : { pitch: between(-3, 5), yaw: between(-4.5, 4.5), tilt: between(-7.5, 7.5), lean: between(-4.5, 5), twist: between(-5, 5), side: between(-3.5, 3.5),
         x: (x > 0 ? -1 : 1) * between(.004, .024), z: between(-.012, .009) };
+    // Who uses big gestures also moves the trunk and head more.
+    if (talking) for (const key of ['pitch', 'yaw', 'tilt', 'lean', 'side']) to[key] *= lively;
     chain.push({ from: at, until: Math.max(at + length, (chain.at(-1)?.until ?? from) + .1), to });
     last = at;
   }
