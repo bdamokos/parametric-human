@@ -3,7 +3,7 @@
 // the face as it is posed at that moment. Each is made when an exporter reads it.
 import { DataTexture, FloatType, LinearFilter, RedFormat, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector3 } from 'three';
 import { random, WINDOW } from './chart.mjs';
-import { creaseHeights, METRES, NARROW, SOFT } from './creases.mjs';
+import { creaseHeights, FULL, METRES, NARROW, SOFT } from './creases.mjs';
 import { MARKS, markFields } from './patterns.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD, MELANIN, veinTint } from './tone.mjs';
@@ -66,7 +66,7 @@ export function foldRelief(mesh, open, melanin, width = 4096) {
     }
     // As in the shader, a fold draws in as it is pressed.
     const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first) * step(.054, .078, abs((floor(at / width) + .5) / width - .5));
-    data[at] = .001 * (a[at] * first + (b[at] + (calm - b[at]) * wide) * second);
+    data[at] = .001 * (a[at] * first + (b[at] + (calm - b[at]) * wide) * (1 + FULL * wide) * second);
   });
   const map = image(data, width, RedFormat, FloatType);
   map.name = 'Skin_folds';

@@ -11,8 +11,9 @@ import { bell, chartAt, random, smooth, UNIT, uvAt, WINDOW } from './chart.mjs';
 
 const { abs, cos, exp, floor, hypot, max, min, PI, sin } = Math;
 export const DEEP = 2;    // millimetres that a full scale height stands for
-export const SOFT = 2.2;   // millimetres over which a fold down a relaxed face is rounded
-export const NARROW = [.5, .8]; // opening at which it begins to draw in, and at which it is a narrow line
+export const SOFT = 1.8;   // millimetres over which a fold down a relaxed face is rounded
+export const FULL = 2.2;   // how much deeper such a valley is drawn, since rounding takes from its depth
+export const NARROW = [.56, .78]; // opening at which it begins to draw in, and at which it is a narrow line
 const SLOPE = 2;           // steepest slope the map can hold
 export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
@@ -318,7 +319,7 @@ export function lasting(s, y, age, own = () => 1) {
   const throat = smooth(.725, .765, y) * smooth(.24, .18, d), cheek = smooth(.105, .13, d) * smooth(.25, .22, d) * smooth(.42, .47, y) * smooth(.7, .65, y);
   return [
     min(1, .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .55 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
-    min(1, .6 * lips + min(.5, .13 + .7 * here * L.smile) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .8 * L.mouth ** 2 * cheek + .16 * all)),
+    min(1, .6 * lips + min(.56, .13 + .8 * here * L.smile) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .8 * L.mouth ** 2 * cheek + .16 * all)),
   ];
 }
 
