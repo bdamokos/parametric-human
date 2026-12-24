@@ -47,7 +47,7 @@ for (const file of files) {
   test(file + ' the lips of any face meet at rest and in a faint smile', async () => {
     const base = await loadHuman(join(folder, file)), next = random(5), mouth = contract.face.traits.filter(name => /^(lip|mouth|jaw|chin)/.test(name));
     for (let i = 0; i < 6; i++) {
-      const face = Object.fromEntries(mouth.map(name => [name, 2 * next() - 1])), human = assembleHuman(base, { face, morphs: { adult_age: next() } });
+      const face = Object.fromEntries(mouth.map(name => [name, 2 * next() - 1])), human = assembleHuman(base, { face, age: 20 + 60 * next() });
       for (const morphs of [{}, { expr_smile_social_l: .1, expr_smile_social_r: .1, expr_lip_pucker: .03 }]) {
         human.setPose({ morphs });
         assert.ok(!human.mouth || human.mouth.opening < .1, human.mouth?.opening + ' mm open: ' + JSON.stringify(face));
