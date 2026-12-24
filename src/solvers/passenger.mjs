@@ -85,10 +85,10 @@ export function planPassenger(options) {
 // The body in the frame of its first stance: the pelvis over the feet, and how
 // far the trunk goes with the ankles and against them.
 function stand(plan, rig, now, feet) {
-  const { height } = plan.balance, L = rig.legLength, lean = { x: now.x / height + now.turn.x, z: now.z / height + now.turn.z };
+  const { height } = plan.balance, L = rig.legLength, { lean, base: under } = now;
   // The hips go the other way when the trunk bends, and keep the centre where
   // the balance has it.
-  const shift = key => (now[key] - .244 * height * lean[key]) / .84, orient = tip(lean, .45), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
+  const shift = key => under[key] + (now[key] - under[key] - .244 * height * lean[key]) / .84, orient = tip(lean, .45), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
   const middle = rig.left.offset.clone().lerp(rig.right.offset, .5), first = plan.balance.start;
   const base = new Vector3(first[0] + pelvis.x, 0, first[1] + pelvis.z);
   const heights = sides.map(side => {
@@ -144,7 +144,7 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   const { spine, neck, head, pelvis } = rig, links = [...spine, neck, head].filter(Boolean), before = links.map(aim), free = aim(pelvis);
   // The balance counts from the middle of the shoes, which lies ahead of the
   // ankles. An upright body stands over it.
-  const body = stand(plan, rig, now, feet), late = balance.sample(Math.max(0, time - .12)), lag = { x: late.x / balance.height + late.turn.x, z: late.z / balance.height + late.turn.z };
+  const body = stand(plan, rig, now, feet), lag = balance.sample(Math.max(0, time - .12)).lean;
   pelvis.b.position.copy(body.pelvis).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
   setWorld(pelvis, body.orient.clone().multiply(free));
   for (const side of sides) poseLeg(rig[side], body.feet[side], 0);
