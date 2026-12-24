@@ -18,7 +18,7 @@ const SLOPE = 2;           // steepest slope the map can hold
 export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
-const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.121, .572], [.124, .606]];
+const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.1185, .57], [.12, .61]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its
@@ -100,7 +100,9 @@ function anatomy() {
   // Smile: the fold from the wing of the nose past the corner of the mouth, one
   // narrow crease under the round edge of the cheek. It is deepest beside the
   // nose and again beside the mouth.
-  line(down, 1.3, .7, SMILE, { wander: .5, step: 2.6, course: [.55, 1, .95, .85, .74, .7, .62, .42, .2, 0] });
+  line(down, 1.3, .7, SMILE, { wander: .9, step: 2.6, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
+  // It parts beside the corner of the mouth.
+  line(down, .5, .6, [[.1, .515], [.1125, .545], [.127, .572], [.137, .604]], { ends: [.5, .5], wander: 1, step: 2 });
   line(down, 1.05, .8, [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]], { ends: [.12, .6], wander: .6, step: 2.4 });
   // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
   for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
