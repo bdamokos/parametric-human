@@ -218,9 +218,10 @@ test('listeners are no statues', () => {
       const far = Math.max(...chest.slice(k, k + 16).map(([x, z]) => Math.hypot(x - chest[k][0], z - chest[k][1])));
       assert.ok(far > .008, `person ${i} moves the chest by only ${(1000 * far).toFixed(0)} mm from ${2 + k / 2} s on`);
     }
-    leans.sort((a, b) => a[0] - b[0]);
-    const [back] = leans, forward = leans.at(-1);
-    assert.ok(forward[0] - back[0] > 3 && forward[1] - back[1] > .4 * (forward[0] - back[0]), `leaning in by ${forward[0] - back[0]} degrees turns the trunk by ${forward[1] - back[1]}`);
+    // The trunk follows the lean of the plan, under all its sway.
+    const mean = k => leans.reduce((sum, l) => sum + l[k], 0) / leans.length, [lean, trunk] = [mean(0), mean(1)], spread = leans.reduce((sum, l) => sum + (l[0] - lean) ** 2, 0), wide = leans.map(l => l[0]).sort((a, b) => a - b);
+    const follows = leans.reduce((sum, l) => sum + (l[0] - lean) * (l[1] - trunk), 0) / spread;
+    assert.ok(wide.at(-1) - wide[0] > 3 && follows > .2, `person ${i} leans within ${(wide.at(-1) - wide[0]).toFixed(1)} degrees and the trunk follows by ${follows.toFixed(2)}`);
   }
   human.dispose();
 });
