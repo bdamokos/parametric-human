@@ -331,8 +331,8 @@ function tufts(hair, field, low, count, course, size, key, feather = 5) {
   }
 }
 
-// The follicles at the nape thin out with its fuzz.
-const softNape = (field, cover) => Object.assign(d => lerp(cover(d), .7 * smoothstep(field.inside(d), -.1, .16) ** 1.4, nape(d)), cover);
+// At the nape stubble thins out over two fingers' width, far down the neck.
+const softNape = (field, cover) => Object.assign(d => lerp(cover(d), .74 * smoothstep(field.inside(d), -.36, .3) ** 1.6, smoothstep(-d.z, .45, .8)), cover);
 
 // A style is a coat over a shell: `length`, `volume` and `flow` over the
 // scalp and the softness of the hairline. Fine hairs cross the outline,
@@ -416,7 +416,11 @@ const style = (id, { build, follicles }, options) => defineStyle(id, build, { st
 const tapered = (rim, short, long, band = .42) => short + (long - short) * smoothstep(rim, 0, band);
 // The nape is graduated over a longer way, or the hair above would end over it in a hem.
 const graded = (d, rim, short, long, band) => tapered(rim, lerp(short, 2, nape(d)), long, band + .3 * nape(d));
-const thinned = (d, rim) => lerp(1, .1 + .9 * smoothstep(rim, 0, .3) ** 1.5, nape(d));
+// Hair hides the skin long before all of it is there. It thins out by the same
+// factor on every step down the nape, or it would seem to end in a ledge.
+const thinned = (d, rim) => 10 ** (-1.7 * smoothstep(-d.z, .2, .7) * (1 - clamp(rim / .5, 0, 1)));
+// The backing under it ends higher up, on no even line.
+const raised = a => .15 + (.28 + .05 * sin(13 * a) + .03 * sin(29 * a + 1)) * smoothstep(-cos(a), .3, .8);
 
 // An even clipper length straight on the skin, which shows through it. The
 // hairline thins out over a centimetre.
@@ -513,12 +517,8 @@ const fade = cut({
 const texturedCrop = cut({
   count: 5200, seed: 59, stray: .5, even: .5, wisps: 420, down: 900,
   // The nape is graduated down to stubble.
-  taper: .24, hem: d => 1 - .9 * nape(d), edge: a => .15 + (.24 + .06 * sin(13 * a) + .04 * sin(29 * a + 1)) * smoothstep(-cos(a), .3, .8),
-  cover: field => {
-    const cover = hairlineCover(field.outline);
-    return Object.assign(d => cover(d) * lerp(1, .3 + .7 * smoothstep(field.inside(d), 0, .22), nape(d)), cover);
-  },
-  density: (d, rim) => (1 - .5 * top(d)) * lerp(1, .04 + .96 * smoothstep(rim, 0, .3) ** 1.3, nape(d)),
+  taper: .24, hem: d => 1 - .9 * nape(d), edge: raised,
+  density: (d, rim) => (1 - .5 * top(d)) * thinned(d, rim),
   length: (d, rim) => lerp(graded(d, rim, 6, 17, .42), 36 + 5 * sin(9 * d.x + 7 * d.z), blend(d)),
   volume: (d, rim) => lerp(1 + .25 * graded(d, rim, 6, 17, .42), 9 - 2 * front(d), blend(d)),
   lift: d => lerp(.5, .6, top(d)),
@@ -541,7 +541,7 @@ const off = line => d => abs(line(d)) + .3 * (1 - parted(d)) + .3 * smoothstep(-
 const flat = (d, line) => 1 - .72 * parted(d) * (1 - smoothstep(abs(line(d)), .01, .16));
 const sidePart = cut({
   beside: off(parting), line: z => -parting(v(0, 0, z)),
-  count: 3850, seed: 67, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.72, 1.04],
+  count: 3850, seed: 67, stray: .1, even: .4, soft: .11, edge: raised, wisps: 300, down: 1700, layers: [.72, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(parting(d)), .01, .1)),
   density: (d, rim) => (1 - .42 * top(d) * smoothstep(abs(parting(d)), .03, .12)) * thinned(d, rim),
   length: (d, rim) => lerp(graded(d, rim, 4, 26, .5), parting(d) < 0 ? 70 : lerp(46, 32, parted(d)), top(d)),
@@ -557,7 +557,7 @@ const sidePart = cut({
 const cropParting = d => -d.x - .3 - .1 * smoothstep(-d.z, -.4, .5) + cropDrift(.6 - .7 * d.z);
 const crop = cut({
   beside: off(cropParting), line: z => cropParting(v(0, 0, z)),
-  count: 5000, seed: 131, stray: .14, even: .45, soft: .11, wisps: 260, down: 1700, layers: [.7, 1.04],
+  count: 5000, seed: 131, stray: .14, even: .45, soft: .11, edge: raised, wisps: 260, down: 1700, layers: [.7, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(cropParting(d)), .01, .1)),
   density: (d, rim) => (1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12)) * thinned(d, rim),
   length: (d, rim) => lerp(graded(d, rim, 5, 17, .45), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),
