@@ -269,7 +269,10 @@ export function roundHands(figure, mesh) {
       // Back through the point's own blend of joints.
       blend(frames, edges, e);
       const open = unbend(x - M[3], y - M[7], z - M[11]);
-      for (let k = 0; k < 3; k++) round[o + k] = open ? way[k] - at[o + k] : 0;
+      for (let k = 0; k < 3; k++) way[k] -= at[o + k];
+      // At rest a point stays where it was made, to the last digit.
+      const moved = open && Math.abs(way[0]) + Math.abs(way[1]) + Math.abs(way[2]) >= 1e-6;
+      for (let k = 0; k < 3; k++) round[o + k] = moved ? way[k] : 0;
       if (!all) write(e, o);
     }
     if (all) {
