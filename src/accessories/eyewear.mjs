@@ -715,7 +715,7 @@ export const glasses = part('glasses', ['head'], acetate({
   tint: ink, metalColor: brushed,
   lens: { width: 47, height: 42.5, corner: 2.25, taper: .1, lift: .7, bridge: 21, drop: 3 },
   rim: [3.1, 3.6, 2.8], bridge: [8.2, 2, .3, 4], lug: [[54, 9.5, 3.9], [67.5, 10.5, 3.3]], padAt: [10.5, -8],
-}), { measure: faceSurfaces });
+}), { measure: faceSurfaces, options: ['lens', 'pattern'] });
 
 // Refined forms of the original parts, by the id each one replaces.
 export const classics = { glasses };
@@ -940,7 +940,9 @@ function glassesChain(context) {
 const eyes = { at: 'eyes', offset: [0, -.012, -.03], az: 38, height: .22 }, profile = { ...eyes, az: 88, offset: [0, -.012, -.065] };
 const joint = { ...eyes, offset: [.05, 0, 0], az: 40, el: 8, height: .075 };
 const macro = { ...eyes, offset: [.012, -.004, .02], az: 24, height: .085 };
-export const parts = Object.fromEntries(Object.entries(frames).map(([id, make]) => [id, part(id, ['head'], make, { measure: faceSurfaces })]));
+// Only acetate takes a pattern.
+const acetates = ['rectangle_acetate', 'cat_eye', 'browline', 'bold_acetate'];
+export const parts = Object.fromEntries(Object.entries(frames).map(([id, make]) => [id, part(id, ['head'], make, { measure: faceSurfaces, options: acetates.includes(id) ? ['lens', 'pattern'] : ['lens'] })]));
 parts.glasses_chain = part('glasses_chain', ['head'], glassesChain, { measure: chainSurfaces });
 export const catalog = [
   ['glasses', 'Panto frames', 'female', [eyes, macro]],

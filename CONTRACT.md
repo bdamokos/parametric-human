@@ -159,7 +159,7 @@ human.setLevel({ ms: 3, pixels: 200 });
 human.dispose();
 ```
 
-The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families.
+The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
 `base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
 
@@ -267,7 +267,7 @@ Both bases accept the same `contract.presets`.
 | `build` | `athletic`, `muscular`, `lean`, `soft`, `broad` | A mix of body and facial weights |
 | `stature` | `short`, `average`, `tall` | 1.58, 1.745 or 1.91 metres respectively, before `heightScale` |
 
-Plugin recipe hooks run first. Explicit `morphs` override preset weights, including zero. Unknown preset IDs throw.
+Plugin recipe hooks run first. A plugin with a recipe field of its own takes it out there. Explicit `morphs` override preset weights, including zero. Unknown preset IDs throw.
 
 `nativeHeight` includes identity offsets. A named stature scales the figure by `contract.presets.stature[id] / nativeHeight`, preserving the proportions set by `height_delta`. `state.height` reports nominal scaled height. Pose, hair and footwear affect visible bounds.
 
@@ -319,6 +319,7 @@ library.hair.register('my_bob', {
 });
 library.accessories.register('my_stud', {
   sockets: ['ear_l', 'ear_r'],                           // the first is the default
+  options: ['color'],                                    // what a recipe may set
   install({ addMesh, options: { color = 'silver' } }) {
     addMesh(new Mesh(new SphereGeometry(.003), new MeshStandardMaterial({ color, metalness: 1, roughness: .2 })));
   },
@@ -331,7 +332,7 @@ const human = assembleHuman(base, {
 });
 ```
 
-Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts support [plugin hooks](#plugins), `families` and `targets`. Their `install` context includes `options`. Parts install after explicit plugins, in this order.
+Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw. `library.hair.get(id).options` lists the names that a part takes. Parts support [plugin hooks](#plugins), `families`, `targets` and `options`, the list of names that a recipe may set. Their `install` context includes the `options` of the recipe. Parts install after explicit plugins, in this order.
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.

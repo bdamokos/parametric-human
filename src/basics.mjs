@@ -17,9 +17,10 @@ import { knits } from './wardrobe/knits.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
 import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
-function garment(slot, color, pattern, trim) {
+// `length` names the option for the length of the sleeves or legs, on pieces that have one.
+function garment(slot, color, pattern, { trim, length = [] } = {}) {
   return {
-    slots: [slot],
+    slots: [slot], options: ['color', ...trim ? ['trim'] : [], ...length],
     install({ figure, recipe, options, own }) {
       // A zipped jacket covers the entire top. Avoid two independently
       // bending layers inside the elbow or shoulder.
@@ -132,11 +133,11 @@ function top(full, jacket = false) {
 export const basics = {
   wardrobe: includePatterns({
     shoes,
-    basic_shorts: garment('bottom', '#2f3b4c', bottom(false)),
-    basic_top: garment('top', '#8fa3b5', top(false)),
-    long_sleeve: garment('top', '#90402e', top(true), '#382932'),
-    trousers: garment('bottom', '#24334c', bottom(true), '#172135'),
-    jacket: garment('outerwear', '#1d5052', top(true, true), '#0e2931'),
+    basic_shorts: garment('bottom', '#2f3b4c', bottom(false), { length: ['leg'] }),
+    basic_top: garment('top', '#8fa3b5', top(false), { length: ['sleeve'] }),
+    long_sleeve: garment('top', '#90402e', top(true), { trim: '#382932' }),
+    trousers: garment('bottom', '#24334c', bottom(true), { trim: '#172135' }),
+    jacket: garment('outerwear', '#1d5052', top(true, true), { trim: '#0e2931' }),
     ...shirts, ...knits, ...coats, ...pants, ...skirts, ...footwear, ...evening,
   }),
 };
