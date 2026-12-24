@@ -72,6 +72,33 @@ test('the last pose of a stride is its first', () => {
   human.dispose();
 });
 
+// Catches a crowd that walks like one person, and a manner that moves the feet
+// off the ground or makes the round hitch.
+test('people walk in manners of their own on the same steps', () => {
+  const human = assembleHuman(syntheticHuman()), { bones } = human, names = ['foot_l', 'foot_r', 'hand_l', 'hand_r', 'head'];
+  const places = manner => {
+    const clip = walkClip(human, { manner });
+    return Array.from({ length: 13 }, (_, i) => {
+      clip.pose(human, clip.duration * i / 12);
+      human.root.updateMatrixWorld(true);
+      const hips = bones.pelvis.getWorldPosition(new Vector3());
+      return names.map(name => bones[name].getWorldPosition(new Vector3()).sub(hips));
+    });
+  };
+  const swing = (rows, k) => Math.max(...rows.map(row => row[k].z)) - Math.min(...rows.map(row => row[k].z)), plain = places(), drawn = [1, 2, 3, 'ada'].map(places);
+  for (const rows of [...drawn, places({ left: 0, chest: 2, lean: 10 })]) {
+    rows.forEach((row, i) => [0, 1].forEach(k => assert.ok(row[k].distanceTo(plain[i][k]) < 1e-6, 'the steps stay')));
+    rows[0].forEach((p, k) => assert.ok(p.distanceTo(rows[12][k]) < 1e-3, names[k] + ' hitches'));
+  }
+  const reach = drawn.flatMap(rows => [swing(rows, 2), swing(rows, 3)]);
+  assert.ok(Math.max(...reach) > 1.25 * Math.min(...reach), reach.map(v => v.toFixed(2)).join(' '));
+  assert.ok(swing(places({ left: .2, right: 1.4 }), 2) < .6 * swing(plain, 2));
+  assert.deepEqual(places('ada'), drawn[3], 'the same name walks the same way');
+  assert.throws(() => walkClip(human, { manner: { arms: 1 } }), /no "arms".*left, right, chest/);
+  assert.throws(() => walkClip(human, { manner: { lean: 40 } }), /lean from -5 to 10/);
+  human.dispose();
+});
+
 test('things that move on their own keep up with the clip and come away unharmed', () => {
   const human = assembleHuman(syntheticHuman()), scene = new Group(), paint = new MeshStandardMaterial({ name: 'Cart', color: '#ff2000' });
   // One stands in a scene, the other hangs from the hand.

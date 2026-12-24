@@ -41,6 +41,15 @@ writeFileSync('people.bin', packPeople([ada]));
 
 Add `settle: 1` to a clip and cloth and hair swing with it. They are worked out from that many seconds before each clip starts, so they are in full swing from its first frame. `walkClip` and `standClip` do this.
 
+No two people walk alike. `manner` takes any seed, such as a name, and draws how far each arm swings, how much the chest turns against the hips, how upright somebody goes, how bent the elbows are and where the head points. The steps stay the same. You can also give what differs yourself:
+
+```js
+const clips = { walk: human => walkClip(human, { manner: 'ada' }) };
+const hurried = human => walkClip(human, { speed: 1.7, manner: { left: 1.3, right: 1.3, elbows: 25, lean: 4 } });
+```
+
+`left`, `right` and `chest` are shares of the usual swing, `lean`, `elbows` and `head` are degrees. For people of other ages and abilities pass a [`walker`](walking.md).
+
 A bake needs no list of parts. It reads the finished meshes, including those added by plugins:
 
 1. The visible outside of the figure becomes one surface, open at the hems. Hair and coats that swing get their own.
