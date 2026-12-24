@@ -97,8 +97,8 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
         : load * ease(wind / .3) * ease((1 - wind) / .7);
       return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle, lifted,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
-        // After breaking the seal, roll the thumb along the cap.
-        loosened: i ? 1 : count > 1 ? ease((back - .08) / .84) : 0,
+        // The finger path sets its own acceleration within this interval.
+        loosened: i ? 1 : count > 1 ? clamp((back - .08) / .84, 0, 1) : 0,
         effort: force };
     },
   };

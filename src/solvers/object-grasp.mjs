@@ -442,22 +442,35 @@ export function withdrawal(open, separate = false) {
 
 // A clearance solve can put most of a curl in one short interval. Give
 // each interval enough time for its fastest joint and the wrist together.
-// The quintic ease used by the caller has a peak slope of 1.875.
-function pace(knots, seconds, fingerSpeed = 10) {
+// A free reach can take longer. A transfer on a turning cap has a
+// fixed window, so reserve time for the motion before easing its ends.
+function pace(knots, seconds, fingerSpeed = 10, fixed = false) {
   const times = [0];
   for (let i = 1; i < knots.length; i++) {
     const a = knots[i - 1], b = knots[i];
     let dt = Math.max(a.position.distanceTo(b.position) / .8, a.quaternion.angleTo(b.quaternion) / 7);
     for (let j = 0; j < a.digits.length; j++)
       dt = Math.max(dt, Math.abs(b.digits[j] - a.digits[j]) / fingerSpeed);
-    times.push(times[i - 1] + 1.875 * dt);
+    times.push(times[i - 1] + dt);
   }
-  const total = times.at(-1), duration = Math.max(total, seconds);
+  const total = times.at(-1);
+  if (fixed && total > seconds)
+    throw new GripError('Not enough time to change grip on this cap without exceeding joint speeds.');
+  // The quintic reach has a peak slope of 1.875. On a cap, ramp up
+  // and down for at most a quarter of the window each, cruising between.
+  const duration = fixed ? seconds : Math.max(1.875 * total, seconds);
+  const ramp = fixed ? clamp(1 - total / duration, 0, .25) : 0;
+  const travel = duration * (fixed ? 1 - ramp : 1 / 1.875);
   const steps = knots.length - 1;
-  for (let i = 1; i <= steps; i++) times[i] += (duration - total) * i / steps;
+  for (let i = 1; i <= steps; i++) times[i] += (travel - total) * i / steps;
   function at(u) {
     if (u <= 0 || u >= 1) return u;
-    const t = u * duration, i = times.findIndex(v => v >= t);
+    if (ramp) {
+      const edge = Math.min(u, 1 - u);
+      const along = edge < ramp ? edge * edge / (2 * ramp) : edge - ramp / 2;
+      u = u < .5 ? along / (1 - ramp) : 1 - along / (1 - ramp);
+    }
+    const t = u * times[steps], i = times.findIndex(v => v >= t);
     return (i - 1 + (t - times[i - 1]) / (times[i] - times[i - 1])) / steps;
   }
   return { duration, at };
@@ -560,7 +573,7 @@ export function changePinch(fit, seconds) {
       relax(skin, knot.digits, wish, [], { steps: iterations, stride: .09, object: { distance, held: [0] } });
     }
   }
-  const clock = pace(knots, seconds);
+  const clock = pace(knots, seconds, 10, true);
   return u => {
     const k = clock.at(u) * steps, i = Math.min(steps - 1, Math.floor(k));
     const a = knots[i], b = knots[i + 1];
