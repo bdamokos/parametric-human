@@ -158,7 +158,7 @@ human.dispose();
 
 The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families.
 
-`base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
+`base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
 
 | Recipe field | Meaning |
 | --- | --- |
