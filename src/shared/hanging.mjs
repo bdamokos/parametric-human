@@ -2,6 +2,11 @@
 // pearl below its hook, a tag on a bag. The solver knows joints and contacts
 // only, so a figure, a prop or a bare Object3D can carry them.
 //
+// A contact is { update(), push(point, radius, out) }: `update` takes up a new
+// frame, and `push` writes the way out of the surface for a ball and returns
+// true, or false when the ball is free. It may leave in `gap` how far that ball
+// can go at least before it touches.
+//
 // A pendulum turns about `pivot`, a point in the space of its `anchor`:
 //   { anchor, pivot, down, length, radius, shape, axis, thickness, limits,
 //     frequency, damping, target, parent, contacts, near }
@@ -43,7 +48,7 @@ function outline({ shape, pivot, down, length, axis, radius, thickness, points }
 
 export function createHangingSolver({ gravity = [0, -9.81, 0] } = {}) {
   const g = v3(gravity), pull = g.length(), falls = g.clone().normalize(), bodies = [];
-  let carried = 0;
+  let carried = 0, frame = 0;
 
   function add(spec) {
     const { anchor, target, parent = null, shape = 'ball', damping = .15, frequency, contacts = [], near = 0 } = spec;
@@ -118,10 +123,18 @@ export function createHangingSolver({ gravity = [0, -9.81, 0] } = {}) {
     let touched = false;
     for (let pass = 0; pass < 3; pass++) {
       let hit = false;
-      for (const contact of body.contacts) for (const { at, radius } of body.outline) {
-        arm.copy(at).multiplyScalar(body.size).applyQuaternion(body.q);
+      for (const [i, contact] of body.contacts.entries()) for (const part of body.outline) {
+        arm.copy(part.at).multiplyScalar(body.size).applyQuaternion(body.q);
         a.copy(arm).add(body.place);
-        if (!contact.push(a, radius * body.size, out)) continue;
+        // A point that has not used up its last gap can't have arrived.
+        const seen = (part.seen ??= [])[i] ??= { from: new Vector3(), gap: 0, frame: -1 };
+        if (seen.frame === frame && seen.gap > 0 && seen.from.distanceToSquared(a) < seen.gap * seen.gap) continue;
+        if (!contact.push(a, part.radius * body.size, out)) {
+          seen.from.copy(a);
+          seen.gap = contact.gap ?? 0;
+          seen.frame = frame;
+          continue;
+        }
         // The turn that lifts this point, without a twist about the body itself.
         b.crossVectors(arm, out);
         b.addScaledVector(body.d, -b.dot(body.d));
@@ -186,7 +199,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0] } = {}) {
     }
     if (ahead) { body.d.copy(arm); orient(body); }
   }
-  const measure = () => { for (const contact of new Set(bodies.flatMap(body => body.contacts))) contact.update?.(); };
+  const measure = () => { frame++; for (const contact of new Set(bodies.flatMap(body => body.contacts))) contact.update?.(); };
 
   // Equilibrium in the pose of this moment. It does not depend on what was before.
   function settle() {
@@ -267,6 +280,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0] } = {}) {
 
   return {
     add, settle, update,
+    get list() { return bodies; },
     get bodies() { return bodies.length; },
     reset() {
       for (const body of bodies) { body.ready = body.moving = false; body.move.set(0, 0, 0); }

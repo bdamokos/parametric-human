@@ -4,6 +4,7 @@
 // mirrored for the right one.
 import { BufferGeometry, Float32BufferAttribute, Matrix4, Ray, ShapeUtils, SphereGeometry, TorusGeometry, Vector2 } from 'three';
 import { contract } from '../contract.mjs';
+import { hangs } from './hang.mjs';
 import { gold, part, point, sea, tau, tube } from './kit.mjs';
 
 const { skin } = contract.asset.materials;
@@ -200,8 +201,17 @@ function smooth(corners, steps = 8) {
 }
 
 // An earring gets the measured ear and a `finish` that mirrors for the right.
-const earring = (id, make) => part(id, ['ear_l', 'ear_r'], ({ surfaces, side, finish, ...rest }) => make({
+const earring = (id, make) => part(id, ['ear_l', 'ear_r'], ({ surfaces, side, finish, figure, socket, ...rest }) => make({
   ...rest, ear: measureEar(surfaces, side),
+  // Let meshes hang from `pivot`. Places and lengths are in millimetres of the
+  // left ear. The ear itself gives way, so it is no obstacle.
+  hang(meshes, { pivot, axis, length, radius = 0, thickness = 0, reach = 0, ...spec }) {
+    if (figure.meta.stage !== 'adult') return null;
+    const there = p => point(side * p.x, p.y, p.z), hole = there(pivot).multiplyScalar(.001);
+    const ear = p => p.x * side > hole.x * side - .012 && p.y > hole.y - .002;
+    return hangs(figure, { socket, meshes, pivot: hole, axis: axis && there(axis), length: length * .001, radius: radius * .001, thickness: thickness * .001,
+      contact: reach ? { reach: reach * .001, near: .009, skip: ear } : undefined, near: .009, ...spec });
+  },
   finish(name, color, shapes, ...look) {
     if (side < 0) for (const { index, attributes: { position, normal } } of shapes) {
       for (const { array } of [position, normal]) for (let i = 0; i < array.length; i += 3) array[i] *= -1;
@@ -219,7 +229,7 @@ function hoop(ear, { radius, turn, height = 5.6, inset = 5.6, depth = 1.9 }) {
   const out = angle => along(point(0, 0, 0), up, Math.cos(angle), forward, Math.sin(angle));
   const at = (angle, side = 0, lift = 0) => along(top, up, -radius, out(angle), radius + lift, across, side);
   return {
-    across, at, out,
+    across, at, out, top,
     arc: (from, to, steps = 72) => range(steps + 1, i => at(from + (to - from) * i / steps)),
     // The angle at which a bar of this section is out of the flesh.
     free: (sign, w = 0, t = w) => Math.max(...[[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]].map(([a, b]) =>
@@ -249,7 +259,7 @@ const clear = '#f7fafc', gem = [.5, .03, { kind: 'gem' }];
 
 // `color` is the metal. A hinged hoop with a row of stones in a bright-cut
 // channel, held by shared beads.
-function huggie({ ear, color = gold, finish }) {
+function huggie({ ear, color = gold, finish, hang }) {
   const radius = 5.6, width = 2.7, thick = 1.7, r = .86, pitch = .1 + 2 * r;
   const ring = hoop(ear, { radius, turn: .62 }), mm = 1 / (radius + thick / 2);
   const front = ring.free(1, width, thick) + .8 / radius, back = -ring.free(-1, width, thick) - .8 / radius;
@@ -271,15 +281,17 @@ function huggie({ ear, color = gold, finish }) {
   for (let k = 0; k <= stones.length; k++) for (const side of [-.6, .6]) {
     metal.push(ball(ring.at(start + k * pitch * mm, side, seat + .06), .2, 12));
   }
-  finish('hoop', color, metal, ...polish);
-  finish('stones', clear, stones.map(angle => place(brilliant().scale(r, r, r), ring.at(angle, 0, seat), ring.out(angle), ring.across)), ...gem);
-  finish('post', color, [sweep(ring.arc(back - .04, front + .04, 14), ring.across, wire(.8))], ...polish);
+  const hoops = finish('hoop', color, metal, ...polish);
+  const row = finish('stones', clear, stones.map(angle => place(brilliant().scale(r, r, r), ring.at(angle, 0, seat), ring.out(angle), ring.across)), ...gem);
+  const post = finish('post', color, [sweep(ring.arc(back - .04, front + .04, 14), ring.across, wire(.8))], ...polish);
+  hang([hoops, row, post], { pivot: ring.top, axis: ring.across, shape: 'ring', length: radius, radius, thickness: thick / 2, reach: 26,
+    limits: { across: 15 * tau / 360 }, damping: .25 });
 }
 
 // `color` is the metal. A slim hoop of bevelled stock. The post is soldered into
 // the front end, passes through the lobe and drops into a slot behind it, where
 // a wire keeper on two pins closes over it.
-function hoopLarge({ ear, color = gold, finish }) {
+function hoopLarge({ ear, color = gold, finish, hang }) {
   const radius = 22.5, ring = hoop(ear, { radius, turn: .42 }), mm = 1 / radius, width = 1.4, thick = 1.6;
   const front = ring.free(1, width, thick) + .8 * mm, back = -ring.free(-1, 2.7) - .8 * mm, seat = back - 1.1 * mm, pivot = seat - 6 * mm;
   const bar = stock(width, thick, .22), slot = channel(width, thick, .22, .94, -.45), side = width / 2 + .2;
@@ -288,19 +300,21 @@ function hoopLarge({ ear, color = gold, finish }) {
     ring.at(seat + .05 * mm, .5, .98), ring.at(seat + .05 * mm, -.5, .98), ring.at(seat - .1 * mm, .03 - side, .5),
     ring.at(seat - 1.2 * mm, -side), ring.at(pivot + 2 * mm, -side), ring.at(pivot, -side),
   ], 2);
-  finish('hoop', color, [
+  const wires = finish('hoop', color, [
     sweep(ring.arc(front, tau + seat - 2 * mm, 150), ring.across, bar, { end: 'flat' }),
     sweep(ring.arc(seat - 2 * mm, seat + .5 * mm, 4), ring.across, slot, { end: 'flat' }),
     sweep(ring.arc(front - .25 * mm, front + .05 * mm, 2), ring.across, wire(1.15, 24), { end: 'flat' }),
     tube(keeper, .2), ball(keeper[0], .34), ball(keeper.at(-1), .34),
     ...[-1, 1].map(s => sweep([ring.at(pivot, s * .4), ring.at(pivot, s * (side + .24))], ring.out(pivot), wire(.72), { end: 'flat' })),
   ], ...polish);
-  finish('post', color, [sweep(ring.arc(seat - 1.6 * mm, front, 16), ring.across, wire(.8))], ...polish);
+  const post = finish('post', color, [sweep(ring.arc(seat - 1.6 * mm, front, 16), ring.across, wire(.8))], ...polish);
+  hang([wires, post], { pivot: ring.top, axis: ring.across, shape: 'ring', length: radius, radius, thickness: thick / 2, reach: 75,
+    limits: { across: 35 * tau / 360 }, damping: .12 });
 }
 
 // `color` is the pearl. It is drilled and glued on the peg of a small cup,
 // which hangs from a hook wire by a jump ring.
-function pearlDrop({ ear, color = '#e6d5c3', finish }) {
+function pearlDrop({ ear, color = '#e6d5c3', finish, hang }) {
   const turn = .62, forward = heading(turn), across = heading(turn + tau / 4), hole = ear.pierce(5.6, 5.6);
   hole.x -= 1.8;
   // Keep the wire in front of the whole lobe, not only of the piercing.
@@ -322,8 +336,9 @@ function pearlDrop({ ear, color = '#e6d5c3', finish }) {
   const spread = .46, inner = shell(.03, range(7, i => .02 + (spread - .02) * i / 6)), outer = shell(.2, range(9, i => spread * (1 - i / 8) + .16 * i / 8));
   const lip = [[.17, spread + .035], [.23, spread + .03], [.27, spread]].map(([out, a]) => shell(out, [a])[0]);
   const cup = turned([...inner, ...lip, ...outer, [.46, r + .42], [.3, r + .5]], 48);
-  finish('hook', gold, [
-    sweep(hook, across, wire(.76)),
+  // The link turns in the eye with the cup and the pearl.
+  const wires = finish('hook', gold, [sweep(hook, across, wire(.76))], ...polish);
+  const cap = finish('cap', gold, [
     place(new TorusGeometry(.72, .19, 12, 36), link, forward),
     place(new TorusGeometry(.52, .2, 12, 32), top, across),
     place(cup, centre, up, forward),
@@ -339,7 +354,10 @@ function pearlDrop({ ear, color = '#e6d5c3', finish }) {
   }
   body.computeVertexNormals();
   body.setAttribute('color', new Float32BufferAttribute(tints, 3));
-  finish('pearl', color, [body.translate(...centre)], .34, .3, { kind: 'pearl', colors: true });
+  const drop = finish('pearl', color, [body.translate(...centre)], .34, .3, { kind: 'pearl', colors: true });
+  const give = 30 * tau / 360;
+  const held = hang([wires], { pivot: hole, axis: across, length: 6, limits: { along: give, across: give }, damping: .3 });
+  if (held) hang([cap, drop], { parent: held, pivot: eye, axis: across, length: eye.y - centre.y, radius: r, reach: 40, damping: .2 });
 }
 
 // A post from `start` back through the lobe, and the friction nut behind it:
