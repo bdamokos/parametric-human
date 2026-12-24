@@ -33,6 +33,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/speech` | `planSpeech`, `sampleViseme`, `poseSound`, `sampleEmphasis`, `claimSpeech`, `SPEECH_EFFORTS`. See [lip-sync](docs/speech.md) |
 | `parametric-human/solvers/speech-input` | `readSpeech`, `SPEECH_FORMATS` |
 | `parametric-human/solvers/speech-audio` | `hearSpeech` |
+| `parametric-human/solvers/conversation` | `planConversation`, `sampleConversation`, `handSpans`, `conversationLookahead`. See [conversation](docs/conversation.md) |
+| `parametric-human/solvers/conversation-rig` | `measureConversationRig`, `claimConversation` |
 | `parametric-human/solvers/spelling` | `spell`, `SPELLED_LANGUAGES` |
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
