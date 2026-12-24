@@ -8,17 +8,20 @@ import { scalpOf } from './short.mjs';
 
 const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep } = MathUtils;
 
-// `part` is the angle at which the parting meets the forehead.
-export function brow({ cards }, figure, fit, low, { part = 0, seed = 1 }) {
+// `part` is the angle at which the parting meets the forehead. On a side with
+// `tuck` the hairline runs open from the brow to the ear, over which its hairs
+// comb back.
+export function brow({ cards }, figure, fit, low, { part = 0, seed = 1, tuck = 0 }) {
   if (!cards) return;
-  const { at, inside, outline } = scalpOf(figure, fit), random = generator(seed), count = low ? 36 : cards.studio ? 420 : 240, { colors } = cards;
+  const { at, inside, outline, ear } = scalpOf(figure, fit), random = generator(seed), count = low ? 36 : cards.studio ? 420 : 240, { colors } = cards;
   for (let i = 0; i < count; i++) {
-    const a = lerp(-1.08, 1.08, (i + random()) / count), side = a + .06 * (random() - .5) < part ? -1 : 1, y = outline(a) - .014 + .2 * random() ** 1.5;
+    const u = (i + random()) / count, a = tuck ? tuck * lerp(.12, ear.front + .1, u) : lerp(-1.08, 1.08, u), side = tuck || (a + .06 * (random() - .5) < part ? -1 : 1), y = outline(a) - .014 + .2 * random() ** 1.5;
     const pick = random(), long = random(), rise = random(), slope = random(), wave = 2 * PI * random(), wide = random();
     const root = v(sqrt(1 - y * y) * sin(a), y, sqrt(1 - y * y) * cos(a)), rim = inside(root);
     if (pick > .3 + .7 * smoothstep(rim, -.012, .06)) continue;
-    const turn = side * (Math.max(.75, abs(a) + .3) + .35 * slope), end = v(sin(turn), lerp(.05, .3, slope), cos(turn)).normalize();
-    const reach = lerp(.2, .62, long) * lerp(.55, 1, smoothstep(rim, 0, .1)), arch = (.1 + .06 * rise) * (1 - .8 * smoothstep(abs(a), .5, 1)), half = (low ? 3.4 : cards.studio ? .9 : 1.3) * (.65 + .7 * wide), start = colors.length;
+    const turn = side * (tuck ? 1.75 + .4 * slope : Math.max(.75, abs(a) + .3) + .35 * slope), level = tuck ? ear.upper + .06 + .5 * Math.max(0, y - ear.upper - .1) : .05;
+    const end = v(sin(turn), level + .25 * slope, cos(turn)).normalize();
+    const reach = lerp(.2, .62, long) * lerp(.55, 1, smoothstep(rim, 0, .1)), arch = tuck ? .05 * rise * (1 - smoothstep(abs(a), .9, 1.3)) : (.1 + .06 * rise) * (1 - .8 * smoothstep(abs(a), .5, 1)), half = (low ? 3.4 : cards.studio ? .9 : 1.3) * (.65 + .7 * wide), start = colors.length;
     cards.ribbon(low ? 4 : 7, rim < .03 ? 3 : rim < .08 ? 2 + i % 2 : 1 + i % 3 % 2, t => {
       const f = reach * t, d = root.clone().lerp(end, f);
       d.y += arch * sin(PI * f) + .006 * sin(wave + 4 * t) * t;

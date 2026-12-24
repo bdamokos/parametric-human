@@ -277,15 +277,30 @@ function haze(hair, fit, low, random, depth, count) {
 }
 
 // Lifts what dips into the scalp clear of it, by a few millimetres at most: a card
-// that lies further in passes behind an ear.
+// that lies further in passes behind an ear. A flat card can touch the round scalp
+// between its corners.
 function clearScalp({ cards }, figure, fit, gap) {
   if (!cards) return;
-  const { at, inside } = scalpOf(figure, fit), { positions } = cards, p = v(0, 0, 0), d = v(0, 0, 0);
+  const { at, inside } = scalpOf(figure, fit), { positions, triangles } = cards, p = v(0, 0, 0), d = v(0, 0, 0);
+  const short = room => {
+    d.copy(p.sub(fit.centre)).divide(fit.radii).normalize();
+    const by = inside(d) < -.1 ? 0 : at(d, room).distanceTo(fit.centre) - p.length();
+    return by < 4 + room ? by : 0;
+  };
   for (let i = 0; i < positions.length; i += 3) {
-    d.copy(p.fromArray(positions, i).sub(fit.centre)).divide(fit.radii).normalize();
-    if (inside(d) < -.06) continue;
-    const short = at(d, gap).distanceTo(fit.centre) - p.length();
-    if (short > 0 && short < 4) p.setLength(p.length() + short).add(fit.centre).toArray(positions, i);
+    p.fromArray(positions, i);
+    const by = short(gap);
+    if (by > 0) p.setLength(p.length() + by).add(fit.centre).toArray(positions, i);
+  }
+  for (let k = 0; k < triangles.length; k += 3) {
+    const corners = triangles.slice(k, k + 3);
+    let by = 0;
+    for (const shares of [[1, 1, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1]]) {
+      p.set(0, 0, 0);
+      corners.forEach((c, j) => p.addScaledVector(d.fromArray(positions, 3 * c), shares[j] / (shares[0] + shares[1] + shares[2])));
+      by = max(by, short(.6 * gap));
+    }
+    if (by > 0) for (const c of corners) p.fromArray(positions, 3 * c).sub(fit.centre).setLength(p.length() + by).add(fit.centre).toArray(positions, 3 * c);
   }
 }
 

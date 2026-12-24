@@ -8,6 +8,7 @@ import { generator } from '../strands.mjs';
 import { worldPoint } from '../math.mjs';
 import { cap, defineStyle, fringe, hairlineHeight, lock, meander, openParting, partedCover, tau, temple, v } from './kit.mjs';
 import { brow } from './brow.mjs';
+import { scalpOf as skinOf } from './short.mjs';
 import { hairlineCover } from './scalp.mjs';
 
 const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep, clamp } = MathUtils;
@@ -363,19 +364,21 @@ function cut(spec, levels) {
         return flat(offset(d, 5.8 + 1.6 * smoothstep(t, 0, .6)), half * (.5 + .5 * smoothstep(t, 0, .3)));
       });
     }
-    if (!spec.fringe) brow(crown, figure, fit, low, { part: .55 * offCentre, seed: spec.seed + 31 });
+    if (!spec.fringe || spec.tuck) brow(crown, figure, fit, low, { part: .55 * offCentre, seed: spec.seed + 31, tuck: spec.fringe && spec.tuck });
     // On the tucked side nothing hangs over the temple, so the hair that
     // grows there shows: it combs back from the hairline over the ear.
+    const above = skinOf(figure, fit).ear.upper + .05;
     if (spec.tuck) for (let i = 0, count = low ? 18 : spec.fringe ? 120 : 56; i < count; i++) {
       let a = lerp(.9, 1.62, random()), h = lerp(hairlineHeight(spec.tuck * a) - .01, .74, random() ** 1.8);
       // Under curtain bangs it starts where they cover it, or at the hairline.
       if (spec.fringe && i % 3) {
         h = lerp(.08, .78, (i + random()) / count);
-        for (a = lerp(.7, .1, smoothstep(h, .08, .72)) + .3 * random() ** 2; a < 1.4 && h < hairlineHeight(spec.tuck * a) - .01;) a += .02;
+        for (a = lerp(.74, .14, smoothstep(h, .08, .72)) + .34 * random() ** 1.4; a < 1.4 && h < hairlineHeight(spec.tuck * a) + .02;) a += .02;
       }
-      const swept = .75 + .25 * random(), half = 4 + 5 * random(), { uv, colors } = crown.cards, start = colors.length / 3;
+      // Over the ear they lie on one another down to the shell, not in one line.
+      const swept = .75 + .25 * random(), least = above + .11 * random() ** 1.5, half = 4 + 5 * random(), { uv, colors } = crown.cards, start = colors.length / 3;
       crown.cards.ribbon(low ? 4 : 9, i % 6 === 5 ? 3 : i % 6 === 4 ? 2 : i % 2, t => {
-        const turn = a + swept * t, p = offset(dir(spec.tuck * turn, Math.max(h - .05 * t, .075 * smoothstep(turn, 1.3, 1.55))), low ? 5.8 + 2 * smoothstep(t, 0, .4) : 2.5 + 5.3 * smoothstep(t, 0, .3));
+        const turn = a + swept * t, p = offset(dir(spec.tuck * turn, Math.max(h - .05 * t, least * smoothstep(turn, 1.25, 1.55))), low ? 5.8 + 2 * smoothstep(t, 0, .4) : 2.5 + 5.3 * smoothstep(t, 0, .3));
         const n = p.clone().sub(centre).normalize(), up = v(0, 1, 0).addScaledVector(n, -n.y).normalize();
         return u => p.clone().addScaledVector(up, half * (.12 + .88 * smoothstep(t, 0, .3)) * u);
       });
