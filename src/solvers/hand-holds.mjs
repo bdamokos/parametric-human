@@ -2,7 +2,7 @@
 // hand takes hold of them. Metres, radians.
 import { Vector3 } from 'three';
 import { expectOptions } from '../shared/options.mjs';
-import { degree } from './footstep-plan.mjs';
+import { degree, smooth } from './footstep-plan.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
 import { measureArms } from './push-plan.mjs';
 
@@ -24,6 +24,31 @@ export function standHold({ skeleton }, type = 'pole', options = {}) {
   const y = height ?? { pole: tall - .1 * arm, rail: Math.min(1.95, tall + .62 * arm), strap: Math.min(1.9, tall + .62 * arm) }[type];
   const up = y - tall, flat = Math.sqrt(Math.max(.02, (.8 * (arm + arms.palm)) ** 2 - up * up)), side = Math.max(aside, arms.half * { pole: 1.6, rail: 1.05, strap: 1.1 }[type]);
   return { type, hand, radius: RADIUS[type], axis: type === 'pole' ? [0, 1, 0] : [1, 0, 0], at: [k * side, y, Math.max(.12, Math.min(Math.sqrt(Math.max(0, flat ** 2 - (side - arms.half) ** 2)), { pole: .56, rail: .35, strap: .28 }[type] * arm / .52))], ...type === 'strap' && { length: .32 }, ...own };
+}
+
+// Where a hand is on its hold when the body goes far to one side. On a rail it
+// slides along, and a strap swings on its `top`: it stays out of the way of the
+// head, at most `aside` of an arm past the shoulder, and no further off than the
+// arm reaches. `point` is where it would be.
+export const ASIDE = .12;
+const FAR = .89, EASE = .03;
+const over = x => x > 0 ? x * x / (x + EASE) : 0;
+export function followArm({ type, hand, length }, point, axis, shoulder, arms, aside, top) {
+  if (type === 'pole') return point;
+  const arm = arms.upper + arms.fore, k = sign(hand), far = FAR * arm + .7 * arms.palm, from = point.clone().sub(shoulder);
+  if (type === 'rail') {
+    const way = axis.clone().normalize(), along = from.dot(way), across = Math.sqrt(Math.max(0, from.lengthSq() - along * along)), most = Math.max(0, Math.min(Math.sqrt(Math.max(0, far * far - across * across)), 2.5 * (far - across)));
+    let to = along;
+    if (Math.abs(way.x) > .5) { const out = k * Math.sign(way.x); to = out * (out * to + over(-aside * arm - out * to)); }
+    to = Math.sign(to) * (Math.abs(to) - over(Math.abs(to) - most + EASE));
+    return point.clone().addScaledVector(way, to - along);
+  }
+  // A strap keeps its length.
+  const hang = v => v.sub(top).setLength(length).add(top), near = hang(point.clone().setX(point.x + k * over(-aside * arm - k * from.x)));
+  if (near.distanceTo(shoulder) <= far) return near;
+  let low = 0, high = 1;
+  for (let i = 0; i < 24; i++) { const mid = (low + high) / 2; if (hang(near.clone().lerp(shoulder, mid)).distanceTo(shoulder) > far) low = mid; else high = mid; }
+  return hang(near.lerp(shoulder, high));
 }
 
 // Of a person who stands upright.
@@ -53,9 +78,9 @@ export function holdTarget({ type, hand: side, radius }, point, axis, shoulder, 
   // The thumb goes up a pole, towards the other hand on a rail across, and ahead
   // on a rail beside.
   const across = Math.abs(axis.x) > Math.abs(axis.z), thumb = type === 'pole' ? axis : axis.clone().multiplyScalar(across ? -sign(side) * Math.sign(axis.x) : Math.sign(axis.z));
-  const { wrist, dir, normal, bar } = handOnBar(point, thumb, radius, shoulder, side, arms.palm, type === 'pole' ? 92 * degree : 58 * degree, SLANT[type === 'pole' ? 'up' : across ? 'across' : 'along']), over = point.y > shoulder.y + .15;
+  const { wrist, dir, normal, bar } = handOnBar(point, thumb, radius, shoulder, side, arms.palm, type === 'pole' ? 92 * degree : 58 * degree, SLANT[type === 'pole' ? 'up' : across ? 'across' : 'along']), raised = type === 'pole' ? 0 : smooth((point.y - shoulder.y - .05) / .2);
   // The elbow of a raised arm points out, of a hand on a pole down, and of one
   // on a rail beside back.
-  const elbow = over ? [.65, -.35, .25] : type === 'rail' ? [.5, -.25, -1] : [.45, -1, -.35];
+  const elbow = (type === 'rail' ? [.5, -.25, -1] : [.45, -1, -.35]).map((x, i) => x + ([.65, -.35, .25][i] - x) * raised);
   return { position: wrist, fingerDir: dir, palmNormal: normal, grasp: { type: 'cylinder', radius, bar }, elbowPole: shoulder.clone().add(new Vector3(elbow[0] * sign(side), elbow[1], elbow[2])) };
 }

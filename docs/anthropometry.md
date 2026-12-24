@@ -174,7 +174,7 @@ The yardstick is the difference that ANSUR II allowed between two trained observ
 | thighCircumference | 6 | -5 | 7 | 26 |
 | footLength | 3 | 0 | 0 | 1 |
 | handLength | 3 | -6 | 6 | 11 |
-| headCircumference | 3 | -3 | 4 | 10 |
+| headCircumference | 3 | 0 | 0 | 1 |
 
 Half of the people are within 0.5 of their body mass index and 95% within 1.4.
 
@@ -200,7 +200,7 @@ Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The 
 | `tones` | Shares of five skin tones from light to dark, such as `[5.4, 4.9, 1.7, .6, .6]` for Europe. Only their ratio counts |
 | `fair` | Share of light-skinned people with hair lighter than dark brown, often with light eyes |
 | `coiled` | Share of dark-skinned people with tightly curled hair |
-| `folded` | Share of people with straight dark hair who have a fold over the inner corner of the eye. Studies count it in 40 to 90% of East Asian groups and 2 to 5% elsewhere ([Shin et al. 2017](https://doi.org/10.1371/journal.pone.0187690)) |
+| `folded` | Share of people with straight dark hair who have a fold over the inner corner of the eye. Studies count it in 40 to 90% of East Asian groups and 2 to 5% elsewhere ([Shin et al. 2017](https://doi.org/10.1371/journal.pone.0187690)). For every ten of them, four more people share their near-black hair, dark eyes and `broad` face |
 
 ```js
 import { definePopulation } from 'parametric-human/population';
@@ -222,7 +222,7 @@ Beards, glasses and bags are as common as people were counted with them:
 
 The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 
-`face` in a recipe holds up to 52 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Two looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A folded eye goes with a plainer lid, shorter eyes that lie further apart, wider cheekbones and a broader, flatter nose, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). It also lies less deep. The amounts for the folded eye are our estimate. Everybody keeps the full spread, so the groups overlap widely. The traits:
+`face` in a recipe holds up to 54 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Three looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A `broad` face has a lower root and bridge of the nose with wider wings, wider cheekbones, and eyes that lie further apart and less deep under a plainer lid, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). A `folded` eye is a little shorter and its lid plainer still. The amounts for these two are our estimate. Everybody keeps the full spread, so the groups overlap widely. The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -235,18 +235,18 @@ The colours of hair, beard and brows are those of youth, and [age](ageing.md) tu
 | Kind of lips | `lip_balance` thin or full upper lip, `lip_bow` flat or peaked, `lip_seam` straight or curved |
 | Brow and eyes | `brow_ridge`, `brow_height`, `brow_tilt`, `eye_distance`, `eye_tilt`, `eye_opening`, `eye_width`, `eye_depth` |
 | Lids | `lid_crease`, `lid_hood` over the lid, `inner_fold` over the inner corner |
-| Hair of the brows | `brow_thickness`, `brow_arch`, `brow_gap` |
+| Hair of the brows | `brow_thickness`, `brow_arch`, `brow_gap`, `brow_slant` with the outer ends low or high |
 | Ears | `ear_size`, `ear_angle` close to the head or standing out, `ear_lobe` |
 | Forehead | `forehead_slope`, `forehead_width` |
-| Skull | `skull_width`, `skull_length` |
+| Skull | `skull_width`, `skull_length`, `skull_fullness` |
 
 ```js
 assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
 ```
 
-Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere. The skull gets up to 10 mm wider over the ears and 14 mm longer at the back. The ears stay in place, so `fitPerson` gives each head its own length and breadth.
+Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere. The skull gets up to 16 mm wider over the ears and 26 mm longer at the back, or as much narrower and shorter, and its rear corners up to 13 mm fuller or flatter. The ears stay in place, so `fitPerson` gives each head its own length, breadth and circumference.
 
-`appearanceOf` also gives everyone a slight expression at rest. Most look calm or friendly, with a hint of a smile, raised brows or open eyes. Some draw their brows together, narrow their eyes or press their lips. These are weights of up to .24 in `morphs`, and a played expression goes on top of them. `skin.lips` sets how red the lips are.
+`appearanceOf` also gives everyone a slight expression at rest. Most look calm or friendly, with a hint of a smile, raised brows or open eyes. Some draw their brows together, narrow their eyes or press their lips. These are weights of up to .22 in `morphs`, and a played expression goes on top of them. `skin.lips` sets how red the lips are.
 
 ### Uneven sides
 
@@ -353,7 +353,7 @@ A number sets all axes of a segment. Factors run from 0.5 to 1.6. Joints, socket
 
 ## How the bases were built
 
-The builder sets arm lengths and shoulder placement from adult measurements. The legs retain MakeHuman’s proportions.
+The builder sets arm lengths, shoulder placement and wrist girth from adult measurements. The legs retain MakeHuman’s proportions.
 
 ### Sources of the bases
 
@@ -361,14 +361,15 @@ The builder sets arm lengths and shoulder placement from adult measurements. The
 | --- | --- | --- |
 | P. de Leva (1996), *Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters*, J. Biomechanics 29(9), 1223–1230, Tables 2 and 4 | 15 women (mean 1.735 m) and 100 men (mean 1.741 m) | Upper arm, forearm, depth of the shoulder joint |
 | [ANSUR II](https://www.openlab.psu.edu/ansur2/) (2012), public data | 975 women and 2,817 men in the US Army who reported their race as White only | Hand length, shoulder breadth, length and breadth of the head, the place of the eyes and nine comparisons with the assembled bases |
+| [Anthropometric Source Book, volume II](https://ntrs.nasa.gov/citations/19790005540) (NASA RP-1024, 1978) | 1,905 women (mean 1.62 m) and 2,420 men (mean 1.77 m) in the US Air Force | Wrist girth. A lean build lies near the 5th percentile, 138 and 162 mm, and a soft one near the 95th, 162 and 192 mm |
 
 The ANSUR II subset follows the population sampled by de Leva. Limb proportions vary across populations. Use [variants](building.md#adding-a-family) for other proportions.
 
-### Target lengths
+### Target measures
 
-The builder reads fixed lengths in metres from each variant’s `proportions` in [`contract.json`](../contract.json). The table gives millimetres at the native stature of 1.745 m.
+The builder reads fixed measures in metres from each variant’s `proportions` in [`contract.json`](../contract.json). The table gives millimetres at the native stature of 1.745 m.
 
-| Length (mm) | Female | Male | Origin |
+| Measure (mm) | Female | Male | Origin |
 | --- | ---: | ---: | --- |
 | Shoulder joint to elbow joint | 276.7 | 282.3 | de Leva 275.1 and 281.7, scaled by stature |
 | Elbow joint to wrist joint | 265.8 | 269.5 | de Leva 264.3 and 268.9, scaled by stature |
@@ -377,6 +378,7 @@ The builder reads fixed lengths in metres from each variant’s `proportions` in
 | Half the breadth between the acromia | 190.9 | 206.3 | ANSUR II regression on stature |
 | Breadth of the head over the ears | 148 | 155 | ANSUR II |
 | Length of the head from the forehead to the back | 190 | 199.5 | ANSUR II |
+| Girth of the wrist at the tip of the bone on the thumb side | 152 | 175 | US Air Force 1967 and 1968, means 150 and 176 |
 
 The joints inside the hand follow [their own proportions](hands.md#proportions). Both bases use ANSUR II hand lengths. Its female sample includes 975 direct measurements, compared with 15 in de Leva’s estimate of 170.1 mm.
 

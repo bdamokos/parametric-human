@@ -67,7 +67,8 @@ function whiteMap(shape, yellow, arcus) {
     // The white thins out over the edge of the cornea. The dark ring goes on
     // over the iris, under the pale ring of age.
     const white = smooth(angle, limit - .034, limit + .034), ring = RIM[1] * (1 - .8 * arcus) * smooth(angle / limit, RIM[0], 1), cover = white + (1 - white) * ring;
-    [[.62, .48, .10, .05], [.562, .468, .85, .30], [.505, .452, .75, .30]].forEach(([far, near, vessel, spread], c) => {
+    // The bare white is grey and warm: between lids and lashes it hardly outshines the skin.
+    [[.50, .405, .10, .05], [.418, .358, .85, .30], [.348, .312, .75, .30]].forEach(([far, near, vessel, spread], c) => {
       out[k + c] = encode(white / max(cover, 1e-4) * (COOL[c] + clear * (1 - COOL[c])) * (far + limbus * (near - far)) * Math.exp(-red * vessel - flush * spread) * (1 - yellow * [.05, .12, .27][c]));
     });
     out[k + 3] = 255 * cover;
@@ -142,8 +143,9 @@ export function filmEye(figure, mesh, shape, live) {
   // The iris follows the pupil, so it is built for the pose at hand.
   function irisLayers(pupil, side) {
     const depth = rho => iris.depth - iris.fall * rho * rho, offset = side ? .37 : 0;
-    // The root of a wide iris stays inside the white.
-    const inside = .985 * Math.sqrt(shape.radius ** 2 - depth(1.3) ** 2) / iris.radius;
+    // The root of a wide iris stays inside the white: rho at .985 of the radius.
+    const bend = iris.fall ** 2, slope = iris.radius ** 2 - 2 * iris.depth * iris.fall, rest = iris.depth ** 2 - (.985 * shape.radius) ** 2;
+    const inside = Math.sqrt((Math.sqrt(slope ** 2 - 4 * bend * rest) - slope) / (2 * bend));
     const rings = [...range(pupil, 1, 24), 1.04, 1.08, 1.2, 1.3].filter(rho => rho < inside);
     if (inside < 1.3) rings.push(inside);
     const disc = lathe(rings, 160, rho => [rho * iris.radius, depth(rho)],

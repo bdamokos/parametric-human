@@ -2,7 +2,7 @@
 // overlap, so they fall short of their shape when speech is fast. Closed lips,
 // a lip on the teeth and a tongue against the palate are gestures of their own:
 // they always arrive, and stay long enough for a film frame to show them.
-import { parseIpa, toIpa } from './phonemes.mjs';
+import { parseIpa, toIpa, visemes } from './phonemes.mjs';
 
 const { abs, max, min } = Math;
 // Quintic, so speed and acceleration start and end at rest.
@@ -12,13 +12,16 @@ const even = (w, start) => start * w / (1 - w + start * w);
 
 const HOLD = .045;      // Longer than one frame at 24 fps.
 const PRESS = .3;       // Pressed lips take this share of their opening to let go of each other,
-const SHUT = .065;      // so they meet this long before they part, or HOLD where sounds crowd.
+const SHUT = .065;      // so they meet this long before they part, or HOLD where sounds crowd
+const BRIEF = .1;       // and after a vowel up to this long, which would go under.
+const STRESSED = .7;    // Closing may take this share of a stressed vowel, and all of another.
+const SHARED = .035;    // Seconds that lips closing beside a vowel take from its time to open.
 const LOOKAHEAD = .3;   // Rounding starts this early, if nothing stands in its way.
 const MERGE = .1;       // Lips that close twice within this time stay closed.
 // Lips reach their peak speed at 17 times their travel per second on the way in and
 // at 13 on the way out (lower lip, Huber and Chandrasekaran 2006, PMC3454449).
 const CLOSE = .11, OPEN = .14;
-const QUICK = .1, HISS = .04; // The least time lips take next to a vowel, and next to s or sh.
+const QUICK = .06, HISS = .04; // The least time lips take next to a vowel, and next to s or sh.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
 export const SPEECH_EFFORTS = Object.freeze({
@@ -38,7 +41,6 @@ const groups = {
   round: { lead: .1, lag: .08, size: 3 },  // pucker, funnel, narrow
   body: { lead: .08, lag: .05, size: 3 },  // tongue low, back, palatal
 };
-const visemes = { sil: ',', PP: 'm', FF: 'f', TH: 'θ', DD: 'd', kk: 'k', CH: 'ʃ', SS: 's', nn: 'n', RR: 'ɹ', aa: 'a', E: 'ɛ', I: 'i', O: 'o', U: 'u' };
 
 const EVERYDAY = .45;   // How far everyday lips go from hardly moving to fully rounded, less for open vowels.
 const mix = (from, to, share) => from.map((x, i) => x + (to[i] - x) * share);
@@ -48,10 +50,10 @@ function vowelShape([open, back, round], careful) {
     // Rounded lips close in over the jaw, less so the lower it is: ɒ stays open. In
     // running speech they come forward little at the back, and more at the front,
     // where lips alone part y from i.
-    jaw: [.05 + .33 * open + .03 * round + .07 * spread],
-    lips: [.8 * spread, .2 + .1 * spread - .15 * round, .06 + .3 * spread - .06 * round, 0],
+    jaw: [.05 + .33 * open * (1 - .25 * round) + .03 * round + .07 * spread],
+    lips: [.8 * spread, .2 + .1 * spread - .15 * round, .06 + .3 * spread + .16 * open * (1 - round) - .06 * round, 0],
     // A careful speaker rounds them fully: small and far forward in u, open in ɒ.
-    round: mix([(.7 - .3 * back) * (1 - .5 * open), .02 + .3 * open, .1 + .15 * open], [.9 - .25 * open, .4 + .1 * open, .3 - .3 * open], careful + (1 - careful) * EVERYDAY * (1 - open)).map(x => x * round),
+    round: mix([(.6 - .2 * back) * (1 - .5 * open), .12 + .2 * open, .1 + .15 * open], [.85 - .15 * open, .25 + .15 * open, .2 - .2 * open], careful + (1 - careful) * EVERYDAY * (1 - .3 * open)).map(x => x * round),
     body: [ease((open - .3) / .7), back * (1 - .55 * open), (1 - back) * (1 - open) ** 2],
   };
 }
@@ -120,24 +122,35 @@ function soundsOf(segments, notation) {
   return sounds;
 }
 
+// When the contact of a sound lets go.
+const letsGo = ({ start, end, until, burst }) => burst ?? start + (end - start) * until;
+
 function averages(sounds, { jaw, lips, round, slow }) {
   const careful = max(0, round - 1), accented = new Set(sounds.filter(s => s.stress === 2).map(s => s.word));
   const out = {};
   for (const [name, { lead, lag, size }] of Object.entries(groups)) {
     const keys = [];
-    for (const sound of sounds) {
+    for (const [i, sound] of sounds.entries()) {
+      const past = sounds[i - 1];
       let values, weight = 1;
       if (sound.pause) {
         values = { jaw: [.03], lips: [0, .1, 0, 0] }[name] ?? Array(size).fill(0);
         weight = max(.1, min(1, (sound.end - sound.start) / .25));
       } else if (sound.vowel) {
-        values = vowelShape(sound.vowel, careful)[name];
+        // The lips round for the end of a diphthong from its start.
+        const [open, back, round] = sound.vowel, next = sounds[i + 1], glides = next?.vowel && !next.glide && next.word === sound.word && next.start === sound.end;
+        values = vowelShape([open, back, glides ? max(round, .6 * next.vowel[2]) : round], careful)[name];
         weight = sound.glide ? sound.vowel[2] ? 2 : .8 : sound.symbol === 'ə' ? .6 : 1;
         // Stressed syllables open further, and the rest of their word less.
         const accent = sound.stress === 2 ? 1.12 : sound.stress === 1 || !accented.has(sound.word) ? 1 : .85;
-        // A short vowel has no time to open (Lindblom 1963).
-        const time = 1 - .5 * Math.exp((sound.start - sound.end) / .06);
-        if (name === 'jaw') values = values.map(x => x * accent * time * sound.level * jaw);
+        // A short vowel has no time to open (Lindblom 1963),
+        // and lips that close beside it take some of what it has. Between two
+        // closures they have to turn back on the way, most of all without stress. The
+        // shares lean on 493 such vowels of 20 people in BEAT (Liu et al. 2022).
+        const shuts = (past?.lips === 'seal') + (next?.lips === 'seal'), long = sound.end - sound.start;
+        const time = 1 - .5 * Math.exp(-max(0, long - SHARED * shuts) / .06), turn = shuts < 2 ? 1 : 1 - Math.exp(-(((sound.end - min(letsGo(past), sound.end)) / (sound.stress === 2 ? .11 : .17)) ** 2));
+        if (name === 'jaw') values = values.map(x => x * accent * min(time, turn) * sound.level * jaw);
+        if (name === 'lips') values = values.map(x => x * turn);
         if (name === 'round' && sound.round) values = [max(values[0], .7 * sound.round), values[1], values[2]];
       } else {
         const shape = consonantShape(sound, careful)[name];
@@ -147,7 +160,10 @@ function averages(sounds, { jaw, lips, round, slow }) {
       }
       if (name === 'lips') values = values.map(x => x * lips);
       if (name === 'round') values = values.map(x => x * lips * min(1, round));
-      keys.push({ start: sound.start, end: sound.end, values, weight });
+      // A mouth that was shut opens with the release, and is open after a third of the vowel.
+      // It hurries out of an s or sh too when it has to close again.
+      const shut = past?.lips === 'seal', opens = sound.vowel && (shut || past?.teeth && sounds[i + 1]?.lips === 'seal');
+      keys.push({ start: opens && shut ? min(sound.start, letsGo(past)) : sound.start, end: sound.end, values, weight, ...opens && name !== 'round' && { lag: max(.02, (sound.end - sound.start) / 3) } });
     }
     // The mouth rests before the first sound and after the last.
     const rest = { values: Array(size).fill(0), weight: 1 };
@@ -156,8 +172,10 @@ function averages(sounds, { jaw, lips, round, slow }) {
     const track = { from: [], to: [], weight: keys.map(key => key.weight), values: keys.map(key => key.values) };
     for (let i = 1; i < keys.length; i++) {
       track.from.push(max(keys[i - 1].end - lead * slow, keys[i].start - LOOKAHEAD));
-      track.to.push(keys[i].start + lag * slow);
+      track.to.push(keys[i].start + min(lag, keys[i].lag ?? lag) * slow);
     }
+    // Nothing arrives after what follows it.
+    for (let i = track.to.length - 1; i > 0; i--) track.to[i - 1] = min(track.to[i - 1], track.to[i]);
     out[name] = track;
   }
   return out;
@@ -171,21 +189,24 @@ function gestures(sounds, wanted, slow, attack, release, { room = () => Infinity
   const list = [];
   let voiced = true;
   for (const [i, sound] of sounds.entries()) {
-    const [kind, depth = 1] = wanted(sound) ?? [];
+    const past = sounds[i - 1], [kind, depth = 1] = wanted(sound) ?? [];
     if (!kind) {
       voiced ||= Boolean(sound.vowel) || Boolean(sound.pause);
       continue;
     }
-    const length = sound.end - sound.start, last = list.at(-1);
-    const before = i ? room(sounds[i - 1]) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1]) : Infinity;
-    // A hiss is loud to its end.
-    const hiss = before < Infinity && sounds[i - 1].teeth, at = sound.start - (hiss ? 0 : .01);
-    const until = sound.burst ?? max(sound.start + length * sound.until, hiss ? at + HOLD : -Infinity);
+    const last = list.at(-1);
+    const before = i ? min(room(past), kind === 'seal' && past.tongue && !past.lips ? max(HISS, .5 * (past.end - past.start)) : Infinity) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1]) : Infinity;
+    const brief = kind === 'seal' && Boolean(past?.vowel) && sound.start - past.start <= BRIEF;
+    // A hiss is loud to its end, and a short vowel needs all of its time.
+    const hiss = before < Infinity && past.teeth, at = sound.start + (hiss ? 0 : brief ? .005 : -.01);
+    // Lips that close too early cut off an ng or l, so there they part later instead.
+    const sounding = kind === 'seal' && past?.tongue && !past.teeth && !past.lips;
+    const until = max(letsGo(sound), sounding || hiss && sound.burst === undefined ? at + HOLD : -Infinity);
     if (last?.kind === kind && !voiced && at - last.until < MERGE) {
       last.until = max(last.until, until);
       last.depth = max(last.depth, depth);
       last.release = min(after, sound.release ?? release * slow);
-    } else list.push({ kind, depth, at: kind === 'seal' ? min(at, until - HOLD) : at, until, hiss, attack: min(before, attack * slow), release: min(after, sound.release ?? release * slow) });
+    } else list.push({ kind, depth, brief, least: before < Infinity ? sound.start - .1 * before : -Infinity, at: kind === 'seal' ? min(at, until - HOLD) : at, until, hiss, attack: min(before, past?.vowel && past.stress ? max(QUICK, STRESSED * before) : Infinity, attack * slow), release: min(after, sound.release ?? release * slow) });
     voiced = false;
   }
   // Least movement that keeps the order: pool neighbours that overlap.
@@ -196,19 +217,20 @@ function gestures(sounds, wanted, slow, attack, release, { room = () => Infinity
     g.half = half;
     if (before) offset += before.half + half + (before.kind === g.kind ? REOPEN : CROSS);
     g.offset = offset;
-    pools.push({ sum: (g.at + g.until) / 2 - offset, size: 1 });
-    while (pools.length > 1 && pools.at(-2).sum / pools.at(-2).size > pools.at(-1).sum / pools.at(-1).size) {
-      const { sum, size } = pools.pop();
-      pools.at(-1).sum += sum;
-      pools.at(-1).size += size;
+    // Closed lips are heard, so a neighbour makes most of the way.
+    const weight = g.kind === 'seal' ? 4 : 1;
+    pools.push({ sum: weight * ((g.at + g.until) / 2 - offset), weight, size: 1 });
+    while (pools.length > 1 && pools.at(-2).sum / pools.at(-2).weight > pools.at(-1).sum / pools.at(-1).weight) {
+      const last = pools.pop();
+      for (const key in last) pools.at(-1)[key] += last[key];
     }
   });
-  const centres = pools.flatMap(({ sum, size }) => Array(size).fill(sum / size));
+  const centres = pools.flatMap(({ sum, weight, size }) => Array(size).fill(sum / weight));
   list.forEach((g, i) => Object.assign(g, { at: centres[i] + g.offset - g.half, until: centres[i] + g.offset + g.half }));
   const share = (a, b) => a.kind === b.kind && !dips ? 2 : 1;
   list.forEach((g, i) => {
     const before = list[i - 1];
-    if (g.kind === 'seal' && !g.hiss) g.at = min(g.at, max(g.until - SHUT, before ? before.until + (before.kind === 'seal' ? REOPEN : CROSS) : -Infinity));
+    if (g.kind === 'seal' && !g.hiss) g.at = min(g.at, max(g.until - (g.brief ? HOLD : SHUT), g.least, before ? before.until + (before.kind === 'seal' ? REOPEN : CROSS) : -Infinity));
   });
   list.forEach((g, i) => {
     const before = list[i - 1], next = list[i + 1], press = g.kind === 'seal' ? PRESS : 0;
@@ -279,7 +301,7 @@ export function planSpeech(segments, { effort = 'normal', notation = 'ipa' } = {
   const chosen = effortOf(effort), sounds = soundsOf(segments, notation);
   const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }) => lips ? Infinity : vowel ? max(QUICK, end - start) : teeth ? max(HISS, .5 * (end - start)) : Infinity });
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
-  const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07);
+  const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07, { room: ({ vowel, start, end }) => vowel ? max(.05, .5 * (end - start)) : Infinity });
   return {
     start: sounds[0]?.start ?? 0, end: sounds.at(-1)?.end ?? 0,
     tracks: averages(sounds, chosen), gestures: { lips, tongue, teeth, clicks: clickMoves(sounds) }, ...phrasing(sounds),
@@ -331,13 +353,14 @@ export function sampleViseme(timeline, t) {
   const free = (1 - seal) * (1 - bite), flat = 1 - min(1, pucker + funnel);
   // The tongue comes out between the lips only once they let go.
   if (tongue.dental) tongue.dental *= free;
-  // The upper lip rises a little off a bitten lower lip, so that the teeth show in f and v.
-  const raise = upper * free * flat + .1 * bite;
+  const raise = upper * free * flat;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
   const shut = even(seal, .25), bitten = even(bite, .2);
+  // Everyday p, b and m roll the lips in. Pressing them hard would raise the corners
+  // and fold the cheeks.
   const morphs = {
     jaw_open: jaw * (1 - .93 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
-    expr_lip_seal: 1 - (1 - shut) * (1 - narrow * (1 - .8 * bite)), expr_lip_press: .35 * seal ** 3, expr_lip_roll: .3 * seal ** 3 * flat, expr_lip_tuck: bitten,
+    expr_lip_seal: 1 - (1 - shut) * (1 - narrow * (1 - .8 * bite)), expr_lip_press: .15 * seal ** 3, expr_lip_roll: .5 * seal ** 3 * flat, expr_lip_tuck: bitten,
     expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: part * free, expr_lower_lip_depress: lower * free * flat,
     expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
     expr_lip_pucker: pucker * (1 - .7 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),

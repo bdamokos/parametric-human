@@ -216,7 +216,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
   }
 
   function sample(t, state = {}) {
-    const { pose: given = {}, face = {}, stance = true, mixer, layers } = state;
+    const { pose: given = {}, face = {}, stance = true, apart = 0, mixer, layers } = state;
     const mask = state.owned && channelMask(state.owned);
     const owned = (name, at = t) => Math.max(mask?.(name) ?? 0, mixer?.owned(name, at) ?? 0);
     const gain = motion(finite(t), 'glance'), still = motion(t, 'stance'), view = attention.sample(t);
@@ -255,7 +255,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       const { load, moving, ahead } = stanceAt(t), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
       lean.x = stride * weight + (standing ? own * (left.x + right.x) / 2 : 0) + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
-      lean.z = along * weight + (standing ? own * (left.z + right.z) / 2 : 0) + free * (ahead + drift.z - .9 * hips.z - .006 * moving);
+      lean.z = along * weight + (standing ? own * (left.z + right.z) / 2 : 0) + free * (ahead + drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
       if ((standing ? own : free) && typeof legs === 'object') {
         // The hips lead. The one over the free leg drops and comes forward.
         // The spine curves back the other way, so the head stays over the
@@ -272,7 +272,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
         trunk.twist = -1.6 * after + own * (standing?.chest ?? 0);
         if (!given.armShare) pose.armOffset = looseArms(vary, free, push, breath, own, standing?.arms);
       } else trunk.side = -38 * stride * weight;
-      const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 * own * own : 0),
+      const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 * own * own : 0), apart: free * apart,
         ...standing && { feet: { left: placed(left, own), right: placed(right, own) } } });
       if (standing ? own : free) {
         stand = { y, low: own * (standing?.low ?? 0), joints: { ...limbs, ...hipped && { pelvis: hipped } } };

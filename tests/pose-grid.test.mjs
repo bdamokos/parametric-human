@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { poseGrid } from '../src/shared/pose-grid.mjs';
+import { finish, poseGrid, unsolved } from '../src/shared/pose-grid.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' is not ' + b);
 
@@ -48,4 +48,17 @@ test('work done ahead is taken up where it was left', () => {
   assert.equal(grid.solved, 3);
   assert.equal(steps, 30);
   assert.deepEqual(grid.blend([1], [0]), [1]);
+});
+
+// A pose to get ready for may assemble or pose somebody else, who looks for
+// missing shapes too. That ended the search around it with an error.
+test('a search for missing shapes goes on after another one within it', () => {
+  const [outer, inner] = [0, 1].map(() => poseGrid([[1]], ([v]) => [v]));
+  const missing = unsolved(() => {
+    finish(inner.ready([1]));
+    outer.blend([1], [0]);
+  });
+  assert.equal(inner.solved, 1);
+  assert.equal(outer.solved, 0);
+  assert.equal(missing.length, 1);
 });

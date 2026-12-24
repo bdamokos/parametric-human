@@ -18,6 +18,20 @@ export function finish(work) {
   }
 }
 
+// What a call hands back, which may take short steps to make.
+export function* made(work) {
+  return typeof work?.next === 'function' ? yield* work : work;
+}
+
+// The rows of a picture, some fifty thousand texels at a time.
+export function* rows(height, visit, width = height) {
+  const most = Math.max(1, Math.floor(49152 / width));
+  for (let y = 0; y < height; y++) {
+    if (y && y % most === 0) yield;
+    visit(y);
+  }
+}
+
 // Remembers what a job waits for until that has settled.
 function waits(job, promise) {
   const until = job.until = promise.then(() => { if (job.until === until) job.until = null; });
@@ -189,11 +203,23 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
 // what rests on it has to wait and can be spared: `incomplete` tells.
 export const incomplete = () => Boolean(wanted?.size);
 export function unsolved(run) {
+  const before = wanted;
   wanted = new Map();
   try {
     run();
     return [...wanted.values()].flatMap(jobs => [...jobs.values()]);
   } finally {
-    wanted = null;
+    wanted = before;
+  }
+}
+// The same for work in short steps. Whatever happens between them is not asked for.
+export function* asking(work) {
+  const jobs = new Map();
+  for (;;) {
+    let step;
+    wanted = jobs;
+    try { step = work.next(); } finally { wanted = null; }
+    if (step.done) return [...jobs.values()].flatMap(jobs => [...jobs.values()]);
+    yield step.value;
   }
 }

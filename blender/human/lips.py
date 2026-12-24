@@ -173,10 +173,15 @@ class Chart:
         return out
 
 
-def write(obj, plane):
-    """Store the chart as a second UV set. Skin beyond its reach sits at (9, 9)."""
+def flat(plane):
+    """The chart as texture coordinates. Skin beyond its reach sits at (9, 9)."""
     near = (np.hypot(*plane[:, :2].T) < .25*(1+58/SPAN)) & (plane[:, 2] < 1e-6)
-    uv = np.where(near[:, None], .5+plane[:, :2], 9)
+    return np.where(near[:, None], .5+plane[:, :2], 9)
+
+
+def write(obj, plane):
+    """Store the chart as a second UV set."""
+    uv = flat(plane)
     corners = np.empty(len(obj.data.loops), int)
     obj.data.loops.foreach_get('vertex_index', corners)
     layer = obj.data.uv_layers.get('Lips') or obj.data.uv_layers.new(name='Lips', do_init=False)

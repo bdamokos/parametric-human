@@ -26,15 +26,16 @@ function turned(open, swing, turn, across, along, sign) {
 
 // `legs` comes from measureLegs, or is a bare length: then the knees stay
 // straight and the pelvis level. `ease` is how far, in metres, the pelvis
-// stays below the height that would lock a knee. `feet` gives each foot a
-// place of its own, as { left, right } with { x, y, z, turn, across, along }:
-// metres from where it stands at rest, degrees turned to the left, and how the
-// ground under it rises to its left and to its front. It needs measured legs.
-export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, feet = {} } = {}) {
+// stays below the height that would lock a knee. `apart` is how far the left
+// foot stands ahead of the right one. `feet` gives each foot a place of its
+// own, as { left, right } with { x, y, z, turn, across, along }: metres from
+// where it stands at rest, degrees turned to the left, and how the ground under
+// it rises to its left and to its front. It needs measured legs.
+export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, apart = 0, feet = {} } = {}) {
   const measured = typeof legs === 'object';
   const parts = [['l', 1], ['r', -1]].map(([name, sign]) => {
     const { thigh, shank } = measured ? legs : { thigh: straight.thigh * legs, shank: straight.shank * legs };
-    let dx = x, dy = 0, dz = z, turn = 0, across = 0, along = 0;
+    let dx = x, dy = 0, dz = z - sign * apart / 2, turn = 0, across = 0, along = 0;
     if (measured) {
       const foot = feet[sign > 0 ? 'left' : 'right'];
       const hip = legs.hips[name], moved = tilt(hip, pelvis);
@@ -135,6 +136,13 @@ export function joinBody(joints, body, share) {
   return out;
 }
 
+// How far on the way there somebody is, from 0 to 1. The last fifth of a second
+// brings the arms to rest, also where they push each other aside to the end.
+function arriving(since, seconds) {
+  const last = Math.min(.2, seconds / 2), u = clamp(since, 0, seconds), over = Math.max(0, u - seconds + last);
+  return (u - over * over / (2 * last)) / (seconds - last / 2);
+}
+
 // What the hands do at this moment. The figure goes from one way to the next,
 // lets the arms hang in between and stays for about half a minute. `way` holds
 // one of them. `free` from 1 to 0 lets go. `stir` from 0 to 1 moves the hands a
@@ -145,7 +153,7 @@ export function sampleWays({ ways, first, every }, t, { way, load, free = 1, sti
   const k = Math.floor(t / every + .5), since = t - (k - .5) * every, before = at(k - 1), now = at(k);
   if (n < 2) return null;
   if (before && since < before.leaves) return sampleHandUse(before, up(before), load, since / before.leaves);
-  return now && sampleHandUse(now, up(now) * clamp((since - (before?.leaves ?? 0) - now.lead) / now.seconds, 0, 1), load);
+  return now && sampleHandUse(now, up(now) * arriving(since - (before?.leaves ?? 0) - now.lead, now.seconds), load);
 }
 
 const soft = x => { const u = clamp(x, 0, 1); return u * u * u * (10 + u * (6 * u - 15)); };
