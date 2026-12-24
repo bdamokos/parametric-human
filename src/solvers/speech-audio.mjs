@@ -1,7 +1,7 @@
 // Speech from plain audio, without a recogniser. With the words at hand, their
 // sounds are fitted to the recording. Without them, loudness and colour of the
 // sound give an approximate mouth.
-import { parseIpa } from './phonemes.mjs';
+import { parseIpa, visemes } from './phonemes.mjs';
 
 const { log10, max, min, PI } = Math;
 const STEP = .01, SIZE = 512, RATE = 16000;
@@ -101,11 +101,79 @@ function shapeOf({ vowel }, kind) {
   return { ...kinds[kind], open: [-20 + 35 * open - 12 * open * open, 8], front: [-2 - 12 * open - 20 * back * (1 - .5 * open), 8] };
 }
 
+// Without a firm price on odd lengths a sound that fits badly is skipped in two
+// frames, and all that follow slip.
+const oddness = (length, expected) => 11 * Math.log(length / expected) ** 2;
+
+// The cheapest split of `count` frames. `sumOf(n)` adds up what sound n costs from
+// frame to frame.
+function split(sounds, sumOf, expected, count) {
+  const longest = 60;
+  let best = new Float64Array(count + 1).fill(Infinity);
+  best[0] = 0;
+  const back = [];
+  sounds.forEach((sound, n) => {
+    const next = new Float64Array(count + 1).fill(Infinity), from = new Int32Array(count + 1), sum = sumOf(n);
+    back.push(from);
+    if (sound.pause) {
+      // A pause may last any time, so it starts wherever that was cheapest so far.
+      for (let t = 0, k = 0; t <= count; t++) {
+        if (best[t] - sum[t] <= best[k] - sum[k]) k = t;
+        next[t] = best[k] + sum[t] - sum[k];
+        from[t] = k;
+      }
+      best = next;
+      return;
+    }
+    const length = Float64Array.from({ length: longest + 1 }, (_, d) => oddness(d, expected[n]));
+    for (let t = 0; t <= count; t++) for (let d = 2; d <= min(longest, t); d++) {
+      const cost = best[t - d] + sum[t] - sum[t - d] + length[d];
+      if (cost < next[t]) {
+        next[t] = cost;
+        from[t] = t - d;
+      }
+    }
+    best = next;
+  });
+  const cuts = [count];
+  for (let n = sounds.length - 1; n >= 0; n--) cuts.unshift(back[n][cuts[0]]);
+  return cuts;
+}
+
+// The same near the times that the sounds have: a cut moves by up to `REACH`
+// frames, and `DRIFT` of them cost 1. Work and memory grow with the length only.
+const REACH = 10, DRIFT = 3;
+function nudge(sounds, sumOf, expected, count) {
+  const wanted = [...sounds.map(({ start }) => start), sounds.at(-1).end].map(t => t / STEP + .5), steps = Array.from({ length: 2 * REACH + 1 }, (_, i) => i - REACH), back = [];
+  const placeOf = (n, step) => Math.round(wanted[n]) + step, priceOf = (n, step) => (((placeOf(n, step) - wanted[n]) / DRIFT) ** 2);
+  let best = steps.map(step => placeOf(0, step) < 0 ? Infinity : priceOf(0, step));
+  sounds.forEach((sound, n) => {
+    const sum = sumOf(n), from = [];
+    best = steps.map((step, k) => {
+      const to = placeOf(n + 1, step);
+      let least = Infinity;
+      if (to <= count) steps.forEach((step, j) => {
+        const at = placeOf(n, step), cost = to > at ? best[j] + sum[to] - sum[at] + (sound.pause ? 0 : oddness(to - at, expected[n])) : Infinity;
+        if (cost < least) [least, from[k]] = [cost, j];
+      });
+      return least + priceOf(n + 1, step);
+    });
+    back.push(from);
+  });
+  let k = best.indexOf(min(...best));
+  if (best[k] === Infinity) return;
+  const cuts = [placeOf(sounds.length, steps[k])];
+  for (let n = sounds.length - 1; n >= 0; n--) cuts.unshift(placeOf(n, steps[k = back[n][k]]));
+  return cuts;
+}
+
 // Where each sound of a known sentence lies in the recording: the split with
-// the least total cost, in three rounds that adapt to the voice.
-function align(sounds, frames, room) {
-  const count = frames.length, longest = 60, talk = sounds.map(kindOf);
-  const expected = talk.map((kind, n) => usual[kind] * (1 + .6 * (sounds[n].long ?? 0)) * (sounds[n].stress === 2 ? 1.2 : 1) / STEP);
+// the least total cost, in three rounds that adapt to the voice. With `near`,
+// the sounds have times already and only move a little. Returns the cuts between
+// them in seconds.
+function align(sounds, frames, room, near = false) {
+  const count = frames.length, talk = sounds.map(kindOf);
+  const expected = talk.map((kind, n) => near ? max(1, (sounds[n].end - sounds[n].start) / STEP) : usual[kind] * (1 + .6 * (sounds[n].long ?? 0)) * (sounds[n].stress === 2 ? 1.2 : 1) / STEP);
   // A room is never quite silent: its pauses are as loud as the quietest frames.
   const hush = { ...kinds.pause, loud: [max(kinds.pause.loud[0], room + 1), min(9, max(3, -20 - room))] };
   const shapes = sounds.map((sound, n) => sound.pause ? hush : shapeOf(sound, talk[n]));
@@ -123,36 +191,10 @@ function align(sounds, frames, room) {
         sum[t + 1] = sum[t] + cost;
       });
     });
-    let best = new Float64Array(count + 1).fill(Infinity);
-    best[0] = 0;
-    const back = [];
-    sounds.forEach((sound, n) => {
-      const next = new Float64Array(count + 1).fill(Infinity), from = new Int32Array(count + 1), sum = sums[same[n]];
-      back.push(from);
-      if (sound.pause) {
-        // A pause may last any time, so it starts wherever that was cheapest so far.
-        for (let t = 0, k = 0; t <= count; t++) {
-          if (best[t] - sum[t] <= best[k] - sum[k]) k = t;
-          next[t] = best[k] + sum[t] - sum[k];
-          from[t] = k;
-        }
-        best = next;
-        return;
-      }
-      // Without a firm price on odd lengths a sound that fits badly is skipped
-      // in two frames, and all that follow slip.
-      const length = Float64Array.from({ length: longest + 1 }, (_, d) => 11 * Math.log(d / expected[n]) ** 2);
-      for (let t = 0; t <= count; t++) for (let d = 2; d <= min(longest, t); d++) {
-        const cost = best[t - d] + sum[t] - sum[t - d] + length[d];
-        if (cost < next[t]) {
-          next[t] = cost;
-          from[t] = t - d;
-        }
-      }
-      best = next;
-    });
-    cuts = [count];
-    for (let n = sounds.length - 1; n >= 0; n--) cuts.unshift(back[n][cuts[0]]);
+    if (near) {
+      cuts = nudge(sounds, n => sums[same[n]], expected, count);
+      if (!cuts) return;
+    } else cuts = split(sounds, n => sums[same[n]], expected, count);
     // How far this voice lies from the usual one, held back where little was heard.
     voice = {};
     sounds.forEach((_, n) => {
@@ -164,7 +206,8 @@ function align(sounds, frames, room) {
     });
     for (const own of Object.values(voice)) for (const name in own) own[name] = own[name][0] / own[name][1];
   }
-  return sounds.map((sound, n) => ({ phoneme: sound.pause ? sound.final ? '.' : ',' : sound.text, word: sound.word, stress: sound.stress, start: cuts[n] * STEP, end: cuts[n + 1] * STEP }));
+  // A frame lies around its time, so a cut lies half a step before the next one.
+  return cuts.map(cut => (cut === count ? count : max(0, cut - .5)) * STEP);
 }
 
 // Without words: silence, hiss and vowels between /i/, /a/ and /u/. It cannot
@@ -212,6 +255,24 @@ function burstOf(samples, rate, { start, end }, hum, next) {
   return k < stop ? from + (k - 3) * BEAT : undefined;
 }
 
+// Engines and aligners are often some hundredths of a second late, some always and
+// some only at m or b. Move each border to where the recording has it.
+function settle(segments, { frames, room }, shift) {
+  const sounds = [], places = [], pause = (start, end) => sounds.push({ symbol: 'sil', pause: true, start, end });
+  let clock = 0;
+  for (const { phoneme = '', viseme, start, end } of segments) {
+    const parts = end > start ? parseIpa(viseme === undefined ? phoneme.replace(/[ˈˌ']/g, '') : visemes[viseme] ?? '') : [];
+    if (parts.length && start - shift > clock + STEP) pause(clock, start - shift);
+    const first = sounds.length, length = (end - start) / parts.length;
+    parts.forEach((part, i) => sounds.push({ ...part, start: start - shift + i * length, end: start - shift + (i + 1) * length }));
+    if (parts.length) clock = end - shift;
+    places.push([first, sounds.length]);
+  }
+  if (frames.length * STEP > clock + STEP) pause(clock, frames.length * STEP);
+  const cuts = sounds.length && align(sounds, frames, room, true);
+  return cuts ? segments.map((segment, i) => ({ ...segment, start: cuts[places[i][0]] + shift, end: cuts[places[i][1]] + shift })) : segments;
+}
+
 function withBursts(segments, samples, rate, shift) {
   return segments.map((segment, i) => {
     const text = segment.viseme === 'PP' ? 'p' : segment.phoneme ?? '', next = segments[i + 1];
@@ -228,9 +289,9 @@ function withBursts(segments, samples, rate, shift) {
 export function hearSpeech(samples, { sampleRate, ipa, segments, start = 0 } = {}) {
   if (!(sampleRate >= 8000)) throw new RangeError('Expected a sampleRate of 8000 or more');
   if (!samples?.length) throw new TypeError('Expected audio samples');
-  if (segments) return withBursts(segments, samples, sampleRate, start);
   if (ipa !== undefined && samples.length > LONGEST * sampleRate) throw new RangeError(`A text can be fitted to ${LONGEST} s of sound at most. Cut the recording in a pause, and pass each part with its own text and its \`start\``);
-  const { frames, room, spoken } = listen(samples, sampleRate);
+  const heard = listen(samples, sampleRate), { frames, room, spoken } = heard;
+  if (segments) return withBursts(spoken ? settle(segments, heard, start) : segments, samples, sampleRate, start);
   if (ipa === undefined) return (spoken ? guess(frames, room) : [{ phoneme: ',', start: 0, end: frames.length * STEP }]).map(s => ({ ...s, start: s.start + start, end: s.end + start }));
   const said = parseIpa(ipa), sounds = said.flatMap((sound, i) => i && sound.word !== said[i - 1].word && !sound.pause && !said[i - 1].pause
     ? [{ symbol: 'sil', pause: true, word: sound.word }, sound] : [sound]);
@@ -238,6 +299,7 @@ export function hearSpeech(samples, { sampleRate, ipa, segments, start = 0 } = {
   if (!sounds.at(-1).pause) sounds.push({ symbol: 'sil', pause: true });
   // Every sound takes two frames or more.
   if (2 * sounds.filter(({ pause }) => !pause).length > frames.length) throw new RangeError('The recording is too short for its text');
-  const timed = align(sounds, frames, room).map(s => ({ ...s, start: s.start + start, end: s.end + start })).filter(s => s.end > s.start || s.phoneme === '.');
+  const cuts = align(sounds, frames, room);
+  const timed = sounds.map((sound, n) => ({ phoneme: sound.pause ? sound.final ? '.' : ',' : sound.text, word: sound.word, stress: sound.stress, start: cuts[n] + start, end: cuts[n + 1] + start })).filter(s => s.end > s.start || s.phoneme === '.');
   return withBursts(timed, samples, sampleRate, start);
 }

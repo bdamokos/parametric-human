@@ -4,14 +4,16 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import test from 'node:test';
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { assembleChild, childAges, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, prepareChild, pressButton } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { fitPerson } from 'parametric-human/population/bodies';
-import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { createAid, moveAid, strapIn } from 'parametric-human/props/aids';
+import { createGarmentMotion, evaluateLocomotionPose, evaluateRide, fitRider, planFootsteps, planPush, rideAlong, samplePushedThing } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+import { chartAt } from '../src/mouth/lips.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const file = age => join(folder, 'child_' + String(age).padStart(2, '0') + '.glb');
@@ -109,6 +111,19 @@ test('the brows of a child at rest rise from the nose to the arch', { skip: with
   child.dispose();
 });
 
+// The lower lip comes forward to meet the upper one. A ridge beside the mouth looks like a scar.
+test('the skin above the upper lip stays smooth where a child at rest closes the mouth', { skip: without(4) }, async () => {
+  const child = assembleChild(await loadChild(file(4)), { level: 'preview' }), skin = child.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { attributes: { normal, uv1 }, morphAttributes } = skin.geometry, turn = morphAttributes.normal[skin.morphTargetDictionary.calm], turns = [], n = new Vector3(), d = new Vector3();
+  for (let i = 0; i < uv1.count; i++) {
+    const [far, , up] = chartAt(uv1, i) ?? [];
+    if (far > .5 && far < 14 && up > 0) turns.push(n.fromBufferAttribute(normal, i).angleTo(d.fromBufferAttribute(turn, i).add(n)) * 180 / Math.PI);
+  }
+  assert.ok(turns.length > 400, turns.length + ' points');
+  assert.ok(Math.max(...turns) < 35, 'the skin turns by ' + Math.max(...turns) + ' degrees');
+  child.dispose();
+});
+
 test('a lost tooth leaves one gap, on its own side of its own jaw', { skip: without(7) }, async () => {
   const base = await loadChild(file(7)), whole = assembleChild(base);
   for (const lostTooth of ['upper_left', 'lower_right']) {
@@ -187,4 +202,42 @@ test('a child and an adult walk hand in hand', { skip: without(7) || without(10)
   }
   left.dispose();
   right.dispose();
+});
+
+// The straps follow the clothes as a skin of their own, which no pose of the child draws anew.
+test('the harness of a pushchair lies on the jacket of its rider all the way', { skip: without(2) || without(13) }, async () => {
+  const child = assembleChild(await loadChild(file(2)), { outfit: 'jacket', level: 'crowd' }), pusher = assembleChild(await loadChild(file(13)), { level: 'crowd' });
+  const plan = planPush({ skeleton: pusher.skeleton, thing: 'pushchair', load: 14, route: [[0, 0], [0, 3], [2, 3]] }), chair = createAid(plan.thing, { level: 'preview' });
+  const fit = fitRider(child, plan.thing, { slouch: .4 }), way = rideAlong(plan), ray = new Raycaster(), p = new Vector3(), back = new Vector3();
+  const jacket = child.lod[0].filter(mesh => mesh.material.name === 'Garment_top');
+  const ride = t => {
+    const thing = samplePushedThing(plan, t);
+    moveAid(chair, thing);
+    evaluateRide(child, fit, way, t, { thing });
+    chair.updateMatrixWorld(true);
+  };
+  ride(0);
+  strapIn(chair, child);
+  assert.equal(chair.getObjectByName('harness').visible, false, 'the empty harness still lies under the child');
+  const straps = chair.getObjectByName('harness_worn_webbing'), belt = chair.getObjectByName('harness_worn'), seen = [];
+  const { position, normal } = straps.geometry.attributes;
+  for (let i = 0; i < position.count; i++) if (position.getY(i) > .66 && position.getY(i) < .80 && normal.getZ(i) > .5) seen.push(i);
+  assert.ok(seen.length > 50, 'no straps in front of the chest');
+  const slots = Array.from({ length: position.count }, (_, i) => i).filter(i => position.getY(i) > .7 && position.getZ(i) < -.1).slice(0, 20).map(i => [i, straps.getVertexPosition(i, new Vector3()).applyMatrix4(straps.matrix)]);
+  for (const t of [0, .3 * plan.duration, .62 * plan.duration, .9 * plan.duration]) {
+    ride(t);
+    back.set(0, 0, -1).transformDirection(chair.matrixWorld);
+    for (let k = 0; k < seen.length; k += Math.ceil(seen.length / 24)) {
+      straps.getVertexPosition(seen[k], p).applyMatrix4(straps.matrixWorld);
+      ray.set(p.clone().addScaledVector(back, -.3), back);
+      for (const mesh of jacket) mesh.computeBoundingSphere();
+      const [hit] = ray.intersectObjects(jacket, false), over = hit ? hit.distance - .3 : NaN;
+      assert.ok(over > -.003 && over < .05, `a strap is ${(over * 1000).toFixed(0)} mm off the jacket after ${t.toFixed(1)} s`);
+    }
+    for (const [i, start] of slots) close(straps.getVertexPosition(i, p).applyMatrix4(straps.matrix).distanceTo(start), 0, .004, 'a strap slides in its slot');
+  }
+  strapIn(chair);
+  assert.ok(chair.getObjectByName('harness').visible && !belt.parent, 'the harness stays on after the ride');
+  assert.throws(() => strapIn(createAid('pram'), child), /has no harness/);
+  for (const figure of [child, pusher]) figure.dispose();
 });
