@@ -41,7 +41,9 @@ const segmentGap = (p0, p1, q0, q1) => {
 // first point pinned) marks how free each point is and `radius` is its
 // thickness against the colliders, capsules { a, b, radius, thin } in the
 // same rest space. A collider that rests elsewhere than it was measured gives
-// the places of that end as `hanging`, to a few millimetres. `through` lists the colliders the
+// the places of that end as `hanging`, to a few millimetres. One with
+// `leaves`, metres by the name of another collider, gets thinner where it would
+// come closer than that, so the hair between the two always has somewhere to go. `through` lists the colliders the
 // chain ignores and `room` how far each point stays off the `surface`, a field
 // from createHairSurface. Before
 // every step the caller writes the pose into `targets`, `turns` (the rotation
@@ -84,6 +86,8 @@ export function createChainSolver(chains, {
     thin[k] = collider.thin ? 1 : 0;
     worn[k] = collider.kind ? 1 : 0;
   });
+  const widest = new Float64Array(m).fill(Infinity), spared = colliders.map(({ leaves = {} }) =>
+    colliders.flatMap(({ name, radius }, k) => Object.hasOwn(leaves, name) ? [[6 * k, finite(radius) + finite(leaves[name])]] : []));
   const room = many(1).fill(-1), halfway = many(1).fill(-1), leeway = many(1), seen = many(3);
 
   chains.forEach(({ points, mobility, stiffness = 1, shape = 0, bend = .3, damping = 3, radius = 0, through, room: rooms }, c) => {
@@ -212,6 +216,26 @@ export function createChainSolver(chains, {
     slip(i, wi, push, moved[k] + (moved[k + 3] - moved[k]) * t, moved[k + 1] + (moved[k + 4] - moved[k + 1]) * t,
       moved[k + 2] + (moved[k + 5] - moved[k + 2]) * t, worn[k / 6]);
   }
+  // How thick each collider with `leaves` can be where it is now. After a
+  // squeeze it fills out again by `refill` metres a second. Any faster, it would
+  // throw the hair that lies within it.
+  const refill = .15;
+  function squeeze(tau) {
+    for (let c = 0; c < m; c++) {
+      if (!spared[c].length) continue;
+      const k = 6 * c, most = widest[c] + refill * solver.scale * tau;
+      widest[c] = .2 * solver.scale;
+      for (const [q, room] of spared[c]) {
+        closest(now[k], now[k + 1], now[k + 2], now[k + 3], now[k + 4], now[k + 5],
+          now[q], now[q + 1], now[q + 2], now[q + 3], now[q + 4], now[q + 5], pair);
+        const [f, g] = pair, x = now[k] + (now[k + 3] - now[k]) * f - now[q] - (now[q + 3] - now[q]) * g;
+        const y = now[k + 1] + (now[k + 4] - now[k + 1]) * f - now[q + 1] - (now[q + 4] - now[q + 1]) * g;
+        const z = now[k + 2] + (now[k + 5] - now[k + 2]) * f - now[q + 2] - (now[q + 5] - now[q + 2]) * g;
+        widest[c] = Math.min(widest[c], Math.sqrt(x * x + y * y + z * z) - room * solver.scale);
+      }
+      widest[c] = Math.max(-.02 * solver.scale, Math.min(widest[c], most));
+    }
+  }
   let loose = false;
   function slip(i, wi, push, cx, cy, cz, holds) {
     const a = 3 * i, [x, y, z] = normal, grip = loose ? 1 : 1 - friction;
@@ -285,7 +309,8 @@ export function createChainSolver(chains, {
       for (let l = liveStart[i]; l < edgeLive[i]; l++) {
         const q = live[l], c = pairCollider[q];
         if (bare && worn[c]) continue;
-        const k = 6 * c, r = pairLimit[q] * s, a = 3 * i;
+        const k = 6 * c, r = Math.min(pairLimit[q] * s, widest[c]), a = 3 * i;
+        if (r <= 0) continue;
         const ux = now[k + 3] - now[k], uy = now[k + 4] - now[k + 1], uz = now[k + 5] - now[k + 2];
         let x = pos[a] - now[k], y = pos[a + 1] - now[k + 1], z = pos[a + 2] - now[k + 2];
         const len = ux * ux + uy * uy + uz * uz;
@@ -398,6 +423,7 @@ export function createChainSolver(chains, {
       sweep = Math.max(sweep, Math.abs(moved[k]));
     }
     sweep *= Math.sqrt(3);
+    squeeze(tuned);
     start.set(pos);
     for (let i = 0; i < n; i++) {
       const still = !free[i], damp = calm ? loose ? .95 : .6 : keep[i], inner = calm ? loose ? .1 : .4 : ease[i];
@@ -630,6 +656,7 @@ export function createChainSolver(chains, {
       now.set(capsules);
       moved.fill(0);
       sweep = 0;
+      squeeze(Infinity);
       positions.set(pos);
       start.set(pos);
       if (!whole) fit(16);
@@ -647,6 +674,7 @@ export function createChainSolver(chains, {
     from.set(targets);
     was.set(turns);
     now.set(capsules);
+    widest.fill(Infinity);
     moved.fill(0);
     report();
   }
