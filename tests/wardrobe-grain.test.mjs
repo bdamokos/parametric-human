@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Bone, BufferGeometry, Float32BufferAttribute, ShaderLib, Uint16BufferAttribute, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
 import { garmentGrain } from '../src/wardrobe/grain.mjs';
 import { grain } from '../src/wardrobe/materials-grain.mjs';
 import { fabrics } from '../src/wardrobe/materials.mjs';
 import { panelGrain, textile, withHardware } from '../src/wardrobe/textiles.mjs';
 import { addTextileMaps } from '../scripts/studio/wardrobe-pbr.mjs';
+import { release } from './support/release.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
 
 function tube(point) {
   const positions = [], faces = [], n = 32;
@@ -119,6 +122,25 @@ test('sleeve grain follows the forearm after the elbow changes direction', () =>
   g.dispose();
 });
 
+// Projected along one line, the weave ran out into rings like those of wood
+// where a pocket curves round the chest.
+test('pockets and plackets carry the weave round the chest without stretching it', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['field_jacket'], level: 'live' });
+  release(figure);
+  const { attributes: { position, uv, metalness }, index } = figure.lod[0].find(m => m.userData.coatInsert).geometry, ids = index.array;
+  const at = i => new Vector3().fromBufferAttribute(position, i);
+  let cloth = 0, thin = 0;
+  for (let t = 0; t < ids.length; t += 3) {
+    const [a, b, c] = ids.slice(t, t + 3);
+    if (metalness?.getX(a)) continue;
+    const x = at(b).sub(at(a)), y = at(c).sub(at(a)), area = x.clone().cross(y).length();
+    const weave = .064 ** 2 * Math.abs((uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a)) - (uv.getX(c) - uv.getX(a)) * (uv.getY(b) - uv.getY(a)));
+    cloth += area;
+    if (weave < .5 * area) thin += area;
+  }
+  assert.ok(thin < .05 * cloth, 'the weave is pulled to more than twice its size on ' + thin / cloth + ' of the sewn cloth');
+});
+
 test('the tangent normal follows the tiled height field across the image edges', () => {
   const owned = [], make = () => textile('bottom', r => (owned.push(r), r), false, 'denim');
   const m = make(), other = make();
@@ -138,10 +160,7 @@ test('the tangent normal follows the tiled height field across the image edges',
     peak = Math.max(peak, Math.hypot(dx, dy));
   }
   assert(peak > .1, 'flat relief');
-  const first = height[0];
-  height[0] ^= 255;
-  assert.equal(other.bumpMap.image.data[0], first);
-  assert.equal(make().bumpMap.image.data[0], first);
+  assert.equal(other.bumpMap.source, m.bumpMap.source, 'the same cloth goes to the graphics card once');
   for (const resource of owned) resource.dispose();
 });
 
