@@ -117,19 +117,22 @@ def vault(a):
     return np.interp(a, (6, 9, 13, 18, 24, 32, 40, 48, 54), (8.6, 9.3, 11.6, 15, 17.8, 19.6, 20, 19, 17.2))
 
 
-def gum(jaw, arch, teeth_of, columns):
+def gum(jaw, arch, columns):
     """A sheet from the fold behind the lip, over the necks of the teeth, to the
-    midline of the palate or of the floor. One column per share of a tooth."""
-    curve, sizes = arch['curve'], arch['sizes']
-    ends = np.concatenate(([0], np.cumsum(sizes[:, 0])))
+    midline of the palate or of the floor. One column per share of a tooth.
+    `columns` gives how many the place of one kind of tooth gets."""
+    curve, cells = arch['curve'], arch['cells']
+    sizes = np.array([cell.size for cell in cells])
+    ends = np.array([0, *(cell.end for cell in cells)])
+    columns = [columns(cell.kind) for cell in cells]
     stations, phase, which = [], [], []
     for k, count in enumerate(columns):
         q = np.linspace(-.5, .5, count, endpoint=False)
-        stations.append(ends[k]+(q+.5)*sizes[k, 0])
+        stations.append(ends[k]+(q+.5)*(ends[k+1]-ends[k]))
         phase.append(q)
         which.append(np.full(count, k))
     stations = np.append(np.concatenate(stations), ends[-1]+.4)
-    phase, which = np.append(np.concatenate(phase), .5), np.append(np.concatenate(which), 6)
+    phase, which = np.append(np.concatenate(phase), .5), np.append(np.concatenate(which), len(cells)-1)
     here, ahead, behind = curve(stations), curve(stations+.4), curve(np.maximum(0, stations-.4))
     tangent = ahead-behind
     tangent[0] = (1, 0)
@@ -137,21 +140,23 @@ def gum(jaw, arch, teeth_of, columns):
     outward = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)
     outward[0] = (0, -1)
     # The bone follows the middle of the back teeth, not their buccal cusps.
-    here = here-np.interp(stations, .5*(ends[1:]+ends[:-1]), arch['seat'])[:, None]*outward
+    here = here-np.interp(stations, .5*(ends[1:]+ends[:-1]), [cell.seat for cell in cells])[:, None]*outward
     size = sizes[which]
     # The bone behind the gums ignores the steps from tooth to tooth.
     tall = np.interp(stations, .5*(ends[1:]+ends[:-1]), sizes[:, 1])
     front = smooth(ends[3]+2, ends[3]-2, stations)
-    lean = np.radians(np.interp(stations, .5*(ends[1:]+ends[:-1]), teeth.TILT[jaw]))
+    lean = np.radians(np.interp(stations, .5*(ends[1:]+ends[:-1]), [cell.tilt for cell in cells]))
     gap = np.abs(2*phase)
     # The margin arches over each neck and climbs into a papilla that
     # fills the space up to where two teeth touch.
-    crest = .95-(.24+.16*front)*gap**2.8
+    fill, bare = np.array([(cell.fill, cell.kind is None) for cell in cells])[which].T
+    crest = .95-(.24+.16*front)*fill*gap**2.8
     crest *= size[:, 1]
     depth = np.interp(stations, .5*(ends[1:]+ends[:-1]), sizes[:, 2])
-    outer = depth*(.44-.145*front)*(.50+.50*(1-gap**2.6))
-    inner = depth*(.43-.02*front)*(.50+.50*(1-gap**2.6))
-    root = np.cos(np.pi*phase)**2  # Roots show through the bone.
+    outer = depth*(.44-.145*front)*(1-.50*(1-bare)*gap**2.6)
+    inner = depth*(.43-.02*front)*(1-.50*(1-bare)*gap**2.6)
+    root = (1-bare)*np.cos(np.pi*phase)**2  # Roots show through the bone.
+    socket = .6-.9*bare
 
     rows, zones = [], []
 
@@ -171,8 +176,8 @@ def gum(jaw, arch, teeth_of, columns):
     add(outer+.95, crest+1.5, .38)
     add(outer+.72, crest+.45, .43)
     add(outer+.18, crest-.05, .46)
-    add(outer-1.0, crest+.6, .48)
-    add(-inner+1.0, crest+.6, .52)
+    add(outer-1.0, crest+socket, .48)
+    add(-inner+1.0, crest+socket, .52)
     add(-inner-.18, crest-.05, .54)
     add(-inner-.75, crest+.5, .57)
     rim = rows[-1].copy()
@@ -217,7 +222,7 @@ def gum(jaw, arch, teeth_of, columns):
 
 def gums(ctx, arch):
     """The sheets of both jaws and their points, with the fold ending under the lining of the lips."""
-    parts = [gum(j, arch[j], None, (5, 5, 5, 4, 4, 5, 4)) for j in (1, -1)]
+    parts = [gum(j, arch[j], lambda kind: 4 if kind in ('premolar1', 'premolar2', 'milk1', 'molar2', None) else 5) for j in (1, -1)]
     parts[1][0][:, 1] += OVERJET
     parts[1][0][:, 2] += OVERBITE-.6*smooth(6, 24, parts[1][0][:, 1])
     points = np.concatenate([p[0] for p in parts])
@@ -333,11 +338,16 @@ def around_uv(faces, chart, wrap):
     return uv
 
 
+def age(ctx):
+    """What decides about the teeth of a child. An adult has none of it."""
+    return dict(age=getattr(ctx.source, 'age', None), shrink=getattr(ctx.source, 'shrink', 1))
+
+
 def arches(ctx, fine):
     detail = dict(around=20, rows=12, caps=4) if fine else dict(around=14, rows=9, caps=2)
     result = {}
     for jaw in (1, -1):
-        arch = teeth.row(jaw, 1., width=WIDTH[jaw], **detail)
+        arch = teeth.row(jaw, 1., width=WIDTH[jaw], **age(ctx), **detail)
         if jaw < 0:
             arch['points'][:, 1] += OVERJET
             back = arch['points'][:, 1]
@@ -391,7 +401,8 @@ def tooth_tint(arch):
     tint = np.ones((len(arch['points']), 3))
     for k, tooth in enumerate(arch['teeth']):
         part = slice(tooth['start'], tooth['start']+tooth['count'])
-        warm = {'canine': 1., 'lateral': .35, 'central': .2}.get(tooth['kind'], .6)
+        # Milk teeth are whiter than those that follow them.
+        warm = .12 if tooth['milk'] else {'canine': 1., 'lateral': .35, 'central': .2}.get(tooth['kind'], .6)
         colour = np.array([1-.03*warm, 1-.075*warm, 1-.17*warm])*(1+.035*np.sin(5.1*k+tooth['jaw']))
         turn = 2*np.pi*arch['chart'][part, 0]
         t = arch['share'][part]
@@ -420,7 +431,7 @@ def light(ctx):
         count += len(xyz)
 
     for jaw in (1, -1):
-        arch = teeth.row(jaw, 1., width=WIDTH[jaw], around=8, rows=5, caps=1)
+        arch = teeth.row(jaw, 1., width=WIDTH[jaw], **age(ctx), around=8, rows=5, caps=1)
         lift = 0 if jaw > 0 else OVERJET
         for tooth in arch['teeth']:
             if tooth['index'] > 5:
@@ -445,7 +456,7 @@ def light(ctx):
             tone = np.tile(np.array([.60, .53, .43]), (n*m, 1))
             tone[:m] *= .72
             add(pick.reshape(-1, 3), quads, tone, float(jaw < 0))
-        points_, quads, _, shade, zone = gum(jaw, arch, None, (2, 2, 2, 2, 2, 1, 1))
+        points_, quads, _, shade, zone = gum(jaw, arch, lambda kind: 1 if kind in ('molar1', 'molar2', 'milk2', None) else 2)
         rows, m = 21, len(points_)//21
         keep = [1, 3, 6, 9, 11, 14, 17, 20]
         sheet = points_.reshape(rows, m, 3)[keep]
