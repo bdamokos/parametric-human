@@ -124,7 +124,10 @@ function clearElbow({ shoulder, dir, a, b }, wrist, points) {
   return best;
 }
 
+const made = new WeakMap();
+// A figure has one pair of hands: a second call returns the same object.
 export function createPocketHands(figure, options = {}) {
+  if (made.has(figure)) return made.get(figure).set(options);
   const state = motionStates.get(figure), { skeleton } = figure;
   if (!state) throw new TypeError('Expected an assembled figure');
   const { cut } = state.layers;
@@ -379,6 +382,14 @@ export function createPocketHands(figure, options = {}) {
     }
   }
 
+  // The pose can say it as well. What it asked for goes with it.
+  let posed = false;
+  state.reach = pockets => {
+    if (!pockets && !posed) return;
+    posed = !!pockets;
+    api.set({ left: null, right: null, ...pockets }).apply();
+  };
+
   const api = {
     // Name a pocket for each hand, or null to leave that arm alone.
     set(next = {}) {
@@ -417,7 +428,11 @@ export function createPocketHands(figure, options = {}) {
       for (const cloth of cloths.values()) cloth.dispose();
       cloths.clear();
       asides.clear();
+      state.reach = null;
+      made.delete(figure);
     },
   };
-  return api.set(options);
+  api.set(options);
+  made.set(figure, api);
+  return api;
 }

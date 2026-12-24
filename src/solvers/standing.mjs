@@ -107,7 +107,13 @@ function through(keys, u) {
 // way back, whatever `u` was before. `load` is the weight from the right leg
 // (-1) to the left one. `bent` is how much of what the use asks of the rest of
 // the body is there.
-export function sampleHandUse({ sides, keys, back, shifts, body }, u, load = 0, left = 0) {
+export function sampleHandUse({ sides, keys, back, shifts, body, pockets }, u, load = 0, left = 0) {
+  if (pockets) {
+    // First the arm bends until the hand is over the mouth, then the hand goes
+    // in and slows down on the way.
+    const x = clamp(u * (1 - left), 0, 1), y = clamp(2 * x - 1, 0, 1), depth = x < .5 ? .4 * x : .2 + .8 * y * (1 + y * (1 - y));
+    return { joints: {}, fingers: {}, bent: 0, armShare: {}, pockets: Object.fromEntries(Object.entries(pockets).map(([side, how]) => [side, { ...how, depth }])) };
+  }
   const step = (a, b) => { const x = clamp((u * (1 - left) - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
   let at = through(keys, u);
   if (left) at = blend([through(back, left), at, keys.at(-1)], [1, 1 - left, left - 1]);

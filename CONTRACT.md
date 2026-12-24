@@ -136,6 +136,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `joints.clavicle_l/r` | `lift`, `protract`, in degrees on top of the shoulder rhythm. A hand solver that moves the arm later keeps them |
 | `handForce: { left, right }` | Force on the hand in newtons, `[x, y, z]` in world space. The shoulder gives with it |
 | `handRest: { left, right }` | Where a free hand of a seated figure rests: `along` the thigh from hip (0) to knee (1), `inward` towards the other leg in metres, `turn` of the fingers inwards in degrees. `on: 'left'` or `'right'` lays it on that hand, `rail: [x, y, z]` on an armrest with its front there. `planSitting` adds `held`, what the hand found on the lap, and it then lies still there while the figure breathes. Leave `held` out after a change of clothes or of the other values |
+| `pockets: { left, right }` | A hand in a [pocket](docs/solvers.md#hands-in-pockets): `{ pocket, thumb, depth }`, as `createPocketHands` takes it. Call that once for the figure first |
 | `dominantHand` | `'left'` or `'right'`. The blade of that arm hangs a little lower |
 | `joints.head`, `joints.neck` | `pitch`, `yaw`, `tilt` |
 | `joints.shoulder_l/r`, `joints.hip_l/r` | `raise`, `abduct`, `twist` |

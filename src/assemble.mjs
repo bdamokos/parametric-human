@@ -346,6 +346,8 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
         if (shown) show(shown);
         if (spent.push(performance.now() - start) > 5) spent.shift();
       }
+      // Hands go into pockets from the finished pose, on the level in view.
+      if (!still) motion.reach(entry.pockets);
       return figure.state;
     };
     settleOnce();

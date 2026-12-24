@@ -10,6 +10,7 @@ import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { foldArms } from './folded-arms.mjs';
 import { planWrap, preparedWrap } from './handshapes.mjs';
+import { createPocketHands } from './pocket-hands.mjs';
 import { rotation as turn, X } from './locomotion-rig.mjs';
 import { blend } from './standing.mjs';
 
@@ -132,10 +133,8 @@ export const HAND_USES = {
     over: ({ k }, { hand, fingers }) => ({ on: 'hand', ...round(hand.clone().addScaledVector(fingers, .075 * k), fingers, v(-.35, 1, 0), v(1, -.3, 0), { thick: .035 * k, reach: .085 * k }) }),
     grip: .032,
   },
-  // The fingers in the front pocket of a pair of trousers, the thumb outside.
-  pocket: {
-    over: ({ hip, k }) => lie([-.185 * k, hip.y + .03 * k, hip.z + .045 * k], [.75, 0, -.65], [.12, -1, .12]),
-  },
+  // A hand in the outermost pocket on its side.
+  pocket: { pocket: true },
   // A hand on the strap of a bag, in front of the shoulder that carries it.
   strap: {
     on: 'spine_03',
@@ -210,10 +209,15 @@ function settle(from, flat, { position, palmNormal, fingerDir, ...rest }, k) {
 // the way back, and what the arms do so that the hands stay in place while the
 // weight moves. For somebody `seated` it returns the end alone.
 export function planHandUse(human, use, { side = 'right', manner, height = 0, pose, pace = 1, scale = 1, seated = false } = {}) {
-  const plan = HAND_USES[use], legal = Object.keys(HAND_USES).filter(name => seated || !HAND_USES[name].seated);
+  const plan = HAND_USES[use], legal = Object.keys(HAND_USES).filter(name => seated ? !HAND_USES[name].pocket : !HAND_USES[name].seated);
   if (!legal.includes(use)) throw new RangeError(`Unknown use of the hands ${use}. Expected ${legal.join(', ')}`);
   const manners = Object.keys(plan.manners ?? {});
   if (manner !== undefined && !manners.includes(manner)) throw new RangeError(`Unknown manner ${manner} of ${use}. Expected ${manners.join(', ') || 'none'}`);
+  if (plan.pocket) {
+    const { pockets } = createPocketHands(human), [pocket] = pockets(side);
+    if (!pocket) throw new RangeError(`These clothes have no pocket for the ${side} hand`);
+    return { use, strain: 0, sides: [side], seconds: 1.3 * pace, leaves: 1.1 * pace, lead: 0, stir: 0, pockets: { [side]: { pocket, thumb: height < .7 ? 'out' : 'in' } }, clearance: { body: 0, arms: Infinity } };
+  }
   const { skeleton } = human, flip = side === 'left' ? mirror : x => x, other = side === 'left' ? 'right' : 'left', o = other[0], s = side[0];
   const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton), seconds = (plan.seconds ?? 1.5) * (plan.folds ? .6 + .4 * pace : pace);
   // Clothes take their time to pose, so go back to a pose instead of asking for

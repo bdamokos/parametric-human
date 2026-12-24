@@ -173,7 +173,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const mood = able && sampleAbout(standing, t, way), minds = mood ? free * still : 0;
     // Folded arms ride on the chest, which lifts them with each breath.
     const rides = 1 + (busy?.body ? 1.8 * busy.bent * Math.min(...Object.values(busy.armShare)) : 0);
-    const base = busy ? { ...given, joints: { ...joinBody(given.joints, busy.body, busy.bent), ...busy.joints }, fingers: { ...busy.fingers, ...given.fingers }, armShare: busy.armShare } : given;
+    const base = busy ? { ...given, joints: { ...joinBody(given.joints, busy.body, busy.bent), ...busy.joints }, fingers: { ...busy.fingers, ...given.fingers }, ...busy.pockets ? { pockets: { ...busy.pockets, ...given.pockets } } : { armShare: busy.armShare } } : given;
     const vary = (channel, slowest, quickest) => sampleMotorNoise(t, { seed, channel, slowest,
       fastest: Math.max(slowest, Math.min(fastest, quickest)) }).value;
     const breath = state.breath ?? sampleBreathing(t, { ...state, breathCue: face.breathCue ?? state.breathCue,

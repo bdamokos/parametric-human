@@ -8,6 +8,7 @@ import { measureLegs } from './footstep-pose.mjs';
 import { plainSole, readGround, restSole, tilt } from './ground.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { rigFor } from './locomotion-rig.mjs';
+import { createPocketHands } from './pocket-hands.mjs';
 import { HAND_USES, planHandUse, strapSide } from './standing-hands.mjs';
 import { joinBody, settled, strideOf } from './standing.mjs';
 
@@ -16,10 +17,11 @@ const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 
 // How likely each use of the hands is on what this figure wears and carries.
-function choices({ recipe }) {
+function choices(human) {
+  const { recipe } = human;
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
-  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/);
-  return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/), { pockets } = createPocketHands(human);
+  return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, behind: bag ? 0 : 1.5, pocket: !pockets('left').length || !pockets('right').length ? 0 : has(trousers) && !coat ? 3.5 : 2, strap: bag ? 4 : 0 };
 }
 
 // One of the ways to do it. Two thirds of all people take the first.

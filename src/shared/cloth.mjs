@@ -165,7 +165,7 @@ export function registerMotion(figure, clothes) {
   // The outfits of a child come in one piece and are already fitted to each other.
   const layers = figure.meta.kind === 'child' ? fitted : layerContact(figure, panels);
   let own = null;
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
@@ -361,6 +361,11 @@ export function registerMotion(figure, clothes) {
   return {
     quietly,
     guard,
+    // `pockets` of a pose. createPocketHands takes it up once it has been called.
+    reach(pockets) {
+      if (pockets && !state.reach) throw new TypeError('Call createPocketHands(human) once before a pose with pockets');
+      state.reach?.(pockets);
+    },
     drape: quiet(drape),
     sleeves: quiet(sleeves),
     // Return every garment to its cut before the next pose.
