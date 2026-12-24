@@ -681,7 +681,7 @@ export function defineStyle(id, build, {
 } = {}) {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
-    install({ figure, options, addMesh, own }) {
+    * install({ figure, options, addMesh, own }) {
       const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
@@ -698,13 +698,18 @@ export function defineStyle(id, build, {
       if (cover?.rim) groom.cover = cover;
       for (const lod of [0, 1]) {
         const low = lod === 1;
+        yield;
         const create = () => surface(detailed ? cards(studio, low) : null);
         const crown = create(), lengths = create();
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
+        yield;
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         if (!parts.length) continue;
         const spare = detailed && !studio && !low ? parts.filter(part => part.uv) : [];
-        for (const part of spare) simplify(part);
+        for (const part of spare) {
+          simplify(part);
+          yield;
+        }
         if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         // Headwear in the recipe presses the hair under it to the scalp first.
         // Where all of it lies flat, the backing keeps below the strands.
@@ -716,6 +721,7 @@ export function defineStyle(id, build, {
           }
           return moved;
         });
+        yield;
         depthShade(parts, fit, detailed ? light : 0);
         // Flattened hair has all its layers at the surface, in the light. They
         // lie within a millimetre and cut through each other, so they take the
@@ -735,7 +741,11 @@ export function defineStyle(id, build, {
             n.fromArray(normals, at).lerp(out, .8 * flat).normalize().toArray(normals, at);
           });
         });
-        for (const part of spare) unbury(part);
+        yield;
+        for (const part of spare) {
+          unbury(part);
+          yield;
+        }
         if (aged) for (const part of parts) aged.apply(part, lengths.triangles.length > 0, structure === 'tail' || structure === 'braid', structure === 'coily' && !lengths.triangles.length);
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
@@ -765,8 +775,10 @@ export function defineStyle(id, build, {
           if (part.cards?.triangles.length) mount(part.cards, skin, fibres);
         }
         mount(crown, false);
+        yield;
         if (lengths.triangles.length || lengths.cards?.triangles.length) mount(lengths, true);
       }
+      yield;
       generated.set(figure, meshes);
       if (!detailed && meshes.length) return;
       const roots = follicles({ fit, figure, options }), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();

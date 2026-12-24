@@ -770,8 +770,8 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
 
 const afro = {
   ...roundedAfro,
-  install(context) {
-    const hook = roundedAfro.install(context), { figure } = context;
+  * install(context) {
+    const hook = yield* roundedAfro.install(context), { figure } = context;
     if (!figure.recipe.accessories?.some(a => eyewear.some(frame => frame.id === (a.id ?? a)))) return hook;
     let fitted = false;
     return {

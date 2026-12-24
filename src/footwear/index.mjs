@@ -29,12 +29,13 @@ function palette(spec, options) {
 function pattern(spec, decorate) {
   return {
     slots: ['feet'], options: ['color', 'trim'],
-    install({ figure, options, own }) {
+    * install({ figure, options, own }) {
       const body = skin(figure.lod[0]), points = fittedPositions(body);
       const simple = !figure.atLeast('cloth', 'woven'), build = pair(body, simple);
       const colors = palette(spec, options);
       const lasts = ['l', 'r'].map(side => fitLast(figure, points, side, spec));
       for (const last of lasts) {
+        yield;
         const ctx = build.shoe(last, colors);
         const edge = outsole(ctx, spec, colors);
         shell(ctx, edge, colors, spec.roll);
@@ -42,8 +43,10 @@ function pattern(spec, decorate) {
       }
       const material = textile('feet', own, simple, spec.weave ?? 'leather');
       if (spec.polished) polish(material);
+      yield;
       const mesh = bindGarment(figure, own(build.finish()), material);
       if (build.cords.length) motionPanel(figure, mesh, 'cords', build.cords);
+      yield;
       const restore = figure.lod.map(meshes => {
         const mesh = skin(meshes), fitted = mesh === body ? points : fittedPositions(mesh);
         const depth = i => lasts[fitted[3 * i] > 0 ? 0 : 1].depth(fitted[3 * i + 1], fitted[3 * i + 2]);

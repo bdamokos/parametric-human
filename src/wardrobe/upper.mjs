@@ -26,7 +26,7 @@ export function upper(spec) {
   const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
   return {
     slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : []],
-    install({ figure, recipe, options, own }) {
+    * install({ figure, recipe, options, own }) {
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
@@ -49,6 +49,7 @@ export function upper(spec) {
       let web, trunk, net;
       const watches = watchedWrists(recipe);
       for (const level of [0, 1]) {
+        yield;
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin), whole = body.geometry.index.array.slice();
         const arm = armTest(figure, body), chin = headTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
         function cover(p, i) {
@@ -63,6 +64,7 @@ export function upper(spec) {
         const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder };
         const { geometry, depth, inset, seam } = bodice(ctx, cover);
         own(geometry);
+        yield;
         Object.assign(ctx, { geometry, inset });
         if (spec.shape) {
           spec.shape(ctx);
@@ -73,13 +75,18 @@ export function upper(spec) {
         // Cut the placket separately for each pattern, omitting the fixed
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
+        yield;
         const interior = tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
+        yield;
         const mesh = bindGarment(figure, geometry, material, { lod: level });
+        yield;
         const tail = spec.extend?.({ ...ctx, mesh, inset: interior });
         if (tail) fits[level].push(tail);
+        yield;
         const details = spec.decorate && sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate);
         if (details) spec.finishDetails?.(details, ctx);
         if (details) trimPockets(figure, slot, level, details);
+        yield;
         garmentGrain(figure, mesh, 'bodice');
         if (motion.length) {
           motionPanel(figure, mesh, 'sleeve', motion);
@@ -89,6 +96,7 @@ export function upper(spec) {
         // One can look a long way into a cuff. A watch draws it back further.
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? bared + .060 : bared;
+        yield;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.

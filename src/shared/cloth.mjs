@@ -312,7 +312,7 @@ export function registerMotion(figure, clothes) {
   }
   function back() {
     if (!own) return;
-    const { state, still } = own, posed = figure.state !== state;
+    const { state, still } = own, posed = Boolean(state) && figure.state !== state;
     if (posed) figure.setPose(state.pose);
     stand();
     own = null;
@@ -350,6 +350,16 @@ export function registerMotion(figure, clothes) {
   return {
     quietly,
     guard,
+    // Folds of some poses ahead of time. Between the steps the figure stays as it is.
+    * ready(poses) {
+      const work = ahead(shownLevel(figure), poses);
+      for (let step; ; yield step.value) {
+        step = quietly(() => {
+          try { return work.next(); } finally { back(); }
+        });
+        if (step.done) return;
+      }
+    },
     drape: quiet(drape),
     sleeves: quiet(sleeves),
     // Return every garment to its cut before the next pose.

@@ -27,6 +27,7 @@ import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
+import { finish as complete, hurried } from './shared/pose-grid.mjs';
 import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
@@ -67,7 +68,7 @@ function setWeights(meshes, weights) {
 export const assembleHuman = (source, recipe, options) => assembleFigure('body', source, recipe, options);
 
 // The same assembly for any kind of base. src/children passes its own registry and library.
-export function assembleFigure(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
+function* assembling(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
   expectNames(fit, contract.options, 'the options');
   const { scene, meta: native } = readAsset(source, kind);
   let meta = native;
@@ -145,14 +146,18 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     }
   });
   for (const object of remove) object.removeFromParent();
+  yield;
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
   const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
+  yield;
   if (faced) [meta, identity[FACE]] = [faced, 1];
   const aged = applyAge({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
   const stooped = applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];
   const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
+  yield;
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const joints = meshes[0]?.skeleton, skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
   cleanup.push(() => skeleton.dispose());
@@ -257,11 +262,13 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
 
   try {
     const surface = installSkin(figure, { traits, identity, years });
+    yield;
     if (surface) {
       figure.skin = surface;
       installed.push(surface);
     }
     const optics = installOptics(figure, r);
+    yield;
     const nails = installNails(figure, r.nails);
     installed.push(optics, nails);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
@@ -291,26 +298,31 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     };
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) finish();
-      const worn = garments(), hook = plugin.install?.({
+      yield;
+      const worn = garments(), made = plugin.install?.({
         figure, recipe: r, meta,
         addMesh: (mesh, options) => attachMesh(figure, mesh, options, jointShift),
         own(resource) {
           cleanup.push(() => resource.dispose());
           return resource;
         },
-      }) ?? {};
+      }), hook = (typeof made?.next === 'function' ? yield* made : made) ?? {};
       installed.push(hook);
       if (garments() > worn) clothes.add(hook);
       figure.plugins.set(plugin.id, hook);
     }
+    yield;
     finish();
+    yield;
     // Last, because it moves the lips of the meshes as they will be drawn.
     mouth = createMouth(figure);
     if (mouth) {
       figure.mouth = mouth.state;
       installed.push({ dispose: mouth.dispose });
     }
+    yield;
     roundHands(figure, skin);
+    yield;
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
@@ -348,8 +360,13 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       }
       return figure.state;
     };
+    yield;
     settleOnce();
+    for (const hook of clothes) yield* hook.fit?.() ?? [];
+    // Workers solve the folds of the first pose, unless somebody waits for it.
+    if (!hurried() && !still) yield* motion.ready([r.pose ?? {}]);
     figure.setPose(r.pose ?? {});
+    yield;
     motion.guard();
     return figure;
   } catch (error) {
@@ -357,3 +374,8 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     throw error;
   }
 }
+
+export function assembleFigure(...given) {
+  return complete(assembling(...given));
+}
+export const steps = (...given) => assembling('body', ...given);

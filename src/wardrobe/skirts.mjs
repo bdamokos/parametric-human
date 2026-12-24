@@ -36,17 +36,19 @@ function skirt(pattern) {
     color: pattern.color, trim: pattern.trim, weave: pattern.weave });
   return {
     slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim'],
-    install(context) {
+    * install(context) {
       const { figure, recipe, options, own } = context;
-      const top = bodice?.install(context);
+      const top = bodice && (yield* bodice.install(context));
       const main = new Color(options.color ?? pattern.color), trim = trimColor(main, options, pattern);
       const material = textile('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
       const design = (fit, level) => patternPieces(pattern, fit, level, main, trim);
-      const pieces = [0, 1].map(level => {
+      const pieces = [];
+      for (const level of [0, 1]) {
+        yield;
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
-        return skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
-          pattern, design, top ? pattern.bodice.waistRise : 0);
-      });
+        pieces.push(skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
+          pattern, design, top ? pattern.bodice.waistRise : 0));
+      }
       if (top) pieces.unshift(top);
       return {
         update() { top?.update(); },
