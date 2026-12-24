@@ -418,9 +418,9 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // Hands with a longer way take longer over it: folded arms all the way, others
   // where they would be too quick.
   function unhurried(list) {
-    const quick = speeds.slice(-(list.length - 1)).map(v => clamp(v / 1.8, 1, 3));
+    const quick = speeds.slice(-(list.length - 1)).map(v => clamp(v / (folded ? 1.6 : 1.8), 1, 3));
     speeds = []; last = null;
-    if (folded) return { path: smooth(list), longer: Math.min(1.4, Math.max(...quick)) };
+    if (folded) return { path: smooth(list), longer: Math.min(1.5, Math.max(...quick)) };
     const wide = quick.map((_, i) => Math.max(...quick.slice(Math.max(0, i - 1), i + 2))), slow = wide.map((x, i) => (2 * x + (wide[i - 1] ?? x) + (wide[i + 1] ?? x)) / 4), ends = [0];
     for (const x of slow) ends.push(ends.at(-1) + x);
     const path = list.map((_, i) => {
