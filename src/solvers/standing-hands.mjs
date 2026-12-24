@@ -364,7 +364,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const targets = t => Object.fromEntries(Object.entries(goals).map(([name, g]) => [name, { ...folded ? aside(g, name, t) : g, weight: weight(t, name) }]));
   // On the way the fingers hang curled, as in any hand that has nothing to do.
   const curls = loose.map((x, j) => ['mcp', 'pip', 'dip'].includes(model.angles[j].control) ? .45 * x : 0);
-  const fingers = (u, curl = 0) => Object.fromEntries((under ? [side, other] : [side]).map((name, i) => { const to = grip(1 - i) === 'hold' ? wrap : folded ? loose : null; return [name, to ? namedAngles(model, loose.map((x, j) => x + u * (to[j] - x) + curl * curls[j])) : {}]; }));
+  const fingers = (u, curl = 0) => Object.fromEntries((under ? [side, other] : [side]).map((name, i) => { const to = grip(1 - i) === 'hold' ? wrap : folded ? loose : i ? flat : null; return [name, to ? namedAngles(model, loose.map((x, j) => x + u * (to[j] - x) + curl * curls[j])) : {}]; }));
   const about = { use, strain: Math.max(...strain) / scale, manner: manner ?? manners[0], sides: under ? [side, other] : [side], body: plan.body, clear: plan.clear };
   const load = t => seated ? 0 : -Math.sin(Math.PI / 2 * clamp((t - seconds) / .3, 0, 1)) + 2 * clamp(t - there, 0, 1) - Math.sin(Math.PI / 2 * clamp((t - there - 1) / .4, 0, 1));
   const bent = t => t > away ? 1 - ease((t - away) / leaves / .8) : folded ? ease(t / seconds / .9) : ease((t / seconds - .3) / .7);
@@ -402,6 +402,8 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   }
   const path = smooth(unwind(track(0, seconds))), longer = unhurried(), rest = path.at(-1), { bodyClearance, armClearance } = result;
   if (folded && grip(1) === 'hold') wrap = laidRound(skeleton, side, wrap, loose);
+  // Where the lower one of two hands lies on the body, as it does at the end.
+  const flat = under && plan.flat ? laidFlat(skeleton, other, outline) : null;
   // Arms that get into each other's way end up elsewhere than they were laid,
   // at once or as the weight goes from leg to leg.
   if (body.elbows) {
@@ -465,6 +467,23 @@ function laidRound(skeleton, side, shape, loose) {
   }
   // Neighbours lie side by side.
   for (const f of [1, 2, 3, 2, 1, 0]) for (const g of [f - 1, f + 1]) if (g in closed) for (let l = 0; l < 3; l++) closed[f][l] = Math.min(closed[f][l], closed[g][l] + .35);
+  return bent();
+}
+
+// Fingers that hang curled would dip into the clothes below them, so each one
+// opens until it lies on top.
+function laidFlat(skeleton, side, outline) {
+  const skin = handSkin(skeleton, side);
+  // Hands sketched with a few points have no pads to lay down.
+  if (!skin || skin.members.slice(0, 5).some(list => list.length < 30)) return null;
+  const model = handModel(skeleton, side), hand = skeleton.getBoneByName('hand_' + side[0]), loose = restingHand(model), open = FINGERS.map(() => 1);
+  const bent = () => loose.map((value, i) => { const { digit, control } = model.angles[i], f = FINGERS.indexOf(digit); return f >= 0 && ['mcp', 'pip', 'dip'].includes(control) ? value * open[f] : value; });
+  for (let pass = 0; pass < 12; pass++) {
+    poseSkin(skin, bent());
+    const sinks = FINGERS.map(name => ['middle.pad', 'pad', 'tip'].some(part => outline(hand.localToWorld(patchPoint(skin, patch(skin, name + '.' + part)).clone())).gap < -.002));
+    if (!sinks.some(Boolean)) break;
+    sinks.forEach((sinks, f) => { if (sinks) open[f] -= .1; });
+  }
   return bent();
 }
 
