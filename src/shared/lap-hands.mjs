@@ -190,15 +190,17 @@ const railFan = [0, -.055, -.015, .08, .14], lapFan = [0, -.03, -.008, .045, .08
 // arch, then close each ray independently until the first skin contact.
 // The middle segment acts as a stop on a convex thigh. Where the root of a
 // digit lands first, it stays there and the outer two joints close on.
-function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
+// Where the rail ends in `front`, the gap to its end face, the fingers close
+// round the edge from the middle joint on.
+function drapeFingers(skeleton, side, surface, rail, correct, length, tip, front) {
   const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * DEG - (rail ? tip : 0));
   const lowest = -.18 - tip, top = DIGITS.map((_, i) => i ? 1.05 : 1.26), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
   const keys = DIGITS.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0])), dir = sign(side), fan = rail ? railFan : lapFan;
   // Closing a finger also moves the skin around its knuckle, so every pose seats the palm again.
-  let palmGap;
+  let palmGap, curl = null;
   const point = () => {
     pointFingers(skeleton, side, angles.flatMap((angle, i) => [0, 1, 2].map(j => {
-      const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * DEG + (j === 2 ? tips[i] : 0);
+      const flex = i && j && curl ? curl[i] + (j === 2 ? .5 : 0) - tip : (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * DEG + (j === 2 ? tips[i] : 0);
       const spread = dir * (i ? fan[i] : -[.56, .28, .08][j]);
       return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
     })));
@@ -263,6 +265,20 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
     if (done) break;
     point();
   }
+  if (front) {
+    const low = DIGITS.map(() => .5), high = DIGITS.map(() => 1.9);
+    curl = DIGITS.map(() => 1.5);
+    for (let k = 0; k < 9; k++) {
+      point();
+      curl = curl.map((turn, i) => {
+        const gap = i ? patchGap(skeleton, keys[i][2], front) : 0;
+        if (gap > 0) low[i] = turn; else high[i] = turn;
+        const next = turn + gap / (.055 * length);
+        return low[i] < next && next < high[i] ? next : (low[i] + high[i]) / 2;
+      });
+    }
+    point();
+  }
   return palmGap;
 }
 
@@ -288,8 +304,9 @@ export const nearRail = (chain, rail, L) => onRail(chain, rail, L).addScaledVect
 // Rest a hand on the thigh, or on a rail at the point given. The clothes
 // under it carry the palm and the finger pads. It lies `inward` metres towards
 // the other leg and turns its fingers that way by `turn` degrees. `on` is a
-// hand at rest: this one lies on its back.
-export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, inward = 0, turn = lapTurn, on, settled = 1 }) {
+// hand at rest: this one lies on its back. `front` is how far ahead of the point
+// the rail ends, for a hand that holds on to it.
+export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, front, inward = 0, turn = lapTurn, on, settled = 1 }) {
   const { arm, across, dir, forward } = chain, { hip, knee } = feet[side];
   chain.swing = 0;
   const tangent = rail ? forward : knee.clone().sub(hip).normalize();
@@ -375,7 +392,8 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
   if (!rail) tip = target.distanceTo(landed) / span;
-  const gap = drapeFingers(skeleton, side, surface, rail, correct, L, tip);
+  const gap = drapeFingers(skeleton, side, surface, rail, correct, L, tip,
+    front !== undefined && (p => p.x * forward.x + p.z * forward.z - (rail.x * forward.x + rail.z * forward.z) - front));
   const supported = Math.abs(gap) < (lifted ? .02 : .001) && position.distanceTo(target) < .001;
   const contact = supported ? (rail ? 'armrest' : 'thigh') : null;
   const measured = rail ? gap + position.y - target.y : gap;

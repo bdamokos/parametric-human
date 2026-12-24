@@ -17,7 +17,7 @@ const mix = (a, b, u) => a + (b - a) * u;
 const off = .33, on = .58;
 
 export function planSitToStand({ skeleton, direction = 'rise', assistance = 'unassisted',
-  position = {}, yaw = 0, duration, lean = 41, seatHeight, armrestHeight, armrestWidth }) {
+  position = {}, yaw = 0, duration, lean = 41, seatHeight, armrestHeight, armrestWidth, armrestFront }) {
   const rig = rigFor(skeleton), L = rig.legLength;
   const { x = 0, y = 0, z = 0 } = position;
   if (!['unassisted', 'thigh_push', 'armrest_push'].includes(assistance)) throw RangeError('Invalid assistance mode');
@@ -26,18 +26,20 @@ export function planSitToStand({ skeleton, direction = 'rise', assistance = 'una
   seatHeight ??= .53 * L;
   armrestHeight ??= .265 * L;
   armrestWidth ??= .64 * L;
-  if (![x, y, z, yaw, duration, lean, seatHeight, armrestHeight, armrestWidth].every(Number.isFinite)
-      || duration <= 0 || seatHeight < .38 * L || seatHeight > .72 * L || armrestHeight <= 0 || armrestWidth <= 0 || lean < 25 || lean > 60)
+  // Hands hold the front end of an armrest, the middle joints of the fingers just past the edge.
+  const grip = armrestFront === undefined ? undefined : .064 * L, ahead = armrestFront === undefined ? .215 * L : armrestFront - grip;
+  if (![x, y, z, yaw, duration, lean, ahead, seatHeight, armrestHeight, armrestWidth].every(Number.isFinite)
+      || duration <= 0 || seatHeight < .38 * L || seatHeight > .72 * L || armrestHeight <= 0 || armrestWidth <= 0 || Math.abs(ahead) > .5 * L || lean < 25 || lean > 60)
     throw RangeError('Invalid chair dimensions, placement, lean or duration');
   const origin = new Vector3(x, y, z), facing = face(yaw);
   const point = (x, y, z) => new Vector3(x, y, z).applyQuaternion(facing).add(origin);
   const seat = point(0, seatHeight, -.41 * L);
   const armrests = {}, ankles = {};
   for (const side of sides) {
-    armrests[side] = point(sign(side) * armrestWidth / 2, seatHeight + armrestHeight, -.195 * L);
+    armrests[side] = point(sign(side) * armrestWidth / 2, seatHeight + armrestHeight, ahead - .41 * L);
     ankles[side] = point(rig[side].offset.x, rig[side].height, 0);
   }
-  return { origin, yaw, duration, direction, assistance, lean, seat, armrests, ankles, legLength: L };
+  return { origin, yaw, duration, direction, assistance, lean, seat, armrests, grip, ankles, legLength: L };
 }
 
 // A step of one foot on the floor, forward by a share from 0 to 1.
@@ -120,7 +122,7 @@ function lowerBody(skeleton, rig, plan, motion) {
       for (const side of sides) {
         const leg = rig[side];
         const hip = leg.offset.clone().applyQuaternion(orientation).add(center);
-        const { ahead, lift } = motion[side], ankle = ankles[side].clone().addScaledVector(forward, .09 * L * ahead).addScaledVector(Y, .016 * L * lift);
+        const { ahead, lift } = motion[side], ankle = ankles[side].clone().addScaledVector(forward, .12 * L * ahead).addScaledVector(Y, .016 * L * lift);
         feet[side] = { hip, ankle, yaw, pitch: 0, toeBend: 0, planted: !lift, patch: 'flat' };
         poseLeg(leg, feet[side], yaw);
       }
@@ -174,7 +176,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   }
 
   const support = rail => {
-    const hand = restHand(skeleton, side, chain, clothes, { feet: body.feet, length: L, rail: rail && plan.armrests[side], settled });
+    const hand = restHand(skeleton, side, chain, clothes, { feet: body.feet, length: L, rail: rail && plan.armrests[side], front: rail ? plan.grip : undefined, settled });
     if (rail && release) hand.position = hand.target;
     return hand;
   };

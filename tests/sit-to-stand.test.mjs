@@ -28,7 +28,7 @@ test('the trunk advances before seat-off and the ankles peak before extension', 
     for (const side of ['left', 'right']) {
       const off = at(bones['foot_' + side[0]]).sub(plan.ankles[side]);
       // The feet start a little ahead of the knees and come back before the hips lift.
-      assert.ok(i > 9 ? off.length() < 1e-6 : off.dot(forward) < .08 && off.y < .015 && off.y > -1e-6, `the ${side} foot is off by ${off.length()} at ${i}`);
+      assert.ok(i > 9 ? off.length() < 1e-6 : off.dot(forward) < .11 && off.y < .015 && off.y > -1e-6, `the ${side} foot is off by ${off.length()} at ${i}`);
       assert.ok(at(bones['calf_' + side[0]]).distanceTo(pose.feet[side].knee) < 1e-6);
     }
     const trunk = at(bones.neck_01).sub(pose.pelvis);
@@ -237,6 +237,20 @@ for (const family of folder ? ['male', 'female'] : []) {
       if (t === .26) held.copy(at(bones.middle_01_r));
       const lifted = at(bones.middle_01_r).distanceTo(held);
       assert.ok(lifted < .008, 'the knuckles move ' + lifted + ' at ' + t);
+    }
+  });
+
+  test(family + ' holds the front end of an armrest with the fingers round its edge', () => {
+    const human = assembleHuman(real, { family, wardrobe: [] }), { skeleton, bones } = human;
+    release(human);
+    const plan = planSitToStand({ skeleton, assistance: 'armrest_push', armrestFront: .27 }), front = plan.seat.z + .27, top = plan.armrests.left.y;
+    assert.equal(evaluateSitToStandPose(skeleton, plan, .4 * plan.duration).hands.left.contact, 'armrest');
+    for (const finger of ['index', 'middle', 'ring', 'pinky']) {
+      const root = at(bones[finger + '_01_l']), last = at(bones[finger + '_03_l']);
+      // The pad lies about as far beyond the last joint as the one before it.
+      const end = last.clone().multiplyScalar(2).sub(at(bones[finger + '_02_l']));
+      assert.ok(root.y > top && root.z < front, `the ${finger} finger does not start on the armrest`);
+      assert.ok(end.y < top - .008 && end.z > front && end.z < front + .03, `the ${finger} finger ends ${end.z - front} m ahead of the edge and ${top - end.y} m below it`);
     }
   });
 
