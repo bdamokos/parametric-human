@@ -52,14 +52,30 @@ const unhaste = share => (1 + HASTE - Math.sqrt((1 + HASTE) ** 2 - 4 * HASTE * s
 const LEAD = { head: .13, trunk: .1 };
 export const LINGER = .15;
 
-export function timing({ path, start = 0, reach = .75, hold, leave = .8, cycles = 2, period = .5, loop = false }) {
+// Nobody strokes like a machine: after the first stroke the hand turns a little
+// early and takes a little more or less time. Seconds and shares of the path at
+// each turn, for strokes of half a cycle.
+function strokes(cycles, period) {
+  const count = Math.ceil(2 * cycles), vary = (k, step) => (k * step) % 1, paces = Array.from({ length: count }, (_, k) => k ? .85 + .3 * vary(k, .618) : 1);
+  const pace = cycles * period / paces.reduce((sum, x, k) => sum + x * Math.min(1, 2 * cycles - k), 0), turns = [{ at: 0, x: 0 }];
+  paces.forEach((x, i) => {
+    const k = i + 1, short = k > 1 && k < 2 * cycles ? .25 * vary(k, .414) : 0;
+    turns.push({ at: turns.at(-1).at + pace * x, x: k % 2 ? 1 - short : short });
+  });
+  return turns;
+}
+
+export function timing({ path, start = 0, reach = .8, hold, leave = .9, cycles = 2, period = .5, loop = false }) {
   // A stroke sets in as the hand comes down, and the hand leaves out of it.
   const lap = path ? Math.min(.12, .2 * reach, .2 * leave) : 0, stroke = path ? cycles * period : 0;
   const still = hold ?? (path ? 0 : .4), contact = start + reach, release = contact + Math.max(0, stroke - 2 * lap) + still, end = release + leave;
   // Back and forth ends where it began, a loop runs round.
+  const turns = path && !loop ? strokes(cycles, period) : null;
   const along = t => {
-    const u = Math.max(0, Math.min(stroke, t - contact + lap)) / period;
-    return loop ? cycles * jerk(u / cycles) % 1 : .5 - .5 * Math.cos(2 * Math.PI * u);
+    const s = Math.max(0, Math.min(stroke, t - contact + lap));
+    if (loop) return cycles * jerk(s / stroke) % 1;
+    const k = Math.max(1, turns.findIndex(({ at }) => at >= s - 1e-9)), [from, to] = [turns[k - 1], turns[k]];
+    return from.x + (to.x - from.x) * (.5 - .5 * Math.cos(Math.PI * Math.min(1, (s - from.at) / (to.at - from.at))));
   };
   // From 0 to 1 while something goes on.
   const over = (t, from, seconds) => seconds > 0 ? Math.max(0, Math.min(1, (t - from) / seconds)) : +(t >= from);
@@ -90,17 +106,19 @@ export function timing({ path, start = 0, reach = .75, hold, leave = .8, cycles 
       position = position.map((p, k) => p + height * lift * up[k]);
       const spec = { ...key, position, quaternion: turn(key.quaternion, next.quaternion, u), digits: mix(key.digits, next.digits, u), weight };
       // Shoulder and elbow lead, the wrist follows. The fingers hang loose until
-      // the hand is near, and they let go last. As shares of the weight.
+      // the hand is near, and curl again as it leaves. As shares of the weight.
       if (weight > 0 && weight < 1) {
-        const parts = back ? [1 - part(back, 0, .88), 1 - part(back, .08, 1), 1 - part(back, .14, 1)] : [part(there, 0, .92), part(there, .06, 1), part(there, .4, 1)];
+        const parts = back ? [1 - part(back, 0, .88), 1 - part(back, .08, 1), 1 - part(back, .04, .7)] : [part(there, 0, .92), part(there, .06, 1), part(there, .4, 1)];
         const [shoulder, wrist, fingers] = parts.map(x => x / weight);
         spec.shares = { shoulder, wrist, fingers };
       }
       const way = share < 1 && detour?.[back ? 1 : 0];
       if (way) spec.swing = detourAt(way, share);
-      // Skin and cloth spring back as the hand lifts off. Hair stands higher.
+      // Skin and cloth spring back as the hand lifts off. Hair stands higher, and
+      // glasses slip back slowly.
       const pressed = Math.max(0, 1 - height * lift / .004), combed = Math.max(0, 1 - height * lift / .03);
-      const dent = [[key.dent, 1 - u], [next.dent, u]].flatMap(([parts = [], share]) => [[parts.filter(part => !part.push), share * pressed], [parts.filter(part => part.push), share * combed]])
+      const kinds = [[part => part.push, combed], [part => part.front, 1 - jerk(back)], [part => !part.push && !part.front, pressed]];
+      const dent = [[key.dent, 1 - u], [next.dent, u]].flatMap(([parts = [], share]) => kinds.map(([kind, much]) => [parts.filter(kind), share * much]))
         .filter(([parts, share]) => parts.length && share).map(([parts, share]) => ({ parts, share }));
       if (dent.length) spec.dent = dent;
       else delete spec.dent;

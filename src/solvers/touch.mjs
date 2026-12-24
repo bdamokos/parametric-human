@@ -9,7 +9,7 @@ import { createSurfaceReader, found, leave, nearest } from '../shared/worn-surfa
 import { fittedPoints, handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { behind, clearanceOf, contactPatch, meet, pierced, settle, sink, turnTo } from './touch-settle.mjs';
-import { createDents, dentOf } from './touch-dent.mjs';
+import { createDents, dentOf, heldBy } from './touch-dent.mjs';
 import { GRIPS } from './touch-grips.mjs';
 import { evenly, LINGER, spread, STEPS, timing } from './touch-timing.mjs';
 
@@ -42,7 +42,7 @@ const across = { pitch: 4, lean: 2, twist: 1.5, eyes: 9 };
 const nods = {
   under_chin: { pitch: 4, tilt: 4, rest: 3, lean: 2, eyes: 6 }, jaw: { pitch: 2, tilt: 5, rest: 2, lean: 1, eyes: 5 }, cheek: { pitch: 2, tilt: 5, rest: 2, lean: 1, eyes: 5 },
   temple: { pitch: 5, tilt: 5, lean: 1, eyes: 7 }, ear: { pitch: 2, tilt: 6, eyes: 4 }, eye: { pitch: 6, tilt: 2, lean: 1 }, brow: { pitch: 5, tilt: 2, lean: 1, eyes: 6 },
-  forehead: { pitch: 7, lean: 1, eyes: 6 }, nose_bridge: { pitch: 6, lean: 1, eyes: 5 }, nose: { pitch: 4, eyes: 5 }, lips: { pitch: 4, eyes: 5 }, chin: { pitch: 4, lean: 1, eyes: 5 },
+  glasses: { pitch: 6, lean: 1, eyes: 0 }, forehead: { pitch: 7, lean: 1, eyes: 6 }, nose_bridge: { pitch: 6, lean: 1, eyes: 5 }, nose: { pitch: 4, eyes: 5 }, lips: { pitch: 4, eyes: 5 }, chin: { pitch: 4, lean: 1, eyes: 5 },
   crown: { pitch: 6, lean: 1, eyes: 5 }, nape: { pitch: 9, lean: 2, eyes: 6 }, throat: { pitch: -4, eyes: 5 },
   // Clear the collar. Two hands at it add up.
   collar: { pitch: -3, tilt: 1, lean: -.5, eyes: 6 }, collarbone: { ...across, pitch: 2 }, sternum: across, heart: { ...across, pitch: 5 }, chest: across,
@@ -69,9 +69,20 @@ function meetHand(entry, nod, side, now = arrived) {
 // What a touch and its course may ask for.
 const FIELDS = ['hand', 'place', 'using', 'offset', 'along', 'palm', 'turn', 'press', 'nod'];
 const TIMES = ['path', 'cycles', 'period', 'loop', 'start', 'reach', 'hold', 'leave'];
+const numbers = (list, count) => Array.isArray(list) && list.length === count && list.every(Number.isFinite);
 function onlyKnown(options, names) {
+  if (options === null || typeof options !== 'object') throw new RangeError('Expected a touch, such as { place: \'chin\' }');
   const name = Object.keys(options).find(name => !names.includes(name));
   if (name) throw new RangeError(`Unknown option ${name}. Expected one of ${names.join(', ')}`);
+}
+
+// The course of a touch in numbers that make sense, before the long search starts.
+function readTimes({ path, start = 0, reach = 0, hold = 0, leave = 0, cycles = 1, period = 1, loop }) {
+  if (!Number.isFinite(start)) throw new RangeError('Expected `start` in seconds');
+  for (const [name, seconds] of Object.entries({ reach, hold, leave })) if (!(seconds >= 0 && seconds < Infinity)) throw new RangeError(`Expected \`${name}\` in seconds, zero or more`);
+  for (const [name, x] of Object.entries({ cycles, period })) if (!(x > 0 && x < Infinity)) throw new RangeError(`Expected \`${name}\` above zero`);
+  if (path !== undefined && !(Array.isArray(path) && path.length && path.every(spot => numbers(spot, 2)))) throw new RangeError('Expected `path` as a list of [across, up] in metres');
+  if (loop && !path) throw new RangeError('A loop needs a `path`');
 }
 
 const made = new WeakMap();
@@ -97,7 +108,10 @@ export function createTouch(figure) {
   // The place on the bare skin: a triangle, found once per figure. A point is
   // given in metres on the figure in its bind pose.
   function anchor(place, side) {
-    if (place?.isVector3 || Array.isArray(place)) return at(v(...list(place)));
+    if (place?.isVector3 || Array.isArray(place)) {
+      if (!numbers(list(place), 3)) throw new RangeError('Expected a point as [x, y, z] in metres');
+      return at(v(...list(place)));
+    }
     if (place?.before) return { ...place, name: 'front', air: anchor(place.before, side), bone: anchor(place.before, side).bone };
     const name = place + side;
     if (!places.has(name)) {
@@ -182,6 +196,17 @@ export function createTouch(figure) {
     a.fromArray(points, 3 * target.ids[0]);
     const flat = b.fromArray(points, 3 * target.ids[1]).sub(a).cross(c.fromArray(points, 3 * target.ids[2]).sub(a)).normalize().clone();
     const out = smoothNormal(points, triangles(), p, flat, wide), parts = reader.around(target.bone, p, radius, own[side]);
+    if (target.worn) {
+      // The bar over the nose, halfway up.
+      const up = basis({ bone: target.bone, normal: out }, side).up, hard = parts.filter(part => part.kind === 'hard'), hits = [];
+      for (let y = -.016; y <= .02; y += .001) {
+        const hit = leave(hard, p.clone().addScaledVector(up, y).addScaledVector(out, .001), out, .04);
+        if (hit) hits.push(hit);
+      }
+      if (!hits.length) throw new RangeError('The figure wears no glasses');
+      const { point, part: { mesh } } = hits[hits.length >> 1], ids = [figure.recipe?.accessories ?? []].flat().map(item => `Accessory_${item.id ?? item}_`);
+      return { parts, wide, bone: target.bone, follow: null, lift: 0, point, normal: out, kind: 'hard', held: { mesh, name: ids.filter(name => mesh.material.name.startsWith(name)).sort((a, b) => b.length - a.length)[0] ?? mesh.material.name } };
+    }
     const cover = leave(parts, p, out, thick(target.bone, out.dot(v(0, 1, 0).applyQuaternion(upright(target.bone)))), carries), hair = leave(parts, p, out, .05, part => part.kind === 'hair')?.t ?? 0;
     const base = { parts, wide, bone: target.bone, follow: /_[lr]$/.test(target.bone) ? null : target, lift: Math.min(.35 * Math.max(0, hair - (cover?.t ?? 0)), .007) };
     return cover ? spot(cover, base) : { ...base, point: p, normal: out, kind: 'skin' };
@@ -199,7 +224,7 @@ export function createTouch(figure) {
   function along(at, [x, y], { up, across }) {
     if (!x && !y) return at;
     const point = at.point.clone().addScaledVector(across, x).addScaledVector(up, y);
-    if (at.kind === 'air') return { ...at, point };
+    if (at.kind === 'air' || at.held) return { ...at, point };
     const hit = leave(at.parts, point.addScaledVector(at.normal, -.025), at.normal, .06, carries);
     return hit ? spot(hit, at) : at;
   }
@@ -210,7 +235,7 @@ export function createTouch(figure) {
     const hard = at.parts.filter(part => part.kind === 'hard');
     const free = p => hard.every(part => !nearest(part, p.x, p.y, p.z, room) || found.gap >= room) && !leave(hard, p, at.normal, .03);
     const tip = p => p.clone().addScaledVector(at.normal, .5 * room);
-    if (!hard.length || at.kind === 'air' || free(tip(at.point))) return at;
+    if (!hard.length || at.kind === 'air' || at.held || free(tip(at.point))) return at;
     const { up, across } = basis(at, 'l'), spots = [];
     for (let r = .004; r <= .04; r += .004) for (let k = 0; k < 16; k++) spots.push({ r, angle: k * Math.PI / 8 });
     const cost = ({ r, angle }) => r * (1.6 - .6 * Math.cos(angle));
@@ -351,7 +376,7 @@ export function createTouch(figure) {
       const turn = new Quaternion().setFromUnitVectors(from.at.normal, at.normal);
       return { p: from.p.clone().sub(from.at.point).applyQuaternion(turn).add(at.point), q: turn.multiply(from.q) };
     };
-    const press = pressOf(grip), wish = { values: shape, ...carry(home ?? first) }, from = carry(start ?? first);
+    const press = at.kind === 'hard' ? 0 : pressOf(grip), wish = { values: shape, ...carry(home ?? first) }, from = carry(start ?? first);
     const most = mostOf(at, grip), allow = (_i, part) => most(part);
     // Come down from above, from where everything is outside.
     const values = Float64Array.from(start?.values ?? shape), above = (height, way) => ({ p: from.p.clone().addScaledVector(way, height), q: from.q.clone() });
@@ -510,6 +535,7 @@ export function createTouch(figure) {
     const { hand = 'right', place, using = 'fingers', offset, ...options } = touch;
     const side = sideOf(hand), { along, give } = PLACES[typeof place === 'string' && place.replace(/_[lr]$/, '')] ?? {};
     const grip = { ...(typeof using === 'string' ? GRIPS[using] : using), ...(along && { along }), ...(give && { give }), ...options };
+    if (offset !== undefined && !numbers(offset, 2)) throw new RangeError('Expected `offset` as [across, up] in metres');
     if (!grip.patch) throw new RangeError(`Unknown way to touch ${using}. Expected one of ${Object.keys(GRIPS).join(', ')}`);
     return { side, grip, target: anchor(place, side), offset, nod: options.nod === undefined ? nods[typeof place === 'string' && place.replace(/_[lr]$/, '')] : options.nod };
   }
@@ -612,8 +638,13 @@ export function createTouch(figure) {
     onlyKnown(options, ['pose', 'rounds']);
     const { pose = bare(), rounds } = options;
     const under = typeof pose === 'function' ? pose : () => pose, tracks = [];
-    const asked = [touches].flat().map(touch => {
+    const wanted = [touches].flat();
+    if (!wanted.length) throw new RangeError('Expected at least one touch');
+    for (const touch of wanted) {
       onlyKnown(touch, [...FIELDS, ...TIMES]);
+      readTimes(touch);
+    }
+    const asked = wanted.map(touch => {
       const { path, start, reach, hold, leave: away, cycles, period, loop, ...what } = touch;
       return { ...read(what), touch, path, loop, time: timing({ path, start, reach, hold, leave: away, cycles, period, loop }) };
     });
@@ -666,8 +697,15 @@ export function createTouch(figure) {
           }
           return from;
         };
-        spread([[0, 0], path[0]]).slice(1).forEach(go);
-        keys = spread(path, loop).map(offset => {
+        // Cloth between the fingers and glasses go with the hand, a little away
+        // from the body. Everything else stays, and the hand slides over it.
+        const taken = middle.at.kind === 'air' ? [] : middle.at.held || grip.holds && middle.at.kind === 'cloth' ? heldBy(figure.lod[0], middle.at) : null;
+        if (taken) keys = spread(path).map(([x, y]) => {
+          const by = v().addScaledVector(frame.across, x).addScaledVector(frame.up, y).addScaledVector(middle.at.normal, (middle.at.held ? .6 : taken.length && .3) * Math.hypot(x, y)), way = by.toArray();
+          return { ...middle.spec, position: v(...middle.spec.position).add(by).toArray(), dent: [...middle.dent, ...by.length() ? taken.map(part => ({ ...part, by: way })) : []] };
+        });
+        else spread([[0, 0], path[0]]).slice(1).forEach(go);
+        if (!taken) keys = spread(path, loop).map(offset => {
           const { p, q, values, dent } = go(offset);
           return { ...middle.spec, position: p.toArray(), quaternion: q.toArray(), digits: Array.from(values), dent };
         });

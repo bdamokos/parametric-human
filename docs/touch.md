@@ -25,8 +25,8 @@ human.setPose(scratch.pose(.9)); // any second, in any order
 | `using` | [What touches](#ways-to-touch), default `'fingers'` |
 | `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. |
 | `path` | A list of such offsets to stroke along. The stroke is shorter where the wrist cannot follow. |
-| `cycles`, `period`, `loop` | How often the stroke runs (2), seconds for one (0.5), and `loop: true` to go round instead of back and forth |
-| `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.75), at rest there (0.4, or 0 after a stroke) and to leave (0.8) |
+| `cycles`, `period`, `loop` | How often the stroke runs (2), seconds for one on average (0.5; no two strokes are quite alike), and `loop: true` to go round instead of back and forth |
+| `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.8), at rest there (0.4, or 0 after a stroke) and to leave (0.9) |
 | `along` | Direction of the fingers, `[to the hand’s own side, up, forward]` as the touched part of the body faces. For arms and hands that is the way the chest faces. |
 | `palm` | Way the palm faces, in the same directions. The hand then keeps `along` and `palm`. Without it, the hand turns to suit wrist and arm. |
 | `turn` | Degrees that the hand may turn away from `along` and `palm` to suit the arm. Default 8 with `palm`. With `0` the hand only tilts a degree or two to lie on the surface. |
@@ -93,7 +93,7 @@ When both hands go to the far side, the arms fold: the first in the list lies be
 
 ## The course of a touch
 
-The hand gets there in one movement, fastest before halfway, and comes down on the place without a stop above it. A stroke begins as the hand arrives, and the hand leaves out of it. Shoulder and elbow lead and the wrist follows. The fingers hang loose until the hand is close, and let go last. The way back is one of its own, closer to the body.
+The hand gets there in one movement, fastest before halfway, and comes down on the place without a stop above it. A stroke begins as the hand arrives, and the hand leaves out of it. Shoulder and elbow lead and the wrist follows. The fingers hang loose until the hand is close, and again soon after it leaves. The way back is one of its own, closer to the body.
 
 The eyes glance at the hand first. Trunk and head set out a tenth of a second before it when the touch starts late enough, arrive before it and return after it. A gaze target in the pose underneath keeps the eyes.
 
@@ -135,7 +135,7 @@ A plan follows what happens under it later. A smile, a frown, a blink or a deep 
 | `preview`, `live` | Everything, in every frame. |
 | `crowd`, or `setLOD(1)` | The same arm and fingers, without the dents. [Bake a clip](crowd.md) with `pose: (human, t) => human.setPose(plan.pose(t))`. |
 
-Drawing a touch adds less than a millisecond to a frame. Planning takes 10 to 20 seconds for one hand and up to about a minute for two, so plan ahead of time. A plan is worth keeping: its entries fit every figure with the same recipe at any level, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Hair is other hair at each level: it lies flat under a hand only at the level the plan was made at. Plans can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
+Drawing a touch adds less than a millisecond to a frame. Planning takes 10 to 20 seconds for one hand and up to about a minute for two, so plan ahead of time. Keep the entries, not the plan, which is a set of functions: call `plan.pose(t)` for the seconds you need. They fit every figure with the same recipe at any level, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Hair is other hair at each level: it lies flat under a hand only at the level the plan was made at. Entries can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
 
 ## How it works
 

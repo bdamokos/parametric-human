@@ -244,6 +244,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       for (let j = 0; j <= i; j++) if (row[j]) A[i * m + j] += w * row[i] * row[j];
     }
   };
+  const knuckles = ['index', 'middle', 'ring', 'pinky'].map(digit => angles.findIndex(angle => angle.digit === digit && angle.control === 'mcp')), beside = knuckles.slice(1).map((k, i) => [knuckles[i], k]);
   // The change along `normal` of a point of the hand per variable.
   function along(normal, hand, line, point) {
     J.fill(0);
@@ -299,6 +300,13 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       A[k * m + k] += w + 4;
       B[k] += w * (wish.values[i] - values[i]);
     });
+    // A finger bends with the ones beside it.
+    for (const [i, k] of beside) {
+      row.fill(0);
+      row[lead + i] = -1;
+      row[lead + k] = 1;
+      add(wish.values[k] - wish.values[i] - values[k] + values[i], 1 / (loose * 6 * DEG) ** 2);
+    }
     e.copy(wish.p).sub(at.p);
     const off = [e.x / SHIFT, e.y / SHIFT, e.z / SHIFT, ...turnTo(wish.q, at.q, e).toArray()];
     off.forEach((error, k) => {

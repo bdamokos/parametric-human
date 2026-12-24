@@ -15,7 +15,12 @@ const named = (meshes, { mesh }) => ({ mesh: meshes.indexOf(mesh), count: mesh.g
 // the points both have and put the ones between them halfway. Hair of another
 // level is other hair, and stays as it is.
 function onMesh(part, { userData, attributes }) {
-  const offsets = part.offsets ?? part.push.flatMap(tenths => part.out.map(x => -1e-4 * tenths * x)), n = sourceCount({ userData, attributes });
+  // Glasses move as one, their front all the way and the ends behind the ears hardly.
+  if (part.front) {
+    const { position } = attributes, ids = Array.from({ length: position.count }, (_, i) => i), [from, to] = part.front;
+    return { ids, offsets: ids.flatMap(i => { const share = Math.max(0, Math.min(1, (position.getZ(i) - from) / (to - from))); return part.by.map(x => share * x); }) };
+  }
+  const offsets = part.by ? part.percent.flatMap(share => part.by.map(x => .01 * share * x)) : part.offsets ?? part.push.flatMap(tenths => part.out.map(x => -1e-4 * tenths * x)), n = sourceCount({ userData, attributes });
   if (part.count === attributes.position.count) return { ids: part.ids, offsets };
   if (part.source !== n) return { ids: [], offsets: [] };
   const moved = new Map();
@@ -85,6 +90,25 @@ export function dentOf(meshes, skin, parts, at, most) {
     if (flat) out.push({ ...named(meshes, part), ...flat });
   }
   return out;
+}
+
+// What the fingers hold goes with them: glasses as a whole, cloth less and less
+// around the fingers. Each part still lacks `by`, the way it goes.
+const HELD = .075;
+export function heldBy(meshes, { point, held, parts }) {
+  if (held) {
+    const all = meshes.filter(({ parent, material }) => parent === held.mesh.parent && material.name.startsWith(held.name)), depths = all.flatMap(({ geometry: { attributes: { position } } }) => Array.from({ length: position.count }, (_, i) => position.getZ(i)));
+    const [back, ahead] = depths.reduce(([low, high], z) => [Math.min(low, z), Math.max(high, z)], [Infinity, -Infinity]);
+    return all.map(mesh => ({ ...named(meshes, { mesh }), front: [back + .2 * (ahead - back), ahead - .025].map(x => Math.round(x * 1e4) / 1e4) }));
+  }
+  return parts.filter(part => part.kind === 'cloth' && nearest(part, point.x, point.y, point.z, .006)).map(part => {
+    const ids = [], percent = [], p = new Vector3();
+    for (const i of part.vertices) {
+      const u = Math.min(1, (HELD - p.fromArray(part.points, 3 * i).distanceTo(point)) / (HELD - .012)), share = Math.round(100 * u * u * (3 - 2 * u));
+      if (u > 0 && share) { ids.push(i); percent.push(share); }
+    }
+    return { ...named(meshes, part), ids, percent };
+  }).filter(({ ids }) => ids.length);
 }
 
 // Hair on its way out of the body, along `out`, ends below the hand. Around the
@@ -189,8 +213,8 @@ export function createDents(figure) {
     if (plan?.geometry === state.geometry) return plan;
     const { position, skinIndex, skinWeight } = state.geometry.attributes, { ids, offsets } = onMesh(part, state.geometry), place = new Map(ids.map((i, k) => [i, k]));
     const corners = [], faces = [];
-    // Flat hair keeps its shading.
-    if (!part.push) {
+    // Flat hair and glasses keep their shading.
+    if (!part.push && !part.front) {
       let ring = rings.get(state.geometry);
       if (!ring) rings.set(state.geometry, ring = ringsOf(state.geometry));
       const near = new Set();
@@ -268,7 +292,7 @@ export function createDents(figure) {
     }
     if (!state.ranges.includes(plan.ranges)) state.ranges.push(plan.ranges);
     upload(position, state.whole ? undefined : plan.ranges);
-    if (part.push) return;
+    if (part.push || part.front) return;
     // Turn the normals with the faces: add what the faces gain.
     gather(plan, P, after);
     for (let k = 0; k < ids.length; k++) {
@@ -286,7 +310,8 @@ export function createDents(figure) {
   // hand is not where the dent is. Then the touch before may still be.
   function mark({ frame: bone, dent, weight = 1, under }, share) {
     const there = share * Math.max(0, 10 * Math.min(1, weight) - 9), left = share * Math.max(0, 1 - 10 * weight);
-    if (there) for (const { parts, share } of dent ?? []) for (const part of parts) apply(bone, part, there * share);
+    // Glasses slip back while the hand is on its way.
+    for (const { parts, share: own } of dent ?? []) for (const part of parts) if (part.front || there) apply(bone, part, (part.front ? share : there) * own);
     if (left && under) mark(under, left);
   }
 
