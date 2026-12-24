@@ -8,6 +8,8 @@ import { loadHuman } from 'parametric-human/node';
 import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
 import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
 import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { ageAmounts } from '../src/ageing/amounts.mjs';
+import { lasting } from '../src/skin/creases.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
 import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
@@ -31,6 +33,11 @@ test('freckles and moles belong to the person, unless a seed says otherwise', ()
     { age: 44, morphs: { ...recipe.morphs, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 72 }]) assert.equal(seed(same), one, JSON.stringify(same));
   for (const other of [{ skinHex: '#e8b99d' }, { variant: 'male' }, { face: { nose_width: .4 } }, { morphs: { curvy: .3 } }, { asymmetry: { seed: 4 } }]) assert.notEqual(seed(other), one, JSON.stringify(other));
   assert.equal(skinTraits({ seed: 7 }, 'anyone').seed, 7);
+});
+
+test('the smile fold of a relaxed face is hardly there in the young and deepens with age', () => {
+  const [young, middle, old] = [19, 50, 75].map(age => lasting(.09, .53, ageAmounts({ age }).lines)[1]);
+  assert.ok(young < .07 && middle > 3 * young && old > 1.3 * middle && old < .7, [young, middle, old].join());
 });
 
 test('two pigments rebuild every skin tone, and palms stay natural without melanin', () => {

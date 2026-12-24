@@ -300,7 +300,7 @@ export function openingAt(u, v, out = [0, 1, 1, 0]) {
 }
 
 // How far lines stand open on a relaxed face. A young face keeps the pleats of
-// the lips and a trace of the smile folds, deepest beside the nose. Age leaves
+// the lips and next to nothing of the smile folds. Age leaves
 // the others behind, each group at its own pace: `age` is one share for all, or
 // one for each group.
 // `own` makes some lines of a person deeper than others.
@@ -319,7 +319,7 @@ export function lasting(s, y, age, own = () => 1) {
   const throat = smooth(.725, .765, y) * smooth(.24, .18, d), cheek = smooth(.105, .13, d) * smooth(.25, .22, d) * smooth(.42, .47, y) * smooth(.7, .65, y);
   return [
     min(1, .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .55 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
-    min(1, .6 * lips + min(.56, .13 + .8 * here * L.smile) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .8 * L.mouth ** 2 * cheek + .16 * all)),
+    min(1, .6 * lips + min(.56, .04 + here * (.34 * L.smile + .22 * L.mouth)) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .8 * L.mouth ** 2 * cheek + .16 * all)),
   ];
 }
 

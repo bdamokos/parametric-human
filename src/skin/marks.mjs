@@ -99,7 +99,7 @@ const KINDS = {
       paint(x, y, out) {
         const bend = .015 * size * noise(y / (.4 * size), 3, seed) + .35 * noise(y / 5, 9, seed), along = smooth(.5 * size + 1, .5 * size - 5, abs(y));
         const w = wide * (.75 + .35 * noise(y / 11, 1, seed + 2)) * sqrt(along), d = abs(x - bend) / max(.3, w);
-        const core = strength * along * smooth(1.05, .7, d), rim = strength * along * smooth(2.8, 1.2, d) * (1 - core);
+        const core = strength * along * smooth(1.35, .45, d), rim = strength * along * smooth(2.8, 1.2, d) * (1 - core);
         put(out, core, { blood: .7 * red, melanin: -(.18 + .32 * skin.melanin) * pale, gloss: .5, plain: 1, height: .45 * red - .24 * pale + .06 * noise(y / 2.5, x, seed + 3) });
         put(out, rim, { blood: .3 * red, melanin: .1 * skin.melanin });
         // Hairs stay clear of it by a millimetre.
@@ -114,7 +114,7 @@ const KINDS = {
   wide_scar: { size: 34, at: ['knee', 'shin', 'elbow', 'forearm', 'chin'], make: ({ size, strength, seed, skin, months }) => {
     const red = redness(months), pale = paleness(months);
     return { reach: .75 * size, paint(x, y, out) {
-      const r = hypot(x * 1.9, y) / (.5 * size) + .36 * rough(x / (.3 * size), y / (.3 * size), seed), core = strength * smooth(1.04, .86, r), rim = strength * smooth(1.4, 1, r) * (1 - core);
+      const r = hypot(x * 1.9, y) / (.5 * size) + .36 * rough(x / (.3 * size), y / (.3 * size), seed), core = strength * smooth(1.22, .66, r), rim = strength * smooth(1.5, .95, r) * (1 - core);
       put(out, core, { blood: .75 * red + .06, melanin: -(.2 + .5 * skin.melanin) * pale * (.8 + .4 * noise(x / 4, y / 4, seed + 4)), gloss: .4, plain: 1, height: .35 * red - .28 * pale + .09 * noise(x / 1.1, y / 4, seed + 5) });
       put(out, rim, { melanin: .08 + .2 * skin.melanin, blood: .2 * red });
     } };

@@ -49,9 +49,10 @@ export function marksOf({ sex, age, tone }, hash) {
   if (has('scar')) for (let i = 0, n = min(5, 1 + floor(-3.1 * Math.log(1 - next()))); i < n; i++) {
     // Surgery left 44 % of them, accidents the rest.
     const cut = next() < .44, months = round(12 * max(.5, (age - 6) * next())), where = next();
-    const place = where < .17 ? pick([{ at: 'forehead' }, { at: 'chin' }, side('cheek'), side('jaw')]) : where < .33 && cut ? { at: 'belly' } : where < .45 ? side(pick(['back_of_hand', 'wrist'])) : side(pick(['forearm', 'knee', 'shin', 'elbow', 'shoulder', 'thigh']));
+    const onFace = where < .06, place = onFace ? pick([{ at: 'forehead' }, { at: 'chin' }, side('cheek'), side('jaw')]) : where < .33 && cut ? { at: 'belly' } : where < .45 ? side(pick(['back_of_hand', 'wrist'])) : side(pick(['forearm', 'knee', 'shin', 'elbow', 'shoulder', 'thigh']));
     const small = /forehead|chin|cheek|jaw|hand|wrist/.test(place.at);
-    marks.push({ id: cut ? 'surgical_scar' : 'wide_scar', ...place, size: round(cut ? (small ? 14 : 30) + (small ? 18 : 70) * next() : (small ? 6 : 10) + (small ? 10 : 24) * next()), turn: round(180 * next()), shift: [round(24 * next() - 12), round(24 * next() - 12)], months });
+    // Old scars on a face are small and faint.
+    marks.push({ id: cut ? 'surgical_scar' : 'wide_scar', ...place, size: round((onFace ? .7 : 1) * (cut ? (small ? 14 : 30) + (small ? 18 : 70) * next() : (small ? 6 : 10) + (small ? 10 : 24) * next())), turn: round(180 * next()), shift: [round(24 * next() - 12), round(24 * next() - 12)], months, ...onFace && { strength: two(.3 + .3 * next()) } });
   }
   if (has('keloid')) marks.push({ id: 'keloid', ...pick([side('shoulder'), { at: 'breastbone' }, side('jaw'), { at: 'upper_back' }]), size: round(10 + 22 * next()) });
   if (has('cafe_au_lait')) marks.push({ id: 'cafe_au_lait', ...side(pick(['flank', 'thigh', 'upper_arm', 'shoulder_blade', 'forearm', 'calf', 'neck'])), size: round(15 + 40 * next() ** 2), turn: round(360 * next()) });
