@@ -6,11 +6,12 @@ import { syncHelpers } from '../shared/hand-model.mjs';
 import { longNails, nailEnd, nailGap } from '../shared/nail-reach.mjs';
 
 // How much a joint resists leaving home: abduct, flex, roll, mcp, ip.
-const STIFFNESS = [1, 1, 1.6, 1.5, 0.7];
-// How firmly the nail stays level and the tip keeps its DIP towards the
-// surface, against a joint's 1. The same patch of skin then touches wherever
-// the thumb goes, so the joints move smoothly.
+const STIFFNESS = [1, 1, 2.4, 1.5, 0.7];
+// How firmly the tip holds its DIP towards the surface and the nail stays LEVEL
+// across, against a joint's 1. The same patch of skin then touches wherever the
+// thumb goes, so the joints move smoothly.
 const HOLD = 14,
+  LEVEL = 6,
   DIP = 0.86,
   // How far a nail stays off what the pad touches.
   CLEAR = 0.0004,
@@ -81,12 +82,12 @@ export function reachThumb(model, { target, normal, home, support, tap = 'pad' }
       level[0].set(1, 0, 0).applyQuaternion(tip.q);
       level[1].set(0, 1, 0).applyQuaternion(tip.q);
       const rows = Array.from({ length: n + 3 }, () => new Float64Array(n + 4));
-      const hold = (axis, wanted) => {
+      const hold = (axis, wanted, firm) => {
         const slope = controls.map(c => column.crossVectors(c.line, axis).dot(out)),
           miss = wanted - axis.dot(out);
         for (let a = 0; a < n; a++) {
-          for (let b = 0; b < n; b++) rows[a][b] += HOLD * slope[a] * slope[b];
-          rows[a][n + 3] += HOLD * slope[a] * miss;
+          for (let b = 0; b < n; b++) rows[a][b] += firm * slope[a] * slope[b];
+          rows[a][n + 3] += firm * slope[a] * miss;
         }
       };
       controls.forEach((c, i) => {
@@ -95,8 +96,8 @@ export function reachThumb(model, { target, normal, home, support, tap = 'pad' }
         column.subVectors(p, model.hinges[c.hinge].p).cross(c.line).negate();
         for (let a = 0; a < 3; a++) rows[i][n + a] = rows[n + a][i] = 20 * column.getComponent(a);
       });
-      hold(level[0], 0);
-      hold(level[1], -Math.sin(tilt));
+      hold(level[0], 0, LEVEL);
+      hold(level[1], -Math.sin(tilt), HOLD);
       for (let a = 0; a < 3; a++) {
         rows[n + a][n + a] = -SLACK;
         rows[n + a][n + 3] = 20 * (local.getComponent(a) - p.getComponent(a));

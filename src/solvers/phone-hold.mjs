@@ -10,7 +10,7 @@ import { partDistance } from './part-distance.mjs';
 const { clamp } = MathUtils;
 // The skin rests this far off the case, which leaves room for the round of the
 // web between its points and for the root of the thumb to swell as it reaches.
-const gap = .0008, seated = .0022;
+const gap = .0008, seated = .0018;
 
 // `wrist` is measured in palm lengths from the near lower edge of the back.
 // `spots` name a place on a finger, the face of the phone it rests on, and
