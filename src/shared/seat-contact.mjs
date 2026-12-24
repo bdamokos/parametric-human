@@ -19,7 +19,7 @@ function regions(skeleton, level = 0) {
 }
 
 function sort(skeleton, meshes, cut) {
-  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] } };
+  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
   const arm = bones.map(b => armBone.test(b.name));
@@ -59,6 +59,11 @@ function sort(skeleton, meshes, cut) {
     for (const { gives, map, faces } of pieces) if (faces.length) {
       const array = cut?.get(mesh) ?? position.array, pattern = Float32Array.from([...map.keys()].flatMap(id => [array[3 * id], array[3 * id + 1], array[3 * id + 2]]));
       result.body.push({ ...skinner(mesh, [...map.keys()]), faces: Uint32Array.from(faces), pattern, gives });
+    }
+    for (const s of ['l', 'r']) if (sleeves[s].length) {
+      const map = new Map(sleeves[s].map((id, i) => [id, i])), faces = [];
+      for (let i = 0; i < corners.length; i += 3) if ([0, 1, 2].every(k => map.has(corners[i + k]))) for (let k = 0; k < 3; k++) faces.push(map.get(corners[i + k]));
+      result.hands[s].push({ ...skinner(mesh, sleeves[s]), ids: Uint32Array.from(sleeves[s].keys()), flat: new Float64Array(3 * sleeves[s].length), faces: Uint32Array.from(faces) });
     }
     for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...skinner(mesh, sleeves[s]), cloth: name?.startsWith('Garment_') });
     for (const [key, ids] of own) {
@@ -123,9 +128,10 @@ export function clothedBody(skeleton, level) {
   return {
     // Orthographically project the nearby triangles into a grid in the
     // thigh plane. Each fingertip query needs only a 2D barycentric lookup.
-    // Whatever faces up from the thigh counts, up to where the trunk begins.
-    thigh(center, normal, length) {
-      const pitch = .007 * length, wide = (.285 * length) ** 2, reach = .34 * length, high = .17 * length;
+    // Whatever faces up from the thigh counts, up to where the trunk begins,
+    // and so does the hand that lies there, 'left' or 'right'.
+    thigh(center, normal, length, hand) {
+      const pitch = .007 * length, wide = (.285 * length) ** 2, reach = .34 * length, high = (hand ? .24 : .17) * length;
       const x = new Vector3(0, 0, 1).cross(normal);
       if (x.lengthSq() < .01) x.set(1, 0, 0).projectOnPlane(normal);
       x.normalize();
@@ -135,8 +141,7 @@ export function clothedBody(skeleton, level) {
       // Cells, their triangles one after the other, and the height of each cell.
       const half = 44, side = 2 * half, first = new Int32Array(side * side).fill(-1), top = new Float64Array(side * side).fill(-Infinity), next = [], which = [], tris = [];
       const far = .285 * length;
-      for (const { part, ids, faces } of tree.within([normal, x, y, ups[0]], [cz, cz + high, cx - far, cx + far, cy - far, cy + far, center.y - reach, center.y + reach])) {
-        const { points } = parts[part], flat = flats[part];
+      const add = (points, flat, ids, faces) => {
         for (let k = 0; k < ids.length; k++) {
           const i = 3 * ids[k];
           flat[i + 2] = -1;
@@ -167,7 +172,9 @@ export function clothedBody(skeleton, level) {
             if (most > top[key]) top[key] = most;
           }
         }
-      }
+      };
+      for (const { part, ids, faces } of tree.within([normal, x, y, ups[0]], [cz, cz + high, cx - far, cx + far, cy - far, cy + far, center.y - reach, center.y + reach])) add(parts[part].points, flats[part], ids, faces);
+      if (hand) for (const part of region.hands[hand[0]]) add(part.pose(), part.flat, part.ids, part.faces);
       const over = (px, py, pz) => {
         const u = px * x.x + py * x.y + pz * x.z - cx, v = px * y.x + py * y.y + pz * y.z - cy, i = cell(u), j = cell(v);
         if (!(i >= 0 && j >= 0 && i < side && j < side)) return Infinity;

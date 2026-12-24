@@ -792,6 +792,7 @@
     "pupilSize",
     "hands",
     "handForce",
+    "handRest",
     "dominantHand"
   ],
   "exports": {
@@ -946,6 +947,7 @@
       "measureConversationRig",
       "createIdleLife",
       "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",

@@ -49,13 +49,15 @@ The same seed always stands the same way: how far apart the feet are, how much t
 
 | Use | Hands | Picked |
 | --- | --- | --- |
-| `crossed` | Both arms over the belly | Often |
+| `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often |
 | `clasp` | One hand on the back of the other, in front of the lap | |
 | `wrist` | One hand round the other wrist, in front of the lap | |
 | `behind` | The same behind the back | Without a bag |
 | `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
+
+The seed also picks which arm is on top and how long it takes. One arm leads and the other follows, the upper back rounds as the arms fold, and now and then the hands shift a little. People whose arms do not reach round them do something else instead.
 
 The arms hang, take up the first use for about half a minute, hang again, and so on. Seeds start at different points, so a row of people does different things. `createIdleLife({ standing, way: 1 })` stays with the first use, `way: 0` lets the arms hang.
 
@@ -73,7 +75,9 @@ const mark = { root: { x: 0, z: 0, yaw: 0 }, surfaceY: 0 };
 const standing = planStanding(human, { seed: 12, ground, mark, leftFoot: { position: { x: .1, z: .45 }, yaw: 0 } });
 const idle = createIdleLife({ seed: 12, standing });
 
-human.setPose(idle.sample(seconds, { pose: mark }).pose);
+function draw(seconds) {
+  human.setPose(idle.sample(seconds, { pose: mark }).pose);
+}
 ```
 
 - `ground` is a height callback, or an object with `height(x, z)`, in world metres.
@@ -83,6 +87,52 @@ human.setPose(idle.sample(seconds, { pose: mark }).pose);
 ### When to plan
 
 Planning takes 1 to 3 seconds for each use, so do it while the figure loads. `uses: 0` plans only the stance, in under a millisecond, and works on any figure. A new outfit, bag or place on uneven ground needs a new plan.
+
+## Ordinary ways to sit
+
+`planSitting` sits a figure down on a chair, a stool or a bench, each in a way of its own.
+
+```js
+import { createIdleLife, planSitting } from 'parametric-human/solvers';
+
+const { pose } = planSitting(human, { seed: 12, seat: .45 });
+const idle = createIdleLife({ seed: 12 });
+
+function draw(seconds) {
+  human.setPose(idle.sample(seconds, { pose }).pose);
+}
+```
+
+`seat` is the height of the seat in metres. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
+
+| `hands` | | Picked |
+| --- | --- | --- |
+| `thighs` | One on each thigh | Often |
+| `lap` | One on the back of the other, in the lap | Often |
+| `clasp` | Folded on the belly | Often, against a backrest. Also when a wide trunk or short arms keep the hands off the lap |
+| `between` | The figure leans forward, the forearms on the thighs, and one hand holds the other between the knees | By people who don't lean back or wear a skirt |
+| `crossed` | The arms are folded | Seldom |
+| `armrests` | On one armrest or both | Mostly, on a chair that has them |
+
+Name one of them as `hands` to choose it. `legs` takes one of these:
+
+| `legs` | |
+| --- | --- |
+| `even` | Both feet under the knees |
+| `forward` | One foot ahead |
+| `split` | One foot ahead, the other tucked back |
+| `tucked` | Both feet back under the seat |
+| `ankles` | The ankles crossed, not picked with a skirt |
+| `together` | The knees together, most often with a skirt |
+| `wide` | The knees apart, not picked with a skirt |
+
+Without a backrest nobody leans back: the shoulders stay over the hips or a little in front of them. For a chair, pass how far its back leans in degrees, and how far behind `root` its front is at the height of the seat, in metres. Most people then slide back until they touch it and rest against it, some of them slumped. The result's `pose.root` says where the hips went. `armrests` gives the front end of the top of each in the world:
+
+```js
+planSitting(human, { seed: 12, backrest: { lean: 10, behind: .17 }, armrests: { left: [.27, .67, .2], right: [-.27, .67, .2] } });
+```
+
+To place the hands yourself, set [`handRest`](../CONTRACT.md#pose-entries) in the pose.
 
 ## Share the figure between layers
 
@@ -234,7 +284,8 @@ function steadyTarget(seconds, [x, y, z]) {
 | Variation of stride time over an hour | 1.4–1.9 % | 1.6 % |
 | Memory of the stride (DFA exponent, 0.5 is none) | 0.86–0.97 | 0.95 |
 
-- **Stance.** The place of the feet follows [McIlroy and Maki (1997)](https://doi.org/10.1016/S0268-0033%2896%2900040-X): 17 cm between the heels and 14° between the feet on average over 262 people, with wide differences from one to the next. That the weight mostly rests on one leg, and which, varies as much: in 15 minutes of relaxed standing it was shared unevenly by 33 % on average in women and 17 % in men ([Prado-Rico and Duarte 2019](https://pubmed.ncbi.nlm.nih.gov/31088256/), [Prado-Rico 2015](https://teses.usp.br/teses/disponiveis/39/39132/tde-11052015-103821/en.php)). How arms hang and what hands do are drawn from looking at people. No measurements were found.
+- **Stance.** The place of the feet follows [McIlroy and Maki (1997)](https://doi.org/10.1016/S0268-0033%2896%2900040-X): 17 cm between the heels and 14° between the feet on average over 262 people, with wide differences from one to the next. People who wait stand less evenly than people who are measured, so here it is 19 cm and 23°. That the weight mostly rests on one leg, and which, varies as much: in 15 minutes of relaxed standing it was shared unevenly by 33 % on average in women and 17 % in men ([Prado-Rico and Duarte 2019](https://pubmed.ncbi.nlm.nih.gov/31088256/), [Prado-Rico 2015](https://teses.usp.br/teses/disponiveis/39/39132/tde-11052015-103821/en.php)). How arms hang and what hands do are drawn from looking at people. No measurements were found.
+- **Sitting.** The pelvis rolls back and the lower back loses most of its hollow, as in [50 adults measured standing and sitting](https://doi.org/10.1007/s00776-012-0281-1). How far knees are apart, where feet go and what hands do are drawn from looking at people.
 - **Standing.** Standard deviations and quartiles from 47 healthy adults under 40 with eyes open, one minute each, in the [Human Balance Evaluation Database](https://physionet.org/content/hbedb/1.0.0/) ([Santos and Duarte 2016](https://doi.org/10.7287/peerj.preprints.2162v1)). The octaves of the noise are fitted to their mean spectrum. That people shift, fidget and drift follows [Duarte and Zatsiorsky (1999)](https://pubmed.ncbi.nlm.nih.gov/9924098/). How often is an animation choice.
 - **Breathing.** Means and standard deviations of 15 seated men ([PMC5300799](https://pmc.ncbi.nlm.nih.gov/articles/PMC5300799), Table 3). The chest moves within one standard deviation above the mean, so that a breath shows through a shirt.
 - **Walking.** `planFootsteps` over 4.3 km against ten one-hour walks in the [Long-term Recordings of Gait Dynamics](https://physionet.org/content/umwdb/1.0.0/) ([Hausdorff et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8727526/)). Step length varies by about 2 % and step width by about 15 % ([Collins and Kuo 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3756042/)).

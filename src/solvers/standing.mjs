@@ -60,19 +60,25 @@ export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, apart
   const [a, b] = parts, gap = a.top - b.top;
   const y = measured ? (a.top + b.top - Math.sqrt(gap * gap + 4 * ease * ease)) / 2 : a.top;
   const joints = {};
-  for (const { name, sign, thigh, shank, reach, dx: aside, dz: ahead, dy, turn, across, along } of parts) {
-    // From the ankle to its hip, as the foot sees it on its slope.
-    const [dx, down, dz] = across || along ? lay(-across, -along, [aside, reach + y + dy, ahead]) : [aside, reach + y + dy, ahead];
-    const plane = length(dx, down), span = dx * dx + dz * dz + down * down;
-    const half = Math.sqrt(Math.max(0, measured ? (reach * reach - span) / (4 * thigh * shank) : 0));
-    const bend = 2 * atan2(half, Math.sqrt(1 - half * half));
-    const swing = atan2(-dz, plane) + atan2(shank * sin(bend), thigh + shank * cos(bend));
-    const open = atan2(-dx, down) * degrees * sign;
-    joints['hip_' + name] = turn || across || along ? turned(open / degrees * sign, swing, turn, across, along, sign) : { abduct: open, raise: swing * degrees };
-    joints['knee_' + name] = { flex: bend * degrees };
-    joints['ankle_' + name] = { flex: (swing - bend) * degrees, invert: open };
-  }
+  for (const part of parts) Object.assign(joints, bendLeg(part, part.reach + y + part.dy, measured));
   return { y, joints };
+}
+
+// Bend a leg between its hip and its foot. The hip is `down` above the ankle
+// and dx and dz from it, as the foot sees it.
+export function bendLeg({ name, sign, thigh, shank, dx: aside, dz: ahead, turn = 0, across = 0, along = 0 }, down, measured = true) {
+  // From the ankle to its hip, on the slope of the foot.
+  const [dx, up, dz] = across || along ? lay(-across, -along, [aside, down, ahead]) : [aside, down, ahead];
+  const reach = thigh + shank, plane = length(dx, up), span = dx * dx + dz * dz + up * up;
+  const half = Math.sqrt(Math.max(0, measured ? (reach * reach - span) / (4 * thigh * shank) : 0));
+  const bend = 2 * atan2(half, Math.sqrt(1 - half * half));
+  const swing = atan2(-dz, plane) + atan2(shank * sin(bend), thigh + shank * cos(bend));
+  const open = atan2(-dx, up) * degrees * sign;
+  return {
+    ['hip_' + name]: turn || across || along ? turned(open / degrees * sign, swing, turn, across, along, sign) : { abduct: open, raise: swing * degrees },
+    ['knee_' + name]: { flex: bend * degrees },
+    ['ankle_' + name]: { flex: (swing - bend) * degrees, invert: open },
+  };
 }
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
@@ -81,6 +87,10 @@ const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 export function strideOf({ legs, feet: { left, right } }) {
   return { x: .34 * (legs.hips.l[0] - legs.hips.r[0] + left.x - right.x), z: .34 * (left.z - right.z) };
 }
+
+// Whoever stands about rests on one leg: most of the weight is there, whichever
+// side it is on.
+export const settled = load => load * (1.5 - .5 * load * load);
 
 // The same controls, each from several poses with these weights.
 export function blend(list, w) {
@@ -94,24 +104,46 @@ function through(keys, u) {
     [f * (f * (2 - f) - 1) / 2, (f * f * (3 * f - 5) + 2) / 2, f * (f * (4 - 3 * f) + 1) / 2, f * f * (f - 1) / 2]);
 }
 
-// The arms on their way, from 0, hanging, to 1. `load` is the weight from the
-// right leg (-1) to the left one.
-export function sampleHandUse({ use, sides, keys, shifts }, u, load = 0) {
-  const step = (a, b) => { const x = clamp((u - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-  const { joints, fingers } = through(keys, u);
-  return { use, joints: blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]), fingers, armShare: Object.fromEntries(sides.map(side => [side, step(0, .2)])) };
+// The arms on their way, from 0, hanging, to 1. `left` goes from 0 to 1 on the
+// way back, whatever `u` was before. `load` is the weight from the right leg
+// (-1) to the left one. `bent` is how much of what the use asks of the rest of
+// the body is there.
+export function sampleHandUse({ use, sides, keys, back, shifts, body }, u, load = 0, left = 0) {
+  const step = (a, b) => { const x = clamp((u * (1 - left) - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+  let at = through(keys, u);
+  if (left) at = blend([through(back, left), at, keys.at(-1)], [1, 1 - left, left - 1]);
+  const { joints, fingers, bent } = at;
+  const share = step(0, .2), out = blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]);
+  // A shoulder has no share of its own. It starts from where the arm hangs.
+  const hung = (left ? back.at(-1) : keys[0]).joints;
+  for (const side of sides) {
+    const name = 'clavicle_' + side[0];
+    out[name] = blend([out[name], hung[name]], [1, share - 1]);
+  }
+  return { use, joints: out, fingers, body, bent, armShare: Object.fromEntries(sides.map(side => [side, share])) };
+}
+
+// Add to a pose what a use of the hands asks of the rest of the body.
+export function joinBody(joints, body, share) {
+  const out = { ...joints };
+  for (const name in body) {
+    out[name] = { ...out[name] };
+    for (const key in body[name]) out[name][key] = (out[name][key] ?? 0) + share * body[name][key];
+  }
+  return out;
 }
 
 // What the hands do at this moment. The figure goes from one way to the next,
 // lets the arms hang in between and stays for about half a minute. `way` holds
-// one of them. `free` from 1 to 0 lets go.
-export function sampleWays({ ways, first, every }, t, { way, load, free = 1 } = {}) {
-  const n = ways.length, at = k => ways[((way ?? first + k) % n + n) % n];
-  if (way != null) return at(0) && sampleHandUse(at(0), free, load);
+// one of them. `free` from 1 to 0 lets go. `stir` from 0 to 1 moves the hands a
+// little from where they rest.
+export function sampleWays({ ways, first, every }, t, { way, load, free = 1, stir = 0 } = {}) {
+  const n = ways.length, up = use => free * (1 - use.stir * stir), at = k => ways[((way ?? first + k) % n + n) % n];
+  if (way != null) return at(0) && sampleHandUse(at(0), up(at(0)), load);
   const k = Math.floor(t / every + .5), since = t - (k - .5) * every, before = at(k - 1), now = at(k);
   if (n < 2) return null;
-  if (before && since < before.seconds) return sampleHandUse(before, free * (1 - since / before.seconds), load);
-  return now && sampleHandUse(now, free * clamp((since - (before?.seconds ?? 0)) / now.seconds, 0, 1), load);
+  if (before && since < before.leaves) return sampleHandUse(before, up(before), load, since / before.leaves);
+  return now && sampleHandUse(now, up(now) * clamp((since - (before?.leaves ?? 0)) / now.seconds, 0, 1), load);
 }
 
 // Whoever stands in a way of their own changes legs less often.

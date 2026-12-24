@@ -15,6 +15,8 @@ const down = new Vector3(0, -1, 0);
 const sign = side => side === 'left' ? 1 : -1;
 // Where a hand rests between the hip and the knee.
 const lapReach = .62;
+// How far its fingers turn to the inside, in degrees.
+const lapTurn = 11.46;
 
 function palmFrame(link, direction, normal) {
   const basis = (a, b) => new Quaternion().setFromRotationMatrix(
@@ -149,9 +151,9 @@ export function relaxFingers(skeleton, side) {
   model.hand.updateWorldMatrix(false, true);
 }
 
-// How far the fingers fan out on a support, in radians towards the little
-// finger, so that each lies beside the next.
-const fan = [0, -.055, -.015, .08, .14];
+// How far the fingers fan out on a rail and on a lap, in radians towards the
+// little finger, so that each lies beside the next.
+const railFan = [0, -.055, -.015, .08, .14], lapFan = [0, -.03, -.008, .045, .08];
 
 // The palm and distal pads do not lie in a plane. Start with a relaxed
 // arch, then close each ray independently until the first skin contact.
@@ -162,7 +164,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   const lowest = -.18 - tip, limits = DIGITS.map((_, i) => [lowest, i ? 1.05 : 1.26]);
   const top = limits.map(([, high]) => high), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
   const keys = DIGITS.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
-  const dir = sign(side), gaps = DIGITS.map(() => [0, 0]), open = DIGITS.map(() => false);
+  const fan = rail ? railFan : lapFan, dir = sign(side), gaps = DIGITS.map(() => [0, 0]), open = DIGITS.map(() => false);
   const point = () => pointFingers(skeleton, side, angles.flatMap((angle, i) => [0, 1, 2].map(j => {
     const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * DEG + (j === 2 ? tips[i] : 0);
     const spread = dir * (i ? fan[i] : -[.56, .28, .08][j]);
@@ -248,18 +250,27 @@ export const nearThigh = (chain, thigh, L, along = lapReach) => onThigh(chain, t
 export const nearRail = (chain, rail, L) => onRail(chain, rail, L).addScaledVector(Y, .027 * L);
 
 // Rest a hand on the thigh, or on a rail at the point given. The clothes
-// under it carry the palm and the finger pads.
-export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, settled = 1 }) {
+// under it carry the palm and the finger pads. It lies `inward` metres towards
+// the other leg and turns its fingers that way by `turn` degrees. `on` is a
+// hand at rest: this one lies on its back.
+export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, inward = 0, turn = lapTurn, on, settled = 1 }) {
   const { arm, across, dir, forward } = chain, { hip, knee } = feet[side];
   chain.swing = 0;
   const tangent = rail ? forward : knee.clone().sub(hip).normalize();
   const normal = Y.clone().projectOnPlane(tangent).normalize();
-  const target = rail ? onRail(chain, rail, L) : onThigh(chain, feet[side], along, L);
+  const target = rail ? onRail(chain, rail, L) : onThigh(chain, feet[side], along, L).addScaledVector(across, -inward);
+  const inwards = rotation(normal, -dir * turn * DEG);
+  if (on) {
+    // The middle of the palm goes over the back of the other hand.
+    const { hand, knuckle } = rigFor(skeleton)[on], back = at(hand.b).lerp(at(knuckle), .8);
+    back.addScaledVector(tangent.clone().applyQuaternion(inwards), -.09 * L);
+    target.addScaledVector(tangent, back.sub(target).dot(tangent)).addScaledVector(across, back.dot(across));
+  }
   // Keep the intended support on the rail as the rising shoulder
   // moves beyond it. The arm is clamped only in the final reach.
   let position;
   const surface = rail ? p => p.y - rail.y - (position ? position.y - target.y : 0)
-    : clothes.thigh(target, normal, L);
+    : clothes.thigh(target, normal, L, on);
   const spot = new Vector3(), around = [[0, 0], [.025, 0], [-.025, 0], [0, .025], [0, -.025]];
   const settle = () => {
     // Take the mean over a palm's breadth. A hem on the lap is a step.
@@ -268,7 +279,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
     target.addScaledVector(normal, .027 * L - (Number.isFinite(depth) ? depth : -.105 * L));
   };
   settle();
-  if (!rail) {
+  if (!rail && !on) {
     // A belly on the lap sends the hands on towards the knees. Look at how far it
     // comes out where the cuff will be, and at two places further back where the
     // sleeve rises. Up to the last distance it may stay there.
@@ -283,7 +294,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   const palm = palmFrame(arm.hand, tangent, normal.clone().negate());
   // Along the thigh a hand lies a little across, so the fingers close over the
   // inner side, and rolls to the outside.
-  if (!rail) palm.premultiply(rotation(normal, -dir * .2)).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .1));
+  if (!rail) palm.premultiply(inwards).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .1));
   position = reach(chain, target, palm, 0);
   let lifted = false, over = 0;
   const correct = () => {
@@ -305,11 +316,12 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   relaxFingers(skeleton, side);
   correct();
   const landed = target.clone(), flat = palm.clone(), span = at(arm.hand.b).distanceTo(at(arm.knuckle));
-  // On a rail the hand moves out along with a wide coat.
+  // On a rail the hand moves out along with a wide coat. On the other hand it
+  // stays down.
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-  }, rail ? 1 : 0, 1, { most: (rail ? .03 : .05) * L, settled });
+  }, rail ? 1 : 0, 1, { most: (on ? 0 : rail ? .03 : .05) * L, settled });
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
   const tip = rail ? 0 : target.distanceTo(landed) / span;
@@ -368,7 +380,8 @@ export const freeHand = ({ dir, forearm }) => forearm.clone().multiply(rotation(
 // a transfer. A steep thigh, or one out of reach, is no lap, and on the way
 // there the hand lets go. This looks where each hand goes and how far it is on
 // the lap, from 0 to 1.
-export function findLap(skeleton, wanted = sides) {
+// `rest` says where on it each hand lies, if not in the usual place.
+export function findLap(skeleton, wanted = sides, rest = {}) {
   const rig = rigFor(skeleton), L = rig.legLength, feet = {}, share = {}, along = {};
   rig.pelvis.b.updateWorldMatrix(true, true);
   // Where a joint would be with the trunk upright on this pelvis.
@@ -379,6 +392,8 @@ export function findLap(skeleton, wanted = sides) {
     share[side] = 0;
     const { hip, knee } = feet[side], { arm, forearm, hand } = rig[side], thigh = knee.clone().sub(hip);
     if (!wanted.includes(side) || !hand.normal) continue;
+    const { rail, along: wished = lapReach } = rest[side] ?? {};
+    if (rail) { share[side] = 1; continue; }
     const length = rig.scale * (forearm.b.position.length() + hand.b.position.length()), slope = thigh.y / thigh.length();
     // The wrist lies on top of the thigh, as far along as the arm is long. Nearer
     // the hip the belly is in the way and the arm hangs.
@@ -389,29 +404,34 @@ export function findLap(skeleton, wanted = sides) {
     // A breath or a nod leaves the hand where it is. Only a trunk that takes the
     // shoulder out of reach draws it back.
     const place = Math.min(lapReach + .6 * Math.max(0, slope), within(upright(arm.b), .96 * length), within(at(arm.b), .99 * length));
-    along[side] = place;
-    share[side] = smooth((place - .16) / .26) * (1 - smooth((Math.abs(slope) - .5) / .47));
+    along[side] = Math.min(place, wished + .6 * Math.max(0, slope));
+    // Hands that were given a place in the lap also lie near the hips.
+    share[side] = smooth((place - .16) / (rest[side] ? .16 : .26)) * (1 - smooth((Math.abs(slope) - .5) / .47));
   }
-  return { share, along, feet };
+  return { share, along, feet, rest };
 }
 
 // Lay the hands on the lap that was found, over the clothes as they lie. An arm
 // that is only part of the way comes from how it hangs now. `after` may move a
 // hand from where it rests.
-export function restHands(skeleton, { share, along, feet }, level = 0, after) {
+export function restHands(skeleton, { share, along, feet, rest }, level = 0, after) {
   const rig = rigFor(skeleton), L = rig.legLength;
   const forward = feet.left.hip.clone().sub(feet.right.hip).cross(Y).normalize();
   const body = { feet, forward, facing: rotation(Y, Math.atan2(forward.x, forward.z)) };
-  const clothes = clothedBody(skeleton, level);
-  for (const side of sides) if (share[side]) {
+  let clothes;
+  const starts = {};
+  // A hand that lies on the other one goes last.
+  for (const side of rest.left?.on ? [...sides].reverse() : sides) if (share[side]) {
+    const { rail: given, along: _, ...how } = rest[side] ?? {}, rail = given && new Vector3().fromArray(given);
+    if (how.on && share[how.on] < .8) how.on = undefined;
     const { arm, forearm, hand } = rig[side], bones = [arm.b.parent.parent, arm.b.parent, arm.b, forearm.b], release = 1 - share[side];
     hand.b.traverse(b => { if (b.isBone) bones.push(b); });
     const hanging = bones.map(b => b.quaternion.clone()), chain = armChain(skeleton, side, body);
-    carryShoulder(chain, nearThigh(chain, feet[side], L, along[side]), release);
-    const start = restHand(skeleton, side, chain, clothes, { feet, length: L, along: along[side] });
+    carryShoulder(chain, rail ? nearRail(chain, rail, L) : nearThigh(chain, feet[side], L, along[side]), release);
+    const start = starts[side] = how.held ? keepHand(skeleton, side, chain, how) : restHand(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), { ...how, feet, length: L, along: along[side], rail });
     if (release) {
       const away = roundThigh(start, chain);
-      letGo(skeleton, side, chain, clothes, start, { release, away, lift: away.clone().multiplyScalar(.1 * L * Math.sin(Math.PI * release)) });
+      letGo(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), start, { release, away, lift: away.clone().multiplyScalar(.1 * L * Math.sin(Math.PI * release)) });
     }
     after?.(side);
     if (release) {
@@ -421,4 +441,32 @@ export function restHands(skeleton, { share, along, feet }, level = 0, after) {
       shoulderGirdle(skeleton).drive(side);
     }
   }
+  return starts;
+}
+
+// Feeling for the cloth anew in every frame makes a hand twitch with a breath.
+// This is `rest` with what each hand found there now, as plain numbers in the
+// space of the thigh below it: wrist, palm, elbow swing and finger joints.
+const thighBelow = (skeleton, side, on = side) => rigFor(skeleton)[on].hip.b;
+const fingerBones = (skeleton, side) => {
+  const joints = [], { hand } = rigFor(skeleton)[side];
+  hand.b.traverse(b => { if (b.isBone && b !== hand.b) joints.push(b); });
+  return joints;
+};
+export function holdLap(skeleton, rest) {
+  const lap = findLap(skeleton, sides, rest), starts = restHands(skeleton, lap);
+  return Object.fromEntries(sides.filter(side => rest[side]).map(side => {
+    const { rail, on } = rest[side], start = starts[side];
+    if (rail || !start || lap.share[side] < .8) return [side, rest[side]];
+    const thigh = thighBelow(skeleton, side, on), turn = thigh.getWorldQuaternion(new Quaternion()).invert();
+    return [side, { ...rest[side], held: [thigh.worldToLocal(start.target.clone()), turn.multiply(start.palm), start.swing, ...fingerBones(skeleton, side).map(b => b.quaternion)].flatMap(x => x.toArray?.() ?? x) }];
+  }));
+}
+function keepHand(skeleton, side, chain, { on, held }) {
+  const thigh = thighBelow(skeleton, side, on), target = thigh.localToWorld(new Vector3().fromArray(held));
+  const palm = thigh.getWorldQuaternion(new Quaternion()).multiply(new Quaternion().fromArray(held, 3));
+  fingerBones(skeleton, side).forEach((b, i) => b.quaternion.fromArray(held, 8 + 4 * i));
+  chain.swing = held[7];
+  const position = reach(chain, target, palm, 0), { hip, knee } = rigFor(skeleton)[on ?? side];
+  return { position, target, palm, contact: 'thigh', normal: Y.clone().projectOnPlane(at(knee.b).sub(at(hip.b)).normalize()).normalize(), swing: chain.swing };
 }

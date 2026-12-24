@@ -9,7 +9,7 @@ import { createLaughter, laughing } from './group-laugh.mjs';
 import { createTableHands } from './group-table.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
-import { restlessnessOf } from './standing.mjs';
+import { restlessnessOf, settled } from './standing.mjs';
 import { trackAt, walkAt } from './track.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
 
@@ -144,7 +144,7 @@ const busy = ({ moves }, from, to) => moves.some(({ at, until }) => at - .7 < to
 function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habit = standing?.habit ?? 0 }) {
   const own = { seed, restlessness: track.person.restlessness ?? restlessnessOf(standing), habit };
   const list = shifts.filter(({ at, until }) => !busy(track, at, at + 3) && !busy(track, until, until + 3)).map(shift => {
-    const { load } = sampleStance(shift.at, own);
+    const stance = sampleStance(shift.at, own).load, load = standing ? settled(stance) : stance;
     return { ...shift, load: -(Math.sign(load) || 1) * .75 - load };
   });
   return t => list.reduce((sum, shift) => sum + shift.load * shifted(shift, t), 0);

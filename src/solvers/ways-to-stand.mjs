@@ -8,8 +8,8 @@ import { measureLegs } from './footstep-pose.mjs';
 import { plainSole, readGround, restSole, tilt } from './ground.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { rigFor } from './locomotion-rig.mjs';
-import { planHandUse, strapSide } from './standing-hands.mjs';
-import { strideOf } from './standing.mjs';
+import { HAND_USES, planHandUse, strapSide } from './standing-hands.mjs';
+import { joinBody, settled, strideOf } from './standing.mjs';
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 
@@ -18,40 +18,50 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 // How likely each use of the hands is on what this figure wears and carries.
 function choices({ recipe }) {
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
-  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/);
-  return { crossed: 3, clasp: 2, wrist: 2, hip: 1, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/);
+  return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
+}
+
+// One of the ways to do it. Two thirds of all people take the first.
+function mannerOf(use, chance) {
+  const manners = Object.keys(HAND_USES[use]?.manners ?? {});
+  return manners[chance < 2 / 3 ? 0 : 1 + Math.floor((3 * chance - 2) * (manners.length - 1))] ?? manners[0];
 }
 
 // `habit` from -1 (right) to 1 (left) is the leg that likes to carry. Pass
 // `recipe.asymmetry.stance` if the figure has one. `uses` says what the hands
-// do now and then: how many things, or their names. Planning takes a second or
-// two for each. Without any the arms hang. `ground`, `leftFoot` and `rightFoot`
+// do now and then: how many things, or their names. Planning takes a few
+// seconds for each. Without any the arms hang. `ground`, `leftFoot` and `rightFoot`
 // are those of planFootsteps, in the world, and `mark` is the pose entry that
 // says where the figure stands: { root: { x, z, yaw }, surfaceY }.
 export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}) {
   const stance = planStance(human.skeleton, { seed, habit, ...place });
-  const count = Array.isArray(uses) ? 0 : uses, chosen = Array.isArray(uses) ? uses : [];
+  const count = Array.isArray(uses) ? uses.length : uses;
   if (!(count >= 0 && count <= 6)) throw new RangeError('Expected uses as names or a number from 0 to 6');
   // A bell curve made level: any number from 0 to 1 is as likely.
   const chance = channel => .5 + .5 * Math.tanh(.83 * sampleMotorNoise(0, { seed: 'hands ' + seed, channel }).value);
-  const left = choices(human);
-  for (let k = 0; k < count; k++) {
-    const total = Object.values(left).reduce((a, b) => a + b, 0);
-    let pick = chance(k) * total;
-    const use = Object.keys(left).find(name => (pick -= left[name]) < 0);
-    if (!use) break;
-    left[use] = 0;
-    chosen.push(use);
-  }
   // `surfaceY` is where the lowest point of the figure goes.
   if (stance.feet.left.y != null) {
     const { left } = stance.feet, ankle = pose => (human.setPose({ surfaceY: 0, ...pose }), human.bones.foot_l.getWorldPosition(new Vector3()).y);
     stance.low = ankle() + left.y - ankle(createIdleLife({ seed, standing: stance }).sample(0, { pose: { surfaceY: 0 } }).pose);
   }
-  const { legs } = stance, scale = (legs.thigh + legs.shank) / .86, stride = strideOf(stance), { load: usual } = sampleStance(0, { seed, restlessness: 0, habit: stance.habit });
+  const { legs } = stance, scale = (legs.thigh + legs.shank) / .86, stride = strideOf(stance), usual = settled(sampleStance(0, { seed, restlessness: 0, habit: stance.habit }).load);
   // Quite still, with the weight where it is wanted.
-  const pose = load => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0 } }).pose);
-  const ways = chosen.map((use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'), pose, scale }));
+  const pose = (load, body) => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0, joints: joinBody({}, body, 1) } }).pose);
+  const plan = (use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'),
+    manner: mannerOf(use, chance(30 + k)), height: chance(50 + k), pace: .8 + .5 * chance(40 + k), pose, scale });
+  const ways = Array.isArray(uses) ? uses.map(plan) : [], left = choices(human);
+  while (ways.length < count) {
+    const k = ways.length, total = Object.values(left).reduce((a, b) => a + b, 0);
+    let pick = chance(k) * total;
+    const use = Object.keys(left).find(name => (pick -= left[name]) < 0);
+    if (!use) break;
+    left[use] = 0;
+    const way = plan(use, k);
+    // Arms that do not reach round the chest, press into it or get into each
+    // other's way do something else.
+    if (way.strain < (use === 'crossed' ? .045 : .1) && way.clearance.body > -.03 * scale) ways.push(way);
+  }
   return { ...stance, ways: [null, ...ways], first: Math.floor(chance(20) * (ways.length + 1)), every: 24 + 14 * chance(21) };
 }
 
@@ -61,8 +71,8 @@ export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, 
   // A bell curve between two limits, one per name.
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * sampleMotorNoise(0, { seed: 'stand ' + seed, channel }).value, low, high);
   let side = habit ? Math.sign(habit) : vary(0, 0, 1, -1, 1) < 0 ? -1 : 1;
-  const width = scale * vary(1, .17, .035, .125, .26), open = vary(2, 13, 9, 2, 36), ahead = scale * vary(3, .045, .04, -.04, .13);
-  const free = clamp(.7 * open + vary(4, 2, 7, -6, 20), 0, 36), held = .3 * open;
+  const width = scale * vary(1, .18, .075, .1, .38), open = vary(2, 9, 8, 0, 36), ahead = scale * vary(3, .12, .085, -.07, .3);
+  const free = clamp(.5 * open + vary(4, 16, 13, 2, 36), 0, 46), held = .25 * open;
   // The leg that carries stands under the body, the other one where it likes.
   const foot = (sign, carries) => ({ x: (sign * width - sign * gap) / 2, z: carries ? -.3 * ahead : .7 * ahead, turn: sign * (carries ? held : free) });
   const own = { left: foot(1, side > 0), right: foot(-1, side < 0) };

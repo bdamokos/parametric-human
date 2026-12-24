@@ -793,6 +793,7 @@ export default {
     "pupilSize",
     "hands",
     "handForce",
+    "handRest",
     "dominantHand"
   ],
   "exports": {
@@ -947,6 +948,7 @@ export default {
       "measureConversationRig",
       "createIdleLife",
       "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",

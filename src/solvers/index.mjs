@@ -37,6 +37,7 @@ export {
 export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, createHairSurface, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
 export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
 export { createEmotionTimeline } from './emotion-timeline.mjs';
+export { planSitting } from './ways-to-sit.mjs';
 export { planStanding } from './ways-to-stand.mjs';
 export { planGroup, sampleGroup } from './group.mjs';
 export { createGroupActor } from './group-pose.mjs';
