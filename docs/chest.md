@@ -3,12 +3,14 @@
 `chest` in a recipe shapes the chest of an adult, on either base. Both reach from flat to full, so the base doesn't decide who somebody can be: a woman after a mastectomy or a man with a flat chest, a man with soft tissue on his chest or a woman with large breasts.
 
 ```js
+import { assembleHuman } from 'parametric-human';
+
 const human = assembleHuman(base, {
   age: 58,
   chest: { size: .3, droop: .2, spacing: -.2 },
   asymmetry: { chest: .4 },
 });
-human.chest.volume; // { l: .56, r: .49 }, in litres
+human.chest.volume; // { l: .55, r: .48 }, in litres
 ```
 
 The surface stays plain, without nipples or areolae.
@@ -19,7 +21,7 @@ Each goes from -1 to 1, and 0 is the chest of the base. All but `size` and `pect
 
 | Trait | -1 | 1 |
 | --- | --- | --- |
-| `size` | Flat | Full: 1.3 litres a side on the female base, 0.9 on the male |
+| `size` | Flat | Full: 1.2 litres a side |
 | `droop` | A little higher | Hangs well below the fold |
 | `fullness` | A sloping upper half | A round one |
 | `projection` | Wide and shallow | Narrow and further forward |
@@ -33,7 +35,7 @@ The female base has 0.36 litres on each side. Coltman et al. (2022) measured 0.3
 
 ## How it works
 
-The front of the trunk is read as a wall, the ribs, and the depth of what lies on it. Traits change the depth. Droop bends each point down along an arc, by an amount that depends on its depth alone, so a breast folds over the skin below and doesn't cut into it. Clothes are cut on the result.
+The front of the trunk is read as a wall, the ribs, and the depth of what lies on it. Traits change the depth. Droop bends each point down along an arc, by an amount that depends on its depth alone, so a breast folds over the skin below and doesn't cut into it. Clothes are cut on the result. Plain tops and jackets hang from where the chest stands out most to the hem, so they don't show the fold below it.
 
 The shape is one more identity target on the body. On the graphics card it takes 16 bytes for each vertex of the body mesh.
 
@@ -44,6 +46,8 @@ The shape is one more identity target on the body. On the graphics card it takes
 A plugin paints there, or on any other [place of the skin](skin.md), with a `skin` hook. It returns a list of patches:
 
 ```js
+import { assembleHuman, definePlugin } from 'parametric-human';
+
 const dot = definePlugin({
   id: 'dot',
   skin: ({ figure, recipe, meta }) => [{
