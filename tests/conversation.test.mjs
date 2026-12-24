@@ -399,6 +399,27 @@ test('a hand held up above the waist does not freeze there', () => {
   }
 });
 
+test('a hand with nothing to do goes to rest and does not wait beside the hip', () => {
+  const step = 1 / 12;
+  let parked = 0, minutes = 0;
+  for (const seed of seeds) {
+    const plan = monologue(seed);
+    minutes += (plan.to - plan.from) / 60;
+    for (const [side, other] of [['l', 'r'], ['r', 'l']]) {
+      let time = 0;
+      for (let t = plan.from; t < plan.to; t += step) {
+        const { [side]: hand, [other]: mate } = sampleConversation(plan, 'a', t).hands;
+        const low = hand?.share > .9 && (hand.pose[1] < -.64 || (hand.pose[1] < -.53 && hand.pose[0] > -.03));
+        // Two hands together in front of the waist are at ease.
+        const together = low && mate?.share > .9 && Math.abs(mate.pose[1] - hand.pose[1]) < .12 && Math.max(hand.pose[0], mate.pose[0]) < -.1;
+        time = low && !together ? time + step : 0;
+        if (time > .7) parked += step;
+      }
+    }
+  }
+  assert.ok(parked / minutes < 4.5, (parked / minutes).toFixed(1) + ' s a minute');
+});
+
 test('hands of two people who stand close stay on their own side of the middle', () => {
   const metres = .95, half = metres / 2;
   for (const seed of seeds) {

@@ -49,7 +49,7 @@ const hanging = [.15, -.975, .06], clasped = [-.13, -.88, .3];
 // Hands that wait stay in front of the waist, one over the other when both are up.
 function waiting(random, { pair, over }) {
   const place = pair
-    ? over ? [MIDLINE + .13, -.63, .48] : [MIDLINE + .15, -.7, .44]
+    ? over ? [MIDLINE + .13, -.63, .46] : [MIDLINE + .15, -.7, .38]
     : [-.13, -.57, .45];
   const roll = pair ? over ? -26 : 8 : -22;
   return pose([place[0] + .06 * (random() - .5), place[1] + .08 * (random() - .5), place[2] + .06 * (random() - .5)],

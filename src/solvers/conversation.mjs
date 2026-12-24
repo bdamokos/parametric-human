@@ -8,7 +8,7 @@ const REPLIES = new Set(['agree', 'disagree', 'neutral', 'none']);
 const SIDES = ['l', 'r'];
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const order = (a, b) => a.from - b.from;
-export const conversationLookahead = 1.8;
+export const conversationLookahead = 1.9;
 
 // One change of value, and one that comes back.
 const rise = (t, from, peak) => conversationEase((t - from) / (peak - from));
