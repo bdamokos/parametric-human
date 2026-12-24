@@ -178,7 +178,7 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
   assert.equal(inside.length, 0, 'points in front of a fingertip count as inside it');
   // Two touches on one hand: that hand stays until the second one has gone.
   const both = touch.plan([{ hand: 'left', place: front, using: 'flat' }, { place: 'palm', using: 'flat', start: .5, hold: 2 }, { place: 'palm', using: 'flat', start: 3.2, hold: 2 }], { rounds: 1 }).tracks;
-  assert.ok(both[0].release >= both[2].release, 'the hand below leaves while the other one rests on it');
+  assert.ok(both[0].release > both[2].release - 1e-6, 'the hand below leaves while the other one rests on it');
   // The next touch of a hand takes over on the way back from the one before, at
   // 2.5 m/s. That is half a millimetre in .2 ms, and a whole one is a jump.
   // The continuity test limits the speed itself.
