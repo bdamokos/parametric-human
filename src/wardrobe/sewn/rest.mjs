@@ -74,6 +74,8 @@ export function comeToRest(figure, garment, belt) {
       return 0;
     };
   }
+  // How far the more bent hip is on the way from standing to a lap.
+  let bent = 0;
   const layers = [layer(garment, bones, trousers, {
     gap: .0045,
     facing: .35,
@@ -86,10 +88,10 @@ export function comeToRest(figure, garment, belt) {
     turn(way, o, i) {
       const pelvis = 12 * joint('pelvis') + 6, ahead = way[o] * bones[pelvis] + way[o + 1] * bones[pelvis + 1] + way[o + 2] * bones[pelvis + 2];
       const low = 1 - MathUtils.smoothstep(rest[3 * i + 1], belt, high), much = 1.6 * Math.max(0, ahead) * low, front = low * MathUtils.smoothstep(rest[3 * i + 2] - middle, .02, .07);
-      if (!much) return front;
+      if (!much) return bent * front;
       const l = 12 * joint('thigh_l') + 6, r = 12 * joint('thigh_r') + 6, share = MathUtils.smoothstep(left * rest[3 * i], -.05, .05);
       for (let a = 0; a < 3; a++) way[o + a] += much * (share * bones[l + a] + (1 - share) * bones[r + a]);
-      return Math.max(front, Math.min(1, much));
+      return bent * Math.max(front, Math.min(1, much));
     },
     beneath: i => own.getY(i) > belt - .34 && own.getY(i) < high + .03,
     // Hanging sleeves reach as low as the hem.
@@ -110,6 +112,7 @@ export function comeToRest(figure, garment, belt) {
   const hang = carried(garment, bones, names);
   return function settle() {
     palette(figure, bones);
+    bent = MathUtils.smoothstep(Math.max(...['thigh_l', 'thigh_r'].map(name => bend(bones, 12 * joint('pelvis'), 12 * joint(name)))), .15, .7);
     hang();
     for (const lay of layers) lay();
   };
@@ -130,6 +133,16 @@ function shift(p, q, m, u, v, w) {
   p[q + 2] += (C * u + (m[3] * m[2] - m[0] * m[5]) * v + (m[0] * m[4] - m[3] * m[1]) * w) / D;
 }
 
+// How far a thigh points forward, seen from the pelvis.
+function bend(bones, pelvis, thigh) {
+  let down = 0, forward = 0;
+  for (let a = 0; a < 3; a++) {
+    down += bones[thigh + 3 + a] * bones[pelvis + 3 + a];
+    forward -= bones[thigh + 3 + a] * bones[pelvis + 6 + a];
+  }
+  return Math.atan2(forward, down);
+}
+
 // Below the waist the cloth hangs from the pelvis. A walking leg hardly takes
 // it along; the thigh of someone seated carries it.
 function carried({ mesh }, bones, names) {
@@ -146,13 +159,7 @@ function carried({ mesh }, bones, names) {
   return function hang() {
     const p = mesh.geometry.attributes.position.array;
     for (const { ids, share, thigh } of sides) {
-      // How far the thigh points forward, seen from the pelvis.
-      let down = 0, forward = 0;
-      for (let a = 0; a < 3; a++) {
-        down += bones[thigh + 3 + a] * bones[pelvis + 3 + a];
-        forward -= bones[thigh + 3 + a] * bones[pelvis + 6 + a];
-      }
-      const free = .8 * (1 - MathUtils.smoothstep(Math.atan2(forward, down), .3, 1.25));
+      const free = .8 * (1 - MathUtils.smoothstep(bend(bones, pelvis, thigh), .3, 1.25));
       if (!free) continue;
       for (let k = 0; k < ids.length; k++) {
         const i = ids[k], q = 3 * i, x = p[q], y = p[q + 1], z = p[q + 2], d = [0, 0, 0];
