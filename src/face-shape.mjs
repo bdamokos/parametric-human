@@ -90,7 +90,7 @@ export function fields(value, uneven, marks, eye) {
     const side = Math.sign(x), wide = Math.abs(x), toward = x / Math.hypot(x, .004), off = Math.hypot(x, .008);
     let dx = 0, dy = 0, dz = 0, k;
 
-    dx += 3.1 * v.nose_width * aside(x, .017) * near([1e3, 9, 17], 0, y, z, base[1] + .006, tip[2] - .014);
+    dx += (v.nose_width < 0 ? 3.1 : 4.1) * v.nose_width * aside(x, .017) * near([1e3, 7.5, 17], 0, y, z, base[1] + .0145, tip[2] - .014);
     k = near([15, 12, 18], x, y, z, base[1] + .005, tip[2] - .008);
     dy -= 4.4 * v.nose_length * k;
     dx += 1.3 * v.nose_side * k;
@@ -110,6 +110,7 @@ export function fields(value, uneven, marks, eye) {
     k = near([17, 12, 30], wide, y, z, eye.y - .029, eye.z - .012, .05);
     dx += 3.6 * v.cheekbones * k * toward;
     dz += 2 * v.cheekbones * k;
+    dx += 2.6 * v.cheekbones * side * near([14, 12, 22], wide, y, z, eye.y - .026, eye.z - .050, .068);
     // Cheeks fill or hollow beside the mouth. Its corners stay on the teeth, and
     // a hollow stays off the molars, which a smile pulls it against.
     k = near([14, 14, 26], wide, y, z, parting[1] + .010, parting[2] - .026, .042) * MathUtils.smoothstep(wide, v.cheeks < 0 ? .030 : .024, .042);

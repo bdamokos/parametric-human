@@ -90,19 +90,20 @@ export function featureFields(value, marks, centre) {
     out[0] += 2.9 * v.nose_tip * aside(x, 7) * hump((y - tip[1]) / 6.5, (z - tip[2] + 6) / 8);
     out[2] -= .5 * v.nose_tip * hump(x / 3, (y - tip[1]) / 5, (z - tip[2]) / 6);
 
-    const wings = v.nose_wings, round = hump((wide - 14.5) / 3.6, (y - base[1] - 5) / 4.6, (z - tip[2] + 12) / 6.5);
-    const above = hump((wide - 15.5) / 3.4, (y - base[1] - 12.5) / 2.4, (z - tip[2] + 14) / 7), behind = hump((wide - 19.5) / 2.2, (y - base[1] - 5) / 5.5, (z - tip[2] + 19) / 5);
-    out[0] += side * wings * (2.8 * round - 1.5 * above - .6 * behind);
+    // The wings lie between their lower edge, 6.5 mm above the hollow under the nose, and the crease over them.
+    const edge = base[1] + 6.5, wings = v.nose_wings, round = hump((wide - 16) / 3.6, (y - edge - 6) / 4, (z - tip[2] + 15.5) / 6);
+    const above = hump((wide - 16) / 3.4, (y - edge - 14) / 3, (z - tip[2] + 15) / 6), behind = hump((wide - 20) / 2.2, (y - edge - 4) / 5, (z - tip[2] + 22) / 4);
+    out[0] += side * wings * (2.6 * round - .9 * above - .6 * behind);
     out[2] += wings * (.9 * round - .9 * above - 1.4 * behind);
 
-    const rim = hump((wide - 11.5) / 4, (y - base[1] - 1) / 3.4, (z - tip[2] + 12) / 7), column = hump(x / 3, (y - base[1]) / 4, (z - tip[2] + 10) / 7);
-    out[1] += v.nostrils * (2.8 * rim - 1.8 * column);
+    const rim = hump((wide - 11.5) / 3.6, (y - edge - 3.5) / 3.4, (z - tip[2] + 11) / 5);
+    out[1] += 2.4 * v.nostrils * rim;
     out[0] += side * 1.2 * v.nostrils * rim * smoothstep(wide, 0, 4);
     // Where a wing ends on the cheek: its lower corner is round and tucked in, or square.
-    const end = v.nose_base * hump((wide - 18.5) / 5, (y - base[1] - 1) / 5.5, (z - tip[2] + 17) / 9);
-    out[0] -= side * 2.6 * end;
-    out[1] += 2.6 * end;
-    out[1] -= 2.7 * v.nose_column * hump(x / 6, (y - base[1]) / 6, (z - tip[2] + 9) / 10);
+    const end = hump((wide - 18.5) / 5, (y - edge + 1) / 2.8, (z - tip[2] + 18.5) / 6), full = hump((wide - 17.5) / 4, (y - edge - 6) / 3, (z - tip[2] + 17) / 6);
+    out[0] += side * v.nose_base * (.6 * full - 3 * end);
+    // The column between the nostrils hangs below the wings, or hides behind them.
+    out[1] -= 2.4 * v.nose_column * hump(x / 4.5, (y - edge) / 5, (z - tip[2] + 7) / 7);
 
     out[2] += 3.3 * v.nose_hump * bell(x, 6.5) * (bell(y - half - 3.5, 5) - .35 * bell(y - tip[1], 5)) * bell(z - deep, 16);
     out[2] += (v.nose_root < 0 ? 3 : 4.2) * v.nose_root * hump(x / 6.5, (y - root[1] - 1) / 8.5, (z - root[2]) / 12);
