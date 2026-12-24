@@ -180,8 +180,10 @@ export function mealPath(motion, hand, ease) {
       // came off. The hand can still pivot about it as the diner leans in.
       const settle = ease((time - .50) / 1.55);
       // The tip rises slightly as the handle lowers, pivoting on the edge.
-      knife.offset.lerp(new Vector3(s * .102, .0225 + .0005 * settle, .020 - .010 * settle), rest);
-      knife.rotation.slerp(utensil(s * (.36 - .10 * settle), .23 - .06 * settle, -.92), rest);
+      // The handle comes down but hardly in: the diner leans forward just
+      // then, and an arm drawn to the side would run into the ribs.
+      knife.offset.lerp(new Vector3(s * .102, .0225 + .0005 * settle, .020), rest);
+      knife.rotation.slerp(utensil(s * (.36 - .04 * settle), .23 - .06 * settle, -.92), rest);
       return { ...face, ...knife, support: { rotation, offset } };
     },
   };
