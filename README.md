@@ -43,7 +43,7 @@ human.setPose({ surfaceY: 0, gaze: [0.4, 1.7, 2], morphs: { expr_smile_duchenne:
 await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 ```
 
-In a neighbouring project, install the checkout and its Three.js peer with `npm install ../parametric-human three@^0.187.0`. In a browser, import `GLTFLoader` from `three/addons/loaders/GLTFLoader.js`. Pass the result of `await new GLTFLoader().loadAsync(url)`, with the URL of a base, to `assembleHuman` and add `human.root` to the scene. Call `human.dispose()` to release the figure while keeping the base available for reuse.
+In a neighbouring project, install the checkout and its Three.js peer with `npm install ../parametric-human three@^0.187.0`. In a browser, import `GLTFLoader` from `three/addons/loaders/GLTFLoader.js`. Pass the result of `await new GLTFLoader().loadAsync(url)`, with the URL of a base, to `assembleHuman` and add `human.root` to the scene. Call `human.dispose()` to release the figure while keeping the base available for reuse. On a page that is already drawing, use `await prepareHuman(base, recipe)`: it makes the same figure between frames.
 
 ## From a crowd to a film frame
 
