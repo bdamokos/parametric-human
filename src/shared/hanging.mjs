@@ -286,7 +286,8 @@ export function createHangingSolver({ gravity = [0, -9.81, 0] } = {}) {
 
   return {
     add, settle, update,
-    get list() { return bodies; },
+    // Whether it moves this object.
+    holds: object => bodies.some(body => body.targets.includes(object)),
     get bodies() { return bodies.length; },
     reset() {
       for (const body of bodies) { body.ready = body.moving = false; body.move.set(0, 0, 0); }

@@ -53,7 +53,7 @@ for (const file of adults) {
 }
 
 if (child) test('children are refused', async () => {
-  const human = assembleChild(await loadChild(join(folder, child)), {}, { level: 'crowd' });
+  const human = assembleChild(await loadChild(join(folder, child)), { level: 'crowd' });
   assert.throws(() => createHangingMotion(human), { name: 'RangeError', message: /adult/ });
   assert.throws(() => hangs(human, { socket: 'head', meshes: [new Mesh()], length: .01 }), { name: 'RangeError', message: /adult/ });
   human.dispose();
