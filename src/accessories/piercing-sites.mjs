@@ -6,7 +6,8 @@ import { Matrix4, Vector3 } from 'three';
 import { measureEar } from './ears.mjs';
 import { cast, slope } from './skin-anchor.mjs';
 
-const mm = .001, V = (x, y, z) => new Vector3(x, y, z), ahead = V(0, 0, 1);
+// Hole of a ring above the rim of the wing, and how far behind the tip of the nose.
+const RIM = 3.5, BACK = 14, mm = .001, V = (x, y, z) => new Vector3(x, y, z), ahead = V(0, 0, 1);
 const along = (p, d, by) => p.clone().addScaledVector(d, by);
 const fail = name => { throw new RangeError('This figure has no skin for a piercing at ' + name); };
 
@@ -54,10 +55,15 @@ export function createSites(figure, surface) {
   const face = () => kept ??= (faces => ({ faces, ...profile(faces, eye) }))(near(V(0, eye.y - .045, eye.z + .02), .085));
   const sites = {
     nostril(side, { ring }) {
-      // The wing starts at the height of the base of the nose, and its crease is
-      // about two centimetres behind the tip.
+      // Going down the front of the wing, its rim is where the skin steps back.
       const { faces, tip, base } = face(), out = V(.88 * side, 0, .475).normalize();
-      return hole('the nostril', faces, V(10 * side * mm, base.y + (ring ? 6 : 8.5) * mm, tip.z - 19 * mm), out, V(0, 1, 0));
+      const front = y => cast(faces, V(11 * side * mm, y, tip.z + .02), V(0, 0, -1))[0]?.point.z ?? 0;
+      let rim = tip.y, step = 0;
+      for (let y = tip.y + 2 * mm; y > base.y; y -= .25 * mm) {
+        const drop = front(y) - front(y - mm);
+        if (drop > step) [rim, step] = [y, drop];
+      }
+      return hole('the nostril', faces, V(10 * side * mm, rim + (ring ? RIM : 6.5) * mm, tip.z - BACK * mm), out, V(0, 1, 0));
     },
     septum() {
       const { faces, tip, base } = face(), z = Math.max(base.z + 2 * mm, tip.z - 9 * mm);
@@ -110,13 +116,18 @@ export function createSites(figure, surface) {
     },
     navel() {
       // The navel is drawn in the texture, so its place is one of the flat map.
-      const { uv } = mesh.geometry.attributes, count = mesh.geometry.userData.sourceVertexCount ?? uv.count;
-      let least = Infinity, id = 0;
-      for (let i = 0; i < count; i++) {
-        const d = (uv.getX(i) - .3805) ** 2 + (uv.getY(i) - .4363) ** 2;
-        if (d < least) [least, id] = [d, i];
+      const { uv } = mesh.geometry.attributes, { index } = surface, to = [.3805, .4363];
+      let deep;
+      for (let k = 0; k < index.length && !deep; k += 3) {
+        const [a, b, c] = [index[k], index[k + 1], index[k + 2]].map(i => [uv.getX(i) - to[0], uv.getY(i) - to[1], i]);
+        if (Math.abs(a[0]) > .1 || Math.abs(a[1]) > .1) continue;
+        const area = (p, q) => p[0] * q[1] - p[1] * q[0], parts = [area(b, c), area(c, a), area(a, b)], all = parts[0] + parts[1] + parts[2];
+        if (!all || parts.some(part => part / all < -1e-6)) continue;
+        deep = V(0, 0, 0);
+        [a, b, c].forEach(([, , i], n) => deep.addScaledVector(surface.at(i), parts[n] / all));
       }
-      const deep = surface.at(id).setX(0), faces = near(deep, .04);
+      if (!deep) fail('the navel');
+      const faces = near(deep.setX(0), .04);
       const [upper, lower] = [9, 0].map(up => {
         const [hit] = cast(faces, V(1e-5, deep.y + up * mm, deep.z + .08), V(0, 0, -1));
         if (!hit) fail('the navel');
@@ -163,7 +174,7 @@ export function createSites(figure, surface) {
     helix(side, { ring }, middle) {
       const e = ear(side, middle), y = .78 * e.top, rim = e.measured.edge(y);
       const tangent = e.measured.edge(y + 2.5).sub(e.measured.edge(y - 2.5)).normalize();
-      return onEar('the helix', e, side, y, rim.z + (ring ? 2.6 : 3), V(side * tangent.x, tangent.y, tangent.z));
+      return onEar('the helix', e, side, y, rim.z + (ring ? 2.6 : 4), V(side * tangent.x, tangent.y, tangent.z));
     },
     tragus(side, options, middle) {
       const e = ear(side, middle), [x, y, z] = bowl(e);

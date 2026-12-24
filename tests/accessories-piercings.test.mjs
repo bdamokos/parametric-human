@@ -5,9 +5,10 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
-import { loadHuman } from 'parametric-human/node';
-import { parts } from '../src/accessories/piercings.mjs';
+import { loadChild, loadHuman } from 'parametric-human/node';
+import { adultsOnly, parts } from '../src/accessories/piercings.mjs';
 import { piercingRates, piercingsOf } from '../src/population/piercings.mjs';
+import { skinOf } from '../src/accessories/skin-anchor.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const everything = Object.entries(parts).flatMap(([id, part]) => part.sockets.map(socket => ({ id, socket })));
@@ -16,13 +17,14 @@ const folder = process.env.HUMAN_BASES, files = folder ? await readdir(folder) :
 const grown = files.filter(file => /^(fe)?male_base\.glb$/.test(file)), young = files.filter(file => file.startsWith('child_'));
 
 test('piercings are refused below 18', () => {
-  assert.throws(() => assembleHuman(syntheticHuman(), { age: 17, accessories: ['nostril_stud'] }), { name: 'RangeError', message: /adults only.*17/ });
+  assert.throws(() => assembleHuman(syntheticHuman(), { age: 17, accessories: ['nostril_stud'] }), { name: 'RangeError', message: /18/ });
+  assert.throws(() => adultsOnly({ meta: { stage: 'adult' }, recipe: { age: 17 } }), { name: 'RangeError', message: /adults only: age 17/ });
   assert.throws(() => piercingRates({ sex: 'female', age: 17 }), RangeError);
   assert.deepEqual(piercingsOf({ sex: 'female', age: 17 }, 1), []);
 });
 
 for (const file of young.slice(0, 2)) test(file + ' takes no piercings', async () => {
-  const base = await loadHuman(join(folder, file));
+  const base = await loadChild(join(folder, file));
   assert.throws(() => assembleChild(base, { accessories: ['nostril_stud'] }), /accessories/);
   const child = assembleChild(base, {});
   for (const [id, part] of Object.entries(parts)) {
@@ -42,7 +44,7 @@ test('the shares of piercings are those of the survey', () => {
 
 const people = [
   {}, { face: { nose_width: 1, mouth_width: 1 } }, { face: { nose_width: -1, mouth_width: -1 } }, { face: { nose_length: 1 } }, { face: { lips: 1 } }, { face: { lips: -1 } }, { face: { jaw_width: 1 } },
-  { age: 75 }, { asymmetry: { seed: 3 } },
+  { age: 75 }, { asymmetry: { face: 1, seed: 3 } },
 ];
 const expressions = [{}, ...['expr_smile_duchenne', 'expr_nostril_flare', 'expr_brow_raise', 'expr_lip_pucker', 'jaw_open'].map(name => ({ [name]: 1 }))];
 
@@ -99,4 +101,45 @@ for (const file of grown) test(file + ' piercings leave with the figure', async 
   for (const resource of owned) resource.addEventListener('dispose', () => released++);
   human.dispose();
   assert.equal(released, owned.size);
+});
+
+for (const file of grown) test(file + ' rings pass through the flesh at their hole and nowhere else', async t => {
+  const human = assembleHuman(await loadHuman(join(folder, file)), { accessories: ['helix_ring', 'nostril_ring', { id: 'nostril_ring', socket: 'nostril_r' }, 'septum_ring'] });
+  const skin = human.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin), { index } = skinOf(human, 0), closest = new Vector3();
+  const points = Array.from({ length: skin.geometry.attributes.position.count }, (_, i) => skin.getVertexPosition(i, new Vector3()).applyMatrix4(skin.matrixWorld));
+  for (const [id, hook] of human.plugins) if (hook.rings?.length) {
+    const { object } = hook.anchor, middle = object.getWorldPosition(new Vector3()), faces = [];
+    for (let k = 0; k < index.length; k += 3) {
+      const corners = [0, 1, 2].map(i => points[index[k + i]]);
+      if (corners[0].distanceTo(middle) > .025) continue;
+      const triangle = new Triangle(...corners);
+      if (triangle.getArea() > 1e-13) faces.push({ triangle, normal: triangle.getNormal(new Vector3()) });
+    }
+    // The middle of the wire, 72 places round the ring.
+    const { position } = object.children[0].geometry.attributes, wire = Array.from({ length: 72 }, (_, j) => {
+      const p = new Vector3();
+      for (let i = 0; i < 14; i++) p.add(closest.fromBufferAttribute(position, 73 * i + j));
+      p.divideScalar(14).applyMatrix4(object.matrixWorld);
+      let least = Infinity, side = 0;
+      for (const { triangle, normal } of faces) {
+        triangle.closestPointToPoint(p, closest);
+        const d = closest.distanceTo(p), s = p.clone().sub(closest).dot(normal);
+        if (d < least - 1e-7) [least, side] = [d, s];
+        else if (d < least + 1e-7 && Math.abs(s) > Math.abs(side)) side = s;
+      }
+      return Math.sign(side) * least * 1000;
+    });
+    const parts = [], from = wire.findIndex(d => d > 0);
+    for (let i = 0, inside = false; i < 72; i++) {
+      const d = wire[(from + i) % 72];
+      if (d < 0 && !inside) parts.push(0);
+      if (d < 0) parts[parts.length - 1] = Math.min(parts.at(-1), d);
+      inside = d < 0;
+    }
+    t.diagnostic(id + ' ' + parts.map(d => d.toFixed(2)));
+    parts.sort((a, b) => a - b);
+    assert.ok(parts[0] < -.5, id + ' has a hole');
+    assert.ok(!(parts[1] < -.5), id + ' cuts the skin ' + parts[1] + ' mm deep elsewhere');
+  }
+  human.dispose();
 });
