@@ -77,8 +77,8 @@ export function sipPath(motion, parts, weight, ease) {
       // they press together and the rest of the mouthful goes down.
       const since = t - lift - drink;
       const rounded = ease((t - lift + .24) / .24) * (1 - ease((since + .03) / .15));
-      const pressed = ease((since - .02) / .15) * (1 - ease((since - .46) / .26));
-      const shut = ease((since + .02) / .12) * (1 - ease((since - 1.1) / .3));
+      const pressed = ease((since - .02) / .16) * (1 - ease((since - .72) / .34));
+      const shut = ease((since + .02) / .12) * (1 - ease((since - 1.2) / .3));
       const gulp = span => Math.sin(Math.PI * clamp(span / .66, 0, 1)) ** 2;
       const larynx = Math.max(gulp(t - lift - .59 * drink), .85 * gulp(since - .34));
       const ready = ease(t / (lift * .82)) * ease((duration - t) / (down * .82));
@@ -103,17 +103,17 @@ export function sipping(entry, move) {
   entry.gaze.weight *= 1 - ready;
   entry.eyes = { yaw: 0, pitch: ready * (19 + 6 * tip) };
   const nod = 3.5 * (1 - Math.min(1, chin / 12));
-  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - headTip * (22 - nod) - chin * (1 - .5 * headTip)) };
+  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - headTip * (22 - nod) - chin * (1 - .5 * headTip)) + 3.2 * larynx * pressed };
   // Lean in to meet the glass, then hand it back from an upright seat.
   entry.joints.spine.lean += 6 * ready * (1 - .65 * settled) - 6 * headTip + .9 * swallow;
   // Keep the corners together as the lower lip settles under the rim.
   const seal = Math.max(ready * move.approach * (1 - .38 * receive) * (.72 + .26 * swallow), shut);
   entry.tongue = { ...entry.tongue, velar: .85 * swallow };
   entry.mouth = { ...entry.mouth, swallow: larynx };
-  entry.morphs = { ...entry.morphs, blink: .30 * ready + .25 * tip + .42 * swallow,
+  entry.morphs = { ...entry.morphs, blink: .30 * ready + .25 * tip + .20 * swallow,
     jaw_open: .075 * rounded + .10 * receive, expr_lower_lip_depress: .10 * receive,
-    expr_lip_part: .12 * receive, expr_lip_funnel: .13 * rounded, expr_lip_pucker: .13 * rounded,
-    expr_lip_seal: seal, expr_lip_press: .08 * rounded + .10 * swallow + .15 * pressed };
+    expr_lip_part: .12 * receive, expr_lip_funnel: .13 * rounded, expr_lip_pucker: .13 * rounded + .16 * pressed,
+    expr_lip_seal: seal, expr_lip_press: .08 * rounded + .10 * swallow + .24 * pressed };
 }
 
 // Pivot about the low edge throughout the sip, even while the head moves.

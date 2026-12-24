@@ -152,7 +152,7 @@ test('the glass keeps tipping as the level falls and the sip ends in a swallow',
   };
   const delay = halfway('headTip') - halfway('tip');
   assert.ok(delay > .15 && delay < .25, 'chin comes down with the glass');
-  glass.motion.after += .06;
+  glass.motion.after += .03;
   const smaller = readObject(glass, 'left');
   const [, , start, , end] = smaller.checkpoints;
   assert.ok(end - start < leave - arrival, 'a smaller sip takes just as long');
@@ -196,7 +196,7 @@ test('the slice comes free and the knife settles as the fork rises', t => {
     }
     assert.ok(Math.abs(gap) < .001, `resting blade is ${1000 * gap} mm from plate`);
   }
-  const strip = path.at(first + .33);
+  const strip = path.at(first + .47);
   assert.ok(strip.meal.withdrawal > .02 && strip.seal === 1 && strip.eaten === 1, 'fork leaves an open mouth');
 });
 

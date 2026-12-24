@@ -5,8 +5,8 @@ import { Vector3 } from 'three';
 import { upload } from '../shared/upload.mjs';
 import { chartAt, smooth } from './lips.mjs';
 
-const RISE = 14, DRAG = 3.5;                     // mm the larynx and the skin over it travel
-const HEIGHT = { male: 3.6, female: 2.5 };       // mm the bump stands out
+const RISE = 17, DRAG = 5;                     // mm the larynx and the skin over it travel
+const HEIGHT = { male: 5, female: 3.6 };       // mm the bump stands out
 const TALL = 9, WIDE = 10, NEAR = 45;            // mm, spread of the bump and reach of the patch
 
 export function createThroat(mesh, positions, { neck, head }, family, unit) {

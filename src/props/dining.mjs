@@ -31,7 +31,8 @@ function vessel(name, sign) {
     handle = { part: 'loop', style: 'loop', thumbRest: 'handle' };
   }
   return { massKg: mug ? .44 : bottle ? .39 : .29, parts, handles: [handle],
-    motion: { type: 'sip', rim, tiltDeg: bottle ? 67 : mug ? 44 : 53, after: .67 } };
+    // A sip from a tall glass takes less out of it, so the elbow stays down.
+    motion: { type: 'sip', rim, tiltDeg: bottle ? 67 : mug ? 44 : 47, after: name === 'glass' ? .73 : .67 } };
 }
 
 function cutlery(name) {

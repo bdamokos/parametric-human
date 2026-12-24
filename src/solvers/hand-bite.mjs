@@ -8,7 +8,7 @@ import { clamp } from './vectors.mjs';
 
 const LIFT = 1.20;
 // Seconds after the food has arrived between the teeth.
-const SINK = [.03, .36], TEAR = .38, PULL = .30, SHUT = .60, LEAVE = .52, BACK = 1.15, REST = 1.4;
+const SINK = [-.10, .22], TEAR = .27, PULL = .32, SHUT = .52, LEAVE = .50, BACK = 1.20, REST = 1.4;
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const turned = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle);
 
@@ -20,6 +20,9 @@ export function handBite(motion, part, hand, ease) {
   // points straight in between the teeth, from the side of the hand.
   const start = turned(X, -.30).premultiply(turned(Z, .16 * s));
   const end = turned(X, -1.15).premultiply(turned(Y, .15 * s));
+  // The rest lies in the hand beside the plate, nearer the diner, its end
+  // turned inwards.
+  const lying = new Vector3(-.30, 0, .95 * s).normalize(), aside = new Vector3(s * .045, .013, -.04);
   const swallowed = LIFT + SHUT + chew.duration, duration = swallowed + REST;
   const look = wandering('hand', [[LIFT + SHUT + .2, duration]], ease);
   return {
@@ -34,18 +37,20 @@ export function handBite(motion, part, hand, ease) {
       const gape = .84 * ease((close + .55) / .42) * (1 - .86 * sunk) * (1 - ease((close - TEAR - .05) / .2));
       const seal = ease((close - TEAR - .05) / (SHUT - TEAR - .07)) * (1 - ease((t - swallowed) / .3));
       const rotation = start.clone().slerp(end, travel), along = Y.clone().applyQuaternion(rotation);
+      const idle = ease((close - LEAVE - .45) / (BACK - .30));
+      rotation.slerp(turned(lying, 1.05 + .07 * Math.sin(1.07 * t) + .04 * Math.sin(1.9 * t + 1)), idle);
       const whole = rotation.clone();
       // Pull down and away and twist, until the last of the crust lets go.
-      const tug = along.multiplyScalar(-.030 * pull).add(new Vector3(0, -.014 * pull, 0));
-      rotation.multiply(turned(Y, .20 * s * pull)).premultiply(turned(X, .16 * pull));
-      const offset = new Vector3(s * .012, .012, 0).multiplyScalar(1 - travel)
+      const tug = along.multiplyScalar(-.036 * pull).add(new Vector3(0, -.014 * pull, 0));
+      rotation.multiply(turned(Y, .32 * s * pull)).premultiply(turned(X, .16 * pull));
+      const offset = new Vector3(s * .012, .012, 0).lerp(aside, idle).multiplyScalar(1 - travel)
         .addScaledVector(new Vector3(s * .020, .050, -.012), 4 * travel * (1 - travel));
       return {
         approach: travel, ready, bow: 1, gape, wide: 1 - sunk, strip: 0, jaw, sway, clench, cheek, full, swallow, seal, handheld: true,
         // The head holds against the pull and nods once as the food gives.
-        brace: Math.sin(Math.PI * clamp((close - TEAR + .08) / .46, 0, 1)) ** 2,
+        brace: Math.sin(Math.PI * clamp((close - TEAR + .10) / .50, 0, 1)) ** 2,
         regard: look(t), shift: shifting(t), glance: ease((close - SHUT - .2) / .7), eaten: Number(close >= SHUT), rotation, offset, tug,
-        mouthful: { cut, squeeze: .62 * sunk * (1 - .8 * ease((close - TEAR - .12) / .34)), torn: close >= TEAR, rotation: whole.toArray() },
+        mouthful: { cut, squeeze: .46 * sunk * (1 - .75 * ease((close - TEAR) / .13)), torn: close >= TEAR, rotation: whole.toArray() },
       };
     },
   };

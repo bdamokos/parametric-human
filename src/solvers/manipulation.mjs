@@ -315,13 +315,15 @@ export function planManipulation(human, object, options = {}) {
   const settled = support && lips && restOnTable(human, support.side, supportPoint, .58);
   // Start beside each vessel, clear of the table edge. For a jar the
   // stabilising hand reaches across first and the other rises over the lid.
-  const pickup = {};
+  const pickup = {}, putdown = {};
   if (!held && (sip || grips[0].pour || lift)) {
     const rim = sip && object.parts.find(part => part.id === object.motion.rim);
     const width = rim ? rim.radius : Math.max(...grips.map(g => g.part.radius ?? g.part.half[0]));
     for (const { side } of fits) {
       const x = (side === 'right' ? -1 : 1) * (.12 + width);
       pickup[side] = restOnTable(human, side, start.clone().add(new Vector3(x, path.baseY, -.015)));
+      // After a drink the hand comes to lie nearer the body, half closed.
+      if (sip) putdown[side] = restOnTable(human, side, start.clone().add(new Vector3(.86 * x, path.baseY, -.085)), .45);
     }
   }
   function prepare(seconds) {
@@ -489,7 +491,7 @@ export function planManipulation(human, object, options = {}) {
       if (spec.part.horizontal) position.y += over * .065 * withdraw;
       position.applyQuaternion(q).add(base ? origin : p);
       quaternion.premultiply(q);
-      const restPose = pickup[side];
+      const restPose = leaving && putdown[side] || pickup[side];
       if (progress < 1) {
         position.lerp(restPose?.target.position ?? point(model.hand), 1 - progress);
         const sweep = sip ? (arriving ? .05 : .095) : arriving ? .27 : .17;
@@ -501,11 +503,11 @@ export function planManipulation(human, object, options = {}) {
         if (restPose) {
           // A hand leaving a vertical loop still has hooked fingertips
           // until it has rolled palm down beside the mug.
-          const height = sip && spec.style !== 'loop' ? (arriving ? .25 : .09)
-            : arriving ? .34 : spec.style === 'loop' ? .32 : .26;
+          const height = sip && spec.style !== 'loop' ? (arriving ? .16 : .09)
+            : arriving ? (sip ? .20 : .34) : sip && spec.style === 'loop' ? .16 : .26;
           position.y += height * progress * (1 - progress);
           // Draw back towards the body, not up over the rim again.
-          if (sip && leaving) position.z -= .20 * progress * (1 - progress);
+          if (sip && leaving) position.z -= .12 * progress * (1 - progress);
         } else if (spec.style === 'cap' || spec.style === 'loop' || spec.style === 'wrap' && !spec.part.horizontal) {
           const arc = progress * (1 - progress);
           position.y += .62 * arc;
@@ -515,7 +517,10 @@ export function planManipulation(human, object, options = {}) {
           1 - (sip || separate ? progress : shape));
       }
       const startValues = restPose?.values ?? rest;
-      const values = stroke?.values ?? digits.map((v, i) => startValues[i] + shape * (v - startValues[i]));
+      // The thumb comes in low over the handle and stays bent on the way out.
+      const low = sip && spec.style === 'loop' && open ? curve(0) : null;
+      const values = stroke?.values ?? digits.map((v, i) =>
+        startValues[i] + shape * ((low && model.angles[i].digit === 'thumb' ? v + .6 * (low[i] - v) : v) - startValues[i]));
       // Arm clearance uses the actual fingertips, including a curled grip.
       model.apply(values);
       // The nib and the screw thread constrain the wrist. Once the lid
@@ -564,7 +569,7 @@ export function planManipulation(human, object, options = {}) {
       if (!retry) {
         const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
         const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
-        pole.lerp(straight, fits[0].spec.glass ? .84 : sip ? .61 : .38);
+        pole.lerp(straight, fits[0].spec.glass ? .50 : sip ? .61 : .38);
       }
       frame = aim(t);
       frame.targets[side].elbowPole = pole;
