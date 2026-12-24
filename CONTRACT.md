@@ -56,6 +56,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/scapulohumeral` | `shoulderRhythm`, `armPlane`, `shoulderYield`, `clavicleDelta`, `scapulaDelta`, `SHOULDER_REST`, `SHOULDER_RAISED`, `SHOULDER_STRETCH`. No imports |
 | `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, [`loadChild(path)`](docs/children.md), `verifyAsset(bytes, options)`, [`writeFigure(figure, folder)`](docs/offline.md). Pass `{ extensions: true }` for bases with extra targets |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
+| `parametric-human/aid.schema.json` | JSON schema of [an aid of your own](docs/aids.md#describe-your-own) |
 
 See the [solver guide](docs/solvers.md) for units and conventions.
 

@@ -8,7 +8,7 @@ const read = path => readFile(new URL(path, root), 'utf8');
 
 test('the published exports match the contract', async () => {
   const { exports } = JSON.parse(await read('contract.json')), published = Object.keys(JSON.parse(await read('package.json')).exports);
-  assert.deepEqual(published.filter(path => path !== './contract.json').sort(), Object.keys(exports).sort());
+  assert.deepEqual(published.filter(path => !path.endsWith('.json')).sort(), Object.keys(exports).sort());
   for (const [path, names] of Object.entries(exports)) {
     const module = await import('parametric-human' + path.slice(1));
     assert.deepEqual(Object.keys(module).sort(), [...names].sort(), path);
