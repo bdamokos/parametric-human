@@ -221,7 +221,7 @@ function coat(hair, field, low, studio, {
       let stride = reach / steps, next;
       for (let tries = 0; tries < 4; tries++, stride /= 2) {
         next = d.clone().addScaledVector(along, stride / field.scale(d)).normalize();
-        if (field.inside(next) >= -beyond(next, pick[2]) * lerp(.2, 1, field.open(next))) break;
+        if (field.inside(next) >= -beyond(next, pick[2]) * field.open(next)) break;
         next = null;
       }
       if (!next) break;
@@ -250,12 +250,15 @@ function coat(hair, field, low, studio, {
     const tone = (1 + (1 - calm) * .5 * (random() - .5)) * (low ? 1 : lerp(lerp(.7, .86, cropped), lerp(1.1, 1.04, cropped), pick[2]));
     // A broad card lies as close to its neighbours as the narrow ones it replaces.
     const stand = low ? 1 : 1 / wide;
+    // Clumps that end together at the hairline would stand there like teeth.
+    const thin = low ? 0 : 1 - smoothstep(path[last].inset, .02, .07);
     for (let m = 0; m < members; m++) {
       const across = members > 1 ? .8 * members * half * (2 * (m + random()) / members - 1) : 0;
       const rise = members > 1 ? .8 * random() : 0, roll = stand * (members > 1 ? 1 : .15) * (random() - .5), cup = stand * (members > 1 ? .45 : .1);
       const end = max(1, last - (m && last > 3 ? Math.floor(2.4 * random()) : 0)), spread = half * (.8 + .4 * random());
       const start = cards.colors.length;
-      cards.ribbon(end, lane(root, rim, i + m, studio), t => {
+      const strip = lane(root, rim, i + m, studio);
+      cards.ribbon(end, thin > pick[3] ? max(strip, 1 + (i + m) % 3) : strip, t => {
         const { d, h, side, inset } = path[Math.round(t * end)], edge = min(0, inset) - .02 * field.open(d);
         const out = x => field.inside(d.clone().addScaledVector(side, x).normalize()) < edge;
         // Fibres gather towards their tips, so the card opens out to keep them parallel.
@@ -576,7 +579,7 @@ const pixie = cut({
   volume: (d, rim) => lerp(1.2 + .1 * tapered(rim, 9, 36, .32), 8 - 3 * front(d), top(d)),
   lift: d => lerp(.4, .35, top(d)),
   flick: d => 2.5 * (1 - top(d)),
-  over: (d, chance) => max(.02, (.08 + .92 * chance ** 2.4) * max(.13 * smoothstep(cos(turn(d)), .5, .9), .12 * nape(d), .1 * smoothstep(d.z, .05, .3) * (1 - top(d)))),
+  over: (d, chance) => max(.045 * chance, (.08 + .92 * chance ** 2.4) * max(.13 * smoothstep(cos(turn(d)), .5, .9), .12 * nape(d), .1 * smoothstep(d.z, .05, .3) * (1 - top(d)))),
   flow: (d, off) => mix(fall(d, .15, .35), combed(d, off, -.9 * front(d) + .3 * sin(9 * d.x + 4 * d.z), .2), top(d)),
   free: sweptFringe,
 });
