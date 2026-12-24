@@ -72,7 +72,12 @@ function cap({ skin, scale, size, spec, side }, wider) {
     const normal = new Vector3(0, -1, 0);
     const turn = handFrame(model, new Vector3(0, 0, 1), normal);
     const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(centre.applyQuaternion(turn), -scale);
-    return { wrist, turn, values, normal, narrow: true, held: [0, 1, 2, 3],
+    // Keep the pad targets on the cap as the palm moves down. A target
+    // measured in hand coordinates before seating follows the wrist.
+    const held = [0, 1, 2, 3];
+    const spots = held.map(i => ({ place: DIGITS[i] + '.pad', normal,
+      point: vec(part.center ?? [0, 0, 0]), slide: 1e4 }));
+    return { wrist, turn, values, normal, narrow: true, held, spots,
       open: mix(values, restingHand(model), .32), retreat: new Vector3(0, .057, -.012) };
   }
   const normal = new Vector3(0, -1, 0);
@@ -552,7 +557,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   const toHand = turn.clone().invert();
   const wish = fit.wish ?? values.slice();
   const object = { distance, held: fit.pads ?? held };
-  if (spec.style === 'cap') object.spots = held.map(i => ({ place: DIGITS[i] + '.pad',
+  if (spec.style === 'cap' && !fit.narrow) object.spots = held.map(i => ({ place: DIGITS[i] + '.pad',
     point: vec(spec.part.center ?? [0, 0, 0]).sub(wrist).applyQuaternion(toHand).divideScalar(scale),
     normal: model.palm.normal, slide: 1e4,
   }));
