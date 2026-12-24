@@ -33,6 +33,8 @@ def part(garment, textile, shape, longer=1):
 bpy.ops.wm.read_factory_settings(use_empty=True)
 pillar, boot = tube(.15, 0, 1), tube(.2, 0, .15)
 coat, patch = part('coat', 'linen', tube(.18, .02, .9), 1.08), part('shirt', 'cotton', tube(.178, .4, .6, -.4, .8))
+# Every other point looks sideways, as the edge of a pocket does.
+patch['normal'] = np.where(np.arange(len(patch['normal']))[:, None] % 2, patch['normal'], np.cross(patch['normal'], (0, 0, 1)))
 # As uneven as anything worn. An exact cylinder has no side to fold to.
 at = coat['position']
 at[:, :2] *= 1+.01*np.sin(3*np.arctan2(at[:, :1], -at[:, 1:2])+40*at[:, 2:])
@@ -62,7 +64,8 @@ test('cloth keeps its cut, folds, rests on the body and covers boots and what it
   assert.ok(inside > .147, 'cloth sinks into the body, to ' + inside + ' m from its axis');
   // The coat is cut narrower than the boot. Unless held there, it pulls itself in over the rim.
   assert.ok(boot > .2, 'the boot shows through the coat, which is only ' + boot + ' m from its axis');
-  // Without keep() the patch comes out through the coat as it settles.
+  // Without keep() the patch comes out through the coat as it settles. If it
+  // follows the normals of the patch, the edges of pockets still do.
   assert.ok(covered > .98, 'only ' + covered + ' of the patch is still under the coat');
   assert.equal(left, 0, 'nothing of the simulation stays in the scene');
 });

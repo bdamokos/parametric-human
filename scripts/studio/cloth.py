@@ -183,14 +183,14 @@ def height(points, xyz, faces, reach):
     return up
 
 
-def keep(part, worn, before, after, faces, loose, gap=.0015, reach=.04):
+def keep(part, worn, before, after, faces, loose, gap=.003, reach=.04):
     """Keep another garment on its side of a sheet that moved. What lay under
     it stays under it, and what is `loose` and lay on it, such as a tie or a
     pocket square, rides along. `worn` is where the garment was before."""
     first, place = welded(worn)
     root = islands(len(first), place[part['faces']])[place]
     was, now = height(worn, before, faces, .03), part['position'].astype(np.float64)
-    tree, normal = BVHTree.FromPolygons(after.tolist(), faces.tolist()), part['normal'].astype(np.float64)
+    tree = BVHTree.FromPolygons(after.tolist(), faces.tolist())
     for piece in np.unique(root):
         piece = np.flatnonzero(root == piece)
         near = was[piece]
@@ -198,10 +198,16 @@ def keep(part, worn, before, after, faces, loose, gap=.0015, reach=.04):
             continue
         if np.nanmedian(near) < 0:
             for i in piece:
-                # The sheet as seen from outside, straight above or below.
-                at = tree.ray_cast((now[i]+reach*normal[i]).tolist(), (-normal[i]).tolist(), 2*reach)[3]
-                if at is not None and at > reach-gap:
-                    now[i] -= (at-reach+gap)*normal[i]
+                # Straight back through the sheet. The points on the edge of a
+                # pocket look sideways and would never meet it that way.
+                at, out, _, _ = tree.find_nearest(now[i].tolist(), reach)
+                if at is None:
+                    continue
+                off, out = now[i]-np.array(at), np.array(out)
+                above = off @ out
+                # What only passes the hem is not under the sheet.
+                if above > -gap and np.linalg.norm(off-above*out) < .0005+.5*abs(above):
+                    now[i] -= (above+gap)*out
         elif loose:
             now[piece] = follow(now[piece], before, after, faces)
     part['position'] = now.astype(np.float32)
