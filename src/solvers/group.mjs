@@ -4,6 +4,7 @@
 // answered from the plan, in any order.
 import { randomOf } from './conversation-timing.mjs';
 import { asidesOf, bowFor, company, EYES, follow, followed, HEAD, HEAD_SHARE, LAG, leaning, planGlances, planLeans, planShifts, planTurns, trunkFor } from './group-attention.mjs';
+import { planLaughs, shareLaughs } from './group-laugh.mjs';
 import { faceToFace, gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
 import { planRests } from './group-table.mjs';
 import { depth, halfWidth } from './outline.mjs';
@@ -37,6 +38,14 @@ function onward(track, start, options) {
   return planOnward(track, start, { ...small && { armSwing: false }, ...options });
 }
 
+// Whoever steps aside brings the feet together before they are this far apart (m).
+const ASIDE = .26;
+function closing(from, to) {
+  const x = to.x - from.x, z = to.z - from.z, n = Math.ceil(abs(x * cos(from.yaw) + z * sin(from.yaw)) / ASIDE);
+  if (n < 2 || n > 3 || from.wheels) return [to];
+  return Array.from({ length: n }, (_, k) => ({ x: from.x + x * (k + 1) / n, z: from.z + z * (k + 1) / n, yaw: from.yaw + wrap(to.yaw - from.yaw) * (k + 1) / n }));
+}
+
 const PERSON = ['arrive', 'from', 'leave', 'to'];
 
 /**
@@ -50,14 +59,16 @@ const PERSON = ['arrive', 'from', 'leave', 'to'];
  * hands come to rest on it. `clear` are ways { from, to, wide }
  * that stay free. `passers` walk past: { person, at, from, to }. `turns` say who
  * speaks: { speaker, at, until, addressee }, with `aside: true` for two who talk
- * beside the others. Without them a seed decides.
+ * beside the others. `laughs` go round: { by, at, until }. Without turns a seed
+ * decides on both.
  */
 export function planGroup(plan) {
-  known(plan, ['people', 'middle', 'shape', 'facing', 'relation', 'noise', 'obstacles', 'clear', 'turns', 'passers', 'duration', 'seed'], 'planGroup');
+  known(plan, ['people', 'middle', 'shape', 'facing', 'relation', 'noise', 'obstacles', 'clear', 'turns', 'laughs', 'passers', 'duration', 'seed'], 'planGroup');
   const { people, middle = { x: 0, z: 0 }, shape = 'circle', facing = 0, relation = 'friends', noise = 60, obstacles = [], clear = [], passers = [], duration = 60, seed = 0 } = plan;
   if (!SHAPES[shape]) throw RangeError(`Unknown shape "${shape}". There are ${Object.keys(SHAPES).join(', ')}.`);
   if (!RELATIONS[relation]) throw RangeError(`Unknown relation "${relation}". There are ${Object.keys(RELATIONS).join(', ')}.`);
   for (const { speaker, addressee } of plan.turns ?? []) for (const who of [speaker, addressee ?? speaker]) if (!people[who]) throw RangeError(`A turn names person ${who}. There are 0 to ${people.length - 1}.`);
+  for (const { by } of plan.laughs ?? []) if (by !== undefined && !people[by]) throw RangeError(`A laugh names person ${by}. There are 0 to ${people.length - 1}.`);
   if (plan.turns?.some(({ aside, addressee }) => aside && addressee === undefined)) throw RangeError('A turn aside needs an `addressee`.');
   const { arc: part = 360, wider = 1 } = SHAPES[shape], arc = part * DEG, open = facing * DEG, random = randomOf(seed, 'places');
   const table = obstacles.find(({ table }) => table), fixed = !!table && hypot(table.x - middle.x, table.z - middle.z) < .3;
@@ -149,7 +160,7 @@ export function planGroup(plan) {
       [{ ...onRing({ x: (m.x + to.x) / 2, z: (m.z + to.z) / 2 }, .16, out), yaw }, to],
       [{ x: to.x, z: to.z, yaw }, to],
       [{ x: (m.x + to.x) / 2, z: (m.z + to.z) / 2, yaw: (yaw + to.yaw) / 2 }, to],
-    ][m.wheels ? 0 : k].reduce((plans, { x, z, yaw }) => {
+    ][m.wheels ? 0 : k].flatMap((to, i, list) => closing(list[i - 1] ?? m, to)).reduce((plans, { x, z, yaw }) => {
       const from = plans.length ? { ...track, walks: [...track.walks, { start: 0, plan: plans.at(-1) }] } : track;
       return [...plans, onward(from, 0, { targetPos: { x, z }, targetYaw: yaw, speed: .8 }).plan];
     }, []);
@@ -454,6 +465,7 @@ export function planGroup(plan) {
   const result = { kind: 'group', people: tracks, turns, asides, middles, present, duration, late };
   result.glances = people.map((_, i) => planGlances(i, followed(turns, asides, i), { present: t => company(asides, i, t, present), duration, seed, notes: notes[i] }));
   result.shifts = planShifts(turns, { count: people.length, present, duration, seed });
+  result.laughs = shareLaughs(plan.laughs ?? (plan.turns ? [] : planLaughs(turns, { duration, seed })), { count: people.length, present, seed });
   result.leans = planLeans(turns, { asides, count: people.length, duration, seed });
   // How far each glance turns, which decides how long it takes.
   result.glances.forEach((list, i) => list.forEach((g, k) => {

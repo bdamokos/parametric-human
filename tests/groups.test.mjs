@@ -110,6 +110,17 @@ test('feet do not stand parallel, and stay out after a small step', () => {
   }
 });
 
+test('whoever makes room steps aside in small steps', () => {
+  let most = 0, moves = 0;
+  for (let seed = 1; seed < 9; seed++) for (const { walks, moves: [move] } of planGroup({ people: cast([man, woman, man, comes(woman, 4, -4, -1)]), duration: 14, seed }).people.slice(0, 3)) {
+    if (move?.why !== 'join') continue;
+    moves++;
+    for (const { plan } of walks.slice(1)) for (const { to, support: { position, yaw } } of plan.steps) most = Math.max(most, Math.abs((to.position.x - position.x) * Math.cos(yaw) + (to.position.z - position.z) * Math.sin(yaw)));
+  }
+  assert.ok(moves > 8, `only ${moves} make room`);
+  assert.ok(most < .5, `the feet stand ${most.toFixed(2)} m apart`);
+});
+
 test('eight people keep to one ring, so that they see each other', () => {
   let spread = 0;
   for (let seed = 1; seed <= 10; seed++) {
@@ -161,6 +172,24 @@ test('a change of posture sometimes spreads, never to everybody', () => {
   const together = turns.map(({ at }) => shifts.filter(list => list.some(s => s.at > at - 1 && s.at < at + 20)).length);
   assert.ok(Math.max(...together) < 4, `${Math.max(...together)} of five change at one turn`);
   assert.ok(together.filter(n => n === 1).length > 10 && together.filter(n => n > 1).length > 10, `the numbers that change at a turn: ${together.join(' ')}`);
+});
+
+test('a laugh goes round, and nobody joins in at once', () => {
+  const list = [];
+  for (let seed = 0; seed < 12; seed++) {
+    const { laughs } = planGroup({ people: cast([man, woman, man, woman]), turns: [{ speaker: 2, at: 1, until: 5 }], laughs: [{ by: 2, at: 5, until: 7 }], duration: 12, seed });
+    assert.equal(laughs[2][0].at, 5);
+    const others = [0, 1, 3].map(i => laughs[i][0]).sort((a, b) => a.at - b.at);
+    assert.ok(others[0].at > 5.15 && others[2].at < 6 && others[2].at - others[0].at > .02, `they join at ${others.map(({ at }) => at)}`);
+    list.push(...others.map(({ share }) => share));
+  }
+  assert.ok(Math.min(...list) < .35 && Math.max(...list) > .7, 'some laugh aloud and some only smile');
+  const human = assembleHuman(syntheticHuman());
+  human.setPose({ surfaceY: 0 });
+  const person = describeWalker(human, measureOutline(human)), plan = planGroup({ people: cast([person, person]), turns: [], laughs: [{ by: 0, at: 2, until: 4 }], duration: 9 }), draw = createGroupActor(human, plan, 1);
+  const smile = t => draw(t, { face: { expressions: { expr_smile_duchenne: .1 } } }).pose.morphs.expr_smile_duchenne;
+  assert.ok(smile(1) === .1 && smile(3.4) > .25 && smile(8.9) === .1, `${[1, 3.4, 8.9].map(smile)}`);
+  human.dispose();
 });
 
 test('listeners are no statues', () => {

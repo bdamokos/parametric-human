@@ -39,6 +39,7 @@ Plan once, then ask for any second in any order. The same people and seed give t
 | `clear` | Ways that stay free, `{ from, to, wide }`, such as the way through a door |
 | `passers` | People who walk past, `{ person, at, from, to }`. They go round the group. |
 | `turns` | Who speaks when: `{ speaker, at, until, addressee }`. A turn without an `addressee` is for everybody. With `aside: true` the two talk beside the others, at the same time as them. Leave `turns` out and the seed decides. |
+| `laughs` | Laughs that go round: `{ by, at, until }`. `by` begins. Leave out `turns` as well and the seed decides. |
 
 A person with `arrive` and `from` walks up from there at that second. One with `leave` and `to` takes leave.
 
@@ -75,6 +76,8 @@ Among four or more, two neighbours now and then talk aside for a few seconds. Th
 Whoever takes the floor sometimes moves their weight to the other leg, and sometimes a few of the others do the same a little later, never all of them. `plan.shifts[i]` lists these as `{ at, until }`. `plan.rests[i]` lists the hands on a table, `{ at, until, side }`. A hand leaves it for a gesture and before a step.
 
 Listeners don't stand like statues either. They lean in a little or back, tilt the head and settle anew every few seconds, each at their own moments, and the whole body sways slightly all the time. `plan.leans[i]` lists the settling. A double in a crowd turns head and shoulders but doesn't lean.
+
+After a laugh begins, the others join one by one, some aloud and some with a smile only. Shoulders shake, trunk and head bend forward, and the smile stays a little longer than the laugh. `plan.laughs[i]` lists `{ at, until, share }` with a `share` from 0 to 1. The [face](facial-expression.md) and the breath come from `belly_laugh`.
 
 What their hands do comes from [`planStanding`](life.md): arms crossed, hands clasped, a hand in a pocket or on the strap of a bag. Pass it as `standing` with `uses: 1` for one such habit or `uses: 2` for two in turn, each kept for about half a minute.
 
@@ -115,6 +118,9 @@ People who talk together keep a space between them that each can reach and look 
 | Two talk aside | Among four or more | One conversation rarely holds more than about four ([Dunbar et al. 1995](https://doi.org/10.1007/BF02912493)). How often and how long is chosen. |
 | Feet stay with the group meanwhile | Shoulders turn half of the way to the other | [Schegloff 1998](https://conversationanalysis.org/mp-files/body-torque.pdf): the lower body is the home to which head and trunk come back. The half is chosen. |
 | Weight moves to the other leg as a turn begins | For 27% of the turns, within 2.5 s | [Cassell et al. 2001](https://aclanthology.org/P01-1016/). That four in ten spread to others, one or two seconds apart, is chosen. |
+| Others join in a laugh | Half a second after it began, 0.2 to 0.8 s | [Truong and Trouvain 2012](https://www.isca-archive.org/interspeech_2012/truong12b_interspeech.html). The range is chosen. |
+| Laughs that go round | About five in ten minutes | [Vettin and Todt 2004](https://doi.org/10.1023/B:JONB.0000023654.73558.72) |
+| One step aside | At most 26 cm before the feet close again | Chosen |
 | Lean of a listener, tilt of the head | Up to 8° around a slight forward lean, up to 12° | Chosen |
 | Bend to somebody lower | 0.4° for each degree beyond 6° that they look down, up to 10° | Chosen |
 | Feet point out | 2 to 9° for the leg that carries, 10 to 26° for the other | Chosen around the 14° between both feet of [McIlroy and Maki 1997](https://doi.org/10.1016/S0268-0033%2896%2900040-X), wider for the free foot |

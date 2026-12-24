@@ -5,6 +5,7 @@ import { planArmMotion, prepareArmMotion } from './arm-motion.mjs';
 import { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 import { handSpans, sampleConversation } from './conversation.mjs';
 import { shifted } from './group-attention.mjs';
+import { createLaughter, laughing } from './group-laugh.mjs';
 import { createTableHands } from './group-table.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
@@ -191,14 +192,14 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
     return { down: {}, ...said?.claims(mixer) };
   };
   const draw = createMeetingActor(human, track, { people: plan.people, claims, lean, ...options }), { bones } = human, laid = plan.rests[i]?.length ? createTableHands(human, plan.rests[i]) : null;
-  const { outline } = track.person, middle = new Vector3(), side = new Vector3(), ahead = new Vector3();
+  const laughs = createLaughter(plan.laughs[i], seed), { outline } = track.person, middle = new Vector3(), side = new Vector3(), ahead = new Vector3();
   // Everything but the arms of a gesture, and where its wrists go.
   let wrists = {};
   const stand = (t, state) => {
     const at = trackAt(track, t);
     if (!at) return null;
     said?.place(at);
-    const frame = draw(t, { ...state, carry: true }), { turned } = at, swings = frame.walking && walkAt(track, t).plan.armSwing !== false;
+    const laugh = laughs(t), frame = draw(t, { ...laughing(state, laugh), carry: true }), { turned } = at, swings = frame.walking && walkAt(track, t).plan.armSwing !== false;
     const keep = () => {
       if (frame.pose?.hands) frame.pose = { ...frame.pose, hands: (wrists = ownHalf(human, plan.people, i, t, at, frame.pose.hands)) };
       else wrists = {};
@@ -207,7 +208,7 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
     if (!turned) return keep();
     const { head, trunk, free, ahead: way, lean, tilt, bow } = turned, { yaw } = at;
     // Hands on wheels keep the shoulders where they are.
-    const held = outline.rides || track.person.support || outline.grips, round = held ? 0 : trunk, bent = held ? 0 : calm * lean + bow;
+    const held = outline.rides || track.person.support || outline.grips, round = held ? 0 : trunk, bent = held ? 0 : calm * lean + bow + (laugh?.bend ?? 0);
     const hold = round || bent ? holdHands(human, frame.handUse) : null;
     // They lean to where the shoulders face.
     side.set(cos(yaw - round * DEG), 0, sin(yaw - round * DEG));
@@ -222,7 +223,7 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
     ahead.set(-side.z, 0, side.x);
     for (const [name, share] of Object.entries(neck)) {
       turn(bones[name], up, share * face);
-      turn(bones[name], side, share * (head[1] - bent));
+      turn(bones[name], side, share * (head[1] - bent + (laugh ? laugh.bend + laugh.nod : 0)));
       turn(bones[name], ahead, -share * calm * tilt);
     }
     if (round && swings) solveArmClearance(human.skeleton, { swing: 1 });
