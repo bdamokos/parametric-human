@@ -72,7 +72,7 @@ export function sipPath(motion, parts, weight, ease) {
       const swallow = ease((u - .59) / .13) * ease((.94 - u) / .17);
       // The lower lip receives the rim first. Narrow the opening as
       // liquid reaches it, then keep the lips together on withdrawal.
-      const receive = ease((t / lift - .65) / .28) * (1 - ease((t - lift + .03) / .16));
+      const receive = ease((t / lift - .65) / .28) * (1 - ease((t - lift - .02) / .22));
       // The lips shape themselves to the rim and let go with it. Then
       // they press together and the rest of the mouthful goes down.
       const since = t - lift - drink;

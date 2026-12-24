@@ -101,7 +101,7 @@ function* purchases(human, side, handle, parts, motion) {
   const rail = handle.style === 'wrap' && handle.part.horizontal && !handle.part.yaw;
   const tips = handle.style === 'lateral' ? [15, 27, 38, 45, 0]
     : handle.style === 'press' ? [15, 30, 45, 0]
-    : motion.type === 'sip' ? [-10, 0, 12, 20, 30]
+    : motion.type === 'sip' ? [-10, -18, -26, 0, 12, 20, 30]
     : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
     // Reaching across the body, the rail runs diagonally through the
     // hand. Rolling around it alone cannot relieve sideways wrist bend.
@@ -213,7 +213,7 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail) {
     // The fingers stay on the post. Rotate the whole vessel about its
     // centre line, preserving the position of its round rim at the lip.
     if (fit.spec.orientVessel) return { facing: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), best.a) };
-    chosen.push({ wrist: best.wrist, turn: best.turn, retreat: best.retreat, bearing: best.bearing });
+    chosen.push({ wrist: best.wrist, turn: best.turn, retreat: best.retreat, bearing: best.bearing, strain: score(best) });
   }
   fits.forEach((fit, i) => Object.assign(fit, chosen[i]));
   return {};
@@ -374,7 +374,7 @@ export function planManipulation(human, object, options = {}) {
     // it lands and the head never bows as far as on the way to it.
     const handed = sip && !held ? ease((t - work - .5 * path.duration) / 1.2) : 0;
     const up = after => sip && !held ? 1 - ease((t - end + .5) / after) : 1;
-    const gaze = { target: watch.toArray(), headShare: .74 - .34 * handed, weight: ease(t / .23) * up(.7),
+    const gaze = { target: watch.toArray(), headShare: (sip ? .56 : .74) - .22 * handed, weight: ease(t / .23) * up(.7),
       headWeight: ease(t / .48) * up(1.1) };
     const spine = pose.joints?.spine ?? {};
     // A tall actor bends over a low counter to pick up the jar. As it
@@ -447,6 +447,11 @@ export function planManipulation(human, object, options = {}) {
       throw error;
     }
     fits[i] = next.value;
+  }
+  // A glass can be held at several slants. Take the one that leaves the
+  // elbow lowest and the wrist straightest through the whole drink.
+  if (fits.length === 1 && fits[0].spec.glass) for (const fit of choices[0]) {
+    if (!choosePurchase(human, [fit], checks, prepare, path.parts, closeRail).failed && fit.strain < fits[0].strain) fits[0] = fit;
   }
   const capSpread = .48;
   function aim(seconds) {

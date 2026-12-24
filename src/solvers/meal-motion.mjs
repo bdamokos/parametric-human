@@ -119,9 +119,9 @@ export function mealPath(motion, hand, ease) {
   const start = cut ? pinningFork(serving, 0) : utensil(s * .75, spoon ? .51 : .90, -.18);
   // Its working end dips and rises a little while the hand stays put.
   const aside = t => {
-    const level = spoon ? .02 : .25, dip = .045 * Math.sin(.93 * t) + .03 * Math.sin(1.61 * t + 2);
+    const level = spoon ? .17 : .33, dip = .045 * Math.sin(.93 * t) + .03 * Math.sin(1.61 * t + 2);
     return { rotation: utensil(s * .75, level + dip, -.18),
-      offset: new Vector3(s * (spoon ? .060 : .075), (spoon ? .085 : .046) - .16 * dip, spoon ? -.045 : -.055) };
+      offset: new Vector3(s * (spoon ? .060 : .075), (spoon ? .076 : .037) - .16 * dip, spoon ? -.045 : -.055) };
   };
   const end = utensil(serving * .29, -.50, .90);
   // The portion stays flat against the plate until it separates. Record
@@ -223,8 +223,8 @@ export function mealPath(motion, hand, ease) {
       // came off. The hand can still pivot about it as the diner leans in.
       const settle = ease((time - .50) / 1.55);
       // The tip rises slightly as the handle lowers, pivoting on the edge.
-      knife.offset.lerp(new Vector3(s * .102, .0225 + .0005 * settle, .020 - .010 * settle), rest);
-      knife.rotation.slerp(utensil(s * (.36 - .10 * settle), .23 - .06 * settle, -.92), rest);
+      knife.offset.lerp(new Vector3(s * .102, .0225 + .0005 * settle, .020 - .004 * settle), rest);
+      knife.rotation.slerp(utensil(s * (.36 + .06 * settle), .23 - .06 * settle, -.92), rest);
       return { ...face, ...knife, support: { rotation, offset } };
     },
   };
