@@ -314,7 +314,7 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full, f
     const edges = [[.002, 6], [rib - .004, 1], [rib - .002, 6], [rib, 1]].map(([edge, color]) => [edge, plain ? 0 : color]);
     // A close parallel row confines the transition from rib to body dye
     // to the actual stitch width, even on a large coarse triangle.
-    if (finish) edges.push([rib + .0009]);
+    edges.push([rib + .0009]);
     stripes(ring, v => v.depth, edges, panel);
   }
   const { array } = geometry.index;
