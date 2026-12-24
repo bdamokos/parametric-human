@@ -121,7 +121,7 @@ function jacket(figure, panel, tail, surface) {
     for (let j = 0; j < wool.length; j += 4) {
       const id = wool[j];
       p.setX(id, p.getX(id) + wool[j + 1] * open);
-      p.setZ(id, p.getZ(id) + wool[j + 2] * (id >= facing ? spread : open) + .024 * grip * wool[j + 3]);
+      p.setZ(id, p.getZ(id) + wool[j + 2] * smoothstep(t, .55, id >= facing ? .65 : .69) + .024 * grip * wool[j + 3]);
     }
     // Between the pads the cloth stands off the body and follows the finger.
     const pinch = smoothstep(t, .17, .28) * (1 - smoothstep(t, .79, .88)), q = v();
@@ -145,7 +145,7 @@ function jacket(figure, panel, tail, surface) {
       const gap = cotton[j + 3], x = hand * shirt.position.getX(id);
       const width = x > 0 ? Math.max(.15, open - (1 - open) * .032 / gap) : .06 + .94 * open;
       shirt.position.setX(id, hand * x * width);
-      shirt.position.setZ(id, shirt.position.getZ(id) + cotton[j + 1] * smoothstep(t, .60, .675)
+      shirt.position.setZ(id, shirt.position.getZ(id) + cotton[j + 1] * smoothstep(t, .55, .62)
         - (into * (1 - Math.cos(turn)) + leans(shirt.position.getY(id))) * open);
       if (turn) shirt.position.setY(id, shirt.position.getY(id) - .010 * Math.sin(turn) * open);
     }
@@ -157,7 +157,7 @@ function jacket(figure, panel, tail, surface) {
       const id = quarters[j], low = smoothstep(panel.data.belt - skirt.position.getY(id), 0, .22);
       const late = smoothstep(t, .56 + .06 * low, .80 + .06 * low) + low * sway;
       skirt.position.setX(id, skirt.position.getX(id) + quarters[j + 1] * late);
-      skirt.position.setZ(id, skirt.position.getZ(id) + quarters[j + 2] * late + .024 * grip * quarters[j + 3]);
+      skirt.position.setZ(id, skirt.position.getZ(id) + quarters[j + 2] * (smoothstep(t, .55 + .07 * low, .69 + .17 * low) + low * sway) + .024 * grip * quarters[j + 3]);
     }
     // Ease the seam allowance behind the shirt where the two lower
     // quarters part, keeping thigh movement in the original lap frame.
