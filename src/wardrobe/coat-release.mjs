@@ -7,6 +7,9 @@ import { sewButton } from './coat-lapel-buttons.mjs';
 const { smoothstep, lerp } = MathUtils;
 const { abs, sin, PI } = Math;
 
+// How far a buttonhole gives at `x` from its middle when a button goes through.
+const lens = x => Math.sqrt(Math.max(0, 1 - (x / .0112) ** 4));
+
 // The cutaway sewn to this coat.
 export function tailOf({ figure, level, mesh }) {
   return motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.material.name === mesh.material.name && figure.lod[level].includes(p.mesh));
@@ -64,7 +67,7 @@ export function releasePattern(ctx, cut) {
       const load = (1 - smoothstep(abs(y - start), .012, .083)) * (1 - smoothstep(u, .52, .98));
       move(i, p, x, y, lerp(h, fold, free), load);
       if (k >= left && k <= right && (j === waistRows || j === waistRows + 1)) {
-        lips.push(i, j === waistRows ? -1 : 1, .00195 * (1 - smoothstep(abs(p.x), .006, .018)));
+        lips.push(i, (j === waistRows ? -1 : 1) * lens(p.x), (j === waistRows ? -1 : 1) * (.0005 + .00195 * (1 - smoothstep(abs(p.x), .006, .018))));
       }
     }
   }
@@ -77,7 +80,10 @@ export function releasePattern(ctx, cut) {
       const p = ctx.vertexAt(i), along = hand * p.x;
       const X = hand * (gap(y) + .018 + along * .57);
       move(i, p, X, (p.y - belt) / sy, .0094 + .45 * (p.z - face(p.x / sx, y, .003).z), centre ? 0 : 1);
-      if (!centre) lips.push(i, Math.sign(p.y - button.pivot.y) * (1 - smoothstep(abs(p.x), .008, .012)), 0);
+      if (!centre) {
+        const side = Math.sign(p.y - button.pivot.y);
+        lips.push(i, side * lens(p.x), side * .0022 * (1 - smoothstep(abs(p.x), .004, .010)));
+      }
     }
     button.anchor = first;
     let best = Infinity;

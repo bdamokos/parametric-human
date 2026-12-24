@@ -1,0 +1,122 @@
+// Workers for long sums, a few for all solvers together. A crew is made from the
+// source of one function that needs nothing from outside and returns `solve`,
+// which takes plain data and hands plain data back. So there is no file for a
+// bundler or a page to find. Where workers can't start, or a crew fails, it
+// hands nothing back, and whoever sent the work does it.
+import { hurried } from './pose-grid.mjs';
+
+const most = 8, linger = 3000;
+const works = [], members = [], queue = [];
+let idle;
+const cores = () => globalThis.navigator?.hardwareConcurrency ?? 1;
+
+function start(source, heard, failed) {
+  const threads = globalThis.process?.getBuiltinModule?.('node:worker_threads');
+  if (threads) {
+    const worker = new threads.Worker(source, { eval: true, execArgv: [] });
+    worker.on('message', heard);
+    worker.on('error', failed);
+    // A program ends when its own work is done.
+    return { post(data) { worker.ref(); worker.postMessage(data); }, rest() { worker.unref(); }, stop() { worker.terminate(); } };
+  }
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' })), worker = new Worker(url);
+  worker.onmessage = ({ data }) => heard(data);
+  worker.onerror = event => { event.preventDefault?.(); failed(); };
+  return { post(data) { worker.postMessage(data); }, rest() {}, stop() { worker.terminate(); URL.revokeObjectURL(url); } };
+}
+
+function end(job, result) {
+  job.result = result;
+  job.done = true;
+  job.tell();
+}
+function dismiss(member) {
+  members.splice(members.indexOf(member), 1);
+  member.worker.stop();
+}
+// A crew that can't do its work is not asked again.
+function fail(kind) {
+  works[kind].able = false;
+  for (const job of queue.filter(job => job.kind === kind)) {
+    queue.splice(queue.indexOf(job), 1);
+    end(job, null);
+  }
+}
+// Every worker knows the work of all crews there are. Some bundlers mark
+// functions with their names.
+function hire() {
+  const source = `const __name = f => f, port = globalThis.process?.getBuiltinModule?.('node:worker_threads').parentPort ?? self, solvers = [];
+const works = [${works.map(({ work }) => `() => (${work})()`).join(',\n')}];
+port.onmessage = ({ data: { kind, data } }) => port.postMessage((solvers[kind] ??= works[kind]()).solve(data));`;
+  const member = { job: null, knows: works.length, worker: start(source, out => {
+    const { job } = member;
+    member.job = null;
+    member.worker.rest();
+    if (job) end(job, out);
+    next();
+  }, () => {
+    const { job } = member;
+    dismiss(member);
+    if (job) {
+      fail(job.kind);
+      end(job, null);
+    }
+    next();
+  }) };
+  members.push(member);
+  return member;
+}
+function next() {
+  clearTimeout(idle);
+  while (queue.length) {
+    const { kind, data } = queue[0], free = members.filter(({ job }) => !job);
+    let member = free.find(({ knows }) => knows > kind);
+    if (!member) {
+      if (members.length >= Math.min(most, Math.max(1, cores() - 2))) {
+        if (!free.length) return;
+        dismiss(free[0]);
+      }
+      try { member = hire(); } catch {
+        fail(kind);
+        continue;
+      }
+    }
+    member.job = queue.shift();
+    member.worker.post({ kind, data });
+  }
+  if (members.every(({ job }) => !job)) {
+    idle = setTimeout(() => { while (members.length) dismiss(members[0]); }, linger);
+    idle.unref?.();
+  }
+}
+
+export function crewOf(work) {
+  const kind = works.push({ work, able: true }) - 1;
+  const crew = {
+    // A job, or nothing where there are no workers. `settled` is a promise that
+    // it is done. Without a result the work is still to do.
+    send(data) {
+      if (!works[kind].able || !(cores() > 1)) return null;
+      const job = { kind, data, done: false, result: null };
+      job.settled = new Promise(resolve => { job.tell = resolve; });
+      // Whoever can't wait does it, and tells the others who wait for it.
+      job.drop = () => {
+        if (queue.includes(job)) queue.splice(queue.indexOf(job), 1);
+        end(job, null);
+      };
+      queue.push(job);
+      next();
+      return job;
+    },
+    // The same in short steps, for a solver that is a generator. It hands back
+    // nothing when there are no workers or whoever wants the result can't wait.
+    * ask(data) {
+      const job = hurried() ? null : crew.send(data);
+      if (!job) return null;
+      if (!job.done) yield job.settled;
+      if (!job.done) job.drop();
+      return job.result;
+    },
+  };
+  return crew;
+}

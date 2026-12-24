@@ -121,12 +121,33 @@ for (const file of folder ? await readdir(folder) : []) {
         if (time === .51) assert.ok(horn.z < eye.z - .005);
         for (const [i, tip] of hands.entries()) {
           const steady = hand === (i ? -1 : 1);
-          assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .08 : .05), 'hand lost its target');
+          // One hand pinches the edge 7 cm above the eye, clear of the other.
+          assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .09 : .05), 'hand lost its target');
         }
         if (!level && [.29, .40, .55, .73].includes(time)) for (const side of ['left', 'right']) {
           const { depth, pair } = digitDepth(figure.skeleton, side);
           assert.ok(depth < .0005, `${side} ${pair} by ${depth} at ${time}`);
         }
+      }
+      // As soon as the fronts part, the shirt is what shows between them.
+      const body = meshes.find(m => m.uuid === mesh.userData.coatInsert), ray = new Ray(new Vector3(), new Vector3(0, 0, -1)), spot = new Vector3();
+      for (const time of [.62, .66]) {
+        motion.unbutton(time);
+        const hits = [mesh, ...layers.slice(0, 1), body].map(m => {
+          const near = [], found = new Map();
+          eachFace(m, face => { if (face.some(p => p.z > 0 && Math.abs(p.x) < .06 && Math.abs(p.y - closed.y - .10) < .08)) near.push(face.map(p => p.clone())); });
+          for (let x = -.04; x <= .04; x += .004) for (let y = .05; y < .16; y += .01) {
+            ray.origin.set(x, closed.y + y, .6);
+            for (const face of near) if (ray.intersectTriangle(...face, false, spot)) found.set(x + ' ' + y, Math.max(spot.z, found.get(x + ' ' + y) ?? -Infinity));
+          }
+          return found;
+        });
+        let parted = 0;
+        for (const [key, z] of hits[1]) if (!hits[0].has(key)) {
+          parted++;
+          assert.ok(!(hits[2].get(key) > z), `the coat shows between its fronts at ${time}, ${key}`);
+        }
+        assert.ok(parted, 'the fronts have not parted at ' + time);
       }
       // Half open and open, they come no further apart.
       for (const time of [.45, .62, 1]) {

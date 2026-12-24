@@ -32,7 +32,7 @@ It compares with the commit where your branch left `main`, or the branch named w
 
 ## Nothing is left out in silence
 
-`test:changed` and `test:all` name what they skipped and why, such as `3 skipped: Set BLENDER to the Blender executable`. Give every `skip` its reason as text. A test with `{ todo: 'planSitToStand: the elbow jumps by 11 mm' }` may fail until someone repairs that, and the summary names it as a known fault.
+`test:changed` and `test:all` name what they skipped and why, such as `3 skipped: Set BLENDER to the Blender executable`. Give every `skip` its reason as text. A test with `{ todo: 'planSitToStand: the elbow jumps by 11 mm' }` may fail until someone repairs that. For a single case inside a test, add a line to `tests/support/known.mjs`. The summary lists all of them under `known faults`, and a full run without failures names the lines of that file that no longer show, so that they can go.
 
 A test that runs once for each figure in the folder does not exist when the figure is missing. So the runner knows what a build makes, two adults and five children, and says which are not there. `test:all` then ends with an error, even if nothing failed. It also lists slow tests that `tests/timings.json` knows and the run did not meet: renamed, removed, or lost by accident.
 
