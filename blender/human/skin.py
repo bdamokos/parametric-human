@@ -95,6 +95,7 @@ def _match_hands(hands, xyz, mesh, uv, vertices, colour):
 
 
 LIPS = 1.       # strength of the red of the lips
+SOCKETS = 1.    # and of the brown and the fine lines round the eyes
 
 
 def _lips(source, chart):
@@ -132,9 +133,10 @@ def _regions(source, chart):
     cheek = front*np.exp(-((x-.044)/.025)**2-((z+.025)/.023)**2)
     nose = front*np.exp(-(x/.019)**2-((z+.006)/.055)**2)
     lids = _smooth((.025-np.sqrt((x-abs(eye[0]))**2+y*y+z*z))/.006)
+    socket = front*_smooth((1-np.hypot((x-abs(eye[0]))/.036, z/.028))/.4)
     scalp = _smooth((z+.03)/.084)*_smooth((y+.015)/.06)
     mask *= 1-.86*scalp*(1-ears)
-    return np.column_stack((mask, lips, ears, _smooth(hand), cheek, nose, _ear_shadow(source), lids,
+    return np.column_stack((mask, lips, ears, _smooth(hand), cheek, nose, _ear_shadow(source), lids, socket,
                             _lips(source, chart))).astype(np.float32)
 
 
@@ -190,7 +192,7 @@ def _detail(assets, asset, regions, gain=None):
     colour = _sample(assets, asset, inside)
     if gain is not None:
         colour *= gain[inside]
-    fade, lips, ears, hand, cheek, nose, shadow, lids, reach, cos, sin = regions[inside].T
+    fade, lips, ears, hand, cheek, nose, shadow, lids, socket, reach, cos, sin = regions[inside].T
     # Match the hand and face to the same neutral reference independently.
     reference = np.median(colour[cheek > .55], axis=0)
     hands = np.median(colour[hand > .95], axis=0)
@@ -203,6 +205,7 @@ def _detail(assets, asset, regions, gain=None):
     # The source paints the slit of a closed eye where the lids meet. Keep it
     # to the pink of a lid margin, since the skin there shows at the corners.
     pigment = np.clip(pigment, lids[:, None]*[.82, .67, .64], 2-.98*lids[:, None])
+    pigment = 1+(pigment-1)*(1-(1-SOCKETS)*socket)[:, None]
     # Behind the line where the lips meet the skin turns into wet mucosa.
     lining = _smooth((-1.5-reach)/5)[:, None]
     pigment = pigment*(1-lining)+lining*[.98, .43, .42]
