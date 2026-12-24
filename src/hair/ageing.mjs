@@ -102,7 +102,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   const base = new Color(tint), scalp = skinHex && ['r', 'g', 'b'].map((c, i, all, k = new Color(skinHex)[c]) => k / max(base[c], .004)), white = ['r', 'g', 'b'].map(c => WHITE[c] / max(base[c], .004));
   const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
   const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
-  const local = d => gone(d) * (gone.even >= .97 ? 1 : .5);
+  const local = d => gone(d) * (gone.even >= .97 ? 1 : gone.even ? .5 : .3);
   const p = new Vector3(), d = new Vector3(), beside = new Vector3();
   function apply(part, long = false, tied = false, standing = false) {
     const solid = !part.uv && !part.guides?.length;
