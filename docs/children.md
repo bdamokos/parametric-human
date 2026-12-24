@@ -58,7 +58,7 @@ import { assembleChild, childRecipe } from 'parametric-human/children';
 import { samplePeople } from 'parametric-human/population';
 import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
 
-const people = samplePeople({ population: 'europe', count: 40, children: .15 }); // or { share: .15, ages: [6, 12] }
+const people = samplePeople({ population: 'europe', count: 4, children: .25 }); // or { share: .25, ages: [6, 12] }
 const figures = people.map(person => person.child
   ? assembleChild(bases[person.child.base], childRecipe(person))
   : assembleHuman(bases[person.sex], fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe));
@@ -71,7 +71,7 @@ const figures = people.map(person => person.child
 ```js
 import { drawChild } from 'parametric-human/children';
 
-const person = drawChild(random, { ages: [6, 12], region: 'FRA' });
+const person = drawChild(Math.random, { ages: [6, 12], region: 'FRA' });
 ```
 
 Without `ages` it draws children from 3.5 years up. `region` accepts a stature region or an ISO country code. Statures spread around the mean as widely as in the survey. `parametric-human/children/sample` has the same functions without Three.js, for a worker.
@@ -79,6 +79,7 @@ Without `ages` it draws children from 3.5 years up. `region` accepts a stature r
 For hundreds of people, [bake](crowd.md) the children like everybody else, with a stride of their age:
 
 ```js
+import { childGait } from 'parametric-human/children';
 import { bakePerson, standClip, walkClip } from 'parametric-human/crowd';
 
 const double = bakePerson(child, { clips: { walk: figure => walkClip(figure, childGait(person.age)), stand: standClip } });
@@ -87,9 +88,11 @@ const double = bakePerson(child, { clips: { walk: figure => walkClip(figure, chi
 ## Reach and sightlines
 
 ```js
+import { Vector3 } from 'three';
 import { measureChild, pressButton } from 'parametric-human/children';
 
-const { reached, gap } = pressButton(child, { target, normal }); // the index finger on a point
+const button = { target: new Vector3(.1, 1, .4), normal: new Vector3(0, 0, -1) }; // on a wall in front of the child
+const { reached, gap } = pressButton(child, button); // the index finger on that point
 const { measured, survey, residual } = measureChild(child);
 ```
 
@@ -134,9 +137,10 @@ const walk = planFootsteps({ skeleton: child.skeleton, targetPos: { x: 0, z: 6 }
 Two figures of any height can walk hand in hand, a child with a parent or two adults.
 
 ```js
-import { createHelperDriver } from 'parametric-human';
-import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+import { assembleHuman, createHelperDriver } from 'parametric-human';
+import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers';
 
+const parent = assembleHuman(bases.female, { hair: 'bob', wardrobe: ['basic_top', 'trousers', 'shoes'] });
 const plan = planHandInHand({ left: parent, right: child, points: [{ x: 0, z: 0 }, { x: 0, z: 6 }] });
 const helpers = [parent, child].map(createHelperDriver);
 function draw(seconds) {

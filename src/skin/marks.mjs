@@ -21,6 +21,18 @@ function noise(x, y, seed) {
 }
 const rough = (x, y, seed) => .57 * noise(x, y, seed) + .28 * noise(2.1 * x + 7, 2.1 * y, seed + 1) + .15 * noise(4.3 * x, 4.3 * y + 3, seed + 2);
 
+// Round dots in a share of the cells of a grid, each at a place and of a size of its own.
+function dots(x, y, seed, share) {
+  const some = (a, b, more) => .5 + .5 * hash(a, b, seed + more);
+  let most = 0;
+  for (let b = floor(y) - 1; b <= floor(y) + 1; b++) for (let a = floor(x) - 1; a <= floor(x) + 1; a++) {
+    if (some(a, b, 0) > share) continue;
+    const size = .14 + .2 * some(a, b, 1);
+    most = max(most, smooth(size, .6 * size, hypot(x - a - .2 - .6 * some(a, b, 2), y - b - .2 - .6 * some(a, b, 3))));
+  }
+  return most;
+}
+
 // `out` holds melanin, blood, vein, height in metres, gloss and lost pores.
 const put = (out, share, { melanin = 0, blood = 0, vein = 0, height = 0, gloss = 0, plain = 0 }) => {
   out[0] += share * melanin;
@@ -51,8 +63,10 @@ const KINDS = {
   port_wine_stain: { size: 60, at: ['cheek', 'temple', 'neck', 'forearm', 'shoulder'], make: ({ size, strength, seed, skin }) => ({
     reach: .85 * size,
     paint(x, y, out) {
-      const r = hypot(x, y * 1.2) / (.5 * size) + .75 * rough(x / (.34 * size), y / (.34 * size), seed) + .16 * noise(x / 3.5, y / 3.5, seed + 5);
-      put(out, strength * smooth(1.05, .93, r) * (.86 + .28 * rough(x / 9, y / 9, seed + 9)), { blood: .85, vein: .35, melanin: .06 + .12 * skin.melanin });
+      const r = hypot(x, y * 1.2) / (.5 * size) + .62 * rough(x / (.36 * size), y / (.36 * size), seed) + .11 * noise(x / 3.5, y / 3.5, seed + 5) + .05 * noise(x / 1.3, y / 1.3, seed + 6);
+      // Wine and pink lie in blotches, and in places it fades instead of ending.
+      const blotch = rough(x / 8, y / 8, seed + 9), fade = .13 + .4 * smooth(.3, .8, rough(x / 17, y / 17, seed + 13));
+      put(out, strength * smooth(1.05, 1.05 - fade, r) * (.62 + .62 * smooth(.25, .8, blotch) + .1 * noise(x / 1.4, y / 1.4, seed + 11)), { blood: .82, vein: .2 + .3 * smooth(.4, .8, blotch), melanin: .06 + .12 * skin.melanin });
     },
   }) },
   cafe_au_lait: { size: 28, at: ['flank', 'thigh', 'upper_arm', 'shoulder_blade', 'forearm', 'neck'], make: ({ size, strength, seed, skin }) => ({
@@ -217,6 +231,11 @@ export function baldness({ points }, items, position) {
   }) : null;
 }
 
+/** Places of the face where a round patch of beard or brow is missing. They leave no colour. */
+export const bareSpots = (surface, spots) => spots.map(([at, size, shift]) => Object.assign(item(frameAt(surface, at, { shift }), {
+  reach: 1.2 * size, paint: (x, y, out) => put(out, smooth(1.05, .95, hypot(x, y) / size), { plain: .5 }),
+}), { bald: true }));
+
 // The seed of a mark and the frame that it lies in.
 function settle(surface, mark, i, seed) {
   const own = (mark.seed ?? seed + 7919 * (i + 1)) >>> 0, next = random(own), common = KINDS[mark.id].at.filter(name => !mark.side || pairedPlaces.includes(name));
@@ -248,9 +267,9 @@ const SPREAD = {
       list.push([at, 3.2 * size + 1, (x, z, out) => {
         const r = hypot(x, z) / size;
         if (kind === 0) {
-          put(out, smooth(1.1, .3, r), { ...flush(.55, skin), height: .42 * size * tall, gloss: .16, plain: .8 });
+          put(out, smooth(1.25, .15, r), { ...flush(.55, skin), height: .3 * size * tall, gloss: .1, plain: .8 });
           put(out, smooth(3, .8, r), flush(.36, skin));
-          if (white) put(out, smooth(.5, .3, r), { blood: -.75, melanin: -.12 - .6 * melanin, gloss: .2, height: .12 });
+          if (white) put(out, smooth(.5, .3, r), { blood: -.75, melanin: -.12 - .6 * melanin, gloss: .2, height: .08 });
         } else if (kind === 1) put(out, smooth(1.5, .5, r), { blood: .38 * (1 - .7 * dark), melanin: .5 * dark });
         else put(out, smooth(1.1, .6, r), { melanin: .9, height: -.06 });
       }]);
@@ -316,22 +335,14 @@ const SPREAD = {
         const way = i ? -1 : 1, at = name === 'eye' ? [way * .105, .345] : name === 'mouth' ? [way * .055, .6] : name + '_' + side, size = wide * share * (.85 + .3 * next()), seed = floor(1e6 * next());
         list.push([at, 1.7 * size, (x, y, out) => {
           // Rounded lobes that eat into the darker skin, with islands of colour round the hairs.
-          const r = hypot(x, y) / size + .55 * noise(x / (.75 * size), y / (.75 * size), seed) + .12 * noise(x / 4, y / 4, seed + 3), isle = smooth(.72, .8, noise(x / 2.6, y / 2.6, seed + 6)) * smooth(.5, .9, r);
-          const all = smooth(1.03, .97, r) * (1 - isle);
+          const a = .8 * x + .6 * y, b = .8 * y - .6 * x;
+          const r = hypot(x, y) / size + .46 * noise(a / (.85 * size), b / (.85 * size), seed) + .12 * noise(b / (.34 * size), a / (.34 * size), seed + 3) + .5 / size * noise(a / 5, b / 5, seed + 4), isle = dots(a / 4, b / 4, seed + 6, .12) * smooth(.4, .6, r) * smooth(.95, .75, r);
+          const all = smooth(1 + .9 / size, 1 - .9 / size, r) * (1 - isle);
           // Ivory rather than pink: without pigment to weigh it down, skin shows its blood in full.
           out[0] = lerp(out[0], .3 - melanin, all);
           out[1] = lerp(out[1], .15 - blood, all);
         }]);
       });
-    }
-    return list;
-  },
-  age_spots(strength, next, { melanin }) {
-    const list = [], many = 8 + 60 * strength, soft = 1 / (1 + .8 * melanin);
-    for (let i = 0; i < many; i++) {
-      const size = 1.3 + 4.6 * next() ** 2.2 * (.5 + .5 * strength), seed = floor(1e6 * next()), side = next() < .5 ? 'l' : 'r', where = next(), way = side === 'l' ? 1 : -1;
-      const at = where < .4 ? { on: 'back_of_hand_' + side, shift: [70 * (next() - .5), 80 * (next() - .5)] } : where < .65 ? { on: 'forearm_' + side, shift: [70 * (next() - .5), 170 * (next() - .5)] } : [way * (.08 + .24 * next()), .14 + .4 * next()];
-      list.push([at, 1.6 * size, (x, y, out) => put(out, smooth(1.1, .8, hypot(x, y) / size + .5 * rough(x / size, y / size, seed)), { melanin: (.3 + .25 * strength) * soft * (.8 + .4 * noise(x, y, seed + 2)) })]);
     }
     return list;
   },

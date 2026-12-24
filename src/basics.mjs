@@ -30,7 +30,7 @@ function garment(slot, color, pattern, trim) {
       const simple = !figure.atLeast('cloth', 'woven');
       const material = fabric(slot, own, simple, simple ? main : 0xffffff);
       const edging = trim ? new Color(options.trim ?? trim) : main.clone().multiplyScalar(.84);
-      const restore = [], fits = [];
+      const restore = [], fits = [[], []], arms = [[], []];
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         const { cover, underBelt, atCollar, settle } = pattern(figure, body, options, recipe);
@@ -39,16 +39,20 @@ function garment(slot, color, pattern, trim) {
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88);
         const interior = simple ? inset : tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
-        if (slot !== 'bottom' && !simple) fits.push(sleeveFit(figure, mesh, interior));
-        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits.push(panelFit(figure, mesh, interior, slot));
+        if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
+        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
         const covered = i => (depth[i] > 0 && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
           tuck: i => Math.max(0, Math.min(depth[i] * .5, .015)),
         }));
       }
       return {
-        update() { for (const fit of fits) fit.update(); },
-        afterPose(state) { for (const fit of fits) fit.afterPose(state); },
+        update() { for (const fit of fits.flat()) fit.update(); },
+        drape(state, level) { for (const fit of fits[level]) fit.afterPose(state); },
+        sleeves: {
+          hang(level) { for (const fit of arms[level]) fit.afterPose(); },
+          release(level) { for (const fit of arms[level]) fit.update(); },
+        },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
     },
@@ -95,11 +99,16 @@ function top(full, jacket = false) {
     const girth = cap && .004 + fittedPositions(body).reduce((most, _, k, points) => k % 3 || !onArm(k / 3) || length(p.fromArray(points, k)) < -.03
       ? most : Math.max(most, cap(p)), 0);
     // Give the neck band an elliptical outline on the sloping shoulders.
-    const collar = p => {
+    const band = p => {
       const radius = Math.hypot(p.x, p.z - neck.z);
       return neck.y + (jacket ? .02 : .012) * figure.nativeHeight - p.y - .35 * (p.z - neck.z)
         + .58 * Math.max(0, radius - .065);
     };
+    // Under a full chin, or one that a bent neck brings down, it dips in front.
+    const points = fittedPositions(body), q = new Vector3();
+    let dip = 0;
+    for (let i = 0; i < points.length / 3; i++) if (chin(i)) dip = Math.max(dip, .012 + band(q.fromArray(points, 3 * i)));
+    const collar = p => band(p) - dip * MathUtils.smoothstep(p.z - neck.z, 0, .05);
     // Keep 6 mm of fitted skin under the neckline. Otherwise a coarse
     // triangle can end above the fabric when the neck turns.
     const atCollar = new Uint8Array(body.geometry.attributes.position.count);

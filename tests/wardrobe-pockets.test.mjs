@@ -4,6 +4,7 @@ import { Ray, Sphere, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 // Probe the finished garment, including the flap, snaps, yoke and any
 // seams crossing behind the pocket. The lowest pair rides on the tails.
@@ -96,9 +97,9 @@ for (const [id, gap, ...pockets] of [
   ['denim_jacket', .0085, [.084, .334, .078, .094]],
   ['field_jacket', .009, [.080, .316, .088, .115], [.092, -.034, .110, .137]],
 ]) {
-  test(id + ' admits a bead through the mouth and closes both sides and the foot', t => {
+  test(id + ' admits a bead through the mouth and closes both sides and the foot', () => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: [id], level: 'live' });
-    t.after(() => figure.dispose());
+    release(figure);
     for (const [level, meshes] of figure.lod.entries()) {
       figure.setLOD(level);
       for (const pocket of pockets) for (const side of gap || id === 'cardigan' ? [-1, 1] : [1]) {

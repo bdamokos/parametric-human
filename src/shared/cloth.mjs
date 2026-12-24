@@ -1,7 +1,9 @@
 // Fixed-step XPBD in metres. Callers supply mutable points in one frame,
 // either a skinned panel in figure space or a whole mesh in world space.
 import { Triangle, Vector3 } from 'three';
+import { createHelperDriver } from '../helpers.mjs';
 import { layerContact } from './layers.mjs';
+import { unsolved } from './pose-grid.mjs';
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -138,41 +140,183 @@ export const motionStates = new WeakMap();
 // Skeleton-only solvers can measure the worn surfaces on an assembled
 // character. Keep the LOD0 list by reference as patterns are installed.
 export const contactSurfaces = new WeakMap();
-// The simple meshes, which are the same at every level from live up and stay
-// as they were fitted while the detailed ones drape.
+// The simple meshes, by skeleton.
 export const simpleSurfaces = new WeakMap();
+// All levels with the clothes as they were cut, by skeleton.
+export const wornLevels = new WeakMap();
+// The points of a worn mesh as it was cut, before a pose folds it.
+export const asCut = mesh => wornLevels.get(mesh.skeleton)?.cut.get(mesh);
+// A solver that moves the bones can lay the clothes over them as they stand, by
+// skeleton: sit() before it measures the seat, lay() before it places the arms
+// and sleeves() when they are in place.
+export const drapes = new WeakMap();
 
-const fitted = { prepare() {}, settle() {}, hold() {}, resume() {}, restore() {}, again: () => fitted };
+// The level of detail on display.
+const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].includes(mesh));
+const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
 
-export function registerMotion(figure) {
-  const panels = [];
+// Clothes that have nothing to settle between them.
+const fitted = { cut: new Map(), prepare() {}, settle() {}, settled: () => true, stands: () => false, hold() {}, resume() {}, restore() {}, * ahead() {}, again: () => fitted };
+
+export function registerMotion(figure, clothes) {
+  const panels = [], { skeleton } = figure;
   // The outfits of a child come in one piece and are already fitted to each other.
   const layers = figure.meta.kind === 'child' ? fitted : layerContact(figure, panels);
-  const state = { panels, controls: {}, owner: null, layers };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, quietly };
   motionStates.set(figure, state);
-  contactSurfaces.set(figure.skeleton, figure.lod[0]);
-  simpleSurfaces.set(figure.skeleton, figure.lod[1]);
+  contactSurfaces.set(skeleton, figure.lod[0]);
+  simpleSurfaces.set(skeleton, figure.lod[1]);
+  wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut, quietly });
+
+  // The built-in clothes fold on the level that is read or displayed. The other
+  // stays as it was cut until it is shown. What hangs from the trunk and the
+  // legs comes first, with the contact between the layers. The sleeves follow
+  // once the arms have come to rest on it.
+  const draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
+  function drape(level) {
+    if (!draped.has(level)) {
+      draped.add(level);
+      for (const hook of clothes) hook.drape?.(figure.state, level);
+    }
+    layers.settle(level);
+    return level;
+  }
+  function sleeves(level) {
+    if (sleeved.has(level)) return;
+    sleeved.add(level);
+    for (const hook of clothes) hook.sleeves?.hang(level);
+    trunk.note();
+    arms.note();
+  }
+  function release() {
+    for (const level of sleeved) for (const hook of clothes) hook.sleeves?.release(level);
+    sleeved.clear();
+  }
+  function restore() {
+    release();
+    layers.restore();
+    draped.clear();
+  }
+  function lay(level = shownLevel(figure)) {
+    state.owner?.restore();
+    driveHelpers();
+    restore();
+    for (const hook of clothes) if (hook.drape) hook.update?.();
+    return drape(level);
+  }
+  // Whether joints have turned by more than a fifth of a degree since.
+  function watch(name) {
+    const joints = skeleton.bones.filter(bone => name.test(bone.name)), stood = new Float64Array(4 * joints.length);
+    return {
+      note: () => joints.forEach(({ quaternion }, j) => quaternion.toArray(stood, 4 * j)),
+      turned: () => joints.some(({ quaternion: { x, y, z, w } }, j) => Math.abs(x * stood[4 * j] + y * stood[4 * j + 1]
+        + z * stood[4 * j + 2] + w * stood[4 * j + 3]) < 1 - 1.5e-6),
+    };
+  }
+  const trunk = watch(trunkBone), arms = watch(armBone);
+  // Whoever reads the shape of a garment gets it as it lies in the pose, on
+  // either level. The one that is not on display folds when it is first read.
+  let busy = 0;
+  function quietly(work) {
+    busy++;
+    try { return work(); } finally { busy--; }
+  }
+  function guard() {
+    const [near, far] = figure.lod;
+    for (const [level, meshes] of [near, far].entries()) for (const mesh of meshes) {
+      if (!mesh.isSkinnedMesh || !/^Garment_(?!feet)/.test(mesh.material.name) || near.includes(mesh) && far.includes(mesh)) continue;
+      for (const name of ['position', 'normal']) {
+        let attribute = mesh.geometry.attributes[name];
+        Object.defineProperty(mesh.geometry.attributes, name, { enumerable: true, configurable: true, set(value) { attribute = value; }, get() {
+          if (!busy && !(draped.has(level) && sleeved.has(level) && layers.settled(level))) quietly(() => {
+            drape(level);
+            sleeves(level);
+          });
+          return attribute;
+        } });
+      }
+    }
+  }
+  // A solver can move the bones after the pose. Bring the clothes up to date.
+  function follow(level) {
+    driveHelpers();
+    if (!sleeved.has(level) || trunk.turned()) lay(level);
+    else if (arms.turned()) release();
+    sleeves(level);
+  }
+  // Trousers as the seat presses them in this pose, or as they were cut.
+  function sit(pressed = true) {
+    for (const hook of clothes) if (hook.sit) (pressed ? hook.sit : hook.update)();
+  }
+  // The folds that a pose needs and that are not solved yet. The figure takes it
+  // up for a moment to find them.
+  function lacking(pose, level) {
+    const before = figure.state.pose, stood = [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
+    const found = unsolved(() => {
+      if (typeof pose !== 'function') return void figure.setPose(pose);
+      pose(figure);
+      figure.root.updateMatrixWorld(true);
+      follow(level);
+    });
+    figure.setPose(before);
+    for (const [joint, position, quaternion, scale] of stood) {
+      joint.position.copy(position);
+      joint.quaternion.copy(quaternion);
+      joint.scale.copy(scale);
+    }
+    figure.root.updateMatrixWorld(true);
+    follow(level);
+    return found;
+  }
+  // Folds solved at fixed poses in short steps: those of some poses, or all.
+  function* ahead(level, poses) {
+    if (poses) {
+      for (const pose of poses) {
+        // Hands on a lap move the arms, so one fold can call for another.
+        for (let works; (works = lacking(pose, level)).length;) {
+          for (const work of works) yield* work;
+          yield;
+        }
+        yield;
+      }
+      return;
+    }
+    for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];
+    for (const hook of clothes) yield* hook.ahead?.(level) ?? [];
+    yield* layers.ahead(level);
+  }
+  const quiet = work => (...values) => quietly(() => work(...values));
+  drapes.set(skeleton, { lay: quiet(lay), sleeves: quiet(() => {
+    driveHelpers();
+    sleeves(shownLevel(figure));
+  }), sit: quiet(() => {
+    state.owner?.restore();
+    driveHelpers();
+    restore();
+    sit();
+  }) });
   return {
-    restore() {
+    quietly,
+    guard,
+    drape: quiet(drape),
+    sleeves: quiet(sleeves),
+    // Return every garment to its cut before the next pose.
+    restore: quiet(() => {
       state.owner?.restore();
-      state.layers.restore();
-    },
-    // Separate the layers once every garment has taken up the pose.
-    settle(level) {
-      state.owner?.restore();
-      state.layers.settle(level);
-    },
-    // Another level takes up the contact, and the motion if there is any.
-    show(level) {
+      restore();
+    }),
+    // Another level takes up the pose, and the motion if there is any.
+    show: quiet(level => {
       const moving = state.owner?.restore();
-      state.layers.settle(level);
+      drape(level);
+      sleeves(level);
       if (moving) state.owner.redraw();
-    },
+    }),
     // Keep only the applied controls the solver needs. The caller can
     // reuse the same pose object, even before a controller is installed.
     pose(applied) {
-      state.layers.prepare();
-      if (!state.panels.length) return;
+      layers.prepare();
+      if (!panels.length) return;
       const { joints, seat } = applied;
       state.controls.seated = Boolean(seat);
       state.controls.ankle_l = joints?.ankle_l?.flex ?? 0;
@@ -180,15 +324,16 @@ export function registerMotion(figure) {
     },
     dispose() {
       state.owner?.dispose();
-      state.panels.length = 0;
+      panels.length = 0;
       motionStates.delete(figure);
-      contactSurfaces.delete(figure.skeleton);
-      simpleSurfaces.delete(figure.skeleton);
+      for (const map of [contactSurfaces, simpleSurfaces, wornLevels, drapes]) map.delete(skeleton);
     },
   };
 }
 
 export function motionPanel(figure, mesh, kind, data) {
+  // Seat contact looks through a skirt to the legs that carry the weight.
+  if (kind === 'skirt') mesh.userData.hangs = true;
   motionStates.get(figure).panels.push({ mesh, kind, data });
 }
 

@@ -19,8 +19,8 @@ human.setPose({ joints: { head: { yaw: 35 } } });
 A [level](levels.md) picks one of these steps:
 
 - `solid`: locks without a hair texture.
-- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so a style takes 20,000 to 46,000 triangles.
-- `dense`: 2048 × 2048 textures, up to six times as many triangles and more [transition hairs](#hairline-and-partings) at LOD0.
+- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so a style takes 21,000 to 49,000 triangles.
+- `dense`: 2048 × 2048 textures, up to about 6.5 times as many triangles and more [transition hairs](#hairline-and-partings) at LOD0.
 
 Each style is one groom with three ways to draw it: solid locks, strand cards, and [individual strands](#strands-for-film) for offline renders. They share the same roots, partings and outline, so a figure looks the same up close in a film frame and live at the edge of a scene.
 
@@ -34,59 +34,60 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `short` | Side-part crop | – | 32,300 | 199,900 | 5,200 | 5,100 | 2,100 |
-| `buzz` | Buzz cut | – | 26,700 | 130,800 | 6,200 | 5,100 | 2,100 |
-| `textured_crop` | Textured crop | – | 27,100 | 167,800 | 4,900 | 5,100 | 2,100 |
-| `fade` | Taper fade | – | 32,800 | 176,100 | 7,100 | 5,100 | 2,100 |
-| `side_part` | Tapered side part | – | 33,100 | 245,500 | 5,700 | 5,100 | 2,100 |
-| `pixie` | Pixie crop | `straight` | 29,800 | 210,500 | 5,500 | 7,800 | 3,100 |
+| `short` | Side-part crop | – | 35,000 | 200,500 | 5,200 | 5,100 | 2,100 |
+| `buzz` | Buzz cut | – | 20,800 | 131,400 | 6,200 | 5,100 | 2,100 |
+| `shaved` | Shaved head | – | 0 | 0 | 0 | 0 | 0 |
+| `textured_crop` | Textured crop | – | 31,000 | 168,100 | 4,900 | 5,100 | 2,100 |
+| `fade` | Taper fade | – | 27,100 | 175,900 | 7,100 | 5,100 | 2,100 |
+| `side_part` | Tapered side part | – | 37,600 | 245,700 | 5,700 | 5,100 | 2,100 |
+| `pixie` | Pixie crop | `straight` | 33,300 | 209,500 | 5,400 | 7,800 | 3,100 |
 
 ### Medium
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `bob` | Chin bob | `straight` | 33,500 | 214,900 | 24,300 | 38,100 | 23,500 |
-| `french_bob` | French bob with fringe | `straight` | 34,900 | 169,500 | 18,700 | 30,200 | 17,200 |
-| `wavy_bob` | Wavy bob, side part | `wavy` | 37,700 | 176,100 | 16,700 | 30,700 | 14,400 |
-| `lob` | Sleek long bob | `straight` | 35,900 | 176,400 | 18,200 | 31,100 | 17,100 |
-| `shag` | Shag with curtain fringe | `wavy` | 45,600 | 215,400 | 22,500 | 36,600 | 20,100 |
-| `shoulder_layers` | Shoulder-length layers | `wavy` | 40,500 | 199,200 | 20,000 | 33,600 | 18,400 |
-| `curtain_bangs` | Mid-length with curtain bangs | `straight` | 39,500 | 209,100 | 24,400 | 36,800 | 23,000 |
+| `bob` | Chin bob | `straight` | 34,900 | 217,700 | 24,100 | 38,100 | 23,100 |
+| `french_bob` | French bob with fringe | `straight` | 36,400 | 172,400 | 18,500 | 30,200 | 17,000 |
+| `wavy_bob` | Wavy bob, side part | `wavy` | 38,600 | 179,100 | 16,500 | 30,700 | 14,200 |
+| `lob` | Sleek long bob | `straight` | 37,200 | 179,200 | 18,200 | 31,100 | 16,900 |
+| `shag` | Shag with curtain fringe | `wavy` | 49,200 | 221,500 | 22,200 | 36,600 | 20,000 |
+| `shoulder_layers` | Shoulder-length layers | `wavy` | 43,900 | 205,400 | 19,900 | 33,600 | 18,200 |
+| `curtain_bangs` | Mid-length with curtain bangs | `straight` | 41,700 | 214,200 | 24,300 | 36,800 | 22,800 |
 
 ### Long
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `long` | Long, swept back | `straight` | 34,500 | 172,300 | 15,900 | 39,600 | 16,600 |
-| `long_straight` | Long and sleek | `straight` | 34,800 | 171,400 | 15,900 | 39,600 | 16,600 |
-| `long_waves` | Long loose waves | `wavy` | 43,800 | 234,800 | 21,300 | 54,700 | 22,600 |
-| `long_layers` | Long layers, side part | `straight` | 30,200 | 171,100 | 15,800 | 39,600 | 16,600 |
-| `half_up` | Half up, half down | `straight` | 34,400 | 192,300 | 15,800 | 41,400 | 17,200 |
-| `long_fringe` | Long with a soft fringe | `straight` | 34,300 | 170,900 | 16,300 | 41,600 | 17,300 |
+| `long` | Long, swept back | `straight` | 36,400 | 176,400 | 15,000 | 39,600 | 16,600 |
+| `long_straight` | Long and sleek | `straight` | 36,800 | 175,800 | 15,000 | 39,600 | 16,600 |
+| `long_waves` | Long loose waves | `wavy` | 45,500 | 240,000 | 19,900 | 54,700 | 22,600 |
+| `long_layers` | Long layers, side part | `straight` | 32,500 | 175,500 | 15,000 | 39,600 | 16,600 |
+| `half_up` | Half up, half down | `straight` | 36,200 | 195,500 | 15,800 | 41,400 | 17,200 |
+| `long_fringe` | Long with a soft fringe | `straight` | 36,500 | 175,200 | 15,400 | 41,600 | 17,300 |
 
 ### Curls, coils and locs
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 41,100 | 118,100 | 14,400 | 16,000 | 5,600 |
-| `short_curls` | Short tapered curls | – | 43,600 | 124,300 | 14,800 | 15,700 | 5,500 |
-| `twist_out` | Twist-out | – | 39,300 | 115,800 | 10,700 | 16,000 | 5,600 |
-| `curly_bob` | Curly bob | `curly` | 24,500 | 64,600 | 10,000 | 31,800 | 11,900 |
-| `long_curls` | Long ringlets | `curly` | 46,100 | 119,100 | 16,200 | 66,900 | 21,000 |
-| `locs` | Shoulder-length locs | `coily` | 33,900 | 108,200 | 15,500 | 21,700 | 9,400 |
+| `afro` | Rounded afro | – | 41,300 | 118,100 | 14,400 | 16,000 | 5,600 |
+| `short_curls` | Short tapered curls | – | 43,500 | 124,300 | 14,800 | 15,700 | 5,500 |
+| `twist_out` | Twist-out | – | 39,700 | 115,800 | 10,700 | 16,000 | 5,600 |
+| `curly_bob` | Curly bob | `curly` | 24,200 | 63,700 | 9,900 | 31,300 | 11,700 |
+| `long_curls` | Long ringlets | `curly` | 45,700 | 119,100 | 16,000 | 66,300 | 20,800 |
+| `locs` | Shoulder-length locs | `coily` | 41,700 | 115,000 | 15,500 | 24,300 | 9,300 |
 
 ### Updos, tails and braids
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `ponytail` | High ponytail | `tail` | 29,600 | 143,500 | 7,000 | 30,500 | 13,100 |
-| `braid` | Low braid | `braid` | 31,700 | 106,400 | 6,300 | 27,800 | 11,100 |
-| `bun` | High bun | – | 31,100 | 138,500 | 7,100 | 31,100 | 13,300 |
-| `low_ponytail` | Low ponytail | `tail` | 29,700 | 142,500 | 7,000 | 30,500 | 13,100 |
-| `chignon` | Chignon | – | 30,200 | 137,700 | 7,100 | 31,100 | 13,300 |
-| `pigtails` | Pigtails | `tail` | 32,700 | 183,500 | 9,400 | 35,500 | 15,200 |
-| `twin_braids` | Twin braids | `braid` | 39,300 | 156,800 | 11,200 | 35,800 | 13,300 |
-| `side_braid` | Side braid | `braid` | 31,200 | 106,300 | 6,400 | 27,800 | 11,100 |
+| `ponytail` | High ponytail | `tail` | 29,600 | 146,000 | 7,400 | 30,500 | 13,100 |
+| `braid` | Low braid | `braid` | 32,100 | 109,100 | 6,700 | 27,800 | 11,100 |
+| `bun` | High bun | – | 30,800 | 141,000 | 7,500 | 31,100 | 13,300 |
+| `low_ponytail` | Low ponytail | `tail` | 30,100 | 145,100 | 7,500 | 30,500 | 13,100 |
+| `chignon` | Chignon | – | 30,200 | 140,000 | 7,500 | 31,100 | 13,300 |
+| `pigtails` | Pigtails | `tail` | 32,800 | 185,000 | 9,600 | 35,500 | 15,200 |
+| `twin_braids` | Twin braids | `braid` | 39,400 | 158,300 | 11,400 | 35,800 | 13,300 |
+| `side_braid` | Side braid | `braid` | 31,700 | 108,600 | 6,800 | 27,800 | 11,100 |
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 
@@ -107,7 +108,7 @@ The vertex colours carry the shading of the strands and their backing for render
 
 ## Follicles
 
-[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer lies 0.15 mm off the triangles of the body, so it follows every pose and expression, and costs one more pass over the head. Exports and offline renderers draw it as an ordinary transparent surface: its density is the alpha of the texture times that of the vertex colour. It exists wherever the hair has [cards](levels.md).
+[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer lies 0.15 mm off the triangles of the body, so it follows every pose and expression, and costs one more pass over the head. Exports and offline renderers draw it as an ordinary transparent surface: its density is the alpha of the texture times that of the vertex colour. It exists wherever the hair has [cards](levels.md), and at every level on a `shaved` head, which consists of nothing else. There, `hair: { id: 'shaved', length: 1 }` sets how long the hair is, from 0 to 3 mm.
 
 A style chooses the share of the skin its roots cover with the `follicles` option of `defineStyle`.
 
@@ -116,7 +117,7 @@ A style chooses the share of the skin its roots cover with the `follicles` optio
 ```js
 import { hairStrands } from 'parametric-human';
 
-human.setPose(pose); // cloth and hair motion included
+human.setPose({ surfaceY: 0, joints: { head: { yaw: 20 } } }); // cloth and hair motion included
 const { points, counts, radius, color, roughness } = hairStrands(human, { limit: 160000, spacing: .005 });
 ```
 
@@ -137,6 +138,8 @@ The strands come from the cards, so the figure needs hair of at least `cards`. W
 To bring the strands into Blender 5.2, write the arrays to files:
 
 ```js
+import { writeFileSync } from 'node:fs';
+
 for (const [name, data] of Object.entries({ points, counts, radius, color })) writeFileSync(`hair-${name}.bin`, data);
 ```
 
@@ -171,13 +174,38 @@ bpy.context.collection.objects.link(bpy.data.objects.new('Hair', hair))
 With cards at LOD0, a style has short, fine hairs along its exposed hairline. On `buzz`, `fade` and `locs` the [follicles](#follicles) draw that edge instead. They sweep back at the temples, lean forward on the sideburns and turn in towards the middle at the nape. Most roots sit just inside the hairline. Strands get shorter and sparser towards bare skin.
 
 - Clipped and gathered hair follows the fitted outline of the ears, a few millimetres off the rim. Baby hairs stay within the local clipper length.
-- Medium and long cuts split the front locks into groups of wisps with different bends and lengths. They follow the same motion guides as their locks. A tucked side leaves the ear exposed.
-- Tied styles sweep the hair towards the tie and let a few fine hairs escape. Between two ties a narrow parting shows the scalp from the forehead to the nape, with the hair combed away from it on both sides.
+- A parting shows the scalp between the roots, on loose hair, short cuts and tied hair alike.
+- Medium and long cuts split the front locks into groups of wisps with different bends and lengths. They follow the same motion guides as their locks. Long locks at the front come apart on their way down and end at different heights. A tucked side leaves the ear exposed.
+- Tied styles sweep the hair towards the tie and let a few fine hairs escape. Between two ties the parting runs from the forehead to the nape, with the hair combed away from it on both sides.
 - Curls and coils have coiled edge hairs. On an afro, short coils follow the top of each ear. Where the temple arms of glasses cross the hairline, only the affected curls lift over the frames. On locs, the scalp shows through irregular partings between groups of roots that twist together into each loc.
 
 Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 when `dense`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.
 
 For tools that inspect a hairstyle, `userData.fine` on the crown cards gives the vertex ranges `[start, strays)` for baby hairs and `[strays, end)` for crown flyaways. On the cards of loose lengths, `userData.temples` lists the `[start, end)` ranges of the temple wisps. Where present, `userData.parting` gives the line of the parting in crown mesh coordinates.
+
+## Hair loss
+
+`hairLoss` takes away hair as an illness, a treatment or a tight style does, whatever style the figure wears and at every level. Thinning with the years belongs to [age](ageing.md).
+
+```js
+assembleHuman(base, { hair: 'bob', hairLoss: { id: 'alopecia_areata', strength: .4, seed: 7 } });
+assembleHuman(base, { hair: 'long', hairLoss: 'alopecia_universalis' });
+assembleHuman(base, { hair: 'bob', hairLoss: { id: 'chemotherapy', months: 2 } });
+```
+
+| `id` | What it takes | Default `strength` |
+| --- | --- | ---: |
+| `alopecia_areata` | One to eight round patches of 2 to 5 cm on the scalp. From 0.6 also a patch of the beard and a part of one brow | 0.5 |
+| `alopecia_totalis` | The scalp. Brows, lashes and beard stay | 1 |
+| `alopecia_universalis` | Scalp, brows, lashes, beard and down | 1 |
+| `chemotherapy` | The scalp first, most of the beard and down, and four fifths of the brows and lashes | 1 |
+| `traction_alopecia` | A band along the front and the temples, behind a thin fringe | 0.5 |
+
+`strength` runs from 0 to 1. Below 1 hair gets thinner before it is gone. `seed` places the patches. Hair from beside a patch falls over it, so long styles hide what a crop shows.
+
+`months` counts from the last chemotherapy. Brows and lashes return within three months. Hair starts after a month and grows a centimetre each month. Up to the fourth the figure wears that length, stubble and then a buzz cut, in the colour of the style it names. From then on choose a style that is short enough.
+
+`hair: { id: 'bob', wig: true }` wears the style as a wig, which no loss or age touches. Hats, headbands and the [`headscarf`](accessories.md#catalog) sit on bare skin as they do on hair.
 
 ## Cycles portraits
 

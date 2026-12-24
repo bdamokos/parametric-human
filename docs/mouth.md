@@ -82,9 +82,10 @@ const plan = planFacialExpression('belly_laugh');
 const mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .6 } } });
 mixer.claim('speech', { channels: ['mouth'], at: 1, until: 3 });
 
-// Each frame, with the time in seconds
-const emotion = { morphs: sampleFacialExpression(plan, seconds).expressions };
-figure.setPose(mixer.mix(seconds, emotion, { speech: articulate({ TH: 1 }) }));
+function draw(seconds) {
+  const emotion = { morphs: sampleFacialExpression(plan, seconds).expressions };
+  figure.setPose(mixer.mix(seconds, emotion, { speech: articulate({ TH: 1 }) }));
+}
 ```
 
 The weights are in [`articulation.mjs`](../src/solvers/articulation.mjs). For whole sentences, [lip-sync](speech.md) plans the mouth from timed sounds in any language.

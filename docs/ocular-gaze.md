@@ -102,11 +102,12 @@ The controller estimates angular and radial velocity from consecutive samples. A
 ## Live use
 
 ```js
-import { createOcularGaze } from 'parametric-human/solvers/ocular-gaze';
+import { createOcularGaze, gazeAnatomyOf } from 'parametric-human/solvers/ocular-gaze';
 
 const gaze = createOcularGaze({ anatomy: gazeAnatomyOf(human), luminance: 300 });
+const letter = { origin: [.1, 1.3, .4], right: [-1, 0, 0], down: [0, -.8, -.6], width: .2, height: .28 };
 gaze.look([0.4, 1.6, 1.2]);                 // a new target, now
-gaze.read(phoneSurface, { lines: 8 });     // replaces anything not yet started
+gaze.read(letter, { lines: 8 });            // replaces anything not yet started
 gaze.setLuminance(2);                       // walked indoors
 
 function frame(dt, pose, headSway, bob) {
@@ -183,7 +184,7 @@ Voluntary tracking uses the midpoint between the current chest pose and its pose
 
 **Blinks.** The probability that a gaze shift carries a blink is logistic in its amplitude: about 3% at 10°, 16% at 20°, 50% at 30° and 97% at 50° (Evinger et al. 1994 report blinks accompanying most large head-free gaze shifts). The blink starts with the saccade. No evoked blink falls within 0.45 s before or 0.55 s after a spontaneous blink from `sampleEyeLife`, nor within 0.8 s of another evoked blink. Forward reading saccades never blink; return sweeps can.
 
-**Pupil.** The steady-state entrance pupil is the unified formula of Watson & Yellott (2012): the Stanley & Davies (1995) function of corneal flux density (luminance × field area × monocular factor), with their age term. With a 60° field and both eyes open it gives 7.5 mm at 0.001 cd/m², 5.2 mm at 1, 2.9 mm at 100 and 2.2 mm at 10 000. The change starts 0.25 s after the light changes (Ellis 1981 reports 0.2–0.3 s), then approaches the new size exponentially with a 0.3 s time constant when constricting and 1.5 s when dilating, so constriction completes within about a second and redilation takes several. Fixating closer than 2 m narrows the pupil by 0.4 mm per dioptre, up to 1 mm (near response; Kasthurirangan & Glasser 2006). `pupilSize` is the share of the visible iris that the pupil fills, both as seen through the cornea: the entrance pupil divided by an iris 11.5 mm across. The resting value of 0.45 is a pupil of 5.2 mm. `pupilDiameter(luminance, options)` and `pupilSizeFor(diameter, options)` expose the two steps.
+**Pupil.** The steady-state entrance pupil is the unified formula of Watson & Yellott (2012): the Stanley & Davies (1995) function of corneal flux density (luminance × field area × monocular factor), with their age term. With a 60° field and both eyes open it gives 7.5 mm at 0.001 cd/m², 5.2 mm at 1, 2.9 mm at 100 and 2.2 mm at 10 000. The change starts 0.25 s after the light changes (Ellis 1981 reports 0.2–0.3 s), then approaches the new size exponentially with a 0.3 s time constant when constricting and 1.5 s when dilating, so constriction completes within about a second and redilation takes several. Fixating closer than 2 m narrows the pupil by 0.4 mm per dioptre, up to 1 mm (near response; Kasthurirangan & Glasser 2006). `pupilSize` is the share of the visible iris that the pupil fills, both as seen through the cornea: the entrance pupil divided by an iris 11.5 mm across. The resting value of 0.36 is a pupil of 4.1 mm, as in a lit room. `pupilDiameter(luminance, options)` and `pupilSizeFor(diameter, options)` expose the two steps.
 
 `saccadeMainSequence(amplitude)` returns `{ duration, peakVelocity, peakAt }` for one saccade and `saccadeDuration(amplitude)` the duration alone. `ocularLimits` holds the pose limits the solver respects.
 

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman, contract, definePart, planLevel } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { solveFingerGrasp } from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const office = { hair: 'side_part', wardrobe: ['oxford_shirt', 'blazer', 'pleated_trousers', 'derby'], accessories: ['glasses', 'dress_watch'] };
@@ -67,6 +68,21 @@ test('a part defined later leaves the figures that are already there alone', () 
     assert.deepEqual(human.setLevel({ ms: 3 }), before);
     assert.ok(human.atLeast('nails', 'painted') && !human.atLeast('nails', 'modelled'));
   } finally { undo(); }
+  human.dispose();
+});
+
+// A solver moves the joints after setPose, and nobody else knows where they were.
+test('asking for the cost or changing the level keeps what a solver did', () => {
+  const human = assembleHuman(syntheticHuman(), { level: { ms: 1e6, pixels: 1000 } });
+  human.setPose({ surfaceY: 0 });
+  solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: .02 });
+  human.bones.pelvis.position.y += .05;
+  const solved = frame(human), { pose } = human.state;
+  assert.ok(human.cost().pose > 0);
+  human.setLevel({ ms: 1e6, pixels: 1000, motion: 'joints' });
+  human.setLevel();
+  const now = frame(human);
+  assert.ok(now.every((x, i) => Math.abs(x - solved[i]) < 1e-9) && human.state.pose === pose);
   human.dispose();
 });
 
