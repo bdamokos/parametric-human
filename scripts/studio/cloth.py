@@ -371,6 +371,8 @@ def garment(parts, body, straps, options):
     inside[ids] = np.arange(len(ids))
     sheet = inside[f]
     sheet = sheet[(sheet >= 0).all(1)]
+    if not len(sheet):
+        return None
     ids, used = ids[np.unique(sheet)], np.unique(sheet, return_inverse=True)[1].reshape(-1, 3)
     # Waistband and collar sit where they are worn.
     top = c[ids, 2].max()

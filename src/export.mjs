@@ -359,7 +359,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     const { sourceIndex, sourceVertexCount } = g.userData, modelled = detailed && sourceIndex && sourceVertexCount;
     const index = Uint32Array.from(modelled ? shownFaces(sourceIndex, triangles) : triangles);
     const full = modelled ? g.userData.sourceFull : g.userData.fullIndex, covered = detailed && full && coveredFaces(full, index);
-    if (flipped) for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2], index[k + 1]];
+    if (flipped) for (const faces of [index, covered || []]) for (let k = 0; k < faces.length; k += 3) [faces[k + 1], faces[k + 2]] = [faces[k + 2], faces[k + 1]];
     const picture = whole && mesh.userData.wholeColour?.(detailed ? 4096 : 2048);
     const part = { name, material: describeMaterial(material, film?.surface, picture), index, position: surface.position, normal: surface.normal };
     if (material.side === BackSide) part.normal.forEach((v, i, a) => { a[i] = -v; });
