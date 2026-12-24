@@ -93,7 +93,7 @@ export const shirts = {
     decorate(ctx) { binding(ctx, neckline(ctx), .020, ctx.main); },
   }),
   henley: upper({
-    color: '#874837', trim: '#58332e', weave: 'rib', long: true, ribbed: true, sleeve: .78, ease: .008, neck: -.018, extend: tails('jersey'),
+    color: '#874837', trim: '#58332e', weave: 'rib', long: true, ribbed: true, sleeve: .95, ease: .008, neck: -.018, extend: tails('jersey'),
     decorate(ctx) {
       const at = neckline(ctx);
       binding(ctx, at, .018);
@@ -111,7 +111,7 @@ export const shirts = {
   }),
   oxford_shirt: upper({
     extend: tails('oxford'),
-    color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .83, ease: .012,
+    color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012,
     neck: -.017, vee: .065, veeWidth: .045,
     decorate(ctx) {
       const { belt, neck, shoulder, options, main, trim } = ctx;
@@ -149,7 +149,7 @@ export const shirts = {
     },
   }),
   western_shirt: upper({
-    color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .81, ease: .009, neck: -.012, vee: .012, tucked: true,
+    color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, ease: .009, neck: -.012, vee: .012, tucked: true,
     decorate(ctx) {
       const at = neckline(ctx);
       placket(ctx, { dye: ctx.trim, count: 7, width: .032, buttons: null });

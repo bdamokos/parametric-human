@@ -18,7 +18,7 @@ const brass = new Color(0xc29b62), nickel = new Color(0xc3c7c8);
 // sides, across the back and under the sleeves. Leave every cut edge sewn.
 export function coat({ cut, decorate, padding = 0, ...spec }) {
   return upper({
-    slot: 'outerwear', long: true, sleeve: .82, ...spec,
+    slot: 'outerwear', long: true, sleeve: .97, ...spec,
     // Canvas or padding inside holds the trunk of a coat in shape.
     structured: padding > 0 || ['hopsack', 'melton', 'leather'].includes(spec.weave),
     shape({ figure, geometry, inset, shoulder, neck, belt, spec }) {
@@ -55,7 +55,7 @@ const waist = (x, y) => (1 - smoothstep(x, .155, .205)) * bell((y - .105) / .084
 
 // The one- and two-button cuts carry the shirt collar and cuffs.
 const blazer = coat({
-  color: '#1f2c3b', weave: 'hopsack', ease: .009, neck: -.017, vee: .065, veeWidth: .045,
+  color: '#1f2c3b', weave: 'hopsack', ease: .009, sleeve: .93, neck: -.017, vee: .065, veeWidth: .045,
   extend: tails('blazer'),
   cut: (x, y) => .003 * shoulderPad(x, y) + .0025 * bell((y - .26) / .086) * bell(x / .145),
   decorate: tailoredFront,
@@ -81,7 +81,7 @@ const peacoat = coat({
 });
 
 const trucker = coat({
-  color: '#466c8e', weave: 'denim', ease: .014, neck: -.013, sleeve: .78,
+  color: '#466c8e', weave: 'denim', ease: .014, neck: -.013, sleeve: .95,
   cut: (x, y, d) => .004 * waist(x, y) + .005 * smoothstep(x, .19, .23) * bell((d - .066) / .046),
   decorate({ strip, face, stud, pocket, main, trim, dark, reverse }, ctx) {
     const thread = new Color(0xc69661), copper = new Color(0xb77b49);
@@ -165,7 +165,7 @@ const field = coat({
 });
 
 const biker = coat({
-  color: '#343237', trim: '#1e1e22', weave: 'leather', ease: .01, neck: -.012, sleeve: .8,
+  color: '#343237', trim: '#1e1e22', weave: 'leather', ease: .01, neck: -.012, sleeve: .95,
   cut: (x, y) => .008 * shoulderPad(x, y) + .003 * bell((y - .055) / .025),
   decorate({ strip, fold, face, zip, stud, main, trim, dark, reverse }, ctx) {
     const top = throat(ctx);
@@ -202,7 +202,7 @@ function quilting(x, y) {
 const chamber = h => 1 - Math.cos((h - .04) * Math.PI / .08) ** 4;
 
 const puffer = coat({
-  color: '#8d4731', trim: '#2c2d2e', weave: 'nylon', ribbed: true, ease: .016, padding: .013, neck: .012,
+  color: '#8d4731', trim: '#2c2d2e', weave: 'nylon', ribbed: true, sleeve: .93, ease: .016, padding: .013, neck: .012,
   yoke(p, { shoulder, neck, belt }) {
     return quilting(.18 * Math.abs(p.x) / shoulder.x, .47 * (p.y - belt) / (neck.y - belt)) - .36;
   },
