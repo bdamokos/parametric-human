@@ -172,7 +172,7 @@ export function createRiderActor(human, track, { seed = track.person.seed ?? 0, 
   } });
   return Object.assign(at => {
     const t = whileThere(track, at), thing = thingAt(track, t), { busy, push } = strokes.effort(t), u = clamp(t - way.from, 0, way.duration);
-    const lean = busy * (READY - reach.rest) / degree + 5 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), state = strokes.sample(t), away = strokes.lap(t), pose = leanOver(fit, lean, yaw, reachOf(state) * (1 - away));
+    const steady = busy * (READY - reach.rest) / degree, lean = steady + 9 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), state = strokes.sample(t), away = strokes.lap(t), pose = leanOver(fit, lean, yaw, reachOf(state) * (1 - away), steady);
     let rims;
     carryRider(human, fit, life ? life.sample(t, { pose, stance: false }).pose : pose, thing, posed => {
       rims = rimTargets(aid, arms, state)(posed);
