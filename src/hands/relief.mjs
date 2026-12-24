@@ -424,12 +424,14 @@ const fragmentNormal = /* glsl */`
 }
 #endif
 `;
-// The skin is drawn from both sides, but a hand is closed. Along the outline of
+// Skin may be drawn from both sides, but a hand is closed. Along the outline of
 // a finger its far side lies as deep as its near side and would show through
 // as a row of dark points.
 const fragmentColour = /* glsl */`
 if (vHandSkin.z > 0.0) {
+#ifdef DOUBLE_SIDED
   if (!gl_FrontFacing) discard;
+#endif
   vec2 stain = texture2D(handRelief, vHandSkin.xy).ba * vHandSkin.z;
   stain.x *= clamp(vHandSkin.w, 0.0, 1.3);
   // Tight skin over a bent knuckle presses the blood away and looks paler.
