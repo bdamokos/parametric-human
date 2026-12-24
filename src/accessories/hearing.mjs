@@ -196,13 +196,13 @@ function combing(hair, cover) {
 // A short strand that cannot fit between the tube and the rim is
 // clipped. Use the same part in both the solid hair and the strand cards.
 // Keep indices into the original vertices for the motion guides.
-function partHair(geometry, toEar, coil, cover, loose, earpiece) {
+function partHair(geometry, toEar, coil, cover, loose, earpiece, coarse) {
   if (cover === 'over') return;
   const { position } = geometry.attributes, faces = geometry.index.array;
   const near = new Uint8Array(position.count), p = v(), closest = v(), face = new Triangle();
   const open = cover === 'exposed', center = coil?.origin.clone().setX(0);
   const slit = coil && [...earpiece, ...coil.lead.slice(0, open ? 5 : 2)].map(q => q.clone().setX(0));
-  if (coil && !open) slit.push(coil.lead[1].clone().lerp(coil.lead[2], .56).setX(0));
+  if (coil && !open && !coarse) slit.push(coil.lead[1].clone().lerp(coil.lead[2], .56).setX(0));
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i).applyMatrix4(toEar);
     if (p.x > -45 && p.y > -10 && p.y < 115 && p.z > -100 && p.z < 34) near[i] = 1;
@@ -222,7 +222,7 @@ function partHair(geometry, toEar, coil, cover, loose, earpiece) {
         const cut = open || extent > 23 ? 13 : 10 - 4.8 * smoothstep(extent, 6, 16);
         if (face.closestPointToPoint(center, closest).distanceToSquared(center) < cut ** 2) continue;
         // A broad card that only comes near the lead stays, or the whole lead would lie bare.
-        const beside = open ? 4 : 4 - 2 * smoothstep(extent, 9, 18);
+        const beside = open ? 4 : coarse ? 2 : 4 - 2 * smoothstep(extent, 9, 18);
         if ((open || !loose) && slit.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < beside ** 2)) continue;
       } else if (earpiece.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < 4.2 ** 2)) continue;
     }
@@ -329,7 +329,7 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
       p.applyMatrix4(fromEar).toArray(position.array, 3 * i);
       moved = true;
     }
-    partHair(mesh.geometry, toEar, coil, cover, loose, earpiece);
+    partHair(mesh.geometry, toEar, coil, cover, loose, earpiece, coarse);
     if (moved) position.needsUpdate = true;
     if (moved || mesh.geometry.index.array !== array) mesh.geometry.computeVertexNormals();
   }
