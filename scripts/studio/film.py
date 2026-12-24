@@ -326,10 +326,11 @@ def bent(shape):
     return np.percentile(ratio, 95) > 1.02*np.percentile(ratio, 5)
 
 
-def true_normals(shape, even=False):
+def true_normals(shape, even=0):
     """Normals of the surface as it is now. Those that came with a bent mesh
     turned with its joints, which only roughly follows the folds. Clothes also
-    ripple from one vertex to the next, and `even` takes a mean that hides it."""
+    ripple from one vertex to the next. A mean with the neighbours, taken
+    `even` times, hides it."""
     xyz, normal, faces, group = shape['position'], shape['normal'], shape['faces'], patches(shape)
     corner = xyz[faces]
     across = np.cross(corner[:, 1]-corner[:, 0], corner[:, 2]-corner[:, 0])
@@ -343,7 +344,7 @@ def true_normals(shape, even=False):
             total[:, i] += np.bincount(group[faces[:, k]], (across*angle)[:, i], len(xyz))
     a, b = group[faces[:, [0, 1, 2, 1, 2, 0]].ravel()], faces[:, [1, 2, 0, 0, 1, 2]].ravel()
     share = 1/np.bincount(a, minlength=len(xyz)).clip(1)
-    for left in reversed(range(3 if even else 1)):
+    for left in reversed(range(even+1)):
         total = total[group]
         length = np.linalg.norm(total, axis=1, keepdims=True)
         # A vertex without triangles keeps the normal it came with.
@@ -862,7 +863,7 @@ def hang(parts, folder):
             seen.update(shape['position'].tobytes())
             # Where cloth is pushed together, normals that only turned with the
             # joints would lift every new point another way.
-            true_normals(shape, even=True)
+            true_normals(shape, 2)
             refine(shape, Sight(.009), .3, 1.6)
             # One pattern can bring two garments, such as a blazer with its shirt.
             textile = spec.get('extras', {}).get('textile')
@@ -990,12 +991,12 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         solid = not spec.get('flat') and spec['alpha']['mode'] == 'opaque'
         folded = solid and bent(shape)
         if folded:
-            true_normals(shape, even=role != 'skin')
+            true_normals(shape, 0 if role == 'skin' else 2)
         if role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under:
             # A body exported smooth needs less, and so does cloth.
             rounded(shape, 2 if role == 'skin' and level['relief'] != 'map' and len(shape['faces']) < 40000 else 1)
-            if role == 'skin':
-                true_normals(shape)
+            # New points rise by what the normals say, so these have to fit.
+            true_normals(shape, 0 if role == 'skin' else 5)
         if role == 'skin':
             shape['layers']['flesh'] = flesh(shape['position'], eyes)
         if solid and spec['name'] not in under:
