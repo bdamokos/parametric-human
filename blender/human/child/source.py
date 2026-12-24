@@ -1,4 +1,4 @@
-"""Heads and hands of children, read vertex by vertex from the MakeHuman data.
+"""Heads and hands of children and teenagers, read vertex by vertex from the MakeHuman data.
 
 A child figure is a dressed figure: a head, a neck and two hands that reach into
 a collar and two cuffs. Only those vertices are ever read. Every other entry of
@@ -25,6 +25,8 @@ HELPERS = ('helper-l-eye', 'helper-r-eye', 'helper-upper-teeth', 'helper-lower-t
            *(f'helper-{s}-eyelashes-{k}' for s in 'lr' for k in (1, 2)))
 MARKERS = ('joint-head', 'joint-neck', 'joint-jaw', 'joint-mouth', 'joint-tongue', 'joint-{s}-eye', 'joint-{s}-hand',
            'joint-{s}-finger', 'joint-{s}-upperlid', 'joint-{s}-lowerlid')
+# Which age to read for a teenager: the face matures faster than before 13 years.
+TEENS = (13, 15, 17), (10.36, 14.2, 17.5)
 ADULT_HEAD = .555        # head circumference that the shared face code expects
 
 
@@ -39,9 +41,9 @@ def stages(age):
 class ChildSource(Source):
     """Stands in for Source in the code that builds eyes, lips, teeth and hands."""
 
-    def __init__(self, age, size, look):
+    def __init__(self, age, size, look, sex=None):
         self.services, self.path = mpfb()
-        self.age, self.size = age, size
+        self.age, self.size, self.sex = age, size, sex
         self.skin = 'young_caucasian_female'
         self.macro = {'gender': look['gender'], 'age': 0}
         self.height, self.scale, self.lift = 1.745, 1., {}
@@ -107,8 +109,8 @@ class ChildSource(Source):
         Between its stages the source looks older than its label, so read it a
         little younger."""
         sexes = {'female': 1-look['gender'], 'male': look['gender']}
-        result = {}
-        for stage, part in stages(1+.78*(self.age-1)).items():
+        result, age = {}, 1+.78*(self.age-1) if self.sex is None else float(np.interp(self.age, *TEENS))
+        for stage, part in stages(age).items():
             for sex, share in sexes.items():
                 for origin, mix in look['origin'].items():
                     result[f'macrodetails/{origin}-{sex}-{stage}'] = part*share*mix
@@ -179,6 +181,10 @@ class ChildSource(Source):
         self.neck = np.array([0, middle[1], -.045])
         self.linear = np.where(near[:, None], factor*np.column_stack((slope**0, slope**0, slope)), 1.)
         p[near] = q[near]
+        if self.sex:
+            # The neck of a teenager is longer. Under the collar it ends 57 mm below its joint.
+            neck = d['stature']-d['headHeight']-d['suprasternaleHeight']
+            self.head = head & (q[:, 2] > -(.47*neck+.057)*k)
         # Hands keep their shape. Length and breadth follow the survey.
         self.hands = {side: self.keep & palm & (np.sign(p[:, 0]) == sign) for side, sign in (('l', 1), ('r', -1))}
         for side, ids in self.hands.items():

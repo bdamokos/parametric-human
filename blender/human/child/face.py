@@ -1,4 +1,4 @@
-"""Measurements of a child's face for the shared eye, brow and mouth code.
+"""Measurements of a young face for the shared eye, brow and mouth code.
 
 Survey values in real metres by age. `register` stores them at the working size.
 """
@@ -12,23 +12,35 @@ PUPILS = (.0475, .0505, .0540, .0570, .0600)      # between the pupils
 INNER = (.0275, .0285, .0298, .0310, .0320)       # between the inner corners
 OUTER = (.0750, .0780, .0810, .0840, .0880)       # between the outer corners
 OPENING = (.0088, .0088, .0088, .0087, .0087)     # height between the lids
+# Teenagers at 15 and 17 years, near the adult bases.
+TEENS = {
+    'female': dict(pupil=(.0608, .0614), inner=(.0321, .0322), outer=(.0886, .0892), height=(.0087, .0087)),
+    'male': dict(pupil=(.0616, .0630), inner=(.0329, .0337), outer=(.0890, .0902), height=(.0086, .0085)),
+}
+FADE = (13, 15, 17), (1, .35, .15)                # how much finer and paler the brow is than an adult's
 LIMBUS = .0115                                    # width of the iris, full size from the second year
 # How far to raise the drawn brow. A child's brow is a low, even arch.
 BROW = ((8, 5.0), (20, 3.8), (30, 1.8), (43, -.2), (52, .2), (58, 1.0))
 
 
-def register(name, age, shrink):
+def register(name, age, shrink, sex=None):
     """Add this figure to the tables that the shared code reads by family."""
     at = lambda values: float(np.interp(age, AGES, values))/shrink
     lids.FACE[name] = dict(inner=at(INNER)/2, outer=at(OUTER)/2, pupil=at(PUPILS)/2, height=at(OPENING))
+    if sex:
+        size = {part: float(np.interp(age, (15, 17), values))/shrink for part, values in TEENS[sex].items()}
+        lids.FACE[name] = {part: value if part == 'height' else value/2 for part, value in size.items()}
     lids.IRIS = eyes.IRIS = float(np.arcsin(.5*LIMBUS/shrink/lids.RADIUS))
     brows.LEVEL[name] = BROW
     oral.SHOW[name] = 2.2
-    oral.SIZE[name] = .95
+    oral.SIZE[name] = float(np.interp(age, (13, 18), (.95, 1)))
 
 
-def soften(objects):
-    """Finer, paler brows than an adult's: the same hairs with less pigment and cover."""
+def soften(objects, age=None):
+    """Finer, paler brows than an adult's: the same hairs with less pigment and cover.
+
+    Pass the age of a teenager, whose brows are nearly an adult's."""
+    fade = 1 if age is None else float(np.interp(age, *FADE))
     for obj in objects:
         if obj.name != 'LOD0_brows':
             continue
@@ -38,8 +50,11 @@ def soften(objects):
             image = node.image
             pixels = np.empty((image.size[1]*image.size[0], 4), np.float32)
             image.pixels.foreach_get(pixels.ravel())
+            adult = pixels.copy() if fade < 1 else None
             pixels[:, :3] = pixels[:, :3]*.70+np.array([.25, .185, .14])
             pixels[:, 3] = .56*pixels[:, 3]**1.3
+            if fade < 1:
+                pixels = adult+fade*(pixels-adult)
             image.pixels.foreach_set(pixels.ravel())
             image.pack()
 

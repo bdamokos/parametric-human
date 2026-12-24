@@ -1,4 +1,4 @@
-"""Build the dressed child figures. Run inside Blender with MPFB enabled:
+"""Build the dressed figures of children and teenagers. Run inside Blender with MPFB enabled:
 
 blender --background --python-exit-code 1 --python blender/build_child.py -- --out build --age 7
 """
@@ -27,6 +27,10 @@ CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
 SURVEY = HERE.parent/'src/children/survey-data.mjs'
 SKIN = (.55, .34, .25)
 AGES = ('2', '4', '7', '10', '13')
+TEEN_KEYS = ('15_female', '15_male', '17_female', '17_male')
+GROUPS = {'all': AGES, 'teens': TEEN_KEYS, 'all-ages': (*AGES, *TEEN_KEYS)}
+# How male the head and hands are. Those of children are the mean of both sexes.
+GENDER = {'15_female': .12, '15_male': .88, '17_female': .05, '17_male': .95}
 LOOK = {'gender': .5, 'origin': {'caucasian': .34, 'asian': .33, 'african': .33}}
 CLOTH = {'top': (.24, .36, .46), 'bottom': (.11, .13, .17), 'feet': (.62, .60, .56), 'sole': (.75, .74, .70), 'trim': (.20, .31, .40)}
 
@@ -98,24 +102,24 @@ def shrink(ctx, factor):
 
 FACE_DROP = .062   # from the eye to the corner of the mouth of the adult bases
 CALM_LIDS = .09    # share of a blink in the open eye
-LIP_RED = .55, .9  # of an adult's, at 2 and at 13 years
+LIP_RED = .55, .9, 1  # of an adult's, at 2, 13 and 18 years
 # A small round face needs less of an adult's smile, or its cheeks bulge beside
 # the mouth. Shares at 2, 13 and 18 years.
 SMILE = .4, .75, 1
 # The jaw targets are made for an adult. On the short jaw of a child they would turn it
-# up to 47 degrees and push the chin into the collar. These shares, at 2 and 13 years, keep
-# it at the 30 degrees of an adult.
-JAW = .64, .84
+# up to 47 degrees and push the chin into the collar. These shares, at 2, 13 and
+# 18 years, keep it at the 30 degrees of an adult.
+JAW = .64, .84, 1
+SMILES = {(module, name): getattr(module, name) for module, names in (
+    (lips, ('LEAN', 'THIN', 'FLAT')), (smile, ('ROUND', 'APPLE', 'DENT', 'DIMPLE', 'NOOK', 'PRESS', 'TAUT'))) for name in names}
 
 
 def soften(age):
     """Fit the amounts of the smile to a face of this age."""
     share = float(np.interp(age, (2, 13, 18), SMILE))
-    for name in ('LEAN', 'THIN', 'FLAT'):
-        setattr(lips, name, tuple(share*v for v in getattr(lips, name)))
-    for name in ('ROUND', 'APPLE', 'DENT', 'DIMPLE', 'NOOK', 'PRESS', 'TAUT'):
-        setattr(smile, name, share*getattr(smile, name))
-    skin.LIPS = float(np.interp(age, (2, 13), LIP_RED))
+    for (module, name), adult in SMILES.items():
+        setattr(module, name, tuple(share*v for v in adult) if isinstance(adult, tuple) else share*adult)
+    skin.LIPS = float(np.interp(age, (2, 13, 18), LIP_RED))
     smile.CALM = .45
 
 
@@ -128,22 +132,25 @@ def scaled(value, factor):
     return round(value*factor, 7) if isinstance(value, float) else value
 
 
-def build(age, out, *, assets, quality, outfits):
+def build(key, out, *, assets, quality, outfits):
     reset()
-    d = survey(age)
-    body, heights = skeleton.body(d)
-    source = ChildSource(float(age), d, LOOK)
+    d = survey(key)
+    years, _, sex = key.partition('_')
+    age, sex = float(years), sex or None
+    teen = age if sex else None
+    body, heights = skeleton.body(d, teen)
+    source = ChildSource(age, d, {**LOOK, 'gender': GENDER.get(key, LOOK['gender'])}, sex)
     work = 1/source.shrink
-    family = 'child_'+age
-    face.register(family, float(age), source.shrink)
-    soften(float(age))
+    family = 'child_'+key
+    face.register(family, age, source.shrink, sex)
+    soften(age)
     ctx = SimpleNamespace(source=source, family=family, variant='standard', identity={}, signed=[], brow='eyebrow010')
     joints = {name: {**j, 'head': j['head']*work, 'tail': j['tail']*work} for name, j in body.items()}
     source.place(joints['head']['head'], heights['chin']*work, {s: joints['hand_'+s]['head'] for s in 'lr'})
     ctx.rest = source.rest
     ctx.expression = shapes.expression_targets(source, [n for n in CONTRACT['targets']['expression'] if n not in (*lips.TARGETS, 'expr_laugh')])
     for name in ('jaw_open', 'expr_jaw_drop'):
-        ctx.expression[name] *= float(np.interp(float(age), (2, 13), JAW))
+        ctx.expression[name] *= float(np.interp(age, (2, 13, 18), JAW))
     hands.sculpt(source, ctx.rest)
     oral.prepare(ctx)
     ctx.rest, ctx.expression, ctx.eyes = lids.seat(source, ctx.rest, ctx.expression, family)
@@ -154,7 +161,7 @@ def build(age, out, *, assets, quality, outfits):
     print('face scale', round(drop/FACE_DROP, 3))
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
-    face.spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, float(np.interp(float(age), (2, 7, 16), (1, .8, 0))))
+    face.spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, float(np.interp(age, (2, 7, 16), (1, .8, 0))))
     ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
     turns = whole.draw(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
@@ -196,7 +203,7 @@ def build(age, out, *, assets, quality, outfits):
     ctx.objects = [figure, balls[0], low, balls[1]]
 
     # Clothes, drawn at the real size of the child.
-    ctx.tailor = Tailor(d, heights, body, ctx.rest[np.flatnonzero(source.head)]*source.shrink)
+    ctx.tailor = Tailor(d, heights, body, ctx.rest[np.flatnonzero(source.head)]*source.shrink, sex)
     slots = {slot: mesh.material('Garment_'+slot, CLOTH[slot], .85 if slot != 'sole' else .6) for slot in SLOTS}
     for outfit in outfits:
         full, keys = dress(ctx, outfit, slots)
@@ -208,7 +215,7 @@ def build(age, out, *, assets, quality, outfits):
         mesh.bind(obj, ctx.armature)
     if quality != 'low':
         ctx.objects.extend(features.build(ctx, assets, quality))
-        face.soften(ctx.objects)
+        face.soften(ctx.objects, teen)
     ctx.objects.extend(oral.build(ctx, quality))
     mouth = oral.metadata(ctx)
     shrink(ctx, source.shrink)
@@ -224,7 +231,7 @@ def build(age, out, *, assets, quality, outfits):
     mouth = {**scaled(mouth, source.shrink), 'tilt': tilt, 'jaw': turn}
     mouth['tongue']['above'] = above
     meta = dict(
-        schema=CONTRACT['schema'], kind='child', family=family, variant='standard', stage='child', age=float(age),
+        schema=CONTRACT['schema'], kind='child', family=family, variant='standard', stage='child', age=age, **({'sex': sex} if sex else {}),
         appearance=appearance, nativeHeight=round(float(ctx.rest[source.body][:, 2].max()*source.shrink)+skeleton.straightening(body), 5),
         targets=dict(identity=[], signed=[], expression=list(ctx.expression)), jointOffsets={}, statureOffsets={},
         eyes=dict(radius=round(float(ctx.eyes['l'][1])*source.shrink, 7), irisAngle=lids.IRIS,
@@ -233,7 +240,7 @@ def build(age, out, *, assets, quality, outfits):
         back=round(.004*d['stature']/1.2-chest_depth(d), 5),
         landmarks=lobes, mouth=mouth, outfits=list(outfits), survey=d,
         sockets=dict(head=export.socket(ctx.armature, 'head')))
-    name = f'child_{int(age):02d}.glb'
+    name = f'child_{key}.glb' if sex else f'child_{int(age):02d}.glb'
     with tempfile.TemporaryDirectory(dir=out) as folder:
         path = Path(folder)/name
         export.write(path, [ctx.armature, *ctx.objects], CONTRACT['asset']['userDataKey'], meta, export.Turns(figure.name, ctx.rest[source.body]*source.shrink, lips.flat(chart), turns))
@@ -243,9 +250,10 @@ def build(age, out, *, assets, quality, outfits):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Build the dressed child figures')
+    parser = argparse.ArgumentParser(description='Build the dressed figures of children and teenagers')
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--age', choices=[*AGES, 'all'], default='all')
+    parser.add_argument('--age', choices=[*AGES, *TEEN_KEYS, *GROUPS], default='all',
+                        help="One base, 'all' for 2 to 13 years, 'teens' for 15 and 17, or 'all-ages'")
     parser.add_argument('--quality', choices=['low', 'standard', 'studio'], default='standard')
     parser.add_argument('--assets-dir', type=Path, default=os.environ.get('MPFB_ASSETS_DIR'),
                         help='Root of the MakeHuman system assets pack')
@@ -254,8 +262,8 @@ def main():
         parser.error('Pass --assets-dir or set MPFB_ASSETS_DIR to the system assets folder, or use --quality low')
     args.out.mkdir(parents=True, exist_ok=True)
     from human.child.outfits import OUTFITS
-    for age in AGES if args.age == 'all' else [args.age]:
-        build(age, args.out.resolve(), assets=args.assets_dir, quality=args.quality, outfits=list(OUTFITS))
+    for key in GROUPS.get(args.age, [args.age]):
+        build(key, args.out.resolve(), assets=args.assets_dir, quality=args.quality, outfits=list(OUTFITS))
 
 
 if __name__ == '__main__':

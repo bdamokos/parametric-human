@@ -1,4 +1,4 @@
-"""Joints of a child from survey dimensions.
+"""Joints of a child or teenager from survey dimensions.
 
 Joint names, parents and rest pose are those of the adult rig, so the same
 solvers move both. Lengths come from the survey. Where a survey landmark is not
@@ -30,13 +30,17 @@ def heights(d):
     return dict(
         top=stature, chin=chin, notch=notch,
         neck=notch+.53*(chin-notch), head=chin+.30*d['headHeight'],
-        shoulder=notch-.020*stature, tip=notch-.013*stature, armpit=d['axillaHeight'], waist=d['waistHeight'],
+        shoulder=notch-.020*stature, tip=notch-.013*stature,
+        # The arm needs this much room between its joint and the armpit.
+        armpit=min(d['axillaHeight'], notch-.051*stature), waist=d['waistHeight'],
         hip=.99*d['trochantericHeight'], crotch=.905*d['trochantericHeight'],
         knee=.5*(1.025*d['tibialeHeight']+.888*d['kneeHeightSitting']), ankle=1.08*d['sphyrionHeight'])
 
 
-def body(d):
-    """All joints but those of the hands and the face: {name: (head, tail, roll, parent)}."""
+def body(d, age=None):
+    """All joints but those of the hands and the face: {name: (head, tail, roll, parent)}.
+
+    Pass the age of a teenager, whose head comes forward to where an adult holds it."""
     h, stature = heights(d), d['stature']
     deep = d['chestCircumference']/.95          # depth of the trunk against an adult's
     joints = {}
@@ -50,7 +54,8 @@ def body(d):
             'neck_01': (1., .0013)}
     at = {name: np.array([0, y*deep, level(share)]) for name, (share, y) in line.items()}
     # Children hold the head further back over the shoulders than adults.
-    at['head'] = np.array([0, -.034*deep, h['head']])
+    back = -.034 if age is None else float(np.interp(age, (13, 17), (-.034, -.026)))
+    at['head'] = np.array([0, back*deep, h['head']])
     add('Root', (0, 0, 0), (0, .1, 0))
     chain = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head']
     for name, parent in zip(chain, ['Root', *chain[:-1]]):
@@ -63,6 +68,10 @@ def body(d):
     # joints lie inside, by the shares of the adult segments of de Leva
     # (1996).
     upper, lower = .867*d['acromionRadialeLength'], .949*(d['elbowHandLength']-d['handLength'])
+    if age is not None:
+        # The segments of the teenagers add up to more than their reach to the front, which decides.
+        fit = min(1, .741*d['frontalGripReach']/(upper+lower))
+        upper, lower = fit*upper, fit*lower
     broad = .304*d['hipBreadth']
     for side, s in (('l', 1), ('r', -1)):
         flip = np.array([s, 1, 1])
