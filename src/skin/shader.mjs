@@ -180,8 +180,8 @@ const relief = `
     float calm = (1.0 - smoothstep(${f(NARROW[0])}, ${f(NARROW[1])}, vSkinCrease.y)) * smoothstep(0.0, 0.15, vSkinCrease.y - vSkinCrease.x)
       * smoothstep(0.054, 0.078, abs(face.y - 0.5));
     float wide = max(1.0, ${f(SOFT)} * calm / pixel) / ${f(WINDOW.size)};
-    vec2 open = vSkinCrease.xy * vec2(1.0, 1.0 + ${f(FULL)} * calm) * close;
-    vec4 slope = (textureGrad(skinSlopes, face, gx * wide, gy * wide) * 2.0 - 1.004) * open.xxyy * skinGradient;
+    vec2 open = vSkinCrease.xy * close;
+    vec4 slope = (textureGrad(skinSlopes, face, gx * wide, gy * wide) * 2.0 - 1.004) * open.xxyy * skinGradient * vec2(1.0, 1.0 + ${f(FULL)} * calm).xxyy;
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
     vec2 low = (textureGrad(skinHeights, face, gx * wide, gy * wide).xy * 2.0 - 1.004) * open;
     // Light still reaches a shallow valley. Only the line at the bottom is dark.
