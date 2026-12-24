@@ -9,7 +9,7 @@ import { OBJECTS, createObjectProp } from '../src/props/objects.mjs';
 import { planManipulation } from '../src/solvers/manipulation.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from '../src/shared/hand-contact.mjs';
-import { gripFaults } from './support/grip-pads.mjs';
+import { armFaults, gripFaults } from './support/grip-pads.mjs';
 import { objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
@@ -438,6 +438,8 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
           assert.ok(Math.min(gaps.cap.thumb, gaps.cap.index) > .005, 'fingers slide around the unloaded cap');
         if (!open) {
           if (object.motion.rise) assert.deepEqual(gripFaults(human, side, plan, frame), [], `${side} hand on ${part} at ${time}`);
+          if (object.motion.rise && ['cap', 'lid'].includes(part) && object.handles[0].style === 'cap')
+            assert.deepEqual(armFaults(human, side, frame), [], `${side} arm over ${part} at ${time}`);
           const loaded = name === 'switch' ? ['index'] : name === 'key' || part === 'cap'
             ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
           if (grip === 'quadrupod') loaded.push('ring');

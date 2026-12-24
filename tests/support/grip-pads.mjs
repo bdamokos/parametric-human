@@ -90,6 +90,21 @@ export function gripFaults(human, side, { fits }, frame) {
   return faultsOf({ digits, opposed }, kindOf(spec));
 }
 
+// The arm behind a hand on a lid. A forearm that ends with its palm fully
+// turned down folds the wrist under it, however well the pads sit.
+export function armFaults(human, side, { arms }) {
+  const { shoulder, elbow, position, quaternion } = arms[side], { palm } = handSkin(human.skeleton, side).model;
+  const upper = elbow.clone().sub(shoulder).normalize(), fore = position.clone().sub(elbow).normalize();
+  const along = palm.along.clone().applyQuaternion(quaternion);
+  const facing = palm.normal.clone().applyQuaternion(quaternion.clone().premultiply(new Quaternion().setFromUnitVectors(along, fore)));
+  // With the thumb up the palm faces along the axis of the elbow.
+  const hinge = upper.clone().cross(fore).normalize().multiplyScalar(side === 'right' ? 1 : -1);
+  const degrees = { 'wrist bent': along.angleTo(fore) / DEG, 'forearm turned': Math.abs(Math.PI - facing.angleTo(hinge)) / DEG,
+    'upper arm lifted': Math.acos(Math.max(-1, Math.min(1, -upper.y))) / DEG };
+  const most = { 'wrist bent': 35, 'forearm turned': 85, 'upper arm lifted': 72 };
+  return Object.entries(degrees).filter(([what, value]) => value > most[what]).map(([what, value]) => `${what} ${value.toFixed(0)} > ${most[what]}`);
+}
+
 export function faultsOf({ digits, opposed }, kind) {
   const limit = LIMITS[kind], faults = [];
   const over = (what, value, most) => { if (most !== undefined && value > most) faults.push(`${what} ${value.toFixed(value < 1 ? 2 : 0)} > ${most}`); };
