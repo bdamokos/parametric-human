@@ -940,6 +940,7 @@
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "createArrival",
       "createIdleLife",
       "planStanding",
       "planSitting",

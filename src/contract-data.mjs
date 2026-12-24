@@ -941,6 +941,7 @@ export default {
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "createArrival",
       "createIdleLife",
       "planStanding",
       "planSitting",
