@@ -569,6 +569,8 @@ export const evaluateLocomotionPose = (skeleton, plan, t) => poseWalk(skeleton, 
 
 // `arms: false` leaves the swinging arms where they are and does not rest them
 // against the clothes. That is most of the cost of a pose.
+// `arms: 'exact'` solves them for this very moment, and `'weigh'` returns what the solver
+// finds without moving them.
 export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
   giveBack(skeleton);
