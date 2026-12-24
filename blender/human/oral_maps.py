@@ -54,15 +54,19 @@ def relief(height, strength):
     return np.stack((.5+.5*du*n, .5+.5*dv*n, .5+.5*n), axis=-1)
 
 
+EDGE, COOL = (.780, .785, .770), .5
+
+
 def enamel(size):
     """u around the crown with the labial face at 1/4, v from the tip to the root."""
     u, v = grid((size, size))
     t = (v-.04)/.75
     face = np.exp(-((u-.25)/.2)**2)
-    body = mix((.880, .820, .700), (.78, .66, .48), smooth(.30, 1.05, t))
-    # The tip has no dentine behind it: cooler and darker against the open mouth.
+    body = mix((.880, .828, .725), (.79, .68, .52), smooth(.30, 1.05, t))
+    # The tip of a front tooth has no dentine behind it: cooler and darker against
+    # the open mouth. `oral.tooth_tint` takes this back for the others.
     edge = smooth(.27, .02, t+.02*noise((size, size), 14, 3, (1, .15)))
-    body = mix(body, (.745, .770, .775), .62*edge)
+    body = mix(body, EDGE, COOL*edge)
     halo = np.exp(-((t-.015)/.022)**2)
     body = mix(body, (.86, .83, .75), .35*halo)
     streak = noise((size, size), 60, 5, (1, .06))
