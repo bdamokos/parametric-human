@@ -540,7 +540,7 @@ function style(id, spec) {
   const levels = {};
   const weight = (x, y, z) => {
     const back = smoothstep(-z, 0, 100);
-    return smoothstep(-y, 38 - 38 * back + 30 * smoothstep(z, 0, 40), Math.min(169, 22 - levels.shoulder) - 18 * back);
+    return smoothstep(-y, 38 - 38 * back + 36 * smoothstep(z, 0, 40), Math.min(169, 22 - levels.shoulder) - 18 * back);
   };
   return defineStyle(id, cut(spec, levels), { tint: tints[id], tips: { french_bob: 14, wavy_bob: 24, lob: 18 }[id], weight, structure: spec.wave?.depth > 3 ? 'wavy' : 'straight', follicles: scalpOf(spec) });
 }

@@ -508,7 +508,7 @@ function behindEars(hair, fit, body, low, random) {
 
 // Ringlets from rows of roots, to chin length or past the shoulders. Every
 // third root adds a thinner stray spiral that lifts off the mass.
-function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4 }) {
+function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4, room = 5 }) {
   const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.15 : hair.cards ? 1 : 1.5;
   let index = 0;
   for (const { turn, t, fall, sector, under } of roots(random, rings.map(([at, count]) => [at, Math.ceil(count / fewer)]))) {
@@ -529,14 +529,14 @@ function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, rad
   curtain(hair, fit, body, low, random, tip(PI) + 60);
   behindEars(hair, fit, body, low, random);
   clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
-  lift(body, hair, 5, body.chin + 40);
+  lift(body, hair, room, body.chin + 40);
 }
 
 // Around the front of the parting short curls spring up from the scalp, where
 // the long ones still lie flat. They turn with the head.
 function springs(crown, figure, fit, low, random, radius) {
   if (!crown.cards) return;
-  for (let i = 0, n = low ? 8 : 26; i < n; i++) {
+  for (let i = 0, n = low ? 5 : 26; i < n; i++) {
     const turn = 2.1 * ((i + random()) / n - .5), t = .97 - .5 * random() ** 1.3, aside = turn + Math.sign(turn) * (.35 + .4 * random()), size = radius * (.55 + .35 * random()) * (low ? 1.25 : 1);
     const points = [0, .3, .65, 1].map(s => place(fit, lerp(turn, aside, s), t - .12 * sin(PI * s) - .06 * s, lerp(.6 * size + 2.5, size + 5 + 7 * (1 - abs(turn)), smoothstep(s, 0, .3))));
     const curve = new CatmullRomCurve3(points);
@@ -944,11 +944,11 @@ const curlyBob = defineStyle('curly_bob', ({ crown, lengths, fit, low, figure })
   underlay(crown, fit, low);
   ringlets(lengths, fit, low, generator(229), body, {
     rings: [[.12, 8], [.3, 14], [.5, 20], [.7, 24], [.88, 26], [.97, 20]],
-    tip: () => max(body.chin - 4, body.shoulder + 40), volume: 34, flare: .2, radius: 10.5,
+    tip: () => max(body.chin - 4, body.shoulder + 40), volume: 34, flare: .2, radius: 10.5, room: 10,
   });
   springs(crown, figure, fit, low, generator(241), 10.5);
   // Beside the face it turns with the jaw.
-}, { ...curly, weight: (x, y, z) => smoothstep(-y, 40 + 55 * smoothstep(z, -30, 30), 150 + 30 * smoothstep(z, -30, 30)) });
+}, { ...curly, weight: (x, y, z) => smoothstep(-y, 40 + 40 * smoothstep(z, -30, 30), 150 + 20 * smoothstep(z, -30, 30)) });
 
 const longCurls = defineStyle('long_curls', ({ crown, lengths, fit, low, figure }) => {
   const body = settled(figure, fit);
