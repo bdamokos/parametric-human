@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { handSurface, nailBeds } from './landmarks.mjs';
 
-const { max, min, abs } = Math;
+const { max, min, abs, sin, PI } = Math;
 const smooth = (a, b, x) => {
   const t = max(0, min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -16,7 +16,7 @@ export function shape(bed, length = 0) {
   const { half, base, edge, tip, centre, height } = bed, end = tip - .5 + length;
   // A shallow arc at the cuticle that turns into straight sides, rounder on a
   // finger than on the thumb. The free edge follows the round of the fingertip.
-  const [arc, corner] = bed.digit === 'thumb' ? [.1, .24] : [.17, .3];
+  const [arc, corner] = bed.digit === 'thumb' ? [.16, .26] : [.42, .28];
   const root = u => base + arc * half * u * u + corner * half * u ** 8;
   const rim = u => end - (.34 + .012 * length) * half * u * u - .3 * half * u ** 6;
   const wide = y => half * (.95 + .05 * smooth(base, base + .6 * (edge - base), y)) * (1 - .012 * max(0, y - tip));
@@ -117,7 +117,7 @@ export function seatNails(mesh, nails) {
       const level = over(c, max(root(c), Y)), rise = lip(Y), round = min(1, max(0, out) / .9);
       let target = level + .03;
       if (out < 0) target -= .4 * smooth(0, .6, -out) + .03;
-      else target += max(0, rise) * Math.sqrt(1 - (1 - round) ** 2) - .55 * side * max(0, out - 1.4 * max(0, rise)) ** 2;
+      else target += max(0, rise) * sin(.5 * PI * round) - .55 * side * max(0, out - 1.4 * max(0, rise)) ** 2;
       // Past the folds the skin only gives way, and keeps some of its shoulder.
       if (rise < 0 || past > 0) {
         const above = z - target + .1 * max(0, past) ** 2 - (out > 0 ? min(0, rise) : 0);

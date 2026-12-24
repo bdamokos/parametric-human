@@ -25,7 +25,7 @@ const shown = Uint8Array.from({ length: 4096 }, (_, i) => { const x = i / 4095; 
 // bed under it, so it stays quiet on dark skin.
 function tones(skin) {
   const light = min(1, (.3 * skin.r + .6 * skin.g + .1 * skin.b) / .35);
-  const bed = skin.clone().multiply(new Color(1.1, .9, 1)).lerp(new Color(.66, .34, .32), .2 + .4 * light);
+  const bed = skin.clone().multiply(new Color(1.1, .9, 1)).lerp(new Color(.6, .31, .28), .15 + .35 * light);
   const free = skin.clone().lerp(new Color(.8, .7, .57), .5);
   const all = {
     bed, free,
