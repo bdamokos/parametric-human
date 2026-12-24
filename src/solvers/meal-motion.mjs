@@ -238,7 +238,7 @@ export function eating(entry, move) {
   entry.mouth = { ...entry.mouth, side: 3.2 * sway, swallow };
   entry.morphs = { ...entry.morphs, jaw_open: gape + jaw,
     expr_lip_seal: move.seal, expr_lip_part: .25 * wide, expr_lip_press: .14 * strip + .10 * swallow,
-    expr_jaw_clench: .5 * clench, expr_cheek_puff_l: bolus(1), expr_cheek_puff_r: bolus(-1),
+    expr_jaw_clench: .16 * clench, expr_cheek_puff_l: bolus(1), expr_cheek_puff_r: bolus(-1),
     expr_lip_pucker: .22 * swallow + .20 * strip };
 }
 
