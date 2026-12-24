@@ -398,6 +398,9 @@ def tooth_tint(arch):
         side = np.abs(np.cos(turn))**5*smooth(.06, .4, t)
         tint[part] = colour*(1-side[:, None]*(.20, .26, .32))*(1-.25*smooth(.75, 1.05, t))[:, None]
         tint[part] *= 1-np.outer(arch['pits'][part], (.34, .42, .52))
+        # Canines and the teeth behind them have dentine up to the tip.
+        if tooth['kind'] not in ('central', 'lateral'):
+            tint[part] *= 1-np.outer(smooth(.27, .02, t), (.0, .055, .135) if tooth['kind'] != 'canine' else (.0, .03, .07))
     return tint
 
 
