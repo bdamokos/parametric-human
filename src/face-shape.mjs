@@ -116,10 +116,12 @@ export function fields(value, uneven, marks, eye) {
     dx += 3.6 * v.cheeks * k * side;
     dz += 2.4 * v.cheeks * k;
 
-    k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
-    dy += (v.lips < 0 ? 580 : 300) * (y - parting[1]) * v.lips * k;
+    // Fuller lips push their borders apart, thin ones only narrow what is between them.
     // Thin lips lie flat on the teeth, they don't sink into them.
-    dz += (v.lips < 0 ? .4 : 1.5) * v.lips * k;
+    const full = .3 + .7 * v.lips;
+    k = near(v.lips < 0 ? [19, 9, 11] : [22, 19, 15], x, y, z, parting[1], parting[2] + .004);
+    dy += (v.lips < 0 ? 580 : 610 * full) * (y - parting[1]) * v.lips * k;
+    dz += (v.lips < 0 ? .4 : 2.4 * full) * v.lips * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
     dx += broad * aside(x, .025) * k;
     dy += .9 * v.mouth_tilt * aside(x, .025) * k;

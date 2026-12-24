@@ -18,7 +18,7 @@ const aside = (x, at) => x / at * exp(.5 * (1 - (x / at) ** 2));
 const PARTS = {
   eyes: ['lid_crease', 'lid_hood', 'inner_fold', 'eye_opening', 'eye_width', 'eye_depth'],
   brows: ['brow_thickness', 'brow_arch', 'brow_gap', 'brow_slant'],
-  nose: ['nose_tip', 'nose_wings', 'nostrils', 'nose_hump', 'nose_root', 'nose_breadth'],
+  nose: ['nose_tip', 'nose_wings', 'nostrils', 'nose_hump', 'nose_root', 'nose_breadth', 'nose_base', 'nose_column'],
   mouth: ['lip_balance', 'lip_bow', 'lip_seam', 'mouth_corners', 'mouth_projection', 'cheek_fold'],
   ears: ['ear_size', 'ear_angle', 'ear_lobe'],
   outline: ['chin_fat', 'jowls', 'jaw_angle', 'forehead_slope', 'forehead_width'],
@@ -98,6 +98,11 @@ export function featureFields(value, marks, centre) {
     const rim = hump((wide - 11.5) / 4, (y - base[1] - 1) / 3.4, (z - tip[2] + 12) / 7), column = hump(x / 3, (y - base[1]) / 4, (z - tip[2] + 10) / 7);
     out[1] += v.nostrils * (2.8 * rim - 1.8 * column);
     out[0] += side * 1.2 * v.nostrils * rim * smoothstep(wide, 0, 4);
+    // Where a wing ends on the cheek: its lower corner is round and tucked in, or square.
+    const end = v.nose_base * hump((wide - 18.5) / 5, (y - base[1] - 1) / 5.5, (z - tip[2] + 17) / 9);
+    out[0] -= side * 2.6 * end;
+    out[1] += 2.6 * end;
+    out[1] -= 2.7 * v.nose_column * hump(x / 6, (y - base[1]) / 6, (z - tip[2] + 9) / 10);
 
     out[2] += 3.3 * v.nose_hump * bell(x, 6.5) * (bell(y - half - 3.5, 5) - .35 * bell(y - tip[1], 5)) * bell(z - deep, 16);
     out[2] += (v.nose_root < 0 ? 3 : 4.2) * v.nose_root * hump(x / 6.5, (y - root[1] - 1) / 8.5, (z - root[2]) / 12);
@@ -113,7 +118,7 @@ export function featureFields(value, marks, centre) {
     out[1] += v.lip_bow * bell(h - border, 3) * near * (1.3 * bell(wide - 5.8, 2.6) - 1.2 * bell(x, 2.6) - .5 * bell(wide - 14, 5));
     // Both lips bend together, so they stay closed.
     const seam = hump(h / 6, (z - parting[2]) / 16);
-    out[1] += v.lip_seam * seam * (.7 * bell(wide - 13, 5) - 1.3 * bell(x, 6.5));
+    out[1] += v.lip_seam * seam * (bell(wide - 13, 5) - 1.8 * bell(x, 6.5));
     const end = hump((wide - corner) / 7, h / 7, (z - parting[2] + 8) / 16);
     out[1] += 2.2 * v.mouth_corners * end;
     out[2] += jut * hump(x / 25, h / 15, (z - parting[2]) / 24);

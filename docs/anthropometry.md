@@ -193,23 +193,25 @@ What stays out of reach:
 
 `appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
 
-Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
+Colouring and the shape of the face start from `person.look`, for example `{ tone: 2, origin: 'southEurope' }`. The sampler draws it from the shares of the population:
 
 | Field | Meaning |
 | --- | --- |
 | `tones` | Shares of five skin tones from light to dark, such as `[5.4, 4.9, 1.7, .6, .6]` for Europe. Only their ratio counts |
+| `origins` | Shares of the regions that families come from, such as `{ southAsia: 3, africa: 1 }`. People of one skin tone come from the regions where it is frequent. The regions: `northEurope`, `centralEurope`, `southEurope`, `westAsiaNorthAfrica`, `centralAsia`, `eastAsia`, `southEastAsia`, `southAsia`, `latinAmerica`, `oceania` and `africa` |
 | `fair` | Share of light-skinned people with hair lighter than dark brown, often with light eyes |
 | `coiled` | Share of dark-skinned people with tightly curled hair |
-| `folded` | Share of people with straight dark hair who have a fold over the inner corner of the eye. Studies count it in 40 to 90% of East Asian groups and 2 to 5% elsewhere ([Shin et al. 2017](https://doi.org/10.1371/journal.pone.0187690)). For every ten of them, four more people share their near-black hair, dark eyes and `broad` face |
+| `folded` | Share of people with straight dark hair who have a fold over the inner corner of the eye. Studies count it in 40 to 90% of East Asian groups and 2 to 5% elsewhere ([Shin et al. 2017](https://doi.org/10.1371/journal.pone.0187690)) |
 
 ```js
 import { definePopulation } from 'parametric-human/population';
 
 samplePeople({ count: 40, look: { tones: [1, 1, 1, 1, 1] } });
+samplePeople({ count: 40, look: { origins: { eastAsia: 1, southAsia: 1 } } });
 definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } });
 ```
 
-The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group. A field you leave out takes the share of the whole world.
+The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group. Without `fair`, `coiled` or `folded`, these depend on the region each person comes from.
 
 Beards, glasses and bags are as common as people were counted with them:
 
@@ -222,12 +224,13 @@ Beards, glasses and bags are as common as people were counted with them:
 
 The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 
-`face` in a recipe holds up to 53 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Three looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A `broad` face has a lower root and bridge of the nose with wider wings, wider cheekbones, and eyes that lie further apart and less deep under a plainer lid, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). A `folded` eye is a little shorter and its lid plainer still. The amounts for these two are our estimate. Everybody keeps the full spread, so the groups overlap widely. The traits:
+`face` in a recipe holds up to 55 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. The region a family comes from moves some averages, see [below](#faces-by-region). The traits:
 
 | Part | Traits |
 | --- | --- |
 | Nose | `nose_width`, `nose_length`, `nose_bridge`, `nose_projection`, `nose_tilt`, `nose_side` |
 | Kind of nose | `nose_tip` narrow or round, `nose_wings`, `nostrils`, `nose_hump`, `nose_root` low or high between the eyes, `nose_breadth` of the bridge |
+| Underside of the nose | `nose_base` with the lower corners of the wings square or round, `nose_column` between the nostrils hidden or hanging |
 | Jaw and chin | `jaw_width`, `jaw_angle`, `chin_width`, `chin_height`, `chin_projection`, `chin_side` |
 | Weight | `chin_fat` under the chin, `jowls` along the jaw, `cheek_fold` over the corner of the mouth |
 | Cheeks | `cheekbones`, `cheeks` |
