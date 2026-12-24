@@ -201,7 +201,7 @@ assembleHuman(base, { hair: 'bob', hairLoss: { id: 'chemotherapy', months: 2 } }
 | `chemotherapy` | The scalp first, and most of the brows, lashes, beard and down | 1 |
 | `traction_alopecia` | A band along the front and the temples, behind a thin fringe. It thins out over centimetres, with short broken hairs in it | 0.5 |
 
-`strength` runs from 0 to 1. A loss of the whole scalp thins the style unevenly up to 0.55. From there on the figure wears short, patchy fuzz, as most people cut what is left, and at 1 the scalp is bare. `seed` places the patches. Hair from beside a patch falls over it, so long styles hide what a crop shows.
+`strength` runs from 0 to 1. A loss of the whole scalp thins the style unevenly up to 0.55. From there on the figure wears short, patchy fuzz, as most people cut what is left, and at 1 the scalp is bare. `seed` places the patches. Hair from beside a patch falls over it, so long styles hide what a crop shows. At the `crowd` level, which has no single strands, thinning and patches are only a lighter tone in the hair.
 
 `months` counts from the last chemotherapy. Hair starts after a month and grows a centimetre each month. Brows and lashes follow a month later. Up to the fourth the figure wears that length, stubble and then a buzz cut, in the colour of the style it names. From then on choose a style that is short enough.
 
