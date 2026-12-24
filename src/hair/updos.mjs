@@ -686,16 +686,17 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
       const top = .5 + 1.6 * side(), curve = new CatmullRomCurve3(Array.from({ length: 6 }, (_, j) => {
         const s = far * j / 5, d = from.clone().lerp(flow(upper, tie, s), smoothstep(s, 0, climb)).normalize(), angle = Math.atan2(d.x, d.z);
         // Swept back it passes over the ear.
-        const floor = scalp.outline(angle) + .02;
+        const floor = scalp.outline(angle) + .025;
         if (j && d.y < floor) d.multiplyScalar(Math.sqrt((1 - floor * floor) / (1 - d.y * d.y))).setY(floor);
         return scalp.at(d, spare + lerp(1.1, Math.min(5.5, 1.2 * loft(d, volume) + top), smoothstep(scalp.inside(d) + .4 * s, .03, .3)));
       }));
       const half = (low ? 3 : studio ? .95 : 1.25) * (.7 + .7 * thick) * lerp(.7, 1.25, smoothstep(rim, 0, .15));
       card(hair.cards, curve, seat(() => .5), low ? 4 : 6, rim < (above ? .015 : .035) ? 3 : rim < .09 ? 2 + i % 2 : i % 3, t => half * (.4 + .6 * smoothstep(t, 0, .2)) * (1 - .75 * smoothstep(t, .5, 1)), t => .3 * sin(PI * t), t => .8 * sin(phase + 4 * t) * t);
       // A dark root on bare skin would read as a tick.
+      const bare = .7 * (1 - smoothstep(rim, 0, .06));
       let mean = 0;
       for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
-      for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, .7);
+      for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, bare);
     }
   };
   if (low) return grown();
