@@ -496,7 +496,7 @@ function wrapped(head, { front, rows, half, most, nape = -.44 }) {
   const free = smoothstep(loose, 18, 27);
   return strip(head, {
     rows, closed: true, line: t => ring(head, angle(t), height(from(angle(t)))), half: wide,
-    ride: (h, t) => ride(h, most, 1.3 + 1.1 * smoothstep(from(angle(t)), 2, 2.7)),
+    ride: (h, t) => ride(h, most, 1.8 + 1.1 * smoothstep(from(angle(t)), 2, 2.7)),
     // The hair falls from above, so it covers the upper edge first.
     under: (t, y) => free * smoothstep(from(angle(t)) + .017 * y, 1.42, 2.15),
   });

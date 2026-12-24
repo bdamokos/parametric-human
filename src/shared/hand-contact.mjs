@@ -79,7 +79,7 @@ function kindred(count, faces, rest) {
 // a refined tip is rounder and stands up to a millimetre further out. Points
 // added elsewhere only round the picture.
 function* triangles(mesh) {
-  const { userData, index } = mesh.geometry, { array } = userData.fullIndex ?? userData.sourceIndex ?? index, n = userData.sourceVertexCount;
+  const { userData, index } = mesh.geometry, { array } = userData.sourceFullIndex ?? userData.sourceIndex ?? userData.fullIndex ?? index, n = userData.sourceVertexCount;
   const tip = userData.sourceEdges && onFingertip(mesh), between = new Map();
   // Later edges end on added points and only follow the nails.
   userData.sourceEdges?.forEach(([a, b], k) => { if (a < n && b < n && tip(a) && tip(b)) between.set(Math.min(a, b) * n + Math.max(a, b), n + k); });
@@ -602,6 +602,10 @@ export function within(skin, i, r) {
   return sum > Math.PI;
 }
 
+// A point deep behind the nearest skin of another digit is in it only if that
+// digit closes round it. In a web it often lies beside the folded skin.
+const meets = (skin, i, face, gap) => gap > -.0005 || skin.region[i] === PALM || within(skin, i, Math.min(...skin.faces[face].map(f => skin.region[f])));
+
 export function overlap(skin, values) {
   if (values) poseSkin(skin, values);
   const result = { digits: 0, palm: 0, nails: 0, pair: null }, { region, faces, count } = skin;
@@ -611,7 +615,7 @@ export function overlap(skin, values) {
       return;
     }
     const other = Math.min(...faces[face].map(f => region[f])), key = region[i] === PALM || faces[face].some(f => region[f] === PALM) ? 'palm' : 'digits';
-    if (-gap > result[key] && (-gap < .0005 || region[i] === PALM || within(skin, i, other))) {
+    if (-gap > result[key] && meets(skin, i, face, gap)) {
       result[key] = -gap;
       if (key === 'digits') result.pair = DIGITS[region[i]] + '-' + DIGITS[other];
     }
@@ -895,9 +899,10 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
     }
     // Digits that hold the object rest their nearest skin on it. A pad with a
     // place of its own goes there, exactly along the normal, roughly across it.
-    for (const d of object?.held ?? []) {
+    // Fingers that go round a bar rest their middle part on it too.
+    for (const d of object?.held ?? []) for (const part of object.round && DIGITS[d] !== 'thumb' ? ['_02', '_03'] : ['_03']) {
       let best = null;
-      for (const i of members[d]) if (/_03$/.test(hinges[link[i]].name)) {
+      for (const i of members[d]) if (hinges[link[i]].name.endsWith(part)) {
         const { gap, normal } = object.distance(skin.posed, 3 * i);
         if (!best || gap < best.gap) best = { gap, normal, i };
       }
@@ -944,6 +949,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
       });
     };
     const gather = (reach, from) => contacts(skin, reach, (i, face, u, v, w, nx, ny, nz, gap) => {
+      if (!meets(skin, i, face, gap)) return;
       J.fill(0);
       motion(skin, chains, i, 1, J);
       const [a, bb, c] = faces[face], line = new Float64Array(n);

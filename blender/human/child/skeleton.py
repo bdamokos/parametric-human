@@ -49,7 +49,8 @@ def body(d):
     line = {'pelvis': (.0216, -.0254), 'spine_01': (.1564, .0242), 'spine_02': (.2745, 0.), 'spine_03': (.4446, -.0132),
             'neck_01': (1., .0013)}
     at = {name: np.array([0, y*deep, level(share)]) for name, (share, y) in line.items()}
-    at['head'] = np.array([0, -.0444*deep, h['head']])
+    # Children hold the head further back over the shoulders than adults.
+    at['head'] = np.array([0, -.034*deep, h['head']])
     add('Root', (0, 0, 0), (0, .1, 0))
     chain = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head']
     for name, parent in zip(chain, ['Root', *chain[:-1]]):

@@ -30,8 +30,7 @@ test('clothes and their order leave the rounded head alone', () => {
   const [bare, ...dressed] = [[], wardrobe, wardrobe.toReversed()].map(worn => assembleHuman(base, { level: 'live', wardrobe: worn }));
   const whole = human => (skin(human).geometry.userData.fullPosition ?? skin(human).geometry.attributes.position).array;
   // Compared by hand: assert needs gigabytes to print how long arrays differ.
-  // The hands round their joints on a copy of their own, which can cost the last bit.
-  for (const human of dressed) assert.ok(whole(human).length === whole(bare).length && whole(human).every((v, i) => Math.abs(v - whole(bare)[i]) < 1e-6));
+  for (const human of dressed) assert.ok(whole(human).length === whole(bare).length && whole(human).every((v, i) => v === whole(bare)[i]));
   for (const human of [bare, ...dressed]) human.dispose();
 });
 

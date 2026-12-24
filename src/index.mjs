@@ -15,3 +15,4 @@ export { definePart, plan as planLevel } from './ladder.mjs';
 export { measureDevice } from './device.mjs';
 export { nailTemplate } from './hands/nail-art.mjs';
 export { hairStrands } from './hair/strands.mjs';
+export { ageAmounts, ageingTraits } from './ageing.mjs';

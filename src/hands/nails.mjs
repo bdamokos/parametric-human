@@ -123,7 +123,10 @@ export function seatNails(mesh, nails) {
       }
       const deep = target - z, reach = 5 - 1.8 * side - 2.8 * (1 - side) * c ** 4;
       const amount = (1 - smooth(.8 + side, reach, out)) * (1 - smooth(0, 1.5, beyond)) * (1 - smooth(1.2, 3, deep)) * (1 - side * smooth(.7, 1.6, out) * (1 - smooth(0, .6, up)));
-      at.to = [X, Y, z + max(-1.4, min(1.4, target - z)) * amount];
+      // Past the corner of the plate the side of the finger goes down as a whole,
+      // so that the edge of a body's own nail leaves no ledge.
+      const move = max(-1.4, min(1.4, target - z)), whole = smooth(0, .4, out) * smooth(rim(1) - 1, rim(1) + 1, Y);
+      at.to = [X, Y, z + (move + (-1.4 * smooth(-3, 2.6, z - level) - move) * whole) * amount];
       const roll = smooth(0, .3, rise);
       at.soft = smooth(rim(1) - 4, rim(1) - 1.5, Y) * smooth(.05 + roll, .5 + 1.6 * roll, Math.hypot(max(0, out), max(0, past))) * (1 - smooth(3.5, 5, out)) * (1 - smooth(5, 7, deep));
       // Likewise behind the corners of the root, past the round of the fold.

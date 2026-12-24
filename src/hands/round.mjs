@@ -23,7 +23,8 @@ const smooth = (a, b, x) => {
 const shortest = .0022;
 // Radians that a joint may turn before the skin over it is worked out again.
 // That moves no point by more than a few hundredths of a millimetre. A figure
-// far away can do with more: set `userData.stillness` of its skin.
+// far away can do with more: set `userData.stillness` of its skin. With Infinity
+// the hands rest until it is set back.
 const fine = .003;
 
 // Picks the edges of the skin round the joints that are still long enough to
@@ -269,7 +270,10 @@ export function roundHands(figure, mesh) {
       // Back through the point's own blend of joints.
       blend(frames, edges, e);
       const open = unbend(x - M[3], y - M[7], z - M[11]);
-      for (let k = 0; k < 3; k++) round[o + k] = open ? way[k] - at[o + k] : 0;
+      for (let k = 0; k < 3; k++) way[k] -= at[o + k];
+      // At rest a point stays where it was made, to the last digit.
+      const moved = open && Math.abs(way[0]) + Math.abs(way[1]) + Math.abs(way[2]) >= 1e-6;
+      for (let k = 0; k < 3; k++) round[o + k] = moved ? way[k] : 0;
       if (!all) write(e, o);
     }
     if (all) {

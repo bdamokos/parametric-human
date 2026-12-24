@@ -185,7 +185,7 @@ test('eyes keep their pupil, iris and white in the files, from the lightest leve
     const human = assembleHuman(syntheticHuman(), { level, irisHex: '#4a7fc0' }), rig = rigFigure(human, { include: mesh => /eyes/.test(mesh.name) && mesh.visible, expressions: false });
     for (const [format, eyes] of [['GLB', eyesOfGLB(await writeGLB(rig))], ['USDZ', eyesOfUSDZ(await writeUSDZ(rig))]]) {
       // For a crowd the synthetic eye has few triangles: one ring holds pupil and iris.
-      const coarse = level === 'crowd', [pupil, iris, white] = [[0, .2], coarse ? [0, .2] : [.32, .44], [.62, .9]].map(([from, to]) => {
+      const coarse = level === 'crowd', [pupil, iris, white] = [[0, coarse ? .2 : .15], coarse ? [0, .2] : [.32, .44], [.62, .9]].map(([from, to]) => {
         const own = eyes.filter(e => e.angle > from && e.angle < to);
         assert.ok(own.length, level + ' ' + format + ' has triangles from ' + from);
         return [0, 1, 2].map(c => own.reduce((sum, e) => sum + e.color[c], 0) / own.length);

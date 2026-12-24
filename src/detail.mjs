@@ -90,6 +90,8 @@ export function refineSkin(mesh, eyes, { all = true, hands, also, least = 5e-5, 
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   geometry.userData.sourceIndex = source.index;
+  // With the skin that clothes cover.
+  if (source.userData.fullIndex) geometry.userData.sourceFullIndex = source.userData.fullIndex;
   mesh.geometry = geometry;
   let restore;
   return {

@@ -9,7 +9,7 @@ import { Color, Vector3 } from 'three';
 import { assembleHuman } from '../../src/index.mjs';
 import { assembleChild } from '../../src/children/index.mjs';
 import { loadChild, loadHuman } from '../../src/node/index.mjs';
-import { eachSurface } from './surfaces.mjs';
+import { eachSurface, splitMetal } from './surfaces.mjs';
 import { scenes } from './children-scenes.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
@@ -52,7 +52,7 @@ function snapshot(figure) {
       film: mesh.userData.film?.surface };
     if (m.map) surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap), srgb: m.map.colorSpace === 'srgb',
       alpha: m.transparent, cutoff: m.alphaTest, bump: m.bumpScale, fabric: m.map.name === 'Cotton', uv: [...g.attributes.uv.array] };
-    meshes.push(surface);
+    meshes.push(...splitMetal(surface, mesh));
   });
   return meshes;
 }
