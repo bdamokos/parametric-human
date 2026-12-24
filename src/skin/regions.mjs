@@ -20,7 +20,7 @@ import { lining, palmar, shift } from './tone.mjs';
 const { abs, hypot, max, min } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
 
-function face(s, y, light, melanin, red, eyeTone, out) {
+function face(s, y, light, melanin, red, young, eyeTone, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
   // The border of the red, softened over ~0.7 mm and narrowing cleanly towards the corners.
@@ -28,7 +28,7 @@ function face(s, y, light, melanin, red, eyeTone, out) {
   // The base diffuse map already bakes fair-skin vermilion into the lip zone.
   // Replace part of it linearly with the same mask so dark skin gets a darker upper lip
   // and a distinct warm-pink lower lip without ever dipping into beige putty.
-  const span = max(0, 1 - (d / .078) ** 2), mouth = smooth(1.8, .4, y < .582 ? (.582 - y) / (.034 * span ** .4 + .004) : (y - .582) / (.034 * span ** .6 + .004)) * smooth(.084, .068, d);
+  const span = max(0, 1 - (d / .078) ** 2), mouth = young ? lips : smooth(1.8, .4, y < .582 ? (.582 - y) / (.034 * span ** .4 + .004) : (y - .582) / (.034 * span ** .6 + .004)) * smooth(.084, .068, d);
   const dark = smooth(.5, 1.7, melanin), lower = smooth(.576, .592, y), upper = 1 - lower, rim = 4 * mouth * (1 - mouth), centre = smooth(.062, .016, d);
   const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
   const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
@@ -150,12 +150,12 @@ function patches(next) {
 /**
  * Regions of every vertex, as attributes for the shader and a colour
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
- * and `seed` places its patches. `uneven` is the share of older skin in them.
+ * and `seed` places its patches. The red of `young` lips stays inside their border. `uneven` is the share of older skin in them.
  * Only `rich` meshes shade their hollows. `folds` is how far the folds of the
  * `neck`, of the `smile` and below the corners of the `mouth` stand open, and
  * `eyes` lists the middle of each eye where the mesh was modelled.
  */
-export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, uneven = 0, folds = {}, eyes = [] }) {
+export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, young = false, uneven = 0, folds = {}, eyes = [] }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? yield* hollows(mesh.geometry) : () => 0;
@@ -199,7 +199,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
   const next = random(seed), tan = patches(next), flush = patches(next);
   // Periorbital tone starts light in young adults (no makeup smudge), deepens gently with age,
   // and varies naturally from person to person.
-  const eyeTone = min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
+  const eyeTone = young ? 1 : min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
   const parting = [];
@@ -239,7 +239,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       freckle: .12 + .4 * fore + .45 * upper + .3 * chest + .1 * throat, heat: .15 + .5 * throat + .35 * chest, blush: .35 * throat + .25 * chest };
     if (head + neck > .5 && uv && onFace(u, v)) {
       const [s, y] = chartAt(u, v);
-      face(s, y, light, melanin, lips, eyeTone, r);
+      face(s, y, light, melanin, lips, young, eyeTone, r);
       if (rich && folds.smile) {
         const [smile, mouth] = foldShade(s, y);
         crease = 1.6 * max(folds.smile * smile, folds.mouth * mouth);
