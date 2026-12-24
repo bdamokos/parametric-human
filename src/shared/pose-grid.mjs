@@ -189,11 +189,12 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
 // what rests on it has to wait and can be spared: `incomplete` tells.
 export const incomplete = () => Boolean(wanted?.size);
 export function unsolved(run) {
+  const before = wanted;
   wanted = new Map();
   try {
     run();
     return [...wanted.values()].flatMap(jobs => [...jobs.values()]);
   } finally {
-    wanted = null;
+    wanted = before;
   }
 }

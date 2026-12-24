@@ -107,7 +107,9 @@ export function createPoseBridge(figure, options = {}) {
   }
   const hands = sides.map(([s]) => hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
   const girdle = shoulderGirdle(figure.skeleton ?? figure.lod[0].find(mesh => mesh.skeleton).skeleton);
-  const armBones = sides.flatMap(([s]) => ['clavicle_', 'scapula_', 'upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
+  const armBones = sides.flatMap(([s], i) => [
+    ...['clavicle_', 'scapula_', 'upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s]),
+    ...hands[i].map(([bone]) => bone)]).filter(Boolean);
   let world = new Quaternion(), hanging = null;
 
   function place(name, frame) {
@@ -260,10 +262,10 @@ export function createPoseBridge(figure, options = {}) {
   // returns. Where that moves them, let the arms down again on their final
   // shape. Seated, the hands come to rest on the lap where there is one.
   function settleArms(drapeClothes) {
-    if (!hanging) return;
+    if (!hanging) return false;
     const level = drapeClothes();
-    if (incomplete()) return;
-    if (sampleClothes(figure.skeleton, level) < 1e-6 && !hanging.seated) return;
+    if (incomplete()) return false;
+    if (sampleClothes(figure.skeleton, level) < 1e-6 && !hanging.seated) return false;
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
     driveHelpers();
@@ -276,6 +278,7 @@ export function createPoseBridge(figure, options = {}) {
       driveHelpers();
     }
     root.updateMatrixWorld(true);
+    return true;
   }
 
   const shared = shareArms(bones, apply, settleArms);
@@ -290,7 +293,21 @@ export function createPoseBridge(figure, options = {}) {
       return applied;
     } : shared.apply, entry, options);
     if (worn) worn.sit(false);
-    return { ...state, ...look(entry), ...controls };
+    const seen = look(entry);
+    reaching = entry.hands;
+    reach(true);
+    return { ...state, ...seen, ...controls };
   }
-  return Object.assign(setPose, { settleArms: shared.settleArms, look });
+  // Hands with a target of their own come last, because the target may sit on
+  // the head. createTouch supplies the solver.
+  let reaching;
+  function reach(fresh) {
+    if (!reaching || !figure.reach?.(reaching, fresh)) return;
+    driveHelpers();
+    root.updateMatrixWorld(true);
+  }
+  function settle(drapeClothes) {
+    if (shared.settleArms(drapeClothes)) reach(false);
+  }
+  return Object.assign(setPose, { settleArms: settle, look });
 }

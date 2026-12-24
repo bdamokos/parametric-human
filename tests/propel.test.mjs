@@ -27,8 +27,8 @@ test('the rims of the chair are the ones the strokes are made for', () => {
 });
 
 test('every stretch starts and ends with both hands on top of a stopped rim', () => {
-  for (const stretch of stretches) for (const reverse of [false, true]) {
-    const c = pushCycle(chair, stretch, { reverse });
+  for (const stretch of stretches) for (const reverse of [false, true]) for (const seed of [null, 3]) {
+    const c = pushCycle(chair, stretch, { reverse, seed });
     for (const u of [0, 1]) {
       const o = c.sample(u);
       assert.equal(o.progress, reverse ? 1 - u : u);
@@ -39,8 +39,8 @@ test('every stretch starts and ends with both hands on top of a stopped rim', ()
 });
 
 test('a hand that grips turns with its wheel, and only then does the wheel gain speed', () => {
-  for (const stretch of stretches) for (const reverse of [false, true]) {
-    const { s } = run(stretch, { reverse });
+  for (const stretch of stretches) for (const reverse of [false, true]) for (const seed of [null, 3]) {
+    const { s } = run(stretch, { reverse, seed });
     let slip = 0, gripped = 0;
     for (let i = 1; i <= N; i++) {
       const a = s[i - 1], b = s[i];
@@ -57,8 +57,8 @@ test('a hand that grips turns with its wheel, and only then does the wheel gain 
 });
 
 test('hands move smoothly, inside the reach of the arms, on all four ways back', () => {
-  for (const style of Object.keys(RECOVERY)) for (const stretch of stretches) {
-    const { c, s, dt } = run(stretch, { style });
+  for (const style of Object.keys(RECOVERY)) for (const stretch of stretches) for (const seed of [null, 1, 2]) {
+    const { c, s, dt } = run(stretch, { style, seed });
     let fastest = 0, sharpest = 0, before = null;
     for (let i = 1; i <= N; i++) {
       const v = s[i].L.point.map((x, k) => (x - s[i - 1].L.point[k]) / dt);
@@ -94,6 +94,17 @@ test('steady strokes have the cadence, contact and timing that were measured', (
   assert.ok(Math.abs(short.window.contactArc - 55 * degree) < 1e-12 && short.pushes > pushCycle(chair, straight(3)).pushes);
 });
 
+// Catches strokes that are copies of each other.
+test('a seed makes every stroke its own, and the same again', () => {
+  const read = seed => { const c = pushCycle(chair, straight(8), { seed }), pushes = c.phases.filter(p => p.kind === 'push').slice(1); return { c, pushes, times: pushes.slice(1).map((p, i) => p.start - pushes[i].start) }; };
+  const spread = list => Math.max(...list) - Math.min(...list), { c, pushes, times } = read(5);
+  assert.ok(spread(read(null).pushes.map(p => p.wheelArc)) < 1e-9);
+  assert.ok(spread(times) > .06 && spread(pushes.map(p => p.wheelArc)) > 5 * degree, 'strokes are alike');
+  assert.ok(pushes.some(p => { const { L, R } = c.sample((p.start + p.duration / 2) / c.duration); return Math.abs(L.angle - R.angle) > degree; }), 'both hands are alike');
+  assert.deepEqual(read(5).times, times);
+  assert.notDeepEqual(read(6).times, times);
+});
+
 const human = assembleHuman(syntheticHuman()), at = bone => bone.getWorldPosition(new Vector3());
 human.setPose({});
 const plan = options => planPropel({ rider: human, chair: lowChair, route: [[0, 0], [0, 5]], ...options });
@@ -124,6 +135,21 @@ test('a ramp takes more force, more lean, a slower pace and quicker strokes, and
   assert.ok(cadence(up) > cadence(level));
   const mid = evaluatePropel(human, down, down.duration / 2);
   assert.ok(mid.phase === 'slide' && mid.force.left < -20);
+});
+
+// Catches a driver who stays bent forward while the chair stands before a turn,
+// shoulders that keep still in it, and a figure that freezes at the end.
+test('the trunk comes up before a turn, the shoulders turn with the hands, and life goes on after the end', () => {
+  const p = plan({ route: [[0, 0], [0, 2], [2, 2]], ground: groundSlope({ pitch: 4, start: -3, length: 5 }) }), pivot = p.pieces.find(x => x.kind === 'pivot'), lean = t => evaluatePropel(human, p, t).lean;
+  assert.ok(lean(pivot.start) < 8 * degree && lean(pivot.start - 1.5) > 15 * degree, `leans ${lean(pivot.start) / degree}° before the turn`);
+  let most = 0;
+  for (let t = pivot.start; t < pivot.end; t += .05) {
+    const { quaternion } = evaluatePropel(human, p, t).thing, across = at(human.bones.upperarm_l).sub(at(human.bones.upperarm_r)).applyQuaternion(quaternion.clone().invert());
+    most = Math.max(most, Math.abs(Math.atan2(across.z, across.x)));
+  }
+  assert.ok(most > 5 * degree, `the shoulders turn by ${most / degree}°`);
+  const life = createIdleLife({ seed: 3, seekable: true }), head = [0, 1.3].map(t => { evaluatePropel(human, p, p.duration + t, { life }); return at(human.bones.head); });
+  assert.ok(head[0].distanceTo(head[1]) > 1e-5, 'the figure freezes');
 });
 
 test('on a slope one hand always holds a rim, and the force in every hand is a number', () => {

@@ -1,4 +1,5 @@
-// Freeze scenes with children and adults for render.py, like capture.mjs.
+// Freeze scenes with children and adults for children-render.py, like capture.mjs.
+// The hair of everybody goes along as single strands.
 // node scripts/studio/children-capture.mjs <out> [pattern]
 // HUMAN_BASES is the folder of all bases.
 import { createHash } from 'node:crypto';
@@ -6,9 +7,10 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { Color, Vector3 } from 'three';
-import { assembleHuman } from '../../src/index.mjs';
+import { assembleHuman, hairStrands } from '../../src/index.mjs';
 import { assembleChild } from '../../src/children/index.mjs';
 import { loadChild, loadHuman } from '../../src/node/index.mjs';
+import { saveStrands } from './freeze.mjs';
 import { eachSurface, splitMetal } from './surfaces.mjs';
 import { scenes } from './children-scenes.mjs';
 
@@ -38,6 +40,7 @@ function save(texture) {
 function snapshot(figure) {
   const meshes = [];
   eachSurface(figure, mesh => {
+    if (mesh.userData.film?.strands) return;    // cards and follicles, see `hair` of the frame
     const { geometry: g, material: m } = mesh, v = new Vector3(), positions = [], colors = [], color = new Color();
     for (let i = 0; i < g.attributes.position.count; i++) {
       mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
@@ -66,7 +69,7 @@ function frozen(mesh) {
     positions.push(v.x, -v.z, v.y);
   }
   const { name, color, roughness, metalness } = mesh.material;
-  return { positions, indices: Array.from(g.index.array), colors: [], material: name || 'Prop', rgb: color.toArray(), rough: roughness, metal: metalness };
+  return { positions, indices: g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i), colors: [], material: name || 'Prop', rgb: color.toArray(), rough: roughness, metal: metalness };
 }
 
 for (const [name, { people, prepare, ...camera }] of Object.entries(scenes)) {
@@ -81,7 +84,10 @@ for (const [name, { people, prepare, ...camera }] of Object.entries(scenes)) {
   for (const figure of figures) figure.refinePaused();
   const { centre, ...view } = camera;
   const at = typeof centre === 'function' ? centre(figures) : centre ?? [0, .89, 0];
-  const frame = { centre: at.toArray?.() ?? at, meshes: [...figures.flatMap(snapshot), ...props.map(frozen)], level, az: 0, el: 3, height: 2, width: 1200, pixels: 1200, ...view };
+  // Close up every hair counts, in a street a share of thicker ones will do.
+  const limit = view.height < .75 ? 140000 : figures.length < 5 ? 45000 : 24000;
+  const hair = figures.map((figure, i) => saveStrands(out, name + '-' + i, hairStrands(figure, { limit, spacing: .005 })));
+  const frame = { hair, centre: at.toArray?.() ?? at, meshes: [...figures.flatMap(snapshot), ...props.map(frozen)], level, az: 0, el: 3, height: 2, width: 1200, pixels: 1200, ...view };
   writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
   console.log(name, figures.map(f => f.age ?? 'adult').join(' '), 'saved');
   for (const figure of figures) figure.dispose();
