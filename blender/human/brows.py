@@ -18,7 +18,7 @@ MM = .001
 # How far to move the drawn brow up, by distance from the midline.
 LEVEL = {
     'female': ((8, 4.4), (20, 2.8), (30, .6), (43, -1.6), (52, -.2), (58, 1.4)),
-    'male': ((6, 5.0), (20, 3.8), (32, 2.2), (43, 1.6), (52, 2.2), (58, 3.2)),
+    'male': ((6, 4.0), (20, 3.2), (32, 2.2), (43, 2.2), (52, 3.2), (58, 4.5)),
 }
 INNER = 9          # where the hair of the brow begins
 LIFT = 7           # travel of a fully raised brow
