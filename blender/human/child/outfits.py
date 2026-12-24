@@ -48,10 +48,10 @@ class Tailor:
         line = h['tip']+.017*self.size
         rows = [(h['crotch'], hips[0]*.99, hips[1]*.96, -.004),
                 (h['hip'], *hips, .000),
-                (h['waist'], *waist, -.010),
-                (chest_z, *chest, -.004),
-                (lerp(chest_z, line, .55), .97*chest[0], .95*chest[1], .000),
-                (line-.010*self.size, .90*shoulder[0], .74*chest[1], .004)]
+                (h['waist'], *waist, -.014),
+                (chest_z, *chest, -.016),
+                (lerp(chest_z, line, .55), .97*chest[0], .95*chest[1], -.011),
+                (line-.010*self.size, .90*shoulder[0], .74*chest[1], -.004)]
         rows = [(z, a+(e if np.isscalar(e) else e[0]), b+(e if np.isscalar(e) else e[1]), y*self.size)
                 for (z, a, b, y), e in zip(rows, ease)]
         top, (y, wide, deep) = self.collar_height(), self.neck_section(self.collar_height())
@@ -82,11 +82,10 @@ class Tailor:
         def ring(angle):
             front = (.5+.5*np.cos(angle))**1.4
             z = top+rise*(1-front)-drop*front
-            out = np.empty((len(angle), 3))
-            for i, (t, height) in enumerate(zip(angle, z)):
-                y, wide, deep = self.neck_section(height)
-                out[i] = np.sin(t)*(wide+gap), y-np.cos(t)*(deep+gap), height
-            return out
+            # A few sections with even steps between them, so the seam has no kinks.
+            levels = np.linspace(top-drop, top+rise, 4)
+            y, wide, deep = (np.interp(z, levels, v) for v in np.transpose([self.neck_section(level) for level in levels]))
+            return np.column_stack((np.sin(angle)*(wide+gap), y-np.cos(angle)*(deep+gap), z))
         return ring
 
     def yoke(self, side, ease):
@@ -181,8 +180,13 @@ class Tailor:
         s = shirt(shape, rows=rows)
         s.fixed = set(s.rings['neck'])
         s.settle(join([join([trunk, self.yoke('l', k*sleeve[0]), self.yoke('r', k*sleeve[0])], .030*k), tubes['l'], tubes['r']], .026*k), 46)
+        # On top of the shoulder it runs on over the seam of the sleeve without a ridge.
+        p = np.array(s.p)
+        for x in 'lr':
+            away, height = graph_distance(p, s.edges(), s.rings['armhole_'+x]), p[:, 2]-self.j['upperarm_'+x][2]
+            s.relax(smooth(.07*k, .025*k, away)*smooth(-.03*k, .015*k, height), passes=24)
         # Next to the seam of the collar the cloth runs smoothly from the shoulder up to it.
-        s.relax(s.field('v') > 1-5.5/sum(rows))
+        s.relax(smooth(1-14/sum(rows), 1-5/sum(rows), s.field('v')))
         p = np.array(s.p)
         n = normals(p, s.quads)
         arm, v, side = s.field('s'), s.field('v'), s.field('side')
@@ -198,8 +202,9 @@ class Tailor:
             full += .006*k*np.exp(-((v-.05)/.045)**2)*body      # cloth hangs over the band
             full += body*.0030*k*noise(p*[1, .6, .35], seed, .10*k)
         if quilt:
-            pitch = .052*k
-            full += body*quilt*k*(abs(np.sin(np.pi*(p[:, 2]-hem)/pitch))**.7-.6)
+            # The padding ends at the seam of the sleeve.
+            pitch, seam = .052*k, smooth(0, .035*k, graph_distance(p, s.edges(), s.rings['armhole_l']+s.rings['armhole_r']))
+            full += body*seam*quilt*k*(abs(np.sin(np.pi*(p[:, 2]-hem)/pitch))**.7-.6)
         for x, sign in (('l', 1), ('r', -1)):
             on = side*sign > 0
             if quilt:
