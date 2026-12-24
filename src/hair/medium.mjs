@@ -212,7 +212,7 @@ function cut(spec, levels) {
     const hang = (angle, y, w, covers = true) => {
       const ear = covers ? Math.max(0, 22 - spec.volume) * smoothstep(abs(sin(angle)), .7, .95) * smoothstep(centre.y + 15 - y, 0, 25) * (1 - smoothstep(centre.y - y, 65, 100)) : 0;
       // In front the jaw swings under the hair when the head turns: leave it room.
-      const inward = 4 * smoothstep(centre.y - y, 60, 140) - 20 * smoothstep(cos(angle), .1, .6) * smoothstep(centre.y - y, 75, 115);
+      const inward = (spec.rigid ? 0 : 4) * smoothstep(centre.y - y, 60, 140) - 20 * smoothstep(cos(angle), .1, .6) * smoothstep(centre.y - y, 75, 115);
       return v(sin(angle) * (radii.x + w + ear - inward), y, centre.z + cos(angle) * (radii.z + .82 * w - inward));
     };
     const wave = spec.wave ?? { length: 90, depth: 0 };
@@ -288,8 +288,9 @@ function cut(spec, levels) {
         p.z += way * need.reduce((most, shift, j) => j < i ? most : Math.max(most, shift - (spec.rigid ? .3 : .8) * (p.y - fall[j].y)), 0);
         // The rim of the ear is thin: keep further off it than off the neck.
         // The back and shoulders shift under the hair as the spine twists.
-        // An outer layer passes the ear outside the layers under it.
-        curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16)));
+        // An outer layer passes the ear outside the layers under it. Hair that
+        // turns with the head alone sweeps over a broad neck.
+        curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16) + (spec.rigid ? (low ? 15 : 12) * smoothstep(chin + 40 - p.y, 0, 40) : 0)));
       });
       // It rounds the side of the head in a soft bend, without a corner.
       if (!tucked) {
