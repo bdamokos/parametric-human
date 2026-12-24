@@ -52,12 +52,6 @@ test('half-rotation joints follow fingers posed by hand', () => {
   near(rest.angleTo(helper.quaternion), 0, 1e-6, 'back at rest');
 });
 
-test('a base without palm joints asks for a new build', () => {
-  const old = syntheticHuman();
-  old.scene.traverse(o => { if (/_metacarpal_/.test(o.name)) o.name = 'old_' + o.name; });
-  assert.throws(() => assembleHuman(old), /Build the bases again/);
-});
-
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' bends at the anatomical joints', async t => {

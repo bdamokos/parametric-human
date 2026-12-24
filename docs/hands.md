@@ -123,6 +123,8 @@ One texture of 1024² or 2048² texels over the hand's part of the skin serves b
 Ten curved plates lie on the nail beds and move with the end joints. The back of the finger runs level into a low, round fold that lies on the root of the plate. The folds at the sides fade towards the tip, where the plate stands free. The plate is a cooler pink than the skin round it, because the blood of its bed shows through. The moon is a clear arc, large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
 
 ```js
+import { assembleHuman } from 'parametric-human';
+
 assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
 ```
 

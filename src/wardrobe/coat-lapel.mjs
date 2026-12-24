@@ -1,11 +1,10 @@
-import { releasePattern } from './coat-release.mjs';
+import { releasePattern, tailOf } from './coat-release.mjs';
 import { crown, facedPanel } from './notions.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Vector3 } from 'three';
-import { motionPanels } from '../shared/cloth.mjs';
 import { forepart, overlapSide, shade } from './coat-details.mjs';
 import { buttonhole, cuff, sewButton, sleeveVent } from './coat-lapel-buttons.mjs';
-import { oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
+import { linen, oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
 import { neckline, opening as neckOpening } from './shirt-collars.mjs';
 
 const { sin, cos, PI, min, max } = Math;
@@ -105,11 +104,11 @@ function lapel(ctx, cut, s) {
   }
   const first = ctx.vertexCount();
   grid(cols, rows, (u, v) => leaf(u, v), u =>
-    shade(cloth, 1.035 + .115 * sin(PI * u ** .64) - .10 * smoothstep(u, .94, 1)));
+    shade(cloth, 1.035 + .115 * sin(PI * u ** .64) - .10 * smoothstep(u, .94, 1)), { mirrored: s < 0 });
   if (!peak) {
     // The full facing follows the face around the break line. The
     // pressed double layer is visible beneath the lifted free edge.
-    grid(cols, rows, (u, v) => leaf(u, v, -.0028), u => shade(cloth, .67 + .13 * u));
+    grid(cols, rows, (u, v) => leaf(u, v, -.0028), u => shade(cloth, .67 + .13 * u), { mirrored: s > 0 });
   }
   grid(peak ? 4 : 7, rows, (u, v) => {
     const p = leaf(0, v);
@@ -164,7 +163,7 @@ function collar(ctx, cut, s, leaf) {
   // Sew the stand to the neck seam itself. The fall rolls over it and
   // covers the seam, so the stand stays under the cloth all the way round.
   grid(rows, 5, (t, v) => at(angle(0, t), .004, .0008).lerp(back(0, t), v),
-    (_, v) => shade(trim, .66 + .3 * v));
+    (_, v) => shade(trim, .66 + .3 * v), { mirrored: s < 0 });
   // The free edge spans the shoulder between coarse stations. Rest it on the
   // cloth it actually crosses rather than on the pattern line beneath.
   const top = crown(ctx.geometry);
@@ -196,7 +195,7 @@ function collar(ctx, cut, s, leaf) {
   }
   const facing = !peak && facedPanel(cut, s, cols, rows / 2, (u, t) => upper(u, t / 2));
   grid(cols, rows, (u, v) => facing && v <= .5 ? facing(u, v * 2) : upper(u, v), (u, v) =>
-    shade(cloth, !v ? .77 : 1 + .095 * sin(PI * u) - .08 * smoothstep(u, .94, 1)));
+    shade(cloth, !v ? .77 : 1 + .095 * sin(PI * u) - .08 * smoothstep(u, .94, 1)), { mirrored: s < 0 });
   if (!peak) {
     // Continue the turned inner edge of the lapel to the shoulder.
     // The shirt below follows this same line, including on coarse cuts.
@@ -254,9 +253,8 @@ export function breastPocket(ctx, face, length = .075) {
 // The cutaway is already sewn. Take the matching row of the facing
 // directly from it, including its pitch, instead of projecting onto the
 // coarser coat beneath. Even a small step here casts a transverse shadow.
-export function waistTurn({ figure, level, belt, mesh }) {
-  const tail = motionPanels(figure).find(p => p.kind === 'tails' &&
-    p.mesh.material.name === mesh.material.name && figure.lod[level].includes(p.mesh));
+export function waistTurn(ctx) {
+  const { belt } = ctx, tail = tailOf(ctx);
   const row = new Map();
   if (!tail) return row;
   const { position, normal } = tail.mesh.geometry.attributes;
@@ -310,7 +308,7 @@ function fastening(ctx, cut) {
     p.z += ease(p.x, line.y);
     return p;
   }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : 1),
-  peak ? undefined : { skip: (i, j) => j === waistRows + 1 && i > left && i <= right });
+  { mirrored: hand < 0, skip: peak ? undefined : (i, j) => j === waistRows + 1 && i > left && i <= right });
   if (peak) return;
   cut.buttons = [];
   for (const y of cut.single ? [start] : [lower, start]) {
@@ -343,6 +341,30 @@ export function dart({ grid, main, level }, surface, s, back) {
   }, (u, v) => shade(main, 1 + (u === .5 ? -.14 : u === .25 ? .045 : 0) * fold(v)));
 }
 
+// Past the ends of the shirt front and down inside its collar the coat itself
+// shows, so there it takes the colour of the shirt. A face that reaches out from
+// under the collar of the coat keeps its own.
+function lined({ geometry: { index, attributes: { position, color } }, neck, recipe }, { at, belt, sx, sy, start, gorge, opening, peak }) {
+  const dye = shade(new Color(linen(recipe, peak)), .82), p = new Vector3(), beneath = new Uint8Array(position.count);
+  // How far from the seam of the neck the collar surely covers the coat.
+  const covers = .03;
+  const beyond = Float32Array.from(beneath, (_, i) => {
+    p.fromBufferAttribute(position, i);
+    const t = ((p.y - belt) / sy - start) / (gorge - start), x = p.x - neck.x, z = p.z - neck.z;
+    if (t < 0) return Infinity;
+    const seam = at(Math.atan2(x, z), 0, 0), out = Math.hypot(x, z) - Math.hypot(seam.x - neck.x, seam.z - neck.z);
+    const down = Math.hypot(max(0, out), max(0, seam.y - p.y));
+    if (z > 0 && Math.abs(p.x) < sx * opening(min(1, t)) - .010) beneath[i] = 2;
+    else if (down < covers) beneath[i] = 1;
+    return down;
+  });
+  for (let k = 0; k < index.count; k += 3) {
+    const face = [0, 1, 2].map(c => index.getX(k + c));
+    if (face.some(i => beneath[i] < 2 && beyond[i] >= covers)) for (const i of face) if (beneath[i] === 1) beneath[i] = 0;
+  }
+  beneath.forEach((on, i) => { if (on) color.setXYZ(i, dye.r, dye.g, dye.b); });
+}
+
 export function tailoredFront(details, ctx, peak = false) {
   const { strip, face, reverse, main } = details;
   const cut = draft(ctx, face, peak);
@@ -355,6 +377,7 @@ export function tailoredFront(details, ctx, peak = false) {
     if (Math.abs(position.getX(i)) < 1.65 * ctx.shoulder.x || ctx.inset[i] > .033 || ctx.inset[i] < .002) continue;
     color.setXYZ(i, main.r, main.g, main.b);
   }
+  lined(ctx, cut);
   for (const s of sides) {
     const leaf = lapel(ctx, cut, s);
     collar(ctx, cut, s, leaf);
@@ -372,7 +395,7 @@ export function tailoredFront(details, ctx, peak = false) {
   if (!peak) cut.closure = releasePattern(ctx, cut);
   if (!peak) cut.square = breastPocket(ctx, face, cut.single ? .067 : .075);
   const layers = !peak || selected(ctx.recipe, 'oxford_shirt') ? oxford(ctx, cut, cuffs) : ribInsert(ctx, cut);
-  ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, closure: cut.closure, belt: cut.belt, sy: cut.sy,
+  ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, hand: cut.hand, closure: cut.closure, belt: cut.belt, sy: cut.sy,
     throat: cut.throat, gorge: cut.gorge, start: cut.start, peak });
   strip([0, .0005], [0, .439], .0022, shade(main, .62), .002, reverse);
 }
