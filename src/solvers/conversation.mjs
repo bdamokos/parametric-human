@@ -147,7 +147,8 @@ function planSpeaker(person, turn, seed) {
     person.emphasis.push({ from: peak - .13 - .014 * Math.abs(pitch) - .1 * random(), peak, to: peak + .24 + .3 * random(), pitch,
       tilt: (random() - .5) * 6 * strength, yaw: (random() - .5) * 7 * strength,
       lean: nod * (beat.nuclear ? 2.2 : 1) * strength,
-      brow: (beat.nuclear ? .6 : .42) * (random() < .45 ? 1.1 : .35) * strength });
+      // Most brows go up with the voice. Some draw together.
+      brow: (beat.nuclear ? .78 : .56) * (random() < .55 ? 1.15 : .3) * strength, knit: random() < .22 ? .42 * strength : 0 });
   }
 
   for (let i = 0; i < turn.phrases.length; i++) {
@@ -194,7 +195,7 @@ function carry(person, floor, seed, from) {
     const to = talking
       ? { pitch: between(-5, 6), yaw: between(-10, 10), tilt: between(-8.5, 8.5), lean: between(-3, 7.5), twist: 5 * lean + between(-9, 9), side: -1.6 * lean + between(-3.4, 3.4),
         x: .03 * lean + between(-.018, .018), z: between(.006, .024) }
-      : { pitch: between(-3, 5), yaw: between(-4.5, 4.5), tilt: between(-7.5, 7.5), lean: between(-4.5, 5), twist: between(-5, 5), side: between(-3.5, 3.5),
+      : { pitch: between(-3, 5), yaw: between(-4.5, 4.5), tilt: between(-7.5, 7.5), lean: between(-1.8, 5.5), twist: between(-5, 5), side: between(-3.5, 3.5),
         x: (x > 0 ? -1 : 1) * between(.004, .024), z: between(-.012, .009) };
     // Who uses big gestures also moves the trunk and head more.
     if (talking) for (const key of ['pitch', 'yaw', 'tilt', 'lean', 'side']) to[key] *= lively;
@@ -231,17 +232,22 @@ function listen(person, turn, seed, nextTurn) {
   if (reply === 'none') return;
 
   let last = person.responses.at(-1)?.to ?? -Infinity;
-  for (let i = 0; i < phrases.length; i++) {
-    const phrase = phrases[i], final = i === phrases.length - 1;
+  const directed = turn.addressee === person.id;
+  // Listeners answer in the gaps, and now and then after a stress inside a long phrase.
+  const chances = phrases.flatMap(({ from, to }, i) => {
+    const inside = turn.accents.filter(({ t, phrase }) => phrase === i && t > from + 1.2 && t < to - .9);
+    const end = { at: to, final: i === phrases.length - 1, gap: (phrases[i + 1]?.from ?? Infinity) - to };
+    return [...inside.map(({ t }) => ({ at: t + .16, inside: true })), end];
+  });
+  for (const { at, final = false, gap, inside } of chances) {
     const acknowledgment = scriptedStance && !final;
-    const gap = final ? Infinity : phrases[i + 1].from - phrase.to;
-    const directed = turn.addressee === person.id;
     if (!final && gap < .16) continue;
-    if ((!reply || !final) && random() > person.responsive * (directed ? 1 : .65)) continue;
-    const from = phrase.to + .028 + .074 * random();
+    if (inside && at - last < 2.6) continue;
+    if ((!reply || !final) && random() > person.responsive * (directed ? 1 : .65) * (inside ? .45 : 1)) continue;
+    const from = at + .028 + .074 * random();
     const kind = final && reply ? reply : random() < .68 && !acknowledgment ? 'agree' : 'neutral';
     const closing = final && scriptedStance, size = .82 + .36 * random(), direction = random() < .5 ? -1 : 1;
-    const swing = kind === 'agree' ? nods(from, size, closing, random) : kind === 'disagree' ? shake(from, direction * size, random) : null;
+    const swing = kind === 'agree' ? nods(from, inside ? .7 * size : size, closing, random) : kind === 'disagree' ? shake(from, direction * size, random) : null;
     const to = swing ? swing.at(-1).to : from + (acknowledgment ? .48 + .16 * random() : .5 + .4 * random());
     // Leave room for an authored answer, even if an earlier clause also
     // offered a natural place for an acknowledgment.
@@ -361,13 +367,13 @@ export function planConversation({ participants, turns, seed = 0, opening = 110,
   let from = floor[0].from, to = Math.max(...floor.map(turn => turn.to));
   const people = [...members.values()];
   for (const person of people) {
+    person.room = roomOf(person, people);
     planRests(person, floor, people.flatMap(other => other === person ? [] : other.rests), seed);
     const strokes = person.turns.flatMap(turn => strokesOf(person, turn, seed));
     Object.assign(person, planHands(person, strokes, { seed, restAt: t => restAt(person, t) }));
     for (const g of person.gestures) if (g.kind === 'point') {
       Object.assign(g, { lookFrom: g.from - .16, bodyFrom: g.from - .08 });
       person.looks.push({ from: g.lookFrom, to: g.release + .17, target: g.target, priority: 4 });
-    person.room = roomOf(person, people);
     }
     carry(person, floor, seed, from - 2);
     for (const track of [person.gestures, person.hands.l, person.hands.r, person.emphasis, person.posture, person.responses, person.breaths, person.looks, person.rests]) {
@@ -439,6 +445,7 @@ function sampleConversationTrack(person, t) {
     tilt += w * m.tilt;
     lean += w * m.lean;
     brow = Math.max(brow, w * m.brow);
+    furrow = Math.max(furrow, w * m.knit);
   }
   const r = person.responses[lastAt(person.responses, t)], face = {};
   if (r && t < (r.settleTo ?? r.to)) {

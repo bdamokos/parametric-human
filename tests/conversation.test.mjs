@@ -399,6 +399,26 @@ test('a hand held up above the waist does not freeze there', () => {
   }
 });
 
+test('hands of two people who stand close stay on their own side of the middle', () => {
+  const metres = .95, half = metres / 2;
+  for (const seed of seeds) {
+    const plan = planConversation({ seed, participants: [
+      { id: 'a', size: 1.4, rate: 50, mark: { x: -half, z: 0 } }, { id: 'b', size: 1.4, rate: 50, mark: { x: half, z: 0 } },
+    ], turns: [{ speaker: 'a', at: 1, words: minute }, { speaker: 'b', at: 1.4, words: minute }] });
+    for (const [id, way] of [['a', 1], ['b', -1]]) {
+      const { yaw } = plan.participants[id].root;
+      for (let t = plan.from; t < plan.to; t += .1) for (const [side, sign] of [['l', 1], ['r', -1]]) {
+        const hand = sampleConversation(plan, id, t).hands[side];
+        if (!hand) continue;
+        // Shoulders .35 m apart, arms of .54 m and .18 m from the wrist to the fingertips.
+        const across = sign * (.175 + .54 * hand.pose[0]), ahead = .54 * hand.pose[2];
+        const reach = hand.share * (way * (across * Math.cos(yaw) + ahead * Math.sin(yaw)) + .18);
+        assert.ok(reach < half, id + ' reaches ' + reach.toFixed(2) + ' m at ' + t.toFixed(1));
+      }
+    }
+  }
+});
+
 test('wrists and elbows of a figure keep to that speed, standing and seated', t => {
   const human = assembleHuman(syntheticHuman(), { level: 'live' }), fps = 60;
   t.after(() => human.dispose());
