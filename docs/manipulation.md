@@ -123,12 +123,17 @@ Set `motion.held` to start and end with the hand on the tool. A path can begin a
 Place the origin of `OBJECTS.pen` on the paper. The default `tripod` rests the shaft on the thumb side of the curled middle finger. With a `quadrupod`, the middle finger joins the index on the barrel and the ring finger supports it. Both are [mature writing grips](https://pmc.ncbi.nlm.nih.gov/articles/PMC3722657/). Grip and handedness are independent.
 
 ```js
+import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three';
+
 const pen = structuredClone(OBJECTS.pen);
 pen.handles[0].style = 'quadrupod';
 const writing = planManipulation(human, pen, { hand: 'left' });
-const prop = createObjectProp(pen);
-prop.fixed.add(sheet); // top surface at local Y = 0
-prop.apply(writing.sample(1.5));
+const tool = createObjectProp(pen);
+const sheet = new Mesh(new BoxGeometry(.38, .001, .26), new MeshStandardMaterial());
+sheet.position.y = -.0005; // top surface at local Y = 0
+tool.fixed.add(sheet);
+scene.add(tool.root);
+tool.apply(writing.sample(1.5));
 ```
 
 The nib traces “hello” from left to right in either hand. The index and wrist steer each stroke while the outer edge of the hand slides along the line. In sheet coordinates, −X goes along the line and +Z points towards the tops of the letters. The example uses `motion.paperDeg` to turn the sheet 12° counterclockwise for the right hand and 28° clockwise for the left. Omit it for a straight sheet. The [left-handed posture](https://children.nhslothian.scot/wp-content/uploads/2021/03/Left-Handers.pdf) keeps the wrist below the letters. The other hand steadies the opposite side of the sheet. Both the ink and the sheet follow `frame.fixed`.
