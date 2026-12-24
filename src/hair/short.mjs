@@ -418,7 +418,7 @@ const tapered = (rim, short, long, band = .42) => short + (long - short) * smoot
 const graded = (d, rim, short, long, band) => tapered(rim, lerp(short, 2, nape(d)), long, band + .3 * nape(d));
 // Hair hides the skin long before all of it is there. It thins out by the same
 // factor on every step down the nape, or it would seem to end in a ledge.
-const thinned = (d, rim) => 10 ** (-1.7 * smoothstep(-d.z, .2, .7) * (1 - clamp(rim / .5, 0, 1)));
+const thinned = (d, rim) => 10 ** (-1.7 * smoothstep(-d.z, .2, .7) * (1 - clamp(rim / .42, 0, 1)));
 // The backing under it ends higher up, on no even line.
 const raised = a => .15 + (.28 + .05 * sin(13 * a) + .03 * sin(29 * a + 1)) * smoothstep(-cos(a), .3, .8);
 
