@@ -184,6 +184,8 @@ function build(model, mesh, plain) {
   const skin = { model, mesh, count, rest, slot: Uint8Array.from(slot), weight: Float64Array.from(weight), region, link, faces, corners: Int32Array.from(faces.flat()), fans, rings, members, outer, surfaces, chunk, pose: 0,
     kin, sources, ids, posed: new Float64Array(3 * count), matrices: Array.from({ length: 1 + 3 * n }, () => new Float64Array(12)),
     inverse: [], size: model.bind.middle_01.p.length() };
+  // The hand itself never moves in its own frame.
+  store(skin.matrices[0], identity);
   const m = new Matrix4(), one = new Vector3(1, 1, 1);
   for (const h of model.hinges) skin.inverse.push(m.compose(h.bindP, h.bindQ, one).invert().clone());
   skin.patches = {};
@@ -253,7 +255,6 @@ const identity = new Matrix4(), knuckle = new Vector3(), dorsal = new Vector3();
 export function poseSkin(skin, values) {
   const { model, matrices, inverse } = skin, n = model.hinges.length;
   model.solve(values);
-  store(matrices[0], identity);
   model.hinges.forEach((h, i) => {
     store(matrices[1 + i], work.compose(h.p, h.q, one).multiply(inverse[i]));
     const up = h.parent < 0 ? null : model.hinges[h.parent];
