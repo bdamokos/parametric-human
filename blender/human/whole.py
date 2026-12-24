@@ -117,7 +117,7 @@ def targets(face, smile, laugh, polite):
     size = np.linalg.norm(out['expr_laugh'], axis=1)
     out['expr_laugh'] *= smooth(.03, .08, size)[:, None]
     out['smile'] = polite
-    left = smooth(-18*face.scale, 18*face.scale, face.x)[:, None]
+    left = smooth(-10*face.scale, 10*face.scale, face.x)[:, None]
     out['expr_smile_social_l'], out['expr_smile_social_r'] = SIDE*left*polite, SIDE*(1-left)*polite
     return out
 
@@ -170,7 +170,7 @@ def draw(source, rest, eyes, chart, expression, bite, swing, scale, size=1.):
     d, across, up = (values[source.body][ids] for values in (d, across, up))
     moves = {name: delta[source.body][ids]*mm for name, delta in expression.items()}
     jaw = lambda weights, points: place(swing(weights, points/mm+middle))
-    face = Face(skin[ids], tri, d, across, up, eyes['l'][0][0]*mm, eyes['l'][1]*mm, *map(place, bite), jaw, moves, scale*size)
+    face = Face(skin[ids], tri, d, across, up, eyes['l'][0][0]*mm, eyes['l'][1]*mm, *map(place, bite), jaw, moves, scale*mm)
     smile, laugh, polite = design(face)
     for name, move in targets(face, smile, laugh, polite).items():
         whole = np.zeros_like(rest)
