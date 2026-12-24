@@ -17,7 +17,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
 | `solveArmClearance(skeleton, { left, right, swing, up })` | [Rest free arms against the body and clothes](#free-arms) after custom arm animation |
-| `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. Answers one instant: use the next two for motion. |
+| `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. Answers one instant: use the next two for motion. `elbowFixed: true` keeps the elbow exactly on the side of `elbowPole`, so that it moves smoothly with it; the hand then turns as far as the wrist allows. |
 | `planArmMotion(skeleton, targets, { from, to, pose })` | [Arms that move through time](#arms-in-motion) towards known targets, clear of the body and of each other. Seekable. |
 | `prepareArmMotion(skeleton, targets, options)` | The same plan, made between frames |
 | `createArmMotion(skeleton, options)` | The same for targets that arrive live |
@@ -27,7 +27,11 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `solveGrip`, `gripTarget` | [Fit the fingers and thumb to opposing surfaces](#grips-and-loads) and pose the hand |
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
-| `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking). The floor is Y = 0. |
+| `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking), on a level floor or on [real ground](walking.md). |
+| `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints` | [Ground to walk on](walking.md#ground), and the prints left in it |
+| `typicalWalker(options)` | [What a person of an age can do](walking.md#the-walker) |
+| `assessRoute(skeleton, plan, options)` and `ROUTE_REFERENCES` | [What a route asks](walking.md#what-a-route-asks) of the person: clearance, support, knee effort, grip |
+| `planHandrail(options)` and `evaluateHandrail(skeleton, plan, t)` | [A hand on a rail](walking.md#a-hand-on-the-rail) beside the walk |
 | `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
@@ -81,7 +85,7 @@ function draw(seconds) {
 
 ## Walking
 
-Plan once per route, then sample in seconds. You can scrub backwards or jump straight to a footfall. A positive yaw turns right. The floor is Y = 0.
+Plan once per route, then sample in seconds. You can scrub backwards or jump straight to a footfall. A positive yaw turns right.
 
 ```js
 import { createHelperDriver } from 'parametric-human';
@@ -98,11 +102,15 @@ function walk(seconds) {
 ```
 
 - `speed` is the desired cruise speed in m/s. Short routes and tight bends slow the figure down. The default is `sqrt(0.22 × 9.81 × L)`, where `L` is the measured hip-to-ankle length. Pass `legLength` in place of `skeleton` to plan offline. Replan after a scale change.
-- `profile` defaults to `'adult'`. `'child'` takes longer steps for the legs, for [child figures](children.md#movement). Select `'older_adult'` to reduce pelvic rotation and list, ease the foot angle at toe-off and increase knee flexion slightly. Speed, step timing and stride length stay under the same controls.
-- `variability: 1` with a `seed` gives every step [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. The default 0 keeps them even.
+- `walker` says what the person can do: `{ age: 80 }`, a comfortable speed, leg strength, stiff joints, caution or one weaker side. See [the walker](walking.md#the-walker).
+- `ground` puts the walk on stairs, kerbs, slopes, cobbles, ice or soft ground, through a height callback or an object. See [walking on real ground](walking.md#ground). Without it the floor is Y = 0.
+- Every step has [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. `seed` picks the variation, `variability` scales it, and `variability: 0` gives even steps.
+- `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement).
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
 - `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.
 - The initial weight shift takes 0.72 s for walking or 0.58 s for adjustments and turns. Set `apaDuration` to tune it or `enableApa: false` to omit it. Set `headLead: false` or `armSwing: { right: false }` to leave those local rotations to another animation.
+
+`route.duration` runs to the moment the body has settled, about 1.4 s after the last footfall.
 
 Each step reports `lift` and `land` times. During stance, `pose.feet.left.plant.position` stays fixed while the ankle rolls over the heel, flat sole and forefoot. The `patch` is `'heel'`, `'flat'`, `'ball'` or `null` in swing. The solver measures the fitted LOD0 sole on assembled figures. It estimates the heel pivot on meshes that lack a heel and both pivots on standalone skeletons.
 
@@ -112,8 +120,9 @@ At ordinary walking speed the knee bends about 16° under load, straightens over
 
 The phase sequence follows [Perry’s description of normal gait](https://www.oandplibrary.org/alp/chap13-01.asp). The animation curves are analytic approximations. Their timing and amplitudes draw on these measurements.
 
-- [Fukuchi, Fukuchi and Duarte (2018)](https://doi.org/10.7717/peerj.4640) provide [normalised joint angles](https://doi.org/10.6084/m9.figshare.5722711). Across the 42 available comfortable overground records, averaging the two sides gives about 15° knee flexion at 15% of the stride and 62° at 75%. The optional older-adult profile draws on the 18 older participants. Their average knee flexion at 15% was 17.4° and their foot was inclined about 48° at 61% of the stride. Both cohorts walked at similar average speeds in these records.
+- [Fukuchi, Fukuchi and Duarte (2018)](https://doi.org/10.7717/peerj.4640) provide [normalised joint angles](https://doi.org/10.6084/m9.figshare.5722711). Across the 42 available comfortable overground records, averaging the two sides gives about 15° knee flexion at 15% of the stride and 62° at 75%.
 - [Schreiber and Moissenet (2019)](https://doi.org/10.1038/s41597-019-0124-4) provide [whole-body marker trajectories](https://doi.org/10.6084/m9.figshare.7734767). The usual-speed trials informed the lateral shift, vertical excursion and opposing shoulder and pelvic rotations. The breadth adjustment is an animation choice informed by [whole-body gait variation](https://pubmed.ncbi.nlm.nih.gov/25548119/).
+- [Walking on real ground](walking.md#compared-with-recorded-people) compares the current figure with recorded stops, stairs, ramps and ages, and lists those sources.
 
 ## Chair transfers
 

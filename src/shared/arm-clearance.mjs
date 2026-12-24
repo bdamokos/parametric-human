@@ -4,7 +4,7 @@
 import { MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { contactSurfaces, wornLevels } from './cloth.mjs';
 
-const { clamp, smoothstep } = MathUtils;
+const { clamp, lerp, smoothstep } = MathUtils;
 const profiles = new WeakMap();
 const linear = new Matrix3(), zero = new Vector3(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 
@@ -21,10 +21,10 @@ const stiffness = { lift: 7, tilt: 4, joint: .6 };
 const share = .5;
 // Newtons per metre for each sample. Onset and air in metres. The merged
 // outline already stands a few millimetres proud, which the air takes back.
-// The armpit is full of folded cloth, pinched harder than the open sides.
-// More give there lets sleeves and flanks cross in deep bends.
+// Down to the elbow the arm sinks into the side, where flesh and cloth give
+// way and nobody can look in. Both are less for a padded jacket.
 // Bare hands touch lightly and keep more air than a sleeve.
-const contact = { stiffness: 1100, onset: .016, gap: -.007, fold: .011, pinch: 3, palm: .010 };
+const contact = { stiffness: 1100, onset: .016, palm: .014 }, thin = { gap: -.009, sink: .018 }, padded = { gap: -.007, sink: .010 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
@@ -132,7 +132,10 @@ function calibrate(skeleton, surfaces) {
       }
     }
   }
+  // Batting of 13 mm fills a winter jacket.
+  const padding = clamp(Math.max(0, ...surfaces.map(mesh => mesh.userData.padding ?? 0)) / .013, 0, 1);
   const profile = { skeleton, segment, matrices: bones.map(() => new Matrix4()), length,
+    gap: lerp(thin.gap, padded.gap, padding), sink: lerp(thin.sink, padded.sink, padding),
     inverse: boneInverses[bones.findIndex(b => b.name === 'spine_03')] };
   for (const [side, s, sign] of [['left', 'l', 1], ['right', 'r', -1]]) {
     const bone = name => skeleton.getBoneByName(name + '_' + s);
@@ -320,7 +323,7 @@ function shares({ rest, bone, weight }, i, matrices, segment, part, o) {
 // bends. Work in metres of the fitted figure with x pointing outwards from the
 // shoulder, so both sides share the geometry.
 function settle(side, trunk, profile, turned, scale, swing, amount) {
-  const { sign, arm, parts, slopes, live, upper, half, lower, hand } = side, { skeleton, segment, matrices, length } = profile;
+  const { sign, arm, parts, slopes, live, upper, half, lower, hand } = side, { skeleton, segment, matrices, length, gap, sink } = profile;
   const origin = new Vector3().setFromMatrixPosition(upper.matrixWorld);
   const frame = new Matrix4().makeRotationFromQuaternion(turned)
     .multiply(new Matrix4().makeScale(sign * scale, scale, scale)).setPosition(origin).invert();
@@ -356,7 +359,7 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
       const px = parts[o + 1] + c * x - s * y + c2 * parts[o + 9] - s2 * parts[o + 10];
       const py = parts[o + 2] + s * x + c * y + s2 * parts[o + 9] + c2 * parts[o + 10];
       if (boundary(py, parts[o + 3] + parts[o + 7] + parts[o + 11] + parts[o + 15] + parts[o + 19]))
-        sum += sparse * Math.exp(clamp((contact.gap + edge[0] - px) / -py / .008, -40, 60));
+        sum += sparse * Math.exp(clamp((gap + edge[0] - px) / -py / .008, -40, 60));
     }
     lift += .008 * Math.log(sum);
   }
@@ -398,14 +401,14 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
       }
       if (!boundary(y, z)) continue;
       const pit = 1 - smoothstep(-y / length, .45, .95), palm = parts[o + 16];
-      const depth = contact.gap + contact.fold * pit + contact.palm * palm + edge[0] - x;
+      const depth = gap - sink * pit + contact.palm * palm + edge[0] - x;
       const low = parts[o + 12] + palm, high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
       if (depth < (pass ? -.07 : -.1) - .4 * low * Math.max(0, tilt - .15)) continue;
       live[kept++] = o;
       slopes[n++] = depth;
       slopes[n++] = high * (y + slope * x) + low * (e.y + slope * e.x);
       slopes[n++] = low * (y - e.y + slope * (x - e.x));
-      slopes[n++] = k * (1 + (contact.pinch - 1) * pit + 2 * palm);
+      slopes[n++] = k * (1 + 2 * palm);
     }
     near = kept;
     // Newton's method on the total energy. The onset of contact starts wide

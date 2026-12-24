@@ -37,8 +37,10 @@ export function stopper(soup) {
 export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .03, samples = 1, fine = 16, layerOf = () => null } = {}) {
   const { position, uv, index } = mesh, count = texels * texels;
   const color = new Float32Array(3 * count), bump = new Float32Array(2 * count), hit = new Uint8Array(count);
-  const rough = new Float32Array(position.length / 3), metal = new Float32Array(rough.length), gloss = new Float32Array(rough.length), seen = new Float32Array(rough.length);
-  const rgba = [0, 0, 0, 0];
+  // Roughness, metalness, shine and weight around each vertex: of metal, and of
+  // everything else.
+  const finish = [0, 1].map(() => new Float32Array(4 * position.length / 3));
+  const rgba = [0, 0, 0, 0], tallies = [new Float64Array(4), new Float64Array(4)];
   // The shell closes openings such as a hem with a lid that no surface
   // backs. It shows the nearest cloth around it, dark as an inside is.
   function inside(x, y, z) {
@@ -64,7 +66,8 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
       const middle = bary(x + .5, y + .5), inner = Math.min(...middle) >= -1e-6;
       if (!inner && (hit[at] || Math.min(...middle) < -.7 / Math.sqrt(Math.abs(det)) - .02)) continue;
       if (inner && hit[at] === 2) continue;
-      let r = 0, g = 0, bl = 0, nx = 0, ny = 0, nz = 0, n = 0, matt = 0, shine = 0, metalness = 0, wanted = samples;
+      let r = 0, g = 0, bl = 0, nx = 0, ny = 0, nz = 0, n = 0, wanted = samples;
+      for (const tally of tallies) tally.fill(0);
       for (let i = 0; i < wanted; i++) {
         const [w, u, v] = bary(x + jitter[i][0], y + jitter[i][1]), N = [0, 1, 2].map(j => w * normals[3 * a + j] + u * normals[3 * b + j] + v * normals[3 * c + j]), l = Math.hypot(...N) || 1;
         const [dx, dy, dz] = N.map(q => q / l), [ox, oy, oz] = [0, 1, 2].map(j => w * pa[j] + u * pb[j] + v * pc[j]);
@@ -91,9 +94,11 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
         r += lit * (cr + look.fuzz[0]); g += lit * (cg + look.fuzz[1]); bl += lit * (cb + look.fuzz[2]); n++;
         // Roughness is green and metalness blue, as in the materials.
         const M = soup.uv, place = [fw * M[2 * A] + fu * M[2 * C] + fv * M[2 * D], fw * M[2 * A + 1] + fu * M[2 * C + 1] + fv * M[2 * D + 1]];
-        matt += look.rough * (look.roughMap ? sample(look.roughMap, ...place, .02, rgba)[1] : 1);
-        metalness += look.metal * (look.metalMap ? sample(look.metalMap, ...place, .02, rgba)[2] : 1);
-        shine += look.shine;
+        const metal = look.metal * (look.metalMap ? sample(look.metalMap, ...place, .02, rgba)[2] : 1), tally = tallies[+(metal > .5)];
+        tally[0] += look.rough * (look.roughMap ? sample(look.roughMap, ...place, .02, rgba)[1] : 1);
+        tally[1] += metal;
+        tally[2] += look.shine;
+        tally[3]++;
         if (look.cards) { nx += dx; ny += dy; nz += dz; } else {
           const sx = fw * soup.normal[3 * A] + fu * soup.normal[3 * C] + fv * soup.normal[3 * D], sy = fw * soup.normal[3 * A + 1] + fu * soup.normal[3 * C + 1] + fv * soup.normal[3 * D + 1], sz = fw * soup.normal[3 * A + 2] + fu * soup.normal[3 * C + 2] + fv * soup.normal[3 * D + 2];
           const side = sx * dx + sy * dy + sz * dz < 0 ? -1 : 1;
@@ -109,17 +114,18 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
       bump[2 * at] = (nx * tx[0] + ny * tx[1] + nz * tx[2]) / m;
       bump[2 * at + 1] = (nx * ty[0] + ny * ty[1] + nz * ty[2]) / m;
       if (inner) for (const [v, w] of [[a, middle[0]], [b, middle[1]], [c, middle[2]]]) {
-        rough[v] += w * matt / n; metal[v] += w * metalness / n; gloss[v] += w * shine / n; seen[v] += w;
+        finish.forEach((all, kind) => tallies[kind].forEach((sum, k) => { all[4 * v + k] += w * sum / n; }));
       }
     }
   }
   accept.layer = null;
-  for (let i = 0; i < rough.length; i++) {
-    rough[i] = seen[i] ? rough[i] / seen[i] : .8;
-    metal[i] = seen[i] ? metal[i] / seen[i] : 0;
-    gloss[i] = seen[i] ? gloss[i] / seen[i] : 1;
-  }
-  return { color, bump, hit, surface: [rough, metal, gloss] };
+  // Whatever fills more of the surroundings decides. A thin wire would turn the
+  // hair and skin around it into half a mirror.
+  const surface = [.8, 0, 1].map((plain, k) => Float32Array.from({ length: position.length / 3 }, (_, v) => {
+    const all = finish[+(finish[1][4 * v + 3] > finish[0][4 * v + 3])], seen = all[4 * v + 3];
+    return seen ? all[4 * v + k] / seen : plain;
+  }));
+  return { color, bump, hit, surface };
 }
 
 // Halve an image while leaving uncovered texels out of the average.
