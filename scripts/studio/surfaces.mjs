@@ -9,3 +9,22 @@ export function eachSurface(human, visit) {
     if (!film?.hidden) visit(mesh);
   });
 }
+
+// Cloth and its buttons share a mesh, and a vertex attribute tells them apart.
+// The renderer takes one amount of metal for each surface, so this splits a
+// `surface` frozen from `mesh`. Returns one or two surfaces.
+export function splitMetal(surface, { geometry, material }) {
+  const { metalness } = geometry.attributes, metal = [], cloth = [];
+  if (!material.metalnessMap || !metalness) return [surface];
+  for (let i = 0; i < surface.indices.length; i += 3) {
+    const face = surface.indices.slice(i, i + 3);
+    (face.some(k => metalness.getX(k) > .4) ? metal : cloth).push(...face);
+  }
+  const parts = [{ ...surface, indices: cloth, metal: 0 }];
+  if (metal.length) {
+    const ids = [...new Set(metal)], place = new Map(ids.map((id, i) => [id, i])), pick = (array, n) => ids.flatMap(i => array.slice(n * i, n * i + n));
+    parts.push({ ...surface, positions: pick(surface.positions, 3), colors: pick(surface.colors, 4), indices: metal.map(i => place.get(i)), metal: .8,
+      ...surface.maps && { maps: { ...surface.maps, uv: pick(surface.maps.uv, 2) } } });
+  }
+  return parts;
+}

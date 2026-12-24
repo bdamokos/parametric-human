@@ -41,12 +41,15 @@ function measureFace({ local, surfaces }) {
     const y = p.y - eye.y;
     if (p.z > -35 && p.z < 22 && y > -50 && y < 14 && abs(p.x) > side(16, p.z) + 3) ear.push({ y, z: p.z });
   }
-  // The rim of a small ear hardly stands out from a wide head, but a line from
-  // the side meets skin behind it.
+  // The rim of a small ear hardly stands out from a wide head. There the skin
+  // steps outwards, or a line from the side meets skin behind it.
   const layers = columns(skin, ['z', 'y', 'x'], p => near(p) && p.z < 30);
-  const covers = (y, z) => [1, -1].some(s => (x => x.length && max(...x) - min(...x) > 1.5)(layers(z, eye.y + y).map(x => s * x).filter(x => x > 40)));
+  const covers = (y, z) => [1, -1].some(s => {
+    const [here, above] = [y, y + 1].map(h => layers(z, eye.y + h).map(x => s * x).filter(x => x > 40));
+    return here.length && above.length && max(...here) - min(...here, max(...above)) > 1.5;
+  });
   let top = ear.reduce((y, p) => max(y, p.y), ear.length ? -Infinity : 3);
-  for (let y = ceil(top); y < 18; y++) for (let z = -34; z < 24; z += 2) if (covers(y, z)) top = y;
+  for (let y = ceil(top); y < 18; y += .5) for (let z = -34; z < 24; z += 2) if (covers(y, z)) top = y;
   const half = side(6, eye.z - 30) || 68;
   return { eye, front, nose, side, ear, top, scale: clamp((half + 2.6) / 71, .82, 1.12) };
 }
