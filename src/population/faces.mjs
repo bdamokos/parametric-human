@@ -33,17 +33,20 @@ const NARROW = { female: [.25, -.055, .25], male: [.45, -.06, .25] };
 // How the averages move with the look of a person. Tightly curled dark hair takes
 // about half of what direct measurements found between Kenyans or African Americans
 // and white North Americans (Virdi 2019): a nose 8 to 9 mm wider and 3 to 4 mm
-// shorter, lips 4 to 6 mm higher each, eyes 3 mm longer. Eyes with a fold often have
-// a plain lid and lie further apart and less deep, and the nose is broader and flatter
-// than in white North Americans (Jayaratne 2014, Farkas 2005, Le 2002). The spread
-// stays as wide as everybody's.
+// shorter, lips 4 to 6 mm higher each, eyes 3 mm longer. In East and South East Asia
+// the root and bridge of the nose are lower and its wings wider than in white North
+// Americans, the cheekbones wider, and the eyes lie further apart and less deep under a
+// plainer lid (Jayaratne 2014, Farkas 2005, Le 2002). That holds for the people as a
+// whole, so `broad` goes to more of them than have the fold itself. The spread stays
+// as wide as everybody's.
 const LOOK = {
-  folded: { inner_fold: 1.35, lid_crease: -.8, lid_hood: .3, eye_depth: -.6, eye_distance: .4, eye_width: -.3, eye_tilt: .35, nose_root: -.6, nose_projection: -.35, nose_width: .45, brow_ridge: -.4, cheekbones: .35 },
+  broad: { nose_root: -.9, nose_bridge: -.55, nose_projection: -.5, nose_width: .5, nose_hump: -.4, eye_depth: -.75, eye_distance: .4, eye_opening: -.2, eye_tilt: .2, lid_crease: -.45, lid_hood: .2, brow_ridge: -.6, cheekbones: .5, mouth_projection: .3 },
+  folded: { inner_fold: 1.35, lid_crease: -.45, lid_hood: .2, eye_width: -.3, eye_tilt: .15 },
   coiled: { nose_width: .8, nose_length: -.5, nose_root: -.3, nose_wings: .3, lips: .8, lip_balance: .3, mouth_projection: .3, eye_width: .4 },
 };
-function meansOf(own, { folded, coiled }, weight) {
+function meansOf(own, look, weight) {
   const mean = { ...own };
-  for (const part of [folded && LOOK.folded, coiled && LOOK.coiled, weight]) for (const [name, by] of Object.entries(part || {})) mean[name] = (mean[name] ?? 0) + by;
+  for (const part of [...Object.keys(LOOK).map(name => look[name] && LOOK[name]), weight]) for (const [name, by] of Object.entries(part || {})) mean[name] = (mean[name] ?? 0) + by;
   return mean;
 }
 

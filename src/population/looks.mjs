@@ -40,16 +40,20 @@ export function checkLook(look) {
   return { tones, fair, coiled, folded };
 }
 
-// What four numbers from 0 to 1 make of a look: { tone: 1 to 5, fair, coiled, folded }.
+// What four numbers from 0 to 1 make of a look: { tone: 1 to 5, fair, coiled, folded, broad }.
+// Where the fold is frequent, many without it have the same low nose, wide cheekbones and black hair.
+const BROAD = 1.4;
 export function drawLook({ tones, fair, coiled, folded }, u, v, w, z) {
   let tone = 0, left = u * tones.reduce((sum, share) => sum + share, 0);
   while (tone < 4 && (left -= tones[tone]) >= 0) tone++;
   while (!tones[tone]) tone--;
   const light = v < fair * [1, .45, 0, 0, 0][tone], curls = w < coiled * [.02, .03, .15, .85, 1][tone];
+  const fold = folded * (light || curls ? .2 : 1);
   return {
     tone: tone + 1,
     ...light && { fair: true },
     ...curls && { coiled: true },
-    ...z < folded * (light || curls ? .2 : 1) && { folded: true },
+    ...z < fold && { folded: true },
+    ...z < BROAD * fold && { broad: true },
   };
 }

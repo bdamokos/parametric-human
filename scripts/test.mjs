@@ -17,7 +17,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, homedir, loadavg, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { differences } from './test/looks.mjs';
@@ -144,7 +144,7 @@ function run(unit) {
       clearInterval(watch);
       groups.delete(child);
       const lines = existsSync(out + '.lines') ? readFileSync(out + '.lines', 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
-      const failed = lines.filter(line => line.failed), result = { unit, hung, seconds: (Date.now() - from) / 1000, tests: lines.filter(line => !line.nesting).map(({ name, seconds, skipped, failed }) => ({ name, seconds, skipped, failed })), failed };
+      const failed = lines.filter(line => line.failed), result = { unit, hung, seconds: (Date.now() - from) / 1000, tests: lines.filter(line => !line.nesting).map(({ name, seconds, skipped, known, failed }) => ({ name, seconds, skipped, known, failed })), failed };
       if (hung) failed.push({ name: only ?? file, message: `hung: stopped after ${minutes(waited)} in which no test finished. ${ended().length ? 'The last one before: ' + ended().at(-1) : 'None had finished before'}` });
       else if (status !== 0 && !failed.length) failed.push({ name: file, message: `stopped with ${signal ?? 'status ' + status}\n` + errors });
       if (existsSync(out + '.trace')) Object.assign(result, traced(unit, JSON.parse(readFileSync(out + '.trace', 'utf8')), result));
@@ -158,7 +158,7 @@ function traced(unit, trace, { tests, seconds }) {
   for (const path of trace.reads.map(short)) if (!path.includes('node_modules/')) reads[path] = content(path);
   // Code that changed under our feet, or that asks for modules by a computed name, says nothing for later.
   const steady = Object.keys(used).every(path => new Code(root).module(path).whole === code.module(path).whole);
-  const pass = { file: unit.file, setting, used, reads, seconds, memory: Math.round(trace.memory), clock: trace.clock, tests: tests.map(({ name, seconds, skipped }) => ({ name, seconds, skipped })) };
+  const pass = { file: unit.file, setting, used, reads, seconds, memory: Math.round(trace.memory), clock: trace.clock, tests: tests.map(({ name, seconds, skipped, known }) => ({ name, seconds, skipped, known })) };
   return { pass, each: trace.each, lasting: steady && !trace.opaque && !code.blind(used) };
 }
 
@@ -259,14 +259,24 @@ function tellLooks(list) {
 
 // Names what was left out and why. True if a full run lacks figures that a build makes.
 function tellSkipped(results, missing) {
-  const tests = results.flatMap(({ unit, file = unit.file, tests }) => tests.map(test => ({ ...test, id: file + ' › ' + test.name }))), skipped = tests.filter(test => test.skipped), seen = new Set(tests.map(test => test.id)), why = new Map();
+  const tests = results.flatMap(({ unit, file = unit.file, tests }) => tests.map(test => ({ ...test, id: file + ' › ' + test.name }))), skipped = tests.filter(test => test.skipped && test.skipped !== 'known fault'), seen = new Set(tests.map(test => test.id)), why = new Map();
   for (const { skipped: reason } of skipped) why.set(reason, (why.get(reason) ?? 0) + 1);
   if (skipped.length) console.log(`\n${skipped.length} skipped: ${[...why].sort((a, b) => b[1] - a[1]).map(([reason, n]) => reason + (why.size > 1 ? ` (${n})` : '')).join(', ')}`);
-  if (mode !== 'all' || !bases || words.length) return false;
+  const twins = [...new Set(tests.map(({ id }) => id).filter((id, i, ids) => ids.indexOf(id) !== i))];
+  if (twins.length) console.log(`\nTwo tests of a file with one name are run and timed as one. Rename:\n  ${twins.slice(0, 12).join('\n  ')}`);
+  if (mode !== 'all' || !bases || words.length) return twins.length > 0;
   const lost = Object.entries(timings).flatMap(([file, { slow }]) => Object.keys(slow).map(name => file + ' › ' + name)).filter(id => !seen.has(id));
   if (lost.length) console.log(`\nIn tests/timings.json, but not found any more:\n  ${lost.slice(0, 12).join('\n  ')}${lost.length > 12 ? `\n  and ${lost.length - 12} more` : ''}`);
   if (missing.length) console.log(`\nNot the whole suite: ${bases} has no ${missing.join(', ')}. The build makes ${missing.length === 1 ? 'it' : 'them'}.`);
-  return missing.length > 0;
+  return missing.length + twins.length > 0;
+}
+
+// Names the known faults that showed. A full run without failures also tells which of known.mjs did not.
+async function tellKnown(results, full) {
+  const shown = new Set(results.flatMap(({ tests }) => tests.flatMap(({ known = [] }) => known))), list = here('tests/support/known.mjs');
+  if (shown.size) console.log(`\nknown faults: ${shown.size}\n  ${[...shown].join('\n  ')}`);
+  const gone = full && existsSync(list) ? (await import(pathToFileURL(list))).faults.map(([, , fault]) => fault).filter(fault => !shown.has(fault)) : [];
+  if (gone.length) console.log(`\nIn tests/support/known.mjs, but did not show. Repaired? Then delete the line:\n  ${gone.join('\n  ')}`);
 }
 
 // Every module must at least load: a broken one can break a user before any test meets it.
@@ -408,6 +418,7 @@ else if (mode === 'run') {
   if (flags.record && mode === 'fast') chooseQuick(results);
   // Half a run knows half the times.
   else if (flags.record && !failures.some(({ lost }) => lost)) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
+  if (mode !== 'fast') await tellKnown([...results, ...same.map(unit => found.get(unit))], mode === 'all' && bases && !words.length && !missing.length && !failures.length);
   console.log(`\n${failures.length ? '✖ ' + plural(failures.length, 'failure') : incomplete ? '✖ incomplete, no failures' : '✔ no failures'}: ${plural(count(results), 'test')} passed now, ${count(same.map(unit => found.get(unit)))} earlier on the same code, in ${minutes((Date.now() - began) / 1000)}.`);
   process.exitCode = failures.length || incomplete ? 1 : 0;
 } else {

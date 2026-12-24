@@ -1,6 +1,6 @@
 # Dressing a figure
 
-Give `assembleHuman` a list of IDs or objects with an `id`. Set `color` and, on pieces with contrast details, `trim` using Three.js colours. Use `surfaceY` to ground the soles.
+Give `assembleHuman` a list of IDs or objects with an `id`. Set `color` and, on pieces with contrast details, `trim` using Three.js colours. With a `color` alone, the trim is a darker or lighter tone of it, and jeans keep their gold thread. Use `surfaceY` to ground the soles.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -69,7 +69,9 @@ The solver uses [extended position-based dynamics](https://mmacklin.com/xpbd.pdf
 
 Fabric controls both the finish and the mechanics. For example, the linen hangs with less bending resistance than the canvas. The [material presets](../src/wardrobe/cloth-settle.mjs) are estimates. Predicting how a particular bolt of fabric will hang would require [measurements of bending and stretching](https://jamesobrien.com/papers/Wang-DDE-2011-08/index.html).
 
-The Oxford, camp and western shirts, cardigan, denim and field jackets, wide-leg trousers, cargo trousers and rear of the jeans have open pocket bags with sewn returns. Other welt and flap details can be decorative. Pocket openings follow the fabric during posing. The library does not automatically place hands inside or simulate loose objects in the bags.
+The Oxford, camp and western shirts, cardigan, denim and field jackets, wide-leg trousers, cargo trousers and rear of the jeans have open pocket bags with sewn returns. Other welt and flap details can be decorative. Pocket openings follow the fabric during posing. Loose objects in the bags are not simulated.
+
+The front pockets of jeans, chinos, pleated and cargo trousers, joggers and Bermuda shorts, the side pockets of the peacoat and blazer and the pouch of the hoodie take [the wearer’s hands](solvers.md#hands-in-pockets). They open when a hand goes in and lie flat otherwise.
 
 ### Animation
 

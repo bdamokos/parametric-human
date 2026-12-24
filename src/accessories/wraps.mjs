@@ -1117,13 +1117,13 @@ function lapelPin(context) {
   });
 }
 
-const dressed = { measure: dressedSurfaces };
+const dressed = { measure: dressedSurfaces }, sided = { ...dressed, options: ['side'] };
 export const parts = {
   knit_scarf: part('knit_scarf', ['neck'], knitScarf, dressed),
-  neckerchief: part('neckerchief', ['neck'], neckerchief, dressed),
+  neckerchief: part('neckerchief', ['neck'], neckerchief, sided),
   belt: part('belt', ['waist'], belt, dressed),
-  brooch: part('brooch', ['chest'], brooch, dressed),
-  lapel_pin: part('lapel_pin', ['chest'], lapelPin, dressed),
+  brooch: part('brooch', ['chest'], brooch, sided),
+  lapel_pin: part('lapel_pin', ['chest'], lapelPin, sided),
 };
 const scarf = { at: 'neck_01', offset: [0, -.115, .06], az: 14, el: 4, height: .46 };
 export const catalog = [
