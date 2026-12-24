@@ -14,8 +14,10 @@ const route = planFootsteps({
 });
 const report = assessRoute(human.skeleton, route); // margins and knee effort, step by step
 
-// In your render loop, after human.setPose(...): writes the joints for this moment.
-evaluateLocomotionPose(human.skeleton, route, Math.min(seconds, route.duration));
+// Call this in your render loop, after human.setPose(...): it writes the joints for this moment.
+function walk(seconds) {
+  evaluateLocomotionPose(human.skeleton, route, Math.min(seconds, route.duration));
+}
 ```
 
 `human` is a [loaded figure](../README.md). Positions are world metres with Y up, and the walk starts where `startPos` says, by default at the origin. The solver places the pelvis itself, so leave `human.root` where it is. Any second can be posed in any order, for scrubbing and for offline frames.
@@ -91,8 +93,10 @@ const rail = planHandrail({
   points: [[.36, .9, .65], [.36, 1.07, 1], [.36, 1.75, 2.16], [.36, 1.75, 2.56]],
 });
 
-// In your render loop, straight after evaluateLocomotionPose:
-evaluateHandrail(human.skeleton, rail, seconds);
+// Straight after evaluateLocomotionPose, for the same second.
+function holdRail(seconds) {
+  evaluateHandrail(human.skeleton, rail, seconds);
+}
 ```
 
 Up a stair the hand reaches ahead, holds while the body climbs after it and moves on before the elbow is far behind, once for every two steps of an even climb. Down a stair and on the level, someone sure of foot lets a loose hand run along the rail, a little ahead of the body, and someone who needs the rail holds on. Downwards the rail falls away ahead, so the holds are shorter and more frequent.
