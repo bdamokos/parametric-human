@@ -12,11 +12,12 @@
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
 - Pupils rest at 36% of the visible iris (4.1 mm), as in a lit room
 - Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
-- Brows sit level at rest, stay at LOD1 and move the forehead. The Duchenne smile lifts the cheeks and narrows the eyes
+- Brows sit level at rest, stay at LOD1 and move the forehead.
 - Offline renderers get glass, iris and tear layers through `mesh.userData.film`
 - Soft shadow edges in the studio lights, without a weave of dots on skin
 - Speech, gaze, gestures and ambient motion can share a figure through a channel mixer with smooth, seekable hand-over
-- Raised brows and smiles read as intended, and a smile can last through speech
+- Raised brows read as intended, and a smile can last through speech
+- Smiles and laughs move the whole face, from the lids to the chin. A laugh has a target of its own, `expr_laugh`, and comes in bursts on the breath. See [smiles and laughs](docs/facial-expression.md#smiles-and-laughs)
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
 - Walks can vary from step to step and end in a living stance, and hands holding a phone tremble slightly
 - The same seed gives different idle motion than in 0.1.0

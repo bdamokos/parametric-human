@@ -475,7 +475,8 @@ export default {
       "expr_lower_lip_depress",
       "expr_cheek_puff_l",
       "expr_cheek_puff_r",
-      "expr_cheek_suck"
+      "expr_cheek_suck",
+      "expr_laugh"
     ]
   },
   "families": {

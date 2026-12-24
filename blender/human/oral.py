@@ -238,6 +238,24 @@ def behind(ctx):
     return ctx.oral.frame(points[np.concatenate([p[4] for p in parts]) < .45])
 
 
+def bite(ctx):
+    """Points of the teeth and gums of the upper and of the lower jaw."""
+    arch = arches(ctx, False)
+    parts, points = gums(ctx, arch)
+    shift = len(parts[0][0])
+    sheets = points[:shift], points[shift:]
+    return [ctx.oral.frame(np.concatenate((arch[jaw]['points'], sheet))) for jaw, sheet in zip((1, -1), sheets)]
+
+
+def carry(ctx, weights, points):
+    """Where points fixed to the lower jaw go under these weights."""
+    turns = [(w, *ctx.oral.jaw[name]) for name, w in weights.items() if w and name in ctx.oral.jaw]
+    angle, shift = sum(w*a for w, a, _ in turns), sum(w*np.asarray(s) for w, _, s in turns)
+    c, s = np.cos(angle), np.sin(angle)
+    y, z = (points[:, 1:]-ctx.oral.edge[1:]).T
+    return np.column_stack((points[:, 0], c*y-s*z+ctx.oral.edge[1]+shift[0], s*y+c*z+ctx.oral.edge[2]+shift[1]))
+
+
 def throat(scale):
     """Soft palate with its uvula, the arches beside it and the wall behind."""
     points, quads, colour, down = [], [], [], []
