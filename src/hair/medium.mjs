@@ -178,7 +178,11 @@ function partingOf(spec) {
   };
   return { part, offCentre, beside };
 }
-const scalpOf = spec => () => partedCover(hairlineCover(hairlineHeight), partingOf(spec).beside);
+// Where hair is tucked back, its roots follow the ear itself.
+const scalpOf = spec => ({ figure, fit }) => {
+  const near = spec.tuck && skinOf(figure, fit).outline;
+  return partedCover(hairlineCover(near ? a => sin(a) * spec.tuck > 0 ? near(a) : hairlineHeight(a) : hairlineHeight), partingOf(spec).beside);
+};
 
 // One cut. `spec` is
 //   part      sideways offset of the parting at the front, as a share of the head
@@ -373,14 +377,14 @@ function cut(spec, levels) {
       // Under curtain bangs it starts where they cover it, or at the hairline.
       if (spec.fringe && i % 3) {
         h = lerp(.08, .78, (i + random()) / count);
-        for (a = lerp(.74, .14, smoothstep(h, .08, .72)) + .34 * random() ** 1.4; a < 1.4 && h < hairlineHeight(spec.tuck * a) + .02;) a += .02;
+        for (a = lerp(.86, .24, smoothstep(h, .08, .72)) + .34 * random() ** 1.2; a < 1.4 && h < hairlineHeight(spec.tuck * a) + .02;) a += .02;
       }
       // Over the ear they lie on one another down to the shell, not in one line.
       const swept = .75 + .25 * random(), least = above + .11 * random() ** 1.5, half = 4 + 5 * random(), { uv, colors } = crown.cards, start = colors.length / 3;
       crown.cards.ribbon(low ? 4 : 9, i % 6 === 5 ? 3 : i % 6 === 4 ? 2 : i % 2, t => {
         const turn = a + swept * t, p = offset(dir(spec.tuck * turn, Math.max(h - .05 * t, least * smoothstep(turn, 1.25, 1.55))), low ? 5.8 + 2 * smoothstep(t, 0, .4) : 2.5 + 5.3 * smoothstep(t, 0, .3));
         const n = p.clone().sub(centre).normalize(), up = v(0, 1, 0).addScaledVector(n, -n.y).normalize();
-        return u => p.clone().addScaledVector(up, half * (.12 + .88 * smoothstep(t, 0, .3)) * u);
+        return u => p.clone().addScaledVector(up, half * (.06 + .94 * smoothstep(t, 0, .45)) * u);
       });
       // Their roots show, one behind the other. They are no darker than the rest.
       for (let k = start; k < colors.length / 3; k++) {

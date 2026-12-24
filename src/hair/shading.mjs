@@ -51,10 +51,15 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
 
 // Hair casts shadows on itself at a scale far below the texels of a shadow
 // map. Its own depth shading covers that. Take only occluders that stand well
-// clear of the strand from the map, such as the head or a hat.
+// clear of the strand from the map, such as the head or a hat. Light that grazes
+// the hair passes through more of it, which would show as patches with hard edges.
 const shadow = ShaderChunk.shadowmap_vertex.replace(
   'vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;', match => match + `
-      vDirectionalShadowCoord[ i ].z -= .04 * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) );`);
+      {
+        vec3 along = vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z );
+        float steep = length( along ), graze = 1.0 - abs( dot( along, shadowWorldNormal ) ) / max( steep, 1e-6 );
+        vDirectionalShadowCoord[ i ].z -= ( .04 + .08 * graze ) * steep;
+      }`);
 
 // Light also filters through the hair that casts a shadow, the more the lighter
 // it is.
@@ -360,7 +365,7 @@ export function shade(parts, { centre, radii }, light = 0) {
   }
   const around = [0, 1, nx, nx + 1, layer, layer + 1, layer + nx, layer + nx + 1], aims = new Float32Array(3 * ways), slants = new Float32Array(ways), view = new Float32Array(wide);
   directions.forEach((d, m) => { aims.set(d, 3 * m); slants[m] = 1 + .5 * d[1]; });
-  const deep = shadeOf(light), backing = 1 - .65 * light, cards = parts.some(part => part.uv);
+  const deep = shadeOf(light), backing = 1 - .8 * light, rooted = 1 - .5 * light, cards = parts.some(part => part.uv);
   const n = new Vector3(), g = new Vector3(), t = new Vector3();
   // Turns the normal at a point `out` of the groom, by its own share, and
   // returns how much light reaches it.
@@ -425,7 +430,8 @@ export function shade(parts, { centre, radii }, light = 0) {
       // Light goes through fair hair: what shows between its strands is not black.
       const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .85 : cards && !uv ? .6 * light : 0, min(1, 1.25 * seen));
       const value = deep + (1 - deep) * open;
-      for (let j = a; j < a + 3; j++) colors[j] = value * (uv || backing === 1 ? colors[j] : colors[j] ** backing);
+      // So are its roots.
+      for (let j = a; j < a + 3; j++) colors[j] = value * (light ? colors[j] ** (uv ? colors[j] < 1 ? rooted : 1 : backing) : colors[j]);
     }
     if (!uv && !(part.bind?.[0] >= 0)) outward(p, triangles, normals);
   });

@@ -143,8 +143,8 @@ function mass(hair, fit, low, depth, shade, relief) {
   hair.row(1, () => place(fit, 0, 0, depth(0, 0)), true, () => shade);
   // At the temples and behind the ears only the nap and the follicles show.
   // Nor does it reach the measured hairline, where fine tufts take over.
-  const { outline } = hair.cards ? scalpOf(fit.figure, fit) : {}, near = turn => outline ? Math.acos(min(.98, outline(turn) + .1)) / Math.acos(hairlineHeight(turn)) : 1;
-  const end = angle => min(near(tau - angle), reach(angle)), reach = angle => { const a = min(angle, tau - angle); return .93 - (hair.cards ? .13 * max(templeTurn(a), behindEar(a)) + (low ? .07 * smoothstep(a, 2.4, 2.9) : 0) : 0); };
+  const { outline } = hair.cards ? scalpOf(fit.figure, fit) : {}, near = turn => outline ? Math.acos(min(.98, outline(turn) + .15)) / Math.acos(hairlineHeight(turn)) : 1;
+  const end = angle => min(near(tau - angle), reach(angle)), reach = angle => { const a = min(angle, tau - angle); return .93 - (hair.cards ? max(.21 * templeTurn(a), .13 * behindEar(a)) + (low ? .07 * smoothstep(a, 2.4, 2.9) : 0) : 0); };
   // The neck slides under the lower edge at the back.
   const least = (angle, k) => 2.5 + (low ? 4 * smoothstep(min(angle, tau - angle), 2.2, 2.7) * smoothstep(k / rows, .5, .8) : 0);
   for (let k = 1; k <= rows; k++) {
@@ -910,11 +910,11 @@ const twistOut = defineStyle('twist_out', ({ crown, fit, low, figure }) => {
   coils(crown, fit, low, generator(227), {
     depth(turn, t) {
       const d = direction(turn, t);
-      return (50 + 20 * abs(d.x) + 10 * max(0, -d.z) - 6 * max(0, d.z)) * smoothstep(1 - t, 0, .17) ** .6;
+      return (50 + 20 * abs(d.x) + 10 * max(0, -d.z) - 6 * max(0, d.z)) * smoothstep(1 - t, 0, lerp(.21, .34, smoothstep(cos(turn), .1, .9))) ** .75;
     },
-    count: 300, radius: 6, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .52, bands: 3, tufts: 2200, tuft: .85, mixed: .6, shade: .3, bed: .88,
+    count: 300, radius: 6, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .52, bands: 3, tufts: 2200, tuft: .85, mixed: .6, shade: .34, bed: .84,
   });
-  coilyEdge(crown, fit, low, { count: 2400, depth: 30 });
+  coilyEdge(crown, fit, low, { count: 3600, depth: 30, wide: .5 });
   clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
 }, coily);
 
