@@ -313,7 +313,8 @@ function phrasing(sounds) {
 export function planSpeech(segments, { effort = 'normal', notation = 'ipa' } = {}) {
   if (!Array.isArray(segments)) throw new TypeError('Expected a list of timed sounds');
   const chosen = effortOf(effort), sounds = soundsOf(segments, notation);
-  const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }, run) => lips ? Infinity : vowel ? max(QUICK, run) : teeth ? max(HISS, .5 * (end - start)) : Infinity });
+  // Clear speech blends less, but the lips don't move faster for it.
+  const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], max(1, chosen.slow), CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }, run) => lips ? Infinity : vowel ? max(QUICK, run) : teeth ? max(HISS, .5 * (end - start)) : Infinity });
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
   const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07, { room: ({ vowel, start, end }) => vowel ? max(.05, .5 * (end - start)) : Infinity });
   return {
