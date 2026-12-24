@@ -262,11 +262,13 @@ function tellSkipped(results, missing) {
   const tests = results.flatMap(({ unit, file = unit.file, tests }) => tests.map(test => ({ ...test, id: file + ' › ' + test.name }))), skipped = tests.filter(test => test.skipped), seen = new Set(tests.map(test => test.id)), why = new Map();
   for (const { skipped: reason } of skipped) why.set(reason, (why.get(reason) ?? 0) + 1);
   if (skipped.length) console.log(`\n${skipped.length} skipped: ${[...why].sort((a, b) => b[1] - a[1]).map(([reason, n]) => reason + (why.size > 1 ? ` (${n})` : '')).join(', ')}`);
-  if (mode !== 'all' || !bases || words.length) return false;
+  const twins = [...new Set(tests.map(({ id }) => id).filter((id, i, ids) => ids.indexOf(id) !== i))];
+  if (twins.length) console.log(`\nTwo tests of a file with one name are run and timed as one. Rename:\n  ${twins.slice(0, 12).join('\n  ')}`);
+  if (mode !== 'all' || !bases || words.length) return twins.length > 0;
   const lost = Object.entries(timings).flatMap(([file, { slow }]) => Object.keys(slow).map(name => file + ' › ' + name)).filter(id => !seen.has(id));
   if (lost.length) console.log(`\nIn tests/timings.json, but not found any more:\n  ${lost.slice(0, 12).join('\n  ')}${lost.length > 12 ? `\n  and ${lost.length - 12} more` : ''}`);
   if (missing.length) console.log(`\nNot the whole suite: ${bases} has no ${missing.join(', ')}. The build makes ${missing.length === 1 ? 'it' : 'them'}.`);
-  return missing.length > 0;
+  return missing.length + twins.length > 0;
 }
 
 // Every module must at least load: a broken one can break a user before any test meets it.
