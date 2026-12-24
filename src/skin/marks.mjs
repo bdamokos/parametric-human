@@ -32,7 +32,7 @@ const within = (lobes, x, y) => {
 };
 
 // `out` holds melanin, blood, vein, height in metres, gloss, lost pores and lost colour of the hairs.
-const put = (out, share, { melanin = 0, blood = 0, vein = 0, height = 0, gloss = 0, plain = 0 }) => {
+export const put = (out, share, { melanin = 0, blood = 0, vein = 0, height = 0, gloss = 0, plain = 0 }) => {
   out[0] += share * melanin;
   out[1] += share * blood;
   out[2] = max(out[2], share * vein);
@@ -279,7 +279,7 @@ export function flatten({ point, n, x, y }, p, normal, facing, reach, stretch = 
   return [k * u, k * v];
 }
 
-const item = (frame, { reach, paint, stretch }) => ({
+export const item = (frame, { reach, paint, stretch }) => ({
   point: frame.point, n: frame.n,
   spots: [[frame.point.x, frame.point.y, frame.point.z, .001 * reach]],
   paint(p, normal, out) {

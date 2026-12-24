@@ -1,6 +1,7 @@
 // Face, hair, colouring and clothes for a sampled person. Surveys give the shares
 // of beards, glasses and bags. The rest are plausible choices, made anew for
 // every id and seed.
+import { chestOf } from './chests.mjs';
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { speakingOf } from './speaking.mjs';
 import { drawLook, lookOf } from './looks.mjs';
@@ -151,7 +152,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
   // One stream for each kind of trait, so that a change to one leaves the others as they are.
-  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds] = [1, 2, 3, 4].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
+  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds, trunk] = [1, 2, 3, 4, 5].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
   const deal = (stream, own) => nth === undefined ? own : (mixSeed(seed, stream) / 2 ** 32 + nth * (Math.sqrt(5) - 1) / 2) % 1;
   const { tone, fair, coiled, folded, broad } = look ?? drawLook(lookOf('europe'), random(), random(), random(), kinds());
   const { hair: black, eyes: dark } = COLOURING[3], colours = { ...COLOURING[tone - 1], ...broad && tone < 4 && { hair: black, eyes: dark }, ...fair && FAIR };
@@ -184,6 +185,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
 
   const origin = { folded, broad, coiled: coiled && tone > 2 };
   const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);
+  const { chest, uneven: larger } = chestOf(sex, age, dimensions?.bmi, trunk);
   const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
   const merged = { ...face, ...kind.face };
   if (merged.eye_opening - merged.brow_ridge > .8) merged.eye_opening = +(merged.brow_ridge + .8).toFixed(2);
@@ -210,5 +212,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
   const nails = nailsOf({ sex, age }, hash ^ 0x2a11);
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }
