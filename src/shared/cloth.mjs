@@ -156,7 +156,7 @@ const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].inc
 const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
 
 // Clothes that have nothing to settle between them.
-const fitted = { cut: new Map(), prepare() {}, settle() {}, settled: () => true, shade() {}, stands: () => false, hold() {}, resume() {}, restore() {}, ask() {}, * ahead() {}, again: () => fitted };
+const fitted = { cut: new Map(), prepare() {}, * measure() {}, settle() {}, settled: () => true, shade() {}, stands: () => false, hold() {}, resume() {}, restore() {}, ask() {}, * ahead() {}, again: () => fitted };
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
