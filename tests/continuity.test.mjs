@@ -13,7 +13,7 @@ import { glance, towards } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import {
-  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPocketHands, createPortraitAttention,
+  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPocketHands, createPortraitAttention, createTouch,
   evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose,
   fitDriver, fitRider, groundCobbles, groundStairs, planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail,
   planInspection, planKerb, planPassenger, planPropel, planPush, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive,
@@ -142,6 +142,20 @@ test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES && 'set
     smooth(JSON.stringify(options), t => (motion.sample(t), figure.root.updateMatrixWorld(true),
       Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: 2, step: 1 / 30, ...touching });
   }
+  figure.dispose();
+});
+
+// One hand holds the collar, the other lies on its arm.
+test('hands on the body are continuous', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { build: 'lean', wardrobe: ['oxford_shirt', 'peacoat', 'chinos'] });
+  const plan = createTouch(figure).plan([
+    // A coat settles again under a raised arm, and the hanging arm on it.
+    { place: 'collar', using: 'pinch', hold: .8 },
+    { hand: 'left', place: 'forearm', using: 'palm', start: .3, hold: .5 },
+  ]);
+  const hands = joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name));
+  smooth('touches', t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
+    Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: 1 / 30, ...touching });
   figure.dispose();
 });
 

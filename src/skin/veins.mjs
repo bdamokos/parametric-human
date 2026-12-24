@@ -40,6 +40,9 @@ function arm(surface, side, next, lines) {
   const basilic = [[2.5 + .15 * next(), -44], [2.25, -56], [2, -78], [1.78, -100], [1.5, give(-124, 12)], [1.2, -140], [.95, -146], [.7, -128]].map(([t, a]) => [t, a + turn[1]]);
   add(give(1.75, .3) * lerp(.85, 1.15, share), give(1.3, .5), cephalic, { ends: [.02, .3], rank: .25 * next() });
   add(give(1.7, .3) * lerp(1.15, .85, share), give(1.4, .5), basilic, { ends: [.02, .3], rank: .35 * next() });
+  // Two that cross the back of the forearm on their way to the trunks.
+  if (chance(.8)) add(give(1.5, .3), give(1.2, .4), [[2.06, give(12, 6)], [1.86, give(18, 8)], [1.66, give(38, 12)], [1.46, give(66, 12)], [1.24, 100 + turn[0]], [1.05, 124 + turn[0]]], { ends: [.12, .3], stray: 7, rank: .45 * next() });
+  if (chance(.7)) add(give(1.35, .3), give(1.3, .4), [[2.02, give(-24, 7)], [1.8, give(-34, 9)], [1.58, give(-58, 12)], [1.36, give(-92, 12)], [1.18, -126 + turn[1]]], { ends: [.14, .3], stray: 7, rank: .2 + .5 * next() });
   // The bridge in front of the elbow, as one line or as a fork.
   const low = give(1.22, .07);
   if (chance(.6)) add(1.8, give(1.2, .4), [[low, 128 + turn[0]], [low - .13, 165], [low - .27, 200], [.88, 214 + turn[1]]], { ends: [.05, .25], rank: .3 * next() });
@@ -63,7 +66,7 @@ function arm(surface, side, next, lines) {
   // Back of the hand, in units of its length and millimetres towards the thumb.
   // A vein comes up between every two fingers, they join in twos and threes, and
   // an arch collects them.
-  const net = (radius, depth, knots, { stray = 1.6, ends = [0, 0], rank = next() } = {}) => {
+  const net = (radius, depth, knots, { stray = 2.3, ends = [0, 0], rank = next() } = {}) => {
     const points = wind(([t, x]) => place([t, 0, x]), knots, next, stray);
     if (points.length > 2) lines.push({ points, radius, depth, ends, rank, phase: 20 * next() });
   };
@@ -74,14 +77,17 @@ function arm(surface, side, next, lines) {
   const feet = heads.map(x => lerp(centre, x, .74) + give(0, 5));
   // Two that share a foot make a Y.
   for (let i = 1; i < 5; i++) if (chance(.45)) feet[i] = feet[i - 1] - 1.2;
-  net(give(1.35, .3), give(1.1, .4), [0, .25, .5, .75, 1].map(k => {
+  // In some hands the arch is open on one side.
+  const open = chance(.55) ? 0 : chance(.5) ? .45 : -.45;
+  net(give(1.35, .4), give(1.1, .4), [0, .25, .5, .75, 1].map(q => {
+    const k = open > 0 ? open + q * (1 - open) : q * (1 + open);
     const x = lerp(feet[0], feet[4], k);
     return [arch(x) + give(0, .045), x];
   }), { ends: [.08, .08], rank: .55 * next() });
   heads.forEach((x, i) => {
-    if (chance(.12)) return;
+    if (chance(.22)) return;
     const y = feet[i], top = give(2.9, .04), low = arch(y);
-    net(give(1.15, .3), give(1.1, .45), [[top, x + give(0, 1.5)], [lerp(top, low, .35), lerp(x, y, .25) + give(0, 2.5)], [lerp(top, low, .7), lerp(x, y, .75) + give(0, 2.5)], [low, y]], { ends: [.12, 0], rank: .1 + .6 * next() });
+    net(give(1.15, .45), give(1.1, .45), [[top, x + give(0, 1.5)], [lerp(top, low, .35), lerp(x, y, .25) + give(0, 2.5)], [lerp(top, low, .7), lerp(x, y, .75) + give(0, 2.5)], [low, y]], { ends: [.12, 0], rank: .1 + .6 * next() });
     // Its two roots run beside the knuckles.
     for (const way of [-1, 1]) if (chance(.6)) net(.7, give(1.2, .4), [[top + .12, x + way * give(6, 1.5)], [top + .04, x + way * 3], [top - .06, x + give(0, 1)]], { ends: [.4, .1], stray: .6, rank: .4 + .6 * next() });
   });
@@ -131,7 +137,7 @@ export function veinLines(surface, { amount, seed }) {
 }
 
 /** One item of paint per vein, for `skinLayers`. `raise` is the height of a large vein in millimetres. */
-export function paintVeins(surface, { amount, seed, raise }) {
+export function paintVeins(surface, { amount, seed, raise, clear = 1 }) {
   return veinLines(surface, { amount, seed }).map(({ points, radius, depth, ends, show, phase }) => {
     const n = points.length, x = new Float64Array(3 * n), length = new Float64Array(n);
     points.forEach((p, i) => {
@@ -146,7 +152,7 @@ export function paintVeins(surface, { amount, seed, raise }) {
       const t = l / total, wave = .5 + .28 * sin(l / .023 + phase) + .22 * sin(l / .009 + 1.7 * phase);
       return (taper[0] ? smooth(0, taper[0], t) : 1) * (taper[1] ? smooth(1, 1 - taper[1], t) : 1) * (.6 + .4 * wave);
     };
-    const strong = show * min(1, .45 + .4 * radius) * exp(-.16 * depth), high = show * .001 * raise * min(1.25, radius / 1.6) * exp(-.35 * max(0, depth - .8)) * thin;
+    const strong = clear * show * min(1, .45 + .4 * radius) * exp(-.16 * depth), high = show * .001 * raise * min(1.25, radius / 1.6) * exp(-.35 * max(0, depth - .8)) * thin;
     return {
       spots: points.map((p, i) => [p.x, p.y, p.z, far + (i + 1 < n ? length[i + 1] - length[i] : 0)]),
       paint(p, normal, out, near) {

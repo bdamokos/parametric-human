@@ -115,9 +115,10 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
     // The lips part along a line, and share the skin around the corners.
     const blend = .02 + .16 * smooth(0, 7, abs(chart.d[v]));
     top[v] = smooth(-blend, blend, chart.up[v]);
-    // A face at rest stays as it is, also where its skin is thinner.
+    // A face at rest stays as it is, also where its skin is thinner. Only the
+    // thin chin of a small child keeps off the gums that would show through it.
     const room = wall(v, rest[3 * v], rest[3 * v + 2]) - SKIN - rest[3 * v + 1];
-    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(27, 17, chart.d[v]) * (room < FLESH ? room : FLESH);
+    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(27, 17, chart.d[v]) * min(FLESH, maps.spaced ? max(1.2, room) : room);
   }
   const position = mesh.geometry.attributes.position;
   const { uv1 } = mesh.geometry.attributes, distance = new Float32Array(uv1.count);
@@ -242,8 +243,10 @@ export function solveLips(level, weights, jaw, maps) {
     up[1][j] = held[j] * min(12, h + .15 - profile[crest + 2]);
   }
   for (let j = 0; j < COLUMNS; j++) for (const side of [0, 1]) {
-    // The flesh behind a tucked lip gives way by itself.
-    for (let k = side && held[j] ? SEAM - 2 : 0; k < SEAM + 3; k++) {
+    // The flesh behind a tucked lip gives way by itself. So does the bottom of
+    // the shallow pocket behind a child's lip: were it to carry the lip along,
+    // the lower one would stand in front of the upper one.
+    for (let k = side && held[j] ? SEAM - 2 : maps.spaced ? 3 : 0; k < SEAM + 3; k++) {
       const q = slot(side, j, k), x = profile[q], a = profile[q + 1] + side * back[j], h = profile[q + 2] + up[side][j];
       const upper = inside(maps.upper, -1, x, a, h);
       if (upper && !(side && upper.away < upper.forward)) forward[side][j] = max(forward[side][j], min(6, upper.forward));
@@ -300,6 +303,14 @@ export function solveLips(level, weights, jaw, maps) {
     const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck + .2 * pursed * (1 - tuck);
     up[0][j] -= share * v;
     up[1][j] += (1 - share) * v;
+  }
+  // Over small teeth that stand apart one column closes more than the next, and
+  // the edges of the lips would run in waves.
+  if (maps.spaced && !tuck) for (const side of [0, 1]) {
+    const line = up[side].map((v, j) => profile[slot(side, j, SEAM) + 2] + v);
+    let calmer = line;
+    for (let pass = 0; pass < 3; pass++) calmer = calmer.map((v, j) => j && j < COLUMNS - 1 ? .25 * calmer[j - 1] + .5 * v + .25 * calmer[j + 1] : v);
+    calmer.forEach((v, j) => { up[side][j] += v - line[j]; });
   }
   const spread = 1 + .07 * max(...calm.map(abs));
   // A firm bite takes the lower lip under the edge of the teeth.

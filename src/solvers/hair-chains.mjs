@@ -74,7 +74,7 @@ export function createChainSolver(chains, {
   const h = substep, m = colliders.length;
   const many = k => new Float64Array(k * n);
   const targets = many(3), turns = many(4), positions = many(3), rotations = many(4);
-  const pos = many(3), prev = many(3), from = many(3), aim = many(3), load = many(3), tangent = many(3), was = many(4);
+  const pos = many(3), prev = many(3), from = many(3), aim = many(3), load = many(3), tangent = many(3), was = many(4), unspread = many(4);
   const rest = many(1), weight = many(1), fixity = many(1), spring = many(1), decay = many(1), bending = many(1);
   const taut = many(1), stay = many(1), keep = many(1), ease = many(1), curl = many(1);
   const free = new Uint8Array(n), lower = new Int32Array(n), upper = new Int32Array(n);
@@ -529,6 +529,20 @@ export function createChainSolver(chains, {
       rotations[b + 1] = aw * qy - ax * qz + ay * qw + az * qx;
       rotations[b + 2] = aw * qz + ax * qy - ay * qx + az * qw;
       rotations[b + 3] = aw * qw - ax * qx - ay * qy - az * qz;
+    }
+    // Hair to the side of a chain fans out where the chain folds. Spread the turn
+    // over the points on both sides of the fold.
+    unspread.set(rotations);
+    for (let i = 0; i < n; i++) {
+      const b = 4 * i;
+      if (!free[i]) continue;
+      let x = 0, y = 0, z = 0, w = 0;
+      for (const [k, share] of [[lower[i], 1], [i, 2], [upper[i], 1]]) {
+        const q = 4 * k, sign = share * (unspread[q] * unspread[b] + unspread[q + 1] * unspread[b + 1] + unspread[q + 2] * unspread[b + 2] + unspread[q + 3] * unspread[b + 3] < 0 ? -1 : 1);
+        x += sign * unspread[q]; y += sign * unspread[q + 1]; z += sign * unspread[q + 2]; w += sign * unspread[q + 3];
+      }
+      const size = Math.hypot(x, y, z, w);
+      rotations[b] = x / size; rotations[b + 1] = y / size; rotations[b + 2] = z / size; rotations[b + 3] = w / size;
     }
   }
 

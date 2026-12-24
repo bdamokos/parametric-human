@@ -98,3 +98,27 @@ for (const file of bases) test(file + ' long hair falls onto the shoulders and l
     human.dispose();
   }
 });
+
+// The atlas thins its hairs out over the last third of a card. Stretched over a
+// third of long hair that would leave spikes.
+test('the ends of long straight hair lie within centimetres of each other', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'long' });
+  const cards = human.lod[0].find(m => m.name.endsWith('_lengths_cards')), { uv } = cards.geometry.attributes, tips = [];
+  const at = i => cards.getVertexPosition(i, new Vector3());
+  for (let i = 0, start = 0; i <= uv.count; i++) {
+    if (i && i < uv.count && uv.getY(i) >= uv.getY(i - 1)) continue;
+    let tip = 0, whole = 0;
+    for (let k = start + 1; k < i; k++) {
+      if (uv.getY(k) === uv.getY(k - 1)) continue;
+      const step = at(k).distanceTo(at(k - 1)), share = (uv.getY(k) - Math.max(.7, uv.getY(k - 1))) / (uv.getY(k) - uv.getY(k - 1));
+      whole += step;
+      tip += step * Math.max(0, share);
+    }
+    if (whole > .2 && uv.getY(i - 1) > .95) tips.push(tip);
+    start = i;
+  }
+  tips.sort((a, b) => a - b);
+  assert.ok(tips.length > 100, tips.length + ' long cards');
+  assert.ok(tips[Math.floor(.9 * tips.length)] < .06, 'nine in ten thin out within ' + (1000 * tips[Math.floor(.9 * tips.length)]).toFixed(0) + ' mm');
+  human.dispose();
+});

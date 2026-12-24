@@ -17,6 +17,7 @@ import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
+import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
@@ -27,6 +28,7 @@ import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
+import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
@@ -146,6 +148,8 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   });
   for (const object of remove) object.removeFromParent();
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
+  const settled = library.settle?.({ root, bones, meshes }, meta, identity, release => cleanup.push(release));
+  if (settled) meta = settled;
   const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
   if (faced) [meta, identity[FACE]] = [faced, 1];
   const aged = applyAge({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
@@ -241,6 +245,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
     refinement?.update();
+    dents.get(figure)?.lift();
     const frame = shapeMouth(entry);
     if (!still) motion.restore();
     setWeights(meshes, frame);
@@ -267,10 +272,12 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
+      dents.get(figure)?.lift();
       const frame = shapeMouth(entry);
       const state = optics.update(entry);
       setWeights(meshes, frame);
       optics.afterPose({ gaze });
+      dents.get(figure)?.press();
       return state;
     };
     // Hair and accessories sit on the finished skin, clothes on the plain one.
@@ -314,6 +321,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       installed.push({ dispose: mouth.dispose });
     }
     roundHands(figure, skin);
+    for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) shareMorphs(mesh, release => cleanup.push(release));
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
