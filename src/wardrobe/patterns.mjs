@@ -22,6 +22,44 @@ export const waist = figure => worldPoint(figure.bones.spine_01).y + .012;
 // ends. At the back the cloth lies close.
 export const underNeck = z => MathUtils.lerp(.02, .045, MathUtils.smoothstep(z, -.02, .01));
 
+// Cloth cut on a breast that hangs over the skin below is folded in there as well.
+// Spread it up and down until it hangs in one layer. Returns how far each point
+// takes part, from 0 to 1, or nothing if the cloth has no fold.
+function unfold(points, index, strength) {
+  const part = new Float32Array(points.length), rings = new Map(), flat = [], over = [];
+  let found = false;
+  for (let f = 0; f < index.length; f += 3) {
+    const ids = [index[f], index[f + 1], index[f + 2]];
+    if (ids.some(i => strength[i] < .02)) continue;
+    flat.push(ids);
+    const [a, b, c] = ids.map(i => points[i]);
+    const [px, py, pz, qx, qy, qz] = [b.x - a.x, b.y - a.y, b.z - a.z, c.x - a.x, c.y - a.y, c.z - a.z], down = px * qz - pz * qx;
+    if (px * qy - py * qx > 0) continue;
+    over.push(ids);
+    // It faces down rather than to a side.
+    if (down < Math.abs(py * qz - pz * qy) || ids.some(i => strength[i] < .15)) continue;
+    for (const i of ids) part[i] = 1;
+    found = true;
+  }
+  if (!found) return null;
+  // Along with whatever else is turned over next to it.
+  for (let ring = 0; ring < 4; ring++) for (const ids of over.filter(ids => ids.some(i => part[i]))) for (const i of ids) part[i] = 1;
+  for (const ids of flat) ids.forEach((i, j) => {
+    if (!rings.has(i)) rings.set(i, new Set());
+    rings.get(i).add(ids[(j + 1) % 3]).add(ids[(j + 2) % 3]);
+  });
+  // The cloth around the fold gives way too, less and less.
+  for (let ring = 0; ring < 7; ring++) for (const [i, near] of [...rings]) for (const j of near) part[i] = Math.max(part[i], part[j] - .13);
+  for (let pass = 0; pass < 160; pass++) for (const [i, near] of rings) {
+    if (!part[i]) continue;
+    let y = 0;
+    for (const j of near) y += points[j].y;
+    points[i].y += .7 * Math.min(1, 2 * part[i]) * MathUtils.smoothstep(strength[i], .02, .4) * (y / near.size - points[i].y);
+  }
+  for (const i of rings.keys()) part[i] *= MathUtils.smoothstep(strength[i], .02, .4);
+  return part;
+}
+
 // Tension across a shirt bridges the centre of the chest and lets the
 // fabric fall towards the waist. Fit a sloping envelope to this particular
 // torso, then relax the panel without moving its seams or sleeves.
@@ -37,15 +75,19 @@ export function drapeFront(figure, geometry, inset, tension) {
   const curve = x => 1.25 * x ** 2 + 44 * x ** 4;
   const centre = panel.filter(j => Math.abs(points[j].x) <= .71 * width)
     .map(j => ({ y: points[j].y, z: points[j].z + curve(points[j].x) }));
-  const heights = panel.map(i => {
-    const p = points[i];
+  const envelope = p => {
     let h = -Infinity;
     for (const q of centre) {
       const dy = (p.y - q.y) / .068;
       const fall = .024 * (Math.sqrt(1 + dy * dy) - 1);
       h = Math.max(h, q.z - fall);
     }
-    return MathUtils.lerp(p.z, Math.max(h - curve(p.x), p.z), tension * strength[i]);
+    return h - curve(p.x);
+  };
+  const folded = unfold(points, index, strength);
+  const heights = panel.map(i => {
+    const p = points[i], h = envelope(p);
+    return MathUtils.lerp(p.z, folded?.[i] ? h : Math.max(h, p.z), Math.max(tension * strength[i], folded?.[i] ?? 0));
   });
   const neighbours = new Map(panel.map(i => [i, []]));
   panel.forEach((i, k) => { points[i].z = heights[k]; });
@@ -57,7 +99,7 @@ export function drapeFront(figure, geometry, inset, tension) {
     for (const [i, ring] of neighbours) {
       average.setScalar(0);
       for (const p of ring) average.add(p);
-      points[i].lerp(average.divideScalar(ring.length), .4 * strength[i]);
+      points[i].lerp(average.divideScalar(ring.length), .4 * Math.max(strength[i], Math.min(1, 2 * (folded?.[i] ?? 0))));
     }
   }
   for (const i of panel) position.setXYZ(i, ...points[i].toArray());
