@@ -19,6 +19,21 @@ test('a rail needs a line, a grip and a hand', () => {
   assert.throws(() => planHandrail({ skeleton, route, points, variability: 9 }), RangeError);
 });
 
+test('up two steps the hand holds once and leaves the rail from rest', () => {
+  const { skeleton } = assembleHuman(syntheticHuman()), end = 1.29;
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: end + 1.6 }, seed: 1, ground: groundStairs({ rise: .17, run: .29, count: 2, start: 1 }) });
+  const rail = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.24, end], [-.36, 1.24, end + .4]] });
+  assert.equal(rail.holds.length, 1);
+  const [{ until }] = rail.holds, place = t => {
+    evaluateLocomotionPose(skeleton, route, t);
+    evaluateHandrail(skeleton, rail, t);
+    return skeleton.getBoneByName('hand_' + rail.key).getWorldPosition(new Vector3());
+  };
+  // A hand that held still and took on the speed of the body at once started at 0.6 m/s.
+  const speed = place(until + .005).distanceTo(place(until)) / .005;
+  assert.ok(speed < .1, 'the hand starts at ' + speed + ' m/s');
+});
+
 const folder = process.env.HUMAN_BASES;
 for (const base of ['female', 'male']) {
   const file = folder && join(folder, base + '_base.glb');

@@ -30,6 +30,7 @@ import { registerMotion } from './shared/cloth.mjs';
 import { calibrate } from './shared/arm-clearance.mjs';
 import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { inTurn } from './shared/spare-time.mjs';
+import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
@@ -261,6 +262,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
     refinement?.update();
+    dents.get(figure)?.lift();
     const frame = shapeMouth(entry);
     if (!still) motion.restore();
     setWeights(meshes, frame);
@@ -290,10 +292,12 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
+      dents.get(figure)?.lift();
       const frame = shapeMouth(entry);
       const state = optics.update(entry);
       setWeights(meshes, frame);
       optics.afterPose({ gaze });
+      dents.get(figure)?.press();
       return state;
     };
     // Hair and accessories sit on the finished skin, clothes on the plain one.

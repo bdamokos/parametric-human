@@ -51,6 +51,7 @@
 - `sitOnChair` seats a figure on a chair of any height with its feet on the floor
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
 - Exported clips carry the lids along with the gaze and through a blink
+- `createTouch` [lays a hand](docs/touch.md) on a face, a coat or the other hand, and strokes along it
 - Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck
 - Skin no longer shadows itself in rings under shadow-casting lights
