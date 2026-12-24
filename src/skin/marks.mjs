@@ -149,7 +149,7 @@ const KINDS = {
   } },
   // A small round scar: sunken lobes round a creased middle.
   bcg_scar: { size: 9, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), light = 1 / (1 + 2.5 * skin.melanin), low = (.26 + .14 * next()) * (.2 + .8 * light), grain = .5 * (next() - .5);
+    const next = random(seed), light = 1 / (1 + 2.5 * skin.melanin), low = (.4 + .2 * next()) * (.13 + .87 * light), grain = .5 * (next() - .5);
     // On fair skin two of three stay pinkish brown. The others, and those on dark skin, are paler than the skin.
     const pink = next() < .65 ? light : .4 * light, count = 4 + floor(3.5 * next()), wide = next() < .3 ? .29 : .35, from = 2 * PI * next();
     // They lie in a broken ring or close together.
@@ -166,8 +166,8 @@ const KINDS = {
       }
       // Fine creases run across the arm through the middle.
       const crease = noise(x / 2.6, (y + grain * x) / .55, seed + 3);
-      put(out, core, { melanin: -(.03 + .4 * skin.melanin) * (1 - lobe), blood: -.03 * (1 - lobe), gloss: .25 * light - .15 * (1 - light), plain: .6, height: .17 * crease * (.35 + .65 * light) * (1 - .5 * lobe) + .12 * (1 - lobe) });
-      put(out, strength * lobe, { blood: .2 * light + .85 * pink, vein: .3 * pink, melanin: .08 + .3 * pink + .04 * skin.melanin * (1 - light), height: -low });
+      put(out, core, { melanin: -(.03 + .4 * skin.melanin) * (1 - lobe), blood: -.03 * (1 - lobe), gloss: .25 * light - .15 * (1 - light), plain: .6, height: .24 * crease * (.25 + .75 * light) * (1 - .4 * lobe) + .12 * (1 - lobe) });
+      put(out, strength * lobe, { blood: .2 * light + .55 * pink, vein: .22 * pink, melanin: .1 + .3 * pink + .04 * skin.melanin * (1 - light), height: -low });
     } };
   } },
   // A stamp of nine needles 4.5 mm apart, pressed twice, one above the other (Japan BCG Laboratory,
