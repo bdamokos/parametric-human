@@ -265,7 +265,7 @@ function ridges(strength) {
 }
 
 // Install on a figure in its fitted bind pose.
-export function installNails(figure, options) {
+export function* installNails(figure, options) {
   const { length, gloss, color } = nailOptions(options), body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
   const fine = figure.atLeast('body', 'smooth');
@@ -281,6 +281,7 @@ export function installNails(figure, options) {
     for (let i = 0; i < own.length; i += 2) uv.push((k % DIGITS.length + .5 + .47 * (2 * own[i] - 1)) / DIGITS.length, own[i + 1]);
     for (const i of faces) index.push(first + i);
   }
+  yield;
   const count = joint.length, geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
@@ -288,6 +289,7 @@ export function installNails(figure, options) {
   geometry.setAttribute('skinWeight', new BufferAttribute(new Float32Array(4 * count).map((_, i) => i % 4 ? 0 : 1), 4));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
+  yield;
   const skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
   const material = new MeshPhysicalMaterial({
     name: 'Human_nails', map: colourMap(tones(skin, color), sample, length), normalMap: ridges(color ? .02 : .05),

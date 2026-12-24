@@ -186,7 +186,7 @@ function fitBrows(card, body, family, { tint, density, grey }, dense, { add }, b
 
 // Seat the lids of every body level on the turning eyes. Call `pose` after the
 // gaze and the expression are set. It returns true if anything moved.
-export function fitLids(figure, shape, uniforms, tools) {
+export function* fitLids(figure, shape, uniforms, tools) {
   const { release } = tools;
   const matrix = new Matrix4();
   const { bones, lod, meta } = figure, bodies = lod.map(level => level.find(mesh => /^LOD[01]_body$/.test(mesh.name)));
@@ -204,6 +204,7 @@ export function fitLids(figure, shape, uniforms, tools) {
       releaseShared(own, source);
     });
   }
+  yield;
   const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression));
 
   // Turn of each eye in the fitted frame, from the joints themselves, so any
@@ -222,10 +223,13 @@ export function fitLids(figure, shape, uniforms, tools) {
     const grey = (figure.years?.grey ?? 0) ** 1.2 * .92;
     const shade = (hex, share) => hair ? new Color(hex).lerp(hair, share) : new Color(hex);
     const brow = { ...given, tint: given.color ?? shade(0x39251d, .36), grey };
+    yield;
     const tissue = fitTissue(lids, shape, tone, tools);
     if (tissue) parts.push(tissue);
+    yield;
     const { brows: bare = 0, lashes: fallen = 0 } = figure.hairLoss?.lost ?? {};
     if (fallen < .97) parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', shade(0x1d1310, .3)), dense, tools, grey, fallen).trace);
+    yield;
     const find = name => lod[0].find(mesh => mesh.name === 'LOD0_' + name), strip = find('lashes');
     if (strip) {
       // The fibres take the place of the imported strip.
@@ -243,6 +247,7 @@ export function fitLids(figure, shape, uniforms, tools) {
       lod[1].push(find('brows'));
       Object.assign(find('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
     }
+    yield;
     // Close up the hairs carry the brow and the card is the down between them.
     // Smaller copies of the card's map thin out the tail, so lift it far away.
     if (find('brows')) card = paintBrows(find('brows').material, { ...brow, lost: bare });

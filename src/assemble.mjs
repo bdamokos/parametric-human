@@ -148,15 +148,15 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
   for (const object of remove) object.removeFromParent();
   yield;
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
-  const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
+  const faced = yield* applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
   yield;
   if (faced) [meta, identity[FACE]] = [faced, 1];
-  const aged = applyAge({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  const aged = yield* applyAge({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
-  const stooped = applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  const stooped = yield* applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];
-  const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
+  const shaped = yield* applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
   yield;
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const joints = meshes[0]?.skeleton, skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
@@ -261,15 +261,15 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
   };
 
   try {
-    const surface = installSkin(figure, { traits, identity, years });
+    const surface = yield* installSkin(figure, { traits, identity, years });
     yield;
     if (surface) {
       figure.skin = surface;
       installed.push(surface);
     }
-    const optics = installOptics(figure, r);
+    const optics = yield* installOptics(figure, r);
     yield;
-    const nails = installNails(figure, r.nails);
+    const nails = yield* installNails(figure, r.nails);
     installed.push(optics, nails);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
