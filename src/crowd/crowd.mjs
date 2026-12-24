@@ -276,6 +276,8 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return clip;
   };
   let clock = NaN;
+  // The full figure whose cloth and hair catch up at the moment.
+  let runner = null;
   // What a member plays at a moment, the newest clip first.
   function moments({ person, clip, rate, phase, past }, seconds) {
     const at = (clip, rate, phase) => {
@@ -347,6 +349,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return function release() {
       if (member.hero !== hero) return;
       hero.release();
+      if (runner === hero) runner = null;
       member.hero = null;
     };
   }

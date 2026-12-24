@@ -626,19 +626,24 @@ test('while a figure takes over it is hidden in the part of a pixel that its dou
   human.dispose();
 });
 
-test('a figure gets ready behind its double, one step a picture, and keeps moving when the clip starts over', () => {
+test('a figure gets ready behind its double in a few pictures, and keeps moving when the clip starts over', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
   let steps = 0;
   const release = crowd.promote(member, human, { clips: { nod: { ...nod, settle: 1, pose(h, t) { steps++; nod.pose(h, t); } } }, at: 420 }), { seat } = member.hero, seen = [];
+  let before = 0;
   for (let f = 0; f < 200; f++) {
     steps = 0;
     crowd.update(camera, f / 60, { height: 1080 });
-    assert.ok(steps <= 1, `${steps} steps in picture ${f}`);
+    if (!seat.visible) before += steps;
+    else assert.ok(steps === 1 || seen.at(-1) < 0, `${steps} steps in picture ${f}`);
     assert.ok(seat.visible || crowd.stats.shown[0] === 1, 'nobody is missing');
     seen.push(seat.visible ? 1 - crowd.stats.shown[0] : -1);
   }
-  // Not before it swings as its double does, then a second of both.
-  assert.ok(seen.indexOf(0) > 58 && seen.indexOf(0) < 64 && seen.indexOf(1) - seen.indexOf(0) > 50 && seen.slice(125).every(v => v === 1), seen.join(' '));
+  // Not before it has swung for a second as its double does, but sooner than
+  // that takes. Then a second of both.
+  const first = seen.findIndex(v => v >= 0);
+  assert.ok(first < 59 && seen.indexOf(1) - first > 50 && seen.slice(125).every(v => v === 1), seen.join(' '));
+  assert.ok(before > 40, `${before} steps before it shows`);
   // Longer steps would throw cloth and hair further, so it takes two of them.
   const count = [1 / 30, 1 / 20, 1 / 12].map(later => { steps = 0; crowd.update(camera, 199 / 60 + later, { height: 1080 }); return steps; });
   assert.deepEqual(count, [2, 1, 2]);
@@ -657,6 +662,31 @@ test('a figure gets ready behind its double, one step a picture, and keeps movin
   assert.ok(member.hero.seat.visible && crowd.stats.shown[0] === 0);
   crowd.dispose();
   human.dispose();
+});
+
+// All at once, a group that comes near would hold a picture up for as long as
+// everybody in it needs.
+test('figures that come near together get ready one after the other', () => {
+  const crowd = createCrowd(people, options), steps = [0, 0], humans = [0, 1].map(() => assembleHuman(syntheticHuman())), members = humans.map((human, i) => {
+    const member = crowd.add(people[0], { position: [i - .5, 0, -2.5 - i / 10] });
+    crowd.promote(member, human, { at: 420, clips: { nod: { ...nod, settle: 1, pose(h, t) {
+      steps[i]++;
+      nod.pose(h, t);
+      for (const until = performance.now() + 1; performance.now() < until;);
+    } } } });
+    return member;
+  });
+  let both = 0;
+  for (let f = 0; members.some(({ hero }) => !hero.shown); f++) {
+    assert.ok(f < 200, 'they never get ready');
+    steps.fill(0);
+    crowd.update(camera, f / 60, { height: 1080 });
+    assert.ok(Math.max(...steps) < 8, `${steps} steps in picture ${f}`);
+    both += Math.min(...steps) > 1;
+  }
+  assert.equal(both, 0);
+  crowd.dispose();
+  for (const human of humans) human.dispose();
 });
 
 test('a tape shows between its samples what the solver wrote, late starters included', () => {
