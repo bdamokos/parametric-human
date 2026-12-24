@@ -101,7 +101,8 @@ function atAge(table, age) {
 // 2024, by age), 58% wear it all day. How that part changes with age is a
 // rough estimate: many of the older ones only read with them.
 const GLASSES = [{ age: 25, share: .19 }, { age: 37, share: .25 }, { age: 52, share: .32 }, { age: 66, share: .55 }];
-const FRAMES = ['round_wire', 'rectangle_acetate', 'browline', 'rimless', 'glasses', 'bold_acetate', 'aviator'];
+// Clear lenses only: these are worn indoors too.
+const FRAMES = { female: ['round_wire', 'rectangle_acetate', 'browline', 'rimless', 'glasses', 'cat_eye'], male: ['round_wire', 'rectangle_acetate', 'browline', 'rimless', 'glasses'] };
 // Share of people with a bag on a strap, counted in the street (Wolf and Badler
 // 2015). Every third handbag hangs across the body, which is a rough estimate.
 // The rest are in the hand, where we draw none.
@@ -164,7 +165,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   const wardrobe = weigh(outfits[sex], () => deal(2, dress())).map(make => typeof make === 'function' ? make(dress) : make);
   const accessories = [], bag = things();
   // Women wear glasses a little more often than men.
-  if (things() < atAge(GLASSES, age)('share') * (sex === 'female' ? 1.06 : .94)) accessories.push(FRAMES[Math.floor(deal(3, things()) * FRAMES.length)]);
+  if (things() < atAge(GLASSES, age)('share') * (sex === 'female' ? 1.06 : .94)) accessories.push(FRAMES[sex][Math.floor(deal(3, things()) * FRAMES[sex].length)]);
   if (things() < .45) accessories.push({ id: pick(['dress_watch', 'smart_watch', 'digital_watch'], things), socket: 'wrist_l' });
   // Backpacks belong to the young: twice as many at 20 as at 60.
   let left = bag;
