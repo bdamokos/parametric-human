@@ -52,22 +52,12 @@ export function createSites(figure, surface) {
   if (joint >= 0) eye.setFromMatrixPosition(figure.skeleton.boneInverses[joint].clone().invert());
   let kept;
   const face = () => kept ??= (faces => ({ faces, ...profile(faces, eye) }))(near(V(0, eye.y - .045, eye.z + .02), .085));
-  const lift = (name, target, out, height, faces) => {
-    // `height` above the free edge below the target.
-    let low = target.clone();
-    const depth = p => cast(faces, along(p, out, .03), out.clone().negate(), .05)[0]?.distance ?? 9;
-    for (let last = depth(low), i = 0; i < 40; i++) {
-      const next = along(low, V(0, -1, 0), .25 * mm), d = depth(next);
-      if (d > last + 2.5 * mm) break;
-      [low, last] = [next, d];
-    }
-    return low.add(V(0, height, 0));
-  };
   const sites = {
     nostril(side, { ring }) {
-      const { faces, tip, base } = face(), out = V(.86 * side, 0, .5).normalize(), target = V(9 * side * mm, base.y + 7 * mm, tip.z - 15 * mm);
-      const spot = lift('nostril', target, out, (ring ? 4.2 : 6.5) * mm, faces);
-      return hole('the nostril', faces, spot, out, V(0, 1, 0));
+      // The wing starts at the height of the base of the nose, and its crease is
+      // about two centimetres behind the tip.
+      const { faces, tip, base } = face(), out = V(.88 * side, 0, .475).normalize();
+      return hole('the nostril', faces, V(10 * side * mm, base.y + (ring ? 6 : 8.5) * mm, tip.z - 19 * mm), out, V(0, 1, 0));
     },
     septum() {
       const { faces, tip, base } = face(), z = Math.max(base.z + 2 * mm, tip.z - 9 * mm);

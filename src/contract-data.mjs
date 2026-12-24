@@ -1299,7 +1299,9 @@ export default {
       "TOLERANCE",
       "fitPerson",
       "prepareFit",
-      "appearanceOf"
+      "appearanceOf",
+      "piercingRates",
+      "piercingsOf"
     ],
     "./solvers/articulation": [
       "VISEMES",

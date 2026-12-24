@@ -158,6 +158,30 @@ Earbuds default to `ear_l` and also fit `ear_r`. Headphones use `head`.
 
 On most of these, a light `color` also brings light soft parts and a dark one dark ones. The stem earbuds and `headphones_vintage` keep theirs.
 
+### Piercings
+
+For adults only: a child, or a recipe with an `age` below 18, throws a RangeError. The pieces sit on the skin and follow it through poses and expressions. Default socket first.
+
+| ID | Piece | Socket |
+| --- | --- | --- |
+| `helix_stud`, `helix_ring` | 3 mm gem, or 8 mm ring round the rim | `helix_l`, `helix_r` |
+| `tragus_stud` | 2.5 mm ball | `tragus_l`, `tragus_r` |
+| `conch_stud` | 4 mm disc in the bowl of the ear | `conch_l`, `conch_r` |
+| `lobe_stud` | 3 mm gem in the first, second (default) or third `hole` up the lobe | `ear_l`, `ear_r` |
+| `nostril_stud`, `nostril_ring` | 2 mm gem, or 8 mm ring | `nostril_l`, `nostril_r` |
+| `septum_ring`, `septum_horseshoe` | 8 mm clicker, or open horseshoe with two balls | `septum` |
+| `eyebrow_barbell` | Curved bar with 3 mm balls | `eyebrow_l`, `eyebrow_r` |
+| `lip_stud`, `lip_ring` | 3 mm ball below the lower lip, or 9 mm ring round it | `lip`, `lip_l`, `lip_r` |
+| `navel_barbell` | Curved bar with a 4 mm ball above and a 5 mm gem below | `navel` |
+
+`metal` (or `color`) is `titanium` (default), `gold`, `silver`, `black` or `#rrggbb`. `gem` is the colour of the stone, or `false` for plain metal. `size` is the main measure in millimetres: the head of a stud, the diameter of a ring or the length of a bar.
+
+```js
+accessories: ['septum_ring', { id: 'nostril_stud', gem: '#2f7f6d', metal: 'gold' }, { id: 'lobe_stud', hole: 3 }]
+```
+
+`appearanceOf(person, { piercings: true })` from `parametric-human/population/bodies` gives sampled adults piercings as often as a survey in England found them. `piercingRates({ sex, age })` lists the shares.
+
 ### Hearing devices
 
 All three devices fit `ear_l` (default) or `ear_r`. The housing sits behind the ear, with room for a glasses arm between the housing and the head.
