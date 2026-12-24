@@ -64,6 +64,8 @@ export { planHandshape, solveHandshape } from './handshapes.mjs';
 export { planHandTransition } from './hand-transition.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';
+export { conversationLookahead, handSpans, planConversation, sampleConversation } from './conversation.mjs';
+export { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 export { planPush, planKerb, evaluatePush, samplePushedThing, chestTarget, assessPush, assessKerb, attendantPush } from './push.mjs';
 export { assessCorner } from './push-corner.mjs';
 export { fitRider, planRide, rideAlong, rideMotion, ridePose, carryRider, evaluateRide, rideHands } from './ride.mjs';

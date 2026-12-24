@@ -6,12 +6,15 @@ import { AddEquation, BufferAttribute, BufferGeometry, CustomBlending, Mesh, One
 
 // A pixel has several samples to smooth edges with. The coverage that the GPU
 // makes of an alpha value is the same for everything drawn with it, so the
-// double and the sheet agree on every sample. Interleaved gradient noise
-// (Jimenez 2014) says which pixels are one sample ahead of the others.
+// double and the sheet agree on every sample. For most of the time all pixels
+// leave out as many, or whatever only one of the two covers would be a rim of
+// dots. Around each step interleaved gradient noise (Jimenez 2014) says which
+// pixels are ahead of the others, and all the time where a pixel has one sample.
 export const partOfPixel = /* glsl */`
 uniform float samplesOfPixel;
 float partOfPixel(float share) {
-  return floor(share * samplesOfPixel + fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) / samplesOfPixel;
+  float ahead = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  return floor(share * samplesOfPixel + (samplesOfPixel > 1. ? .35 + .3 * ahead : ahead)) / samplesOfPixel;
 }
 `;
 // What a material needs to draw part of a pixel. The picture stays as opaque as

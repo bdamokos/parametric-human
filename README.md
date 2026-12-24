@@ -144,6 +144,7 @@ Take a figure and its motion into Blender, a Three.js scene, a USD pipeline or a
 The [expression engine](docs/facial-expression.md) blends FACS-inspired channels with appraisal and social masking. The last two panels above show a transition from worry to a polite smile.
 
 - **Speech.** [Mouth and tongue](docs/mouth.md) shape 15 speech sounds that blend with emotion, and lips close on the real teeth of each face. [Lip-sync](docs/speech.md) plays speech from common voices, aligners, text and recordings.
+- **Conversation.** [Gestures, gaze and listening](docs/conversation.md) follow the stress and pauses of what people say, standing or seated, with one hand free or both.
 - **Gaze.** [Eyes and head](docs/ocular-gaze.md) move together, track moving targets and stay steady while walking or reclining, with reading scans, gaze-evoked blinks and pupils that react to light. [`pupilSize`](docs/optics.md) sets how much of the visible iris the pupil fills.
 - **Idle life.** [`createIdleLife`](docs/life.md) layers breathing, blinks, weight shifts and soft-tissue motion.
 - **Skin.** [Living skin](docs/skin.md) folds with the expression, blushes and pales, and has freckles, moles and pores of its own.

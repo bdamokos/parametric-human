@@ -411,9 +411,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     };
     figure.setPose = entry => finish(posing(entry));
     yield;
-    yield* settleOnce();
-    // Arms are measured against the clothes as they were cut.
+    // Arms are measured against the clothes as they were cut, before anything drapes them.
     yield* calibrate(figure.skeleton);
+    yield* settleOnce();
     for (const hook of clothes) yield* hook.fit?.() ?? [];
     for (const hook of installed) yield* hook.ready?.() ?? [];
     yield* settled(() => posing(r.pose ?? {}));

@@ -33,6 +33,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/speech` | `planSpeech`, `sampleViseme`, `poseSound`, `sampleEmphasis`, `claimSpeech`, `SPEECH_EFFORTS`. See [lip-sync](docs/speech.md) |
 | `parametric-human/solvers/speech-input` | `readSpeech`, `SPEECH_FORMATS` |
 | `parametric-human/solvers/speech-audio` | `hearSpeech` |
+| `parametric-human/solvers/conversation` | `planConversation`, `sampleConversation`, `handSpans`, `conversationLookahead`. See [conversation](docs/conversation.md) |
+| `parametric-human/solvers/conversation-rig` | `measureConversationRig`, `claimConversation` |
 | `parametric-human/solvers/spelling` | `spell`, `SPELLED_LANGUAGES` |
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
@@ -51,7 +53,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/objects` | `OBJECTS`, `createObjectProp` |
 | `parametric-human/solvers/manipulation` | `planManipulation` |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
-| `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`. See [Aids](docs/aids.md) |
+| `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`, `strapIn`. See [Aids](docs/aids.md) |
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
 | `parametric-human/props/luggage` | `trolleyCase`, `createTrolleyCase`, `travelPack`, `createTravelPack`, `moveAid`. See [Queues and corridors](docs/meeting.md) |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |

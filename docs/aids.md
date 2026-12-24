@@ -87,6 +87,8 @@ planAided({ human, aid: folding, route: [[0, 0], [0, 4]] });
 | `caster_left_arm`, `rear_left_arm` and so on | the hinge of the arm that carries the fork | about its X axis, until the wheel stands on its ground. Without an arm the fork slides up and down |
 | `armrest_left`, `armrest_right` | anywhere | not at all: they move up and down with `armrests`, and a joystick inside goes with them |
 
+`strapIn(model, rider)` puts the harness of a `pushchair` round [a seated child](children.md#in-a-pushchair).
+
 A model has its origin where the record has it. Parts that are missing stay still.
 
 ### Close views
