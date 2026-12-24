@@ -184,6 +184,12 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
   const merged = { ...face, ...kind.face };
   if (merged.eye_opening - merged.brow_ridge > .8) merged.eye_opening = +(merged.brow_ridge + .8).toFixed(2);
+  // Ageing already softens and hoods the upper lid, so fade resting lid narrowing above ~58 to prevent slit eyes.
+  if (age > 58) {
+    const fade = between(age, 58, 76);
+    if (merged.eye_opening < 0) merged.eye_opening = +(merged.eye_opening * (1 - .75 * fade)).toFixed(2);
+    if (merged.lid_hood > .55) merged.lid_hood = +(merged.lid_hood - (merged.lid_hood - .55) * fade).toFixed(2);
+  }
   // Keep full lips, upper-lip balance and mouth projection from stacking into a single extreme beak.
   const mouthLoad = Math.max(0, merged.lips) + Math.max(0, merged.lip_balance) + Math.max(0, merged.mouth_projection);
   if (mouthLoad > 1.35) {

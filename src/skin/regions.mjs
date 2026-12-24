@@ -200,6 +200,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
   // Periorbital tone starts light in young adults (no makeup smudge), deepens gently with age,
   // and varies naturally from person to person.
   const eyeTone = min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
+  const foldSide = .35 * (random((seed ^ 0x51c3) >>> 0)() - .5);
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
   const parting = [];
@@ -242,7 +243,8 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       face(s, y, light, melanin, lips, eyeTone, r);
       if (rich && folds.smile) {
         const [smile, mouth] = foldShade(s, y);
-        crease = 1.6 * max(folds.smile * smile, folds.mouth * mouth);
+        const side = 1 + foldSide * (s < 0 ? -1 : 1);
+        crease = 1.05 * side * max(.85 * folds.smile * smile, .5 * folds.mouth * mouth);
       }
       // The edges of the lids turn towards the opening. They are full of blood, and
       // the brow, the other lid and the lashes keep the light of the sky off them.

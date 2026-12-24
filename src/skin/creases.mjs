@@ -93,16 +93,16 @@ function anatomy(firm) {
     lines.push({ layer, depth, width, points, wander, ends, broken, swell, soft, roll, turn, step, course });
     if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell, soft, roll, turn, step, course });
   };
-  // Forehead. Shallow wings over the brows, some across the whole forehead and
-  // some over one brow only.
-  const wing = (depth, points, broken = .3) => line(across, depth, 1.5, points, { both: false, ends: [.3, .34], broken, soft: .7, swell: .5 });
-  wing(.75, [[-.105, .247], [-.05, .237], [.01, .247], [.07, .238], [.135, .25]], .45);
-  wing(1.15, [[-.165, .217], [-.1, .199], [-.05, .2], [0, .21], [.05, .201], [.1, .197], [.158, .216]], .18);
-  wing(.95, [[-.15, .18], [-.1, .16], [-.05, .161], [-.012, .169]]);
-  wing(.78, [[.004, .176], [.05, .165], [.095, .163], [.135, .175]], .4);
-  wing(.45, [[-.05, .124], [-.005, .131], [.045, .124], [.085, .128]], .5);
-  line(across, .14, .8, [[.02, .222], [.06, .217], [.11, .222]], { broken: .8, wander: 1.6, soft: .4 });
-  line(across, .12, .8, [[-.1, .14], [-.06, .142], [-.03, .147]], { both: false, broken: .8, wander: 1.6, soft: .4 });
+  // Forehead. Soft horizontal folds across several heights (no high-frequency breaks that read as dots).
+  const wing = (depth, points, broken = .08) => line(across, depth, 1.9, points, { both: false, ends: [.32, .36], broken, soft: .75, swell: .4 });
+  wing(.52, [[-.11, .246], [-.05, .239], [.01, .245], [.07, .24], [.13, .249]]);
+  wing(.66, [[-.155, .214], [-.095, .201], [-.045, .202], [0, .209], [.05, .202], [.1, .2], [.15, .213]]);
+  wing(.58, [[-.145, .18], [-.095, .164], [-.045, .165], [-.008, .171]]);
+  wing(.54, [[.006, .175], [.05, .166], [.095, .165], [.138, .176]]);
+  wing(.46, [[-.12, .148], [-.06, .142], [0, .146], [.06, .143], [.12, .15]]);
+  wing(.44, [[-.055, .124], [-.005, .13], [.045, .124], [.09, .128]]);
+  line(across, .12, 1.1, [[.02, .224], [.06, .22], [.11, .224]], { broken: .15, wander: 1.1, soft: .5 });
+  line(across, .1, 1.1, [[-.1, .14], [-.06, .142], [-.03, .146]], { both: false, broken: .15, wander: 1.1, soft: .5 });
   // Frown: two lines that lean towards each other between the heads of the brows,
   // one long and deep, one short. Full pads stand beside them, and finer lines
   // end at other heights.
@@ -411,17 +411,30 @@ export function lasting(s, y, age, own = () => 1) {
   const fine = L.mouth * lined(d, y) * (.5 + .5 * here) * (1 - max(front, outer, socket, frown, chin));
   const throat = smooth(.725, .765, y) * smooth(.24, .18, d);
   return [
-    min(1, .85 * fine + .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .8 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
-    min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + min(.56, .04 + here * (.34 * L.smile + .22 * L.mouth)) * smile + .015 * frown + here * (.45 * L.frown * frown + .5 * L.lips * lips + 1.15 * L.lips * around + L.mouth * bracket + .9 * L.neck * throat + .16 * all)),
+    min(1, .85 * fine + .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .72 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
+    min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + min(.46, .04 + here * (.28 * L.smile + .16 * L.mouth)) * smile + .01 * frown + here * (.3 * L.frown * frown + .5 * L.lips * lips + 1.05 * L.lips * around + .55 * L.mouth * bracket + .9 * L.neck * throat + .14 * all)),
   ];
 }
 
 /** How the lines of one person differ from those of another, from `seed`: a factor around one for a place on the face. */
 export function ownLines(seed) {
   const next = random(seed), wide = 7, high = 26, grid = Float32Array.from({ length: wide * high }, () => .4 + 1.05 * next());
+  // Give each person their own forehead band emphasis and left-right tilt so older foreheads never repeat one pattern.
+  const bands = Array.from({ length: 5 }, () => { const r = next(); return r < .32 ? .12 + .25 * next() : .55 + .7 * r; });
+  const frontTilt = .55 * (next() - .5), foldTilt = .38 * (next() - .5);
   return (s, y) => {
     const u = max(0, min(wide - 1.001, (s / .3 + 1) / 2 * (wide - 1))), v = max(0, min(high - 1.001, y / .8 * (high - 1)));
     const i = floor(u), j = floor(v), a = smooth(0, 1, u - i), b = smooth(0, 1, v - j), at = (x, z) => grid[z * wide + x];
-    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+    let own = (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+    const onFront = smooth(.28, .24, y) * smooth(.09, .12, y);
+    if (onFront > 0) {
+      const f = max(0, min(3.999, (y - .12) / .13 * 4)), k = floor(f), t = smooth(0, 1, f - k);
+      const band = bands[k] * (1 - t) + bands[k + 1] * t;
+      const side = 1 + frontTilt * max(-1, min(1, s / .14));
+      own *= 1 + onFront * (band * side - 1);
+    }
+    const onFold = smooth(.42, .48, y) * smooth(.72, .65, y);
+    if (onFold > 0) own *= 1 + onFold * foldTilt * max(-1, min(1, s / .1));
+    return own;
   };
 }

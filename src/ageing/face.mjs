@@ -102,12 +102,12 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     dy -= 3.8 * k;
     dz += 1.8 * k;
 
-    // A fold runs from the corner of the mouth to the jaw without forcing a bitter downturn.
-    dy -= .45 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
+    // A gentle aged settling of the mouth corners (about 1 to 2 mm below the middle at 70 on level bases) without a bitter downturn.
+    dy -= .25 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
     const [below, aside] = beside ? besideLine(corner, w, y) : [0, 0];
     k = beside ? smoothstep(below, 0, .3 * long) * (1 - smoothstep(below, .5 * long, 1.2 * long)) * max(0, 1 - exp(-(aside + .5) / 4.5)) * bell(max(0, aside - 5), 9) * front * min(sag, 1.4) * (1 - .7 * along) : 0;
-    dz += 3.5 * k;
-    dx += 1.5 * k;
+    dz += 2.1 * k;
+    dx += .9 * k;
     // The jowl rounds forward gently along the jaw line.
     k = near(38, chinY + 13, mouthZ - 30, 14, 12, 22) * sag;
     dy -= 5.2 * k;
@@ -127,7 +127,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += .9 * red * share * inside * k;
     // Only the front of the lips, not what lies on the teeth or the folds above and below.
-    dz += 9 * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
+    dz += (upper ? 6.5 : 9) * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.
@@ -151,13 +151,11 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     dz += .6 * k;
     k = bell(w - ex - 2, 9) * smoothstep(z, -6, 2);
     dy -= a.lowerLid * k * bell(y + 6.5, 4.5);
-    // The skin above rests on the upper lid, most on its outer half.
-    dy -= a.upperLid * (k + .55 * bell(w - ex - 9, 4.5) * smoothstep(z, -14, -4)) * bell(y - 5, 4);
-    k = bell(w - ex - 7, 11) * bell(y - 11.5, 4.4) * (1 - smoothstep(y, 14, 19)) * smoothstep(z, -30, -12) * smoothstep(r, 12.5, 16) * hood;
-    dy -= 3.1 * k;
-    dz += 1.7 * k;
-    // Let the inner brow head settle gently along with the outer peak so older brows stay level rather than worried.
-    dy -= .9 * bell(w - ex + 10, 12) * bell(y - 16.5, 5) * smoothstep(z, -24, -6) * hood;
+    // The skin above rests on the upper lid, staying below the brow peak so the outer brow keeps its natural line.
+    dy -= a.upperLid * (k + .45 * bell(w - ex - 9, 4.5) * smoothstep(z, -14, -4)) * bell(y - 5, 4);
+    k = bell(w - ex - 7, 10) * bell(y - 10, 3.4) * (1 - smoothstep(y, 12, 15.5)) * smoothstep(z, -28, -12) * smoothstep(r, 12.5, 16) * hood;
+    dy -= 1.8 * k;
+    dz += 1.3 * k;
     k = bell(w - ex + 1, 11) * bell(y + 13.5, 3.8) * smoothstep(z, -20, -6) * bags;
     dz += 2 * k;
     dy -= .7 * k;
