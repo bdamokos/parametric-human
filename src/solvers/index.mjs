@@ -32,6 +32,7 @@ export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createCha
 export { createEmotionTimeline } from './emotion-timeline.mjs';
 export { planSitting } from './ways-to-sit.mjs';
 export { planStanding } from './ways-to-stand.mjs';
+export { createArrival } from './walk-to-stand.mjs';
 export { sampleMotorNoise, samplePosturalSway, sampleStance, sampleHandTremor, sampleGait } from './motor-variability.mjs';
 export { createIdleLife } from './idle-life.mjs';
 export { planArmMotion, prepareArmMotion, createArmMotion } from './arm-motion.mjs';
