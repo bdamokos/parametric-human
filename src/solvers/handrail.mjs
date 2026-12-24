@@ -26,7 +26,7 @@ const NEAR = .84;
 // How far back the upper arm goes in a hold up a stair.
 const BACK = 40 / DEG;
 // How far ahead of the shoulder the last hold up a stair ends, in arm lengths.
-const LEAVE = .45;
+const LEAVE = .55;
 // How far the grip opens while the hand slides to the next hold.
 const GIVE = .4;
 // How open a sliding hand is, and the time in seconds in which it slows down.
@@ -290,8 +290,11 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     if (stays) break;
     free = out; i = on; s = next;
   }
-  const final = plan.holds.at(-1);
-  if (final && final.slant !== undefined && final.until < Infinity) final.until = STEP * leaving(Math.round(final.from / STEP), Math.round(final.until / STEP), final.s);
+  // Someone sure of foot does not take hold once more at the top of a stair only to let go.
+  for (let final; (final = plan.holds.at(-1)) && final.slant !== undefined && final.until < Infinity; plan.holds.pop()) {
+    final.until = STEP * leaving(Math.round(final.from / STEP), Math.round(final.until / STEP), final.s);
+    if (!climbs || !sure || plan.holds.length < 2 || final.s < rail.length - .1 || final.until - final.from > (HOLD + .5) * STEP) break;
+  }
   // No first or last touch that would end as soon as it began.
   if (plan.holds.length > 1 && plan.holds[0].until - plan.holds[0].from < (lead ? .26 : .3)) {
     plan.holds.shift();
