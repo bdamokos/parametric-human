@@ -141,7 +141,7 @@ The [channel mixer](life.md#share-the-figure-between-layers) decides which layer
 ```js
 import { claimSpeech, createChannelMixer, createEmotionTimeline, planSpeech } from 'parametric-human/solvers';
 
-const mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .6 } } });
+const mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .2 } } });
 const moods = createEmotionTimeline({ initial: 'contentment' });
 const speech = claimSpeech(mixer, planSpeech(sounds), { at: 2 }); // starts at second 2 of the scene
 
@@ -151,7 +151,7 @@ function draw(seconds) {
 }
 ```
 
-With `undertone: .6`, a smile fades over the first words, and more than half of it stays in the corners of the mouth. In pauses longer than `pause` (default 0.8 s) the mouth goes back to the mood. `speech.release(seconds)` ends it early.
+With `undertone: .2`, a smile fades over the first words, and a fifth of it stays in the cheeks and the corners of the mouth. Much more would turn open vowels into a grin. In pauses longer than `pause` (default 0.8 s) the mouth goes back to the mood. `speech.release(seconds)` ends it early.
 
 For nods and gestures of your own, `plan.beats` lists the stressed syllables as `{ t, strength, word, phrase }` and `plan.phrases` the phrases as `{ start, end, final }`. The last full stress of each phrase has strength 1. `sampleEmphasis(plan, seconds)` returns `{ stress, phrase, progress }`: `stress` peaks on the stressed vowel, `progress` runs from 0 to 1 through a phrase, and `phrase` is −1 in a pause.
 

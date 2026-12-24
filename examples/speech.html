@@ -67,7 +67,7 @@ form.addEventListener('submit', async event => {
     // The mouth starts before the sound, so leave it half a second.
     const at = audio.currentTime + .5;
     voice.start(at);
-    mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .6 }, nods: { priority: 2, mode: 'add' } } });
+    mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .2 }, nods: { priority: 2, mode: 'add' } } });
     mixer.claim('nods', { channels: ['head'], at, until: at + plan.end });
     speech = { ...claimSpeech(mixer, plan, { at }), nods: t => ({ joints: { head: { pitch: 2.5 * sampleEmphasis(plan, t - at).stress } } }) };
     status.value = plan.sounds.map(({ symbol }) => symbol === 'sil' ? ' ' : symbol).join('');
