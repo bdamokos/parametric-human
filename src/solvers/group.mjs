@@ -3,7 +3,7 @@
 // Planned once from the outlines and a seed. Every question about a second is
 // answered from the plan, in any order.
 import { randomOf } from './conversation-timing.mjs';
-import { EYES, follow, HEAD, HEAD_SHARE, LAG, planGlances, planShifts, planTurns, trunkFor } from './group-attention.mjs';
+import { EYES, follow, HEAD, HEAD_SHARE, LAG, leaning, planGlances, planLeans, planShifts, planTurns, trunkFor } from './group-attention.mjs';
 import { faceToFace, gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
 import { planRests } from './group-table.mjs';
 import { depth, halfWidth } from './outline.mjs';
@@ -429,6 +429,7 @@ export function planGroup(plan) {
   const result = { kind: 'group', people: tracks, turns, middles, present, duration, late };
   result.glances = people.map((_, i) => planGlances(i, turns, { present, duration, seed, notes: notes[i] }));
   result.shifts = planShifts(turns, { count: people.length, present, duration, seed });
+  result.leans = planLeans(turns, { count: people.length, present, duration, seed });
   // How far each glance turns, which decides how long it takes.
   result.glances.forEach((list, i) => list.forEach((g, k) => {
     const to = aim(result, i, g, g.at), was = k ? aim(result, i, list[k - 1], g.at) : to;
@@ -501,7 +502,7 @@ const roomAt = ({ room }, t) => {
   return room[k] + (next - room[k]) * smoothstep(x - k);
 };
 
-const ELSEWHERE = { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0 };
+const ELSEWHERE = { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0, lean: 0, tilt: 0 };
 // How far eyes, head and trunk of person `i` turn against the feet. `ahead` is
 // where the way alone would have the face, in radians to the right.
 function attend(plan, i, t, own) {
@@ -514,14 +515,15 @@ function attend(plan, i, t, own) {
   const eyes = follow(list, t, { lag: LAG.eyes, long: g => EYES(g.angle), value });
   const head = follow(list, t, { lag: LAG.head, long: g => HEAD(g.angle), value: g => value(g).map(x => x * (g.away ? .55 * HEAD_SHARE : HEAD_SHARE)) });
   const trunk = follow(list, t, { lag: LAG.trunk, long: g => .5 + HEAD(g.angle), value: g => [g.away ? 0 : trunkFor(value(g)[0])] });
-  const now = list.findLast(({ at }) => at <= t) ?? list[0];
-  return { looksAt: free > .5 ? now.to ?? null : null, free, ahead: own.head ?? own.yaw, eyes: eyes.map(x => x * free), head: head.map(x => x * free), trunk: trunk[0] * free * roomAt(track, t) };
+  const now = list.findLast(({ at }) => at <= t) ?? list[0], [lean, tilt] = leaning(plan.leans[i], t).map(x => x * free);
+  return { looksAt: free > .5 ? now.to ?? null : null, free, ahead: own.head ?? own.yaw, eyes: eyes.map(x => x * free), head: head.map(x => x * free), trunk: trunk[0] * free * roomAt(track, t), lean, tilt };
 }
 
 /**
  * Person `i` at a second, or null when they aren't there: the state of their
  * feet as from `trackAt`, whether they speak, whom they look at, and how far
  * eyes, head and trunk turn against the feet, in degrees to the left and down.
+ * `lean` is how far they lean in and `tilt` how far the head tilts to the left.
  */
 export function sampleGroup(plan, i, t) {
   const own = trackAt(plan.people[i], t);

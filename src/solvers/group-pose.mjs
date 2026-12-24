@@ -7,7 +7,7 @@ import { sampleConversation } from './conversation.mjs';
 import { shifted } from './group-attention.mjs';
 import { createTableHands } from './group-table.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
-import { sampleStance } from './motor-variability.mjs';
+import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
 import { restlessnessOf } from './standing.mjs';
 import { trackAt } from './track.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
@@ -114,6 +114,14 @@ function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habi
   return t => list.reduce((sum, shift) => sum + shift.load * shifted(shift, t), 0);
 }
 
+// Whoever talks and listens sways more than somebody who is told to stand
+// still: this many metres more on average, slowly.
+const WANDER = .011;
+const wander = (t, seed) => {
+  const drift = channel => WANDER * sampleMotorNoise(t, { seed, channel, slowest: .1, fastest: .5 }).value;
+  return { x: drift(140), z: drift(141) };
+};
+
 /**
  * Draw `human` as person `i` of a plan from `planGroup`. Trunk, head and eyes
  * follow the talk, while they stand and through every small step. The options
@@ -126,9 +134,12 @@ function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habi
  */
 export function createGroupActor(human, plan, i, { conversation, ...options } = {}) {
   const track = plan.people[i], said = conversation && talk(human, track, conversation);
-  const load = otherLeg(track, plan.shifts[i], options), lean = t => ({ ...said?.lean(t), load: load(t) });
+  const load = otherLeg(track, plan.shifts[i], options), seed = track.person.seed ?? 0, lean = t => {
+    const { x, z } = wander(t, seed), own = said?.lean(t);
+    return { x: x + (own?.x ?? 0), z: z + (own?.z ?? 0), load: load(t) };
+  };
   const draw = createMeetingActor(human, track, { people: plan.people, ...said && { claims: said.claims }, lean, ...options }), { bones } = human, laid = plan.rests[i]?.length ? createTableHands(human, plan.rests[i]) : null;
-  const { outline } = track.person, middle = new Vector3(), side = new Vector3();
+  const { outline } = track.person, middle = new Vector3(), side = new Vector3(), ahead = new Vector3();
   // Everything but the arms of a gesture, and where its wrists go.
   let wrists = {};
   const stand = (t, state) => {
@@ -138,18 +149,24 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
     const frame = draw(t, state), { turned } = at;
     wrists = frame.pose?.hands ?? {};
     if (!turned) return { at, frame };
-    const { head, trunk, free, ahead } = turned, { yaw } = at;
+    const { head, trunk, free, ahead: way, lean, tilt } = turned, { yaw } = at;
     // Hands on wheels keep the shoulders where they are.
-    const round = outline.rides || track.person.support || outline.grips ? 0 : trunk;
-    const hold = round ? holdHands(human, frame.handUse) : null;
-    for (const name of spine) turn(bones[name], up, round / spine.length);
+    const held = outline.rides || track.person.support || outline.grips, round = held ? 0 : trunk, bent = held ? 0 : lean;
+    const hold = round || bent ? holdHands(human, frame.handUse) : null;
+    side.set(cos(yaw), 0, sin(yaw));
+    for (const name of spine) {
+      turn(bones[name], up, round / spine.length);
+      turn(bones[name], side, bent / spine.length);
+    }
     hold?.();
     // What the walk has the face do gives way to whoever is looked at.
-    const face = head[0] - round + (frame.walking ? free * (ahead - yaw) / DEG : 0);
+    const face = head[0] - round + (frame.walking ? free * (way - yaw) / DEG : 0);
     side.set(cos(yaw - head[0] * DEG), 0, sin(yaw - head[0] * DEG));
+    ahead.set(-side.z, 0, side.x);
     for (const [name, share] of Object.entries(neck)) {
       turn(bones[name], up, share * face);
-      turn(bones[name], side, share * head[1]);
+      turn(bones[name], side, share * (head[1] - bent));
+      turn(bones[name], ahead, -share * tilt);
     }
     if (round && frame.walking) solveArmClearance(human.skeleton, { swing: 1 });
     return { at, frame };

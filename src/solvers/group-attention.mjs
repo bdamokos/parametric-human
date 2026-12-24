@@ -110,6 +110,26 @@ export function planShifts(turns, { count, present, duration, seed = 0 }) {
 // How much of the weight a shift has moved by now, from 0 to 1.
 export const shifted = ({ at, until }, t) => smoothstep((t - at) / SHIFT.long) - smoothstep((t - until) / SHIFT.long);
 
+// Nobody listens like a statue. Around a new turn, and in between when one is
+// long, people lean in or back a little and hold the head another way, each at
+// their own moment. For each person a list of [{ at, lean, tilt }], degrees
+// forward and to the left shoulder.
+const LEAN = { talk: 2, addressed: 3, others: 0, vary: 8, tilt: 12, long: 1.6 };
+export function planLeans(turns, { count, present, duration, seed = 0 }) {
+  return Array.from({ length: count }, (_, i) => {
+    const random = randomOf(seed, 'leans', i), bell = () => (random() + random() + random() - 1.5) / 1.5, list = [];
+    for (let k = 0, at = -3; at < duration;) {
+      while (turns[k + 1]?.at <= at + .5) k++;
+      const { speaker, addressee } = turns[k] ?? {}, much = speaker === i ? LEAN.talk : addressee === i ? LEAN.addressed : LEAN.others;
+      list.push({ at, lean: much + LEAN.vary * bell(), tilt: LEAN.tilt * bell() });
+      const next = turns[k + 1]?.at + .2 + 1.6 * random(), sooner = at + 4 + 6 * random();
+      at = Math.max(at + 2.5, random() < .7 && next < sooner + 3 ? next : sooner);
+    }
+    return list;
+  });
+}
+export const leaning = (list, t) => follow(list, t, { lag: 0, long: () => LEAN.long, value: ({ lean, tilt }) => [lean, tilt] });
+
 const to = (list, random) => list[Math.floor(random() * list.length)];
 
 // A calm turn of the head by `angle` degrees takes this many seconds, and the

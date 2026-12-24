@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { bakePerson, createCrowd, followTrack, standClip, walkClip } from 'parametric-human/crowd';
-import { createGroupActor, describeWalker, measureOutline, planGroup, planStanding, sampleGroup, trackAt } from 'parametric-human/solvers';
+import { createGroupActor, describeWalker, measureOutline, planConversation, planGroup, planStanding, sampleGroup, trackAt } from 'parametric-human/solvers';
 import { planShifts } from '../src/solvers/group-attention.mjs';
 import { outOf } from '../src/solvers/group-shape.mjs';
 import { pads } from '../src/solvers/hand-pads.mjs';
@@ -105,6 +105,48 @@ test('a change of posture sometimes spreads, never to everybody', () => {
   const together = turns.map(({ at }) => shifts.filter(list => list.some(s => s.at > at - 1 && s.at < at + 20)).length);
   assert.ok(Math.max(...together) < 4, `${Math.max(...together)} of five change at one turn`);
   assert.ok(together.filter(n => n === 1).length > 10 && together.filter(n => n > 1).length > 10, `the numbers that change at a turn: ${together.join(' ')}`);
+});
+
+test('listeners are no statues', () => {
+  const human = assembleHuman(syntheticHuman());
+  human.setPose({ surfaceY: 0 });
+  // One long speech that nobody else answers.
+  const person = describeWalker(human, measureOutline(human)), plan = planGroup({ people: [1, 2, 3].map(seed => ({ ...person, seed })), turns: [{ speaker: 0, at: 0, until: 40 }], duration: 40, seed: 2 });
+  for (const i of [1, 2]) {
+    const draw = createGroupActor(human, plan, i, { standing: planStanding(human, { seed: i, uses: 0 }) }), chest = [], leans = [];
+    for (let t = 2; t < 38; t += .5) {
+      const { lean } = draw(t);
+      const { x, y, z } = human.bones.spine_03.getWorldPosition(new Vector3()), hips = human.bones.pelvis.getWorldPosition(new Vector3()), { yaw } = trackAt(plan.people[i], t);
+      chest.push([x, z]);
+      leans.push([lean, Math.atan2(-(x - hips.x) * Math.sin(yaw) + (z - hips.z) * Math.cos(yaw), y - hips.y) * 180 / Math.PI]);
+    }
+    // In any eight seconds the chest goes somewhere.
+    for (let k = 0; k + 16 < chest.length; k += 4) {
+      const far = Math.max(...chest.slice(k, k + 16).map(([x, z]) => Math.hypot(x - chest[k][0], z - chest[k][1])));
+      assert.ok(far > .01, `person ${i} moves the chest by only ${(1000 * far).toFixed(0)} mm from ${2 + k / 2} s on`);
+    }
+    leans.sort((a, b) => a[0] - b[0]);
+    const [back] = leans, forward = leans.at(-1);
+    assert.ok(forward[0] - back[0] > 3 && forward[1] - back[1] > .4 * (forward[0] - back[0]), `leaning in by ${forward[0] - back[0]} degrees turns the trunk by ${forward[1] - back[1]}`);
+  }
+  human.dispose();
+});
+
+test('hands go where a gesture has them', () => {
+  const human = assembleHuman(syntheticHuman());
+  human.setPose({ surfaceY: 0 });
+  const turns = [{ speaker: 0, at: 1, until: 5 }], words = ['This', 'is', 'how', 'it', 'goes'].map((word, k) => ({ word, start: .7 * k, end: .7 * k + .5, stress: k % 2 ? 0 : 1 }));
+  const conversation = { id: 'a', plan: planConversation({ participants: [{ id: 'a', hand: 'r', rate: 40 }, { id: 'b' }], turns: [{ speaker: 'a', at: 1, words }], seed: 3 }) };
+  const person = describeWalker(human, measureOutline(human)), plan = planGroup({ people: [1, 2].map(seed => ({ ...person, seed })), turns, duration: 8, seed: 1 });
+  const draw = createGroupActor(human, plan, 0, { conversation, standing: planStanding(human, { seed: 2, uses: ['clasp'] }) });
+  let full = 0;
+  for (let t = 1; t < 5; t += .1) for (const [name, { position, weight = 1 }] of Object.entries(draw(t).pose.hands ?? {})) if (weight > .99) {
+    const off = human.bones[name].getWorldPosition(new Vector3()).distanceTo(new Vector3(...position));
+    assert.ok(off < .03, `the hand is ${off.toFixed(2)} m from its gesture at ${t.toFixed(1)} s`);
+    full++;
+  }
+  assert.ok(full > 2, 'nobody gestured');
+  human.dispose();
 });
 
 test('names the shapes and options there are', () => {

@@ -63,10 +63,13 @@ Whoever leaves says so with the body first: half a step back and a turn away, th
 | `looksAt` | The index of the person they look at, or `null` |
 | `eyes`, `head` | How far the look and the head turn against the feet, `[yaw, pitch]` in degrees to the left and down |
 | `trunk` | How far the shoulders follow, in degrees to the left |
+| `lean`, `tilt` | How far the trunk leans forward and the head tilts to the left shoulder, in degrees |
 
 Eyes go first, then the head, then, for a look far to the side, the shoulders. The feet stay until somebody has to move anyway. Heads and shoulders keep following the talk during small steps.
 
 Whoever takes the floor sometimes moves their weight to the other leg, and sometimes a few of the others do the same a little later, never all of them. `plan.shifts[i]` lists these as `{ at, until }`. `plan.rests[i]` lists the hands on a table, `{ at, until, side }`. A hand leaves it for a gesture and before a step.
+
+Listeners don't stand like statues either. They lean in a little or back, tilt the head and settle anew every few seconds, each at their own moments, and the whole body sways slightly all the time. `plan.leans[i]` lists the settling. A double in a crowd turns head and shoulders but doesn't lean.
 
 ## Words and gestures
 
@@ -80,7 +83,9 @@ const draw = createGroupActor(human, plan, 0, { conversation: { plan: talk, id: 
 draw(seconds, { face: { expressions: sampleViseme(speech, seconds - 1).morphs } });
 ```
 
-The group decides where they look, the conversation adds gestures and nods. Gestures that would fall into a step are left out.
+The group decides where they look, the conversation adds gestures and nods. Gestures that would fall into a step are left out, and so are those of a hand on a wheel, a handle or a stick.
+
+The path of an arm is worked out when its gesture is first drawn, which can hold up a frame. In a live scene, let it be done ahead with `await draw.prepare()`.
 
 ## A crowd of them
 
@@ -101,6 +106,7 @@ People who talk together keep a space between them that each can reach and look 
 | Head takes this part of a look aside | 69% | [Stiefelhagen and Zhu 2002](https://doi.org/10.1145/506443.506634) |
 | Shoulders follow | From 30° on, a quarter of a second later | Chosen |
 | Weight moves to the other leg as a turn begins | For 27% of the turns, within 2.5 s | [Cassell et al. 2001](https://aclanthology.org/P01-1016/). That four in ten spread to others, one or two seconds apart, is chosen. |
+| Lean of a listener, tilt of the head | Up to 8° around a slight forward lean, up to 12° | Chosen |
 | Newcomers who take a gap as it is | 6 of 10, where it is wide enough | Chosen |
 | How uneven the ring stays | Gaps up to a third wider or narrower than an equal share, less from five people on | Chosen |
 | Two face to face | At least 0.8 m from hip to hip as friends | Chosen just beyond the close half of personal distance, 0.76 m in Hall 1966 |
