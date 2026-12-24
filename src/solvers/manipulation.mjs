@@ -282,7 +282,9 @@ export function planManipulation(human, object, options = {}) {
       : spec.style === 'press' ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
       : sip && low > .03 && !held ? -16 * DEG
       : spec.liftToFace && (low <= .03 || held) ? -Math.atan(.39)
-      : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i) ? 12 * DEG : 0;
+      // Keep the thumb high on the bottle. A downward angle at the wrist
+      // can turn its pad away even with the side of the thumb touching.
+      : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i && !lead) ? 12 * DEG : 0;
     const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, highLock: !i && highLock,
       brace: !spec.part.fixed && path.regrip, steady: !!lead && spec.part.fixed, varied: path.varied };
     return purchases(human, side, handle, path.parts, object.motion);

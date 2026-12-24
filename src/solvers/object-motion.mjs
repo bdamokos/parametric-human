@@ -70,7 +70,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   // travel between later strokes, leaving a short last turn.
   const step = varied ? Math.sign(travel) * strokeDeg * DEG : travel / count;
   const shares = Array.from({ length: count }, (_, i) => !i ? 0
-    : i === count - 1 ? 2 : .15 + draw(key, i));
+    : i === count - 1 ? 2 : (i % 2 ? .15 : .95) + draw(key, i));
   const spare = (count * step - travel) / (shares.reduce((a, b) => a + b) || 1);
   const drive = .26 + Math.abs(step) * .35 + effort * (threaded ? .46 : .15);
   const reset = threaded ? .56 : .55, start = .12 + .38 * effort;
