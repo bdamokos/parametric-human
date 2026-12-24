@@ -116,15 +116,16 @@ const accessoryMeshes = human => human.lod.flat().filter(m => m.material.name.st
 // All but `id` are optional. `sockets` defaults to every socket of the part,
 // `touch` is a pattern of material names that may cross the skin by design
 // (an ear post), `hair` a style to wear with it, `wardrobes` the outfits to
-// try and `inPoses` the poses from the list above.
-export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised', 'seated'] } = {}) {
+// try and `inPoses` the poses from the list above. `note` tells suites of the
+// same parts apart by name.
+export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised', 'seated'], note = '' } = {}) {
   const label = entries.map(entry => entry.id).join(', ');
   const picks = entries.flatMap(({ id, sockets, options }) =>
     (sockets ?? library.accessories.get(id).sockets).map(socket => ({ id, socket, ...options })));
   // The same pieces in another hairstyle or outfit attach the same way.
   const same = JSON.stringify(picks), seen = attached.has(same);
   attached.add(same);
-  if (!seen) test('accessories ' + label + ' attach to their sockets and dispose', () => {
+  if (!seen) test('accessories ' + label + note + ' attach to their sockets and dispose', () => {
     for (const { id } of entries) {
       const entry = accessoryCatalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family && entry.shot, id + ' needs a catalog entry');
@@ -160,7 +161,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
     human.dispose();
     assert.equal(released, owned.size);
   });
-  for (const file of bases) test(file + ' accessories ' + label + ' clear skin and clothes in every pose', async t => {
+  for (const file of bases) test(file + ' accessories ' + label + note + ' clear skin and clothes in every pose', async t => {
     const base = await loadHuman(join(folder, file));
     // Everything worn with the same outfit and hair goes on one figure.
     const groups = new Map();
