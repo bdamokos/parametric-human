@@ -53,7 +53,7 @@ export function createArrival(human, { route, seed = 0, ...options }) {
       const axis = top.sub(at).normalize(), out = knee.b.getWorldPosition(new Vector3()).sub(at);
       out.addScaledVector(axis, -out.dot(axis));
       out.addScaledVector(axis, -out.y / axis.y);
-      return [side, { at, facing: Math.atan2(-out.x, out.z), foot: foot.b.getWorldQuaternion(new Quaternion()), toe: toe.b.getWorldQuaternion(new Quaternion()) }];
+      return [side, { at, facing: Math.atan2(-out.x, out.z), thigh: hip.b.getWorldQuaternion(new Quaternion()), calf: knee.b.getWorldQuaternion(new Quaternion()), foot: foot.b.getWorldQuaternion(new Quaternion()), toe: toe.b.getWorldQuaternion(new Quaternion()) }];
     }));
   }
 
@@ -88,10 +88,9 @@ export function createArrival(human, { route, seed = 0, ...options }) {
       const leg = rig[side], foot = feet[side];
       return { leg, foot, side, hip: leg.offset.clone().applyQuaternion(q.clone().multiply(rig.pelvis.q.clone().invert())), ankle: foot.ankle.clone().lerp(stood[side].at, settled) };
     });
-    // Hips on their way stay within reach of both feet, with a knee that gives a
-    // little until they are there.
+    // Hips on their way stay within reach of both feet, as in the walk.
     for (const { leg, hip, ankle } of legs) {
-      const dx = p.x + hip.x - ankle.x, dz = p.z + hip.z - ankle.z, most = (1 - .0005 * (1 - settled)) * (leg.a + leg.b);
+      const dx = p.x + hip.x - ankle.x, dz = p.z + hip.z - ankle.z, most = .9999 * (leg.a + leg.b);
       p.y = Math.min(p.y, ankle.y - hip.y + Math.sqrt(Math.max(0, most * most - dx * dx - dz * dz)));
     }
     pelvis.position.copy(pelvis.parent.worldToLocal(p.clone()));
@@ -101,10 +100,16 @@ export function createArrival(human, { route, seed = 0, ...options }) {
       // The knee turns to where the stance has it, and takes .55 from the foot.
       const own = yaw + .55 * (foot.yaw - yaw), faces = own + settled * Math.atan2(Math.sin(stood[side].facing - own), Math.cos(stood[side].facing - own));
       poseLeg(leg, { ...foot, hip: hip.add(p), ankle }, (faces - .55 * foot.yaw) / .45);
-      for (const [link, to] of [[leg.foot, stood[side].foot], [leg.toe, stood[side].toe]]) {
-        const now = link.b.getWorldQuaternion(new Quaternion()).slerp(to, settled);
-        link.b.quaternion.copy(link.b.parent.getWorldQuaternion(new Quaternion()).invert().multiply(now));
+      const now = [leg.hip, leg.knee, leg.foot, leg.toe].map(({ b }) => ({ b, at: b.getWorldPosition(new Vector3()), turn: b.getWorldQuaternion(new Quaternion()) }));
+      // Thigh and shank only roll about themselves, so that the ankle stays.
+      for (const [i, bone] of [[0, 'thigh'], [1, 'calf']]) {
+        const line = now[i + 1].at.clone().sub(now[i].at).normalize(), way = stood[side][bone].clone().multiply(now[i].turn.clone().invert());
+        const roll = 2 * Math.atan2(way.x * line.x + way.y * line.y + way.z * line.z, way.w);
+        now[i].turn.premultiply(new Quaternion().setFromAxisAngle(line, settled * Math.atan2(Math.sin(roll), Math.cos(roll))));
       }
+      now[2].turn.slerp(stood[side].foot, settled);
+      now[3].turn.slerp(stood[side].toe, settled);
+      for (const { b, turn } of now) b.quaternion.copy(b.parent.getWorldQuaternion(new Quaternion()).invert().multiply(turn));
     }
     upper.forEach((b, i) => b.quaternion.slerp(kept[i], share));
     pelvis.updateWorldMatrix(true, true);
