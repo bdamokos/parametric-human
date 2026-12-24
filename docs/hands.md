@@ -102,7 +102,7 @@ The folds follow the joints, whether a pose, a handshape, a grip or your own cod
 
 From `body: 'round'` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
 
-Flesh gives where a hand presses on itself. Fingers that lean on each other flatten, a fingertip sinks into the palm, and the skin beside it swells. Pads and palm give most, the back of a finger little and a nail not at all. The skin over a bent knuckle runs round the head of the bone and stands 1.2 mm higher there, and the outer palm rises 3.5 mm beside a clenched little finger. The light follows the new shape. This happens at every `body` step and needs no call.
+Flesh gives where a hand presses on itself. Fingers that lean on each other flatten, a fingertip sinks into the palm, and the skin beside it swells. Pads and palm give most, the back of a finger little and a nail not at all. On the inside of a bent finger the skin of two links meets halfway and closes to a line. The skin over a bent knuckle runs round the head of the bone and stands 1.2 mm higher there, and the outer palm rises 3.5 mm beside a clenched little finger. The light follows the new shape. This happens at every `body` step and needs no call.
 
 | Part and step | Adds | Smallest feature |
 | --- | --- | --- |
@@ -114,13 +114,13 @@ Flesh gives where a hand presses on itself. Fingers that lean on each other flat
 
 [Levels](levels.md) picks the steps. The folds and creases are drawn once for each base and size, when a figure first needs them. That takes about 1 s for `mapped` and 3 s for `layered`. A close-up of one hand at 1080² then costs the graphics card about 4 ms more a frame with `mapped` skin and 5 ms with `layered` skin, measured on an Intel Arc of a Core Ultra 9 185H.
 
-No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. Fine furrows divide the back of the hand into small cells, drawn out across the fingers. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
+No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. Fine furrows divide the back of the hand into small cells, drawn out across the fingers, and short wrinkles lie over the knuckles of a flat hand. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
 
-One texture of 1024² or 2048² texels over the hand's part of the skin serves both hands and every figure of a base.
+One 16-bit texture of 1024² or 2048² texels over the hand's part of the skin serves both hands and every figure of a base.
 
 ## Nails
 
-Ten curved plates lie on the nail beds and move with the end joints. The back of the finger runs level into a low, round fold that lies on the root of the plate. The folds at the sides fade towards the tip, where the plate stands free. The plate is a cooler pink than the skin round it, because the blood of its bed shows through. The moon is a clear arc, large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
+Ten curved plates lie on the nail beds and move with the end joints. The root of a plate is a shallow arc and its sides run nearly parallel. The skin rises over the root and the sides in a round fold half a millimetre high and turns over into the finger. The fold fades towards the tip, where the plate stands free. A thin cuticle grows out of it onto the plate. The plate is a cooler pink than the skin round it, because the blood of its bed shows through. The moon is a clear arc, large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
 
 ```js
 import { assembleHuman } from 'parametric-human';
