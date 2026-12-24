@@ -171,6 +171,7 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
 | `skin` | [Freckles, moles and oil](docs/skin.md#traits-of-a-person) |
 | `nails` | [`length`, `gloss` and `color`](docs/hands.md#nails) |
+| `restingHands` | Whole number. Gives the person [resting hands of their own](docs/hands.md#resting-hands), the same for the same number. Default: the mean hand |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |
 | `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
