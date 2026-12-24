@@ -138,10 +138,7 @@ test('the tangent normal follows the tiled height field across the image edges',
     peak = Math.max(peak, Math.hypot(dx, dy));
   }
   assert(peak > .1, 'flat relief');
-  const first = height[0];
-  height[0] ^= 255;
-  assert.equal(other.bumpMap.image.data[0], first);
-  assert.equal(make().bumpMap.image.data[0], first);
+  assert.equal(other.bumpMap.source, m.bumpMap.source, 'the same cloth goes to the graphics card once');
   for (const resource of owned) resource.dispose();
 });
 
