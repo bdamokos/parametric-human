@@ -19,9 +19,9 @@ export const fade = .08;
 // Shapes are solved at these angles in degrees and at these pulls in metres.
 // The side lean only counts past `level`, for a shin that lies down.
 const axes = [
-  [-180, -90, -45, -20, 0, 20, 45, 90, 180], // shin leaning back or forward
+  [-180, -90, -45, -20, 0, 20, 45, 65, 90, 180], // shin leaning back or forward
   [-90, 0, 90],                              // shin leaning to the side
-  [-50, -30, -15, 0, 17, 35],                // foot pointed or drawn up
+  [-50, -30, -15, 0, 17, 35, 52],            // foot pointed or drawn up
   [0, .012, .032],                           // cuff pulled up by the knee
 ];
 const level = 30;
@@ -36,11 +36,13 @@ function ease(v, knots) {
 }
 // A leg that sways, a foot that turns or tilts under it and toes that bend up
 // move the cloth a little and in proportion. In degrees, one shape each way.
-// The toes bend as the heel leaves the ground.
-const slight = { sway: level, yaw: 20, tilt: 15, toes: 50 };
+const slight = { sway: level, yaw: 20, tilt: 15, toes: 50, low: 25 };
+// Toes bend as the heel leaves the ground, so that is where their shape is
+// solved. On the way down stairs the shin leans far over the foot then (low):
+// the cloth hangs in front of it, and the toecap lifts it.
+const bases = { toes: [0, 0, -15, .012], low: [65, 0, -30, .012] };
 // Steps of a shape on its way to solve in one frame.
 const slice = 8;
-const pushing = [0, 0, -15, .012];
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const spin = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle * MathUtils.DEG2RAD);
@@ -56,10 +58,10 @@ function vector(q, out) {
 function legShapes(shell, turn) {
   const made = { turn, toe: new Quaternion(), lift: 0, down: [0, -1, 0] };
   const shapes = new Map(), home = axes.map(knots => knots.indexOf(0));
-  function pose([lean, side, foot, lift], { yaw = 0, tilt = 0, sway = 0, toes = 0 } = {}) {
+  function pose([lean, side, foot, lift], { yaw = 0, tilt = 0, sway = 0, toes = 0, low = 0 } = {}) {
     const x = side + sway, angle = hypot(x, lean), s = angle ? Math.sin(angle * MathUtils.DEG2RAD) / angle : 0;
     return { turn: spin(Y, yaw).multiply(spin(Z, tilt)).multiply(spin(X, foot)),
-      toe: spin(X, -toes), lift, down: [s * x, -Math.cos(angle * MathUtils.DEG2RAD), s * lean] };
+      toe: spin(X, -toes - low), lift, down: [s * x, -Math.cos(angle * MathUtils.DEG2RAD), s * lean] };
   }
   function parent(at) {
     const last = at.findLastIndex((i, a) => i !== home[a]);
@@ -108,7 +110,7 @@ function legShapes(shell, turn) {
   function extra(name, way) {
     const key = name + way;
     if (!slights.has(key)) {
-      const values = name === 'toes' ? pushing : axes.map(() => 0), from = shape(index(values));
+      const values = bases[name] ?? axes.map(() => 0), from = shape(index(values));
       const { x } = shell.move(from, pose(values, { [name]: way * slight[name] }))(Infinity);
       slights.set(key, x.map((v, k) => v - from.x[k]));
     }
@@ -121,7 +123,7 @@ function legShapes(shell, turn) {
     for (; !shapes.has(key); yield) work(at, key, slice);
   }
   function* solveExtra(name, way) {
-    yield* solve(index(name === 'toes' ? pushing : axes.map(() => 0)));
+    yield* solve(index(bases[name] ?? axes.map(() => 0)));
     extra(name, way);
   }
   // Ask for the shapes round a pose that are not solved yet.
@@ -214,11 +216,12 @@ export function trouserBreak(figure, fit, spec) {
       const lean = angle * down.z / across, side = angle * down.x / across;
       const over = sign(side) * max(0, abs(side) - slight.sway) * 90 / (90 - slight.sway);
       const yaw = clamp(foot.y / slight.yaw, -1.5, 1.5), tilt = clamp(foot.z / slight.tilt, -1.5, 1.5);
-      const toes = clamp(-vector(toe, tip).x / slight.toes, 0, 1.2);
-      return { values: [lean, over, foot.x, lift].map((v, a) => ease(v, axes[a])), angles: { sway: clamp(side / slight.sway, -1, 1) * (1 - min(1, abs(over) / 90)), yaw, tilt, toes } };
+      const toes = clamp(-vector(toe, tip).x / slight.toes, 0, 1.2), far = clamp(lean / bases.low[0], 0, 1);
+      return { values: [lean, over, foot.x, lift].map((v, a) => ease(v, axes[a])), angles: { sway: clamp(side / slight.sway, -1, 1) * (1 - min(1, abs(over) / 90)), yaw, tilt,
+        toes: toes * (1 - far), low: min(1.6, toes * far * slight.toes / slight.low) }, toes };
     }
     function shape(turn, toe, down, lift, ahead) {
-      const { values, angles } = place(turn, toe, down, lift), { yaw, tilt, toes } = angles, before = shapes.count();
+      const { values, angles, toes } = place(turn, toe, down, lift), { yaw, tilt } = angles, before = shapes.count();
       values.forEach((v, a) => {
         at[a] = v;
         rate[a] = at[a] - last[a];
