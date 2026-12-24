@@ -7,7 +7,7 @@
 import { MathUtils, Matrix4 } from 'three';
 import { contract } from '../../contract.mjs';
 
-const ball = 1 / (2 * .03), blur = .0025, slots = 4;
+const ball = 1 / (2 * .03), blur = .0025, slots = 4, cell = .04;
 
 // Bone matrices from the bind pose to the pose, in the frame of the root.
 export function palette({ skeleton, root }, out) {
@@ -71,27 +71,33 @@ export function comeToRest(figure, garment, belt) {
       }
       const u = along(spots[o], spots[o + 1], spots[o + 2], ends.subarray(0, 3), ends.subarray(3));
       for (let a = 0; a < 3; a++) way[o + a] = spots[o + a] - ends[a] - u * (ends[3 + a] - ends[a]);
+      return 0;
     };
   }
   const layers = [layer(garment, bones, trousers, {
-    gap: .0035,
-    depth: .13,
+    gap: .0045,
+    facing: .35,
+    depth: [.05, .13],
     // In front, the way out turns with the thighs: forwards when standing,
     // upwards from the lap of someone seated.
     turn(way, o, i) {
       const pelvis = 12 * joint('pelvis') + 6, ahead = way[o] * bones[pelvis] + way[o + 1] * bones[pelvis + 1] + way[o + 2] * bones[pelvis + 2];
       const much = 1.6 * Math.max(0, ahead) * (1 - MathUtils.smoothstep(rest[3 * i + 1], belt, high));
-      if (!much) return;
+      if (!much) return 0;
       const l = 12 * joint('thigh_l') + 6, r = 12 * joint('thigh_r') + 6, share = MathUtils.smoothstep(left * rest[3 * i], -.05, .05);
       for (let a = 0; a < 3; a++) way[o + a] += much * (share * bones[l + a] + (1 - share) * bones[r + a]);
+      return Math.min(1, much);
     },
     beneath: i => own.getY(i) > belt - .34 && own.getY(i) < high + .03,
-    hold: i => 1 - MathUtils.smoothstep(rest[3 * i + 1], belt + .02, high),
+    // Hanging sleeves reach as low as the hem.
+    hold: i => rest[3 * i + 1] < high && arm({ skinIndex, skinWeight }, i, '') < .2 ? 1 - MathUtils.smoothstep(rest[3 * i + 1], belt + .02, high) : 0,
   })];
   // A cuff closes round the wrist and needs none of this.
   if (!garment.long) for (const side of ['_l', '_r']) layers.push(layer(garment, bones, skin, {
     gap: .0025,
-    depth: .03,
+    depth: [.05, .05],
+    // At a bent elbow the skin that swells into the sleeve faces along the arm.
+    facing: -1,
     // Straight away from the bone, whichever way a fold faces.
     turn: outwards(['upperarm', 'lowerarm', 'hand'].map(name => joint(name + side))),
     beneath: i => arm(skin.geometry.attributes, i, side) > .6,
@@ -156,9 +162,10 @@ function carried({ mesh }, bones, names) {
   };
 }
 
-function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, beneath, hold, turn }) {
-  // Cloth further in than the depth is taken out only part of the way.
-  const middle = depth / 2, reach = .035 + middle, deepest = depth + .02;
+function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, facing: least, beneath, hold, turn }) {
+  // Cloth further in than the depth is taken out only part of the way. Where
+  // the way out turns, it goes through a thigh and is longer.
+  const [short, long] = depth, deepest = long + .02;
   const { skinIndex: { array: ownJoints }, skinWeight: own } = under.geometry.attributes, ownWeights = Float32Array.from({ length: 4 * own.count }, (_, k) => own.getComponent(k >> 2, k & 3)), source = () => under.geometry.userData.fullPosition ?? under.geometry.attributes.position;
   const ids = [], eased = [], around = [], share = [], held = Float32Array.from({ length: rest.length / 3 }, (_, i) => hold(i)), nodes = thin(rest, .02, i => held[i] > 0, cloth), size = nodes.length;
   // Each stitch takes the surface beneath it from the four nodes around it.
@@ -178,10 +185,11 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
     best.forEach(([, k], j) => { around.push(k); share.push(w[j] / sum); });
   }
   const pose = (m, x, y, z, a) => m[a] * x + m[3 + a] * y + m[6 + a] * z;
-  // What lies beneath, in the pose, sorted into cubes of the reach.
+  // What lies beneath, in the pose, sorted into cubes.
   const first = source().array, taken = thin(first, .012, beneath, first.length / 3, i => first[3 * i] ** 2 + first[3 * i + 2] ** 2), count = taken.length, points = new Float32Array(3 * count), normals = new Float32Array(3 * count);
-  const buckets = 4096, start = new Int32Array(buckets + 1), next = new Int32Array(buckets), sorted = new Int32Array(count), bucket = new Int32Array(count), cells = new Int32Array(27);
-  const hash = (x, y, z) => ((x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0) % buckets, at = v => Math.floor(v / reach);
+  const buckets = 4096, start = new Int32Array(buckets + 1), next = new Int32Array(buckets), sorted = new Int32Array(count), bucket = new Int32Array(count), visited = new Int32Array(buckets);
+  const hash = (x, y, z) => ((x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0) % buckets, at = v => Math.floor(v / cell);
+  let visit = 0;
   function gather() {
     const p = source().array, n = under.geometry.attributes.normal.array;
     start.fill(0);
@@ -199,31 +207,32 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
   // Neighbouring nodes look the same way, whatever fold they lie in.
   const beside = Array.from(nodes, i => Int32Array.from(nodes.keys()).filter(l => {
     const j = nodes[l];
-    return Math.hypot(rest[3 * i] - rest[3 * j], rest[3 * i + 1] - rest[3 * j + 1], rest[3 * i + 2] - rest[3 * j + 2]) < .045;
+    return Math.hypot(rest[3 * i] - rest[3 * j], rest[3 * i + 1] - rest[3 * j + 1], rest[3 * i + 2] - rest[3 * j + 2]) < .05;
   }));
   // For each node: how far out the support lies, and how that changes sideways.
   const spots = new Float64Array(3 * size), facing = new Float64Array(3 * size), way = new Float64Array(3 * size), support = new Float64Array(size), slope = new Float64Array(3 * size), found = new Float64Array(4 * count);
-  function look(k) {
+  function look(k, depth) {
     const o = 3 * k, X = spots[o], Y = spots[o + 1], Z = spots[o + 2], u = way[o], v = way[o + 1], w = way[o + 2];
-    const cx = at(X + middle * u), cy = at(Y + middle * v), cz = at(Z + middle * w);
-    let seen = 0, n = 0, top = -1;
-    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
-      const s = hash(cx + a, cy + b, cz + c);
-      let known = false;
-      for (let j = 0; j < seen; j++) if (cells[j] === s) known = true;
-      if (known) continue;
-      cells[seen++] = s;
-      for (let j = start[s]; j < start[s + 1]; j++) {
-        const l = 3 * sorted[j], dx = points[l] - X, dy = points[l + 1] - Y, dz = points[l + 2] - Z, out = dx * u + dy * v + dz * w, aside = dx * dx + dy * dy + dz * dz - out * out;
-        // Only what faces the way the cloth does lies beneath it.
-        const away = Math.max(0, .35 - normals[l] * u - normals[l + 1] * v - normals[l + 2] * w);
-        const height = out - ball * aside - .3 * away * away - 2 * Math.max(0, out - depth);
-        if (height < top - 6 * blur) continue;
-        if (height > top) top = height;
-        found[n++] = height;
-        found[n++] = dx - out * u;
-        found[n++] = dy - out * v;
-        found[n++] = dz - out * w;
+    let n = 0, top = -1;
+    visit++;
+    for (let far = 0; far < depth + cell / 2; far += cell) {
+      const cx = at(X + far * u), cy = at(Y + far * v), cz = at(Z + far * w);
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
+        const s = hash(cx + a, cy + b, cz + c);
+        if (visited[s] === visit) continue;
+        visited[s] = visit;
+        for (let j = start[s]; j < start[s + 1]; j++) {
+          const l = 3 * sorted[j], dx = points[l] - X, dy = points[l + 1] - Y, dz = points[l + 2] - Z, out = dx * u + dy * v + dz * w, aside = dx * dx + dy * dy + dz * dz - out * out;
+          // Only what faces the way the cloth does lies beneath it.
+          const away = Math.max(0, least - normals[l] * u - normals[l + 1] * v - normals[l + 2] * w);
+          const height = out - ball * aside - .3 * away * away - 2 * Math.max(0, out - depth);
+          if (height < top - 6 * blur) continue;
+          if (height > top) top = height;
+          found[n++] = height;
+          found[n++] = dx - out * u;
+          found[n++] = dy - out * v;
+          found[n++] = dz - out * w;
+        }
       }
     }
     let total = 0, height = 0, a = 0, b = 0, c = 0;
@@ -234,7 +243,7 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
       a += part * found[j + 1]; b += part * found[j + 2]; c += part * found[j + 3];
     }
     support[k] = n ? height / total : -1;
-    const steep = n ? 2 * ball / Math.max(total, 1.4 * ball * Math.sqrt(a * a + b * b + c * c)) : 0;
+    const steep = n ? 2 * ball / Math.max(total, 2.5 * ball * Math.sqrt(a * a + b * b + c * c)) : 0;
     slope[o] = steep * a; slope[o + 1] = steep * b; slope[o + 2] = steep * c;
   }
   return function lay() {
@@ -253,11 +262,12 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
       const o = 3 * k;
       way[o] = u; way[o + 1] = v; way[o + 2] = w;
       unit(way, o);
+      let far = 0;
       if (turn) {
-        turn(way, o, nodes[k], spots);
+        far = turn(way, o, nodes[k], spots);
         unit(way, o);
       }
-      look(k);
+      look(k, short + far * (long - short));
     }
     for (let k = 0; k < ids.length; k++) {
       const i = ids[k], q = 3 * i, m = blended(bones, joints, weights, i), x = p[q], y = p[q + 1], z = p[q + 2];
