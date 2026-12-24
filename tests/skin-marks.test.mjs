@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Color, ShaderLib } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { markRates, marksOf } from '../src/population/marks.mjs';
@@ -202,5 +203,8 @@ if (folder) test('a plaster lies whole at every place, one at a time', async () 
       assert.ok(share > (finger ? .5 : .97) && twice < (finger ? .4 : .03), Object.values(places[k]).join(' ') + ' ' + share + ', twice ' + twice);
     });
   }
+  // A file holds what is drawn: the near strip alone.
+  const { joints, parts } = rigFigure(figure);
+  assert.ok(joints.length && parts.filter(({ name }) => name.endsWith('_plaster')).length === places.length);
   figure.dispose();
 });
