@@ -276,7 +276,7 @@ export function* applyChest({ root, bones, meshes }, meta, identity, value, { dr
     // Shift the whole along the ribs. Skin within its reach goes along and evens out beyond.
     const aside = .013 * size * t.spacing, lower = -.004 * size * way * uneven;
     shape[side] = { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay: .55 * t.splay - .3 * max(0, t.size) };
-    volume[side] = max(0, integrate((u, v) => roundOf(u, v, usual) < 1.3 ? max(0, high * form(u, v) + lean(u, v) + firm * muscle(u, v) + (soft ? keep * (inside(u, v) - before * first(u, v)) : keep * inside(u, v) - before * first(u, v))) : 0, size));
+    volume[side] = max(0, integrate((u, v) => roundOf(u, v, usual) < 1.3 ? max(0, high * form(u, v) + lean(u, v) + firm * muscle(u, v) + keep * (inside(u, v) - before * first(u, v))) : 0, size));
   }
 
   // Where a point of the skin goes: along the ribs, off them, and down.
@@ -284,7 +284,7 @@ export function* applyChest({ root, bones, meshes }, meta, identity, value, { dr
     const turn = atan2(x, z - axis), { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay } = shape[turn < 0 ? 'r' : 'l'];
     const u = way * turn * radius - far, v = y - middle.y, r = hypot(x, z - axis), near = 1 - smoothstep(roundOf(u, v, { in: 1.05 * far, out: .15 * size, up: .16 * size, down: .13 * size }), .2, 1);
     if (!near) return out.set(0, 0, 0);
-    const base = wall(turn, y), had = r - base, a = first(u, v), b = form(u, v), deep = had + high * b - before * a + firm * muscle(u, v) + (keep - 1) * (soft ? (had - before * a) * near * smoothstep(near, 0, .4) : max(0, had) * smoothstep(near, .1, .6));
+    const base = wall(turn, y), had = r - base, a = first(u, v), b = form(u, v), deep = had + high * b - before * a + firm * muscle(u, v) + (keep - 1) * (soft ? (had - before * a) * near * smoothstep(near, 0, .4) : max(0, had - before * a) * smoothstep(near, .1, .6));
     // The tissue sinks by how far it stands off the ribs, and turns with it.
     const off = max(0, max(high * b, soft ? 0 : .5 * deep * muscle(u, v))), top = max(high, 1e-4);
     const angle = bend.turn * min(1, off / top), long = abs(bend.turn) < 1e-3 ? off : top * sin(angle) / bend.turn + max(0, off - top), arc = abs(bend.turn) < 1e-3 ? 0 : top * (1 - cos(angle)) / bend.turn;

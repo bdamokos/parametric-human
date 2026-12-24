@@ -39,7 +39,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         const { cover, underBelt, atCollar, settle, reserve = () => 0 } = pattern(figure, body, options, recipe);
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
         const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
-        if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88);
+        if (slot !== 'bottom') drapeFront(figure, geometry, inset);
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));

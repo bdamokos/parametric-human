@@ -23,74 +23,118 @@ export const waist = figure => worldPoint(figure.bones.spine_01).y + .012;
 export const underNeck = z => MathUtils.lerp(.02, .045, MathUtils.smoothstep(z, -.02, .01));
 
 // Cloth cut on a breast that hangs over the skin below is folded in there as well.
-// Spread it up and down until it hangs in one layer. Returns how far each point
-// takes part, from 0 to 1, or nothing if the cloth has no fold.
-function unfold(points, index, strength) {
-  const part = new Float32Array(points.length), rings = new Map(), flat = [], over = [];
+// Spread it up and down until it is one layer. `strength` tells how free each point is.
+function unfold(points, index, strength, axis, top) {
+  const part = new Float32Array(points.length), rings = new Map(), flat = [], turn = points.map(p => Math.atan2(p.x, p.z - axis));
   let found = false;
   for (let f = 0; f < index.length; f += 3) {
     const ids = [index[f], index[f + 1], index[f + 2]];
     if (ids.some(i => strength[i] < .02)) continue;
     flat.push(ids);
     const [a, b, c] = ids.map(i => points[i]);
-    const [px, py, pz, qx, qy, qz] = [b.x - a.x, b.y - a.y, b.z - a.z, c.x - a.x, c.y - a.y, c.z - a.z], down = px * qz - pz * qx;
-    if (px * qy - py * qx > 0) continue;
-    over.push(ids);
-    // It faces down rather than to a side.
-    if (down < Math.abs(py * qz - pz * qy) || ids.some(i => strength[i] < .15)) continue;
+    // Not at the armpits, where the cloth folds at any chest.
+    if (ids.some(i => strength[i] < .1 || Math.abs(turn[i]) > 1.15 || points[i].y > top)) continue;
+    // Seen from the axis of the trunk, it faces the wrong way.
+    const px = turn[ids[1]] - turn[ids[0]], qx = turn[ids[2]] - turn[ids[0]];
+    if (px * (c.y - a.y) - (b.y - a.y) * qx > 0) continue;
     for (const i of ids) part[i] = 1;
     found = true;
   }
-  if (!found) return null;
-  // Along with whatever else is turned over next to it.
-  for (let ring = 0; ring < 4; ring++) for (const ids of over.filter(ids => ids.some(i => part[i]))) for (const i of ids) part[i] = 1;
+  if (!found) return;
   for (const ids of flat) ids.forEach((i, j) => {
     if (!rings.has(i)) rings.set(i, new Set());
     rings.get(i).add(ids[(j + 1) % 3]).add(ids[(j + 2) % 3]);
   });
   // The cloth around the fold gives way too, less and less.
-  for (let ring = 0; ring < 7; ring++) for (const [i, near] of [...rings]) for (const j of near) part[i] = Math.max(part[i], part[j] - .13);
+  for (let ring = 0; ring < 5; ring++) for (const [i, near] of [...rings]) for (const j of near) part[i] = Math.max(part[i], part[j] - .18);
   for (let pass = 0; pass < 160; pass++) for (const [i, near] of rings) {
     if (!part[i]) continue;
-    let y = 0;
-    for (const j of near) y += points[j].y;
-    points[i].y += .7 * Math.min(1, 2 * part[i]) * MathUtils.smoothstep(strength[i], .02, .4) * (y / near.size - points[i].y);
+    let x = 0, y = 0;
+    for (const j of near) x += points[j].x, y += points[j].y;
+    const step = .7 * Math.min(1, 2 * part[i]) * MathUtils.smoothstep(strength[i], .02, .4);
+    points[i].x += step * (x / near.size - points[i].x);
+    points[i].y += step * (y / near.size - points[i].y);
   }
-  for (const i of rings.keys()) part[i] *= MathUtils.smoothstep(strength[i], .02, .4);
-  return part;
 }
 
-// Tension across a shirt bridges the centre of the chest and lets the
-// fabric fall towards the waist. Fit a sloping envelope to this particular
-// torso, then relax the panel without moving its seams or sleeves.
-export function drapeFront(figure, geometry, inset, tension) {
+// Everyday cloth isn't cut to the breasts. It spans from one to the other, falls
+// from where they stand out most and comes back in towards the hem. Read the front
+// and the sides as distances from an upright axis, and fill in what lies below a crest.
+function hang(figure, geometry, points, inset) {
+  const { smoothstep, clamp } = MathUtils, { min, max, abs, hypot, atan2 } = Math;
+  const shoulder = worldPoint(figure.bones.upperarm_l), axis = shoulder.z - .02, low = waist(figure) - .02, high = shoulder.y + .02;
+  const columns = 61, rows = 56, reach = 1.75, dy = (high - low) / (rows - 1), arm = armTest(figure, { geometry });
+  const at = p => [(atan2(p.x, p.z - axis) + reach) / (2 * reach) * (columns - 1), (p.y - low) / dy];
+  const grid = new Float64Array(columns * rows), index = geometry.index.array, places = points.map(at);
+  const radii = points.map(p => hypot(p.x, p.z - axis)), sleeve = points.map((_, i) => arm(i));
+  for (let f = 0; f < index.length; f += 3) {
+    const ids = [index[f], index[f + 1], index[f + 2]], [a, b, c] = ids.map(i => places[i]), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (abs(det) < 1e-9 || ids.some(i => sleeve[i]) || max(a[0], b[0], c[0]) - min(a[0], b[0], c[0]) > columns / 2) continue;
+    for (let j = max(0, Math.ceil(min(a[1], b[1], c[1]))); j <= min(rows - 1, max(a[1], b[1], c[1])); j++) for (let i = max(0, Math.ceil(min(a[0], b[0], c[0]))); i <= min(columns - 1, max(a[0], b[0], c[0])); i++) {
+      const s = ((i - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (j - a[1])) / det, t = ((b[0] - a[0]) * (j - a[1]) - (i - a[0]) * (b[1] - a[1])) / det;
+      if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) grid[j * columns + i] = max(grid[j * columns + i], radii[ids[0]] + s * (radii[ids[1]] - radii[ids[0]]) + t * (radii[ids[2]] - radii[ids[0]]));
+    }
+  }
+  // Across: a straight pull from one crest to the next. Down: straight from the crest to the hem.
+  const spread = new Float64Array(grid);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) for (let k = 1; k <= 14; k++) {
+    const l = grid[j * columns + i - k], r = grid[j * columns + i + k], turn = 2 * reach / (columns - 1) * k;
+    if (i - k >= 0 && i + k < columns && l && r) spread[j * columns + i] = max(spread[j * columns + i], 2 * l * r * Math.cos(turn) / (l + r));
+  }
+  for (let i = 0; i < columns; i++) {
+    const line = [];
+    for (let j = 0; j < rows; j++) if (spread[j * columns + i]) line.push([j, spread[j * columns + i]]);
+    let from = 0;
+    const crest = line.reduce((best, [, r], k) => r > line[best][1] ? k : best, 0);
+    while (from < crest) {
+      let to = from + 1, steepest = -Infinity;
+      for (let k = from + 1; k <= crest; k++) {
+        const slope = (line[k][1] - line[from][1]) / (line[k][0] - line[from][0]);
+        if (slope >= steepest) [to, steepest] = [k, slope];
+      }
+      for (let k = from + 1; k < to; k++) spread[line[k][0] * columns + i] = line[from][1] + steepest * (line[k][0] - line[from][0]);
+      from = to;
+    }
+  }
+  // Round the crests: a blurred surface, moved out wherever it would cut one off by
+  // as much as it lacks there, and that evenly over the whole neighbourhood.
+  const filter = (field, passes, mix) => {
+    for (let pass = 0; pass < passes; pass++) field = field.map((v, o) => {
+      if (!grid[o]) return v;
+      const i = o % columns;
+      return mix(v, [i ? o - 1 : o, i < columns - 1 ? o + 1 : o, o >= columns ? o - columns : o, o < columns * (rows - 1) ? o + columns : o].map(k => grid[k] ? field[k] : v));
+    });
+    return field;
+  };
+  const blur = (v, near) => .4 * v + .15 * (near[0] + near[1] + near[2] + near[3]), round = filter(spread, 26, blur);
+  const lack = filter(filter(spread.map((v, o) => max(0, v - round[o])), 7, (v, near) => max(v, ...near)), 18, blur);
+  const smooth = round.map((v, o) => v && v + lack[o]);
+  points.forEach((p, n) => {
+    const [u, v] = places[n];
+    if (sleeve[n] || u < 0 || u > columns - 1 || v < 0 || v > rows - 1) return;
+    const i = min(u | 0, columns - 2), j = min(v | 0, rows - 2), a = u - i, b = v - j, o = j * columns + i;
+    if (!smooth[o] || !smooth[o + 1] || !smooth[o + columns] || !smooth[o + columns + 1]) return;
+    const to = (1 - b) * ((1 - a) * smooth[o] + a * smooth[o + 1]) + b * ((1 - a) * smooth[o + columns] + a * smooth[o + columns + 1]);
+    // The hem, the neckline and the armholes stay where they are cut.
+    const way = abs(u / (columns - 1) * 2 - 1) * reach, share = smoothstep(inset[n], .004, .05) * (1 - smoothstep(way, .8, 1.45)) * smoothstep(p.y, low + .02, low + .055) * (1 - smoothstep(p.y, shoulder.y - .07, shoulder.y));
+    const k = 1 + share * clamp(to - radii[n], -.012, .2) / radii[n];
+    p.x *= k;
+    p.z = axis + (p.z - axis) * k;
+  });
+}
+
+// Relax the front of a shirt without moving its seams or sleeves, and let it hang.
+export function drapeFront(figure, geometry, inset) {
   const { position } = geometry.attributes, index = geometry.index.array;
-  const width = worldPoint(figure.bones.upperarm_l).x, { smoothstep } = MathUtils;
+  const shoulder = worldPoint(figure.bones.upperarm_l), width = shoulder.x, { smoothstep } = MathUtils;
   const points = inset.map((_, i) => new Vector3().fromBufferAttribute(position, i));
   const strength = points.map(({ x, z }, i) => smoothstep(inset[i], .012, .075) * smoothstep(z, .024, .093)
     * (1 - smoothstep(Math.abs(x) / width, .69, 1.07)));
   const panel = points.flatMap((_, i) => strength[i] ? [i] : []);
-  // A shallow convex section across the front, falling away faster
-  // towards the sleeves. Round the transition over the chest.
-  const curve = x => 1.25 * x ** 2 + 44 * x ** 4;
-  const centre = panel.filter(j => Math.abs(points[j].x) <= .71 * width)
-    .map(j => ({ y: points[j].y, z: points[j].z + curve(points[j].x) }));
-  const envelope = p => {
-    let h = -Infinity;
-    for (const q of centre) {
-      const dy = (p.y - q.y) / .068;
-      const fall = .024 * (Math.sqrt(1 + dy * dy) - 1);
-      h = Math.max(h, q.z - fall);
-    }
-    return h - curve(p.x);
-  };
-  const folded = unfold(points, index, strength);
-  const heights = panel.map(i => {
-    const p = points[i], h = envelope(p);
-    return MathUtils.lerp(p.z, folded?.[i] ? h : Math.max(h, p.z), Math.max(tension * strength[i], folded?.[i] ?? 0));
-  });
+  const sleeve = armTest(figure, { geometry });
+  const spread = () => unfold(points, index, points.map(({ x, z }, i) => sleeve(i) ? 0 : smoothstep(inset[i], .012, .06) * smoothstep(z, -.02, .03) * (1 - smoothstep(Math.abs(x) / width, .95, 1.15))), shoulder.z - .02, shoulder.y - .11);
+  spread();
   const neighbours = new Map(panel.map(i => [i, []]));
-  panel.forEach((i, k) => { points[i].z = heights[k]; });
   for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
     neighbours.get(index[k + j])?.push(points[index[k + (j + 1) % 3]]);
   }
@@ -99,10 +143,13 @@ export function drapeFront(figure, geometry, inset, tension) {
     for (const [i, ring] of neighbours) {
       average.setScalar(0);
       for (const p of ring) average.add(p);
-      points[i].lerp(average.divideScalar(ring.length), .4 * Math.max(strength[i], Math.min(1, 2 * (folded?.[i] ?? 0))));
+      points[i].lerp(average.divideScalar(ring.length), .4 * strength[i]);
     }
   }
-  for (const i of panel) position.setXYZ(i, ...points[i].toArray());
+  // What was close to a fold may have turned over by now.
+  spread();
+  hang(figure, geometry, points, inset);
+  points.forEach((p, i) => position.setXYZ(i, p.x, p.y, p.z));
   geometry.computeVertexNormals();
 }
 

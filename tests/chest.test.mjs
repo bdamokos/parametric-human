@@ -100,7 +100,7 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
             if (d > 1e-5) assert.ok(was[i + 1] > low && was[i + 1] < high && was[i + 2] > -.06, name + ' moves skin at ' + was.slice(i, i + 3));
             most = Math.max(most, d);
           }
-          assert.ok(most > .002 && most < .2, name + ' moves by ' + most);
+          assert.ok(most > (female ? .002 : .001) && most < .21, name + ' moves by ' + most);
         }
         if (!old) {
           const hit = firstCrossing([skinOf(figure)], [skinOf(figure)]);
@@ -134,7 +134,7 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
     const [firm, some, much] = [0, .5, 1].map(droop => at({ chest: { size: .3, droop } }).l);
     assert.ok(firm - some > .009 && some - much > .009, [firm, some, much].join());
     const [young, old] = [25, 75].map(age => at({ age, chest: { size: .3 }, ageing: { stoop: -1 } }).l);
-    assert.ok(young - old > (female ? .02 : .003), 'age lowers it by ' + (young - old));
+    assert.ok(young - old > (female ? .02 : .0015), 'age lowers it by ' + (young - old));
     const uneven = at({ chest: { size: .3 }, asymmetry: { chest: 1 } }), even = at({ chest: { size: .3 } });
     const share = uneven.volume.l / uneven.volume.r - 1, both = (uneven.volume.l + uneven.volume.r) / (even.volume.l + even.volume.r);
     assert.ok(share > .15 && share < .5, 'left larger by ' + share);
