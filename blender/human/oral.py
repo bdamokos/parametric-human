@@ -144,8 +144,9 @@ def gum(jaw, arch, teeth_of, columns):
     front = smooth(ends[3]+2, ends[3]-2, stations)
     lean = np.radians(np.interp(stations, .5*(ends[1:]+ends[:-1]), teeth.TILT[jaw]))
     gap = np.abs(2*phase)
-    # The margin arches over each neck and climbs into a papilla between teeth.
-    crest = .95-(.10+.20*front)*gap**2.3
+    # The margin arches over each neck and climbs into a papilla that
+    # fills the space up to where two teeth touch.
+    crest = .95-(.24+.16*front)*gap**2.8
     crest *= size[:, 1]
     depth = np.interp(stations, .5*(ends[1:]+ends[:-1]), sizes[:, 2])
     outer = depth*(.44-.145*front)*(.50+.50*(1-gap**2.6))
@@ -212,6 +213,24 @@ def gum(jaw, arch, teeth_of, columns):
     shade[[0, 1, 8, 9]] = (.55, .6, .45, .45)
     shade[[2, 7, 10]] = (.8, .85, .85)
     return points, quads, uv, np.repeat(shade, m), zone.ravel()
+
+
+def gums(ctx, arch):
+    """The sheets of both jaws and their points, with the fold ending under the lining of the lips."""
+    parts = [gum(j, arch[j], None, (5, 5, 5, 4, 4, 5, 4)) for j in (1, -1)]
+    parts[1][0][:, 1] += OVERJET
+    parts[1][0][:, 2] += OVERBITE-.6*smooth(6, 24, parts[1][0][:, 1])
+    points = np.concatenate([p[0] for p in parts])
+    folds = np.concatenate([p[4] for p in parts]) < .15
+    limit = lips.cover(ctx, points[:, 0], points[:, 2])+4.4
+    points[:, 1] = np.where(folds & (abs(points[:, 0]) < 28), np.maximum(points[:, 1], limit), points[:, 1])
+    return parts, points
+
+
+def behind(ctx):
+    """Points of the gums that face the lips."""
+    parts, points = gums(ctx, arches(ctx, False))
+    return ctx.oral.frame(points[np.concatenate([p[4] for p in parts]) < .45])
 
 
 def throat(scale):
@@ -345,15 +364,8 @@ def build(ctx, quality):
         mat = oral_maps.material('teeth', maps, .24)
         objects.append(surface(ctx, 'LOD0_teeth', points, faces, mat, uv, tint, {'head': upper, 'jaw': 1-upper}))
 
-        parts = [gum(j, arch[j], None, (5, 5, 5, 4, 4, 5, 4)) for j in (1, -1)]
-        parts[1][0][:, 1] += OVERJET
-        parts[1][0][:, 2] += OVERBITE-.6*smooth(6, 24, parts[1][0][:, 1])
+        parts, points = gums(ctx, arch)
         shift = len(parts[0][0])
-        points = np.concatenate([p[0] for p in parts])
-        # The fold ends under the lining of the lips.
-        folds = np.concatenate([p[4] for p in parts]) < .15
-        limit = lips.cover(ctx, points[:, 0], points[:, 2])+4.4
-        points[:, 1] = np.where(folds & (abs(points[:, 0]) < 28), np.maximum(points[:, 1], limit), points[:, 1])
         faces = parts[0][1]+[[i+shift for i in f] for f in parts[1][1]]
         upper = (np.arange(len(points)) < shift).astype(float)
         shade = np.concatenate([p[3] for p in parts])
@@ -380,12 +392,15 @@ def tooth_tint(arch):
     for k, tooth in enumerate(arch['teeth']):
         part = slice(tooth['start'], tooth['start']+tooth['count'])
         warm = {'canine': 1., 'lateral': .35, 'central': .2}.get(tooth['kind'], .6)
-        colour = np.array([1-.03*warm, 1-.075*warm, 1-.17*warm])*(1+.02*np.sin(5.1*k+tooth['jaw']))
+        colour = np.array([1-.03*warm, 1-.075*warm, 1-.17*warm])*(1+.035*np.sin(5.1*k+tooth['jaw']))
         turn = 2*np.pi*arch['chart'][part, 0]
         t = arch['share'][part]
         side = np.abs(np.cos(turn))**5*smooth(.06, .4, t)
-        tint[part] = colour*(1-.40*side)[:, None]*(1-.25*smooth(.75, 1.05, t))[:, None]
+        tint[part] = colour*(1-side[:, None]*(.20, .26, .32))*(1-.25*smooth(.75, 1.05, t))[:, None]
         tint[part] *= 1-np.outer(arch['pits'][part], (.34, .42, .52))
+        # Canines and the teeth behind them have dentine up to the tip.
+        if tooth['kind'] not in ('central', 'lateral'):
+            tint[part] *= 1-np.outer(smooth(.27, .02, t), (.0, .055, .135) if tooth['kind'] != 'canine' else (.0, .03, .07))
     return tint
 
 

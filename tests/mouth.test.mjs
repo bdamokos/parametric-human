@@ -7,6 +7,7 @@ import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { articulate, createTissueMotion, FACIAL_EMOTIONS, planFacialExpression, sampleFacialExpression, VISEMES } from 'parametric-human/solvers';
 import { band, body, depth, distance, named, seen, surface, through } from './support/mouth.mjs';
+import { random } from './support/speech.mjs';
 
 test('fifteen speech shapes use contract targets and blend over an expression', () => {
   assert.equal(Object.keys(VISEMES).length, 15);
@@ -26,8 +27,8 @@ const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
 
 const faces = [
-  {}, { build: 'soft' }, { age: 'middle_age' }, { morphs: { face_narrow: 1 } },
-  { morphs: { face_narrow: .5, height_delta: -1, adult_age: .8 }, proportions: { thigh: 1.1 } },
+  {}, { build: 'soft' }, { age: 50 }, { morphs: { face_narrow: 1 } },
+  { age: 65, morphs: { face_narrow: .5, height_delta: -1 }, proportions: { thigh: 1.1 } },
 ];
 
 for (const file of files) {
@@ -38,6 +39,18 @@ for (const file of files) {
       for (const morphs of [{}, { expr_lip_press: 1 }, { expr_smile_social_l: .6, expr_smile_social_r: .6 }, { expr_lip_roll: 1 }, { jaw_open: .2, expr_lip_seal: 1 }]) {
         human.setPose({ morphs });
         for (const level of [0, 1]) assert.deepEqual(seen(human, level), ['skin'], JSON.stringify([recipe, morphs, level]));
+      }
+      human.dispose();
+    }
+  });
+
+  test(file + ' the lips of any face meet at rest and in a faint smile', async () => {
+    const base = await loadHuman(join(folder, file)), next = random(5), mouth = contract.face.traits.filter(name => /^(lip|mouth|jaw|chin)/.test(name));
+    for (let i = 0; i < 6; i++) {
+      const face = Object.fromEntries(mouth.map(name => [name, 2 * next() - 1])), human = assembleHuman(base, { face, age: 20 + 70 * next() });
+      for (const morphs of [{}, { expr_smile_social_l: .1, expr_smile_social_r: .1, expr_lip_pucker: .03 }]) {
+        human.setPose({ morphs });
+        assert.ok(!human.mouth || human.mouth.opening < .1, human.mouth?.opening + ' mm open: ' + JSON.stringify(face));
       }
       human.dispose();
     }
@@ -85,7 +98,7 @@ for (const file of files) {
   test(file + ' lips stay off the teeth in mixed speech and emotion', async () => {
     const base = await loadHuman(join(folder, file)), names = Object.keys(VISEMES);
     for (let i = 0; i < 4; i++) {
-      const human = assembleHuman(base, { morphs: { face_narrow: i / 3, height_delta: 1 - i / 2, adult_age: (i % 2) * .8 } });
+      const human = assembleHuman(base, { age: 25 + 40 * (i % 2), morphs: { face_narrow: i / 3, height_delta: 1 - i / 2 } });
       if (!named(human, 'LOD0_teeth')) return human.dispose();
       for (let j = 0; j < 8; j++) {
         const { expressions } = sampleFacialExpression(planFacialExpression(FACIAL_EMOTIONS[(5 * i + 3 * j) % FACIAL_EMOTIONS.length], j), 1.6);
@@ -136,13 +149,13 @@ for (const file of files) {
     teeth.material.onBeforeCompile(shader, {});
     // The function is plain arithmetic, so it runs here as it does on the card.
     const source = shader.fragmentShader.match(/float mouthLight\(\) \{([\s\S]*?)\n\}/)[1].replaceAll('float ', 'const ');
-    const light = new Function('vMouth', 'mouthOpening', 'mouthPlane', 'mix', 'smoothstep', `const { max, sqrt } = Math; ${source}`);
+    const light = new Function('vMouth', 'mouthOpening', 'mouthGap', 'mouthPlane', 'mix', 'smoothstep', `const { max, sqrt } = Math; ${source}`);
     const mix = (a, b, t) => a + (b - a) * t, step = (a, b, x) => (x = Math.min(1, Math.max(0, (x - a) / (b - a)))) * x * (3 - 2 * x);
     const head = human.bones.head, p = new Vector3(), bind = head.matrixWorld.clone().invert().premultiply(human.skeleton.boneInverses[human.skeleton.bones.indexOf(head)].clone().invert());
     for (const morphs of [{ expr_smile_duchenne: 1, expr_lip_part: .6 }, { expr_smile_social_l: .8, expr_smile_social_r: .8, expr_lip_part: .5 }, articulate({ DD: 1 }).morphs]) {
       human.setPose({ morphs });
-      const { mouthOpening, mouthPlane, toMouth } = shader.uniforms;
-      const at = (...v) => light({ x: v[0], y: v[1], z: v[2] }, mouthOpening.value, mouthPlane.value, mix, step);
+      const { mouthOpening, mouthGap, mouthPlane, toMouth } = shader.uniforms;
+      const at = (...v) => light({ x: v[0], y: v[1], z: v[2] }, mouthOpening.value, mouthGap.value, mouthPlane.value, mix, step);
       const crowns = Array.from({ length: teeth.geometry.attributes.position.count }, (_, i) =>
         teeth.getVertexPosition(i, p).applyMatrix4(teeth.matrixWorld).applyMatrix4(bind).applyMatrix4(toMouth.value).toArray());
       for (const v of crowns) {

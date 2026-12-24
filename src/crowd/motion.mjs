@@ -110,8 +110,10 @@ export function fitter(rest, { joints: ids, weights }, count, hold = .02) {
 // Cloth that hangs free, such as a skirt, follows no joint. Give the parts
 // that stay furthest off joints of their own and share the weights anew.
 // `weights` has room for `limit` joints per vertex and is changed in place.
-// `parents` receives the joint each new one starts from.
-export function freeJoints({ position, index }, targets, weights, limit, count, solve, parents, { enough = .004, spread = .3 } = {}) {
+// `parents` receives the joint each new one starts from. `clips` says how many
+// of the targets belong to each clip: cloth that is off in one of them counts
+// in full, however long the others are.
+export function freeJoints({ position, index }, targets, weights, limit, count, solve, parents, { enough = .004, spread = .3, clips = [targets.length] } = {}) {
   const n = position.length / 3, area = new Float32Array(n), near = Array.from({ length: n }, () => new Set());
   if (!targets.length) return 0;
   for (let k = 0; k < index.length; k += 3) {
@@ -119,10 +121,11 @@ export function freeJoints({ position, index }, targets, weights, limit, count, 
     for (const [v, u, w] of [[a, b, c], [b, c, a], [c, a, b]]) { area[v] += size; near[v].add(u).add(w); }
   }
   const at = v => position.subarray(3 * v, 3 * v + 3), gap = (v, u) => Math.hypot(position[3 * v] - position[3 * u], position[3 * v + 1] - position[3 * u + 1], position[3 * v + 2] - position[3 * u + 2]);
+  const clipOf = clips.flatMap((frames, c) => Array(frames).fill(c));
   // Lone points that slid onto something else are not worth a joint.
   const stray = new Uint8Array(n);
   while (count < limit) {
-    const matrices = solve(count), left = new Float32Array(n), carried = targets.map(() => new Float32Array(3 * n));
+    const matrices = solve(count), each = clips.map(() => new Float32Array(n)), carried = targets.map(() => new Float32Array(3 * n));
     targets.forEach((target, f) => {
       for (let v = 0; v < n; v++) {
         const [x, y, z] = at(v);
@@ -130,10 +133,11 @@ export function freeJoints({ position, index }, targets, weights, limit, count, 
           let sum = 0;
           for (let j = 0; j < count; j++) { const w = weights[v * limit + j], m = 12 * j + 4 * r; if (w) sum += w * (matrices[f][m] * x + matrices[f][m + 1] * y + matrices[f][m + 2] * z + matrices[f][m + 3]); }
           carried[f][3 * v + r] = sum;
-          if (!Number.isNaN(target[3 * v])) left[v] += (target[3 * v + r] - sum) ** 2 / targets.length;
+          if (!Number.isNaN(target[3 * v])) each[clipOf[f]][v] += (target[3 * v + r] - sum) ** 2 / clips[clipOf[f]];
         }
       }
     });
+    const left = each[0].map((_, v) => Math.max(...each.map(off => off[v])));
     // The place where a patch of cloth is off most, not a single point.
     let seed = -1, most = 0, patch = [];
     const search = () => {

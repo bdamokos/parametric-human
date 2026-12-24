@@ -9,14 +9,16 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { glance, towards } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import {
-  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateAided, evaluateDrive,
-  evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitDriver, fitRider, groundCobbles,
-  groundStairs, planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planInspection, planKerb, planPassenger, planPropel,
-  planPush, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor,
-  sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
+  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPocketHands, createPortraitAttention,
+  evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose,
+  fitDriver, fitRider, groundCobbles, groundStairs, planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail,
+  planInspection, planKerb, planPassenger, planPropel, planPush, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive,
+  sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
+  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -143,6 +145,23 @@ test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES && 'set
   figure.dispose();
 });
 
+// One hand goes in during the walk, the other is in from the start.
+test('hands and the cloth over them are continuous on the way into a pocket', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['jeans'], level: 'crowd' });
+  figure.setLOD(1);
+  const hands = createPocketHands(figure, { left: 'front', right: 'front' }), plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 4 } });
+  const arm = joints.filter(name => /hand|index|thumb|lowerarm/.test(name));
+  smooth('into a pocket', t => {
+    hands.set({ left: { depth: Math.min(1, t / 1.2) } });
+    evaluateLocomotionPose(figure.skeleton, plan, t);
+    hands.apply();
+    const at = Object.fromEntries(arm.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]));
+    for (const cloth of figure.lod[1]) if (cloth.name.startsWith('Pocket_')) for (let i = 0; i < cloth.geometry.attributes.position.count; i += 53) at[cloth.name + i] = cloth.getVertexPosition(i, new Vector3());
+    return at;
+  }, { to: 1.5, step: 1 / 30, ...touching });
+  figure.dispose();
+});
+
 test('idle life and attention are continuous on the figure', () => {
   const life = createIdleLife({ seed: 4, seekable: true });
   life.setViewer(0, { yaw: -47, pitch: 27, distance: 1.8 });
@@ -191,6 +210,13 @@ test('breath, sway and tremor are continuous', () => {
   smooth('stance', t => sampleStance(t, { seed: 2, restlessness: 8 }), { to: 30, fastest: 5 });
   smooth('tremor', t => sampleHandTremor(t, { load: 2 }), { to: 5, fastest: .5 });
   smooth('noise', t => { const { value, velocity } = sampleMotorNoise(t, { seed: 1 }); return { value, velocity }; }, { to: 10 });
+});
+
+test('heads in a crowd turn continuously, also after somebody who goes by', () => {
+  for (const seed of [0, 1, 2]) smooth('glance ' + seed, t => ({ look: glance(seed, t) }), { to: 60, fastest: 4 });
+  // Past the shoulder and round the back, once on each side, at a walk.
+  const member = { position: new Vector3(0, 0, 0), heading: .4, person: { height: 1.7 } };
+  for (const radius of [1, -1]) smooth('towards', t => ({ look: towards(member, new Vector3(radius * Math.sin(1.4 * t), 1.6, Math.cos(1.4 * t))) }), { to: 5, fastest: 4 });
 });
 
 test('a dressed figure shows the same pose after any other, ready to draw', () => {

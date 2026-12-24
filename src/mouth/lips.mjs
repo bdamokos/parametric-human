@@ -8,12 +8,16 @@
 import { BufferAttribute, Vector3 } from 'three';
 import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
+import { slackOf, smile, smileOf, tightness } from './smile.mjs';
 
 const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
 const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
+const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
+const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
+const LAP = 3;      // How far the upper lip lies in front of the lower one.
 const PRESS = [.25, 1.2]; // Closed lips overlap by this much at each level of detail.
 const FIRM = .7;   // A sealing lip presses this much harder.
 const CLING = 1.1;  // Moist lips part only beyond this gap.
@@ -52,10 +56,13 @@ function readChart(geometry) {
     goals.push([r * cos(angle), (side ? -1 : 1) * r * Math.sin(angle)]);
   }
   // A subdivided body closes its lips exactly like the plain one.
-  const { array } = geometry.userData.sourceIndex ?? geometry.index;
+  const { array } = geometry.userData.sourceIndex ?? geometry.index, lining = new Map(), own = new Uint8Array(ids.length);
+  const inner = v => at[v][0] < -2 && at[v][0] > -40;
   for (let f = 0; f < array.length; f += 3) {
     const a = lookup[array[f]], b = lookup[array[f + 1]], c = lookup[array[f + 2]];
+    for (const v of [a, b, c]) if (v >= 0) own[v] = 1;
     if (a < 0 || b < 0 || c < 0) continue;
+    if (inner(a) && inner(b) && inner(c)) for (const [v, w] of [[a, a], [b, b], [c, c], [a, b], [b, c], [c, a]]) lining.set(min(v, w) * ids.length + max(v, w), [v, w]);
     const [, , , ax, ay] = at[a], [, , , bx, by] = at[b], [, , , cx, cy] = at[c];
     const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     if (abs(area) < 1e-12) continue;
@@ -71,12 +78,12 @@ function readChart(geometry) {
     }
   }
   if (samples.includes(-1)) throw new Error('The lip chart has holes');
-  const chart = { ids, d: at.map(c => c[0]), across: at.map(c => c[1]), up: at.map(c => c[2]), samples, shares };
+  const chart = { ids, d: at.map(c => c[0]), across: at.map(c => c[1]), up: at.map(c => c[2]), lining: [...lining.values()], own, samples, shares };
   charts.set(uv1, chart);
   return chart;
 }
 
-export function prepareLips(mesh, positions, names, toMouth, lod) {
+export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
   const press = PRESS[lod];
   const chart = readChart(mesh.geometry), { ids } = chart, n = ids.length;
   const rest = new Float64Array(3 * n), p = new Vector3(), m = toMouth.elements;
@@ -96,26 +103,31 @@ export function prepareLips(mesh, positions, names, toMouth, lod) {
     if (size > .02) deltas.set(name, delta);
   }
   // Where each vertex sits between two columns, and how far a lip carries it.
-  const place = new Float32Array(n), top = new Float32Array(n);
+  const place = new Float32Array(n), top = new Float32Array(n), flesh = new Float32Array(n);
+  const wall = (v, x, h) => maps[w0(top[v]) ? 'lower' : 'upper'].wall.at(x, h);
   for (let v = 0; v < n; v++) {
     place[v] = min(COLUMNS - 1.001, max(0, Math.acos(min(1, max(-1, chart.across[v]))) / PI * COLUMNS - .5));
     // The lips part along a line, and share the skin around the corners.
     const blend = .02 + .16 * smooth(0, 7, abs(chart.d[v]));
     top[v] = smooth(-blend, blend, chart.up[v]);
+    // A face at rest stays as it is, also where its skin is thinner.
+    const room = wall(v, rest[3 * v], rest[3 * v + 2]) - SKIN - rest[3 * v + 1];
+    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(27, 17, chart.d[v]) * (room < FLESH ? room : FLESH);
   }
   const position = mesh.geometry.attributes.position;
   const { uv1 } = mesh.geometry.attributes, distance = new Float32Array(uv1.count);
   for (let i = 0; i < distance.length; i++) distance[i] = chartAt(uv1, i)?.[0] ?? 99;
   mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
   const level = {
-    mesh, chart, rest, deltas, place, top, n, base: position.array.slice(),
-    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
-    fit: null, open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
+    mesh, chart, rest, deltas, place, top, flesh, n, base: position.array.slice(),
+    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), slack: slackOf(chart, rest, deltas, wall), smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
+    fit: null, hidden: new Float64Array(COLUMNS), open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
   // The fitted face at rest decides how far its lips are from meeting.
   pointsOf(level, {});
   sections(level);
   level.fit = Float64Array.from({ length: COLUMNS }, (_, j) => -gapAt(level, j) - press);
+  level.hidden = level.hidden.map((_, j) => overlapAt(level, j));
   return level;
 }
 
@@ -136,6 +148,13 @@ function sections({ chart: { samples, shares }, points, profile }) {
 }
 
 const slot = (side, j, k) => 3 * ((side * COLUMNS + j) * K + k);
+
+// Where the line between the lips climbs to a corner, a look from the side
+// passes under the upper lip unless the lower one stands this much higher.
+function overlapAt({ profile }, j) {
+  const a = slot(0, max(0, j - 1), SEAM), b = slot(0, min(COLUMNS - 1, j + 1), SEAM), lap = profile[slot(1, j, SEAM) + 1] - profile[slot(0, j, SEAM) + 1];
+  return min(2, .7 * max(0, lap) * abs((profile[b + 2] - profile[a + 2]) / max(1, abs(profile[b] - profile[a]))));
+}
 
 // Smallest vertical distance between the two lips in one column. Around the
 // corners the skin itself closes the ring, so only the red counts there.
@@ -165,18 +184,20 @@ function even(values) {
 // How far a point must come forward to leave a row of teeth, and how far past
 // its biting edge: down for the upper row (sign -1), up for the lower one. Null
 // outside the crowns and gums.
-function inside(map, sign, x, a, h) {
-  const front = map.front.at(x, h);
-  if (!(a > front - SKIN)) return null;
+function inside(map, sign, x, a, h, clear = SKIN, surface = map.front) {
+  const front = surface.at(x, h);
+  if (!(a > front - clear)) return null;
   const edge = map.edge.at(x, a);
-  return { forward: a - front + SKIN, away: edge === edge ? max(0, sign * (edge - h) + SKIN) : Infinity };
+  return { forward: a - front + clear, away: edge === edge ? max(0, sign * (edge - h) + SKIN) : Infinity };
 }
 
 export function solveLips(level, weights, jaw, maps) {
-  const { profile, chart, points, shift, place, top, n } = level, { d } = chart;
+  const { profile, chart, points, shift, place, top, flesh, slack, n } = level, { d } = chart;
   const e = jaw.elements, { open, x: across, height } = level;
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
   pointsOf(level, { ...weights, [SEAL]: 0 });
+  // A smile bares the teeth and holds the corners while the jaw drops.
+  if (smile(level, weights, level.smiled)) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
   sections(level);
   let raised = 0, apart;
   if (seal) {
@@ -195,6 +216,8 @@ export function solveLips(level, weights, jaw, maps) {
     for (let i = 0; i < points.length; i++) points[i] += raised * unit[i];
     sections(level);
   }
+  // How far the lips are apart before the teeth push them.
+  const met = level.fit.map((fit, j) => gapAt(level, j) + fit);
   // Pushes per column: [upper, lower] by [forward, up].
   const forward = [new Array(COLUMNS).fill(0), new Array(COLUMNS).fill(0)], up = [new Array(COLUMNS).fill(0), new Array(COLUMNS).fill(0)];
   // Undo the hinge of the jaw. It only turns about x.
@@ -223,12 +246,21 @@ export function solveLips(level, weights, jaw, maps) {
       if (lower && lower.forward < 6) forward[side][j] = max(forward[side][j], lower.forward);
     }
   }
+  // Gums hold the upper lip off, most beside the corners of a smile. The lower
+  // lip goes along where the two meet, or one could look in between them. A lip
+  // that bites goes its own way.
+  const loose = smooth(.4, 0, tuck);
+  if (loose) for (let j = 0; j < COLUMNS; j++) {
+    const upper = slot(0, j, SEAM) + 1, lower = slot(1, j, SEAM) + 1, ahead = profile[lower] - forward[1][j] - profile[upper] + forward[0][j];
+    forward[1][j] += loose * max(0, ahead - LAP) * smooth(3, .5, gapAt(level, j) + level.fit[j]);
+  }
+  const give = GIVE * tightness(weights), thin = away => give * smooth(-5, 5, away);
   for (const side of [0, 1]) {
     forward[side] = even(forward[side]);
     if (side && tuck) forward[1] = forward[1].map((v, j) => v - back[j]);
     for (let j = 0; j < COLUMNS; j++) for (let k = 0; k < K; k++) {
       const q = slot(side, j, k);
-      profile[q + 1] -= forward[side][j];
+      profile[q + 1] -= (1 - thin(ROWS[k])) * forward[side][j];
       profile[q + 2] += up[side][j];
     }
   }
@@ -243,10 +275,11 @@ export function solveLips(level, weights, jaw, maps) {
   const close = new Array(COLUMNS);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
-    let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap);
+    // Lips that met do not open by sliding past each other over the teeth.
+    let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap) * max(smooth(0, .5 * CLING, met[j]), smooth(0, .2, tuck));
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
-    close[j] = gap - left;
+    close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
   }
   const calm = close.map((v, j) => max(v, .25 * (close[j - 1] ?? v) + .5 * v + .25 * (close[j + 1] ?? v)));
@@ -258,27 +291,34 @@ export function solveLips(level, weights, jaw, maps) {
     up[1][j] += (1 - share) * v;
   }
   const spread = 1 + .07 * max(...calm.map(abs));
+  // A firm bite takes the lower lip under the edge of the teeth.
+  const soft = 1 - .5 * smooth(.6, .9, tuck);
   for (let v = 0; v < n; v++) {
     const near = smooth(26 * spread, 8, d[v]) * smooth(-24, -11, d[v]), q = 3 * v;
     shift[q] = shift[q + 1] = shift[q + 2] = 0;
     if (near) {
       const j = place[v] | 0, t = place[v] - j, w = top[v];
       const mix = list => (1 - w) * (list[1][j] * (1 - t) + list[1][j + 1] * t) + w * (list[0][j] * (1 - t) + list[0][j + 1] * t);
-      shift[q + 1] = -near * mix(forward);
+      const ahead = mix(forward);
+      shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));
       shift[q + 2] = near * mix(up);
     }
-    // What still touches a tooth is moved on its own.
-    if (d[v] < 3 && d[v] > -26) {
+    // What still touches a tooth or a gum is moved on its own.
+    if (d[v] < 30 && d[v] > -26) {
+      const clear = SKIN + flesh[v], surface = d[v] > 3 ? 'wall' : 'front';
       const x = points[q], a = points[q + 1] + shift[q + 1], h = points[q + 2] + shift[q + 2];
-      const upper = inside(maps.upper, -1, x, a, h);
+      const upper = inside(maps.upper, -1, x, a, h, w0(top[v]) ? SKIN : clear, maps.upper[surface]);
       let ahead = 0;
       if (upper) {
+        // Just behind the front of the row a lip spans the notches between the teeth.
+        const over = max(w0(top[v]) ? 0 : smooth(3, 8, d[v]), smooth(1.5, .9, upper.forward) * (w0(top[v]) ? soft : 1));
+        if (over) upper.away = max(upper.away, over * (h - maps.upper.rim.at(x)[1] + SKIN));
         // Under the edge or in front of it, whichever is closer.
         const under = w0(top[v]) ? smooth(-.8, .8, upper.forward - upper.away) : 0;
         if (under) shift[q + 2] -= under * min(3, upper.away);
         ahead = (1 - under) * smooth(0, .7, upper.away) * min(4, upper.forward);
       }
-      const [a1, h1] = own(a, h), lower = inside(maps.lower, 1, x, a1, h1);
+      const [a1, h1] = own(a, h), lower = inside(maps.lower, 1, x, a1, h1, clear, maps.lower[surface]);
       if (lower && lower.forward < 6 && !w0(1 - top[v])) ahead = max(ahead, lower.forward);
       shift[q + 1] -= ahead;
     }
@@ -302,10 +342,10 @@ const w0 = top => top < .5;
 export function writeLips(level, linear) {
   // Another layer may have given the mesh its own copy of the positions.
   const { position } = level.mesh.geometry.attributes;
-  const { chart: { ids }, base, shift } = level, { array } = position, m = linear.elements;
+  const { chart: { ids }, base, shift, smiled } = level, { array } = position, m = linear.elements;
   let first = Infinity, last = -1;
   for (let v = 0; v < ids.length; v++) {
-    const x = shift[3 * v], y = shift[3 * v + 1], z = shift[3 * v + 2], i = 3 * ids[v];
+    const q = 3 * v, x = shift[q] + smiled[q], y = shift[q + 1] + smiled[q + 1], z = shift[q + 2] + smiled[q + 2], i = 3 * ids[v];
     for (let c = 0; c < 3; c++) {
       const value = Math.fround(base[i + c] + m[c] * x + m[4 + c] * y + m[8 + c] * z);
       if (array[i + c] === value) continue;

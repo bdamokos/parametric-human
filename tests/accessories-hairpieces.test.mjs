@@ -12,13 +12,13 @@ import { syntheticHuman } from './support/synthetic.mjs';
 
 const ids = ['headband', 'barrette', 'snap_clips', 'hair_pins', 'bandana'];
 const wardrobes = [['jacket', 'trousers']];
-for (const hair of [undefined, 'bob', 'bun']) accessorySuite(ids.map(id => ({ id, hair, wardrobes })));
+for (const hair of [undefined, 'bob', 'bun']) accessorySuite(ids.map(id => ({ id, hair, wardrobes })), { note: hair && ' with ' + hair });
 // The other variant of each part, on the other side of the head.
 accessorySuite([
   { id: 'headband', options: { material: 'acetate' } }, { id: 'barrette', options: { side: 'r', material: 'metal' } },
   { id: 'snap_clips', options: { side: 'r' } }, { id: 'hair_pins', options: { side: 'r', set: 'pearl' } },
   { id: 'bandana', options: { knot: 'nape' } },
-].map(entry => ({ ...entry, wardrobes })));
+].map(entry => ({ ...entry, wardrobes })), { note: ' in the other variant' });
 
 const named = (human, level, pattern) => human.lod[level].filter(mesh => pattern.test(mesh.material.name));
 const solid = /^Hair_(?!.*_cards$)/;

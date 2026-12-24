@@ -1,7 +1,7 @@
 import { ClampToEdgeWrapping, MeshPhysicalMaterial, SRGBColorSpace } from 'three';
 import { IOR } from './anatomy.mjs';
 import { HEIGHT, TILES, WIDTH } from './caustic.mjs';
-import { mapped, SPAN } from './pigment.mjs';
+import { COOL, HAZE, mapped, RIM, SPAN } from './pigment.mjs';
 
 const { PI, acos, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math;
 const smooth = (x, a, b) => {
@@ -51,15 +51,15 @@ function draw(shape, { eyeIris, eyeWhite, eyeCaustic, eyeTone, eyePigment }, pup
     const x = 2 * (i + .5) / size - 1, y = 2 * (j + .5) / size - 1, r = hypot(x, y), angle = angleAt(min(1, r)), around = atan2(y, x);
     const inside = 1 - smooth(angle, limit - .034, limit + .034), color = [0, 0, 0];
     if (inside < 1) {
-      const far = angle / SPAN, [vessel, flush] = white(.5 + .5 * far * x / r, .5 + .5 * far * y / r), limbus = .55 * (1 - smooth(angle, limit, limit + .16));
+      const far = angle / SPAN, [vessel, flush] = white(.5 + .5 * far * x / r, .5 + .5 * far * y / r), limbus = .55 * (1 - smooth(angle, limit, limit + .16)), clear = smooth(angle, limit, limit + HAZE);
       [[.62, .48, .10, .05], [.562, .468, .85, .30], [.505, .452, .75, .30]].forEach(([plain, near, red, wash], c) => {
-        color[c] = (1 - inside) * (plain + limbus * (near - plain)) * exp(-vessel * red - flush * wash);
+        color[c] = (1 - inside) * (plain + limbus * (near - plain)) * (COOL[c] + clear * (1 - COOL[c])) * exp(-vessel * red - flush * wash);
       });
     }
     if (inside > 0) {
       const at = min(steps, round(angle / end * steps)), rho = depths[at], soft = max(.004, .6 * (depths[min(steps, at + 4)] - depths[max(0, at - 4)]) * (angleAt(min(1, r + 2 / size)) - angle) * steps / (end * 8));
       const [value, brown] = stroma(around / (2 * PI), max(.004, min(.996, (rho - pupil) / (1 - pupil))));
-      const shade = inside * value * 2.35 * light[min(WIDTH - 1, floor(max(0, rho) * WIDTH))] * (1 - .75 * smooth(rho, .97, 1.08)) * smooth(rho, pupil - soft, pupil + soft);
+      const shade = inside * value * 2.35 * light[min(WIDTH - 1, floor(max(0, rho) * WIDTH))] * (1 - .75 * smooth(rho, .97, 1.08)) * (1 - RIM[1] * smooth(angle / limit, RIM[0], 1)) * smooth(rho, pupil - soft, pupil + soft);
       for (let c = 0; c < 3; c++) color[c] += shade * (tones[0][c] + brown * (tones[1][c] - tones[0][c]));
     }
     for (let c = 0; c < 3; c++) data[k + c] = encode(SHADE * color[c]);

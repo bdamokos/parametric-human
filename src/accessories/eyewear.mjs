@@ -11,7 +11,7 @@ import { generator } from '../strands.mjs';
 import { columns, ink, part, point, silver, tau, tube } from './kit.mjs';
 
 const { clamp, degToRad, lerp, smoothstep } = MathUtils;
-const { abs, cos, hypot, max, min, sign, sin } = Math;
+const { abs, ceil, cos, hypot, max, min, sign, sin } = Math;
 const power = (t, e) => sign(t) * abs(t) ** e;
 
 // --- Measuring the face -------------------------------------------------
@@ -26,6 +26,10 @@ function measureFace({ local, surfaces }) {
   const across = columns(surfaces.filter(s => s.material === 'Human_skin'), ['z', 'y', 'x'], near);
   // The foremost surface on either side of the midline.
   const front = (x, y) => max(...ahead(x, eye.y + y), ...ahead(-x, eye.y + y));
+  // The detailed skin comes first. The coarse one lies up to 2 mm further out
+  // beside a narrow nose, so pads on wire touch the detailed one alone.
+  const skin = surfaces.filter(s => s.material === 'Human_skin').slice(0, 1), detailed = columns(skin, ['x', 'y', 'z'], p => near(p) && p.z > eye.z - 45);
+  const nose = (x, y) => max(...detailed(x, eye.y + y), ...detailed(-x, eye.y + y));
   // The side of the skull, from the inside out, so that the ear is left out.
   function side(y, z) {
     const found = across(z, eye.y + y);
@@ -37,9 +41,17 @@ function measureFace({ local, surfaces }) {
     const y = p.y - eye.y;
     if (p.z > -35 && p.z < 22 && y > -50 && y < 14 && abs(p.x) > side(16, p.z) + 3) ear.push({ y, z: p.z });
   }
-  const top = ear.reduce((y, p) => max(y, p.y), ear.length ? -Infinity : 3);
+  // The rim of a small ear hardly stands out from a wide head. There the skin
+  // steps outwards, or a line from the side meets skin behind it.
+  const layers = columns(skin, ['z', 'y', 'x'], p => near(p) && p.z < 30);
+  const covers = (y, z) => [1, -1].some(s => {
+    const [here, above] = [y, y + 1].map(h => layers(z, eye.y + h).map(x => s * x).filter(x => x > 40));
+    return here.length && above.length && max(...here) - min(...here, max(...above)) > 1.5;
+  });
+  let top = ear.reduce((y, p) => max(y, p.y), ear.length ? -Infinity : 3);
+  for (let y = ceil(top); y < 18; y += .5) for (let z = -34; z < 24; z += 2) if (covers(y, z)) top = y;
   const half = side(6, eye.z - 30) || 68;
-  return { eye, front, side, ear, top, scale: clamp((half + 2.6) / 71, .82, 1.12) };
+  return { eye, front, nose, side, ear, top, scale: clamp((half + 2.6) / 71, .82, 1.12) };
 }
 
 // --- Flat outlines ------------------------------------------------------
@@ -356,34 +368,38 @@ function seat(face, samples, { tilt = 6, base = 300, nasal, clearance = 1.1 }) {
 // The centre line of a temple: straight from the hinge to just above the ear,
 // then down behind it along the skull. `half` is half its width, its height
 // over the ear and its height at the tip, where a chain may also need room.
-function templePath(face, hinge, half = [1.25, 2.3, 3.2]) {
-  const [w, h, end] = half, angle = degToRad(50), down = point(0, -sin(angle), -cos(angle)), gap = .9;
-  const level = face.top + h + gap;
+function templePath(face, hinge, half = [1.25, 2.3, 3.2], taper = () => half) {
+  const [, , end] = half, angle = degToRad(50), down = point(0, -sin(angle), -cos(angle)), gap = .9, tail = 34, round = 11;
+  // A temple is still tall and thick where it passes the front of a small ear.
+  const ahead = hinge.z - face.ear.reduce((z, p) => max(z, p.z), -35), level = face.top + max(half[1], taper(ahead / (ahead + 60))[1]) + gap;
   // The steepest line that still passes behind the whole ear.
   const reach = face.ear.reduce((r, p) => max(r, p.y * cos(angle) - p.z * sin(angle)), face.ear.length ? -Infinity : 6);
   const bend = (level * cos(angle) - reach - end - gap - 2.2) / sin(angle);
-  const need = (y, z, tall = h) => max(...[-1, -.5, 0, .5, 1].map(t => face.side(y + t * tall, z))) + w + gap;
+  // How far out the middle must lie to clear the skin over the whole height of the temple, which leans as the path turns down.
+  const need = (y, z, [w, h], lean = 0) => max(...[-1, -.5, 0, .5, 1].map(t => face.side(y + t * h * cos(lean), z - t * h * sin(lean)))) + w + gap;
   const start = point(hinge.x, hinge.y - face.eye.y, hinge.z);
   // Splay just enough to clear the side of the head on the way back.
   let splay = start.x;
   for (let z = start.z - 8; z >= bend; z -= 4) {
     const t = (start.z - z) / (start.z - bend);
-    splay = max(splay, start.x + (need(lerp(start.y, level, t), z) - start.x) / t);
+    const y = lerp(start.y, level, min(1, (start.z - z) / (start.z - bend - round)));
+    splay = max(splay, start.x + (need(y, z, taper((start.z - z) / (start.z - bend + tail))) - start.x) / t);
   }
-  const corner = point(0, level, bend), tail = 34, round = 11;
+  const corner = point(0, level, bend);
   const points = [];
   for (let i = 0; i <= 12; i++) {
     const t = i / 12;
     points.push(point(lerp(start.x, splay, t * (1 - round / (start.z - bend))), lerp(start.y, level, t), lerp(start.z, bend + round, t)));
   }
-  const back = [];
+  const back = [], leans = [];
   for (let i = 1; i <= 5; i++) {
     const t = i / 5;
+    leans.push(Math.atan2(t * sin(angle), 1 - t + t * cos(angle)));
     back.push(corner.clone().add(point(0, 0, round * (1 - t) ** 2)).addScaledVector(down, round * t * t));
   }
   for (let i = 1; i <= 5; i++) back.push(corner.clone().addScaledVector(down, round + (tail - round) * i / 5));
   // Follow the skull without copying its every bump.
-  const limits = back.map(p => need(p.y, p.z, end + .8));
+  const limits = back.map((p, i) => need(p.y, p.z, [half[0], end + .8], leans[i] ?? angle));
   let x = splay;
   for (const [i, p] of back.entries()) {
     p.x = x = max(max(limits[i], limits[i + 1] ?? 0), x - .75);
@@ -396,8 +412,8 @@ const mirrored = (points, side) => points.map(p => point(side * p.x, p.y, p.z));
 
 // A nose pad, turned to the side of the nose and resting on it. Returns its
 // centre, the direction away from the skin and the solid.
-function nosePad(face, side, x, y, [long, wide, thick], gap = .25) {
-  const z = (u, v) => face.front(u, v) - face.eye.z, e = 2.5;
+function nosePad(face, side, x, y, [long, wide, thick], front = face.front, gap = .25) {
+  const z = (u, v) => front(u, v) - face.eye.z, e = 2.5;
   const out = point((z(x - e, y) - z(x + e, y)) / (2 * e), (z(x, y - e) - z(x, y + e)) / (2 * e), 1);
   if (!Number.isFinite(out.x + out.y)) out.set(1, .2, 1);
   out.normalize();
@@ -411,7 +427,10 @@ function nosePad(face, side, x, y, [long, wide, thick], gap = .25) {
         .addScaledVector(out, -thick * Math.sqrt(1 - r * r));
       sink = max(sink, (z(q.x, q.y) - q.z) * out.z);
     }
-    if (Number.isFinite(sink)) centre.addScaledVector(out, sink + gap);
+    if (!Number.isFinite(sink)) break;
+    // Beside a flat bridge there is no room to slide aside, only forwards.
+    if (pass < 4) centre.addScaledVector(out, sink + gap);
+    else centre.z += (sink + gap) / out.z;
   }
   const shape = new SphereGeometry(1, 20, 12).scale(wide, long, thick)
     .applyMatrix4(new Matrix4().makeBasis(a, b, out).setPosition(centre.x, centre.y + face.eye.y, centre.z + face.eye.z));
@@ -596,14 +615,12 @@ function acetate(spec) {
     const [lx, ly] = spec.lug[1].map(v => v * k);
     const corner = place(lx, ly, -depth);
     const wide = max(...edge.filter(p => abs(p.at[1] - ly) < 2).map(p => p.at[0]));
-    const path = templePath(face, point(wide - temple[0] - .5, corner.y, corner.z + .5));
+    const taper = t => [lerp(temple[0], 1.25, smoothstep(t, 0, .6)), lerp(temple[1], 2.3, smoothstep(t, .05, .62)) + .9 * smoothstep(t, .8, .95)];
+    const path = templePath(face, point(wide - temple[0] - .5, corner.y, corner.z + .5), undefined, taper);
     const curve = new CatmullRomCurve3(path), core = Array.from({ length: 15 }, (_, i) => curve.getPointAt(.02 + .93 * i / 14));
     for (const side of [-1, 1]) {
       lenses.push(lensShape(loop, side, place, { depth: -depth * .45, tints: look.tints, grow: .6 }));
-      frame.push(ribbon(mirrored(path, side), t => [
-        lerp(temple[0], 1.25, smoothstep(t, 0, .6)),
-        lerp(temple[1], 2.3, smoothstep(t, .05, .62)) + .9 * smoothstep(t, .8, .95),
-      ], { steps: 44 }));
+      frame.push(ribbon(mirrored(path, side), taper, { steps: 44 }));
       frame.push(mouldedPad(face, side, spec.padAt[0] * k, spec.padAt[1] * k, pad, heel, spec.rim[0] * k * .4));
       // The core wire inside the temple shows through clear acetate.
       if ((options.pattern ?? pattern) === 'crystal') hardware.push(ribbon(mirrored(core, side), t => [.45, lerp(1.1, .6, t)], { steps: 30, sides: 8 }));
@@ -670,7 +687,7 @@ function wire(spec) {
       frame.push(...hinge(path, side, { thick: .7, leaf: [3.2, 0], barrel: .85, tall: 3.4 }));
       frame.push(ribbon(mirrored(path, side), t => [lerp(.8, .6, t), lerp(1.6, 1, smoothstep(t, 0, .6))], { steps: 30, sides: 10 }));
       tips.push(ribbon(mirrored(tail, side), t => [lerp(1.05, 1.45, smoothstep(t, 0, .3)), lerp(1.5, 2.5, smoothstep(t, 0, .75))], { steps: 16 }));
-      const pad = nosePad(face, side, padAt[0] * k, padAt[1] * k, [6.2, 3.4, 1]);
+      const pad = nosePad(face, side, padAt[0] * k, padAt[1] * k, [6.2, 3.4, 1], face.nose);
       pads.push(pad.shape);
       // A fine arm loops back from the rim to a box on the pad.
       const box = pad.at.clone().addScaledVector(pad.out, 1.1), [rx, ry] = rimless ? [spans[0].at.at(-1)[0] - 1, spans[0].at.at(-1)[1] - .5] : onRim(padAt[1] * k + 7, false);
@@ -701,7 +718,7 @@ export const glasses = part('glasses', ['head'], acetate({
   tint: ink, metalColor: brushed,
   lens: { width: 47, height: 42.5, corner: 2.25, taper: .1, lift: .7, bridge: 21, drop: 3 },
   rim: [3.1, 3.6, 2.8], bridge: [8.2, 2, .3, 4], lug: [[54, 9.5, 3.9], [67.5, 10.5, 3.3]], padAt: [10.5, -8],
-}), { measure: faceSurfaces });
+}), { measure: faceSurfaces, options: ['lens', 'pattern'] });
 
 // Refined forms of the original parts, by the id each one replaces.
 export const classics = { glasses };
@@ -926,7 +943,9 @@ function glassesChain(context) {
 const eyes = { at: 'eyes', offset: [0, -.012, -.03], az: 38, height: .22 }, profile = { ...eyes, az: 88, offset: [0, -.012, -.065] };
 const joint = { ...eyes, offset: [.05, 0, 0], az: 40, el: 8, height: .075 };
 const macro = { ...eyes, offset: [.012, -.004, .02], az: 24, height: .085 };
-export const parts = Object.fromEntries(Object.entries(frames).map(([id, make]) => [id, part(id, ['head'], make, { measure: faceSurfaces })]));
+// Only acetate takes a pattern.
+const acetates = ['rectangle_acetate', 'cat_eye', 'browline', 'bold_acetate'];
+export const parts = Object.fromEntries(Object.entries(frames).map(([id, make]) => [id, part(id, ['head'], make, { measure: faceSurfaces, options: acetates.includes(id) ? ['lens', 'pattern'] : ['lens'] })]));
 parts.glasses_chain = part('glasses_chain', ['head'], glassesChain, { measure: chainSurfaces });
 export const catalog = [
   ['glasses', 'Panto frames', 'female', [eyes, macro]],
