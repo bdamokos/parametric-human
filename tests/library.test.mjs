@@ -18,7 +18,7 @@ const parts = () => createLibrary({
     shirt: { slots: ['top'], install() {} },
   },
   hair: {
-    bun: { install: ({ addMesh, options }) => { addMesh(new Mesh(new BoxGeometry(.05, .05, .05).translate(0, options.height ?? 1.75, -.05))).name = 'bun'; } },
+    bun: { options: ['height'], install: ({ addMesh, options }) => { addMesh(new Mesh(new BoxGeometry(.05, .05, .05).translate(0, options.height ?? 1.75, -.05))).name = 'bun'; } },
   },
   accessories: {
     stud: { sockets: ['ear_l', 'ear_r'], install: ({ addMesh, socket }) => { addMesh(ball()).name = 'stud_' + socket; } },
@@ -34,6 +34,22 @@ test('a recipe names its parts and unknown or clashing ones throw', () => {
   assert.throws(() => make({ hair: 'plait' }), /Unknown hairstyle/);
   assert.throws(() => make({ accessories: [{ id: 'stud', socket: 'neck' }] }), /does not fit/);
   assert.throws(() => make({ accessories: ['stud', 'stud'] }), /Duplicate/);
+});
+
+// Left alone, a misspelt colour gives a shirt in the default colour.
+test('a part takes only the options that it lists', () => {
+  const own = parts(), make = recipe => assembleHuman(base, recipe, { library: own });
+  for (const [recipe, message] of [
+    [{ hair: { id: 'bun', heigth: 1.8 } }, 'Unknown heigth in bun. Use height'],
+    [{ wardrobe: [{ id: 'dress', color: '#aa3344' }] }, 'Unknown color in dress. It takes none'],
+    [{ accessories: [{ id: 'stud', sockets: 'ear_r' }] }, 'Unknown sockets in stud. Use socket'],
+  ]) assert.throws(() => make(recipe), { name: 'RangeError', message });
+  for (const [kind, id, option] of [['wardrobe', 'oxford_shirt', 'buttoned'], ['hair', 'bob', 'mirror'], ['accessories', 'cochlear_implant', 'coilColor']]) {
+    assert.ok(library[kind].get(id).options.includes(option), id);
+    const given = { id, [option + 's']: 1 };
+    assert.throws(() => assembleHuman(base, { [kind]: kind === 'hair' ? given : [given] }), new RegExp('^RangeError: Unknown ' + option + 's in ' + id + '\\. Use '));
+  }
+  assert.throws(() => own.hair.register('plait', { options: 'color', install() {} }), TypeError);
 });
 
 test('registries are open, checked and separate', () => {

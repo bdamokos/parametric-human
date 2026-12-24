@@ -725,8 +725,9 @@ function hairPins(context) {
 
 // Skin only: the survey reads the hair itself.
 const measure = (socket, material) => material === contract.asset.materials.skin;
+const options = { headband: ['material'], barrette: ['material', 'side'], snap_clips: ['side'], hair_pins: ['set', 'side'], bandana: ['knot'] };
 const makers = { headband, barrette, snap_clips: snapClips, hair_pins: hairPins, bandana };
-export const parts = Object.fromEntries(Object.entries(makers).map(([id, make]) => [id, part(id, ['head'], make, { measure })]));
+export const parts = Object.fromEntries(Object.entries(makers).map(([id, make]) => [id, part(id, ['head'], make, { measure, options: options[id] })]));
 
 const bob = { id: 'bob', color: '#8a4a30' }, long = { id: 'long', color: '#5d3427' }, bun = { id: 'bun', color: '#3a2620' };
 // The first shot doubles as the single view.

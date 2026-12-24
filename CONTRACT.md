@@ -314,6 +314,7 @@ library.hair.register('my_bob', {
 });
 library.accessories.register('my_stud', {
   sockets: ['ear_l', 'ear_r'],                           // the first is the default
+  options: ['color'],                                    // what a recipe may set
   install({ addMesh, options: { color = 'silver' } }) {
     addMesh(new Mesh(new SphereGeometry(.003), new MeshStandardMaterial({ color, metalness: 1, roughness: .2 })));
   },
@@ -326,7 +327,7 @@ const human = assembleHuman(base, {
 });
 ```
 
-Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts support [plugin hooks](#plugins), `families` and `targets`. Their `install` context includes `options`. Parts install after explicit plugins, in this order.
+Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw. `library.hair.get(id).options` lists the names that a part takes. Parts support [plugin hooks](#plugins), `families`, `targets` and `options`, the list of names that a recipe may set. Their `install` context includes the `options` of the recipe. Parts install after explicit plugins, in this order.
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
