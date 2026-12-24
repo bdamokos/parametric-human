@@ -50,9 +50,9 @@ The same seed always stands the same way: how far apart the feet are, how much t
 | Use | Hands | Picked |
 | --- | --- | --- |
 | `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often |
-| `clasp` | One hand on the back of the other, in front of the lap | |
-| `wrist` | One hand round the other wrist, in front of the lap | |
-| `behind` | The same behind the back | Without a bag |
+| `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag or a wrap dress |
+| `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
+| `behind` | The same behind the back | Only by name |
 | `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
@@ -63,7 +63,7 @@ The arms hang, take up the first use for about half a minute, hang again, and so
 
 For a phone in the hand, give the plan to the phone: [`createPhoneInteraction(human, phone, { seed: 12, standing })`](phones.md). It holds the phone, looks at it and stands the same way.
 
-The hands hold on while the figure breathes and shifts its weight. Once the pose or a mixer needs an arm, or the feet, they let go by themselves. Fingers come along in the pose as `fingers`.
+The hands hold on while the figure breathes and shifts its weight. Once a mixer needs an arm, or the feet, they let go by themselves over about half a second. Fingers come along in the pose as `fingers`.
 
 ### On a ramp, a kerb or a stair
 
