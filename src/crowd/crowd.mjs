@@ -345,7 +345,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     for (const name in clips) clipOf(member.person, name);
     const own = { ...!read && bakedClips(member.person, human, things), ...Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, typeof clip === 'function' ? clip(human) : clip])) };
     if (!read && !Object.keys(own).length) throw new TypeError(`No clip of ${member.person.name} was baked with \`settle\`. Pass its \`clips\` again, or \`read\` from the bake`);
-    const hero = member.hero = createHero(root, member, human, { clips: own, read, things, height, band, stage, moments: seconds => moments(member, seconds) });
+    const hero = member.hero = createHero(root, member, human, { clips: own, read, things, height, band, stage, lends: !!shade, moments: seconds => moments(member, seconds) });
     return function release() {
       if (member.hero !== hero) return;
       hero.release();
@@ -464,8 +464,9 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       else if (runner === hero) runner = null;
       if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 0]] : []);
       member.level -= taken;
-      if (!member.visible || taken === 1) continue;
-      let drawn = !member.inView;
+      const casts = shade && !hero?.casts;
+      if (!member.visible || taken === 1 && !casts) continue;
+      let drawn = !member.inView || taken === 1;
       const hold = level => {
         const batch = batches[level];
         if (!batch.has(person)) {
@@ -495,7 +496,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
         const slot = hold(k);
         if (slot >= 0) show(k, slot, 1, 0);
       }
-      if (shade && taken < .5) shade.show(id, person, member.level);
+      if (casts) shade.show(id, person, Math.max(0, member.level));
       pose(member, seconds, data, 4 * start(id));
       matrix.makeRotationY(member.heading).setPosition(member.position);
       for (const mesh of meshes) mesh.setMatrixAt(id, matrix);

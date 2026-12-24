@@ -17,6 +17,10 @@ const up = new Vector3(0, 1, 0), whole = new Vector3(1, 1, 1);
 // which cloth goes from one way of moving to another. A figure begins to get
 // ready at `early` of the size at which it takes over.
 const fade = 1, change = .25, early = .75, fastest = 12;
+// A figure is some thirty meshes, and each would go into every shadow map. Up to
+// this many times the size at which it takes over, the one mesh of its double
+// goes there instead.
+const lent = 1.5;
 // Milliseconds a picture for steps that nobody sees.
 const slice = 4;
 // Cloth hangs otherwise when the figure's speed in m/s or its heading runs this
@@ -24,8 +28,9 @@ const slice = 4;
 const sudden = .3, lately = .3;
 
 // `moments(seconds)` lists what the member plays: { clip, at, share }, the
-// newest first. `stage` is what the crowd was last drawn with, if it was.
-export function createHero(root, member, human, { clips, read, things, height, band, moments, stage: known }) {
+// newest first. `stage` is what the crowd was last drawn with, if it was. With
+// `lends` the double casts the shadow until the figure fills the picture.
+export function createHero(root, member, human, { clips, read, things, height, band, moments, lends = false, stage: known }) {
   const seat = new Group(), inner = new Matrix4(), spot = new Vector3(), turn = new Quaternion(), casters = [], veil = createVeil(), { bones } = human.skeleton;
   const settles = Math.max(0, ...Object.values(clips).map(clip => clip.settle ?? 0)), rate = Math.max(...Object.values(clips).map(clip => clip.steps ?? 60));
   const left = { position: human.root.position.clone(), turn: human.root.quaternion.clone() };
@@ -246,6 +251,8 @@ export function createHero(root, member, human, { clips, read, things, height, b
     // For the crowd: whether the cloth has to be solved, how many milliseconds
     // that takes, when it was last done, and whether the GPU has everything.
     waits: false, cost: 0, solved: -Infinity, swung: NaN,
+    // Whether it casts its own shadow.
+    casts: false,
     get sent() { return sent; },
     get shown() { return cover > 0; },
     get behind() { return !Number.isNaN(run); },
@@ -267,7 +274,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       const all = !!read || moments(seconds).every(has), able = all || cover > 0 && held.length && !wait;
       if (hero.solved > seconds) hero.solved = -Infinity;
       room &&= all;
-      seat.visible = hero.waits = false;
+      seat.visible = hero.waits = hero.casts = false;
       if (!near || !able || !inView) run = NaN;
       if (!near || !able) ran = cover = 0;
       if (stage && !sent && !wait) {
@@ -321,7 +328,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (cover < 0) cover = 0;
       seat.visible = cover > 0;
       detail.fit(member.person.height / pixels);
-      cast(cover >= .5);
+      cast(hero.casts = cover >= .5 && !(lends && pixels < lent * height));
       veil.draw(1 - cover, seat, human.skeleton, pixels / member.person.height);
       return cover;
     },

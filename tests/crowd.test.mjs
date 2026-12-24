@@ -510,6 +510,28 @@ test('a member who comes close becomes the full figure in the same pose', () => 
   for (const thing of [human, twin, crowd]) thing.dispose();
 });
 
+// Thirty meshes for one shadow cost more than the figure itself.
+test('the double casts the shadow of its full figure until that fills the picture', () => {
+  const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, { ...options, shadows: true }), member = crowd.add(people[0]), shade = crowd.root.children.find(mesh => mesh.name === 'Crowd_shadow');
+  crowd.promote(member, human, { clips: { nod }, at: 420 });
+  const zoom = camera.projectionMatrix.elements[5] * 540, casts = pixels => {
+    member.position.set(0, 0, -member.person.height * zoom / pixels);
+    look(crowd, .3);
+    const own = human.lod[0].filter(mesh => mesh.castShadow).length;
+    assert.ok(!own || !shade.getVisibleAt(member.id), 'two shadows');
+    return [own > 0, shade.getVisibleAt(member.id), member.level];
+  };
+  assert.deepEqual([300, 500, 620, 700].map(casts), [[false, true, 0], [false, true, -1], [false, true, -1], [true, false, -1]]);
+  // It stands where the figure does.
+  member.position.x = .2;
+  casts(500);
+  const place = new Matrix4();
+  shade.getMatrixAt(member.id, place);
+  assert.deepEqual(new Vector3().setFromMatrixPosition(place).toArray(), member.position.toArray());
+  crowd.dispose();
+  human.dispose();
+});
+
 test('a head turns to what its member looks at, on the double and on the full figure alike', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), [member, near] = [0, 0].map(() => crowd.add(people[0], { position: [0, 0, -2], heading: .4 })), { person } = member, release = crowd.promote(near, human, { clips: { nod }, at: 420 });
   const image = crowd.root.children.find(mesh => mesh.name === 'Crowd_0').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
@@ -1054,17 +1076,16 @@ test('lashes lose rings before their curl shows, and each still reaches from its
 });
 
 test('teeth are drawn as soon as the lips are far enough apart to show them', () => {
-  const teeth = new Mesh(new SphereGeometry(.01, 16, 12), new MeshStandardMaterial({ name: 'Human_teeth' })), { index } = teeth.geometry, mouth = {}, detail = createDetail([teeth], mouth);
+  const teeth = new Mesh(new SphereGeometry(.01, 16, 12), new MeshStandardMaterial({ name: 'Human_teeth' })), { layers } = new PerspectiveCamera(), mouth = {}, detail = createDetail([teeth], mouth);
   const drawn = (opening, metres) => {
     mouth.opening = opening;
     detail.fit(metres);
-    teeth.onBeforeRender();
-    const { count } = teeth.geometry.index;
-    teeth.onAfterRender();
-    assert.equal(teeth.geometry.index, index);
-    return count;
+    return teeth.layers.test(layers);
   };
-  assert.deepEqual([drawn(undefined, .003), drawn(0, .003), drawn(1, .003), drawn(1, .001), drawn(9, .003)].map(count => count > 0), [true, false, false, true, true]);
+  assert.deepEqual([drawn(undefined, .003), drawn(0, .003), drawn(1, .003), drawn(1, .001), drawn(9, .003)], [true, false, false, true, true]);
+  drawn(0, .003);
+  detail.dispose();
+  assert.ok(teeth.layers.test(layers), 'the figure on its own has teeth again');
 });
 
 test('the nearest become full figures as far as time allows, and make way when somebody else comes nearer', () => {
