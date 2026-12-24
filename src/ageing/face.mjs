@@ -65,11 +65,12 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     dy -= 7.5 * k;
     dx += 3.4 * k;
     // The skin below the chin fills the angle of the throat.
-    k = bell(w, 24) * bell(y - chinY + 9, 11) * bell(z - lipZ + 48, 20) * sag;
-    dy -= 6.5 * k;
-    dz += 2.4 * k;
-    // Two bands stand out on either side of the windpipe.
-    k = bell(w - 13 - .1 * (chinY - y), 4.5) * smoothstep(chinY - y, 8, 26) * (1 - smoothstep(-y, 140, 172)) * smoothstep(z, chinZ - 75, chinZ - 45) * min(sag, 1.4);
+    k = bell(w, 26) * bell(y - chinY + 10, 15) * bell(z - lipZ + 54, 24) * sag;
+    dy -= 5 * k;
+    dz += 1.2 * k;
+    // Two bands stand out on either side of the windpipe. They end where the skin
+    // turns forward below the chin.
+    k = bell(w - 13 - .1 * (chinY - y), 4.5) * smoothstep(chinY - y, 20, 44) * (1 - smoothstep(-y, 140, 172)) * smoothstep(z, chinZ - 75, chinZ - 45) * (1 - smoothstep(z, chinZ - 42, chinZ - 28)) * min(sag, 1.4);
     dz += 3.8 * k;
 
     // Lips: the red gets lower and rolls in, the skin above it longer.

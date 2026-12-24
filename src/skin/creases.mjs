@@ -99,17 +99,17 @@ function anatomy() {
   line(across, .34, .8, [[.022, .347], [.038, .36], [.052, .381]]);
   line(across, .3, .8, [[.02, .368], [.036, .383], [.048, .405]]);
   line(across, .2, .7, [[.024, .392], [.035, .402], [.044, .42]]);
-  // Crow's feet fan out from a centimetre beside the corner of the eye. Each
+  // Crow's feet fan out from beside the corner of the eye. Each
   // starts at its own distance, the lowest bend a little towards the cheekbone, and
   // finer lines lie between.
-  for (const [angle, from, to, depth, bend] of [[-33, .034, .08, .34, -.18], [-16, .029, .097, .62, -.08], [3, .032, .102, .66, .05], [20, .029, .097, .6, .13], [37, .032, .088, .44, .2],
+  for (const [angle, from, to, depth, bend] of [[-33, .026, .08, .34, -.18], [-16, .02, .1, .62, -.08], [3, .022, .108, .66, .05], [20, .019, .102, .6, .13], [37, .023, .092, .44, .2],
     [-24, .058, .092, .15, -.1], [-7, .05, .088, .18, .02], [12, .061, .104, .17, .08], [28, .054, .085, .15, .15]]) {
     const points = [];
     for (let i = 0; i <= 4; i++) {
       const r = from + (to - from) * i / 4, a = angle * PI / 180 + bend * (i / 4) ** 2;
       points.push([.147 + r * cos(a), .347 + .9 * r * sin(a)]);
     }
-    line(across, depth, .5, points, { ends: [.35, .6], wander: 1.1, soft: .42, swell: .2 });
+    line(across, depth, .6, points, { ends: [.3, .6], wander: 1.1, soft: .5, swell: 0 });
   }
   // Under the eye: folds along the lid that part from each other outwards, and
   // the long one that ends the socket.
@@ -365,7 +365,7 @@ export function lasting(s, y, age, own = () => 1) {
   const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y) * (1 - .5 * smooth(.49, .575, y));
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
   const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
-  const outer = smooth(.15, .17, d) * smooth(.25, .22, d) * bell(y, .35, .06);
+  const outer = smooth(.146, .164, d) * smooth(.25, .22, d) * bell(y, .35, .06);
   const front = smooth(.27, .24, y) * smooth(.09, .12, y);
   const frown = smooth(.06, .03, d) * smooth(.21, .24, y) * smooth(.34, .32, y);
   const around = smooth(.09, .06, d) * max(bell(y, .522, .022), bell(y, .634, .015)), bracket = smooth(.06, .072, d) * smooth(.12, .1, d) * smooth(.592, .61, y) * smooth(.73, .68, y);

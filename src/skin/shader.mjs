@@ -186,9 +186,9 @@ const relief = `
     vec4 slope = (textureGrad(skinSlopes, face, gx * wide, gy * wide) * 2.0 - 1.004) * open.xxyy * skinGradient * vec2(1.0, 1.0 + ${f(FULL)} * calm).xxyy;
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
     vec2 low = (textureGrad(skinHeights, face, gx * wide, gy * wide).xy * 2.0 - 1.004) * open;
-    // Light still reaches a shallow valley. Only the line at the bottom is dark.
+    // A shallow line is a little dark as well. Without that it looks like a ridge.
     float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));
-    skinCavity = min(1.0, 0.12 * deep + 0.72 * deep * deep);
+    skinCavity = min(1.0, 0.55 * deep + 0.4 * deep * deep);
   }
   #ifdef SKIN_OWN
     vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy)) * ${f(SLOPE)};
@@ -203,7 +203,7 @@ const relief = `
     vec2 at = vSkinBack.xy;
     float here = skinThroat(at), much = 0.0010 * vSkinBack.z;
     rise -= much * vec2(skinThroat(at + dFdx(at)) - here, skinThroat(at + dFdy(at)) - here);
-    skinCavity = max(skinCavity, 0.3 * vSkinBack.z * here);
+    skinCavity = max(skinCavity, 0.45 * vSkinBack.z * here);
   }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
