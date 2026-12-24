@@ -97,7 +97,7 @@ for (const age of childAges) test('at ' + age + ' a child is dressed, true to th
 
 // With the head of the brow above its arch every child looks worried.
 test('the brows of a child at rest rise from the nose to the arch', { skip: without(2) }, async () => {
-  const child = assembleChild(await loadChild(file(2)), {}, { lod: 'preview' }), brows = child.lod[0].find(mesh => mesh.name === 'LOD0_brows');
+  const child = assembleChild(await loadChild(file(2)), { level: 'preview' }), brows = child.lod[0].find(mesh => mesh.name === 'LOD0_brows');
   const points = Array.from({ length: brows.geometry.attributes.position.count }, (_, i) => brows.getVertexPosition(i, new Vector3())), wide = points.map(p => Math.abs(p.x));
   const start = Math.min(...wide), size = Math.max(...wide) - start;
   const height = (from, to) => {
