@@ -225,6 +225,8 @@ export function planManipulation(human, object, options = {}) {
   const initial = structuredClone(options.pose ?? {});
   expectPoseNames(initial);
   let { supportPoint } = options;
+  if (supportPoint !== undefined && (!supportPoint?.isVector3 || ![supportPoint.x, supportPoint.y, supportPoint.z].every(Number.isFinite)))
+    throw TypeError('Expected supportPoint as a Vector3 with finite coordinates');
   handSide(hand);
   object = structuredClone(object);
   const path = readObject(object, hand);

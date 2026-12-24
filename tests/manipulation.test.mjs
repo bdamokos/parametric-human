@@ -15,6 +15,7 @@ import { cover } from './support/cover.mjs';
 test('a misspelled grip or mesh option cannot silently select the defaults', () => {
   assert.throws(() => planManipulation(null, OBJECTS.jar, { hands: 'left' }), /hands.*hand.*position/);
   assert.throws(() => planManipulation(null, OBJECTS.jar, { pose: { joint: {} } }), /joint.*joints/);
+  assert.throws(() => planManipulation(null, OBJECTS.glass, { supportPoint: [.2, .8, .3] }), /supportPoint.*Vector3/);
   assert.throws(() => createObjectProp(OBJECTS.jar, { segment: 12 }), /segment.*segments/);
 });
 
