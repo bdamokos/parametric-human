@@ -19,8 +19,11 @@ const RAISE = 2.7;       // millimetres that the edge of the upper lip rises to 
 const STAY = 5;          // and that the lower lip stays behind
 const PART = [.2, .95];  // strengths of a felt smile between which the lips part
 const THICK = 1;         // millimetres of flesh that stay between the skin and the lining
-const TIGHT = 3;         // millimetres of room that are always enough
-const EVEN = .1;         // millimetres that the room may grow over one millimetre of skin
+// Rest, a full smile and the lips of a laugh, in which the skin has to stay in front of lining and gums.
+const STRETCHED = [{}, { [FELT]: 1 }, { [FELT]: 1, expr_upper_lip_raise_l: .5, expr_upper_lip_raise_r: .5, expr_lower_lip_depress: .75 }];
+const TIGHT = .7;        // millimetres of room that make a point of the red part hold its neighbours
+const RED = 8;           // how far that part reaches from the edge of the lip
+const EVEN = .3;         // millimetres that the room may grow over one millimetre beside such a point
 const WIDE = .25;        // the opening of the jaw at which every smile bares the teeth
 
 /**
@@ -56,13 +59,14 @@ export function tightness(weights) {
 /**
  * How far each point of the skin can go back, in millimetres, before it reaches
  * the lining of the lips at rest, in a full smile or in a laugh. A child has
- * little there.
+ * little there. `wall(v, x, h)` is where the gums lie behind point `v`: in the
+ * smallest children they lie in front of the lining.
  */
-export function slackOf({ d, up, lining }, rest, deltas) {
+export function slackOf({ d, up, lining }, rest, deltas, wall = () => Infinity) {
   const out = new Float32Array(d.length).fill(Infinity);
-  const [felt, ...raise] = [FELT, 'expr_upper_lip_raise_l', 'expr_upper_lip_raise_r'].map(name => deltas.get(name));
-  for (const [smiles, laughs] of [[0, 0], [1, 0], [1, .5]]) {
-    const at = i => rest[i] + smiles * (felt?.[i] ?? 0) + laughs * ((raise[0]?.[i] ?? 0) + (raise[1]?.[i] ?? 0));
+  for (const pose of STRETCHED) {
+    const moves = Object.entries(pose).filter(([name]) => deltas.has(name)).map(([name, weight]) => [weight, deltas.get(name)]);
+    const at = i => moves.reduce((sum, [weight, delta]) => sum + weight * delta[i], rest[i]);
     const sheet = lining.map(([v, w]) => [0, 1, 2].map(c => (at(3 * v + c) + at(3 * w + c)) / 2));
     d.forEach((away, v) => {
       if (away < 2 || away > 36) return;
@@ -74,15 +78,17 @@ export function slackOf({ d, up, lining }, rest, deltas) {
         total += w;
         beside = min(beside, gap);
       }
-      // Beyond the edge of the lining nothing is in the way.
+      // Beyond the edge of the lining only the gums are in the way.
+      const gums = wall(v, x, h) - at(3 * v + 1) - THICK;
       out[v] = min(out[v], max(0, sum / total - at(3 * v + 1) - THICK) + 9 * smooth(2.5, 5, beside ** .5));
+      if (gums < out[v]) out[v] = max(0, gums);
     });
   }
-  // The skin bends evenly: beside a point that has to stay, others stay as well.
-  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), tight = skin.filter(v => out[v] < TIGHT), own = out.slice();
-  for (const v of skin) for (const w of tight) {
+  // The red part bends evenly: beside a point that has to stay, others stay as well.
+  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), own = out.slice();
+  for (const w of skin.filter(v => d[v] < RED && own[v] < TIGHT)) for (const v of skin) {
     if (up[v] > 0 !== up[w] > 0) continue;
-    const apart = hypot(rest[3 * v] - rest[3 * w], rest[3 * v + 1] - rest[3 * w + 1], rest[3 * v + 2] - rest[3 * w + 2]);
+    const apart = hypot(...[0, 1, 2].map(c => rest[3 * v + c] - rest[3 * w + c]));
     out[v] = min(out[v], own[w] + EVEN * apart);
   }
   return out;

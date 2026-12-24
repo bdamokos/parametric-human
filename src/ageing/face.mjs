@@ -15,9 +15,12 @@ const across = (d, size) => d / size * exp(.5 * (1 - (d / size) ** 2));
 // Works in millimetres: `w` from the midline, `y` and `z` from the eye.
 function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
   const from = p => [(p[1] - eye.y) / mm, (p[2] - eye.z) / mm], ex = eye.x / mm;
-  const [tipY, tipZ] = from(tip), [baseY, baseZ] = from(base), [mouthY] = from(parting), [chinY, chinZ] = from(chin), [, lipZ] = from(lower);
+  const [tipY, tipZ] = from(tip), [baseY, baseZ] = from(base), [mouthY] = from(parting), [chinY, chinZ] = from(chin), [lowerY, lipZ] = from(lower);
   // The depth of the corners of the mouth, wherever the lips meet.
   const mouthZ = lipZ - 8;
+  // The red of the lower lip ends 1.6 times as far down as its fullest point. Under
+  // a full lip the skin is as thin as under any other, so the pull stops at 8.5 mm.
+  const lowerRed = min(8.5, 1.6 * max(2, mouthY - lowerY));
   // The smile fold, from the wing of the nose to beside the mouth.
   const fold = { x: 19, y: baseY + 4, dx: 15, dy: mouthY - 3 - baseY - 4 }, size = hypot(fold.dx, fold.dy);
   const { hollow, sag, clock, hood, bags } = a;
@@ -70,12 +73,12 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     dz += 3.8 * k;
 
     // Lips: the red gets lower and rolls in, the skin above it longer.
-    const wide = bell(w, 21), upper = y > mouthY, red = upper ? 7.5 : -8.5, share = upper ? a.upperRed : a.lowerRed;
+    const wide = bell(w, 21), upper = y > mouthY, red = upper ? 7.5 : -lowerRed, share = upper ? a.upperRed : a.lowerRed;
     const t = (y - mouthY) / red, inside = t < 1 ? t : max(0, 1 - (t - 1) / 1.1);
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += .9 * red * share * inside * k;
-    // Only the front of the lips, not what lies on the teeth.
-    dz += 7.5 * share / (1 - .9 * share) * bell(t - .75, .7) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
+    // Only the front of the lips, not what lies on the teeth or the folds above and below.
+    dz += 7.5 * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.

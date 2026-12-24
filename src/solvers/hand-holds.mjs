@@ -39,12 +39,13 @@ export function besideSeat(type, hand, shoulder, arms, { size }) {
 
 // Hand round a bar that runs along `axis`, the way its thumb points. `bend` is
 // the angle between the bar's far side and the hand: 90° points along the arm.
-// `slant` turns the fingers along the bar.
+// `slant` turns the fingers along the bar. `point` comes between the middle and
+// the ring finger, so that the four of them are centred on it.
 function handOnBar(point, axis, radius, shoulder, side, palm, bend, slant = 0) {
   const from = point.clone().sub(shoulder), normal = from.addScaledVector(axis, -from.dot(axis)).normalize(), across = side === 'right' ? normal.clone().cross(axis) : axis.clone().cross(normal);
   const dir = across.clone().multiplyScalar(Math.cos(bend)).addScaledVector(normal, Math.sin(bend)).multiplyScalar(Math.cos(slant)).addScaledVector(axis, Math.sin(slant)), inward = normal.multiplyScalar(Math.cos(bend)).addScaledVector(across, -Math.sin(bend));
   const out = radius + .021, sideways = dir.clone().cross(inward);
-  return { dir, normal: inward, wrist: point.clone().addScaledVector(dir, -.7 * palm).addScaledVector(inward, -out), bar: { at: [0, out, .7 * palm], axis: [axis.dot(sideways), 0, axis.dot(dir)] } };
+  return { dir, normal: inward, wrist: point.clone().addScaledVector(dir, -.7 * palm).addScaledVector(inward, -out).addScaledVector(axis, -.17 * palm), bar: { at: [0, out, .7 * palm], axis: [axis.dot(sideways), 0, axis.dot(dir)] } };
 }
 
 // The target of a hand that has hold of a pole, a rail or a strap.
