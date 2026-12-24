@@ -42,8 +42,12 @@ export function follow(soup, { position, shows }, normals, rays) {
     }
     return out;
   };
-  // And where they were in the soup.
-  track.rest = Float32Array.from({ length: 3 * n }, (_, i) => { const at = i - i % 3; return corner[at] < 0 ? NaN : [0, 1, 2].reduce((sum, k) => sum + share[at + k] * soup.position[3 * corner[at + k] + i % 3], 0); });
+  // And where they were in the soup, by the same rule.
+  track.rest = new Float32Array(3 * n);
+  for (let i = 0; i < 3 * n; i += 3) {
+    if (corner[i] < 0) track.rest[i] = NaN;
+    else for (let k = 0; k < 9; k++) track.rest[i + k % 3] += share[i + Math.floor(k / 3)] * soup.position[3 * corner[i + Math.floor(k / 3)] + k % 3];
+  }
   return track;
 }
 
