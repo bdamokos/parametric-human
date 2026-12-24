@@ -29,13 +29,11 @@ def joints(source, rest, eyes):
             result[f'{helper}_{side}'] = dict(result[f'{bone}_{side}'])
     size = source.height/1.745
     for side in 'lr':
-        for bend in (hinge.KNEE, hinge.ELBOW):
-            lower = result[f'{bend["lower"]}_{side}']
-            skin = hinge.anchors(bend, rest[source.body], result, side, size)
-            for name, bone, ids in zip(bend['folds'], (bend['upper'], bend['lower']), skin):
-                points = source.body[ids]
-                middle = rest[points].mean(axis=0)
-                result[f'{name}_{side}'] = dict(lower, parent=f'{bone}_{side}', skin=points, head=middle, tail=middle+lower['tail']-lower['head'])
+        lower = result['lowerarm_'+side]
+        for bone, ids in zip(('upperarm', 'lowerarm'), hinge.anchors(rest[source.body], result, side, size)):
+            points = source.body[ids]
+            middle = rest[points].mean(axis=0)
+            result[f'{bone}_fold_{side}'] = dict(lower, parent=f'{bone}_{side}', skin=points, head=middle, tail=middle+lower['tail']-lower['head'])
         centre, radius = eyes[side]
         result['eye_'+side] = dict(head=centre, tail=centre+[0, -radius, 0], roll=0, parent='head')
     return result
@@ -120,12 +118,13 @@ def weights(source, rest, joints):
     w[:, column['pelvis']] += centre
     even((1-centre**2)*np.maximum(near(hips['l'], .10, .19), near(hips['r'], .10, .19)), 28)
     for side in 'lr':
+        knee = joints['calf_'+side]['head']
+        even(near(knee, .05, .085), 12)
         split([column['pelvis']], column['thigh_'+side], column['thigh_half_'+side], near(hips[side], .2, .25))
-        even(near(joints['calf_'+side]['head'], .05, .085), 12)
-        hinge.weights(hinge.KNEE, w, p, edges, joints, column, side, size)
+        split([column['thigh_'+side]], column['calf_'+side], column['calf_half_'+side], near(knee, .1, .15))
     shoulder.weights(source, w, names)
     for side in 'lr':
-        hinge.weights(hinge.ELBOW, w, p, edges, joints, column, side, size)
+        hinge.weights(w, p, edges, joints, column, side, size)
     # Subtracting the fifth weight leaves four without a jump where one drops out.
     w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
     w[w < 1e-4] = 0

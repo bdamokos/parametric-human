@@ -2,7 +2,6 @@ import { Matrix4, Quaternion } from 'three';
 import { contract } from './contract.mjs';
 import { Y } from './math.mjs';
 import { followKnuckle } from './shared/hand-model.mjs';
-import { turnFolds } from './shared/hinge-fold.mjs';
 import { shoulderGirdle } from './shared/shoulder-girdle.mjs';
 
 // Local rest rotation from the inverse binds, so the figure may already be posed.
@@ -28,21 +27,17 @@ function follow(helper, limb, rest) {
   };
 }
 
-// The leg helpers take a share of their limb's swing, the folds behind the knees
-// give way on contact, the helpers of shoulder and elbow follow the arm on its blade. Figures without helper joints get a driver that does nothing.
+// The leg helpers take a share of their limb's swing, the helpers of shoulder
+// and elbow follow the arm on its blade. Figures without helper joints get a driver that does nothing.
 export function createHelperDriver({ bones, skeleton, lod }) {
   const rig = skeleton ?? lod?.[0]?.find(mesh => mesh.skeleton)?.skeleton;
-  const links = [], arms = [], folding = new Set();
-  for (const [name, { follows, share, fold }] of Object.entries(contract.skeleton.helpers)) {
+  const links = [], arms = [];
+  for (const [name, { follows, share }] of Object.entries(contract.skeleton.helpers)) {
     const helper = bones[name], limb = bones[follows];
     if (!helper || !limb) continue;
     if (/^(upper|lower)arm_/.test(name)) {
       const side = name.at(-1);
       if (rig && !arms.includes(side)) arms.push(side);
-      continue;
-    }
-    if (fold) {
-      if (rig) folding.add(limb);
       continue;
     }
     const rest = restRotation(helper, rig);
@@ -59,10 +54,6 @@ export function createHelperDriver({ bones, skeleton, lod }) {
       swing.setFromUnitVectors(from, axis.copy(Y).applyQuaternion(limb.quaternion).normalize());
       helper.quaternion.identity().slerp(swing, share).multiply(rest);
       helper.updateMatrixWorld(true);
-    }
-    for (const limb of folding) {
-      turnFolds(rig, limb);
-      limb.parent.updateMatrixWorld(true);
     }
     for (const side of arms) girdle.drive(side);
   };

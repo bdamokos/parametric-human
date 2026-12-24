@@ -176,34 +176,18 @@ export default {
       "ball_r": "foot_r"
     },
     "folds": {
-      "knee": {
-        "depth": 0.3025,
-        "onset": 72,
-        "slope": 500,
-        "range": [
-          45,
-          76
-        ],
-        "width": 58,
-        "ease": 0.2,
-        "push": 0.09
-      },
-      "elbow": {
-        "depth": 0.3,
-        "onset": 84,
-        "slope": 200,
-        "range": [
-          65,
-          98
-        ],
-        "width": 70,
-        "ease": 0.2,
-        "push": 0.048,
-        "swell": 0.7,
-        "out": 100,
-        "straight": true,
-        "rolls": true
-      }
+      "depth": 0.3,
+      "onset": 84,
+      "slope": 200,
+      "range": [
+        65,
+        98
+      ],
+      "width": 70,
+      "ease": 0.2,
+      "push": 0.048,
+      "swell": 0.7,
+      "out": 100
     },
     "helpers": {
       "thigh_half_l": {
@@ -221,30 +205,10 @@ export default {
         "follows": "calf_l",
         "share": 0.5
       },
-      "thigh_fold_l": {
-        "parent": "thigh_l",
-        "follows": "calf_l",
-        "fold": "knee"
-      },
-      "calf_fold_l": {
-        "parent": "calf_l",
-        "follows": "calf_l",
-        "fold": "knee"
-      },
       "calf_half_r": {
         "parent": "thigh_r",
         "follows": "calf_r",
         "share": 0.5
-      },
-      "thigh_fold_r": {
-        "parent": "thigh_r",
-        "follows": "calf_r",
-        "fold": "knee"
-      },
-      "calf_fold_r": {
-        "parent": "calf_r",
-        "follows": "calf_r",
-        "fold": "knee"
       },
       "upperarm_half_l": {
         "parent": "scapula_l",
@@ -270,12 +234,12 @@ export default {
       "upperarm_fold_l": {
         "parent": "upperarm_l",
         "follows": "lowerarm_l",
-        "fold": "elbow"
+        "fold": true
       },
       "lowerarm_fold_l": {
         "parent": "lowerarm_l",
         "follows": "lowerarm_l",
-        "fold": "elbow"
+        "fold": true
       },
       "upperarm_half_r": {
         "parent": "scapula_r",
@@ -301,12 +265,12 @@ export default {
       "upperarm_fold_r": {
         "parent": "upperarm_r",
         "follows": "lowerarm_r",
-        "fold": "elbow"
+        "fold": true
       },
       "lowerarm_fold_r": {
         "parent": "lowerarm_r",
         "follows": "lowerarm_r",
-        "fold": "elbow"
+        "fold": true
       },
       "index_01_half_l": {
         "parent": "hand_l",
@@ -472,7 +436,7 @@ export default {
         "parent": "tongue_03"
       }
     },
-    "count": 110,
+    "count": 106,
     "maxInfluences": 4
   },
   "pose": {

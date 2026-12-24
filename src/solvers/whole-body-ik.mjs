@@ -55,13 +55,6 @@ function rig(skeleton) {
   return r;
 }
 
-function turnKnees(r) {
-  for (const { thigh, calf } of r.legs) {
-    turnFolds(r.skeleton, calf);
-    thigh.updateWorldMatrix(false, true);
-  }
-}
-
 // Restore just the additive corrections still present from our last call.
 // A changed channel belongs to the upstream animation, even between solves.
 function restore(r) {
@@ -71,8 +64,7 @@ function restore(r) {
     if (r.saved && l.last.equals(l.b.quaternion)) l.b.quaternion.copy(l.initial);
     else l.initial.copy(l.b.quaternion);
   }
-  // The joints of a bent knee or elbow also move.
-  if (r.folded) turnKnees(r);
+  // The joints that carry the flesh of a bent elbow also move.
   for (const { side, lower } of r.legs) if (r.reached?.[side]) turnFolds(r.skeleton, lower);
   r.pelvis.updateWorldMatrix(true, true);
 }
@@ -84,8 +76,6 @@ function save(r, targets, engaged) {
     half.quaternion.identity().slerp(swing, .5).multiply(rest);
     half.updateWorldMatrix(false, false);
   }
-  if (engaged) turnKnees(r);
-  r.folded = engaged;
   r.reached = Object.fromEntries(sides.map(side => [side, Boolean(targets[side])]));
   r.last.copy(r.pelvis.position);
   for (const l of r.layers) l.last.copy(l.b.quaternion);

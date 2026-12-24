@@ -194,7 +194,7 @@ export function* footColliders(figure, meshes, leg, reach, loose) {
   const foot = { points: [], faces: [] }, shin = { points: [], faces: [] };
   const inverse = leg.lower.clone().invert(), p = new Vector3(), q = new Vector3();
   const toe = figure.skeleton.bones.indexOf(figure.bones['ball_' + leg.side]);
-  const calves = new Set(['calf_', 'calf_half_', 'calf_fold_'].map(k => figure.skeleton.bones.indexOf(figure.bones[k + leg.side])));
+  const calves = new Set(['calf_', 'calf_half_'].map(k => figure.skeleton.bones.indexOf(figure.bones[k + leg.side])));
   for (const { mesh, position, skinIndex, skinWeight, index } of meshes) {
     // Skin hidden by the trousers has lost its faces. Loose points alone would
     // leave a stack of plates.

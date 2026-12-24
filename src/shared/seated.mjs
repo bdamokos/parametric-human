@@ -2,7 +2,6 @@
 // and a seat, at the corners of a fixed grid of leg angles. A pose blends the
 // corners around it, so it costs a weighted sum and depends on the pose alone.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { fleshBehind, foldShare, pushOut } from './hinge-fold.mjs';
 import { bends, gap, lapCrew, lapSolver, linksOf, packed, step, straight, turns } from './lap-solver.mjs';
 import { poseGrid, shared } from './pose-grid.mjs';
 
@@ -43,8 +42,6 @@ function legsOf({ skeleton, bones }) {
   const straighten = Object.fromEntries(sides.map(s => [s, [['thigh_', 'calf_'], ['calf_', 'foot_']]
     .map(([a, b]) => new Quaternion().setFromUnitVectors(along(rest[a + s], rest[b + s]), DOWN))]));
   const half = (from, to) => new Quaternion().slerp(new Quaternion().setFromUnitVectors(from, to), .5);
-  // Flesh behind each knee, on a rig with fold joints.
-  const flesh = Object.fromEntries(sides.filter(s => bones['thigh_fold_' + s]).map(s => [s, fleshBehind({ start: rest['thigh_' + s], joint: rest['calf_' + s], end: rest['foot_' + s], above: at('thigh_fold_' + s), below: at('calf_fold_' + s) })]));
   // With one leg given, the other one stands.
   function frames(raise, flex, one, share = 1) {
     const out = { pelvis: new Matrix4() };
@@ -57,13 +54,6 @@ function legsOf({ skeleton, bones }) {
       out['calf_' + s] = out['foot_' + s] = about(lower, knee, knee.clone().applyMatrix4(thigh));
       out['thigh_half_' + s] = about(half(a, a.clone().applyQuaternion(upper)), hip);
       out['calf_half_' + s] = thigh.clone().multiply(about(half(b, b.clone().applyQuaternion(lower).applyQuaternion(upper.clone().invert())), knee));
-      if (s in flesh) {
-        const bent = b.clone().applyQuaternion(lower).applyQuaternion(upper.clone().invert()), angle = b.angleTo(bent), axis = b.clone().cross(bent).normalize(), share = foldShare('knee', flesh[s], angle), half = share * angle / 2;
-        const fold = sign => about(new Quaternion().setFromAxisAngle(axis, sign * half), knee);
-        if (share) out['calf_half_' + s].premultiply(new Matrix4().makeTranslation(pushOut('knee', share, knee.distanceTo(ankle), b, bent).applyQuaternion(upper)));
-        out['thigh_fold_' + s] = thigh.clone().multiply(fold(1));
-        out['calf_fold_' + s] = thigh.clone().multiply(fold(-1)).multiply(thigh.clone().invert()).multiply(out['calf_' + s]);
-      }
     });
     return out;
   }
