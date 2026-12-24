@@ -50,8 +50,8 @@ test('one side of the lower lip opens further, and the other side is its mirror'
     return spots.map(list => 1000 * list.reduce((sum, i) => sum + skin.getVertexPosition(i, human.root.position.clone()).applyMatrix4(skin.matrixWorld).y, 0) / list.length);
   };
   const [l, r] = heights(0), [leftL, leftR] = heights(1), [rightL, rightR] = heights(-1);
-  assert.ok(l - leftL > 1 && Math.abs(r - leftR) < .5, [l - leftL, r - leftR].join(' '));
-  assert.ok(r - rightR > 1 && Math.abs(l - rightL) < .5, [r - rightR, l - rightL].join(' '));
+  assert.ok(l - leftL > 1 && Math.abs(r - leftR) < .35 * (l - leftL), [l - leftL, r - leftR].join(' '));
+  assert.ok(r - rightR > 1 && Math.abs(l - rightL) < .35 * (r - rightR), [r - rightR, l - rightL].join(' '));
 });
 
 test('brows rise with stressed words, further in people who use them more', () => {

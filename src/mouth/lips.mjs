@@ -135,12 +135,13 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
   return level;
 }
 
-// Lowers the lower lip on one side.
-function lean({ deltas, smiling: { left }, n }, weights, out) {
+// Lowers the lower lip towards one corner. The slant runs from corner to corner, or
+// the lip would kink in the middle.
+function lean({ deltas, chart: { across }, n }, weights, out) {
   const [l, r] = HALVES.map(name => weights[name] ?? 0), delta = deltas.get(WHOLE);
   if (!delta || !l && !r) return false;
   for (let v = 0; v < n; v++) {
-    const w = r + (l - r) * left[v];
+    const w = r + (l - r) * smooth(-1, 1, across[v]);
     if (w) for (let i = 3 * v; i < 3 * v + 3; i++) out[i] += w * delta[i];
   }
   return true;
