@@ -80,7 +80,9 @@ function cap({ skin, scale, size, spec }, wider) {
     if (up.dot(model.palm.normal) > 0) up.negate();
     const forward = model.palm.along.clone().addScaledVector(up, -model.palm.along.dot(up)).normalize();
     const turn = basis(up.clone().cross(forward), up).invert();
-    const centre = thumb.add(index).add(middle).add(ring).multiplyScalar(.25);
+    // On the wider hold the thumb can reach farther round the rim.
+    // Bring the cap towards the two long fingers so they can close.
+    const centre = thumb.lerp(ring, .5).lerp(index.lerp(middle, .5), wider ? .65 : .5);
     const normal = new Vector3(0, -1, 0);
     const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(centre.applyQuaternion(turn), -scale);
     // Keep the pad targets on the cap as the palm moves down. A target
