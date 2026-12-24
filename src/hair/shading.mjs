@@ -406,7 +406,7 @@ export function shade(parts, { centre, radii }, light = 0) {
   }
   parts.forEach((part, k) => {
     const { positions: p, triangles, uv, colors, grain, round, fine } = part, count = p.length / 3, own = facings[k];
-    const normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count);
+    const normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count), reached = part.light = new Float32Array(count);
     const course = courses(p, triangles, uv, grain, round > 1), share = round ?? (uv ? .45 : .7);
     for (let i = 0; i < count; i++) {
       const a = 3 * i, seen = shadeAt(p[a], p[a + 1], p[a + 2], own, normals, a, share);
@@ -433,7 +433,7 @@ export function shade(parts, { centre, radii }, light = 0) {
       // A strand at the surface still has half of the groom behind it.
       // Fine hair in front of the hairline lies in the open.
       // Light goes through fair hair: what shows between its strands is not black.
-      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .85 : cards ? (uv ? .5 : .6) * light : 0, min(1, 1.25 * seen));
+      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .62 + .23 * uv[2 * i + 1] : cards ? (uv ? .5 : .6) * light : 0, reached[i] = min(1, 1.25 * seen));
       const value = deep + (1 - deep) * open;
       // So are its roots.
       for (let j = a; j < a + 3; j++) colors[j] = value * (light ? colors[j] ** (uv ? colors[j] < 1 ? rooted : 1 : backing) : colors[j]);
