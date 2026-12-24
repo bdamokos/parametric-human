@@ -68,8 +68,9 @@ function resting(figure, mesh, channel) {
     if (mesh.material.name === SKIN) for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
       if (skinIndex.getComponent(i, k) === head && skinWeight.getComponent(i, k) > .6) points[3 * i] = NaN;
     }
+    const channels = figure.skeleton.bones.map(channel);
     return { points, index, carriers: (i, add) => {
-      for (let k = 0; k < 4; k++) add(channel(figure.skeleton.bones[skinIndex.getComponent(i, k)]), skinWeight.getComponent(i, k));
+      for (let k = 0; k < 4; k++) add(channels[skinIndex.getComponent(i, k)], skinWeight.getComponent(i, k));
     } };
   }
   let bone = mesh.parent;
@@ -139,8 +140,8 @@ function bake(sheets, grid, closing, column) {
           const gx = x + dx, gy = y + dy, gz = z + dz;
           if (gx < 0 || gy < 0 || gz < 0 || gx >= nx || gy >= ny || gz >= nz) continue;
           const px = gx * cell - s.x, py = gy * cell - s.y, pz = gz * cell - s.z;
-          const plane = px * n.x + py * n.y + pz * n.z, beside = sqrt(max(0, px * px + py * py + pz * pz - plane * plane));
-          const d = hypot(plane, max(0, beside - spacing)), at = gx + nx * gy + layer * gz;
+          const plane = px * n.x + py * n.y + pz * n.z, beside = max(0, sqrt(max(0, px * px + py * py + pz * pz - plane * plane)) - spacing);
+          const d = sqrt(plane * plane + beside * beside), at = gx + nx * gy + layer * gz;
           if (d < u[at]) u[at] = d;
         }
       }
@@ -214,13 +215,11 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
   const at = name => new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones[name]));
   const neck = at('neck_01'), head = at('head'), shoulder = at('upperarm_l');
   const worn = [], clothes = [], bags = [], total = joints.length + 1;
+  const channels = new Map(joints.map((name, k) => [figure.bones[name], k])).set(null, -1);
+  if (!channels.has(figure.bones.pelvis)) channels.set(figure.bones.pelvis, joints.indexOf('spine_01'));
   const channel = bone => {
-    for (; bone; bone = bone.parent) {
-      const k = joints.findIndex(name => figure.bones[name] === bone);
-      if (k >= 0) return k;
-      if (bone === figure.bones.pelvis) return joints.indexOf('spine_01');
-    }
-    return -1;
+    if (!channels.has(bone ??= null)) channels.set(bone, channel(bone.parent));
+    return channels.get(bone);
   };
   let wraps = false, hood = false, pack = null;
   figure.root.updateMatrixWorld(true);
@@ -272,22 +271,32 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
       if (!(x >= 0 && y >= 0 && z >= 0 && x < mx - 1 && y < my - 1 && z < mz - 1)) continue;
       const near = min(nx - 1, Math.round(2 * x)) + nx * min(ny - 1, Math.round(2 * y)) + layer * min(nz - 1, Math.round(2 * z));
       const outer = Math.exp(clamp(distance[near], -.06, 0) / .008);
+      shares.fill(0);
+      carriers(i, (k, share) => { if (k >= 0) shares[k] += share; });
       for (let c = 0; c < 8; c++) {
         const i0 = floor(x) + (c & 1), j0 = floor(y) + (c >> 1 & 1), k0 = floor(z) + (c >> 2);
         const w = outer * (1 - abs(x - i0)) * (1 - abs(y - j0)) * (1 - abs(z - k0)), at = i0 + mx * j0 + sheetSize * k0;
-        carriers(i, (k, share) => { if (k >= 0) carried[total * at + k] += w * share; });
+        for (let k = 0; k < total; k++) carried[total * at + k] += w * shares[k];
       }
     }
     const known = new Uint8Array(nodes);
     let edge = [];
-    const around = (i, visit) => {
+    // The six nodes around each, or -1 at the sides.
+    const around = new Int32Array(6 * nodes);
+    for (let i = 0; i < nodes; i++) {
       const x = i % mx, y = floor(i / mx) % my, z = floor(i / sheetSize);
-      if (x) visit(i - 1);
-      if (x < mx - 1) visit(i + 1);
-      if (y) visit(i - mx);
-      if (y < my - 1) visit(i + mx);
-      if (z) visit(i - sheetSize);
-      if (z < mz - 1) visit(i + sheetSize);
+      around.set([x ? i - 1 : -1, x < mx - 1 ? i + 1 : -1, y ? i - mx : -1, y < my - 1 ? i + mx : -1, z ? i - sheetSize : -1, z < mz - 1 ? i + sheetSize : -1], 6 * i);
+    }
+    const mean = i => {
+      let n = 0;
+      shares.fill(0);
+      for (let a = 6 * i; a < 6 * i + 6; a++) {
+        const j = around[a];
+        if (j < 0 || !known[j]) continue;
+        n++;
+        for (let k = 0; k < total; k++) shares[k] += carried[total * j + k];
+      }
+      for (let k = 0; k < total; k++) carried[total * i + k] = shares[k] / n;
     };
     for (let i = 0; i < nodes; i++) {
       let sum = 0;
@@ -300,24 +309,13 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     const order = [];
     while (edge.length) {
       const next = new Set();
-      for (const i of edge) around(i, j => { if (!known[j]) next.add(j); });
+      for (const i of edge) for (const j of around.subarray(6 * i, 6 * i + 6)) if (j >= 0 && !known[j]) next.add(j);
       edge = [...next];
-      const settle = i => {
-        let n = 0;
-        shares.fill(0);
-        around(i, j => { if (known[j]) { n++; for (let k = 0; k < total; k++) shares[k] += carried[total * j + k]; } });
-        for (let k = 0; k < total; k++) carried[total * i + k] = shares[k] / n;
-      };
-      for (const i of edge) settle(i);
+      edge.forEach(mean);
       for (const i of edge) known[i] = 1;
       order.push(...edge);
     }
-    for (let pass = 0; pass < 6; pass++) for (const i of order) {
-      let n = 0;
-      shares.fill(0);
-      around(i, j => { n++; for (let k = 0; k < total; k++) shares[k] += carried[total * j + k]; });
-      for (let k = 0; k < total; k++) carried[total * i + k] = shares[k] / n;
-    }
+    for (let pass = 0; pass < 6; pass++) order.forEach(mean);
   }
   spreadCarriers();
   function carry(x, y, z) {
