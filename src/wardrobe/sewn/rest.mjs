@@ -263,7 +263,8 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
     for (const l of over[k]) {
       if (support[l] <= -1) continue;
       const q = 3 * l, h = support[l], dx = spots[q] + h * way[q] - spots[o], dy = spots[q + 1] + h * way[q + 1] - spots[o + 1], dz = spots[q + 2] + h * way[q + 2] - spots[o + 2], out = dx * u + dy * v + dz * w;
-      const height = out - span * (dx * dx + dy * dy + dz * dz - out * out);
+      // Cloth further up looks elsewhere and has no say here.
+      const height = out - span * (dx * dx + dy * dy + dz * dz - out * out) - .3 * (1 - turned[l]);
       if (height > top) top = height;
       found[n++] = height; found[n++] = dx - out * u; found[n++] = dy - out * v; found[n++] = dz - out * w;
     }
