@@ -90,7 +90,7 @@ test('sixty people in a queue and sixty in a corridor never touch', options, asy
 });
 
 test('a child waits beside a parent and passes a stranger in a corridor', options, async () => {
-  const kid = assembleChild(await loadChild(join(bases, 'child_07.glb')), { outfit: 'sweatshirt' }, { level: 'live' }), [parent, stranger] = await figures(2), humans = [parent, kid, stranger];
+  const kid = assembleChild(await loadChild(join(bases, 'child_07.glb')), { outfit: 'sweatshirt', level: 'live' }), [parent, stranger] = await figures(2), humans = [parent, kid, stranger];
   for (const human of humans) human.setPose({ surfaceY: 0, root: { x: 0, z: 0, yaw: 0 } });
   const cast = more => humans.map((human, i) => describeWalker(human, measureOutline(human), { seed: 30 + i, ...more[i] }));
   const plans = {
