@@ -6,7 +6,7 @@ import { groupsOf, reliefOf, treeOf } from './cloth-relief.mjs';
 import { skinner } from './posed-points.mjs';
 
 const cache = new WeakMap();
-const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0([123]|2_half|1_pad)_[lr]$/;
+const lapBone = /^(pelvis|thigh(_half|_fold)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0([123]|2_half|1_pad)_[lr]$/;
 const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 
 // Sort the visible faces once: the clothed trunk and legs with the lap among

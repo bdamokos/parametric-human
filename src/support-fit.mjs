@@ -5,7 +5,7 @@ import { finite, worldPoint } from './math.mjs';
 import { visitLowest } from './shared/lowest.mjs';
 
 const sides = ['l', 'r'];
-const seatBone = /^(pelvis|thigh(_half)?_[lr])$/;
+const seatBone = /^(pelvis|thigh(_half|_fold)?_[lr])$/;
 
 function insideSeat(p, seatBox, pelvis, scale) {
   if (!seatBox) return p.distanceTo(pelvis) <= .24 * scale;
