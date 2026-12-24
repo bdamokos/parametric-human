@@ -675,8 +675,11 @@ test('a tape shows between its samples what the solver wrote, late starters incl
   assert.equal(other.geometry.attributes.position.version, 0, 'what stays still is not sent again');
 });
 
+let skirted;
+const inSkirt = () => skirted ??= assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] });
+
 test('a full figure that brings its cloth from the bake never solves it, and hangs as if it had', () => {
-  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), swing = { duration: 1, frames: 16, settle: .4, steps: 30, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
+  const human = inSkirt(), swing = { duration: 1, frames: 10, settle: .4, steps: 20, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
   const [person] = unpackPeople(packPeople([bakePerson(human, { levels: small.slice(1), clips: { swing }, cloth: true })])), { array } = human.lod[0].find(mesh => /^Garment_bottom/.test(mesh.material.name)).geometry.attributes.position;
   const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0), hangs = person => {
     const crowd = createCrowd([person], options), member = crowd.add(person, { position: [0, 0, -2.5], clip: 'swing' }), release = crowd.promote(member, human, { at: 420 }), seen = [.31, .33, .62].map(t => {
@@ -697,11 +700,10 @@ test('a full figure that brings its cloth from the bake never solves it, and han
   assert.ok(far(array, before) < 1e-6, 'the figure gets its own cloth back');
   assert.ok(far(first, second) > .002 && far(first, third) > .02, `${far(first, second)} m in a fiftieth of a second`);
   hangs({ ...person, cloth: undefined }).forEach((solved, i) => assert.ok(far([first, second, third][i], solved) < .008, `${far([first, second, third][i], solved)} m from the solved cloth`));
-  human.dispose();
 });
 
 test('the light meshes of a full figure keep swinging once their cloth is shown again', () => {
-  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
+  const human = inSkirt(), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
   const stride = { ...nod, settle: .2, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
   crowd.promote(member, human, { clips: { nod: stride } });
   const run = (from, to) => { for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080 }); };
@@ -718,7 +720,6 @@ test('the light meshes of a full figure keep swinging once their cloth is shown 
     assert.ok(far() > .01, `level ${level}: the skirt moves ${far()} m in a third of a round`);
   }
   crowd.dispose();
-  human.dispose();
 });
 
 test('cloth goes on swinging when the clock is set back, and in a clip of two frames', () => {

@@ -84,7 +84,15 @@ import { closeLevel, crowdLevels } from 'parametric-human/crowd';
 const close = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip } });
 ```
 
-It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.5 MB per person to the file. Add `close` to the command above to bake a whole list with it. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
+It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.5 MB per person to the file. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
+
+Bake people whom the camera meets as [full figures](#walk-up-to-somebody) with `cloth: true`:
+
+```js
+const met = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip, stand: standClip }, cloth: true });
+```
+
+The folds and the swing of every clip with `settle` then come along in the file, for every corner of the clothes and to about a millimetre. The figure has no cloth to solve and is ready after a second of walking. With a walk, idle standing and a talk it adds 1 to 3 MB per person, compressed. `close` in the command above bakes a list with the closer level and the cloth.
 
 ## Draw them
 
@@ -164,13 +172,13 @@ Pass `things: [trolley]` when the person was baked with them. They then travel w
 
 The figure gets ready while the member is still far away. As soon as the crowd is drawn, its large buffers and textures go to the graphics card in one picture, and shaders and the rest a little per frame. That one picture takes longer, so promote people behind your loading screen and draw a few frames there. From three quarters of that height on, cloth and hair swing in behind the double for a second, at the cost of one step per frame, or two below 40 frames a second. Out of view a full figure costs nothing.
 
-Once a clip has gone round, the figure shows the cloth of that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings the cloth anew. Hair is worked out all the time.
+Cloth from the bake is shown as it was solved there. Without it the figure solves its cloth until a clip has gone round, and then shows that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings such cloth anew, but not cloth from the bake. Hair is worked out all the time.
 
 The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
 
 You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures.
 
-The first steps with new clothes hold pictures up, because each fold is solved when a pose first needs it. [`prepareClothes`](drape.md#solve-folds-before-they-are-needed) does that ahead of time, before somebody walks up.
+Without `cloth: true` in the bake the first steps hold pictures up, because each fold is solved when a pose first needs it. [`prepareClothes`](drape.md#solve-folds-before-they-are-needed) does that ahead of time, before somebody walks up.
 
 To drive the figure yourself, bake with `live: true` and keep `read`. The member then copies the pose of the figure, whatever moved it. Move it in the function that you hand over: while that runs the figure stands on its own, as `setPose` and the solvers expect, and then the crowd puts it in the place of its member. `read` holds on to the figure and to what the bake found out about it, about 100 MB, so ask for it only for people you drive:
 
