@@ -4,6 +4,7 @@ import { sampleHand } from './conversation-gesture.mjs';
 import { sampleConversation } from './conversation.mjs';
 import { conversationEase, lastAt } from './conversation-timing.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
+import { sampleEyeLife } from './portrait-attention.mjs';
 
 const sides = ['l', 'r'];
 const DEG = Math.PI / 180, Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
@@ -108,6 +109,13 @@ function pointingShares(person, side) {
     const before = own[i - 1], after = own[i + 1], fresh = !before || before.apex < span.from, last = !after || after.apex > span.to;
     return [{ g, from: fresh ? span.from : g.from, up: fresh ? null : g.stroke, down: last ? null : g.release, to: last ? span.to : after.stroke }];
   });
+}
+
+// The eyes jump from one eye of the other person to the other and to the mouth.
+function fixate(target, eye, t, seed) {
+  const { yaw, pitch } = sampleEyeLife(t, { seed }).eyes, ray = vector(target).sub(vector(eye)).applyAxisAngle(Y, 2 * yaw * DEG);
+  ray.y -= ray.length() * Math.tan((3 * pitch + .6) * DEG);
+  return ray.add(vector(eye)).toArray();
 }
 
 function aimAt(look, eye, eyes, rig) {
@@ -228,7 +236,8 @@ export function claimConversation(mixer, plan, id, { rig, eyes = {}, priority = 
     if (!target) continue;
     const frame = gaze + ':' + frames.length;
     frames.push({ frame, look });
-    layers[frame] = { gaze: { target, headShare: look.aside ? .5 : .83 } };
+    const headShare = look.aside ? .5 : .83;
+    layers[frame] = look.target ? { gaze: { target, headShare } } : t => ({ gaze: { target: fixate(target, eye, t, id), headTarget: target, headShare } });
   }
   mixer.layer(gaze, { priority, frames: frames.map(({ frame }) => frame) });
   for (const { frame, look } of frames) {
