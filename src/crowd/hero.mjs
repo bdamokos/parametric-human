@@ -156,7 +156,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   const names = Object.keys(clips), ready = !read && !light() && member.person.cloth && names.every(name => clips[name].baked && member.person.clips[name].cloth);
   const flow = settles ? createFlow(human, put, !ready) : null, detail = createDetail([human.root, ...things], human.mouth), sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
   let wardrobe = racks?.[light()];
-  const worn = ready && wardrobe?.baked(member.person, names);
+  const worn = ready ? wardrobe?.baked(member.person, names) : null;
   if (known) sender.load(known);
   flow?.prepare();
   let sent = false;
