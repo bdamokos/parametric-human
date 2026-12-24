@@ -17,8 +17,9 @@ const sounds = hearSpeech(recording.getChannelData(0), {
 });
 const plan = planSpeech(sounds);
 
-// Each frame, with the second at which the recording plays
-human.setPose(sampleViseme(plan, seconds));
+function draw(seconds) { // the second at which the recording plays
+  human.setPose(sampleViseme(plan, seconds));
+}
 ```
 
 `sampleViseme` returns the `morphs` and `tongue` of a [pose](mouth.md). If your speech engine already reports times, `readSpeech` replaces `hearSpeech`. To speak with a smile, a blink or a gesture, see [Mood, head and hands](#mood-head-and-hands).
@@ -36,7 +37,9 @@ The lips can only close on time for a *p*, *b* or *m* whose time is known. Use t
 `readSpeech(source, { format, language, start })` turns the output of common tools into timed sounds. `source` is their parsed or unparsed JSON or text, and `start` shifts the result in seconds.
 
 ```js
-planSpeech(readSpeech(response.alignment, { format: 'elevenlabs', language: 'fr' }));
+import { planSpeech, readSpeech } from 'parametric-human/solvers';
+
+const fromElevenLabs = response => planSpeech(readSpeech(response.alignment, { format: 'elevenlabs', language: 'fr' }));
 planSpeech(readSpeech('Jó napot!', { format: 'text', language: 'hu', duration: 1.1 }));
 planSpeech([{ phoneme: 'm', start: 0, end: .08 }, { phoneme: 'a', start: .08, end: .3 }]);
 ```

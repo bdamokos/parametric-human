@@ -78,7 +78,7 @@ Every walk varies a little from step to step. `seed` picks the variation, `varia
 
 ## Stopping
 
-The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. [Hand over to idle motion](life.md#arrive-and-stand) at `route.duration`.
+The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. [Hand over to idle motion](life.md#arrive-and-stand) at `route.duration`. Where the feet end on uneven ground or on their toes, such as pumps on a tread, `route.arrival.rest` is not level: keep the last pose of the walk instead.
 
 ## A hand on the rail
 
@@ -95,12 +95,14 @@ const rail = planHandrail({
 evaluateHandrail(human.skeleton, rail, seconds);
 ```
 
-Someone sure of foot lets a loose hand run along the rail, a little ahead of the body. Someone who needs the rail holds on: the hand stays fixed while the body passes, loosens beside the hip and slides along the rail to the next hold. It moves on while both feet are down, and over one leg only for a moment at either end of that. The fingers close until they touch the rail, over the first third of a second of a hold. To let go they open, the wrist goes slack and the hand comes in beside the rail and drops back to its swing. The feet, trunk and other arm are untouched.
+Up a stair the hand reaches ahead, holds while the body climbs after it and moves on before the elbow is far behind, once for every two steps of an even climb. Down a stair and on the level, someone sure of foot lets a loose hand run along the rail, a little ahead of the body, and someone who needs the rail holds on. Downwards the rail falls away ahead, so the holds are shorter and more frequent.
 
-- `grip` is `'slide'` or `'hold'`. By default the walker of the route decides: a weaker leg, `strength` below 1.1 or `balance` below 0.7 holds on.
+During a hold the wrist stays where it is. All four fingers close until they touch the rail, and loosen as the hand moves on. It does that while both feet are down, as far as its reach allows. At the end of the rail the hand lets go while it is still ahead of the hip, comes in beside the rail and drops back to its swing. The feet, trunk and other arm are untouched.
+
+- `grip` is `'slide'` or `'hold'`. By default a hand holds up a stair. Elsewhere the walker of the route decides: a weaker leg, `strength` below 1.1 or `balance` below 0.7 holds on. Step over step down a stair a hold lasts about a third of a second, so `'slide'` looks calmer.
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
 - `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.
-- Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. A rail beside the body that is too high or too low for it throws a `RangeError` that says by how much. The highest is about 1 m on the way up, 1.1 m on the way down and 1.2 m on the level.
+- Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. A rail beside the body that is too high or too low for it throws a `RangeError` that says by how much. The highest is about 1 m on the way up, 1.1 m on the way down and 1.2 m on the level, and less for a shorter person: 0.85, 0.9 and 1.05 m for a woman of 1.50 m.
 - `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `from` and `until` in seconds. A sliding hand has one. It is empty when the rail is too far to the side.
 - `evaluateHandrail` returns `hold`, the number of the current hold or `null` while the hand moves, and `miss`, the distance in metres between wrist and target.
 

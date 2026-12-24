@@ -2,7 +2,7 @@
 // weights, the way worn things ride on their joint, and optionally how the
 // clothes settle.
 import { Quaternion, Vector3 } from 'three';
-import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, worldPose } from './walk.mjs';
+import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, worldPose } from './rig.mjs';
 
 /**
  * Sample `motion` on a figure and add what it does to `rig`, which rigFigure
@@ -12,10 +12,12 @@ import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, w
  * `fps` defaults to 30. Clothes that settle, such as a jacket under a raised
  * arm, take the exact shape of the figure at up to `cloth` moments, blended in
  * between. The moments go where they help most, until everything is within a
- * millimetre. These shapes are morph targets of the rig, so bake every clip
- * before writing the file. 0 leaves the clothes to the joints.
+ * millimetre. A figure that stands up in a jacket and trousers, whose folds come
+ * and go all the way, needs some fifty for that. These shapes are morph targets
+ * of the rig, so bake every clip before writing the file. 0 leaves the clothes to
+ * the joints.
  */
-export function bakeClip(human, rig, motion, { fps = 30, cloth = 10 } = {}) {
+export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
   const { name, duration, loop = false } = motion, { joints } = rig, origin = rigSources(rig);
   if (!origin) throw new TypeError('Expected a rig made by rigFigure in this session');
   if (origin.human !== human) throw new Error('This rig belongs to another figure');

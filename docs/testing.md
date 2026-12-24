@@ -40,7 +40,7 @@ A test process that hangs is stopped together with the programs it started, name
 
 ## Splitting a full run
 
-`npm run test:all -- --shards 8 --via ./run-shard` starts `./run-shard <folder>` once for every 40 minutes of work, at most eight times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder, or ends with code 75 if it cannot start. It needs all figures of the bases folder; a machine with other ones refuses to run. Tests that measure time always run here, alone, after the rest. One of those that fails gets a second try, and the summary says so.
+`npm run test:all -- --shards 12 --via ./run-shard` starts `./run-shard <folder>` once for every 20 minutes of work, at most twelve times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder, or ends with code 75 if it cannot start. It needs all figures of the bases folder; a machine with other ones refuses to run. Tests that measure time always run here, one by one, while the others are away, so the script should not run its shards on this machine. One of those that fails gets a second try, and the summary says so.
 
 `npm run test:all -- --record` updates `tests/timings.json`, which holds the seconds and memory of each file and its slow tests. It decides the split. The full run also lists files that have grown by more than 30 seconds and by half.
 
@@ -55,12 +55,13 @@ A test process that hangs is stopped together with the programs it started, name
 **Never sweep a product.** Hair × clothes × bodies × poses multiplies with every list. Use `cover` from `tests/support/cover.mjs`:
 
 ```js
+import { library } from 'parametric-human';
 import { cover } from './support/cover.mjs';
 
 const figures = cover({
-  hair: styles,                                  // every item appears
+  hair: library.hair.ids(),                      // every item appears
   collar: ['none', 'hood', 'scarf'],             // the few worst cases, not all garments
-  body: builds, pose: Object.keys(poses), level: [0, 1],
+  body: ['lean', 'broad'], pose: ['standing', 'seated'], level: [0, 1],
 }, { pairs: [['hair', 'collar']] });             // every style with every collar
 ```
 

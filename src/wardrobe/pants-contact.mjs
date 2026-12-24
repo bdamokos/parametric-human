@@ -129,14 +129,15 @@ export function distanceField(points, faces) {
     return i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? 0 : blend[i + row * j + slab * k];
   }
   // Trilinear distance and its gradient. Well clear of the leather, the
-  // nearest sample or the edge of the box is a safe lower bound.
-  function contact(x, y, z, normal) {
+  // nearest sample or the edge of the box is a safe lower bound. Pass `exact`
+  // for the distance itself inside the box.
+  function contact(x, y, z, normal, exact) {
     x = (x - ox) / cell; y = (y - oy) / cell; z = (z - oz) / cell;
     if (!(x > 0 && y > 0 && z > 0 && x < nx - 1 && y < ny - 1 && z < nz - 1)) {
       return cell * (gap - 1 + max(-x, -y, -z, x - nx + 1, y - ny + 1, z - nz + 1));
     }
     const i = floor(x), j = floor(y), k = floor(z), n = i + row * j + slab * k;
-    if (value[n] > 4 * cell) return value[n] - 1.8 * cell;
+    if (!exact && value[n] > 4 * cell) return value[n] - 1.8 * cell;
     x -= i; y -= j; z -= k;
     const a = value[n], b = value[n + 1], c = value[n + row], d = value[n + row + 1];
     const e = value[n + slab], f = value[n + slab + 1], g = value[n + slab + row], h = value[n + slab + row + 1];
@@ -160,7 +161,10 @@ export function footColliders(figure, meshes, leg, reach, loose) {
   const toe = figure.skeleton.bones.indexOf(figure.bones['ball_' + leg.side]);
   const calves = new Set(['calf_', 'calf_half_'].map(k => figure.skeleton.bones.indexOf(figure.bones[k + leg.side])));
   for (const { mesh, position, skinIndex, skinWeight, index } of meshes) {
-    const skip = new Uint8Array(position.length / 3);
+    // Skin hidden by the trousers has lost its faces. Loose points alone would
+    // leave a stack of plates.
+    const skip = new Uint8Array(position.length / 3).fill(1);
+    for (const i of index) skip[i] = 0;
     for (const { mesh: owner, cord } of loose) if (owner === mesh) skip.fill(1, cord.start, cord.start + cord.sides * cord.rings);
     const a = foot.points.length, own = [];
     const p = new Vector4();

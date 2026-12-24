@@ -235,4 +235,28 @@ for (const [family, recipe] of figures) {
     }
     assert.ok(measureLegLength(skeleton) > .6);
   });
+  test(family + ' knees never snap beside a riser, on a tread or in snow', async t => {
+    const human = assembleHuman(await loadHuman(file), { quality: 'low', wardrobe: [] }), { skeleton } = human;
+    t.after(() => human.dispose());
+    const at = name => skeleton.getBoneByName(name).getWorldPosition(new Vector3()), treads = rise => groundStairs({ rise, run: .29, count: 5, start: 1 }), end = { x: 0, z: 3.4 };
+    // Metres a knee may land from where its last two frames were taking it.
+    for (const [name, most, options] of [
+      ['a start before a riser', .03, { startPos: { x: 0, z: .85 }, targetPos: end, ground: treads(.17) }],
+      ['a start on a tread', .03, { startPos: { x: 0, z: 1 + 1.5 * .29 }, targetPos: end, ground: treads(.17) }],
+      ['a stop on a tread going down', .03, { targetPos: { x: 0, z: 1 + 2.24 * .29 }, ground: treads(-.17) }],
+      ['snow', .04, { targetPos: { x: 0, z: 2.4 }, ground: { height: () => 0, sink: .08 } }],
+    ]) for (const seed of [0, 1]) {
+      const route = planFootsteps({ skeleton, seed, ...options }), past = [];
+      for (let i = 0; i <= route.duration * 60; i++) {
+        evaluateLocomotionPose(skeleton, route, i / 60);
+        const now = ['calf_l', 'calf_r'].map(at);
+        if (past.length === 2) now.forEach((p, k) => {
+          const off = p.clone().add(past[0][k]).addScaledVector(past[1][k], -2).length();
+          assert.ok(off < most, `${name}, seed ${seed}: a knee snaps by ${(1000 * off).toFixed(0)} mm at ${(i / 60).toFixed(2)}`);
+        });
+        past.push(now);
+        if (past.length > 2) past.shift();
+      }
+    }
+  });
 }

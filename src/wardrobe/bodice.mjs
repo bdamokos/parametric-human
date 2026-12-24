@@ -154,7 +154,9 @@ export function bodice(ctx, cover) {
     const next = [];
     for (const { a, d, x, z } of course) {
       const h = pit - d, free = smoothstep(h, .001, .062);
-      const p = new Vector3(x, h + belt, z);
+      // The arm presses the side of the chest flat below the armhole.
+      const press = .005 * (1 - smoothstep(d, .01, .10)) * sin(a) ** 4;
+      const p = new Vector3(x - Math.sign(x) * press, h + belt, z);
       let skin = rib(h);
       if (free < 1) {
         const seam = sample(waist, a);

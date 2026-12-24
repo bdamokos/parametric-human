@@ -8,19 +8,20 @@ import { loadHuman } from 'parametric-human/node';
 import { fittedPositions } from '../src/garment.mjs';
 import { supportHeights } from '../src/support-fit.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const skin = meshes => meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
 
 // A pitched forefoot must not change the template or the measurements
 // seen by clothes fitted later, even while both figures are on screen.
-test('only the dressed copy of the foot follows the pitch of the pump', t => {
+test('only the dressed copy of the foot follows the pitch of the pump', () => {
   const source = syntheticHuman();
   const bare = assembleHuman(source, { level: 'crowd' });
-  t.after(() => bare.dispose());
+  release(bare);
   const shared = bare.lod.map(meshes => skin(meshes).geometry);
   const original = shared.map(g => [g.attributes.position.array.slice(), g.attributes.normal.array.slice()]);
   const shod = assembleHuman(source, { level: 'crowd', wardrobe: ['evening_pump'] });
-  t.after(() => shod.dispose());
+  release(shod);
   for (const [level, meshes] of shod.lod.entries()) {
     const body = skin(meshes), { position } = body.geometry.attributes;
     const [positions, normals] = original[level];
@@ -68,11 +69,11 @@ function checkShoe(figure, shoe, points) {
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
-  test(file + ' evening pumps support heel and forefoot and expose the instep', async t => {
+  test(file + ' evening pumps support heel and forefoot and expose the instep', async () => {
     const figure = assembleHuman(await loadHuman(join(folder, file)), {
       wardrobe: ['evening_pump'], level: 'live', build: 'athletic', pose: { surfaceY: 0 },
     });
-    t.after(() => figure.dispose());
+    release(figure);
     const shoe = figure.lod[0].find(mesh => mesh.material.name === 'Garment_feet');
     const points = Array.from({ length: shoe.geometry.attributes.position.count }, (_, i) =>
       shoe.getVertexPosition(i, new Vector3()).applyMatrix4(shoe.matrixWorld));
