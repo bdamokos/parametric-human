@@ -285,11 +285,14 @@ function outward(p, triangles, normals) {
 // of the whole groom.
 // Works in millimetres. Writes `normals`, `strand` and depth-shaded colours
 // into each part. `light` is how light the hair is, from black at 0 to white at 1.
+// `tint` is its colour. Light that went through more fair hair is warmer, not only
+// weaker, so its depths turn brown instead of grey.
 const margin = 8, directions = [[0, 1, 0], [.8, .6, 0], [-.8, .6, 0], [0, .6, .8], [0, .6, -.8], [.9, -.2, .4], [-.9, -.2, .4], [.9, -.2, -.4], [-.9, -.2, -.4]];
 // The cells that light from each direction crosses on its way in, and how much
 // of the way each stands for. They stay within the margin of the grid.
 const crossed = directions.flatMap(d => [1.3, 2.4, 3.8, 5.6].map(step => [d.map(x => Math.round(step * x)), step < 2 ? 1 : 1.5]));
-export function shade(parts, { centre, radii }, light = 0) {
+export function shade(parts, { centre, radii }, light = 0, tint) {
+  const strongest = tint && max(tint.r, tint.g, tint.b), warm = (tint?.toArray() ?? [1, 1, 1]).map(c => 1 + 1.5 * light * (1 - c / (strongest || 1)));
   // Solid locks are too coarse to need the finer grid.
   const cell = parts.some(part => part.uv) ? 7 : 10;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
@@ -433,10 +436,13 @@ export function shade(parts, { centre, radii }, light = 0) {
       // A strand at the surface still has half of the groom behind it.
       // Fine hair in front of the hairline lies in the open.
       // Light goes through fair hair: what shows between its strands is not black.
-      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .62 + .23 * uv[2 * i + 1] : cards ? (uv ? .5 : .6) * light : 0, reached[i] = min(1, 1.25 * seen));
+      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .62 + .23 * uv[2 * i + 1] : cards ? (uv ? .4 : .5) * light : 0, reached[i] = min(1, 1.25 * seen));
       const value = deep + (1 - deep) * open;
       // So are its roots.
-      for (let j = a; j < a + 3; j++) colors[j] = value * (light ? colors[j] ** (uv ? colors[j] < 1 ? rooted : 1 : backing) : colors[j]);
+      for (let j = a; j < a + 3; j++) {
+        const share = value * (light ? colors[j] ** (uv ? colors[j] < 1 ? rooted : 1 : backing) : colors[j]);
+        colors[j] = share < 1 ? share ** warm[j - a] : share;
+      }
     }
     if (!uv && !(part.bind?.[0] >= 0)) outward(p, triangles, normals);
   });
