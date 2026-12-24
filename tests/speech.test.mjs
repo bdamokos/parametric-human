@@ -57,12 +57,26 @@ test('lips open in every vowel and in the middle of s or sh', () => {
       // Lips press only where they meet. Rounding narrows them without that.
       const closed = t => {
         const { expr_lip_press, expr_lip_tuck } = sampleViseme(plan, t).morphs;
-        return Math.max(expr_lip_press / .07, expr_lip_tuck / .3);
+        return Math.max(expr_lip_press / .2 / poseSound('m').morphs.expr_lip_press, expr_lip_tuck / .3);
       };
       // A short vowel is open for a moment only, a hiss in its middle.
       const least = Math.min(...(/[sʃ]/.test(symbol) ? [.5] : [.1, .3, .5, .7, .9]).map(x => closed(start + x * (end - start))));
       assert.ok(least < 1, [text, tempo, symbol, least].join(' '));
     }
+  }
+});
+
+test('a short vowel opens the lips between two consonants that need them', () => {
+  // The vowel lasts less than three film frames.
+  for (const text of ['ðə bɹˈaʊn', 'ðə pˈaɪ', 'əv mˈʌni']) for (const tempo of [1, 1.5]) {
+    const plan = planSpeech(utter(text, { tempo })), vowel = plan.sounds.find(({ symbol }) => symbol === 'ə');
+    const at = x => sampleViseme(plan, vowel.start + x * (vowel.end - vowel.start)).morphs.expr_lip_press / poseSound('m').morphs.expr_lip_press;
+    assert.ok(at(.3) < .15 * tempo, [text, tempo, 'shuts its lips in the vowel', at(.3)].join(' '));
+    // And the closure after it holds for more than a frame.
+    const { start, end } = plan.sounds.find(({ symbol }) => /[pbm]/.test(symbol));
+    let held = 0;
+    for (let t = start - .1; t < end + .05; t += .001) held += sampleViseme(plan, t).morphs.expr_lip_press > .85 * poseSound('m').morphs.expr_lip_press ? .001 : 0;
+    assert.ok(held > 1 / 30, [text, tempo, 'holds for', held].join(' '));
   }
 });
 
@@ -321,6 +335,51 @@ for (const [i, file] of files.entries()) {
         return human.mouth.opening;
       };
       for (const { phoneme, burst } of segments) if (burst) assert.ok(open(burst - 1 / 50) < .5 && open(burst + 1 / 30) > .5, [text, tempo, effort, phoneme, burst, open(burst - 1 / 50), open(burst + 1 / 30)].join(' '));
+    }
+    human.dispose();
+  });
+
+  test(file + ' opens its lips in a short vowel before p, b or m', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    const widest = (segments, effort, k) => {
+      const plan = planSpeech(segments, { effort }), { start, end } = segments[k];
+      return Math.max(...Array.from({ length: 13 }, (_, i) => {
+        human.setPose(sampleViseme(plan, start + (end - start) * i / 12));
+        return human.mouth?.opening ?? 1;
+      }));
+    };
+    for (const [text, symbol, least] of [['ə dʒˈɒb ɪz', 'ɒ', .5], ['ə tˈɛmpəl', 'ɛ', .75], ['tə ɹɪmˈɛmbɚ ðə', 'ɪ', .6], ['tə ɹɪmˈɛmbɚ ðə', 'ɛ', .75], ['ðə əmˈaʊnt', 'ə', .6]]) {
+      for (const [effort, tempo] of [['normal', 1], ['normal', 1.5], ['clear', 1]]) {
+        const segments = utter(text, { tempo }), k = segments.findLastIndex(({ phoneme }, i) => phoneme === symbol && /[pbm]/.test(segments[i + 1]?.phoneme));
+        // Next to the same vowel before sounds that leave the lips alone.
+        const free = segments.map((s, i) => i > k && /[pbm]/.test(s.phoneme) ? { ...s, phoneme: 'd' } : s);
+        const share = widest(segments, effort, k) / widest(free, effort, k);
+        assert.ok(share > (tempo > 1 ? least : Math.max(.75, least)), [text, symbol, effort, tempo, share].join(' '));
+      }
+    }
+    human.dispose();
+  });
+
+  test(file + ' rounds its lips to a small opening in the middle', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    if (!named(human, 'LOD0_teeth')) return human.dispose();
+    const { uv1 } = body(human).geometry.attributes, columns = 24, edges = { up: [], low: [] }, p = new Vector3();
+    // The rims of both lips, from corner to corner.
+    for (let i = 0; i < uv1.count; i++) {
+      const u = 4 * uv1.getX(i) - 2, v = 2 - 4 * uv1.getY(i), r = Math.hypot(u, v), d = 60 * (r - 1);
+      if (Math.abs(d) < 5) (edges[v > 0 ? 'up' : 'low'][Math.round((u / r + 1) * columns / 2)] ??= []).push(i);
+    }
+    const height = i => 1000 * body(human).getVertexPosition(i, p).applyMatrix4(body(human).matrixWorld).y;
+    const measure = pose => {
+      human.setPose(pose);
+      const tops = edges.up.map(list => Math.min(...list.map(height))), open = tops.map((y, j) => edges.low[j] ? y - Math.max(...edges.low[j].map(height)) : 0);
+      return { share: open.filter(x => x > .6).length / open.length, middle: open[columns / 2], lip: tops[columns / 2] };
+    };
+    const rest = measure({}), a = measure(poseSound('a'));
+    for (const [symbol, most] of [['u', .7], ['w', .7], ['ʃ', .75], ['ɔ', .85]]) {
+      const m = measure(poseSound(symbol));
+      assert.ok(m.middle > 1 && m.share < most * a.share, [symbol, 'opens', m.middle, 'mm over', m.share, 'of the lips, a over', a.share].join(' '));
+      if (symbol !== 'ʃ') assert.ok(m.lip < rest.lip, symbol + ' leaves the upper lip up');
     }
     human.dispose();
   });

@@ -6,30 +6,32 @@
 import { assembleHuman } from 'parametric-human';
 import { createGroupActor, describeWalker, measureOutline, planGroup, planStanding } from 'parametric-human/solvers';
 
-const humans = [anna, ben, carla].map(({ base, recipe }) => assembleHuman(base, recipe));
+const humans = [assembleHuman(bases.female), assembleHuman(bases.male), assembleHuman(bases.female, { hair: 'bob' })];
 const people = humans.map((human, i) => {
   human.setPose({ surfaceY: 0 });
   return describeWalker(human, measureOutline(human), { seed: i });
 });
-Object.assign(people[2], { arrive: 12, from: { x: 4, z: 2 } });   // walks up and joins
+Object.assign(people[2], { arrive: 12, from: { x: 4, z: 2 } }); // walks up and joins
 const plan = planGroup({ people, relation: 'friends', duration: 60, seed: 3 });
 const actors = humans.map((human, i) => createGroupActor(human, plan, i, { standing: planStanding(human, { seed: i }) }));
 
-// In your render loop
-humans.forEach((human, i) => {
-  const { from, until } = plan.people[i];
-  human.root.visible = seconds >= from && seconds <= until;
-  if (human.root.visible) actors[i](seconds);
-});
+// Call this in your render loop.
+function draw(seconds) {
+  actors.forEach((pose, i) => {
+    const { from, until } = plan.people[i], { root } = humans[i];
+    root.visible = seconds >= from && seconds <= until;
+    if (root.visible) pose(seconds);
+  });
+}
 ```
 
-Plan once, then ask for any second in any order. The same people and seed give the same plan. Lengths are metres, `x` and `z` lie on the floor.
+Plan once, then ask for any second in any order. Before `from` and after `until` an actor stays as it was at that second. The same people and seed give the same plan. Lengths are metres, `x` and `z` lie on the floor.
 
 ## The group
 
 | Option | Meaning |
 | --- | --- |
-| `people` | From `describeWalker` or `describeRider`, so [prams, sticks, rollators and wheelchairs](meeting.md#with-a-pram-a-case-a-stick-or-a-wheelchair) belong to the ring like everybody else. Children do too. |
+| `people` | From `describeWalker` or `describeRider`, so [prams, sticks, rollators and wheelchairs](meeting.md#with-a-pram-luggage-a-stick-or-a-wheelchair) belong to the ring like everybody else. Children do too. |
 | `shape` | `'circle'`, or for two `'facing'`, `'corner'` (at a right angle) and `'side'` (side by side). `'half'` is a half circle before a view or a wall. |
 | `facing` | The side to which `corner`, `side` and `half` are open, in degrees to the left |
 | `middle` | The middle of the space they share, `{ x, z }` |
@@ -88,16 +90,19 @@ What their hands do comes from [`planStanding`](life.md): arms crossed, hands cl
 Give the group and the [conversation](conversation.md) the same turns. Mouths come from the [speech](speech.md) plan.
 
 ```js
-const talk = planConversation({ participants: [{ id: 'anna' }, { id: 'ben' }], turns: [{ speaker: 'anna', at: 1, speech }] });
-const plan = planGroup({ people, turns: [{ speaker: 0, at: 1, until: 5 }] });
-const draw = createGroupActor(human, plan, 0, { conversation: { plan: talk, id: 'anna' } });
+import { planConversation, planSpeech, readSpeech, sampleViseme } from 'parametric-human/solvers';
 
-draw(seconds, { face: { expressions: sampleViseme(speech, seconds - 1).morphs } });
+const speech = planSpeech(readSpeech('We took the early train this morning.', { format: 'text', language: 'en', duration: 2.4 }));
+const turns = [{ speaker: 0, at: 1, until: 3.4 }], pair = planGroup({ people: people.slice(0, 2), turns });
+const talk = planConversation({ participants: [{ id: 'anna' }, { id: 'ben' }], turns: [{ speaker: 'anna', at: 1, speech }] });
+const anna = createGroupActor(humans[0], pair, 0, { conversation: { plan: talk, id: 'anna' } });
+
+const speak = seconds => anna(seconds, { face: { expressions: sampleViseme(speech, seconds - 1).morphs } });
 ```
 
 The group decides where they look, the conversation adds gestures and nods. Through a small step the hands go on. They come down before a walk, and a hand on a wheel, a handle or a stick stays there.
 
-The path of an arm is worked out when it is first drawn away from rest. That takes about half as long as the hands stay up. In a live scene, let it be done ahead with `await draw.prepare()`.
+The path of an arm is worked out when it is first drawn away from rest. That takes about half as long as the hands stay up. In a live scene, let it be done ahead with `await anna.prepare()`.
 
 ## A crowd of them
 

@@ -15,13 +15,13 @@ import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import {
   appendInspection, appendReading, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor, createPhoneInteraction, createPocketHands,
-  createPortraitAttention, createRiderActor, describeRider, describeWalker, evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose,
-  evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs,
-  measureOutline, planAided, planArmMotion, planConversation, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail,
-  planInspection, planKerb, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, rideAlong,
-  sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleGroup, sampleHandTremor, sampleMotorNoise,
-  sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme, thingAt, trackAt,
-  vehicleMotion,
+  createPortraitAttention, createRiderActor, createTouch, describeRider, describeWalker, evaluateAided, evaluateDrive, evaluateHandrail,
+  evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider,
+  groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation, planDrive, planFacialExpression, planFootsteps, planGazeShifts,
+  planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech,
+  planStanding, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleGroup,
+  sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil, samplePushedThing, sampleStance,
+  sampleViseme, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -31,7 +31,7 @@ import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 const human = assembleHuman(syntheticHuman()), { skeleton } = human, posed = posing(human), body = () => places(human);
 // Hands on a rail, a handle or a pole feel their way like hands that touch.
 const holding = { ...walking, jump: 2e-3 };
-const stairs = rise => groundStairs({ rise, run: .29, count: 3, start: 1 });
+const stairs = (rise, count = 3) => groundStairs({ rise, run: .29, count, start: 1 });
 
 for (const [name, options] of Object.entries({
   'a walk': { targetPos: { x: 1, z: 3 }, targetYaw: 1.4 }, 'a side step': { targetPos: { x: .2, z: .08 } },
@@ -42,8 +42,8 @@ for (const [name, options] of Object.entries({
 });
 
 for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with a hand on the rail: ' + grip, () => {
-  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground: stairs(.17) });
-  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.41, 1.58], [-.36, 1.41, 2]], grip });
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.5 }, ground: stairs(.17, 5) });
+  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.75, 2.16], [-.36, 1.75, 2.56]], grip });
   assert.equal(plan.holds.length > 1, grip === 'hold');
   smooth('rail', posed(t => (evaluateLocomotionPose(skeleton, route, t), evaluateHandrail(skeleton, plan, t))), { to: route.duration, step: 1 / 30, ...walking });
 });
@@ -197,6 +197,20 @@ test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES && 'set
     smooth(JSON.stringify(options), t => (motion.sample(t), figure.root.updateMatrixWorld(true),
       Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: 2, step: 1 / 30, ...touching });
   }
+  figure.dispose();
+});
+
+// One hand holds the collar, the other lies on its arm.
+test('hands on the body are continuous', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { build: 'lean', wardrobe: ['oxford_shirt', 'peacoat', 'chinos'] });
+  const plan = createTouch(figure).plan([
+    // A coat settles again under a raised arm, and the hanging arm on it.
+    { place: 'collar', using: 'pinch', hold: .8 },
+    { hand: 'left', place: 'forearm', using: 'palm', start: .3, hold: .5 },
+  ]);
+  const hands = joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name));
+  smooth('touches', t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
+    Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: 1 / 30, ...touching });
   figure.dispose();
 });
 

@@ -10,7 +10,7 @@ import { createTableHands } from './group-table.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
 import { restlessnessOf, sampleWays, settled } from './standing.mjs';
-import { trackAt, walkAt } from './track.mjs';
+import { trackAt, walkAt, whileThere } from './track.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
 
 const { abs, cos, hypot, max, min, sin, tan } = Math;
@@ -212,9 +212,8 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
   const laughs = createLaughter(plan.laughs[i], seed), { outline } = track.person, middle = new Vector3(), side = new Vector3(), ahead = new Vector3();
   // Everything but the arms of a gesture, and where its wrists go.
   let wrists = {};
-  const stand = (t, state) => {
-    const at = trackAt(track, t);
-    if (!at) return null;
+  const stand = (seconds, state) => {
+    const t = whileThere(track, seconds), at = trackAt(track, t);
     said?.place(at);
     const laugh = laughs(t), frame = draw(t, { ...laughing(state, laugh), carry: true }), { turned } = at, swings = frame.walking && walkAt(track, t).plan.armSwing !== false;
     const keep = () => {
@@ -247,9 +246,8 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
     return keep();
   };
   const arms = said?.spans.length ? reaches(human, said.spans, stand, () => wrists) : null;
-  function drawAt(t, state) {
-    const reach = arms?.at(t), { at, frame } = stand(t, state) ?? {};
-    if (!at) return null;
+  function drawAt(seconds, state) {
+    const t = whileThere(track, seconds), reach = arms?.at(t), { at, frame } = stand(t, state);
     reach?.solve(t);
     const { turned, yaw } = at;
     if (!turned) return frame;

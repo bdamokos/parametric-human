@@ -83,7 +83,7 @@ function ceiling({ geometry, inset, neck }) {
 // Each cable has two plies. At each crossing one rises while the other
 // sinks into the knit. The narrow cables at either side turn oppositely.
 // They run from the neckband on below the waist to the rib of the hem.
-function cables(ctx) {
+function* cables(ctx) {
   const { front, grid, main, neck, belt, shoulder, length } = ctx;
   // Pieces below the waist are sewn from the top down.
   const low = length ? hemBand - length : 0, seam = length ? null : ceiling(ctx);
@@ -96,6 +96,7 @@ function cables(ctx) {
     // A turn takes the same length of cloth on every piece.
     const pitch = (neck.y - .046 + .005 * Math.abs(column) - belt) / turns, reach = climb(centre, centre, 1) - belt;
     for (const ply of sides) {
+      yield;
       const phase = t => 2 * PI * reach * t / pitch;
       const edge = t => smoothstep((1 - t) * Math.abs(reach), 0, .011);
       grid(fine(ctx) ? 6 : 4, Math.ceil(Math.abs(reach) / pitch * (fine(ctx) ? 18 : 10)), (u, t) => {
@@ -109,6 +110,7 @@ function cables(ctx) {
   }
   // Slim raised wales separate the three chains.
   for (const side of sides) for (const fraction of [.56, 1.48]) {
+    yield;
     const centre = side * offset * fraction;
     grid(4, length ? 8 : fine(ctx) ? 48 : 25, (u, v) => {
       const x = centre + .009 * (u - .5);

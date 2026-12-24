@@ -49,10 +49,11 @@ function pieces({ positions, triangles }) {
 
 // Cut the solid backing along the edges of bare patches. Its triangles are far
 // wider than the edge of a patch, so dropping whole ones would leave corners.
-function cutAlong(part, lost) {
+// Vertices that `stay` are not cut.
+function cutAlong(part, lost, stay = () => false) {
   const { positions, triangles } = part, sizes = Object.entries({ positions: 3, colors: 3, normals: 3, strand: 4, bind: 2 }).filter(([key]) => part[key]?.length);
   const all = Object.fromEntries(sizes.map(([key]) => [key, Array.from(part[key])])), p = new Vector3(), a = new Vector3(), b = new Vector3();
-  const share = Array.from({ length: positions.length / 3 }, (_, i) => lost(p.fromArray(positions, 3 * i))), cuts = new Map(), out = [];
+  const share = Array.from({ length: positions.length / 3 }, (_, i) => stay(i) ? 0 : lost(p.fromArray(positions, 3 * i))), cuts = new Map(), out = [];
   const cut = (i, j) => {
     const key = min(i, j) + ' ' + max(i, j);
     if (cuts.has(key)) return cuts.get(key);
@@ -89,26 +90,47 @@ function cutAlong(part, lost) {
  * missing only where the patch is, because hair from behind it lies beside.
  * With `gone.edge` the backing is cut where the share times this number is a
  * half. A loss of `gone.even` all over takes the backing whole or not at all.
+ * `gone.fuzz` is how much of the bare skin short broken hairs still cover.
  * `standing` hair is a mass that stands off the head all round, like an afro.
+ * With `alone` there are no cards over the solid hair, and it is seen from far
+ * away, where a hole would look like broken geometry. It then thins by getting
+ * lower and taking on the tone of the `scalp`. Age ends it where cards are bare,
+ * an illness only where nearly all is lost.
  * Returns the cover that is left.
  */
-export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null }, { fit, hairline, tint, skin }) {
+export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null }, { fit, hairline, tint, skin, alone = false, scalp = tint }) {
   const bare = thinning > .01 || gone, lostOn = (d, roots = false) => gone && !roots ? max(lostAt(d, thinning, male, hairline), gone(d)) : lostAt(d, thinning, male, hairline);
   const base = new Color(tint), white = ['r', 'g', 'b'].map(c => WHITE[c] / max(base[c], .004));
+  const bald = new Color(scalp), under = ['r', 'g', 'b'].map(c => .85 * bald[c] / max(base[c], .004));
   const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
   const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
+  const local = d => gone(d) * (gone.even >= .97 ? 1 : gone.even ? .5 : .3);
   const p = new Vector3(), d = new Vector3(), beside = new Vector3();
-  function apply(part, long = false, tied = false, standing = false) {
-    const solid = !part.uv && !part.guides?.length;
-    const cut = solid && gone?.edge, even = solid ? gone?.even ?? 0 : 0;
+  function* apply(part, long = false, tied = false, standing = false) {
+    const plain = alone && !part.uv, solid = plain || !part.uv && !part.guides?.length;
+    // Where this much is lost, nothing but skin shows between cards. Long and
+    // coiled ones start from fewer roots.
+    const bareAt = long || standing ? .48 : .7, cut = solid && !plain && gone?.edge, even = solid ? gone?.even ?? 0 : 0;
     // Long hair is combed over the patches further in, so its backing stays there.
     if (cut) cutAlong(part, q => gone.edge * gone(at(q, d)) * (long && !tied ? 1 - smoothstep(d.y - hairline(atan2(d.x, d.z)), .12, .3) : 1));
+    // A solid lock falls over a bare place from a root beside it, and ends there
+    // only when hair has got thin at the root as well.
+    const locks = plain && part.guides?.length > 0;
+    if (plain && thinning > .01) {
+      const roots = locks && pieces(part), lostHere = q => .5 * lostAt(at(q, d), thinning, male, hairline) / bareAt, shares = new Map();
+      cutAlong(part, lostHere, i => {
+        if (!locks) return false;
+        if (!shares.has(roots[i])) shares.set(roots[i], lostHere(new Vector3().fromArray(part.positions, 3 * roots[i])));
+        return shares.get(roots[i]) < .3;
+      });
+    }
     const { positions, triangles, colors, uv, strand } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
     const count = positions.length / 3, lost = new Float32Array(count), whole = cut || even ? new Float32Array(count) : lost, thin = new Float32Array(count), aged = part.aged = new Float32Array(3 * count);
     for (let i = 0; i < count; i++) {
+      if (i % 4096 === 4095) yield;
       at(p.fromArray(positions, 3 * i), d);
       const byRoot = gone?.roots && uv;
-      lost[i] = lostOn(d, byRoot);
+      lost[i] = plain && gone ? max(lostAt(d, thinning, male, hairline), local(d)) : lostOn(d, byRoot);
       if (whole !== lost) whole[i] = max(even, lostOn(d, true));
       thin[i] = lost[i];
       // The hair beside a bald place gets lower towards it, further in or further out.
@@ -120,17 +142,21 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
         }
       }
       const share = seen(whiteAt(d));
+      if (locks && !gone) [lost, thin].forEach(list => { list[i] = min(list[i], list[group[i]]); });
       let piece = own.get(group[i]);
       if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0, gone: byRoot ? gone(d) : 0 });
-      if (byRoot) lost[i] = max(lost[i], tied ? min(piece.gone, gone(d)) : piece.gone > .5 ? 1 : .6 * piece.gone);
+      if (byRoot) lost[i] = max(lost[i], tied ? min(piece.gone, gone(d)) : piece.gone > .25 + .5 * piece.stay ? 1 : .6 * piece.gone);
       if (!tied) piece.root = max(piece.root, piece.gone);
       piece.most = max(piece.most, lost[i]);
       // Locks differ a little. The material picks the hairs of a card that are white.
       const w = aged[3 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1);
       aged[3 * i + 2] = piece.turn;
-      for (let c = 0; c < 3; c++) colors[3 * i + c] *= 1 + w * (white[c] - 1);
+      // An illness leaves hairs all over with the scalp between them.
+      const bared = plain ? gone ? min(1, 1.2 * lost[i] ** 2) : .7 * smoothstep(lost[i], .1, 1) : 0;
+      for (let c = 0; c < 3; c++) colors[3 * i + c] *= MathUtils.lerp(1 + w * (white[c] - 1), under[c], bared);
     }
     if (!bare) return;
+    yield;
     // What is left lies flatter, all layers alike, or they would cut through
     // each other. The edge of the backing lies just above the skin. Locks that
     // hang keep their shape.
@@ -142,6 +168,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       span[b] = max(span[b], far);
     }
     if (uv || solid) for (let i = 0; i < count; i++) {
+      if (i % 4096 === 0) yield;
       p.fromArray(positions, 3 * i).sub(fit.centre);
       const r = d.copy(p).divide(fit.radii).length();
       // Hair that hangs beside the face stays where it hangs. A mass comes down to the
@@ -149,8 +176,9 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       const low = hairline(atan2(d.x, d.z)) - d.y / r, hangs = (standing ? 0 : smoothstep(r, 1.25, 1.4) * smoothstep(low, -.2, 0)) + smoothstep(low, .02, .3);
       const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length() * (1 + span[i] ** 2 / 600);
       const flat = standing ? max(smoothstep(lost[i], .04, .3), .8 * smoothstep(thin[i], .05, .5))
-        : uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) : max(smoothstep(lost[i], 0, .1), smoothstep(thin[i], .05, .6));
-      const down = max(0, 1 - hangs) * flat * max(0, above - (uv ? 1 : .5) * mm);
+        // Layers of solid hair sink through each other when they come down all the way.
+        : plain ? gone ? smoothstep(max(lost[i], thin[i], even), .05, .5) : .45 * smoothstep(thin[i], .05, .6) : uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) : max(smoothstep(lost[i], 0, .1), smoothstep(thin[i], .05, .6));
+      const down = max(0, 1 - hangs) * (plain ? max(flat, (locks ? .8 : 1) * smoothstep(lost[i], .6 * bareAt, bareAt)) : flat) * max(0, above - (uv || plain ? 1 : .5) * mm);
       // Where the temple has emptied, a card that starts on the skin beside it stays out of it.
       const up = uv && above > -2.5 * mm ? clamp(.7 * mm - above, 0, .9 * mm) : 0;
       if (down > 0 || up) p.multiplyScalar(1 + (up - down) / r).add(fit.centre).toArray(positions, 3 * i);
@@ -164,6 +192,8 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     // The shadow map draws whole cards, too much for the few hairs that are left.
     part.sparse = uv && aged.reduce((sum, share, i) => sum + (i % 3 === 1 ? share : 0), 0) > .7 * count;
     const keep = k => {
+      // Without cards age has cut all to shape by now. An illness thins it until about half is lost.
+      if (plain) return !gone || (whole[triangles[k]] + whole[triangles[k + 1]] + whole[triangles[k + 2]]) / 3 < .55;
       // Sparse hair shows the scalp instead of a backing.
       if (solid) return max(whole[triangles[k]], whole[triangles[k + 1]], whole[triangles[k + 2]]) < (standing ? .3 : .1) && (cut || standing || min(thin[triangles[k]], thin[triangles[k + 1]], thin[triangles[k + 2]]) < .22);
       // Next to nothing left, but the shadow map would draw it whole.
@@ -185,7 +215,9 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   // but for the few fine hairs that no bald head loses.
   const roots = cover => Object.assign(d => {
     const lost = lostOn(d), share = cover(d);
-    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, male, hairline), .4, .9);
+    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, male, hairline), .4, .9)
+      // Between longer hairs the fine ones make up for more of the skin.
+      + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(1.6 * share, 1) * lost * min(1, .3 + 2.8 * (1 - lost));
   }, cover);
   return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
 }

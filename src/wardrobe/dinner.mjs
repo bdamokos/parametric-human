@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { motionPanel } from '../shared/cloth.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { shade } from './coat-details.mjs';
 import { dart } from './coat-lapel.mjs';
 import { buttonhole, cuff } from './coat-lapel-buttons.mjs';
@@ -11,7 +12,7 @@ import { breastPocket, collar, shirt } from './dinner-shirt.mjs';
 import { bow, shank } from './dinner-silk.mjs';
 import { sew } from './notions.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
-import { textile, withHardware } from './textiles.mjs';
+import { textileInSteps, withHardware } from './textiles.mjs';
 
 const { sin, PI } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -69,11 +70,11 @@ function grain({ position, uv }, pieces, satin) {
 
 // One set of maps per coat. The white cuffs and covered sleeve buttons
 // both follow the working sleeve vent when the wearer bends an elbow.
-function insert(ctx, weave, make) {
+function* insert(ctx, weave, make) {
   const shell = ctx.mesh.material;
   if (!fabrics.has(shell)) fabrics.set(shell, {});
   const swatch = fabrics.get(shell);
-  const material = swatch[weave] ??= textile('outerwear', ctx.own, ctx.simple, weave);
+  const material = swatch[weave] ??= yield* textileInSteps('outerwear', ctx.own, ctx.simple, weave);
   if (weave === 'satin' && !ctx.simple) {
     material.anisotropy = .76;
     material.specularIntensity = .48;
@@ -81,12 +82,12 @@ function insert(ctx, weave, make) {
     material.sheenColor.set('#c5c7ce');
   }
   const pieces = [];
-  const panel = sew({ ...ctx, dinnerInsert: true }, piece => {
+  const panel = yield* sew({ ...ctx, dinnerInsert: true }, function* (piece) {
     const grid = piece.grid;
-    make({ ...piece, grid(cols, rows, at, dye, options) {
+    yield* made(make({ ...piece, grid(cols, rows, at, dye, options) {
       pieces.push([cols + 1, rows + 1, options?.grain]);
       grid(cols, rows, at, dye, options);
-    } });
+    } }));
   });
   if (!ctx.simple) grain(panel.geometry.attributes, pieces, weave === 'satin');
   panel.material = withHardware(panel.geometry, material);
@@ -95,7 +96,7 @@ function insert(ctx, weave, make) {
   return panel;
 }
 
-function decorate({ face, reverse, strip, main }, ctx) {
+function* decorate({ face, reverse, strip, main }, ctx) {
   const cut = draft(ctx, face);
   const { hand, sx } = cut, button = cut.start - .017;
   forepart(ctx, cut);
@@ -115,19 +116,23 @@ function decorate({ face, reverse, strip, main }, ctx) {
       buttonhole(ctx, (x, y, h) => wrist(.74 + x / .05, .021 + .0142 * i + y, .0005 + h), main, .015, .0018);
     }
   }
-  insert(ctx, 'poplin', cotton => {
+  yield* insert(ctx, 'poplin', cotton => {
     shirt(cotton, cut, cuffs);
     square(cotton);
   });
-  insert(ctx, 'satin', silk => {
-    for (const s of [-1, 1]) shawl(silk, cut, s);
+  yield* insert(ctx, 'satin', function* (silk) {
+    for (const s of [-1, 1]) {
+      yield;
+      shawl(silk, cut, s);
+    }
+    yield;
     shank(silk, (x, y, h) => face(x, button + y, .0036 + h), .0104);
     for (const wrist of cuffs) for (let i = 0; i < 4; i++) {
       shank(silk, (x, y, h) => wrist(.73 + x / .05, .021 + .0142 * i + y, .0013 + h), .0068);
     }
     bow(silk, cut);
   });
-  collar(ctx, cut, make => insert(ctx, 'poplin', make));
+  yield* collar(ctx, cut, make => insert(ctx, 'poplin', make));
 }
 
 export const dinnerJacket = coat({

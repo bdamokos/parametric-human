@@ -45,6 +45,18 @@ class HeightMap {
     return out;
   }
 
+  // The same surface with the spaces of up to `2 * reach` across filled in, as a
+  // lip lies over a row of teeth that stand apart.
+  spanned(reach) {
+    const { w, sign } = this, [out, back] = sign < 0 ? [Math.min, Math.max] : [Math.max, Math.min], over = (list, pick) => list.map((_, k) => {
+      const i = k % w, near = list.subarray(k - Math.min(i, reach), k + Math.min(w - 1 - i, reach) + 1).filter(value => value === value);
+      return near.length ? pick(...near) : NaN;
+    });
+    const filled = over(over(this.values, out), back);
+    this.values.forEach((value, k) => { if (value === value) filled[k] = out(value, filled[k]); else filled[k] = NaN; });
+    return Object.assign(Object.create(HeightMap.prototype), this, { values: filled });
+  }
+
   // The same surface carried on past its far edge, as the bone goes on behind the
   // gums. `sign` is the way to the bite, where the walk along each column starts.
   carried(sign, reach) {
@@ -59,6 +71,20 @@ class HeightMap {
       }
     }
     return out;
+  }
+
+  // The surface with a slope below its far edge instead of a step, for skin whose
+  // points lie further apart than the edge is deep.
+  sloped(sign, reach) {
+    const { w, h, values } = this;
+    return Object.assign(Object.create(HeightMap.prototype), this, { values: values.map((value, k) => {
+      const j = k / w | 0;
+      for (let far = 1; far <= reach; far++) {
+        const row = j + sign * far, next = row >= 0 && row < h ? values[k + sign * far * w] + .4 * far : NaN;
+        if (next < value) value = next;
+      }
+      return value;
+    }) });
   }
 
   // Bilinear where all four corners are known, otherwise the nearest known one.
@@ -91,6 +117,12 @@ class Rim {
 
   // A lip spans the notches between the teeth.
   smooth() {
+    // Where a tooth is missing or still short, the edge runs on from one neighbour to the next.
+    const known = [...this.height.keys()].filter(i => this.height[i] < Infinity);
+    known.forEach((to, k) => {
+      const from = known[k - 1] ?? to;
+      for (let i = from + 1; i < to; i++) for (const list of [this.back, this.height]) list[i] = list[from] + (i - from) / (to - from) * (list[to] - list[from]);
+    });
     const { back, height } = this, over = (list, i, reach) => list.slice(Math.max(0, i - reach), i + reach + 1);
     const low = height.map((_, i) => Math.min(...over(height, i, 3)));
     const mean = list => list.map((_, i) => over(list, i, 2).reduce((sum, v, k, all) => sum + v / all.length, 0));
@@ -103,8 +135,9 @@ class Rim {
   }
 }
 
-export function heightMap(parts, toMouth, headIndex, tongue) {
-  const maps = {};
+// `spaced` rows are those of a child, with room between the teeth.
+export function heightMap(parts, toMouth, headIndex, tongue, { spaced = false } = {}) {
+  const maps = { spaced };
   for (const [jaw, sign] of [['upper', -1], ['lower', 1]]) {
     maps[jaw] = {
       // Backwards is positive, so the front is the smallest value.
@@ -142,7 +175,9 @@ export function heightMap(parts, toMouth, headIndex, tongue) {
     }
   }
   rim.smooth();
+  if (spaced) for (const own of [maps.upper, maps.lower]) for (const kind of ['front', 'edge']) own[kind] = own[kind].spanned(4);
   maps.upper.wall = maps.upper.front.carried(-1, 5);
   maps.lower.wall = maps.lower.front.carried(1, 5);
+  if (spaced) maps.lower.wall = maps.lower.wall.sloped(1, 4);
   return maps;
 }

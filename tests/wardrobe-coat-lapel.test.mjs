@@ -122,8 +122,8 @@ test('blazer foreparts cross in opposite directions and fasten only at the upper
         assert.equal(horn(.006), top, top ? 'covered top button' : 'lower button done up');
         if (top) assert.ok(Math.abs(centre('x')) < .002, 'fastening off centre');
         else {
-          assert.ok(!horn(centre('x')), 'lower button sits on top of the overlap');
-          assert.ok(horn(centre('x') + edge * .006), 'hidden lower horn rim');
+          // Cut in two by the edge above it, it would look like half a button.
+          for (let d = -.009; d <= .0091; d += .003) assert.ok(!horn(centre('x') + d), 'lower button looks out from under the overlap');
         }
       }
     }

@@ -1,4 +1,4 @@
-import { garmentGrain } from './grain.mjs';
+import { layGrain } from './grain.mjs';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
 import { bindGarment, skinBlender } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
@@ -131,7 +131,7 @@ function join(rim, first, indices) {
   }
 }
 
-function panel(ctx, style, extras) {
+function* panel(ctx, style, extras) {
   const { own, figure, geometry: upper, mesh, level, simple, main, trim, belt } = ctx;
   const fitted = style === 'blazer' && figure.meta.family === 'female';
   const tailored = style === 'peacoat' || (style === 'blazer' && !ctx.spec.dinner);
@@ -147,7 +147,9 @@ function panel(ctx, style, extras) {
   const pull = tailored ? (a, d) => tensionAt(a, d) * (1 - .92 * smoothstep(cos(a), .46, .83)
     * (1 - smoothstep(Math.abs(d), .032, .10)))
     : pinch ? (a, d) => tensionAt(a, d) - pinch * sin(a) ** 4 * bell(d / .034) : tensionAt;
+  yield;
   waistSeam(ctx, fit, pull);
+  yield;
   const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents);
   const rows = pattern.ribbed ? [] : courses(style, pattern, length, fine);
   const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
@@ -224,11 +226,11 @@ function panel(ctx, style, extras) {
     return i;
   }
 
-  const { position } = upper.attributes;
+  const { position } = upper.attributes, behind = a => 1 - smoothstep(abs(a), .36, .46);
   for (const v of fit.rim) {
     v.id = vertex(position.getX(v.i), position.getY(v.i), position.getZ(v.i), main);
     // Under open fronts it goes back behind the shirt.
-    if (opens && v.outside) seam.push(v.id, .036 * (1 - smoothstep(abs(v.a), .36, .46)));
+    if (opens && v.outside) seam.push(v.id, .036 * behind(v.a));
   }
 
   // The facing stays down at the original waist when the outer front
@@ -269,6 +271,7 @@ function panel(ctx, style, extras) {
   }
   if (pattern.ribbed) hoodieHem({ ...ctx, ...extras?.dyes?.(ctx) }, fit, stitch, (top, bottom) => join(top, bottom, indices));
   let prev;
+  yield;
   for (const row of rows) {
     const t = row.d / length, gap = length - row.d;
     const current = [];
@@ -294,8 +297,9 @@ function panel(ctx, style, extras) {
         if (!a && !row.turn) edges.push(id, shift);
         if (row === rows[0]) {
           seam.push(id, .012 * (1 - smoothstep(abs(a), .02, .38)));
-          // The strip between the quarters stays behind the shirt.
-          if (v.flap < 0) seam.push(v.strip = stitch({ a, d, lift }, color), .045);
+          // The strip between the quarters stays behind the shirt and does not
+          // go aside with them, or it would stretch across the waistband.
+          if (v.flap !== 1 && behind(a)) seam.push(v.strip = stitch({ a, d, lift }, color), .045 * behind(a));
         }
         v.shift = shift;
       }
@@ -343,7 +347,7 @@ function panel(ctx, style, extras) {
     return { first: start, cols, rows };
   }
   const shellFaces = indices.length, pieces = [];
-  const forepart = finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
+  const forepart = yield* finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
     const { first, cols, rows } = forepart, hand = figure.meta.family === 'female' ? -1 : 1;
@@ -378,7 +382,7 @@ function panel(ctx, style, extras) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
-  garmentGrain(figure, cloth, 'tails');
+  yield* layGrain(figure, cloth, 'tails');
   const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
   // Which front a stitch belongs to where the two overlap.
   const fronts = new Map();
@@ -399,6 +403,7 @@ function panel(ctx, style, extras) {
     });
   }
   const parting = pattern.vents?.find(v => !v.a);
+  yield;
   hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting), joined: parting && !opens ? parting.start * length : 0, quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;

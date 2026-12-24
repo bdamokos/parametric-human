@@ -50,9 +50,9 @@ The same seed always stands the same way: how far apart the feet are, how much t
 | Use | Hands | Picked |
 | --- | --- | --- |
 | `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often |
-| `clasp` | One hand on the back of the other, in front of the lap | |
-| `wrist` | One hand round the other wrist, in front of the lap | |
-| `behind` | The same behind the back | Without a bag |
+| `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag or a wrap dress |
+| `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
+| `behind` | The same behind the back | Only by name |
 | `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
@@ -63,7 +63,7 @@ The arms hang, take up the first use for about half a minute, hang again, and so
 
 For a phone in the hand, give the plan to the phone: [`createPhoneInteraction(human, phone, { seed: 12, standing })`](phones.md). It holds the phone, looks at it and stands the same way.
 
-The hands hold on while the figure breathes and shifts its weight. Once the pose or a mixer needs an arm, or the feet, they let go by themselves. Fingers come along in the pose as `fingers`.
+The hands hold on while the figure breathes and shifts its weight. Once a mixer needs an arm, or the feet, they let go by themselves over about half a second. Fingers come along in the pose as `fingers`.
 
 ### On a ramp, a kerb or a stair
 
@@ -166,7 +166,7 @@ function draw(seconds) {
 - **Layers** return part of a [pose entry](../CONTRACT.md#pose-entries), as an object or as a function of time that runs only while the layer owns something. Placement on the support (`surfaceY`, `seat`, `base`, `scale`) belongs to the base pose, and a layer that sets it gets an error. `replace` layers take a channel over. `add` layers offset whatever is there: a nod also shows on a head that follows a target, and a beat on an arm that hangs freely. The higher `priority` wins, and of two equal claims the later one. A claim can set its own `priority`.
 - **Claims** name regions, single joints or expression targets. Fades start at `at` and `until`. Omit `until` and call `release(seconds)` when the end is not known yet. `weight: 0.8` lets a fifth of the mood show through. `fadeIn` and `fadeOut` override the defaults: `CHANNEL_REGIONS` lists the seconds for taking a region over, and letting go takes twice as long. An expression returns over 0.5 to 0.9 s.
 - **An owner speaks for its whole region.** Channels it leaves out go to rest, so pressed lips cannot leak into a spoken vowel. `root`, `blood`, `pupilSize` and `controls` keep their values unless the owner sets them.
-- **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. The smile fades to that share over the first 1.6 s. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
+- **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. The smile fades to that share over the first 1.6 s, and `expr_smile_social_l` and `_r` give way further while the lips round, as in *oh*. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
 - **A held arm stays alive.** `wander` is the share of a raised arm’s natural unsteadiness that stays while the layer owns it. Set it on a layer or a claim. The default 0 keeps signs and contacts exact.
 - **Several gestures** can share a layer. List them in `layers: { task: { frames: ['point', 'wave'] } }`, pass both to `sample` and choose one with `claim('task', { frame: 'wave', … })`. Overlapping claims cross over.
 - **Hand-over** keeps position, speed and acceleration continuous, also when a claim is released during its own fade-in. Release a claim before it starts to cancel it. A free arm leaves its hang and returns to it without a jump. When a layer moves the head but not the gaze, the eyes stay on their target, up to a comfortable 20°.
@@ -230,9 +230,9 @@ const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 
   stanceWidth: hips.l[0] - hips.r[0], stepWidth: .12 }); // arrive with the feet where idle motion wants them
 const mark = { root: { x: 0, z: 4 }, surfaceY: 0 };
 const knees = {
-  hip_l: { raise: 5.7 }, hip_r: { raise: 5.7 },
-  knee_l: { flex: 11.5 }, knee_r: { flex: 11.5 },
-  ankle_l: { flex: -5.7 }, ankle_r: { flex: -5.7 },
+  hip_l: { raise: 6.1 }, hip_r: { raise: 6.1 },
+  knee_l: { flex: 11.9 }, knee_r: { flex: 11.9 },
+  ankle_l: { flex: -5.9 }, ankle_r: { flex: -5.9 },
 };
 const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
 mixer.claim('walk', { channels: ['root', 'torso', 'head'], at: 0, fadeIn: 0, until: route.duration });

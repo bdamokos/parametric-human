@@ -8,12 +8,12 @@ import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { anglesOf, handModel } from './shared/hand-model.mjs';
 import { restingAngles } from './shared/hand-library.mjs';
-import { restingHand } from './shared/hand-contact.mjs';
+import { restingSteps } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces, motionStates } from './shared/cloth.mjs';
 import { findLap, restHands } from './shared/lap-hands.mjs';
-import { incomplete } from './shared/pose-grid.mjs';
+import { finish, incomplete } from './shared/pose-grid.mjs';
 import { limitRoll, shoulderGirdle } from './shared/shoulder-girdle.mjs';
 import { checkPose, expectNames } from './shared/pose-names.mjs';
 import { groundPose } from './support-fit.mjs';
@@ -76,15 +76,26 @@ function hangingArm(chest, s, sign, offset = {}) {
 }
 
 // A hanging hand: its joint angles and the constant local rotations of its digits.
-function hangingHand(skeleton, side, near) {
+function* hangingHand(skeleton, side, near) {
   const model = skeleton && handModel(skeleton, side);
   if (!model?.complete) return { turns: [] };
-  const angles = near ? restingHand(model) : restingAngles(model);
+  const angles = near ? yield* restingSteps(model) : restingAngles(model);
   model.solve(angles);
   return { model, angles, turns: model.hinges.map(({ bone, local }) => [bone, local.clone()]) };
 }
 
-export function createPoseBridge(figure, options = {}) {
+// Both hands as they hang, the left one first.
+export function* restingHands(figure) {
+  const hands = [];
+  figure.root.updateMatrixWorld(true);
+  for (const [s] of sides) {
+    yield;
+    hands.push(yield* hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
+  }
+  return hands;
+}
+
+export function createPoseBridge(figure, options = {}, hands = finish(restingHands(figure))) {
   expectNames(options, ['heightScale', 'fitSupports', 'floorY', 'seatBox', 'hipHeight', 'headTilt'], 'the options');
   const { root, bones } = figure;
   const nativeHeight = positive(figure.nativeHeight, 'nativeHeight');
@@ -106,9 +117,10 @@ export function createPoseBridge(figure, options = {}) {
     const axis = bind[to + '_' + s].p.clone().sub(start.p).normalize();
     start.q.premultiply(new Quaternion().setFromUnitVectors(axis, DOWN));
   }
-  const hands = sides.map(([s]) => hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
   const girdle = shoulderGirdle(figure.skeleton ?? figure.lod[0].find(mesh => mesh.skeleton).skeleton);
-  const armBones = sides.flatMap(([s]) => ['clavicle_', 'scapula_', 'upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
+  const armBones = sides.flatMap(([s], i) => [
+    ...['clavicle_', 'scapula_', 'upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s]),
+    ...hands[i].turns.map(([bone]) => bone)]).filter(Boolean);
   let world = new Quaternion(), hanging = null;
 
   function place(name, frame) {
@@ -272,10 +284,10 @@ export function createPoseBridge(figure, options = {}) {
   // returns. Where that moves them, let the arms down again on their final
   // shape. Seated, the hands come to rest on the lap where there is one.
   function settleArms(drapeClothes) {
-    if (!hanging) return;
+    if (!hanging) return false;
     const level = drapeClothes();
-    if (incomplete()) return;
-    if (sampleClothes(figure.skeleton, level) < 1e-6 && !hanging.seated) return;
+    if (incomplete()) return false;
+    if (sampleClothes(figure.skeleton, level) < 1e-6 && !hanging.seated) return false;
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
     driveHelpers();
@@ -288,6 +300,7 @@ export function createPoseBridge(figure, options = {}) {
       driveHelpers();
     }
     root.updateMatrixWorld(true);
+    return true;
   }
 
   const shared = shareArms(bones, apply, settleArms);
@@ -302,7 +315,23 @@ export function createPoseBridge(figure, options = {}) {
       return applied;
     } : shared.apply, entry, options);
     if (worn) worn.sit(false);
-    return { ...state, ...look(entry), ...controls };
+    // What a solver has the figure look at may depend on where the body is now.
+    if (typeof entry.gaze?.target === 'function') entry.gaze.target = entry.gaze.target();
+    const seen = look(entry);
+    reaching = entry.hands;
+    reach(true);
+    return { ...state, ...seen, ...controls };
   }
-  return Object.assign(setPose, { settleArms: shared.settleArms, look });
+  // Hands with a target of their own come last, because the target may sit on
+  // the head. createTouch supplies the solver.
+  let reaching;
+  function reach(fresh) {
+    if (!reaching || !figure.reach?.(reaching, fresh)) return;
+    driveHelpers();
+    root.updateMatrixWorld(true);
+  }
+  function settle(drapeClothes) {
+    if (shared.settleArms(drapeClothes)) reach(false);
+  }
+  return Object.assign(setPose, { settleArms: settle, look });
 }

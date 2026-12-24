@@ -3,6 +3,7 @@
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
 import { unwrap } from './charts.mjs';
+import { lies, packCloth, packRest } from './cloth.mjs';
 import { createFlow } from './flow.mjs';
 import { lying, packKeys, snap } from './keys.mjs';
 import { alongOf, restOf } from './look.mjs';
@@ -181,7 +182,8 @@ function setAside(human, things) {
 // metres that the surface is found with. `things` are objects that the person
 // carries, pushes or leans on: `pose` moves them too, and each keeps a joint.
 // `loose` picks the materials that lie over the rest and swing away from it.
-// With `live` the result has `read()`, which gives the pose the figure is in
+// With `cloth` the folds of clips with a run-up come along, so the full figure
+// need not solve them. With `live` the result has `read()`, which gives the pose the figure is in
 // right now and keeps the figure in memory for that.
 export function bakePerson(human, { reference = openPose, things = [], ...options } = {}) {
   const before = human.state?.pose;
@@ -193,7 +195,7 @@ export function bakePerson(human, { reference = openPose, things = [], ...option
   }
 }
 
-function derive(human, things, { side, restore }, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false }) {
+function derive(human, things, { side, restore }, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false, cloth = false }) {
   const point = new Vector3(), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], things, loose), rays = createRays(soup), accept = stopper(soup), bones = [...human.skeleton.bones, ...things];
   const { kept, stand } = reduceJoints(bones, things.length, soup, .012), own = kept.length, limit = own + extra;
   soup.base = baseOf(soup, bones);
@@ -244,7 +246,7 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
   const base = kept.map(j => bones[j]), track = follow(soup, source, vertexNormals(source), rays), rest = track(), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
   // What a clip doesn't move stays where it was, like a bag in the hand.
   restore();
-  const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, things, base, inverse, track)]), frames = watched.flatMap(([, w]) => w.frames);
+  const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, things, base, inverse, track, cloth)]), frames = watched.flatMap(([, w]) => w.frames);
   const all = Uint32Array.from({ length: label.length }, (_, i) => i), leads = [], prior = (joints, count) => Float32Array.from({ length: 12 * count }, (_, i) => { let j = Math.floor(i / 12); while (j >= own) j = leads[j - own]; return joints[12 * j + i % 12]; });
   const solve = count => {
     const fit = fitter(rest, pinch(weights, all, limit), count);
@@ -258,11 +260,11 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
     solved = solve(count);
   }
   spread(weights, limit, source, Array.from(all).filter(v => Number.isNaN(rest[3 * v])));
-  const recorded = {};
-  for (const [name, { frames: list, ...clip }] of watched) {
+  const recorded = {}, dressed = watched.find(([, { worn }]) => worn)?.[1].worn[0];
+  for (const [name, { frames: list, worn, ...clip }] of watched) {
     const data = new Float32Array(12 * count * list.length);
     list.forEach((frame, f) => data.set(solved[frames.indexOf(frame)], 12 * count * f));
-    recorded[name] = { ...clip, frames: list.length, miss: [0, 1].map(k => Math.max(...list.map(f => f.miss[k]))), data };
+    recorded[name] = { ...clip, frames: list.length, miss: [0, 1].map(k => Math.max(...list.map(f => f.miss[k]))), data, ...worn && { cloth: packCloth(worn, dressed) } };
   }
   const skin = pinch(weights, all, limit), fit = fitter(rest, skin, count);
   if (looks) {
@@ -311,7 +313,7 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
     fit(track(back), out);
     return out;
   };
-  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], bones: human.skeleton.bones.map(({ name }) => name), looks, levels: baked, clips: recorded, ...live && { read } };
+  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], bones: human.skeleton.bones.map(({ name }) => name), looks, levels: baked, clips: recorded, ...dressed && { cloth: packRest(dressed) }, ...live && { read } };
 }
 
 function settle({ root }, things) {
@@ -342,7 +344,7 @@ function jointsOf(worlds, inverse, back) {
   return out;
 }
 
-function watch(human, source, things, bones, inverse, track) {
+function watch(human, source, things, bones, inverse, track, cloth) {
   const clip = typeof source === 'function' ? source(human) : source, { duration, frames = Math.max(2, Math.ceil(duration * 30)), loop = true } = clip;
   const { settle: runUp = 0, steps } = clip, flow = runUp ? createFlow(human, t => { clip.pose(human, t); human.root.updateMatrixWorld(true); }) : null, pose = t => (flow ? flow.reach(t, runUp, steps) : clip.pose(human, t));
   const hips = human.bones.pelvis ?? human.root, whole = [human.root, ...things], back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
@@ -353,7 +355,7 @@ function watch(human, source, things, bones, inverse, track) {
     for (let f = 0; f < frames + seam; f++) {
       pose(step * f);
       settle(human, things);
-      list.push({ at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track(), keys: runUp && snap(human.skeleton.bones), whole: whole.map(o => o.matrixWorld.clone()) });
+      list.push({ at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track(), keys: runUp && snap(human.skeleton.bones), whole: whole.map(o => o.matrixWorld.clone()), worn: cloth && runUp ? lies(human.lod[0]) : [] });
     }
   } finally {
     flow?.dispose();
@@ -377,10 +379,11 @@ function watch(human, source, things, bones, inverse, track) {
   for (let f = 0; f < seam; f++) {
     const next = list[frames + f], share = 1 - (f + 1) / (seam + 1);
     for (const key of ['joints', 'target']) list[f][key].forEach((v, i, to) => { to[i] = v + (next[key][i] - v) * share; });
+    list[f].worn.forEach((shape, m) => shape.forEach((to, kind) => { const from = next.worn[m][kind]; for (let i = 0; i < to.length; i++) to[i] += (from[i] - to[i]) * share; }));
     if (runUp) list[f].keys.forEach(({ at, turn }, j) => { at.lerp(next.keys[j].at, share); turn.slerp(next.keys[j].turn, share); });
   }
   // Where the figure stood at the start, how it moved and which way it faced.
   const place = { origin: [origin.x, origin.z], drift: [drift.x, drift.z], turn: travels ? -Math.atan2(drift.x, drift.z) : 0 };
   list.length = frames;
-  return { duration, loop, speed: travels ? speed : 0, place, frames: list, ...runUp && { settle: runUp, steps, keys: packKeys(list.map(({ keys }) => keys)) } };
+  return { duration, loop, speed: travels ? speed : 0, place, frames: list, ...runUp && { settle: runUp, steps, keys: packKeys(list.map(({ keys }) => keys)) }, ...cloth && runUp && { worn: list.map(({ worn }) => worn) } };
 }

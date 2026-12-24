@@ -158,6 +158,9 @@ export function placeOutline(o, state) {
   return o.rides ? things : [...placeBody(o, state), ...things];
 }
 
+// How far any of these parts reaches from a point.
+export const farthest = (parts, x, z) => parts.reduce((most, [ax, az, bx, bz, r]) => Math.max(most, Math.hypot(ax - x, az - z) + r, Math.hypot(bx - x, bz - z) + r), 0);
+
 // How much lower the hands get on the way, with straight arms and soft knees.
 const HANG = .06;
 function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0, tilt = 0, hold = {} }) {
@@ -181,7 +184,8 @@ function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet
       // The hips stay behind when the shoulders turn, and the hand in front of
       // them goes round.
       const round = .15 * Math.max(0, s * (chest - pelvis) - .05);
-      const [across, ahead] = hold[side] ?? [0, 0], w = hold[side] ? hold.weight : 0, x = s * (arm.x + arm.out + forearm.out + round);
+      // A hand that swings forward comes in towards the middle.
+      const [across, ahead] = hold[side] ?? [0, 0], w = hold[side] ? hold.weight : 0, x = s * (arm.x + arm.out + forearm.out + round - .3 * Math.max(0, hand - arm.z - .1));
       parts.push([...joint, ...at(chest, x + w * (across - x), hand + w * (ahead - hand), top), forearm.r, forearm.low - HANG, w && hold.high ? hold.high : arm.low + .1]);
     }
     // The knee of a leg bends as it trails and most early in its swing.
