@@ -325,20 +325,22 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
     settled();
     const aside = at(point('upperarm_' + o), point('lowerarm_' + o)).sub(meant);
     body.elbows[1].addScaledVector(aside, .5);
-    // The palm presses in the sleeve that is really there. The arms make room
-    // for each other as it does, so look again.
-    const press = deep => {
+    // The palm lies on the sleeve that is really there, both of its edges. The
+    // arms make room for each other as it does, so look again.
+    const press = ([deep, roll]) => {
       start();
-      goals[side] = { ...carried(flip({ ...over, position: over.position.clone().add(aside).addScaledVector(over.palmNormal, deep) })), ...pole(1) };
+      const turned = new Quaternion().setFromAxisAngle(over.fingerDir, roll), palmNormal = over.palmNormal.clone().applyQuaternion(turned);
+      goals[side] = { ...carried(flip({ ...over, palmNormal, position: over.position.clone().add(aside).addScaledVector(palmNormal, deep) })), ...pole(1) };
       settled();
-      return palmDepth(skeleton, side, wrap);
+      return palmOff(skeleton, side, wrap);
     };
-    let deep = palmDepth(skeleton, side, wrap), off = press(deep);
-    for (let pass = 0; pass < 3 && Math.abs(off) > .002; pass++) {
-      const next = clamp(deep + .7 * off, -.05, .05), left = press(next);
-      if (Math.abs(left) < Math.abs(off)) [deep, off] = [next, left]; else break;
+    const far = ([deep, roll]) => Math.hypot(deep, .04 * roll);
+    let laid = palmOff(skeleton, side, wrap), off = press(laid);
+    for (let pass = 0; pass < 5 && far(off) > .002; pass++) {
+      const next = laid.map((x, i) => clamp(x + .7 * off[i], i ? -.5 : -.05, i ? .5 : .05)), left = press(next);
+      if (far(left) < far(off)) [laid, off] = [next, left]; else break;
     }
-    press(deep);
+    press(laid);
     start();
   }
   // On the way there one hand leads and the other follows. Once the hands are
@@ -395,7 +397,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
     });
   }
   const path = smooth(unwind(track(0, seconds))), rest = path.at(-1), { bodyClearance, armClearance } = result;
-  if (folded && grip(1) === 'hold') wrap = laidRound(skeleton, side, wrap);
+  if (folded && grip(1) === 'hold') wrap = laidRound(skeleton, side, wrap, loose);
   // Arms that get into each other's way end up elsewhere than they were laid,
   // at once or as the weight goes from leg to leg.
   if (body.elbows) {
@@ -423,19 +425,23 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
 // How deep a hand presses in a sleeve: up to a centimetre, but no more than
 // half of what the cloth stands off the arm.
 const give = ({ sleeve, skin }) => Math.min(.009, .5 * (sleeve - skin));
-// How far the palm has to go on until it lies on the sleeve of the other arm.
-function palmDepth(skeleton, side, shape) {
+// How far the palm has to go on until it lies on the sleeve of the other arm, in
+// metres, and how far it has to roll round its fingers until both edges do.
+function palmOff(skeleton, side, shape) {
   const skin = handSkin(skeleton, side), worn = drapes.get(skeleton), hand = skeleton.getBoneByName('hand_' + side[0]);
-  if (!skin || !worn) return 0;
+  if (!skin || !worn) return [0, 0];
   poseSkin(skin, shape);
-  const palm = hand.localToWorld(patchPoint(skin, patch(skin, 'palm')).clone()), at = worn.outline(side === 'left' ? 'right' : 'left', palm)(palm);
-  return clamp(at.out - at.sleeve + give(at), -.03, .03);
+  const [palm, near, far] = ['palm', 'index.proximal.pad', 'pinky.proximal.pad'].map(name => hand.localToWorld(patchPoint(skin, patch(skin, name)).clone()));
+  const over = worn.outline(side === 'left' ? 'right' : 'left', palm), off = p => { const at = over(p); return at.out - at.sleeve + .4 * give(at); }, [a, b] = [off(near), off(far)];
+  return [clamp((off(palm) + a + b) / 3, -.03, .03), clamp((side === 'left' ? 1 : -1) * (b - a) / near.distanceTo(far), -.35, .35)];
 }
 // Each finger closes link by link until it lies on that sleeve. An arm that is
 // held at a slant is nearer to some fingers than to others.
-function laidRound(skeleton, side, shape) {
+function laidRound(skeleton, side, shape, loose) {
   const skin = handSkin(skeleton, side), worn = drapes.get(skeleton), model = handModel(skeleton, side), hand = skeleton.getBoneByName('hand_' + side[0]), links = ['mcp', 'pip', 'dip'];
   if (!skin || !worn) return shape;
+  // Side by side, as they hang.
+  shape = shape.map((value, i) => ['spread', 'cup'].includes(model.angles[i].control) ? loose[i] : value);
   poseSkin(skin, shape);
   const place = name => hand.localToWorld(patchPoint(skin, patch(skin, name)).clone()), at = worn.outline(side === 'left' ? 'right' : 'left', place('palm'));
   const closed = FINGERS.map(() => [0, 0, 0]);
