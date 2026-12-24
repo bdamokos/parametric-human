@@ -594,10 +594,11 @@ const roundSmartWatch = context => device(context, {
   metal: 'aluminium', tone: 'starlight', color: '#b9b2a4', back: light,
 });
 
+const common = ['case', 'metal', 'size', 'time', 'readings'];
 export const parts = {
-  smart_watch: part('smart_watch', ['wrist_l', 'wrist_r'], smartWatch),
-  fitness_band: part('fitness_band', ['wrist_l', 'wrist_r'], fitnessBand),
-  round_smart_watch: part('round_smart_watch', ['wrist_l', 'wrist_r'], roundSmartWatch),
+  smart_watch: part('smart_watch', ['wrist_l', 'wrist_r'], smartWatch, { options: ['strap', 'face', ...common] }),
+  fitness_band: part('fitness_band', ['wrist_l', 'wrist_r'], fitnessBand, { options: common }),
+  round_smart_watch: part('round_smart_watch', ['wrist_l', 'wrist_r'], roundSmartWatch, { options: ['face', ...common] }),
 };
 
 // The left arm held out level with the back of the wrist to the camera, so

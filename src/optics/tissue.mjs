@@ -69,7 +69,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   const sheet = mesh(columns, rows, [false, true], 4), film = mesh(columns, TEAR, [false, true, true, false]);
   const lining = new MeshPhysicalMaterial({
     name: 'Human_waterline', vertexColors: true, transparent: true, roughness: .5, ior: 1.38,
-    clearcoat: .5, clearcoatRoughness: .2,
+    specularIntensity: .5, clearcoat: .25, clearcoatRoughness: .2,
     onBeforeCompile: shader => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', softShadow);
     },
@@ -147,7 +147,11 @@ export function fitTissue(lids, shape, tone, { add, own }) {
     out.setIndex(kept);
     for (const [name, size, values] of data) out.setAttribute(name, new Float32BufferAttribute(values, size));
   }
-  const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), flesh = new Color(.5, .2, .165).lerp(skin, .18), pale = new Color(.54, .37, .33), plump = new Color(.57, .235, .19), white = new Color(.54, .44, .385);
+  // The rim of a lid is hardly paler than the skin around it, and it is darker in dark skin.
+  const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), depth = lerp(.6, 1, smoothstep(.2126 * skin.r + .7152 * skin.g + .0722 * skin.b, .03, .32));
+  const [flesh, pale, plump, white] = [[.44, .185, .155], [.43, .235, .2], [.5, .21, .17], [.45, .325, .28]].map(c => new Color(...c).multiplyScalar(depth));
+  flesh.lerp(skin, .3);
+  pale.lerp(skin, .3);
   const p = new Vector3();
   const { position, color } = sheet.attributes, [flesh3, pale3, plump3, white3, skin3, crease3] = [flesh, pale, plump, white, skin, crease].map(c => c.toArray());
   // Outline of the opening: the ledges at both lids, then the rims.

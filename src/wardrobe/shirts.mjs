@@ -101,7 +101,7 @@ export const shirts = {
     },
   }),
   pique_polo: upper({
-    color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
+    collared: true, color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
     extend: tails('jersey'),
     decorate(ctx) {
       const at = neckline(ctx);
@@ -111,7 +111,7 @@ export const shirts = {
   }),
   oxford_shirt: upper({
     extend: tails('oxford'),
-    color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012,
+    collared: true, color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012,
     neck: -.017, vee: .065, veeWidth: .045,
     decorate(ctx) {
       const { belt, neck, shoulder, options, main, trim } = ctx;
@@ -140,7 +140,7 @@ export const shirts = {
   }),
   camp_shirt: upper({
     extend: tails('camp'),
-    color: '#bf724f', trim: '#985236', weave: 'linen', sleeve: .77, ease: .016, neck: -.022, vee: .071,
+    collared: true, color: '#bf724f', trim: '#985236', weave: 'linen', sleeve: .77, ease: .016, neck: -.022, vee: .071,
     decorate(ctx) {
       const at = neckline(ctx);
       placket(ctx, { dye: ctx.main, count: 5, long: true, buttons: horn, width: .026 });
@@ -149,7 +149,7 @@ export const shirts = {
     },
   }),
   western_shirt: upper({
-    color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, ease: .009, neck: -.012, vee: .012, tucked: true,
+    collared: true, color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, ease: .009, neck: -.012, vee: .012, tucked: true,
     decorate(ctx) {
       const at = neckline(ctx);
       placket(ctx, { dye: ctx.trim, count: 7, width: .032, buttons: null });

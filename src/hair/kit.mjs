@@ -672,14 +672,15 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // the free hair behaves: straight, wavy, curly, coily, tail or braid.
 // `follicles` returns the share of the scalp that roots and stubble cover in a
 // direction, which draws the hairline, the partings and a fade on the skin. A
-// style can consist of that alone: then `build` adds nothing.
+// style can consist of that alone: then `build` adds nothing. `options` lists
+// what a recipe may set besides the names that every style takes.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight',
-  follicles = () => hairlineCover(hairlineHeight),
+  follicles = () => hairlineCover(hairlineHeight), options = [],
 } = {}) {
   return {
-    families,
+    families, options: ['color', 'mirror', 'wig', ...options],
     install({ figure, options, addMesh, own }) {
       const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
