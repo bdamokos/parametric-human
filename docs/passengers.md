@@ -49,7 +49,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in degrees
 - `person`: `{ mass, strength }`.
 - `steps`: `false` keeps the feet where they are.
 
-A ride that would throw this person over or tear the hand off its hold raises a `RangeError` that says when. A hold out of reach does too.
+A ride that would throw this person over or tear the hand off its hold raises a `RangeError` that says when. A hold out of reach, behind the person or through the body does too.
 
 `evaluatePassenger(human, plan, t, options)` poses the figure and returns:
 
@@ -114,7 +114,7 @@ const plan = planPassenger({ human, motion, seat: 'wheelchair', board: true, pla
 
 ## The free hand
 
-A shoulder bag is an [accessory](accessories.md) and stays on. To read a [phone](phones.md) with the other hand, give the phone a figure whose `setPose` stands in the vehicle:
+A shoulder bag is an [accessory](accessories.md) and stays on. For a hand in a [pocket](solvers.md#hands-in-pockets), call `apply()` of `createPocketHands(human, { left: 'auto' })` after `evaluatePassenger`, in place of the helper driver. To read a [phone](phones.md) with the other hand, give the phone a figure whose `setPose` stands in the vehicle:
 
 ```js
 import { createPhone } from 'parametric-human/props/phones';
@@ -141,8 +141,8 @@ function draw(seconds) {
 3. **Steps.** The place where the body would come to rest follows from its position and speed. When it leaves the shoes, one foot goes there, and in a push that lasts the body leans in, so that one step is enough. When the floor is quiet again, the feet go back.
 4. **Wheels.** Only the fixed wheels have brakes, and rubber on the floor holds 0.6 of the weight on them. When the vehicle brakes, that weight moves to the front wheels, so a chair that faces ahead slides sooner than one that faces the rear. A thing tips over the wheels when the push on its centre of mass is stronger than its weight: a manual chair with a person of 70 kg tips back at 2.1 m/s². On its tyres it rocks by up to 1°.
 5. **Seat.** Trunk and head sway like two damped pendulums, as in a [pushed wheelchair](pushing.md). The trunk leans into a push that lasts, and a hand on a pole takes half of it.
-6. **Body.** Pelvis and trunk follow the balance, the knees give a little and take up the shaking, and the head stays level. The palm lies on the hold in every frame, and the shoulder blade comes up with a raised arm.
+6. **Body.** Pelvis and trunk follow the balance, the knees give a little, take up the shaking and let the body down in good time for a long step, and the head stays level. The palm lies on the hold in every frame, and the shoulder blade comes up with a raised arm. When the body goes far to one side, the hand slides along its rail or pulls the strap with it, and the trunk goes along with an arm that is stretched out.
 
-In a push that lasts, ahead or back, people without a hold stand through 0.9 m/s² before they step, and with a hold through 1.4 to 1.7. From the side, with the feet apart, it is 1.6 and 2.1 to 2.4. [Karekla and Tyler 2018](https://discovery.ucl.ac.uk/id/eprint/10059606/) ask vehicles to keep below 0.9 for people without a hold and 2.0 for those with one. A push of 1.5 m/s² makes the free person step after 0.4 to 0.5 s, against 0.4 to 0.6 s in the volunteers of Krašna et al. On the default ride of a bus a person without a hold takes about 7 steps, and one with a pole takes 1.
+In a push that lasts, ahead or back, people without a hold stand through 0.9 m/s² before they step, and with a hold through 1.4 to 1.7. From the side, with the feet apart, it is 1.6 and 2.1 to 2.4. [Karekla and Tyler 2018](https://discovery.ucl.ac.uk/id/eprint/10059606/) ask vehicles to keep below 0.9 for people without a hold and 2.0 for those with one. A push of 1.5 m/s² makes the free person step after 0.4 to 0.5 s, against 0.4 to 0.6 s in the volunteers of Krašna et al. On the default ride of a bus a person without a hold takes about 7 steps, and one with a pole hardly ever takes one.
 
 Planning a ride of 45 s takes about 35 ms and a frame 2 to 4 ms, most of it for the arm that hangs beside the clothes.

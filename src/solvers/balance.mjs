@@ -36,6 +36,8 @@ const MOST = .7;
 // or without a hold as soon as the trunk is `bent`. Seconds from the decision to
 // lift-off, and in the air, with so much more for each metre.
 const STEP = { ready: .28, air: .2, long: .08, rest: 1.6, late: .02, bent: .15, most: .6, wide: .36 };
+// Hardly anyone without a hold stands through a push beyond this, in m/s².
+const WILD = 2.7;
 
 // An arm that is nearly straight pulls like a rope, and one that is folded up
 // pushes back. False when the hand would be torn off.
@@ -85,7 +87,15 @@ function against(outline, x, z) {
 // slack } of the shoulder: the way from there to the hold, how far off it can be
 // along the floor at most and at least, and how much further tears the hand off. Feet go ahead as far as `room`. The
 // result can be read at any time in any order.
-export function planBalance({ motion, duration, feet, shoe, height, mass, holds = [], steps: stepping = true, room = Infinity }) {
+export function planBalance(options) {
+  const { motion, duration, holds } = options, times = Array.from({ length: Math.ceil(duration * 10) }, (_, i) => motion(i / 10));
+  // Whom a step would come too late for lifts the foot a little sooner or later,
+  // up to a push that throws most people.
+  const tries = holds?.length || times.some(({ x = 0, z = 0 }) => Math.hypot(x, z) > WILD) ? [0] : [0, -.06, -.12, .06];
+  for (const change of tries) try { return balance(options, STEP.ready + change); } catch (error) { if (change === tries.at(-1)) throw error; }
+}
+
+function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps: stepping = true, room = Infinity }, ready) {
   const n = Math.ceil(duration * HZ) + 1, dt = 1 / (HZ * SUB), w2 = gravity / height, names = ['x', 'z', 'turnX', 'turnZ', 'dip', 'px', 'pz', 'gap'];
   const lists = Object.fromEntries(names.map(k => [k, []])), pulls = holds.map(() => [[], []]), steps = [], lag = Math.round(DELAY / dt), past = [];
   // Two hands share the work.
@@ -143,6 +153,8 @@ export function planBalance({ motion, duration, feet, shoe, height, mass, holds 
         stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]);
         home = middle(now); move = null; calm = t;
       }
+      // A new push puts off the way back.
+      else if (move.back && t < move.lift && out.gap > -.03) { steps.pop(); move = null; home = middle(now); calm = t; }
       // Who has caught the balance meanwhile stays put.
       else if (t >= move.lift && !move.to && out.gap < -STEP.late) { steps.pop(); move = null; }
       else if (t >= move.lift && !move.to) {
@@ -158,9 +170,9 @@ export function planBalance({ motion, duration, feet, shoe, height, mass, holds 
           move.land = move.lift + air;
         }
       } else if (move.back && t >= move.lift) stand = hull(corners(now[move.side === 'left' ? 'right' : 'left'], inside));
-    } else if (stepping && t < duration - STEP.ready - STEP.air) {
+    } else if (stepping && t < duration - ready - STEP.air) {
       const away = !['left', 'right'].every(s => Math.hypot(now[s].x - feet[s].x, now[s].z - feet[s].z) < .02);
-      if (out.gap > (!holds.length && Math.hypot(...turn) > STEP.bent ? 0 : STEP.late)) move = { side: catcher(now, aim, out), lift: t + STEP.ready, land: t + STEP.ready + STEP.air };
+      if (out.gap > (!holds.length && Math.hypot(...turn) > STEP.bent ? 0 : STEP.late)) move = { side: catcher(now, aim, out), lift: t + ready, land: t + ready + STEP.air };
       else if (away && t - calm > STEP.rest && out.gap < -.03 && Math.hypot(...v) < .05 && Math.hypot(...felt) < .5) {
         move = giveBack(now, feet, t);
         const other = now[move.side === 'left' ? 'right' : 'left'];
