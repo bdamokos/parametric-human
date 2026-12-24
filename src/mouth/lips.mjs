@@ -300,7 +300,7 @@ export function solveLips(level, weights, jaw, maps) {
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0));
   const close = new Array(COLUMNS);
   const beside = j => abs(cos(PI * (j + .5) / COLUMNS)), middle = (COLUMNS - 1) / 2;
-  const reach = .17 + .04 * max(0, gapAt(level, middle) + level.fit[middle]);
+  const reach = .18 + .03 * max(0, gapAt(level, middle) + level.fit[middle]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.
