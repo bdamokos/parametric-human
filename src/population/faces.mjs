@@ -38,7 +38,7 @@ const NARROW = { female: [.25, -.055, .25], male: [.45, -.06, .25] };
 // than in white North Americans (Jayaratne 2014, Farkas 2005, Le 2002). The spread
 // stays as wide as everybody's.
 const LOOK = {
-  folded: { inner_fold: 1.35, lid_crease: -.8, lid_hood: .3, eye_depth: -.6, eye_distance: .4, eye_width: -.3, nose_root: -.6, nose_projection: -.35, nose_width: .45, brow_ridge: -.4, cheekbones: .35 },
+  folded: { inner_fold: 1.35, lid_crease: -.8, lid_hood: .3, eye_depth: -.6, eye_distance: .4, eye_width: -.3, eye_tilt: .35, nose_root: -.6, nose_projection: -.35, nose_width: .45, brow_ridge: -.4, cheekbones: .35 },
   coiled: { nose_width: .8, nose_length: -.5, nose_root: -.3, nose_wings: .3, lips: .8, lip_balance: .3, mouth_projection: .3, eye_width: .4 },
 };
 function meansOf(own, { folded, coiled }, weight) {
@@ -81,7 +81,7 @@ const KIND = {
 const KINDS = ['inner_fold', 'brow_arch', 'lip_balance', 'mouth_corners', 'ear_angle', 'forehead_slope', 'cheek_fold'];
 const KIND_MEAN = {
   female: { eye_opening: .45, lid_crease: .3, brow_thickness: -.55, brow_arch: .4, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.7, ear_size: -.25, lip_bow: .1 },
-  male: { eye_opening: .25, lid_crease: .15, lid_hood: .15, brow_thickness: .4, brow_arch: -.15, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
+  male: { eye_opening: .25, lid_crease: .15, lid_hood: .15, brow_thickness: .4, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
 };
 const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .8, lip_balance: .8, eye_opening: .85, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
 // Expressions a face has at rest: the two ends of a pair, how strong each of

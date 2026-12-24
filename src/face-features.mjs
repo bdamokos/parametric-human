@@ -205,11 +205,14 @@ export function shapeBrows(value, points, skin, index, eye) {
     }
     return front;
   };
+  // An arch peaks over the outer half of the eye. A straight brow loses its peak and lifts its tail, but its
+  // head stays where it was: with a raised head it looks sad.
+  const bow = u => .001 * arch * (arch > 0 ? 2.7 * bell(u - .66, .19) - 1.1 * bell(u, .22) - 1.9 * smoothstep(u, .82, 1) : 1.9 * bell(u - .5, .2) + .4 * bell(u, .2) - 2.2 * smoothstep(u, .7, 1));
   return points.map(([x, y, z], i) => {
     const near = points.filter((p, j) => p[0] * x > 0 && abs(wides[j] - wides[i]) < .0025).map(p => p[1]), middle = (min(...near) + max(...near)) / 2;
     const u = (wides[i] - start) / (end - start);
     const to = x + sign(x) * .005 * gap * (1 - u) ** 1.5;
-    const up = middle + (y - middle) * (1 + (thick > 0 ? .6 : .42) * thick) + .001 * arch * (2.7 * bell(u - .66, .19) - 1.1 * bell(u, .22) - 1.9 * smoothstep(u, .82, 1));
+    const up = middle + (y - middle) * (1 + (thick > 0 ? .6 : .42) * thick) + bow(u);
     const from = depth(x, y), at = depth(to, up);
     return [to, up, Number.isFinite(from) && Number.isFinite(at) ? z + at - from : z];
   });
