@@ -19,9 +19,9 @@ for (const sex of ['female', 'male']) test(sex + ' bodies have the dimensions of
     assert.ok(off < 1.5 * TOLERANCE[name], name + ' ' + (1000 * off).toFixed(1) + ' mm');
   }
   assert.ok(middle(fits.map(({ residuals }) => Math.abs(residuals.bmi))) < 1);
-  // Length and breadth set the head. A vault of the wrong shape shows in the tape around it.
-  const around = fits.reduce((sum, { residuals }) => sum + residuals.headCircumference, 0) / fits.length;
-  assert.ok(Math.abs(around) < .01, 'headCircumference ' + (1000 * around).toFixed(1) + ' mm');
+  // Every head, not only the usual one, has its own length, breadth and circumference.
+  for (const name of ['headLength', 'headBreadth', 'headCircumference']) for (const { person, residuals } of fits)
+    assert.ok(Math.abs(residuals[name]) < .002, `${name} of ${(1000 * person.dimensions[name]).toFixed(1)} mm is off by ${(1000 * residuals[name]).toFixed(1)} mm`);
   // The recipe alone gives the measured body again, also as plain JSON.
   const { recipe, measured, residuals, beyond, person } = fits[3];
   const figure = assembleHuman(base, { ...JSON.parse(JSON.stringify(recipe)), level: 'crowd' }), again = measureHuman(figure);

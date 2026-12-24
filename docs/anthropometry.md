@@ -174,7 +174,7 @@ The yardstick is the difference that ANSUR II allowed between two trained observ
 | thighCircumference | 6 | -5 | 7 | 26 |
 | footLength | 3 | 0 | 0 | 1 |
 | handLength | 3 | -6 | 6 | 11 |
-| headCircumference | 3 | -3 | 4 | 10 |
+| headCircumference | 3 | 0 | 0 | 1 |
 
 Half of the people are within 0.5 of their body mass index and 95% within 1.4.
 
@@ -238,13 +238,13 @@ The colours of hair, beard and brows are those of youth, and [age](ageing.md) tu
 | Hair of the brows | `brow_thickness`, `brow_arch`, `brow_gap` |
 | Ears | `ear_size`, `ear_angle` close to the head or standing out, `ear_lobe` |
 | Forehead | `forehead_slope`, `forehead_width` |
-| Skull | `skull_width`, `skull_length` |
+| Skull | `skull_width`, `skull_length`, `skull_fullness` |
 
 ```js
 assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
 ```
 
-Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere. The skull gets up to 10 mm wider over the ears and 14 mm longer at the back. The ears stay in place, so `fitPerson` gives each head its own length and breadth.
+Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere. The skull gets up to 16 mm wider over the ears and 26 mm longer at the back, or as much narrower and shorter, and its rear corners up to 13 mm fuller or flatter. The ears stay in place, so `fitPerson` gives each head its own length, breadth and circumference.
 
 `appearanceOf` also gives everyone a slight expression at rest. Most look calm or friendly, with a hint of a smile, raised brows or open eyes. Some draw their brows together, narrow their eyes or press their lips. These are weights of up to .24 in `morphs`, and a played expression goes on top of them. `skin.lips` sets how red the lips are.
 
