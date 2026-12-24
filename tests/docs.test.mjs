@@ -16,6 +16,10 @@ import * as facialHair from 'parametric-human/examples/facial-hair';
 import * as jewellery from 'parametric-human/examples/jewellery';
 import * as tattoo from 'parametric-human/examples/tattoo';
 import * as node from 'parametric-human/node';
+import * as aids from 'parametric-human/props/aids';
+import * as holds from 'parametric-human/props/holds';
+import * as luggage from 'parametric-human/props/luggage';
+import * as phones from 'parametric-human/props/phones';
 import * as population from 'parametric-human/population';
 import * as bodies from 'parametric-human/population/bodies';
 import * as countries from 'parametric-human/population/countries';
@@ -88,7 +92,7 @@ const planArmMotion = (skeleton, targets, options) => solvers.planArmMotion(skel
 const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path)));
 const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
   'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/facial-hair': facialHair, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo,
-  'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries };
+  'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries };
 const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion } : {});
 // These need a browser, a file from elsewhere or another package.
 const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|GLTFLoader|meshoptimizer|\.\/support\//;
