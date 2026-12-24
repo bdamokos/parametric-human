@@ -180,7 +180,7 @@ export function planHands(person, strokes, { seed, restAt }) {
   const style = randomOf(seed, person.id, 'hands');
   // How long the hands stay up without a stroke, how often both are up, and
   // how fast this person moves.
-  const patience = 3 + 3.6 * style(), pairs = .45 + .4 * style(), tempo = .94 + .16 * style();
+  const patience = 4.4 + 3 * style(), pairs = .45 + .4 * style(), tempo = .94 + .16 * style();
   const hands = { l: createHand('l'), r: createHand('r') }, memory = [], gestures = [];
   const free = ['l', 'r'].filter(side => !person.occupied.includes(side));
   const raised = () => free.filter(side => hands[side].up);
