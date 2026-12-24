@@ -131,11 +131,12 @@ function run(unit) {
   return new Promise(done => {
     const child = spawn(process.execPath, [...args, here(file)], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'], detached: true });
     let errors = '', waited = 0, finished = 0, hung = false;
+    const ended = () => existsSync(out + '.ended') ? readFileSync(out + '.ended', 'utf8').split('\n').slice(0, -1) : [];
     groups.add(child);
     // Counted in ticks: a machine that slept has not waited.
     const watch = setInterval(() => {
-      const size = existsSync(out + '.lines') ? statSync(out + '.lines').size : 0;
-      if (size > finished) [finished, waited] = [size, 0];
+      const { length } = ended();
+      if (length > finished) [finished, waited] = [length, 0];
       if (++waited > patience(unit)) { hung = true; end(child); }
     }, 1000);
     child.stderr.on('data', data => errors = (errors + data).slice(-3000));
@@ -144,10 +145,10 @@ function run(unit) {
       groups.delete(child);
       const lines = existsSync(out + '.lines') ? readFileSync(out + '.lines', 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
       const failed = lines.filter(line => line.failed), result = { unit, hung, seconds: (Date.now() - from) / 1000, tests: lines.filter(line => !line.nesting).map(({ name, seconds, skipped, failed }) => ({ name, seconds, skipped, failed })), failed };
-      if (hung) failed.push({ name: only ?? file, message: `hung: stopped after ${minutes(waited)} in which no test finished. ${lines.length ? 'The last one reported before: ' + lines.at(-1).name : 'None was reported before'}` });
+      if (hung) failed.push({ name: only ?? file, message: `hung: stopped after ${minutes(waited)} in which no test finished. ${ended().length ? 'The last one before: ' + ended().at(-1) : 'None had finished before'}` });
       else if (status !== 0 && !failed.length) failed.push({ name: file, message: `stopped with ${signal ?? 'status ' + status}\n` + errors });
       if (existsSync(out + '.trace')) Object.assign(result, traced(unit, JSON.parse(readFileSync(out + '.trace', 'utf8')), result));
-      for (const kind of ['.lines', '.trace', '.known']) rmSync(out + kind, { force: true });
+      for (const kind of ['.lines', '.trace', '.ended', '.known']) rmSync(out + kind, { force: true });
       done(result);
     });
   });
