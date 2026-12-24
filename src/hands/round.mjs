@@ -10,6 +10,7 @@ import { plain as flat } from '../geometry.mjs';
 import { measureDrawn, measureHand } from '../shared/hand-contact.mjs';
 import { handFlesh } from '../shared/hand-flesh.mjs';
 import { bendKnuckle, knuckleStrength, knucklesOf } from './knuckles.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { upload } from '../shared/upload.mjs';
 
 // Metres that a point may stand out over a bend, and lie deeper in a fold.
@@ -52,7 +53,9 @@ export function knuckleEdges({ bindMatrix, skeleton: { bones, boneInverses } }) 
   };
 }
 
-export function* roundHands(figure, mesh) {
+// Returns a generator function that shapes the hands for the joints as they
+// stand, in short steps. The scene does so by itself once `awake()`.
+export function* roundHands(figure, mesh, awake = () => true) {
   const { geometry } = mesh, { sourceEdges = [], sourceVertexCount = geometry.attributes.position.count, fullPosition } = geometry.userData;
   const whole = fullPosition !== geometry.attributes.position && fullPosition;
   const { position, normal, skinIndex, skinWeight } = geometry.attributes, { skeleton } = figure, joints = flat(skinIndex), parts = flat(skinWeight), size = skinIndex.itemSize;
@@ -148,7 +151,7 @@ export function* roundHands(figure, mesh) {
     };
     const moving = new Set(ids);
     for (let f = 0; f < index.count; f += 3) {
-      if (f % 98304 === 98301) yield;
+      if (f % 24576 === 24573) yield;
       const corners = [0, 1, 2].map(k => index.getX(f + k));
       if (!corners.some(i => moving.has(i))) continue;
       const face = corners.map(point);
@@ -232,7 +235,7 @@ export function* roundHands(figure, mesh) {
     for (; bone !== arm; bone = bone.parent) to.premultiply(local.compose(bone.position, bone.quaternion, bone.scale));
     return to;
   };
-  function update(hand, drawn) {
+  function* updating(hand, drawn) {
     const { arm, palm, bones, edges, points, posed, turned, frames, turning, stirred, round } = hand;
     // From the bind pose to the space of the palm. A wrist that turns doesn't
     // change the fingers, so only what bends is worked out again.
@@ -247,7 +250,7 @@ export function* roundHands(figure, mesh) {
       bent = true;
       for (let k = 0; k < 12; k++) frames[o + k] = e[4 * (k % 4) + (k >> 2)];
     });
-    const giving = hand.soft?.flesh.update(.5 * still);
+    const giving = hand.soft && (yield* hand.soft.flesh.updating(.5 * still));
     if (!bent && !giving && hand.drawn === drawn) return;
     // An open hand that nothing presses has round edges and nothing else, so
     // only those that bent need to be written.
@@ -305,6 +308,7 @@ export function* roundHands(figure, mesh) {
       curve(hand, drawn);
     }
     upload(drawn, hand.ranges);
+    yield;
     if (all) light(hand, drawn);
   }
 
@@ -422,12 +426,16 @@ export function* roundHands(figure, mesh) {
   }
   geometry.userData.rounded = new Set(hands.flatMap(({ edges }) => [...edges.id]));
   const { updateMatrixWorld } = mesh;
-  mesh.updateMatrixWorld = function (force) {
-    updateMatrixWorld.call(this, force);
+  function* follow() {
     // Dents and other layers draw the same points through a geometry of their own.
     const drawn = mesh.geometry.attributes.position;
-    if (drawn.count === position.count) for (const hand of hands) update(hand, drawn);
+    if (drawn.count === position.count) for (const hand of hands) yield* updating(hand, drawn);
+  }
+  mesh.updateMatrixWorld = function (force) {
+    updateMatrixWorld.call(this, force);
+    if (awake()) finish(follow());
   };
+  return follow;
 }
 
 // The array ranges that hold the given points, joined across small gaps.

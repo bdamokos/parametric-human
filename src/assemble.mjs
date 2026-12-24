@@ -330,7 +330,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       const shape = function* () {
         yield* seatNails(skin, nails.seats);
         yield;
-        if (nails.seats) raiseKnuckles(skin);
+        if (nails.seats) yield* raiseKnuckles(skin);
         yield;
       };
       const divide = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also });
@@ -385,7 +385,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       installed.push({ dispose: mouth.dispose });
     }
     yield;
-    if (refinement || nails.seats) yield* roundHands(figure, skin);
+    // While the figure is put together, its hands take shape once the joints are set.
+    const shapeHands = refinement || nails.seats ? yield* roundHands(figure, skin, () => done) : () => [];
     yield;
     for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) {
       shareMorphs(mesh, release => cleanup.push(release));
@@ -406,6 +407,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
         yield;
+        if (!done) yield* shapeHands();
         if (still) {
           pose.settleArms(() => {});
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
@@ -445,6 +447,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     for (const hook of clothes) yield* hook.fit?.() ?? [];
     for (const hook of installed) yield* hook.ready?.() ?? [];
     yield* settled(() => posing(r.pose ?? {}));
+    yield* shapeHands();
     yield;
     motion.guard();
     done = true;

@@ -74,12 +74,13 @@ const POLISH = .07, GEL = .16, GLOSS = [.62, .36];
 // Paint one nail. `write(i, j, colour, height, ridges, coat, roughness, metal)`
 // takes the texels of a field of `width` by `height`, whose corner lies at
 // `left` and `bottom` on the plate laid flat.
-function paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, { width, height, left, bottom, texel }, write) {
+function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, { width, height, left, bottom, texel }, write) {
   const random = createRandom(seed), { base, half, edge } = bed, { root } = form, c = [0, 0, 0], spot = [0, 0, 0, 0], place = [0, 0];
   const body = edge - base, chipped = flakes(look.chips, form, flat, random), p = [random(), random(), random(), random()].map(x => 2 * PI * x);
   const [color, tip] = [look.color, look.tip].map(hex => hex && new Color(hex).toArray()), { painted, built } = look, bare = painted ? .4 : look.gloss;
   const natural = u => form.natural(u) - .75 - GROWN[d] + .12 * sin(5 * u + 2 * d) + .07 * sin(13 * u + d);
   for (let j = 0; j < height; j++) {
+    if (j % 32 === 31) yield;
     const Y = bottom + (j + .5) * texel, row = flat.back(Y), covered = form.hidden(row.y), beside = smooth(form.from - 1, form.from + 1, row.y);
     for (let i = 0; i < width; i++) {
       const X = left + (i + .5) * texel;
@@ -150,7 +151,7 @@ function texture(data, width, height, colour) {
 
 // All nails side by side. The row above them is their underside.
 const PAD = .6, UNDER = 1.2;
-function drawNails(nails, tone, texel, plain) {
+function* drawNails(nails, tone, texel, plain) {
   let across = 0, tall = 0;
   for (const nail of nails) {
     nail.x = across;
@@ -163,13 +164,14 @@ function drawNails(nails, tone, texel, plain) {
   const show = (at, c) => { for (let k = 0; k < 3; k++) colours[at + k] = shown[max(0, min(4095, round(4095 * c[k])))]; colours[at + 3] = 255; };
   for (const nail of nails) {
     const { flat, x, wide, look } = nail, left = flat.left - PAD;
-    paintNail({ ...nail, tone }, nail.digit, { width: wide, height: high, left, bottom, texel }, (i, j, c, h, bare, coated, rough, metal) => {
+    yield* paintNail({ ...nail, tone }, nail.digit, { width: wide, height: high, left, bottom, texel }, (i, j, c, h, bare, coated, rough, metal) => {
       const at = j * W + x + i;
       show(4 * at, c);
       heights[at] = h;
       ridged[at] = bare;
       if (finish) finish.set([255 * coated, 255 * rough, 255 * metal, 255], 4 * at);
     });
+    yield;
     // Grime and shade gather where the finger meets the plate.
     const below = look.built ? tone.gel.map((v, k) => .6 * v + .3 * tone.below[k]) : tone.below;
     for (let j = high; j < H; j++) for (let i = 0; i < wide; i++) {
@@ -177,6 +179,7 @@ function drawNails(nails, tone, texel, plain) {
       show(4 * at, below);
       if (finish) finish.set([0, 128, 0, 255], 4 * at);
     }
+    yield;
     // Fine ridges along the plate, never quite straight or evenly spaced.
     const middle = .5 * nail.wide;
     for (let j = 0; j < H; j++) for (let i = 0; i < wide; i++) {
@@ -216,7 +219,7 @@ export function* installNails(figure, options) {
   for (const nail of nails) if (nail.look.pictures) nail.art = lay(nail.name, nail.look.pictures);
   const drawn = plain ? nails.slice(0, DIGITS.length) : nails, skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
   yield;
-  const { map, normalMap, finish, place } = drawNails(drawn, tones(skin), texel, plain);
+  const { map, normalMap, finish, place } = yield* drawNails(drawn, tones(skin), texel, plain);
 
   yield;
   const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn), cut = looks.some(look => look.shape !== 'natural');

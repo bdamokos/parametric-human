@@ -152,7 +152,9 @@ export function* seatNails(mesh, nails) {
       // Likewise behind the corners of the root, past the round of the fold.
       at.soft = max(at.soft, c ** 4 * (1 - smooth(root(1) - .5, root(1) + 1.5, Y)) * smooth(.7, 1.2, out) * (1 - smooth(3, 4.4, out)));
     }
-    soften(near, index, place);
+    yield;
+    yield* soften(near, plain(index), place);
+    yield;
     for (const [i, { x, y, z, to }] of near) {
       const dx = to[0] - x, dy = to[1] - y, move = to[2] - z;
       if (abs(move) + abs(dx) + abs(dy) < 1e-3) continue;
@@ -173,7 +175,7 @@ export function* seatNails(mesh, nails) {
 
 // Even out the skin round the corners of a nail, where it turns over into the
 // sides of the finger.
-function soften(near, index, place) {
+function* soften(near, corners, place) {
   const spots = new Map(), of = new Map();
   for (const [i, at] of near) {
     const key = place(i);
@@ -182,11 +184,17 @@ function soften(near, index, place) {
     spot.own.push(at);
     of.set(i, spot);
   }
-  for (let k = 0; k < index.count; k++) {
-    const a = of.get(index.getX(k)), b = of.get(index.getX(k % 3 === 2 ? k - 2 : k + 1));
+  yield;
+  const own = new Uint8Array(corners.reduce((most, i) => Math.max(most, i), 0) + 1);
+  for (const i of near.keys()) own[i] = 1;
+  for (let k = 0; k < corners.length; k++) {
+    const i = corners[k], j = corners[k % 3 === 2 ? k - 2 : k + 1];
+    if (!own[i] && !own[j]) continue;
+    const a = of.get(i), b = of.get(j);
     if (a && b) a.round.add(b), b.round.add(a);
-    else if (a || b) (a ?? b).soft = 0;
+    else (a ?? b).soft = 0;
   }
+  yield;
   const moving = [...spots.values()].filter(({ soft }) => soft > 0);
   // Near points count more, so that those of a dense part stay where they are.
   for (const spot of moving) {

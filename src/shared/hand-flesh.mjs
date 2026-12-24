@@ -5,6 +5,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { DIGITS } from './hand-model.mjs';
 import { drawnHandSkin, encloses, handSkin, placeSkin, probe, within } from './hand-contact.mjs';
+import { finish } from './pose-grid.mjs';
 
 const PALM = DIGITS.length, pairs = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [1, 3], [2, 4]];
 const smooth = (a, b, x) => {
@@ -39,7 +40,8 @@ function neighbours({ faces, count }) {
 // The flesh of one hand of a figure, by its joints as they stand. `update`
 // returns the way each point of the skin gives, in the frame of the bind pose
 // of the hand, or null while no finger turned by more than `limit`, a share of a
-// half turn. `pressing` tells whether anything gives.
+// half turn. `updating` does it in short steps. `pressing` tells whether
+// anything gives.
 export function handFlesh(skeleton, side) {
   const shared = drawnHandSkin(skeleton, side);
   if (!shared?.members.every(list => list.length)) return null;
@@ -56,7 +58,7 @@ export function handFlesh(skeleton, side) {
   const fromHand = model.toHand.clone().invert(), binds = bones.map(([, bone]) => skeleton.boneInverses[skeleton.bones.indexOf(bone)].clone().multiply(fromHand));
   const before = new Float64Array(7 * bones.length).fill(NaN), given = new Float64Array(3 * count), m = new Matrix4(), local = new Matrix4(), M = new Float64Array(9);
   let pressed = false, folds = false;
-  function update(limit = .0015) {
+  function* updating(limit = .0015) {
     // The skin of a sharp bend goes further than the joints below it.
     if (folds) limit *= .3;
     let still = true;
@@ -75,7 +77,15 @@ export function handFlesh(skeleton, side) {
     });
     placeSkin(skin);
     given.fill(0);
-    const bent = gather(skin, crease(skin, ease(skin))), moved = press(unfold(skin, bent));
+    yield;
+    const eased = ease(skin);
+    yield;
+    const bent = gather(skin, crease(skin, eased));
+    yield;
+    const unfolded = unfold(skin, bent);
+    yield;
+    const moved = yield* press(unfolded);
+    yield;
     pressed = !!moved;
     folds = !!bent;
     if (moved) for (let i = 0; i < count; i++) {
@@ -92,7 +102,7 @@ export function handFlesh(skeleton, side) {
     }
     return given;
   }
-  return { skin, update, pressing: () => pressed };
+  return { skin, updating, update: limit => finish(updating(limit)), pressing: () => pressed };
 }
 
 // Blended joints pull the skin of a sharp bend into spikes and corners. Spread
@@ -432,7 +442,7 @@ function unfold(skin, way) {
 // so only the others are looked at.
 const least = [.0002, .0007], reach = .005;
 const rooted = skin => skin.root ??= skin.link.map((k, i) => skin.region[i] && k >= 0 && /_01$/.test(skin.model.hinges[k].name));
-function deepest(skin) {
+function* deepest(skin) {
   const { members, surfaces, posed, count, outer, region, faces } = skin, root = rooted(skin);
   const seen = skin.seen ??= { posed: new Float64Array(3 * count).fill(NaN), room: new Map() }, travelled = new Float64Array(PALM + 1);
   for (let i = 0; i < count; i++) {
@@ -458,7 +468,9 @@ function deepest(skin) {
   };
   for (const [a, b] of [...pairs, ...DIGITS.map((_, d) => [d, PALM])]) {
     look(a, b);
+    yield;
     look(b, a);
+    yield;
   }
   return most;
 }
@@ -478,7 +490,7 @@ function pressing(coarse, skin) {
   });
   const start = new Float64Array(3 * coarse.count), way = new Float64Array(3 * count), moved = new Float64Array(3 * count), none = new Float64Array(3 * count);
   const apart = (a, b) => Math.sqrt((posed[3 * a] - posed[3 * b]) ** 2 + (posed[3 * a + 1] - posed[3 * b + 1]) ** 2 + (posed[3 * a + 2] - posed[3 * b + 2]) ** 2);
-  return eased => {
+  return function* (eased) {
     at.forEach((k, i) => {
       for (let r = 0; r < 3; r++) {
         coarse.posed[3 * i + r] = posed[3 * k + r];
@@ -487,8 +499,8 @@ function pressing(coarse, skin) {
       if (skin.folded) (coarse.folded ??= new Float64Array(coarse.count))[i] = skin.folded[k];
     });
     coarse.pose++;
-    let strength = smooth(...least, deepest(coarse));
-    const pushed = strength && squeeze(coarse, eased && start, strength), left = pushed && pushed !== start ? coarse.left : coarse.seen.room;
+    let strength = smooth(...least, yield* deepest(coarse));
+    const pushed = strength && (yield* squeeze(coarse, eased && start, strength)), left = pushed && pushed !== start ? coarse.left : coarse.seen.room;
     moved.set(eased ?? none);
     if (left === coarse.left) {
       way.fill(0);
@@ -510,24 +522,24 @@ function pressing(coarse, skin) {
       for (const [id, a, b] of between) room[id] = Math.max(0, a < 0 ? 0 : room[a] - apart(id, a), b < 0 ? 0 : room[b] - apart(id, b));
     }
     // Between the shared points the drawn skin is rounder, and can press alone.
-    strength = Math.max(strength, smooth(...least, deepest(skin)));
+    strength = Math.max(strength, smooth(...least, yield* deepest(skin)));
     if (!strength) return eased;
     const { round } = parting(skin, moved, strength), inside = (_, i, r) => encloses(coarse, r, posed[3 * i], posed[3 * i + 1], posed[3 * i + 2]);
     let any = left === coarse.left;
-    for (let pass = 0; pass < 4 && round(inside); pass++) any = true;
+    for (let pass = 0; pass < 4 && (yield* round(inside)); pass++) any = true;
     return any ? moved : eased;
   };
 }
 
 // Moves the posed points of the skin out of each other and returns how far, or
 // `eased` when nothing presses. `skin.posed` then holds the squeezed hand.
-function squeeze(skin, eased, strength, passes = 4) {
+function* squeeze(skin, eased, strength, passes = 4) {
   const { posed, count } = skin, next = skin.next ??= neighbours(skin), moved = skin.moved ??= new Float64Array(3 * count);
   if (eased) moved.set(eased);
   else moved.fill(0);
   const { round, went, forget, left } = parting(skin, moved, strength);
   let any = false;
-  for (let pass = 0; pass < passes && round(any ? within : () => true); pass++) any = true;
+  for (let pass = 0; pass < passes && (yield* round(any ? within : () => true)); pass++) any = true;
   if (!any) return eased;
   const before = posed.slice();
   swell(skin, next, eased ? moved.map((v, i) => v - eased[i]) : moved, moved);
@@ -535,7 +547,7 @@ function squeeze(skin, eased, strength, passes = 4) {
   went(posed.map((v, i) => v - before[i]));
   forget();
   skin.pose++;
-  for (let pass = 0; pass < 2 * passes && round(); pass++);
+  for (let pass = 0; pass < 2 * passes && (yield* round()); pass++);
   skin.left = left();
   return moved;
 }
@@ -600,13 +612,14 @@ function parting(skin, moved, strength) {
     // In a fold the nearest skin changes sides without any point going far.
     forget() { for (const left of room.values()) for (let i = 0; i < count; i++) if (root[i] || skin.folded?.[i] > .5) left[i] = 0; },
     // Asks `inside` whether a point that lies deep is in the other digit at all.
-    round(inside = within) {
+    *round(inside = within) {
       sure = inside;
       push.fill(0);
       deep.fill(0);
       for (const [a, b] of [...pairs, ...DIGITS.map((_, d) => [d, PALM])]) {
         look(a, b);
         look(b, a);
+        yield;
       }
       // A tenth of a millimetre is left alone, and what is hardly deeper gives a
       // little, so that nothing jumps in a hand that closes slowly.
