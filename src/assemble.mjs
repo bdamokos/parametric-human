@@ -29,6 +29,7 @@ import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { calibrate } from './shared/arm-clearance.mjs';
 import { finish, hurried, made } from './shared/pose-grid.mjs';
+import { inTurn } from './shared/spare-time.mjs';
 import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
@@ -66,10 +67,16 @@ function setWeights(meshes, weights) {
   }
 }
 
-export const assembleHuman = (source, recipe, options) => assembleFigure('body', source, recipe, options);
+export const assembleHuman = (source, recipe, options) => finish(assembling('body', source, recipe, options));
+
+// The same figure, assembled between frames for up to `budget` milliseconds at a
+// time, so that a page goes on drawing. Figures asked for together come one after
+// the other. Rejects with the reason of `signal` when that is aborted.
+export const prepareHuman = (source, recipe, { signal, budget, wait, ...options } = {}) =>
+  inTurn(assembling('body', source, recipe, options), { signal, budget, wait });
 
 // The same assembly for any kind of base. src/children passes its own registry and library.
-function* assembling(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
+export function* assembling(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
   expectNames(fit, contract.options, 'the options');
   const { scene, meta: native } = readAsset(source, kind);
   let meta = native;
@@ -399,7 +406,3 @@ function* assembling(kind, source, recipe = {}, { plugins = [], registry = famil
   }
 }
 
-export function assembleFigure(...given) {
-  return finish(assembling(...given));
-}
-export const steps = (...given) => assembling('body', ...given);
