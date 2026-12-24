@@ -14,11 +14,11 @@ const smooth = (a, b, x) => {
 // The outline of a plate and its height over the bed, in millimetres. `u` runs
 // from -1 to 1 across the nail and `y` from the last joint to the fingertip.
 export function shape(bed, length = 0) {
-  const { half, base, edge, tip, centre, height } = bed, end = tip - .5 + length;
+  const { half, base, edge, tip, centre, height } = bed, end = tip - (bed.digit === 'thumb' ? 1.2 : 1.6) + length;
   // A shallow arc at the cuticle that turns into straight sides, rounder on a
   // finger than on the thumb. The free edge follows the round of the fingertip.
-  const [arc, corner] = bed.digit === 'thumb' ? [.16, .26] : [.42, .28];
-  const root = u => base + arc * half * u * u + corner * half * u ** 8;
+  const [arc, corner] = bed.digit === 'thumb' ? [.3, .24] : [.5, .3];
+  const root = u => base + arc * half * u * u + corner * half * u ** 4;
   const rim = u => end - (.34 + .012 * length) * half * u * u - .3 * half * u ** 6;
   const wide = y => half * (.95 + .05 * smooth(base, base + .6 * (edge - base), y)) * (1 - .012 * max(0, y - tip));
   // Straight from the cuticle to the tip but for a slight curve of its own, and

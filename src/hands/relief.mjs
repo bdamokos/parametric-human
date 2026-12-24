@@ -153,8 +153,8 @@ function sampler(surface) {
         if (abs(s - at) < 9) {
           const h = own(digit, j => hash(seed, 5.7 * j)), lean = .1 * (h[1] - .5) * c;
           const f = (.34 + .2 * h[2]) * furrow(s - at + 1.3 + lean, .7) + (.08 + .3 * h[3]) * furrow(s - at - 1 - h[4] + 2 * lean, .6);
-          fold -= f * g;
-          dark += .75 * f * g;
+          fold -= .75 * f * g;
+          dark += .5 * f * g;
         }
         continue;
       }
@@ -170,8 +170,8 @@ function sampler(surface) {
           : part(.44 + .12 * h[5], .2 + .8 * h[6], .65, 0) + part(.08 + .2 * h[7], -2 - 1.2 * h[8], .5, 1) * short + part(.13, 3 + h[10], .5, 2) * short;
         // At the base of the thumb they run out where the cushion of the palm begins.
         const g = digit || k > 1 ? inside : .6 * inside * (1 - smooth(5, 10, abs(c)));
-        fold -= .85 * f * g;
-        dark += .8 * f * g;
+        fold -= .6 * f * g;
+        dark += .5 * f * g;
       }
       if (outside > 0) {
         // Loose skin over the back of the joint gathers in ovals round the
@@ -202,8 +202,8 @@ function sampler(surface) {
       // Deep and narrow in places, shallow and wide in others.
       const way = .5 * (r + a) + 9 * i, press = .6 + .7 * noise(.13 * way, i + .5), w = width * (.65 + .8 * noise(.17 * way + 7, i + 2.5));
       const f = depth * press * (.72 * furrow(hit[0], w) + .28 * exp(-((hit[0] / (3 * w)) ** 2))) * smooth(0, ends[0], hit[1]) * smooth(0, ends[1], 1 - hit[1]) * palmar;
-      fold -= f;
-      dark += .85 * f;
+      fold -= .75 * f;
+      dark += .6 * f;
     });
 
     if (dorsal > 0) for (const [i, cord] of cords.entries()) {
@@ -239,6 +239,11 @@ function sampler(surface) {
       steady -= .028 * dorsal * smooth(-4, 24, a) * (.4 + 1.2 * noise(.2 * r + 5, .2 * a)) * net;
     }
     if (palmar > 0) steady -= .03 * palmar * smooth(.07, 0, abs(noise(.9 * r + 11, .13 * a) - .5)) * noise(.3 * r, .2 * a + 7);
+    // Between the lines the palm is a mesh of fine creases, and its colour is uneven.
+    if (palmar > 0) {
+      steady -= .016 * palmar * (.3 + 1.2 * noise(.15 * r + 3, .15 * a)) * cells(.62 * r + .5 * noise(.4 * r, .4 * a), .42 * a + .2 * r);
+      red += .5 * palmar * smooth(.45, .75, noise(.13 * r + 17, .13 * a + 5));
+    }
 
     // Pads, and the ridges on them.
     const last = chain[2];
@@ -257,7 +262,7 @@ function sampler(surface) {
     const v = q.dot(bed.y), side = n.dot(bed.z);
     if (side > 0 && v > bed.base - 6) {
       const d = max(0, outlines[digit](q.dot(bed.x), v)), rim = side * (1 - smooth(bed.edge - 2, bed.edge + 1, v));
-      dark += .34 * rim * exp(-((d / .4) ** 2));
+      dark += .16 * rim * exp(-((d / .4) ** 2));
       red += .3 * rim * exp(-(((d - .8) / 1.6) ** 2));
       // No creases on the thin skin that hugs the plate.
       const calm = 1 - rim * exp(-((d / 1.8) ** 4));
@@ -388,7 +393,7 @@ const vertexBody = /* glsl */`
   float slot = handSkin.z, low = floor(slot), palmar = fract(0.5 * handSkin.w) * 2.0, fade = floor(0.5 * handSkin.w) / 64.0;
   float bend = slot < 0.5 ? 0.0 : mix(handBend[int(low)], handBend[int(min(low + 1.0, ${SLOTS}.0 - 1.0))], slot - low);
   // Creases of the palm deepen as the hand closes. The back of a knuckle is pulled smooth.
-  float inside = 0.62 + 0.9 * smoothstep(0.1, 1.2, bend), outside = 1.1 - 1.02 * smoothstep(0.15, 1.1, bend);
+  float inside = 0.62 + 0.6 * smoothstep(0.1, 1.2, bend), outside = 1.1 - 0.72 * smoothstep(0.15, 1.1, bend);
   // The cords on the back sink in as the knuckles rise.
   float steady = 1.0 - 0.6 * (1.0 - palmar) * smoothstep(0.2, 1.1, bend);
   vHandSkin = vec4(handSkin.xy, slot < 0.5 ? 0.0 : steady * fade, mix(outside, inside, palmar));
@@ -441,15 +446,15 @@ if (vHandSkin.z > 0.0) {
   vec2 stain = texture2D(handRelief, vHandSkin.xy).ba * vHandSkin.z;
   stain.x *= clamp(vHandSkin.w, 0.0, 1.3);
   // Tight skin over a bent knuckle presses the blood away and looks paler.
-  float tight = smoothstep(0.55, 0.15, vHandSkin.w);
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.5, 0.45), stain.x) * mix(vec3(1.0), mix(vec3(1.05, 0.84, 0.82), vec3(1.16, 1.12, 1.06), tight), stain.y);
+  float tight = smoothstep(0.8, 0.42, vHandSkin.w);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.5, 0.45), stain.x) * mix(vec3(1.0), mix(vec3(1.05, 0.84, 0.82), vec3(1.08, 1.05, 1.02), tight), stain.y);
 }
 `;
 
 // The same weights as in the vertex shader, for renderers that move the surface.
 function strength(bend, part) {
   const palmar = part % 2, fade = floor(part / 2) / 64;
-  const inside = .62 + .9 * smooth(.1, 1.2, bend), outside = 1.1 - 1.02 * smooth(.15, 1.1, bend);
+  const inside = .62 + .6 * smooth(.1, 1.2, bend), outside = 1.1 - .72 * smooth(.15, 1.1, bend);
   return { steady: fade * (1 - .6 * (1 - palmar) * smooth(.2, 1.1, bend)), fold: outside + (inside - outside) * palmar };
 }
 
