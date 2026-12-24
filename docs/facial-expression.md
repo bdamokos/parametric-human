@@ -18,7 +18,6 @@ function poseAt(human, seconds, facePixels) {
     surfaceY: 0,
     morphs: f.expressions,
     joints: {
-      shoulder_l: { abduct: 13 }, shoulder_r: { abduct: 13 },
       head: { pitch: f.headNodDeg, tilt: f.headTiltDeg },
     },
     eyes: { yaw: f.gazeYawDeg, pitch: -f.gazePitchDeg },
