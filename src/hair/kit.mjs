@@ -429,7 +429,7 @@ export function openParting({ positions, triangles }, { centre, radii }, beside,
   for (const i of moved) seat(near(i).edge).toArray(positions, 3 * i);
 }
 // The follicles of a hairline `cover`, sparser along that line.
-export const partedCover = (cover, beside) => Object.assign(d => cover(d) * (.4 + .6 * smoothstep(beside(d), .008, .03)), cover);
+export const partedCover = (cover, beside) => Object.assign(d => cover(d) * (.55 + .45 * smoothstep(beside(d), .008, .03)), cover);
 
 // Where the hair meets the skin it thins out into fine, short baby hairs
 // instead of ending at the edge of the cap: along the brow and temples, down
