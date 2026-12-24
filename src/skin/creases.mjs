@@ -23,7 +23,7 @@ const SMILE = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.121, .
 // whole fold at once. There the triangles beside it are pressed unevenly, which
 // would break the line into pieces, so `by` alone says how far it opens.
 const PULLS = [
-  { path: SMILE, from: .62, to: .56, by: { smile: .1, expr_smile_duchenne: .12, expr_smile_social: .1, expr_laugh: .03, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
+  { path: SMILE, from: .62, to: .56, by: { smile: .08, expr_smile_duchenne: .09, expr_smile_social: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
   { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } },
 ];
 

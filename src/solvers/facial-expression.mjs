@@ -133,7 +133,7 @@ function displayAt(p, t) {
 
 // Parts of the face that a laugh, a yawn or a sigh moves each in its own way.
 const partOf = name => name === 'jaw_drop' ? 'jaw' : /^cheek_puff/.test(name) ? 'puff'
-  : /^(laugh|lid_tighten|nose_wrinkle|nostril_flare)$/.test(name) ? 'squeeze'
+  : name === 'lid_tighten' ? 'lids' : /^(laugh|nose_wrinkle|nostril_flare)$/.test(name) ? 'squeeze'
     : /^(lip_part|lower_lip_depress|upper_lip_raise)/.test(name) ? 'lips' : 'rest';
 
 // The left side leads in these scores. The seed can mirror the whole
@@ -160,7 +160,7 @@ const scores = {
   amused_smirk: pose(.49, { smile_duchenne: .12, smile_social_l: .71, smile_social_r: .05, dimpler_smirk_l: .28,
     brow_raise: .2, inner_brow_raise: .16, lid_tighten: .26 }, 1, 4, -3, -1, .85, .6),
   belly_laugh: pose(.32, { smile_duchenne: .98, laugh: .75, smile_social_l: .1, smile_social_r: .03,
-    jaw_drop: .5, neck_strain: .05 }, -3, 0, 3, -6, 1.5),
+    lid_tighten: 1, jaw_drop: .5, neck_strain: .05 }, -3, 0, 3, -6, 1.5),
   curious_quirk: pose(.48, { brow_raise: .56, inner_brow_raise: .54, upper_lid_raise: .2,
     lip_part: .2, dimpler_smirk_l: .12 }, 3, -5, 6, 1, .71, .96),
   startled_shock: pose(.15, { brow_raise: .58, inner_brow_raise: .6, upper_lid_raise: .82,
@@ -288,10 +288,10 @@ function evaluate(plan, elapsed, from) {
     fade += weight * ramp(.2, score.rise < .4 ? .2 + score.rise : SMILE, t);
     const late = ramp(0, score.rise, t - plan.stagger);
     release += weight * rise;
-    let envelope = 1, jaw = 1, puff = 1, squeeze, lips, nod = 0;
+    let envelope = 1, jaw = 1, puff = 1, squeeze, lids, lips, nod = 0;
     const gain = weight * intensity * rise;
     if (laughs[name]) {
-      const { pulse, voice, air, gasp, mirth } = sampleLaugh(t, key, laughs[name]);
+      const { pulse, voice, air, gasp, mirth, shut: squint } = sampleLaugh(t, key, laughs[name]);
       breathCue.laughPulse += gain * pulse;
       breathCue.laugh += gain;
       breathCue.laughAir += gain * air;
@@ -299,6 +299,7 @@ function evaluate(plan, elapsed, from) {
       // for the breath and sinks as the air runs out.
       envelope = .68 + .12 * mirth + .2 * pulse;
       squeeze = .35 + .45 * mirth + .9 * pulse;
+      lids = squint;
       lips = .45 + .35 * voice + .2 * pulse;
       jaw = .04 + .66 * voice + .3 * pulse + .34 * gasp;
       nod = (3 + 6 * mirth) * (1 - air) + 2.6 * pulse;
@@ -317,7 +318,7 @@ function evaluate(plan, elapsed, from) {
       // Air fills the cheeks, then the sigh empties them.
       puff = 1 - .9 * ramp(1.25, 2.1, t);
     }
-    const motion = { jaw, puff, squeeze: squeeze ?? envelope, lips: lips ?? envelope, rest: envelope };
+    const motion = { jaw, puff, squeeze: squeeze ?? envelope, lids: lids ?? envelope, lips: lips ?? envelope, rest: envelope };
     for (const { index, mirror, trailing, value, part } of score.weights) {
       const target = side < 0 ? mirror : index;
       const onset = trailing ? late : rise;

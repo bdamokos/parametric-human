@@ -77,7 +77,7 @@ While somebody smiles, an open jaw leaves the corners of the mouth up in the che
 human.setPose({ morphs: { expr_smile_duchenne: 1, expr_laugh: 1, expr_jaw_drop: .5 } });
 ```
 
-The scores `belly_laugh` and `nervous_laughter` laugh over time. After 0.6 s of smile and breath come groups of two to seven bursts, each group on one breath. The bursts come about five times a second, never quite evenly, and fade as the air runs out. The first group is the loudest. Every burst opens the jaw, lifts the cheeks, narrows the eyes and nods the head, and `breathCue.laughPulse` peaks with it, so a sound can follow. [Idle life](life.md) also shakes the shoulders and the trunk. `seed` chooses the groups.
+The scores `belly_laugh` and `nervous_laughter` laugh over time. After 0.6 s of smile and breath come groups of two to seven bursts, each group on one breath. The bursts come about five times a second, never quite evenly, and fade as the air runs out. The first group is the loudest. Every burst opens the jaw, lifts the cheeks, narrows the eyes and nods the head, and `breathCue.laughPulse` peaks with it, so a sound can follow. In the loudest groups the eyes stay shut for the first bursts. [Idle life](life.md) also shakes the shoulders and the trunk. `seed` chooses the groups.
 
 When the mood changes, a smile takes two seconds to leave the face. A startle, fear or anger wipes it off at once.
 
