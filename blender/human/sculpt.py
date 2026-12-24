@@ -29,7 +29,7 @@ PARTS = {
     'cheek': ((24, 44, -44, -26), (2.6, 6.4, 2.7), (2.8, 9.3, 3.9)),
     'side of the cheek': ((48, 62, -50, -20), (2, 2.8, 1.2), (2.2, 3.7, 1.6)),
     'bridge': ((0, 6, -20, 0), (0, .1, 0), (0, .4, .1)),
-    'wing of the nose': ((10, 16, -44, -34), (1.2, 2, -.7), (2, 4, -.9)),
+    'wing of the nose': ((10, 16, -44, -34), (.7, 2, -.7), (1.3, 4, -.9)),
     'fold, top': ((16, 22, -48, -38), (3.1, 5.2, -2.2), (3.8, 7.5, -3)),
     'fold, middle': ((22, 30, -58, -48), (5, 8.3, -5), (5, 9.6, -7)),
     'chin': ((0, 12, -92, -80), (0, 3, .2), None),
@@ -45,7 +45,7 @@ LIPS = {
     'laugh': dict(rise=6.6, gap=16.3, corner=(5.6, 7.4, 5.8), back=3.1, wide=.10, red=(.68, .95), thick=(.44, .85)),
 }
 FORMS = {'smile': 1., 'laugh': 1.5}
-LIDS = {'smile': 1.6, 'laugh': 3.4}
+LIDS = {'smile': 1.6, 'laugh': 3.7}
 
 
 def wall(q, hard):
@@ -56,6 +56,14 @@ def wall(q, hard):
         if at.any():
             out[i] = hard[at, 1].min()
     return out
+
+
+def behind(q, front, space):
+    """How far back the points q go to lie this far behind the skin `front`."""
+    gap = ((q[:, None, [0, 2]]-front[None][:, :, [0, 2]])**2).sum(axis=2)
+    w = 1/(gap+.3)**2
+    cover = (w@front[:, 1])/w.sum(axis=1)
+    return np.where(gap.min(axis=1) < 16, (cover+space-q[:, 1]).clip(0, 6), 0)
 
 
 class Sculptor:
@@ -108,7 +116,12 @@ class Sculptor:
         p, tri, n = self.face.p, self.face.tri, len(self.face.p)
         H, d = self.H, self.face.d
         eye = np.hypot(np.hypot(self.x-self.face.eye, self.y), self.z)
-        still = (self.z > 62*H) | (self.z < -132*H) | (self.y > 62) | ((eye < 22) & (self.y > -10)) | (d < -40)
+        centre = np.column_stack((self.face.side*self.face.eye, np.zeros((n, 2))))
+        # The pocket behind the lids faces the eye.
+        pocket = (eye < 26) & (((centre-p)*self.face.normal).sum(axis=1) > 0) & (self.y > -11)
+        self.skin &= ~pocket
+        self.pocket = pocket
+        still = (self.z > 62*H) | (self.z < -132*H) | (self.y > 62) | pocket | (d < -40)
         used = ~still
         ring = np.zeros(n, bool)
         for a, b in (self.face.edges.T, self.face.edges.T[::-1]):
@@ -176,7 +189,7 @@ class Sculptor:
         ring = np.flatnonzero((abs(face.d) < .6) & (face.p[:, 0] > -.5))
         angle = np.arctan2(face.up, abs(face.across))
         top = face.up > 0
-        edge, t = np.zeros_like(face.p), np.zeros(len(face.p))
+        edge = np.zeros_like(face.p)
         for half in (True, False):
             r = ring[(top[ring] == half) | (abs(face.across[ring]) > .995)]
             r = r[np.argsort(angle[r])]
@@ -210,7 +223,7 @@ class Sculptor:
         face, k = self.face, LIDS[pose]
         t = face.moves['expr_lid_tighten']
         low = self.z < 0
-        size = np.where(low, k, {'smile': 0., 'laugh': .5}[pose])
+        size = np.where(low, k, {'smile': 0., 'laugh': .8}[pose])
         wide = abs(self.x-face.eye)
         # Higher over the middle of the eye, so the lid makes an arch.
         move = t*(size*(1.25-.5*smooth(3, 12, wide)))[:, None]
@@ -230,10 +243,10 @@ class Sculptor:
         face, H, s = self.face, self.H, FORMS[pose]
         ball = np.exp(-(((self.x-face.eye-3*H)/(14*H))**2+((self.z+37*H)/(12*H))**2))
         roll = np.exp(-((self.x-face.eye)/(11*H))**2-((self.z+10*H)/(2.6*H))**2)
-        fade = smooth(0, .12, self.along)*smooth(1, .62, self.along)
+        fade = smooth(.06, .3, self.along)*smooth(1, .62, self.along)
         bank = smooth(0, 7, self.off)*smooth(26, 9, self.off)*fade
         groove = np.exp(-(self.off/4.2)**2)*fade
-        return s*(2.4*ball+.4*roll+1.2*bank-1.3*groove)*self.skin
+        return s*(2.4*ball+.25*roll+1.2*bank-1.3*groove)*self.skin
 
     def clear(self, u, pose):
         """Keep the skin in front of the gums and the lining between the two."""
@@ -249,18 +262,21 @@ class Sculptor:
             push = np.zeros(len(p))
             push[skin] = np.where(np.isfinite(short), short.clip(0), 0)
             a, b = face.edges.T
-            for _ in range(4):
+            for _ in range(9):
                 wide = push.copy()
-                np.maximum.at(wide, a, .75*push[b])
-                np.maximum.at(wide, b, .75*push[a])
-                push = np.where(near & half & (face.d > 3), wide, 0)
-            u[:, 1] -= push
+                np.maximum.at(wide, a, 0.9*push[b])
+                np.maximum.at(wide, b, 0.9*push[a])
+                push = np.where(near & half & (face.d > -9), wide, 0)
+            u[:, 1] -= face.even(push, near & half & (face.d > -9), 6)
             inner = np.flatnonzero(near & half & (face.d < -9) & (face.d > -50) & (self.y < 0))
-            q, front = p[inner]+u[inner], p[skin]+u[skin]
-            gap = ((q[:, None, [0, 2]]-front[None][:, :, [0, 2]])**2).sum(axis=2)
-            w = 1/(gap+.3)**2
-            cover = (w@front[:, 1])/w.sum(axis=1)
-            u[inner, 1] += np.where(gap.min(axis=1) < 16, (cover+1.2-q[:, 1]).clip(0, 6), 0)
+            u[inner, 1] += behind(p[inner]+u[inner], p[skin]+u[skin], 1.2)
+        # The skin of the lids lies on the eye, and the pocket behind them.
+        lid = np.flatnonzero(self.skin & (self.y < -3) & (abs(self.x-face.eye) < 16) & (abs(self.z) < 20))
+        q = p[lid]+u[lid]
+        ball = (face.ball+.5)**2-(abs(q[:, 0])-face.eye)**2-q[:, 2]**2
+        u[lid, 1] -= np.where(ball > 0, (q[:, 1]+np.sqrt(ball.clip(0))).clip(0), 0)
+        inner = np.flatnonzero(self.pocket & (self.z < -5) & (self.y < 2))
+        u[inner, 1] += behind(p[inner]+u[inner], p[lid]+u[lid], 1)
         return u
 
     def pose(self, pose):
@@ -283,22 +299,21 @@ class Sculptor:
                 if len(ids):
                     total = np.zeros(3) if aim is None else np.array([s*aim[0], -aim[2], aim[1]])*H
                     share = self.area[ids]/self.area[ids].sum()
-                    own = share@(form if aim is None or 'chin' in str(aim) else base)[ids]
-                    if box[2] < -74 and pose == 'laugh':
-                        own = share@form[ids]
+                    # In a laugh the parts of the chin are measured from the open jaw.
+                    own = share@(form if box[2] < -74 else base)[ids]
                     parts.append((ids, total-own, 3.))
         # The skin between nose and lip loses most of its own shape.
         lip = smooth(1, -3, self.off)*smooth(38, 30, face.d)*(face.up > .1)*(self.z < -40*H)*self.skin*(self.front > .3)
-        shape = -self.bend(form+jaw)*0-(.7*lip)[:, None]*self.bend(face.p)
-        crease = np.exp(-(self.off/3)**2)*smooth(0, .1, self.along)*smooth(1, .6, self.along)*self.skin
+        shape = -(.7*lip)[:, None]*self.bend(face.p)
+        crease = np.exp(-(self.off/3)**2)*smooth(.04, .25, self.along)*smooth(1, .6, self.along)*self.skin
         soft = 1-.93*crease
         u = self.solve(given, hold, parts, shape, soft)+base
         # Where the cheek meets the lid and the lip the skin rounds off its bends.
-        under = smooth(-7*H, -9.5*H, self.z)*smooth(-24*H, -17*H, self.z)*smooth(10*H, 16*H, self.x)*smooth(56*H, 46*H, self.x)
+        under = smooth(-6*H, -8*H, self.z)*smooth(-24*H, -17*H, self.z)*smooth(10*H, 16*H, self.x)*smooth(60*H, 50*H, self.x)
         beside = .5*np.exp(-(self.off/8)**2)*smooth(.35, .55, self.along)
         share = np.maximum(under, beside)*(self.skin & (self.front > 0) & ~hold & self.used)
         u += face.even(face.p+u, share, 6)-face.p-u
-        u += face.even(face.p+u, under*share, 6)-face.p-u
+        u += face.even(face.p+u, under*share, 8)-face.p-u
         return self.even_sides(self.clear(self.even_sides(u), pose))
 
 
