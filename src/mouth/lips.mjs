@@ -289,15 +289,15 @@ export function solveLips(level, weights, jaw, maps) {
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
   }
-  // The upper lip arches over a round opening, or its edge would stay a straight line.
+  // The upper lip arches over a round opening, or its edge would stay a straight line:
+  // both lips sink beside the middle, the upper one more.
   const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
   if (arch) for (let j = 0; j < COLUMNS; j++) {
-    const b = beside(j), bend = max(-.8 * open[j], arch * (1 - 1.5 * smooth(.1, .75, b)) * smooth(1, .65, b));
-    // The lower lip follows it, so the opening stays small.
-    const rise = min(.7 * arch, .5 * (open[j] + bend)) * smooth(1, .65, b);
+    const b = beside(j), bend = arch * (.35 - 1.5 * smooth(.1, .75, b)) * smooth(1, .65, b);
+    const less = min(.5 * open[j], .4 * max(0, -bend));
     up[0][j] += bend;
-    up[1][j] += rise;
-    open[j] += bend - rise;
+    up[1][j] += bend + less;
+    open[j] -= less;
   }
   const calm = close.map((v, j) => max(v, .25 * (close[j - 1] ?? v) + .5 * v + .25 * (close[j + 1] ?? v)));
   for (let j = 0; j < COLUMNS; j++) {
