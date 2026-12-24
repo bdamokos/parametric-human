@@ -838,6 +838,7 @@ export default {
       "planDining",
       "planManipulation",
       "createPhoneInteraction",
+      "createPocketHands",
       "samplePhoneGesture",
       "gripTarget",
       "planHandTransition",

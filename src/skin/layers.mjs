@@ -148,8 +148,11 @@ export function vertexPaint({ points, normals }, items, colour, tint, filter) {
 
 const code = (x, span) => round(127.5 + 127.5 * max(-1, min(1, x / span)));
 
-/** The picture for the shader: colour and gloss in the even layers, slopes and lost pores in the odd ones. */
-export function layerTexture({ windows, scan }, width) {
+/**
+ * The picture for the shader: colour and gloss in the even layers, slopes and lost
+ * pores in the odd ones. `raise` makes up for shadows that only a finer level casts.
+ */
+export function layerTexture({ windows, scan }, width, raise = 1) {
   const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), seen = new Uint8Array(texels);
   windows.forEach((window, part) => {
     const first = 8 * texels * part, second = first + 4 * texels, span = 2 * window.size / width * SLOPE;
@@ -167,7 +170,7 @@ export function layerTexture({ windows, scan }, width) {
       data[o + 2] = round(255 * max(0, min(1, out[2])));
       data[o + 3] = code(out[4], 1);
       data[second + 4 * i + 2] = round(255 * max(0, min(1, out[5])));
-      height[i] = out[3];
+      height[i] = raise * out[3];
     });
     for (let j = 0; j < width; j++) for (let i = 0; i < width; i++) {
       const o = j * width + i;

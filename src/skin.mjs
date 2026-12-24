@@ -16,7 +16,7 @@ import { skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
 import { pigments, veinTint } from './skin/tone.mjs';
 import { layerTexture, skinLayers, skinSurface, vertexPaint } from './skin/layers.mjs';
-import { baldness, bareSpots, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
+import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
 import { paintVeins } from './skin/veins.mjs';
@@ -111,15 +111,16 @@ export function installSkin(figure, { traits: given, identity, years }) {
   // Plasters copy the finished body, so they wait for the first pose.
   const strips = covers ? bodies.map(mesh => ({ mesh, rest: [...mesh.morphTargetInfluences ?? []], list: plasters(skinSurface(mesh, skeleton), traits.marks, traits.seed) })) : [];
   const cover = () => {
-    for (const { mesh, rest, list } of strips.splice(0)) lod.forEach((level, k) => level.includes(mesh) && list.forEach(({ mark, frame }) => {
-      const strip = plaster(mesh, frame, mark, rest, k ? .0014 : .0007);
-      if (!strip) return;
-      level.push(strip);
+    for (const { mesh, rest, list } of strips.splice(0)) for (const { mark, frame } of list) {
+      const strip = plaster(mesh, frame, mark, rest, lod[0].includes(mesh) ? .0007 : .0014);
+      if (!strip) continue;
+      strip.visible = mesh.visible;
+      for (const level of lod) if (level.includes(mesh)) level.push(strip);
       cleanup.push(() => {
         strip.geometry.dispose();
         strip.material.dispose();
       });
-    }));
+    }
   };
   if (!mapped) {
     for (const mesh of bodies) {
@@ -152,7 +153,7 @@ export function installSkin(figure, { traits: given, identity, years }) {
     skinStrain: { value: null }, skinWork: { value: null }, skinTargets: { value: 0 }, skinGradient: { value: 1 },
   };
   const rich = [];
-  let bald = null;
+  let bald = null, white = null;
   for (const mesh of bodies) {
     const { position, uv } = mesh.geometry.attributes;
     const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines.neck });
@@ -183,12 +184,13 @@ export function installSkin(figure, { traits: given, identity, years }) {
       skinGrain: { value: fine ? grainTile().slopes : null }, skinPits: { value: fine ? grainTile().pits : null }, skinGradient: { value: maps.gradient } };
     const { material } = mesh, body = marked || spots.length || drawn > .02 ? skinSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots)] : [];
     const layers = body && skinLayers(body, [...items, ...veins(body, drawn, traits.seed, identity, years?.hands)]);
-    bald ??= body && baldness(body, items, position);
+    bald ??= body && hairTest(body, items, position, 'bald');
+    white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
       const picture = { value: null }, size = fine ? 512 : 256;
       // Painted when the figure is first drawn.
       Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { value: layers.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
-        skinOwn: { get value() { return picture.value ??= layerTexture(layers, size); } } });
+        skinOwn: { get value() { return picture.value ??= layerTexture(layers, size, fine ? 1 : 1.8); } } });
       cleanup.push(() => picture.value?.dispose());
     }
     // The body is closed, so its inside is never in view.
@@ -212,8 +214,8 @@ export function installSkin(figure, { traits: given, identity, years }) {
   const flow = { blush: 0, heat: 0, pallor: 0 };
   return {
     traits, tone, uniforms,
-    /** Whether a scar keeps hair away from a point, or null without scars. */
-    bald,
+    /** Whether a scar keeps hair away from a point, and whether hairs have lost their colour there, or null. */
+    bald, white,
     /** Strain per vertex of the finest body: pressure across the two layers of creases, and the change of area. */
     strain: () => rich.map(({ mesh, table }) => sumStrain(table, mesh.morphTargetInfluences)),
     update(entry) {
@@ -231,7 +233,8 @@ export function installSkin(figure, { traits: given, identity, years }) {
 function veins(surface, amount, seed, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0 }, old = 0) {
   if (amount <= .02) return [];
   const lean = Math.max(.15, Math.min(1.5, 1 - .8 * weight - .5 * body_fat_soft + .35 * Math.max(muscle, muscle_upper) + .35 * old));
-  return paintVeins(surface, { amount, seed, raise: .85 * amount * lean });
+  // Fat blurs their colour too, though the largest still show through.
+  return paintVeins(surface, { amount, seed, raise: .85 * amount * lean, clear: Math.min(1, .25 + .75 * lean) });
 }
 
 // What only a path tracer can use, made when an exporter asks for it.
