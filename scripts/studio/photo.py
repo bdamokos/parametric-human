@@ -253,7 +253,7 @@ def respond(light, seed=0, grain=1):
     taken = np.where(least < .04, (least.clip(0)/6.25)**.5-least, .04)
     light = light+.65*(taken*np.clip((.3-level)/.24, 0, 1))[..., None]
     # As strong to the eye on dark cloth as on a bright road.
-    amount = grain*(.032+.014*np.exp(-level/.06))
+    amount = grain*(.016+.007*np.exp(-level/.06))
     return (light*2**(noise*amount[..., None])).astype(np.float32)
 
 
