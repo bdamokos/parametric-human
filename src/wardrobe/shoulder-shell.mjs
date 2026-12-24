@@ -1,7 +1,10 @@
 // The cloth from the neck to the middle of the upper arm and down the side of
 // the body, solved as one sheet while the arm is raised. It keeps its length:
 // the side panel is drawn up, the armpit stretches into a web, and what is
-// spare above the shoulder stands up in rolls beside the neck.
+// spare above the shoulder stands up in rolls beside the neck. The order of its
+// sums is part of the result, as in lap-solver.mjs, and all of the solver is one
+// function that a worker can be made of.
+import { crewOf } from '../shared/crew.mjs';
 
 // How a cloth takes a raised arm. Lengths are in metres.
 //
@@ -65,7 +68,13 @@ function shoulderWork() {
     };
   }
 
+  // Some points of a list, and what joints some vertices hang on.
   const pick = (from, ids) => Float64Array.from({ length: 3 * ids.length }, (_, k) => from[3 * ids[floor(k / 3)] + k % 3]);
+
+  const held = ({ skinIndex, skinWeight }, ids) => {
+    const own = ({ array }) => ({ array: array.constructor.from({ length: 4 * ids.length }, (_, k) => array[4 * ids[floor(k / 4)] + k % 4]) });
+    return { skinIndex: own(skinIndex), skinWeight: own(skinWeight) };
+  };
 
   // Neighbours of each vertex, by the edges of the faces.
   function around(index, count) {
@@ -115,7 +124,7 @@ function shoulderWork() {
     return { edges: taut.length / 2, ends: Uint32Array.from(all.filter((_, n) => n % 2 === 0).flat()), limits: Float64Array.from(all.filter((_, n) => n % 2).flat()) };
   }
 
-  // points are the cut in the chest's axes, hold how firmly each stitch stays
+  // points are the cut in the chest's axes, skin the joints they hang on, hold how firmly each stitch stays
   // where skinning alone would put it, collar how near it is to the neckline,
   // body the skin it was cut over, lift how much of the rise of the armpit each
   // stitch of the side panel shares, worn the room for what is under it, and
@@ -123,7 +132,8 @@ function shoulderWork() {
   // patches lists the stitches under each crest or pocket, which stiffens them.
   function shoulderShell({ points, patches, index, skin, hold, collar, lift, worn, high, sleeve, body, fabric }) {
     // A stitch that is held yields less to its neighbours.
-    const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
+    const count = points.length, size = count / 3, carry = skinned(skin, [...hold.keys()]), flesh = skinned(body.skin, Array.from({ length: body.points.length / 3 }, (_, n) => n));
+    const free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
     const { edges, ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
     // Pair each stitch with the skin under it, and keep the room it was cut
     // with up to the thickness of its layers.
@@ -250,10 +260,10 @@ function shoulderWork() {
       // The arm and the skin some part of the way up.
       function pose(part) {
         const frames = path(part);
-        skin(frames, points, home);
+        carry(frames, points, home);
         settle(home);
-        body.skin(frames, body.points, wall);
-        body.skin(frames, body.normals, out, true);
+        flesh(frames, body.points, wall);
+        flesh(frames, body.normals, out, true);
         for (let q = 0; q < out.length; q += 3) { const l = 1 / (hypot(out[q], out[q + 1], out[q + 2]) || 1); out[q] *= l; out[q + 1] *= l; out[q + 2] *= l; }
       }
       // How far the armpit has come up.
@@ -449,6 +459,14 @@ function shoulderWork() {
     }
     return out;
   }
-  return { around, face, pick, raise, shoulderShell, skinned };
+  // One turn of the arm in one go, with the joints at each step of the way.
+  function solve({ sheet, frames }) {
+    const turn = shoulderShell(sheet)(part => frames[part * raise - 1]);
+    let step;
+    do step = turn.next(); while (!step.done);
+    return step.value;
+  }
+  return { around, face, held, pick, raise, shoulderShell, skinned, solve };
 }
-export const { around, face, pick, shoulderShell, skinned } = shoulderWork();
+export const { around, face, held, pick, raise, shoulderShell, skinned } = shoulderWork();
+export const shoulderCrew = crewOf(shoulderWork);
