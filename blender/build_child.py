@@ -99,9 +99,6 @@ def shrink(ctx, factor):
 FACE_DROP = .062   # from the eye to the corner of the mouth of the adult bases
 CALM_LIDS = .09    # share of a blink in the open eye
 LIP_RED = .55, .9  # of an adult's, at 2 and at 13 years
-# Above the middle of resting lips, in millimetres at 2 and at 13 years: a level mouth in
-# a round face looks sulky.
-CORNERS = 1.2, .8
 # A small round face needs less of an adult's smile, or its cheeks bulge beside
 # the mouth. Shares at 2, 13 and 18 years.
 SMILE = .4, .75, 1
@@ -121,7 +118,6 @@ def soften(age):
         setattr(smile, name, share*getattr(smile, name))
     skin.LIPS = float(np.interp(age, (2, 13), LIP_RED))
     smile.START = .45
-    lips.DROOP = -float(np.interp(age, (2, 13), CORNERS))
 
 
 def scaled(value, factor):
@@ -160,9 +156,11 @@ def build(age, out, *, assets, quality, outfits):
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     face.spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, float(np.interp(float(age), (2, 7, 16), (1, .8, 0))))
-    ctx.rest = lids.rest(ctx.rest, ctx.expression, CALM_LIDS)
+    # A level mouth looks sulky in a round face: children rest with the trace of a smile
+    # that the smiles start from.
+    ctx.rest = lids.rest(smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.expression, CALM_LIDS)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
-    turns = whole.draw(source, ctx.rest, smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
+    turns = whole.draw(source, ctx.rest, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)
     for side in 'lr':
