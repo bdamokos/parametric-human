@@ -45,7 +45,7 @@ LIPS = {
     'laugh': dict(rise=6.6, gap=16.3, corner=(5.6, 7.4, 5.8), back=3.1, wide=.10, red=(.68, .95), thick=(.44, .85)),
 }
 FORMS = {'smile': 1., 'laugh': 1.5}
-LIDS = {'smile': 1.6, 'laugh': 3.7}
+LIDS = {'smile': 1.6, 'laugh': 3.4}
 
 
 class Sculptor:
@@ -183,7 +183,7 @@ class Sculptor:
         rear = v['back']*H+np.where(top, 0, jaw)
         e = edge.copy()
         e[:, 0] = edge[:, 0]*(1+v['wide']+(out/self.xc-v['wide'])*t**2)
-        e[:, 2] += lift+(up-lift)*np.where(top, t**2.6, 1-(1-t**2.2)**.62)
+        e[:, 2] += lift+(up-lift)*np.where(top, t**3.2, 1-(1-t**2.2)**.62)
         e[:, 1] += rear+(back-rear)*t**2
         off = np.column_stack((self.x, self.y, self.z))-edge
         k = smooth(1, .8, t)
@@ -201,11 +201,13 @@ class Sculptor:
         t = face.moves['expr_lid_tighten']
         low = self.z < 0
         size = np.where(low, k, {'smile': 0., 'laugh': .5}[pose])
-        move = t*size[:, None]
+        wide = abs(self.x-face.eye)
+        # Higher over the middle of the eye, so the lid makes an arch.
+        move = t*(size*(1.25-.5*smooth(3, 12, wide)))[:, None]
         r = np.hypot(self.y, self.z)
         z = self.z+move[:, 2]
         slide = -np.sqrt((r*r-z*z).clip(1))-self.y
-        move[:, 1] = np.where((r < 17) & (abs(move[:, 2]) > .01) & (self.y < -8), slide, move[:, 1])
+        move[:, 1] = move[:, 1]+np.where((r < 17) & (abs(move[:, 2]) > .01) & (self.y < -8), slide-move[:, 1], 0)*smooth(11, 5, wide)
         return move, (np.linalg.norm(t, axis=1) > .3) & (self.z > -self.rim(face)) & (self.z < 8)
 
     def rim(self, face):
@@ -216,12 +218,12 @@ class Sculptor:
     def forms(self, pose):
         """What lies on the moved skin, along its normal."""
         face, H, s = self.face, self.H, FORMS[pose]
-        ball = np.exp(-(((self.x-face.eye-3*H)/(13*H))**2+((self.z+32*H)/(11*H))**2))
+        ball = np.exp(-(((self.x-face.eye-3*H)/(13*H))**2+((self.z+33*H)/(11*H))**2))
         roll = np.exp(-((self.x-face.eye)/(11*H))**2-((self.z+10*H)/(2.6*H))**2)
         fade = smooth(0, .12, self.along)*smooth(1, .62, self.along)
         bank = smooth(0, 7, self.off)*smooth(26, 9, self.off)*fade
-        groove = np.exp(-(self.off/3.2)**2)*fade
-        return s*(2.2*ball+.9*roll+1.3*bank-1.5*groove)*self.skin
+        groove = np.exp(-(self.off/4.2)**2)*fade
+        return s*(2*ball+.5*roll+1.3*bank-1.1*groove)*self.skin
 
     def pose(self, pose):
         face, H = self.face, self.H
@@ -252,7 +254,13 @@ class Sculptor:
         shape = -self.bend(form+jaw)*0-(.7*lip)[:, None]*self.bend(face.p)
         crease = np.exp(-(self.off/3)**2)*smooth(0, .1, self.along)*smooth(1, .6, self.along)*self.skin
         soft = 1-.93*crease
-        return self.even_sides(self.solve(given, hold, parts, shape, soft)+base)
+        u = self.solve(given, hold, parts, shape, soft)+base
+        # Where the cheek meets the lid and the lip the skin rounds off its bends.
+        under = smooth(-7*H, -9.5*H, self.z)*smooth(-24*H, -17*H, self.z)*smooth(10*H, 16*H, self.x)*smooth(56*H, 46*H, self.x)
+        beside = .5*np.exp(-(self.off/8)**2)*smooth(.1, .3, self.along)*(self.z < -40*H)
+        share = np.maximum(under, beside)*(self.skin & (self.front > 0) & ~hold & self.used)
+        u += face.even(face.p+u, share, 6)-face.p-u
+        return self.even_sides(u)
 
 
 def poses(face):
