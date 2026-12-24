@@ -4,6 +4,7 @@ import { asymmetryOf } from '../population/faces.mjs';
 import { createRandom, normalPoint } from '../population/math.mjs';
 import { statures } from './stature-data.mjs';
 import survey from './survey-data.mjs';
+import { loses, toothPlaces } from './teeth.mjs';
 import { youngFace } from './traits.mjs';
 
 export const statureRegions = Object.freeze(Object.keys(statures));
@@ -106,9 +107,12 @@ export function drawChild(random, { ages = [3.5, oldest], sex, region = 'western
   const top = pick(outfit === 'jacket' ? JACKETS : TOPS, u[7]), colors = { top, bottom: pick(BOTTOMS[outfit], u[8]) };
   if (outfit !== 'jacket') colors.trim = top;
   const features = createRandom(Math.floor(u[13] * 4294967296));
-  return { sex: gender, age, dimensions: { stature }, child: { base: childBase(age), outfit, colors,
+  const base = childBase(age), face = drawFace(features), asymmetry = asymmetryOf(gender, age, features);
+  // Between six and eleven every third child has a gap in the front row.
+  const gap = features(), lostTooth = loses(+base) && gap < .34 ? toothPlaces[Math.floor(gap / .34 * 4)] : null;
+  return { sex: gender, age, dimensions: { stature }, child: { base, outfit, colors,
     hair: { id: pick(STYLES[gender][coiled ? 'coiled' : 'straight'], u[9]), color: pick(colours.hair, u[10]) },
-    skinHex: pick(colours.skin, u[11]), irisHex: pick(colours.eyes, u[12]), face: drawFace(features), asymmetry: asymmetryOf(gender, age, features) } };
+    skinHex: pick(colours.skin, u[11]), irisHex: pick(colours.eyes, u[12]), face, asymmetry, lostTooth } };
 }
 
 // Options of assembleChild for a child that was drawn. Load the base of the age

@@ -108,6 +108,24 @@ test('the brows of a child at rest rise from the nose to the arch', { skip: with
   child.dispose();
 });
 
+test('a lost tooth leaves one gap, on its own side of its own jaw', { skip: without(7) }, async () => {
+  const base = await loadChild(file(7)), whole = assembleChild(base);
+  for (const lostTooth of ['upper_left', 'lower_right']) {
+    const child = assembleChild(base, { lostTooth });
+    for (const [level, name] of [[0, 'Human_teeth'], [1, 'Human_mouth']]) {
+      const [before, after] = [whole, child].map(figure => figure.lod[level].find(mesh => mesh.material.name === name));
+      const { index: all, attributes: { position, skinIndex } } = before.geometry, { index: left } = after.geometry;
+      const kept = new Set(left.array), gone = [...new Set(all.array)].filter(i => !kept.has(i));
+      assert.ok(gone.length && gone.length < (level ? 30 : position.count / 20), name + ' loses ' + gone.length + ' points');
+      const bones = before.skeleton.bones;
+      assert.ok(gone.every(i => position.getX(i) > 0 === lostTooth.endsWith('left') && (bones[skinIndex.getX(i)].name === 'jaw') === lostTooth.startsWith('lower')), name + ' loses another tooth');
+    }
+    child.dispose();
+  }
+  whole.dispose();
+  assert.throws(() => assembleChild(base, { lostTooth: 'left' }), /lostTooth/);
+});
+
 test('a child and an adult walk hand in hand', { skip: without(7) || without(10) }, async () => {
   const left = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pose: { surfaceY: 0 } });
   const right = assembleChild(await loadChild(file(7)), { pose: { surfaceY: 0 } });

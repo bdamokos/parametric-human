@@ -10,6 +10,7 @@ import { textile } from '../wardrobe/textiles.mjs';
 import { CALM, applyCalm } from './face.mjs';
 import { childStature } from './sample.mjs';
 import survey from './survey-data.mjs';
+import { loses, loseTooth, toothPlaces } from './teeth.mjs';
 import { youngFace } from './traits.mjs';
 
 export { measureChild, pressButton } from './reach.mjs';
@@ -53,7 +54,7 @@ function childMeta(base) {
 
 // One child of the age of the base. `stature` in metres scales the whole figure
 // and defaults to today's mean in high-income western countries.
-export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop', stature, skin, face, ...recipe } = {}, options = {}) {
+export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop', stature, skin, face, lostTooth = null, ...recipe } = {}, options = {}) {
   const { scene, meta } = childMeta(base);
   for (const name of ['wardrobe', 'morphs', 'build', 'age', 'accessories']) {
     if (recipe[name] !== undefined) throw new RangeError('A child figure takes no ' + name);
@@ -72,6 +73,9 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
   const mean = meta.nativeHeight, height = finite(stature ?? childStature(Math.max(meta.age, 2.5)), 'stature');
   if (Math.abs(height / mean - 1) > .25) throw new RangeError('Expected a stature within 25% of ' + mean + ' m for this age');
 
+  if (lostTooth !== null && !toothPlaces.includes(lostTooth)) throw new RangeError('Expected lostTooth as one of ' + toothPlaces.join(', '));
+  if (lostTooth !== null && !loses(meta.age)) throw new RangeError('Only the bases of 7 and 10 lose a tooth');
+
   // Only the chosen outfit goes on.
   const dressed = scene.clone();
   const spare = [];
@@ -80,6 +84,11 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
     if (found && found[1] !== outfit && !spare.includes(object.parent)) spare.push(object);
   });
   for (const object of spare) object.removeFromParent();
+
+  const resources = [];
+  if (lostTooth) dressed.traverse(object => {
+    if (/^LOD0_teeth|^LOD1_mouth/.test(object.name) && object.isMesh) resources.push(object.geometry = loseTooth(object, meta.age, lostTooth));
+  });
 
   const registry = { variant: () => meta.variant, get: () => ({ stage: 'child' }) };
   const library = {
@@ -92,7 +101,7 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
     },
   };
   const figure = assembleFigure('child', dressed, { ...recipe, hair, face: { ...youngFace, ...face }, skin: { ...youngSkin(meta.age), ...skin }, heightScale: height / mean }, { ...options, registry, library });
-  const resources = [], simple = !figure.atLeast('cloth', 'woven');
+  const simple = !figure.atLeast('cloth', 'woven');
   const materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
     const slot = /^Garment_(\w+)$/.exec(mesh.material.name)?.[1];
