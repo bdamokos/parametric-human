@@ -399,6 +399,47 @@ test('a hand held up above the waist does not freeze there', () => {
   }
 });
 
+test('a hand with nothing to do goes to rest and does not wait beside the hip', () => {
+  const step = 1 / 12;
+  let parked = 0, minutes = 0;
+  for (const seed of seeds) {
+    const plan = monologue(seed);
+    minutes += (plan.to - plan.from) / 60;
+    for (const [side, other] of [['l', 'r'], ['r', 'l']]) {
+      let time = 0;
+      for (let t = plan.from; t < plan.to; t += step) {
+        const { [side]: hand, [other]: mate } = sampleConversation(plan, 'a', t).hands;
+        const low = hand?.share > .9 && (hand.pose[1] < -.64 || (hand.pose[1] < -.53 && hand.pose[0] > -.03));
+        // Two hands together in front of the waist are at ease.
+        const together = low && mate?.share > .9 && Math.abs(mate.pose[1] - hand.pose[1]) < .12 && Math.max(hand.pose[0], mate.pose[0]) < -.1;
+        time = low && !together ? time + step : 0;
+        if (time > .7) parked += step;
+      }
+    }
+  }
+  assert.ok(parked / minutes < 4.5, (parked / minutes).toFixed(1) + ' s a minute');
+});
+
+test('hands of two people who stand close stay on their own side of the middle', () => {
+  const metres = .95, half = metres / 2;
+  for (const seed of seeds) {
+    const plan = planConversation({ seed, participants: [
+      { id: 'a', size: 1.4, rate: 50, mark: { x: -half, z: 0 } }, { id: 'b', size: 1.4, rate: 50, mark: { x: half, z: 0 } },
+    ], turns: [{ speaker: 'a', at: 1, words: minute }, { speaker: 'b', at: 1.4, words: minute }] });
+    for (const [id, way] of [['a', 1], ['b', -1]]) {
+      const { yaw } = plan.participants[id].root;
+      for (let t = plan.from; t < plan.to; t += .1) for (const [side, sign] of [['l', 1], ['r', -1]]) {
+        const hand = sampleConversation(plan, id, t).hands[side];
+        if (!hand) continue;
+        // Shoulders .35 m apart, arms of .54 m and .18 m from the wrist to the fingertips.
+        const across = sign * (.175 + .54 * hand.pose[0]), ahead = .54 * hand.pose[2];
+        const reach = hand.share * (way * (across * Math.cos(yaw) + ahead * Math.sin(yaw)) + .18);
+        assert.ok(reach < half, id + ' reaches ' + reach.toFixed(2) + ' m at ' + t.toFixed(1));
+      }
+    }
+  }
+});
+
 test('wrists and elbows of a figure keep to that speed, standing and seated', t => {
   const human = assembleHuman(syntheticHuman(), { level: 'live' }), fps = 60;
   t.after(() => human.dispose());
@@ -477,4 +518,14 @@ test('gestures leave a quiet stretch alone', () => {
   }
   assert.ok(busy);
   assert.throws(() => claimConversation(createChannelMixer(), plan, 'a', { rig, quiet: [{ from: 2, to: 1 }] }), RangeError);
+});
+
+test('misspelled fields throw', () => {
+  const turns = [{ speaker: 'a', words }], people = [{ id: 'a' }];
+  for (const change of [{ sede: 1 }, { participants: [{ id: 'a', handed: 'l' }] }, { turns: [{ ...turns[0], adressee: 'a' }] },
+    { turns: [{ ...turns[0], cues: [{ kind: 'beat', t: .4, side: 'l' }] }] }]) {
+    assert.throws(() => planConversation({ participants: people, turns, ...change }), /^RangeError: Unknown /);
+  }
+  const plan = planConversation({ participants: people, turns });
+  assert.throws(() => claimConversation(createChannelMixer(), plan, 'a', { rigg: {} }), /^RangeError: Unknown /);
 });

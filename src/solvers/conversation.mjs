@@ -1,3 +1,4 @@
+import { expectOptions } from '../shared/options.mjs';
 import { GESTURE_FORMS, handShare, planHands, sampleHand, spanAt } from './conversation-gesture.mjs';
 import { conversationEase, finiteTime, lastAt, randomOf, turnTiming, unit } from './conversation-timing.mjs';
 import { planFacialExpression, sampleFacialExpression } from './facial-expression.mjs';
@@ -7,7 +8,7 @@ const REPLIES = new Set(['agree', 'disagree', 'neutral', 'none']);
 const SIDES = ['l', 'r'];
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const order = (a, b) => a.from - b.from;
-export const conversationLookahead = 1.8;
+export const conversationLookahead = 1.9;
 
 // One change of value, and one that comes back.
 const rise = (t, from, peak) => conversationEase((t - from) / (peak - from));
@@ -21,13 +22,14 @@ function point(value) {
 }
 
 function participant(input, seed) {
+  expectOptions(input, ['id', 'eye', 'mark', 'hand', 'occupied', 'countFrom', 'rate', 'size', 'responsive', 'rest'], 'field of a participant');
   const { id, eye, mark, occupied = [], countFrom = 'thumb', rest } = input;
   if (typeof id !== 'string' || !id) throw new TypeError('Expected a participant id');
   if (!occupied.every(side => SIDES.includes(side))) throw new RangeError('Expected occupied sides l or r');
   if (!['thumb', 'index', 'pinky'].includes(countFrom)) throw new RangeError('Unknown finger counting style');
   const random = randomOf(seed, id, 'style');
   const hand = input.hand ?? (random() < .85 ? 'r' : 'l');
-  const rate = input.rate ?? 24 + 14 * random(), size = input.size ?? .76 + .46 * random();
+  const rate = input.rate ?? 28 + 14 * random(), size = input.size ?? .76 + .46 * random();
   const responsive = unit(input.responsive ?? .48 + .34 * random(), 'Responsiveness');
   if (!SIDES.includes(hand)) throw new RangeError('Expected preferred hand l or r');
   if (!Number.isFinite(rate) || rate < 0 || rate > 60) throw new RangeError('Gesture rate must be in [0, 60]');
@@ -44,6 +46,18 @@ function participant(input, seed) {
     id, eye: eye === undefined ? undefined : point(eye), root, hand, occupied: [...occupied], countFrom, rate, size, responsive, clasped,
     turns: [], gestures: [], hands: { l: [], r: [] }, emphasis: [], posture: [], responses: [], breaths: [], looks: [], blinks: [], rests: [],
   };
+}
+
+// How far a person can reach out before the hands meet somebody else's: half
+// the way to the nearest other person, and the direction of that person.
+function roomOf(person, people) {
+  const { root } = person;
+  let nearest;
+  for (const other of people) if (root && other !== person && other.root) {
+    const x = other.root.x - root.x, z = other.root.z - root.z, metres = .5 * Math.hypot(x, z);
+    if (!nearest || metres < nearest.metres) nearest = { metres, towards: Math.atan2(x, z) - root.yaw };
+  }
+  return nearest && { metres: nearest.metres, ahead: Math.cos(nearest.towards), left: Math.sin(nearest.towards) };
 }
 
 function stage(person, floor, members, opening, front) {
@@ -65,6 +79,7 @@ function stage(person, floor, members, opening, front) {
 }
 
 function readCue(cue, turn, at) {
+  expectOptions(cue, ['kind', 't', 'hand', 'style', 'count', 'target'], 'field of a cue');
   const { kind, hand, style, count } = cue, t = at + finiteTime(cue.t);
   if (!KINDS.has(kind)) throw new RangeError('Unknown conversation gesture ' + kind);
   if (hand !== undefined && !SIDES.includes(hand)) throw new RangeError('Expected cue hand l or r');
@@ -75,6 +90,7 @@ function readCue(cue, turn, at) {
 }
 
 function readTurn(input, members) {
+  expectOptions(input, ['speaker', 'at', 'addressee', 'reactions', 'cues', 'speech', 'words', 'prosody', 'pauses'], 'field of a turn');
   const { speaker, at = 0, reactions = {} } = input;
   if (!members.has(speaker)) throw new RangeError('Unknown speaker ' + speaker);
   let addressee = input.addressee;
@@ -98,20 +114,28 @@ function strokesOf(person, turn, seed) {
   const loudest = accents.reduce((high, accent) => Math.max(high, accent.strength), 0);
   const quiet = loudest < .71 && randomOf(seed, person.id, from, 'still hands')() < .58;
   if (!person.rate || !person.size || quiet) return chosen;
-  const random = randomOf(seed, person.id, from, 'strokes'), liveliness = phrases.map(() => .6 * random());
+  const random = randomOf(seed, person.id, from, 'strokes'), liveliness = phrases.map(() => random());
+  // In a long turn the hands take a rest now and then.
+  const calm = [];
+  for (let i = 0, busy = 0, until = -Infinity; i < phrases.length; i++) {
+    const { from } = phrases[i];
+    if (phrases.length > 3 && from >= until && random() < .12 * busy) until = from + 2 + 1.2 * random();
+    calm.push(from < until);
+    busy = calm[i] ? 0 : busy + 1;
+  }
   const budget = Math.max(1, Math.round(person.rate / 60 * (to - from) + random() - .5));
-  const scored = accents.map(accent => ({ accent, score: accent.strength + (accent.nuclear ? .16 : 0) + liveliness[accent.phrase] + .3 * random() }));
+  const scored = accents.map(accent => ({ accent, score: accent.strength + (accent.nuclear ? .16 : 0) + .6 * liveliness[accent.phrase] + .3 * random() }));
   scored.find(({ accent }) => accent.strength === loudest).score += 9;
   // Lively phrases get several strokes, but no long stretch stays without one.
   const alone = ({ t }) => Math.max(0, chosen.reduce((near, s) => Math.min(near, Math.abs(s.t - t)), 6) - 2.6);
   const fits = ({ t, strength }) => strength > 0 && !chosen.some(s => s.t > t - (s.automatic ? .54 : .62) && s.t < t + (s.automatic ? .54 : .7));
   for (let left = budget; left > 0; left--) {
     const { accent } = scored.reduce((best, entry) => {
-      const value = fits(entry.accent) ? entry.score + .4 * alone(entry.accent) : -Infinity;
+      const value = fits(entry.accent) && !calm[entry.accent.phrase] ? entry.score + .4 * alone(entry.accent) : -Infinity;
       return value > best.value ? { accent: entry.accent, value } : best;
     }, { value: -Infinity });
     if (!accent) break;
-    chosen.push({ ...accent, kind: 'accent', automatic: true, turn });
+    chosen.push({ ...accent, kind: 'accent', automatic: true, lively: liveliness[accent.phrase], turn });
   }
   const small = accents.filter(accent => accent.strength > .2 && !chosen.some(s => Math.abs(s.t - accent.t) < .4));
   return [...chosen, ...small.map(accent => ({ ...accent, automatic: true, small: true, turn }))].sort((a, b) => a.t - b.t);
@@ -135,7 +159,15 @@ function planSpeaker(person, turn, seed) {
     person.emphasis.push({ from: peak - .13 - .014 * Math.abs(pitch) - .1 * random(), peak, to: peak + .24 + .3 * random(), pitch,
       tilt: (random() - .5) * 6 * strength, yaw: (random() - .5) * 7 * strength,
       lean: nod * (beat.nuclear ? 2.2 : 1) * strength,
-      brow: (beat.nuclear ? .6 : .42) * (random() < .45 ? 1.1 : .35) * strength });
+      // Most brows go up with the voice. Some draw together.
+      brow: (beat.nuclear ? .78 : .56) * (random() < .55 ? 1.15 : .3) * strength, knit: random() < .22 ? .42 * strength : 0 });
+  }
+
+  // Whoever has finished lifts chin and brows a little and waits for the
+  // answer with the lips not quite closed.
+  if (turn.addressee !== undefined) {
+    const peak = turn.to + .06 + .16 * random(), away = random() < .5 ? -1 : 1;
+    person.emphasis.push({ from: peak - .36, peak, to: peak + 1.1 + .4 * random(), pitch: -1.8 - 2.4 * random(), tilt: away * (1.5 + 3 * random()), yaw: 0, lean: 0, brow: .28 + .3 * random(), knit: 0, lips: .16 + .12 * random() });
   }
 
   for (let i = 0; i < turn.phrases.length; i++) {
@@ -180,9 +212,9 @@ function carry(person, floor, seed, from) {
     if (at < last + (talking ? .9 : 1.6)) return;
     const { x } = chain.at(-1)?.to ?? { x: 0 };
     const to = talking
-      ? { pitch: between(-4.5, 5), yaw: between(-8, 8), tilt: between(-7, 7), lean: between(-3, 7.5), twist: 5 * lean + between(-9, 9), side: -1.6 * lean + between(-3.4, 3.4),
+      ? { pitch: between(-5, 6), yaw: between(-10, 10), tilt: between(-8.5, 8.5), lean: between(-3, 7.5), twist: 5 * lean + between(-9, 9), side: -1.6 * lean + between(-3.4, 3.4),
         x: .03 * lean + between(-.018, .018), z: between(.006, .024) }
-      : { pitch: between(-3, 5), yaw: between(-4.5, 4.5), tilt: between(-7.5, 7.5), lean: between(-4.5, 5), twist: between(-5, 5), side: between(-3.5, 3.5),
+      : { pitch: between(-3, 5), yaw: between(-4.5, 4.5), tilt: between(-7.5, 7.5), lean: between(-1.8, 5.5), twist: between(-5, 5), side: between(-3.5, 3.5),
         x: (x > 0 ? -1 : 1) * between(.004, .024), z: between(-.012, .009) };
     // Who uses big gestures also moves the trunk and head more.
     if (talking) for (const key of ['pitch', 'yaw', 'tilt', 'lean', 'side']) to[key] *= lively;
@@ -194,7 +226,7 @@ function carry(person, floor, seed, from) {
     if (!talking && person.turns.some(own => own.from < turn.to && own.to > turn.from)) continue;
     move(talking ? turn.from - between(.3, .7) : turn.from + between(.3, 1.3), talking, talking ? between(.6, 1) : between(.9, 1.7));
     for (;;) {
-      let next = last + (talking ? between(1.8, 4.6) : between(2.4, 6));
+      let next = last + (talking ? between(1.8, 4.6) : between(1.9, 4.6));
       const phrase = talking && turn.phrases.find(({ from }) => from > last + 1.3 && from < next);
       if (phrase && random() < .7) next = phrase.from - between(0, .3);
       if (next > end) break;
@@ -219,17 +251,22 @@ function listen(person, turn, seed, nextTurn) {
   if (reply === 'none') return;
 
   let last = person.responses.at(-1)?.to ?? -Infinity;
-  for (let i = 0; i < phrases.length; i++) {
-    const phrase = phrases[i], final = i === phrases.length - 1;
+  const directed = turn.addressee === person.id;
+  // Listeners answer in the gaps, and now and then after a stress inside a long phrase.
+  const chances = phrases.flatMap(({ from, to }, i) => {
+    const inside = turn.accents.filter(({ t, phrase }) => phrase === i && t > from + 1.2 && t < to - .9);
+    const end = { at: to, final: i === phrases.length - 1, gap: (phrases[i + 1]?.from ?? Infinity) - to };
+    return [...inside.map(({ t }) => ({ at: t + .16, inside: true })), end];
+  });
+  for (const { at, final = false, gap, inside } of chances) {
     const acknowledgment = scriptedStance && !final;
-    const gap = final ? Infinity : phrases[i + 1].from - phrase.to;
-    const directed = turn.addressee === person.id;
     if (!final && gap < .16) continue;
-    if ((!reply || !final) && random() > person.responsive * (directed ? 1 : .65)) continue;
-    const from = phrase.to + .028 + .074 * random();
+    if (inside && at - last < 2.6) continue;
+    if ((!reply || !final) && random() > person.responsive * (directed ? 1 : .65) * (inside ? .45 : 1)) continue;
+    const from = at + .028 + .074 * random();
     const kind = final && reply ? reply : random() < .68 && !acknowledgment ? 'agree' : 'neutral';
     const closing = final && scriptedStance, size = .82 + .36 * random(), direction = random() < .5 ? -1 : 1;
-    const swing = kind === 'agree' ? nods(from, size, closing, random) : kind === 'disagree' ? shake(from, direction * size, random) : null;
+    const swing = kind === 'agree' ? nods(from, inside ? .7 * size : size, closing, random) : kind === 'disagree' ? shake(from, direction * size, random) : null;
     const to = swing ? swing.at(-1).to : from + (acknowledgment ? .48 + .16 * random() : .5 + .4 * random());
     // Leave room for an authored answer, even if an earlier clause also
     // offered a natural place for an acknowledgment.
@@ -280,7 +317,7 @@ function nods(from, size, closing, random) {
   return swing;
 }
 function shake(from, size, random) {
-  const width = size * (9.5 + 2 * random()), swing = [];
+  const width = size * (13 + 3 * random()), swing = [];
   let t = from;
   for (const share of [.55, -1, .82, -.42, 0]) {
     const to = t + (share === .55 ? .2 : .25) + .06 * random();
@@ -308,13 +345,13 @@ function planRests(person, floor, others, seed) {
 // and gather at the ends of phrases and where the gaze moves.
 function planBlinks(person, floor, from, to, seed) {
   const random = randomOf(seed, person.id, 'blinks');
-  const anchors = [...floor.flatMap(turn => turn.phrases.map(phrase => phrase.to + .04)), ...person.looks.filter(look => look.aside).map(look => look.from + .02)].sort((a, b) => a - b);
+  const anchors = [...floor.flatMap(turn => turn.phrases.map(phrase => phrase.to + .04)), ...person.responses.map(response => response.from), ...person.looks.filter(look => look.aside).map(look => look.from + .02)].sort((a, b) => a - b);
   let t = from - 2 * random();
   while (t < to) {
     const n = lastAt(person.turns, t), speaking = n >= 0 && t < person.turns[n].to;
     // The logarithms of the intervals have a normal distribution.
     const normal = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
-    let next = t + Math.min(11, Math.max(.32, (speaking ? 2 : 2.9) * Math.exp(.68 * normal)));
+    let next = t + Math.min(5.4, Math.max(.32, (speaking ? 2 : 2.4) * Math.exp(.68 * normal)));
     const near = anchors.find(at => at > t + .5 && Math.abs(at - next) < .8);
     if (near !== undefined && random() < .75) next = near + .16 * random();
     const slow = .85 + .5 * random();
@@ -325,7 +362,9 @@ function planBlinks(person, floor, from, to, seed) {
 }
 
 /** Plan a finite dialogue. The plan is plain data with absolute scene times. */
-export function planConversation({ participants, turns, seed = 0, opening = 110, front = 0 }) {
+export function planConversation(options) {
+  expectOptions(options, ['participants', 'turns', 'seed', 'opening', 'front'], 'option for a conversation');
+  const { participants, turns, seed = 0, opening = 110, front = 0 } = options;
   if (!participants?.length || !turns?.length) throw new RangeError('Expected conversation participants and turns');
   if (!Number.isFinite(front) || !Number.isFinite(opening) || opening < 90 || opening > 180) {
     throw new RangeError('Expected a finite stage front and an opening in [90, 180] degrees');
@@ -349,6 +388,7 @@ export function planConversation({ participants, turns, seed = 0, opening = 110,
   let from = floor[0].from, to = Math.max(...floor.map(turn => turn.to));
   const people = [...members.values()];
   for (const person of people) {
+    person.room = roomOf(person, people);
     planRests(person, floor, people.flatMap(other => other === person ? [] : other.rests), seed);
     const strokes = person.turns.flatMap(turn => strokesOf(person, turn, seed));
     Object.assign(person, planHands(person, strokes, { seed, restAt: t => restAt(person, t) }));
@@ -416,16 +456,18 @@ function sampleBlink(blinks, t) {
 
 function sampleConversationTrack(person, t) {
   let { pitch, yaw, tilt, lean, twist, side, x, z } = sampleCarriage(person.posture, t);
-  let brow = 0, furrow = 0, lids = 0;
+  let brow = 0, furrow = 0, lids = 0, lips = 0;
   for (let i = lastAt(person.emphasis, t); i >= 0; i--) {
     const m = person.emphasis[i];
-    if (m.from < t - 1.2) break;
+    if (m.from < t - 1.9) break;
     const w = pulse(t, m.from, m.peak, m.to);
     pitch += w * m.pitch;
     yaw += w * m.yaw;
     tilt += w * m.tilt;
     lean += w * m.lean;
     brow = Math.max(brow, w * m.brow);
+    furrow = Math.max(furrow, w * m.knit);
+    lips = Math.max(lips, w * (m.lips ?? 0));
   }
   const r = person.responses[lastAt(person.responses, t)], face = {};
   if (r && t < (r.settleTo ?? r.to)) {
@@ -435,8 +477,8 @@ function sampleConversationTrack(person, t) {
     const expression = reaction + .28 * settle * (1 - reaction);
     for (const [key, weight] of Object.entries(r.face)) face[key] = expression * weight;
     if (r.acknowledgment) {
-      pitch += 2.1 * r.size * reaction;
-      brow += .13 * reaction;
+      pitch += 3.4 * r.size * reaction;
+      brow += .16 * reaction;
     } else if (r.kind === 'agree') {
       pitch += sampleSwing(r.swing, t, 'pitch');
       tilt += r.direction * 2.3 * reaction;
@@ -480,6 +522,7 @@ function sampleConversationTrack(person, t) {
     shrug: g?.kind === 'shrug' ? person.size * rise(t, g.stroke - .08, g.apex) * (1 - rise(t, g.apex + .22, g.apex + .8)) : 0,
     head: { pitch: clamp(pitch, -13, 15), yaw, tilt: clamp(tilt, -11, 11) },
     brows: { expr_brow_raise: clamp(brow, 0, 1), expr_inner_brow_raise: clamp(brow * .72, 0, 1), expr_brow_furrow: furrow },
+    lips: { expr_lip_part: lips },
     lids: { expr_upper_lid_raise: Math.max(0, lids), expr_lid_tighten: Math.max(0, -lids) },
     face,
     blink: sampleBlink(person.blinks, t),

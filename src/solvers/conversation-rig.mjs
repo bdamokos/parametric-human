@@ -1,9 +1,11 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
+import { expectOptions } from '../shared/options.mjs';
 import { sampleHand } from './conversation-gesture.mjs';
 import { sampleConversation } from './conversation.mjs';
 import { conversationEase, lastAt } from './conversation-timing.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
+import { sampleEyeLife } from './portrait-attention.mjs';
 
 const sides = ['l', 'r'];
 const DEG = Math.PI / 180, Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
@@ -46,7 +48,7 @@ function handShape(pose) {
       const at = shape => shape[digit][key] ?? 0;
       let value = reach < 0 ? lerp(at(relaxed), at(fist), Math.min(1, -reach)) : lerp(at(relaxed), at(open), Math.min(1, reach));
       if (reach > 1) value = lerp(value, at(flat), Math.min(1, (reach - 1) / .3));
-      if (wide > 0) value = lerp(value, at(spread), wide * Math.max(0, Math.min(1, reach + .3)));
+      if (wide > 0) value = lerp(value, at(spread), wide * Math.max(0, Math.min(1, reach)));
       out[key] = held > 0 ? lerp(value, at(pinched), Math.min(1, held)) : value;
     }
   });
@@ -55,14 +57,15 @@ function handShape(pose) {
 
 // Turn a pose in arm lengths into a wrist, a palm and fingers in the world.
 function wristOf(pose, side, rig, t, seed) {
-  const { length, shoulder, upper = .53 * length } = rig.arms[side], [out, height, ahead, roll, flex, bend] = pose;
+  const { length, shoulder, upper = .53 * length } = rig.arms[side], [out, height, ahead, turned, bent, bend] = pose;
+  // A hand in the air is never quite still.
+  const stir = k => sampleMotorNoise(t, { seed, channel: (side === 'l' ? 210 : 220) + k, slowest: .16, fastest: 1.3 }).value;
+  const roll = turned + 3 * stir(2), flex = bent + 2.5 * stir(3);
   const forward = vector(rig.forward), outward = vector(rig.left).multiplyScalar(side === 'l' ? 1 : -1);
   // Seated hands stay clear of the lap.
   const up = rig.seated && height < -.5 ? -.5 - .08 * (1 - Math.exp((height + .5) / .08)) : height;
   const origin = vector(shoulder), arm = outward.clone().multiplyScalar(out).addScaledVector(Y, up).addScaledVector(forward, ahead);
-  // A hand in the air is never quite still.
-  const stir = k => .006 * sampleMotorNoise(t, { seed, channel: (side === 'l' ? 210 : 220) + k, slowest: .16, fastest: 1.3 }).value;
-  arm.addScaledVector(outward, stir(0)).addScaledVector(Y, stir(1)).multiplyScalar(length);
+  arm.addScaledVector(outward, .012 * stir(0)).addScaledVector(Y, .015 * stir(1)).multiplyScalar(length);
   const reach = clamp(arm.length(), .2 * length, .985 * length);
   arm.setLength(reach);
   // Where the elbow hangs: below the line to the wrist, a little out and back.
@@ -109,6 +112,13 @@ function pointingShares(person, side) {
   });
 }
 
+// The eyes jump from one eye of the other person to the other and to the mouth.
+function fixate(target, eye, t, seed) {
+  const { yaw, pitch } = sampleEyeLife(t, { seed }).eyes, ray = vector(target).sub(vector(eye)).applyAxisAngle(Y, 2 * yaw * DEG);
+  ray.y -= ray.length() * Math.tan((3 * pitch + .6) * DEG);
+  return ray.add(vector(eye)).toArray();
+}
+
 function aimAt(look, eye, eyes, rig) {
   if (look.target) return look.target;
   const target = look.ahead ? rig && vector(rig.eye).addScaledVector(vector(rig.forward), 2.4).toArray() : eyes[look.person];
@@ -118,8 +128,8 @@ function aimAt(look, eye, eyes, rig) {
   return ray.add(vector(eye)).toArray();
 }
 
-function bodyFrame(person, t, rig, { head: { ...head }, brows, lids, face, breath, gesture, trunk, shrug }) {
-  const joints = { head }, morphs = { ...brows, ...lids };
+function bodyFrame(person, t, rig, { head: { ...head }, brows, lids, lips, face, breath, gesture, trunk, shrug }) {
+  const joints = { head }, morphs = { ...brows, ...lids, ...lips };
   for (const [key, weight] of Object.entries(face)) morphs[key] = Math.max(morphs[key] ?? 0, weight);
   let { lean, twist, side } = trunk;
   lean -= 1.35 * breath;
@@ -167,7 +177,9 @@ function openSpans(spans, side, quiet) {
  * frames to idle.sample or mixer.mix. Keep held props in the same mixer.
  * `quiet: [{ from, to, hands: ['l', 'r'] }]` keeps gestures out of a stretch.
  */
-export function claimConversation(mixer, plan, id, { rig, eyes = {}, priority = 1, name = 'conversation', quiet = [] } = {}) {
+export function claimConversation(mixer, plan, id, options = {}) {
+  expectOptions(options, ['rig', 'eyes', 'priority', 'name', 'quiet'], 'option for the layers of a conversation');
+  const { rig, eyes = {}, priority = 1, name = 'conversation', quiet = [] } = options;
   if (!Object.hasOwn(plan.participants, id)) throw new RangeError('Unknown participant ' + id);
   const person = plan.participants[id];
   // Several layers read the same moment.
@@ -210,7 +222,7 @@ export function claimConversation(mixer, plan, id, { rig, eyes = {}, priority = 
   mixer.layer(body, { mode: 'add', priority: priority + .5 });
   const faceChannels = new Set(person.responses.flatMap(response => Object.keys(response.face)));
   mixer.claim(body, { channels: ['head', 'spine', 'clavicle_l', 'clavicle_r', 'expr_brow_raise', 'expr_brow_furrow',
-    'expr_inner_brow_raise', 'expr_nostril_flare', 'expr_upper_lid_raise', 'expr_lid_tighten', ...faceChannels],
+    'expr_inner_brow_raise', 'expr_nostril_flare', 'expr_upper_lid_raise', 'expr_lid_tighten', 'expr_lip_part', ...faceChannels],
     at: plan.from, until: plan.to, fadeIn: 0, fadeOut: 1.4 });
   mixer.layer(blink, { priority });
   mixer.claim(blink, { channels: ['blink'], at: plan.from, until: plan.to });
@@ -227,7 +239,8 @@ export function claimConversation(mixer, plan, id, { rig, eyes = {}, priority = 
     if (!target) continue;
     const frame = gaze + ':' + frames.length;
     frames.push({ frame, look });
-    layers[frame] = { gaze: { target, headShare: look.aside ? .5 : .83 } };
+    const headShare = look.aside ? .36 : .83;
+    layers[frame] = look.target ? { gaze: { target, headShare } } : t => ({ gaze: { target: fixate(target, eye, t, id), headTarget: target, headShare } });
   }
   mixer.layer(gaze, { priority, frames: frames.map(({ frame }) => frame) });
   for (const { frame, look } of frames) {
