@@ -310,6 +310,8 @@ export function planHands(person, strokes, { seed, restAt }) {
     // Turn the palm back on the way down.
     loose[3] = clamp(loose[3], -40, 4);
     loose[4] = 6;
+    // Hands on their way to a clasp come from both sides, not past each other.
+    if (restAt(down + .8) > .5) loose[0] = Math.max(loose[0], -.06 + .06 * random());
     for (let i = 6; i < 13; i++) loose[i] = 0;
     const length = clamp(seconds(hand.pose, [...restPlace(down + .8), 0, 0], .78 * tempo), .62, 1.1) * (1 + .08 * random());
     hand.move(down, down + .6 * length, loose);

@@ -16,7 +16,7 @@ Each turn names a `speaker`, a scene offset `at` in seconds and one of these tim
 
 `addressee` selects who the speaker looks at. In a pair it defaults to the other person. A listener looks at the speaker, gives brief feedback in the gaps, shifts posture every few seconds and now and then looks away. Set `reactions: { sam: 'disagree' }` to direct Sam's response at the end of the turn, or use `'agree'`, `'neutral'` or `'none'`. When the turn calls for agreement or disagreement, earlier feedback uses a small, slow nod. The listener keeps their gaze on the speaker as the closing expression and weight shift settle into the pause. Timings alone do not convey the listener's beliefs.
 
-Without cues, the planner picks the accents that get a hand stroke, the strongest first, and draws a stroke for each. The others keep their head and brow beat. The hands stay up from one stroke to the next. They hold, drift, sink to the waist in a longer gap, and return to rest when the talk leaves time for it.
+Without cues, the planner picks the accents that get a hand stroke, the strongest first, and draws a stroke for each. The others keep their head and brow beat. The hands stay up from one stroke to the next. A hand holds the end of a stroke for a moment, then sinks slowly towards the waist until the next one. The other hand joins in, waits at the waist or hangs down. Both return to rest when the talk leaves time for it.
 
 `cues` gives specific gestures a time in the line. A physical referent or the meaning of an enumeration comes from the scene.
 

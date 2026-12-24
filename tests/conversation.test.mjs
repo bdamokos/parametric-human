@@ -366,6 +366,22 @@ test('hands move at the speed of people who talk, and never snap', () => {
   assert.ok(middle > .35 && middle < 1.1, 'a stroke peaks near ' + middle.toFixed(2) + ' m/s');
 });
 
+test('a hand held up above the waist does not freeze there', () => {
+  const step = 1 / 24;
+  for (const seed of seeds) {
+    const plan = monologue(seed);
+    for (const side of ['l', 'r']) {
+      let still = null;
+      for (let t = plan.from; t < plan.to; t += step) {
+        const hand = sampleConversation(plan, 'a', t).hands[side], pose = hand?.share > .98 && hand.pose[1] > -.55 ? hand.pose : null;
+        const moved = !pose || !still || Math.hypot(...[0, 1, 2].map(i => pose[i] - still.pose[i])) > .045;
+        if (moved) still = pose && { pose, t };
+        else assert.ok(t - still.t < 1.7, 'still for ' + (t - still.t).toFixed(1) + ' s at ' + t.toFixed(1));
+      }
+    }
+  }
+});
+
 test('wrists and elbows of a figure keep to that speed, standing and seated', t => {
   const human = assembleHuman(syntheticHuman(), { level: 'live' }), fps = 60;
   t.after(() => human.dispose());
