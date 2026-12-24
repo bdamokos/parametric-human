@@ -178,7 +178,8 @@ for (const file of files) {
         teeth.getVertexPosition(i, p).applyMatrix4(teeth.matrixWorld).applyMatrix4(bind).applyMatrix4(toMouth.value).toArray());
       for (const v of crowns) {
         const here = at(...v);
-        if (v[1] < 8 && Math.abs(v[0]) < 16) assert.ok(here > .6, 'a dark front tooth ' + [v, here]);
+        // The necks, 10 mm up, lie behind the lip.
+        if (v[1] < 8 && Math.abs(v[0]) < 16 && v[2] < 10) assert.ok(here > .6, 'a dark front tooth ' + [v, here]);
         for (const [x, y, z] of [[.5, 0, 0], [0, .5, 0], [0, 0, .5]]) assert.ok(Math.abs(at(v[0] + x, v[1] + y, v[2] + z) - here) < .06, 'a step at ' + v);
       }
       assert.ok(at(0, 55, 0) < .15, 'a bright throat');
