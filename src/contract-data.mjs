@@ -1498,7 +1498,8 @@ export default {
       "forehead_slope",
       "forehead_width",
       "skull_width",
-      "skull_length"
+      "skull_length",
+      "brow_slant"
     ]
   },
   "asymmetry": {

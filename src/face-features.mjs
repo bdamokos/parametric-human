@@ -17,7 +17,7 @@ const aside = (x, at) => x / at * exp(.5 * (1 - (x / at) ** 2));
 
 const PARTS = {
   eyes: ['lid_crease', 'lid_hood', 'inner_fold', 'eye_opening', 'eye_width', 'eye_depth'],
-  brows: ['brow_thickness', 'brow_arch', 'brow_gap'],
+  brows: ['brow_thickness', 'brow_arch', 'brow_gap', 'brow_slant'],
   nose: ['nose_tip', 'nose_wings', 'nostrils', 'nose_hump', 'nose_root', 'nose_breadth'],
   mouth: ['lip_balance', 'lip_bow', 'lip_seam', 'mouth_corners', 'mouth_projection', 'cheek_fold'],
   ears: ['ear_size', 'ear_angle', 'ear_lobe'],
@@ -187,11 +187,11 @@ export function featureFields(value, marks, centre) {
 }
 
 // The brow is a card on the skin. Thicker or thinner, arched or straight, close
-// together or apart: move its points over the face, and keep each as far off
+// together or apart, rising or falling outwards: move its points over the face, and keep each as far off
 // the skin as it was. `points` and `skin` are in metres. Returns the new points.
 export function shapeBrows(value, points, skin, index, eye) {
-  const thick = value.brow_thickness ?? 0, arch = value.brow_arch ?? 0, gap = value.brow_gap ?? 0;
-  if (!(thick || arch || gap)) return points;
+  const thick = value.brow_thickness ?? 0, arch = value.brow_arch ?? 0, gap = value.brow_gap ?? 0, slant = value.brow_slant ?? 0;
+  if (!(thick || arch || gap || slant)) return points;
   const wides = points.map(([x]) => abs(x)), start = min(...wides), end = max(...wides), faces = [];
   for (let k = 0; k < index.count; k += 3) {
     const face = [0, 1, 2].map(j => skin[index.getX(k + j)]);
@@ -209,7 +209,7 @@ export function shapeBrows(value, points, skin, index, eye) {
   };
   // An arch peaks over the outer half of the eye. A straight brow loses its peak and lifts its tail, but its
   // head stays where it was: with a raised head it looks sad.
-  const bow = u => .001 * arch * (arch > 0 ? 2.7 * bell(u - .66, .19) - 1.1 * bell(u, .22) - 1.9 * smoothstep(u, .82, 1) : 1.9 * bell(u - .5, .2) + .4 * bell(u, .2) - 2.2 * smoothstep(u, .7, 1));
+  const bow = u => .001 * arch * (arch > 0 ? 2.7 * bell(u - .66, .19) - 1.1 * bell(u, .22) - 1.9 * smoothstep(u, .82, 1) : 1.9 * bell(u - .5, .2) + .4 * bell(u, .2) - 2.2 * smoothstep(u, .7, 1)) + .0044 * slant * (u - .42);
   return points.map(([x, y, z], i) => {
     const near = points.filter((p, j) => p[0] * x > 0 && abs(wides[j] - wides[i]) < .0025).map(p => p[1]), middle = (min(...near) + max(...near)) / 2;
     const u = (wides[i] - start) / (end - start);

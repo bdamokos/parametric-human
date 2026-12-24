@@ -84,6 +84,8 @@ const KIND_MEAN = {
   male: { eye_opening: .25, lid_crease: .15, lid_hood: .15, brow_thickness: .4, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
 };
 const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .8, lip_balance: .8, eye_opening: .85, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
+// The brows of the male base fall towards their outer ends, which looks worried. Most men's run level.
+const SLANT = { female: .1, male: .55 };
 // Expressions a face has at rest: the two ends of a pair, how strong each of
 // them gets, and the mean between them. A face at rest looks calm, not cross, so a
 // hint of a smile, raised brows and open eyes are more frequent than their opposites.
@@ -113,6 +115,7 @@ export function kindOf(sex, random, bmi = 25, look = {}) {
     const x = middle + normal(), w = +((x > 0 ? high : low) * Math.min(abs(x) / 1.8, 1)).toFixed(3);
     for (const name of x > 0 ? up : down) if (w) morphs[name] = w;
   }
+  face.brow_slant = +levelled(SLANT[sex] + .5 * normal()).toFixed(2);
   return { face, morphs };
 }
 
