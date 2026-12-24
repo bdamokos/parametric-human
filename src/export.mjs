@@ -31,8 +31,10 @@ const tissue = {
   // times as far as blue (Jensen et al. 2001). The coat is the oil on top.
   skin: () => ({ specular_ior: 1.4, specular_weight: 1, subsurface_weight: 1, subsurface_radius: .0032, subsurface_radius_scale: [1, .36, .19],
     coat_weight: .22, coat_roughness: .3, coat_ior: 1.44 }),
-  // A white without a highlight of its own lies under a separate film of tears.
-  sclera: m => ({ subsurface_weight: .7, subsurface_radius: .0021, subsurface_radius_scale: [1, .62, .5],
+  // The white is half a millimetre thick over a dark layer, so light does not
+  // travel far in it and the shade of the lid stays. A white without a highlight
+  // of its own lies under a separate film of tears.
+  sclera: m => ({ subsurface_weight: .7, subsurface_radius: .0008, subsurface_radius_scale: [1, .62, .5],
     ...(m.specularIntensity !== 0 && { coat_weight: 1, coat_roughness: .03, coat_ior: 1.336 }) }),
   iris: () => ({ base_diffuse_roughness: .4 }),
   // Clear tissue with a wet, optically smooth front. The shape of the surface
