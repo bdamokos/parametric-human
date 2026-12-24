@@ -142,7 +142,9 @@ function mass(hair, fit, low, depth, shade, relief) {
   const lumps = (turn, t) => sin(9 * turn + 4 * sin(7 * t)) * sin(13 * t + 3 * sin(5 * turn));
   hair.row(1, () => place(fit, 0, 0, depth(0, 0)), true, () => shade);
   // At the temples and behind the ears only the nap and the follicles show.
-  const end = angle => { const a = min(angle, tau - angle); return .93 - (hair.cards ? .13 * max(templeTurn(a), behindEar(a)) + (low ? .07 * smoothstep(a, 2.4, 2.9) : 0) : 0); };
+  // Nor does it reach the measured hairline, where fine tufts take over.
+  const { outline } = hair.cards ? scalpOf(fit.figure, fit) : {}, near = turn => outline ? Math.acos(min(.98, outline(turn) + .1)) / Math.acos(hairlineHeight(turn)) : 1;
+  const end = angle => min(near(tau - angle), reach(angle)), reach = angle => { const a = min(angle, tau - angle); return .93 - (hair.cards ? .13 * max(templeTurn(a), behindEar(a)) + (low ? .07 * smoothstep(a, 2.4, 2.9) : 0) : 0); };
   // The neck slides under the lower edge at the back.
   const least = (angle, k) => 2.5 + (low ? 4 * smoothstep(min(angle, tau - angle), 2.2, 2.7) * smoothstep(k / rows, .5, .8) : 0);
   for (let k = 1; k <= rows; k++) {
@@ -163,7 +165,7 @@ function shingles(hair, fit, low, random, depth) {
     const top = .9 * k / rings, from = max(.02, top - .05 * random()), to = min(.9, top + .9 / rings + .05 + .05 * random());
     // Fewer meet at the crown.
     if (i % 3 && k === 0 || i % 2 && k === 1) continue;
-    const share = k === 0 ? 3 : k === 1 ? 2 : 1, turn = (i + .5 * (k % 2) + .3 * (random() - .5)) / columns * tau - PI, half = 1.5 * share * PI / columns, lean = .5 * (random() - .5);
+    const share = k === 0 ? 3 : k === 1 ? 2 : 1, turn = (i + .5 * (k % 2) + .3 * (random() - .5)) / columns * tau - PI, half = 1.5 * share * PI / columns, lean = 1.3 * (random() - .5);
     const at = (s, side) => {
       const t = lerp(from, to, s), a = turn + lean * s + side * half;
       return place(fit, a, t, max(3, depth(a, t)) + 1 + 2.5 * s);
@@ -318,7 +320,8 @@ function coilyEdge(hair, fit, low, { count, depth, wide = .42, seed = 613 }) {
     })));
     // The mass behind it leans over the edge and takes its light. These stand in
     // the open.
-    for (let c = start; c < hair.cards.colors.length; c++) hair.cards.colors[c] *= 1.3;
+    const open = lerp(1.3, 1, smoothstep(rim, .1, wide));
+    for (let c = start; c < hair.cards.colors.length; c++) hair.cards.colors[c] *= open;
   }
 }
 
@@ -878,10 +881,10 @@ const shortCurls = defineStyle('short_curls', ({ crown, fit, low, figure }) => {
       const d = direction(turn, t);
       return max((26 + 7 * max(0, d.z)) * smoothstep(d.y, .26, .7) * smoothstep(1 - t, -.04, .2), 17 * smoothstep(1 - t, 0, .3));
     },
-    count: 1500, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 1300, tuft: .55, overhang: 0, mixed: .8, shade: .3, bed: .9,
+    count: 1500, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 1200, tuft: .55, overhang: 0, mixed: .8, shade: .3, bed: .9,
   });
   for (const part of [crown, crown.cards]) if (part) settle(part.positions, figure, fit, low ? 5 : part.cards ? 2.5 : 1.2);
-  coilyEdge(crown, fit, low, { count: 3000, depth: 15 });
+  coilyEdge(crown, fit, low, { count: 3900, depth: 15, wide: .7 });
   clearScalp(crown, figure, fit);
 }, coily);
 
