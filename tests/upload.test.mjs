@@ -83,6 +83,11 @@ test('three.js makes no texture of its own for a body, except for a material tha
   assert.ok(draw(body, new MeshBasicMaterial()) >= all, 'another material finds no targets');
   assert.ok(draw(body) >= all, 'the other material still needs them');
   assert.ok(draw(other) < all / 100);
+  const { material } = other;
+  other.material = body.material;
+  assert.ok(draw(other) >= all, 'a material that two figures have reads the table of one of them');
+  assert.ok(!compiled(body.material).uniforms.morphTable);
+  other.material = material;
 
   // Both figures read one table, which goes with the last of them.
   const [table, same] = [body, other].map(mesh => read.get(mesh.material).uniforms.morphTable.value);

@@ -149,20 +149,31 @@ const parts = {
 };
 
 const readers = new WeakMap();
+// The mesh a material belongs to, or null if several have it. Its values are sent
+// once for all of them, so those leave the targets to three.js.
+const owners = new WeakMap();
+function claim(material, mesh) {
+  if (!owners.has(material)) owners.set(material, mesh);
+  else if (owners.get(material) && owners.get(material) !== mesh) {
+    owners.set(material, null);
+    material.needsUpdate = true;
+  }
+  return owners.get(material) === mesh;
+}
+
 /** Let a material draw the targets of `mesh` from the tables, if that mesh has any. */
 export function readMorphs(material, mesh) {
-  const from = readers.get(mesh);
-  if (!from) return material;
-  const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  const from = readers.get(mesh), known = owners.has(material);
+  if (!from || !claim(material, mesh) || known) return material;
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey(), swaps = Object.entries({ '#include <morphtarget_pars_vertex>': head(from.base), ...parts });
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
+    // A shader that does not look like one of three.js keeps to its ways too.
+    if (!owners.get(material) || !swaps.every(([chunk]) => shader.vertexShader.includes(chunk))) return;
     Object.assign(shader.uniforms, from.uniforms);
-    for (const [chunk, text] of Object.entries({ '#include <morphtarget_pars_vertex>': head(from.base), ...parts })) {
-      if (!shader.vertexShader.includes(chunk)) throw new Error('The shapes of a body do not fit this version of three.js: ' + chunk);
-      shader.vertexShader = shader.vertexShader.replace(chunk, () => text);
-    }
+    for (const [chunk, text] of swaps) shader.vertexShader = shader.vertexShader.replace(chunk, () => text);
   };
-  material.customProgramCacheKey = () => key + ':morphs' + from.base;
+  material.customProgramCacheKey = () => key + (owners.get(material) ? ':morphs' + from.base : '');
   return material;
 }
 
@@ -177,7 +188,7 @@ const small = new WeakMap(), nothing = new BufferAttribute(new Float32Array(0), 
 // but the picture stays right.
 function spare(renderer, scene, camera, geometry, material, object, group) {
   if (!renderer.isWebGLRenderer || !geometry.morphAttributes.position) return;
-  const { properties } = renderer;
+  const { properties } = renderer, reads = owners.has(material) && claim(material, object);
   if (!small.has(properties)) {
     const known = new WeakMap();
     small.set(properties, { known, forget: ({ target }) => known.delete(target) });
@@ -203,7 +214,7 @@ function spare(renderer, scene, camera, geometry, material, object, group) {
     geometry.addEventListener('dispose', forget);
   }
   // Somebody else's material reads the texture of three.js, so that has to be whole.
-  if (known.get(geometry) && !properties.get(material).uniforms?.morphTable) {
+  if (known.get(geometry) && !(reads && properties.get(material).uniforms?.morphTable)) {
     known.get(geometry)();
     known.set(geometry, null);
   }
