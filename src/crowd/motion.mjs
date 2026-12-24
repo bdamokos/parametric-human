@@ -4,14 +4,15 @@
 // where the full figure's surface went, and share its vertices among them to
 // suit (the two steps of skinning decomposition, Le and Deng 2012).
 import { Matrix4, Vector3 } from 'three';
+import { anyLayer } from './shell.mjs';
 import { placeOf } from './soup.mjs';
 
 // Follow the points of the full figure that lie under these vertices.
 export function follow(soup, { position, shows }, normals, rays) {
-  const n = position.length / 3, corner = new Int32Array(3 * n).fill(-1), share = new Float32Array(3 * n), solid = t => { const part = soup.parts[soup.part[t]]; return !part.soft && (mine === 2 || part.layer === mine); };
-  let mine = 2;
+  const n = position.length / 3, corner = new Int32Array(3 * n).fill(-1), share = new Float32Array(3 * n), solid = t => { const part = soup.parts[soup.part[t]]; return !part.soft && (mine === anyLayer || part.layer === mine); };
+  let mine = anyLayer;
   for (let i = 0; i < n; i++) {
-    mine = shows?.[i] ?? 2;
+    mine = shows?.[i] ?? anyLayer;
     const [x, y, z] = position.subarray(3 * i), [dx, dy, dz] = normals.subarray(3 * i);
     const hit = rays.cast(x + .012 * dx, y + .012 * dy, z + .012 * dz, -dx, -dy, -dz, .035, solid) ?? rays.cast(x, y, z, dx, dy, dz, .02, solid);
     if (!hit) continue;
@@ -20,7 +21,7 @@ export function follow(soup, { position, shows }, normals, rays) {
   }
   const owner = v => soup.parts.findLast(part => part.start <= v), owners = corner.map(v => (v < 0 ? -1 : soup.parts.indexOf(owner(v)))), point = new Vector3(), seen = new Map();
   // Where those points are now, moved by `back`. NaN marks no surface.
-  return (back, out = new Float32Array(3 * n)) => {
+  const track = (back, out = new Float32Array(3 * n)) => {
     seen.clear();
     const places = soup.parts.map(part => { part.mesh.updateWorldMatrix(true, false); return placeOf(part, new Matrix4()); });
     for (let i = 0; i < n; i++) {
@@ -41,6 +42,13 @@ export function follow(soup, { position, shows }, normals, rays) {
     }
     return out;
   };
+  // And where they were in the soup, by the same rule.
+  track.rest = new Float32Array(3 * n);
+  for (let i = 0; i < 3 * n; i += 3) {
+    if (corner[i] < 0) track.rest[i] = NaN;
+    else for (let k = 0; k < 9; k++) track.rest[i + k % 3] += share[i + Math.floor(k / 3)] * soup.position[3 * corner[i + Math.floor(k / 3)] + k % 3];
+  }
+  return track;
 }
 
 // Prepare the least-squares problem once: it has the same matrix every frame.
