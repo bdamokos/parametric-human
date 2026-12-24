@@ -145,8 +145,10 @@ function wrap({ skin, scale, size, side, spec }) {
     const out = along.clone().negate().addScaledVector(normal, .34);
     out.addScaledVector(radial, -out.dot(radial));
     out.normalize();
-    // The opposed thumb lies flat on the wall, level with the index finger.
-    const point = centre.addScaledVector(radial, .3 * size).addScaledVector(out, radius);
+    // The opposed thumb lies flat on the wall, level with the index finger
+    // and with its whole pad below the edge of a short lid.
+    const up = spec.opposed ? Math.min(.3 * size, height / 2 - offset - .08 * size) : .3 * size;
+    const point = centre.addScaledVector(radial, up).addScaledVector(out, radius);
     spots = [spec.opposed ? { place: 'thumb.pulp.pad', point, normal: out, slide: .7, face: 1 }
       : { place: 'thumb.pad', point, normal: out, slide: .7 }];
   }
