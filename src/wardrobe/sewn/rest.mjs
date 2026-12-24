@@ -7,7 +7,7 @@
 import { MathUtils, Matrix4 } from 'three';
 import { contract } from '../../contract.mjs';
 
-const ball = 1 / (2 * .03), blur = .0025, slots = 4, cell = .04;
+const ball = 1 / (2 * .03), blur = .0025, slots = 4;
 
 // Bone matrices from the bind pose to the pose, in the frame of the root.
 export function palette({ skeleton, root }, out) {
@@ -78,6 +78,7 @@ export function comeToRest(figure, garment, belt) {
     gap: .0045,
     facing: .35,
     depth: [.05, .21],
+    cell: .06,
     // On a lap the cloth spans the gap between the thighs.
     span: 1 / (2 * .09),
     // In front, the way out turns with the thighs: forwards when standing,
@@ -98,6 +99,7 @@ export function comeToRest(figure, garment, belt) {
   if (!garment.long) for (const side of ['_l', '_r']) layers.push(layer(garment, bones, skin, {
     gap: .0025,
     depth: [.05, .05],
+    cell: .04,
     // At a bent elbow the skin that swells into the sleeve faces along the arm.
     facing: -1,
     // Straight away from the bone, whichever way a fold faces.
@@ -164,7 +166,7 @@ function carried({ mesh }, bones, names) {
   };
 }
 
-function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, span, facing: least, beneath, hold, turn }) {
+function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, cell, span, facing: least, beneath, hold, turn }) {
   // Cloth further in than the depth is taken out only part of the way. Where
   // the way out turns, it goes through a thigh and is longer.
   const [short, long] = depth, deepest = long + .02;
@@ -191,6 +193,7 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
   const first = source().array, taken = thin(first, .012, beneath, first.length / 3, i => first[3 * i] ** 2 + first[3 * i + 2] ** 2), count = taken.length, points = new Float32Array(3 * count), normals = new Float32Array(3 * count);
   const buckets = 4096, start = new Int32Array(buckets + 1), next = new Int32Array(buckets), sorted = new Int32Array(count), bucket = new Int32Array(count), visited = new Int32Array(buckets);
   const hash = (x, y, z) => ((x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0) % buckets, at = v => Math.floor(v / cell);
+  const steeper = (deepest - ball * cell * cell) / cell ** 4;
   let visit = 0;
   function gather() {
     const p = source().array, n = under.geometry.attributes.normal.array;
@@ -232,7 +235,7 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
           // Only what faces the way the cloth does lies beneath it.
           const away = Math.max(0, least - normals[l] * u - normals[l + 1] * v - normals[l + 2] * w);
           // Nothing counts that lies too far aside for the cubes looked into.
-          const height = out - ball * aside - 200 * Math.max(0, aside - 6e-4) - .3 * away * away - 2 * Math.max(0, out - depth);
+          const height = out - ball * aside - steeper * aside * aside - .3 * away * away - 2 * Math.max(0, out - depth);
           if (height < top - 6 * blur) continue;
           if (height > top) top = height;
           found[n++] = height;
