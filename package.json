@@ -53,6 +53,7 @@
     "./solvers/portrait-attention": "./src/solvers/portrait-attention.mjs",
     "./solvers/ocular-gaze": "./src/solvers/ocular-gaze.mjs",
     "./solvers/cloth-drape": "./src/solvers/cloth-drape.mjs",
+    "./solvers/touch": "./src/solvers/touch.mjs",
     "./solvers/garment-motion": "./src/solvers/garment-motion.mjs",
     "./examples/jewellery": "./examples/plugins/jewellery.mjs",
     "./population": "./src/population/index.mjs",

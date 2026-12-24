@@ -956,6 +956,9 @@ export default {
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "createTouch",
+      "TOUCH_GRIPS",
+      "TOUCH_PLACES",
       "prepareClothes",
       "CHANNEL_REGIONS",
       "channelRegion",
@@ -1173,6 +1176,9 @@ export default {
       "createClothSim",
       "extractClothColliders",
       "bakeCloth"
+    ],
+    "./solvers/touch": [
+      "createTouch"
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
@@ -1546,7 +1552,8 @@ export default {
       "forehead_width",
       "skull_width",
       "skull_length",
-      "skull_fullness"
+      "skull_fullness",
+      "brow_slant"
     ]
   },
   "asymmetry": {

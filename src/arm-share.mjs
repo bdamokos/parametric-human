@@ -42,6 +42,7 @@ export function shareArms(bones, apply, settleArms) {
       for (const s of shared) limb[s.side].forEach((b, i) => b.quaternion.copy(s.free[i]));
       settleArms(() => level);
       blend();
+      return true;
     },
   };
 }

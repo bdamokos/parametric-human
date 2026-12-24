@@ -32,7 +32,7 @@ function tuckedIn(figure, { mesh, data: { belt, closure: { cotton } } }, shirt) 
 // Work in pattern coordinates until the last step. The hands need the
 // *skinned* button and eye, including torso lean, scale and root heading.
 // The edge is held this far above the button and from its end, in metres.
-const raise = .070, hem = .015;
+const raise = .045, hem = .015;
 
 function jacket(figure, panel, tail, surface) {
   const { mesh, data: { layers, forepart, closure: { buttons, hand, wool, cotton, lips, facing } } } = panel;
@@ -67,10 +67,10 @@ function jacket(figure, panel, tail, surface) {
   const row = Array.from({ length: forepart.rows + 1 }, (_, j) => forepart.first + j * (forepart.cols + 1))
     .reduce((best, i) => Math.abs(rest(i).y - button.pivot.y - raise) < Math.abs(rest(best).y - button.pivot.y - raise) ? i : best);
   const spot = [0, 1, 2, 3, 4, 5].map(k => row + k).reduce((best, i) => Math.abs(rest(i).distanceTo(rest(row)) - hem) < Math.abs(rest(best).distanceTo(rest(row)) - hem) ? i : best);
-  const held = rest(spot), slope = v(-.8 * hand, -.3, .7).normalize(), roll = new Quaternion().setFromUnitVectors(v(0, 0, 1), slope);
+  const held = rest(spot), slope = v(-.3 * hand, .3, .9).normalize(), roll = new Quaternion().setFromUnitVectors(v(0, 0, 1), slope);
   const pinched = [];
   for (let j = 0; j < wool.length; j += 4) if (wool[j + 3]) {
-    const near = 1 - smoothstep(rest(wool[j]).distanceTo(held), .022, .068);
+    const near = 1 - smoothstep(rest(wool[j]).distanceTo(held), .012, .042);
     if (near) pinched.push([wool[j], near]);
   }
   // The outside of the front where fingers can touch it, as a height over the
@@ -92,45 +92,59 @@ function jacket(figure, panel, tail, surface) {
   // What a hand closes on: the middle between its two pads, the direction from
   // the thumb to the index finger, the way the back of the hand looks and the
   // distance between the pads. Directions are those of the pattern. One hand
-  // holds the edge with the buttonhole, its thumb behind the cloth.
-  const edge = () => ({ at: world(spot), axis: slope, back: v(.7 * hand, .2, .6), width: .004 });
-  // The other hand holds the rim, the index finger across and a little below
-  // the thumb, and turns a little as the button tips between them. The pads
-  // stay in front of the cloth. As the button goes under they slide along the
-  // rim to its near side and close behind it, which sends it through.
-  function rim(tilt, past, open) {
+  // holds the edge with the buttonhole from above, its thumb behind the cloth and
+  // the fingers in front.
+  const edge = () => ({ at: world(spot), axis: slope, back: v(.6 * hand, .7, .2), width: .004 });
+  // The other hand holds the rim from below, thumb and index finger on either
+  // side of the button, which can be seen between them. The pads follow it into
+  // the eye along the half that is still in front of the cloth.
+  function rim(tilt, past, clear, open) {
     const centre = v(), p = v();
     for (let i = button.disc; i < button.end; i++) centre.add(mesh.localToWorld(mesh.getVertexPosition(i, p)));
     centre.multiplyScalar(1 / (button.end - button.disc));
-    const turn = new Quaternion().setFromAxisAngle(v(-1, 0, 0), .45 * tilt), near = Math.max(.002 + .004 * open, past + .006);
-    return { at: centre, off: v(0, 0, near), axis: v(.93 * hand, -.37, 0).applyQuaternion(turn), back: v(-.1 * hand, -.5, .8).lerp(v(-.35 * hand, 0, .95), open).applyQuaternion(turn),
-      width: Math.max(.004, 2 * Math.sqrt(Math.max(0, .0098 ** 2 - near ** 2))) };
+    const near = Math.max(.002 + .004 * open, past), chord = 2 * Math.sqrt(Math.max(0, .0098 ** 2 - Math.min(near, .0098) ** 2));
+    return { at: centre, off: v(0, 0, near + .010 * clear), axis: v(.93 * hand, -.37, 0).lerp(v(hand, 0, 0), tilt), back: v(-.1 * hand, -.5, .8).lerp(v(-.35 * hand, 0, .95), open),
+      width: Math.max(.004, chord) };
+  }
+  // How the cloth yields at a distance from the button: a dent under the
+  // fingertips, and two folds that run from the end of the eye up and down the front.
+  function give(x, y, dent, fold) {
+    let height = -dent * Math.exp(-(x * x + y * y) / .00034);
+    for (const side of [-1, 1]) {
+      const along = .64 * (x - .008) + side * .77 * y, across = .77 * (x - .008) - side * .64 * y;
+      height += fold * smoothstep(along, .002, .010) * (1 - smoothstep(along, .012, .042)) * Math.exp(-across * across / .00004);
+    }
+    return height;
   }
   function apply(t) {
     for (const piece of pieces) piece.save();
-    // Tip the button, pass it behind the raised eye, let the eye close and
-    // only then draw the fronts apart.
-    const open = smoothstep(t, .56, .80);
-    const grip = smoothstep(t, .26, .40) * (1 - smoothstep(t, .60, .78));
-    const tilt = smoothstep(t, .29, .43) * (1 - smoothstep(t, .55, .66));
-    const push = smoothstep(t, .39, .55);
+    // Tip the button between the fingers, push it through the raised eye, let
+    // the eye close and only then draw the front with the eye aside. The other
+    // front follows as soon as the button is held again.
+    const outer = smoothstep(t, .58, .76), inner = smoothstep(t, .71, .85);
+    const grip = smoothstep(t, .22, .30) * (1 - smoothstep(t, .57, .74));
+    const tilt = smoothstep(t, .27, .37) * (1 - smoothstep(t, .56, .61));
+    const push = smoothstep(t, .35, .52), pushed = 1 - smoothstep(t, .54, .60);
     // The side with the buttons comes forward first.
-    const spread = smoothstep(t, .55, .65);
-    const shut = smoothstep(t, .53, .565), pass = smoothstep(push, .08, .4) * (1 - shut);
+    const spread = smoothstep(t, .57, .67);
+    const shut = smoothstep(t, .54, .57), pass = smoothstep(push, .08, .4) * (1 - shut);
+    // The fingers press a dent into the cloth, which pulls two folds towards the eye.
+    const dent = .008 * smoothstep(push, .1, .75) * pushed, fold = .006 * smoothstep(tilt, .2, 1) * pushed;
     const p = front.position;
     for (let j = 0; j < wool.length; j += 4) {
       const id = wool[j];
-      p.setX(id, p.getX(id) + wool[j + 1] * open);
-      p.setZ(id, p.getZ(id) + wool[j + 2] * smoothstep(t, .55, id >= facing ? .62 : .66) + .024 * grip * wool[j + 3]);
+      const x = p.getX(id), y = p.getY(id);
+      p.setX(id, x + wool[j + 1] * (wool[j + 1] * hand > 0 ? outer : inner));
+      p.setZ(id, p.getZ(id) + wool[j + 2] * smoothstep(t, .57, id >= facing ? .64 : .68) + .024 * grip * wool[j + 3] + (wool[j + 3] ? give(hand * (x - button.pivot.x), y - button.pivot.y, dent, fold) : 0));
     }
     // Between the pads the cloth stands off the body and follows the finger.
-    const pinch = smoothstep(t, .17, .28) * (1 - smoothstep(t, .79, .88)), q = v();
+    const pinch = smoothstep(t, .16, .25) * (1 - smoothstep(t, .76, .84)), q = v();
     const pivot = rest(spot);
     for (const [id, near] of pinched) {
       q.fromBufferAttribute(p, id).sub(pivot);
       const flat = q.clone();
       q.applyQuaternion(roll).sub(flat).multiplyScalar(pinch * near);
-      p.setXYZ(id, p.getX(id) + q.x, p.getY(id) + q.y, p.getZ(id) + q.z + .024 * pinch * near);
+      p.setXYZ(id, p.getX(id) + q.x, p.getY(id) + q.y, p.getZ(id) + q.z + .010 * pinch * near);
     }
     for (let j = 0; j < lips.length; j += 3) {
       const id = lips[j];
@@ -143,54 +157,58 @@ function jacket(figure, panel, tail, surface) {
       // Keep the side allowances caught under the moving edges. The
       // centre placket only flattens once there is room between them.
       const gap = cotton[j + 3], x = hand * shirt.position.getX(id);
-      const width = x > 0 ? Math.max(.15, open - (1 - open) * .032 / gap) : .06 + .94 * open;
+      const width = x > 0 ? Math.max(.15, outer - (1 - outer) * .032 / gap) : .06 + .94 * inner;
       shirt.position.setX(id, hand * x * width);
-      shirt.position.setZ(id, shirt.position.getZ(id) + cotton[j + 1] * smoothstep(t, .55, .625)
-        - (into * (1 - Math.cos(turn)) + leans(shirt.position.getY(id))) * open);
-      if (turn) shirt.position.setY(id, shirt.position.getY(id) - .010 * Math.sin(turn) * open);
+      shirt.position.setZ(id, shirt.position.getZ(id) + cotton[j + 1] * smoothstep(t, .57, .645)
+        - (into * (1 - Math.cos(turn)) + leans(shirt.position.getY(id))) * outer);
+      if (turn) shirt.position.setY(id, shirt.position.getY(id) - .010 * Math.sin(turn) * outer);
     }
-    for (let j = 0; j < under.length; j += 2) body.position.setZ(under[j], body.position.getZ(under[j]) - under[j + 1] * open);
+    for (let j = 0; j < under.length; j += 2) body.position.setZ(under[j], body.position.getZ(under[j]) - under[j + 1] * outer);
     // The quarters hang from the waist, so the hem trails the hands and
     // swings a little past its place before it settles.
-    const after = clamp((t - .78) / .22, 0, 1), sway = .16 * Math.sin(2 * Math.PI * after) * (1 - after) ** 2;
+    const after = clamp((t - .80) / .20, 0, 1), sway = .16 * Math.sin(2 * Math.PI * after) * (1 - after) ** 2;
     for (let j = 0; j < quarters.length; j += 4) {
       const id = quarters[j], low = smoothstep(panel.data.belt - skirt.position.getY(id), 0, .22);
-      const late = smoothstep(t, .56 + .06 * low, .80 + .06 * low) + low * sway;
+      const late = (quarters[j + 1] * hand > 0 ? smoothstep(t, .58 + .06 * low, .76 + .08 * low) : smoothstep(t, .71 + .03 * low, .85 + .04 * low)) + low * sway;
       skirt.position.setX(id, skirt.position.getX(id) + quarters[j + 1] * late);
-      skirt.position.setZ(id, skirt.position.getZ(id) + quarters[j + 2] * (smoothstep(t, .55 + .07 * low, .66 + .20 * low) + low * sway) + .024 * grip * quarters[j + 3]);
+      skirt.position.setZ(id, skirt.position.getZ(id) + quarters[j + 2] * (smoothstep(t, .57 + .07 * low, .68 + .20 * low) + low * sway) + .024 * grip * quarters[j + 3]);
     }
     // Ease the seam allowance behind the shirt where the two lower
     // quarters part, keeping thigh movement in the original lap frame.
     for (let i = 0; i < seam.length; i += 2) {
       const id = seam[i];
-      skirt.position.setZ(id, skirt.position.getZ(id) - seam[i + 1] * open);
+      skirt.position.setZ(id, skirt.position.getZ(id) - seam[i + 1] * outer);
     }
     // Turn the disc edge-on and pass it behind the raised eye before
     // drawing the fronts apart. The unworked lower horn stays on its side.
     for (const part of buttons) {
       const { first, end, pivot, delta } = part;
       const active = part === button;
+      // It is sewn on behind the edge of its own front. Out of sight it slips back there.
+      const aside = active ? MathUtils.lerp(.019 / Math.abs(delta.x) * smoothstep(t, .54, .61), 1, inner) : inner;
       const a = active ? -tilt * 1.45 : 0, c = Math.cos(a), s = Math.sin(a);
-      const z = delta.z * spread + (active ? grip * (.035 - .025 * push) : 0);
+      const z = delta.z * spread + (active ? grip * (.035 - .030 * push) : 0);
       for (let i = first; i < end; i++) {
         const dy = p.getY(i) - pivot.y, dz = p.getZ(i) - pivot.z;
         // The soft thread pivots at the eye. Only the horn is rigid.
         if (i < part.disc) {
           const along = (i - first) / (part.disc - first);
-          const base = grip * .013 * (1 - smoothstep(t, .45, .57));
+          const base = grip * .013 * (1 - smoothstep(t, .43, .55));
           const pull = MathUtils.lerp(base, z, Math.floor(4 * along) / 3);
-          p.setX(i, p.getX(i) + delta.x * open);
+          p.setX(i, p.getX(i) + delta.x * aside);
           p.setZ(i, p.getZ(i) + pull);
         } else {
-          p.setXYZ(i, p.getX(i) + delta.x * open, pivot.y + c * dy - s * dz, pivot.z + z + s * dy + c * dz);
+          p.setXYZ(i, p.getX(i) + delta.x * aside, pivot.y + c * dy - s * dz, pivot.z + z + s * dy + c * dz);
         }
       }
     }
     for (const piece of pieces) piece.update();
     const eye = world(button.eye).lerp(world(button.first - 1), .5);
     // How far the disc stands behind the outside of the cloth.
-    const past = Math.max(grip * (.025 * push - .011), .014 * shut * (1 - smoothstep(t, .66, .72)));
-    return { eye, horn: world(button.anchor), hand, open, edge: edge(), button: rim(1.45 * tilt, past, open), height };
+    const past = grip * (.030 * push - .011) - dent;
+    // Once it is let go the fingers wait in front of the cloth until the edge has passed.
+    const clear = smoothstep(t, .54, .58) * (1 - smoothstep(t, .67, .71));
+    return { eye, horn: world(button.anchor), hand, open: outer, edge: edge(), button: rim(tilt, past - .002 * pushed, clear, inner), height };
   }
   const restore = () => { for (const piece of pieces) piece.restore(); };
   // The pattern of the outfit with the fronts drawn fully apart. It is asked
@@ -247,8 +265,8 @@ function hands(figure, helpers) {
     // The hand at the edge leads. The other lets the button through the eye
     // and takes it again to draw its side open.
     const phases = steady => steady
-      ? { reach: smootherstep(t, 0, .25), close: smoothstep(t, .17, .27), let: smoothstep(t, .80, .88), back: smootherstep(t, .82, 1) }
-      : { reach: smootherstep(t, .03, .28), close: smoothstep(t, .20, .29), let: smoothstep(t, .55, .60), again: smoothstep(t, .66, .72) * (1 - smoothstep(t, .77, .84)), back: smootherstep(t, .78, .97) };
+      ? { reach: smootherstep(t, 0, .23), close: smoothstep(t, .16, .25), let: smoothstep(t, .76, .84), back: smootherstep(t, .78, 1) }
+      : { reach: smootherstep(t, .02, .25), close: smoothstep(t, .18, .26), let: smoothstep(t, .54, .58), again: smoothstep(t, .66, .71) * (1 - smoothstep(t, .84, .89)), back: smootherstep(t, .85, 1) };
     if (!t || t === 1) return;
     active = true;
     frame.multiplyMatrices(spine.matrixWorld, inverse);
@@ -282,9 +300,8 @@ function hands(figure, helpers) {
         goal.position.add(middle).sub(one.lerp(two, .5));
       }
       place();
-      // The free fingers bend as far as the cloth in front of them allows. Those
-      // that turn the button fold into the palm with it and open once it is through.
-      const most = steady ? .62 : .38 + .62 * smoothstep(t, .35, .52) * (1 - smoothstep(t, .55, .66)) + .3 * smoothstep(t, .58, .72);
+      // The free fingers bend as far as the cloth in front of them allows.
+      const most = steady ? .62 : .75;
       const lies = arm.grip.lies ??= arm.grip.shapes.map(arm.spread), blend = clamp((wide - gap[0]) / (gap[1] - gap[0]), 0, 1);
       const bent = FREE.map((digit, f) => {
         let bend = bends[0], free = 1;
@@ -296,7 +313,7 @@ function hands(figure, helpers) {
           free *= smoothstep(room, -.002, .005);
           bend += (bends[k] - bends[k - 1]) * free;
         }
-        return Math.min(MathUtils.lerp(bend, 1, steady ? 0 : smoothstep(t, .58, .72)), most);
+        return Math.min(MathUtils.lerp(bend, 1, steady ? 0 : smoothstep(t, .60, .72)), most);
       });
       // Neighbours go together, and fan out as they straighten, or one would
       // run into the other.

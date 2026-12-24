@@ -10,7 +10,7 @@ import { clamp, degree } from './footstep-plan.mjs';
 import { solveFingerGrasp, solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
 import { outlineGap, placeBars, pushedThing, riderOutline, withThings } from './outline.mjs';
-import { leanOver, READY, rimReach, rimTargets } from './propel.mjs';
+import { leanOver, reachOf, READY, rimReach, rimTargets } from './propel.mjs';
 import { handleTargets, restShoulders } from './push.mjs';
 import { measureArms, takeHold } from './push-plan.mjs';
 import { carryRider, evaluateRide, fitRider, planRide } from './ride.mjs';
@@ -172,7 +172,7 @@ export function createRiderActor(human, track, { seed = track.person.seed ?? 0, 
   } });
   return Object.assign(t => {
     const thing = thingAt(track, t), { busy, push } = strokes.effort(t), u = clamp(t - way.from, 0, way.duration);
-    const lean = busy * (READY - reach.rest) / degree + 5 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), pose = leanOver(fit, lean, yaw), state = strokes.sample(t), away = strokes.lap(t);
+    const lean = busy * (READY - reach.rest) / degree + 5 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), state = strokes.sample(t), away = strokes.lap(t), pose = leanOver(fit, lean, yaw, reachOf(state) * (1 - away));
     let rims;
     carryRider(human, fit, life ? life.sample(t, { pose, stance: false }).pose : pose, thing, posed => {
       rims = rimTargets(aid, arms, state)(posed);
