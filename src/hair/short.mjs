@@ -518,7 +518,7 @@ const fade = cut({
 const texturedCrop = cut({
   count: 5200, seed: 59, stray: .5, even: .5, wisps: 420, down: 900,
   // The nape is graduated down to stubble.
-  taper: .24, hem: d => 1 - .9 * nape(d), edge: raised,
+  taper: .24, hem: d => 1 - .97 * sqrt(nape(d)), edge: raised,
   density: (d, rim) => (1 - .5 * top(d)) * thinned(d, rim),
   length: (d, rim) => lerp(graded(d, rim, 6, 17, .42), 36 + 5 * sin(9 * d.x + 7 * d.z), blend(d)),
   volume: (d, rim) => lerp(1 + .25 * graded(d, rim, 6, 17, .42), 9 - 2 * front(d), blend(d)),

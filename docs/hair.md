@@ -19,7 +19,7 @@ human.setPose({ joints: { head: { yaw: 35 } } });
 A [level](levels.md) picks one of these steps:
 
 - `solid`: locks without a hair texture.
-- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so a style takes 24,000 to 51,000 triangles.
+- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so a style takes 24,000 to 50,000 triangles.
 - `dense`: 2048 × 2048 textures, up to about 6.5 times as many triangles and more [transition hairs](#hairline-and-partings) at LOD0.
 
 Each style is one groom with three ways to draw it: solid locks, strand cards, and [individual strands](#strands-for-film) for offline renders. They share the same roots, partings and outline, so a figure looks the same up close in a film frame and live at the edge of a scene.
@@ -52,7 +52,7 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 | `french_bob` | French bob with fringe | `straight` | 37,800 | 171,900 | 18,600 | 30,200 | 16,800 |
 | `wavy_bob` | Wavy bob, side part | `wavy` | 37,500 | 187,300 | 16,800 | 30,700 | 14,000 |
 | `lob` | Sleek long bob | `straight` | 41,300 | 186,000 | 18,500 | 31,100 | 16,900 |
-| `shag` | Shag with curtain fringe | `wavy` | 50,900 | 184,700 | 21,500 | 31,200 | 19,900 |
+| `shag` | Shag with curtain fringe | `wavy` | 49,500 | 175,800 | 21,300 | 29,600 | 19,900 |
 | `shoulder_layers` | Shoulder-length layers | `wavy` | 47,000 | 211,500 | 20,200 | 33,600 | 18,200 |
 | `curtain_bangs` | Mid-length with curtain bangs | `straight` | 46,900 | 229,000 | 24,900 | 36,800 | 22,700 |
 
