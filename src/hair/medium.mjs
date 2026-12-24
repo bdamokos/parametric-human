@@ -292,7 +292,7 @@ function cut(spec, levels) {
       const stop = need.indexOf(Infinity);
       if (stop >= 0) fall.length = need.length = Math.max(2, stop);
       fall.forEach((p, i) => {
-        p.z += way * need.reduce((most, shift, j) => j < i ? most : Math.max(most, shift - .8 * (p.y - fall[j].y)), 0);
+        p.z += way * need.reduce((most, shift, j) => j < i ? most : Math.max(most, shift - (spec.rigid ? .3 : .8) * (p.y - fall[j].y)), 0);
         // The rim of the ear is thin: keep further off it than off the neck.
         // The back and shoulders shift under the hair as the spine twists.
         // An outer layer passes the ear outside the layers under it.

@@ -184,10 +184,10 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
         (.35 + .05 * i) * thickness * lifted(at), .12 * sin(phase)];
     });
   }
-  // Strays leave the sheaf along its length and some outrun the tips.
+  // Strays leave the sheaf along its length. The longest end with its tips.
   for (let s = low ? 0 : studio ? 4 : 2; s > 0; s--) {
     const middle = jitter(1.2), drift = jitter(.3), beat = 6.3 * random(), lift = 1 + 5 * random() ** 2, half = width * (.3 + .2 * random());
-    strip(2 + s % 2, floor((emerge + .3 * random()) * n), n * (.6 + .46 * random()), (at, t) =>
+    strip(2 + s % 2, floor((emerge + .3 * random()) * n), n * (.6 + .4 * random()), (at, t) =>
       [width * fan(at) * (middle + drift * sin(beat + 4 * at)), half * fan(at) * (1 - .4 * smoothstep(t, .7, 1)), (thickness + lift * sin(PI * t ** .8)) * lifted(at), 0]);
   }
   // Short hairs lift off the head near the parting.

@@ -684,7 +684,7 @@ function sections(figure, fit) {
     }
     if (!b) return 0;
     const seam = (second - first) / (2 * a.distanceTo(b)) * radius + .5 * sin(43 * d.x + 31 * d.z) * sin(37 * d.y + 29 * d.z);
-    return .07 + .86 * smoothstep(seam, .7, 3) * (1 - .6 * smoothstep(sqrt(first), .13, .2));
+    return .18 + .75 * smoothstep(seam, .2, 2.6) * (1 - .6 * smoothstep(sqrt(first), .13, .2));
   }
   const all = { roots, reach, cover };
   known.set(fit, all);
