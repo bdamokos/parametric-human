@@ -202,16 +202,25 @@ def blur(light, size):
     return wide[pad:pad+h, pad:pad+w]
 
 
+def soften(scene):
+    """A sharp lens still spreads a point, by .025% of the height of the picture.
+    It does so before the light falls into pixels, or a weave as fine as they
+    are would leave rings."""
+    spread = .00025*scene.render.resolution_y
+    # A filter of Cycles is about seven times as wide as its standard deviation.
+    scene.cycles.filter_width = 7.2*math.hypot(.208, spread)
+
+
 def respond(light, seed=0, grain=1):
-    """What a lens and film make of light, as (height, width, 3) with grey at .18.
+    """What film makes of light, as (height, width, 3) with grey at .18.
 
     Sizes follow the height of the picture, as on a frame of film."""
     if not grain:
         return light
     h, w = light.shape[:2]
     unit = h/1000
-    # A sharp lens still spreads a point, and a little light strays all over.
-    light = blur(np.maximum(light, 0).astype(np.float64), .25*unit)
+    # A little light strays all over.
+    light = np.maximum(light, 0).astype(np.float64)
     light = .97*light+.018*blur(light, 6*unit)+.012*blur(light, 60*unit)
     # Bright light goes through the film, comes back off its base and leaves a
     # red rim. A glint of the sun on metal fills the film and does no more.

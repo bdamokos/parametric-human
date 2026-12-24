@@ -1240,6 +1240,8 @@ def main(argv):
     # Unless told otherwise, the figure stands turned a little towards the light.
     az = 20*(place.side if place else 1) if options.az is None else options.az
     target, axes, pixel = camera(scene, folder, options.frame, options.view, az, options.el, options.size, options.height, options.target)
+    if options.grain:
+        photo.soften(scene)
     if place:
         info = folder.frame(options.frame)
         eyes = [upright(np.float64([info['joints'][name]]))[0] for name in ('eye_l', 'eye_r') if name in info['joints']]
