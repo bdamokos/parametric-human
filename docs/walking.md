@@ -78,7 +78,7 @@ Every walk varies a little from step to step. `seed` picks the variation, `varia
 
 ## Stopping
 
-The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. [Hand over to idle motion](life.md#arrive-and-stand) at `route.duration`. Where the feet end on uneven ground or on their toes, such as pumps on a tread, `route.arrival.rest` is not level: keep the last pose of the walk instead.
+The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. [Hand over to idle motion](life.md#arrive-and-stand) at `route.duration`. On a slope, on stones, or where a shoe hangs over an edge, such as a pump on a tread, the last feet do not lie level: keep the last pose of the walk instead. `route.steps.at(-1).to.rest` tells, with its slopes `along` and `across`.
 
 ## A hand on the rail
 
@@ -102,7 +102,7 @@ During a hold the wrist stays where it is. All four fingers close until they tou
 - `grip` is `'slide'` or `'hold'`. By default a hand holds up a stair. Elsewhere the walker of the route decides: a weaker leg, `strength` below 1.1 or `balance` below 0.7 holds on. Step over step down a stair a hold lasts about a third of a second, so `'slide'` looks calmer.
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
 - `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.
-- Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. A rail beside the body that is too high or too low for it throws a `RangeError` that says by how much. The highest is about 1 m on the way up, 1.1 m on the way down and 1.2 m on the level, and less for a shorter person: 0.85, 0.9 and 1.05 m for a woman of 1.50 m.
+- Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. A rail beside the body that is too high or too low for it throws a `RangeError` that says by how much. The highest is about 1 m on the way up, 1.05 m on the way down and 1.2 m on the level. For a woman of 1.50 m it is 0.9, 0.95 and 1.05 m.
 - `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `from` and `until` in seconds. A sliding hand has one. It is empty when the rail is too far to the side.
 - `evaluateHandrail` returns `hold`, the number of the current hold or `null` while the hand moves, and `miss`, the distance in metres between wrist and target.
 
