@@ -36,7 +36,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
-| `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`. See [Crowds](docs/crowd.md) |
+| `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`, `towards`, `glance`. See [Crowds](docs/crowd.md) |
 | `parametric-human/children` | `assembleChild`, `childOutfits`, `childHair`, `childGait`, `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`, `survey`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
 | `parametric-human/children/sample` | `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`. No Three.js |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
