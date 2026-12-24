@@ -46,7 +46,7 @@ function keep(part, kept) {
   const before = new Uint32Array(count + 1);
   for (const i of kept) before[i + 1] = 1;
   for (let i = 0; i < count; i++) before[i + 1] += before[i];
-  if (fine) for (const key in fine) fine[key] = before[fine[key]];
+  if (fine) for (const key in fine) fine[key] = Array.isArray(fine[key]) ? fine[key].map(i => before[i]) : before[fine[key]];
   if (temples) part.temples = temples.map(range => range.map(i => before[i]));
   return before;
 }
@@ -71,6 +71,27 @@ export function bends(points) {
     kept.push(from = to);
   }
   return kept;
+}
+
+// The hairs in the picture of a lock end one after another over its last quarter.
+// Along a long card that would be a ragged hand's breadth. Keeps those ends
+// within the last `tip` millimetres.
+export function trim({ positions: p, uv }, tip) {
+  const from = .7;
+  for (const { start, across, rows } of cardsOf(uv)) {
+    if (across > 3) continue;
+    let length = 0;
+    for (let row = 1; row < rows; row++) {
+      const b = 3 * (start + row * across + (across >> 1)), a = b - 3 * across;
+      length += hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]);
+    }
+    const turn = 1 - tip / length;
+    if (turn <= from) continue;
+    for (let i = start; i < start + across * rows; i++) {
+      const t = uv[2 * i + 1];
+      uv[2 * i + 1] = t < turn ? from * t / turn : from + (1 - from) * (t - turn) / (1 - turn);
+    }
+  }
 }
 
 // Drops the rows and the middles of cards that the shape does without. Free hair
@@ -142,11 +163,11 @@ export function simplify(part) {
 
 // Drops the cards that lie deep inside the hair along their whole length.
 export function unbury(part) {
-  const { uv, strand, fine } = part, kept = [], shown = new Uint8Array(uv.length / 2);
+  const { uv, light, fine } = part, kept = [], shown = new Uint8Array(uv.length / 2);
   for (const { start, across, rows } of cardsOf(uv)) {
     const end = start + across * rows;
     let open = fine && start >= fine.start && start < fine.end;
-    for (let i = start; !open && i < end; i++) open = strand[4 * i + 3] > least;
+    for (let i = start; !open && i < end; i++) open = light[i] > least;
     if (!open) continue;
     shown.fill(1, start, end);
     for (let i = start; i < end; i++) kept.push(i);

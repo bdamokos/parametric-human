@@ -72,6 +72,14 @@ test('the follicles lie on the very triangles that the body draws', () => {
 });
 
 // A painted edge reads as a cap. The skin takes more than 2 mm to darken.
+test('partings of bare skin run between the locs all over the head', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'locs', level: 'preview' });
+  const crown = shares(human).filter(({ d }) => d.y > .55);
+  const bare = crown.filter(({ share }) => share < .3).length / crown.length, full = crown.filter(({ share }) => share > .6).length / crown.length;
+  assert.ok(bare > .06 && bare < .5 && full > .3, (100 * bare).toFixed(0) + ' % bare, ' + (100 * full).toFixed(0) + ' % covered');
+  human.dispose();
+});
+
 test('no hairline is a hard line', () => {
   for (const hair of ['bob', 'long', 'short', 'pixie', 'braid', 'low_ponytail', 'buzz', 'fade']) {
     const human = assembleHuman(syntheticHuman(), { hair }), { map, userData: { follicles: { span } } } = layerOf(human).material, { data, width } = map.image;

@@ -5,6 +5,7 @@ import { CatmullRomCurve3, MathUtils } from 'three';
 import { generator } from '../strands.mjs';
 import { lift, measure, trace } from './drape.mjs';
 import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, openParting, partedCover, temple, v } from './kit.mjs';
+import { brow } from './brow.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { bends } from './thin.mjs';
 
@@ -185,7 +186,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
   }
   // Strays leave the sheaf along its length and some outrun the tips.
   for (let s = low ? 0 : studio ? 4 : 2; s > 0; s--) {
-    const middle = jitter(1.2), drift = jitter(.3), beat = 6.3 * random(), lift = 2 + 5 * random(), half = width * (.3 + .2 * random());
+    const middle = jitter(1.2), drift = jitter(.3), beat = 6.3 * random(), lift = 1 + 5 * random() ** 2, half = width * (.3 + .2 * random());
     strip(2 + s % 2, floor((emerge + .3 * random()) * n), n * (.6 + .46 * random()), (at, t) =>
       [width * fan(at) * (middle + drift * sin(beat + 4 * at)), half * fan(at) * (1 - .4 * smoothstep(t, .7, 1)), (thickness + lift * sin(PI * t ** .8)) * lifted(at), 0]);
   }
@@ -249,12 +250,12 @@ function partingOf({ part = 0, fringe, seed }) {
 // parting, `hem` and `front` the depth of the tips below the head socket,
 // `layered` shortens the upper layers by varied amounts, `fringe` adds a
 // soft one and `tied` gathers the top section at the back of the crown.
-function mane({ crown, lengths, fit, low, studio }, body, look) {
+function mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   const { part = 0, hem = 420, front = 330, layered = 0, wave, fringe, tied } = look;
   const random = generator(look.seed), jitter = amount => amount * (2 * random() - 1);
   const locks = [];
   // Waves run through neighbouring locks together, but never in step.
-  const waved = x => wave && { size: wave.size * (1 + jitter(.25)), length: wave.length * (1 + jitter(.12)), phase: .004 * x + jitter(1.3), twist: jitter(.6), start: jitter(38), onset: 70 + 90 * random() };
+  const waved = x => wave && { size: wave.size * (1 + jitter(.25)), length: wave.length * (1 + jitter(.12)), phase: .004 * x + jitter(1.3), twist: jitter(.6), start: jitter(38), onset: 15 + 85 * random() };
   // A shallow U across the back.
   const drop = (x, cut = 0) => -(hem - 34 * (x / 110) ** 2) * (1 - cut) + jitter(11);
   // Locks lie on one another, so each bends over the shoulder at its own height.
@@ -310,6 +311,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
         for (let c = start; c < colors.length; c++) colors[c] *= lerp(1, 1 / mean, .8);
       }
     }
+    if (!fringe) brow(crown, figure, fit, low, { part: .9 * part, seed: look.seed + 31 });
     // The two sides meet flat at the parting, with roots that cross it, and
     // lie close over the skull down to the temples and the ears.
     for (const side of [-1, 1]) for (let k = 0; k < 11; k++) {
