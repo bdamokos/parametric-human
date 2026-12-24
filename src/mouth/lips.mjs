@@ -102,6 +102,14 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
     }
     if (size > .02) deltas.set(name, delta);
   }
+  // How far each vertex goes along when the jaw slides sideways: with the
+  // share that follows it down, fading out before the edge of the chart.
+  const swing = new Float32Array(n), drop = deltas.get('jaw_open');
+  if (drop) {
+    let most = 0;
+    for (let v = 0; v < n; v++) most = max(most, swing[v] = Math.hypot(drop[3 * v], drop[3 * v + 1], drop[3 * v + 2]));
+    for (let v = 0; v < n; v++) swing[v] = smooth(0, .8, swing[v] / most) * smooth(56, 34, chart.d[v]);
+  }
   // Where each vertex sits between two columns, and how far a lip carries it.
   const place = new Float32Array(n), top = new Float32Array(n), flesh = new Float32Array(n);
   const wall = (v, x, h) => maps[w0(top[v]) ? 'lower' : 'upper'].wall.at(x, h);
@@ -119,7 +127,7 @@ export function prepareLips(mesh, positions, names, toMouth, lod, maps) {
   for (let i = 0; i < distance.length; i++) distance[i] = chartAt(uv1, i)?.[0] ?? 99;
   mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
   const level = {
-    mesh, chart, rest, deltas, place, top, flesh, n, base: position.array.slice(),
+    mesh, chart, rest, deltas, swing, place, top, flesh, n, base: position.array.slice(),
     points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), slack: slackOf(chart, rest, deltas, wall), smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
     fit: null, hidden: new Float64Array(COLUMNS), open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
@@ -191,11 +199,12 @@ function inside(map, sign, x, a, h, clear = SKIN, surface = map.front) {
   return { forward: a - front + clear, away: edge === edge ? max(0, sign * (edge - h) + SKIN) : Infinity };
 }
 
-export function solveLips(level, weights, jaw, maps) {
-  const { profile, chart, points, shift, place, top, flesh, slack, n } = level, { d } = chart;
+export function solveLips(level, weights, jaw, maps, slide = 0) {
+  const { profile, chart, points, shift, swing, place, top, flesh, slack, n } = level, { d } = chart;
   const e = jaw.elements, { open, x: across, height } = level;
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
   pointsOf(level, { ...weights, [SEAL]: 0 });
+  if (slide) for (let v = 0; v < n; v++) points[3 * v] += slide * swing[v];
   // A smile bares the teeth and holds the corners while the jaw drops.
   if (smile(level, weights, level.smiled)) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
   sections(level);
@@ -242,7 +251,7 @@ export function solveLips(level, weights, jaw, maps) {
       const q = slot(side, j, k), x = profile[q], a = profile[q + 1] + side * back[j], h = profile[q + 2] + up[side][j];
       const upper = inside(maps.upper, -1, x, a, h);
       if (upper && !(side && upper.away < upper.forward)) forward[side][j] = max(forward[side][j], min(6, upper.forward));
-      const [a1, h1] = own(a, h), lower = side && inside(maps.lower, 1, x, a1, h1);
+      const [a1, h1] = own(a, h), lower = side && inside(maps.lower, 1, x - slide, a1, h1);
       if (lower && lower.forward < 6) forward[side][j] = max(forward[side][j], lower.forward);
     }
   }
@@ -318,11 +327,12 @@ export function solveLips(level, weights, jaw, maps) {
         if (under) shift[q + 2] -= under * min(3, upper.away);
         ahead = (1 - under) * smooth(0, .7, upper.away) * min(4, upper.forward);
       }
-      const [a1, h1] = own(a, h), lower = inside(maps.lower, 1, x, a1, h1, clear, maps.lower[surface]);
+      const [a1, h1] = own(a, h), lower = inside(maps.lower, 1, x - slide, a1, h1, clear, maps.lower[surface]);
       if (lower && lower.forward < 6 && !w0(1 - top[v])) ahead = max(ahead, lower.forward);
       shift[q + 1] -= ahead;
     }
   }
+  if (slide) for (let v = 0; v < n; v++) shift[3 * v] += slide * swing[v];
   for (let j = 0; j < COLUMNS; j++) {
     const p = slot(0, j, SEAM), q = slot(1, j, SEAM);
     across[j] = .5 * (profile[p] + profile[q]);

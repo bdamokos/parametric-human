@@ -9,10 +9,11 @@ import { prepareLips, SEAL, solveLips, writeLips } from './mouth/lips.mjs';
 import { filmMouth } from './mouth/film.mjs';
 import { heightMap } from './mouth/maps.mjs';
 import { lightMouth } from './mouth/light.mjs';
+import { createThroat } from './mouth/throat.mjs';
 import { createTongue } from './mouth/tongue.mjs';
 
 const { asset, targets } = contract;
-const JAW = 'jaw';
+const JAW = 'jaw', SIDEWAYS = 6;
 const ONE = new Vector3(1, 1, 1);
 
 // Bind-space positions with the fixed identity weights applied.
@@ -62,16 +63,18 @@ export function createMouth(figure) {
   const tongueJoints = skeleton.bones.flatMap((bone, i) => bone.name.startsWith('tongue_') ? [i] : []);
   const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints);
 
-  const cleanup = [], levels = [];
+  const cleanup = [], levels = [], throats = [];
+  const joints = { neck: new Vector3().setFromMatrixPosition(rest('neck_01')), head: new Vector3().setFromMatrixPosition(rests.head) };
   for (const [level, meshes] of lod.entries()) for (const mesh of meshes) {
     if (mesh.material.name !== asset.materials.skin || !mesh.geometry.attributes.uv1) continue;
-    const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
+    const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), positions = fitted(mesh, identity);
     geometry.setAttribute('position', new BufferAttribute(source.attributes.position.array.slice(), 3));
     cleanup.push(() => {
       mesh.geometry = source;
       releaseShared(geometry, source);
     });
-    levels.push(prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level, maps));
+    levels.push(prepareLips(mesh, positions, targets.expression, toMouth, level, maps));
+    throats.push(createThroat(mesh, positions, joints, meta.family, k));
   }
   filmMouth(lod[0]);
   const light = lightMouth(figure, toMouth, levels);
@@ -82,7 +85,7 @@ export function createMouth(figure) {
   cleanup.push(tongue.dispose);
   const turn = new Quaternion(), pivot = new Matrix4(), X = new Vector3(1, 0, 0);
 
-  function jaw(weights) {
+  function jaw(weights, side) {
     let angle = 0, up = 0, forward = 0;
     for (const [name, [a, dy, dz]] of Object.entries(info.jaw)) {
       const w = weights[name] ?? 0;
@@ -91,23 +94,27 @@ export function createMouth(figure) {
       forward += w * dz;
     }
     // The incisors keep to the straight path of the skin around them.
-    posed[JAW].compose(edge.clone().add(new Vector3(0, up, forward)), turn.setFromAxisAngle(X, angle), ONE)
+    posed[JAW].compose(edge.clone().add(new Vector3(side * k, up, forward)), turn.setFromAxisAngle(X, angle), ONE)
       .multiply(pivot.makeTranslation(-edge.x, -edge.y, -edge.z));
     place(JAW);
     return angle;
   }
 
   // Shapes the mouth for one frame of weights. Returns the weights to draw with.
-  function pose(weights, posture = {}) {
-    const angle = jaw(weights), hinge = new Matrix4().multiplyMatrices(toMouth, posed[JAW]).multiply(frame);
+  // `side` moves the lower jaw sideways in mm, `swallow` lifts the larynx.
+  function pose(weights, posture = {}, { side = 0, swallow = 0 } = {}) {
+    if (!(Math.abs(side) <= SIDEWAYS)) throw new RangeError('Expected mouth.side from -' + SIDEWAYS + ' to ' + SIDEWAYS);
+    if (!(swallow >= 0 && swallow <= 1)) throw new RangeError('Expected mouth.swallow from 0 to 1');
+    const angle = jaw(weights, side), hinge = new Matrix4().multiplyMatrices(toMouth, posed[JAW]).multiply(frame);
     let result;
     for (const level of levels) {
-      const own = solveLips(level, weights, hinge, maps);
+      const own = solveLips(level, weights, hinge, maps, side);
       writeLips(level, frame);
       result ??= own;
     }
     Object.assign(state, { jaw: angle, seal: result.seal, bite: result.bite, opening: Math.max(...result.open) }, tongue.solve(posture, hinge));
     light(result);
+    for (const throat of throats) throat(swallow);
     for (const name of chain.slice(1)) place(name);
     bones[JAW].updateMatrixWorld(true);
     return SEAL in weights ? { ...weights, [SEAL]: result.seal } : weights;

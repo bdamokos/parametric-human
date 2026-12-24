@@ -236,7 +236,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   }
   const shapeMouth = entry => {
     const frame = expressionFrame(entry);
-    return mouth ? mouth.pose(frame, entry.tongue) : frame;
+    return mouth ? mouth.pose(frame, entry.tongue, entry.mouth) : frame;
   };
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
