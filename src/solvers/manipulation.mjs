@@ -8,6 +8,7 @@ import { ease, readObject, vec } from './object-motion.mjs';
 import { fitWriting, restOnTable } from './writing.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { planArmMotion } from './arm-motion.mjs';
+import { sampleBreathing } from './breathing.mjs';
 import { clamp, DEG, finite, handSide, triple } from './vectors.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { checkObjectMotion } from './object-check.mjs';
@@ -297,7 +298,8 @@ export function planManipulation(human, object, options = {}) {
   }
   const writing = pen ? fitWriting(human, fits[0], start, path, object.motion.paperDeg?.[hand]) : null;
   if (writing) supportPoint = start.clone().add(new Vector3(hand === 'left' ? -.157 : .102, 0, .016));
-  const support = supportPoint && restOnTable(human, opposite(hand), supportPoint);
+  const support = supportPoint && restOnTable(human, opposite(hand), supportPoint, lips ? .2 : 0);
+  const settled = support && lips && restOnTable(human, support.side, supportPoint, .58);
   // Start beside each vessel, clear of the table edge. For a jar the
   // stabilising hand reaches across first and the other rises over the lid.
   const pickup = {};
@@ -360,6 +362,19 @@ export function planManipulation(human, object, options = {}) {
         for (const [joint, value] of Object.entries(legs)) if (!initial.joints?.[joint]) entry.joints[joint] = value;
       }
     } else if (lips) eating(entry, move);
+    if (lips) {
+      // The chest quiets during a swallow. The neck straightens briefly
+      // before the head settles back over the glass or the plate.
+      const swallow = move.swallow ?? 0;
+      const breath = sampleBreathing(t, { breathDepth: 1 - .7 * swallow });
+      entry.joints.spine.lean -= 120 * breath.lift + 35 * breath.abdomen;
+      const neck = entry.joints.neck;
+      entry.joints.neck = { ...neck, pitch: (neck?.pitch ?? 0) - 2.8 * swallow };
+      for (const name of ['clavicle_l', 'clavicle_r']) {
+        const collar = entry.joints[name];
+        entry.joints[name] = { ...collar, lift: (collar?.lift ?? 0) + 380 * breath.lift };
+      }
+    }
     human.setPose(entry);
     let walking;
     if (route) {
@@ -417,8 +432,9 @@ export function planManipulation(human, object, options = {}) {
       // The wrist and fingers share the reach. Start wrapping while
       // still travelling, then leave by a lower, narrower arc.
       const arriving = t < reach, leaving = t > end && !keep;
-      const progress = held ? 1 : arriving ? ease((t - .04) / (reach - .34 - shift))
-        : leaving ? ease((duration - t - shift) / .62) : 1;
+      const glass = sip && spec.style === 'wrap';
+      const progress = held ? 1 : arriving ? ease((t - .04) / (reach - (glass ? .24 : .34) - shift))
+        : leaving ? ease((duration - t - shift) / (glass ? .73 : .62)) : 1;
       const shape = 1 - (1 - progress) ** 2;
       const releaseTime = fit.release ? .65 : .51;
       const closed = held ? 1 : arriving ? ease((t + shift - reach + .54) / .54)
@@ -476,8 +492,19 @@ export function planManipulation(human, object, options = {}) {
       hands[side] = { open, values, part: spec.part.id };
     }
     if (support) {
-      support.model.apply(support.values);
-      targets[support.side] = { ...support.target, contact: 1 };
+      const target = { ...support.target, contact: 1 };
+      let values = support.values;
+      if (settled) {
+        // The idle hand draws in as the other one rises. Both endpoint
+        // poses rest on the table, measured on this figure's fingers.
+        const u = .62 * move.approach + .19 * (1 - Math.cos(1.7 * t));
+        values = values.map((v, i) => v + u * (settled.values[i] - v));
+        target.position = target.position.clone().lerp(settled.target.position, u);
+        target.position.z -= .016 * u;
+        target.position.x += sign * .007 * Math.sin(1.13 * t);
+      }
+      support.model.apply(values);
+      targets[support.side] = target;
     }
     return { origin, move, p, entry, walking, t, hands, targets };
   }

@@ -150,7 +150,10 @@ function wrap({ skin, scale, size, side, spec }) {
   // A diagonal drinking grip points uphill. Back the hand out beside
   // the glass without following that slope down through the table.
   if (spec.liftToFace && !horizontal) retreat.y = Math.max(0, retreat.y);
-  return { wrist, turn, values, normal, held, retreat };
+  // Open just enough for the wall to pass the fingertips. Keep the
+  // thumb on the same relaxed curve as the other fingers.
+  const open = spec.liftToFace && !horizontal ? mix(values, restingHand(model), .74) : undefined;
+  return { wrist, turn, values, normal, held, retreat, open };
 }
 
 function press({ skin, scale, spec }) {
@@ -275,9 +278,8 @@ function flatware({ skin, scale, spec }, curled = false) {
   // The butt sits diagonally across the palm, inside the curled fingers.
   let y;
   if (curled) y = along.clone().negate().addScaledVector(radial, -.50).addScaledVector(normal, -.23);
-  else if (fork) y = point('palm').addScaledVector(radial, -.14 * skin.size * scale)
+  else if (cutting) y = point('palm').addScaledVector(radial, -.14 * skin.size * scale)
     .addScaledVector(normal, part.half[2]).sub(centre);
-  else if (cutting) y = pinch.sub(centre);
   else y = radial.clone().multiplyScalar(.54).addScaledVector(normal, -.27).addScaledVector(along, -.76);
   y.normalize();
   const down = cutting ? normal.clone().addScaledVector(radial, -.28) : point('middle.middle.radial').sub(point('thumb.pad'));
@@ -289,12 +291,12 @@ function flatware({ skin, scale, spec }, curled = false) {
   wrist.y -= part.half[1] - inset;
   // Close around the shaft from outside. Starting with a fist can
   // put the handle inside the middle and ring fingers of a broad hand.
-  const close = fork && !curled;
+  const close = cutting && !curled;
   const start = close ? anglesOf(model, {
     middle: { mcp: 46, pip: 57, dip: 27 }, ring: { mcp: 51, pip: 62, dip: 33 }, pinky: { mcp: 61, pip: 72, dip: 38 },
   }, values) : values;
-  return { wrist, turn, values: start, wish: close ? values : undefined, held: fork ? [0, 1, 2, 3] : [0, 1],
-    normal: fork ? new Vector3(0, 0, 1) : undefined, retreat: new Vector3(0, .036, -.071) };
+  return { wrist, turn, values: start, wish: close ? values : undefined, held: fork ? [0, 1, 2, 3] : cutting ? [0, 1, 2] : [0, 1],
+    normal: cutting ? new Vector3(0, 0, 1) : undefined, retreat: new Vector3(0, .036, -.071) };
 }
 
 // Reach round the post, crook the fingers back into the opening
@@ -639,7 +641,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
       return fitHandle(human, side, spec, solids, true);
     // On a narrow palm the heel can run into the ring finger. Curl
     // the index a little and seat the handle closer to the thumb.
-    if (!fitted && (spec.style === 'scoop' || spec.style === 'cutting' && spec.serving))
+    if (!fitted && (spec.style === 'scoop' || spec.style === 'cutting'))
       return fitHandle(human, side, spec, solids, true);
     const blocked = obstruction({ model, values }, parts.filter(p => p.id !== spec.part.id), wrist, turn);
     if (blocked) throw new GripError(blocked + ' is in the way. Leave more space around ' + spec.part.id);

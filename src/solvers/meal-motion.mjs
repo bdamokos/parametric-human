@@ -108,12 +108,13 @@ export function mealPath(motion, hand, ease) {
         support: { rotation: start, offset: new Vector3(-s * .022, .027 - .019 * ease(t / .31), -.004) } };
       const travel = ease(time / lift) * ease((lift + bite + 1.09 - time) / 1.09);
       const ready = ease(time / (lift - .12)) * ease((lift + bite + .69 - time) / .69);
-      const openJaw = ease((time - .39) / .64) * ease((lift + bite - time) / .32);
-      const eaten = ease((time - lift - .25) / .25);
+      const close = time - lift;
+      const openJaw = ease((time - .39) / .64) * (1 - ease((close - (pin ? .06 : .23)) / .32));
+      const eaten = ease((close - .25) / .27);
       const cycles = clamp((time - lift - bite) / chew, 0, 1);
       const pulse = Math.sin(4 * Math.PI * Math.min(1, cycles / .78)) ** 2 * (1 - .45 * cycles);
       const swallow = Math.sin(Math.PI * ease((cycles - .76) / .22)) ** 2;
-      const seal = (pin ? ease((time - lift - .35) / .26) : eaten) * (1 - ease((cycles - .90) / .10));
+      const seal = (pin ? ease((close - .10) / .30) : eaten) * (1 - ease((cycles - .90) / .10));
       const glance = ease((cycles - .18) / .15) * ease((.84 - cycles) / .20);
       const rotation = cut ? pinningFork(serving, travel) : start.clone().slerp(end, travel);
       if (handheld) rotation.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -.55 * s * travel));
@@ -128,11 +129,15 @@ export function mealPath(motion, hand, ease) {
       const load = ease((t - (cut ? .02 : .12)) / .32) * (1 - ease(time / .3));
       const split = cut && !last ? ease((t - .81 * sawing) / (.19 * sawing + .31)) : 0;
       const take = ease((time + .16) / (pin ? .16 : .26));
-      const place = course && !spoon ? x + serving * (.012 * split * (1 - reset) - (last ? 0 : width * reset)) : 0;
+      // Draw the cut piece towards the diner as well as sideways.
+      // Keep that displacement on the fork until it leaves the plate.
+      const shift = serving * .016 * split, draw = -.018 * split;
+      const place = course && !spoon ? x + shift * (1 - reset) - serving * (last ? 0 : width * reset) : 0;
       const height = handheld ? .176 : spoon ? .082 - (.04 + .036 * index / count) * load : .054 - .042 * load;
       const offset = new Vector3(course ? place : s * .035, height, spoon ? -.024 + .047 * load : 0);
       if (pin) {
         offset.x += pierce.x;
+        offset.z += draw * (1 - reset);
         offset.y = .054 + (pierce.y - .054) * load;
       } else if (course && !spoon) {
         const centre = new Vector3(0, .013, 0).applyQuaternion(start);
@@ -140,12 +145,12 @@ export function mealPath(motion, hand, ease) {
         offset.z -= centre.z;
       }
       offset.multiplyScalar(1 - travel).addScaledVector(arc, 4 * travel * (1 - travel));
-      const meal = course && { index, x, step: -serving * width, shift: serving * .012 * split, take, remaining: count - index - take, swallow, pin };
+      const meal = course && { index, x, step: -serving * width, shift, draw, take, remaining: count - index - take, swallow, pin };
       if (pin) {
         // Bring the bite level with the lips before moving it in. Draw
         // the tines out as the lips close, ahead of the downward stroke.
         const entering = ease((time - .35) / .48) * ease((lift - time) / .31);
-        meal.withdrawal = .046 * ease((time - lift - .29) / .30) * ease((lift + bite + .78 - time) / .54);
+        meal.withdrawal = .046 * ease((close - .18) / .37) * ease((lift + bite + .78 - time) / .54);
         offset.z += .046 * entering + meal.withdrawal;
       }
       const face = { approach: travel, ready, openJaw, pulse, swallow, seal, glance, eaten, handheld, meal };
@@ -154,6 +159,11 @@ export function mealPath(motion, hand, ease) {
       // fingers during the bite and return over the next cut on the exhale.
       const knife = slice(last ? sawing : t, sawing, s, x + s * width / 2, ease);
       if (!last) knife.offset.x += s * (width - (index + 2 < count ? .071 : 0)) * reset;
+      const rest = ease((time + .52) / 1.20) * (1 - reset);
+      knife.offset.x += s * .054 * rest;
+      knife.offset.y -= .021 * rest;
+      knife.offset.z -= .028 * rest;
+      knife.rotation.slerp(utensil(s * .32, .23, -.92), rest);
       return { ...face, ...knife, support: { rotation, offset } };
     },
   };

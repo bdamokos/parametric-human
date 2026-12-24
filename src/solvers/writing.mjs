@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { handSkin, patch, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
+import { handSkin, patch, patchPoint, poseSkin, relax, restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf } from '../shared/hand-model.mjs';
 import { handFrame, surface } from './object-grasp.mjs';
 import { solveHandChain } from './hand-ik.mjs';
@@ -26,7 +26,7 @@ function floor(skin, turn, scale, held = []) {
   return { y, palm, grip, region, vertex };
 }
 
-export function restOnTable(human, side, at) {
+export function restOnTable(human, side, at, curl = 0) {
   const skin = handSkin(human.skeleton, side), { model } = skin;
   const scale = model.hand.getWorldScale(new Vector3()).x;
   const direction = new Vector3(-model.sign * .33, 0, 1).normalize();
@@ -36,6 +36,10 @@ export function restOnTable(human, side, at) {
     index: { mcp: 11, pip: 20, dip: 8, spread: 2 }, middle: { mcp: 12, pip: 21, dip: 9 },
     ring: { mcp: 14, pip: 24, dip: 10, spread: -2 }, pinky: { mcp: 16, pip: 29, dip: 11, spread: -4 },
   });
+  if (curl) {
+    const rest = restingHand(model);
+    for (let i = 0; i < values.length; i++) values[i] += curl * (rest[i] - values[i]);
+  }
   poseSkin(skin, values);
   const wrist = at.clone().addScaledVector(direction, -.8 * scale * skin.size);
   wrist.y -= floor(skin, turn, scale).y;

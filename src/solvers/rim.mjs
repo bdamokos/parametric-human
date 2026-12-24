@@ -35,7 +35,8 @@ export function sipPath(motion, parts, weight, ease) {
   if (after < 0 || fill > 1 || after >= fill) throw RangeError('Expected a falling fill level');
   // Give a full vessel more time to accelerate. The lighter return
   // travels lower and extends towards the table sooner.
-  const lift = 1.12 + .49 * weight + .24 * fill, drink = positive(motion.seconds ?? 1.34, 'seconds');
+  const lift = 1.12 + .49 * weight + .24 * fill;
+  const drink = positive(motion.seconds ?? .84 + Math.min(1.25, 4 * (fill - after)) + .23 * fill, 'seconds');
   const down = 1.01 + .40 * weight + .18 * after, duration = lift + drink + down;
   const tilt = DEG * finite(motion.tiltDeg ?? 53, 'tiltDeg');
   if (tilt <= 0 || tilt >= Math.PI / 2) throw RangeError('Expected a tilt between 0 and 90 degrees');
@@ -56,14 +57,17 @@ export function sipPath(motion, parts, weight, ease) {
     at(t) {
       const approach = ease(t / lift) * ease((duration - t) / down);
       const u = clamp((t - lift) / drink, 0, 1);
-      const tip = ease(u / .42) * ease((1 - u) / .32);
+      // Tip in two overlapping movements. Keep lifting the bottom as
+      // the level falls, then ease the rim away after the swallow.
+      const tip = (.52 * ease(u / .40) + .48 * ease(u / .76)) * ease((1 - u) / .24);
+      const swallow = ease((u - .55) / .19) * ease((.95 - u) / .21);
       const ready = ease(t / (lift * .82)) * ease((duration - t) / (down * .82));
       const pitch = -arrival * approach - (tilt - arrival) * tip;
       const rotation = new Quaternion().setFromAxisAngle(X, pitch);
       const arc = t <= lift ? new Vector3(0, .068, 0) : new Vector3(0, .033, .021);
       return {
-        approach, ready, tip, chin, rotation, edge,
-        fill: fill + (after - fill) * ease((u - .23) / .44),
+        approach, ready, tip, chin, rotation, edge, swallow,
+        fill: fill + (after - fill) * ease((u - .14) / .58),
         offset: arc.multiplyScalar(4 * approach * (1 - approach)),
       };
     },
@@ -71,18 +75,19 @@ export function sipPath(motion, parts, weight, ease) {
 }
 
 export function sipping(entry, move) {
-  const { ready, tip, chin } = move;
+  const { ready, tip, chin, swallow } = move;
   entry.gaze.headWeight *= 1 - ready;
   // Follow the vessel during pickup. Near the mouth look down over
   // the rim without converging on a target just below the eyes.
   entry.gaze.weight *= 1 - ready;
   entry.eyes = { yaw: 0, pitch: ready * (19 + 6 * tip) };
-  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - tip * 22 - chin * (1 - .5 * tip)) };
-  entry.joints.spine.lean += 6 * ready - 8 * tip;
+  const nod = 3.5 * (1 - Math.min(1, chin / 12));
+  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - tip * (22 - nod) - chin * (1 - .5 * tip)) };
+  entry.joints.spine.lean += 6 * ready - 8 * tip + .9 * swallow;
   // Round the lips before the rim arrives, then close around it. Keep
   // a narrow opening for the sip. Lower the lids with the downward gaze.
   const seal = ready * move.approach;
-  entry.morphs = { ...entry.morphs, blink: .48 * ready + .37 * tip,
+  entry.morphs = { ...entry.morphs, blink: .30 * ready + .25 * tip + .42 * swallow,
     jaw_open: .042 * ready, expr_lip_funnel: .12 * ready, expr_lip_pucker: .62 * ready,
     expr_lip_seal: .70 * seal, expr_lip_press: .17 * seal };
 }

@@ -100,12 +100,13 @@ export function placeSetting(course, bite, segments) {
       }
       point.applyQuaternion(holder.quaternion).add(holder.position).sub(table.position);
       // Once the lips hold the bite only the empty fork moves back out.
-      if (pin) point.z -= meal.withdrawal;
-      lifted.position.set(x + shift, .016, 0).lerp(point, take);
+      if (pin) point.z -= meal.withdrawal + .007 * eaten;
+      lifted.position.set(x + shift, .016, meal.draw).lerp(point, take);
       lifted.quaternion.identity().slerp(pose, take);
       const amount = (bowl ? take : 1) * (1 - eaten);
       lifted.visible = amount > 0;
-      lifted.scale.setScalar(amount);
+      if (pin) lifted.scale.set(1, 1 - .6 * eaten, amount);
+      else lifted.scale.setScalar(amount);
     },
   };
 }

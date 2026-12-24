@@ -109,6 +109,30 @@ test('a full glass lifts more slowly and returns on a lower arc', () => {
   assert.ok(up.offset.y - down.offset.y > .01, 'set-down retraces the lift');
 });
 
+test('the glass keeps tipping as the level falls and the sip ends in a swallow', () => {
+  const glass = diningObject('glass');
+  const path = readObject(glass, 'left');
+  const [, , arrival, , leave] = path.checkpoints;
+  const sip = u => path.at(arrival + u * (leave - arrival));
+  const a = sip(.44), b = sip(.62);
+  assert.ok(a.fill > b.fill && Math.abs(b.rotation.x) > Math.abs(a.rotation.x), 'glass frozen while draining');
+  assert.ok(sip(.74).swallow > .5 && !sip(0).swallow && !sip(1).swallow);
+  glass.motion.after += .06;
+  const [, , start, , end] = readObject(glass, 'left').checkpoints;
+  assert.ok(end - start < leave - arrival, 'a smaller sip takes just as long');
+});
+
+test('the slice comes free and the knife settles as the fork rises', () => {
+  const dish = diningObject('cut'), path = readObject(dish, 'right');
+  const first = path.bites[0], cut = path.at(dish.motion.seconds), bite = path.at(first);
+  const piece = path.at(dish.motion.seconds + .39);
+  assert.ok(Math.abs(piece.support.offset.z) > .01, 'the slice still lines up with the rest of the food');
+  assert.ok(bite.offset.y + .012 < cut.offset.y, 'knife stays suspended above the plate');
+  assert.ok(Math.abs(bite.offset.x) > Math.abs(cut.offset.x), 'knife stays in the path of the fork');
+  const strip = path.at(first + .33);
+  assert.ok(strip.meal.withdrawal > 0 && strip.seal > .5 && strip.eaten < 1, 'lips wait until the food is gone');
+});
+
 const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'bottle', 'takeaway'],
   family: ['male', 'female'], hand: ['left', 'right'], mode: ['standing', 'seated'] }, {
   fixed: [
