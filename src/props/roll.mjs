@@ -14,14 +14,14 @@ export function roll({ radius, height, bite, color }, segments) {
   // the crumb tears and stands up.
   const cut = (x, z) => {
     const across = x / radius, up = z / radius;
-    return line - .0055 * (1 - across * across) + .0012 * Math.abs(Math.sin(Math.PI * x / .0078)) * Math.min(1, Math.abs(up) * 2)
+    return line - .0075 * (1 - across * across) + .0012 * Math.abs(Math.sin(Math.PI * x / .0078)) * Math.min(1, Math.abs(up) * 2)
       + .0045 * (1 - up * up) ** 2 + .0011 * uneven(x, z, 900) + .0006 * uneven(z, x, 2600);
   };
   const width = y => {
     const cap = Math.max(0, (Math.abs(y) - half + .013) / .013);
     return radius * Math.sqrt(Math.max(0, 1 - cap ** 2.4)) * (1 + .035 * Math.sin(260 * y) * Math.sin(95 * y + 1));
   };
-  const crust = new Color(color), dark = new Color('#8f4f1e'), crumb = new Color('#f2dfb4'), shade = new Color('#d9b97e'), c = new Color();
+  const crust = new Color(color), dark = new Color('#7f4419'), crumb = new Color('#f8edd2'), shade = new Color('#e3c993'), c = new Color();
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: .82 });
   const n = segments, inner = 14, count = top => top ? 22 : 40;
   // The crust, from the closed end to the cut.
@@ -61,7 +61,7 @@ export function roll({ radius, height, bite, color }, segments) {
       if (amount === last) return;
       last = amount;
       for (let i = 0; i < rest.length; i += 3) {
-        const away = rest[i + 1] - line, near = amount * Math.exp(-((away / (away > 0 ? .030 : .011)) ** 2));
+        const away = rest[i + 1] - line, near = amount * Math.exp(-((away / (away > 0 ? .030 : .0065)) ** 2));
         position.array[i] = rest[i] * (1 + .16 * near);
         position.array[i + 2] = rest[i + 2] * (1 - near);
       }

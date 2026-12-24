@@ -45,7 +45,7 @@ export function handBite(motion, part, hand, ease) {
         // The head holds against the pull and nods once as the food gives.
         brace: Math.sin(Math.PI * clamp((close - TEAR + .08) / .46, 0, 1)) ** 2,
         regard: look(t), shift: shifting(t), glance: ease((close - SHUT - .2) / .7), eaten: Number(close >= SHUT), rotation, offset, tug,
-        mouthful: { cut, squeeze: .72 * sunk * (1 - .8 * ease((close - TEAR - .12) / .34)), torn: close >= TEAR, rotation: whole.toArray() },
+        mouthful: { cut, squeeze: .62 * sunk * (1 - .8 * ease((close - TEAR - .12) / .34)), torn: close >= TEAR, rotation: whole.toArray() },
       };
     },
   };

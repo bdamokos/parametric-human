@@ -39,7 +39,7 @@ function cutlery(name) {
   const parts = [], handles = [];
   if (food) {
     // Hold it low and leave the end free for the mouth.
-    parts.push(cylinder('roll', .0135, .150, .075, { color: '#c98f4f', bite: .024 }));
+    parts.push(cylinder('roll', .0135, .150, .075, { color: '#bf8142', bite: .024 }));
     handles.push({ part: 'roll', style: 'wrap', offset: -.029 });
   } else {
     parts.push(...flatware(knife ? 'knife' : name));
