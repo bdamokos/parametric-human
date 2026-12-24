@@ -1,10 +1,12 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
+import { accentColor } from '../shared/trim.mjs';
 import { upper } from './upper.mjs';
 import { foldedNeck } from './roll-neck.mjs';
 import { fitHood, hoodie } from './knit-hood.mjs';
 import { band as hemBand } from './knit-hem.mjs';
+import { pouchPocket } from './pockets.mjs';
 
 const { PI, sin, cos } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -53,39 +55,69 @@ function opening({ geometry, neck }) {
   return top - .003;
 }
 
+// How far up the front goes at each distance from the middle: to the seam of
+// the neckband, and beside it to the line of the shoulder.
+const neckSeam = .0295;
+function ceiling({ geometry, inset, neck }) {
+  const { position } = geometry.attributes, index = geometry.index.array, edges = [], step = .002;
+  for (let i = 0; i < index.length; i++) {
+    const a = index[i], b = index[i % 3 === 2 ? i - 2 : i + 1];
+    if (Math.max(position.getY(a), position.getY(b)) > neck.y - .07 && position.getX(a) < position.getX(b)) edges.push([a, b]);
+  }
+  const at = new Map();
+  return x => {
+    const k = Math.round(x / step);
+    if (!at.has(k)) {
+      let top = neck.y - .07;
+      for (const [a, b] of edges) {
+        const t = (k * step - position.getX(a)) / (position.getX(b) - position.getX(a));
+        if (!(t >= 0 && t <= 1) || lerp(inset[a], inset[b], t) < neckSeam || lerp(position.getZ(a), position.getZ(b), t) < neck.z + .012) continue;
+        top = Math.max(top, lerp(position.getY(a), position.getY(b), t));
+      }
+      at.set(k, top);
+    }
+    return at.get(k);
+  };
+}
+
 // Each cable has two plies. At each crossing one rises while the other
 // sinks into the knit. The narrow cables at either side turn oppositely.
-// They run on below the waist to the rib of the hem.
+// They run from the neckband on below the waist to the rib of the hem.
 function cables(ctx) {
   const { front, grid, main, neck, belt, shoulder, length } = ctx;
-  const low = length ? hemBand - length : 0;
+  // Pieces below the waist are sewn from the top down.
+  const low = length ? hemBand - length : 0, seam = length ? null : ceiling(ctx);
   const offset = shoulder.x * .38;
+  // The height at a share of the way, sheared at the top to follow the seam.
+  const climb = (centre, x, t) => seam ? lerp(belt, seam(centre), t) + (seam(x) - seam(centre)) * smoothstep(t, .8, 1) : belt + low * t;
   for (const column of [-1, 0, 1]) {
     const centre = column * offset, turns = column ? 5 : 4;
     const width = column ? .010 : .014, direction = column < 0 ? -1 : 1;
-    const top = neck.y - .046 + .005 * Math.abs(column), tall = top - belt;
-    // Pieces below the waist are sewn from the top down.
-    const end = length ? low / tall : 1, share = Math.abs(end);
+    // A turn takes the same length of cloth on every piece.
+    const pitch = (neck.y - .046 + .005 * Math.abs(column) - belt) / turns, reach = climb(centre, centre, 1) - belt;
     for (const ply of sides) {
-      const phase = v => turns * 2 * PI * v;
-      grid(fine(ctx) ? 6 : 4, Math.ceil(share * turns * (fine(ctx) ? 18 : 10)), (u, t) => {
-        const v = end * t;
-        const a = phase(v), over = ply * direction * sin(a);
+      const phase = t => 2 * PI * reach * t / pitch;
+      const edge = t => smoothstep((1 - t) * Math.abs(reach), 0, .011);
+      grid(fine(ctx) ? 6 : 4, Math.ceil(Math.abs(reach) / pitch * (fine(ctx) ? 18 : 10)), (u, t) => {
+        const a = phase(t), over = ply * direction * sin(a);
         const x = centre + width * (ply * cos(a) + 1.65 * (u - .5));
-        const edge = smoothstep(Math.min(length ? v - end : 1, 1 - v), 0, .026);
         const height = .003 + .0025 * over + .0036 * sin(PI * u) ** .65;
-        return front(x, lerp(belt, top, v), .0008 + height * edge);
-      }, (u, t) => main.clone().multiplyScalar(.69 + .34 * sin(PI * u)
-        + .08 * ply * direction * sin(phase(end * t))));
+        return front(x, climb(centre, x, t), .0008 + height * edge(t));
+      }, (u, t) => main.clone().multiplyScalar(lerp(1, .69 + .34 * sin(PI * u)
+        + .08 * ply * direction * sin(phase(t)), edge(t))));
     }
   }
   // Slim raised wales separate the three chains.
   for (const side of sides) for (const fraction of [.56, 1.48]) {
-    const top = neck.y - .042 - .024 * (fraction - .56);
-    grid(4, length ? 8 : fine(ctx) ? 48 : 25, (u, v) => front(side * offset * fraction + .009 * (u - .5),
-      belt + v * (length ? low : top - belt), .001 + .0027 * sin(PI * u)), main);
+    const centre = side * offset * fraction;
+    grid(4, length ? 8 : fine(ctx) ? 48 : 25, (u, v) => {
+      const x = centre + .009 * (u - .5);
+      return front(x, climb(centre, x, v), .001 + .0027 * sin(PI * u));
+    }, main);
   }
 }
+
+const pouch = ctx => pouchPocket(ctx, hemBand);
 
 function cardigan(ctx) {
   buttonBand(ctx, { dye: ctx.trim, width: .037, top: opening(ctx), bottom: ctx.belt + .0005,
@@ -110,7 +142,7 @@ function sportPanels({ geometry, inset, shoulder, main, belt }, sleeve, rib, str
 
 // A chenille varsity letter with block serifs and a contrast cord around
 // the felt backing. Both halves finish flat at the base of the letter.
-const varsityRib = ({ main }) => ({ trim: main.clone().multiplyScalar(.64), stripe: new Color('#c09457') });
+const varsityRib = ctx => ({ trim: ctx.main.clone().multiplyScalar(.64), stripe: accentColor(ctx, '#c09457') });
 function varsity(ctx) {
   const { front, grid, band, main, trim, shoulder, neck, belt } = ctx;
   const { trim: rib, stripe } = varsityRib(ctx), gold = stripe;
@@ -142,7 +174,7 @@ function varsity(ctx) {
 function track(ctx) {
   const { grid, band, front, back, main, trim, shoulder, belt, button } = ctx;
   const tape = main.clone().multiplyScalar(.45), metal = new Color('#adbcc3');
-  const accent = new Color('#edac49');
+  const accent = accentColor(ctx, '#edac49');
   for (const side of sides) {
     for (const surface of [front, back]) {
       const stripe = (u, v) => {
@@ -178,7 +210,7 @@ function trackZip({ grid, front, main, belt, length }) {
 // axis on the back panel so both read correctly to a spectator.
 function jersey(ctx) {
   const { grid, front, back, main, trim, neck, shoulder } = ctx;
-  const ink = main.clone().multiplyScalar(.45), gold = new Color('#efb645');
+  const ink = main.clone().multiplyScalar(.45), gold = accentColor(ctx, '#efb645');
   sportPanels(ctx, ink, trim, gold, .016);
   for (const side of sides) {
     const print = side === 1 ? front : back;
@@ -196,20 +228,20 @@ function jersey(ctx) {
 
 export const knits = {
   cable_sweater: upper({
-    color: '#e5d6b8', trim: '#c4b391', weave: 'knit', long: true, ribbed: true, sleeve: .95, neck: -.018,
+    color: '#e5d6b8', tone: .68, weave: 'knit', long: true, ribbed: true, sleeve: .95, neck: -.018,
     ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
   }),
   rib_turtleneck: upper({
-    color: '#62384d', trim: '#512b40', weave: 'rib', long: true, ribbed: true, sleeve: .95, neck: .001,
+    color: '#62384d', tone: .65, weave: 'rib', long: true, ribbed: true, sleeve: .95, neck: .001,
     ease: .009, extend: tails('sweater'), decorate: foldedNeck,
   }),
   cardigan: upper({
-    color: '#587466', trim: '#365347', weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
+    color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
   }),
   hoodie: upper({
-    color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
-    ease: .013, extend: tails('hoodie'), decorate: hoodie, finishDetails: fitHood,
+    color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
+    ease: .013, extend: tails('hoodie', { trim: pouch }), decorate(ctx) { hoodie(ctx); pouch(ctx); }, finishDetails: fitHood,
   }),
   varsity_sweatshirt: upper({
     raglan: true,

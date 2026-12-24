@@ -120,6 +120,28 @@ function lengthen({ array, itemSize, normalized }, edges, joint = false) {
   return new BufferAttribute(values, itemSize, normalized);
 }
 
+// Figures of one base ask for the same midpoints. While one of them is there, the
+// next takes its edges and the targets lengthened by them, 60 MB, as they are.
+const common = [], targets = new WeakMap();
+function midpoints(ends) {
+  let edges;
+  for (let k = common.length - 1; k >= 0; k--) {
+    const known = common[k].deref();
+    if (!known) common.splice(k, 1);
+    else if (known.length === ends.length / 2 && known.every(([a, b], i) => a === ends[2 * i] && b === ends[2 * i + 1])) edges = known;
+  }
+  if (!edges) {
+    edges = Array.from({ length: ends.length / 2 }, (_, k) => [ends[2 * k], ends[2 * k + 1]]);
+    common.push(new WeakRef(edges));
+    targets.set(edges, new WeakMap());
+  }
+  const made = targets.get(edges);
+  return { edges, longer(target) {
+    if (!made.has(target)) made.set(target, lengthen(target, ends));
+    return made.get(target);
+  } };
+}
+
 // Number the midpoints of the edges in the triangles `list` from n on, all of
 // them or those that `keep(a, b)` picks. Returns their ends and `cut`, which
 // divides any triangles between the same n vertices to match.
@@ -211,11 +233,11 @@ function divide(source, eyes, rounds) {
   const done = { position, normal, skinIndex, skinWeight };
   for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, done[name] ?? lengthen(attribute, ends, name === 'skinFold'));
   geometry.morphTargetsRelative = source.morphTargetsRelative;
-  for (const [name, attributes] of Object.entries(source.morphAttributes)) geometry.morphAttributes[name] = attributes.map(a => lengthen(a, ends));
+  const { edges, longer } = midpoints(ends);
+  for (const [name, attributes] of Object.entries(source.morphAttributes)) geometry.morphAttributes[name] = attributes.map(longer);
   geometry.setIndex(new (index.some(i => i >= 65535) ? Uint32BufferAttribute : Uint16BufferAttribute)(index, 1));
   if (full) geometry.userData.fullIndex = new Uint32BufferAttribute(full, 1);
   if (whole) geometry.userData.fullPosition = whole;
-  const edges = Array.from({ length: ends.length / 2 }, (_, k) => [ends[2 * k], ends[2 * k + 1]]);
   if (geometry.attributes.skinFold) linkFolds(geometry, edges, start);
   return { geometry, edges };
 }

@@ -636,7 +636,7 @@ const worn = (id, y0, backRadius, make, lift = 0) => part(id, ['wrist_l', 'wrist
   // Brushed steel: hairlines along u, in relief and in tone.
   const brushed = () => detail ? { uv: true, ...relief('Brushed', detail > 1 ? 256 : 128, brushing, { depth: .34, tone: .1 }) } : {};
   make({ side, color, options, detail, time, seat, set, draw, hands, brushed, toSocket, path: fit => wristPath(wrist, seat, fit) });
-});
+}, { options: ['time', 'readings'] });
 
 // The date in its window: `numerals(day)` are the shapes of its figures,
 // redrawn when the watch is given a new time.

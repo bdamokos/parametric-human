@@ -93,14 +93,39 @@ export function facedPanel(cut, side, cols, rows, at) {
   return (u, v) => new Vector3().fromArray(pos, 3 * (Math.round(v * rows) * (cols + 1) + Math.round(u * cols)));
 }
 
+// The outer side of every piece faces away from the garment it is sewn to, or
+// from its own middle where it closes like a button or a cord. The lining of
+// a turned piece is laid with `under` and faces the other way.
+export function faceOut(positions, indices, pieces, outward) {
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), centre = new Vector3(), n = new Vector3(), away = new Vector3();
+  const corner = (v, k) => v.fromArray(positions, 3 * indices[k]);
+  for (const { from, to, under = false } of pieces) {
+    centre.set(0, 0, 0);
+    for (let k = from; k < to; k++) centre.add(corner(a, k));
+    centre.divideScalar(to - from);
+    let facing = 0, area = 0, bulge = 0, reach = 0;
+    for (let k = from; k < to; k += 3) {
+      corner(a, k);
+      n.crossVectors(corner(b, k + 1).sub(a), corner(c, k + 2).sub(a));
+      const size = n.length();
+      facing += n.dot(away.fromArray(outward, 3 * indices[k]));
+      area += size;
+      bulge += n.dot(a.sub(centre));
+      reach += size * a.length();
+    }
+    if (facing / (area || 1) + bulge / (reach || 1) < 0 === under) continue;
+    for (let k = from; k < to; k += 3) [indices[k + 1], indices[k + 2]] = [indices[k + 2], indices[k + 1]];
+  }
+}
+
 export function sew(ctx, decorate) {
   const { figure, geometry, mesh, own, level } = ctx;
   const point = projection(geometry), positions = [], uv = [], colors = [], indices = [];
-  const cords = [], metals = [];
+  const cords = [], metals = [], pieces = [];
   // The dinner jacket's inserts and folded hood have their own cutting lines.
   const unrolled = !ctx.simple && !ctx.dinnerInsert;
-  function grid(cols, rows, at, dye, { metalness = 0, skip, mirrored = false } = {}) {
-    const start = positions.length / 3;
+  function grid(cols, rows, at, dye, { metalness = 0, skip, under = false } = {}) {
+    const start = positions.length / 3, from = indices.length;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
       const p = at(u, v), color = typeof dye === 'function' ? dye(u, v) : dye;
@@ -110,9 +135,10 @@ export function sew(ctx, decorate) {
       metals.push(typeof metalness === 'function' ? metalness(u, v) : metalness);
       if (i && j && !skip?.(i, j)) {
         const d = start + j * (cols + 1) + i, a = d - cols - 2;
-        indices.push(...mirrored ? [a, d, a + 1, a, d - 1, d] : [a, a + 1, d, a, d, d - 1]);
+        indices.push(a, a + 1, d, a, d, d - 1);
       }
     }
+    pieces.push({ from, to: indices.length, under });
     if (unrolled && !metalness) panelGrain(positions, uv, start, cols, rows);
   }
 
@@ -142,6 +168,7 @@ export function sew(ctx, decorate) {
     if (tip) {
       const end = positions.length / 3 - sides;
       for (let j = 2; j < sides - 1; j++) indices.push(end, end + j - 1, end + j);
+      pieces.at(-1).to = indices.length;
       cords.push({ start, sides, rings: frames.length });
     }
   }
@@ -167,9 +194,11 @@ export function sew(ctx, decorate) {
   trim.setAttribute('color', new Float32BufferAttribute(colors, 3));
   trim.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   if (metals.some(Boolean)) trim.setAttribute('metalness', new Float32BufferAttribute(metals, 1));
+  const outward = new Float32Array(positions.length);
+  transferSkin(trim, mesh, { outward });
+  faceOut(positions, indices, pieces, outward);
   trim.setIndex(indices);
   trim.computeVertexNormals();
-  transferSkin(trim, mesh);
   const sewn = bindGarment(figure, trim, mesh.material, { lod: level });
   sewn.userData.coatInsert = mesh.uuid;
   for (const { kind, data } of panels) motionPanel(figure, sewn, kind, data);

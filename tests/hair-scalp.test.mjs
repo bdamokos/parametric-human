@@ -46,7 +46,7 @@ test('the follicles lie a hair off the body and leave with the hair', () => {
     // Offline renderers and exports have no depth offset to tell the two apart.
     const [over, skin] = [layer, body].map(mesh => mesh.geometry.attributes.position), p = new Vector3(), q = new Vector3();
     for (const i of new Set(layer.geometry.index.array)) {
-      const gap = p.fromBufferAttribute(over, i).distanceTo(q.fromBufferAttribute(skin, i));
+      const gap = p.fromBufferAttribute(over, i).distanceTo(q.fromBufferAttribute(skin, layer.geometry.userData.under[i]));
       assert.ok(gap > .0001 && gap < .0003, 'vertex ' + i + ' is ' + 1e3 * gap + ' mm off');
     }
     assert.equal(layer.skeleton, body.skeleton);
@@ -65,7 +65,7 @@ test('the follicles lie a hair off the body and leave with the hair', () => {
 // vertices and leaves bare diamonds along the hairline.
 test('the follicles lie on the very triangles that the body draws', () => {
   const human = assembleHuman(syntheticHuman(), { hair: 'low_ponytail', level: 'preview', wardrobe: ['basic_top'] });
-  const faces = mesh => Array.from({ length: mesh.geometry.index.count / 3 }, (_, k) => [0, 1, 2].map(j => mesh.geometry.index.getX(3 * k + j)).join());
+  const faces = ({ geometry: { index, userData: { under } } }) => Array.from({ length: index.count / 3 }, (_, k) => [0, 1, 2].map(j => index.getX(3 * k + j)).map(i => under?.[i] ?? i).join());
   const drawn = new Set(faces(skinOf(human, 0)));
   assert.ok(faces(layerOf(human, 0)).every(face => drawn.has(face)));
   human.dispose();

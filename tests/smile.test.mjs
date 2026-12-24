@@ -5,7 +5,20 @@ import test from 'node:test';
 import { assembleHuman } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
+import { slackOf } from '../src/mouth/smile.mjs';
 import { band, seen, through } from './support/mouth.mjs';
+
+// A small child has a lip there that already touches its gums at one point.
+test('a lip bends evenly beside a point without room behind it', () => {
+  const across = Array.from({ length: 21 }, (_, i) => i - 10), mm = across.length;
+  // A row of the lower red part, a millimetre from point to point, and the lining five behind it but for one point.
+  const rest = Float32Array.from([...across.flatMap(x => [x, 0, -4]), ...across.flatMap(x => [x, x ? 5 : 1, -4])]);
+  const chart = { d: [...across.map(() => 4), ...across.map(() => -9)], up: Array(2 * mm).fill(-1), lining: across.map((_, i) => [mm + i, mm + i]) };
+  const room = [...slackOf(chart, rest, new Map())].slice(0, mm);
+  assert.ok(room[10] < .5, 'the point itself stays');
+  assert.ok(room[0] > 2, 'the far end is free');
+  for (let i = 1; i < mm; i++) assert.ok(Math.abs(room[i] - room[i - 1]) < .6, `a step of ${Math.abs(room[i] - room[i - 1]).toFixed(1)} mm`);
+});
 
 const folder = process.env.HUMAN_BASES, bases = folder ? await readdir(folder) : [];
 const files = bases.filter(name => /^(female|male)_base\.glb$/.test(name));
