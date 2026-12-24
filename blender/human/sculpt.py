@@ -1,0 +1,255 @@
+"""A smile and a laugh modelled as finished faces.
+
+A table says where each part of the face goes. The lips are laid as bands round
+the arch of the teeth. The skin between bends as little as it can, with less
+resistance along the fold from the nose past the corner, so the cheek and the
+skin round the mouth are two pieces of one surface. The forms come on top: the
+ball of the cheek, the fold, the roll under the lid and the pad of the chin.
+
+Millimetres as in whole.py: x to the left, y back, z up. The table is in percent
+of the height from the eyes to the chin.
+"""
+import numpy as np
+
+
+def smooth(a, b, value):
+    t = np.clip((np.asarray(value, float)-a)/(b-a), 0, 1)
+    return t*t*(3-2*t)
+
+
+# Part: box on the resting face (out from, to, up from, to), then its movement
+# out, up and forward in the open smile and in the laugh. None stays with the jaw.
+PARTS = {
+    'forehead': ((0, 45, 30, 60), (0, 0, 0), (0, -.1, 0)),
+    'brow, inner': ((6, 16, 12, 24), (0, 0, 0), (0, -.5, 0)),
+    'brow, middle': ((20, 32, 16, 28), (0, -.2, 0), (0, -.8, .1)),
+    'brow, outer': ((36, 48, 10, 22), (0, -.4, .1), (-.1, -1, .2)),
+    'beside the eye': ((42, 54, -8, 8), (-.1, .4, .7), (-.2, .7, 1.3)),
+    'under the eye': ((16, 38, -24, -12), (-.3, 4.2, 1.5), (-.8, 6.5, 2.3)),
+    'cheek': ((24, 44, -44, -26), (2.6, 6.4, 2.7), (2.8, 9.3, 3.9)),
+    'side of the cheek': ((48, 62, -50, -20), (2, 2.8, 1.2), (2.2, 3.7, 1.6)),
+    'bridge': ((0, 6, -20, 0), (0, .1, 0), (0, .4, .1)),
+    'wing of the nose': ((10, 16, -44, -34), (1.5, 2, -.7), (2.4, 4, -.9)),
+    'fold, top': ((16, 22, -48, -38), (3.1, 5.2, -2.2), (3.8, 7.5, -3)),
+    'fold, middle': ((22, 30, -58, -48), (5, 8.3, -5), (5, 9.6, -7)),
+    'chin': ((0, 12, -92, -80), (0, 3, .2), None),
+    'side of the chin': ((16, 28, -90, -76), (1.5, 4.5, -1), (1.8, 4, 0)),
+    'jaw line': ((40, 55, -85, -60), (1.1, 2.1, .7), (1.4, 2.8, .9)),
+    'under the nose': ((0, 5, -46, -41), (0, .9, -.8), (0, 1.5, -1.2)),
+}
+# The lips in percent: how far the edge of the upper lip rises in the middle, the
+# opening, the corner (out, up, back), how far the lips go back in the middle,
+# and what is left of the red and of the thickness of the upper and lower lip.
+LIPS = {
+    'smile': dict(rise=4.9, gap=6.2, corner=(5, 7.5, 4.9), back=2.5, wide=.10, red=(.82, .95), thick=(.62, .85)),
+    'laugh': dict(rise=7, gap=16.3, corner=(5.6, 8, 5.8), back=3, wide=.10, red=(.76, .95), thick=(.52, .85)),
+}
+FORMS = {'smile': 1., 'laugh': 1.5}
+LIDS = {'smile': 1.5, 'laugh': 3.}
+
+
+class Sculptor:
+    def __init__(self, face):
+        self.face, p = face, face.p
+        self.x, self.y, self.z = abs(p[:, 0]), p[:, 1], p[:, 2]
+        middle = np.flatnonzero((self.x < 3) & (self.z > -140) & (self.y < 20) & ((face.d > 0) | (face.d > 90)))
+        self.H = -self.z[middle[np.argmax(-self.z[middle]-.25*self.y[middle])]]/100
+        self.xc, self.yc, self.zc = face.corner
+        self.front = -face.normal[:, 1]
+        self.mirror()
+        self.fold_line()
+        self.laplace()
+
+    def mirror(self):
+        p = self.face.p
+        self.twin = np.empty(len(p), int)
+        for start in range(0, len(p), 512):
+            q = p[start:start+512]*[-1, 1, 1]
+            self.twin[start:start+512] = ((q[:, None]-p[None])**2).sum(axis=2).argmin(axis=1)
+        self.paired = np.linalg.norm(p[self.twin]*[-1, 1, 1]-p, axis=1) < .3
+
+    def even_sides(self, u):
+        other = u[self.twin]*[-1, 1, 1]
+        return np.where(self.paired[:, None], .5*(u+other), u)
+
+    def fold_line(self):
+        """Signed distance to the fold at rest, positive on the cheek, and the
+        place along it from 0 above the wing to 1 below the corner."""
+        H, xc, zc = self.H, self.xc, self.zc
+        line = np.array([(13.5*H, -33*H), (17*H, -38*H), (21*H, .5*(-44*H+zc+13)), (xc+9, zc+6), (xc+11.5, zc-3), (xc+11, zc-13), (xc+8, zc-22)])
+        t = np.linspace(0, len(line)-1, 121)
+        k = np.clip(t.astype(int), 0, len(line)-2)
+        w = (t-k)[:, None]
+        a, b, c, d = line[(k-1).clip(0)], line[k], line[k+1], line[(k+2).clip(max=len(line)-1)]
+        curve = .5*(2*b+(c-a)*w+(2*a-5*b+4*c-d)*w**2+(3*b-a-3*c+d)*w**3)
+        q = np.column_stack((self.x, self.z))
+        gap = q[:, None]-curve[None]
+        i = np.linalg.norm(gap, axis=2).argmin(axis=1)
+        step = np.gradient(curve, axis=0)[i]
+        off = gap[np.arange(len(q)), i]
+        side = np.sign(-(step[:, 0]*off[:, 1]-step[:, 1]*off[:, 0]))
+        self.along = i/120
+        self.off = -side*np.linalg.norm(off, axis=1)
+        self.off *= np.sign(self.off[np.argmin((self.x-40*H)**2+(self.z+35*H)**2+1e6*(self.front < .1))])
+        self.skin = (self.front > -.2) & (self.y < 25) & (self.face.d > 0)
+
+    def laplace(self):
+        """The matrix whose product with a surface is how much it bends."""
+        p, tri, n = self.face.p, self.face.tri, len(self.face.p)
+        H, d = self.H, self.face.d
+        eye = np.hypot(np.hypot(self.x-self.face.eye, self.y), self.z)
+        still = (self.z > 62*H) | (self.z < -132*H) | (self.y > 62) | ((eye < 22) & (self.y > -10)) | (d < -40)
+        used = ~still
+        ring = np.zeros(n, bool)
+        for a, b in (self.face.edges.T, self.face.edges.T[::-1]):
+            ring[a] |= used[b]
+        self.free = np.flatnonzero(used)
+        self.used, self.wide = used, used | ring
+        a, b, weight = [], [], []
+        self.area = np.zeros(n)
+        for i in range(3):
+            u, v, w = tri[:, i], tri[:, (i+1) % 3], tri[:, (i+2) % 3]
+            e, f = p[v]-p[u], p[w]-p[u]
+            size = np.linalg.norm(np.cross(e, f), axis=1).clip(1e-6)
+            np.add.at(self.area, u, size/6)
+            a += [v, w]
+            b += [w, v]
+            weight += [np.clip((e*f).sum(axis=1)/size, .05, 4)/2]*2
+        self.area = self.area.clip(.3)
+        a, b, weight = np.concatenate(a), np.concatenate(b), np.concatenate(weight)
+        key, where = np.unique(a*n+b, return_inverse=True)
+        weight = np.bincount(where, weight)
+        a, b = key//n, key % n
+        count = np.bincount(a, minlength=n)
+        slot = np.arange(len(a))-(np.cumsum(count)-count)[a]
+        self.near = np.repeat(np.arange(n)[:, None], count.max(), axis=1)
+        self.pull = np.zeros((n, count.max(), 1))
+        self.near[a, slot], self.pull[a, slot, 0] = b, weight
+        self.sum = self.pull.sum(axis=1)
+
+    def bend(self, q):
+        return np.einsum('ijk,ijl->il', self.pull, q[self.near])-self.sum*q
+
+    def solve(self, given, hold, parts, shape, soft):
+        """The movement that has the values `given` where `hold`, meets the means
+        in `parts` and otherwise bends least. `shape` is the bending it should
+        have, `soft` how easily each point bends."""
+        free = (self.used & ~hold)[:, None]
+        w = (self.wide*soft/self.area)[:, None]
+        means = np.zeros((len(parts), len(given)))
+        for row, (ids, _, weight) in zip(means, parts):
+            row[ids] = self.area[ids]/self.area[ids].sum()*weight
+        want = np.array([weight*move for _, move, weight in parts])
+        product = lambda q: free*(self.bend(w*self.bend(q))+means.T@(means@q))
+        x = np.where(free, 0, given)
+        r = free*(self.bend(w*shape)+means.T@want)-product(x)
+        scale = free/(self.sum**2*w+(self.pull[:, :, 0]**2*w[self.near, 0]).sum(axis=1)[:, None]+(means**2).sum(axis=0)[:, None]+1e-9)
+        # Conjugate gradients, the three axes side by side.
+        y = scale*r
+        step, size = y.copy(), (r*y).sum(axis=0)
+        first = size.copy()
+        for self.rounds in range(6000):
+            m = product(step)
+            a = size/(step*m).sum(axis=0).clip(1e-30)
+            x += a*step
+            r -= a*m
+            y = scale*r
+            last, size = size, (r*y).sum(axis=0)
+            if (size < 1e-9*first.clip(1e-9)).all():
+                break
+            step = y+size/last.clip(1e-30)*step
+        return x
+
+    def lips(self, pose):
+        """Where the points of the lips go, and which points those are."""
+        face, H, v = self.face, self.H, LIPS[pose]
+        ring = np.flatnonzero((abs(face.d) < .6) & (face.p[:, 0] > -.5))
+        angle = np.arctan2(face.up, abs(face.across))
+        top = face.up > 0
+        edge, t = np.zeros_like(face.p), np.zeros(len(face.p))
+        for half in (True, False):
+            r = ring[(top[ring] == half) | (abs(face.across[ring]) > .995)]
+            r = r[np.argsort(angle[r])]
+            for c in range(3):
+                edge[top == half, c] = np.interp(angle[top == half], angle[r], face.p[r, c])
+        t = np.clip(edge[:, 0]/self.xc, 0, 1)
+        out, up, back = (H*c for c in v['corner'])
+        jaw = 0
+        if pose == 'laugh':
+            teeth = face.lower[(abs(face.lower[:, 0]) < 4)]
+            teeth = teeth[np.argsort(teeth[:, 1])[:20]].mean(axis=0)[None]
+            jaw = .8*(face.jaw({'expr_smile_duchenne': 1., 'expr_laugh': 1., 'expr_jaw_drop': .5}, teeth)-teeth)[0, 1]
+        lift = np.where(top, v['rise'], v['rise']-v['gap'])*H
+        rear = v['back']*H+np.where(top, 0, jaw)
+        e = edge.copy()
+        e[:, 0] = edge[:, 0]*(1+v['wide']+(out/self.xc-v['wide'])*t**2)
+        e[:, 2] += lift+(up-lift)*t**np.where(top, 1.8, 2.4)
+        e[:, 1] += rear+(back-rear)*t**2
+        off = np.column_stack((self.x, self.y, self.z))-edge
+        k = smooth(1, .8, t)
+        off[:, 1] *= np.where(top, v['thick'][0], v['thick'][1])*k+.8*(1-k)
+        off[:, 2] *= np.where(top, v['red'][0], v['red'][1])*k+.9*(1-k)
+        move = e+off-np.column_stack((self.x, self.y, self.z))
+        move[:, 0] *= face.side
+        move[self.x < .05, 0] = 0
+        reach = np.where(top, 10.5, 9)-7.5*t**3
+        return move, (face.d > -9) & (face.d < reach)
+
+    def lids(self, pose):
+        """The lids slide on the eye."""
+        face, k = self.face, LIDS[pose]
+        t = face.moves['expr_lid_tighten']
+        low = self.z < 0
+        size = np.where(low, k, {'smile': 0., 'laugh': .65}[pose])
+        move = t*size[:, None]
+        r = np.hypot(self.y, self.z)
+        z = self.z+move[:, 2]
+        slide = -np.sqrt((r*r-z*z).clip(1))-self.y
+        move[:, 1] = np.where((r < 17) & (abs(move[:, 2]) > .01) & (self.y < -8), slide, move[:, 1])
+        return move, (np.linalg.norm(t, axis=1) > .3) & (self.z > -8) & (self.z < 8)
+
+    def forms(self, pose):
+        """What lies on the moved skin, along its normal."""
+        face, H, s = self.face, self.H, FORMS[pose]
+        ball = np.exp(-(((self.x-face.eye-3*H)/(13*H))**2+((self.z+29*H)/(9.5*H))**2))
+        fade = smooth(0, .12, self.along)*smooth(1, .62, self.along)
+        bank = smooth(0, 7, self.off)*smooth(26, 9, self.off)*fade
+        groove = np.exp(-(self.off/3.2)**2)*fade
+        return s*(2.2*ball+1.3*bank-1.5*groove)*self.skin
+
+    def pose(self, pose):
+        face, H = self.face, self.H
+        jaw = .5*face.moves['expr_jaw_drop'] if pose == 'laugh' else np.zeros_like(face.p)
+        lips, laid = self.lips(pose)
+        lids, lid = self.lids(pose)
+        form = self.forms(pose)[:, None]*face.normal
+        base = jaw+form
+        given, hold = np.zeros_like(face.p), laid | lid
+        given[laid], given[lid] = (lips-base)[laid], (lids-base)[lid]
+        parts = []
+        a = self.x/H, self.z/H
+        for box, *aims in PARTS.values():
+            aim = aims[pose == 'laugh']
+            inside = (a[0] >= box[0]) & (a[0] <= box[1]) & (a[1] >= box[2]) & (a[1] <= box[3]) & (self.front > .1) & (face.d > 0) & ~hold & (self.y < 40)
+            for s in (1, -1):
+                ids = np.flatnonzero(inside & (face.p[:, 0]*s > -.01))
+                ids = ids[self.used[ids]]
+                if len(ids):
+                    total = np.zeros(3) if aim is None else np.array([s*aim[0], -aim[2], aim[1]])*H
+                    share = self.area[ids]/self.area[ids].sum()
+                    own = share@(form if aim is None or 'chin' in str(aim) else base)[ids]
+                    if box[2] < -74 and pose == 'laugh':
+                        own = share@form[ids]
+                    parts.append((ids, total-own, 3.))
+        # The skin between nose and lip loses most of its own shape.
+        lip = smooth(1, -3, self.off)*smooth(38, 30, face.d)*(face.up > .1)*(self.z < -40*H)*self.skin*(self.front > .3)
+        shape = -self.bend(form+jaw)*0-(.7*lip)[:, None]*self.bend(face.p)
+        crease = np.exp(-(self.off/3)**2)*smooth(0, .1, self.along)*smooth(1, .6, self.along)*self.skin
+        soft = 1-.93*crease
+        return self.even_sides(self.solve(given, hold, parts, shape, soft)+base)
+
+
+def poses(face):
+    """The finished open smile and laugh, as movements from rest."""
+    sculptor = Sculptor(face)
+    return sculptor.pose('smile'), sculptor.pose('laugh')
