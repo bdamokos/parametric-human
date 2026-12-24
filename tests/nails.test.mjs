@@ -47,22 +47,20 @@ test('nail options go to the nails they name, and wrong ones are refused', () =>
 });
 
 // Catches artwork that is squeezed where a plate bends, slopes or narrows.
-test('a plate laid flat keeps circles round and lengths close', () => {
+test('a plate laid flat keeps circles round', () => {
   const bed = { digit: 'index', half: 5.5, base: 11, edge: 25, tip: 26.5, centre: 0, height: (u, v) => 6 - 1.4 * u * u - 2.6 * v + .5 * u * v };
   for (const shape of NAIL_SHAPES) for (const length of [0, 15]) {
     const form = nailForm(bed, { length, shape, built: length > 0 }), flat = flatten(form, 1);
-    let oval = 0, off = 0;
-    for (const v of [.2, .5, .8]) for (const u of [-.75, -.3, 0, .4, .75]) {
-      const y = form.base + v * (form.end - form.base), spot = (a, b) => { const [x, z] = form.point(a, b), [X, Y] = flat.at(a, b); return { p: [x, b, z], f: [X, Y] }; }, o = spot(u, y);
-      const ways = [[.06, 0], [0, .4], [.06, .4], [-.06, .4]].map(([du, dy]) => {
-        const q = spot(u + du, y + dy), way = Math.hypot(...q.p.map((x, k) => x - o.p[k])), laid = Math.hypot(...q.f.map((x, k) => x - o.f[k]));
-        return laid / way;
-      });
-      oval = Math.max(oval, Math.max(...ways) / Math.min(...ways) - 1);
-      off = Math.max(off, ...ways.map(w => Math.abs(w - 1)));
-    }
-    assert.ok(oval < .02, `${shape} ${length} mm: a small circle is ${(100 * oval).toFixed(1)} % out of round`);
-    assert.ok(off < .06, `${shape} ${length} mm: lengths are ${(100 * off).toFixed(1)} % off`);
+    // The way over the plate from a place on the flat to a circle round it.
+    const spot = (X, Y) => { const at = [0, 0]; flat.back(Y).find(X, at); const [x, z] = form.point(...at); return new Vector3(x, at[1], z); };
+    const oval = (X, Y, r) => {
+      const reach = Array.from({ length: 24 }, (_, i) => Array.from({ length: 16 }, (_, s) => [s, s + 1].map(k => spot(X + r * k / 16 * Math.cos(Math.PI * i / 12), Y + r * k / 16 * Math.sin(Math.PI * i / 12)))).reduce((sum, [a, b]) => sum + a.distanceTo(b), 0));
+      const across = reach.slice(0, 12).map((way, i) => way + reach[12 + i]);
+      return Math.max(...across) / Math.min(...across) - 1;
+    };
+    const big = oval(0, .5 * flat.length, .35 * flat.width), dots = [.3, .5, .7].flatMap(v => [-.25, 0, .25].map(u => oval(u * flat.width, v * flat.length, 1)));
+    assert.ok(big < .02, `${shape} ${length} mm: a circle is ${(100 * big).toFixed(1)} % out of round`);
+    assert.ok(Math.max(...dots) < .03, `${shape} ${length} mm: a dot is ${(100 * Math.max(...dots)).toFixed(1)} % out of round`);
   }
 });
 

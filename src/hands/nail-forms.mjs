@@ -63,12 +63,10 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
 }
 
 // The plate laid flat, in millimetres: X from the middle line, Y from the
-// cuticle. Lengths are true along the middle. A plate that bends both ways
-// cannot lie flat, so beside it both directions stretch alike and a circle
-// stays a circle. `at(u, y)` finds the place of a point of the plate
+// cuticle. Lengths are true along the middle and across every row. `at(u, y)` finds the place of a point of the plate
 // and `back(Y)` the points along one row of a picture.
 export function flatten({ base, end, point }, millimetre, rows = 32, columns = 32) {
-  const first = base - 1.5, step = (end - first) / rows, down = new Float64Array(rows + 1), across = [], ahead = [], lines = [], wide = 2 * columns;
+  const first = base - 1.5, step = (end - first) / rows, down = new Float64Array(rows + 1), across = [], ahead = [], wide = 2 * columns;
   for (let j = 0; j <= rows; j++) {
     const y = first + j * step, line = Array.from({ length: wide + 1 }, (_, i) => point(i / columns - 1, y)), next = Array.from({ length: wide + 1 }, (_, i) => point(i / columns - 1, y + .1));
     const X = new Float64Array(wide + 1), Y = new Float64Array(wide + 1);
@@ -84,20 +82,7 @@ export function flatten({ base, end, point }, millimetre, rows = 32, columns = 3
     for (let i = columns; i > 0; i--) go(i, i - 1);
     across.push(X);
     ahead.push(Y);
-    lines.push(line);
     if (j) down[j] = down[j - 1] + millimetre * hypot(step, point(0, y)[1] - point(0, y - step)[1]);
-  }
-  const plain = across.map(X => X.slice());
-  for (let j = 0; j <= rows; j++) {
-    const a = max(0, j - 1), b = min(rows, j + 1), stretch = i => {
-      const [x, z] = lines[a][i], [p, q] = lines[b][i], laid = hypot(plain[b][i] - plain[a][i], down[b] + ahead[b][i] - down[a] - ahead[a][i]);
-      return max(.9, min(1.1, laid / (millimetre * hypot(p - x, (b - a) * step, q - z))));
-    };
-    for (const way of [1, -1]) for (let i = columns, last = stretch(i); i + way >= 0 && i + way <= wide; i += way) {
-      const next = stretch(i + way);
-      across[j][i + way] = across[j][i] + .5 * (last + next) * (plain[j][i + way] - plain[j][i]);
-      last = next;
-    }
   }
   const place = (x, n) => { const i = max(0, min(n - 1, floor(x))); return [i, x - i]; };
   const row = (table, y) => {

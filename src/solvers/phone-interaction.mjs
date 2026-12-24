@@ -277,9 +277,13 @@ function cradle(ctx, side, goal) {
   // A pad behind a long nail only gets to the glass with the thumb laid flat.
   // Where that is out of reach the thumb taps with its nail, at every key.
   let tap = 'pad';
-  if (longNails(skeleton, 'thumb', side[0]).length) {
+  const nail = longNails(skeleton, 'thumb', side[0]);
+  if (nail.length) {
     const key = [side, ctx.both, ctx.typing, goal?.area.length, 'tap'].join();
-    if (!ctx.holds.has(key)) ctx.holds.set(key, (goal?.area ?? [target]).some(point => reach(point).distanceTo(point) > 0.0005) ? 'nail' : 'pad');
+    if (!ctx.holds.has(key)) ctx.holds.set(key, (goal?.area ?? [target]).some(point => {
+      const missed = reach(point).distanceTo(point);
+      return missed > 0.0005 || nailGap(nail, figure.bones['thumb_03' + suffix], point, axis(0, 0, 1)).gap < 0;
+    }) ? 'nail' : 'pad');
     tap = ctx.holds.get(key);
   }
   return { arm, pad: reach(target, tap), tap };
