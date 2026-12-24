@@ -173,7 +173,7 @@ test('people in a group talk, make room and take leave without jumps', () => {
   human.setPose({ surfaceY: 0 });
   const person = describeWalker(human, measureOutline(human)), two = { seed: 2, duration: 16, turns: [{ speaker: 0, at: 1, until: 5 }, { speaker: 1, at: 5.2, until: 15 }], laughs: [{ by: 1, at: 8, until: 10 }] };
   const plan = planGroup({ people: [{ ...person, seed: 1 }, { ...person, seed: 2 }, { ...person, seed: 3, arrive: 2, from: { x: 3, z: 1 } }], ...two });
-  smooth('group', posed(createGroupActor(human, plan, 0, { standing: planStanding(human, { seed: 1 }) })), { to: 16, step: 1 / 30, ...holding });
+  smooth('group', posed(createGroupActor(human, plan, 0, { standing: planStanding(human, { seed: 1, uses: 0 }) })), { to: 16, step: 1 / 30, ...holding });
   smooth('looks', t => { const { eyes, head, trunk, lean, tilt, bow } = sampleGroup(plan, 1, t), { x, z } = trackAt(plan.people[1], t); return { place: [x, z], eyes, head, trunk, lean, tilt, bow }; }, { to: 16, fastest: { place: 2, eyes: 900, head: 300, trunk: 120, lean: 30, tilt: 30, bow: 30 } });
 });
 
