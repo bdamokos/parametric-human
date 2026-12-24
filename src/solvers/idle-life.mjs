@@ -236,7 +236,6 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const breath = state.breath ?? sampleBreathing(t, { ...state, breathCue: face.breathCue ?? state.breathCue,
       breathPhase: state.breathPhase ?? t * breathingRate(state) + .3 * vary(90, .02, .08),
       breathDepth: (state.breathDepth ?? 1) * (1 + .13 * clamp(vary(91, .03, .12), -2.5, 2.5)) });
-    const eye = sampleEyeLife(t, { seed, blinkRateScale: face.blinkRateScale ?? state.blinkRateScale });
     const joints = { ...base.joints }, morphs = { ...base.morphs, ...face.expressions };
     const pose = { ...base, joints, morphs };
 
@@ -299,6 +298,10 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const spontaneous = gain * (1 - finite(face.headMicroFreeze ?? 0));
     const attending = manual ? 0 : spontaneous;
     const scan = .7 * spontaneous * (1 - view.weight) * vary(96, .05, .4);
+    // Whoever waits looks round between glances, unless a score has the eyes. The
+    // look stays on a place while the head moves on.
+    const roam = standing && face.gazeYawDeg == null ? attending * (1 - view.weight) : 0;
+    const eye = sampleEyeLife(t, { seed, blinkRateScale: face.blinkRateScale ?? state.blinkRateScale, roam });
     if (base.gaze == null) {
       const head = joints.head ?? {};
       joints.head = { ...head, yaw: (head.yaw ?? 0) + usual * (standing?.head.yaw ?? 0) + 1.7 * scan - .8 * (trunk.twist + turn) + attending * (view.head.yaw + (mood ? minds * mood.yaw : 0)),
@@ -308,7 +311,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     if (!manual) {
       const aim = eyeAim(view, joints);
       pose.eyes = {
-        yaw: (face.gazeYawDeg ?? 0) + 2.8 * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? minds * mood.eyes.yaw : 0)),
+        yaw: (face.gazeYawDeg ?? 0) + (2.8 - 4.5 * roam) * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? minds * mood.eyes.yaw : 0)),
         pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * (aim.pitch + (mood ? minds * mood.eyes.pitch : 0)),
       };
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);

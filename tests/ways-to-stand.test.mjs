@@ -120,6 +120,17 @@ test('a wrist target in the pose takes its arm as far as its weight says', () =>
   for (const place of places) ['hand_l', 'hand_r'].forEach((name, k) => assert.ok(place[k].distanceTo(at(human, name)) < .002, name));
 });
 
+test('who waits looks from place to place and rests on each, and a portrait keeps its look', () => {
+  const standing = planStanding(human, { seed: 3, uses: 0 }), look = options => {
+    const idle = createIdleLife({ seed: 3, ...options }), eyes = Array.from({ length: 3000 }, (_, i) => idle.sample(i / 50, { pose: { surfaceY: 0 } }).pose.eyes);
+    const steps = eyes.slice(1).map((e, i) => Math.hypot(e.yaw - eyes[i].yaw, e.pitch - eyes[i].pitch));
+    return { round: Math.max(...eyes.map(e => e.yaw)) - Math.min(...eyes.map(e => e.yaw)), rests: steps.filter(d => d < .06).length / steps.length };
+  };
+  const waits = look({ standing }), sits = look({});
+  assert.ok(waits.round > 8 && waits.round < 30 && waits.rests > .8, JSON.stringify(waits));
+  assert.ok(sits.round < 8, JSON.stringify(sits));
+});
+
 test('misspelt options and ways that do not exist are refused', () => {
   const standing = planStanding(human, { uses: 0 });
   assert.throws(() => planStanding(human, { sead: 3 }), /sead/);
