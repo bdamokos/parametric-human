@@ -45,6 +45,18 @@ class HeightMap {
     return out;
   }
 
+  // The same front with the spaces of up to `2 * reach` across filled in, as a
+  // lip lies over a row of teeth that stand apart.
+  spanned(reach) {
+    const { w, h } = this, over = (list, pick) => list.map((_, k) => {
+      const i = k % w, near = list.subarray(k - Math.min(i, reach), k + Math.min(w - 1 - i, reach) + 1).filter(value => value === value);
+      return near.length ? pick(...near) : NaN;
+    });
+    const filled = over(over(this.values, Math.min), Math.max);
+    this.values.forEach((value, k) => { if (value === value) filled[k] = Math.min(value, filled[k]); else filled[k] = NaN; });
+    return Object.assign(Object.create(HeightMap.prototype), this, { values: filled });
+  }
+
   // The same surface carried on past its far edge, as the bone goes on behind the
   // gums. `sign` is the way to the bite, where the walk along each column starts.
   carried(sign, reach) {
@@ -91,6 +103,12 @@ class Rim {
 
   // A lip spans the notches between the teeth.
   smooth() {
+    // Where a tooth is missing or still short, the edge runs on from one neighbour to the next.
+    const known = [...this.height.keys()].filter(i => this.height[i] < Infinity);
+    known.forEach((to, k) => {
+      const from = known[k - 1] ?? to;
+      for (let i = from + 1; i < to; i++) for (const list of [this.back, this.height]) list[i] = list[from] + (i - from) / (to - from) * (list[to] - list[from]);
+    });
     const { back, height } = this, over = (list, i, reach) => list.slice(Math.max(0, i - reach), i + reach + 1);
     const low = height.map((_, i) => Math.min(...over(height, i, 3)));
     const mean = list => list.map((_, i) => over(list, i, 2).reduce((sum, v, k, all) => sum + v / all.length, 0));
@@ -103,7 +121,8 @@ class Rim {
   }
 }
 
-export function heightMap(parts, toMouth, headIndex, tongue) {
+// `spaced` rows are those of a child, with room between the teeth.
+export function heightMap(parts, toMouth, headIndex, tongue, { spaced = false } = {}) {
   const maps = {};
   for (const [jaw, sign] of [['upper', -1], ['lower', 1]]) {
     maps[jaw] = {
@@ -142,6 +161,7 @@ export function heightMap(parts, toMouth, headIndex, tongue) {
     }
   }
   rim.smooth();
+  if (spaced) for (const own of [maps.upper, maps.lower]) own.front = own.front.spanned(4);
   maps.upper.wall = maps.upper.front.carried(-1, 5);
   maps.lower.wall = maps.lower.front.carried(1, 5);
   return maps;
