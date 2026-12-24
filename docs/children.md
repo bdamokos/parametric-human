@@ -154,9 +154,12 @@ function draw(seconds) {
 ### In a pushchair
 
 ```js
+import { assembleChild } from 'parametric-human/children';
+import { loadChild } from 'parametric-human/node';
 import { createAid, moveAid } from 'parametric-human/props/aids';
 import { evaluatePush, evaluateRide, fitRider, planPush, rideAlong } from 'parametric-human/solvers';
 
+const toddler = assembleChild(await loadChild('build/child_02.glb'), { outfit: 'jacket' });
 const plan = planPush({ skeleton: parent.skeleton, thing: 'pushchair', load: 14, route: [[0, 0], [0, 6]] });
 const pushchair = createAid(plan.thing), fit = fitRider(toddler, plan.thing, { slouch: .4 }), way = rideAlong(plan);
 function draw(seconds) {
