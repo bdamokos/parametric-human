@@ -754,8 +754,8 @@ function saxon({ color = '#3a2317', detail, time, set, draw, hands, toSocket, pa
   // One texture serves both slots, so only `map` is handed over for disposal.
   if (detail) hide.material.bumpMap = hide.material.map;
   draw('edges', shade(color, -.06), strap.paint, 0, .28, { kind: 'leather' });
-  if (detail) draw('stitching', shade(color, .22, -.1), strap.stitches, 0, .8);
-  draw('holes', '#120c09', strap.holes, 0, .9);
+  if (detail) draw('stitching', shade(color, .22, -.1), strap.stitches, 0, .8, { kind: 'fabric' });
+  draw('holes', '#120c09', strap.holes, 0, .9, { kind: 'leather' });
   draw('case', gold, [...set([body, ...horns, ...bars, crown, rehaut]), ...strap.metal], ...polish);
 
   // A silvered, grained dial with a sunk seconds register and a large date in
@@ -819,7 +819,7 @@ const faceted = ({ radius: R, gap, tip, length, tone, reserve }) => ({ color = r
     // One texture serves both slots, so only `map` is handed over for disposal.
     if (detail) hide.material.bumpMap = hide.material.map;
     draw('edges', shade(color, -.04), strap.paint, 0, .28, { kind: 'leather' });
-    if (detail) draw('stitching', shade(color, .2, -.05), strap.stitches, 0, .8);
+    if (detail) draw('stitching', shade(color, .2, -.05), strap.stitches, 0, .8, { kind: 'fabric' });
     polished.push(...strap.metal.map(shape => shape.attributes.uv ? shape : lay(shape, grain)));
   }
   draw('brushed', metal, brushedShapes, ...satin, brushed());
@@ -900,8 +900,8 @@ function field({ color = '#713e31', detail, time, set, draw, hands, path: fit })
   // One texture serves both slots, so only `map` is handed over for disposal.
   if (detail) hide.material.bumpMap = hide.material.map;
   draw('edges', shade(color, -.08), strap.paint, 0, .3, { kind: 'leather' });
-  if (detail) draw('stitching', shade(color, .3, -.15), strap.stitches, 0, .8);
-  draw('holes', '#150d0a', strap.holes, 0, .9);
+  if (detail) draw('stitching', shade(color, .3, -.15), strap.stitches, 0, .8, { kind: 'fabric' });
+  draw('holes', '#150d0a', strap.holes, 0, .9, { kind: 'leather' });
   draw('case', steel, [...set([body, ...horns, ...bars, crown, rehaut, pinion]), ...strap.metal], 1, .36);
 
   // A deep blue dial with luminous numerals and a railway track.
