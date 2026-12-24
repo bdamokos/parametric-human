@@ -7,6 +7,7 @@ import { loadHuman } from 'parametric-human/node';
 import { firstCrossing } from './support/clearance.mjs';
 import { hairSuite } from './support/catalog.mjs';
 import { check } from './support/known.mjs';
+import { loosePieces, pieces } from './support/loose.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const compact = ['afro', 'short_curls', 'twist_out'], hanging = ['curly_bob', 'long_curls', 'locs'];
@@ -84,6 +85,27 @@ async function checkEarNap(t, human, gap = .008, worn = []) {
 }
 
 for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
+  // Every coil hangs on another one, on the backing or on the scalp. The rounded
+  // styles end above the joint of the head: a coil below it floats behind the neck.
+  test(family + ' coils hold together and leave the neck bare', async () => {
+    const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'));
+    for (const id of [...compact, ...hanging]) {
+      const human = assembleHuman(base, { hair: id, level: 'live' }), head = human.socket('head');
+      human.root.updateMatrixWorld(true);
+      const place = p => head.worldToLocal(p.clone()).toArray().map(value => Math.round(1000 * value)).join(', ') + ' mm from the head';
+      for (const [level, lod] of human.lod.entries()) {
+        const strands = m => m.material.name.startsWith('Hair_') && m.material.name.endsWith('_cards');
+        const hair = lod.filter(strands).flatMap(pieces), held = lod.filter(m => m.material.name === 'Human_skin' || m.material.name.startsWith('Hair_') && !strands(m));
+        assert.ok(hair.length && held.length > 1, id);
+        const loose = loosePieces(held.flatMap(pieces), hair, .008);
+        assert.equal(loose.length, 0, loose.length && id + ' LOD' + level + ' has a piece in the air ' + place(loose[0]));
+        const low = compact.includes(id) && hair.find(faces => faces.flat().every(p => head.worldToLocal(p.clone()).y < 0));
+        if (low) assert.fail(id + ' LOD' + level + ' has a piece behind the neck ' + place(low[0][0]));
+      }
+      human.dispose();
+    }
+  });
+
   test(family + ' afro tapers to both ears and leaves room for frames and processors', async t => {
     const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'));
     for (const quality of ['live', 'preview']) {

@@ -314,6 +314,72 @@ function* clearScalp({ cards }, figure, fit, gap) {
   }
 }
 
+// Takes away what no hair holds: pieces past the hairline that stand off the
+// skin, and those that hang in the air away from all others.
+function* dropLoose(cards, figure, fit) {
+  const { positions, triangles } = cards;
+  const { at, inside } = yield* measureSkin(figure, fit), cell = 3, cells = new Map(), key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
+  const corner = Array.from({ length: positions.length / 3 }, (_, i) => i), find = (links, i) => {
+    while (links[i] !== i) i = links[i] = links[links[i]];
+    return i;
+  };
+  for (let k = 0; k < triangles.length; k++) corner[find(corner, triangles[k])] = find(corner, triangles[k - k % 3]);
+  yield;
+  // Pieces closer than two cells hold each other.
+  const pieces = new Map(), p = v(0, 0, 0), q = v(0, 0, 0), d = v(0, 0, 0);
+  for (let k = 0; k < triangles.length; k += 3) {
+    if (!(k % 3072)) yield;
+    const own = find(corner, triangles[k]);
+    if (!pieces.has(own)) pieces.set(own, { past: true, near: own });
+    const piece = pieces.get(own);
+    for (let j = 0; j < 6; j++) {
+      p.fromArray(positions, 3 * triangles[k + j % 3]).add(q.fromArray(positions, 3 * triangles[k + (j < 3 ? j : (j + 1) % 3)])).multiplyScalar(.5);
+      const [x, y, z] = p.toArray().map(value => Math.round(value / cell));
+      for (let n = 0; n < 27; n++) {
+        const other = cells.get(key(x + n % 3 - 1, y + Math.floor(n / 3) % 3 - 1, z + Math.floor(n / 9) - 1));
+        if (other !== undefined && other !== own) link(other, own);
+      }
+      cells.set(key(x, y, z), own);
+      if (!piece.past || j > 2) continue;
+      const far = p.sub(fit.centre).length();
+      d.copy(p).divide(fit.radii).normalize();
+      piece.past = inside(d) < -.02 && far - at(d, 0).distanceTo(fit.centre) > 1;
+    }
+  }
+  function group(own) {
+    while (pieces.get(own).near !== own) own = pieces.get(own).near;
+    return own;
+  }
+  function link(a, b) {
+    const from = group(a), to = group(b);
+    pieces.get(from).near = to;
+    pieces.get(a).near = to;
+  }
+  const sizes = new Map();
+  for (const own of pieces.keys()) sizes.set(group(own), (sizes.get(group(own)) ?? 0) + 1);
+  const most = max(...sizes.values());
+  const loose = i => {
+    const own = pieces.get(find(corner, i));
+    return !own || own.past || sizes.get(group(find(corner, i))) < .1 * most;
+  };
+  const gone = corner.map((_, i) => loose(i)), place = [];
+  let count = 0, n = 0;
+  for (let i = 0; i < gone.length; i++) place.push(gone[i] ? -1 : count++);
+  for (const [name, size] of Object.entries({ positions: 3, colors: 3, uv: 2, strand: 4, bind: 2 })) {
+    const list = cards[name];
+    if (!list?.length) continue;
+    place.forEach((to, i) => { if (to >= 0) for (let j = 0; j < size; j++) list[size * to + j] = list[size * i + j]; });
+    list.length = size * count;
+  }
+  for (const i of triangles) if (!gone[i]) triangles[n++] = place[i];
+  triangles.length = n;
+}
+
+function* finishCoils(crown, figure, fit, low) {
+  yield* clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
+  if (crown.cards) yield* dropLoose(crown.cards, figure, fit);
+}
+
 // The edge of coily hair: small tufts on the measured scalp, a bare nap at the
 // hairline that deepens over a few centimetres into the mass behind it.
 // `depth` is how far that stands off the scalp there.
@@ -901,7 +967,7 @@ const roundedAfro = defineStyle('afro', function* ({ crown, fit, low, figure }) 
   });
   yield* haze(crown, fit, low, generator(811), depth, 3900);
   yield* coilyEdge(crown, fit, low, { count: 3900, depth: 32 });
-  yield* clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
+  yield* finishCoils(crown, figure, fit, low);
 }, { ...coily, cards: (studio, low) => nap(studio, low, true) });
 
 const afro = {
@@ -934,7 +1000,7 @@ const shortCurls = defineStyle('short_curls', function* ({ crown, fit, low, figu
   });
   for (const part of [crown, crown.cards]) if (part) settle(part.positions, figure, fit, low ? 5 : part.cards ? 2.5 : 1.2);
   yield* coilyEdge(crown, fit, low, { count: 3900, depth: 15, wide: .7 });
-  yield* clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
+  yield* finishCoils(crown, figure, fit, low);
 }, coily);
 
 // Larger, separate coils with their own weight: fuller at the sides, and
@@ -949,7 +1015,7 @@ const twistOut = defineStyle('twist_out', function* ({ crown, fit, low, figure }
     count: 300, radius: 6, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .52, bands: 3, tufts: 2200, tuft: .85, mixed: .6, shade: .34, bed: .84,
   });
   yield* coilyEdge(crown, fit, low, { count: 3600, depth: 30, wide: .5 });
-  yield* clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
+  yield* finishCoils(crown, figure, fit, low);
 }, coily);
 
 const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low, figure }) {
