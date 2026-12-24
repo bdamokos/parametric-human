@@ -560,7 +560,7 @@ const crop = cut({
 
 // A side-swept fringe as free locks: from the left of the crown across the
 // brow, three groups that can swing on their own guides.
-const sweptFringe = (hair, field, low) => tufts(hair, field, low, 9, i => {
+const sweptFringe = (hair, field, low) => tufts(hair, field, low, 8, i => {
   const x = .42 - .1 * i, h = field.outline(abs(x)), reach = .13 + .012 * i + .03 * sin(4 * i) + .022 * sin(9.7 * i + 1);
   return [
     [v(x + .12, h + .3, .7), 9],
