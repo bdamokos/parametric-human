@@ -1,6 +1,7 @@
 // People who wait in line. The one in front decides, so the line is planned
 // from its head to its tail, once. Everybody then knows where they stand, step
 // and stop at any second.
+import { HANDLING } from './bag.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { canTurn, depth, halfWidth } from './outline.mjs';
 import { append, closest, createTrack, planOnward, TICK } from './track.mjs';
@@ -46,12 +47,15 @@ function habits({ seed = 0, room, patience, notice }) {
 // Nobody stands quite in line. At every place people stop a little to one side
 // and face a little away from the one ahead, and two who belong together turn
 // to each other. In metres to the own left and in radians to the right.
-function stray({ seed = 0, outline }, k, towards) {
+function stray({ seed = 0, outline, bag }, k, towards) {
   const draw = channel => clamp(sampleMotorNoise(7.3 * k, { seed, channel }).value, -2, 2), turn = draw(204);
   // Who steers or leans on something keeps straight behind it.
-  if (!canTurn(outline)) return { aside: 0, turn: 0 };
+  if (!canTurn(outline) && !bag) return { aside: 0, turn: 0 };
   return towards ? { aside: 0, turn: -towards * (.45 + .12 * turn) } : { aside: .055 * draw(205), turn: .1 * turn + .11 * turn * Math.abs(turn) };
 }
+
+// Metres per second behind a bag that is pushed on with the foot.
+const NUDGE = .7;
 
 // Smallest gaps between two in a line, in metres: on the move, for sleeves of
 // a pair, and standing, where the line bends and shoulders sway.
@@ -95,7 +99,7 @@ export function planQueue(plan) {
     const { room, patience, notice } = habits(person), body = depth(person.outline), mate = tracks[person.beside], ahead = mate ? null : last;
     if (person.beside !== undefined && !mate) throw RangeError('`beside` is the index of someone earlier in the line');
     const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate), usual = paces.get(head(i)), speed = person.pace ?? Math.min(usual ?? 1.2, 1.1);
-    const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .01) : 0;
+    const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .04) : 0;
     const pair = people[i + 1]?.beside === i, towards = mate ? -side : pair ? roomier(people[i + 1]) : 0;
     const place = (s, share = 0, k = 0, beside = 0) => {
       const { x, z, yaw } = at(s), { aside, turn } = share ? stray(person, k, towards) : { aside: 0, turn: 0 }, out = off + beside + share * aside;
@@ -121,7 +125,7 @@ export function planQueue(plan) {
       return !crowded(still, company, CLEAR + room / 3, a, a) && !crowded(still, near, AIR, a, b) && !(mate && crowded(still, [mate], BRUSH, a, b));
     };
     // Whoever stands next to this one needs room as well.
-    const both = (s, from) => roomy(place(s), from) && (!pair || roomy(place(s, 0, 0, towards * (halfWidth(person.outline) + halfWidth(people[i + 1].outline) + AIR + .01)), from, people[i + 1]));
+    const both = (s, from) => roomy(place(s), from) && (!pair || roomy(place(s, 0, 0, towards * (halfWidth(person.outline) + halfWidth(people[i + 1].outline) + AIR + .04)), from, people[i + 1]));
     // As much out of line as that leaves room for.
     const settled = (s, from) => (s ? [1, .6, .3] : []).map(share => place(s, share, track?.moves.length)).find(spot => roomy(spot, from)) ?? place(s);
     // Where this one stands once the one ahead stands at `s`.
@@ -132,10 +136,12 @@ export function planQueue(plan) {
     };
     // Walk as soon as nobody is in the way, from `earliest` on.
     const go = (move, earliest, options, soon = duration) => {
-      const { plan } = planOnward(track, 0, options);
+      // A bag goes along in the hand, or over the floor before the feet.
+      const lifted = move.leaves || move.from === null, bag = person.bag && (lifted ? { bag: move.leaves ? 'carry' : 'floor', sets: !move.leaves } : { bag: 'push' });
+      const { plan } = planOnward(track, 0, { ...options, ...bag && !lifted && { armSwing: undefined, speed: Math.min(NUDGE, options.speed) } });
       const { targetPos, targetYaw } = plan, still = createTrack(person, { ...targetPos, yaw: targetYaw }), mates = mate ? [mate] : [], known = [new Map(), new Map()];
       for (let start = Math.max(earliest, free); start < duration; start += TICK) {
-        const walk = { start, plan }, end = start + plan.duration, from = Math.ceil(start / TICK), there = Math.ceil(end / TICK) + 1;
+        const walk = { start, plan, ...bag }, end = start + plan.duration, from = Math.ceil(start / TICK), there = Math.ceil(end / TICK) + 1;
         // Those who belong together may brush each other's sleeves.
         const last = Math.ceil((end + 20) / TICK), next = Math.min(last, Math.ceil(soon / TICK));
         if (!move.leaves && (crowded(still, near, AIR, there, last, next, known[0]) || crowded(still, mates, BRUSH, there, last, there, known[1]))) continue;
@@ -143,7 +149,7 @@ export function planQueue(plan) {
         if (closest(trial, near, from, there).gap < AIR || mate && closest(trial, mates, from, there).gap < BRUSH) continue;
         append(track, walk);
         track.moves.push({ ...move, start, end });
-        free = end - .5;
+        free = bag && lifted ? end + HANDLING : end - .5;
         return true;
       }
       return false;
@@ -208,7 +214,7 @@ export function planQueue(plan) {
         const { start: left, plan } = track.walks.at(-1);
         track.until = left + plan.arrival.start;
       };
-      free = mate ? free : 0;
+      free = Math.max(mate ? free : 0, person.bag ? (track.moves.at(-1).from === null ? HANDLING : 0) + Math.max(0, end) + HANDLING : 0);
       if (pair && first === out) track.follow = companion => { near.push(companion); depart(companion.moves.at(-1).start + .9); };
       else depart(start + (mate && first !== out ? .2 : 0));
       if (mate?.follow && track.moves.at(-1).leaves) mate.follow(track);
@@ -219,7 +225,7 @@ export function planQueue(plan) {
     else last = track;
     track.mate = mate;
   });
-  planWaits(tracks, duration);
+  planWaits(tracks, duration, path[0]);
   return { kind: 'queue', people: tracks, duration, served };
 }
 

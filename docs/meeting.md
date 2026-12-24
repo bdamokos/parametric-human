@@ -1,12 +1,12 @@
 # Queues and corridors
 
-`planQueue` plans a line of people that moves up, stops and takes new arrivals. `planPassing` plans people who meet in a corridor or a doorway, keep to a side, turn their shoulders where it is narrow and let others through where it is too narrow. Both plan whole bodies with the feet on the floor: a standing foot stays where it is, and strangers don't touch.
+`planQueue` plans a line of people that moves up, stops and takes new arrivals. `planPassing` plans people who meet in a corridor or a doorway, keep to a side, turn their shoulders where it is narrow, fall in behind somebody slower and let others through where it is too narrow. Both plan whole bodies with the feet on the floor: a standing foot stays where it is, and strangers don't touch.
 
 ```js
 import { assembleHuman } from 'parametric-human';
 import { createMeetingActor, describeWalker, measureOutline, planPassing } from 'parametric-human/solvers';
 
-const humans = [assembleHuman(female, recipeA), assembleHuman(male, recipeB)];
+const humans = [assembleHuman(bases.female), assembleHuman(bases.male)];
 const people = humans.map((human, i) => {
   human.setPose({ surfaceY: 0 });
   return describeWalker(human, measureOutline(human), { seed: i, from: i ? 'end' : 'start' });
@@ -14,15 +14,17 @@ const people = humans.map((human, i) => {
 const plan = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: 1.2, duration: 20 });
 const actors = humans.map((human, i) => createMeetingActor(human, plan.people[i], { people: plan.people }));
 
-// In your render loop
-humans.forEach((human, i) => {
-  const { from, until } = plan.people[i];
-  human.root.visible = seconds >= from && seconds <= until;
-  if (human.root.visible) actors[i](seconds);
-});
+// Call this in your render loop.
+function draw(seconds) {
+  actors.forEach((pose, i) => {
+    const { from, until } = plan.people[i], { root } = humans[i];
+    root.visible = seconds >= from && seconds <= until;
+    if (root.visible) pose(seconds);
+  });
+}
 ```
 
-Plan once. Then ask for any second in any order, for scrubbing and for offline frames. The same people and seeds give the same plan. Positions are world metres, and a positive yaw turns right.
+Plan once. Then ask for any second in any order, for scrubbing and for offline frames. A queue or an open corridor for 60 people takes about 5 seconds to plan and a narrow door with eight people up to 15, so in a live page plan in a [worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). The same people and seeds give the same plan. Positions are world metres, and a positive yaw turns right.
 
 ## People
 
@@ -31,7 +33,7 @@ Plan once. Then ask for any second in any order, for scrubbing and for offline f
 | Field | Meaning |
 | --- | --- |
 | `seed` | Draws the walking speed, the side, the distance they keep and how soon they notice a gap |
-| `speed` | Walking speed in m/s |
+| `speed` | Walking speed in m/s. Behind somebody slower they take over that pace, about a step and a half away. |
 | `sex` | Most men turn towards the person they pass, most women away. `open: true` or `false` decides it. |
 | `beside` | Index of someone earlier in the list whom they walk or stand next to: a couple, a parent and a child. They keep to the pace of the slower one, may brush sleeves, and nobody goes between them. In a narrow place they go one after the other. |
 
@@ -40,31 +42,38 @@ Plan once. Then ask for any second in any order, for scrubbing and for offline f
 A figure from [`assembleChild`](children.md) goes through `describeWalker` like anybody else. It walks at a child's speed with a child's steps, takes the room of its own small body, and shifts its weight more often while it waits. Children under 10 don't get a phone to read. Put a child next to a parent with `beside`:
 
 ```js
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { assembleChild } from 'parametric-human/children';
+import { describeWalker, measureOutline, planQueue } from 'parametric-human/solvers';
+
+const kid = assembleChild(await new GLTFLoader().loadAsync('/child_07.glb'));
 const parent = describeWalker(human, measureOutline(human));
 const child = describeWalker(kid, measureOutline(kid), { beside: 0, side: 'left' });   // 0 is the parent's place in the list
-const plan = planQueue({ people: [parent, child], path });
+const plan = planQueue({ people: [parent, child], path: [{ x: 0, z: 0 }, { x: 0, z: -5 }] });
 ```
 
 `side: 'left'` puts the child on the parent's left. A second child can stand on the other side. To walk [hand in hand](children.md#hand-in-hand), use `planHandInHand`.
 
-### With a pram, a case, a stick or a wheelchair
+### With a pram, luggage, a stick or a wheelchair
 
 ```js
 import { createAid, moveAid } from 'parametric-human/props/aids';
-import { createTrolleyCase, trolleyCase } from 'parametric-human/props/luggage';
+import { createTravelPack, createTrolleyCase, travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline } from 'parametric-human/solvers';
 
 const parent = describeWalker(human, measureOutline(human), { pushes: 'pram' });
 const attendant = describeWalker(human, measureOutline(human), { pushes: 'wheelchair', rider: true });
 const traveller = describeWalker(human, measureOutline(human), { pulls: trolleyCase, hand: 'left' });
+const hiker = describeWalker(human, measureOutline(human), { carries: travelPack, hand: 'right' });
 const elder = describeWalker(human, measureOutline(human), { uses: 'stick', hand: 'right' });
-const driver = describeRider(human, 'wheelchair');
+const driver = describeRider(human, 'power_chair');
 ```
 
 | Field | What they do |
 | --- | --- |
 | `pushes` | The name or [record](aids.md) of a pram, a pushchair, a rollator or a wheelchair. Both hands hold it, and the steps stay behind its wheels. `rider: true` leaves room for somebody in it. |
 | `pulls` | A case that rolls behind one `hand` and follows it like a trailer |
+| `carries` | A bag with a loop on top, in one `hand`. In a queue it stands on the floor before the feet. When the line moves, the foot that steps pushes it on. They bend down to set it down when they join and to take it up when they leave. |
 | `uses: 'stick'` | They walk with a stick in `hand`, slower, and spare the other leg |
 
 `describeRider` is for people in a chair of their own. In one with handrims they drive it: the hands turn with the wheels, let go and swing back for the next stroke. Where somebody passes close by, they roll on with their hands in the lap, so that their elbows need no room. Pass `people` to the actor for that, as above.
@@ -74,12 +83,19 @@ Who pushes, leans or rides doesn't turn aside, so the others make the room. The 
 `createMeetingActor` draws all of them. What they have comes back for `moveAid`:
 
 ```js
-const chair = createAid(plan.people[0].person.aid), draw = createMeetingActor(human, plan.people[0]);
-const passenger = createRiderActor(friend, plan.people[0]);  // sits in what person 0 pushes
+import { assembleHuman } from 'parametric-human';
+import { planPassing } from 'parametric-human/solvers';
 
-const { thing, aids } = draw(seconds);
-passenger(seconds);
-if (thing) moveAid(chair, thing);                           // aids.left or aids.right for a stick
+const friend = assembleHuman(bases.female);
+const [track] = planPassing({ people: [attendant], path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], duration: 20 }).people;
+const chair = createAid(attendant.aid), push = createMeetingActor(human, track);
+const ride = createRiderActor(friend, track);   // sits in what the attendant pushes
+
+function draw(seconds) {
+  const { thing } = push(seconds);               // `aids.left` or `aids.right` for a stick
+  ride(seconds);
+  moveAid(chair, thing);
+}
 ```
 
 `thingAt(track, seconds)` gives the same without a figure: position, turn, and how far each wheel has rolled and each caster has swung.
@@ -89,6 +105,8 @@ For anything else, `withThings(outline, thing, …)` adds boxes `[[x, y, z], [x,
 ## Queues
 
 ```js
+import { planQueue } from 'parametric-human/solvers';
+
 const plan = planQueue({
   people,                                            // from the head of the line to its tail
   path: [{ x: 0, z: 0 }, { x: 0, z: -5 }, { x: 2.6, z: -5 }], // from the counter to the end of the line
@@ -103,12 +121,12 @@ Someone with `arrive: seconds` walks in along `entrance` and joins the end. Ever
 
 Nobody stands exactly in line. People stop a few centimetres to one side and face a little away from the one ahead, by a different amount at every place. Two who came together turn to each other. One foot often stays a little behind the other, up to 9 cm. Whoever pushes, leans on a stick or sits in a chair stays straight. Where the line folds, leave 1 m between its lanes, or 1.9 m if people stand side by side.
 
-While they wait, people hold their hands together in front or behind their back, look at a phone, or let their arms hang, each in ways of their own. They look around now and then, and keep the stance when the line moves by a step. `plan.people[i].waits` lists what they do and when. A stance that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone']` on a person limits the choice, and `waits: []` leaves the arms alone. Give the actor a phone to read:
+While they wait, people hold their hands together in front or behind their back, look at a phone, or let their arms hang, each in ways of their own. Between two stances some lift a wrist to check the time. They look around now and then, and keep the stance when the line moves by a step. Those further back lean out and look past the line at the counter. `plan.people[i].waits` and `plan.people[i].peeks` list what they do and when. A stance or a look that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone', 'watch']` on a person limits the choice, and `waits: []` leaves the arms alone. Give the actor a phone to read:
 
 ```js
 import { createPhone } from 'parametric-human/props/phones';
 
-const actor = createMeetingActor(human, plan.people[i], { people: plan.people, phone: createPhone('smartphone') });
+const actor = createMeetingActor(human, plan.people[0], { people: plan.people, phone: createPhone('smartphone') });
 ```
 
 ## Corridors and doors
@@ -116,7 +134,7 @@ const actor = createMeetingActor(human, plan.people[i], { people: plan.people, p
 `width` is a number or a function of the metres along `path`, so a door is a narrow stretch:
 
 ```js
-planPassing({ people, path, width: s => Math.abs(s - 5) < .15 ? .9 : 2.4 });
+planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: s => Math.abs(s - 5) < .15 ? .9 : 2.4 });
 ```
 
 `from` is `'start'` or `'end'` of the path and `enter` the second at which someone comes in. `side: 'left'` is for countries that keep left. `plan.people[i].meets` lists whom they meet, when, and how far each turns. `delay` is how long someone waited before coming in.
@@ -133,10 +151,11 @@ const crowd = createCrowd(doubles, { members: plan.people.length });
 scene.add(crowd.root);
 const steps = plan.people.map((track, i) => followTrack(crowd.add(doubles[i % doubles.length]), track));
 
-function draw(seconds) {
-  steps.forEach(step => step(seconds));
-  crowd.update(camera, seconds, { height: renderer.domElement.height });
-}
+renderer.setAnimationLoop(ms => {
+  steps.forEach(step => step(ms / 1000));
+  crowd.update(camera, ms / 1000, { height: renderer.domElement.height });
+  renderer.render(scene, camera);
+});
 ```
 
 Give everybody in the plan the outline of the double they wear.
@@ -144,12 +163,17 @@ Give everybody in the plan the outline of the double they wear.
 Someone with a pram, a case or a chair needs clips of their own, which `personClips` makes from their entry in the plan. The thing is baked into the double:
 
 ```js
+import { bakePerson, personClips } from 'parametric-human/crowd';
+import { createAid, moveAid } from 'parametric-human/props/aids';
+
 const pram = createAid(parent.aid);
 const double = bakePerson(human, {
   clips: personClips(human, parent, { move: ({ thing }) => moveAid(pram, thing) }),
   things: [pram],
 });
 ```
+
+Draw a bag that somebody `carries` on its own, and place it with `moveAid(pack, thingAt(track, seconds))`. It leaves the hand when it stands on the floor.
 
 A passenger is a double too. Make their clips and their `followTrack` with `sits: true`, from the entry of whoever pushes them.
 

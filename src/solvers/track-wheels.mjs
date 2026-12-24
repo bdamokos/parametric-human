@@ -2,6 +2,7 @@
 // wheels have turned and which way its casters point. Metres, radians;
 // positive yaw turns right.
 import { Quaternion, Vector3 } from 'three';
+import { bagThing } from './bag.mjs';
 import { timeInto, trackAt, walkAt } from './track.mjs';
 
 const { abs, atan2, ceil, cos, exp, floor, hypot, max, min, sign, sin } = Math;
@@ -66,6 +67,7 @@ function rolled(track, i, aid) {
  */
 export function thingAt(track, seconds, aid = track.person.aid) {
   if (seconds < track.from || seconds > track.until) return null;
+  if (track.person.bag) return bagThing(track, seconds);
   const read = t => {
     const walk = walkAt(track, t), list = rolled(track, track.walks.indexOf(walk), aid), at = max(0, min(list.length - 1, timeInto(walk, t) / STEP)), k = floor(at), a = list[k], b = list[k + 1] ?? a, u = at - k;
     return pick => pick(a) + (pick(b) - pick(a)) * u;

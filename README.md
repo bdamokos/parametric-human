@@ -106,6 +106,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Whole-body motion.** [`planFootsteps`](docs/walking.md) walks on floors, stairs, slopes and soft ground, with a hand on the rail if you like, `planSitToStand` handles chair transfers, and `solveWholeBodyReach` recruits the spine and legs when arms fall short.
 - **People who talk.** [`planGroup`](docs/groups.md) has two to eight stand together, look at each other, make room for whoever comes and take leave.
 - **Mobility aids.** Wheelchairs, scooters, sticks, crutches, walkers and rollators in use, pushed or on a bus: [walking aids](docs/walking-aids.md), [wheelchair](docs/wheelchair.md), [driving](docs/driving.md), [pushing](docs/pushing.md), [passengers](docs/passengers.md), [records and models](docs/aids.md).
+- **Queues and corridors.** [People wait in line](docs/meeting.md), move up and pass each other without touching, with prams, wheelchairs, cases, sticks and children.
 - **Clothes and hair.** Free arms clear the body and the clothes, trousers break over shoes, and sleeves crease at the elbow. [`createHairPhysics`](docs/hair-physics.md) and [`createGarmentMotion`](docs/drape.md) let hair and loose clothes swing.
 - **Motion of your own.** After custom limb solvers, call `createHelperDriver(human)()`.
 

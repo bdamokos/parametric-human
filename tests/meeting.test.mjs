@@ -36,8 +36,8 @@ function inside(plan, width, here = () => true) {
   assert.ok(most < width / 2 + .07, `somebody reaches ${most.toFixed(3)} m from the middle where ${width} m are free`);
 }
 
-test('a queue moves up without touching, in order, with a wheelchair, a pram, luggage, a couple and a child', () => {
-  const names = ['woman', 'chair', 'man', 'case', 'woman', 'pram', 'child', 'man', 'woman', 'backpack'];
+test('a queue moves up without touching, in order, with a wheelchair, a pram, luggage on wheels and on the floor, a couple and a child', () => {
+  const names = ['woman', 'chair', 'man', 'case', 'woman', 'pram', 'child', 'bag', 'woman', 'backpack', 'bag'];
   const people = cast(names, i => ({ ...i === 4 && { beside: 3 }, ...i > 7 && { arrive: 9 * (i - 7) } }));
   const plan = planQueue({ people, path: [{ x: 0, z: 0 }, { x: 0, z: -5 }, { x: 2.8, z: -5 }, { x: 2.8, z: 2 }], exit: [{ x: -1.2, z: .2 }, { x: -5, z: -2 }], entrance: [{ x: 6, z: 3 }, { x: 2.8, z: 3 }], service: 7, duration: 60 });
   check(plan, .1);
@@ -72,6 +72,12 @@ test('a couple goes round a corner with room for those ahead and behind', () => 
   assert.ok(new Set(turned.map(yaw => yaw.toFixed(2))).size === turned.length && apart < -.4, `they face ${turned}`);
 });
 
+test('a parent keeps to the pace of the child', () => {
+  const { people } = planQueue({ people: cast(['man', 'child'], i => i && { beside: 0, side: 'left' }), path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], exit: [{ x: -1, z: 0 }, { x: -14, z: 0 }], service: 2, duration: 18 });
+  const away = Math.max(...Array.from({ length: 180 }, (_, k) => k / 10).filter(t => people.every(p => t < p.until)).map(t => { const [a, b] = people.map(p => trackAt(p, t)); return Math.hypot(a.x - b.x, a.z - b.z); }));
+  assert.ok(people.every(p => p.until > 8) && away < 1.2, `${away.toFixed(2)} m from each other on the way out`);
+});
+
 test('people share a corridor as published widths say', () => {
   // 1991 ADA Standards, A4.2.1(3): someone on foot has to twist to pass a
   // wheelchair in 1.22 m, and two wheelchairs need 1.525 m.
@@ -88,12 +94,26 @@ test('people share a corridor as published widths say', () => {
 });
 
 test('people stand before a narrow door until a wheelchair is through', () => {
-  const plan = planPassing({ people: cast(['chair', 'man', 'woman'], i => ({ from: i === 1 ? 'end' : 'start', enter: [0, .3, 2][i] })), path: hall(10), width: s => Math.abs(s - 5) < .15 ? .9 : 2.6, duration: 16 });
+  const plan = planPassing({ people: cast(['chair', 'man', 'woman'], i => ({ seed: 30 + i, from: i === 1 ? 'end' : 'start', enter: [0, .3, 2][i] })), path: hall(10), width: s => Math.abs(s - 5) < .15 ? .9 : 2.6, duration: 16 });
   check(plan, .1);
   const { gap, pair, time } = closestPair(plan);
   assert.ok(gap > 0, `${pair} are ${gap} m apart at ${time} s`);
   assert.ok(plan.people[1].walks.length > 1 && plan.people.every(p => p.delay < .5), 'the one who meets the wheelchair stands and waits');
   inside(plan, .9, z => Math.abs(z - 5) < .15);
+});
+
+test('a case goes through a door behind its owner, straight after a wheelchair', () => {
+  const plan = planPassing({ people: cast(['chair', 'case'], i => ({ from: i ? 'start' : 'end', enter: .6 * i })), path: hall(14), width: s => Math.abs(s - 6) < .15 ? 1 : 2.4, duration: 18 });
+  assert.ok(plan.people.every(p => p.delay < .5), `they wait for ${plan.people.map(p => p.delay)} s`);
+  assert.ok(closestPair(plan).gap > 0);
+  inside(plan, 1, z => Math.abs(z - 6) < .15);
+});
+
+test('a child comes through a door with the parent, after a wheelchair', () => {
+  const people = cast(['chair', 'man', 'child'], i => [{ from: 'end' }, { enter: 1 }, { beside: 1 }][i]).map((p, i) => ({ ...p, seed: 8 + i }));
+  const plan = planPassing({ people, path: hall(14), width: s => Math.abs(s - 6) < .15 ? 1 : 2.4, duration: 22 }), [, man, child] = plan.people;
+  assert.ok(child.from - man.from < 1.5, `the child comes ${child.from - man.from} s later`);
+  assert.ok(closestPair(plan).gap > 0);
 });
 
 test('live neighbours are given way to by the same rule', () => {
@@ -108,6 +128,18 @@ test('live neighbours are given way to by the same rule', () => {
   assert.ok(!ask(man, woman, 1.5).wait && ask(man, woman, 1.5, { left: .4, right: .4 }).wait, 'two people on foot need .9 m');
   const back = ask(man, woman, -2);
   assert.ok(!back.turn && back.pace === 1, 'nothing left to do once past');
+});
+
+// Without a pace of their own to settle into, people surge up to a slower one, brake and surge again.
+test('someone behind a slower walker takes over the pace', () => {
+  const plan = planPassing({ people: cast(['woman', 'man'], i => [{ speed: .8 }, { speed: 1.4, enter: 2 }][i]), path: hall(12), width: 1.2, duration: 20 }), [ahead, track] = plan.people;
+  const half = .55, paces = [], apart = [];
+  for (let t = 6; t < ahead.until - 1; t += .5) {
+    paces.push((trackAt(track, t + half).z - trackAt(track, t - half).z) / (2 * half));
+    apart.push(trackAt(ahead, t).z - trackAt(track, t).z);
+  }
+  assert.ok(paces.every(v => Math.abs(v - .8) < .12), `paces of ${paces.map(v => v.toFixed(2))} m/s behind .8`);
+  assert.ok(Math.min(...apart) > .8 && Math.max(...apart) < 1.8, `${apart.map(v => v.toFixed(2))} m behind`);
 });
 
 test('a couple walks abreast, and one behind the other where it is narrow', () => {

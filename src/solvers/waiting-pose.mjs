@@ -1,5 +1,5 @@
 // The hands of somebody who waits: together in front, on the belly, behind the
-// back, or with a phone. Each stance is solved once for a figure and kept as
+// back, with a phone, or one up for a look at the watch. Each stance is solved once for a figure and kept as
 // turns of its joints, so it goes along with every breath, sway and step.
 import { Quaternion, Vector3 } from 'three';
 import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
@@ -17,6 +17,15 @@ const stances = {
   belly: { x: .05, y: .1, off: .04, palm: [-.1, -.3, -1], fingers: [-1, -.18, .05] },
   behind: { x: .05, y: .0, off: -.03, palm: [.1, -.1, -1], fingers: [-.55, -.84, 0], pole: [.3, -.35, -.2] },
 };
+
+// The wrist with the watch before the chest, its back towards the eyes.
+function lookAtWatch({ bones, skeleton }, side, { trunk, head }) {
+  const size = Math.min(1, head.high / 1.5), k = side === 'left' ? 1 : -1, hip = bones.pelvis.getWorldPosition(v()), shoulder = bones['upperarm_' + side[0]].getWorldPosition(v());
+  const flip = p => (k < 0 ? p.multiply(mirror) : p), position = flip(v(-.02, .62 * (shoulder.y - hip.y), trunk.z + trunk.r + .12 * size)).add(hip);
+  solveHandChain(skeleton, side, { position, palmNormal: flip(v(0, -.72, -.7).normalize()), fingerDir: flip(v(-1, -.02, .05).normalize()), grasp: { type: 'relaxed' }, elbowPole: flip(v(.35, -.32, .02)).add(shoulder) }, { spine: false });
+  solveFingerGrasp(skeleton, side, 'relaxed');
+  return bones['hand_' + side[0]].getWorldPosition(v());
+}
 
 // Both hands together, `under` against the body and the other one on it.
 function together(human, kind, under, { trunk, hips, head }) {
@@ -48,17 +57,18 @@ export function createWaitingHands(human, outline, waits, { phone = null, seed =
     if (wait.kind === 'phone') ({ centre } = createPhoneInteraction(human, phone, { seed, hand: wait.side, mode: 'read', distance: CLOSE }).sample(0, { pose: upright }));
     else {
       human.root.updateMatrixWorld(true);
-      together(human, wait.kind, wait.side, outline);
+      if (wait.kind === 'watch') centre = lookAtWatch(human, wait.side, outline);
+      else together(human, wait.kind, wait.side, outline);
     }
     kept.set(key(wait), { turns: arms.map(bone => bone.quaternion.clone()), centre: centre?.clone() });
   }
   if (phone) phone.root.visible = false;
   return {
-    // Where the eyes find the phone, seen from the place of the figure.
-    phoneAt: wait => wait && kept.get(key(wait))?.centre,
+    // Where the eyes find the phone or the watch, seen from the place of the figure.
+    eyesOn: wait => wait && kept.get(key(wait))?.centre,
     pose(wait) {
       const stance = wait && kept.get(key(wait));
-      if (phone) phone.root.visible = Boolean(stance?.centre) && wait.weight > .3;
+      if (phone) phone.root.visible = wait?.kind === 'phone' && Boolean(stance) && wait.weight > .3;
       if (!stance) return;
       arms.forEach((bone, i) => bone.quaternion.slerp(stance.turns[i], wait.weight));
       human.root.updateMatrixWorld(true);

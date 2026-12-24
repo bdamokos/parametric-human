@@ -1088,7 +1088,9 @@ export default {
       "moveAid"
     ],
     "./props/luggage": [
+      "createTravelPack",
       "createTrolleyCase",
+      "travelPack",
       "trolleyCase",
       "moveAid"
     ],

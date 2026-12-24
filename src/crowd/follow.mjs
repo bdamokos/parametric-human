@@ -5,6 +5,7 @@ import { createRiderActor } from '../solvers/meeting-aids.mjs';
 import { createMeetingActor } from '../solvers/meeting-pose.mjs';
 import { append, createTrack, planOnward, sampleAt, timeInto, trackAt, walkAt } from '../solvers/track.mjs';
 import { DEG } from '../solvers/vectors.mjs';
+import { peekAt } from '../solvers/waiting.mjs';
 
 const { cos, floor, hypot, max, min, sin } = Math;
 const TICK = .05, HIPS = .09;
@@ -123,7 +124,7 @@ export function followTrack(member, track, { walk = 'walk', stand = 'stand', lea
     if (share > 0) add(go, of(3), share);
     if (share < 1) add(rest, seconds / rest.duration + offset, 1 - share);
     // The hips already face a part of the turn, which the feet don't take.
-    const hips = start > -Infinity && look ? look(time) : 0, whole = hips + (start > -Infinity && twist ? twist(time) : 0);
+    const hips = start > -Infinity && look ? look(time) : 0, whole = hips + (start > -Infinity && twist ? twist(time) : 0) + (peekAt(track, seconds)?.turn ?? 0);
     member.heading = hips - of(2);
     // In a group, shoulders and head turn to whoever is looked at.
     const { trunk = 0, head = [0] } = track.turned ? trackAt(track, seconds).turned : {}, round = sits || outline.rides ? 0 : trunk * DEG, face = head[0] * DEG;
