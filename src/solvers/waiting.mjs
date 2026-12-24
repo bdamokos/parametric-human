@@ -74,7 +74,7 @@ function planPeeks(track, near, duration, to, seed) {
     const [a, stop] = standing(track, i, duration), b = Math.min(stop, served?.[0] ?? Infinity), { targetPos: { x, z }, targetYaw: yaw } = plan;
     if (Math.hypot(to.x - x, to.z - z) < .9) return;
     const angle = Math.atan2(x - to.x, to.z - z) - yaw, off = Math.atan2(Math.sin(angle), Math.cos(angle)), first = Math.abs(off) > .25 ? off < 0 : draw(seed, 250, a) < .5;
-    for (let t = a + 1.5 + 9 * draw(seed, 251, a); t < b - PEEK - .6; t += PEEK + 9 + 22 * draw(seed, 252, t)) {
+    for (let t = a + 1.5 + 9 * draw(seed, 251, a); t < b - PEEK - .6; t += PEEK + 14 + 30 * draw(seed, 252, t)) {
       const until = t + PEEK * (.8 + .5 * draw(seed, 253, t));
       if (!waits.some(w => (w.kind === 'phone' || w.kind === 'watch') && w.from < until && w.until > t)) for (const left of [first, !first])
         if (fits(track, near, track.peeks, { side: left ? 'left' : 'right', from: t, until, to })) break;
