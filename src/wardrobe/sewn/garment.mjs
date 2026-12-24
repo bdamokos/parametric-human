@@ -82,7 +82,7 @@ export function sewn({ kind, weave, color, motion: usual = 'shapes', long = fals
       const { position, normal } = geometry.attributes, rests = motion?.rests ?? true, state = motionStates.get(figure);
       let settle, posed;
       function comeDown() {
-        if (rests) (settle ??= comeToRest(figure, garment, waist(figure)))();
+        if (rests) (settle ??= comeToRest(figure, garment, waist(figure), motion?.hangs ?? true))();
         position.needsUpdate = normal.needsUpdate = true;
       }
       // Runs when the arms are in place. In motion the trousers still move
@@ -90,7 +90,8 @@ export function sewn({ kind, weave, color, motion: usual = 'shapes', long = fals
       function hang() {
         position.array.set(garment.rest);
         normal.array.set(garment.restNormal);
-        motion?.pose(0);
+        // A motion that solves every step on its own need not do so twice.
+        if (!(state.owner && motion?.alone)) motion?.pose(0);
         posed ??= [position, normal].map(({ array }) => new Float32Array(array.length));
         posed[0].set(position.array);
         posed[1].set(normal.array);

@@ -41,7 +41,8 @@ function thin(points, size, use, count = points.length / 3, far = () => 0) {
   return Int32Array.from(taken.values());
 }
 
-export function comeToRest(figure, garment, belt) {
+// Some motions hang the cloth from the pelvis themselves.
+export function comeToRest(figure, garment, belt, hangs) {
   const { mesh, arrays: { position: rest, inset } } = garment, { skinIndex, skinWeight } = mesh.geometry.attributes, names = figure.skeleton.bones.map(b => b.name);
   const bones = new Float64Array(12 * names.length), skin = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin), trousers = figure.lod[0].find(m => m.isSkinnedMesh && m.material.name === 'Garment_bottom') ?? skin;
   const arm = (attributes, i, side) => {
@@ -109,11 +110,11 @@ export function comeToRest(figure, garment, belt) {
     beneath: i => arm(skin.geometry.attributes, i, side) > .6,
     hold: i => inset[3 * i + 1] < .14 && arm({ skinIndex, skinWeight }, i, side) > .3 ? 1 - MathUtils.smoothstep(inset[3 * i + 1], .09, .14) : 0,
   }));
-  const hang = carried(garment, bones, names);
+  const hang = hangs && carried(garment, bones, names);
   return function settle() {
     palette(figure, bones);
     bent = MathUtils.smoothstep(Math.max(...['thigh_l', 'thigh_r'].map(name => bend(bones, 12 * joint('pelvis'), 12 * joint(name)))), .15, .7);
-    hang();
+    if (hang) hang();
     for (const lay of layers) lay();
   };
 }
