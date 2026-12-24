@@ -12,6 +12,7 @@ import { accessoryCatalog } from '../../src/accessories.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
 import { crossingTest, firstCrossing } from './clearance.mjs';
 import { cover, seed } from './cover.mjs';
+import { check } from './known.mjs';
 import { syntheticHuman } from './synthetic.mjs';
 import { workOf } from './work.mjs';
 
@@ -89,7 +90,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
       }
     }
   });
-  for (const file of bases) test(file + ' hair ' + ids.join(', ') + ' clears the posed skin at both LODs', async () => {
+  for (const file of bases) test(file + ' hair ' + ids.join(', ') + ' clears the posed skin at both LODs', async t => {
     const base = await loadHuman(join(folder, file));
     const pairs = [['id', 'hat'], ['id', 'identity']];
     for (const { id, hat, identity } of cover({ id: ids, hat: [null, ...hats], identity: tried }, { pairs })) {
@@ -99,7 +100,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
         for (const [level, meshes] of human.lod.entries()) {
           human.setLOD(level);
           const hit = firstCrossing([skinOf(meshes)], hairMeshes(meshes));
-          if (hit) assert.fail([id, hit.meshB.name, 'crosses skin at', hit.point.toArray().map(v => v.toFixed(4)), name, JSON.stringify(identity), hat].join(' '));
+          await check(t, !hit, hit && [id, hit.meshB.name, 'crosses skin at', hit.point.toArray().map(v => v.toFixed(4)), name, JSON.stringify(identity), hat].join(' '));
         }
       }
       human.dispose();
@@ -159,7 +160,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
     human.dispose();
     assert.equal(released, owned.size);
   });
-  for (const file of bases) test(file + ' accessories ' + label + ' clear skin and clothes in every pose', async () => {
+  for (const file of bases) test(file + ' accessories ' + label + ' clear skin and clothes in every pose', async t => {
     const base = await loadHuman(join(folder, file));
     // Everything worn with the same outfit and hair goes on one figure.
     const groups = new Map();
@@ -182,7 +183,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
             // Nose pads follow the detailed skin, not the coarse one.
             if (level && mesh.material.name.endsWith('_pads')) continue;
             const hit = crosses([mesh]);
-            if (hit) assert.fail([mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, outfit, JSON.stringify(identity)].join(' '));
+            await check(t, !hit, hit && [mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, outfit, JSON.stringify(identity)].join(' '));
           }
         }
       }
