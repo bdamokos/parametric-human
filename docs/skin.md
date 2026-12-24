@@ -144,7 +144,7 @@ Conditions spread over the places where they are common, much the same on both s
 
 All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
-People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
+People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Vitiligo, bruises, scrapes, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
 
 ## Quality
 

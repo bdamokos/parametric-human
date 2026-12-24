@@ -54,7 +54,7 @@ function snapshot(figure) {
     const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness,
       film: mesh.userData.film?.surface };
     if (m.map) surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap), srgb: m.map.colorSpace === 'srgb',
-      alpha: m.transparent, cutoff: m.alphaTest, bump: m.bumpScale, fabric: m.map.name === 'Cotton', uv: [...g.attributes.uv.array] };
+      alpha: m.transparent, opacity: m.transparent ? m.opacity : 1, cutoff: m.alphaTest, bump: m.bumpScale, fabric: m.map.name === 'Cotton', uv: [...g.attributes.uv.array] };
     meshes.push(...splitMetal(surface, mesh));
   });
   return meshes;
@@ -65,7 +65,7 @@ function frozen(mesh) {
   mesh.updateMatrixWorld(true);
   const g = mesh.geometry, v = new Vector3(), positions = [];
   for (let i = 0; i < g.attributes.position.count; i++) {
-    v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(mesh.matrixWorld);
+    mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
     positions.push(v.x, -v.z, v.y);
   }
   const { name, color, roughness, metalness } = mesh.material;

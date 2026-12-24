@@ -7,6 +7,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChainSolver, createHairPhysics } from 'parametric-human/solvers';
+import { relaxed } from './support/worn.mjs';
 
 // The most that a point moves in a step, and the share of the points whose
 // step changes by more than 20 mm.
@@ -69,4 +70,23 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
       human.dispose();
     });
   }
+}
+
+// Ringlets are cut a little deep over the shoulder and come up to their room there.
+for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_base\.glb$/.test(name)) : []) {
+  test(file + ' hair eases into motion without a jump in the first frame', async () => {
+    const base = await loadHuman(join(folder, file));
+    for (const hair of ['long', 'long_curls']) {
+      const human = assembleHuman(base, { hair, wardrobe: ['basic_top'], level: 'live', pose: { joints: relaxed } });
+      human.root.updateMatrixWorld(true);
+      const cards = human.lod[0].find(mesh => mesh.geometry.userData.guide && mesh.material.name.endsWith('_cards'));
+      const read = () => Array.from({ length: Math.ceil(cards.geometry.attributes.position.count / 5) }, (_, i) => cards.getVertexPosition(5 * i, new Vector3()));
+      const physics = createHairPhysics(human), before = read();
+      physics.step(1 / 60);
+      const jump = read().reduce((most, p, i) => Math.max(most, p.distanceTo(before[i])), 0);
+      assert.ok(jump < .005, hair + ' moves ' + (1000 * jump).toFixed(1) + ' mm in one frame');
+      physics.dispose();
+      human.dispose();
+    }
+  });
 }
