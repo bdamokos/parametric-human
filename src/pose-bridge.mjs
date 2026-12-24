@@ -7,7 +7,7 @@ import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { handModel } from './shared/hand-model.mjs';
-import { restingAngles } from './shared/hand-library.mjs';
+import { ownRestingHands, restingAngles } from './shared/hand-library.mjs';
 import { restingHand } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
@@ -81,7 +81,8 @@ function hangingHand(skeleton, side, near) {
   if (!model.find['ring.cup'] || !model.find['pinky.cup']) {
     throw new Error('This base has no palm joints (ring_metacarpal, pinky_metacarpal). Build the bases again with this version.');
   }
-  model.solve(near ? restingHand(model) : restingAngles(model));
+  // Hands of its own are the same at every level, so their skin is always asked.
+  model.solve(near || ownRestingHands(skeleton) ? restingHand(model) : restingAngles(model));
   return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
 }
 

@@ -23,6 +23,7 @@ import { rebind } from './rebind.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
+import { setRestingHands } from './shared/hand-library.mjs';
 import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
@@ -281,6 +282,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
       + meta.jointOffsets[PROPORTIONS].thigh_l[1];
+    if (r.restingHands !== undefined) setRestingHands(figure.skeleton, finite(r.restingHands, 'restingHands'));
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head });
     figure.setPose = entry => {
       // Contact is always measured on LOD0, whichever level is on display.

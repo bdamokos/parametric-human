@@ -757,7 +757,8 @@ export default {
     "skin",
     "proportions",
     "face",
-    "asymmetry"
+    "asymmetry",
+    "restingHands"
   ],
   "poseEntry": [
     "root",
