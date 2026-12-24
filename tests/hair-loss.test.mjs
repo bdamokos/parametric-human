@@ -37,7 +37,9 @@ test('traction leaves a fringe before the bare band, and the crown', () => {
 
 test('hair is as short as it has grown back, except a wig', () => {
   const hair = { id: 'bob', color: '#4d3025' }, after = months => hairAfter(hair, readHairLoss({ id: 'chemotherapy', months }));
-  assert.deepEqual([after(0).id, after(1.2).id, after(3).id, after(6).id], ['bob', 'shaved', 'buzz', 'bob']);
+  assert.deepEqual([after(0).id, after(1.2).id, after(3).id, after(6).id], ['shaved', 'shaved', 'buzz', 'bob']);
+  // Up to about a half the style stays and thins. Beyond that it is cut to fuzz.
+  assert.deepEqual([.4, .7].map(strength => hairAfter(hair, readHairLoss({ id: 'chemotherapy', strength })).id), ['bob', 'shaved']);
   assert.equal(after(3).color, hair.color);
   assert.equal(hairAfter({ ...hair, wig: true }, readHairLoss({ id: 'chemotherapy', months: 3 })).id, 'bob');
 });

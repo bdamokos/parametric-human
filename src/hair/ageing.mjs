@@ -89,6 +89,7 @@ function cutAlong(part, lost) {
  * missing only where the patch is, because hair from behind it lies beside.
  * With `gone.edge` the backing is cut where the share times this number is a
  * half. A loss of `gone.even` all over takes the backing whole or not at all.
+ * `gone.fuzz` is how much of the bare skin short broken hairs still cover.
  * `standing` hair is a mass that stands off the head all round, like an afro.
  * Returns the cover that is left.
  */
@@ -122,7 +123,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       const share = seen(whiteAt(d));
       let piece = own.get(group[i]);
       if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0, gone: byRoot ? gone(d) : 0 });
-      if (byRoot) lost[i] = max(lost[i], tied ? min(piece.gone, gone(d)) : piece.gone > .5 ? 1 : .6 * piece.gone);
+      if (byRoot) lost[i] = max(lost[i], tied ? min(piece.gone, gone(d)) : piece.gone > .25 + .5 * piece.stay ? 1 : .6 * piece.gone);
       if (!tied) piece.root = max(piece.root, piece.gone);
       piece.most = max(piece.most, lost[i]);
       // Locks differ a little. The material picks the hairs of a card that are white.
@@ -185,7 +186,8 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   // but for the few fine hairs that no bald head loses.
   const roots = cover => Object.assign(d => {
     const lost = lostOn(d), share = cover(d);
-    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, male, hairline), .4, .9);
+    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, male, hairline), .4, .9)
+      + (gone?.fuzz ?? 0) * min(share, 1) * lost * min(1, .3 + 2.8 * (1 - lost));
   }, cover);
   return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
 }

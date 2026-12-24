@@ -764,7 +764,8 @@ export function defineStyle(id, build, {
         if (lengths.triangles.length || lengths.cards?.triangles.length) mount(lengths, true);
       }
       generated.set(figure, meshes);
-      if (!detailed && meshes.length) return;
+      // The roots under a wig are out of sight.
+      if (options.wig || !detailed && meshes.length) return;
       const roots = follicles({ fit, figure, options }), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
       const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
       return follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });

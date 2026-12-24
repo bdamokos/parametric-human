@@ -211,7 +211,7 @@ function groom(point, normal, female, random, { grow, reach = 124, natural = tru
   };
 }
 
-function scatter(body, { eyes, family }, profile, { density, shape }, bald, lost) {
+function scatter(body, { eyes, family }, profile, { density, shape }, { bald, white } = {}, lost) {
   const { index, attributes: { position } } = body.geometry;
   const centre = new Vector3().fromArray(eyes.l).lerp(new Vector3().fromArray(eyes.r), .5);
   const face = new Triangle(), p = new Vector3(), normal = new Vector3();
@@ -236,6 +236,7 @@ function scatter(body, { eyes, family }, profile, { density, shape }, bald, lost
       const strand = groom(p, normal, family === 'female', random, profile, fine);
       // No hair grows through a scar, and an illness can take some or all of it.
       if (!strand || lost && random() < lost || bald?.(p.multiplyScalar(.001).add(centre), true)) continue;
+      if (white) strand.pale = white(bald ? p : p.multiplyScalar(.001).add(centre), true);
       strands.push({ u, v, w, ...strand });
     }
     if (strands.length) patches.push({ a: corner(a), b: corner(b), c: corner(c), strands });
@@ -243,11 +244,12 @@ function scatter(body, { eyes, family }, profile, { density, shape }, bald, lost
   return { corners, patches };
 }
 
-function bindHair(mesh, body, meta, profile, lod, grey, bald, lost) {
+function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
   const { shape, radius } = profile.lods[lod], { points, faces } = shapes[shape];
-  const { corners, patches } = scatter(body, meta, profile, profile.lods[lod], bald, lost);
+  const { corners, patches } = scatter(body, meta, profile, profile.lods[lod], skin, lost);
   const { geometry } = mesh, colors = [], indices = [], uv = [];
-  whiten(patches.flatMap(({ strands }) => strands), mesh.material.color, grey, 7103);
+  const hairs = whiten(patches.flatMap(({ strands }) => strands), mesh.material.color, grey, 7103);
+  if (skin?.white) whiten(hairs, mesh.material.color, ({ pale }) => .8 * pale, 7121);
   for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip, shade: [red, green, blue] = [1, 1, 1] } of strands) {
     const first = colors.length / 3;
     // A card shows as much of the atlas lane as it is wide, so that fibres
@@ -319,7 +321,7 @@ function attach({ figure, meta, own, addMesh }, material, profile, lod) {
   // triangles, then reuse the same roots for the rest of the animation.
   let update;
   return () => {
-    update ??= bindHair(mesh, body, meta, profile, lod, 2.7 * grey / (1 + 1.7 * grey), figure.skin?.bald, figure.hairLoss?.lost.beard);
+    update ??= bindHair(mesh, body, meta, profile, lod, 2.7 * grey / (1 + 1.7 * grey), figure.skin ?? undefined, figure.hairLoss?.lost.beard);
     update();
   };
 }
