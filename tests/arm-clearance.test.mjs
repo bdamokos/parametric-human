@@ -53,6 +53,24 @@ function surfaces(human, level = 0) {
   });
 }
 
+// Below a still picture a walk takes its arms from answers that it keeps. They must
+// not depend on which moment was asked for first, nor stray from the solver.
+test('the arms of a walker stay close to the solver in any order of time', () => {
+  const [quick, again, exact] = ['live', 'live', 'still'].map(level => assembleHuman(syntheticHuman(), { wardrobe: ['peacoat', 'trousers'], level }));
+  const plan = planFootsteps({ skeleton: exact.skeleton, targetPos: { x: .8, z: 2.4 }, targetYaw: .7, variability: 1, seed: 4 });
+  const times = Array.from({ length: 40 }, (_, i) => plan.duration * i / 39);
+  const arms = (h, t) => (evaluateLocomotionPose(h.skeleton, plan, t), h.root.updateMatrixWorld(true), ['lowerarm_l', 'hand_l', 'lowerarm_r', 'hand_r'].map(name => at(h.bones[name])));
+  const backwards = times.toReversed().map(t => arms(again, t)).reverse();
+  times.forEach((t, i) => {
+    const kept = arms(quick, t), solved = arms(exact, t);
+    kept.forEach((p, k) => {
+      assert.ok(p.distanceTo(backwards[i][k]) < 1e-9, 'another order of time moves an arm at ' + t);
+      assert.ok(p.distanceTo(solved[k]) < .008, `an arm is ${(1000 * p.distanceTo(solved[k])).toFixed(1)} mm from the solver at ${t}`);
+    });
+  });
+  for (const h of [quick, again, exact]) h.dispose();
+});
+
 test('clearance preserves an authored arm, including explicit zero controls', () => {
   const h = assembleHuman(syntheticHuman(), { wardrobe: ['peacoat', 'trousers'] });
   release(h);

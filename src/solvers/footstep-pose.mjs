@@ -1,7 +1,8 @@
 // Absolute (seekable) floor locomotion for Three.Skeletons that use the
 // contract's joint names. Axes and layering: docs/solvers.md.
-import { Matrix4, Vector3 } from 'three';
-import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { hang, hangArms, solveArmClearance, weighArms } from '../shared/arm-clearance.mjs';
+import { wornLevels } from '../shared/cloth.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
@@ -532,13 +533,54 @@ export function sampleHips(skeleton, plan, t, grounded = false) {
   return { position: frame.center, yaw: frame.p.yaw };
 }
 
+// Where the clothes hold the arms changes smoothly in a walk. Work it out ARMS
+// seconds apart, each moment once, and pass a cubic curve through the four around `t`.
+// Meanwhile the collarbones, which the walk leaves to others, are as they were
+// fitted, so an answer never depends on who asked first.
+// Returns null where only the pose itself will do.
+const ARMS = .1, girdles = new WeakMap();
+function asFitted(skeleton) {
+  if (!girdles.has(skeleton)) girdles.set(skeleton, skeleton.bones.flatMap((bone, i) => /^(clavicle|scapula|upperarm_half)_/.test(bone.name)
+    ? [[bone, new Quaternion().setFromRotationMatrix(new Matrix4().multiplyMatrices(skeleton.boneInverses[skeleton.bones.indexOf(bone.parent)], skeleton.boneInverses[i].clone().invert()))]] : []));
+  return girdles.get(skeleton);
+}
+function restingArms(skeleton, plan, t) {
+  if (!wornLevels.has(skeleton) || wornLevels.get(skeleton).fine?.()) return null;
+  const rig = walkingRig(skeleton, plan), h = ARMS * rig.tempo, x = clamp(t, 0, plan.duration) / h, i = Math.floor(x), u = x - i;
+  rig.arms ??= new Map();
+  const at = k => {
+    if (!rig.arms.has(k)) {
+      const lent = asFitted(skeleton), now = lent.map(([bone]) => bone.quaternion.clone());
+      for (const [bone, fitted] of lent) bone.quaternion.copy(fitted);
+      rig.arms.set(k, poseWalk(skeleton, plan, clamp(k * h, 0, plan.duration), { arms: 'weigh' }));
+      lent.forEach(([bone], j) => bone.quaternion.copy(now[j]));
+    }
+    return rig.arms.get(k);
+  };
+  const near = [i - 1, i, i + 1, i + 2].map(at), rests = {};
+  for (const side of sides) {
+    const four = near.map(angles => angles[side]);
+    if (four.every(angles => !angles)) continue;
+    if (!four.every(Boolean)) return null;
+    rests[side] = {};
+    for (const key of ['lift', 'tilt']) {
+      const [a, b, c, d] = four.map(angles => angles[key]);
+      rests[side][key] = b + .5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
+    }
+  }
+  return rests;
+}
+
 export const evaluateLocomotionPose = (skeleton, plan, t) => poseWalk(skeleton, plan, t);
 
 // `arms: false` leaves the swinging arms where they are and does not rest them
 // against the clothes. That is most of the cost of a pose.
+// `arms: 'exact'` solves them for this very moment, and `'weigh'` returns what the solver
+// finds without moving them.
 export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
   giveBack(skeleton);
+  const swings = plan.armSwing !== false, rests = arms === true && swings ? restingArms(skeleton, plan, t) : null;
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);
   const frame = settled(rig, plan, time);
@@ -549,7 +591,10 @@ export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   setWorld(rig.pelvis, orient);
   for (const side of sides) poseLeg(rig[side], feet[side], p.yaw);
   const chestYaw = poseUpper(skeleton, rig, plan, p, orient);
-  if (arms && plan.armSwing !== false) solveArmClearance(skeleton, { ...plan.armSwing, swing: smooth(p.drive) });
+  const free = { ...plan.armSwing, swing: smooth(p.drive) };
+  if (arms === 'weigh') return weighArms(skeleton, free);
+  if (rests) hangArms(skeleton, free, rests);
+  else if (arms && swings) solveArmClearance(skeleton, free);
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,
     headYaw: plan.headLead === false ? chestYaw : p.facing.head, gazeYaw: p.facing.gaze,
