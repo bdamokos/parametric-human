@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { contract } from '../contract.mjs';
+import { trimColor } from '../shared/trim.mjs';
 import { hasTop } from './patterns.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
@@ -38,7 +39,7 @@ function skirt(pattern) {
     install(context) {
       const { figure, recipe, options, own } = context;
       const top = bodice?.install(context);
-      const main = new Color(options.color ?? pattern.color), trim = new Color(options.trim ?? pattern.trim);
+      const main = new Color(options.color ?? pattern.color), trim = trimColor(main, options, pattern);
       const material = textile('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
       const design = (fit, level) => patternPieces(pattern, fit, level, main, trim);
       const pieces = [0, 1].map(level => {
@@ -51,6 +52,7 @@ function skirt(pattern) {
         update() { top?.update(); },
         drape(state, level) { top?.drape(state, level); },
         sleeves: top?.sleeves,
+        ask(level) { top?.ask(level); },
         ahead: level => top?.ahead(level) ?? [],
         dispose() { for (const piece of pieces.reverse()) piece.dispose(); },
       };

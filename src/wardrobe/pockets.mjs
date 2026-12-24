@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 
-const { abs, sin, PI } = Math;
+const { abs, sin, round, PI } = Math;
 const { lerp, smoothstep } = MathUtils;
 const shade = (dye, light) => dye.clone().multiplyScalar(light);
 
@@ -123,4 +123,51 @@ export function patchPocket({ grid, face, stud, main, trim, fine },
   const snap = leaf(.5, flapRows.findIndex(b => b.d === .015) / last);
   const radius = western ? .0056 : .0065;
   stud(snap.X, snap.Y, radius, metal, snap.lift + .0013, western ? .18 : .73);
+}
+
+// The pouch across the front of a hoodie, open on both sides. Metres on a .36 m
+// shoulder span, from the waist: the mouth curves out and down from the top
+// corner, then the side runs straight into the hem.
+const pouchTop = .088;
+export const pouchMouth = t => [.092 + .070 * t ** .82, pouchTop - .112 * t ** 1.12];
+export function pouchPocket({ grid, front, belt, shoulder, main, level, simple, length }, seam) {
+  const sx = shoulder.x / .18, fine = !level && !simple, edge = shade(main, .72), thread = shade(main, .84);
+  const half = y => {
+    let t = y >= pouchTop ? 0 : 1;
+    if (y < pouchTop && y > pouchMouth(1)[1]) for (let low = 0, high = 1, i = 0; i < 24; i++) {
+      t = (low + high) / 2;
+      if (pouchMouth(t)[1] > y) low = t; else high = t;
+    }
+    return sx * pouchMouth(t)[0];
+  };
+  // The bodice carries the part above the waist, the hem piece the rest.
+  const [high, low] = length ? [.004, seam - length + .004] : [pouchTop, .0024];
+  const rows = fine ? 18 : 9, across = fine ? 44 : 22, cols = across + 6;
+  // Two close columns at each side and rows at the top roll the edges down.
+  const at = u => {
+    const i = round(u * cols), x = i < 3 ? [0, .0006, .004][i] : i > cols - 3 ? 1 - [0, .0006, .004][cols - i] : lerp(.004, .996, (i - 2) / (cols - 4));
+    return { x: 2 * x - 1, rim: i < 1 || i > cols - 1 };
+  };
+  const sheet = (x, y, lift) => front(x * half(y), belt + y, lift);
+  const down = v => {
+    const j = round(v * (rows + 2));
+    // Its foot is caught in the seam of the rib.
+    if (length) return { y: j > rows + 1 ? low - .003 : lerp(high, low, j / (rows + 1)), sewn: j > rows + 1 };
+    return j < 2 ? { y: pouchTop - [0, .0008][j], rim: !j } : { y: lerp(pouchTop - .003, low, (j - 2) / rows), rim: false };
+  };
+  grid(cols, rows + 2, (u, v) => {
+    const { x, rim } = at(u), row = down(v);
+    return sheet(x, row.y, rim || row.rim ? .0004 : row.sewn ? 0 : .0031);
+  }, (u, v) => at(u).rim || down(v).rim ? edge : main);
+  // Twin needle lines along the free edges and the top.
+  const line = (path, steps) => grid(2, steps, (u, v) => {
+    const [x, y] = path(v, .0011 * (u - .5));
+    return front(x, belt + y, .0032 + .0007 * sin(PI * u));
+  }, thread);
+  const steps = fine ? 40 : 14;
+  for (const side of [-1, 1]) for (const inset of [.007, .0125]) {
+    const [a, b] = length ? [high, low] : [pouchTop - .006, .0024];
+    line((v, w) => { const y = lerp(a, b, v); return [side * (half(y) - inset + w), y]; }, steps);
+  }
+  if (!length) for (const inset of [.006, .0115]) line((v, w) => [lerp(-1, 1, v) * (sx * pouchMouth(0)[0] - .004), pouchTop - inset + w], steps);
 }
