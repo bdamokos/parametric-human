@@ -4,6 +4,7 @@ import { contract } from '../contract.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { hasTop } from './patterns.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
+import { maternity } from './maternity.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
 import { skirtShell } from './skirt-shell.mjs';
 import { textileInSteps } from './textiles.mjs';
@@ -35,9 +36,10 @@ function skirt(pattern) {
   const bodice = pattern.bodice && upper({ ...pattern.bodice,
     color: pattern.color, trim: pattern.trim, weave: pattern.weave });
   return {
-    slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim'],
+    slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim', 'maternity'],
     * install(context) {
       const { figure, recipe, options, own } = context;
+      const worn = bodice ? 'none' : maternity(figure, 'bottom', options.maternity);
       const top = bodice && (yield* bodice.install(context));
       const main = new Color(options.color ?? pattern.color), trim = trimColor(main, options, pattern);
       const material = yield* textileInSteps('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
@@ -47,7 +49,7 @@ function skirt(pattern) {
         yield;
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         pieces.push(yield* skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
-          pattern, design, top ? pattern.bodice.waistRise : 0));
+          pattern, design, top ? pattern.bodice.waistRise : 0, worn));
       }
       if (top) pieces.unshift(top);
       return {

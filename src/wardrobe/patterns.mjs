@@ -60,6 +60,8 @@ export function drapeFront(figure, geometry, inset, tension) {
       points[i].lerp(average.divideScalar(ring.length), .4 * strength[i]);
     }
   }
+  // Relaxing must not pull the panel back into a pregnant belly.
+  if (figure.pregnancy > 0) for (const i of panel) points[i].z = Math.max(points[i].z, position.getZ(i));
   for (const i of panel) position.setXYZ(i, ...points[i].toArray());
   geometry.computeVertexNormals();
 }

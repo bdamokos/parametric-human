@@ -1,8 +1,9 @@
 import { layGrain } from './grain.mjs';
-import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, cutting, fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
+import { bump, dip, panelSeam } from './maternity.mjs';
 import { relaxingSkirt } from './cloth-settle.mjs';
 import { bareLegs } from './bare-legs.mjs';
 import { armTest, waist } from './patterns.mjs';
@@ -198,9 +199,10 @@ function* hangSkirt(figure, draft, waist, fit, pattern) {
   return { rows, columns, point, edge, details() {} };
 }
 
+const patternMain = rows => rows.flat().find(v => v.color)?.color ?? new Color('#777777');
 const highest = points => points.reduce((y, v, k) => k % 3 === 1 && v > y ? v : y, -Infinity);
 
-export function* skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0) {
+export function* skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0, worn = 'none') {
   const points = fittedPositions(body), arm = armTest(figure, body);
   const fit = measure(figure, points, arm, pattern, waistRise), { belt, length } = fit;
   yield;
@@ -217,19 +219,41 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
     }
     return id;
   }
+  // Below the belly the cloth hangs from its foremost point.
+  const belly = bump(figure, { ease: .011, fall: pattern.cut === 'pencil' ? .5 : .16 }), low = dip(figure, worn), panel = panelSeam(figure, worn, pattern.band);
+  const dipped = (p, d) => low ? low(p) * (1 - smoothstep(d, 0, .26)) : 0;
   const draft = design(fit, level);
   const { rows, columns, point, edge, details } = draft.panel ? yield* hangSkirt(figure, draft, waist, fit, pattern) : draft;
   function stitch(v) {
-    const { a, d, color, lift } = v;
+    const { a, d, lift } = v, color = panel && d < panel(a) ? knit(d, panel(a)) : v.color;
     let anchor = v.anchor;
     if (!anchor && d < .238) {
       anchor = waist.at(a, d);
       anchor.p.x += lift * sin(a);
       anchor.p.z += lift * cos(a);
     }
-    const id = vertex(bind(v, anchor), color);
-    if (d > .063) cloth.push({ id, a, d, lift, x: v.x, z: v.z, flare: v.flare });
+    let { x, z } = v;
+    if (belly) {
+      const free = max(.1, smoothstep(d, 0, .03)), y = belt - d - dipped({ x, z: fit.hip.z + z }, d), p = belly.clear({ x, y, z: fit.hip.z + z }, lift, free);
+      x = p.x;
+      z = p.z - fit.hip.z;
+      if (anchor) {
+        const share = p => { p.y -= dipped(p, d); return belly.clear(p, lift, free); };
+        anchor = { ...anchor, p: share(anchor.p.clone()) };
+      }
+    }
+    const placed = bind(belly ? { ...v, x, z } : v, anchor);
+    if (low && !anchor) placed.p.y -= dipped(placed.p, d);
+    const id = vertex(placed, color);
+    if (d > .063) cloth.push({ id, a, d, lift, x, z, flare: v.flare });
     return id;
+  }
+  // A soft knitted panel over the bump, sewn to the cloth below it.
+  const soft = edge.clone().lerp(patternMain(rows), .5);
+  const knit = (d, end) => soft.clone().multiplyScalar(end - d < .004 ? .7 : .88);
+  if (low) for (const v of waist.edge) {
+    v.p.y -= low(v.p);
+    belly.lay(v.p);
   }
   const rim = waist.edge.map(v => ({ a: v.a, id: vertex(v, edge) }));
   // Sew to one waist. Below the sash the two fronts have independent
@@ -285,7 +309,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   // The sash turns back on itself. Unroll the knot and its ends along
   // their own cutting lines so the grain follows the folds.
   for (const grid of ties) panelGrain(positions, geometry.attributes.uv.array, ...grid);
-  const depth = i => belt - points[3 * i + 1];
+  const depth = i => belt - points[3 * i + 1] - (low ? low({ x: points[3 * i], z: points[3 * i + 2] }) : 0);
   // Keep the legs a little way up inside the opening for low camera angles.
   const opening = length - (wrap ? .19 : .085);
   let shoes;

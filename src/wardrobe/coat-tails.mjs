@@ -6,6 +6,7 @@ import { overlapSide, shade } from './coat-details.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
 import { coatPocket, finish } from './coat-tails-trim.mjs';
 import { hangOver } from '../shared/pocket-aside.mjs';
+import { hemDrop, ruche } from './maternity.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
 import { faceOut } from './notions.mjs';
@@ -157,6 +158,8 @@ function* panel(ctx, style, extras) {
   // much of the lift of the fingers it follows.
   const metals = [], quarters = [], seam = [], laid = [], edges = [];
   const opens = tailored && style === 'blazer';
+  // The front of the hem has a longer way over a belly.
+  const drop = ctx.worn === 'none' ? 0 : hemDrop(figure);
   const edge = shade(main, .55), thread = shade(main, 1.14);
   const rib = main.clone().lerp(trim, .6);
   function vertex(x, y, z, dye, skin) {
@@ -186,6 +189,7 @@ function* panel(ctx, style, extras) {
     } else if (style === 'blazer') {
       d -= (.003 * sin(a - .68) + .0021 * sin(4 * a + .93)) * smoothstep(t, .13, 1);
     }
+    if (drop) d += drop * max(0, cos(a)) ** 2 * smoothstep(t, 0, 1);
     let { width, middle, depth } = section(fit, d);
     // Broad folds fan out from the side seam. Compress the knit just
     // above the close rib, keeping room for the top of a trouser pocket.
@@ -214,7 +218,11 @@ function* panel(ctx, style, extras) {
       lift -= .003 * smoothstep(t, .78, .9);
       lift += .018 * smoothstep(t, .48, .89) * bell((abs(a) - .46) / .42);
     }
-    const x = atX ?? side * (width + lift), z = middle + face * (depth + lift);
+    let x = atX ?? side * (width + lift), z = middle + face * (depth + lift);
+    if (ctx.belly) {
+      if (ctx.worn === 'ruched') lift += ruche(a, belt - d) * (1 - smoothstep(t, .5, .9));
+      ({ x, z } = ctx.belly.clear({ x, y: belt - d, z }, lift));
+    }
     const i = vertex(x, belt - d, z, color);
     const hip = fit.hip.x * 1.5;
     const share = smoothstep(x, -hip, hip);
@@ -391,7 +399,9 @@ function* panel(ctx, style, extras) {
     const beyond = i => !pocket.shared && fronts.get(i) === -sign;
     const place = ([x, d]) => {
       const { width, middle, depth } = section(fit, d), a = Math.asin(min(.995, x / width));
-      return [sign * x, belt - d, middle + depth * facing(a)];
+      const p = { x: sign * x, y: belt - d, z: middle + depth * facing(a) };
+      ctx.belly?.clear(p);
+      return [p.x, p.y, p.z];
     };
     declarePocket(figure, {
       ...pocket, side: pocket.shared ? 'both' : sign > 0 ? 'l' : 'r', slot: ctx.spec.slot ?? 'top', level, shells: [{ mesh: cloth, faces: shellFaces, apart: beyond },

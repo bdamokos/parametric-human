@@ -115,7 +115,7 @@ export function locate(place, { points, index, joint, meta }) {
   const far = place.far?.(m) ?? Infinity;
   const a = v(), b = v(), c = v(), e = v(), g = v(), h = v(), q = v(), w = v();
   let hit = null, reach = 0;
-  const limit = place.bone === 'head' ? .14 : .32;
+  const limit = place.bone === 'head' ? .14 : .5;
   for (let k = 0; k < index.length; k += 3) {
     a.fromArray(points, 3 * index[k]);
     if (Math.abs(a.x - origin.x) > limit || Math.abs(a.y - origin.y) > limit || Math.abs(a.z - origin.z) > limit) continue;

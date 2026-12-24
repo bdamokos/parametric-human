@@ -82,9 +82,10 @@ function field(amounts, at, points, free) {
     // Round from the side and from above: the front moves forward as a whole and
     // the flanks follow less and less. Below it ends along the groin, which rises
     // to the hips.
-    const u = y < middle ? (middle - y) / (middle - bottom - .02 * unit * tanh((x / .11) ** 2)) : (y - middle) / (top - middle);
+    // The lower half ends in a long, shallow run on to the pubic bone.
+    const u = y < middle ? (middle - y) / (middle - bottom + .034 * unit - .02 * unit * tanh((x / .11) ** 2)) : (y - middle) / (top - middle);
     if (u < 1.7) {
-      const share = above(1 - u ** (y < middle ? 3 : 2.5) - .4 * aside * aside, .1) * (1 - smoothstep(u, .9, 1.7)) * above(ahead, .03) * smoothstep(ahead, -.45, .1), push = forward * share;
+      const share = above(1 - u ** (y < middle ? 2.6 : 2.9) - .28 * aside * aside, .1) * (1 - smoothstep(u, .8, 1.7)) * above(ahead, .03) * smoothstep(ahead, -.45, .1), push = forward * share;
       out.y += carried * share;
       out.x += push * aside;
       out.z += push * ahead;

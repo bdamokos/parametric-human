@@ -6,6 +6,7 @@ import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
 import { armTest, headTest, coversTop, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
+import { jersey } from './foundation.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { bared, cuffRest, slim } from './cuff-rest.mjs';
@@ -16,6 +17,7 @@ import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
+import { bump, dipBelow, maternity } from './maternity.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { sew } from './notions.mjs';
@@ -26,12 +28,17 @@ import { textileInSteps } from './textiles.mjs';
 export function upper(spec) {
   const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
   return {
-    slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : []],
+    slots: [slot], options: ['color', 'trim', 'maternity', ...spec.weave === 'oxford' ? ['buttoned'] : []],
     * install({ figure, recipe, options, own }) {
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
+      const worn = maternity(figure, slot, options.maternity, spec.waistRise ? 'empire' : jersey(spec) || !spec.extend ? 'ruched' : 'relaxed');
       if (slot === 'top' && coversTop(recipe)) return;
+      // A tucked top ends at the skin, one that hangs out goes over the waistband.
+      const hung = Boolean(spec.extend), loose = worn === 'relaxed' || worn === 'open' ? .006 : 0;
+      const belly = bump(figure, slot === 'outerwear' ? { ease: .034 + loose, fall: .3 } : { ease: (hung ? .021 : .010) + loose, fall: worn === 'empire' ? .15 : worn === 'relaxed' ? .3 : .55 });
+      const dip = hung || spec.waistRise ? null : dipBelow(figure, recipe);
       const simple = !figure.atLeast('cloth', 'woven');
       const material = yield* textileInSteps(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
@@ -62,9 +69,9 @@ export function upper(spec) {
           // The sides of a V are steep: the same way under the cloth is a longer way down.
           const steep = plunge > 0 ? Math.hypot(1, opening / (spec.veeWidth ?? .075)) : 1;
           atNeck[i] = collar <= .006 ? 1 : collar <= underNeck(z) * steep ? 2 : 0;
-          return Math.min(p.y - belt, collar);
+          return Math.min(p.y - belt + (dip ? dip(p) : 0), collar);
         }
-        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder };
+        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, worn, belly, dip };
         const { geometry, depth, inset, seam } = yield* bodice(ctx, cover);
         own(geometry);
         yield;

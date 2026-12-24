@@ -41,6 +41,10 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     }
     return id;
   }
+  if (fit.dip) for (const { p } of rim.edge) {
+    p.y -= fit.dip(p);
+    fit.belly.lay(p);
+  }
   const edge = rim.edge.map(v => ({
     a: v.a, id: vertex({ ...v, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
   }));
@@ -130,7 +134,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const arm = armTest(figure, body), points = fittedPositions(body), p = new Vector3();
   const axes = fit.legs.map(({ hip, knee, ankle }) => spec.shorts
     ? knee.clone().sub(hip).normalize() : ankle.clone().sub(knee).normalize());
-  const depth = i => fit.belt - points[3 * i + 1];
+  const depth = i => fit.belt - points[3 * i + 1] - (fit.dip ? fit.dip({ x: points[3 * i], z: points[3 * i + 2] }) : 0);
   const dispose = hideCovered(body, i => {
     if (arm(i) || depth(i) <= (paired ? -.08 : 0)) return false;
     const j = points[3 * i] < 0 ? 1 : 0, { hip, knee, length } = fit.legs[j];
