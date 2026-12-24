@@ -117,7 +117,7 @@ function strokesOf(person, turn, seed) {
   const random = randomOf(seed, person.id, from, 'strokes'), liveliness = phrases.map(() => random());
   // In a long turn the hands take a rest now and then. Some turns begin with
   // the voice alone.
-  const calm = random() < .4 && to - from > 1.8 ? [{ from, to: from + .9 }] : [];
+  const calm = random() < .5 && to - from > 1.8 ? [{ from, to: from + .9 }] : [];
   for (let i = 0, busy = 0, until = -Infinity; i < phrases.length; i++) {
     const { from } = phrases[i];
     if (phrases.length > 3 && random() < .1 * busy) calm.push({ from, to: until = from + 2.3 + random() });
@@ -145,9 +145,9 @@ function strokesOf(person, turn, seed) {
 // Up, down or to the side, with the shares seen in speakers who look away.
 function awayFrom(random) {
   const way = random(), side = random() < .5 ? -1 : 1;
-  if (way < .3) return { aside: side * (5 + 13 * random()), down: -8 - 8 * random() };
-  if (way < .59) return { aside: side * (5 + 14 * random()), down: 9 + 11 * random() };
-  return { aside: side * (15 + 17 * random()), down: -3 + 10 * random() };
+  if (way < .3) return { aside: side * (9 + 13 * random()), down: -12 - 9 * random() };
+  if (way < .59) return { aside: side * (9 + 14 * random()), down: 13 + 11 * random() };
+  return { aside: side * (21 + 15 * random()), down: -4 + 10 * random() };
 }
 
 function planSpeaker(person, turn, seed) {

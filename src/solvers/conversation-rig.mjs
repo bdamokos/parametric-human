@@ -239,7 +239,7 @@ export function claimConversation(mixer, plan, id, options = {}) {
     if (!target) continue;
     const frame = gaze + ':' + frames.length;
     frames.push({ frame, look });
-    const headShare = look.aside ? .36 : .83;
+    const headShare = look.aside ? .45 : .83;
     layers[frame] = look.target ? { gaze: { target, headShare } } : t => ({ gaze: { target: fixate(target, eye, t, id), headTarget: target, headShare } });
   }
   mixer.layer(gaze, { priority, frames: frames.map(({ frame }) => frame) });

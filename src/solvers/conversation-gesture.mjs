@@ -51,8 +51,8 @@ const hanging = [.15, -.975, .06], clasped = [-.13, -.88, .3];
 function waiting(random, { pair, over }) {
   const place = pair
     ? over ? [MIDLINE + .21, -.58, .47] : [MIDLINE + .23, -.7, .42]
-    : [-.13, -.57, .45];
-  const roll = pair ? over ? -26 : 8 : -22;
+    : [-.15 + .12 * random(), -.63 + .1 * random(), .45];
+  const roll = pair ? over ? -26 : 8 : -26 + 34 * random();
   return pose([place[0] + .06 * (random() - .5), place[1] + .08 * (random() - .5), place[2] + .06 * (random() - .5)],
     [roll + 18 * (random() - .5), 2 + 9 * random(), -4 + 8 * random()], digits(.24 - .2 * random(), .3 * random(), random));
 }
@@ -66,7 +66,7 @@ const droop = (roll, r) => roll < -14 ? -9 + 10 * r() : -2 + 10 * r();
 const FORMS = {
   // Down on the accent, or slanting out and ahead.
   beat: { both: .3, often: 1, draw(r, s, at) {
-    const slant = -.5 + 1.5 * r(), roll = -46 + 76 * r(), open = -.1 + .65 * r(), fan = -.3 + r(), high = .1 + .15 * r() * r();
+    const slant = -.5 + 1.5 * r(), roll = -30 + 66 * r(), open = .02 + .56 * r(), fan = -.3 + r(), high = .1 + .15 * r() * r();
     return [
       pose([at[0] - .06 * s * slant, at[1] + s * high, at[2] - .07 * s * slant], [roll + 14 * r(), -12 - 14 * r(), 6 * r()], digits(open - .12, fan, r), .1 * r()),
       pose([at[0] + .07 * s * slant, at[1] - .03, at[2] + .1 * s * slant], [roll, droop(roll, r), -8 * r()], digits(open + .2, fan, r), .2 * r()),
@@ -106,7 +106,7 @@ const FORMS = {
   } },
   // Thumb and index finger hold a small point.
   pinch: { both: .12, often: .5, draw(r, s, at) {
-    const roll = -48 + 50 * r(), rest = -.1 + .5 * r(), hold = .72 + .25 * r();
+    const roll = -28 + 44 * r(), rest = .05 + .4 * r(), hold = .72 + .25 * r();
     return [
       pose([at[0] - .03, at[1] + .1 + .1 * s, at[2] - .03], [roll + 10, -16 * r(), 6], digits(rest, -.5, r), .1, hold * .75),
       pose([at[0] + .05 * s * r(), at[1] + .02 - .03 * s, at[2] + .06 * s], [roll, droop(roll, r), -5 * r()], digits(rest, -.6, r), .15 * r(), hold),
@@ -198,13 +198,18 @@ export function planHands(person, strokes, { seed, restAt }) {
   // Next to a hand with something in it, the free one keeps to its own side.
   const beside = person.occupied.length ? .2 : 0, { room } = person;
   // Below the shoulder, and on this side of the middle between two people. The
-  // forearm of a high hand is steep, and a palm turned down would face ahead
-  // like a stop sign.
+  // forearm of a high hand is steep: a palm turned down would face ahead like
+  // a stop sign, and one turned up would face the speaker.
   function clear(side, p) {
     const out = p.slice(), sign = side === 'l' ? 1 : -1;
     if (beside) out[0] = Math.max(out[0], out[1] < -.45 ? .2 : .1);
     if (out[1] > HIGH) out[1] = HIGH + .35 * (out[1] - HIGH);
-    out[3] = Math.max(out[3], lerp(-85, -16, clamp((out[1] + .55) / .27, 0, 1)));
+    const high = clamp((out[1] + .55) / .27, 0, 1), near = lerp(.4, .52, high);
+    out[3] = clamp(out[3], lerp(-85, -16, high), lerp(95, 34, high));
+    // With the palm down the wrist holds the hand up.
+    out[4] = Math.min(out[4], lerp(12, -13, clamp((-out[3] - 4) / 32, 0, 1)));
+    // Towards the listener, not folded back to the own shoulder.
+    if (out[2] < near) out[2] = near - .35 * (near - out[2]);
     if (out[0] > WIDE) out[0] = WIDE + .4 * (out[0] - WIDE);
     if (room) {
       const over = out[2] * room.ahead + sign * (out[0] - MIDLINE) * room.left - (room.metres - REACH) / ARM;
@@ -326,7 +331,7 @@ export function planHands(person, strokes, { seed, restAt }) {
     };
     // The longer it stays, the more it sinks towards the waist.
     const home = waitAt(side, random, { pair: raised().length > 1, over: own === 1 });
-    const sink = to => mix(drift(hand.pose), home, clamp(.45 * (to - hand.ready) + (hand.pose[0] > .1 ? .15 : 0), 0, .6));
+    const sink = (to, most = .75) => mix(drift(hand.pose), home, clamp(.85 * (to - hand.ready) + (hand.pose[0] > .1 ? .12 : 0), 0, most));
     const roam = until => {
       while (until - hand.ready > .2) {
         const next = hand.ready + .5 + .4 * random(), to = until - next < .3 ? until : next;
@@ -336,7 +341,7 @@ export function planHands(person, strokes, { seed, restAt }) {
     for (const { t, strength } of beats) {
       if (t < hand.ready - .02 || t > until - .12) continue;
       roam(t - .16);
-      const by = own * (.065 + .08 * strength) * (.5 + .9 * random()) / length, next = sink(t + .3), flick = own * (5 + 11 * random());
+      const by = own * (.065 + .08 * strength) * (.5 + .9 * random()) / length, next = sink(t + .3, .28), flick = own * (4 + 9 * random()) * (hand.pose[3] < -12 ? -.6 : 1);
       hand.move(t - .17 - .07 * random(), t - .015, hand.pose.map((x, i) => i < 3 ? x + by * way[i] : i === 4 ? x + flick : i > 5 && i < 11 ? Math.min(1.35, x + .12 * own) : x));
       hand.move(t - .04, Math.max(t + .2, Math.min(t + .28 + .16 * random(), until)), next);
     }
@@ -345,15 +350,15 @@ export function planHands(person, strokes, { seed, restAt }) {
 
   // After the end of a stroke a hand gives, for as long as it holds.
   function settle(side, until, random) {
-    const hand = hands[side], end = hand.pose, wind = unit.poses[side]?.[0], give = .32 + .3 * random(), roll = 24 * (random() - .5);
-    // A count stays readable. Other fingers relax with the hand.
-    const ease = last.gesture.kind === 'count' ? .1 : .4 * random();
+    const hand = hands[side], end = hand.pose, wind = unit.poses[side]?.[0], give = .32 + .3 * random(), roll = 16 * (random() - .5);
+    // A count stays readable. Another hand relaxes: fingers and palm come back.
+    const ease = last.gesture.kind === 'count' ? .1 : .15 + .35 * random();
     // A longer hold without an accent gets one light beat of its own.
     const later = randomOf(seed, person.id, last.at, 'after'), after = last.at + .38 + .18 * later();
     let beats = small.filter(({ t }) => t > last.at + .3 && t < until - .12);
     if (!beats.length && until - last.at > .6 && later() < .85) beats = [{ t: after, strength: .35 }];
     const short = .26 + .1 * random();
-    hand.move(last.at - .03, last.at + (beats.length ? short : clamp(until - last.at + .1, short, .95)), end.map((x, i) => i < 3 ? x - (wind ? give * (x - wind[i]) : [.05, .08, .06][i]) : i === 3 ? x + roll : i === 4 ? x * .5 : i > 5 && i < 11 ? lerp(x, .2, ease) : x));
+    hand.move(last.at - .03, last.at + (beats.length ? short : clamp(until - last.at + .1, short, .95)), end.map((x, i) => i < 3 ? x - (wind ? give * (x - wind[i]) : [.05, .08, .06][i]) : i === 3 ? lerp(x, 6, ease) + roll : i === 4 ? x * .6 : i > 5 && i < 11 ? lerp(x, .2, ease) : x));
     linger(side, until, random, beats);
   }
 
@@ -385,7 +390,7 @@ export function planHands(person, strokes, { seed, restAt }) {
     const talk = last.turn.to - last.at;
     // At the end of a turn the hands start down with the last word.
     // Now and then they wait for the answer.
-    const stay = random() < .4 ? .45 + .8 * random() : -.35 + .35 * random();
+    const stay = random() < .55 ? .45 + .8 * random() : -.35 + .35 * random();
     const hold = Math.min(talk < 1.4 ? Math.max(.3, talk + stay) : .4 + .5 * random(), next - last.at - 2.6);
     let until = last.at + hold;
     for (const side of raised()) settle(side, until, random);
