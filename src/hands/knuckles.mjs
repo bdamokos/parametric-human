@@ -28,7 +28,7 @@ export function knucklesOf({ bones, boneInverses }, bindMatrix, side, points) {
     for (const { id, at } of points) {
       p.subVectors(at, centre);
       const out = p.dot(x), y = p.dot(along), back = -p.dot(pad);
-      const share = (1 - smooth(.3, 1.3, Math.abs(out) / half)) * (1 - smooth(.45, 1, Math.abs(y) / reach)) * smooth(.05, .5, back / half);
+      const share = (1 - smooth(.25, 1.75, Math.abs(out) / half)) * (1 - smooth(.45, 1, Math.abs(y) / reach)) * smooth(.05, .5, back / half);
       if (share > .002) own.push({ id, out, y, back, share, crown: exp(-((out / (.55 * half)) ** 2)) });
     }
     return { bone: k, parent: bones.indexOf(bones[k].parent), centre, x, along, pad, reach, points: own };

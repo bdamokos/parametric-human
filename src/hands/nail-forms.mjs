@@ -45,11 +45,11 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
     };
     end = max(...Array.from({ length: 81 }, (_, i) => rim(i / 40 - 1)));
   }
-  const start = u => root(u) - ROOT;
+  const start = u => root(u) - ROOT, covered = y => 1 - smooth(from - 2.2, from - .6, y);
   const point = (u, y) => {
     const w = wide(y), across = u * w / own.wide(y);
     // The root and the sides run on under the skin.
-    const hidden = SIDE * u ** 8 * (1 - smooth(.55, .75, (y - base) / (edge - base)));
+    const hidden = SIDE * u ** 8 * covered(y);
     let z = own.over(across, y) - .5 * (1 - smooth(0, ROOT, y - start(u))) - .7 * hidden;
     // A built-up nail is thickest over the end of the bed.
     // Its arch closes a little towards the end.
@@ -59,7 +59,7 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
   const thick = y => built ? .5 + .5 * (1 - smooth(edge, max(edge + 4, end), y)) : .35;
   // Skin holds the plate up to here.
   const free = u => min(plain.rim(u), rim(u)) - 1;
-  return { base, end, natural: plain.rim, from, root, start, rim, wide, point, thick, free, hidden: y => SIDE * (1 - smooth(.55, .75, (y - base) / (edge - base))) };
+  return { base, end, natural: plain.rim, from, root, start, rim, wide, point, thick, free, hidden: y => SIDE * covered(y) };
 }
 
 // The plate laid flat, in millimetres: X from the middle line, Y from the
