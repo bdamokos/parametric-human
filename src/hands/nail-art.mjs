@@ -126,7 +126,8 @@ function paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, { 
           plain *= 1 - share;
           rough += share * (GLOSS[0] - GLOSS[1] * look.gloss - rough);
           coated = share;
-          metal = share * look.metal;
+          // Flakes lie at all angles, so part of the light comes back from any side.
+          metal = .65 * share * look.metal;
         }
       }
       mix(c, tone.fold, (painted ? .35 : .6) * max(1 - smooth(-.05, .3, grown), smooth(.92, 1, abs(u)) * (1 - smooth(line, line + 1, y))));

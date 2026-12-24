@@ -156,11 +156,20 @@ The mesh is `LOD0_nails` with the material `Human_nails`. Its `userData.nails` h
 Hand over any three.js texture. It is laid on the plate like a sticker, measured in millimetres along the curve, so circles stay round on every nail, at every length and in every shape.
 
 ```js
-const flowers = await new TextureLoader().loadAsync('flowers.png');
+import { TextureLoader } from 'three';
 
-assembleHuman(base, { nails: { pictures: flowers } });                                   // the same on every nail
-assembleHuman(base, { nails: { length: 5, pictures: { image: sunset, across: 'hand' } } }); // one picture over five nails
-assembleHuman(base, { nails: { color: '#a3173b', pictures: { ring: { image: heart, fit: 'contain', scale: .8 }, thumb_l: initials } } });
+// The same picture on every nail.
+async function flowerNails(base, url) {
+  return assembleHuman(base, { nails: { pictures: await new TextureLoader().loadAsync(url) } });
+}
+
+// One picture over five nails.
+const sunsetNails = (base, sunset) => assembleHuman(base, { nails: { length: 5, pictures: { image: sunset, across: 'hand' } } });
+
+// A heart on both ring fingers and initials on the left thumb, over red polish.
+const lettered = (base, heart, initials) => assembleHuman(base, {
+  nails: { color: '#a3173b', pictures: { ring: { image: heart, fit: 'contain', scale: .8 }, thumb_l: initials } },
+});
 ```
 
 Where a picture is transparent the polish shows, or the bare nail. Gloss, chips and the grown-out band lie on top.
