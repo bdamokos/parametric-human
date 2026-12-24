@@ -327,8 +327,8 @@ export const hairlineHeight = Object.assign(angle => current(angle), { current: 
 // A child's line recedes to the grown one between 12 and 18.
 function lineOf({ kind, age }) {
   if (kind !== 'child') return grown;
-  if (!(age > 12)) return young;
-  const t = smoothstep(age, 12, 18);
+  if (!(age > 13)) return young;
+  const t = smoothstep(age, 13, 18);
   return angle => lerp(young(angle), grown(angle), t);
 }
 // Another figure may be made between two steps of this one.

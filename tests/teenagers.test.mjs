@@ -129,7 +129,7 @@ for (const id of teenBases) {
     const figure = assembleChild(await loadChild(file(id)), { level: 'live' });
     const { measured, residual } = measureChild(figure);
     close(measured.stature, childStature(age, { sex: sex === 'female' ? 'girls' : 'boys' }), .004, 'stature');
-    const limits = { eyeHeight: .012, verticalGripReach: .035, frontalGripReach: .025, lateralGripReach: .03, sittingHeight: .015, eyeHeightSitting: .02 };
+    const limits = { eyeHeight: .012, verticalGripReach: .035, frontalGripReach: .02, lateralGripReach: .025, sittingHeight: .015, eyeHeightSitting: .02 };
     for (const [name, limit] of Object.entries(limits)) close(residual[name], 0, limit, name);
     const wall = .3 * measured.stature, normal = new Vector3(0, 0, -1);
     const low = pressButton(figure, { target: new Vector3(-.12, .9 * measured.verticalGripReach, .6 * wall), normal });
