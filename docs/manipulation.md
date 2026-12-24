@@ -99,7 +99,7 @@ For a handle with opposed sides, allow roughly 68 mm of clear length for a finge
 | --- | --- | --- |
 | `OBJECTS.jar` | 72 × 16 mm | Fingers over the lid and around the edge |
 | `OBJECTS.jam` | 86 × 23 mm | Wide lid under the palm |
-| `OBJECTS.waterBottle` | 28 × 15 mm | Palm close for the first turn, fingertips for the rest |
+| `OBJECTS.waterBottle` | 28 × 15 mm | One fingertip grip with the palm close to the cap |
 | `OBJECTS.canister` | 76 × 75 mm | Whole hand around a tall cap |
 
 Use a `cap` handle for a short round lid gripped from above. The solver compares the diameter with the hand span to choose a pinch or a grip around the rim. On a small threaded cap the thumb opposes the index and middle fingers with the ring finger on the rim. The palm stays close for the first, stronger turn. The fingertips spread on every return. Use `wrap` for a tall cap held from the side. Set the lid part's `marker` to a contrasting colour for a stripe across the top and edge. It turns with the lid and stays still as the fingers lift and return.

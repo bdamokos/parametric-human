@@ -2,7 +2,7 @@ import test from 'node:test';
 import { checkGripTransitions } from './support/arm-speed.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Box3, Quaternion, Vector3 } from 'three';
+import { Box3, Quaternion, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planDining } from 'parametric-human/solvers';
@@ -150,7 +150,7 @@ test('the glass keeps tipping as the level falls and the sip ends in a swallow',
   assert.ok(Math.abs(timed.duration - smaller.duration - 2 + end - start) < 1e-8);
 });
 
-test('the slice comes free and the knife settles as the fork rises', () => {
+test('the slice comes free and the knife settles as the fork rises', t => {
   const dish = diningObject('cut'), path = readObject(dish, 'right');
   const first = path.bites[0], cut = path.at(dish.motion.seconds), bite = path.at(first);
   const piece = path.at(dish.motion.seconds + .39);
@@ -163,6 +163,24 @@ test('the slice comes free and the knife settles as the fork rises', () => {
   assert.ok(last.offset.distanceTo(bite.offset) < .005, 'blade drifts across the rim between bites');
   const handle = frame => new Vector3(0, .15, 0).applyQuaternion(frame.rotation).add(frame.offset);
   assert.ok(handle(leaving).y < handle(bite).y - .002, 'knife hand goes rigid as the fork leaves');
+  // A falling handle alone can leave the blade floating above the rim.
+  const prop = createObjectProp(dish);
+  t.after(() => prop.dispose());
+  const plate = prop.root.getObjectByName('remaining').parent.children.find(n => n.geometry?.type === 'LatheGeometry');
+  const blade = prop.moving.getObjectByName('blade'), edge = blade.geometry.attributes.position;
+  const down = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  prop.root.updateMatrixWorld(true);
+  for (const { offset, rotation } of [path.at(first - .4), bite, leaving, last]) {
+    let gap = Infinity;
+    for (let i = 0; i < edge.count; i++) {
+      const p = down.ray.origin.fromBufferAttribute(edge, i).add(blade.position).applyQuaternion(rotation).add(offset);
+      if (p.y > .023) continue;
+      p.y += .02;
+      const [hit] = down.intersectObject(plate);
+      if (hit) gap = Math.min(gap, hit.distance - .02);
+    }
+    assert.ok(Math.abs(gap) < .001, `resting blade is ${1000 * gap} mm from plate`);
+  }
   const strip = path.at(first + .33);
   assert.ok(strip.meal.withdrawal > 0 && strip.seal > .5 && strip.eaten < 1, 'lips wait until the food is gone');
   const chews = [];
