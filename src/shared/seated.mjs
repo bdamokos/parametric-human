@@ -2,7 +2,8 @@
 // and a seat, at the corners of a fixed grid of leg angles. A pose blends the
 // corners around it, so it costs a weighted sum and depends on the pose alone.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { poseGrid } from './pose-grid.mjs';
+import { bends, gap, lapCrew, lapSolver, linksOf, packed, step, straight, turns } from './lap-solver.mjs';
+import { poseGrid, shared } from './pose-grid.mjs';
 
 const { smoothstep, clamp, lerp, degToRad, radToDeg } = MathUtils;
 const X = new Vector3(1, 0, 0), DOWN = new Vector3(0, -1, 0), ONE = new Vector3(1, 1, 1);
@@ -68,7 +69,6 @@ function legsOf({ skeleton, bones }) {
 // The hips, the legs and the feet as tubes: how far the clothes beneath reach
 // from each bone, by turn and by height. Cloth is pushed straight out of a tube,
 // which is defined however deep it starts.
-const turns = 48, step = .012;
 // A quarter turn counts one. Cheaper than an angle and just as even here.
 function quarter(u, v) {
   const q = u / (Math.abs(u) + Math.abs(v) + 1e-12);
@@ -92,44 +92,64 @@ const skirts = .45, hanging = { edge: .004, along: 12, around: 12 };
 // A skirt pressed under a coat stays under it a little past its edge.
 const pressed = { turns: 192, step: .004, edge: .05 };
 function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, edge = 0, along = 3, around = 2, hung }) {
-  const rows = Math.ceil((length + past) / step) + 1, room = new Float32Array(rows * turns).fill(Infinity), p = [0, 1, 2].map(() => new Float64Array(3));
+  const rows = Math.ceil((length + past) / step) + 1, all = rows * turns, room = new Float32Array(all).fill(Infinity);
+  // Each point across, in front and along the limb.
+  const at = new Float64Array(points.length);
+  for (let i = 0; i < points.length; i += 3) {
+    const x = points[i] - o.x, y = points[i + 1] - o.y, z = points[i + 2] - o.z;
+    at[i] = x * side.x + y * side.y + z * side.z; at[i + 1] = x * front.x + y * front.y + z * front.z; at[i + 2] = x * axis.x + y * axis.y + z * axis.z;
+  }
+  const span = (a, b) => Math.hypot(at[a] - at[b], at[a + 1] - at[b + 1], at[a + 2] - at[b + 2]);
   for (let k = 0; k < faces.length; k += 3) {
-    let near = Infinity, low = Infinity, high = -Infinity, wide = 0;
-    for (let n = 0; n < 3; n++) {
-      const i = 3 * faces[k + n], x = points[i] - o.x, y = points[i + 1] - o.y, z = points[i + 2] - o.z;
-      p[n][0] = x * side.x + y * side.y + z * side.z; p[n][1] = x * front.x + y * front.y + z * front.z; p[n][2] = x * axis.x + y * axis.y + z * axis.z;
-      near = Math.min(near, points[i] * o.x); low = Math.min(low, p[n][2]); high = Math.max(high, p[n][2]);
-      wide = Math.max(wide, Math.abs(p[n][0]), Math.abs(p[n][1]));
-    }
+    const a = 3 * faces[k], b = 3 * faces[k + 1], c = 3 * faces[k + 2], ta = at[a + 2], tb = at[b + 2], tc = at[c + 2];
     // The other leg has a roof of its own.
-    if (near < -.03 * Math.abs(o.x) || high < 0 || low > length + past || wide > .35) continue;
-    const [a, b, c] = p, parts = Math.ceil(Math.max(...[[a, b], [b, c], [c, a]].map(([q, r]) => Math.hypot(q[0] - r[0], q[1] - r[1], q[2] - r[2]))) / (.8 * step)) || 1;
+    if (Math.min(points[a] * o.x, points[b] * o.x, points[c] * o.x) < -.03 * Math.abs(o.x) || Math.max(ta, tb, tc) < 0 || Math.min(ta, tb, tc) > length + past) continue;
+    const xa = at[a], xb = at[b], xc = at[c], ya = at[a + 1], yb = at[b + 1], yc = at[c + 1];
+    if (Math.max(Math.abs(xa), Math.abs(xb), Math.abs(xc), Math.abs(ya), Math.abs(yb), Math.abs(yc)) > .35) continue;
+    const parts = Math.ceil(Math.max(span(a, b), span(b, c), span(c, a)) / (.8 * step)) || 1;
     for (let i = 0; i <= parts; i++) for (let j = 0; j <= parts - i; j++) {
-      const v = i / parts, w = j / parts, r = 1 - v - w, t = Math.round((r * a[2] + v * b[2] + w * c[2]) / step);
+      const v = i / parts, w = j / parts, r = 1 - v - w, t = Math.round((r * ta + v * tb + w * tc) / step);
       if (t < 0 || t >= rows) continue;
-      const x = r * a[0] + v * b[0] + w * c[0], y = r * a[1] + v * b[1] + w * c[1], at = t * turns + Math.round(column(x, y, turns, hung)) % turns;
-      room[at] = Math.min(room[at], hung ? Math.abs(x) : Math.sqrt(x * x + y * y));
+      const x = r * xa + v * xb + w * xc, y = r * ya + v * yb + w * yc, k = t * turns + Math.round(column(x, y, turns, hung)) % turns, far = hung ? Math.abs(x) : Math.sqrt(x * x + y * y);
+      if (far < room[k]) room[k] = far;
     }
   }
-  // What comes out turns at the edge, not before it.
-  for (let ring = 0; ring < edge / step; ring++) {
-    const within = room.slice();
-    for (let k = 0; k < room.length; k++) if (within[k] === Infinity) for (const r of [-1, 0, 1]) for (const d of [-1, 0, 1]) {
-      const row = Math.floor(k / turns) + r;
-      if (row >= 0 && row < rows) room[k] = Math.min(room[k], within[row * turns + (k % turns + d + turns) % turns] + .3 * step);
+  // What comes out turns at the edge, not before it. Each ring grows from the
+  // one before.
+  if (edge) {
+    let rim = new Int32Array(all), next = new Int32Array(all), count = 0;
+    const age = new Uint8Array(all);
+    for (let k = 0; k < all; k++) if (room[k] < Infinity) { rim[count++] = k; age[k] = 1; }
+    for (let ring = 0; ring < edge / step; ring++) {
+      let found = 0;
+      for (let n = 0; n < count; n++) {
+        const k = rim[n], c = k % turns, row = k - c, reach = room[k] + .3 * step;
+        for (let r = Math.max(0, row - turns); r <= Math.min(all - turns, row + turns); r += turns) for (let d = turns - 1; d <= turns + 1; d++) {
+          const to = r + (c + d) % turns;
+          if (age[to] && age[to] !== ring + 2) continue;
+          if (!age[to]) { age[to] = ring + 2; next[found++] = to; }
+          if (reach < room[to]) room[to] = reach;
+        }
+      }
+      [rim, next, count] = [next, rim, found];
     }
   }
-  for (const way of [1, -1]) for (let n = 0, all = rows * turns; n < all; n++) {
-    const k = way > 0 ? n : all - 1 - n, c = k % turns, row = k - c;
+  // How far the way to a neighbour in the next column, the next row or both is.
+  const aside = near => hung ? drop : 2 * Math.PI * Math.min(near, .2) / turns;
+  for (const way of [1, -1]) for (let n = 0; n < all; n++) {
+    const k = way > 0 ? n : all - 1 - n, c = k % turns, row = k - c, back = row - way * turns, before = (c - way + turns) % turns;
+    let least = room[k];
     // Around the turn a sweep has to meet itself once more.
-    for (const [r, d] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
-      const from = row - way * r * turns;
-      if (from < 0 || from >= all) continue;
-      const near = room[from + (c - way * d + turns) % turns];
-      if (near === Infinity) continue;
-      const reach = near + (r ? along : around) * Math.hypot(r * step, d * (hung ? drop : 2 * Math.PI * Math.min(near, .2) / turns));
-      if (reach < room[k]) room[k] = reach;
+    const beside = room[row + before];
+    if (beside < least) { const reach = Math.fround(beside + around * aside(beside)); if (reach < least) least = reach; }
+    if (back >= 0 && back < all) {
+      const above = room[back + c], rise = along * step;
+      if (above + rise < least) least = Math.fround(above + rise);
+      const left = room[back + before], right = room[back + (c + way + turns) % turns];
+      if (left + rise < least) { const reach = Math.fround(left + along * Math.hypot(step, aside(left))); if (reach < least) least = reach; }
+      if (right + rise < least) { const reach = Math.fround(right + along * Math.hypot(step, aside(right))); if (reach < least) least = reach; }
     }
+    room[k] = least;
   }
   return { rows, turns, step, room, hung };
 }
@@ -251,194 +271,41 @@ function weave({ cols, rows, pattern, free, parted, give, stiff }) {
     if (r < rows - 1) link(j, at(r + 2, c), .98, 9, stiff, 0);
     if (!open && !parted(at(r, c + 1))) link(j, at(r, c + 2), .98, 9, stiff, 0);
   }
-  return { ends: Int32Array.from(ends), limits: Float64Array.from(limits) };
+  return { ends: Int32Array.from(ends), links: linksOf(ends, limits) };
 }
 
 // Cloth brought to rest over the tubes and a seat. The legs bend from standing
 // with the cloth around them, so it stays outside them all the way. Then it
 // falls onto the lap and the seat under its own weight.
-const bends = 60, falls = 330, smooths = 200, finish = 90, rate = 420, gap = .010;
-function* drape({ ring, pattern, free, carriers, slide, lead, wefts, apartness, links, wide }, tubes, bent, frames, [raise, flex, , one], { gravity, ahead, seat }, begin) {
-  const count = pattern.length, size = count / 3, now = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count);
-  const home = new Float64Array(count), last = new Float64Array(count), touched = new Uint8Array(size), out = new Float64Array(3);
-  const { skin, own } = carriers[one ?? 'both'], { ends, limits } = one === undefined ? links : wide;
-  let colliders;
-  function bend(t, tubes) {
-    const set = frames(raise, flex, one, t), over = t * degToRad(raise), under = t * degToRad(flex);
-    last.set(home);
-    home.fill(0);
-    limbs.forEach((name, n) => {
+function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
+  // At every step of the bend, three columns and the origin of each limb, and
+  // where each tube lies.
+  const first = begin ? bends : 0, moves = 12 * limbs.length, wide = 12 * Math.max(tubes.length, bent.length);
+  const matrices = new Float64Array(moves * (bends + 1 - first)), places = new Float64Array(wide * (bends + 1 - first));
+  for (let k = first; k <= bends; k++) {
+    const set = frames(raise, flex, one, k / bends);
+    matrices.set(limbs.flatMap(name => {
       const e = set[name].elements;
-      for (let j = 0, i = 0; j < size; j++, i += 3) {
-        const w = skin[limbs.length * j + n];
-        if (!w) continue;
-        // In front the hips take up cloth and the knees give it out again. Let
-        // it run along the legs by as much, and the other way behind them.
-        const x = pattern[i], y = pattern[i + 1] - own[j] * (over * slide[2 * j] - under * slide[2 * j + 1]), z = pattern[i + 2];
-        home[i] += w * (e[0] * x + e[4] * y + e[8] * z + e[12]);
-        home[i + 1] += w * (e[1] * x + e[5] * y + e[9] * z + e[13]);
-        home[i + 2] += w * (e[2] * x + e[6] * y + e[10] * z + e[14]);
-      }
-    });
-    colliders = tubes.map(tube => {
+      return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10], e[12], e[13], e[14]];
+    }), moves * (k - first));
+    places.set((k > straight ? bent : tubes).flatMap(tube => {
       const f = set[tube.name], turn = v => v.clone().transformDirection(f).toArray();
-      return { ...tube, q: Float64Array.of(...tube.origin.clone().applyMatrix4(f).toArray(), ...turn(tube.axis), ...turn(tube.side), ...turn(tube.front)) };
-    });
+      return [...tube.origin.clone().applyMatrix4(f).toArray(), ...turn(tube.axis), ...turn(tube.side), ...turn(tube.front)];
+    }), wide * (k - first));
+    if (k % 8 === 7) yield;
   }
-  // The way out of the legs and the seat from a place, if it is inside.
-  function clear(X, Y, Z, falling) {
-    const x0 = X, y0 = Y, z0 = Z;
-    for (let n = 0; n < colliders.length; n++) {
-      const { q, rows, reach, most, long, caps, lid } = colliders[n];
-      const x = X - q[0], y = Y - q[1], z = Z - q[2], t = x * q[3] + y * q[4] + z * q[5];
-      const past = t < 0 ? t : t > long ? t - long : 0, cap = caps[past > 0 ? 1 : 0];
-      const roofed = lid && t >= 0 && t < (lid.rows - 1) * step && X * q[0] > 0;
-      if (!roofed && (past >= cap || past <= -cap)) continue;
-      const u = x * q[6] + y * q[7] + z * q[8], v = x * q[9] + y * q[10] + z * q[11], square = u * u + v * v;
-      if (square > (most + gap) * (most + gap) && !lid) continue;
-      const row = clamp(t / step, 0, rows - 1.001), turn = quarter(u, v) * turns / 4, c = turn | 0, f = turn - c, h = row | 0, m = row - h;
-      const a = h * turns + c % turns, b = h * turns + (c + 1) % turns;
-      const wall = gap + (1 - m) * ((1 - f) * reach[a] + f * reach[b]) + m * ((1 - f) * reach[a + turns] + f * reach[b + turns]);
-      if (roofed) {
-        const top = roomUnder(lid, t, u, v) - .004, far = Math.sqrt(square);
-        if (far > top && far < top + .08) {
-          const pull = Math.max(past ? 0 : wall, top) / far - 1;
-          X += pull * (u * q[6] + v * q[9]);
-          Y += pull * (u * q[7] + v * q[10]);
-          Z += pull * (u * q[8] + v * q[11]);
-          continue;
-        }
-        if (past >= cap || past <= -cap) continue;
-      }
-      // Straight out of a tube, and away from the middle of its end.
-      const share = past * past / (cap * cap) + square / (wall * wall);
-      if (share >= 1) continue;
-      const push = 1 / Math.sqrt(share + 1e-9) - 1, end = push * past;
-      X += push * (u * q[6] + v * q[9]) + end * q[3];
-      Y += push * (u * q[7] + v * q[10]) + end * q[4];
-      Z += push * (u * q[8] + v * q[11]) + end * q[5];
-    }
-    if (seat && falling) {
-      const { up, height, edge, ahead, wide, round, floor, hips } = seat;
-      const under = floor - X * up[0] - Y * up[1] - Z * up[2];
-      if (under > 0) { X += under * up[0]; Y += under * up[1]; Z += under * up[2]; }
-      // A block with a rounded rim, open to the back and below. The way out
-      // is through the nearest face, or away from the rim.
-      const p = Math.abs(X) - wide + round, q = X * ahead[0] + Y * ahead[1] + Z * ahead[2] - edge + round;
-      const r = X * up[0] + Y * up[1] + Z * up[2] - height + round, top = Math.max(p, q, r);
-      if (top < round) {
-        let a = Math.max(0, p), b = Math.max(0, q), c = Math.max(0, r);
-        const length = top > 0 ? Math.sqrt(a * a + b * b + c * c) : 1;
-        if (top <= 0) { a = +(p === top); b = +(p !== top && q === top); c = +(p !== top && q !== top); }
-        const push = Math.min(.004, round - (top > 0 ? length : top)) / length;
-        if (push > 0) {
-          a *= push * Math.sign(X); b *= push; c *= push;
-          X += a; Y += b * ahead[1] + c * up[1]; Z += b * ahead[2] + c * up[2];
-        }
-      }
-      // Beside the hips a sitter tucks the cloth in, where the hands come down.
-      const beyond = r > 0 ? Math.abs(X) - hips - Math.max(0, q + edge - round - .08) : 0;
-      if (beyond > 0) X -= Math.sign(X) * Math.min(.004, beyond);
-    }
-    out[0] = X - x0; out[1] = Y - y0; out[2] = Z - z0;
-    return out[0] !== 0 || out[1] !== 0 || out[2] !== 0;
-  }
-  // Folds lie against each other. Two nodes with cloth between them keep the
-  // width of a mesh apart, or what the pattern gives them where that is less.
-  const { cols, close } = apartness, width = 1 / close, heads = new Int32Array(4096), chain = new Int32Array(size);
-  const cellOf = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & 4095;
-  function unfold() {
-    heads.fill(-1);
-    for (let j = 0, i = 0; j < size; j++, i += 3) {
-      if (!free[j]) continue;
-      const x = Math.floor(now[i] * width), y = Math.floor(now[i + 1] * width), z = Math.floor(now[i + 2] * width);
-      for (let n = 0; n < 27; n++) for (let k = heads[cellOf(x + n % 3 - 1, y + (n / 3 | 0) % 3 - 1, z + (n / 9 | 0) - 1)]; k >= 0; k = chain[k]) {
-        const u = 3 * k, a = now[i] - now[u], b = now[i + 1] - now[u + 1], c = now[i + 2] - now[u + 2], square = a * a + b * b + c * c;
-        if (square >= close * close || !square) continue;
-        const across = Math.abs(j % cols - k % cols);
-        if (Math.min(across, cols - across) + Math.abs(Math.floor(j / cols) - Math.floor(k / cols)) < 3) continue;
-        const length = Math.sqrt(square), room = Math.min(close, Math.hypot(pattern[i] - pattern[u], pattern[i + 1] - pattern[u + 1], pattern[i + 2] - pattern[u + 2]));
-        if (length >= room) continue;
-        const push = .4 * (room - length) / (length * (free[j] + free[k])), p = push * free[j], q = push * free[k];
-        now[i] += p * a; now[i + 1] += p * b; now[i + 2] += p * c;
-        now[u] -= q * a; now[u + 1] -= q * b; now[u + 2] -= q * c;
-      }
-      const cell = cellOf(x, y, z);
-      chain[j] = heads[cell];
-      heads[cell] = j;
-    }
-  }
-  // The net at half its size does the travelling, and the whole net the rest.
-  const first = begin ? bends + smooths : 0;
-  bend(begin ? 1 : 0, begin ? bent : tubes);
-  now.set(begin ?? home);
-  // On knees that are higher than the hips, cloth stays where it was laid.
-  const slope = Math.max(0, -(gravity[1] * ahead[1] + gravity[2] * ahead[2]));
-  const g = 9.8 / rate ** 2, drag = Math.exp(-5 / rate), most = 1.8 / rate, steps = begin ? first + finish : bends + falls;
-  for (let k = first; k < steps; k++) {
-    const falling = k >= bends, passes = falling ? 1 : 4;
-    if (!falling) {
-      bend((k + 1) / bends, k < bends - 6 ? tubes : bent);
-      for (let i = 0; i < count; i++) now[i] += home[i] - last[i];
-    }
-    old.set(now);
-    // A hand smooths the lap towards the knees before the cloth comes to rest.
-    const smoothing = falling ? 1.2 * (1 - smoothstep(k - bends, .6 * smooths, smooths)) : 0, grip = smoothing ? .05 : .5, sweep = smoothing + slope;
-    for (let j = 0, i = 0; j < size; j++, i += 3) {
-      const f = free[j], hold = f ? .1 * (1 - f) : 1;
-      for (let a = 0; a < 3; a++) {
-        if (f && falling) now[i + a] += f * (clamp(drag * speed[i + a], -most, most) + g * (gravity[a] + sweep * own[j] * lead[j] * ahead[a]));
-        if (hold) now[i + a] += hold * (home[i + a] - now[i + a]);
-      }
-    }
-    if (falling && k % 4 === 1) unfold();
-    for (let pass = 0; pass < passes; pass++) {
-      // Work around the cloth both ways in turn, or it creeps to one side.
-      const count = ends.length / 2, back = k + pass & 1;
-      for (let n = 0; n < count; n++) {
-        const e = back ? count - 1 - n : n, l = 6 * e, a = ends[2 * e], b = ends[2 * e + 1];
-        const x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], length = Math.sqrt(x * x + y * y + z * z);
-        const over = length > limits[l + 1] ? limits[l + 3] * (length - limits[l + 1]) : length < limits[l] ? limits[l + 2] * (length - limits[l]) : 0;
-        if (!over) continue;
-        const w = over / length, wa = w * limits[l + 4], wb = w * limits[l + 5];
-        now[a] += wa * x; now[a + 1] += wa * y; now[a + 2] += wa * z;
-        now[b] -= wb * x; now[b + 1] -= wb * y; now[b + 2] -= wb * z;
-      }
-      if (falling ? k % 2 : pass % 2) continue;
-      // A wide stitch may not straddle a leg either.
-      for (let e = 0; e < wefts.length; e += 2) {
-        const a = wefts[e], b = wefts[e + 1];
-        if (!clear(.5 * (now[a] + now[b]), .5 * (now[a + 1] + now[b + 1]), .5 * (now[a + 2] + now[b + 2]), falling)) continue;
-        for (let c = 0; c < 3; c++) { now[a + c] += out[c]; now[b + c] += out[c]; }
-      }
-      for (let j = 0, i = 0; j < size; j++, i += 3) if (free[j] && clear(now[i], now[i + 1], now[i + 2], falling)) {
-        const depth = Math.sqrt(out[0] ** 2 + out[1] ** 2 + out[2] ** 2), nx = out[0] / depth, ny = out[1] / depth, nz = out[2] / depth;
-        now[i] += out[0]; now[i + 1] += out[1]; now[i + 2] += out[2];
-        touched[j] = 1;
-        if (!falling) continue;
-        // Friction holds what would slip by less than it can carry.
-        const x = now[i] - old[i], y = now[i + 1] - old[i + 1], z = now[i + 2] - old[i + 2], along = x * nx + y * ny + z * nz;
-        const u = x - along * nx, v = y - along * ny, w = z - along * nz, hold = Math.min(1, grip * depth / (Math.sqrt(u * u + v * v + w * w) + 1e-9));
-        now[i] -= hold * u; now[i + 1] -= hold * v; now[i + 2] -= hold * w;
-      }
-    }
-    for (let j = 0, i = 0; j < size; j++, i += 3) {
-      const calm = touched[j] ? .8 : 1;
-      for (let a = 0; a < 3; a++) speed[i + a] = calm * (now[i + a] - old[i + a]);
-      touched[j] = 0;
-    }
+  const { ring, pattern, free, slide, lead, wefts, cols, close } = net, { ends, links } = one === undefined ? net.links : net.wide;
+  const cloth = { ring, pattern, free, ...net.carriers[one ?? 'both'], slide, lead, wefts, cols, close, ends, links };
+  const task = { ...scene, tubes: packed(tubes), bent: packed(bent), limbs: matrices, places, raise: degToRad(raise), flex: degToRad(flex), begin };
+  // A worker does it as long as nobody waits for it.
+  const laid = yield* lapCrew.ask({ net: cloth, task });
+  if (laid) return laid;
+  const solver = lapSolver(cloth, task);
+  for (let k = solver.first; k < solver.steps; k++) {
+    solver.advance(k);
     if (k % (begin ? 4 : 16) === 0) yield;
   }
-  // Press out what is sharper than the net can carry.
-  for (let pass = 0; pass < 4; pass++) {
-    old.set(now);
-    for (let j = 0; j < size; j++) if (free[j]) for (let a = 0; a < 3; a++) {
-      const at = k => old[3 * ring[4 * j + k] + a];
-      now[3 * j + a] += .35 * free[j] * (.25 * (at(0) + at(1) + at(2) + at(3)) - old[3 * j + a]);
-    }
-    for (let j = 0, i = 0; j < size; j++, i += 3) if (free[j] && clear(now[i], now[i + 1], now[i + 2], true)) for (let a = 0; a < 3; a++) now[i + a] += out[a];
-  }
-  return now;
+  return solver.press();
 }
 
 export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false }, beneath, over) {
@@ -483,7 +350,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       const r = Math.floor(j / cols), c = j % cols;
       return [at(r - 1, c), at(r + 1, c), parted(at(r, c - 1)) ? j : at(r, c - 1), parted(j) ? j : at(r, c + 1)];
     }));
-    return { ring, pattern, free, carriers, slide, lead, wefts, apartness: { cols, close: .7 * 2.4 / cols }, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: round && weave({ cols, rows, pattern, free, parted, give: give * round, stiff }) };
+    return { ring, pattern, free, carriers, slide, lead, wefts, cols, close: .7 * 2.4 / cols, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: round && weave({ cols, rows, pattern, free, parted, give: give * round, stiff }) };
   }
   const cloth = clothOf({ cols, rows, pattern, free, parted }), half = { cols: cols / 2, rows: rows / 2 };
   const every = [...Array(half.cols * (half.rows + 1)).keys()].map(j => 2 * cols * Math.floor(j / half.cols) + 2 * (j % half.cols));
@@ -546,6 +413,8 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
   function* solve(at) {
     const [raise, flex, lean, one] = at;
     if (raise === knots.raise[0]) return {};
+    // What lies on top comes first.
+    if (over) yield* over.ready([raise, flex, lean]);
     const set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, { ...beneath, points: beneath.pose(pose, raise, flex) }, set, tubes, { pad, over: one === undefined && roofOver(at) });
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: one === undefined ? seatFor(bent, set, raise, flex, lean) : null };
     // Knees up at the chest press the cloth into a narrow crease. Take the legs
@@ -573,10 +442,10 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     });
   }
   // A corner solved for one level of detail serves the other.
-  const solutions = new Map();
+  const solutions = new Map(), begun = new Map();
   function* settled(at) {
     const key = at.join();
-    if (!solutions.has(key)) solutions.set(key, yield* solve(at));
+    if (!solutions.has(key)) solutions.set(key, yield* shared(begun, key, () => solve(at)));
     return solutions.get(key);
   }
   // The room beneath a coat at a corner of the grid, from the thighs and behind
@@ -679,6 +548,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
         if (rest) ones[high].around(all[high].slice(0, 2), (corner, weight) => take(corner, rest * weight, rest * weight));
       });
       live.at = angles => { const found = []; grid.around(angles, ({ moved }, weight) => { if (moved) found.push([moved, weight]); }); return found; };
+      live.ready = grid.ready;
       live.ahead = function* () {
         yield* grid.ahead([90, 90, 0]);
         for (const one of ones || []) yield* one.ahead([60, 80]);

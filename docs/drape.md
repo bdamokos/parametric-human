@@ -55,6 +55,8 @@ await prepareClothes(figure, { signal }); // every other fold
 
 `poses` takes what `setPose` takes, or functions that pose the figure. For a movement, pass about twenty samples a second. Without `poses` every fold is solved, sleeves first and then the slightest bends of the trunk and the lap. `budget` is the time to spend in each slice, 5 milliseconds by default. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation.
 
+The folds over a lap, the largest part of the work, are solved by up to four workers, in the browser as in Node. The figure can be posed and drawn meanwhile. A pose that needs a fold before a worker has it solves that fold at once. There is no worker file to serve and nothing to set up in a bundler. Where workers can't start, the same work is done between frames and takes longer. A page with a content security policy lets them start with `worker-src blob:`.
+
 Computing time on a laptop, by outfit:
 
 | Folds | Hoodie and jeans | Suit | Peacoat over pleats |

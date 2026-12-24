@@ -155,10 +155,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     // The hem of a short sleeve stays round the arm.
     const end = min(.24, sheet.ids.reduce((far, i) => sleeved(i) > .5 ? max(far, down(i)) : far, 0) - .02);
     // The collar and the waistband stay where they are sewn, and the end of the
-    // sheet with its sleeve.
-    const hold = Float64Array.from(sheet.ids, (i, n) => {
+    // sheet with its sleeve. The front of the chest goes along with the skin, or
+    // the cloth a raised arm pushes together there folds over a crest or pocket.
+    const frame = frames(points, sheet.index), hold = Float64Array.from(sheet.ids, (i, n) => {
       const x = side * P[3 * i], y = P[3 * i + 1];
-      let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n]);
+      const chest = smoothstep(frame.normal[3 * n + 2], .2, .7) * (1 - smoothstep(x / abs(joint.x), .6, 1)) * (1 - smoothstep(y - joint.y, .02, .07));
+      let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n], .7 * chest);
       if (y < belt + .1) h = max(h, (1 - sleeved(i)) * (grips ? 1 - smoothstep(y - belt, .02, .06) : .15));
       if (x > .9 * abs(joint.x)) h = max(h, sleeved(i) * smoothstep(down(i), end - .08, end));
       return h;
@@ -177,7 +179,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const flesh = skin.points, body = half({ position: flesh, index: skin.index }, i => side * flesh[3 * i] > -.05 && flesh[3 * i + 1] > belt - .04
       && !share(skin.attributes, i, /^(hand|head)/) && !(p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32 && share(skin.attributes, i, limb) > .3));
     const carry = skinned(attributes, sheet.ids);
-    const frame = frames(points, sheet.index), beside = around(sheet.index, hold.length), cells = new Map(), cell = v => floor(v / .05) + 512;
+    const beside = around(sheet.index, hold.length), cells = new Map(), cell = v => floor(v / .05) + 512;
     for (let v = 0; v < hold.length; v++) {
       const key = (cell(points[3 * v]) * 1024 + cell(points[3 * v + 1])) * 1024 + cell(points[3 * v + 2]);
       if (!cells.has(key)) cells.set(key, []);
@@ -514,6 +516,10 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
           for (const corner of unsolved(() => grid.around(turn, () => {}))) yield* corner;
         }
       },
+      ask(level) {
+        wanted = level;
+        grid.around(source.read(at), () => {});
+      },
       hang(level, lift) {
         wanted = level;
         parts[level] ??= tied[level].map(({ mesh, ids, slips, points }) => part(mesh, ids, true, slips, points));
@@ -691,9 +697,25 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     yield* arm.prepare(level, raised[i][level]);
     return arm;
   }));
-  const up = new Vector3(), along = new Vector3(), origin = new Vector3();
+  const trunk = new Vector3(), along = new Vector3(), origin = new Vector3();
   const point = (out, name) => out.setFromMatrixPosition(bones[name].matrixWorld);
   const active = [[], []];
+  // The arms that are raised in the present pose, with their side and how far
+  // they rise along the trunk. Those that are still to be cut out are left out
+  // while somebody only asks what is missing.
+  function up(level) {
+    point(trunk, 'neck_01').sub(point(origin, 'spine_01')).normalize();
+    return ['l', 'r'].flatMap((side, i) => {
+      const rise = trunk.dot(point(along, 'lowerarm_' + side).sub(point(origin, 'upperarm_' + side)).normalize());
+      if (!smoothstep(rise, -.86, -.42)) return [];
+      raised[i][level].push(poses[i].read([0, 0, 0]));
+      let arm;
+      patches[i].around([level], patch => { arm = patch; });
+      if (!arm) return [];
+      raised[i][level].length = 0;
+      return [[arm, side, rise]];
+    });
+  }
   return {
     // Solve the folds of both arms on their usual ways up, one at a time. The
     // rest of what a shoulder can do is solved as it comes up.
@@ -709,21 +731,13 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       for (const [arm] of active[level].reverse()) arm.release(level);
       active[level] = [];
     },
+    // Ask for the folds of the present pose without laying them.
+    ask(level) { for (const [arm] of up(level)) arm.ask(level); },
     hang(level) {
       still.multiplyMatrices(skeleton.bones[chest].matrixWorld, skeleton.boneInverses[chest]).invert();
       fresh.fill(0);
-      point(up, 'neck_01').sub(point(origin, 'spine_01')).normalize();
-      for (const [i, side] of ['l', 'r'].entries()) {
-        const rise = up.dot(point(along, 'lowerarm_' + side).sub(point(origin, 'upperarm_' + side)).normalize());
-        const lift = smoothstep(rise, -.86, -.42);
-        if (!lift) continue;
-        raised[i][level].push(poses[i].read([0, 0, 0]));
-        let arm;
-        patches[i].around([level], patch => { arm = patch; });
-        // Somebody only asks what is missing.
-        if (!arm) continue;
-        raised[i][level].length = 0;
-        arm.hang(level, lift);
+      for (const [arm, side, rise] of up(level)) {
+        arm.hang(level, smoothstep(rise, -.86, -.42));
         active[level].push([arm, side, smoothstep(rise, -.12, .12)]);
       }
     },

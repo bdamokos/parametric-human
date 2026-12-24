@@ -159,6 +159,12 @@ export function upper(spec) {
           trunk?.hang(level);
         },
         sleeves,
+        // Ask for the folds of the present pose without laying them.
+        ask(level) {
+          trunk?.ask(level);
+          web.ask(level);
+          for (const arm of arms[level]) arm.ask();
+        },
         ahead: level => trunk?.ahead(level) ?? [],
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
