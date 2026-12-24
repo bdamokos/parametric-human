@@ -5,7 +5,8 @@ import test from 'node:test';
 import { Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createGarmentMotion, prepareClothes } from 'parametric-human/solvers';
+import { createGarmentMotion, evaluateSitToStandPose, planSitToStand, prepareClothes } from 'parametric-human/solvers';
+import { unsolved } from '../src/shared/pose-grid.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { crossings, eachFace } from './support/clearance.mjs';
 import { release } from './support/release.mjs';
@@ -119,6 +120,26 @@ test('clothes prepared between frames fall as they do when the pose asks for the
   const stopped = new AbortController();
   stopped.abort();
   assert.equal(await prepareClothes(plain, { signal: stopped.signal, wait }), false);
+});
+
+// Hands go down on the lap once its folds are there, and only then do the arms
+// ask for theirs. Looking for missing folds once left the sleeves unprepared.
+// Looking at the poses in another order turned the arms by a hair.
+test('sitting down with the hands on the lap has nothing left to solve once prepared', async () => {
+  const [prepared, plain] = [0, 1].map(() => {
+    const figure = assembleHuman(syntheticHuman(), { wardrobe: ['henley', 'a_line_skirt'] }), { skeleton } = figure;
+    release(figure);
+    const plan = planSitToStand({ skeleton, direction: 'sit', assistance: 'thigh_push' });
+    return { figure, poses: [0, .4, .7, 1].map(part => () => evaluateSitToStandPose(skeleton, plan, part * plan.duration)) };
+  });
+  await prepareClothes(prepared.figure, { budget: 20, poses: prepared.poses });
+  for (const [i, pose] of prepared.poses.entries()) {
+    assert.equal(unsolved(() => { pose(); copy(prepared.figure); }).length, 0, 'pose ' + i + ' still has folds to solve');
+    pose();
+    plain.poses[i]();
+    const [a, b] = [prepared, plain].map(({ figure }) => [...copy(figure), figure.skeleton.bones.flatMap(({ quaternion }) => quaternion.toArray())]);
+    assert.ok(a.every((list, n) => list.every((v, k) => v === b[n][k])), 'pose ' + i + ' lies elsewhere');
+  }
 });
 
 const folder = process.env.HUMAN_BASES;
