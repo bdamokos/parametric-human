@@ -4,7 +4,7 @@ import { sampleWalk } from './footstep-pose.mjs';
 import { buildPlan } from './footstep-plan.mjs';
 import { bagAt, bent, HANDLING } from './bag.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
-import { outlineGap, placeOutline } from './outline.mjs';
+import { farthest, outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
 import { handsOf, peekAt, waitAt } from './waiting.mjs';
 
@@ -92,7 +92,12 @@ function trailAt(track, i, { trail, hitch }, index, time) {
   return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * u };
 }
 
-// The outline at a multiple of `TICK`, kept, as planners ask for it often.
+// The nearest second to `t` at which the person of a track is there.
+export const whileThere = ({ from, until }, t) => Math.min(Math.max(t, from), until);
+
+// The outline at a multiple of `TICK`, kept, as planners ask for it often. `x`
+// and `z` are the middle of the person, and `far` is how far any part, of a pram
+// or a case too, reaches from there.
 export const TICK = .1;
 export function outlineAt(track, k) {
   const { placed } = track;
@@ -100,14 +105,17 @@ export function outlineAt(track, k) {
   if (track.link) {
     const [a, b] = track.link.map(t => outlineAt(t, k));
     if (!a || !b || Math.hypot(a.x - b.x, a.z - b.z) > 1.2) return null;
-    return Object.assign([[a.x, a.z, b.x, b.z, .05, .2, 1.5]], { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+    return about([[a.x, a.z, b.x, b.z, .05, .2, 1.5]], (a.x + b.x) / 2, (a.z + b.z) / 2);
   }
   if (!placed.has(k)) {
     const state = trackAt(track, k * TICK);
-    placed.set(k, state && Object.assign(placeOutline(track.person.outline, state), { x: state.x, z: state.z }));
+    placed.set(k, state && about(placeOutline(track.person.outline, state), state.x, state.z));
   }
   return placed.get(k);
 }
+const about = (parts, x, z) => Object.assign(parts, { x, z, far: farthest(parts, x, z) });
+// Whether two outlines can be closer to each other than `gap`.
+export const mayMeet = (a, b, gap) => Math.hypot(a.x - b.x, a.z - b.z) < a.far + b.far + gap;
 
 // Add a walk, and forget what was placed after its start.
 export function append(track, walk) {
@@ -115,15 +123,16 @@ export function append(track, walk) {
   track.walks.push(walk);
 }
 
-// Smallest gap to any of the others from tick `a` to `b`, and when.
-export function closest(track, others, a, b, near = 1.6) {
+// Smallest gap to any of the others from tick `a` to `b`, and when. Only gaps
+// under `within` metres are found.
+export function closest(track, others, a, b, within = .5) {
   let gap = Infinity, tick = null, who = null;
   const there = others.filter(({ link, from, until }) => link || from <= b * TICK && until >= a * TICK);
   for (let k = a; k <= b; k++) {
     const own = outlineAt(track, k);
     if (own) for (const other of there) {
       const parts = outlineAt(other, k);
-      if (!parts || (parts.x - own.x) ** 2 + (parts.z - own.z) ** 2 > near * near) continue;
+      if (!parts || !mayMeet(own, parts, Math.min(gap, within))) continue;
       const d = outlineGap(own, parts, gap);
       if (d < gap) [gap, tick, who] = [d, k, other];
     }

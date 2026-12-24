@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closestPair, planPassing, planQueue, trackAt, yieldTo } from 'parametric-human/solvers';
 import { sharePassage } from '../src/solvers/passing.mjs';
+import { outlineGap, withThings } from '../src/solvers/outline.mjs';
 import { outlineAt, TICK } from '../src/solvers/track.mjs';
 import { passersby } from './support/passersby.mjs';
 
@@ -84,6 +85,40 @@ test('a parent keeps to the pace of the child', () => {
   assert.ok(people.every(p => p.until > 8) && away < 1.2, `${away.toFixed(2)} m from each other on the way out`);
 });
 
+// The planners leave out who is too far away to matter. This leaves out nobody.
+test('nobody touches a pram, a case or a pushed chair, however long it is', () => {
+  const long = { ...passersby.pram, outline: withThings(passersby.woman.outline, { boxes: [[[-.3, 0, .43], [.3, 1.1, 2.6]]], grips: [.165, .3] }) };
+  const corner = { path: [{ x: 0, z: 0 }, { x: 0, z: -1.6 }, { x: 6, z: -1.6 }], exit: [{ x: -1.2, z: .2 }, { x: -5, z: -1 }], service: 5, duration: 40 }, behind = names => ({ people: cast(names, i => ({ seed: 1 + i, enter: i })), path: hall(10), width: 2, duration: 20 });
+  const plans = { 'round a corner': planQueue({ people: cast(['woman', 'case', 'pram'], i => ({ seed: 1 + i })), ...corner }), 'as a case turns to go': planQueue({ people: cast(['chair', 'case', 'bag', 'pram']), ...corner, path: [{ x: 0, z: 0 }, { x: 0, z: -1.2 }, { x: 8, z: -1.2 }] }), 'behind a case': planPassing(behind(['case', 'pram'])), 'behind a pram': planPassing(behind(['pram', 'pram'])), 'behind a woman': planPassing(behind(['woman', 'pram'])),
+    'with 2.6 m before them': planPassing({ ...behind(['man', 'man']), people: [passersby.man, { ...long, seed: 2, enter: 1.5 }] }) };
+  for (const [name, plan] of Object.entries(plans)) {
+    let least = Infinity, when;
+    for (let k = 0; k <= plan.duration / TICK; k++) {
+      const there = plan.people.map(track => outlineAt(track, k)).filter(Boolean);
+      there.forEach((a, i) => there.slice(0, i).forEach(b => {
+        const gap = outlineGap(a, b);
+        if (gap < least) [least, when] = [gap, k * TICK];
+      }));
+    }
+    assert.ok(least > 0 && least < 5, `${name}: ${least.toFixed(3)} m at ${when} s`);
+    assert.ok(Math.abs(closestPair(plan).gap - least) < 1e-9, `closestPair says ${closestPair(plan).gap} m ${name}, and it is ${least}`);
+  }
+});
+
+// Next to a sharp corner a point belongs to both arms of a corridor, and whoever cuts it gets no further.
+test('people meet in a corridor with a corner, to either side', () => {
+  for (const x of [5, -5]) for (const width of [1.5, 2.4]) {
+    const plan = planPassing({ people: cast(['man', 'woman'], i => ({ seed: 1 + i, from: i ? 'end' : 'start', enter: .4 * i })), path: [{ x: 0, z: 0 }, { x: 0, z: 5 }, { x, z: 5 }], width, duration: 20 });
+    check(plan, .1);
+    assert.ok(closestPair(plan).gap > 0);
+    for (const track of plan.people) for (let k = 0; k < plan.duration / TICK; k++) for (const [px, pz, qx, qz, r] of outlineAt(track, k) ?? []) for (const [a, b] of [[px, pz], [qx, qz]]) {
+      // Out from the middle of the arm it is on, towards the outer walls and the inner corner.
+      const out = Math.max(b - 5, -Math.sign(x) * a) + r, over = Math.min(Math.sign(x) * a, 5 - b) + r;
+      assert.ok(out < width / 2 + .07 && over < width / 2 + .07, `somebody is ${Math.max(out, over).toFixed(2)} m from the middle where ${width} m are free`);
+    }
+  }
+});
+
 test('people share a corridor as published widths say', () => {
   // 1991 ADA Standards, A4.2.1(3): someone on foot has to twist to pass a
   // wheelchair in 1.22 m, and two wheelchairs need 1.525 m.
@@ -134,6 +169,25 @@ test('live neighbours are given way to by the same rule', () => {
   assert.ok(!ask(man, woman, 1.5).wait && ask(man, woman, 1.5, { left: .4, right: .4 }).wait, 'two people on foot need .9 m');
   const back = ask(man, woman, -2);
   assert.ok(!back.turn && back.pace === 1, 'nothing left to do once past');
+});
+
+// Followed as it is, an answer that ends at once throws the shoulders round in one frame.
+test('giving way to live neighbours comes and goes smoothly', () => {
+  const { man, woman, chair } = passersby, self = { outline: man.outline, x: 0, z: 0, yaw: 0, speed: 1.3 }, step = .01;
+  const ways = {
+    'one comes': z => [{ outline: woman.outline, x: 0, z, yaw: Math.PI, speed: 1.3 }], 'a wheelchair comes': z => [{ outline: chair.outline, x: 0, z, yaw: Math.PI, speed: 1 }],
+    'two come': z => [0, 1.2].map(d => ({ outline: woman.outline, x: 0, z: z + d, yaw: Math.PI, speed: 1.3 })), 'one stands': z => [{ outline: woman.outline, x: 0, z, yaw: 0, speed: 0 }],
+    'one turns round': z => [{ outline: woman.outline, x: 0, z: 1, yaw: Math.PI * z / 6, speed: 1.3 }], 'one stops': z => [{ outline: woman.outline, x: 0, z: 1, yaw: 0, speed: Math.abs(z) / 5 }], 'one crosses': z => [{ outline: woman.outline, x: z, z: 1, yaw: Math.PI, speed: 1.3 }],
+  };
+  for (const [name, neighbours] of Object.entries(ways)) for (const corridor of [{ left: .5, right: .5 }, { left: .6, right: .6 }, {}]) {
+    let last = null, most = 0;
+    for (let z = 6; z > -6; z -= step) {
+      const { aside, turn, swing, pace } = yieldTo({ self, neighbours: neighbours(z), corridor }), now = [aside, turn, swing, pace];
+      if (last) now.forEach((v, i) => { most = Math.max(most, Math.abs(turn)); assert.ok(Math.abs(v - last[i]) < .05, `${['aside', 'turn', 'swing', 'pace'][i]} jumps from ${last[i].toFixed(2)} to ${v.toFixed(2)} at ${z.toFixed(2)} m where ${name}`); });
+      last = now;
+    }
+    if (corridor.left === .5 && name.endsWith('comes')) assert.ok(most > .5, `nobody gives way where ${name}`);
+  }
 });
 
 // Without a pace of their own to settle into, people surge up to a slower one, brake and surge again.

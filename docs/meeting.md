@@ -24,7 +24,7 @@ function draw(seconds) {
 }
 ```
 
-Plan once. Then ask for any second in any order, for scrubbing and for offline frames. A queue or an open corridor for 60 people takes about 5 seconds to plan and a narrow door with eight people up to 15, so in a live page plan in a [worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). The same people and seeds give the same plan. Positions are world metres, and a positive yaw turns right.
+Plan once. Then ask for any second in any order, for scrubbing and for offline frames. Before `from` and after `until`, an actor stays as it was at that second. A queue of 60 people takes up to 10 seconds to plan, an open corridor for 60 about 3, and a narrow door with eight people up to 15, so in a live page plan in a [worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). The same people and seeds give the same plan. Positions are world metres, and a positive yaw turns right.
 
 ## People
 
@@ -137,7 +137,7 @@ const actor = createMeetingActor(human, plan.people[0], { people: plan.people, p
 planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: s => Math.abs(s - 5) < .15 ? .9 : 2.4 });
 ```
 
-`from` is `'start'` or `'end'` of the path and `enter` the second at which someone comes in. `side: 'left'` is for countries that keep left. `plan.people[i].meets` lists whom they meet, when, and how far each turns. `delay` is how long someone waited before coming in.
+`from` is `'start'` or `'end'` of the path and `enter` the second at which someone comes in. `side: 'left'` is for countries that keep left. `plan.people[i].meets` lists whom they meet, when, and how far each turns. `delay` is how long someone waited before coming in. Behind somebody who walks slower than about 0.5 m/s in a narrow corridor that can take long. Whoever finds no way in at all has `from: Infinity` and stays out of the picture. Corners of the path are walked in a curve.
 
 ## Draw hundreds of them
 
@@ -179,7 +179,7 @@ A passenger is a double too. Make their clips and their `followTrack` with `sits
 
 ## Steer people yourself
 
-`yieldTo({ self, neighbours, corridor })` answers the same question for one moment, for people who follow a player or your own path finding. `self` and each neighbour are `{ outline, x, z, yaw, speed }`. It returns how far to move over, how far to turn the shoulders, how much of the arm swing and speed to keep, whom to look at, and `wait: true` where the two don't fit past each other. It looks only at people who come towards you. Check for contact with `outlineGap`.
+`yieldTo({ self, neighbours, corridor })` answers the same question for one moment, for people who follow a player or your own path finding. `self` and each neighbour are `{ outline, x, z, yaw, speed }`. It returns how far to move over, how far to turn the shoulders, how much of the arm swing and speed to keep, whom to look at, and `wait: true` where the two don't fit past each other. It looks only at people who come towards you or stand, and every answer fades in and out as they do. Check for contact with `outlineGap`.
 
 ## Compared with published widths
 

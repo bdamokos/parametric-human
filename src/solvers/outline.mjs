@@ -158,6 +158,9 @@ export function placeOutline(o, state) {
   return o.rides ? things : [...placeBody(o, state), ...things];
 }
 
+// How far any of these parts reaches from a point.
+export const farthest = (parts, x, z) => parts.reduce((most, [ax, az, bx, bz, r]) => Math.max(most, Math.hypot(ax - x, az - z) + r, Math.hypot(bx - x, bz - z) + r), 0);
+
 // How much lower the hands get on the way, with straight arms and soft knees.
 const HANG = .06;
 function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0, tilt = 0, hold = {} }) {

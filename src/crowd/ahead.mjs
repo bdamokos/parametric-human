@@ -1,21 +1,23 @@
 // Sends shaders, textures and buffers of a figure to the GPU ahead of time, a
 // little per picture, so that it can appear without holding a picture up.
 import { BackSide, DoubleSide, FrontSide, MeshBasicMaterial, MeshDepthMaterial, MeshDistanceMaterial, WebGLRenderTarget } from 'three';
+import { readMorphs } from '../shared/morphs.mjs';
 
 const plain = o => o.isMesh || o.isLine || o.isPoints || o.isSprite;
 // Milliseconds a picture that everything but the first job must stay within.
 const budget = 3;
 
-// A body with all its shapes is one buffer of tens of megabytes, which can't be
-// sent in parts, and a large texture takes longer than a picture has. Send
-// both at once, while the figure is loading or far away.
+// The shapes of a body are one buffer of megabytes, which can't be sent in parts,
+// and a large texture takes longer than a picture has. Send both at once, while
+// the figure is loading or far away.
 function sendLarge(list, textures, { renderer, camera }) {
-  const target = new WebGLRenderTarget(1, 1), cheap = new MeshBasicMaterial(), before = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
+  const target = new WebGLRenderTarget(1, 1), used = [], before = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
   renderer.setRenderTarget(target);
   renderer.shadowMap.autoUpdate = false;
   for (const { object } of list) {
     if (!object.morphTargetInfluences) continue;
-    const { material, frustumCulled } = object;
+    const { material, frustumCulled } = object, cheap = readMorphs(new MeshBasicMaterial(), object);
+    used.push(cheap);
     Object.assign(object, { material: cheap, frustumCulled: false });
     object.layers.mask = camera.layers.mask;
     renderer.render(object, camera);
@@ -26,7 +28,7 @@ function sendLarge(list, textures, { renderer, camera }) {
   renderer.shadowMap.autoUpdate = shadows;
   renderer.setRenderTarget(before);
   target.dispose();
-  cheap.dispose();
+  for (const cheap of used) cheap.dispose();
 }
 
 // What three.js draws the shadow of an object with, set up as it does when it

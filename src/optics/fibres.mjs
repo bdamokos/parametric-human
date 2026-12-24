@@ -41,11 +41,13 @@ export function matchViewport(mesh) {
 
 // Hairs that have lost their pigment. `share` of the strands turn white, the
 // others keep the colour of the material. `seed` keeps the other hairs in place.
+// `share` can also be a function of the strand.
 const WHITE = new Color(0xe9e4da), plain = [1, 1, 1];
 export function whiten(strands, tint, share, seed) {
-  if (!(share > 0)) return strands;
+  const own = typeof share === 'function';
+  if (!own && !(share > 0)) return strands;
   const random = randomSource(seed), ratio = [WHITE.r / max(tint.r, .002), WHITE.g / max(tint.g, .002), WHITE.b / max(tint.b, .002)];
-  for (const strand of strands) if (random() < share) {
+  for (const strand of strands) if (random() < (own ? share(strand) : share)) {
     // The shades of dark hairs are wider apart than those of white ones.
     const level = (.55 + .3 * random()) / (strand.tone ?? 1);
     strand.shade = ratio.map(c => c * level);

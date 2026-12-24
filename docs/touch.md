@@ -4,13 +4,14 @@
 
 ```js
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { createTouch } from 'parametric-human/solvers';
 
-const human = assembleHuman(gltf, { wardrobe: ['oxford_shirt', 'peacoat', 'chinos'], accessories: ['glasses'] });
+const human = assembleHuman(await loadHuman('build/female_base.glb'), { wardrobe: ['oxford_shirt', 'peacoat', 'chinos'], accessories: ['glasses'] });
 const touch = createTouch(human);
 const scratch = touch.plan({ hand: 'right', place: 'temple', using: 'index', path: [[0, -.006], [0, .008]], cycles: 3, period: .32 });
 
-human.setPose(scratch.pose(t)); // any second, in any order
+human.setPose(scratch.pose(.8)); // any second, in any order
 ```
 
 `plan` measures the figure once, as it is dressed and posed. The result is a pure function of time: `plan.pose(t)` returns a [pose entry](../CONTRACT.md#pose-entries) with `hands` added. Before the start and after `plan.duration` it is the pose underneath.
