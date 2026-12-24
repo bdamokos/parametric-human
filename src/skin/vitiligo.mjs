@@ -100,8 +100,15 @@ function onHand(surface, side, power, kind, next) {
 function patch(seeds, seed, strength, { melanin, blood }) {
   const BAND = 7, FLOW = 1.5, spots = seeds.map(({ point, r }) => [point.x, point.y, point.z, .001 * (r + BAND)]), chief = seeds.reduce((a, b) => b.r > a.r ? b : a);
   const pale = min(.34, .8 * blood), bare = min(.16, .5 * melanin), edge = random(seed), returns = edge() < .5;
-  // Colour comes back round a few hairs of the older patches, never at the tips of the fingers, which have none.
-  const back = returns ? seeds.filter(({ r, tip }) => r > 5 && !tip).flatMap(({ point, r }) => Array.from({ length: 3 * edge() }, () => [point.x + .0014 * r * (edge() - .5), point.y + .0014 * r * (edge() - .5), point.z, .7 + 1.3 * edge() ** 2, .3 + .4 * edge()])) : [];
+  // Colour comes back round single hairs of the older patches: often near the border, seldom
+  // in the middle, and never at the tips of the fingers, which have none.
+  const back = [];
+  if (returns) for (const { point: { x, y, z }, r, tip } of seeds) for (let i = tip || r < 5 ? 5 : 0; i < 5; i++) {
+    const turn = 2 * PI * edge(), far = .001 * r * edge() ** .5, a = x + far * cos(turn), b = y + far * sin(turn);
+    const deep = max(...seeds.map(({ point, r }) => r - 1000 * hypot(point.x - a, point.y - b, point.z - z)));
+    const way = PI * edge(), wide = .35 + 1.2 * edge() ** 2.5;
+    if (edge() < .75 * exp(-(max(0, deep - 1) / 1.8))) back.push([a, b, z, wide, wide * (1 + .8 * edge()), cos(way), sin(way), .45 + .45 * edge()]);
+  }
   return {
     point: chief.point, n: FRONT, spots, white: true, large: strength > .3,
     paint(p, n, out, near) {
@@ -114,10 +121,14 @@ function patch(seeds, seed, strength, { melanin, blood }) {
       if (near) near.forEach(test); else for (let i = 0; i < spots.length; i++) test(i);
       const deep = FLOW * log(sum) + 1.7 * noise(u / 6, v / 6, seed + 2) + .7 * noise(u / 2.3, v / 2.3, seed + 3);
       if (!(deep > 1 - BAND)) return;
-      // Along parts of the border a band has lost half its colour.
-      const band = 1.6 * (.4 + 1.6 * noise(u / 14 + .3, v / 14 + .6, seed + 5)), half = band < .2 ? 0 : (.36 + .2 * noise(u / 5, v / 5, seed + 7)) * smooth(-1.4 * band - .3, -.5 * band, deep);
-      let all = max(smooth(-.45, .45, deep), half);
-      for (const [x, y, z, r, brown] of back) if (abs(p[1] - y) < .006) all *= 1 - brown * exp(-((1000 * hypot(a - x, b - y, .5 * (p[2] - z)) / r) ** 2));
+      let all = smooth(-.35, .35, deep);
+      for (const [x, y, z, r, long, c, d, brown] of back) {
+        if (abs(p[1] - y) > .006) continue;
+        const e = 1000 * (p[0] - x) + .7 * noise(u / 1.3, v / 1.3, seed + 5), f = 1000 * (p[1] - y) + .7 * noise(u / 1.3 + 9, v / 1.3, seed + 6);
+        all *= 1 - brown * exp(-(hypot((e * c + f * d) / long, (f * c - e * d) / r, 500 * (p[2] - z) / long) ** 3));
+      }
+      // The skin along the border is often a little darker.
+      out[0] += .09 * melanin * (1 - all) * exp(-((min(0, deep) / 1.6) ** 2)) * (.6 + .8 * noise(u / 12, v / 12, seed + 7));
       out[0] = lerp(out[0], bare * (1 + .7 * rough(u / 9, v / 9, seed + 9)) - melanin, all);
       out[1] = lerp(out[1], pale + .2 * rough(u / 10, v / 10, seed + 8) - blood, all);
       out[6] = max(out[6], all);
