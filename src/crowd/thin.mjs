@@ -10,6 +10,9 @@ const inside = 0, rim = 1, seam = 2, fixed = 3;
 // in place: metres for a normal turned by a radian, for the whole texture and
 // from black to white.
 const bend = .006, print = .05, paint = .02;
+// That counts in full on patches as wide as this many errors, and less on
+// smaller ones, of which a pixel shows the mean.
+const wide = 15;
 
 // Vertices in one place are one point, give or take a rounding error. `next`
 // runs through those of a point.
@@ -46,6 +49,77 @@ function around(index, count, of, start, list) {
   for (let k = 0; k < count; k++) list[start[of[index[k]]]++] = k / 3 | 0;
   for (let v = start.length - 1; v > 0; v--) start[v] = start[v - 1];
   start[0] = 0;
+}
+
+// Puts triangles in an order in which a GPU finds most of their vertices among
+// the last ones it has moved (Sander, Nehab and Barczak 2007).
+const cache = 24;
+function tour(list, n) {
+  const self = Uint32Array.from({ length: n }, (_, v) => v), start = new Uint32Array(n + 1), of = new Uint32Array(list.length), result = new list.constructor(list.length);
+  around(list, list.length, self, start, of);
+  const left = Uint32Array.from({ length: n }, (_, v) => start[v + 1] - start[v]), moved = new Int32Array(n).fill(-cache), done = new Uint8Array(list.length / 3), trail = [];
+  let to = 0, time = 0, next = 0;
+  for (let v = list[0]; v >= 0;) {
+    const from = to;
+    for (let i = start[v]; i < start[v + 1]; i++) {
+      if (done[of[i]]) continue;
+      done[of[i]] = 1;
+      for (let k = 3 * of[i], end = k + 3; k < end; k++) {
+        const u = result[to++] = list[k];
+        left[u]--;
+        if (time - moved[u] >= cache) moved[u] = time++;
+      }
+    }
+    // Go on with the one that has waited longest and will still be there once
+    // all its triangles are drawn.
+    let best = -1;
+    v = -1;
+    for (let i = from; i < to; i++) {
+      const u = result[i], age = time - moved[u];
+      trail.push(u);
+      if (left[u] && age + 2 * left[u] <= cache && age > best) [best, v] = [age, u];
+      else if (left[u] && best < 0) [best, v] = [0, u];
+    }
+    while (v < 0 && trail.length) if (left[trail.at(-1)]) v = trail.at(-1); else trail.pop();
+    for (; v < 0 && next < n; next++) if (left[next]) v = next;
+  }
+  return result;
+}
+
+// Cloth and hair are drawn from both sides. The far side of a coat would be
+// shaded from within and then covered by the near one, so the near one has to
+// come first, wherever the camera stands. Handfuls of triangles lie in the order
+// of the way they face, like the hours on a clock, and go round twice: the run
+// of `count` from `from[h]` on begins a quarter of a round before hour h.
+export const hours = 24;
+export const hourOf = (x, z) => Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * hours) % hours;
+export function clock(list, normal) {
+  const hand = 192, many = Math.ceil(list.length / hand), hour = new Uint8Array(many), from = new Uint32Array(hours + 1), result = new list.constructor(2 * list.length);
+  for (let i = 0; i < many; i++) {
+    let x = 0, z = 0;
+    for (const v of list.subarray(hand * i, hand * (i + 1))) x += normal[3 * v], z += normal[3 * v + 2];
+    hour[i] = hourOf(x, z);
+  }
+  let to = 0;
+  for (let h = 0; h < hours; h++) {
+    from[h] = to;
+    for (let i = 0; i < many; i++) if (hour[i] === h) {
+      const some = list.subarray(hand * i, hand * (i + 1));
+      result.set(some, to);
+      to += some.length;
+    }
+  }
+  result.copyWithin(to, 0, to);
+  return { list: result, count: to, from: Array.from({ length: hours }, (_, h) => from[(h + .75 * hours) % hours]) };
+}
+
+// What `thin` leaves of a mesh, on a clock if both of its sides are drawn.
+export function prepare(mesh, errors) {
+  const made = new Map();
+  return thin(mesh, errors).map(list => {
+    if (!made.has(list)) made.set(list, mesh.both ? clock(list, mesh.normal) : { list });
+    return made.get(list);
+  });
 }
 
 // `errors` are distances in the units of `position`, growing. Returns one index
@@ -153,6 +227,7 @@ export function thin({ position, normal, uv, color, joints, weights, index }, er
     const e = planes[at] * x * x + planes[at + 4] * y * y + planes[at + 7] * z * z + planes[at + 9] + 2 * (planes[at + 1] * x * y + planes[at + 2] * x * z + planes[at + 5] * y * z + planes[at + 3] * x + planes[at + 6] * y + planes[at + 8] * z);
     return Math.abs(e) / (planes[at + 10] || 1);
   };
+  let patch = 0;
   // The same for what vertex `a` shows, once `b` shows it.
   const like = (a, b) => {
     const at = kinds * a, w = fields[at + 10], x = position[3 * b], y = position[3 * b + 1], z = position[3 * b + 2];
@@ -162,7 +237,7 @@ export function thin({ position, normal, uv, color, joints, weights, index }, er
       const s = value[b * extra + k];
       e += s * (w * s - 2 * (fields[g] * x + fields[g + 1] * y + fields[g + 2] * z + fields[g + 3]));
     }
-    return Math.abs(e) / w;
+    return Math.abs(e) / Math.max(w, patch);
   };
   // How differently the joints carry two vertices, from 0 to 1.
   const carried = (a, b) => {
@@ -271,11 +346,41 @@ export function thin({ position, normal, uv, color, joints, weights, index }, er
   let last = null;
   return errors.map(error => {
     const before = count;
+    patch = (wide * error) ** 2;
     for (let left = Infinity; left > .02 * count / 6;) {
       left = pass(error * error);
       if (!left) break;
     }
     if (last && before === count) return last;
-    return last = n > 65535 ? tri.slice(0, count) : Uint16Array.from(tri.subarray(0, count));
+    return last = tour(n > 65535 ? tri.slice(0, count) : Uint16Array.from(tri.subarray(0, count)), n);
+  });
+}
+
+// The same for strands, which are tubes thinner than any error. They keep all
+// their sides and lose rings, all of them the same ones.
+export function comb({ position, steps, sides }, errors) {
+  const long = 3 * sides, rows = (steps + 1) * long, middle = (at, k, i) => {
+    let sum = 0;
+    for (let j = i; j < long; j += 3) sum += position[at + k * long + j];
+    return sum / sides;
+  };
+  // Rings that are left, and how far the others were from the line between those.
+  const ways = Array.from({ length: steps }, (_, s) => {
+    const rings = Array.from({ length: s + 2 }, (_, k) => Math.round(k * steps / (s + 1)));
+    let off = 0;
+    for (let at = 0; at < position.length; at += rows) for (let s = 1; s < rings.length; s++) for (let k = rings[s - 1] + 1; k < rings[s]; k++) {
+      const [a, b, p] = [rings[s - 1], rings[s], k].map(k => [0, 1, 2].map(i => middle(at, k, i))), way = b.map((v, i) => v - a[i]), to = p.map((v, i) => v - a[i]);
+      const t = to.reduce((sum, v, i) => sum + v * way[i], 0) / (way.reduce((sum, v) => sum + v * v, 0) || 1);
+      off = Math.max(off, Math.hypot(...to.map((v, i) => v - t * way[i])));
+    }
+    return { rings, off };
+  });
+  return errors.map(error => {
+    const { rings } = ways.find(({ off }) => off <= error), list = [];
+    for (let id = 0; id < position.length / 3; id += (steps + 1) * sides) for (let s = 1; s < rings.length; s++) for (let j = 0; j < sides; j++) {
+      const [a, b, c, d] = [rings[s - 1], rings[s]].flatMap(k => [id + k * sides + j, id + k * sides + (j + 1) % sides]);
+      list.push(a, b, c, b, d, c);
+    }
+    return Uint32Array.from(list);
   });
 }

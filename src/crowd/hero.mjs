@@ -152,7 +152,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // Cloth and hair move where the figure moves: across the scene. The solver
   // works on the meshes that show, so the light ones have tapes of their own.
   const light = () => +!!human.lod[1]?.some(mesh => mesh.visible && !human.lod[0].includes(mesh));
-  const flow = settles ? createFlow(human, put) : null, detail = createDetail([human.root, ...things]), sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
+  const flow = settles ? createFlow(human, put) : null, detail = createDetail([human.root, ...things], human.mouth), sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
   let wardrobe = racks?.[light()];
   if (known) sender.load(known);
   flow?.prepare();

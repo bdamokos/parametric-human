@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, Skeleton, SkinnedMesh, SphereGeometry, TorusGeometry, Triangle, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
@@ -19,7 +19,8 @@ import { simplify } from '../src/crowd/simplify.mjs';
 import { gather } from '../src/crowd/soup.mjs';
 import { createTapes } from '../src/crowd/tape.mjs';
 import { createDetail } from '../src/crowd/detail.mjs';
-import { thin } from '../src/crowd/thin.mjs';
+import { comb, thin } from '../src/crowd/thin.mjs';
+import { hairMaterial, sweep } from '../src/optics/fibres.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const small = [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }];
@@ -797,6 +798,42 @@ test('a waistband painted from vertex to vertex keeps its edge with fewer triang
   assert.ok(list.length < .1 * index.count && mixed < 1.2 / 60, `${list.length / 3} triangles, ${mixed} of the area between the colours`);
 });
 
+test('ripples finer than a pixel go before the shading of broad folds does', () => {
+  const error = .0013, [fine, broad] = [.004, .08].map(wave => {
+    const { attributes: { position, normal }, index } = new PlaneGeometry(.16, .16, 160, 160), lean = x => .3 * Math.sin(2 * Math.PI * x / wave);
+    for (let v = 0; v < position.count; v++) normal.setXYZ(v, lean(position.getX(v)), lean(position.getY(v)), 1);
+    const [list] = thin({ position: position.array, normal: normal.array, index: index.array }, [error]), triangle = new Triangle(), middle = new Vector3(), mean = new Vector3(), n = new Vector3();
+    let off = 0, area = 0;
+    for (let k = 0; k < list.length; k += 3) {
+      const [a, b, c] = list.subarray(k, k + 3), size = triangle.setFromAttributeAndIndices(position, a, b, c).getArea();
+      triangle.getMidpoint(middle);
+      mean.setScalar(0);
+      for (const v of [a, b, c]) mean.addScaledVector(n.fromBufferAttribute(normal, v), 1 / 3);
+      off += size * ((mean.x - lean(middle.x)) ** 2 + (mean.y - lean(middle.y)) ** 2) / 2;
+      area += size;
+    }
+    return { count: list.length / 3, off: Math.sqrt(off / area) };
+  });
+  assert.ok(fine.count < 8000 && broad.off < .12, JSON.stringify({ fine, broad }));
+});
+
+test('the triangles that are left come in an order that moves few vertices twice', () => {
+  const { attributes: { position }, index } = new SphereGeometry(.1, 192, 128), lists = thin({ position: position.array, index: index.array }, [1e-7, .0001]);
+  const turned = list => Array.from({ length: list.length / 3 }, (_, k) => { const t = [...list.subarray(3 * k, 3 * k + 3)], first = t.indexOf(Math.min(...t)); return [0, 1, 2].map(i => t[(first + i) % 3]).join(); }).sort();
+  const whole = turned(index.array).filter(t => new Set(t.split(',').map(v => new Vector3().fromBufferAttribute(position, v).toArray().map(x => x.toFixed(6)).join())).size === 3);
+  assert.deepEqual(turned(lists[0]), whole, 'every triangle once and none turned over');
+  for (const list of lists) {
+    const kept = [];
+    let moves = 0;
+    for (const v of list) if (!kept.includes(v)) {
+      moves++;
+      kept.push(v);
+      if (kept.length > 32) kept.shift();
+    }
+    assert.ok(moves < .85 * list.length / 3, `${moves} vertices moved for ${list.length / 3} triangles`);
+  }
+});
+
 test('meshes borrow a shorter list of triangles while they are drawn, and shadows a shorter one still', async () => {
   const geometry = new SphereGeometry(.1, 96, 64), { index } = geometry, seen = [], [a, b, eyes] = ['', '', 'Human_eyes'].map(name => new Mesh(geometry, new MeshStandardMaterial({ name })));
   a.onBeforeRender = () => seen.push('own');
@@ -818,6 +855,78 @@ test('meshes borrow a shorter list of triangles while they are drawn, and shadow
   first.dispose();
   second.dispose();
   assert.ok(a.onBeforeRender === own && seen.length === 1 && !Object.hasOwn(b, 'onBeforeRender') && !Object.hasOwn(a, 'onAfterShadow'));
+});
+
+// Otherwise the inside of a coat's far side is shaded first and then covered.
+test('the near side of clothes is drawn first, whichever way the figure and the camera turn', async () => {
+  const geometry = new SphereGeometry(.2, 96, 64).translate(0, 1, 0), { index, attributes: { position } } = geometry, hip = new Bone(), body = new SkinnedMesh(geometry, new MeshStandardMaterial({ side: DoubleSide }));
+  geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(4 * position.count), 4));
+  geometry.setAttribute('skinWeight', new BufferAttribute(new Float32Array(4 * position.count).map((_, i) => +!(i % 4)), 4));
+  hip.name = 'pelvis';
+  body.add(hip).bind(new Skeleton([hip]));
+  const detail = createDetail([body]), eye = new PerspectiveCamera(), at = new Vector3(), centre = new Vector3(0, 1, 0);
+  await detail.ready;
+  detail.fit(.0009);
+  // The run of triangles that is drawn, each by its corners.
+  const run = (pass, ...given) => {
+    body['onBefore' + pass](...given);
+    const { drawRange: { start, count }, index: { array } } = geometry, list = Array.from(array.slice(start, start + count));
+    body['onAfter' + pass]();
+    assert.ok(geometry.index === index && !geometry.drawRange.start && geometry.drawRange.count === Infinity, 'and the mesh has its own list back');
+    return Array.from({ length: list.length / 3 }, (_, k) => list.slice(3 * k, 3 * k + 3));
+  };
+  let whole = null;
+  for (const [turn, from] of [[0, 0], [0, 2.5], [1.3, 0], [-2, 4]]) {
+    hip.rotation.y = turn;
+    eye.position.set(3 * Math.sin(from), 1.6, 3 * Math.cos(from));
+    for (const each of [body, eye]) each.updateMatrixWorld(true);
+    const drawn = run('Render', null, null, eye), nearer = triangle => triangle.reduce((sum, v) => sum + body.getVertexPosition(v, at).sub(centre).dot(eye.position), 0) > 0, half = drawn.length / 2;
+    const [first, last] = [drawn.slice(0, half), drawn.slice(half)].map(part => part.filter(nearer).length / part.length);
+    assert.ok(first > .75 && last < .25, `figure at ${turn}, camera at ${from}: ${first} of the first half and ${last} of the last lie on the near side`);
+    const names = drawn.map(String).sort();
+    assert.deepEqual(names, whole ??= names, 'the same triangles from every side');
+    assert.equal(new Set(names).size, names.length, 'each of them once');
+  }
+  const shade = run('Shadow').map(String);
+  assert.ok(shade.length < whole.length && new Set(shade).size === shade.length, 'shadows take each triangle once as well');
+  detail.dispose();
+});
+
+test('lashes lose rings before their curl shows, and each still reaches from its root to its tip', () => {
+  let made;
+  const curls = [2, 9], paths = curls.map((curl, i) => ({ knots: [new Vector3(i, 0, 0), new Vector3(i, .005, .001 * curl), new Vector3(i, .01, 0)], radius: () => 4e-5, stale: true })), errors = [1e-5, .0006, .0013, .01];
+  sweep(geometry => made = new Mesh(geometry), hairMaterial('Human_lash_fibres', '#000'), paths, 6, 3)();
+  const { position, normal } = made.geometry.attributes, lists = comb({ position: position.array, ...made.geometry.userData.strands }, errors), at = v => new Vector3().fromBufferAttribute(position, v), all = made.geometry.index;
+  const facing = new Triangle();
+  lists.forEach((list, l) => {
+    const kept = [...new Set(list)];
+    for (const [i] of paths.entries()) for (let ring = 0; ring <= 6; ring++) {
+      const v = 21 * i + 3 * ring;
+      assert.ok(ring % 6 || kept.includes(v), 'a root or a tip is missing');
+      const rings = kept.filter(k => k % 3 === 0 && Math.floor(k / 21) === i), next = rings.findIndex(k => k >= v), line = new Line3(at(rings[Math.max(0, next - 1)]), at(rings[Math.max(1, next)]));
+      const off = line.closestPointToPoint(at(v), true, new Vector3()).distanceTo(at(v));
+      assert.ok(off <= errors[l] + 1e-4, `${off} m off where ${errors[l]} are allowed`);
+    }
+    for (let k = 0; k < list.length; k += 3) {
+      facing.set(at(list[k]), at(list[k + 1]), at(list[k + 2]));
+      assert.ok(facing.getNormal(new Vector3()).dot(new Vector3().fromBufferAttribute(normal, list[k])) > 0, 'a side is turned inside out');
+    }
+  });
+  assert.ok(lists[0].length === all.count && lists[1].length < all.count && lists[2].length < lists[1].length && lists[3].length === all.count / 6, lists.map(list => list.length / 3).join());
+});
+
+test('teeth are drawn as soon as the lips are far enough apart to show them', () => {
+  const teeth = new Mesh(new SphereGeometry(.01, 16, 12), new MeshStandardMaterial({ name: 'Human_teeth' })), { index } = teeth.geometry, mouth = {}, detail = createDetail([teeth], mouth);
+  const drawn = (opening, metres) => {
+    mouth.opening = opening;
+    detail.fit(metres);
+    teeth.onBeforeRender();
+    const { count } = teeth.geometry.index;
+    teeth.onAfterRender();
+    assert.equal(teeth.geometry.index, index);
+    return count;
+  };
+  assert.deepEqual([drawn(undefined, .003), drawn(0, .003), drawn(1, .003), drawn(1, .001), drawn(9, .003)].map(count => count > 0), [true, false, false, true, true]);
 });
 
 test('the nearest become full figures as far as time allows, and make way when somebody else comes nearer', () => {
