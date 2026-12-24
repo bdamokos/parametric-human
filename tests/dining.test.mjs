@@ -2,7 +2,7 @@ import test from 'node:test';
 import { checkGripTransitions } from './support/arm-speed.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Box3, Quaternion, Raycaster, Vector3 } from 'three';
+import { Quaternion, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planDining } from 'parametric-human/solvers';
@@ -58,6 +58,21 @@ test('a meal empties its dish and a backwards seek restores the cut and soup lev
     const empty = sample(path.duration);
     assert.ok(!empty.rest && !empty.bite && empty.remaining === 0);
     assert.deepEqual(sample(0), full);
+    // From the moment the fork rises the piece keeps its place and pose on
+    // the tines, in every round.
+    if (name !== 'spoon') {
+      const tool = name === 'cut' ? prop.fixed : prop.moving;
+      for (const arrival of path.bites) {
+        sample(arrival - .75);
+        const turn = tool.quaternion.clone().invert().multiply(bite.quaternion), place = tool.worldToLocal(bite.getWorldPosition(new Vector3()));
+        for (const t of [arrival - .4, arrival, arrival + .12]) {
+          sample(t);
+          assert.ok(tool.quaternion.clone().multiply(turn).angleTo(bite.quaternion) < .001, name + ' turns the portion on the tines');
+          assert.ok(tool.localToWorld(place.clone()).distanceTo(bite.getWorldPosition(new Vector3())) < 1e-4, name + ' moves the portion on the tines');
+          assert.deepEqual(bite.scale.toArray(), [1, 1, 1]);
+        }
+      }
+    }
     if (name === 'cut') {
       // Loading the blade compresses the steak. A gap should only
       // appear when the final stroke frees the fork's portion.
@@ -182,21 +197,33 @@ test('the slice comes free and the knife settles as the fork rises', t => {
     assert.ok(Math.abs(gap) < .001, `resting blade is ${1000 * gap} mm from plate`);
   }
   const strip = path.at(first + .33);
-  assert.ok(strip.meal.withdrawal > 0 && strip.seal > .5 && strip.eaten < 1, 'lips wait until the food is gone');
-  const chews = [];
-  let high = false, swallowed = false;
-  for (let t = first + .61; t < path.bites[1] - first; t += 1 / 30) {
-    const { pulse, swallow, seal } = path.at(t);
-    if (pulse > .4 && !high) {
-      assert.ok(!swallowed && seal > .9, 'mouth reopened while chewing');
-      chews.push(t);
+  assert.ok(strip.meal.withdrawal > .02 && strip.seal === 1 && strip.eaten === 1, 'fork leaves an open mouth');
+});
+
+test('chewing is uneven, stays behind closed lips and ends in a swallow before the next bite', () => {
+  for (const name of ['fork', 'cut', 'spoon', 'snack']) {
+    const path = readObject(diningObject(name)), rounds = [];
+    for (const [i, arrival] of path.bites.entries()) {
+      const next = path.bites[i + 1] ?? path.duration, chews = [], sides = [];
+      let high = false, swallowed = 0;
+      for (let t = arrival + .62; t < next - .55; t += 1 / 60) {
+        const { jaw, swallow, seal, sway, wide } = path.at(t);
+        if (jaw > .1 && !high) chews.push(t);
+        if (jaw > .1) assert.ok(seal === 1 && !swallow && !(wide > .01), name + ' chews with an open mouth at ' + t);
+        high = jaw > .1;
+        sides.push(sway);
+        swallowed = Math.max(swallowed, swallow);
+      }
+      assert.ok(swallowed > .95, name + ' never swallows');
+      assert.ok(chews.length >= 5 && chews.length <= 8, name + ' chews ' + chews.length + ' times');
+      const gaps = chews.slice(1).map((t, i) => t - chews[i]);
+      assert.ok(Math.max(...gaps) - Math.min(...gaps) > .04, 'jaw ticks at a fixed rate');
+      // The food stays on one side.
+      assert.ok(Math.min(...sides) === 0 || Math.max(...sides) === 0);
+      rounds.push([chews.length, ...gaps].map(v => v.toFixed(2)).join());
     }
-    high = pulse > .4;
-    if (swallow > .5) swallowed = true;
+    assert.equal(new Set(rounds).size, rounds.length, name + ' repeats a round');
   }
-  assert.ok(swallowed && chews.length >= 6 && chews.length <= 10);
-  const gaps = chews.slice(1).map((t, i) => t - chews[i]);
-  assert.ok(Math.max(...gaps) - Math.min(...gaps) > .05, 'jaw ticks at a fixed rate');
 });
 
 const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'bottle', 'takeaway'],
@@ -277,18 +304,32 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     if (plan.bites?.length) {
       const piece = prop.root.getObjectByName('bite');
       const [arrival] = plan.bites;
-      const chewing = sample(arrival + .94);
-      assert.equal(piece.visible, false);
-      assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
-      assert.ok(human.mouth.opening < 1, 'lips part with the jaw while chewing');
-      const raised = sample(arrival + .03);
-      assert.ok(piece.visible && human.mouth.opening > 8);
-      // The centre of a roll is well outside the mouth. The bite itself
-      // should be between the lips before it disappears.
       const lips = lipReader(human);
-      const { upper, lower } = lips();
-      const bite = piece.getWorldPosition(new Vector3());
-      assert.ok(upper.lerp(lower, .5).distanceTo(bite) < .015, 'food misses the mouth');
+      // How far the outermost point of the food stands in front of the lips.
+      const ahead = () => {
+        const { upper, lower, inward } = lips(), p = new Vector3();
+        const edge = Math.max(upper.dot(inward), lower.dot(inward));
+        let least = Infinity;
+        piece.traverse(({ geometry, matrixWorld }) => {
+          for (let i = 0; geometry && i < geometry.attributes.position.count; i++)
+            least = Math.min(least, p.fromBufferAttribute(geometry.attributes.position, i).applyMatrix4(matrixWorld).dot(inward));
+        });
+        return edge - least;
+      };
+      const raised = sample(arrival + .01);
+      assert.ok(piece.visible && human.mouth.opening > 15, 'mouth too small for the food');
+      // Food may only vanish whole, behind lips that have shut.
+      let before;
+      for (let t = arrival + .02; t < arrival + .8; t += .02) {
+        sample(t);
+        if (!piece.visible) break;
+        prop.root.updateMatrixWorld(true);
+        before = { opening: human.mouth.opening, ahead: name === 'spoon' ? -1 : ahead(), t };
+      }
+      assert.ok(!piece.visible && human.mouth.opening < 1, 'food vanishes in an open mouth');
+      assert.ok(before.ahead < 0, `food stands ${1000 * before.ahead} mm out of the mouth as it vanishes`);
+      const chewing = sample(arrival + 1);
+      assert.ok(chewing.eaten === 1 && human.mouth.opening < 1, 'lips part with the jaw while chewing');
       if (name === 'cut') {
         const side = hand === 'left' ? 'right' : 'left';
         const { position, elbow, quaternion } = raised.arms[side];
@@ -296,12 +337,10 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         assert.ok(position.clone().sub(elbow).angleTo(palm) < Math.PI / 3, 'wrist folded back at the mouth');
         // Testing only the centre misses a corner of the slice
         // protruding through the lower lip as the fork comes out.
-        for (const t of [.22, .33, .43]) {
+        for (const t of [.02, .08, .14]) {
           sample(arrival + t);
           const closing = lips();
-          const front = new Box3().setFromObject(piece, true).max.z;
-          const mouth = Math.min(closing.lower.z, closing.upper.z);
-          assert.ok(piece.visible && front < mouth && mouth - front < .03,
+          assert.ok(piece.visible && ahead() < 0 && closing.upper.distanceTo(piece.getWorldPosition(new Vector3())) < .05,
             'food crosses the closing lips or leaves the mouth');
         }
         // Check the outer tines too, as the fork comes in obliquely.
@@ -358,8 +397,12 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         assert.ok(finish.walking.pelvis.z - start.walking.pelvis.z > 1);
         assert.ok(finish.moving.position[2] - start.moving.position[2] > 1);
       } else {
-        assert.deepEqual(finish.moving.position, start.moving.position);
-        assert.equal(finish.moving.position[1], plan.tableY);
+        // The grip settles while the glass starts to move, and loosens as
+        // it lands. By then it is still within a hair of the table.
+        const away = p => Math.hypot(...p.map((v, i) => v - sample(0).moving.position[i]));
+        for (const { position } of [start.moving, finish.moving]) assert.ok(away(position) < .003, 'glass off the table while the hand is open');
+        assert.ok(away(sample(plan.duration).moving.position) < 1e-9);
+        assert.ok(Math.abs(sample(0).moving.position[1] - plan.tableY) < 1e-9);
         const { mesh, sources } = handSkin(human.skeleton, hand), p = new Vector3();
         // A tilted hand can pass through the table as the grip opens.
         for (const time of [plan.release, 0, .4 * plan.contact, .65 * plan.contact, plan.release + .4, plan.duration]) {

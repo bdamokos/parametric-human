@@ -112,7 +112,7 @@ export function sipping(entry, move) {
   entry.mouth = { ...entry.mouth, swallow: larynx };
   entry.morphs = { ...entry.morphs, blink: .30 * ready + .25 * tip + .42 * swallow,
     jaw_open: .075 * rounded + .10 * receive, expr_lower_lip_depress: .10 * receive,
-    expr_lip_part: .12 * receive, expr_lip_funnel: .20 * rounded, expr_lip_pucker: .22 * rounded,
+    expr_lip_part: .12 * receive, expr_lip_funnel: .13 * rounded, expr_lip_pucker: .13 * rounded,
     expr_lip_seal: seal, expr_lip_press: .11 * rounded + .18 * swallow + .34 * pressed };
 }
 
