@@ -64,11 +64,24 @@ function held(given, { joints, fingers, body, bent, armShare, leaves }, asked) {
   return sides.length ? composeChannels(base, [{ frame: { joints: given.joints }, weight: name => /^(shoulder|elbow|wrist)_/.test(name) ? asked[name.at(-1)].controls : 0 }]) : base;
 }
 
+// Where a wrist target is from the middle of the figure, to its left (x) and
+// forward (z), in metres. One on a joint is taken where that joint is at rest,
+// which only a measured figure tells.
+function placeOf({ position, frame, over, share = 1 }, { x = 0, z = 0, yaw = 0 } = {}, places) {
+  if (!position) return null;
+  const [px, py, pz] = Array.isArray(position) ? position : [position.x, position.y, position.z];
+  const on = frame && places?.[frame], below = over && placeOf(over, { x, z, yaw }, places), dx = px - x, dz = pz - z;
+  if (frame && !on) return below;
+  const place = on ? { x: on[0] * px + on[4] * py + on[8] * pz + on[12], z: on[2] * px + on[6] * py + on[10] * pz + on[14] }
+    : { x: dx * cos(yaw) - dz * sin(yaw), z: dx * sin(yaw) + dz * cos(yaw) };
+  return below ? { x: below.x + share * (place.x - below.x), z: below.z + share * (place.z - below.z) } : place;
+}
+
 // How far the arms carry the body's centre of mass forward (z) and to the left
 // (x), in metres, how far they reach round to one side (turn, −1 to 1), and
 // how high each of them is raised (up, 0 to 1).
 // Segment masses and centres as shares of body mass and stature: Winter 2009.
-function armLoad({ joints = {}, armShare = {}, hands }, reference, root) {
+function armLoad({ joints = {}, armShare = {}, hands }, reference, root, places) {
   const load = { x: 0, z: 0, turn: 0, up: { l: 0, r: 0 } };
   for (const [side, name, sign] of [['l', 'left', 1], ['r', 'right', -1]]) {
     const shoulder = joints['shoulder_' + side], elbow = joints['elbow_' + side];
@@ -81,13 +94,11 @@ function armLoad({ joints = {}, armShare = {}, hands }, reference, root) {
     load.turn -= share * sign * sin(raise);
     load.up[side] = share * ease((Math.max(raise, open) - .3) / 1.2);
   }
-  // A wrist target says where the hand will be, in the world.
+  // A wrist target says where the hand will be, in the world or on a joint.
   for (const [side, name, sign] of [['l', 'left', 1], ['r', 'right', -1]]) {
-    const { position, weight = 1 } = hands?.['hand_' + side] ?? hands?.[name] ?? {};
-    if (!position || !weight) continue;
-    const [px, , pz] = Array.isArray(position) ? position : [position.x, position.y, position.z];
-    const { x = 0, z = 0, yaw = 0 } = root ?? {}, dx = px - x, dz = pz - z, share = weight * reference;
-    const ahead = clamp((dx * sin(yaw) + dz * cos(yaw)) / .6, -.5, 1), out = clamp((sign * (dx * cos(yaw) - dz * sin(yaw)) - .2) / .6, -.6, 1);
+    const target = hands?.['hand_' + side] ?? hands?.[name], { weight = 1 } = target ?? {}, place = target && weight && placeOf(target, root, places);
+    if (!place) continue;
+    const share = weight * reference, ahead = clamp(place.z / .6, -.5, 1), out = clamp((sign * place.x - .2) / .6, -.6, 1);
     load.z += share * .0173 * ahead;
     load.x += share * sign * .0173 * Math.max(0, out);
     load.turn -= share * sign * ahead;
@@ -229,7 +240,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
 
     // Raising an arm shifts the whole body, a moment before the arm gets there.
     // Hands at rest on the body were planned with it as it stands.
-    const arms = ahead => armLoad(mixer ? mixer.mix(t, { joints: given.joints, armShare: given.armShare, hands: given.hands }, layers, { ahead, wait }) : given, still, given.root);
+    const arms = ahead => armLoad(mixer ? mixer.mix(t, { joints: given.joints, armShare: given.armShare, hands: given.hands }, layers, { ahead, wait }) : given, still, given.root, legs.joints);
     const hips = arms(EARLY.hips), chest = arms(EARLY.chest);
     const sway = gain * (.34 * vary(92, .05, 1.6) - 60 * chest.x);
     const turn = 7 * chest.turn, away = 2.2 * (chest.up.r - chest.up.l);
