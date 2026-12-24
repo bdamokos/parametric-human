@@ -433,7 +433,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, hit = rays.cast(...at.map((x, k) => x + 1.2 * size * n[k] / l), ...n.map(x => -x / l), 3 * size, accept);
       return hit ? layerOf(hit.triangle) : layer;
     };
-    const own = (front, back) => [0, 1, 2].some(k => volume.solid[back + k * (back - front)]), clad = front => over.some(other => other !== volume && other.inside[front]) || !volume.cave[front] && worn?.[front] < seen;
+    const own = (front, back) => [0, 1, 2].some(k => volume.solid[back + k * (back - front)]), clad = front => others.some(other => other.layer !== 1 && other.inside[front]) || !volume.cave[front] && worn?.[front] < seen;
     // A back stays whole when only the hair on it hides it, as that swings to the
     // side. Where clothes hide something with nothing of its own beneath, such as
     // the way from a shirt out to the jacket over it, only a rim stays.
@@ -444,7 +444,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     };
     accept.layer = null;
     if (all) veil(mesh, (front, back, t) => {
-      if (zone?.[back] && (layer === 1 || own(front, back))) return layer === 1;
+      if (zone?.[back] && (layer === 1 || !clad(front))) return layer === 1;
       return others.some(({ inside }) => inside[front]) || !volume.cave[front] && all[front] < seen || volume.solid[back] && others.some(({ solid }) => solid[back]) && first(t) !== layer;
     }, stays);
     mesh.shows = new Uint8Array(mesh.position.length / 3).fill(layer);
