@@ -144,18 +144,20 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   after(() => human?.dispose());
 
   // Catches solvers that take a long nail through the palm or another finger.
-  test(file + ' keeps long nails out of the hand itself', async () => {
-    const { skeleton } = await figure(), deep = side => {
-      const skin = handSkin(skeleton, side);
-      return 1e3 * overlap(skin, skin.model.measure()).nails;
-    };
-    const { contacts } = solveHandshape(skeleton, 'left', 'pad_pinch');
+  const deep = side => {
+    const skin = handSkin(human.skeleton, side);
+    return 1e3 * overlap(skin, skin.model.measure()).nails;
+  };
+  test(file + ' pinches and grips without a long nail in the hand', async () => {
+    const { skeleton } = await figure(), { contacts } = solveHandshape(skeleton, 'left', 'pad_pinch');
     assert.ok(deep('left') < .5, `pinch: a nail sinks ${deep('left').toFixed(1)} mm into skin`);
     assert.ok(Math.abs(contacts[0].gap) < .001, 'the pads meet');
-    solveHandshape(skeleton, 'right', 'fist');
-    assert.ok(deep('right') < .5, `fist: a nail sinks ${deep('right').toFixed(1)} mm into skin`);
     solveFingerGrasp(skeleton, 'left', { type: 'cylinder', radius: .02 });
     assert.ok(deep('left') < .5, `cylinder: a nail sinks ${deep('left').toFixed(1)} mm into skin`);
+  });
+  test(file + ' makes a fist round its long nails', async () => {
+    solveHandshape((await figure()).skeleton, 'right', 'fist');
+    assert.ok(deep('right') < .5, `a nail sinks ${deep('right').toFixed(1)} mm into skin`);
   });
 
   // Catches a thumb or finger whose nail goes into the glass, or which misses the key because of it.
