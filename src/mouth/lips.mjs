@@ -215,6 +215,8 @@ export function solveLips(level, weights, jaw, maps) {
     for (let i = 0; i < points.length; i++) points[i] += raised * unit[i];
     sections(level);
   }
+  // How far the lips are apart before the teeth push them.
+  const met = level.fit.map((fit, j) => gapAt(level, j) + fit);
   // Pushes per column: [upper, lower] by [forward, up].
   const forward = [new Array(COLUMNS).fill(0), new Array(COLUMNS).fill(0)], up = [new Array(COLUMNS).fill(0), new Array(COLUMNS).fill(0)];
   // Undo the hinge of the jaw. It only turns about x.
@@ -272,7 +274,8 @@ export function solveLips(level, weights, jaw, maps) {
   const close = new Array(COLUMNS);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
-    let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap);
+    // Lips that met do not open by sliding past each other over the teeth.
+    let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap) * max(smooth(0, .5 * CLING, met[j]), smooth(0, .2, tuck));
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
