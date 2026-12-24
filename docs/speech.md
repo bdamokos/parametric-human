@@ -112,7 +112,7 @@ Clicks need no words around them. `readSpeech('ǀ ǀ', { format: 'ipa' })` is a 
 
 Sounds overlap in two ways.
 
-**Vowels, rounding and the jaw** are weighted averages over neighbouring sounds, after [Cohen and Massaro (1993)](https://link.springer.com/chapter/10.1007/978-4-431-66911-1_13). Sounds that leave the lips free, such as *t* and *k*, take the lip shape of the vowels around them. Rounding begins up to 0.2 s ahead. Short vowels open less. How far the mouth opens follows face captures of 12 people in [BEAT](https://arxiv.org/abs/2203.05297) (Liu et al., 2022) and the lips of ten French speakers measured by [Bonneau et al. (2009)](https://www.isca-archive.org/interspeech_2009/bonneau09_interspeech.pdf). On the average face, *a* opens about 13 mm in a word, *o* 4 mm and *ü* 2 mm. Rounded lips narrow to about 70% of their width in *u* and *sh* pushes them forward a little, more than most people do in quick speech, so that the eye catches it.
+**Vowels, rounding and the jaw** are weighted averages over neighbouring sounds, after [Cohen and Massaro (1993)](https://link.springer.com/chapter/10.1007/978-4-431-66911-1_13). Sounds that leave the lips free, such as *t* and *k*, take the lip shape of the vowels around them. Rounding begins up to 0.2 s ahead. Short vowels open less. A stressed one still opens before the lips close for a *p*, *b* or *m*, as in *job* and *temple*. How far the mouth opens follows face captures of 12 people in [BEAT](https://arxiv.org/abs/2203.05297) (Liu et al., 2022) and the lips of ten French speakers measured by [Bonneau et al. (2009)](https://www.isca-archive.org/interspeech_2009/bonneau09_interspeech.pdf). In the middle of a stressed vowel, the two bases open their lips about 15 mm for *a*, 8 mm for *o* and 5 mm for *ü*. Rounded lips narrow to about 75% of their width at rest in *u* and 85% in *sh*, more than most people do in quick speech, so that the eye catches it.
 
 **Contacts** are gestures of their own and never averaged. Lips close for *p*, *b* and *m*, the lower lip meets the teeth for *f* and *v*, the teeth come together for *s* and *sh*, and the tongue reaches its place. Each contact lasts at least 45 ms, longer than one frame at 24 frames a second. If two contacts would collide, they move apart by as little as possible. Lips part within a film frame of the [burst](#the-burst-of-p-b-and-m), at any tempo. They stay open for the middle of a neighbouring vowel, *s* or *sh*. The tongue has less time: in a short vowel between *t* and *n* its tip only dips. The [contact solver](mouth.md#contact) then closes the gap on the actual face, with its smile and its jaw opening. These are the articulation constraints of [JALI](https://dgp.toronto.edu/~elf/JALISIG16.pdf) (Edwards et al., 2016).
 
@@ -120,11 +120,11 @@ Sounds overlap in two ways.
 
 | Contact | At 1× | At 2× | At 3× |
 | --- | --- | --- | --- |
-| *p*, *b*, *m* that close in at least one frame | 130 of 130 | 146 of 146 | 102 of 102 |
-| Gap of lip and teeth in 95 % of *f*, *v* | up to 0.28 mm | up to 0.15 mm | up to 0.30 mm |
-| Widest gap in *f*, *v* | 0.54 mm | 0.78 mm | 0.50 mm |
+| *p*, *b*, *m* that close in at least one frame | 122 of 122 | 122 of 122 | 136 of 136 |
+| Gap of lip and teeth in 95 % of *f*, *v* | up to 0.03 mm | up to 0.03 mm | up to 0.01 mm |
+| Widest gap in *f*, *v* | 0.31 mm | 0.11 mm | 0.11 mm |
 
-The lips usually enter the teeth by 0.2 mm, and by 0.4 mm at most.
+The lips usually enter the teeth by 0.1 mm, and by 0.4 mm at most.
 
 `planSpeech(sounds, { effort })` sets how much the speaker articulates: `normal`, `clear`, `mumbled`, `loud` or `whispered`, or your own `{ jaw, lips, round, slow }`, each above 0 and up to 2, with 1 as normal. A `round` of 2 rounds the lips fully. Choose `clear` when viewers read the lips, as they do with a signing figure: neighbouring sounds blend less, vowels open wider, and *o*, *u*, *ü* and *sh* show their full rounding. Jaw and lips open about as much further as [Tang et al. (2015)](https://doi.org/10.1016/j.specom.2015.09.008) measured in English words spoken clearly. The rounding goes beyond that, to be easy to read. Contacts are complete in every mode. A sound may carry a `level` from 0 to 2 that scales its opening, for example from the loudness of the voice.
 
