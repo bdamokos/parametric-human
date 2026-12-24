@@ -174,7 +174,7 @@ draw(0);
 strapIn(pushchair, toddler);
 ```
 
-`strapIn` puts the five-point harness over the clothes of the rider as they sit, and the straps follow them from then on. Without a rider it lies on the seat again. The toddler leans back, sways with the pushchair and keeps the lower legs over the front of the seat. [Pushing](pushing.md) has the options of each call. Run the helper drivers of both figures afterwards.
+`strapIn` puts the five-point harness over the clothes of the rider as they sit, and the straps follow them from then on. The clothes give way to the seat: the back of a jacket stays in front of the backrest and its hem bunches on the seat. Without a rider it lies on the seat again. The toddler leans back, sways with the pushchair and keeps the lower legs over the front of the seat. [Pushing](pushing.md) has the options of each call. Run the helper drivers of both figures afterwards.
 
 ### Sitting
 
