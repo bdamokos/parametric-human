@@ -44,14 +44,14 @@ function sweep(path, stops, facing) {
 
 // One card with a single row of quads, toned like the cards of strandCards.
 // Each row is { centre, across, t }: V runs from the root to the tip and `t`
-// is how far along its guide chain the row sits.
-function strip(cards, random, lane, rows, guide = -1) {
+// is how far along its guide chain the row sits. `root` is the tone at the root.
+function strip(cards, random, lane, rows, guide = -1, root = .48) {
   const { positions, triangles, colors, uv, bind } = cards;
   const flip = random() < .5, warmth = .97 + .06 * random();
   const tone = 1.15 + .55 * random(), light = tau * random();
   rows.forEach(({ centre, across, t }, i) => {
     const start = positions.length / 3, s = i / (rows.length - 1);
-    const value = tone * (.48 + .52 * smoothstep(s, 0, .24)) * (1 + .06 * sin(7 * s + light));
+    const value = tone * lerp(root, 1, smoothstep(s, 0, .24)) * (1 + .06 * sin(7 * s + light));
     for (const u of [0, 1]) {
       positions.push(...centre.clone().addScaledVector(across, 2 * u - 1).toArray());
       bind.push(guide, guide < 0 ? 0 : t);
@@ -246,7 +246,7 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     const size = (low ? 1.1 : 1) * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare) * (mixed ? 1 - .45 * smoothstep(rise, .55, .9) : 1);
     const height = max(4 + .15 * size, reach * (body + (1 - body) * (.04 + (mixed ? .8 : .86) * rise)));
     // Towards the outline the tufts are thin, so that it ends in single hairs.
-    const lane = mixed && height > .8 * reach ? 2 + i % 2 : [0, 1, 1, 2, 2, 3][i % 6];
+    const lane = mixed && height > .8 * reach ? 3 : [0, 1, 1, 2, 2, 3][i % 6];
     if (reach < 7) continue;
     const p = place(fit, turn, t, height), normal = p.clone().sub(fit.centre).normalize();
     const side = normal.clone().cross(v(cos(spin), sin(spin) * .7, sin(spin))).normalize();
@@ -271,6 +271,19 @@ function haze(hair, fit, low, random, depth, count) {
     // A few separate hairs each: a denser one would stand there like a leaf.
     const half = (.3 + .25 * random()) * size;
     strip(hair.cards, random, i % 5 ? 3 : 2, [0, 1].map(s => ({ centre: p.clone().addScaledVector(axis, size * s), across: side.clone().multiplyScalar(half) })));
+  }
+}
+
+// Lifts what dips into the scalp clear of it, by a few millimetres at most: a card
+// that lies further in passes behind an ear.
+function clearScalp({ cards }, figure, fit, gap = 1.2) {
+  if (!cards) return;
+  const { at, inside } = scalpOf(figure, fit), { positions } = cards, p = v(0, 0, 0), d = v(0, 0, 0);
+  for (let i = 0; i < positions.length; i += 3) {
+    d.copy(p.fromArray(positions, i).sub(fit.centre)).divide(fit.radii).normalize();
+    if (inside(d) < -.06) continue;
+    const short = at(d, gap).distanceTo(fit.centre) - p.length();
+    if (short > 0 && short < 4) p.setLength(p.length() + short).add(fit.centre).toArray(positions, i);
   }
 }
 
@@ -577,13 +590,13 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
     const radial = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a)), across = course.clone().cross(radial).normalize().multiplyScalar(1.6 + 1.4 * random());
     strip(hair.cards, random, 3, (fine ? [0, .5, 1] : [0, 1]).map(s => ({
       t, centre: p.clone().addScaledVector(radial, .8 * girth(t) + out * sin(.5 * PI * s)).addScaledVector(course, along * s), across,
-    })), guide);
+    })), guide, .85);
   }
   // The end is a loose brush.
   for (const a of [phase, phase + PI / 2]) {
     const { p, course, normal, binormal } = at(1 - 1.6 * radius / length), long = 1.6 * radius + 7 + 7 * random();
     const across = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a)).multiplyScalar(.75 * radius);
-    strip(hair.cards, random, 1, [0, .5, 1].map(s => ({ t: 1, centre: p.clone().addScaledVector(course, long * s), across: across.clone().multiplyScalar(1 - .35 * s) })), guide);
+    strip(hair.cards, random, 1, [0, .5, 1].map(s => ({ t: 1, centre: p.clone().addScaledVector(course, long * s), across: across.clone().multiplyScalar(1 - .35 * s) })), guide, .9);
   }
   // The hair of its section lies flat on the scalp, turns in towards the middle
   // and winds up into the loc.
@@ -660,6 +673,7 @@ function locs(lengths, fit, low, random, body, figure) {
     });
     rope(lengths, low, random, section, path, length, radius, Math.floor((aside + PI) / tau * 13.999), fit.centre);
   }
+  clearScalp(lengths, figure, fit);
   lift(body, lengths, 3, body.chin - 20);
 }
 
@@ -821,7 +835,7 @@ function combAroundFrames(figure) {
 
 // A rounded afro. The outline is fullest above the ears and at the back of
 // the crown, and rises steeply from the hairline.
-const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
+const roundedAfro = defineStyle('afro', ({ crown, fit, low, figure }) => {
   function depth(turn, t) {
     const d = direction(turn, t);
     const angle = abs(MathUtils.euclideanModulo(turn + PI, tau) - PI);
@@ -835,6 +849,7 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
   });
   haze(crown, fit, low, generator(811), depth, 3000);
   coilyEdge(crown, fit, low, { count: 3900, depth: 32 });
+  clearScalp(crown, figure, fit);
 }, { ...coily, cards: (studio, low) => nap(studio, low, true) });
 
 const afro = {
@@ -867,11 +882,12 @@ const shortCurls = defineStyle('short_curls', ({ crown, fit, low, figure }) => {
   });
   for (const part of [crown, crown.cards]) if (part) settle(part.positions, figure, fit, low ? 5 : part.cards ? 2.5 : 1.2);
   coilyEdge(crown, fit, low, { count: 3000, depth: 15 });
+  clearScalp(crown, figure, fit);
 }, coily);
 
 // Larger, separate coils with their own weight: fuller at the sides, and
 // each one droops a little at the tip.
-const twistOut = defineStyle('twist_out', ({ crown, fit, low }) => {
+const twistOut = defineStyle('twist_out', ({ crown, fit, low, figure }) => {
   cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   coils(crown, fit, low, generator(227), {
     depth(turn, t) {
@@ -881,6 +897,7 @@ const twistOut = defineStyle('twist_out', ({ crown, fit, low }) => {
     count: 300, radius: 6, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .52, bands: 3, tufts: 2200, tuft: .85, mixed: .6, shade: .3, bed: .88,
   });
   coilyEdge(crown, fit, low, { count: 2400, depth: 30 });
+  clearScalp(crown, figure, fit);
 }, coily);
 
 const curlyBob = defineStyle('curly_bob', ({ crown, lengths, fit, low, figure }) => {

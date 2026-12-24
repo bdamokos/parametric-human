@@ -269,8 +269,9 @@ function cut(spec, levels) {
       // Hair that reaches a shoulder sweeps in front of it or behind, as far
       // as it must to pass. Where it cannot pass, it ends on the shoulder.
       const way = abs(angle) < 1.72 ? 1 : -1, blocked = (p, shift) => p.y < m.top(p.x, p.z + way * shift) + 24 + (spec.rigid ? 30 * smoothstep(-p.z, 20, 70) : 0);
-      const need = fall.map(p => {
-        for (let shift = 0; shift <= (falls ? 84 : 0); shift += 6) if (!blocked(p, shift)) return shift;
+      // At the back even a short cut lies over the slope of the neck.
+      const most = falls ? 84 : abs(angle) > 2.2 ? 36 : 0, need = fall.map(p => {
+        for (let shift = 0; shift <= most; shift += 6) if (!blocked(p, shift)) return shift;
         return Infinity;
       });
       const stop = need.indexOf(Infinity);
@@ -305,7 +306,7 @@ function cut(spec, levels) {
       if (facing && !tucked) temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, ...fine });
-      if (stray) fibres(lengths, low, path, lean, key, random, steps, { lanes: [3, 2, 3], half: 4, reach: 1.4 * width, room: fan, rise: surface, lift: 3, drift: 2, from: .34, to: .45, over: feather, calm: free, ...stray });
+      if (stray) fibres(lengths, low, path, lean, key, random, steps, { lanes: [3, 2, 3], half: 4, reach: 1.4 * width, room: fan, rise: surface, lift: 1.8, drift: 1.2, from: .34, to: .45, over: feather, calm: free, ...stray });
     }
 
     // The parting runs from behind the hairline to the back of the crown.

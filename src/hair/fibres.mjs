@@ -23,7 +23,7 @@ const tau = PI * 2;
 export const structures = {
   straight: { hairs: [150, 96, 30, 6], bundles: [9, 7, 5, 6], coil: 0, swing: 0, phase: 1, bend: .05, aspect: 26 },
   curly: { hairs: [110, 70, 24, 6], bundles: [6, 5, 4, 6], coil: 6, swing: .15, phase: .86, bend: .05, aspect: 9 },
-  coily: { hairs: [92, 62, 26, 9], bundles: [9, 7, 6, 9], coil: 10, swing: .14, phase: .3, bend: .09, aspect: 4, wild: .4, fan: 1 },
+  coily: { hairs: [92, 62, 26, 9], bundles: [9, 7, 6, 9], coil: 8, swing: .14, phase: .06, bend: .12, aspect: 4, wild: .7, fan: 1 },
   matted: { hairs: [230, 130, 34, 12], bundles: [14, 10, 8, 12], coil: 5, swing: .1, phase: .1, bend: .2, aspect: 5 },
 };
 
@@ -50,7 +50,7 @@ export function bundle(kind, lane) {
     const x = (random() + random() - 1), z = random(), own = tau * random(), step = lerp(own, clump.phase, lock) ;
     const reach = swing * (.65 + .7 * random()), lean = bend * (random() - .5) * (stray ? 2.4 : .6), kink = tau * random();
     // Staggered roots: a card that starts on top of others shows no edge.
-    const start = .24 * random() ** 1.3, end = clamp(clump.end * (1 - .3 * fan * clump.x ** 2) - (stray ? .26 : lerp(.16, .5, fan)) * random() ** 1.5, lerp(.5, .3, fan), 1);
+    const start = .24 * random() ** 1.3, end = clamp(clump.end * (1 - .3 * fan * clump.x ** 2) - (stray ? .26 : lerp(.16, .62, fan)) * random() ** 1.5, lerp(.5, .24, fan), 1);
     // Loose hairs are finer. Darker, lower hairs give the bundle its depth.
     const radius = (loose ? .8 : 1) * (.0068 + .0052 * random());
     const tone = .66 + .2 * clump.tone + .26 * random() - .2 * (1 - z), warm = lerp(...WARMTH, random());
