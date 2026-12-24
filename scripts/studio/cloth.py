@@ -282,7 +282,7 @@ def simulate(sheet, hold, firm, tight, ties, fabric, steps, options):
     cloth.tension_damping = cloth.compression_damping = 15
     cloth.shear_damping, cloth.bending_damping = 10, options.get('settle', 2)
     cloth.vertex_group_mass, cloth.pin_stiffness = 'hold', options.get('pin', 5)
-    cloth.vertex_group_bending, cloth.bending_stiffness_max = 'firm', options.get('firm', 30)*fabric['bend']
+    cloth.vertex_group_bending, cloth.bending_stiffness_max = 'firm', options.get('firm', 60)*fabric['bend']
     cloth.rest_shape_key, cloth.shrink_min = rest, -options.get('ease', 0)
     touch.use_collision, touch.distance_min, touch.collision_quality = True, options.get('gap', .003), 3
     touch.vertex_group_object_collisions = 'tight'
@@ -296,7 +296,7 @@ def simulate(sheet, hold, firm, tight, ties, fabric, steps, options):
     return out.reshape(-1, 3).astype(np.float64)
 
 
-def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=40, **options):
+def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=60, **options):
     """Move the clothes in `parts` to where they hang.
 
     Each part has a `garment` it belongs to, a `textile`, `position`, `normal`,
@@ -330,7 +330,7 @@ def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=40, **op
         # A narrow leg would pull itself over the rim of a boot and into it.
         hold = np.maximum(made['hold'], against(start, shoes))
         hung = simulate((start, made['cut'], faces), hold, made['firm'], made['still'] == 1, made['ties'], fabric, steps, options)
-        hung = closed(xyz, xyz+evened(hung-xyz, faces, options.get('even', 4)), made['ties'])
+        hung = closed(xyz, xyz+evened(hung-xyz, faces, options.get('even', 6)), made['ties'])
         made['lay'](hung)
         waiting.remove(name)
         for part, at in zip(parts, worn):

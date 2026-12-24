@@ -69,3 +69,57 @@ test('cloth keeps its cut, folds, rests on the body and covers boots and what it
   assert.ok(covered > .98, 'only ' + covered + ' of the patch is still under the coat');
   assert.equal(left, 0, 'nothing of the simulation stays in the scene');
 });
+
+const seam = `
+import json, sys
+studio, out = sys.argv[-2:]
+sys.path.insert(0, studio)
+import numpy as np
+import film
+
+def piece(material, low, high, tilt, **layers):
+    a, z = (at.ravel() for at in np.meshgrid(np.linspace(0, 2, 9), (low, high)))
+    normal = np.stack((np.sin(a), -np.cos(a), np.full(len(a), tilt)), 1)
+    i = np.arange(8)
+    shape = dict(position=np.stack((.2*np.sin(a), -.2*np.cos(a), z), 1).astype(np.float32), normal=(normal/np.linalg.norm(normal, axis=1)[:, None]).astype(np.float32),
+                 faces=np.concatenate((np.stack((i, i+1, i+10), 1), np.stack((i, i+10, i+9), 1))), layers=dict(layers))
+    return dict(garment='shirt', material=material), dict(name='Garment_top', alpha=dict(mode='opaque')), shape, {}
+
+plain, trimmed = piece(3, 0, .1, .6), piece(4, .1, .2, 0, metalness=np.ones((18, 1), np.float32))
+shoe = piece(5, .2, .3, 0)
+shoe[0]['garment'] = 'boot'
+parts = film.joined([plain, trimmed, shoe])
+shape = parts[0][2]
+film.refine(shape, film.Sight(.001), .3, 1e9)
+data = film.build('shirt', shape)
+place = film.welded(shape['position'])
+edges = np.sort(place[shape['faces'][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)], 1)
+_, back, uses = np.unique(edges, axis=0, return_inverse=True, return_counts=True)
+high = np.zeros(place.max()+1)
+high[place] = shape['position'][:, 2]
+rim = edges[uses[back.ravel()] == 1]
+middle = high[rim].mean(1)
+index = np.empty(len(data.polygons), np.int32)
+data.polygons.foreach_get('material_index', index)
+level = shape['position'][shape['faces']][:, :, 2].mean(1)
+metal = shape['layers']['metalness'][:, 0]
+result = dict(parts=len(parts), split=len(shape['faces']) > 32, open=int(((middle > .06) & (middle < .14)).sum()), sorted=bool(((level > .1) == (index == 1)).all()),
+              materials=[mesh['material'] for mesh, _ in shape['pieces']], metal=[float(metal[shape['layers']['piece'][:, 0] == k].mean()) for k in (0, 1)])
+with open(out, 'w') as file:
+    json.dump(result, file)
+`;
+
+test('the pieces of a garment close at their seams and keep their materials', needsBlender, async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'seam-')), out = join(folder, 'result.json');
+  t.after(() => rm(folder, { recursive: true }));
+  runBlender(seam, [studio, out], { label: 'seam' });
+  const { parts, split, open, sorted, materials, metal } = JSON.parse(await readFile(out, 'utf8'));
+  assert.equal(parts, 2, 'the boot stays by itself');
+  assert.ok(split, 'the curved shirt is divided');
+  // Two pieces with normals of their own bulge and divide differently, and the
+  // shirt opens at the waist.
+  assert.equal(open, 0, open + ' edges of the seam have cloth on one side only');
+  assert.deepEqual(materials, [3, 4]);
+  assert.ok(sorted, 'each piece is drawn in its own material');
+  assert.deepEqual(metal, [0, 1], 'an attribute of one piece is empty on the other');
+});

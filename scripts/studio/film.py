@@ -396,7 +396,11 @@ def build(name, shape, weld=False):
     data.polygons.foreach_set('loop_start', np.arange(0, faces.size, 3, dtype=np.int32))
     data.update(calc_edges=True)
     data.shade_smooth()
+    if 'piece' in shape['layers']:
+        data.polygons.foreach_set('material_index', shape['layers']['piece'][corners[:, 0], 0].astype(np.int32))
     for key, values in shape['layers'].items():
+        if key == 'piece':
+            continue
         if key.startswith('uv'):
             data.uv_layers.new(name=key).uv.foreach_set('vector', values[corners.ravel()].ravel())
             continue
@@ -851,22 +855,33 @@ def combed(name, part, spec, tools, limit, width, sight):
 
 
 def joined(parts):
-    """The pieces of a garment that share a material in one mesh. The light has
-    to pass over the seam between them, and both sides are divided alike."""
-    out, first = [], {}
+    """Every garment in one mesh, whatever materials its pieces have. The light
+    passes over a seam between them, and both sides are divided alike."""
+    out, garments = [], {}
     for part in parts:
-        mesh, _, shape, _ = part
-        key = str([mesh.get(name) for name in ('garment', 'material', 'tint', 'displacement', 'casts_shadow')]+[(name, values.shape[1]) for name, values in shape['layers'].items()])
-        if not mesh.get('garment') or key not in first:
-            first[key] = shape
+        mesh, spec, shape, _ = part
+        key = str([mesh.get('garment'), mesh.get('casts_shadow'), spec['name'], spec.get('extras', {}).get('textile'), *(spec.get(name) for name in ('flat', 'overlay', 'role')), spec['alpha']['mode']])
+        shape['pieces'], count = [(mesh, spec)], len(shape['position'])
+        if not mesh.get('garment'):
             out.append(part)
             continue
-        whole = first[key]
-        whole['faces'] = np.concatenate([whole['faces'], shape['faces']+len(whole['position'])])
+        shape['layers']['piece'] = np.zeros((count, 1), np.float32)
+        if key not in garments:
+            garments[key] = shape
+            out.append(part)
+            continue
+        whole = garments[key]
+        sizes = len(whole['position']), count
+        shape['layers']['piece'] += len(whole['pieces'])
+        whole['pieces'] += shape['pieces']
+        whole['faces'] = np.concatenate([whole['faces'], shape['faces']+sizes[0]])
         for name in ('position', 'normal'):
             whole[name] = np.concatenate([whole[name], shape[name]])
-        for name, values in shape['layers'].items():
-            whole['layers'][name] = np.concatenate([whole['layers'][name], values])
+        sides, whole['layers'] = (whole['layers'], shape['layers']), {}
+        for name in dict.fromkeys([*sides[0], *sides[1]]):
+            width = next(side[name].shape[1] for side in sides if name in side)
+            # What one piece has no use for is white paint or nothing on it.
+            whole['layers'][name] = np.concatenate([side[name] if name in side else np.full((size, width), name == 'paint', np.float32) for side, size in zip(sides, sizes)])
     return out
 
 
@@ -1005,10 +1020,13 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
     for i, (mesh, spec, shape, entry) in enumerate(parts):
         if i in replaced or not len(shape['faces']):
             continue
-        key = mesh['material'], str(mesh.get('tint')), str(mesh.get('displacement')), 'skinZone' in shape['layers']
-        if key not in materials:
-            materials[key] = Surface(folder, spec, level, pixel, mesh.get('tint'), mesh.get('displacement'), 'skinZone' in shape['layers'])
-        surface, role = materials[key], spec.get('role')
+        surfaces, role = [], spec.get('role')
+        for piece, own in shape['pieces']:
+            key = piece['material'], str(piece.get('tint')), str(piece.get('displacement')), 'skinZone' in shape['layers']
+            if key not in materials:
+                materials[key] = Surface(folder, own, level, pixel, piece.get('tint'), piece.get('displacement'), 'skinZone' in shape['layers'])
+            surfaces.append(materials[key])
+        surface, moves = surfaces[0], any(one.moves for one in surfaces)
         if spec.get('overlay'):
             shape['position'] = shape['position']+.00012*shape['normal']
         solid = not spec.get('flat') and spec['alpha']['mode'] == 'opaque'
@@ -1029,14 +1047,15 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
             shape['layers']['soft'] = soft['normal']
             true_normals(shape)
         if solid and spec['name'] not in under:
-            refine(shape, sight, level['sag'], 2.2 if surface.moves else None)
+            refine(shape, sight, level['sag'], 2.2 if moves else None)
         if 'soft' in shape['layers']:
             soft = shape['layers'].pop('soft')
             shape['normal'] = soft/np.linalg.norm(soft, axis=1, keepdims=True).clip(1e-9)
         if spec['name'] in under:
             shape['position'] = sunk(shape, skin)
-        data = build(mesh['name'] or spec['name'], shape, weld=surface.moves)
-        data.materials.append(surface.material)
+        data = build(mesh['name'] or spec['name'], shape, weld=moves)
+        for one in surfaces:
+            data.materials.append(one.material)
         obj = show(bpy.data.objects.new(data.name, data))
         if mesh.get('casts_shadow') is False:
             obj.visible_shadow = False
