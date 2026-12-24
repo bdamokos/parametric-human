@@ -14,7 +14,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 | Subpath | Exports |
 | --- | --- |
-| `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
+| `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `nailTemplate`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
 | `parametric-human/solvers` | `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `planSitToStand`, `evaluateSitToStandPose`, `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta`, `BONE_PIN`, `walkDuration`, `plateauSpeed` |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
@@ -159,6 +159,7 @@ Pass `library` or `registry` in the options to override the default parts or fam
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |
+| `nails` | [Length, shape, polish, pictures and wear](docs/hands.md#nails) of the fingernails, for all or by name: `{ length: 4, color: { all: '#e8c9bd', ring: '#7d1f2d' }, chips: .3 }` |
 | `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
 | `asymmetry` | `{ seed, face, shoulders, head, smile, stance }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
 | `wardrobe`, `hair`, `accessories` | [Library parts](#library) |
