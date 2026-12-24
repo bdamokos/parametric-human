@@ -85,8 +85,43 @@ class Tailor:
             # A few sections with even steps between them, so the seam has no kinks.
             levels = np.linspace(top-drop, top+rise, 4)
             y, wide, deep = (np.interp(z, levels, v) for v in np.transpose([self.neck_section(level) for level in levels]))
-            return np.column_stack((np.sin(angle)*(wide+gap), y-np.cos(angle)*(deep+gap), z))
+            oval = np.column_stack((np.sin(angle)*(wide+gap), y-np.cos(angle)*(deep+gap), z))
+            oval[:, :2] += self.round_neck(oval, .6*gap, .010*self.size)
+            return oval
         return ring
+
+    def round_neck(self, ring, gap, most):
+        """How far to widen a closed ring where the skin of the neck would come through, in x and y. A neck is no oval."""
+        k, middle = self.size, np.array([0, ring[:, 1].mean()])
+        out = ring[:, :2]-middle
+        far = np.linalg.norm(out, axis=1)
+        out /= far[:, None]
+        flat, need = self.neck[:, :2]-middle, np.zeros(len(ring))
+        for i, (way, r, z) in enumerate(zip(out, far, ring[:, 2])):
+            along = flat @ way
+            near = (abs(self.neck[:, 2]-z) < .006*k) & (abs(flat @ [-way[1], way[0]]) < .10*r+.003*k) & (along > 0)
+            # What stands out much further is the chin or the jaw. The collar ends below it.
+            near &= along < r+most
+            need[i] = max(0, along[near].max()+gap-r) if near.any() else 0
+        wide = np.max([np.roll(need, j) for j in range(-2, 3)], axis=0)
+        for _ in range(10):
+            wide = .5*wide+.25*(np.roll(wide, 1)+np.roll(wide, -1))
+        return out*wide[:, None]
+
+    def under_chin(self, ring, way, length):
+        """Share of its height that a collar on this ring can have before it meets the chin."""
+        k, middle = self.size, np.array([0, ring[:, 1].mean()])
+        flat, share = self.neck[:, :2]-middle, np.ones(len(ring))
+        for i, p in enumerate(ring):
+            r = np.linalg.norm(p[:2]-middle)
+            out = (p[:2]-middle)/r
+            over = (flat @ out > r-.002*k) & (abs(flat @ [-out[1], out[0]]) < .008*k) & (self.neck[:, 2] > p[2]-.004*k)
+            if over.any():
+                share[i] = np.clip((self.neck[over, 2].min()-.002*k-p[2])/(length*way[2]), .35, 1)
+        share = np.min([np.roll(share, j) for j in range(-2, 3)], axis=0)
+        for _ in range(14):
+            share = .5*share+.25*(np.roll(share, 1)+np.roll(share, -1))
+        return share[:, None]
 
     def yoke(self, side, ease):
         """The slope from the neck to the point of the shoulder, over the end of the collarbone."""
@@ -164,7 +199,9 @@ class Tailor:
         k = self.size
         s, weights = self.upper(ease=(.033, .032, (.018, .036), (.008, .030), (.006, .026), .007), sleeve=(.008, .013, .012), hem=self.h['hip']-.030*k,
                                 quilt=.0060, collar=.034, cuffs='band', seed=101, gap=.013)
-        z = np.linspace(self.h['hip']-.045*k, self.collar_height()+.014*k, 64)
+        p = np.array(s.p)
+        front = p[(abs(p[:, 0]) < .012*k) & (p[:, 1] < self.neck_section(self.collar_height())[0]), 2].max()
+        z = np.linspace(self.h['hip']-.045*k, min(front-.003*k, self.collar_height()+.014*k), 64)
         self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0055*k, .0020*k, 'trim')
 
     def upper(self, *, ease=(.027, .025, (.012, .027), (.003, .020), (.002, .017), .004), sleeve=(.003, .008, .009), hem=None, flare=None,
@@ -327,11 +364,19 @@ class Tailor:
             even = .5*even+.25*(np.roll(even, 1, axis=0)+np.roll(even, -1, axis=0))
         away = even/np.linalg.norm(even, axis=1, keepdims=True)
         fields = {name: s.field(name)[ids] for name in ('s', 'side', 'v')}
+        tall, room = 1, np.zeros((len(ids), 2))
+        if ring == 'neck':
+            # One width for the whole band, so that its rim stands straight.
+            tall = self.under_chin(edge, way, length)
+            rows = [centre+even+np.outer(level, way)+t*length*tall*way-inwards*away for t in (.45, .9)]
+            room = max((self.round_neck(row, .002*self.size, .007*self.size) for row in rows), key=lambda push: np.linalg.norm(push, axis=1).sum())
         previous, flip = ids, self.outward(s, ring)
         for t, inn in ((.04, .5), (.12, .9), (.45, 1.), (.88, 1.), (1., 1.25), (1., 1.7), (.8, 2.), (0., 2.), (-.2 if ring == 'hem' else -.9, 2.)):
             mix = min(1, 3*t) if inn < 1 else 1
             base = centre+lerp(radial, even, mix)+np.outer(level, way)
-            new = s.add(base+t*length*way-inn*inwards*away, **fields)
+            band = base+t*length*tall*way-inn*inwards*away
+            band[:, :2] += np.clip(2*t, 0, 1)*room
+            new = s.add(band, **fields)
             s.strip(previous, new, slot, flip=not flip, panel='rib_'+ring)
             previous = new
 
