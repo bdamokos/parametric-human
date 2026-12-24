@@ -1,0 +1,304 @@
+import test from 'node:test';
+import { checkGripTransitions } from './support/arm-speed.mjs';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { Quaternion, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { planDining } from 'parametric-human/solvers';
+import { diningObject } from 'parametric-human/props/dining';
+import { createObjectProp } from 'parametric-human/props/objects';
+import { handSkin } from '../src/shared/hand-contact.mjs';
+import { lipReader } from '../src/solvers/rim.mjs';
+import { readObject } from '../src/solvers/object-motion.mjs';
+import { partDistance } from '../src/solvers/part-distance.mjs';
+import { coarseThumbGap, objectContact } from './support/object-contact.mjs';
+import { cover } from './support/cover.mjs';
+
+test('fingers follow the rounded edges of the mug and cutlery handles', t => {
+  for (const [name, id] of [['mug', 'loop'], ['cut', 'pin_shaft'], ['cut', 'shaft']]) {
+    const object = diningObject(name), prop = createObjectProp(object);
+    t.after(() => prop.dispose());
+    const part = object.parts.find(p => p.id === id), mesh = prop.root.getObjectByName(id);
+    // Both the vertices and the contact surface in the handle's local frame.
+    const outside = partDistance([{ ...part, center: [0, 0, 0], yaw: 0 }]), v = new Vector3();
+    assert.ok(outside(part.half).gap > .001, id + ' has an invisible square corner');
+    const { position } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i);
+      assert.ok(Math.abs(outside(v.toArray()).gap) < .0001, id + ' grip surface differs from the mesh');
+    }
+  }
+});
+
+const folder = process.env.HUMAN_BASES;
+
+test('a misspelled height cannot place the drink on a default table', () => {
+  assert.throws(() => planDining(null, diningObject('glass'), { tableHeight: .7 }), /tableHeight.*seatY.*tableY/);
+});
+
+test('a meal empties its dish and a backwards seek restores the cut and soup level', t => {
+  for (const name of ['cut', 'fork', 'spoon']) {
+    const object = diningObject(name), path = readObject(object);
+    const prop = createObjectProp(object, { segments: 12 });
+    t.after(() => prop.dispose());
+    const rest = prop.root.getObjectByName('remaining'), bite = prop.root.getObjectByName('bite');
+    const pose = ({ offset, rotation }) => ({ position: offset.toArray(), rotation: rotation.toArray() });
+    const sample = seconds => {
+      const move = path.at(seconds);
+      prop.apply({ moving: pose(move), fixed: pose(move.support ?? move), meal: { ...move.meal, table: [0, 0, 0] }, eaten: move.eaten });
+      return { rest: rest.visible, bite: bite.visible, height: rest.position.y, pieces: rest.children.filter(p => p.visible).length,
+        x: bite.position.x, remaining: move.meal.remaining };
+    };
+    const full = sample(0);
+    const [first, second] = path.bites;
+    const next = sample(second);
+    assert.ok(next.bite && next.rest && next.remaining < full.remaining);
+    assert.ok(name === 'spoon' ? next.height < full.height : next.pieces < full.pieces);
+    const empty = sample(path.duration);
+    assert.ok(!empty.rest && !empty.bite && empty.remaining === 0);
+    assert.deepEqual(sample(0), full);
+    if (name === 'cut') {
+      const cut = sample(object.motion.seconds + .34);
+      assert.ok(cut.bite && cut.x > full.x && cut.remaining === full.remaining);
+      // The points curve down into the portion, clear of the plate.
+      const tine = prop.fixed.getObjectByName('pin_tine1');
+      const tip = new Vector3().fromBufferAttribute(tine.geometry.attributes.position, 0);
+      const height = tine.localToWorld(tip).y;
+      assert.ok(height < prop.fixed.position.y, 'tines curl away from the food');
+      assert.ok(height > .007, 'fork pierces the plate');
+      // Cutting leaves the grill marks flat. From the moment the fork
+      // rises they keep the same orientation relative to its handle.
+      const relative = () => prop.fixed.quaternion.clone().invert().multiply(bite.quaternion);
+      const pierced = relative();
+      const centre = prop.fixed.worldToLocal(bite.getWorldPosition(new Vector3()));
+      sample(object.motion.seconds + .55);
+      assert.ok(bite.quaternion.angleTo(new Quaternion()) < .01, 'portion turns on the plate');
+      sample(first);
+      assert.ok(relative().angleTo(pierced) < .01, 'portion turns on the tines');
+      assert.ok(prop.fixed.localToWorld(centre).distanceTo(bite.getWorldPosition(new Vector3())) < .001,
+        'portion slides on the tines');
+    }
+    assert.ok(sample(first).bite);
+    assert.deepEqual(sample(second), next);
+  }
+});
+
+test('a full glass lifts more slowly and returns on a lower arc', () => {
+  const glass = diningObject('glass');
+  const path = readObject(glass, 'left');
+  const less = diningObject('glass');
+  less.parts[0].liquid.fill = .5;
+  less.motion.after = .42;
+  less.massKg -= .1;
+  assert.ok(glass.parts[0].liquid.fill > less.parts[0].liquid.fill, 'another glass drained with this one');
+  const light = readObject(less, 'left');
+  // Compare the two paths at the same progress between table and lips,
+  // independent of the duration of a sip.
+  function half(p, back) {
+    let a = 0, b = p.duration / 2;
+    for (let i = 0; i < 16; i++) {
+      const t = (a + b) / 2;
+      if (p.at(back ? p.duration - t : t).approach < .5) a = t;
+      else b = t;
+    }
+    return { elapsed: b, offset: p.at(back ? p.duration - b : b).offset };
+  }
+  const up = half(path, false), down = half(path, true);
+  assert.ok(up.elapsed > half(light, false).elapsed, 'lift ignores load');
+  assert.ok(up.offset.y - down.offset.y > .01, 'set-down retraces the lift');
+});
+
+const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'bottle', 'takeaway'],
+  family: ['male', 'female'], hand: ['left', 'right'], mode: ['standing', 'seated'] }, {
+  fixed: [
+    { name: 'cut', mode: 'seated', family: 'female', hand: 'left' },
+    { name: 'mug', mode: 'seated', family: 'male', hand: 'right' },
+    { name: 'spoon', mode: 'seated', family: 'male', hand: 'right' },
+    { name: 'fork', mode: 'standing', family: 'female', hand: 'left' },
+    { name: 'takeaway', mode: 'walking' }, { name: 'bottle', mode: 'walking' },
+    { name: 'cut', mode: 'seated', family: 'male', hand: 'right' },
+  ],
+});
+
+if (folder) for (const { name, family, hand, mode } of cases) {
+  test(mode + ' with ' + name + ' keeps the working end and its holder together (' + hand + ')', async t => {
+    const broad = name === 'spoon' || (name === 'fork' && mode === 'standing');
+    const figure = broad ? { level: 'live', build: 'broad', proportions: { hand: 1.08 } }
+      : name === 'cut' && hand === 'right' ? { level: 'live', build: 'athletic', proportions: { hand: 1.08 } }
+      : { level: { name: 'crowd', body: 'full' } };
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
+      ...figure, wardrobe: ['long_sleeve', 'trousers'],
+    });
+    t.after(() => human.dispose());
+    const object = diningObject(name, hand);
+    // A mug described handle first still stands on its base.
+    if (name === 'mug') object.parts.reverse();
+    const plan = planDining(human, object, { hand, mode });
+    checkGripTransitions(human, plan);
+    const prop = createObjectProp(object);
+    t.after(() => prop.dispose());
+    const sample = time => {
+      const frame = plan.sample(time);
+      prop.apply(frame);
+      for (const [side, { part, open }] of Object.entries(frame.hands)) {
+        const gaps = objectContact(human, side, object.parts, frame);
+        for (const [id, digits] of Object.entries(gaps)) {
+          for (const [d, gap] of Object.entries(digits))
+            assert.ok(gap > -.001, `${side} ${d} in ${id} by ${-gap} at ${time}`);
+        }
+        if (!open && name === 'mug') {
+          assert.ok(gaps.handle.thumb < .001, 'thumb misses the upper rail');
+          assert.ok(gaps.loop.index < .001 && gaps.loop.middle < .001, 'fingers off the mug handle');
+          continue;
+        }
+        const carrying = part === 'pin_shaft' ? ['thumb', 'index', 'middle', 'ring'] : ['thumb', 'index'];
+        if (!open) for (const d of carrying)
+          assert.ok(Math.abs(gaps[part][d]) < .001, `${side} ${d} off ${part}`);
+      }
+      return frame;
+    };
+    const middle = (plan.contact + plan.release) / 2;
+    const frame = sample(middle);
+    if (name === 'mug') {
+      // Contact on the outside alone cannot carry the mug by its handle.
+      const { mesh, sources, region } = handSkin(human.skeleton, hand);
+      const post = object.parts.find(p => p.id === 'loop');
+      const origin = new Vector3().fromArray(frame.moving.position);
+      const inverse = new Quaternion().fromArray(frame.moving.rotation).invert();
+      const p = new Vector3(), inside = new Set();
+      for (const [i, id] of sources.entries()) {
+        mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld).sub(origin).applyQuaternion(inverse);
+        if (Math.abs(p.y - post.center[1]) < post.half[1] && Math.abs(p.z) < post.half[2]
+          && Math.abs(p.x) < Math.abs(post.center[0]) - post.half[0] - .003) inside.add(region[i]);
+      }
+      assert.ok(inside.has(1) && inside.has(2), 'index and middle must hook through the handle');
+    }
+    if (object.motion.type === 'cut') {
+      const front = sample(.6).moving.position, back = sample(1).moving.position;
+      assert.ok(Math.abs(front[2] - back[2]) > .035);
+      const cutting = sample(1.2);
+      assert.ok(cutting.fixed.position[1] > plan.tableY && cutting.fixed.position[1] < plan.tableY + .02);
+      assert.ok(cutting.fixed.position[0] !== cutting.moving.position[0]);
+    }
+    if (plan.bites?.length) {
+      const piece = prop.root.getObjectByName('bite');
+      const [arrival] = plan.bites;
+      const chewing = sample(arrival + .94);
+      assert.equal(piece.visible, false);
+      assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
+      const raised = sample(arrival + .03);
+      assert.ok(piece.visible && human.mouth.opening > 8);
+      // The centre of a roll is well outside the mouth. The bite itself
+      // should be between the lips before it disappears.
+      const lips = lipReader(human);
+      const { upper, lower } = lips();
+      const bite = piece.getWorldPosition(new Vector3());
+      assert.ok(upper.lerp(lower, .5).distanceTo(bite) < .015, 'food misses the mouth');
+      if (name === 'cut') {
+        const side = hand === 'left' ? 'right' : 'left';
+        const { position, elbow, quaternion } = raised.arms[side];
+        const palm = handSkin(human.skeleton, side).model.palm.along.clone().applyQuaternion(quaternion);
+        assert.ok(position.clone().sub(elbow).angleTo(palm) < Math.PI / 3, 'wrist folded back at the mouth');
+        sample(arrival + .43);
+        const closing = lips();
+        assert.ok(piece.visible && piece.getWorldPosition(bite).distanceTo(closing.upper.lerp(closing.lower, .5)) < .015,
+          'retreating fork takes the bite away from the mouth');
+        // Check the outer tines too, as the fork comes in obliquely.
+        const points = prop.fixed.children.filter(p => p.name.startsWith('pin_tine'));
+        assert.ok(points.length);
+        for (const t of [arrival - .32, arrival + .48, arrival + .61, arrival + .80]) {
+          sample(t);
+          const { lower } = lips();
+          for (const tine of points) {
+            const tip = new Vector3().fromBufferAttribute(tine.geometry.attributes.position, 0);
+            assert.ok(tine.localToWorld(tip).z > lower.z, 'tines cross the chin at ' + t);
+          }
+        }
+      }
+      if (name === 'spoon') {
+        const nearest = coarseThumbGap(human, hand, object.parts.find(p => p.id === 'shaft'), raised.moving);
+        assert.ok(Math.abs(nearest) < .001, 'coarse thumb to spoon gap ' + nearest);
+      }
+      if (name === 'fork' || name === 'spoon') {
+        // The wrist can reach its sideways limit on the way down even
+        // when the grip is exact at both the mouth and the plate.
+        for (let t = arrival; t < plan.release; t += .08) {
+          if (sample(t).approach === 0) break;
+        }
+      }
+    } else {
+      assert.equal(frame.approach, 1);
+      const { shoulder, elbow } = frame.arms[hand];
+      assert.ok(shoulder.y - elbow.y > .05, 'elbow at shoulder height while drinking');
+      const part = object.parts.find(p => p.id === object.motion.rim);
+      const inverse = new Quaternion().fromArray(frame.moving.rotation).invert();
+      const centre = new Vector3().fromArray(frame.moving.position);
+      const offset = new Vector3().fromArray(part.center);
+      const face = human.lod[0].find(m => m.material.name === 'Human_skin');
+      const chart = face.geometry.attributes.uv1, p = new Vector3();
+      let lip = Infinity, clearance = Infinity;
+      for (let i = 0; i < chart.count; i++) {
+        const x = 4 * (chart.getX(i) - .5), y = 4 * (chart.getY(i) - .5), r = Math.hypot(x, y);
+        if (r < .95 || r > 2.3) continue;
+        face.getVertexPosition(i, p).applyMatrix4(face.matrixWorld).sub(centre).applyQuaternion(inverse).sub(offset);
+        const radial = Math.hypot(p.x, p.z) - part.radius;
+        if (r < 1.15 && y > 0) lip = Math.min(lip, Math.hypot(radial, p.y - part.height / 2));
+        if (r > 1.2) clearance = Math.min(clearance, Math.max(radial, Math.abs(p.y) - part.height / 2));
+      }
+      assert.ok(lip < .001, 'rim misses lower lip');
+      assert.ok(clearance > 0, 'vessel meets face beyond the lips');
+      if (name === 'mug') {
+        sample(plan.contact - .16);
+        sample(plan.release + .16);
+      }
+      const start = sample(plan.contact), finish = sample(plan.release);
+      assert.ok(finish.fill < start.fill);
+      if (mode === 'walking') {
+        assert.ok(finish.walking.pelvis.z - start.walking.pelvis.z > 1);
+        assert.ok(finish.moving.position[2] - start.moving.position[2] > 1);
+      } else {
+        assert.deepEqual(finish.moving.position, start.moving.position);
+        assert.equal(finish.moving.position[1], plan.tableY);
+        const { mesh, sources } = handSkin(human.skeleton, hand), p = new Vector3();
+        // A tilted hand can pass through the table as the grip opens.
+        for (const time of [plan.release, 0, .4 * plan.contact, .65 * plan.contact, plan.release + .4, plan.duration]) {
+          sample(time);
+          let height = Infinity;
+          for (const i of sources) {
+            mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+            height = Math.min(height, p.y - plan.tableY);
+          }
+          assert.ok(height >= -.001, 'hand through the tabletop');
+          if (time === 0 || time === plan.duration) assert.ok(height < .001, 'hand above the table at rest');
+        }
+      }
+    }
+    assert.deepEqual(sample(middle).moving, frame.moving);
+    if (name === 'glass') {
+      // The far rim can hit the nose just as the first edge reaches the
+      // mouth, before the head tilts back for the last sip.
+      const last = structuredClone(object);
+      last.parts[0].liquid.fill = .2;
+      last.motion.after = .11;
+      last.motion.tiltDeg = 81.1;
+      const sip = planDining(human, last, { hand, mode });
+      const face = human.lod[0].find(m => m.material.name === 'Human_skin');
+      const { uv1, skinIndex } = face.geometry.attributes;
+      const head = human.skeleton.bones.indexOf(human.bones.head);
+      const outside = partDistance(last.parts), p = new Vector3();
+      for (const t of readObject(last, hand).checkpoints.slice(2, 5)) {
+        const { moving } = sip.sample(sip.contact + t);
+        const inverse = new Quaternion().fromArray(moving.rotation).invert();
+        const centre = new Vector3().fromArray(moving.position);
+        let clearance = Infinity;
+        for (let i = 0; i < skinIndex.count; i++) {
+          if (skinIndex.getX(i) !== head || Math.hypot(uv1.getX(i) - .5, uv1.getY(i) - .5) <= .3) continue;
+          face.getVertexPosition(i, p).applyMatrix4(face.matrixWorld).sub(centre).applyQuaternion(inverse);
+          clearance = Math.min(clearance, outside(p.toArray()).gap);
+        }
+        assert.ok(clearance > 0 && Number.isFinite(clearance), 'nearly empty glass hits face at ' + t);
+      }
+    }
+  });
+}

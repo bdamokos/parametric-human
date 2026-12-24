@@ -12,6 +12,7 @@ import { accessoryCatalog } from '../../src/accessories.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
 import { crossingTest, firstCrossing } from './clearance.mjs';
 import { cover, seed } from './cover.mjs';
+import { check } from './known.mjs';
 import { syntheticHuman } from './synthetic.mjs';
 import { workOf } from './work.mjs';
 
@@ -89,7 +90,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
       }
     }
   });
-  for (const file of bases) test(file + ' hair ' + ids.join(', ') + ' clears the posed skin at both LODs', async () => {
+  for (const file of bases) test(file + ' hair ' + ids.join(', ') + ' clears the posed skin at both LODs', async t => {
     const base = await loadHuman(join(folder, file));
     const pairs = [['id', 'hat'], ['id', 'identity']];
     for (const { id, hat, identity } of cover({ id: ids, hat: [null, ...hats], identity: tried }, { pairs })) {
@@ -99,7 +100,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
         for (const [level, meshes] of human.lod.entries()) {
           human.setLOD(level);
           const hit = firstCrossing([skinOf(meshes)], hairMeshes(meshes));
-          if (hit) assert.fail([id, hit.meshB.name, 'crosses skin at', hit.point.toArray().map(v => v.toFixed(4)), name, JSON.stringify(identity), hat].join(' '));
+          await check(t, !hit, hit && [id, hit.meshB.name, 'crosses skin at', hit.point.toArray().map(v => v.toFixed(4)), name, JSON.stringify(identity), hat].join(' '));
         }
       }
       human.dispose();
@@ -115,15 +116,16 @@ const accessoryMeshes = human => human.lod.flat().filter(m => m.material.name.st
 // All but `id` are optional. `sockets` defaults to every socket of the part,
 // `touch` is a pattern of material names that may cross the skin by design
 // (an ear post), `hair` a style to wear with it, `wardrobes` the outfits to
-// try and `inPoses` the poses from the list above.
-export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised', 'seated'] } = {}) {
+// try and `inPoses` the poses from the list above. `note` tells suites of the
+// same parts apart by name.
+export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised', 'seated'], note = '' } = {}) {
   const label = entries.map(entry => entry.id).join(', ');
   const picks = entries.flatMap(({ id, sockets, options }) =>
     (sockets ?? library.accessories.get(id).sockets).map(socket => ({ id, socket, ...options })));
   // The same pieces in another hairstyle or outfit attach the same way.
   const same = JSON.stringify(picks), seen = attached.has(same);
   attached.add(same);
-  if (!seen) test('accessories ' + label + ' attach to their sockets and dispose', () => {
+  if (!seen) test('accessories ' + label + note + ' attach to their sockets and dispose', () => {
     for (const { id } of entries) {
       const entry = accessoryCatalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family && entry.shot, id + ' needs a catalog entry');
@@ -159,7 +161,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
     human.dispose();
     assert.equal(released, owned.size);
   });
-  for (const file of bases) test(file + ' accessories ' + label + ' clear skin and clothes in every pose', async () => {
+  for (const file of bases) test(file + ' accessories ' + label + note + ' clear skin and clothes in every pose', async t => {
     const base = await loadHuman(join(folder, file));
     // Everything worn with the same outfit and hair goes on one figure.
     const groups = new Map();
@@ -182,7 +184,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
             // Nose pads follow the detailed skin, not the coarse one.
             if (level && mesh.material.name.endsWith('_pads')) continue;
             const hit = crosses([mesh]);
-            if (hit) assert.fail([mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, outfit, JSON.stringify(identity)].join(' '));
+            await check(t, !hit, hit && [mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, outfit, JSON.stringify(identity)].join(' '));
           }
         }
       }

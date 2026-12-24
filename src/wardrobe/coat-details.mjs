@@ -22,8 +22,10 @@ export function forepart(peak, sx) {
   const turn = [[0, .0012], ...frontTurn.slice(1, 7)];
   const width = peak ? .158 * sx : .032 + .071 * sx;
   const count = Math.ceil((width - .020) / .008);
-  for (let i = 1; i <= count; i++) {
-    const t = i / count;
+  // Three times as fine where the worked buttonhole opens in a curve.
+  const fine = peak ? 0 : Math.ceil(.026 / (width - .020) * count);
+  for (let i = 1; i <= count + 2 * fine; i++) {
+    const t = (i < 3 * fine ? i / 3 : i - 2 * fine) / count;
     turn.push([lerp(.020, width, t), lerp(.00285, .00125, MathUtils.smoothstep(t, .40, 1))]);
   }
   return turn;
