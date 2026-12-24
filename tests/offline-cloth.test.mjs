@@ -38,7 +38,7 @@ patch['normal'] = np.where(np.arange(len(patch['normal']))[:, None] % 2, patch['
 # As uneven as anything worn. An exact cylinder has no side to fold to.
 at = coat['position']
 at[:, :2] *= 1+.01*np.sin(3*np.arctan2(at[:, :1], -at[:, 1:2])+40*at[:, 2:])
-cloth.hang([coat, patch], (pillar[0], pillar[2]), shoes=[(boot[0], boot[2])], floor=0)
+cloth.hang([coat, patch], (pillar[0], pillar[2]), shoes=[(boot[0], boot[2])], floor=0, steps=40)
 x, f = coat['position'].astype(float), coat['faces']
 f = f[:len(f)//2]  # The half of the triangles whose second edge runs down the coat.
 f = f[(x[f, 2] > .3).all(1)]  # Clear of the boot, where it stays as it was put on.
