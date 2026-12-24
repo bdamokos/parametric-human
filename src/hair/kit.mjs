@@ -284,8 +284,8 @@ export const outline = [
   [1.66, .04], [1.86, -.1], [1.97, -.38], [2.1, -.58],
   [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
-// A child's hair grows further down at the temples, in one round line.
-const round = [[0, .43], [.44, .43], [.68, .36], [.88, .24], [1.01, .17], ...outline.slice(5)];
+// A child's hair grows further down at the forehead and temples, in one round line.
+const round = [[0, .40], [.44, .38], [.68, .30], [.88, .18], [1.01, .07], ...outline.slice(5)];
 export function elevation(angle, along = outline) {
   const a = Math.min(angle, tau - angle);
   const k = along.findIndex(([end]) => a <= end);

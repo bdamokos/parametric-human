@@ -102,6 +102,10 @@ LIP_RED = .55, .9  # of an adult's, at 2 and at 13 years
 # A small round face needs less of an adult's smile, or its cheeks bulge beside
 # the mouth. Shares at 2, 13 and 18 years.
 SMILE = .4, .75, 1
+# The jaw targets are made for an adult. On the short jaw of a child they would turn it
+# up to 47 degrees and push the chin into the collar. These shares, at 2 and 13 years, keep
+# it at the 30 degrees of an adult.
+JAW = .64, .84
 
 
 def soften(age):
@@ -138,6 +142,8 @@ def build(age, out, *, assets, quality, outfits):
     source.place(joints['head']['head'], heights['chin']*work, {s: joints['hand_'+s]['head'] for s in 'lr'})
     ctx.rest = source.rest
     ctx.expression = shapes.expression_targets(source, [n for n in CONTRACT['targets']['expression'] if n not in (*lips.TARGETS, 'expr_laugh')])
+    for name in ('jaw_open', 'expr_jaw_drop'):
+        ctx.expression[name] *= float(np.interp(float(age), (2, 13), JAW))
     hands.sculpt(source, ctx.rest)
     oral.prepare(ctx)
     ctx.rest, ctx.expression, ctx.eyes = lids.seat(source, ctx.rest, ctx.expression, family)
