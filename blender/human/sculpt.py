@@ -29,9 +29,9 @@ PARTS = {
     'cheek': ((24, 44, -44, -26), (2.6, 6.4, 2.7), (2.8, 9.3, 3.9)),
     'side of the cheek': ((48, 62, -50, -20), (2, 2.8, 1.2), (2.2, 3.7, 1.6)),
     'bridge': ((0, 6, -20, 0), (0, .1, 0), (0, .4, .1)),
-    'wing of the nose': ((10, 16, -44, -34), (.7, 2, -.7), (1.3, 4, -.9)),
+    'wing of the nose': ((10, 16, -44, -34), (.3, 2, -.7), (.7, 4, -.9)),
     'fold, top': ((16, 22, -48, -38), (3.1, 5.2, -2.2), (3.8, 7.5, -3)),
-    'fold, middle': ((22, 30, -58, -48), (5, 8.3, -5), (5, 9.6, -7)),
+    'fold, middle': ((22, 30, -58, -48), (5, 8, -3.6), (5.2, 9.2, -4.8)),
     'chin': ((0, 12, -92, -80), (0, 3, .2), None),
     'side of the chin': ((16, 28, -90, -76), (1.5, 4.5, -1), (3, 4, 0)),
     'jaw line': ((40, 55, -85, -60), (1.1, 2.1, .7), (1.4, 2.8, .9)),
@@ -229,7 +229,7 @@ class Sculptor:
         size = np.where(low, k, {'smile': .45*outer, 'laugh': .7+.4*outer}[pose])*self.opening()
         wide = abs(self.x-face.eye)
         # Higher over the middle of the eye, so the lid makes an arch.
-        move = t*(size*(1.25-.5*smooth(3, 12, wide)))[:, None]
+        move = t*(size*(1.32-.66*smooth(3, 12, wide)))[:, None]
         r = np.hypot(self.y, self.z)
         z = self.z+move[:, 2]
         slide = -np.sqrt((r*r-z*z).clip(1))-self.y
@@ -266,7 +266,7 @@ class Sculptor:
         curve = np.where(off < 5, .075, .03)*young
         # The skin between nose and lip is flat, and so is the way from lid to cheek.
         lip = smooth(1, -2, off)*smooth(38, 30, self.face.d)*(self.face.up > .1)*(self.z < -40*H)*(self.front > .3)
-        lid = smooth(-5*H, -7*H, self.z)*smooth(-22*H, -15*H, self.z)*smooth(9*H, 15*H, self.x)*smooth(58*H, 48*H, self.x)
+        lid = smooth(-5*H, -7*H, self.z)*smooth(-22*H, -15*H, self.z)*smooth(14*H, 21*H, self.x)*smooth(58*H, 48*H, self.x)
         curve = np.where(lid > cheek, .012, np.where(lip > cheek, .008, curve))
         return curve, np.maximum(np.maximum(.9*cheek*young, .92*lip), .9*lid)*skin
 
@@ -326,8 +326,8 @@ class Sculptor:
                     parts.append((ids, total-own, 3.))
         curve, count = self.round()
         shape = -count[:, None]*(2*(curve*self.area)[:, None]*face.normal+self.bend(face.p+base))
-        crease = np.exp(-(self.off/(1.8*H))**2)*smooth(0, .15, self.along)*smooth(1, .65, self.along)*self.skin
-        soft = 1-.96*crease*smooth(.6, 1.05, H)
+        crease = np.exp(-(self.off/(2.2*H))**2)*smooth(0, .15, self.along)*smooth(1, .72, self.along)*self.skin
+        soft = 1-.88*crease*smooth(.6, 1.05, H)
         u = self.solve(given, hold, parts, shape, soft)+base
         return self.even_sides(self.clear(self.even_sides(u), pose))
 
