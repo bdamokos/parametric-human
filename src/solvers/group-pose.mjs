@@ -12,7 +12,7 @@ import { restlessnessOf } from './standing.mjs';
 import { trackAt } from './track.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
 
-const { abs, cos, max, min, sin, tan } = Math;
+const { abs, cos, hypot, max, min, sin, tan } = Math;
 const up = new Vector3(0, 1, 0), spine = ['spine_01', 'spine_02', 'spine_03'], neck = { neck_01: .45, head: .55 };
 
 // Turn a bone and all it carries about an axis of the world, in degrees.
@@ -78,6 +78,31 @@ function swing(bone, from, to) {
   axis.crossVectors(from, to);
   const l = axis.length();
   if (l > 1e-9) turn(bone, axis.divideScalar(l), Math.atan2(l, from.dot(to)) / DEG);
+}
+
+// Between two people the hands of each stay on their own half, however close
+// they stand. From the last few centimetres on they are held back more and more.
+const HAND = .17, SOFT = .05;
+const beyond = x => x < -SOFT ? 0 : x > SOFT ? x : (x + SOFT) ** 2 / (4 * SOFT);
+function ownHalf({ bones }, people, i, t, { x, z }, hands) {
+  const near = people.flatMap((track, j) => {
+    const other = j !== i && trackAt(track, t), dx = other && other.x - x, dz = other && other.z - z, d = hypot(dx, dz);
+    return other && d < 1.6 ? [{ nx: dx / d, nz: dz / d, half: d / 2 }] : [];
+  });
+  const kept = goal => {
+    if (!goal.position) return goal;
+    const { position, fingerDir, frame, over } = goal, joint = frame && bones[frame].matrixWorld;
+    const at = new Vector3(...position), tip = new Vector3(...fingerDir ?? [0, 0, 0]);
+    if (joint) (at.applyMatrix4(joint), tip.transformDirection(joint));
+    for (const { nx, nz, half } of near) {
+      const out = nx * (at.x - x) + nz * (at.z - z), back = beyond(out + HAND * max(0, nx * tip.x + nz * tip.z) - half);
+      at.x -= nx * back;
+      at.z -= nz * back;
+    }
+    if (joint) at.applyMatrix4(new Matrix4().copy(joint).invert());
+    return { ...goal, position: at.toArray(), ...over && { over: kept(over) } };
+  };
+  return Object.fromEntries(Object.entries(hands).map(([side, goal]) => [side, kept(goal)]));
 }
 
 // The arms while they are away from rest. Stays that follow each other closely
@@ -155,8 +180,12 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
     if (!at) return null;
     said?.place(at);
     const frame = draw(t, state), { turned } = at;
-    wrists = frame.pose?.hands ?? {};
-    if (!turned) return { at, frame };
+    const keep = () => {
+      if (frame.pose?.hands) frame.pose = { ...frame.pose, hands: (wrists = ownHalf(human, plan.people, i, t, at, frame.pose.hands)) };
+      else wrists = {};
+      return { at, frame };
+    };
+    if (!turned) return keep();
     const { head, trunk, free, ahead: way, lean, tilt } = turned, { yaw } = at;
     // Hands on wheels keep the shoulders where they are.
     const held = outline.rides || track.person.support || outline.grips, round = held ? 0 : trunk, bent = held ? 0 : calm * lean;
@@ -178,7 +207,7 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
       turn(bones[name], ahead, -share * calm * tilt);
     }
     if (round && frame.walking) solveArmClearance(human.skeleton, { swing: 1 });
-    return { at, frame };
+    return keep();
   };
   const arms = said?.spans.length ? reaches(human, said.spans, stand, () => wrists) : null;
   function drawAt(t, state) {
@@ -192,7 +221,7 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
     if (human.look && free > 0) {
       const there = looksAt !== null && trackAt(plan.people[looksAt], t);
       bones.eye_l.getWorldPosition(middle).add(bones.eye_r.getWorldPosition(new Vector3())).multiplyScalar(.5);
-      const far = there ? Math.hypot(there.x - middle.x, there.z - middle.z) : 2, angle = yaw - look[0] * DEG;
+      const far = there ? hypot(there.x - middle.x, there.z - middle.z) : 2, angle = yaw - look[0] * DEG;
       const target = new Vector3(middle.x - far * sin(angle), middle.y - far * tan(look[1] * DEG), middle.z + far * cos(angle));
       frame.gaze = human.look({ eyes: frame.pose?.eyes, gaze: { target, weight: free, headWeight: 0 } }).gaze;
       human.updateOptics?.(human.state?.pose ?? frame.pose ?? {}, frame.gaze);

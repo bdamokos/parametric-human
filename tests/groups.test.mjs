@@ -146,18 +146,21 @@ test('listeners are no statues', () => {
   human.dispose();
 });
 
-test('hands go where a gesture has them', () => {
+test('hands go where a gesture has them, on their own half', () => {
   const human = assembleHuman(syntheticHuman());
   human.setPose({ surfaceY: 0 });
   const turns = [{ speaker: 0, at: 1, until: 5 }], words = ['This', 'is', 'how', 'it', 'goes'].map((word, k) => ({ word, start: .7 * k, end: .7 * k + .5, stress: k % 2 ? 0 : 1 }));
-  const conversation = { id: 'a', plan: planConversation({ participants: [{ id: 'a', hand: 'r', rate: 40 }, { id: 'b' }], turns: [{ speaker: 'a', at: 1, words }], seed: 3 }) };
-  const person = describeWalker(human, measureOutline(human)), plan = planGroup({ people: [1, 2].map(seed => ({ ...person, seed })), turns, duration: 8, seed: 1 });
+  const conversation = { id: 'a', plan: planConversation({ participants: [{ id: 'a', hand: 'r', rate: 40, size: 1.5 }, { id: 'b' }], turns: [{ speaker: 'a', at: 1, words }], seed: 3 }) };
+  const person = describeWalker(human, measureOutline(human)), plan = planGroup({ people: [1, 2].map(seed => ({ ...person, seed })), turns, relation: 'close', duration: 8, seed: 1 });
   const draw = createGroupActor(human, plan, 0, { conversation, standing: planStanding(human, { seed: 2, uses: ['clasp'] }) });
   let full = 0;
   for (let t = 1; t < 5; t += .1) for (const [name, { position, frame, weight = 1 }] of Object.entries(draw(t).pose.hands ?? {})) if (weight > .99) {
     const goal = new Vector3(...position).applyMatrix4(human.bones[frame].matrixWorld), off = human.bones[name].getWorldPosition(new Vector3()).distanceTo(goal);
     assert.ok(off < .03, `the hand is ${off.toFixed(2)} m from its gesture at ${t.toFixed(1)} s`);
     full++;
+    const [own, other] = plan.people.map(track => trackAt(track, t)), dx = other.x - own.x, dz = other.z - own.z, tip = human.bones[name.replace('hand', 'middle_03')].getWorldPosition(new Vector3());
+    const past = ((tip.x - own.x) * dx + (tip.z - own.z) * dz) / Math.hypot(dx, dz) - Math.hypot(dx, dz) / 2;
+    assert.ok(past < .03, `a hand is ${past.toFixed(2)} m past the middle at ${t.toFixed(1)} s`);
   }
   assert.ok(full > 2, 'nobody gestured');
   human.dispose();
