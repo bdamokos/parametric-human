@@ -21,8 +21,9 @@ const swing = .0065;
 // Pressed over a lap, cloth takes up a little more.
 const lie = .0015;
 const chord = .008;
-// Room between a skirt and the coat that lies on it.
-const spare = .007;
+// Room between a skirt and the coat that lies on it, and how much of that the
+// legs may not take when they push the skirt out.
+const spare = .007, kept = .004;
 // On the lap what is up to the thin measure behind the face keeps its spacing,
 // and the rest is pressed flat. An upper front clears the one beneath by the
 // tight measure.
@@ -1264,7 +1265,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
       }
       const most = new Float32Array(size).fill(reach);
       for (const i of laid) {
-        const slack = Math.max(0, left(placed[3 * i], placed[3 * i + 1], placed[3 * i + 2], way) - tight);
+        const slack = Math.max(0, left(placed[3 * i], placed[3 * i + 1], placed[3 * i + 2], way) - kept);
         for (let k = slots * i; k < slots * (i + 1); k++) if (share[k] > .1 && slack < most[near[k]]) most[near[k]] = slack;
       }
       return most;
