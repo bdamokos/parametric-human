@@ -14,6 +14,7 @@ import { evening } from './wardrobe/evening.mjs';
 import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
+import { bared, slim } from './wardrobe/cuff-rest.mjs';
 import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, waist } from './wardrobe/patterns.mjs';
 
 function garment(slot, color, pattern, trim) {
@@ -33,7 +34,7 @@ function garment(slot, color, pattern, trim) {
       const restore = [], fits = [[], []], arms = [[], []];
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
-        const { cover, underBelt, atCollar, settle } = pattern(figure, body, options, recipe);
+        const { cover, underBelt, atCollar, settle, reserve = () => 0 } = pattern(figure, body, options, recipe);
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
         const { geometry, depth, inset } = cutGarment(body, cover, { thickness: .008, ease });
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88);
@@ -41,10 +42,11 @@ function garment(slot, color, pattern, trim) {
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
-        const covered = i => (depth[i] > 0 && !atCollar?.[i]) || underBelt?.[i];
+        const covered = i => (depth[i] > reserve(i) && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
           tuck: i => Math.max(0, Math.min(depth[i] * .5, .015)),
         }));
+        slim(body, i => reserve(i) && depth[i]);
       }
       return {
         update() { for (const fit of fits.flat()) fit.update(); },
@@ -90,7 +92,7 @@ function bottom(full) {
 function top(full, jacket = false) {
   return (figure, body, { sleeve }) => {
     const onArm = armTest(figure, body), chin = headTest(figure, body);
-    const length = full ? limbLength(figure, 'lowerarm_', 'hand_', .83)
+    const length = full ? limbLength(figure, 'lowerarm_', 'hand_', jacket ? .97 : .95)
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
     const hem = waist(figure), neck = worldPoint(figure.bones.neck_01);
     // A cap sleeve ends inside the armpit, where skin of the arm and of the
@@ -121,7 +123,7 @@ function top(full, jacket = false) {
       atCollar[i] = depth <= .006;
       return Math.min(p.y - hem, depth, end);
     }
-    return { cover, atCollar, settle: !jacket };
+    return { cover, atCollar, settle: !jacket, reserve: i => full && onArm(i) ? bared : 0 };
   };
 }
 
