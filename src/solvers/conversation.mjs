@@ -1,3 +1,4 @@
+import { expectOptions } from '../shared/options.mjs';
 import { GESTURE_FORMS, handShare, planHands, sampleHand, spanAt } from './conversation-gesture.mjs';
 import { conversationEase, finiteTime, lastAt, randomOf, turnTiming, unit } from './conversation-timing.mjs';
 import { planFacialExpression, sampleFacialExpression } from './facial-expression.mjs';
@@ -21,6 +22,7 @@ function point(value) {
 }
 
 function participant(input, seed) {
+  expectOptions(input, ['id', 'eye', 'mark', 'hand', 'occupied', 'countFrom', 'rate', 'size', 'responsive', 'rest'], 'field of a participant');
   const { id, eye, mark, occupied = [], countFrom = 'thumb', rest } = input;
   if (typeof id !== 'string' || !id) throw new TypeError('Expected a participant id');
   if (!occupied.every(side => SIDES.includes(side))) throw new RangeError('Expected occupied sides l or r');
@@ -77,6 +79,7 @@ function stage(person, floor, members, opening, front) {
 }
 
 function readCue(cue, turn, at) {
+  expectOptions(cue, ['kind', 't', 'hand', 'style', 'count', 'target'], 'field of a cue');
   const { kind, hand, style, count } = cue, t = at + finiteTime(cue.t);
   if (!KINDS.has(kind)) throw new RangeError('Unknown conversation gesture ' + kind);
   if (hand !== undefined && !SIDES.includes(hand)) throw new RangeError('Expected cue hand l or r');
@@ -87,6 +90,7 @@ function readCue(cue, turn, at) {
 }
 
 function readTurn(input, members) {
+  expectOptions(input, ['speaker', 'at', 'addressee', 'reactions', 'cues', 'speech', 'words', 'prosody', 'pauses'], 'field of a turn');
   const { speaker, at = 0, reactions = {} } = input;
   if (!members.has(speaker)) throw new RangeError('Unknown speaker ' + speaker);
   let addressee = input.addressee;
@@ -352,7 +356,9 @@ function planBlinks(person, floor, from, to, seed) {
 }
 
 /** Plan a finite dialogue. The plan is plain data with absolute scene times. */
-export function planConversation({ participants, turns, seed = 0, opening = 110, front = 0 }) {
+export function planConversation(options) {
+  expectOptions(options, ['participants', 'turns', 'seed', 'opening', 'front'], 'option for a conversation');
+  const { participants, turns, seed = 0, opening = 110, front = 0 } = options;
   if (!participants?.length || !turns?.length) throw new RangeError('Expected conversation participants and turns');
   if (!Number.isFinite(front) || !Number.isFinite(opening) || opening < 90 || opening > 180) {
     throw new RangeError('Expected a finite stage front and an opening in [90, 180] degrees');

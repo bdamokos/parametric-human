@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
+import { expectOptions } from '../shared/options.mjs';
 import { sampleHand } from './conversation-gesture.mjs';
 import { sampleConversation } from './conversation.mjs';
 import { conversationEase, lastAt } from './conversation-timing.mjs';
@@ -176,7 +177,9 @@ function openSpans(spans, side, quiet) {
  * frames to idle.sample or mixer.mix. Keep held props in the same mixer.
  * `quiet: [{ from, to, hands: ['l', 'r'] }]` keeps gestures out of a stretch.
  */
-export function claimConversation(mixer, plan, id, { rig, eyes = {}, priority = 1, name = 'conversation', quiet = [] } = {}) {
+export function claimConversation(mixer, plan, id, options = {}) {
+  expectOptions(options, ['rig', 'eyes', 'priority', 'name', 'quiet'], 'option for the layers of a conversation');
+  const { rig, eyes = {}, priority = 1, name = 'conversation', quiet = [] } = options;
   if (!Object.hasOwn(plan.participants, id)) throw new RangeError('Unknown participant ' + id);
   const person = plan.participants[id];
   // Several layers read the same moment.

@@ -498,3 +498,13 @@ test('gestures leave a quiet stretch alone', () => {
   assert.ok(busy);
   assert.throws(() => claimConversation(createChannelMixer(), plan, 'a', { rig, quiet: [{ from: 2, to: 1 }] }), RangeError);
 });
+
+test('misspelled fields throw', () => {
+  const turns = [{ speaker: 'a', words }], people = [{ id: 'a' }];
+  for (const change of [{ sede: 1 }, { participants: [{ id: 'a', handed: 'l' }] }, { turns: [{ ...turns[0], adressee: 'a' }] },
+    { turns: [{ ...turns[0], cues: [{ kind: 'beat', t: .4, side: 'l' }] }] }]) {
+    assert.throws(() => planConversation({ participants: people, turns, ...change }), /^RangeError: Unknown /);
+  }
+  const plan = planConversation({ participants: people, turns });
+  assert.throws(() => claimConversation(createChannelMixer(), plan, 'a', { rigg: {} }), /^RangeError: Unknown /);
+});
