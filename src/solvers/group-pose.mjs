@@ -159,7 +159,7 @@ const wander = (t, seed) => {
 function atEase(standing, { toes }) {
   if (!standing) return standing;
   const busy = standing.ways?.filter(Boolean) ?? [], leg = toes && Math.sign(toes.right - toes.left);
-  return { ...standing, ...busy.length && { ways: busy }, ...leg && { habit: leg * max(.35, abs(standing.habit)) } };
+  return { ...standing, ...busy.length && { ways: busy.length > 1 ? busy : [...busy, ...busy] }, ...leg && { habit: leg * max(.35, abs(standing.habit)) } };
 }
 
 /**
@@ -179,7 +179,15 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
     const { x, z } = wander(t, seed), own = said?.lean(t) ?? { x: 0, z: 0 };
     return { x: calm * x + own.x, z: calm * z + own.z, load: load(t) };
   };
-  const draw = createMeetingActor(human, track, { people: plan.people, ...said && { claims: said.claims }, lean, ...options }), { bones } = human, laid = plan.rests[i]?.length ? createTableHands(human, plan.rests[i]) : null;
+  // Hands come down in good time before a step, and go back without a hurry.
+  const claims = mixer => {
+    if (options.standing) {
+      mixer.layer('down', { priority: -1 });
+      for (const { at, until } of track.moves) mixer.claim('down', { channels: ['arms', 'hands'], at: at - 1.6, fadeIn: 1.5, until, fadeOut: 1.5 });
+    }
+    return { down: {}, ...said?.claims(mixer) };
+  };
+  const draw = createMeetingActor(human, track, { people: plan.people, claims, lean, ...options }), { bones } = human, laid = plan.rests[i]?.length ? createTableHands(human, plan.rests[i]) : null;
   const { outline } = track.person, middle = new Vector3(), side = new Vector3(), ahead = new Vector3();
   // Everything but the arms of a gesture, and where its wrists go.
   let wrists = {};
