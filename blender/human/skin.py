@@ -95,7 +95,12 @@ def _match_hands(hands, xyz, mesh, uv, vertices, colour):
 
 
 LIPS = 1.       # strength of the red of the lips
-SOCKETS = .35   # and of the brown and the fine lines round the eyes (adult base; children override per age)
+SOCKETS = .35   # and of the brown and the fine lines round the eyes of an adult
+
+
+def sockets(age):
+    """The same share at any age. The lids of the youngest are pale and smooth."""
+    return float(np.interp(age, (2, 13, 20), (min(.2, SOCKETS), min(.45, SOCKETS), SOCKETS)))
 
 
 def _lips(source, chart):
