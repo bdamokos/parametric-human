@@ -54,8 +54,10 @@ export function handFlesh(skeleton, side) {
   });
   const fromHand = model.toHand.clone().invert(), binds = bones.map(([, bone]) => skeleton.boneInverses[skeleton.bones.indexOf(bone)].clone().multiply(fromHand));
   const before = new Float64Array(7 * bones.length).fill(NaN), given = new Float64Array(3 * count), m = new Matrix4(), local = new Matrix4(), M = new Float64Array(9);
-  let pressed = false;
+  let pressed = false, folds = false;
   function update(limit = .0015) {
+    // The skin of a sharp bend goes further than the joints below it.
+    if (folds) limit *= .3;
     let still = true;
     bones.forEach(([, { quaternion: q, position: p }], b) => {
       const now = [q.x, q.y, q.z, q.w, 10 * p.x, 10 * p.y, 10 * p.z];
@@ -74,6 +76,7 @@ export function handFlesh(skeleton, side) {
     given.fill(0);
     const eased = gather(skin, crease(skin, ease(skin))), moved = squeeze(skin, eased);
     pressed = !!moved;
+    folds = !!eased;
     if (moved) for (let i = 0; i < count; i++) {
       const x = moved[3 * i], y = moved[3 * i + 1], z = moved[3 * i + 2];
       if (!x && !y && !z) continue;

@@ -137,7 +137,7 @@ export function roundHands(figure, mesh) {
       for (const k of face) fans[k].push(faces.length);
       faces.push(face);
     }
-    return { points, weights: shares(points), fans, faces, posed: new Float64Array(3 * points.length), stamp: new Uint32Array(points.length), pass: 0, lit: new Set() };
+    return { points, weights: shares(points), fans, faces, posed: new Float64Array(3 * points.length), plain: new Float64Array(3 * points.length), stamp: new Uint32Array(points.length), pass: 0, lit: new Set() };
   }
 
   // Every drawn point that gives with the flesh: the points of the contact
@@ -304,38 +304,47 @@ export function roundHands(figure, mesh) {
     if (whole) for (const { id } of list) for (let k = 3 * id; k < 3 * id + 3; k++) whole.array[k] = plain[k] + array[k] - first[k];
   }
 
-  // Turns the normals of the points that flesh or a knuckle moved.
+  // Turns the normals of the points that flesh or a knuckle moved, by as much as
+  // the triangles round them have turned. Where the skin has gone far, the
+  // normals of the bent joints say little and the triangles count alone.
   function light({ shade, frames, ranges }, { array }) {
-    const { normal: lights } = mesh.geometry.attributes, { points, weights, fans, faces, posed, stamp, lit } = shade, pass = ++shade.pass, before = [...lit];
+    const { normal: lights } = mesh.geometry.attributes, { points, weights, fans, faces, posed, plain: still, stamp, lit } = shade, pass = ++shade.pass, before = [...lit];
     if (lights.count !== position.count) return;
     const pose = k => {
       if (stamp[k] === pass) return 3 * k;
       stamp[k] = pass;
       const { id, at } = points[k], o = 3 * id, x = at.x + array[o] - first[o], y = at.y + array[o + 1] - first[o + 1], z = at.z + array[o + 2] - first[o + 2];
       blend(frames, weights, k);
-      for (let row = 0; row < 3; row++) posed[3 * k + row] = M[4 * row] * x + M[4 * row + 1] * y + M[4 * row + 2] * z + M[4 * row + 3];
+      for (let row = 0; row < 3; row++) {
+        posed[3 * k + row] = M[4 * row] * x + M[4 * row + 1] * y + M[4 * row + 2] * z + M[4 * row + 3];
+        still[3 * k + row] = M[4 * row] * at.x + M[4 * row + 1] * at.y + M[4 * row + 2] * at.z + M[4 * row + 3];
+      }
       return 3 * k;
     };
-    lit.clear();
-    points.forEach(({ id, all }, k) => {
-      if (drift[id] <= some) return;
-      const share = most * smooth(some, more, drift[id]);
+    // The way the skin faces at a point, by the triangles round it.
+    const facing = (k, from, to) => {
       let x = 0, y = 0, z = 0;
       for (const f of fans[k]) {
         const a = pose(faces[f][0]), b = pose(faces[f][1]), c = pose(faces[f][2]);
-        const ux = posed[b] - posed[a], uy = posed[b + 1] - posed[a + 1], uz = posed[b + 2] - posed[a + 2], vx = posed[c] - posed[a], vy = posed[c + 1] - posed[a + 1], vz = posed[c + 2] - posed[a + 2];
+        const ux = from[b] - from[a], uy = from[b + 1] - from[a + 1], uz = from[b + 2] - from[a + 2], vx = from[c] - from[a], vy = from[c + 1] - from[a + 1], vz = from[c + 2] - from[a + 2];
         x += uy * vz - uz * vy;
         y += uz * vx - ux * vz;
         z += ux * vy - uy * vx;
       }
       blend(frames, weights, k);
-      if (!unbend(x, y, z)) return;
-      d.fromArray(way);
-      if (!(d.lengthSq() > 0)) return;
-      d.normalize();
+      if (!unbend(x, y, z)) return false;
+      to.fromArray(way);
+      return to.lengthSq() > 0 && !!to.normalize();
+    };
+    lit.clear();
+    points.forEach(({ id, all }, k) => {
+      if (drift[id] <= some) return;
+      const share = most * smooth(some, more, drift[id]);
+      if (!facing(k, posed, d) || !facing(k, still, was)) return;
+      const far = smooth(more, 4 * more, drift[id]);
       lit.add(k);
       for (const { id: i, n } of all) {
-        const x = n.x + share * (d.x - n.x), y = n.y + share * (d.y - n.y), z = n.z + share * (d.z - n.z), l = Math.sqrt(x * x + y * y + z * z) || 1;
+        const x = n.x + share * (d.x - was.x + far * (was.x - n.x)), y = n.y + share * (d.y - was.y + far * (was.y - n.y)), z = n.z + share * (d.z - was.z + far * (was.z - n.z)), l = Math.sqrt(x * x + y * y + z * z) || 1;
         lights.setXYZ(i, x / l, y / l, z / l);
       }
     });
@@ -344,7 +353,7 @@ export function roundHands(figure, mesh) {
   }
 
   // Adds the way of the flesh to the round skin.
-  const d = new Vector3();
+  const d = new Vector3(), was = new Vector3();
   function give({ ids, parts, from, bare, turn, given, rounded }, latest, { array }) {
     if (latest) parts.forEach((part, k) => {
       if (typeof part === 'number') d.fromArray(latest, 3 * part).applyMatrix3(turn).toArray(given, 3 * k);
