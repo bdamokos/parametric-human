@@ -73,7 +73,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
     : i === count - 1 ? 2 : (i % 2 ? .15 : .95) + draw(key, i));
   const spare = (count * step - travel) / (shares.reduce((a, b) => a + b) || 1);
   const drive = .26 + Math.abs(step) * .35 + effort * (threaded ? .46 : .15);
-  const reset = threaded ? .56 : .55, start = .12 + .38 * effort;
+  const reset = threaded ? .56 : .55, start = varied ? .12 * effort : .12 + .38 * effort;
   const resistance = .16 * effort;
   // The seal takes the load once. As the lid frees, each following
   // stroke needs less time and less counterpressure from the other hand.
@@ -84,11 +84,12 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
     turned += angle;
     const load = i === 0 ? effort : effort * .32 * (1 - i / count);
     const length = i === 0 ? drive + resistance : varied
-      ? (.26 + Math.abs(angle) * .35 + .46 * load) * (i === count - 1 ? .84 : .94 + .16 * draw(key, i, 1))
+      ? (.16 + Math.abs(angle) * .30 + .46 * load) * (i === count - 1 ? .84 : .94 + .16 * draw(key, i, 1))
       : drive - (threaded ? .46 * (effort - load) : 0);
-    const backTime = varied ? .6 * length : reset;
-    const pause = varied && i ? .025 + .08 * draw(key, i, 2) : 0;
-    end = begin + length + (i < count - 1 ? backTime + pause : 0);
+    // Curl back into the next stroke without waiting at the start angle.
+    // Leave time for the pads to clear the skirt even on a short stroke.
+    const backTime = varied ? .39 + .06 * draw(key, i, 2) : reset;
+    end = begin + length + (i < count - 1 ? backTime : 0);
     return { begin, before, angle, length, backTime, load };
   });
   const duration = start + end + (rise ? .5 : 0) + (returnSeconds ? .14 + positive(returnSeconds, 'returnSeconds') : 0);
@@ -108,11 +109,15 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
       const angle = before + (wind - spring) * arc;
       const lifted = ease((t - start - end) / .5);
       const offset = up.clone().multiplyScalar(pitch * angle / (2 * Math.PI) + rise * lifted);
-      const force = i === 0 ? load * ease((t + .08) / start) * (1 - ease(u / drive))
+      const force = i === 0 ? load * ease((t + .08) / (varied ? start + .08 : start)) * (1 - ease(u / drive))
         : load * ease(wind / .3) * ease((1 - wind) / .7);
+      // The supporting hand starts to unwind while the other is still
+      // turning. Both ends of the cycle meet at the same bearing.
+      const counter = varied ? Math.sin(2 * Math.PI * u / (length + backTime))
+        * ease(elapsed / .24) * ease((end - elapsed) / .3) : 0;
       return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle, lifted,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
-        returning: open / spread,
+        returning: open / spread, counter,
         effort: force };
     },
   };

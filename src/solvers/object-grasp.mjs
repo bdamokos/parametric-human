@@ -624,6 +624,33 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   if (spec.writing || ['tripod', 'wrap', 'cutting', 'scoop'].includes(spec.style) ||
       spec.style === 'cap' && held.length > 2 && held.some(d => Math.abs(contact[d]) > .001))
     contact = centreGrip(ctx, fit, distance, wish, contact);
+  if (fit.narrow) {
+    // The tight curl brings the sides of the pads below their centres.
+    // Seat those edges higher on the ribs, keeping the palm close.
+    wrist.y += clamp(.009 - contact[5], 0, spec.part.height / 4);
+    relax(skin, values, values.slice(), [], { steps: 16, loose: 2, stride: .06, object: { distance, held } });
+    contact = gaps(skin, handle, scale);
+    // At set-down the fingertips can hang below the cap. Stop the
+    // wrist above the table and let the cap fall the last few mm.
+    const point = new Vector3();
+    let low = 0;
+    for (let i = 0; i < skin.posed.length; i += 3)
+      low = Math.min(low, point.fromArray(skin.posed, i).applyQuaternion(turn).y * scale + wrist.y);
+    fit.overhang = Math.max(0, (spec.part.center?.[1] ?? 0) - spec.part.height / 2 - low);
+  }
+  if (spec.steady && spec.style === 'wrap' && !spec.part.horizontal) {
+    // The base of the thumb may already touch. Bring the distal pad
+    // down onto the wall at its own bearing without rolling the wrist.
+    poseSkin(skin, values);
+    const place = 'thumb.pad';
+    const centre = vec(spec.part.center ?? [0, 0, 0]);
+    const pad = patchPoint(skin, patch(skin, place)).applyQuaternion(turn).multiplyScalar(scale).add(wrist);
+    const out = pad.clone().sub(centre).setY(0).normalize();
+    const point = centre.setY(pad.y).addScaledVector(out, spec.part.radius).sub(wrist).applyQuaternion(toHand).divideScalar(scale);
+    const spots = [{ place, point, normal: out.applyQuaternion(toHand) }];
+    relax(skin, values, values.slice(), [], { steps: 12, loose: 2, stride: .06, object: { distance, held, spots } });
+    contact = gaps(skin, handle, scale);
+  }
   const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' && !spec.shallow ? [0, 1, 2] : held;
   if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001) {
     // On a thin lid a long thumb can hook under the rim. Start wider

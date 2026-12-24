@@ -98,6 +98,7 @@ test('a seeded turn varies the purchases without sliding the cap during a return
     return angles.map((angle, i) => (angle - (angles[i - 1] ?? 0)) * 180 / Math.PI);
   }
   const turns = strokes(7);
+  assert.ok(turns.reduce((sum, angle) => sum + angle, 0) >= 360 - 1e-8, 'cap comes off before a full turn');
   assert.notDeepEqual(strokes(8), turns);
   assert.deepEqual(strokes(7), turns);
   assert.ok(turns.every(t => t > 0 && t <= OBJECTS.waterBottle.motion.strokeDeg + 1e-8));
@@ -458,7 +459,12 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
       const lid = object.parts.find(p => p.id === object.handles[0].part);
       assert.ok(Math.abs(x - last.fixed.position[0]) > lid.radius, 'lid still over the mouth of the vessel');
       assert.ok(y < last.fixed.position[1], 'hand still raised with lid');
-      assert.ok(y > last.fixed.position[1] + readObject(object, hand).baseY + lid.height / 2, 'lid through table');
+      const gap = y - lid.height / 2 - (last.fixed.position[1] + readObject(object, hand).baseY);
+      assert.ok(gap >= -1e-8, 'lid through table');
+      if (name === 'waterBottle') {
+        assert.ok(gap < .001 && last.hands[hand].open === 1, 'cap still held above the table');
+        assert.deepEqual(check(plan.duration - .2).moving, last.moving, 'cap moves with the retreating hand');
+      }
     }
     check(plan.contact * .73);
     check(plan.contact);
@@ -467,6 +473,14 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
       const work = (plan.release + plan.contact - path.duration) / 2;
       const turn = check(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
       assert.ok(turn.angleDeg > 0 && turn.angleDeg < object.motion.strokeDeg);
+      // The thumb base can touch the wall while the pad hooks away.
+      const side = hand === 'left' ? 'right' : 'left';
+      const skin = handSkin(human.skeleton, side);
+      poseSkin(skin, turn.hands[side].values);
+      const pad = patchPoint(skin, patch(skin, 'thumb.pad')).applyMatrix4(skin.model.hand.matrixWorld);
+      const body = object.parts.find(p => p.id === 'body');
+      pad.sub(new Vector3().fromArray(turn.fixed.position));
+      assert.ok(Math.hypot(pad.x, pad.z) < body.radius + .002, 'holding thumb hooks away from bottle');
       assert.ok(Math.abs(released.angleDeg - object.motion.angleDeg) < 1e-8, 'turn must report the full travel in degrees');
       // Check the first release as densely as the earlier transfer.
       for (let t = path.checkpoints[2]; t < path.duration; t += .005) {
