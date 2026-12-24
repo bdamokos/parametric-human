@@ -17,6 +17,9 @@ const sign = side => side === 'left' ? 1 : -1;
 const lapReach = .62;
 // How far back a wrist bends under load before the heel of the hand comes up.
 const wristBack = 72 * DEG;
+// How far a flat hand tips forward on a rail, so that the heel and the ball of
+// the hand both touch.
+const flatTip = 5 * DEG;
 // How far its fingers turn to the inside, in degrees.
 const lapTurn = 11.46;
 
@@ -337,7 +340,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
     const flat = palm.clone(), heel = target.clone(), fore = new Vector3();
     for (let pass = 0; pass < 4; pass++) {
       const past = fore.subVectors(position, at(arm.forearm.b)).angleTo(tangent) - wristBack;
-      tip = Math.min(.8, (past + Math.hypot(past, .12)) / 2);
+      tip = Math.min(.8, flatTip + (past + Math.hypot(past, .12)) / 2);
       palm.copy(flat).premultiply(rotation(across, dir * tip));
       target.copy(heel).addScaledVector(tangent, span * (1 - Math.cos(tip))).addScaledVector(normal, span * Math.sin(tip));
       position = reach(chain, target, palm, 0);
