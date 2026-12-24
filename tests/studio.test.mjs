@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BackSide, Scene } from 'three';
 import { assembleHuman, createStudioLights, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { jewellery } from 'parametric-human/examples/jewellery';
+import { drawnMaterial, eachSurface } from '../scripts/studio/surfaces.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 test('a jewellery set respects a watch or custom stud already on the recipe', () => {
@@ -71,4 +73,15 @@ if (folder) test('a held pose refines only new skin samples and unwinds on resum
   assert.equal(h.refinePaused(), false);
   h.dispose();
   assert.ok(!original.attributes.skinFlow);
+});
+
+if (folder) test('the studio renderer knows every value of the surfaces it is given, and gets the blush in the picture of the skin', async () => {
+  const known = readFileSync(new URL('../scripts/studio/render.py', import.meta.url), 'utf8').match(/^FILM = dict\(([^]*?)\)$/m)[1];
+  const h = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), { level: 'preview' });
+  eachSurface(h, mesh => {
+    const { material, film } = drawnMaterial(mesh);
+    for (const name of Object.keys(film)) assert.match(known, new RegExp('\\b' + name + '='), material.name + ' has ' + name);
+    if (material.name === 'Human_skin') assert.equal(material.map.name, 'Skin_painted');
+  });
+  h.dispose();
 });
