@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Box3, Quaternion, Ray, Triangle, Vector3 } from 'three';
+import { Box3, Quaternion, Ray, Raycaster, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createTissueMotion, createTouch, TOUCH_GRIPS, TOUCH_PLACES } from 'parametric-human/solvers';
@@ -142,6 +142,21 @@ for (const [family, recipe, touches] of folder ? [
   }
 });
 
+// A headscarf counted as hard, and the hand stopped in the air over it. The ends
+// of a scarf hang before the throat: the hand belongs in front of them.
+test('a hand lies on a headscarf and in front of a scarf', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft', wardrobe: ['hoodie', 'chinos'], accessories: ['headscarf', 'knit_scarf'] }), touch = createTouch(human);
+  t.after(() => human.dispose());
+  const crown = touch.hold({ place: 'crown', using: 'palm' }, { pose: {} });
+  assert.ok(crown.reached && crown.at.kind === 'cloth', 'the hand does not rest on the headscarf');
+  const throat = touch.hold({ place: 'throat' }, { pose: {} }), scarf = human.lod[0].filter(mesh => /knit_scarf/.test(mesh.material.name));
+  human.setPose(throat.pose);
+  human.root.updateMatrixWorld(true);
+  const ahead = human.bones.spine_03.getWorldDirection(new Vector3()).setY(0).normalize();
+  const hidden = Object.values(human.bones).filter(bone => /^(hand|(index|middle|ring|pinky|thumb)_0\d)_r$/.test(bone.name) && new Raycaster(bone.getWorldPosition(new Vector3()), ahead, 0, .1).intersectObjects(scarf).length);
+  assert.ok(throat.reached && !hidden.length, `behind the scarf: ${hidden.map(bone => bone.name).join(', ')}`);
+});
+
 test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASES' }, async t => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft' }), touch = createTouch(human);
   t.after(() => human.dispose());
@@ -163,10 +178,12 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
   assert.equal(inside.length, 0, 'points in front of a fingertip count as inside it');
   // Two touches on one hand: that hand stays until the second one has gone.
   const both = touch.plan([{ hand: 'left', place: front, using: 'flat' }, { place: 'palm', using: 'flat', start: .5, hold: 2 }, { place: 'palm', using: 'flat', start: 3.2, hold: 2 }], { rounds: 1 }).tracks;
-  assert.ok(both[0].release >= both[2].release, 'the hand below leaves while the other one rests on it');
-  // The next touch of a hand takes over on the way back from the one before.
+  assert.ok(both[0].release > both[2].release - 1e-6, 'the hand below leaves while the other one rests on it');
+  // The next touch of a hand takes over on the way back from the one before, at
+  // 2.5 m/s. That is half a millimetre in .2 ms, and a whole one is a jump.
+  // The continuity test limits the speed itself.
   const plan = touch.plan([{ place: 'cheek', hold: .8 }, { place: 'sternum', using: 'palm', start: 1.9 }]), at = t => { human.setPose(plan.pose(t)); return human.bones.hand_r.getWorldPosition(new Vector3()); };
-  assert.ok(at(1.899).distanceTo(at(1.901)) < .004, 'the hand jumps where one touch takes over from another');
+  assert.ok(at(1.8999).distanceTo(at(1.9001)) < .001, 'the hand jumps where one touch takes over from another');
   assert.equal(createTouch(human), touch);
   assert.throws(() => touch.plan({ place: 'chin', holds: 2 }), /holds.*hold/);
   // A touch without a pose of its own goes on top of the one on show.

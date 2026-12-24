@@ -424,7 +424,7 @@ const tapered = (rim, short, long, band = .42) => short + (long - short) * smoot
 const graded = (d, rim, short, long, band) => tapered(rim, lerp(short, 2, nape(d)), long, band + .3 * nape(d));
 // Hair hides the skin long before all of it is there. It thins out by the same
 // factor on every step down the nape, or it would seem to end in a ledge.
-const thinned = (d, rim) => 10 ** (-1.7 * smoothstep(-d.z, .2, .7) * (1 - clamp(rim / .5, 0, 1)));
+const thinned = (d, rim) => 10 ** (-1.7 * smoothstep(-d.z, .2, .7) * (1 - clamp(rim / .42, 0, 1)));
 // The backing under it ends higher up, on no even line.
 const raised = a => .15 + (.28 + .05 * sin(13 * a) + .03 * sin(29 * a + 1)) * smoothstep(-cos(a), .3, .8);
 
@@ -524,7 +524,7 @@ const fade = cut({
 const texturedCrop = cut({
   count: 5200, seed: 59, stray: .5, even: .5, wisps: 420, down: 900,
   // The nape is graduated down to stubble.
-  taper: .24, hem: d => 1 - .9 * nape(d), edge: raised,
+  taper: .24, hem: d => 1 - .97 * sqrt(nape(d)), edge: raised,
   density: (d, rim) => (1 - .5 * top(d)) * thinned(d, rim),
   length: (d, rim) => lerp(graded(d, rim, 6, 17, .42), 36 + 5 * sin(9 * d.x + 7 * d.z), blend(d)),
   volume: (d, rim) => lerp(1 + .25 * graded(d, rim, 6, 17, .42), 9 - 2 * front(d), blend(d)),
