@@ -367,7 +367,7 @@ function cut({ field: reshape = field => field, ...spec }) {
 }
 // Short ends point every way, which spreads their highlights.
 const strands = (id, color, studio, own) => strandMaterial(id, color, studio, own, { width: .5 });
-const style = (id, { build, follicles }, options) => defineStyle(id, build, { strands, ...options, follicles });
+const style = (id, { build, follicles, options }, look) => defineStyle(id, build, { strands, ...look, follicles, options });
 
 const tapered = (rim, short, long, band = .42) => short + (long - short) * smoothstep(rim, 0, band);
 
@@ -389,6 +389,7 @@ const buzz = cut({
 // outline of the hair. `length` is in millimetres. Right after a shave the roots
 // still darken the skin.
 const shaved = {
+  options: ['length'],
   build() {},
   follicles({ options: { length = 1 } }) {
     if (!(length >= 0 && length <= 3)) throw new RangeError('Expected the length of shaved hair from 0 to 3 mm');

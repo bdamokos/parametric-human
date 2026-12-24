@@ -766,6 +766,14 @@ export default {
     "level",
     "pupilSize"
   ],
+  "options": [
+    "plugins",
+    "library",
+    "registry",
+    "fitSupports",
+    "floorY",
+    "seatBox"
+  ],
   "poseEntry": [
     "root",
     "scale",
@@ -830,6 +838,7 @@ export default {
       "planDining",
       "planManipulation",
       "createPhoneInteraction",
+      "createPocketHands",
       "samplePhoneGesture",
       "gripTarget",
       "planHandTransition",
