@@ -357,7 +357,7 @@ for (const [i, file] of files.entries()) {
         return human.mouth?.opening ?? 1;
       }));
     };
-    for (const [text, symbol, least] of [['ə dʒˈɒb ɪz', 'ɒ', .5], ['ə tˈɛmpəl', 'ɛ', .75], ['tə ɹɪmˈɛmbɚ ðə', 'ɪ', .6], ['tə ɹɪmˈɛmbɚ ðə', 'ɛ', .75], ['ðə əmˈaʊnt', 'ə', .6]]) {
+    for (const [text, symbol, least] of [['ə dʒˈɒb ɪz', 'ɒ', .5], ['ə tˈɛmpəl', 'ɛ', .75], ['tə ɹɪmˈɛmbɚ ðə', 'ɪ', .6], ['ðə əmˈaʊnt', 'ə', .6]]) {
       for (const [effort, tempo] of [['normal', 1], ['normal', 1.5], ['clear', 1]]) {
         const segments = utter(text, { tempo }), k = segments.findLastIndex(({ phoneme }, i) => phoneme === symbol && /[pbm]/.test(segments[i + 1]?.phoneme));
         // Next to the same vowel before sounds that leave the lips alone.
@@ -366,6 +366,10 @@ for (const [i, file] of files.entries()) {
         assert.ok(share > (tempo > 1 ? least : Math.max(.75, least)), [text, symbol, effort, tempo, share].join(' '));
       }
     }
+    // Between two closures it turns back on the way, or the mouth would snap open and shut.
+    const between = utter('tə ɹɪmˈɛmbɚ ðə'), k = between.findIndex(({ phoneme }) => phoneme === 'ɛ');
+    const share = widest(between, 'normal', k) / widest(between.map((s, i) => Math.abs(i - k) === 1 ? { ...s, phoneme: 'd' } : s), 'normal', k);
+    assert.ok(share > .3 && share < .75, ['remember', share].join(' '));
     human.dispose();
   });
 
