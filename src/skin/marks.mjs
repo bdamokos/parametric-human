@@ -4,10 +4,10 @@
 // the two pigments of the skin (blood, melanin), so the same redness turns
 // brown or purple on dark skin, and it can have height, shine and lost pores.
 import { expectOptions } from '../shared/options.mjs';
-import { random, smooth } from './chart.mjs';
+import { bell, random, smooth } from './chart.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
 
-const { abs, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
+const { abs, atan2, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // Smooth noise around zero, without a grid to store.
@@ -150,50 +150,60 @@ const KINDS = {
   } },
   // A small round scar, a little raised, with a puckered middle.
   bcg_scar: { size: 6, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), tall = .4 + .35 * next(), pink = .1 + .25 * next() ** 2, dark = skin.melanin / (1 + skin.melanin), long = 1 + .3 * next();
-    return { reach: 1.1 * size, paint(x, y, out) {
-      const r = hypot(x, long * y) / (.5 * size) + .2 * noise(x / (.36 * size) + .3, y / (.36 * size) + .6, seed) + .05 * noise(x / 1.4, y / 1.4, seed + 1), core = strength * smooth(1.12, .78, r), rim = strength * smooth(1.7, 1, r) * (1 - core), fold = noise(x / 1.2 + .5 * noise(y / 1.5, 2, seed), y / .7, seed + 3);
-      put(out, core, { blood: pink * (1 - .6 * dark), melanin: -(.12 + .42 * skin.melanin) * (.9 + .3 * fold), gloss: .45, plain: 1, height: tall * smooth(1.12, .6, r) * (1 - .5 * smooth(.6, 0, r)) + .07 * fold * smooth(1, .6, r) });
-      put(out, rim, { melanin: .05 + .17 * skin.melanin, blood: .3 * pink });
+    const next = random(seed), tall = .14 + .14 * next(), pink = .12 + .2 * next(), long = 1 + .35 * next(), flecks = Array.from({ length: 2 + floor(3 * next()) }, () => {
+      const t = 2 * PI * next(), far = size * (.34 + .16 * next());
+      return [far * cos(t), far * sin(t) / long, size * (.07 + .07 * next())];
+    });
+    return { reach: 1.2 * size, paint(x, y, out) {
+      // A lobed dimple in a low, broken ring. The lines of the skin run on through it.
+      const far = hypot(x, long * y), a = far ? x / far : 0, b = far ? y / far : 0, whole = lerp(.75, smooth(-.45, .25, noise(1.7 * a + 4, 1.7 * b, seed + 6)), smooth(.12 * size, .42 * size, far));
+      const r = far / (.5 * size) + .3 * smooth(.1 * size, .5 * size, far) * noise(1.6 * a + 3, 1.6 * b, seed) + .2 * noise(x / (.3 * size) + 5, y / (.3 * size), seed + 9) + .14 * noise(x / 1.3, y / 1.3, seed + 1), core = strength * smooth(1.45, .6, r) * (.6 + .4 * whole);
+      put(out, core, { blood: .25 * pink, melanin: -(.12 + .3 * skin.melanin) * (1 + .3 * noise(x / 1.1, y / 1.1, seed + 3)), gloss: .25, plain: .45 });
+      put(out, strength, { height: tall * (1.5 * whole * bell(r, .85, .32) - .9 * smooth(.75, 0, r)) });
+      for (const [u, v, wide] of flecks) put(out, strength * smooth(1.6, .2, hypot(x - u, y - v) / wide + .4 * noise(x, y, seed + 8)), { blood: pink, melanin: .03 + .12 * skin.melanin });
     } };
   } },
   // A stamp of nine needles 4.5 mm apart, pressed twice, one above the other (Japan BCG Laboratory,
   // package insert). Some needles leave little or nothing.
   bcg_multipuncture_scar: { size: 29, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), step = 4.5 * size / 29, share = .65 + .4 * next(), spots = [];
+    const next = random(seed), step = 4.5 * size / 29, spots = [];
     for (const way of [1, -1]) {
-      const turn = .16 * (next() - .5), a = 1.6 * (next() - .5), b = way * 10 * size / 29 + (next() - .5);
+      const turn = .16 * (next() - .5), slant = .5 + .5 * (next() - .5), a = 1.6 * (next() - .5), b = way * 10 * size / 29 + (next() - .5);
       for (let i = -1; i < 2; i++) for (let k = -1; k < 2; k++) {
-        const u = step * i + .3 * (next() - .5), v = step * k + .3 * (next() - .5), clear = 1 - .65 * next() ** 2, r = step * (.19 + .09 * next()), long = .9 + .3 * next();
-        if (next() < share) spots.push([a + u * cos(turn) - v * sin(turn), b + u * sin(turn) + v * cos(turn), r, clear, long]);
+        const u = step * i + .5 * (next() - .5), v = step * k + .5 * (next() - .5), clear = next() < .12 ? .25 * next() : 1 - .45 * next() ** 2, r = step * (.29 + .09 * next()), lean = slant + .3 * (next() - .5);
+        spots.push([a + u * cos(turn) - v * sin(turn), b + u * sin(turn) + v * cos(turn), r, clear, cos(lean), sin(lean)]);
       }
     }
     return { reach: .65 * size, paint(x, y, out) {
-      for (const [a, b, r, clear, long] of spots) {
-        const d = hypot(x - a, long * (y - b)) / r;
-        if (d > 1.8) continue;
-        const core = strength * clear * smooth(1.25, .6, d);
-        put(out, core, { melanin: -(.2 + .45 * skin.melanin), blood: -.07, gloss: .4, plain: .9, height: .2 });
-        put(out, strength * clear * smooth(1.8, 1.1, d) * (1 - core), { melanin: .03 + .13 * skin.melanin });
+      // Ovals that lean the same way, each a flat dent with a low lip.
+      for (const [a, b, r, clear, c, s] of spots) {
+        const u = x - a, v = y - b, d = hypot(u * c + v * s, 1.4 * (v * c - u * s)) / r + .14 * noise(x / 1.1, y / 1.1, seed + 5);
+        if (d > 1.9) continue;
+        put(out, strength * clear * smooth(1.3, .5, d), { melanin: -(.16 + .38 * skin.melanin), blood: -.06, gloss: .35, plain: .8 });
+        put(out, strength * clear, { height: .2 * bell(d, .95, .35) - .12 * smooth(.8, 0, d) });
       }
     } };
   } },
   // A sunken scar with an uneven, pitted floor. Folds run in from the skin around it.
   smallpox_scar: { size: 12, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), deep = .7 + .35 * next(), long = 1.05 + .3 * next(), pits = Array.from({ length: 5 + floor(4 * next()) }, () => {
-      const t = 2 * PI * next(), far = .34 * size * sqrt(next());
-      return [far * cos(t), far * sin(t) / long, size * (.07 + .09 * next()), .5 + .5 * next()];
+    const next = random(seed), deep = .75 + .4 * next(), long = 1.05 + .3 * next(), many = 8 + floor(7 * next());
+    const pits = Array.from({ length: 4 + floor(4 * next()) }, () => {
+      const t = 2 * PI * next(), far = .3 * size * sqrt(next());
+      return [far * cos(t), far * sin(t) / long, size * (.06 + .07 * next()), .4 + .6 * next()];
     });
-    return { reach: 1.15 * size, paint(x, y, out) {
-      const far = hypot(x, long * y), a = far ? x / far : 0, b = far ? y / far : 0, wild = .5 + .5 * noise(1.1 * a + 9, 1.1 * b, seed + 6);
-      const r = far / (.5 * size) + .2 * smooth(0, .4 * size, far) * noise(1.3 * a + 3, 1.3 * b, seed) + .12 * rough(x / 3.2, y / 3.2, seed + 1);
-      // A fold keeps its direction, wanders a little, and ends before the middle.
-      const bend = .5 * noise(1.6 * r, 5, seed + 2), fold = noise(3.4 * a + bend, 3.4 * b - bend, seed + 3) * (.35 + .9 * wild);
-      const inside = smooth(1.12, .72, r), core = strength * inside, around = strength * smooth(1.9, 1, r) * (1 - inside), lines = smooth(.45, .85, r);
-      let pit = 0;
+    // Where round the edge a fold runs in, how wide it is, and where it begins and ends.
+    const folds = Array.from({ length: many }, (_, i) => [2 * PI * (i + .8 * next()) / many, .6 + .7 * next(), 1.02 + .33 * next(), .5 + .3 * next(), .25 + .75 * next()]);
+    return { reach: 1.1 * size, paint(x, y, out) {
+      const far = hypot(x, long * y), a = far ? x / far : 0, b = far ? y / far : 0, turn = atan2(b, a);
+      const r = far / (.5 * size) + .16 * smooth(0, .4 * size, far) * noise(1.3 * a + 3, 1.3 * b, seed) + .1 * rough(x / 3.2, y / 3.2, seed + 1), core = strength * smooth(1.25, .6, r);
+      let pit = 0, fold = 0;
       for (const [u, v, wide, low] of pits) pit = max(pit, low * smooth(1.6, 0, hypot(x - u, y - v) / wide + .3 * noise(x / 1.5, y / 1.5, seed + 7)));
-      put(out, core, { melanin: -(.13 + .42 * skin.melanin) * (1 + .3 * rough(x / 2.6, y / 2.6, seed + 5) - .45 * pit), blood: .05 + .05 * pit, gloss: .4, plain: 1, height: -deep * (.6 + .6 * pit) + .42 * lines * fold + .08 * noise(x / 1.1, y / 1.1, seed + 4) });
-      put(out, around, { melanin: .04 + .17 * skin.melanin - .16 * (1 + skin.melanin) * max(0, fold), height: .07 + .36 * fold, plain: .4 });
+      for (const [at, wide, to, from, high] of folds) {
+        const off = atan2(sin(turn - at), cos(turn - at)) * far + .5 * noise(far / 1.8, at, seed + 2);
+        fold = max(fold, high * smooth(1.6, 0, abs(off) / wide) * smooth(from - .15, from + .3, r) * smooth(to + .3, to - .2, r));
+      }
+      put(out, core, { melanin: -(.08 + .24 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .04 + .06 * pit, gloss: .25, plain: .7 });
+      put(out, strength, { height: -deep * (smooth(1.3, .35, r) + .3 * pit) + .28 * fold + .05 * noise(x / 1.1, y / 1.1, seed + 4) * smooth(1.2, .6, r), melanin: -(.03 + .1 * skin.melanin) * fold });
     } };
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
