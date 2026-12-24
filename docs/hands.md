@@ -145,7 +145,7 @@ assembleHuman(base, { nails: { color: '#7d1f2d', chips: .5, grown: 2, seed: 3 } 
 | `worn` | `0` | The free edge itself: uneven and nicked, from 0.5 bitten back, at 1 down to the bed |
 | `seed` | from the person | Where chips, nicks and brush lines fall |
 
-Every option but `seed` takes one value for all nails, or values by name: `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. No two nails chip alike, and the same options give the same nails on every machine.
+Every option but `seed` takes one value for all nails, or values by name: `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. No two nails chip alike, and the same options give the same nails on every machine. People from [`appearanceOf`](anthropometry.md#hair-skin-and-faces) come with nails of their own: mostly short and bare, some polished, chipped, built up or bitten.
 
 Polish is a coat with an edge of its own. It stops short of the cuticle and the side folds, hides the ridges of the nail and shines where it lies. Chips show the bare nail.
 

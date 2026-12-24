@@ -8,11 +8,14 @@ import { DataTexture, RGBAFormat, SRGBColorSpace, Vector3 } from 'three';
 import { assembleHuman, nailTemplate } from 'parametric-human';
 import { rigFigure, writeGLB } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
+import { samplePeople } from 'parametric-human/population';
+import { appearanceOf } from 'parametric-human/population/bodies';
 import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
 import { installNails } from '../src/hands/nail-art.mjs';
 import { flatten, nailForm } from '../src/hands/nail-forms.mjs';
 import { describeNails, NAIL_SHAPES, NAILS, readNails } from '../src/hands/nail-look.mjs';
+import { nailRates } from '../src/population/nails.mjs';
 import { handSkin, overlap } from '../src/shared/hand-contact.mjs';
 import { longNails } from '../src/shared/nail-reach.mjs';
 
@@ -45,6 +48,17 @@ test('nail options go to the nails they name, and wrong ones are refused', () =>
   // What a figure notes about its nails is plain data.
   const given = { color: { ring: '#112233' }, chips: .4, pictures: { image, scale: .5 } }, noted = describeNails(given, 7);
   assert.deepEqual(JSON.parse(JSON.stringify(noted)), { color: { ring: '#112233' }, chips: .4, seed: 7, pictures: { image: 'disc', scale: .5 } });
+});
+
+// Catches sampled nails that a figure refuses, and polish on far too many or too few.
+test('sampled people come with nails of their own', () => {
+  for (const sex of ['female', 'male']) {
+    const people = samplePeople({ count: 600, seed: 5, sex, aids: false }), worn = people.map(person => appearanceOf(person).nails);
+    for (const nails of worn) readNails(nails);
+    const painted = worn.filter(nails => nails?.color || nails?.tip).length / 600, wanted = people.reduce((sum, person) => sum + nailRates(person).painted, 0) / 600;
+    assert.ok(Math.abs(painted - wanted) < .06, `${sex}: ${painted} have polish on, not ${wanted}`);
+    assert.ok(new Set(worn.filter(Boolean).map(nails => JSON.stringify(nails))).size > 6, sex + ': all alike');
+  }
 });
 
 // Catches artwork that is squeezed where a plate bends, slopes or narrows.
