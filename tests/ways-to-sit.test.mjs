@@ -83,7 +83,7 @@ else test('one hand lies on the other and on an armrest, and a breath leaves the
 if (!bases) test('people lean on a backrest', { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
 else test('people lean on a backrest without sinking into it, and cross their ankles clear of each other', async t => {
   const slope = Math.tan(8 * Math.PI / 180), backrest = { lean: 8, behind: .17 };
-  for (const [sex, shape] of [['female', {}], ['male', { macros: { weight: .95 } }]]) {
+  for (const [sex, shape] of [['female', {}], ['male', { morphs: { weight: .95 } }]]) {
     const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { ...shape, level: 'crowd', wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
     t.after(() => human.dispose());
     const p = new Vector3(), gaps = [1, 2, 3, 4, 5, 6].map(seed => {

@@ -176,7 +176,7 @@ function local({ position, palmNormal, fingerDir, ...rest }, bone, frame) {
 // fingers along it, then bring the wrist to where the palm rests.
 function envelope(skeleton, press = 1) {
   const body = createBodyEnvelope(skeleton), outline = body.read([], press, { legs: false }), n = v();
-  return { outline: p => ({ gap: body.distance(outline, p, n), out: n.clone() }), radii: s => pressed(body.radii[s], .3) };
+  return { outline: p => ({ gap: body.distance(outline, p, n), out: n.clone() }), radii: (s, share = .3) => pressed(body.radii[s], share) };
 }
 function settle(from, flat, { position, palmNormal, fingerDir, ...rest }, k) {
   if (!flat) return { position, palmNormal, fingerDir, ...rest };
@@ -272,7 +272,9 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // or turns as on an upright one.
   const line = body.shoulders[0].clone().sub(body.shoulders[1]).normalize(), up = body.shoulders[0].clone().lerp(body.shoulders[1], .5).sub(body.hip), ahead = line.clone().cross(up).normalize();
   const lean = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(line, ahead.clone().cross(line), ahead)), level = lean.clone().invert(), upright = p => p.applyQuaternion(level), leaned = p => p.applyQuaternion(lean);
-  const lay = holds => foldArms({ shoulders: body.shoulders.map((p, i) => upright(p.clone()).add(v(i ? -.012 : .012, 0, .048).multiplyScalar(scale))), upper: long, lower, palm: point('hand_' + s).distanceTo(point('middle_01_' + s)), scale, radii: [radii(o), radii(s)], holds,
+  // A hand lies on the whole sleeve, which stands off a little where the arm bends.
+  const held = plan.folds && thickness(radii(o, 1.1).upper, .6);
+  const lay = holds => foldArms({ shoulders: body.shoulders.map((p, i) => upright(p.clone()).add(v(i ? -.012 : .012, 0, .048).multiplyScalar(scale))), upper: long, lower, palm: point('hand_' + s).distanceTo(point('middle_01_' + s)), scale, radii: [radii(o), radii(s)], held, holds,
     gap: p => { const { gap, out } = across(leaned(p.clone())); return { gap, out: upright(out.setX(sign * out.x)) }; } });
   let folded = plan.folds && lay(grip(1) === 'hold');
   // A hand that does not get round the other arm goes under it.
@@ -305,9 +307,9 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const clear = t => t > away ? ease((t - away) / leaves / .35) : 1 - ease((t / seconds - .68) / .32);
   const open = (g, t) => ({ ...g, ...Object.fromEntries(Object.entries(apart).map(([key, to]) => [key, g[key].clone().lerp(to, clear(t))])) });
   const targets = t => Object.fromEntries(Object.entries(goals).map(([name, g]) => [name, { ...folded && name === side ? open(g, t) : g, weight: weight(t, name) }]));
-  const bar = folded ? thickness(radii(o).upper, .6) : plan.grip * scale;
-  const model = handModel(skeleton, side), loose = restingHand(model), held = bar ? preparedWrap(model, bar) ?? planWrap(skeleton, side, bar) : loose;
-  const fingers = u => Object.fromEntries((under ? [side, other] : [side]).map((name, i) => [name, grip(1 - i) === 'hold' ? namedAngles(model, loose.map((x, j) => x + u * (held[j] - x))) : {}]));
+  const bar = folded ? held : plan.grip * scale;
+  const model = handModel(skeleton, side), loose = restingHand(model), wrap = bar ? preparedWrap(model, bar) ?? planWrap(skeleton, side, bar) : loose;
+  const fingers = u => Object.fromEntries((under ? [side, other] : [side]).map((name, i) => [name, grip(1 - i) === 'hold' ? namedAngles(model, loose.map((x, j) => x + u * (wrap[j] - x))) : {}]));
   const about = { use, strain: Math.max(...strain) / scale, manner: manner ?? manners[0], sides: under ? [side, other] : [side], body: plan.body };
   const load = t => seated ? 0 : -Math.sin(Math.PI / 2 * clamp((t - seconds) / .3, 0, 1)) + 2 * clamp(t - there, 0, 1) - Math.sin(Math.PI / 2 * clamp((t - there - 1) / .4, 0, 1));
   const bent = t => t > away ? 1 - ease((t - away) / leaves / .8) : ease((t / seconds - .3) / .7);
@@ -332,6 +334,8 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
       about.strain = Math.max(about.strain, ...off.map(x => x - .03));
     }
   }
+  // So do those that end up inside one another.
+  if (folded) about.strain = Math.max(about.strain, -1.8 * armClearance / scale);
   // Whoever sits does not shift weight, and takes the end alone.
   if (seated) return { ...about, joints: rest, fingers: fingers(1) };
   const sweep = unwind([rest, ...track(there, 1).filter((_, i) => i % 2 === 0)]).slice(1), home = smooth(unwind([rest, ...track(away, leaves)]).slice(1));

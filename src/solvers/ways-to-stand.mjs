@@ -71,8 +71,8 @@ export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, 
   // A bell curve between two limits, one per name.
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * sampleMotorNoise(0, { seed: 'stand ' + seed, channel }).value, low, high);
   let side = habit ? Math.sign(habit) : vary(0, 0, 1, -1, 1) < 0 ? -1 : 1;
-  const width = scale * vary(1, .168, .065, .1, .36), open = vary(2, 9, 8, 0, 36), ahead = scale * vary(3, .09, .065, -.05, .24);
-  const free = clamp(.5 * open + vary(4, 9, 13, -4, 32), 0, 42), held = .25 * open;
+  const width = scale * vary(1, .18, .075, .1, .38), open = vary(2, 9, 8, 0, 36), ahead = scale * vary(3, .12, .085, -.07, .3);
+  const free = clamp(.5 * open + vary(4, 16, 13, 2, 36), 0, 46), held = .25 * open;
   // The leg that carries stands under the body, the other one where it likes.
   const foot = (sign, carries) => ({ x: (sign * width - sign * gap) / 2, z: carries ? -.3 * ahead : .7 * ahead, turn: sign * (carries ? held : free) });
   const own = { left: foot(1, side > 0), right: foot(-1, side < 0) };

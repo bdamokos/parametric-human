@@ -20,10 +20,11 @@ const starts = [[-.2, .78, .01, -.28, .7, -1.1, -.05, .8, .38, .01, .44, -.06], 
 
 // `shoulders` holds the inner arm, on the left, and the outer one. `gap(p)`
 // gives the distance { gap } of a point from the trunk and `radii` how thick each
-// dressed arm is, from createBodyEnvelope. `holds` says whether the outer hand
-// holds the other arm or is tucked in as well. Returns the elbows, the hands as
-// goals and how far, in metres, the outer hand is from the arm it holds.
-export function foldArms({ shoulders, upper, lower, palm, gap, radii, scale: k, holds = true }) {
+// dressed arm is, from createBodyEnvelope. `held` is that of the inner arm where
+// the outer hand holds it, and `holds` says whether it does or is tucked in as
+// well. Returns the elbows, the hands as goals and how far, in metres, the outer
+// hand is from the arm it holds.
+export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scale: k, holds = true }) {
   const [inner, outer] = shoulders;
   const build = x => {
     const limb = (shoulder, side, i) => {
@@ -37,7 +38,7 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, scale: k, 
     const line = shoulder.clone().sub(elbow);
     return elbow.clone().addScaledVector(line, clamp(p.clone().sub(elbow).dot(line) / line.lengthSq(), .33, high));
   };
-  const bar = thickness(radii[0].upper, .6) + .017 * k, middle = arm => arm.wrist.clone().lerp(arm.knuckle, .95);
+  const bar = held + .017 * k, middle = arm => arm.wrist.clone().lerp(arm.knuckle, .95);
   const slack = (arm, other) => middle(arm).distanceTo(beside(other, middle(arm), .5)) - bar;
   // How far the fingertips are from the middle of the arm they go under.
   const under = (arm, other, out) => {
