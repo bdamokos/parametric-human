@@ -40,8 +40,8 @@ function heightOf(rim) {
 }
 
 // `marks` holds the landmarks of the profile, the rims of the lids as [along,
-// height] from the middle of the eye, and the ear: the lobe and the side of the
-// skull. Returns null without any of these traits.
+// height] from the middle of the eye, whether the face is a child's, and the ear:
+// the lobe and the side of the skull. Returns null without any of these traits.
 export function featureFields(value, marks, centre) {
   const v = amounts(value), mm = p => p.map(c => c * 1000);
   const [eyes, nose, mouth, ears, rest] = ['eyes', 'nose', 'mouth', 'ears', 'outline'].map(part => PARTS[part].some(name => v[name]));
@@ -52,7 +52,8 @@ export function featureFields(value, marks, centre) {
   // How far back the eye sits, and how far forward the mouth.
   const sunk = -(v.eye_depth < 0 ? 1.1 : 2.5) * v.eye_depth, jut = 2.0 * v.mouth_projection;
   // Narrowing a face pulls the lid margins apart vertically; restore normal resting aperture when stretched.
-  const gap = max(0, over(0) - under(0) - 8.1);
+  // The eyes of a child are open wider than an adult's.
+  const gap = marks.young ? 0 : max(0, over(0) - under(0) - 8.1);
   // A heavy upper hood drops the fold while positive eye_opening lifts the margin into a stare; couple them.
   const effOpen = v.eye_opening - .75 * max(0, v.lid_hood) * max(0, v.eye_opening);
 
@@ -81,7 +82,7 @@ export function featureFields(value, marks, centre) {
 
     // The margins slide on the eyeball, staying over the top of the iris and never dropping below it at rest.
     const band = max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1);
-    const lift = effOpen < 0 ? 1.35 : .7, drop = effOpen < 0 ? .85 : .35;
+    const lift = effOpen < 0 ? 1.35 : marks.young ? 1.75 : .7, drop = effOpen < 0 || marks.young ? .85 : .35;
     const upperSlide = (effOpen * lift - .55 * gap) * (1 - smoothstep(t, 0, 9));
     const lowerSlide = (-effOpen * drop + .45 * gap) * (1 - smoothstep(low - b, 0, 8));
     const slide = band * lerp(lowerSlide, upperSlide, top);

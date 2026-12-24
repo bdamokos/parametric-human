@@ -68,6 +68,7 @@ function featuresOf({ mesh, points, chart, landmark }, meta, eye) {
   const seam = points.filter((p, i) => Math.abs(chartAt(chart, i)?.[0] ?? 9) < 1.3);
   return {
     lids: { upper: rim(line.upper), lower: rim(line.lower) },
+    young: meta.kind === 'child',
     ear: { lobe: landmark('ear_l').toArray(), skull: Math.max(...side.map(p => p[0])), corner: Math.max(...seam.map(p => p[0])) },
   };
 }
