@@ -148,38 +148,41 @@ const KINDS = {
     } };
   } },
   // A small round scar, a little raised, with a puckered middle.
-  bcg_scar: { size: 6, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), tall = .14 + .14 * next(), pink = .12 + .2 * next(), long = 1 + .35 * next(), flecks = Array.from({ length: 2 + floor(3 * next()) }, () => {
-      const t = 2 * PI * next(), far = size * (.34 + .16 * next());
-      return [far * cos(t), far * sin(t) / long, size * (.07 + .07 * next())];
+  bcg_scar: { size: 7, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
+    const next = random(seed), low = .3 + .2 * next(), long = 1 + .35 * next(), light = 1 / (1 + 2.5 * skin.melanin);
+    // On fair skin two of three stay pinkish brown. The others, and those on dark skin, are paler than the skin.
+    const pink = next() < .65 ? light : .25 * light, count = 3 + floor(4 * next()), dents = Array.from({ length: count }, (_, i) => {
+      const t = 2 * PI * (i + .7 * next()) / count, far = size * (.12 + .18 * next());
+      return [far * cos(t), far * sin(t) / long, size * (.13 + .09 * next()), .5 + .5 * next()];
     });
-    return { reach: 1.2 * size, paint(x, y, out) {
-      // A lobed dimple in a low, broken ring. The lines of the skin run on through it.
-      const far = hypot(x, long * y), a = far ? x / far : 0, b = far ? y / far : 0, whole = lerp(.75, smooth(-.45, .25, noise(1.7 * a + 4, 1.7 * b, seed + 6)), smooth(.12 * size, .42 * size, far));
-      const r = far / (.5 * size) + .3 * smooth(.1 * size, .5 * size, far) * noise(1.6 * a + 3, 1.6 * b, seed) + .2 * noise(x / (.3 * size) + 5, y / (.3 * size), seed + 9) + .14 * noise(x / 1.3, y / 1.3, seed + 1), core = strength * smooth(1.45, .6, r) * (.6 + .4 * whole);
-      put(out, core, { blood: .25 * pink, melanin: -(.12 + .3 * skin.melanin) * (1 + .3 * noise(x / 1.1, y / 1.1, seed + 3)), gloss: .25, plain: .45 });
-      put(out, strength, { height: tall * (1.5 * whole * bell(r, .85, .32) - .9 * smooth(.75, 0, r)) });
-      for (const [u, v, wide] of flecks) put(out, strength * smooth(1.6, .2, hypot(x - u, y - v) / wide + .4 * noise(x, y, seed + 8)), { blood: pink, melanin: .03 + .12 * skin.melanin });
+    return { reach: 1.1 * size, paint(x, y, out) {
+      // A few dents run together, with paler strands between them.
+      const far = hypot(x, long * y), a = far ? x / far : 0, b = far ? y / far : 0;
+      const r = far / (.5 * size) + .26 * smooth(.1 * size, .5 * size, far) * noise(1.6 * a + 3, 1.6 * b, seed) + .2 * noise(x / (.3 * size) + 5, y / (.3 * size), seed + 9), core = strength * smooth(1.35, .65, r);
+      let dent = 0;
+      for (const [u, v, wide, deep] of dents) dent = max(dent, deep * smooth(1.5, .2, hypot(x - u, y - v) / wide + .3 * noise(x, y, seed + 8)));
+      put(out, core, { blood: pink * (.14 + .34 * dent), melanin: pink * (.02 + .14 * dent) - (1 - pink) * (.1 + .32 * skin.melanin) * (1 - .55 * dent), gloss: .25, plain: .5 });
+      put(out, strength, { height: .12 * bell(r, 1, .28) - low * dent * smooth(1.2, .8, r) });
     } };
   } },
   // A stamp of nine needles 4.5 mm apart, pressed twice, one above the other (Japan BCG Laboratory,
   // package insert). Some needles leave little or nothing.
-  bcg_multipuncture_scar: { size: 29, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
+  bcg_multipuncture_scar: { size: 32, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
     const next = random(seed), step = 4.5 * size / 29, spots = [];
     for (const way of [1, -1]) {
-      const turn = .16 * (next() - .5), slant = .5 + .5 * (next() - .5), a = 1.6 * (next() - .5), b = way * 10 * size / 29 + (next() - .5);
+      const turn = .3 * (next() - .5), slant = .5 + .5 * (next() - .5), a = 1.6 * (next() - .5), b = way * 10 * size / 29 + (next() - .5);
       for (let i = -1; i < 2; i++) for (let k = -1; k < 2; k++) {
-        const u = step * i + .5 * (next() - .5), v = step * k + .5 * (next() - .5), clear = next() < .12 ? .25 * next() : 1 - .45 * next() ** 2, r = step * (.29 + .09 * next()), lean = slant + .3 * (next() - .5);
+        const u = step * i + .5 * (next() - .5), v = step * k + .5 * (next() - .5), clear = next() < .12 ? .25 * next() : 1 - .45 * next() ** 2, r = step * (.35 + .07 * next()), lean = slant + .3 * (next() - .5);
         spots.push([a + u * cos(turn) - v * sin(turn), b + u * sin(turn) + v * cos(turn), r, clear, cos(lean), sin(lean)]);
       }
     }
     return { reach: .65 * size, paint(x, y, out) {
       // Ovals that lean the same way, each a flat dent with a low lip.
       for (const [a, b, r, clear, c, s] of spots) {
-        const u = x - a, v = y - b, d = hypot(u * c + v * s, 1.4 * (v * c - u * s)) / r + .14 * noise(x / 1.1, y / 1.1, seed + 5);
+        const u = x - a, v = y - b, d = hypot(u * c + v * s, 1.2 * (v * c - u * s)) / r + .14 * noise(x / 1.1, y / 1.1, seed + 5);
         if (d > 1.9) continue;
         put(out, strength * clear * smooth(1.3, .5, d), { melanin: -(.16 + .38 * skin.melanin), blood: -.06, gloss: .35, plain: .8 });
-        put(out, strength * clear, { height: .2 * bell(d, .95, .35) - .12 * smooth(.8, 0, d) });
+        put(out, strength * clear, { height: .16 * bell(d, 1.05, .3) - .34 * smooth(1, .3, d) });
       }
     } };
   } },
@@ -201,8 +204,8 @@ const KINDS = {
         const off = atan2(sin(turn - at), cos(turn - at)) * far + .5 * noise(far / 1.8, at, seed + 2);
         fold = max(fold, high * smooth(1.6, 0, abs(off) / wide) * smooth(from - .15, from + .3, r) * smooth(to + .3, to - .2, r));
       }
-      put(out, core, { melanin: -(.08 + .24 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .04 + .06 * pit, gloss: .25, plain: .7 });
-      put(out, strength, { height: -deep * (smooth(1.3, .35, r) + .3 * pit) + .28 * fold + .05 * noise(x / 1.1, y / 1.1, seed + 4) * smooth(1.2, .6, r), melanin: -(.03 + .1 * skin.melanin) * fold });
+      put(out, core, { melanin: -(.04 + .28 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .04 + .06 * pit, gloss: .25, plain: .7 });
+      put(out, strength, { height: -deep * (smooth(1.18, .72, r) + .3 * pit) + .34 * fold + .05 * noise(x / 1.1, y / 1.1, seed + 4) * smooth(1.2, .6, r), melanin: -(.05 + .1 * skin.melanin) * fold });
     } };
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
