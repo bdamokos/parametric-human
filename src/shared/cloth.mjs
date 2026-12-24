@@ -319,7 +319,7 @@ export function registerMotion(figure, clothes) {
       turns.push(2 * Math.acos(least));
     }
     for (let i = 1; i < looks.length; i++) {
-      const steps = turns[i] < .01 || turns[i] > far ? 0 : Math.max(2, Math.ceil(turns[i] / .09)), from = looks[i - 1].joints, to = looks[i].joints;
+      const steps = turns[i] < .045 || turns[i] > far ? 0 : Math.max(2, Math.ceil(turns[i] / .09)), from = looks[i - 1].joints, to = looks[i].joints;
       const before = turns[i - 1] < far ? looks[i - 2].joints : null, after = turns[i + 1] < far ? looks[i + 1].joints : null, now = new Float64Array(from.length);
       for (let step = 1; step < steps; step++) yield () => {
         const s = step / steps;
