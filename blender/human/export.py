@@ -33,7 +33,10 @@ class Turns:
         # glTF counts the second coordinate from the top.
         own = np.column_stack((self.points[:, 0], self.points[:, 2], -self.points[:, 1], .01*self.chart[:, 0], .01*(1-self.chart[:, 1])))
         for primitive in entry['primitives']:
-            there = np.column_stack((values(primitive['attributes']['POSITION'])[0], .01*values(primitive['attributes']['TEXCOORD_1'])[0]))
+            attrs = primitive['attributes']
+            # Without a texture the chart is the only set.
+            chart = values(attrs.get('TEXCOORD_1', attrs['TEXCOORD_0']))[0]
+            there = np.column_stack((values(attrs['POSITION'])[0], .01*chart))
             which = np.concatenate([((there[i:i+256, None]-own[None])**2).sum(axis=2).argmin(axis=1) for i in range(0, len(there), 256)])
             far = np.linalg.norm(there-own[which], axis=1).max()
             if far > 1e-5:
