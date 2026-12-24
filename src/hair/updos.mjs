@@ -3,9 +3,10 @@
 // comb at the hairline, clumped locks pulled towards the tie and stray hairs
 // that break the outline. Tails and plaits hang free on one guide chain each
 // and drape over the measured neck, shoulders, chest and back.
-import { CatmullRomCurve3, MathUtils, Triangle } from 'three';
+import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { triangleCells } from '../shared/closest.mjs';
 import { generator } from '../strands.mjs';
 import { cap, defineStyle as define, fringe, hairlineHeight, lock, meander, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
@@ -32,46 +33,62 @@ const defineStyle = (id, build, options) => define(id, build, { ...options, foll
 const bodies = new WeakMap(), cell = 30;
 function body(figure, fit) {
   if (bodies.has(fit)) return bodies.get(fit);
-  const cells = new Map(), flank = [], faces = new Map(), patch = 10;
   const slot = (x, y, z) => ((Math.floor(x / cell) + 128) * 256 + Math.floor(y / cell) + 128) * 256 + Math.floor(z / cell) + 128;
+  const flank = [], patch = 10, corners = [], normals = [], worn = [], { centre } = fit;
+  // The points of a triangle in the head frame, down to the middle of the trunk.
+  const read = ({ points }, array, k, [a, b, c]) => {
+    a.fromArray(points, 3 * array[k]);
+    b.fromArray(points, 3 * array[k + 1]);
+    c.fromArray(points, 3 * array[k + 2]);
+    return a.y >= -480 && abs(a.x) <= 250;
+  };
+  const sample = (mesh, array, meets, visit) => {
+    const { bare } = mesh, face = [v(), v(), v()], [a, b, c] = face;
+    for (let k = 0; k < array.length; k += 3) {
+      if (!read(mesh, array, k, face) || !meets(a, b, c)) continue;
+      const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      const middle = a.clone().add(b).add(c).divideScalar(3);
+      for (const p of [a.clone(), b.clone(), c.clone(), middle, a.clone().lerp(b, .5), b.clone().lerp(c, .5), c.clone().lerp(a, .5)]) visit({ p, n, bare });
+    }
+  };
   for (const mesh of figure.lod[0]) {
     const bare = mesh.material.name === contract.asset.materials.skin;
     if (!bare && !(mesh.isSkinnedMesh && mesh.material.name.startsWith('Garment_'))) continue;
-    const points = fittedPositions(mesh), { index, userData: { sourceIndex, fullIndex } } = mesh.geometry;
-    const at = i => v().fromArray(points, 3 * i).sub(fit.origin).multiplyScalar(1000);
-    const sample = ({ array }, visit) => {
-      for (let k = 0; k < array.length; k += 3) {
-        const [a, b, c] = [at(array[k]), at(array[k + 1]), at(array[k + 2])];
-        if (a.y < -480 || abs(a.x) > 250) continue;
-        const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-        const centre = a.clone().add(b).add(c).divideScalar(3), face = new Triangle(a, b, c);
-        for (const p of [a, b, c, centre, a.clone().lerp(b, .5), b.clone().lerp(c, .5), c.clone().lerp(a, .5)]) visit({ p, n, bare, face });
-      }
-    };
-    sample(index, found => {
+    const points = Float64Array.from(fittedPositions(mesh)), { index: { array }, userData: { sourceIndex, fullIndex } } = mesh.geometry, own = { points, array, bare };
+    for (let k = 0; k < points.length; k += 3) {
+      points[k] = (points[k] - fit.origin.x) * 1000;
+      points[k + 1] = (points[k + 1] - fit.origin.y) * 1000;
+      points[k + 2] = (points[k + 2] - fit.origin.z) * 1000;
+    }
+    worn.push(own);
+    if (!bare) continue;
+    // The bare triangles, for foot().
+    const face = [v(), v(), v()], [a, b, c] = face;
+    for (let k = 0; k < array.length; k += 3) if (read(own, array, k, face)) {
+      corners.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      normals.push(b.clone().sub(a).cross(c.sub(a)).normalize());
+    }
+    // The ears are looked for on the faces of the base, so the hairline stays where it is when the head is subdivided.
+    const beside = (axis, middle, reach) => (a, b, c) => Math.min(a[axis], b[axis], c[axis]) - middle < reach && Math.max(a[axis], b[axis], c[axis]) - middle > -reach;
+    const level = beside('y', centre.y - 22, 53), across = beside('z', centre.z, 56);
+    sample(own, (sourceIndex ?? fullIndex ?? { array }).array, (a, b, c) => level(a, b, c) && across(a, b, c), found => {
+      if (abs(found.p.y - centre.y + 22) < 52 && abs(found.p.z - centre.z) < 55) flank.push(found);
+    });
+  }
+  // The samples in their cells, once hair that hangs asks for them.
+  let cells = null;
+  function sorted() {
+    if (cells) return cells;
+    cells = new Map();
+    for (const mesh of worn) sample(mesh, mesh.array, () => true, found => {
       const key = slot(found.p.x, found.p.y, found.p.z);
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(found);
     });
-    // The bare triangles by the patches they reach into, for foot().
-    if (bare) for (let k = 0; k < index.array.length; k += 3) {
-      const [a, b, c] = [at(index.array[k]), at(index.array[k + 1]), at(index.array[k + 2])];
-      if (a.y < -480 || abs(a.x) > 250) continue;
-      const entry = { face: new Triangle(a, b, c), n: b.clone().sub(a).cross(c.clone().sub(a)).normalize(), query: 0 };
-      const [low, high] = ['min', 'max'].map(end => ['x', 'y', 'z'].map(axis => Math.floor(Math[end](a[axis], b[axis], c[axis]) / patch)));
-      for (let x = low[0]; x <= high[0]; x++) for (let y = low[1]; y <= high[1]; y++) for (let z = low[2]; z <= high[2]; z++) {
-        const key = slot(x * cell, y * cell, z * cell);
-        if (!faces.has(key)) faces.set(key, []);
-        faces.get(key).push(entry);
-      }
-    }
-    // The ears are looked for on the faces of the base, so the hairline stays where it is when the head is subdivided.
-    if (bare) sample(sourceIndex ?? fullIndex ?? index, found => {
-      if (abs(found.p.y - fit.centre.y + 22) < 52 && abs(found.p.z - fit.centre.z) < 55) flank.push(found);
-    });
+    return cells;
   }
   function near(p, reach, visit) {
-    const n = Math.ceil(reach / cell);
+    const n = Math.ceil(reach / cell), cells = sorted();
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (let k = -n; k <= n; k++) {
       for (const sample of cells.get(slot(p.x + i * cell, p.y + j * cell, p.z + k * cell)) ?? []) visit(sample);
     }
@@ -91,27 +108,29 @@ function body(figure, fit) {
   // The point of the bare skin closest to p and the direction off the skin
   // there. The scalp is coarse, so measure to its triangles, not to samples.
   // Cards ask for many of these, so look outwards from p patch by patch.
-  const q = v(), found = v();
-  let query = 0;
+  const faces = triangleCells(Float64Array.from(corners), patch), found = v(), limit = { least: 30 };
+  let facing = null, least = 0, from;
+  const look = (n, spot) => {
+    const x = spot[0] - from.x, y = spot[1] - from.y, z = spot[2] - from.z, distance = x * x + y * y + z * z;
+    if (!(distance < least)) return;
+    facing = normals[n];
+    least = distance;
+    limit.least = Math.sqrt(distance);
+    found.fromArray(spot);
+  };
   function foot(p) {
-    const [x, y, z] = [p.x, p.y, p.z].map(value => Math.floor(value / patch));
-    let near = null, least = 30 * 30;
-    query++;
+    from = p;
+    facing = null;
+    limit.least = 30;
+    least = 30 * 30;
+    faces.begin();
     for (let ring = 0; ring <= 30 / patch; ring++) {
-      for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
-        const step = Math.max(abs(i), abs(j)) === ring ? 1 : 2 * ring;
-        for (let k = -ring; k <= ring; k += step) for (const entry of faces.get(slot((x + i) * cell, (y + j) * cell, (z + k) * cell)) ?? []) {
-          if (entry.query === query) continue;
-          entry.query = query;
-          const distance = entry.face.closestPointToPoint(p, q).distanceToSquared(p);
-          if (distance < least) [near, least] = [entry, distance], found.copy(q);
-        }
-      }
+      faces.ring(p.x, p.y, p.z, ring, limit, look);
       if (least <= (ring * patch) ** 2) break;
     }
-    if (!near) return null;
+    if (!facing) return null;
     const away = p.clone().sub(found);
-    return { q: found.clone(), n: away.dot(near.n) > .05 ? away.normalize() : near.n };
+    return { q: found.clone(), n: away.dot(facing) > .05 ? away.normalize() : facing };
   }
   // Move a point out to `room` millimetres over the skin or cloth nearest to it.
   function clear(p, room) {
@@ -136,9 +155,12 @@ function body(figure, fit) {
   }
   // The jaw swings over the side of the neck when the head turns. A tail
   // that hangs there has to stay outside the circle the jaw sweeps.
-  let jaw = 0;
-  for (const samples of cells.values()) for (const { p, bare } of samples) if (bare && p.y < -20 && p.y > -85 && p.z < 35) jaw = Math.max(jaw, Math.hypot(p.x, p.z));
+  let jaw;
   function sweep(p, margin) {
+    if (jaw === undefined) {
+      jaw = 0;
+      for (const samples of sorted().values()) for (const { p, bare } of samples) if (bare && p.y < -20 && p.y > -85 && p.z < 35) jaw = Math.max(jaw, Math.hypot(p.x, p.z));
+    }
     const need = (jaw + margin) * smoothstep(-p.y, 12, 30) * (1 - smoothstep(-p.y, 72, 95)), r = Math.hypot(p.x, p.z);
     if (r < need) p.set(p.x * need / r, p.y, p.z * need / r);
     return p;

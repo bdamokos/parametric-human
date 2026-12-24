@@ -3,6 +3,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
 import { laidOut } from '../shared/cloth-shading.mjs';
+import { dents } from '../shared/own-geometry.mjs';
 import { cordMotion } from './garment-cords.mjs';
 import { skirtMotion } from './garment-skirt.mjs';
 import { trouserMotion } from './garment-trousers.mjs';
@@ -181,6 +182,7 @@ export function createGarmentMotion(figure) {
   const quiet = work => (...values) => state ? state.quietly(() => work(...values)) : work(...values);
 
   function restore() {
+    dents.get(figure)?.lift();
     if (!moved) return false;
     moved = false;
     layers.restore();
@@ -202,7 +204,9 @@ export function createGarmentMotion(figure) {
     state.owner = null;
     state = sample = figure = button = null;
   }
-  function step(seconds) {
+  // Cloth that nobody sees swings on without being laid, for a small part of the
+  // time. The next step that is seen shows it as if every one had been.
+  function step(seconds, { seen = true } = {}) {
     if (!state) throw new Error('Garment motion has been disposed');
     if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Expected nonnegative seconds');
     restore();
@@ -217,6 +221,12 @@ export function createGarmentMotion(figure) {
     // it analytically, and a long pause invalidates the history altogether.
     const settle = fresh || seconds > .25;
     const frame = sample(seconds, settle);
+    if (!seen) {
+      frame.hidden = true;
+      for (const { apply } of pieces) for (const swing of apply) swing(frame);
+      fresh = false;
+      return null;
+    }
     const level = state.level();
     state.follow(level);
     // Where nothing swings near the layers, those of the still pose stand.
@@ -241,6 +251,7 @@ export function createGarmentMotion(figure) {
     if (!stands) layers.settle(level, stitches, fastening?.open > .5 ? button.part : state.pockets?.part(level));
     state.pockets?.show(level);
     fresh = false;
+    dents.get(figure)?.press();
     return fastening;
   }
   // Sample an explicit, reversible dressing action. A pose change never

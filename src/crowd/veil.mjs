@@ -79,10 +79,12 @@ export function createVeil() {
   };
   return {
     mesh,
-    // Leave `share` of the picture to the double. Whatever stands before a veil
-    // has to be drawn already, so the figure comes last, and the nearest of
-    // several last of all: `order` grows towards the camera.
-    draw(share, group, { bones }, order) {
+    // Leave `share` of the picture to the double. A veil hides whatever is drawn
+    // after it, so figures come last. It also reaches before other figures that
+    // stand beside its own. So among several the one that leaves least to its
+    // double comes first: any veil drawn before a figure then hides only samples
+    // that this figure leaves to its double, too.
+    draw(share, group, { bones }) {
       mesh.visible = share > 0 && share < 1;
       uniforms.share.value = share;
       if (!mesh.visible) {
@@ -93,7 +95,7 @@ export function createVeil() {
       group.traverse(each => {
         if (!each.isGroup) return;
         if (!orders.has(each)) orders.set(each, each.renderOrder);
-        each.renderOrder = 1e6 + order;
+        each.renderOrder = 1e6 + share;
       });
       low.setScalar(Infinity);
       high.setScalar(-Infinity);

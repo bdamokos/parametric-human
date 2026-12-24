@@ -941,6 +941,9 @@
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "createTouch",
+      "TOUCH_GRIPS",
+      "TOUCH_PLACES",
       "prepareClothes",
       "CHANNEL_REGIONS",
       "channelRegion",
@@ -1149,6 +1152,9 @@
       "createClothSim",
       "extractClothColliders",
       "bakeCloth"
+    ],
+    "./solvers/touch": [
+      "createTouch"
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
@@ -1510,7 +1516,8 @@
       "forehead_slope",
       "forehead_width",
       "skull_width",
-      "skull_length"
+      "skull_length",
+      "brow_slant"
     ]
   },
   "asymmetry": {

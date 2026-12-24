@@ -110,7 +110,7 @@ const human = assembleHuman(base, {
 | `surgical_scar` | 70 mm | Thin line of a closed cut, sometimes with the dots of its stitches |
 | `wide_scar` | 34 mm | Wound that healed open: broad, thin and shiny |
 | `burn_scar` | 80 mm | Mottled, tight skin with ridges |
-| `keloid` | 24 mm | Raised scar tissue that grew past the wound |
+| `keloid` | 34 mm | Raised, shining scar tissue that has grown out over the wound in lobes |
 | `bruise` | 46 mm | Red, then blue and purple, then green and yellow |
 | `scrape` | 26 mm | Fresh graze |
 | `plaster` | 72 mm | Sticking plaster, in the `color` you give |
@@ -124,7 +124,7 @@ const human = assembleHuman(base, {
 | `turn` | Degrees anticlockwise |
 | `size` | Longest side in millimetres |
 | `strength` | 0–1, 0.8 by default |
-| `months` | Age of a scar. It begins red and raised and is pale and flat after about two years. 48 by default |
+| `months` | Age of a surgical, wide or burn scar. It begins red and raised and is pale and flat after about two years. 48 by default |
 | `days` | Age of a bruise, 3 by default |
 | `seed` | Another shape of the same mark |
 
@@ -140,11 +140,11 @@ In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `u
 
 ### Conditions
 
-Conditions spread over the places where they are common, much the same on both sides. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` round the eyes and mouth and on hands, elbows and knees, `stretch_marks` on hips, thighs, flanks and upper arms.
+Conditions spread over the places where they are common, much the same on both sides. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` round the eyes and mouth and on hands, elbows and knees, where brows, lashes and beard turn white too, `stretch_marks` on hips, thighs, flanks and upper arms.
 
 All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
-People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, plasters and tan lines are left to recipes.
+People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
 
 ## Quality
 

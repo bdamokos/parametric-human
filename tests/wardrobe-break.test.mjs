@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { createGarmentMotion, evaluateLocomotionPose, groundStairs, planFootsteps } from 'parametric-human/solvers';
 import { firstCrossing } from './support/clearance.mjs';
 
 const vertex = (mesh, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
@@ -61,3 +62,27 @@ for (const family of ['male', 'female']) {
     }
   });
 }
+
+// On the way down stairs the rear shin leans 60 degrees over a flat shoe and
+// the toes bend. Without a shape solved there the toecap came 2 cm out of the
+// cloth. Beyond 45 degrees a pointed foot pushed the collar of a boot into it.
+const files = Object.fromEntries(['male', 'female'].map(family => [family, folder && join(folder, family + '_base.glb')]));
+test('the hem lies on the shoe down stairs and over a pointed foot', { skip: !existsSync(files.male ?? '') || !existsSync(files.female ?? '') }, async () => {
+  const slot = (figure, name) => figure.lod[0].filter(m => m.material.name === name);
+  const check = (figure, where) => {
+    figure.root.updateMatrixWorld(true);
+    const hit = firstCrossing(slot(figure, 'Garment_feet'), slot(figure, 'Garment_bottom'));
+    assert.ok(!hit, where + ': the shoe comes through the hem at ' + hit?.point.toArray().map(v => v.toFixed(3)));
+  };
+  const walker = assembleHuman(await loadHuman(files.male), { build: 'athletic', wardrobe: ['chinos', 'derby'] });
+  const plan = planFootsteps({ skeleton: walker.skeleton, targetPos: { x: 0, z: 4 }, seed: 2, ground: groundStairs({ rise: -.17, run: .29, count: 5, start: 1 }), walker: { age: 80, weaker: { side: 'left', strength: .4 } } });
+  const motion = createGarmentMotion(walker);
+  for (const time of [2.5, 2.6, 4.2, 6]) {
+    for (let k = 3; k >= 0; k--) { evaluateLocomotionPose(walker.skeleton, plan, time - k / 30); walker.root.updateMatrixWorld(true); motion.step(1 / 30); }
+    check(walker, 'stairs at ' + time + ' s');
+  }
+  walker.dispose();
+  const pointed = assembleHuman(await loadHuman(files.female), { build: 'athletic', wardrobe: ['chinos', 'hiking_boot'] });
+  for (const flex of [40, 48]) { pointed.setPose({ joints: { hip_l: { raise: 42 }, knee_l: { flex: 70 }, ankle_l: { flex }, ankle_r: { flex } } }); check(pointed, 'foot at ' + flex + ' degrees'); }
+  pointed.dispose();
+});
