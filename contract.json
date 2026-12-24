@@ -782,6 +782,7 @@
     "joints",
     "armShare",
     "armOffset",
+    "fingers",
     "surfaceY",
     "seat",
     "base",
@@ -794,6 +795,7 @@
     "pupilSize",
     "hands",
     "handForce",
+    "handRest",
     "dominantHand"
   ],
   "exports": {
@@ -939,6 +941,8 @@
       "sampleHandTremor",
       "sampleGait",
       "createIdleLife",
+      "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",
