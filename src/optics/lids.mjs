@@ -217,7 +217,8 @@ export function* fitLids(figure, shape, uniforms, tools) {
     });
   }
   yield;
-  const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression));
+  const hood = figure.years?.hood ?? 0;
+  const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression), hood);
 
   // Turn of each eye in the fitted frame, from the joints themselves, so any
   // gaze driver works.
@@ -264,8 +265,11 @@ export function* fitLids(figure, shape, uniforms, tools) {
         for (let i = 0; i < pos.count; i++) {
           const e = pos.getX(i) > 0 ? 0 : 1, c = eyes[e].template;
           const sx = (e ? -1 : 1) * (pos.getX(i) - c.x), y = pos.getY(i) - c.y, z = pos.getZ(i) - c.z;
-          const w = sm(sx, .005, .014) * (1 - sm(sx, .030, .038)) * sm(y, .009, .014) * (1 - sm(y, .019, .025)) * sm(z, -.002, .004);
-          if (w) delta.setY(i, delta.getY(i) - .0014 * w);
+          const band = sm(y, .009, .014) * (1 - sm(y, .019, .025)) * sm(z, -.002, .004);
+          const outer = sm(sx, .005, .014) * (1 - sm(sx, .030, .038));
+          const inner = sm(sx, -.018, -.009) * (1 - sm(sx, -.001, .009));
+          const drop = band * ((1 - .65 * hood) * .0014 * outer + (.00035 + .00145 * hood) * inner);
+          if (drop) delta.setY(i, delta.getY(i) - drop);
         }
         own.morphAttributes = { ...source.morphAttributes, position: source.morphAttributes.position.with(laughAt, delta) };
         release(() => {

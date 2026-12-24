@@ -64,8 +64,8 @@ function gather({ geometry }, position, eyes) {
     p.fromBufferAttribute(position, i);
     const e = p.x > 0 ? 0 : 1, t = eyes[e].template;
     const dx = (e ? -1 : 1) * (p.x - t.x), dy = p.y - t.y, dz = p.z - t.z;
-    const outerBrow = dx > .004 && dx < .036 && dy > .008 && dy < .025 && dz > -.002;
-    if ((p.distanceTo(t) <= REACH && dz >= -.004) || outerBrow) sides[e].push(i);
+    const brow = dx > -.018 && dx < .036 && dy > .008 && dy < .025 && dz > -.002;
+    if ((p.distanceTo(t) <= REACH && dz >= -.004) || brow) sides[e].push(i);
   }
   const ids = sides.flat(), slots = new Map(ids.map((i, k) => [i, k]));
   return { slots, ids, from: [0, sides[0].length, ids.length], owner: Uint8Array.from(ids, (_, k) => k < sides[0].length ? 0 : 1) };
@@ -158,7 +158,7 @@ function bindMesh(mesh, eyes, lines) {
 
 // `meshes()` lists the skins, LOD0 first. `lines` holds the rim of each eye on
 // every skin. `expression` tells posed targets from the fitted identity.
-export function createLidContact(meshes, eyes, shape, lines, expression) {
+export function createLidContact(meshes, eyes, shape, lines, expression, hood = 0) {
   const neutral = shape.reach;
   let bound;
 
@@ -277,9 +277,12 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       part.soft[k] = .8 * smoothstep(part.height[k], .0010, .0026);
       part.hold[k] = 1 - smoothstep(r, HOLD, REACH);
       const sx = (owner[k] ? -1 : 1) * x;
-      // Outer half and tail of the brow drop 1 to 2 mm with a hearty laugh, clear of the lid crease.
-      part.browDrop[k] = smoothstep(sx, .005, .014) * (1 - smoothstep(sx, .030, .038))
-        * smoothstep(y, .009, .014) * (1 - smoothstep(y, .019, .025)) * smoothstep(z, -.002, .004);
+      // Outer brow drops in a young laugh; on older faces whose outer hood
+      // already droops, relax the raised inner brow instead so it does not read as grief.
+      const band = smoothstep(y, .009, .014) * (1 - smoothstep(y, .019, .025)) * smoothstep(z, -.002, .004);
+      const outer = smoothstep(sx, .005, .014) * (1 - smoothstep(sx, .030, .038));
+      const inner = smoothstep(sx, -.018, -.009) * (1 - smoothstep(sx, -.001, .009));
+      part.browDrop[k] = band * ((1 - .65 * hood) * .0014 * outer + (.00035 + .00145 * hood) * inner);
       const { upper, lower, across } = margin, u = part.column[k] = across(x);
       const up = elevation(y, z) - lerpAt(upper, u), middle = .5 * (lerpAt(upper, u) + lerpAt(lower, u));
       // Skin of the upper lid follows its margin, less towards the crease.
@@ -615,7 +618,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     cover(part, e);
     if (laugh) {
       const { browDrop } = part;
-      for (let k = lo; k < hi; k++) if (browDrop[k]) posed[3 * k + 1] -= .0014 * laugh * browDrop[k];
+      for (let k = lo; k < hi; k++) if (browDrop[k]) posed[3 * k + 1] -= laugh * browDrop[k];
     }
   }
 

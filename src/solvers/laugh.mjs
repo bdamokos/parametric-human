@@ -47,20 +47,23 @@ export function sampleLaugh(t, key, style = laughs.belly_laugh) {
     if (beats < start(n)) n--;
     else if (n < bursts - 1 && beats >= start(n + 1)) n++;
     const x = (beats - start(n)) / (start(n + 1) - start(n));
-    pulse = loud * (1 - .6 * n / bursts) * (n ? .55 + .45 * draw(key, k, 2 + n) : 1) * ramp(0, .35, x) * (1 - ramp(.35, 1, x));
+    // Spread the first burst's rise over ~110 ms so jaw, lids and head never jump in a single frame.
+    const riseEnd = n ? .35 : .55;
+    pulse = loud * (1 - .6 * n / bursts) * (n ? .55 + .45 * draw(key, k, 2 + n) : 1) * ramp(0, riseEnd, x) * (1 - ramp(riseEnd, 1, x));
     spent = .9 * (n + ramp(0, .8, x)) / bursts;
   }
-  const opens = (at, t) => ramp(at - READY, at + .14, t);
+  const opens = (at, t) => ramp(at - .14, at + .22, t);
   const voice = Math.max(bursts ? loud * opens(now.at, t) * (1 - ramp(length - .25, length + .3, age)) : 0, next.loud * opens(next.at, t));
   // Full eye closure happens only on the first strong burst; later bursts keep
   // a narrow crescent so a glint of the eye stays alive.
-  const firstBurst = k === 0 && bursts ? ramp(.55, .95, loud) * opens(now.at, t) * (1 - ramp(.26, .66, age)) : k === -1 ? ramp(.55, .95, next.loud) * opens(next.at, t) : 0;
+  const firstOpen = (at, t) => ramp(at - .14, at + .24, t);
+  const firstBurst = k === 0 && bursts ? ramp(.55, .95, loud) * firstOpen(now.at, t) * (1 - ramp(.28, .70, age)) : k === -1 ? ramp(.55, .95, next.loud) * firstOpen(next.at, t) : 0;
   const crescent = (.38 * voice + .24 * pulse + .16 * ramp(.35, .62, t) * (1 - intake)) * ramp(.45, .9, Math.max(loud, next.loud));
   return {
     pulse, air: 1 - spent * (1 - intake),
     voice,
     // The mouth that opened for the breath stays open for the first burst.
-    gasp: ramp(next.at - INTAKE, next.at - .4 * INTAKE, t) * (1 - opens(next.at, t)) + (age < .14 && bursts ? 1 - opens(now.at, t) : 0),
+    gasp: ramp(next.at - INTAKE, next.at - .4 * INTAKE, t) * (1 - opens(next.at, t)) + (age < .22 && bursts ? 1 - opens(now.at, t) : 0),
     shut: Math.min(1, Math.max(firstBurst, crescent)),
     mirth: loud * (bursts ? 1 - .3 * ramp(length, length + .8, age) : 1) * (1 - intake) + next.loud * intake,
   };
