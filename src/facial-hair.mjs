@@ -3,7 +3,7 @@
 // its skin triangle through every expression.
 import {
   BufferGeometry, Color, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter,
-  LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor,
+  LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor,
   SRGBColorSpace, Triangle, Vector3, ZeroFactor,
 } from 'three';
 import { contract } from './contract.mjs';
@@ -211,11 +211,11 @@ function groom(point, normal, female, random, { grow, reach = 124 }, fine) {
   };
 }
 
-function scatter(body, { eyes, family }, profile, { density, shape }, { bald, white } = {}, lost) {
+function scatter(body, { eyes, family }, profile, { density, shape, radius }, { bald, white } = {}, lost) {
   const { index, attributes: { position } } = body.geometry;
   const centre = new Vector3().fromArray(eyes.l).lerp(new Vector3().fromArray(eyes.r), .5);
   const face = new Triangle(), p = new Vector3(), normal = new Vector3();
-  const corners = new Map(), patches = [];
+  const corners = new Map(), patches = [], sheet = [], around = new Map();
   const point = i => new Vector3().fromBufferAttribute(position, i).sub(centre).multiplyScalar(1000);
   function corner(i) {
     if (!corners.has(i)) corners.set(i, new Vector3());
@@ -240,13 +240,24 @@ function scatter(body, { eyes, family }, profile, { density, shape }, { bald, wh
       strands.push({ u, v, w, ...strand });
     }
     if (strands.length) patches.push({ a: corner(a), b: corner(b), c: corner(c), strands });
+    if (shape !== 'bristle') continue;
+    // How much of the skin round each corner the bristles cover, and their tone.
+    const area = face.getArea() * 1e-6, hair = strands.reduce((sum, { width, length }) => sum + width * radius * length, 0);
+    sheet.push([a, b, c]);
+    for (const i of [a, b, c]) {
+      const sum = around.get(i) ?? around.set(i, { skin: 0, hair: 0, strands: [] }).get(i);
+      sum.skin += area;
+      sum.hair += hair;
+      sum.strands.push(...strands);
+    }
   }
-  return { corners, patches };
+  const bare = i => !around.get(i).hair;
+  return { corners, patches, sheet: sheet.filter(triangle => !triangle.every(bare)).map(triangle => triangle.map(i => ({ at: corner(i), ...around.get(i) }))) };
 }
 
 function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
   const { shape, radius } = profile.lods[lod], { points, faces } = shapes[shape];
-  const { corners, patches } = scatter(body, meta, profile, profile.lods[lod], skin, lost);
+  const { corners, patches, sheet } = scatter(body, meta, profile, profile.lods[lod], skin, lost);
   const { geometry } = mesh, colors = [], indices = [], uv = [];
   const hairs = patches.flatMap(({ strands }) => strands), { color, map } = mesh.material;
   if (!map || skin?.white) whiten(hairs, color, grey, 7103);
@@ -263,10 +274,26 @@ function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
     for (const i of faces) indices.push(first + i);
   }
   if (uv.length) geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  const bristles = colors.length / 3, spread = sheet.length && new Float32BufferAttribute(new Float32Array(4 * (bristles + 3 * sheet.length)), 4).setUsage(DynamicDrawUsage);
+  // Tapers show more of their pale tip than of their root, by area.
+  const bristle = shapes.bristle.points.reduce((sum, [, , , shade]) => sum + shade / 3, 0), first = [];
+  const toneOf = strands => {
+    const mean = [0, 0, 0], all = strands.reduce((sum, { width, length }) => sum + width * length, 0);
+    for (const { tone, width, length, shade = [1, 1, 1] } of strands) shade.forEach((v, k) => { mean[k] += bristle * tone * v * width * length / all; });
+    return mean;
+  };
+  for (const triangle of sheet) for (const { skin, hair, strands } of triangle) {
+    // The bare corners at the edge fade out in the tone of the others.
+    first.push(colors.length / 3);
+    spread.setW(colors.length / 3, 1 + hair / skin);
+    colors.push(...toneOf(hair ? strands : triangle.flatMap(corner => corner.strands)));
+  }
+  indices.unshift(...first);
   const position = new Float32BufferAttribute(colors.length, 3).setUsage(DynamicDrawUsage);
   const normals = new Float32BufferAttribute(colors.length, 3).setUsage(DynamicDrawUsage);
   geometry.setIndex(indices).setAttribute('position', position).setAttribute('color', new Float32BufferAttribute(colors, 3));
   geometry.setAttribute('normal', normals);
+  if (spread) geometry.setAttribute('spread', spread);
   const toHead = new Matrix4(), root = new Vector3(), normal = new Vector3();
   const along = new Vector3(), across = new Vector3(), point = new Vector3(), out = new Vector3();
   const moved = new Set();
@@ -304,6 +331,29 @@ function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
         for (const [t, side, rise] of points) vertex(t, side + drift * t * t, rise * height + twist * t * side);
       }
     }
+    // A triangle of the sheet waits in its middle until the shader opens it.
+    const slopes = new Map(sheet.flat().map(({ at: corner }) => [corner, new Vector3()]));
+    for (const triangle of sheet) {
+      const [a, b, c] = triangle.map(({ at: corner }) => corner);
+      across.subVectors(b, a).cross(along.subVectors(c, a));
+      for (const corner of [a, b, c]) slopes.get(corner).add(across);
+    }
+    sheet.forEach((triangle, t) => {
+      root.set(0, 0, 0);
+      for (const { at: corner } of triangle) root.addScaledVector(corner, 1 / 3);
+      triangle.forEach(({ at: corner }, k) => {
+        const i = bristles + 3 * t + k;
+        // Hair that lies downwards faces up a little more than the skin.
+        out.copy(slopes.get(corner)).normalize();
+        point.copy(corner).addScaledVector(out, .0002).sub(root);
+        out.y += .3;
+        out.normalize();
+        position.setXYZ(i, root.x, root.y, root.z);
+        normals.setXYZ(i, out.x, out.y, out.z);
+        spread.setXYZ(i, point.x, point.y, point.z);
+      });
+    });
+    if (spread) spread.needsUpdate = true;
     position.needsUpdate = normals.needsUpdate = true;
     geometry.boundingBox = geometry.boundingSphere = null;
   };
@@ -324,12 +374,31 @@ function thicken(shader) {
     #endif`);
 }
 
+// A bristle is far thinner than a pixel some metres away, and the few samples
+// that hit one would make dark dots. There a sheet over the skin takes over that
+// shows as much hair as the bristles cover on average.
+function even(shader) {
+  shader.vertexShader = 'attribute vec4 spread;\nvarying float vHair;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+    #include <begin_vertex>
+    transformed += spread.xyz;
+    vHair = spread.w;`);
+  shader.fragmentShader = 'varying float vHair;\n' + shader.fragmentShader.replace('#include <alphatest_fragment>', `
+    // Metres that a pixel spans.
+    float pixel = isOrthographic ? abs( dFdx( vViewPosition.x ) ) : abs( dFdx( vViewPosition.x / vViewPosition.z ) * vViewPosition.z );
+    float far = smoothstep( .0004, .0018, pixel );
+    // Bristles stand off the skin a little, so they hide more than they cover.
+    diffuseColor.a = vHair < .5 ? 1.0 - far : far * ( 1.0 - exp( 1.15 * ( 1.0 - vHair ) ) );
+    if ( diffuseColor.a < .004 ) discard;`);
+}
+
 function attach({ figure, meta, own, addMesh }, material, profile, lod, grey) {
   const body = figure.lod[lod].find(mesh => mesh.material.name === contract.asset.materials.skin);
   const mesh = new Mesh(own(new BufferGeometry()), material);
   mesh.name = 'LOD' + lod + '_facial_hair';
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  // Stubble blends with the skin, so that has to be there before it.
+  if (!material.map) mesh.renderOrder = 1;
   addMesh(mesh, { bone: 'head', lod, space: 'fitted' });
 
   // The first pose runs after optional skin subdivision. Bind to the final
@@ -353,9 +422,10 @@ function install(id, context) {
     // Coverage picks the samples a fibre fills. Those are opaque: keep the
     // alpha of the canvas, or the page shines through every edge.
     ...(fine ? { map: own(fibres(new Color(mixed ? color : '#ffffff'), mixed)), alphaTest: .35, alphaToCoverage: true,
-      blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor } : {}),
+      blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor } : {
+      depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor }),
   }));
-  if (fine) material.onBeforeCompile = thicken;
+  material.onBeforeCompile = fine ? thicken : even;
   const meshes = [0, 1].map(lod => attach(context, material, profiles[id], lod, grey));
   return { afterPose() { for (const update of meshes) update(); } };
 }

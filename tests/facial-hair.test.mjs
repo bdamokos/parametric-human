@@ -64,6 +64,35 @@ test('every style of the library is listed, builds and takes the colour of the h
   }
 });
 
+// Fails when stubble gets lighter or darker from further off, when its shade
+// leaves the skin, or when an export or a bake finds the shade beside the hairs.
+test('the shade that stands for stubble far off lies on the skin and holds as much hair', () => {
+  const human = assembleHuman(syntheticHuman(), { facialHair: 'stubble' });
+  human.setPose({ joints: { head: { yaw: 25 } } });
+  for (const level of human.lod) {
+    const { index, attributes: { position, spread } } = beard(level).geometry, face = new Triangle();
+    const corners = t => [0, 1, 2].map(k => index.getX(3 * t + k)), at = i => new Vector3().fromBufferAttribute(position, i);
+    let hair = 0, shade = 0, closed = 0;
+    for (let t = 0; t < index.count / 3; t++) {
+      const [a, b, c] = corners(t), area = face.set(at(a), at(b), at(c)).getArea();
+      if (!spread.getW(a)) { hair += area; continue; }
+      closed = Math.max(closed, area);
+      const [d, e, f] = [a, b, c].map(i => at(i).add(new Vector3(spread.getX(i), spread.getY(i), spread.getZ(i))));
+      shade += face.set(d, e, f).getArea() * ([a, b, c].reduce((sum, i) => sum + spread.getW(i), 0) / 3 - 1);
+    }
+    assert.ok(hair > 0 && closed < 1e-12);
+    assert.ok(Math.abs(shade / hair - 1) < .1, `${shade / hair} of the hair`);
+    const mesh = beard(level), body = skin(level), open = new Vector3(), found = new Vector3();
+    for (let i = 0; i < spread.count; i += 97) if (spread.getW(i)) {
+      open.copy(at(i)).add(new Vector3(spread.getX(i), spread.getY(i), spread.getZ(i))).applyMatrix4(mesh.matrixWorld);
+      let least = Infinity;
+      for (let v = 0; v < body.geometry.attributes.position.count; v++) least = Math.min(least, open.distanceTo(body.getVertexPosition(v, found).applyMatrix4(body.matrixWorld)));
+      assert.ok(least < .0004, `${least} m off the skin`);
+    }
+  }
+  human.dispose();
+});
+
 // Locate roots independently on the visible skin. A tuft starts midway between
 // its first two vertices.
 function attachments(human, lod) {
