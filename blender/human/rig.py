@@ -121,6 +121,7 @@ def weights(source, rest, joints):
     even((1-centre**2)*np.maximum(near(hips['l'], .10, .19), near(hips['r'], .10, .19)), 28)
     for side in 'lr':
         split([column['pelvis']], column['thigh_'+side], column['thigh_half_'+side], near(hips[side], .2, .25))
+        even(near(joints['calf_'+side]['head'], .05, .085), 12)
         hinge.weights(hinge.KNEE, w, p, edges, joints, column, side, size)
     shoulder.weights(source, w, names)
     for side in 'lr':

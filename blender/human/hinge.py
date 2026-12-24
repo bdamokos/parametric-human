@@ -25,15 +25,16 @@ KNEE = dict(
     kind='knee', upper='thigh', lower='calf', end='foot', helper='calf_half', folds=('thigh_fold', 'calf_fold'),
     axis=(1, 0, 0),         # the joint turns about this line, square to the upper limb
     flesh=((0, 0), (.006, .002), (.017, .005), (-.004, -.002)),  # what the builds add behind the joint
+    front=(.005, .045),     # from here on the skin keeps the shares it came with, and the joint its shape
     cap=(.025, .017),       # half length of the cap
     ease=(.100, .055),      # how far its weight then takes to run out
     side=.020,              # the same beside the joint
     seat=(.04, .08),        # the fold joints rest in the skin at this height
     reach=(.15, .20),       # the limbs keep their own weight beyond
     bends=(25, 146),        # degrees from the resting pose
-    crossing=12,            # a point beyond the plane counts more than one before it
-    soft=0, sink=0,         # how gently the contact ends, and how far the sides may sink into each other
-    rounds=1)               # of evening out, which hides the step from one edge loop to the next
+    crossing=2.5,           # a point beyond the plane counts more than one before it
+    soft=.015, sink=.003,   # how gently the contact ends, and how far the sides may sink into each other
+    rounds=3)               # of evening out, which hides the step from one edge loop to the next
 # The forearm rests bent, so its crook is in front and its axis is known. The
 # twist joints of the upper arm share the skin above.
 ELBOW = dict(
@@ -128,6 +129,7 @@ def weights(hinge, w, p, edges, joints, column, side, size):
     flesh = sum(np.linalg.norm(s-(s @ a)*a) for s, a in zip(seats, f.limbs))/f.length
     own = w[:, upper]+w[:, lower]
     twist = [column[f'{name}_{side}'] for name in hinge.get('twist', ())]
+    below = w[:, lower]/np.maximum(own, 1e-9)
     turned = w[:, twist]/np.maximum(w[:, [upper, *twist]].sum(axis=1, keepdims=True), 1e-9)
     own += w[:, twist].sum(axis=1)
     near = (own > 1e-6) & (np.linalg.norm(f.p, axis=1) < .24*size)
@@ -148,5 +150,9 @@ def weights(hinge, w, p, edges, joints, column, side, size):
     parts = {helper: half, upper: limb*above*(1-turned.sum(axis=1)), lower: limb*~above}
     parts.update({i: limb*above*part for i, part in zip(twist, turned.T)})
     parts.update({column[f'{name}_{side}']: fold*(above == up) for name, up in zip(hinge['folds'], (True, False))})
+    if 'front' in hinge:
+        kept = smooth(*hinge['front'], f.front)
+        shares = {helper: 1-abs(2*below-1), upper: np.maximum(1-2*below, 0), lower: np.maximum(2*below-1, 0)}
+        parts = {i: part*(1-kept)+shares.get(i, 0)*kept for i, part in parts.items()}
     for i, part in parts.items():
         w[near, i] = (own*part)[near]
