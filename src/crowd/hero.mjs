@@ -193,7 +193,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     ran = settles;
     run = NaN;
   }
-  function dress(seconds, dt, calm, { wait, turn, first }) {
+  function dress(seconds, dt, calm, { wait, turn, first, shown }) {
     if (racks && wardrobe !== racks[light()]) {
       wardrobe.restore();
       wardrobe = racks[light()];
@@ -240,7 +240,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       since = calm && swung && list.length === 1 && !taped ? since + swung : 0;
       if (since >= settles && list[0].loop) list[0].tape.record(list[0].at);
     } else {
-      if (cover) flow.step(seconds, false);
+      if (shown) flow.step(seconds, false);
       return;
     }
     if (taped) wardrobe.play(full.map(({ tape, at, share }) => ({ tape, at, share: taped * share / have })));
@@ -277,6 +277,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       seat.visible = hero.waits = hero.casts = false;
       if (!near || !able || !inView) run = NaN;
       if (!near || !able) ran = cover = 0;
+      if (wait && !target) cover = 0;
       if (stage && !sent && !wait) {
         if (!send) return 0;
         // Everything goes to the GPU from inside the hips of the double, too
@@ -289,7 +290,10 @@ export function createHero(root, member, human, { clips, read, things, height, b
         cast(seat.visible = !sent);
         return 0;
       }
-      if (!near || !able || !inView || wait && !target) return 0;
+      if (!near || !able || !inView || wait && !target) {
+        veil.draw(0, seat, human.skeleton);
+        return 0;
+      }
       const gap = seconds - last, dt = gap >= 0 && gap < 1 ? gap : 0;
       last = seconds;
       for (const { userData } of hands) userData.stillness = stillness = bends / pixels;
@@ -318,20 +322,25 @@ export function createHero(root, member, human, { clips, read, things, height, b
         }
         start = flow.follows(seconds) ? end : NaN;
         end = seconds;
-        dress(seconds, dt, calm, { wait, turn, first });
+        dress(seconds, dt, calm, { wait, turn, first, shown: cover > 0 || room && target > 0 });
         was.copy(member.position);
       } else put(seconds);
       if (!wait && ran < settles) return 0;
-      sent = true;
-      sender.finish();
       cover = wait ? target : Math.min(1, cover + (room && target ? dt : -dt) / (all ? fade : change));
       if (cover < 0) cover = 0;
       seat.visible = cover > 0;
+      // Drawn at once, so there is nothing left to send ahead.
+      if (seat.visible) {
+        sent = true;
+        sender.finish();
+      }
       detail.fit(member.person.height / pixels);
       cast(hero.casts = cover >= .5 && !(lends && pixels < lent * height));
-      veil.draw(1 - cover, seat, human.skeleton, pixels / member.person.height);
+      veil.draw(1 - cover, seat, human.skeleton);
       return cover;
     },
+    // Show all of it, for want of a double.
+    alone() { veil.draw(0, seat, human.skeleton); },
     release() {
       sender.finish();
       detail.dispose();
