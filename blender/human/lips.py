@@ -426,7 +426,7 @@ def targets(ctx):
     # The skin beside the red parts bulges over the squeezed ring.
     bulge = smooth(9, 17, c.d)*smooth(34, 20, c.d)
     move += lip.push(bulge*soft, forward=1.3)
-    out['expr_lip_roll'] = lip.full(lip.meet(move))
+    out['expr_lip_roll'] = lip.full(lip.meet(move)+plain)
 
     # Forward, open and flared, with the corners drawn in.
     near, wide, broad = lip.near(12, 38), lip.near(13, 44)*below, lip.body(4)
