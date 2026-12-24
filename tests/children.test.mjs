@@ -95,6 +95,19 @@ for (const age of childAges) test('at ' + age + ' a child is dressed, true to th
   figure.dispose();
 });
 
+// With the head of the brow above its arch every child looks worried.
+test('the brows of a child at rest rise from the nose to the arch', { skip: without(2) }, async () => {
+  const child = assembleChild(await loadChild(file(2)), {}, { lod: 'preview' }), brows = child.lod[0].find(mesh => mesh.name === 'LOD0_brows');
+  const points = Array.from({ length: brows.geometry.attributes.position.count }, (_, i) => brows.getVertexPosition(i, new Vector3())), wide = points.map(p => Math.abs(p.x));
+  const start = Math.min(...wide), size = Math.max(...wide) - start;
+  const height = (from, to) => {
+    const part = points.filter((p, i) => wide[i] >= start + from * size && wide[i] <= start + to * size);
+    return part.reduce((sum, p) => sum + p.y, 0) / part.length;
+  };
+  assert.ok(height(.35, .65) > height(0, .25) + .0005, 'the arch lies ' + 1000 * (height(.35, .65) - height(0, .25)) + ' mm above the head of the brow');
+  child.dispose();
+});
+
 test('a child and an adult walk hand in hand', { skip: without(7) || without(10) }, async () => {
   const left = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pose: { surfaceY: 0 } });
   const right = assembleChild(await loadChild(file(7)), { pose: { surfaceY: 0 } });
