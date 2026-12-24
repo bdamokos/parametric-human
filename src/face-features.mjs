@@ -187,11 +187,13 @@ export function featureFields(value, marks, centre) {
 }
 
 // The brow is a card on the skin. Thicker or thinner, arched or straight, close
-// together or apart, rising or falling outwards: move its points over the face, and keep each as far off
-// the skin as it was. `points` and `skin` are in metres. Returns the new points.
-export function shapeBrows(value, points, skin, index, eye) {
+// together or apart, rising or falling outwards: move its points over the face,
+// and keep each as far off the skin as it was. `points` and `skin` are in
+// metres. `rise(wide)` lifts the brow by millimetres on top, by its distance
+// from the midline. Returns the new points.
+export function shapeBrows(value, points, skin, index, eye, rise) {
   const thick = value.brow_thickness ?? 0, arch = value.brow_arch ?? 0, gap = value.brow_gap ?? 0, slant = value.brow_slant ?? 0;
-  if (!(thick || arch || gap || slant)) return points;
+  if (!(thick || arch || gap || slant || rise)) return points;
   const wides = points.map(([x]) => abs(x)), start = min(...wides), end = max(...wides), faces = [];
   for (let k = 0; k < index.count; k += 3) {
     const face = [0, 1, 2].map(j => skin[index.getX(k + j)]);
@@ -214,7 +216,7 @@ export function shapeBrows(value, points, skin, index, eye) {
     const near = points.filter((p, j) => p[0] * x > 0 && abs(wides[j] - wides[i]) < .0025).map(p => p[1]), middle = (min(...near) + max(...near)) / 2;
     const u = (wides[i] - start) / (end - start);
     const to = x + sign(x) * .005 * gap * (1 - u) ** 1.5;
-    const up = middle + (y - middle) * (1 + (thick > 0 ? .6 : .42) * thick) + bow(u);
+    const up = middle + (y - middle) * (1 + (thick > 0 ? .6 : .42) * thick) + bow(u) + .001 * (rise?.(1000 * wides[i]) ?? 0);
     const from = depth(x, y), at = depth(to, up);
     return [to, up, Number.isFinite(from) && Number.isFinite(at) ? z + at - from : z];
   });

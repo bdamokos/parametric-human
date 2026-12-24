@@ -66,7 +66,7 @@ function freeze(mesh) {
       for (let j = k; j < uv.length; j += 2) uv[j] = Math.max(edge, Math.min(1 - edge, uv[j]));
     }
     part.maps = { color: save(map), normal: save(m.normalMap), rough: save(m.roughnessMap), uv,
-      srgb: map.colorSpace === 'srgb', alpha: m.transparent, cutoff: m.alphaTest,
+      srgb: map.colorSpace === 'srgb', alpha: m.transparent, opacity: m.transparent ? m.opacity : 1, cutoff: m.alphaTest,
       fabric: m.bumpMap === map, bump: m.bumpScale };
   }
   return addTextileMaps(part, mesh, save, remap);
