@@ -15,7 +15,7 @@ function contactReader(human, { side, spec, load, rail, loose }) {
   return (frame, held) => {
     const changing = frame.hands[side].open;
     // On the narrow cap only the index lets go during the transfer.
-    if (changing && !(loose && held)) return;
+    if (changing && !(loose && held && frame.hands[side].transfer)) return;
     const { orientationError } = frame.arms[side];
     for (const { part, load, distance } of checks) {
       const pose = part.fixed ? frame.fixed : frame.moving;

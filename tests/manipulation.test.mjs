@@ -81,6 +81,28 @@ test('a threaded cap opens counterclockwise and stops rising while the fingers r
   }
 });
 
+test('a seeded turn varies the purchases without sliding the cap during a return', () => {
+  function strokes(seed) {
+    const object = structuredClone(OBJECTS.waterBottle);
+    object.motion.seed = seed;
+    const path = readObject(object);
+    const angles = [];
+    let returned = false;
+    for (let i = 0; i <= 500; i++) {
+      const { angle, open } = path.at(path.duration * i / 500);
+      if (open && !returned) angles.push(angle);
+      returned = !!open;
+    }
+    angles.push(path.at(path.duration).angle);
+    return angles.map((angle, i) => (angle - (angles[i - 1] ?? 0)) * 180 / Math.PI);
+  }
+  const turns = strokes(7);
+  assert.notDeepEqual(strokes(8), turns);
+  assert.deepEqual(strokes(7), turns);
+  assert.ok(turns.every(t => t > 0 && t <= OBJECTS.waterBottle.motion.strokeDeg + 1e-8));
+  assert.ok(turns.at(-1) < Math.min(...turns.slice(1, -1)));
+});
+
 test('rejects a missing handle and a return stroke about the wrong axis', () => {
   assert.throws(() => readObject({ ...OBJECTS.jar, handles: [{ part: 'rim' }] }), /Unknown handle/);
   assert.throws(() => readObject({ ...OBJECTS.jar, motion: { ...OBJECTS.jar.motion, axis: [1, 0, 0] } }), /coaxial/);
@@ -408,8 +430,10 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
           for (const [digit, gap] of Object.entries(digits))
             assert.ok(gap > -.001, `${side} ${digit} in ${id} by ${-gap} at ${time}`);
         }
-        if (part === 'cap' && open && time >= plan.contact && time <= plan.release)
+        if (part === 'cap' && open && time >= plan.contact && time <= plan.release && frame.angleDeg <= object.motion.strokeDeg + 1e-8)
           assert.ok(Math.min(gaps.cap.thumb, gaps.cap.index) < .001, 'both fingers leave the cap during the grip change');
+        if (part === 'cap' && open === 1 && time >= plan.contact && time <= plan.release)
+          assert.ok(Math.min(gaps.cap.thumb, gaps.cap.index) > .005, 'fingers slide around the unloaded cap');
         if (!open) {
           if (part === 'cap' && name === 'waterBottle') {
             if (frame.angleDeg < object.motion.strokeDeg)
@@ -451,6 +475,16 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
         if (loosened === 1) break;
         if (loosened > 0) check(work + t);
       }
+      let open = false, returns = 0;
+      for (let t = path.checkpoints[2]; t < path.duration; t += .01) {
+        const { returning } = path.at(t);
+        if (returning === 1 && !open) {
+          assert.equal(check(work + t).hands[hand].open, 1);
+          returns++;
+        }
+        open = returning === 1;
+      }
+      assert.equal(returns, Math.ceil(object.motion.angleDeg / object.motion.strokeDeg) - 2);
     }
     assert.deepEqual(check(middle).moving, frame.moving);
     if (name === 'pen') {
