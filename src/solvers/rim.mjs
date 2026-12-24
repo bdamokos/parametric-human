@@ -87,11 +87,12 @@ export function sipping(entry, move) {
   const nod = 3.5 * (1 - Math.min(1, chin / 12));
   entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - tip * (22 - nod) - chin * (1 - .5 * tip)) };
   entry.joints.spine.lean += 6 * ready - 8 * tip + .9 * swallow;
-  const seal = ready * move.approach * (1 - receive);
+  // Keep the corners together as the lower lip settles under the rim.
+  const seal = ready * move.approach * (1 - .38 * receive);
   entry.tongue = { ...entry.tongue, velar: .85 * swallow };
   entry.morphs = { ...entry.morphs, blink: .30 * ready + .25 * tip + .42 * swallow,
-    jaw_open: .075 * ready + .11 * receive, expr_lower_lip_depress: .17 * receive,
-    expr_lip_part: .32 * receive, expr_lip_funnel: .20 * ready, expr_lip_pucker: .22 * ready,
+    jaw_open: .075 * ready + .055 * receive, expr_lower_lip_depress: .10 * receive,
+    expr_lip_part: .12 * receive, expr_lip_funnel: .20 * ready, expr_lip_pucker: .22 * ready,
     expr_lip_seal: (.72 + .26 * swallow) * seal, expr_lip_press: .13 * seal };
 }
 

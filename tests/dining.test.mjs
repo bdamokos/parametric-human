@@ -320,6 +320,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       const [, , arrival, , leave] = readObject(object, hand).checkpoints;
       sample(plan.contact + arrival);
       assert.ok(human.mouth.opening > 2, 'lips stay shut as the rim arrives');
+      assert.ok(human.mouth.opening < 8, 'mouth opens as wide for the rim as for a bite');
       sample(plan.contact + arrival + .74 * (leave - arrival));
       assert.ok(human.mouth.opening < 2, 'lips stay apart during the swallow');
       // The far rim can hit the nose just as the first edge reaches the
