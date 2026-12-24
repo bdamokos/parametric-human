@@ -63,7 +63,8 @@ export function lightMouth(figure, toMouth, levels) {
             float direct = pow(seen, ${teeth ? 'mix(2.0, 0.8, smoothstep(0.2, 0.7, near))' : '0.8'});
             vec3 around = vec3(seen${teeth ? ' * mix(0.8, 1.0, smoothstep(0.2, 0.7, near))' : ''}) + (1.0 - seen) * (${teeth ? 'seen * vec3(0.60, 0.52, 0.45) + near * vec3(0.42, 0.37, 0.32)' : 'seen * vec3(0.55, 0.12, 0.09) + near * vec3(0.26, 0.07, 0.06)'});
             reflectedLight.directDiffuse *= direct;
-            reflectedLight.directSpecular *= direct * ${lining ? 'mix(1.0, 0.1, smoothstep(5.0, -1.0, vMouth.w))' : 'seen'};
+            ${lining ? '// Closed lips keep the lamps from the wet edge between them.\n            float shut = smoothstep(2.0, 0.5, mouthOpening.w);' : ''}
+            reflectedLight.directSpecular *= direct * ${lining ? 'mix(1.0, 0.1, smoothstep(5.0 + 3.0 * shut, -1.0 + 2.0 * shut, vMouth.w))' : 'seen'};
             vec3 room = reflectedLight.indirectDiffuse;
             ${lining ? '' : `// It enters from the front, so the underside of the tongue is not lit by the floor.
             #ifdef USE_ENVMAP
