@@ -4,6 +4,7 @@ import { tails } from './coat-tails.mjs';
 import { upper } from './upper.mjs';
 import { foldedNeck } from './roll-neck.mjs';
 import { fitHood, hoodie } from './knit-hood.mjs';
+import { band as hemBand } from './knit-hem.mjs';
 
 const { PI, sin, cos } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -54,29 +55,35 @@ function opening({ geometry, neck }) {
 
 // Each cable has two plies. At each crossing one rises while the other
 // sinks into the knit. The narrow cables at either side turn oppositely.
+// They run on below the waist to the rib of the hem.
 function cables(ctx) {
-  const { front, grid, main, neck, belt, shoulder } = ctx;
+  const { front, grid, main, neck, belt, shoulder, length } = ctx;
+  const low = length ? hemBand - length : 0;
   const offset = shoulder.x * .38;
   for (const column of [-1, 0, 1]) {
     const centre = column * offset, turns = column ? 5 : 4;
     const width = column ? .010 : .014, direction = column < 0 ? -1 : 1;
-    const top = neck.y - .046 + .005 * Math.abs(column);
+    const top = neck.y - .046 + .005 * Math.abs(column), tall = top - belt;
+    // Pieces below the waist are sewn from the top down.
+    const end = length ? low / tall : 1, share = Math.abs(end);
     for (const ply of sides) {
       const phase = v => turns * 2 * PI * v;
-      grid(fine(ctx) ? 6 : 4, turns * (fine(ctx) ? 18 : 10), (u, v) => {
+      grid(fine(ctx) ? 6 : 4, Math.ceil(share * turns * (fine(ctx) ? 18 : 10)), (u, t) => {
+        const v = end * t;
         const a = phase(v), over = ply * direction * sin(a);
         const x = centre + width * (ply * cos(a) + 1.65 * (u - .5));
-        const edge = smoothstep(Math.min(v, 1 - v), 0, .026);
+        const edge = smoothstep(Math.min(length ? v - end : 1, 1 - v), 0, .026);
         const height = .003 + .0025 * over + .0036 * sin(PI * u) ** .65;
-        return front(x, lerp(belt + .03, top, v), .0008 + height * edge);
-      }, (u, v) => main.clone().multiplyScalar(.69 + .34 * sin(PI * u)
-        + .08 * ply * direction * sin(phase(v))));
+        return front(x, lerp(belt, top, v), .0008 + height * edge);
+      }, (u, t) => main.clone().multiplyScalar(.69 + .34 * sin(PI * u)
+        + .08 * ply * direction * sin(phase(end * t))));
     }
   }
   // Slim raised wales separate the three chains.
   for (const side of sides) for (const fraction of [.56, 1.48]) {
-    grid(4, fine(ctx) ? 48 : 25, (u, v) => front(side * offset * fraction + .009 * (u - .5),
-      lerp(belt + .03, neck.y - .042 - .024 * (fraction - .56), v), .001 + .0027 * sin(PI * u)), main);
+    const top = neck.y - .042 - .024 * (fraction - .56);
+    grid(4, length ? 8 : fine(ctx) ? 48 : 25, (u, v) => front(side * offset * fraction + .009 * (u - .5),
+      belt + v * (length ? low : top - belt), .001 + .0027 * sin(PI * u)), main);
   }
 }
 
@@ -86,14 +93,16 @@ function cardigan(ctx) {
 }
 
 // Dye the raglan panels up to the seam cut by tailor. Use the existing
-// boundary vertices for the fine stripe around the cuffs, neck and waist.
-function sportPanels({ geometry, inset, shoulder, main }, sleeve, rib, stripe, width) {
+// boundary vertices for the fine stripe around the cuffs and neck.
+function sportPanels({ geometry, inset, shoulder, main, belt }, sleeve, rib, stripe, width) {
   const { position, color } = geometry.attributes;
   for (let i = 0; i < position.count; i++) {
-    const d = inset[i], seam = Math.abs(position.getX(i)) - raglan(shoulder, position.getY(i));
+    const x = Math.abs(position.getX(i)), y = position.getY(i), seam = x - raglan(shoulder, y);
+    // The hem has a rib of its own.
+    const d = y < belt + .06 && x < 1.2 * shoulder.x ? 1 : inset[i];
     let dye;
     if (d < width - .001) dye = d > width - .003 ? stripe : rib;
-    else if (seam > .0009) dye = sleeve;
+    else if (seam > 0) dye = sleeve;
     else if (d < width + .0005) dye = main;
     if (dye) color.setXYZ(i, dye.r, dye.g, dye.b);
   }
@@ -101,9 +110,10 @@ function sportPanels({ geometry, inset, shoulder, main }, sleeve, rib, stripe, w
 
 // A chenille varsity letter with block serifs and a contrast cord around
 // the felt backing. Both halves finish flat at the base of the letter.
+const varsityRib = ({ main }) => ({ trim: main.clone().multiplyScalar(.64), stripe: new Color('#c09457') });
 function varsity(ctx) {
   const { front, grid, band, main, trim, shoulder, neck, belt } = ctx;
-  const gold = new Color('#c09457'), rib = main.clone().multiplyScalar(.64);
+  const { trim: rib, stripe } = varsityRib(ctx), gold = stripe;
   sportPanels(ctx, trim, rib, gold, .030);
   // Grade the position to the chest but use the same 52 mm badge on
   // every size. The piping follows the perimeter of both serifs.
@@ -149,12 +159,19 @@ function track(ctx) {
     band(sample(14, v => welt(0, v)), .0018, trim);
   }
   const top = opening(ctx), rows = fine(ctx) ? 78 : 44;
-  const zip = (u, v) => front(.020 * (u - .5), lerp(belt + .005, top, v), .005);
+  const zip = (u, v) => front(.020 * (u - .5), lerp(belt, top, v), .005);
   grid(4, rows, zip, tape);
   band(sample(rows, v => zip(.5, v)), .0021, metal);
   button(front(0, top - .011, .009), .006, metal);
   const pull = (x, dy) => front(x, top - dy, .013);
   band([pull(-.003, .011), pull(-.004, .032), pull(.004, .032), pull(.003, .011)], .0017, accent);
+}
+
+// The zip runs on through the hem.
+function trackZip({ grid, front, main, belt, length }) {
+  const at = (width, lift) => (u, v) => front(width * (u - .5), belt - (length - .003) * v, lift);
+  grid(4, 12, at(.020, .005), main.clone().multiplyScalar(.45));
+  grid(4, 12, (u, v) => at(.0042, .005 + .0021 * sin(PI * u))(u, v), new Color('#adbcc3'));
 }
 
 // Match the printed seven on the front and back, reversing its horizontal
@@ -179,34 +196,34 @@ function jersey(ctx) {
 
 export const knits = {
   cable_sweater: upper({
-    color: '#e5d6b8', trim: '#c4b391', weave: 'knit', long: true, sleeve: .82, neck: -.018,
-    ease: .015, shape: gather(.008, .008), decorate: cables,
+    color: '#e5d6b8', trim: '#c4b391', weave: 'knit', long: true, ribbed: true, sleeve: .82, neck: -.018,
+    ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
   }),
   rib_turtleneck: upper({
-    color: '#62384d', trim: '#512b40', weave: 'rib', long: true, sleeve: .80, neck: .001,
-    ease: .009, decorate: foldedNeck,
+    color: '#62384d', trim: '#512b40', weave: 'rib', long: true, ribbed: true, sleeve: .80, neck: .001,
+    ease: .009, extend: tails('sweater'), decorate: foldedNeck,
   }),
   cardigan: upper({
-    color: '#587466', trim: '#365347', weave: 'wool', long: true, sleeve: .77, neck: -.016, vee: .111,
+    color: '#587466', trim: '#365347', weave: 'wool', long: true, ribbed: true, sleeve: .77, neck: -.016, vee: .111,
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
   }),
   hoodie: upper({
-    color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, sleeve: .82, neck: -.022,
+    color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, ribbed: true, sleeve: .82, neck: -.022,
     ease: .013, extend: tails('hoodie'), decorate: hoodie, finishDetails: fitHood,
   }),
   varsity_sweatshirt: upper({
     raglan: true,
-    color: '#662d38', trim: '#e1d7c2', weave: 'cotton', long: true, sleeve: .78, neck: -.021,
-    ease: .016, shape: gather(.012, .008), decorate: varsity,
+    color: '#662d38', trim: '#e1d7c2', weave: 'cotton', long: true, ribbed: true, sleeve: .78, neck: -.021,
+    ease: .016, shape: gather(.012, .008), extend: tails('sweater', { dyes: varsityRib }), decorate: varsity,
   }),
   track_top: upper({
     raglan: true,
-    color: '#243750', trim: '#48aca6', weave: 'nylon', long: true, sleeve: .81, neck: -.003,
-    ease: .009, decorate: track,
+    color: '#243750', trim: '#48aca6', weave: 'nylon', long: true, ribbed: true, sleeve: .81, neck: -.003,
+    ease: .009, extend: tails('sweater', { trim: trackZip }), decorate: track,
   }),
   athletic_jersey: upper({
     raglan: true,
     color: '#126254', trim: '#f6edce', weave: 'pique', sleeve: .63, neck: -.021, vee: .049,
-    ease: .012, decorate: jersey,
+    ease: .012, extend: tails('jersey'), decorate: jersey,
   }),
 };

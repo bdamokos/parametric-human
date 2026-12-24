@@ -40,7 +40,7 @@ export function skirtSupport(figure, coat, { level, belt, length, pelvis, centre
       smooth[i] = Math.max(surface[i], .25 * (surface[left] + 2 * surface[i] + surface[right]));
     }
   }
-  function lift(p, k) {
+  function lift(p, k, share) {
     const x = p[k], z = p[k + 2] - centre, d = belt - p[k + 1];
     const u = sector(x, z), v = clamp(d / size, 0, rows - 1);
     const i = Math.floor(u), j = Math.min(rows - 2, Math.floor(v));
@@ -48,7 +48,7 @@ export function skirtSupport(figure, coat, { level, belt, length, pelvis, centre
     const support = lerp(lerp(smooth[a], smooth[b], u - i),
       lerp(smooth[a + around], smooth[b + around], u - i), v - j);
     const radius = Math.sqrt(x * x + z * z);
-    const push = clamp(support + .015 - radius, 0, .185) * smoothstep(d / length, .28, .42);
+    const push = share * clamp(support + .015 - radius, 0, .185) * smoothstep(d / length, .28, .42);
     if (!push || !radius) return;
     p[k] += push * x / radius;
     p[k + 1] += .23 * push;

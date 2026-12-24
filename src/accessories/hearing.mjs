@@ -2,9 +2,11 @@
 // Work on the left (+X out, +Z forward) and mirror the finished parts.
 import { MathUtils, Matrix4, Triangle } from 'three';
 import { classicHousing, earmould } from './hearing-classic.mjs';
-import { earPath } from './hearing-path.mjs';
+import { earPath, restBehindEar } from './hearing-path.mjs';
+import { catalog as eyewear } from './eyewear.mjs';
 import { hairCatalog } from '../hair/index.mjs';
-import { generatedHair } from '../hair/kit.mjs';
+import { coverFor, under } from '../hair/cover.mjs';
+import { generatedHair, scalp } from '../hair/kit.mjs';
 import {
   cloth, concha, decal, hoop, lathe, mirrored, pipe, relief, sampled, skinOnly, spline, stand, tiers,
 } from './audio.mjs';
@@ -20,7 +22,7 @@ const palette = {
 const shade = value => typeof value === 'string' && Object.hasOwn(palette, value) ? palette[value] : value;
 const charcoal = '#333439', nickel = '#c9c4bb';
 
-function measureEar({ surfaces, side }) {
+function measureEar({ surfaces, side, figure }) {
   // The ear projects beyond the temple. Take the union of both levels so
   // switching the body mesh never moves the hook or the receiver.
   const rim = surfaces.flatMap(({ vertices }) => vertices.filter(p =>
@@ -28,14 +30,22 @@ function measureEar({ surfaces, side }) {
   const top = rim.length ? max(...rim.map(p => p.y)) : 53;
   const back = rim.length ? min(...rim.map(p => p.z)) : -24;
   const across = columns(surfaces, ['y', 'z', 'x'], p => side * p.x > -70 && p.y > -20 && p.y < 155);
-  const skin = (y, z) => max(-50, ...across(y, z).map(x => side * x));
-  return { top, back, skin };
+  const layers = (y, z) => across(y, z).map(x => side * x), skin = (y, z) => max(-50, ...layers(y, z));
+  // The temple of a pair of glasses lies on the skull above and behind the
+  // ear. Where a narrow face meets a broad skull, it needs the device to give way.
+  const glasses = figure.recipe.accessories?.some(a => eyewear.some(({ id }) => id === (a.id ?? a)));
+  const beside = (y, z) => {
+    if (!glasses || y < top - 15) return -Infinity;
+    const skull = [-4, 0, 4].flatMap(dy => [-6, 0, 6].map(dz => min(...layers(y + dy, z + dz).filter(x => x > -40)))).filter(Number.isFinite);
+    return max(...skull) + 4.6;
+  };
+  return { top, back, skin, layers, beside };
 }
 
 // An oval shell tapering into the ear hook at the top. Each station gives
 // the centre, half width and half depth. The temples of a pair of glasses
 // pass on the skull side of the upper curve.
-function housing({ top, back }, implant, count, studio, textures, shell, draw) {
+function housing({ top, back, layers, beside }, implant, count, studio, textures, shell, draw) {
   const d = implant ? 1 : 0, tail = top - (implant ? 34 : 26);
   back += implant ? 1.35 : 1.75;
   const path = spline([
@@ -50,9 +60,9 @@ function housing({ top, back }, implant, count, studio, textures, shell, draw) {
     [6, top - 4.2, back - .8, 1.8, 2],
     [6, top - 3.4, back, 0, 0],
   ]);
-  const centre = t => v(...path(t));
+  const rest = restBehindEar(path, layers, beside), centre = t => rest(t, v(...path(t)));
   function surface(t, angle) {
-    const [x, y, z, width, depth] = path(t);
+    const [,,, width, depth] = path(t), { x, y, z } = centre(t);
     const tangent = centre(t + .002).sub(centre(t - .002)).normalize();
     const rear = out.clone().cross(tangent).normalize().negate(), lateral = tangent.cross(rear).negate();
     return v(x, y, z).addScaledVector(lateral, width * cos(angle)).addScaledVector(rear, depth * sin(angle));
@@ -230,6 +240,7 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
     // Combing down over the wire also has to clear the pinna below it.
     contacts.push(v(11, earFit.top - 13, -15), v(9, earFit.top - 22, -9), v(6, earFit.top - 8, -34));
   }
+  const hat = coverFor(figure.recipe), fit = hat?.rim && scalp(figure);
   const p = v(), local = new Matrix4().makeScale(side * 1000, 1000, 1000).multiply(frame);
   for (const mesh of generatedHair(figure)) {
     const loose = mesh.isSkinnedMesh, toEar = local.clone(), { position } = mesh.geometry.attributes;
@@ -301,6 +312,13 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
       weight[c] = max(weight[c], share);
     }
     if (!loose && !coil) clearScalp(mesh.geometry, toEar, skin, outer, reach, target, weight);
+    // A hat goes on over the device and keeps the hair above its rim down.
+    if (fit) for (let i = 0; i < position.count; i++) {
+      if (!weight[i] || target[i] <= 0) continue;
+      p.fromBufferAttribute(position, i);
+      if (loose) p.sub(fit.origin);
+      weight[i] *= 1 - under(p.multiplyScalar(1000), fit, hat);
+    }
     for (let i = 0; i < position.count; i++) {
       if (!weight[i] || !target[i]) continue;
       p.fromBufferAttribute(position, i).applyMatrix4(toEar);

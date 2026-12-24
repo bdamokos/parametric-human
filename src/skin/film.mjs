@@ -65,7 +65,7 @@ export function foldRelief(mesh, open, melanin, width = 4096) {
       second += w[k] * open[2 * t[k] + 1];
     }
     // As in the shader, a fold draws in as it is pressed.
-    const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first);
+    const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first) * step(.054, .078, abs((floor(at / width) + .5) / width - .5));
     data[at] = .001 * (a[at] * first + (b[at] + (calm - b[at]) * wide) * second);
   });
   const map = image(data, width, RedFormat, FloatType);

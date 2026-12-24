@@ -1,4 +1,4 @@
-import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Uint32BufferAttribute, Vector3 } from 'three';
+import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Uint16BufferAttribute, Uint32BufferAttribute, Vector3 } from 'three';
 import { skinBlender } from './garment.mjs';
 import { linkFolds } from './skin.mjs';
 import { plan, reaches } from './ladder.mjs';
@@ -57,13 +57,17 @@ function bentHead({ skeleton }, eyes, least) {
     return 0;
   });
   const p = new Vector3(), q = new Vector3(), a = new Vector3(), b = new Vector3();
-  return ({ position, normal, skinIndex, skinWeight }) => (i, j) => {
-    const share = v => [0, 1, 2, 3].reduce((sum, k) => sum + above[skinIndex.getComponent(v, k)] * skinWeight.getComponent(v, k), 0);
-    p.fromBufferAttribute(position, i);
-    q.fromBufferAttribute(position, j);
-    if (eyes && a.set(...(p.x > 0 ? eyes.l : eyes.r)).distanceTo(b.lerpVectors(p, q, .5)) < .043) return false;
-    const sag = q.sub(p).dot(b.fromBufferAttribute(normal, j).sub(a.fromBufferAttribute(normal, i))) / 8;
-    return Math.abs(sag) > least && Math.max(share(i), share(j)) > .3;
+  return ({ position, normal, skinIndex, skinWeight }) => {
+    const share = new Float64Array(position.count);
+    for (let v = 0; v < share.length; v++) for (let k = 0; k < 4; k++) share[v] += above[skinIndex.getComponent(v, k)] * skinWeight.getComponent(v, k);
+    return (i, j) => {
+      if (share[i] <= .3 && share[j] <= .3) return false;
+      p.fromBufferAttribute(position, i);
+      q.fromBufferAttribute(position, j);
+      if (eyes && a.set(...(p.x > 0 ? eyes.l : eyes.r)).distanceTo(b.lerpVectors(p, q, .5)) < .043) return false;
+      const sag = q.sub(p).dot(b.fromBufferAttribute(normal, j).sub(a.fromBufferAttribute(normal, i))) / 8;
+      return Math.abs(sag) > least;
+    };
   };
 }
 
@@ -74,15 +78,15 @@ function bentHead({ skeleton }, eyes, least) {
 // midpoints using the two tangent planes, avoiding changes to the eyelid
 // clearance.
 export function refineSkin(mesh, eyes, { all = true, hands, also, least = 5e-5, passes = 2 } = {}) {
-  const source = mesh.geometry, n = source.attributes.position.count, edges = [], bent = bentHead(mesh, eyes, least);
-  let geometry = source;
-  if (all) geometry = divide(geometry, eyes, edges);
-  else if (hands) geometry = divide(geometry, eyes, edges, (a, b) => hands(a) && hands(b));
+  const source = mesh.geometry, n = source.attributes.position.count, bent = bentHead(mesh, eyes, least), rounds = [];
+  if (all) rounds.push(null);
+  else if (hands) rounds.push(() => (a, b) => hands(a) && hands(b));
   // The head comes out the same whatever is worn.
-  for (let pass = 0; pass < passes; pass++) {
-    const now = { ...geometry.attributes, position: geometry.userData.fullPosition ?? geometry.attributes.position }, bends = bent(now), asked = also?.(now);
-    geometry = divide(geometry, eyes, edges, (a, b) => bends(a, b) || !!asked?.(a, b));
-  }
+  for (let pass = 0; pass < passes; pass++) rounds.push(now => {
+    const bends = bent(now), asked = also?.(now);
+    return (a, b) => bends(a, b) || !!asked?.(a, b);
+  });
+  const { geometry, edges } = divide(source, eyes, rounds);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   geometry.userData.sourceIndex = source.index;
@@ -103,80 +107,114 @@ export function refineSkin(mesh, eyes, { all = true, hands, also, least = 5e-5, 
   };
 }
 
-// Split all visible edges, or those of the whole body that `keep(a, b)` picks.
-// Their neighbours are divided to match. Adds the new edges to `split`, one per
-// new vertex. Hair and accessories fit the whole, untucked body, so that is
-// divided along, and its shape decides the curve.
-function divide(source, eyes, split, keep) {
-  const { position, normal, skinIndex } = source.attributes, { fullIndex, fullPosition } = source.userData;
-  const geometry = new BufferGeometry(), n = position.count, edges = [], midpoints = new Map();
-  const ids = source.index.array, list = keep && fullIndex?.array || ids, key = (a, b) => Math.min(a, b) * n + Math.max(a, b);
+// Longer by one item per edge: the mean of its two ends, or nothing for joints.
+// Items are filled in order, since a later edge can end on an earlier midpoint.
+function lengthen({ array, itemSize, normalized }, edges, joint = false) {
+  const start = array.length, values = new array.constructor(start + edges.length / 2 * itemSize);
+  values.set(array);
+  if (!joint) for (let k = 0, o = start; k < edges.length; k += 2) {
+    let a = edges[k] * itemSize, b = edges[k + 1] * itemSize;
+    for (const end = o + itemSize; o < end; o++) values[o] = .5 * (values[a++] + values[b++]);
+  }
+  return new BufferAttribute(values, itemSize, normalized);
+}
+
+// Number the midpoints of the edges in the triangles `list` from n on, all of
+// them or those that `keep(a, b)` picks. Returns their ends and `cut`, which
+// divides any triangles between the same n vertices to match.
+function halve(list, n, keep) {
+  // The edges from each vertex to a higher one form a chain; 0 ends it.
+  const first = new Int32Array(n), next = new Int32Array(list.length + 1), high = new Int32Array(list.length + 1), middle = new Int32Array(list.length + 1);
+  const edges = new Uint32Array(2 * list.length);
+  let known = 0, count = 0;
+  function find(a, b) {
+    const top = Math.max(a, b);
+    let e = first[Math.min(a, b)];
+    while (e && high[e] !== top) e = next[e];
+    return e;
+  }
   for (let k = 0; k < list.length; k++) {
-    const a = list[k], b = list[k % 3 === 2 ? k - 2 : k + 1], id = key(a, b);
-    if (midpoints.has(id)) continue;
-    const wanted = !keep || keep(a, b);
-    midpoints.set(id, wanted ? n + edges.length : undefined);
-    if (wanted) edges.push([a, b]);
+    const a = list[k], b = list[k % 3 === 2 ? k - 2 : k + 1], low = Math.min(a, b);
+    if (find(a, b)) continue;
+    high[++known] = Math.max(a, b);
+    next[known] = first[low];
+    first[low] = known;
+    if (keep && !keep(a, b)) continue;
+    edges[2 * count] = a;
+    edges[2 * count + 1] = b;
+    middle[known] = n + count++;
   }
   function cut(ids) {
-    const index = [];
+    const index = new Uint32Array(4 * ids.length);
+    let o = 0;
+    const add = (a, b, c) => { index[o++] = a; index[o++] = b; index[o++] = c; };
     for (let k = 0; k < ids.length; k += 3) {
-      let [a, b, c] = [ids[k], ids[k + 1], ids[k + 2]];
-      const middle = [[a, b], [b, c], [c, a]].map(([i, j]) => midpoints.get(key(i, j))), count = middle.filter(m => m !== undefined).length;
-      if (!count) { index.push(a, b, c); continue; }
+      let a = ids[k], b = ids[k + 1], c = ids[k + 2];
+      let ab = middle[find(a, b)], bc = middle[find(b, c)], ca = middle[find(c, a)];
+      const parts = !!ab + !!bc + !!ca;
+      if (!parts) { add(a, b, c); continue; }
       // Turn the triangle so that its divided sides come first.
-      while (middle[0] === undefined || count === 2 && middle[1] === undefined) {
-        middle.push(middle.shift());
-        [a, b, c] = [b, c, a];
-      }
-      const [ab, bc, ca] = middle;
-      if (count === 1) index.push(a, ab, c, ab, b, c);
-      else if (count === 2) index.push(a, ab, c, ab, bc, c, ab, b, bc);
-      else index.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+      while (!ab || parts === 2 && !bc) [a, b, c, ab, bc, ca] = [b, c, a, bc, ca, ab];
+      add(a, ab, parts === 3 ? ca : c);
+      if (parts === 1) add(ab, b, c);
+      else if (parts === 2) { add(ab, bc, c); add(ab, b, bc); }
+      else { add(ab, b, bc); add(ca, bc, c); add(ab, bc, ca); }
     }
-    return index;
+    return index.slice(0, o);
   }
-  geometry.setIndex(cut(ids));
-  if (fullIndex) geometry.userData.fullIndex = new Uint32BufferAttribute(cut(fullIndex.array), 1);
-  function expand(attribute, joint = false) {
-    const { array, itemSize } = attribute;
-    const values = new array.constructor((n + edges.length) * itemSize);
-    values.set(array);
-    if (!joint) for (let i = 0; i < edges.length; i++) {
-      const [a, b] = edges[i];
-      for (let j = 0; j < itemSize; j++) {
-        values[(n + i) * itemSize + j] = .5 * (array[a * itemSize + j] + array[b * itemSize + j]);
-      }
-    }
-    return new BufferAttribute(values, itemSize, attribute.normalized);
-  }
-  for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, expand(attr, /^skin(Index|Weight|Fold)$/.test(name)));
-  const body = fullPosition ?? position, whole = fullPosition && fullPosition !== position ? geometry.userData.fullPosition = expand(fullPosition) : null;
-  geometry.morphTargetsRelative = source.morphTargetsRelative;
-  for (const [name, attrs] of Object.entries(source.morphAttributes)) geometry.morphAttributes[name] = attrs.map(a => expand(a));
-  const result = geometry.attributes, blend = skinBlender(source.attributes);
+  return { edges: edges.slice(0, 2 * count), cut };
+}
+
+// Split edges in rounds, each on the result of the one before. A round is null
+// for all visible edges, or gives `keep(a, b)` for the attributes so far to pick
+// from the whole body. Neighbouring triangles are divided to match. Hair and
+// accessories fit the whole, untucked body, so that is divided along, and its
+// shape decides the curve. Returns the ends of the edges too, one pair per new
+// vertex.
+function divide(source, eyes, rounds) {
+  const geometry = new BufferGeometry(), { fullIndex, fullPosition } = source.userData, start = source.attributes.position.count, split = [];
+  let { position, normal, skinIndex, skinWeight } = source.attributes, index = source.index.array, full = fullIndex?.array;
+  let whole = fullPosition === position ? undefined : fullPosition;
   const p = new Vector3(), q = new Vector3(), aNormal = new Vector3(), bNormal = new Vector3(), centre = new Vector3();
-  for (let k = 0; k < edges.length; k++) {
-    const [i, j] = edges[k], id = n + k;
-    const skin = blend([[i, .5], [j, .5]]);
-    for (let b = 0; b < skinIndex.itemSize && b < skin.length; b++) {
-      result.skinIndex.setComponent(id, b, skin[b][0]);
-      result.skinWeight.setComponent(id, b, skin[b][1]);
+  for (const round of rounds) {
+    const n = position.count, body = whole ?? position, keep = round?.({ position: body, normal, skinIndex, skinWeight });
+    const { edges, cut } = halve(keep && full || index, n, keep), blend = skinBlender({ skinIndex, skinWeight });
+    index = cut(index);
+    full &&= cut(full);
+    split.push(edges);
+    [position, normal] = [position, normal].map(a => lengthen(a, edges));
+    [skinIndex, skinWeight] = [skinIndex, skinWeight].map(a => lengthen(a, edges, true));
+    whole &&= lengthen(whole, edges);
+    for (let k = 0; k < edges.length; k += 2) {
+      const i = edges[k], j = edges[k + 1], id = n + k / 2, skin = blend([[i, .5], [j, .5]]);
+      for (let b = 0; b < skinIndex.itemSize && b < skin.length; b++) {
+        skinIndex.setComponent(id, b, skin[b][0]);
+        skinWeight.setComponent(id, b, skin[b][1]);
+      }
+      centre.fromBufferAttribute(position, id);
+      if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) continue;
+      p.fromBufferAttribute(body, i);
+      q.fromBufferAttribute(body, j);
+      aNormal.fromBufferAttribute(normal, i);
+      bNormal.fromBufferAttribute(normal, j);
+      const sag = Math.max(-.001, Math.min(.001, q.sub(p).dot(bNormal.sub(aNormal)) / 8));
+      p.fromBufferAttribute(normal, id).normalize();
+      centre.addScaledVector(p, sag);
+      position.setXYZ(id, centre.x, centre.y, centre.z);
+      if (whole) whole.setXYZ(id, whole.getX(id) + sag * p.x, whole.getY(id) + sag * p.y, whole.getZ(id) + sag * p.z);
     }
-    p.fromBufferAttribute(body, i);
-    q.fromBufferAttribute(body, j);
-    aNormal.fromBufferAttribute(normal, i);
-    bNormal.fromBufferAttribute(normal, j);
-    centre.fromBufferAttribute(result.position, id);
-    if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) continue;
-    p.fromBufferAttribute(body, i);
-    const sag = Math.max(-.001, Math.min(.001, q.sub(p).dot(bNormal.sub(aNormal)) / 8));
-    p.fromBufferAttribute(result.normal, id).normalize();
-    centre.addScaledVector(p, sag);
-    result.position.setXYZ(id, centre.x, centre.y, centre.z);
-    if (whole) whole.setXYZ(id, whole.getX(id) + sag * p.x, whole.getY(id) + sag * p.y, whole.getZ(id) + sag * p.z);
   }
-  if (result.skinFold) linkFolds(geometry, edges, n);
-  for (const edge of edges) split.push(edge);
-  return geometry;
+  // The rest takes no part in the choice, so it is lengthened once.
+  const ends = new Uint32Array(split.reduce((sum, edges) => sum + edges.length, 0));
+  split.reduce((o, edges) => { ends.set(edges, o); return o + edges.length; }, 0);
+  const done = { position, normal, skinIndex, skinWeight };
+  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, done[name] ?? lengthen(attribute, ends, name === 'skinFold'));
+  geometry.morphTargetsRelative = source.morphTargetsRelative;
+  for (const [name, attributes] of Object.entries(source.morphAttributes)) geometry.morphAttributes[name] = attributes.map(a => lengthen(a, ends));
+  geometry.setIndex(new (index.some(i => i >= 65535) ? Uint32BufferAttribute : Uint16BufferAttribute)(index, 1));
+  if (full) geometry.userData.fullIndex = new Uint32BufferAttribute(full, 1);
+  if (whole) geometry.userData.fullPosition = whole;
+  const edges = Array.from({ length: ends.length / 2 }, (_, k) => [ends[2 * k], ends[2 * k + 1]]);
+  if (geometry.attributes.skinFold) linkFolds(geometry, edges, start);
+  return { geometry, edges };
 }

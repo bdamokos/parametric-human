@@ -26,8 +26,8 @@ const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
 
 const faces = [
-  {}, { build: 'soft' }, { age: 'middle_age' }, { morphs: { face_narrow: 1 } },
-  { morphs: { face_narrow: .5, height_delta: -1, adult_age: .8 }, proportions: { thigh: 1.1 } },
+  {}, { build: 'soft' }, { age: 50 }, { morphs: { face_narrow: 1 } },
+  { age: 65, morphs: { face_narrow: .5, height_delta: -1 }, proportions: { thigh: 1.1 } },
 ];
 
 for (const file of files) {
@@ -85,7 +85,7 @@ for (const file of files) {
   test(file + ' lips stay off the teeth in mixed speech and emotion', async () => {
     const base = await loadHuman(join(folder, file)), names = Object.keys(VISEMES);
     for (let i = 0; i < 4; i++) {
-      const human = assembleHuman(base, { morphs: { face_narrow: i / 3, height_delta: 1 - i / 2, adult_age: (i % 2) * .8 } });
+      const human = assembleHuman(base, { age: 25 + 40 * (i % 2), morphs: { face_narrow: i / 3, height_delta: 1 - i / 2 } });
       if (!named(human, 'LOD0_teeth')) return human.dispose();
       for (let j = 0; j < 8; j++) {
         const { expressions } = sampleFacialExpression(planFacialExpression(FACIAL_EMOTIONS[(5 * i + 3 * j) % FACIAL_EMOTIONS.length], j), 1.6);

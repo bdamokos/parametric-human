@@ -6,7 +6,7 @@ import { motionShader } from '../shared/hair-motion.mjs';
 import {
   CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
 } from 'three';
-import { atlas } from './fibres.mjs';
+import { atlas, WARMTH } from './fibres.mjs';
 
 const { abs, floor, max, min, exp, sqrt } = Math, hypot = (x, y, z) => sqrt(x * x + y * y + z * z);
 
@@ -65,7 +65,7 @@ export const lightness = ({ r, g, b }) => sqrt(.2126 * r + .7152 * g + .0722 * b
 const shadeOf = light => .3 + .4 * light;
 
 function compile(shader) {
-  const { flow, width, under, motion } = this.userData.hair;
+  const { flow, width, under, motion, white, light = lightness(this.color) } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
   shader.uniforms.hairSheen = { value: under ? .25 : 1 };
   if (flow) shader.uniforms.hairFlow = { value: flow };
@@ -78,9 +78,36 @@ function compile(shader) {
       vStrand = ( modelViewMatrix * vec4( strandDirection, 0.0 ) ).xyz;
       vOpen = strand.w;`)
     .replace('#include <shadowmap_vertex>', shadow);
+  if (white) {
+    // The vertex colour holds the average of white hairs and hairs with
+    // pigment. Up close each hair is one or the other: its warmth, the same
+    // along its length, ranks it. The other end of the ranks falls out first.
+    shader.uniforms.hairWhite = { value: white };
+    shader.vertexShader = 'attribute vec3 aged;\nvarying vec3 vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
+    shader.fragmentShader = `varying vec3 vAged;
+      uniform vec3 hairWhite;
+      float hairHash( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
+    ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
+        vec2 texel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
+        float blend = smoothstep( 1.0, 4.0, max( texel.x, .1 * texel.y ) );
+        // From further off the hairs of the texture run together. Strands of one
+        // to three pixels take their place, or thin hair would be a grey veil.
+        float lanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
+        vec2 lane = vec2( floor( lanes ), floor( 997.0 * vAged.z + .5 ) );
+        float turn = hairHash( lane ), pale = hairHash( lane + 31.0 );
+        float white = mix( smoothstep( rank - .12, rank + .12, vAged.x * 1.24 - .12 ), mix( vAged.x, smoothstep( pale - .1, pale + .1, vAged.x * 1.2 - .1 ), .3 ), blend );
+        diffuseColor.rgb *= mix( vec3( 1.0 ), hairWhite, white ) / mix( vec3( 1.0 ), hairWhite, vAged.x );
+        // A strand that stays gets finer as its neighbours go.
+        float left = diffuseColor.a * ( 1.0 - vAged.y ), beside = 2.0 * abs( fract( lanes ) - .5 ), wide = mix( .65, 1.35, left );
+        float strands = smoothstep( turn - .12, turn + .12, left * 1.24 - .12 ) * ( 1.0 - smoothstep( wide - .3, wide + .1, beside ) );
+        diffuseColor.a = mix( diffuseColor.a * ( 1.0 - smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ) ), mix( left, strands, smoothstep( .03, .15, vAged.y ) ), blend );
+      }`);
+  }
   if (motion) {
     Object.assign(shader.uniforms, motion);
-    shader.uniforms.hairShade = { value: shadeOf(lightness(this.color)) };
+    shader.uniforms.hairShade = { value: shadeOf(light) };
     shader.vertexShader = 'uniform float hairShade;\n' + motionShader + shader.vertexShader
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         vec3 hairMiddle = transformed;
@@ -163,7 +190,7 @@ function compile(shader) {
 function shaded(material, hair) {
   material.userData.hair = hair;
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '');
+  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '') + (hair.white ? 'w' : '');
   return material;
 }
 
@@ -209,6 +236,24 @@ function courses(positions, triangles, uv, grain, cord) {
     for (let j = 0; j < 3; j++) course[3 * i + j] = positions[3 * to + j] - positions[3 * from + j];
   }
   return course;
+}
+
+// The cap on the head shows one side only. Deep under the strands the groom falls
+// off towards the head as well: there the normals keep to the side that shows.
+function outward(p, triangles, normals) {
+  for (let pass = 0; pass < 6; pass++) for (let k = 0; k < triangles.length; k += 3) {
+    const [a, b, c] = [3 * triangles[k], 3 * triangles[k + 1], 3 * triangles[k + 2]];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, size = hypot(x, y, z);
+    if (!size) continue;
+    const short = .45 - ((normals[a] + normals[b] + normals[c]) * x + (normals[a + 1] + normals[b + 1] + normals[c + 1]) * y + (normals[a + 2] + normals[b + 2] + normals[c + 2]) * z) / size;
+    if (short > 0) for (const i of [a, b, c]) {
+      const nx = normals[i] + .4 * short * x / size, ny = normals[i + 1] + .4 * short * y / size, nz = normals[i + 2] + .4 * short * z / size, long = hypot(nx, ny, nz) || 1;
+      normals[i] = nx / long;
+      normals[i + 1] = ny / long;
+      normals[i + 2] = nz / long;
+    }
+  }
 }
 
 // Where the hair is and how much of it lies over each point, from all parts
@@ -364,5 +409,6 @@ export function shade(parts, { centre, radii }, light = 0) {
       const value = deep + (1 - deep) * open;
       for (let j = a; j < a + 3; j++) colors[j] = value * (uv || backing === 1 ? colors[j] : colors[j] ** backing);
     }
+    if (!uv && !(part.bind?.[0] >= 0)) outward(p, triangles, normals);
   });
 }

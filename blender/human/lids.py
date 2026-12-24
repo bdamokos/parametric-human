@@ -20,10 +20,17 @@ MARGIN = .002            # thickness of the lid margin in front of the globe
 CONTACT = .00012         # tear film and conjunctiva between margin and globe
 # Half the distance between the inner corners, between the outer corners and
 # between the pupils, and the height of the opening. Metres, relaxed adults.
+# `corners` are the heights of the inner and the outer one over the pupil.
 FACE = {
-    'female': dict(inner=.0161, outer=.0447, pupil=.03085, height=.0088),
-    'male': dict(inner=.0170, outer=.0454, pupil=.0318, height=.0090),
+    'female': dict(inner=.0161, outer=.0447, pupil=.03085, height=.0088, corners=(-.0033, -.0017)),
+    'male': dict(inner=.0170, outer=.0454, pupil=.0318, height=.0090, corners=(-.0023, -.0010)),
 }
+# The opening is an almond, not an oval: it narrows long before the corners. The
+# upper lid makes most of the arch, highest towards the nose, and the lower lid
+# hangs lowest towards the temple. Height of the opening and depth of the lower
+# lid under the line between the corners, in tenths of the way to the outer one.
+ALMOND = (0, .33, .53, .77, .94, 1, .99, .91, .73, .44, 0)
+SLING = (0, .12, .22, .38, .64, .88, 1, .95, .75, .43, 0)
 
 
 def reach(cosine):
@@ -136,6 +143,22 @@ def hug(source, p, centre, gap):
     return shifts
 
 
+def almond(source, xyz, centre, corners):
+    """How far each lid moves up to give the opening its shape: (x, upper lid,
+    lower lid, height of the middle between them)."""
+    axis, seen = opening(source, xyz, centre)
+    xs = axis[seen.any(axis=1)]
+    columns = np.linspace(xs[0], xs[-1], 41)
+    rows = [axis[seen[np.argmin(abs(axis-x))]] for x in columns]
+    high, low = (np.array([side(row) for row in rows]) for side in (np.max, np.min))
+    u, tenths = np.linspace(0, 1, 41), np.linspace(0, 1, 11)
+    ease = lambda row: np.convolve(np.pad(row, 2, 'edge'), [.1, .2, .4, .2, .1], 'valid')
+    line = corners[0]+u*(corners[1]-corners[0])
+    sling, wide = (ease(np.interp(u, tenths, row)) for row in (SLING, ALMOND))
+    lower = line-sling*(line[24]-low.min())
+    return columns, ease(lower+wide*(high-low).max()-high), ease(lower-low), .5*(high+low)
+
+
 def seat(source, rest, targets, family):
     """Return the new rest shape, the new target offsets and {side: (centre, radius)}.
 
@@ -175,6 +198,22 @@ def seat(source, rest, targets, family):
         c = np.sqrt(1-((rim-z)/(RADIUS*1.05))**2)
         depths.append(edge(first*side-middle, source.body, gap.x, rim, sign)+MARGIN+reach(c)*c)
     centre = middle+[x, np.mean(depths), z]
+    arches = almond(source, first*side, centre, aim['corners']) if 'corners' in aim else None
+
+    def draw(p):
+        p = warp(p)
+        if arches is None:
+            return p
+        columns, up, down, line = arches
+        q = p-centre
+        beyond = np.maximum(columns[0]-q[:, 0], q[:, 0]-columns[-1]).clip(0)
+        up, down, line = (np.interp(q[:, 0], columns, row) for row in (up, down, line))
+        upper = smooth(-.0012, .0012, q[:, 2]-line)
+        away = (abs(q[:, 2]-line)-.0045).clip(0)
+        share = bump(np.hypot(beyond/.012, away/.0125))*smooth(.030, .016, q[:, 1])
+        return p+(share*(down+upper*(up-down)))[:, None]*[0, 0, 1]
+
+    first = draw(base)
     # Curve both lids round the globe, from corner to corner.
     level = opening(source, first*side, centre)
     lids = hug(source, first*side, centre, level)
@@ -195,7 +234,7 @@ def seat(source, rest, targets, family):
         out[:, 1] += (down+upper*(up-down))*bump(np.hypot(beyond/.013, away/.0125))*ahead
         return out
 
-    seated = fit(warp(base))
+    seated = fit(draw(base))
 
     def wrap(p):
         """Lift skin that lies inside the globe onto it. The margin goes straight
@@ -222,23 +261,36 @@ def seat(source, rest, targets, family):
 
     shaped = wrap(seated)
     crown = source.body[rest[source.body, 2].argmax()]
+    beside = smooth(.030, .013, np.linalg.norm(base-centre, axis=1))[:, None]
     moved = {}
     for name, delta in targets.items():
         d = delta*side
         # The fields above stay where the head is at rest, so take them along
-        # when a taller body lifts it.
-        along = d[crown]
+        # when a taller body lifts it, or a narrower face moves the eyes.
+        along = d[crown]+beside*(d[helper].mean(axis=0)-d[crown])
         d = d-along
-        change = fit(warp(base+d))-seated
+        change = fit(draw(base+d))-seated
         if name.startswith('blink'):
             # Closed lids end where the source closes them, on the globe.
             shut = np.ones(len(rest), bool)
             if name.endswith(('_l', '_r')):
                 shut = (rest[:, 0] >= 0) == name.endswith('_l')
-            closed = wrap(fit(warp(base+d)))-shaped
+            closed = wrap(fit(draw(base+d)))-shaped
             change[shut] = closed[shut]
         change += along
+        if name == 'face_narrow':
+            # The globe keeps its size, and so does the opening on it.
+            change[:, [0]] += beside*(change[helper, 0].mean()-change[:, [0]])
         change[abs(change).max(axis=1) < 1e-9] = 0
         moved[name] = change*side
     eyes = {'l': (centre, RADIUS), 'r': (centre*mirror, RADIUS)}
     return shaped*side, moved, eyes
+
+
+def rest(shape, targets, share):
+    """Let the lids of the open eye hang a little. Every blink ends where it did before."""
+    drop = share*targets['blink']
+    for name in ('blink', 'blink_l', 'blink_r'):
+        if name in targets:
+            targets[name] = (1-share)*targets[name]
+    return shape+drop

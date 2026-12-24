@@ -20,7 +20,7 @@ child.setPose({ surfaceY: 0 });
 
 In a browser, load the GLB with `GLTFLoader` and pass its result to `assembleChild`.
 
-Each age has a base of its own, with the head, limbs and trunk of that age. A base is a head, two hands and a set of complete outfits from collar to shoe. The clothes are the figure: there is no body under them, and one outfit is always worn. The [wardrobe](wardrobe.md), the build and face morphs and plugins belong to the adult figures.
+Each age has a base of its own, with the head, limbs and trunk of that age. A base is a head, two hands and a set of complete outfits from collar to shoe. The clothes are the figure: there is no body under them, and one outfit is always worn. The [wardrobe](wardrobe.md), the build, the body morphs and plugins belong to the adult figures.
 
 ## Options
 
@@ -30,6 +30,8 @@ Each age has a base of its own, with the head, limbs and trunk of that age. A ba
 | `colors` | `{ top, trim, bottom, feet, sole }` as `#rrggbb` |
 | `hair` | A name from `childHair`, or `{ id, color }` |
 | `skinHex`, `irisHex` | Any colour |
+| `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults |
+| `skin` | [Traits of the skin](skin.md#traits-of-a-person). A child’s has less shine and finer pores unless you say otherwise |
 | `stature` | Metres. Defaults to today’s mean for the age and scales the whole figure, up to 25% either way |
 | `pose` | As for [adults](../CONTRACT.md#pose-entries) |
 | `level` | `live` or any other [level](levels.md) |
@@ -56,7 +58,7 @@ import { assembleChild, childRecipe } from 'parametric-human/children';
 import { samplePeople } from 'parametric-human/population';
 import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
 
-const people = samplePeople({ population: 'europe', count: 40, children: .15 }); // or { share: .15, ages: [6, 12] }
+const people = samplePeople({ population: 'europe', count: 4, children: .25 }); // or { share: .25, ages: [6, 12] }
 const figures = people.map(person => person.child
   ? assembleChild(bases[person.child.base], childRecipe(person))
   : assembleHuman(bases[person.sex], fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe));
@@ -64,12 +66,12 @@ const figures = people.map(person => person.child
 
 `bases` holds the loaded bases under their sex or age. The children take the statures and colouring of the population.
 
-`drawChild(random, options)` returns a child as plain data: sex, age, stature, clothes, hair and colouring. `random` is any function that gives numbers from 0 to 1.
+`drawChild(random, options)` returns a child as plain data: sex, age, stature, face, clothes, hair and colouring. `random` is any function that gives numbers from 0 to 1.
 
 ```js
 import { drawChild } from 'parametric-human/children';
 
-const person = drawChild(random, { ages: [6, 12], region: 'FRA' });
+const person = drawChild(Math.random, { ages: [6, 12], region: 'FRA' });
 ```
 
 Without `ages` it draws children from 3.5 years up. `region` accepts a stature region or an ISO country code. Statures spread around the mean as widely as in the survey. `parametric-human/children/sample` has the same functions without Three.js, for a worker.
@@ -77,6 +79,7 @@ Without `ages` it draws children from 3.5 years up. `region` accepts a stature r
 For hundreds of people, [bake](crowd.md) the children like everybody else, with a stride of their age:
 
 ```js
+import { childGait } from 'parametric-human/children';
 import { bakePerson, standClip, walkClip } from 'parametric-human/crowd';
 
 const double = bakePerson(child, { clips: { walk: figure => walkClip(figure, childGait(person.age)), stand: standClip } });
@@ -85,9 +88,11 @@ const double = bakePerson(child, { clips: { walk: figure => walkClip(figure, chi
 ## Reach and sightlines
 
 ```js
+import { Vector3 } from 'three';
 import { measureChild, pressButton } from 'parametric-human/children';
 
-const { reached, gap } = pressButton(child, { target, normal }); // the index finger on a point
+const button = { target: new Vector3(.1, 1, .4), normal: new Vector3(0, 0, -1) }; // on a wall in front of the child
+const { reached, gap } = pressButton(child, button); // the index finger on that point
 const { measured, survey, residual } = measureChild(child);
 ```
 
@@ -132,9 +137,10 @@ const walk = planFootsteps({ skeleton: child.skeleton, targetPos: { x: 0, z: 6 }
 Two figures of any height can walk hand in hand, a child with a parent or two adults.
 
 ```js
-import { createHelperDriver } from 'parametric-human';
-import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+import { assembleHuman, createHelperDriver } from 'parametric-human';
+import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers';
 
+const parent = assembleHuman(bases.female, { hair: 'bob', wardrobe: ['basic_top', 'trousers', 'shoes'] });
 const plan = planHandInHand({ left: parent, right: child, points: [{ x: 0, z: 0 }, { x: 0, z: 6 }] });
 const helpers = [parent, child].map(createHelperDriver);
 function draw(seconds) {

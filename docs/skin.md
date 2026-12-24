@@ -5,6 +5,8 @@ From the `live` [level](levels.md) up the skin folds with the expression, differ
 ## Traits of a person
 
 ```js
+import { assembleHuman } from 'parametric-human';
+
 const human = assembleHuman(base, {
   level: 'preview', skinHex: '#854f39',
   skin: { freckles: .5, oil: .6 },
@@ -19,9 +21,10 @@ const human = assembleHuman(base, {
 | `oil` | 0–1 | 0.4 | Shine, strongest on the forehead, nose and chin |
 | `fuzz` | 0–1 | 0.5 | Down on the jaw, cheeks and forearms |
 | `creases` | 0–2 | 1 | Depth of all folds |
+| `lips` | 0–1 | 0.5 | Colour of the lips, from as pale as the skin around them to a deep red |
 | `veins` | 0–1 | 0 | How much the [veins](#veins) show |
 | `tan_lines` | 0–1 | 0 | Tan on the head, neck and arms, up to the edge of a T-shirt |
-| `acne`, `acne_scars`, `rosacea`, `eczema`, `psoriasis`, `vitiligo`, `age_spots`, `stretch_marks` | 0–1 | 0 | [Conditions](#marks-and-conditions), from mild to strong |
+| `acne`, `acne_scars`, `rosacea`, `eczema`, `psoriasis`, `vitiligo`, `stretch_marks` | 0–1 | 0 | [Conditions](#marks-and-conditions), from mild to strong |
 | `marks` | list | none | [Marks](#marks-and-conditions) at places you choose |
 | `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone. By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
 
@@ -44,7 +47,7 @@ The means follow published averages for African, Chinese, European, Korean, Kurd
 
 Folds need no controls. For every expression target the figure measures how far the surface is pressed together or stretched, along and across the face. Where a muscle ends in the skin, as in the smile fold and the frown, its pull adds to that. The vertex shader adds these up with the weights of the current pose. Pressure opens the creases that lie across it, and tension flattens them. A solver that moves the lids or lips through expression weights therefore moves their folds too.
 
-Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. A relaxed young adult shows almost none. With `adult_age` lasting lines appear and new ones open sooner.
+Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. A relaxed young adult shows almost none. With [age](ageing.md) lasting lines appear and new ones open sooner.
 
 `human.skin.strain()` returns the same measure on the processor, one `Float32Array` for each LOD0 skin mesh. It holds three values for each vertex: pressure on lines across the face, pressure on lines that run down it, and the change of area.
 
@@ -56,7 +59,7 @@ import { stepBloodFlow } from 'parametric-human/solvers/blood-flow';
 let blood;
 function frame(dt) {
   blood = stepBloodFlow(blood, dt, { emotion: 'nervous_laughter', exertion: .2 });
-  human.setPose({ surfaceY: 0, morphs, blood });
+  human.setPose({ surfaceY: 0, blood });
 }
 ```
 
@@ -76,7 +79,7 @@ Each colour is taken apart into melanin and blood, and every local change adds o
 
 ## Veins
 
-`veins` sets the colour and the height of the veins together, along the same lines. At 0.3 the largest ones show faintly, at 1 a branching net stands out on the hands and forearms. Lean, muscular and older bodies raise their veins more, soft ones less.
+`veins` sets the colour and the height of the veins together, along the same lines. [Age](ageing.md) adds to it. At 0.3 the largest ones show faintly, at 1 a branching net stands out on the hands and forearms. Lean, muscular and older bodies raise their veins more, soft ones less.
 
 The large veins follow the usual anatomy: one on each side of the forearm, a bridge at the inner elbow, an arch over the back of the hand and another over the foot. How they branch and wind follows from `seed`. The left side differs from the right.
 
@@ -137,9 +140,9 @@ In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `u
 
 ### Conditions
 
-Conditions spread over the places where they are common, much the same on both sides. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` round the eyes and mouth and on hands, elbows and knees, `age_spots` on hands, forearms and face, `stretch_marks` on hips, thighs, flanks and upper arms.
+Conditions spread over the places where they are common, much the same on both sides. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` round the eyes and mouth and on hands, elbows and knees, `stretch_marks` on hips, thighs, flanks and upper arms.
 
-All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars.
+All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
 People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, plasters and tan lines are left to recipes.
 

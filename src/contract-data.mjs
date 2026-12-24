@@ -431,7 +431,6 @@ export default {
       "muscle_lower",
       "body_fat_soft",
       "abdomen_tone",
-      "adult_age",
       "shoulder_width"
     ],
     "signed": [
@@ -495,7 +494,6 @@ export default {
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -515,7 +513,9 @@ export default {
             "lowerarm": 0.2658,
             "hand": 0.1876,
             "cheekWidth": 0.137,
-            "jawWidth": 0.1105
+            "jawWidth": 0.1105,
+            "headBreadth": 0.148,
+            "headLength": 0.19
           },
           "features": {
             "chin/chin-height-decr": 0.4,
@@ -542,7 +542,6 @@ export default {
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -562,7 +561,9 @@ export default {
             "lowerarm": 0.2695,
             "hand": 0.1889,
             "cheekWidth": 0.1435,
-            "jawWidth": 0.12
+            "jawWidth": 0.12,
+            "headBreadth": 0.155,
+            "headLength": 0.1995
           },
           "features": {
             "mouth/mouth-angles-up": 0.35,
@@ -749,15 +750,21 @@ export default {
     "name",
     "wardrobe",
     "hair",
+    "hairLoss",
+    "facialHair",
+    "brows",
     "accessories",
     "build",
     "age",
+    "ageing",
     "stature",
     "nails",
     "skin",
     "proportions",
     "face",
-    "asymmetry"
+    "asymmetry",
+    "level",
+    "pupilSize"
   ],
   "poseEntry": [
     "root",
@@ -773,7 +780,11 @@ export default {
     "morphs",
     "tongue",
     "controls",
-    "blood"
+    "blood",
+    "pupilSize",
+    "hands",
+    "handForce",
+    "dominantHand"
   ],
   "exports": {
     ".": [
@@ -781,6 +792,8 @@ export default {
       "createPoseBridge",
       "groundPose",
       "hairStrands",
+      "ageAmounts",
+      "ageingTraits",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -865,6 +878,7 @@ export default {
       "hearSpeech",
       "spell",
       "SPELLED_LANGUAGES",
+      "breathingRate",
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
@@ -906,12 +920,16 @@ export default {
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "prepareClothes",
       "CHANNEL_REGIONS",
       "channelRegion",
       "createChannelMixer",
       "channelMask",
       "composeChannels",
-      "createEmotionTimeline"
+      "createEmotionTimeline",
+      "claspHands",
+      "planHandInHand",
+      "evaluateHandInHand"
     ],
     "./node": [
       "parseGLB",
@@ -953,10 +971,6 @@ export default {
     "./examples/tattoo": [
       "tattoo"
     ],
-    "./examples/facial-hair": [
-      "facialHair",
-      "styles"
-    ],
     "./props/phone-screen": [
       "PHONE_APPS",
       "createPhoneScreen",
@@ -965,6 +979,10 @@ export default {
     "./props/phones": [
       "PHONE_MODELS",
       "createPhone"
+    ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
@@ -1091,6 +1109,10 @@ export default {
       "prepareFit",
       "appearanceOf"
     ],
+    "./solvers/articulation": [
+      "VISEMES",
+      "articulate"
+    ],
     "./children": [
       "survey",
       "statureRegions",
@@ -1120,10 +1142,6 @@ export default {
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand"
-    ],
-    "./solvers/blood-flow": [
-      "sampleBloodFlow",
-      "stepBloodFlow"
     ],
     "./solvers/speech": [
       "planSpeech",
@@ -1177,17 +1195,6 @@ export default {
         "weight": 0.47,
         "muscle_upper": 0.36,
         "curvy": -0.48
-      }
-    },
-    "age": {
-      "young_adult": {
-        "adult_age": 0
-      },
-      "middle_age": {
-        "adult_age": 0.5
-      },
-      "older_adult": {
-        "adult_age": 1
       }
     },
     "stature": {
@@ -1345,6 +1352,26 @@ export default {
       }
     }
   },
+  "ageing": {
+    "age": [
+      18,
+      95
+    ],
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "volume",
+      "sag",
+      "lines",
+      "sun",
+      "grey",
+      "thinning",
+      "stoop",
+      "hands"
+    ]
+  },
   "face": {
     "range": [
       -1,
@@ -1371,7 +1398,38 @@ export default {
       "brow_height",
       "brow_tilt",
       "eye_distance",
-      "eye_tilt"
+      "eye_tilt",
+      "lid_crease",
+      "lid_hood",
+      "inner_fold",
+      "eye_opening",
+      "eye_width",
+      "eye_depth",
+      "brow_thickness",
+      "brow_arch",
+      "brow_gap",
+      "nose_tip",
+      "nose_wings",
+      "nostrils",
+      "nose_hump",
+      "nose_root",
+      "nose_breadth",
+      "lip_balance",
+      "lip_bow",
+      "lip_seam",
+      "mouth_corners",
+      "mouth_projection",
+      "cheek_fold",
+      "ear_size",
+      "ear_angle",
+      "ear_lobe",
+      "chin_fat",
+      "jowls",
+      "jaw_angle",
+      "forehead_slope",
+      "forehead_width",
+      "skull_width",
+      "skull_length"
     ]
   },
   "asymmetry": {
