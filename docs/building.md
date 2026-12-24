@@ -40,12 +40,13 @@ Textured bases add 17,960 triangles at LOD0 for brows, lashes, teeth, gums, tong
 
 ## How it works
 
-- [`proportions.py`](../blender/human/proportions.py) sets [arm lengths](anthropometry.md) on the MPFB body. [`shapes.py`](../blender/human/shapes.py) blends identity and expression targets. Vertex indices stay stable until export splits UV seams.
+- [`proportions.py`](../blender/human/proportions.py) sets [arm lengths and wrist girth](anthropometry.md#target-measures) on the MPFB body. [`shapes.py`](../blender/human/shapes.py) blends identity and expression targets. Vertex indices stay stable until export splits UV seams.
 - The builder smooths the chest and pelvis across the rest shape and morphs. [`relief.py`](../blender/human/relief.py) rounds the ankles without changing heel height and displaces skin along its normals for muscle and joint contours.
 - The rig stores joint offsets per identity and earlobe landmarks. Hip and knee weights blend with [half-rotation helpers](../CONTRACT.md#rig). [`shoulder.py`](../blender/human/shoulder.py) places the collarbone, blade and twist joints and applies [weights fitted to a simulated shoulder](shoulder.md#skin). Each vertex has at most four influences. LOD1 decimation preserves morph offsets.
 - [Skin baking](../blender/human/skin.py) masks CC0 pigment to the face, upper neck and hands. Studio combines resampled 2K pigment with 4K grain, tangent normals and roughness. The builder measures ear occlusion.
 - [Brows and lashes](../blender/human/features.py) follow the fitted head and expression targets.
 - The [mouth](mouth.md) is procedural: [`teeth.py`](../blender/human/teeth.py), [`tongue.py`](../blender/human/tongue.py) and [`oral.py`](../blender/human/oral.py) place it behind the lips, and [`oral_maps.py`](../blender/human/oral_maps.py) paints it. [`lips.py`](../blender/human/lips.py) lays a chart around the mouth, shapes the lips on it and stores it as the second UV set.
+- [`sculpt.py`](../blender/human/sculpt.py) models the smiles and the laugh as finished faces: a table says where each part goes, the lips lie on the teeth, and the skin between bends as little as it can. [`whole.py`](../blender/human/whole.py) takes away what the runtime adds and stores the rest as targets.
 
 ## Verification
 
@@ -106,4 +107,4 @@ Verify the result with `verifyAsset(bytes, { extensions: true })` and claim new 
 
 ## Adding a family
 
-Add a `families` entry to `contract.json` with `stage: "adult"`, variants, identity targets and MPFB macros. Optional `proportions` set arm lengths in metres at native height. Run `npm run contract`.
+Add a `families` entry to `contract.json` with `stage: "adult"`, variants, identity targets and MPFB macros. Optional `proportions` set arm lengths, wrist girth and head size in metres at native height. Run `npm run contract`.

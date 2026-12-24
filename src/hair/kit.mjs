@@ -16,7 +16,7 @@ import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
 import { bodyMaterial, lightness, shade as depthShade, strandMaterial } from './shading.mjs';
-import { bends, simplify, unbury } from './thin.mjs';
+import { bends, simplify, trim, unbury } from './thin.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 export const v = (x, y, z) => new Vector3(x, y, z);
@@ -284,24 +284,33 @@ export const outline = [
   [1.66, .04], [1.86, -.1], [1.97, -.38], [2.1, -.58],
   [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
-export function elevation(angle) {
+// A child's hair grows further down at the forehead and temples, in one round line.
+const round = [[0, .40], [.44, .38], [.68, .30], [.88, .18], [1.01, .07], ...outline.slice(5)];
+export function elevation(angle, along = outline) {
   const a = Math.min(angle, tau - angle);
-  const k = outline.findIndex(([end]) => a <= end);
-  if (!k) return outline[0][1];
-  const [start, y] = outline[k - 1], [end, next] = outline[k];
+  const k = along.findIndex(([end]) => a <= end);
+  if (!k) return along[0][1];
+  const [start, y] = along[k - 1], [end, next] = along[k];
   return lerp(y, next, smoothstep(a, start, end));
 }
 
 // Average neighbouring samples around the corners of the sideburns.
 // Adjacent cards can then fan out over the ear without folding back.
-const heights = Float64Array.from({ length: 4097 }, (_, k) => {
-  const at = delta => elevation(MathUtils.euclideanModulo(tau * k / 4096 + delta, tau));
-  return .4 * at(0) + .2 * (at(-.05) + at(.05)) + .1 * (at(-.10) + at(.10));
-});
-export function hairlineHeight(angle) {
-  const at = MathUtils.euclideanModulo(angle, tau) / tau * 4096, k = Math.min(4095, floor(at));
-  return lerp(heights[k], heights[k + 1], at - k);
-}
+const hairline = along => {
+  const heights = Float64Array.from({ length: 4097 }, (_, k) => {
+    const at = delta => elevation(MathUtils.euclideanModulo(tau * k / 4096 + delta, tau), along);
+    return .4 * at(0) + .2 * (at(-.05) + at(.05)) + .1 * (at(-.10) + at(.10));
+  });
+  return angle => {
+    const at = MathUtils.euclideanModulo(angle, tau) / tau * 4096, k = Math.min(4095, floor(at));
+    return lerp(heights[k], heights[k + 1], at - k);
+  };
+};
+const grown = hairline(outline), young = hairline(round);
+// The line of the figure whose hair is being made: styles read it while they
+// are installed, and covers keep the one that was current when they were made.
+let current = grown;
+export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
 
 // The close layer over the scalp, from the crown to the hairline, and the
 // comb of fine cards that breaks up its edge. `axis` is the height of the
@@ -395,14 +404,41 @@ export function meander(seed, amount = .032) {
 
 // Cuts the closed layer under the cards open along a parting, so that the scalp
 // shows between the roots. `beside(d)` is how far a direction lies off the line.
-export function openParting({ positions, triangles }, { centre, radii }, beside, half = .03) {
-  const d = v(), bare = Array.from({ length: positions.length / 3 }, (_, i) =>
-    beside(d.fromArray(positions, 3 * i).sub(centre).divide(radii).normalize()) < half);
-  const faces = triangles.splice(0);
-  for (let i = 0; i < faces.length; i += 3) if (!bare[faces[i]] && !bare[faces[i + 1]] && !bare[faces[i + 2]]) triangles.push(faces[i], faces[i + 1], faces[i + 2]);
+// With `seat`, which places a direction on the layer, the layer is drawn up to
+// the line on both sides, so that the gap is `half` wide on each, however far
+// apart its corners stand. It closes where the line ends.
+export function openParting({ positions, triangles }, { centre, radii }, beside, { half = .03, seat } = {}) {
+  const way = i => v().fromArray(positions, 3 * i).sub(centre).divide(radii).normalize(), faces = triangles.splice(0), known = new Map(), moved = new Set();
+  const near = i => {
+    if (known.has(i)) return known.get(i);
+    const d = way(i), off = beside(d), side = v();
+    let edge = off < half ? d : undefined;
+    if (seat && off < .15) {
+      for (const axis of [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)]) {
+        const step = axis.addScaledVector(d, -axis.dot(d));
+        side.addScaledVector(step, beside(step.clone().multiplyScalar(.004).add(d).normalize()) - off);
+      }
+      side.normalize();
+      if (off < half) edge = d.addScaledVector(side, half - off).normalize();
+      for (let s = .004; !edge && s < .15; s += .004) {
+        const next = d.clone().addScaledVector(side, -s).normalize();
+        if (beside(next) <= half) edge = next;
+      }
+    }
+    known.set(i, { edge, side });
+    return known.get(i);
+  };
+  for (let i = 0; i < faces.length; i += 3) {
+    const face = faces.slice(i, i + 3), ends = face.map(near), open = seat
+      ? ends.every(end => end.edge) && [0, 1, 2].some(k => ends[k].side.dot(ends[(k + 1) % 3].side) < 0)
+      : ends.some(end => end.edge);
+    if (!open) triangles.push(...face);
+    else if (seat) for (const k of face) moved.add(k);
+  }
+  for (const i of moved) seat(near(i).edge).toArray(positions, 3 * i);
 }
 // The follicles of a hairline `cover`, sparser along that line.
-export const partedCover = (cover, beside) => Object.assign(d => cover(d) * (.4 + .6 * smoothstep(beside(d), .008, .03)), cover);
+export const partedCover = (cover, beside) => Object.assign(d => cover(d) * (.55 + .45 * smoothstep(beside(d), .008, .03)), cover);
 
 // Where the hair meets the skin it thins out into fine, short baby hairs
 // instead of ending at the edge of the cap: along the brow and temples, down
@@ -525,22 +561,51 @@ export function fringe(hair, fit, low, {
   cards.fine = { start: first, strays: firstStray, end: cards.positions.length / 3 };
 }
 
+// Where to put the rows of a lock along `path`: closer together where it bends,
+// further apart where it runs straight. `at` turns an even count from 0 to 1
+// into a place on the path, `of` turns a place back.
+export function stations(path) {
+  const n = 96, points = Array.from({ length: n + 1 }, (_, i) => path(i / n)), sums = [0];
+  for (let i = 0, before; i < n; i++) {
+    const way = points[i + 1].clone().sub(points[i]), length = way.length();
+    way.divideScalar(length || 1);
+    // A quarter turn counts for as much as 60 mm.
+    sums.push(sums[i] + length + 38 * (before ? Math.acos(MathUtils.clamp(before.dot(way), -1, 1)) : 0));
+    before = way;
+  }
+  // A share stays even, so that every part keeps some rows.
+  const share = sums.map((sum, i) => .25 * i / n + .75 * sum / (sums[n] || 1));
+  return {
+    at(s) {
+      let i = 0;
+      while (i < n - 1 && share[i + 1] < s) i++;
+      return MathUtils.clamp((i + (s - share[i]) / (share[i + 1] - share[i])) / n, 0, 1);
+    },
+    of(t) {
+      const i = Math.min(n - 1, Math.floor(t * n));
+      return lerp(share[i], share[i + 1], t * n - i);
+    },
+  };
+}
+
 // Sweep a fluted elliptical section along a centreline. The radial vector
 // points away from the head, keeping a broad ribbon flat against the scalp.
 // The body of a lock that starts among others is `sink` millimetres deeper at
-// its root, so that its blunt end does not show between them.
-export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0) {
+// its root, so that its blunt end does not show between them. `at` spaces the
+// rows, evenly unless given.
+export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0, at = s => s) {
   const { row, cards } = hair, guide = hair.guide(key, path);
   const plain = !low && !cards?.studio, count = cards ? (low ? 5 : plain ? 6 : 7) : low ? 8 : Math.min(sides, 10);
   const n = low ? Math.ceil(steps / 2) : steps, frames = [];
   // Under cards the body stops short, so that the lock ends in strands.
-  const last = cards ? Math.round(.82 * n) : n;
-  const shown = plain && new Set(bends(Array.from({ length: last + 1 }, (_, i) => path(i / n))));
+  let last = n;
+  while (cards && at(last / n) > .82 + .5 / n) last--;
+  const shown = plain && new Set(bends(Array.from({ length: last + 1 }, (_, i) => path(at(i / n)))));
   // Subtle differences between neighbouring locks and darker fine grooves.
   const tone = .96 + .09 * cos(.37 * path(.4).x);
   let previous;
   for (let i = 0; i <= n; i++) {
-    const t = i / n, p = path(t), [width, thickness] = size(t);
+    const t = at(i / n), p = path(t), [width, thickness] = size(t);
     const tangent = path(Math.min(t + .001, 1)).sub(path(Math.max(t - .001, 0))).normalize();
     const side = tangent.clone().cross(radial(p, t)).normalize();
     if (previous && previous.dot(side) < 0) side.negate();
@@ -602,18 +667,18 @@ export function temple(cards, fit, path, guide, side, width, seed) {
   }
   // A broad card shows several hairs as one cord from a step away.
   const start = cards.positions.length / 3, thin = cards.studio ? 1 : .5;
-  for (let i = 0; i < 8; i++) {
-    const sweep = width * (.64 + .44 * random()) + 4 + 9 * random();
-    const phase = tau * random(), drift = 3 + 5 * random(), lift = 1 + 4 * random();
+  for (let i = 0; i < 6; i++) {
+    const sweep = width * (.56 + .4 * random()) + 2 + 6 * random();
+    const phase = tau * random(), drift = 1.5 + 2.5 * random(), lift = 1 + 4 * random();
     const end = lerp(eye, jaw, random());
     for (let j = 0; j < (cards.studio ? 4 : 3); j++) {
-      const a = top * (.04 + .54 * random()), b = Math.min(1, lerp(top, end, .62 + .5 * random()));
-      const run = t => lerp(a, b, t), half = thin * (.58 + .63 * random()), fan = 4 * (random() - .5);
+      const a = top * (.2 + .5 * random()), b = Math.min(1, lerp(top, end, .62 + .5 * random()));
+      const run = t => lerp(a, b, t), half = thin * (.42 + .4 * random()), fan = 4 * (random() - .5);
       cards.ribbon(24, i % 3 === 0 && !j ? 2 : 3, t => {
         const f = run(t), p = path(f), spread = smoothstep(t, 0, .28);
         const radial = p.clone().sub(centre).setY(0).normalize();
         const forward = v(-side * radial.z, 0, side * radial.x);
-        const bow = i % 3 === 0 ? 9 * sin(PI * t) : 0;
+        const bow = i % 3 === 0 ? 4 * sin(PI * t) : 0;
         const reach = room * spread * (sweep + drift * sin(phase + 6 * t) + fan * t + bow);
         const fall = 1 - .66 * smoothstep(f, eye, jaw);
         p.addScaledVector(radial, spread * (lift + 1.6 * sin(PI * t)));
@@ -670,18 +735,20 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // Build everything that hangs or lifts free with lock() into `lengths`, so
 // that it has guide chains for motion. `structure` tells a motion solver how
 // the free hair behaves: straight, wavy, curly, coily, tail or braid.
+// The strands of a lock end within its last `tips` millimetres.
 // `follicles` returns the share of the scalp that roots and stubble cover in a
 // direction, which draws the hairline, the partings and a fade on the skin. A
 // style can consist of that alone: then `build` adds nothing. `options` lists
 // what a recipe may set besides the names that every style takes.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
-  weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight',
+  weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
   follicles = () => hairlineCover(hairlineHeight), options = [],
 } = {}) {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
     install({ figure, options, addMesh, own }) {
+      current = figure.meta.kind === 'child' ? young : grown;
       const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
@@ -690,8 +757,8 @@ export function defineStyle(id, build, {
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
-      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit) });
-      const light = lightness(new Color(aged ? aged.root : color));
+      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit), bare: detailed ? null : figure.skinHex });
+      const tone = new Color(aged ? aged.root : color), light = lightness(tone);
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
       // A hat holds the hair above its rim.
@@ -703,6 +770,7 @@ export function defineStyle(id, build, {
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         if (!parts.length) continue;
+        if (fibres && fibres.userData.hair.kind === 'straight') for (const part of parts) if (part.uv) trim(part, tips);
         const spare = detailed && !studio && !low ? parts.filter(part => part.uv) : [];
         for (const part of spare) simplify(part);
         if (options.mirror) for (const part of [crown, lengths]) mirror(part);
@@ -716,7 +784,7 @@ export function defineStyle(id, build, {
           }
           return moved;
         });
-        depthShade(parts, fit, detailed ? light : 0);
+        depthShade(parts, fit, detailed ? light : 0, detailed ? tone : undefined);
         // Flattened hair has all its layers at the surface, in the light. They
         // lie within a millimetre and cut through each other, so they take the
         // tone and the slope of the surface, or the cuts show as patches.
@@ -768,7 +836,8 @@ export function defineStyle(id, build, {
         if (lengths.triangles.length || lengths.cards?.triangles.length) mount(lengths, true);
       }
       generated.set(figure, meshes);
-      if (!detailed && meshes.length) return;
+      // The roots under a wig are out of sight.
+      if (options.wig || !detailed && meshes.length) return;
       const roots = follicles({ fit, figure, options }), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
       const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
       return follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });

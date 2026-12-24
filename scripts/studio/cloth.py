@@ -309,7 +309,7 @@ def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=60, **op
     padding inside is `structured` and folds along those only. `body` is the skin under
     the clothes as (positions, faces), `solids` are more of the same, such as
     a chair, and so are `shoes` and `straps`. Cloth falls over shoes and stays
-    put below the straps of a bag or a belt. Positions change in place."""
+    put where a bag or a belt lies on it. Positions change in place."""
     scene, before = bpy.context.scene, set(bpy.data.objects)
     scene.frame_start, scene.frame_end = 1, steps+1
     beneath, worn = [body], [part['position'] for part in parts]
@@ -371,6 +371,8 @@ def garment(parts, body, straps, options):
     inside[ids] = np.arange(len(ids))
     sheet = inside[f]
     sheet = sheet[(sheet >= 0).all(1)]
+    if not len(sheet):
+        return None
     ids, used = ids[np.unique(sheet)], np.unique(sheet, return_inverse=True)[1].reshape(-1, 3)
     # Waistband and collar sit where they are worn.
     top = c[ids, 2].max()

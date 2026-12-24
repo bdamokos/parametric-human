@@ -3,6 +3,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
 import { laidOut } from '../shared/cloth-shading.mjs';
+import { dents } from '../shared/own-geometry.mjs';
 import { cordMotion } from './garment-cords.mjs';
 import { skirtMotion } from './garment-skirt.mjs';
 import { trouserMotion } from './garment-trousers.mjs';
@@ -181,6 +182,7 @@ export function createGarmentMotion(figure) {
   const quiet = work => (...values) => state ? state.quietly(() => work(...values)) : work(...values);
 
   function restore() {
+    dents.get(figure)?.lift();
     if (!moved) return false;
     moved = false;
     layers.restore();
@@ -249,6 +251,7 @@ export function createGarmentMotion(figure) {
     if (!stands) layers.settle(level, stitches, fastening?.open > .5 ? button.part : state.pockets?.part(level));
     state.pockets?.show(level);
     fresh = false;
+    dents.get(figure)?.press();
     return fastening;
   }
   // Sample an explicit, reversible dressing action. A pose change never

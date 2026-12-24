@@ -8,13 +8,7 @@ import { assembleHuman } from 'parametric-human';
 const human = assembleHuman(base, {
   hair: { id: 'low_ponytail', color: '#2e1d19' },
   wardrobe: ['basic_top', 'trousers'],
-  pose: {
-    surfaceY: 0,
-    joints: {
-      shoulder_l: { abduct: 12 }, shoulder_r: { abduct: 12 },
-      elbow_l: { flex: 7 }, elbow_r: { flex: 7 },
-    },
-  },
+  pose: { surfaceY: 0 },
   accessories: [
     'round_wire', 'pendant', 'huggie', { id: 'huggie', socket: 'ear_r' },
     { id: 'dress_watch', color: '#563222', time: '16:42' },
@@ -346,7 +340,7 @@ Assembly measures the skin of the finished figure, and where a part lies on clot
 
 Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`.
 
-Accessories never affect floor or seat contact. Hearing devices leave room for glasses. Other combinations can overlap, such as a watch and a bracelet on the same socket. The example uses 12° of shoulder abduction to clear the hips. Tight grips can bring neighbouring fingers into contact with a band.
+Accessories never affect floor or seat contact. Hearing devices leave room for glasses. Other combinations can overlap, such as a watch and a bracelet on the same socket. Tight grips can bring neighbouring fingers into contact with a band.
 
 The three digital watches sit over a long sleeve. Wear `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `multisport_watch` and `running_watch` with a bare forearm.
 
