@@ -141,16 +141,22 @@ if (folder) test('a close lever across the body stays in the hand through the sp
     level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
   });
   t.after(() => human.dispose());
-  const plan = planManipulation(human, OBJECTS.lever, { position: [.06, 1.05, .22] });
-  checkGripTransitions(human, plan);
-  for (let i = 0; i <= 50; i++) {
-    const time = i * plan.duration / 50;
-    const frame = plan.sample(time);
-    const gaps = objectContact(human, 'right', OBJECTS.lever.parts, frame);
-    for (const [part, contact] of Object.entries(gaps))
-      assert.ok(Math.min(...Object.values(contact)) > -.001, `hand in ${part} at ${time}`);
-    if (time >= plan.contact && time <= plan.release)
-      assert.ok(Math.max(gaps.rail.index, gaps.rail.middle, gaps.rail.thumb) < .001, `lost lever at ${time}`);
+  // Across the body the forearm can run out of rotation. Directly in
+  // front of the chest it can push the thumb through the rail. Farther
+  // out, the middle finger can catch the rail as the hand withdraws.
+  for (const [x, z] of [[.06, .22], [-.06, .22], [-.18, .40]]) {
+    const plan = planManipulation(human, OBJECTS.lever, { position: [x, 1.05, z] });
+    checkGripTransitions(human, plan);
+    for (let i = 0; i <= 80; i++) {
+      const time = i * plan.duration / 80;
+      const frame = plan.sample(time);
+      const gaps = objectContact(human, 'right', OBJECTS.lever.parts, frame);
+      const where = `at ${x}, ${z} m after ${time} s`;
+      for (const [part, contact] of Object.entries(gaps))
+        assert.ok(Math.min(...Object.values(contact)) > -.001, `hand in ${part} ${where}`);
+      if (time >= plan.contact && time <= plan.release)
+        assert.ok(Math.max(gaps.rail.index, gaps.rail.middle, gaps.rail.thumb) < .001, `lost lever ${where}`);
+    }
   }
 });
 

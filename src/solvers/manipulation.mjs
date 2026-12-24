@@ -117,7 +117,7 @@ function* purchases(human, side, handle, parts, motion) {
 // On a round rail the hand can move around the axis without changing the
 // finger fit. Choose one purchase for the whole motion. A wrist at its limit
 // can still reach the requested point while rolling the thumb into the rail.
-function choosePurchase(human, fits, checkpoints, prepare, parts) {
+function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail) {
   const candidates = fits.map(({ spec, wrist, turn, retreat, side, held }) => {
     const { part } = spec;
     const axis = part.horizontal ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
@@ -165,7 +165,11 @@ function choosePurchase(human, fits, checkpoints, prepare, parts) {
   }
   const chosen = [];
   for (const [i, fit] of fits.entries()) {
+    // Close to the chest, rolling the wrist up by about 25 degrees
+    // leaves room for the elbow as the lever moves down and back.
+    const rollWeight = i === 0 ? 50 * closeRail : 0;
     const score = v => v.cost + 2 * v.work + (fit.spec.liftToFace || fit.spec.pour ? .16 : 1.6) * v.a ** 2
+      + rollWeight * (v.a - .44) ** 2
       + (fit.spec.style === 'cutting' ? 1 : 14) * (v.bearing?.lips ?? 0) ** 2 + 10000 * v.residual;
     const fixed = !!fit.spec.part.fixed;
     const adjacent = parts.filter(part => !!part.fixed === fixed && part !== fit.spec.part);
@@ -239,7 +243,10 @@ export function planManipulation(human, object, options = {}) {
   const across = clamp(beyond / .10, 0, 1);
   const bend = 6 * across * (1 - 2 * room) - room * (15 + clamp(initial.joints?.spine?.lean ?? 0, 0, 8));
   const face = 12 * room + across * (14 - 8 * room);
-  const over = Math.max(room, across);
+  const closeRail = room * clamp(1 - Math.abs(beyond) / .10, 0, 1);
+  // The withdrawing fingers can sweep over the stem even on the
+  // working side of the chest. Lift clear before moving sideways.
+  const over = rail ? Math.max(room, clamp((beyond + .16) / .10, 0, 1)) : 0;
   const keepLid = object.motion.type === 'turn' && object.motion.rise > 0;
   const clearance = keepLid ? Math.min(object.motion.rise, (grips[0].part.height ?? Infinity) / 2) : 0;
   const pen = !!object.motion.ink && held && grips.length === 1 && ['tripod', 'quadrupod'].includes(grips[0].style);
@@ -253,7 +260,7 @@ export function planManipulation(human, object, options = {}) {
     const utensil = spec.style === 'tripod' && ['cut', 'bite'].includes(object.motion.type);
     // For a reach well past the centre line, leave wrist travel for
     // the bottom of the turn instead of starting against the limit.
-    const pitch = !i && beyond > .12 && room > .5 && spec.style === 'wrap' ? -45 * DEG
+    const pitch = !i && beyond > 0 && spec.style === 'wrap' ? (beyond > .12 && room > .5 ? -45 : -15) * DEG
       : ['press', 'lateral'].includes(spec.style) ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
       : spec.liftToFace && (low <= .03 || held) ? -Math.atan(.39)
       : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i) ? 12 * DEG : 0;
@@ -328,7 +335,7 @@ export function planManipulation(human, object, options = {}) {
   let facing;
   while (!writing) {
     const all = fits.flatMap(f => f.loose ? [f, f.loose] : [f]);
-    const result = choosePurchase(human, all, checks, prepare, path.parts);
+    const result = choosePurchase(human, all, checks, prepare, path.parts, closeRail);
     if (!result.failed) { facing = result.facing; break; }
     const { failed, reason, blocked } = result;
     const i = fits.findIndex(f => f.side === failed.side);
