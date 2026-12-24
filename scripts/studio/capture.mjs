@@ -8,7 +8,6 @@ import { Color, Vector3 } from 'three';
 import { assembleHuman, contract, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { tattoo } from 'parametric-human/examples/tattoo';
-import { facialHair } from 'parametric-human/examples/facial-hair';
 import { jewellery } from 'parametric-human/examples/jewellery';
 import { solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
 import { eachSurface } from './surfaces.mjs';
@@ -99,7 +98,7 @@ function capture(name, family, recipe, settings = {}) {
     meshes.push(surface);
   });
   const centre = typeof target === 'function' ? target(h).toArray() : target ?? [0, .89, 0];
-  const frame = { centre, meshes, orthographic: Boolean(study) || name.startsWith('age-'), az: 0, el: 3, height: 2, width: 650, pixels: 1440, ...camera };
+  const frame = { centre, meshes, orthographic: Boolean(study) || name.startsWith('stature-'), az: 0, el: 3, height: 2, width: 650, pixels: 1440, ...camera };
   writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
   h.dispose();
 }
@@ -189,10 +188,9 @@ for (const build of Object.keys(contract.presets.build)) {
   capture('build-' + build, 'male', { build, wardrobe: [look('basic_top', teal), look('basic_shorts', ink), sneakers],
     skinHex: warm, hair: 'short' }, { az: 14, width: 536, pixels: 1210, height: 1.94 });
 }
-for (const [i, age] of Object.keys(contract.presets.age).entries()) {
-  const stature = Object.keys(contract.presets.stature)[i];
-  capture('age-' + age, 'female', { age, stature, wardrobe: layers, skinHex: honey,
-    hair: look('bob', ['#763d2d', '#452e25', '#b9b2a7'][i]) },
+for (const [i, stature] of Object.keys(contract.presets.stature).entries()) {
+  capture('stature-' + stature, 'female', { age: [25, 50, 75][i], stature, wardrobe: layers, skinHex: honey,
+    hair: look('bob', ['#763d2d', '#452e25', '#5b3a29'][i]) },
   { az: -17, reduceGlare: true, target: [0, .985, 0], width: 558, pixels: 1210, height: 2.155 });
 }
 const ornament = { skinHex: honey, hair: 'bun', wardrobe: sports, accessories: ['glasses', ...pair, 'collar', 'watch', 'ring'] };
@@ -231,8 +229,8 @@ const pluginPose = { ...standing, joints: { ...relaxed, head: { yaw: -6, pitch: 
 const pluginHead = { width: 1030, pixels: 1060, target: h => eyes(h).add(new Vector3(0, -.014, -.038)),
   height: .36, pose: pluginPose, az: 24, el: 0 };
 capture('clean', 'male', example, pluginHead);
-capture('trim', 'male', example, { ...pluginHead, plugins: [facialHair()] });
-capture('ink', 'male', { ...example, accessories: ['watch'] }, { plugins: [tattoo(), facialHair()], pose: pluginPose,
+capture('trim', 'male', { ...example, facialHair: { id: 'trim', color: '#482f25' } }, pluginHead);
+capture('ink', 'male', { ...example, facialHair: { id: 'trim', color: '#482f25' }, accessories: ['watch'] }, { plugins: [tattoo()], pose: pluginPose,
   az: 57, el: 23, height: .258, width: 824, pixels: 1060,
   target: h => at(h, 'lowerarm_l').lerp(at(h, 'hand_l'), .52) });
 

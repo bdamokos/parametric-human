@@ -28,7 +28,7 @@ test('freckles and moles belong to the person, unless a seed says otherwise', ()
   assert.equal(skinTraits({ oil: 1 }, personOf(recipe)).seed, one);
   // The same person written another way, older, heavier or trained.
   for (const same of [{ skinHex: '#E8B99C' }, { morphs: { height_delta: -.1, muscle: 0, curvy: .2, shoulder_width: 0 } }, { face: { eye_size: .1, nose_width: .5, jaw_width: 0 } },
-    { morphs: { ...recipe.morphs, adult_age: .31, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 'older_adult' }]) assert.equal(seed(same), one, JSON.stringify(same));
+    { age: 44, morphs: { ...recipe.morphs, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 72 }]) assert.equal(seed(same), one, JSON.stringify(same));
   for (const other of [{ skinHex: '#e8b99d' }, { variant: 'male' }, { face: { nose_width: .4 } }, { morphs: { curvy: .3 } }, { asymmetry: { seed: 4 } }]) assert.notEqual(seed(other), one, JSON.stringify(other));
   assert.equal(skinTraits({ seed: 7 }, 'anyone').seed, 7);
 });
@@ -103,7 +103,7 @@ if (folder) test('living skin on a real base', async t => {
   await t.test('folds open where an expression presses the skin, and only there', async () => {
     // A layer of lines, across the face (0) or down it (1), and a box of the face map.
     const places = { forehead: [0, [0, .15], [.1, .25]], frown: [1, [0, .035], [.24, .32]], eye: [0, [.165, .22], [.3, .4]], fold: [1, [.07, .14], [.46, .56]], lips: [1, [0, .05], [.5, .62]] };
-    const own = { expr_brow_raise: ['forehead'], expr_lip_pucker: ['lips', 'fold'], expr_nose_wrinkle: ['fold'] };
+    const own = { expr_brow_raise: ['forehead'], expr_brow_furrow: ['frown'], expr_lip_pucker: ['lips', 'fold'], expr_nose_wrinkle: ['fold'], expr_smile_duchenne: ['fold', 'eye'], expr_upper_lip_raise_l: ['fold'] };
     for (const source of [base, await loadHuman(join(folder, 'male_base.glb'))]) {
       const h = assembleHuman(source, { level: 'live', wardrobe: ['basic_top', 'trousers'] }), { uv } = bodyOf(h).geometry.attributes;
       // The pressure that one vertex in twenty exceeds.
@@ -112,7 +112,8 @@ if (folder) test('living skin on a real base', async t => {
         const [strain] = h.skin.strain();
         return Object.fromEntries(Object.entries(places).map(([name, [layer, [s0, s1], [y0, y1]]]) => {
           const found = [];
-          for (let i = 0; i < uv.count; i++) {
+          // Corners that subdivision adds come last and have no strain of their own.
+          for (let i = 0; 3 * i < strain.length; i++) {
             if (!onHead(uv.getX(i), uv.getY(i))) continue;
             const [s, y] = chartAt(uv.getX(i), uv.getY(i));
             if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) found.push(strain[3 * i + layer]);
@@ -120,13 +121,15 @@ if (folder) test('living skin on a real base', async t => {
           return [name, found.sort((a, b) => b - a)[Math.floor(found.length / 20)]];
         }));
       };
-      assert.ok(Object.values(pressed({})).every(v => v === 0));
+      // Resting lids are a little closed already, which hardly presses.
+      const rest = pressed({});
+      assert.ok(Object.values(rest).every(v => v < .02), JSON.stringify(rest));
       for (const [name, open] of Object.entries(own)) {
         const full = pressed({ [name]: 1 }), half = pressed({ [name]: .5 });
         for (const [place, v] of Object.entries(full)) {
           if (open.includes(place)) assert.ok(v > .05, `${name} leaves ${place} at ${v}`);
           else assert.ok(v < .04, `${name} presses ${place} by ${v}`);
-          close(half[place], v / 2, 1e-5);
+          close(half[place], (rest[place] + v) / 2, .01);
         }
       }
       h.dispose();

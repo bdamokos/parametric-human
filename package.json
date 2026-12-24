@@ -26,7 +26,6 @@
     "./export/formats": "./src/export/index.mjs",
     "./crowd": "./src/crowd/index.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",
-    "./examples/facial-hair": "./examples/plugins/facial-hair.mjs",
     "./contract.json": "./contract.json",
     "./solvers/facial-expression": "./src/solvers/facial-expression.mjs",
     "./solvers/articulation": "./src/solvers/articulation.mjs",
