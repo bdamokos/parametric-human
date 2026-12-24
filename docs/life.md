@@ -75,7 +75,9 @@ const mark = { root: { x: 0, z: 0, yaw: 0 }, surfaceY: 0 };
 const standing = planStanding(human, { seed: 12, ground, mark, leftFoot: { position: { x: .1, z: .45 }, yaw: 0 } });
 const idle = createIdleLife({ seed: 12, standing });
 
-human.setPose(idle.sample(seconds, { pose: mark }).pose);
+function draw(seconds) {
+  human.setPose(idle.sample(seconds, { pose: mark }).pose);
+}
 ```
 
 - `ground` is a height callback, or an object with `height(x, z)`, in world metres.
@@ -96,7 +98,9 @@ import { createIdleLife, planSitting } from 'parametric-human/solvers';
 const { pose } = planSitting(human, { seed: 12, seat: .45 });
 const idle = createIdleLife({ seed: 12 });
 
-human.setPose(idle.sample(seconds, { pose }).pose);
+function draw(seconds) {
+  human.setPose(idle.sample(seconds, { pose }).pose);
+}
 ```
 
 `seat` is the height of the seat in metres. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
