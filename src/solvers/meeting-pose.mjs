@@ -50,11 +50,11 @@ function softKnees({ bones, root, skeleton, setPose }, rest) {
 // Keep both feet exactly where the last walk of a plan left them.
 // Somebody's own way to stand, with the feet where this walk left them.
 const stanceAfter = (skeleton, standing, { feet, targetPos: { x, z }, targetYaw }) => ({ ...standing, feet: planStance(skeleton, { habit: standing.habit, mark: { root: { x, z, yaw: -targetYaw } }, leftFoot: feet.left, rightFoot: feet.right }).feet });
-function standOn(skeleton, { feet }, ankles) {
+function standOn(skeleton, { feet, targetYaw }, ankles) {
   const rig = rigFor(skeleton);
   for (const side of sides) {
     const { position, yaw } = feet[side], hip = rig[side].hip.b.getWorldPosition(new Vector3());
-    poseLeg(rig[side], { hip, ankle: ankles[side].clone().applyAxisAngle(up, -yaw).add(position), yaw, pitch: 0, toeBend: 0 }, yaw);
+    poseLeg(rig[side], { hip, ankle: ankles[side].clone().applyAxisAngle(up, -yaw).add(position), yaw, pitch: 0, toeBend: 0 }, targetYaw);
   }
 }
 // How far the neck turns against the chest, in radians. The eyes do the rest.
