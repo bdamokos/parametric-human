@@ -55,7 +55,9 @@ Where the ring has a wide gap, somebody who comes often just stands in it and no
 
 A wheelchair rolls in the way it will face and comes to rest once.
 
-Whoever leaves says so with the body first: half a step back and a turn away, the face still with the others. The ring closes a few seconds later.
+Whoever leaves says so with the body first: half a step back and a turn away, the face still with the others. A few seconds later those who now stand far from the others come closer.
+
+Whoever has a place stays on it. Feet only move to make room, to arrive or to leave, each time in one go. In between, the weight goes from one leg to the other with both soles on the floor.
 
 `plan.people[i].moves` lists the steps, `{ at, until, why }`, and `plan.late` whoever found no way in, out or past. In a narrow place, check `late` and take another seed or more room.
 

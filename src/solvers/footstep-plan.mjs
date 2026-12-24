@@ -333,7 +333,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth = clamp(.25 * legLength, .18 * girth(legLength, profile), .24), enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
-  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, toes,
+  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, toes, gathers = 1,
 }) {
   const small = girth(legLength, profile);
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
@@ -464,13 +464,13 @@ export function buildPlan({
     if (!micro && Math.abs(heading - yaw) > 65 * degree) pivot(origin, heading);
     const holds = ground && !micro ? choose() : null;
     if (holds) side = holds[0].side;
-    const lengths = micro ? [distance] : holds ? holds.map(h => h.advance) : load ? cappedStrides(distance, preferred, load, arriving(distance)) : strides(distance, preferred, gait.pace);
+    const lengths = micro ? Array.from({ length: gathers }, () => distance / gathers) : holds ? holds.map(h => h.advance) : load ? cappedStrides(distance, preferred, load, arriving(distance)) : strides(distance, preferred, gait.pace);
     // No two steps alike. What one step gains the others give back, so the
     // walk still ends on its mark.
-    const vary = lengths.map((_, i) => variability && i && i < lengths.length - 1 ? sampleGait(i, { seed, amount: variability }) : null);
+    const vary = lengths.map((_, i) => variability && !micro && i && i < lengths.length - 1 ? sampleGait(i, { seed, amount: variability }) : null);
     const odd = i => sign(i & 1 ? other(side) : side);
     const inner = i => i > 0 && i < lengths.length - 1;
-    const extra = lengths.map((length, i) => length * ((vary[i] ? vary[i].length + odd(i) * uneven.length : 0)
+    const extra = lengths.map((length, i) => micro ? 0 : length * ((vary[i] ? vary[i].length + odd(i) * uneven.length : 0)
       + (spared && inner(i) ? .12 * spared * ((i & 1 ? other(side) : side) === walker.weaker.side ? 1 : -1) : 0)));
     vary.forEach((v, i) => { if (v) v.duration += odd(i) * uneven.time; });
     const spare = extra.reduce((a, b) => a + b, 0) / Math.max(1, lengths.length - 2);
@@ -489,12 +489,12 @@ export function buildPlan({
       const last = i === lengths.length - 1;
       const u = last ? 1 : s / distance;
       const tangent = path.heading(u);
-      let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : tangent + (load?.(s).face ?? 0);
+      let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : micro ? startYaw + turn * u : tangent + (load?.(s).face ?? 0);
       if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0)) angle = startYaw;
       angle = yaw + delta(angle - yaw);
       const center = last ? goal.clone() : path.at(u);
       // Gather to the standing width at either end of the route.
-      let radius = last ? half : Math.max(.045 * small, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
+      let radius = last || micro ? half : Math.max(.045 * small, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
       if (hold) center.addScaledVector(left(tangent), hold.aside);
       const clear = (which, r) => plant(center, angle, which, r).position.distanceTo(feet[other(which)].position) >= .14 * small;
       // A sharp bend or a combined side-step and contrary turn can put the
@@ -514,6 +514,8 @@ export function buildPlan({
         center.add(gap);
       }
       place(plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude, vary[i]);
+      // In a small move aside the feet close after every step.
+      if (micro && !last) place(plant(center, angle, side, half), 'close');
       if (hold) steps.at(-1).foothold = true;
       // The rhythm comes from the even walk, so a longer step is a faster one
       // and the timing keeps its own measured variation.

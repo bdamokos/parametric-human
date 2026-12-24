@@ -110,8 +110,8 @@ test('people who stand bend to somebody who sits and leave them a wider gap', ()
 });
 
 test('feet do not stand parallel, and stay out after a small step', () => {
-  const { people } = planGroup({ people: cast([man, woman, man]), duration: 60, seed: 2 });
-  assert.ok(people.some(({ walks }) => walks.length > 1), 'nobody makes a step');
+  const { people } = planGroup({ people: cast([man, woman, man, comes(woman, 4, -4, -1)]), duration: 14, seed: 2 });
+  assert.ok(people.some(({ walks }) => walks.length > 1 && walks[0].plan.distance < .01), 'nobody makes a step');
   for (const { walks, person } of people) for (const { plan: { feet, targetYaw } } of walks) for (const [side, sign] of [['left', 1], ['right', -1]]) {
     const out = sign * (targetYaw - feet[side].yaw) * 180 / Math.PI;
     assert.ok(Math.abs(out - person.toes[side]) < .01, `the ${side} foot points out by ${out.toFixed(1)} degrees instead of ${person.toes[side].toFixed(1)}`);
@@ -127,6 +127,20 @@ test('whoever makes room steps aside in small steps', () => {
   }
   assert.ok(moves > 8, `only ${moves} make room`);
   assert.ok(most < .5, `the feet stand ${most.toFixed(2)} m apart`);
+});
+
+// Feet that move without a reason read as a shuffle.
+test('whoever has a place stands still until somebody comes or goes', () => {
+  for (let seed = 1; seed < 9; seed++) {
+    const { people } = planGroup({ people: cast([man, woman, goes(man, 26, 4, 3), woman, comes(woman, 8, -4, -1)]), duration: 60, seed });
+    people.forEach(({ moves }, i) => {
+      const times = why => moves.filter(m => m.why === why), [joins, closes] = ['join', 'close'].map(times);
+      assert.ok(joins.length < 2 && closes.length < 2 && joins.every(m => m.until < 20) && closes.every(m => m.at > 23) && joins.length + closes.length + times('leave').length === moves.length,
+        `person ${i} moves at ${moves.map(({ at, why }) => at.toFixed(1) + ' to ' + why)} s (seed ${seed})`);
+    });
+    // On the way they put one foot down after the other without a rest.
+    for (const { walks, moves } of people) walks.slice(-moves.length).forEach(({ plan: { steps } }) => steps.slice(1).forEach((step, k) => assert.ok(step.start - steps[k].end < .3, `${(step.start - steps[k].end).toFixed(2)} s between two steps`)));
+  }
 });
 
 test('eight people keep to one ring, so that they see each other', () => {
