@@ -117,7 +117,7 @@ export function upper(spec) {
       return {
         update() {
           if (panels) {
-            if (panels.length && watches.size) fitCuffs(figure, panels);
+            const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
             const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
             web = shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
               skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
@@ -134,7 +134,7 @@ export function upper(spec) {
             }
             for (const [level, { body, skin }] of long ? levels.entries() : []) {
               const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
-              if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, geometry: body.geometry });
+              if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn });
             }
             panels = null;
             // The trunk bends below the seam of a dress, in its skirt.

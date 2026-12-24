@@ -23,10 +23,11 @@ const sag = .35, deepest = .022;
 // Half the hand just past the wrist, and how far it can push a sleeve up.
 const heel = .034, highest = .030;
 
-export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: { attributes, index } }) {
+// `drawn` says how far a watch holds the cuff of a side back.
+export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: { attributes, index }, drawn }) {
   const p = new Vector3();
-  return panels[0].data.map(({ side, elbow, axis, cuff }, n) => {
-    const across = new Vector3(0, 0, 1).cross(axis).normalize(), front = new Vector3().crossVectors(axis, across);
+  return panels[0].data.map(({ side, elbow, axis, cuff: sewn }, n) => {
+    const cuff = sewn - (drawn[side] ?? 0), across = new Vector3(0, 0, 1).cross(axis).normalize(), front = new Vector3().crossVectors(axis, across);
     const near = (array, i, from, to, wide) => {
       p.fromArray(array, 3 * i).sub(elbow);
       const t = p.dot(axis);
