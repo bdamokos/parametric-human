@@ -34,7 +34,7 @@ SKIN = (.60, .39, .30)
 CLOTH = {'main': (.40, .54, .52), 'trim': (.80, .76, .68), 'cap': (.70, .56, .40)}
 CALM_LIDS = 0.     # share of a blink in the open eye
 JAW = .36           # share of an adult's jaw opening
-LIPS = .50          # red of the lips against an adult's
+LIPS = .70          # red of the lips against an adult's
 SMILE = .12         # share of a polite smile in the face at rest
 LIGHT = {'body': 5000, 'suit': 5500, 'cap': 1600}      # triangles at LOD1
 
@@ -124,6 +124,7 @@ def build(out, *, assets, quality):
     smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, 1.)
     ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
+    face.rest_lips(ctx)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
     turns = whole.draw(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
     ctx.expression = face.settle(ctx.expression, ctx.rest, heights['chin']*work, source.shrink)

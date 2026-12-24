@@ -386,7 +386,7 @@ def cap(skin, ears, eye, columns=128, crown=30):
     top, lobe = skin[:, 2].max(), ears[:, 2].min()
     # The edge crosses the forehead over the brows and goes down behind the ears.
     behind = .5-.5*np.cos(turn)
-    edge = lerp(eye[1]+.034, lobe-.004, smooth(.06, .52, behind))
+    edge = lerp(eye[1]+.0325, lobe-.004, smooth(.03, .50, behind))
     centre = np.array([0, .5*(skin[:, 1].min()+skin[:, 1].max())+.004, lerp(edge.min(), top, .42)])
     way = np.column_stack((np.sin(turn), -np.cos(turn)))
     near = np.arctan2(skin[:, 0], -(skin[:, 1]-centre[1]))

@@ -13,11 +13,12 @@ from ..source import smooth
 # Small features and full cheeks on top of the source's infant stage.
 FEATURES = {
     'cheek/{s}-cheek-volume-incr': .28, 'cheek/{s}-cheek-inner-incr': .15,
-    'nose/nose-scale-vert-decr': .20, 'nose/nose-scale-depth-decr': .30, 'nose/nose-point-up': .25, 'nose/nose-scale-horiz-decr': .25,
+    'nose/nose-scale-vert-decr': .35, 'nose/nose-scale-depth-decr': .30, 'nose/nose-point-up': .25, 'nose/nose-scale-horiz-decr': .25,
     'mouth/mouth-scale-horiz-decr': .15,
     'chin/chin-prominent-decr': .20,
 }
-MOUTH = .029        # height of the mouth over the chin, in metres
+MOUTH = .0305       # height of the mouth over the chin, in metres
+NOSE = .51, .42     # height of the base of the nose between mouth and eye, in the source and here
 PLUMP = 1.16        # breadth and thickness of the hand against the source's
 SLEEVE = .006       # how far the skin goes on inside a cuff, from the wrist, in metres
 
@@ -87,8 +88,9 @@ class BabySource(ChildSource):
         p, k = self.rest, 1/self.shrink
         near = self.keep & (abs(p[:, 0]) < .12) & (p[:, 2] > -.02) & ~self.hands['l'] & ~self.hands['r']
         eye, mouth = p[self.groups['helper-l-eye'], 2].mean(), p[self.groups['lips'], 2].mean()
-        knots = np.array([-1, 0, mouth, eye, 2*eye, 1])
-        level = lambda z: monotone(knots, np.array([-1, 0, max(mouth, MOUTH*k), eye, 2*eye, 1]), z)
+        high = max(mouth, MOUTH*k)
+        knots = np.array([-1, 0, mouth, mouth+NOSE[0]*(eye-mouth), eye, 2*eye, 1])
+        level = lambda z: monotone(knots, np.array([-1, 0, high, high+NOSE[1]*(eye-high), eye, 2*eye, 1]), z)
         z = p[near, 2]
         ahead = smooth(.035, -.02, p[near, 1]-p[self.groups['helper-l-eye'], 1].mean()-.02)
         slope = (level(z+.001)-level(z-.001))/.002
@@ -105,7 +107,7 @@ class BabySource(ChildSource):
         q = p[crown]
         middle = np.array([0, .5*(q[:, 1].min()+q[:, 1].max()), eye+.012*k])
         half = np.array([abs(q[:, 0]).max(), .5*np.ptp(q[:, 1]), q[:, 2].max()-middle[2]])
-        egg = middle+(q-middle)/np.linalg.norm((q-middle)/half, axis=1, keepdims=True)
+        egg = middle+(q-middle)/((abs(q-middle)/half)**2.5).sum(axis=1, keepdims=True)**.4
         p[crown] = q+.6*smooth(eye+.020*k, eye+.052*k, q[:, 2])[:, None]*(egg-q)
 
     def _fit(self, head, hand, look):

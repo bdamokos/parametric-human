@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import brows, eyes, lids, mesh, oral, oral_maps, skin, teeth, tongue
+from .. import brows, eyes, lids, lips, mesh, oral, oral_maps, skin, teeth, tongue
 from ..source import smooth
 
 # How far to raise the drawn brow: a low, even arch, further above the large eye.
@@ -15,8 +15,11 @@ BROW = ((8, 6.4), (20, 5.4), (30, 3.6), (43, 1.4), (52, 1.2), (58, 1.6))
 RIDGE = 3.2         # height of the bare gum ridge over the bite plane, in millimetres
 GLOBE = .0099       # radius of the eyeball, in metres
 CORNERS = -.0016, -.0008    # height of the inner and the outer corner of the eye over the pupil
-OPEN = 1.04         # reach of the lids past the middle of the eye, in radii: the globe fills the opening up to here
+OPEN = .98         # reach of the lids past the middle of the eye, in radii: the globe fills the opening up to here
 EVEN = .62          # share of the adult blotches and shadows that is taken off the skin
+ROSY = np.array([.04, -.13, -.09])
+WARM = np.array([.015, -.050, -.036])
+TOUCH = .25         # how firmly the resting lips touch, in millimetres
 CALM = .20          # share of a blink in the settled face
 # The shapes an infant's face has.
 EXPRESSION = ('calm', 'blink', 'blink_l', 'blink_r', 'smile', 'jaw_open', 'expr_smile_duchenne', 'expr_brow_furrow', 'expr_brow_raise',
@@ -40,10 +43,35 @@ def register(name, face, shrink):
 def even(detail, assets, asset, regions, gain=None):
     """The pigment of the skin without an adult's blotches. Lips and ears keep theirs."""
     out = detail(assets, asset, regions, gain)
-    keep = np.maximum(.6*regions[:, :, 1], .6*regions[:, :, 2])
+    # The red ends a few millimetres past the line between the lips.
+    lip = regions[:, :, 1]*np.clip((7.5-regions[:, :, 8])/5, 0, 1)
+    keep = np.maximum(.6*lip, .6*regions[:, :, 2])
     share = EVEN+(.90-EVEN)*regions[:, :, 7]       # and most of it goes round the eyes
     out[:, :, :3] *= (1-share*(1-np.clip(keep, 0, 1)))[:, :, None]
+    # Rosy lips and a trace of warmth in the cheeks.
+    red, cheek = lip[:, :, None], blur(regions[:, :, 4], regions[:, :, 0] > 0)[:, :, None]
+    out[:, :, :3] = (1+out[:, :, :3])*(1+red*ROSY)*(1+cheek*WARM)-1
     return out
+
+
+def blur(field, inside, reach=36):
+    """Even out a field over the texels of the skin."""
+    def spread(image):
+        for axis in (0, 1, 0, 1, 0, 1):
+            total = np.cumsum(np.pad(image, [(reach+1, reach) if k == axis else (0, 0) for k in (0, 1)]), axis=axis, dtype=float)
+            ahead, behind = np.take(total, range(2*reach+1, total.shape[axis]), axis), np.take(total, range(total.shape[axis]-2*reach-1), axis)
+            image = (ahead-behind)/(2*reach+1)
+        return image
+    return np.where(inside, spread(field*inside)/spread(inside.astype(float)).clip(1e-3), 0)
+
+
+def rest_lips(ctx):
+    """Bring the two lips of the resting mouth together along their whole length."""
+    lip = lips.Lips(ctx)
+    apart = lip.column(lip.p, 1)-lip.column(lip.p, -1)
+    print('gap between the lips', np.round(np.percentile(apart[:, 2]/lip.k, (5, 50, 95)), 2), 'mm')
+    meet = np.maximum(0, apart[:, 2]+TOUCH*lip.k)*lip.near(12, 16)
+    ctx.rest[lip.chart.ids, 2] += .5*meet*(lip.low-lip.top)
 
 
 def ridge(jaw, scale, *, width, **_):
@@ -92,7 +120,7 @@ def settle(expression, rest, chin, shrink):
 def soften(objects):
     """An infant's brow is a faint, pale down."""
     for obj in objects:
-        strength = {'LOD0_brows': (.45, .24, 1.35), 'LOD0_lashes': (.40, .24, 1.3)}.get(obj.name)
+        strength = {'LOD0_brows': (.45, .24, 1.35), 'LOD0_lashes': (.40, .10, 1.3)}.get(obj.name)
         if not strength:
             continue
         keep, cover, power = strength

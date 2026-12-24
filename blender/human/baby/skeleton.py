@@ -22,7 +22,7 @@ def measures(d):
     return dict(
         d, sittingHeight=d['crownRump'],
         # The eyes of an infant sit below the middle of the head.
-        eyeHeightSitting=d['crownRump']-.535*d['headHeight'],
+        eyeHeightSitting=d['crownRump']-.575*d['headHeight'],
         suprasternaleHeight=chin-d['neckLength'], waistBreadth=.98*d['chestBreadth'],
         biacromialBreadth=d['biacromial'], hipBreadthSitting=1.08*d['hipBreadth'])
 
