@@ -142,11 +142,13 @@ export function featureFields(value, marks, centre) {
     out[0] += side * 4.4 * jaw;
     out[1] -= 5.5 * jaw;
 
-    const fat = v.chin_fat, below = y - chin[1], back = z - chin[2];
-    const sack = hump(x / 27, max(0, below) / 5 + min(0, below + 14) / 10, (back + 27) / 15);
-    out[1] -= (fat > 0 ? 9 : 3) * fat * sack;
-    out[2] += (fat > 0 ? 3 : 1) * fat * sack;
-    out[1] += 1.6 * max(0, fat) * hump(x / 20, below / 5, (back + 11) / 3.5);
+    // A second chin hangs behind the first, wider than it, with a fold between the two and one above the throat.
+    const fat = v.chin_fat, full = max(0, fat), below = y - chin[1], back = z - chin[2];
+    const sack = hump(x / (fat > 0 ? 33 : 27), max(0, below) / 5 + min(0, below + 14) / 10, (back + (fat > 0 ? 23 : 27)) / 15);
+    out[1] -= (fat > 0 ? 13 : 3) * fat * sack;
+    out[2] += (fat > 0 ? 7 : 1) * fat * sack;
+    out[1] += 3.4 * full * hump(x / 24, below / 5, (back + 10) / 3.5);
+    out[2] -= 2.5 * full * hump(x / 36, (below + 33) / 5, (back + 38) / 16);
     const sag = v.jowls * hump((wide - corner - 13) / 9, (y - parting[1] + 21) / 10, (z - parting[2] + 30) / 18);
     out[0] += side * 3.6 * sag;
     out[1] -= 4 * sag;
