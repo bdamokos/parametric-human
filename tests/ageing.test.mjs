@@ -8,6 +8,7 @@ import { Vector3 } from 'three';
 import { ageAmounts, ageingTraits, assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { carries, lids, lips } from './support/face.mjs';
+import { frontView } from './support/front.mjs';
 import { band, body } from './support/mouth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -85,6 +86,12 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     // The eyes look ahead and the feet stay below.
     const ahead = human => new Vector3(0, 0, 1).transformDirection(human.socket('head').matrixWorld);
     assert.ok(ahead(old).distanceTo(ahead(young)) < 1e-3, 'the head tips');
+    // Park 2020: the eye shows a quarter less, of which half is asked for here.
+    const open = human => {
+      human.setPose({});
+      return frontView(human, 0, 'l').eyeball;
+    };
+    within('eye that shows', open(old) / open(young), .76, .92);
     [young, old].forEach(human => human.dispose());
   });
 

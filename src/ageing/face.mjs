@@ -49,7 +49,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     const u = ((w - fold.x) * fold.dx + (y - fold.y) * fold.dy) / size, bow = 2.8 * max(0, 1 - (2 * u / size - 1) ** 2), off = ((w - fold.x) * -fold.dy + (y - fold.y) * fold.dx) / size - bow;
     const along = smoothstep(u, -8, 8) * (1 - smoothstep(u, size - 6, size + 10)) * front;
     k = along * max(0, 1 - exp(-(off + 2) / 5)) * bell(max(0, off - 7), 11) * sag;
-    dz += 3.4 * k;
+    dz += 4.4 * k;
     k = near(ex + 12, -38, -14, 17, 15, 26) * sag;
     dy -= 2.6 * k;
 
@@ -58,7 +58,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     dy -= 1.5 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
     const drop = (mouthY - 3 - y) / 30, beside = w - 25 - 6 * drop;
     k = smoothstep(drop, -.05, .3) * (1 - smoothstep(drop, .45, 1.25)) * max(0, 1 - exp(-(beside + 2) / 4.5)) * bell(max(0, beside - 5), 9) * front * min(sag, 1.4);
-    dz += 2.9 * k;
+    dz += 3.5 * k;
     dx += 1.5 * k;
     // The jowl breaks the line of the jaw.
     k = near(44, chinY + 13, mouthZ - 36, 13, 12, 22) * sag;
@@ -78,7 +78,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += .9 * red * share * inside * k;
     // Only the front of the lips, not what lies on the teeth or the folds above and below.
-    dz += 7.5 * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
+    dz += 9 * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.
@@ -96,10 +96,14 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     // Eyes: the inner corner moves out, the lower lid hangs, and skin from
     // above leans on the outer half of the fold.
     const r = hypot(w - ex, y, z), inner = ex - w;
-    dx += 27 * a.eyeShorter * smoothstep(inner, 2, 12) * bell(inner - 13, 7) * bell(y + 2, 9) * smoothstep(z, -18, -6);
+    dx += 14 * a.eyeShorter * smoothstep(inner, 2, 12) * bell(inner - 13, 7) * bell(y + 2, 9) * smoothstep(z, -18, -6);
+    k = 13 * a.eyeShorter * smoothstep(-inner, 4, 12) * bell(-inner - 13, 7) * bell(y, 9) * smoothstep(z, -22, -10);
+    dx -= k;
+    dz += .6 * k;
     k = bell(w - ex - 2, 9) * smoothstep(z, -6, 2);
     dy -= a.lowerLid * k * bell(y + 6.5, 4.5);
-    dy -= a.upperLid * k * bell(y - 5, 4);
+    // The skin above rests on the upper lid, most on its outer half.
+    dy -= a.upperLid * (k + .55 * bell(w - ex - 9, 4.5) * smoothstep(z, -14, -4)) * bell(y - 5, 4);
     k = bell(w - ex - 7, 11) * bell(y - 11.5, 4.4) * (1 - smoothstep(y, 14, 19)) * smoothstep(z, -30, -12) * smoothstep(r, 12.5, 16) * hood;
     dy -= 3.1 * k;
     dz += 1.7 * k;

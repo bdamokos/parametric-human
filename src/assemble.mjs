@@ -149,7 +149,9 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
   const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
   if (faced) [meta, identity[FACE]] = [faced, 1];
-  const aged = applyAge({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  // Eyes that are narrow already have less to lose before the lid covers the pupil.
+  const lids = years && { ...years, upperLid: years.upperLid * (1 + .7 * Math.min(0, r.face?.eye_opening ?? 0)) };
+  const aged = applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
   if (aged) [meta, identity[AGED]] = [aged, 1];
   const stooped = applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];

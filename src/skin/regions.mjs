@@ -14,6 +14,7 @@
 // lids, chin, jaw and neck are set by eye.
 import { Vector3 } from 'three';
 import { bell, chartAt, onHead, random, smooth } from './chart.mjs';
+import { foldShade } from './creases.mjs';
 import { lining, palmar, shift } from './tone.mjs';
 
 const { abs, hypot, max, min } = Math;
@@ -137,9 +138,9 @@ function patches(next) {
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
  * and `seed` places its patches. `uneven` is the share of older skin in them.
  * Only `rich` meshes shade their hollows. `folds` is how far the folds of the
- * throat stand open.
+ * `neck`, of the `smile` and below the corners of the `mouth` stand open.
  */
-export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, uneven = 0, folds = 0 }) {
+export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, uneven = 0, folds = {} }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
@@ -175,7 +176,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
   // less than nothing to tell it from a hand.
   function onThroat(u, v) {
     const turn = 23 * (u - .3805), down = (v - .07) / .13;
-    return [turn, down, -folds * smooth(1.7, 1, abs(turn)) * smooth(-.2, -.1, down) * smooth(.68, .5, down)];
+    return [turn, down, -folds.neck * smooth(1.7, 1, abs(turn)) * smooth(-.2, -.1, down) * smooth(.68, .5, down)];
   }
   // Little melanin lets the blood below show.
   const light = smooth(1.2, .5, melanin);
@@ -194,7 +195,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
     m.fromBufferAttribute(normal, i);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0;
     Object.assign(r, plain);
-    let finger = 0, hand = 0, foot = 0, fore = 0, upper = 0, calf = 0, neck = 0, head = 0, chest = 0;
+    let crease = 0, finger = 0, hand = 0, foot = 0, fore = 0, upper = 0, calf = 0, neck = 0, head = 0, chest = 0;
     for (let j = 0; j < skinWeight.itemSize; j++) {
       const w = skinWeight.getComponent(i, j), name = names[skinIndex.getComponent(i, j)];
       if (/^(thumb|index|middle|ring|pinky)_0/.test(name)) finger += w;
@@ -208,11 +209,15 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
       else if (/^spine_03/.test(name)) chest += w;
     }
     const side = p.x > 0 ? 'l' : 'r', throat = neck + head;
-    const trunk = { blood: -.03 - .05 * light, lines: .4 + .25 * throat, fuzz: .25 + .45 * fore + .3 * throat + .15 * upper,
+    const trunk = { blood: -.03 - .05 * light, lines: .4 + (.25 + .35 * (folds.neck ?? 0)) * throat, fuzz: .25 + .45 * fore + .3 * throat + .15 * upper,
       freckle: .12 + .4 * fore + .45 * upper + .3 * chest + .1 * throat, heat: .15 + .5 * throat + .35 * chest, blush: .35 * throat + .25 * chest };
     if (head + neck > .5 && uv && onFace(u, v)) {
       const [s, y] = chartAt(u, v);
       face(s, y, light, melanin, lips, r);
+      if (rich && folds.smile) {
+        const [smile, mouth] = foldShade(s, y);
+        crease = 1.6 * max(folds.smile * smile, folds.mouth * mouth);
+      }
       // Where the lips meet, the brightest skin already has the colour of the lining.
       r.inside = .7 * max(0, 1 - melanin) * bell(y, .582, .011) * smooth(.066, .056, abs(s));
       // The skin of the head runs into that of the neck.
@@ -278,7 +283,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
         r.lines = min(1, r.lines + .4 * point);
       }
     }
-    if (folds && uv && head + neck + chest > .5) back.set(onThroat(u, v), 4 * i);
+    if (folds.neck && uv && head + neck + chest > .5) back.set(onThroat(u, v), 4 * i);
     r.melanin += (.022 + .02 * melanin) * (1 + .45 * uneven) * tan(p) * (1 - r.palm);
     r.blood += .014 * (1 + 2 * uneven) * flush(p) * (1 - .5 * r.palm);
     r.blood += uneven * (.1 * r.vessels * (1 + .35 * flush(p)) + .05 * r.shade);
@@ -291,7 +296,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, u
     r.melanin += (palmar(melanin) - melanin) * r.palm;
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
-    marks.set([r.mole, r.palm, hollow(i)], 3 * i);
+    marks.set([r.mole, r.palm, max(hollow(i), crease)], 3 * i);
     back[4 * i + 3] = r.sun;
     for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter), lining(pigment, c), r.inside);
   }

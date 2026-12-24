@@ -21,7 +21,7 @@ Two people of 70 do not age alike. `ageing` says how somebody differs from other
 | Trait | More of it means |
 | --- | --- |
 | `volume` | Emptier temples and cheeks, thinner lips |
-| `sag` | Deeper folds beside the mouth, jowls, a fuller throat with two bands, hooded lids and bags |
+| `sag` | Deeper folds beside the mouth, jowls, a fuller throat with two bands, lower and hooded lids, and bags |
 | `lines` | Lines in the face, neck and hands, as if up to 14 years older. The cheeks get theirs last |
 | `sun` | More sun spots, most on fair skin, and more uneven colour, with redness round the nose |
 | `grey` | Hair that turned white up to 12 years earlier |
@@ -40,6 +40,7 @@ The place of lines and spots follows from the person, as [moles and freckles](sk
 | Pace of the face | Steady in men. Half as fast again between 50 and 60 in women as before and after | [Windhager et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6771603) |
 | Ears | 0.2 mm longer each year | [Heathcote 1995](https://jhanley.biostat.mcgill.ca/bios601/Surveys/BigEars.pdf), 206 people |
 | Eyes | A tenth shorter between 45 and 85, with a lower lid that hangs | [van den Bosch et al. 1999](https://pubmed.ncbi.nlm.nih.gov/10365046/), 320 people |
+| Open eye | A tenth less of the eye shows at 65 and a sixth at 80, as the lid and the skin above it come down | [Park et al. 2020](https://thieme-connect.de/products/ejournals/html/10.5999/aps.2019.01200), 320 people |
 | Pupils | A third smaller by 85 in the same light, with a pale ring round the iris and a warmer white | [Winn et al. 1994](https://pubmed.ncbi.nlm.nih.gov/8125724/), 91 people |
 | Lines | Beside the eyes first in women, across the forehead first in men, between the brows late | [Luebberding et al. 2014](https://pubmed.ncbi.nlm.nih.gov/24267416/), 200 people |
 | Back of the hand | Tendons and veins show as the fat under the skin goes | [Conlon et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7023972), a review |
@@ -49,10 +50,11 @@ The place of lines and spots follows from the person, as [moles and freckles](sk
 | Grey hair | A third of the hair on average from 45 to 65 | [Panhard et al. 2012](https://pubmed.ncbi.nlm.nih.gov/22716034/), 4,192 people |
 | Hair loss in men | On the crown of 31% of men at 40 to 55 and of 53% at 65 to 69 | [Severi et al. 2003](https://pubmed.ncbi.nlm.nih.gov/14674898/), 1,390 men |
 
-Three rows differ from their source:
+Four rows differ from their source:
 
 - **Pace of the face.** The study found that women's faces change about twice as fast as men's, and up to three times as fast between 50 and 60. Here only that peak is kept. Both sexes have changed fully by 75, so that a woman and a man of the same age look it.
 - **Stature.** The study found 3 cm less in men and 5 cm in women from 30 to 70, and 5 and 8 cm by 80. Here it is 2.5 and 3 cm at 70 and 3.5 and 4.3 cm at 80, and only 3 to 4 mm more by 95. All of it comes from the trunk and the stoop, and the legs keep their length. For somebody of a measured height use [`fitPerson`](anthropometry.md).
+- **Open eye.** The study, of Koreans, found more than a quarter less at 80 than at 25.
 - **Grey hair.** The study found grey hair on 74% of people from 45 to 65, 27% of the hair on average. Here it is 29% in women and 36% in men.
 
 A typical person of 80 stands almost upright. A strong stoop is a trait of some people, set with `stoop`.

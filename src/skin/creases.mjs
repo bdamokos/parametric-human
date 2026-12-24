@@ -19,6 +19,7 @@ export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
 const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.1185, .57], [.12, .61]];
+const CORNER = [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its
@@ -27,6 +28,25 @@ const PULLS = [
   { path: SMILE, from: .6, to: .54, by: { smile: .14, expr_smile_duchenne: .2, expr_smile_social: .15, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 } },
   { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } },
 ];
+
+/**
+ * Shade in the folds beside the mouth, where the cheek keeps the light off: 0 to
+ * 1 beside a full smile fold and a full fold from the corner of the mouth. It is
+ * darkest in the crease and fades slowly up the cheek, quickly towards the lip.
+ */
+export function foldShade(s, y) {
+  return [[SMILE, [.6, 1, .9, .8, .55, .1]], [CORNER, [.3, 1, .8, 0]]].map(([path, deep]) => {
+    let near = Infinity, shade = 0;
+    for (let i = 0; i + 1 < path.length; i++) {
+      const [[a, b], [c, d]] = [path[i], path[i + 1]], x = abs(s) - a, z = y - b, t = max(0, min(1, (x * (c - a) + z * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
+      const p = x - t * (c - a), q = z - t * (d - b), far = hypot(p, q) * UNIT;
+      if (far >= near) continue;
+      near = far;
+      shade = (deep[i] + t * (deep[i + 1] - deep[i])) * exp(-((far / (p * (d - b) - q * (c - a) > 0 ? 6.5 : 2.2)) ** 2));
+    }
+    return shade;
+  });
+}
 
 /** Pressure across the lines that run down the face which a target adds to what the surface shows. */
 export function foldPull(name, s, y) {
@@ -100,8 +120,8 @@ function anatomy() {
   // Smile: the fold from the wing of the nose past the corner of the mouth, one
   // narrow crease under the round edge of the cheek. It is deepest beside the
   // nose and again beside the mouth.
-  line(down, .95, 1.5, SMILE, { wander: .9, step: 4, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
-  line(down, .7, 1.4, [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]], { ends: [.4, .55], wander: .6, step: 2.4 });
+  line(down, .62, 1.5, SMILE, { wander: .9, step: 4, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
+  line(down, .55, 1.4, CORNER, { ends: [.4, .55], wander: .6, step: 2.4 });
   // Fine lines standing round the lips.
   const next = random(47);
   for (let i = 0; i < 9; i++) {
