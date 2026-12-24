@@ -72,8 +72,8 @@ export function turnDown(ctx, face, { start, tip, cloth, thread, snap }) {
     }
     grid(cols, rows, (u, v) => leaf(u, v), (u, v) =>
       shade(cloth, !u || v === 1 ? .84 : 1 + .091 * sin(PI * v)));
-    grid(2, rows, (u, v) => leaf(0, v, -.0032 * u), u => shade(cloth, 1 - .51 * u));
-    grid(cols, 2, (u, v) => leaf(u, 1, -.0032 * v), (_, v) => shade(cloth, 1 - .51 * v));
+    grid(2, rows, (u, v) => leaf(0, v, -.0032 * u), u => shade(cloth, 1 - .51 * u), { under: true });
+    grid(cols, 2, (u, v) => leaf(u, 1, -.0032 * v), (_, v) => shade(cloth, 1 - .51 * v), { under: true });
     if (fine) {
       grid(cols, 1, (u, v) => leaf(.02 + .98 * u, .927 + .016 * v, .0007), thread);
       grid(1, rows, (u, v) => leaf(.016 + .005 * u, .94 * v, .0007), thread);

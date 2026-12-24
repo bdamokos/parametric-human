@@ -42,6 +42,7 @@ export {
 } from './ocular-gaze.mjs';
 export { createClothSim, extractClothColliders, bakeCloth } from './cloth-drape.mjs';
 export { createGarmentMotion } from './garment-motion.mjs';
+export { createPocketHands } from './pocket-hands.mjs';
 export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
 export { planDining } from './dining.mjs';
