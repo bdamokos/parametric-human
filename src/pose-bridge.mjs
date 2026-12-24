@@ -303,6 +303,8 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
       return applied;
     } : shared.apply, entry, options);
     if (worn) worn.sit(false);
+    // What a solver has the figure look at may depend on where the body is now.
+    if (typeof entry.gaze?.target === 'function') entry.gaze.target = entry.gaze.target();
     const seen = look(entry);
     reaching = entry.hands;
     reach(true);
