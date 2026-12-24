@@ -41,7 +41,7 @@ export function readNavel(value = {}, sex) {
 export function navelShape({ size, aspect, depth, button, hood, bar, height, turn }, { fat = 0, slack = 0 } = {}) {
   const across = 14.5 * 1.38 ** size * (1 + .12 * fat), ratio = 3.4 ** (aspect - .25 * slack * (1 - abs(aspect)));
   return {
-    a: .5 * across * ratio ** (ratio > 1 ? -.62 : -.36), b: .5 * across * ratio ** (ratio > 1 ? .36 : .62),
+    a: .5 * across * ratio ** (ratio > 1 ? -.62 : -.32), b: .5 * across * ratio ** (ratio > 1 ? .36 : .78),
     depth: (11 + 6 * fat) * 1.75 ** depth, button, hood: max(-1, min(1, hood + .3 * slack)), bar,
     // The skin sinks towards the opening from two centimetres away, and fat stands up round it.
     dish: 1.7 + 2.6 * fat, rim: .25 + .9 * fat + .4 * slack,
