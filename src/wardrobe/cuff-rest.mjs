@@ -69,7 +69,7 @@ export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry:
       return (x, y) => { const c = turn(x, y), f = c % 1; return (1 - f) * inner[c | 0] + f * inner[((c | 0) + 1) % turns]; };
     }
     // The wrist, which the hand can bend and the forearm can turn. Edges of its
-    // skin that leave the cuff count up to where they do.
+    // skin that leave a stretch or pass the rim count up to where they do.
     const { skinIndex, skinWeight } = attributes, joints = new Map(), lower = skeleton.bones.indexOf(bones['lowerarm_' + side]);
     const blend = (i, share = 1) => [0, 1, 2, 3].map(k => ({ joint: skinIndex.getComponent(i, k), w: share * skinWeight.getComponent(i, k), at: new Vector3().fromArray(points, 3 * i) }))
       .filter(({ joint, w }) => w && joints.set(joint, new Matrix4()));
@@ -88,7 +88,7 @@ export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry:
       }
       for (let k = 0; k < corners.length; k++) {
         const a = corners[k], b = corners[k % 3 < 2 ? k + 1 : k - 2], s = along[a], t = along[b];
-        if (s < t) for (const end of [from, to]) if (s < end && t > end) arm.push([...blend(a, (t - end) / (t - s)), ...blend(b, (end - s) / (t - s))]);
+        if (s < t) for (const end of high > 0 ? [from, cuff, to] : [from, to]) if (s < end && t > end) arm.push([...blend(a, (t - end) / (t - s)), ...blend(b, (end - s) / (t - s))]);
       }
       stretches.push({ arm, share, radius: lining(cloth), places: new Float64Array(3 * arm.length) });
     }
