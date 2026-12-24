@@ -1,5 +1,5 @@
-// A roll that can lose one mouthful. Both pieces are cut from one loaf along
-// the same uneven line, so nothing changes in view when they come apart.
+// A roll that can lose one mouthful. Until then it is drawn in one piece. The
+// two parts are cut from that loaf along the same uneven line.
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three';
 import { draw, keyOf } from '../solvers/seeded.mjs';
 
@@ -23,32 +23,29 @@ export function roll({ radius, height, bite, color }, segments) {
   };
   const crust = new Color(color), dark = new Color('#8f4f1e'), crumb = new Color('#f2dfb4'), shade = new Color('#d9b97e'), c = new Color();
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: .82 });
-  function piece(name, top) {
-    const rings = top ? 22 : 40, inner = 14, n = segments, points = [], colors = [], index = [];
-    const push = (x, y, z, paint) => { points.push(x, y, z); paint.toArray(colors, colors.length); };
-    // The crust, from the closed end to the cut.
+  const n = segments, inner = 14, count = top => top ? 22 : 40;
+  // The crust, from the closed end to the cut.
+  function skin(top, open, push) {
+    const rings = count(top), end = top ? half : -half;
     for (let j = 0; j <= rings; j++) for (let i = 0; i < n; i++) {
-      const a = 2 * Math.PI * i / n, u = 1 - (1 - j / rings) ** 1.6, end = top ? half : -half;
+      const a = 2 * Math.PI * i / n, u = 1 - (1 - j / rings) ** 1.6;
       const edge = cut(radius * Math.cos(a), radius * Math.sin(a)), y = end + (edge - end) * u, r = width(y);
       const x = r * Math.cos(a), z = r * Math.sin(a);
       c.copy(crust).lerp(dark, Math.min(1, Math.max(0, .30 + .34 * Math.sin(a) + .32 * uneven(3 * x + y, 2 * z + y, 420))));
-      if (j === rings) c.lerp(crumb, .45);
+      if (open && j === rings) c.lerp(crumb, .45);
       push(x, y, z, c);
     }
-    const wall = points.length / 3 - n;
-    // The crumb inside, ring by ring to the middle.
-    const first = points.length / 3;
-    for (let j = 0; j <= inner; j++) for (let i = 0; i < n; i++) {
-      const a = 2 * Math.PI * i / n, k = 1 - j / inner, x = k * points[3 * (wall + i)], z = k * points[3 * (wall + i) + 2];
-      const pore = Math.max(0, uneven(x, z, 5200));
-      c.copy(crumb).lerp(shade, Math.min(1, .9 * pore + (k > .93 ? .8 : 0)));
-      push(x, cut(x, z) - (top ? -1 : 1) * .0009 * pore * (k < 1 ? 1 : 0), z, c);
+  }
+  const quads = (index, from, rings, top) => {
+    for (let j = 0; j < rings; j++) for (let i = 0; i < n; i++) {
+      const k = (i + 1) % n, a = from + j * n + i, b = from + j * n + k, d = a + n, e = b + n;
+      if (top) index.push(a, b, d, d, b, e);
+      else index.push(a, d, b, b, d, e);
     }
-    const quad = (a, b, d, e) => top ? index.push(a, b, d, d, b, e) : index.push(a, d, b, b, d, e);
-    for (const [from, count] of [[0, rings], [first, inner]]) for (let j = 0; j < count; j++) for (let i = 0; i < n; i++) {
-      const k = (i + 1) % n;
-      quad(from + j * n + i, from + j * n + k, from + (j + 1) * n + i, from + (j + 1) * n + k);
-    }
+  };
+  function build(name, fill) {
+    const points = [], colors = [], index = [];
+    fill(points, index, (x, y, z, paint) => { points.push(x, y, z); paint.toArray(colors, colors.length); });
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
     geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
@@ -64,8 +61,7 @@ export function roll({ radius, height, bite, color }, segments) {
       if (amount === last) return;
       last = amount;
       for (let i = 0; i < rest.length; i += 3) {
-        const away = (rest[i + 1] - line) / (top ? .030 : .014);
-        const near = amount * Math.exp(-away * away);
+        const away = rest[i + 1] - line, near = amount * Math.exp(-((away / (away > 0 ? .030 : .011)) ** 2));
         position.array[i] = rest[i] * (1 + .16 * near);
         position.array[i + 2] = rest[i + 2] * (1 - near);
       }
@@ -74,7 +70,31 @@ export function roll({ radius, height, bite, color }, segments) {
     };
     return mesh;
   }
+  const piece = (name, top) => build(name, (points, index, push) => {
+    skin(top, true, push);
+    const first = points.length / 3, wall = first - n;
+    // The crumb inside, ring by ring to the middle.
+    for (let j = 0; j <= inner; j++) for (let i = 0; i < n; i++) {
+      const k = 1 - j / inner, x = k * points[3 * (wall + i)], z = k * points[3 * (wall + i) + 2];
+      const pore = Math.max(0, uneven(x, z, 5200));
+      c.copy(crumb).lerp(shade, Math.min(1, .9 * pore + (k > .93 ? .8 : 0)));
+      push(x, cut(x, z) - (top ? -1 : 1) * .0009 * pore * (k < 1 ? 1 : 0), z, c);
+    }
+    quads(index, 0, count(top), top);
+    quads(index, first, inner, top);
+  });
+  const whole = build('whole', (points, index, push) => {
+    skin(false, false, push);
+    const seam = count(false) * n, second = seam + n;
+    skin(true, false, push);
+    quads(index, 0, count(false), false);
+    const top = [];
+    quads(top, second, count(true), true);
+    // Both halves share the ring where they meet.
+    const doubled = second + count(true) * n;
+    index.push(...top.map(i => i < doubled ? i : i - doubled + seam));
+  });
   const body = piece('body', false), mouthful = piece('bite', true), group = new Group();
-  group.add(body);
-  return { group, body, mouthful };
+  group.add(whole, body);
+  return { group, whole, body, mouthful };
 }

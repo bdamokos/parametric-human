@@ -302,7 +302,9 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       assert.ok(cutting.fixed.position[0] !== cutting.moving.position[0]);
     }
     if (plan.bites?.length) {
-      const piece = prop.root.getObjectByName('bite');
+      const piece = prop.root.getObjectByName('bite'), whole = prop.root.getObjectByName('whole');
+      // A roll is one piece until the teeth have parted it.
+      const food = () => piece.visible || whole?.visible === true;
       const [arrival] = plan.bites;
       const lips = lipReader(human);
       // How far the outermost point of the food stands in front of the lips.
@@ -317,16 +319,17 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         return edge - least;
       };
       const raised = sample(arrival + .01);
-      assert.ok(piece.visible && human.mouth.opening > 15, 'mouth too small for the food');
+      assert.ok(food() && human.mouth.opening > 15, 'mouth too small for the food');
       // Food may only vanish whole, behind lips that have shut.
       let before;
       for (let t = arrival + .02; t < arrival + .8; t += .02) {
         sample(t);
-        if (!piece.visible) break;
+        if (!food()) break;
+        if (!piece.visible) continue;
         prop.root.updateMatrixWorld(true);
         before = { opening: human.mouth.opening, ahead: name === 'spoon' ? -1 : ahead(), t };
       }
-      assert.ok(!piece.visible && human.mouth.opening < 1, 'food vanishes in an open mouth');
+      assert.ok(before && !food() && human.mouth.opening < 1, 'food vanishes in an open mouth');
       assert.ok(before.ahead < 0, `food stands ${1000 * before.ahead} mm out of the mouth as it vanishes`);
       const chewing = sample(arrival + 1);
       assert.ok(chewing.eaten === 1 && human.mouth.opening < 1, 'lips part with the jaw while chewing');

@@ -218,8 +218,8 @@ export function eating(entry, move) {
   entry.gaze.headWeight *= tracking;
   entry.gaze.weight *= tracking;
   entry.eyes = { yaw: 0, pitch: 19 * ready - 4 * glance };
-  entry.joints.spine.lean += (handheld ? 8 : 14) * bow * ready - 2 * brace;
-  entry.joints.head = { ...entry.joints.head, pitch: ready * bow * 8 - 5 * brace + 2.4 * jaw - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
+  entry.joints.spine.lean += (handheld ? 8 : 14) * bow * ready - brace;
+  entry.joints.head = { ...entry.joints.head, pitch: ready * bow * 8 - 2.5 * brace + 2.4 * jaw - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
   // The food fills one cheek. It bulges as the teeth come together on it.
   const bolus = side => cheek * side > 0 ? full * (.34 + .26 * clench) : 0;
   entry.tongue = { ...entry.tongue, low: .72 * wide, velar: .85 * swallow };

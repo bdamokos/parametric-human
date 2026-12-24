@@ -18,7 +18,7 @@ export function handBite(motion, part, hand, ease) {
   // Upright in the fist, tipped towards the diner. At the mouth the end
   // points straight in between the teeth, from the side of the hand.
   const start = turned(X, -.30).premultiply(turned(Z, .16 * s));
-  const end = turned(X, -1.15).premultiply(turned(Y, .42 * s));
+  const end = turned(X, -1.15).premultiply(turned(Y, .15 * s));
   const swallowed = LIFT + SHUT + chew.duration, duration = swallowed + REST;
   return {
     duration, bites: [LIFT], checkpoints: [0, .35, .68, .94, LIFT, LIFT + TEAR + PULL, LIFT + LEAVE + .5 * BACK, duration],
@@ -43,7 +43,7 @@ export function handBite(motion, part, hand, ease) {
         // The head holds against the pull and nods once as the food gives.
         brace: Math.sin(Math.PI * clamp((close - TEAR + .08) / .46, 0, 1)) ** 2,
         glance: ease((close - SHUT - .2) / .7), eaten: Number(close >= SHUT), rotation, offset, tug,
-        mouthful: { cut, squeeze: .72 * sunk * (1 - .45 * ease((close - TEAR - .1) / .5)), torn: close >= TEAR, rotation: whole.toArray() },
+        mouthful: { cut, squeeze: .72 * sunk * (1 - .8 * ease((close - TEAR - .12) / .34)), torn: close >= TEAR, rotation: whole.toArray() },
       };
     },
   };

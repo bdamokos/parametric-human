@@ -196,13 +196,14 @@ export function createObjectProp(object, options = {}) {
       for (const liquid of liquids) liquid.update(moving.quaternion, frame.fill);
       if (draw) draw(frame);
       setting?.apply(frame);
-      for (const { body, mouthful, apart } of rolls) {
-        // Until it is torn off the mouthful follows the hand.
+      for (const { whole, body, mouthful, apart } of rolls) {
         const { squeeze = 0, torn, position, rotation } = frame.mouthful ?? {}, hold = torn ? { position, rotation } : frame.moving;
-        for (const piece of [body, mouthful]) piece.userData.squeeze(squeeze);
+        whole.visible = !torn;
+        body.visible = !!torn;
+        for (const piece of [whole, body, mouthful]) piece.userData.squeeze(squeeze);
         apart.position.fromArray(hold.position);
         apart.quaternion.fromArray(hold.rotation);
-        mouthful.visible = !frame.eaten;
+        mouthful.visible = !!torn && !frame.eaten;
       }
     },
     dispose() {
