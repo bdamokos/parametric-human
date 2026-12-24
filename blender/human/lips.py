@@ -15,7 +15,7 @@ from .source import smooth
 SPAN = 60.  # Millimetres of skin per unit of radius in the exported chart.
 DROOP = .7  # Millimetres from the middle of resting lips down to the corners.
 WAVE = .75  # How far the line between resting lips swings up and down, in millimetres.
-BOW, KNOB, PAD, TUCK = .5, .6, .6, 1.3  # Height of the cupid's bow, and how far the knob, the pads and the corners stand out or back.
+BOW, KNOB, PAD, TUCK = .5, .6, .6, .9  # Height of the cupid's bow, and how far the knob, the pads and the corners stand out or back.
 BEHIND = 1.8  # Millimetres from the front of the lower lip back to where the lips meet.
 # A smile, in millimetres: how far the middle and the corners of the mouth rise
 # beside what the source shape does, how far the middle of each lip goes back
