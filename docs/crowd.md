@@ -84,7 +84,7 @@ import { closeLevel, crowdLevels } from 'parametric-human/crowd';
 const close = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip } });
 ```
 
-It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.5 MB per person to the file. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
+It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.5 MB per person to the file. Add `close` to the command above to bake a whole list with it. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
 
 Bake people whom the camera meets as [full figures](#walk-up-to-somebody) with `cloth: true`:
 
@@ -92,7 +92,7 @@ Bake people whom the camera meets as [full figures](#walk-up-to-somebody) with `
 const met = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip, stand: standClip }, cloth: true });
 ```
 
-The folds and the swing of every clip with `settle` then come along in the file, for every corner of the clothes and to about a millimetre. The figure has no cloth to solve. With a walk, idle standing and a talk it adds 1 to 3 MB per person to the file, compressed. `close` in the command above bakes a list with the closer level and the cloth.
+The folds and the swing of every clip with `settle` then come along in the file, for every corner of the clothes and to about a millimetre. The figure has no cloth to solve. With a walk, idle standing and a talk it adds 1 to 3 MB per person to the file, compressed. In a list for the command above, write `"cloth": true` beside the recipe of those people.
 
 Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it.
 
