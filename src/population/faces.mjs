@@ -23,30 +23,36 @@ const SEX = {
 };
 // One standard deviation in units of a trait, from the same survey where it
 // measures the trait. Large ones level off towards the end of the range.
-const SPREAD = { lips: .8, brow_height: .7, mouth_width: .5, jaw_width: .5, chin_height: .6, nose_width: .6, nose_length: .75, nose_projection: .75, eye_distance: .65, eye_tilt: .7, usual: .55 };
+const SPREAD = { lips: .8, brow_height: .7, mouth_width: .5, jaw_width: .5, chin_height: .6, nose_width: .6, nose_length: .75, nose_projection: .75, nose_tilt: .7, eye_distance: .65, eye_tilt: .85, usual: .55 };
 const levelled = x => x / (1 + x ** 4) ** .25;
 // `face_narrow` by sex: mean at a body mass index of 25, change with every
 // point of it, and spread. Cheeks and jaw widen with body mass as they do in
 // ANSUR II and in the NIOSH survey.
 const NARROW = { female: [.25, -.055, .25], male: [.45, -.06, .25] };
 
-// How the averages move with the look of a person. Tightly curled dark hair takes
-// about half of what direct measurements found between Kenyans or African Americans
-// and white North Americans (Virdi 2019): a nose 8 to 9 mm wider and 3 to 4 mm
-// shorter, lips 4 to 6 mm higher each, eyes 3 mm longer. In East and South East Asia
-// the root and bridge of the nose are lower and its wings wider than in white North
-// Americans, the cheekbones wider, and the eyes lie further apart and less deep under a
-// plainer lid (Jayaratne 2014, Farkas 2005, Le 2002). That holds for the people as a
-// whole, so `broad` goes to more of them than have the fold itself. The spread stays
-// as wide as everybody's.
-const LOOK = {
-  broad: { nose_root: -.9, nose_bridge: -.55, nose_projection: -.5, nose_width: .5, nose_hump: -.4, eye_depth: -.75, eye_distance: .4, eye_opening: -.2, eye_tilt: .2, lid_crease: -.45, lid_hood: .2, brow_ridge: -.6, cheekbones: .5, mouth_projection: .3 },
-  folded: { inner_fold: 1.35, lid_crease: -.45, lid_hood: .2, eye_width: -.3, eye_tilt: .15 },
-  coiled: { nose_width: .8, nose_length: -.5, nose_root: -.3, nose_wings: .3, lips: .8, lip_balance: .3, mouth_projection: .3, eye_width: .4 },
+// How the averages move with the region a family comes from, in units of a trait. The
+// widths and the depth of the nose, the lips, the mouth and the width of cheekbones and jaw
+// follow measurements of the same dimensions in Kenya and South Africa (Virdi 2019,
+// Wilson 2023), among Chinese workers (Du 2008) and among African American, Hispanic and
+// Asian workers in the USA (Zhuang 2010), all against white North Americans. India follows
+// Husein 2010, West Asia the taller nose in Farkas 2005. The kind of nose and eye is our
+// estimate. The spread stays as wide as everybody's, so the regions overlap.
+const eastAsia = { nose_root: -.85, nose_bridge: -.55, nose_projection: -.6, nose_width: .55, nose_length: -.25, nose_hump: -.35, eye_depth: -.75, eye_distance: .35, eye_opening: -.3, eye_tilt: .25, lid_crease: -.65, lid_hood: .25, brow_ridge: -.55, cheekbones: .8, jaw_width: .35, mouth_projection: .3, lips: .1 };
+const REGION = {
+  eastAsia,
+  southEastAsia: { ...eastAsia, nose_root: -.75, nose_width: .75, nose_wings: .3, nose_tip: .15, eye_depth: -.5, eye_distance: .25, eye_opening: -.1, eye_tilt: .15, lid_crease: -.35, lid_hood: .15, jaw_width: .25, mouth_projection: .45, lips: .5 },
+  centralAsia: Object.fromEntries(Object.entries(eastAsia).map(([name, by]) => [name, .6 * by])),
+  southAsia: { nose_width: .5, nose_wings: .3, nose_tip: .15, nose_projection: -.1, eye_width: .3, eye_depth: .2, lid_hood: .15, lips: .45, brow_thickness: .25, jaw_width: -.1 },
+  westAsiaNorthAfrica: { nose_length: .4, nose_hump: .45, nose_projection: .25, nose_root: .3, nose_tilt: -.2, eye_width: .15, lid_hood: .15, lips: .15, brow_thickness: .35 },
+  latinAmerica: { nose_width: .4, nose_wings: .15, nose_projection: -.2, nose_root: -.2, eye_depth: -.2, lid_crease: -.15, cheekbones: .45, jaw_width: .3, mouth_projection: .15, mouth_width: .15, lips: .35 },
+  oceania: { nose_width: 1, nose_wings: .5, nose_tip: .3, nose_projection: -.2, nose_root: -.2, brow_ridge: .35, cheekbones: .3, jaw_width: .4, mouth_projection: .45, lips: .75 },
+  africa: { nose_width: 1, nose_wings: .6, nose_tip: .4, nose_breadth: .4, nose_bridge: -.45, nose_projection: -.65, nose_root: -.3, nose_length: -.35, nose_hump: -.2, eye_width: .5, eye_distance: .25, brow_ridge: -.15, mouth_projection: .9, mouth_width: .3, lips: 1.25, lip_balance: .1, chin_projection: -.25 },
 };
-function meansOf(own, look, weight) {
+// A fold over the inner corner of the eye often goes with a plain lid and a shorter opening (Le 2002).
+const FOLDED = { inner_fold: 1.35, lid_crease: -.45, lid_hood: .2, eye_width: -.3, eye_tilt: .15 };
+function meansOf(own, { origin, folded }, weight) {
   const mean = { ...own };
-  for (const part of [...Object.keys(LOOK).map(name => look[name] && LOOK[name]), weight]) for (const [name, by] of Object.entries(part || {})) mean[name] = (mean[name] ?? 0) + by;
+  for (const part of [REGION[origin], folded && FOLDED, weight]) for (const [name, by] of Object.entries(part || {})) mean[name] = (mean[name] ?? 0) + by;
   return mean;
 }
 
@@ -82,11 +88,13 @@ const KIND = {
   skull: { forehead_width: .5, jaw_angle: .3, ear_size: .3 },
 };
 const KINDS = ['inner_fold', 'brow_arch', 'lip_balance', 'mouth_corners', 'ear_angle', 'forehead_slope', 'cheek_fold'];
+// The wings of both bases end in a square corner, level with the column between the nostrils.
+const NOSTRILS = { nose_base: .35, nose_column: .25, nostrils: .25 };
 const KIND_MEAN = {
-  female: { eye_opening: .45, lid_crease: .3, brow_thickness: -.55, brow_arch: .4, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.7, ear_size: -.25, lip_bow: .1 },
-  male: { eye_opening: .25, lid_crease: .15, lid_hood: .15, brow_thickness: .4, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
+  female: { eye_opening: .45, lid_crease: .3, brow_thickness: -.55, brow_arch: .4, mouth_corners: .15, nose_hump: -.15, forehead_slope: -.4, jaw_angle: -.7, ear_size: -.25, lip_bow: .1, brow_slant: .05, ...NOSTRILS },
+  male: { eye_opening: .25, lid_crease: .15, lid_hood: .15, brow_thickness: .4, mouth_corners: .15, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1, brow_slant: .05, ...NOSTRILS },
 };
-const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .8, lip_balance: .8, eye_opening: .6, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
+const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .9, lip_balance: .8, eye_opening: .6, eye_depth: .75, eye_width: .75, lid_hood: .85, lid_crease: .9, inner_fold: .35, nose_tip: .75, nose_wings: .75, nostrils: .75, chin_fat: .35, jowls: .35, usual: .62 };
 // Expressions a face has at rest: the two ends of a pair, how strong each of
 // them gets, and the mean between them. A face at rest looks calm, not cross, so a
 // hint of a smile, raised brows and open eyes are more frequent than their opposites.
@@ -116,7 +124,7 @@ export function kindOf(sex, random, bmi = 25, look = {}) {
     const x = middle + normal(), w = +((x > 0 ? high : low) * Math.min(abs(x) / 1.8, 1)).toFixed(3);
     for (const name of x > 0 ? up : down) if (w) morphs[name] = w;
   }
-  face.brow_slant = +levelled(.05 + .5 * normal()).toFixed(2);
+  for (const [name, spread] of [['brow_slant', .5], ['nose_base', .65], ['nose_column', .65]]) face[name] = +levelled(mean[name] + spread * normal()).toFixed(2);
   return { face, morphs };
 }
 
