@@ -9,6 +9,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createIdleLife, measureLegs } from 'parametric-human/solvers';
 import { accessorySuite, poses, tried } from './support/catalog.mjs';
 import { crossingTest } from './support/clearance.mjs';
+import { check } from './support/known.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 // The sleeves of a wide jacket or a soft build already rest on the trunk, so
@@ -93,7 +94,7 @@ test('a bag makes room for an arm little by little', () => {
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
-for (const file of files) test(file + ' bag straps stay outside the trunk', async () => {
+for (const file of files) test(file + ' bag straps stay outside the trunk', async t => {
   const base = await loadHuman(join(folder, file));
   for (const identity of tried) for (const wardrobe of [[], ['long_sleeve', 'trousers'], ['jacket', 'trousers']]) {
     const human = assembleHuman(base, { wardrobe, accessories: bags, ...identity });
@@ -109,7 +110,7 @@ for (const file of files) test(file + ' bag straps stay outside the trunk', asyn
         for (const mesh of bagMeshes(human).filter(m => m.material.name.endsWith('_strap'))) {
           if (name === 'raised' && mesh.material.name.includes('backpack')) continue;
           const hit = crosses([mesh]);
-          if (hit) assert.fail([mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(3)), 'LOD' + level, name, wardrobe, JSON.stringify(identity)].join(' '));
+          await check(t, !hit, hit && [mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(3)), 'LOD' + level, name, wardrobe, JSON.stringify(identity)].join(' '));
         }
       }
     }
