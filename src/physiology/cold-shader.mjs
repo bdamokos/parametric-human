@@ -44,12 +44,12 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
   for (int j = 0; j < 4; j++) {
     vec2 cell = near + vec2(j & 1, j >> 1);
     vec3 c = coldChance(ivec2(cell), k);
-    vec2 d = at - cell - 0.5 - 0.44 * (c.xy - 0.5), way = c.yz - 0.5;
+    vec2 d = at - cell - 0.5 - 0.64 * (c.xy - 0.5), way = c.yz - 0.5;
     // The hair leaves at a slant, so a mound is longer that way and steeper behind.
     d += 0.5 * d * dot(d, way);
-    float r = ${f(WIDE / CELL)} * mix(0.84, 1.0, fract(7.0 * c.z)), t = dot(d, d) / (r * r);
+    float r = ${f(WIDE / CELL)} * mix(0.76, 1.0, fract(7.0 * c.z)), t = dot(d, d) / (r * r);
     // Some hairs hardly rise, and in mild cold most don't yet.
-    float own = amount * smoothstep(0.0, 0.5, amount * 1.6 - 0.8 * fract(11.0 * c.x)) * mix(0.72, 1.0, fract(5.0 * c.y)) * (1.0 - 0.3 * smoothstep(1.2, 2.8, skinCold[3]));
+    float own = amount * smoothstep(0.0, 0.5, amount * 1.6 - 0.8 * fract(11.0 * c.x)) * mix(0.5, 0.95, fract(5.0 * c.y)) * (1.0 - 0.3 * smoothstep(1.2, 2.8, skinCold[3]));
     if (t >= 1.0) continue;
     float side = 1.0 - t, top = side * side, pit = 0.2 * exp(-t * 26.0);
     // The slope of (1 - t)^2 less the dip, back from the turned grid.

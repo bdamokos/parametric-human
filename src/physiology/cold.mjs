@@ -50,7 +50,7 @@ export const cold = () => definePlugin({
         // Down stands on end with the bumps and catches more light.
         if (down) down.x = soft * (1 + 1.2 * goosebumps);
         // The bed shows through a clear nail.
-        if (!painted) for (const { material, own } of nails) material.color.copy(own).multiply(new Color(...chill(pallor, cyanosis, palmar(figure.skin.tone.melanin), 1.45)));
+        if (!painted) for (const { material, own } of nails) material.color.copy(own).multiply(new Color(...chill(pallor, cyanosis, palmar(figure.skin.tone.melanin), 1.2)));
       },
     };
   },

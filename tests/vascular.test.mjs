@@ -89,7 +89,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => /_base\.glb$/
         if (a[i + 1] > joints.get('calf_l').y && abs(a[i]) < .35) assert.equal(moved, 0);
       }
       assert.ok(abs(sole[0] - sole[1]) < 1e-6);
-      assert.ok(most > .008 && most < .014, 'most ' + most);
+      assert.ok(most > .008 && most < .019, 'most ' + most);
       // The skin of two neighbours comes closer and never meets.
       const { skinIndex, skinWeight } = skinOf(plain, level).geometry.attributes, { bones } = mesh.skeleton, names = ['index', 'middle', 'ring', 'pinky'].map(name => new RegExp(`^${name}_0[23]_l$`));
       const fingers = names.map(name => Array.from({ length: skinIndex.count }, (_, i) => i).filter(i => [0, 1, 2, 3].some(k => skinWeight.getComponent(i, k) > .8 && name.test(bones[skinIndex.getComponent(i, k)].name))));

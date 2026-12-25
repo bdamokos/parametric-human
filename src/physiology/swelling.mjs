@@ -12,7 +12,7 @@ import { addIdentity, plain } from '../geometry.mjs';
 import { finite } from '../math.mjs';
 
 export const SWELLING = 'swelling';
-const { abs, atan2, cos, floor, hypot, max, min, PI, sin, sqrt } = Math, mm = .001;
+const { abs, atan2, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math, mm = .001;
 const smooth = (a, b, x) => {
   const t = max(0, min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
