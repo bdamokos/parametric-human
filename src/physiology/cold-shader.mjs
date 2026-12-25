@@ -44,12 +44,12 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
   for (int j = 0; j < 4; j++) {
     vec2 cell = near + vec2(j & 1, j >> 1);
     vec3 c = coldChance(ivec2(cell), k);
-    vec2 d = at - cell - 0.5 - 0.84 * (c.xy - 0.5), way = c.yz - 0.5;
+    vec2 d = at - cell - 0.5 - 0.44 * (c.xy - 0.5), way = c.yz - 0.5;
     // The hair leaves at a slant, so a mound is longer that way and steeper behind.
     d += 0.5 * d * dot(d, way);
-    float r = ${f(WIDE / CELL)} * mix(0.7, 1.0, fract(7.0 * c.z)), t = dot(d, d) / (r * r);
+    float r = ${f(WIDE / CELL)} * mix(0.84, 1.0, fract(7.0 * c.z)), t = dot(d, d) / (r * r);
     // Some hairs hardly rise, and in mild cold most don't yet.
-    float own = amount * smoothstep(0.0, 0.5, amount * 1.5 - 0.8 * fract(11.0 * c.x)) * mix(0.45, 1.0, fract(5.0 * c.y));
+    float own = amount * smoothstep(0.0, 0.5, amount * 1.6 - 0.8 * fract(11.0 * c.x)) * mix(0.72, 1.0, fract(5.0 * c.y)) * (1.0 - 0.3 * smoothstep(1.2, 2.8, skinCold[3]));
     if (t >= 1.0) continue;
     float side = 1.0 - t, top = side * side, pit = 0.2 * exp(-t * 26.0);
     // The slope of (1 - t)^2 less the dip, back from the turned grid.
@@ -67,7 +67,7 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
   float pixel = max(length(px), length(py)), bumps = skinCold[0] * vSkinChill.x, seen = 1.0 - smoothstep(0.00045, 0.0013, pixel);
   // Bumps, and the dusk below, gather in faint patches of a few centimetres.
   vec4 patches = skinTile(skinMarks, skinSides(0.04500, skinSeed.yzx, px, py));
-  bumps *= clamp(0.85 + 0.9 * (patches.z - 0.5), 0.3, 1.0);
+  bumps *= clamp(0.92 + 0.4 * (patches.z - 0.5), 0.6, 1.0);
   if (bumps > 0.01) {
     coldLost = bumps * (1.0 - seen);
     if (seen > 0.0) {
@@ -98,7 +98,7 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
   // Light that spreads in the skin rounds small relief off, so half of it goes into that.
   normal = skinTurn(-vViewPosition, normal, coldRise, faceDirection);
   skinSmooth = skinTurn(-vViewPosition, skinSmooth, 0.75 * coldRise, faceDirection);
-  roughnessFactor = sqrt(min(1.0, roughnessFactor * roughnessFactor + 0.03 * coldLost));
+  roughnessFactor = sqrt(min(1.0, roughnessFactor * roughnessFactor + 0.03 * coldLost ));
 }
 `,
 });

@@ -73,8 +73,8 @@ function meander(chart, course, next, { radius, wild, step = 2 }) {
   const turn = () => {
     way = -way;
     if (loops-- > 0) {
-      swing = wild * lerp(1.05, 2.05, next());
-      length = radius * lerp(5, 11.5, next()) + 4;
+      swing = wild * lerp(.65, 1.6, next());
+      length = radius * lerp(5.5, 12, next()) + 5;
       if (next() < .15) way = -way;
       drift = .5 * wild * (2 * next() - 1);
     } else {
@@ -162,18 +162,18 @@ function lines(paths, reach) {
 // given way, and sinks out of sight at its ends. Its shade tells more than its height.
 function rope(chart, path, { radius, show, raise, tint, blood, brown = 0, ends: [start, end], next, sharp }) {
   const seed = floor(1e6 * next()), count = path.length, step = .002, valves = [];
-  for (let l = 12 * next(); l < 2 * count; l += 20 + 40 * next()) valves.push([l, lerp(.12, .8, next() ** 1.5) * (.35 + .65 * path[min(count - 1, floor(l / 2))].knot), 4 + 5 * next()]);
+  for (let l = 12 * next(); l < 2 * count; l += 20 + 40 * next()) valves.push([l, lerp(.2, 1.5, next() ** 1.4) * (.45 + .55 * path[min(count - 1, floor(l / 2))].knot), 3 + 5 * next()]);
   const wide = new Float64Array(count), high = new Float64Array(count), seen = new Float64Array(count), swell = new Float64Array(count);
   for (let i = 0; i < count; i++) {
     const l = 1000 * step * i, left = 2 * (count - 1) - l;
     const taper = (start ? smooth(0, start, l) : 1) * (end ? smooth(0, end, left) : 1);
     const blown = valves.reduce((sum, [at, much, size]) => sum + much * exp(-(((l - at) / size) ** 2)), 0);
-    swell[i] = min(.9, blown) * taper;
-    wide[i] = radius * (.66 + .14 * noise(l / 14, 1, seed) + .16 * path[i].knot + .7 * swell[i]) * (.55 + .45 * taper);
+    swell[i] = min(1.3, blown) * taper;
+    wide[i] = radius * (.56 + .2 * noise(l / 11, 1, seed) + .12 * path[i].knot + .75 * swell[i]) * (.55 + .45 * taper);
     // It comes up and goes under on its way.
-    const up = smooth(-.75, .35, noise(l / 34, 2, seed) + .35 * noise(l / 12, 3, seed) + .45 * path[i].knot + .7 * blown - .15);
-    high[i] = taper * lerp(.12, 1, up);
-    seen[i] = taper * lerp(.5, .75, up) * (1 + .75 * swell[i]);
+    const up = smooth(-.9, .3, noise(l / 48, 2, seed) + .2 * noise(l / 16, 3, seed) + .45 * path[i].knot + .7 * blown - .15);
+    high[i] = taper * lerp(.42, 1, up);
+    seen[i] = taper * lerp(.55, .7, up) * (1 + .5 * swell[i]);
   }
   const reach = .001 * 2.9 * wide.reduce((a, b) => max(a, b), 0), { spots, each } = lines([{ places: path.map(p => chart.at(p)) }], reach);
   return { spots, sharp, paint(p, n, out, near) {
@@ -189,7 +189,7 @@ function rope(chart, path, { radius, show, raise, tint, blood, brown = 0, ends: 
       deep += w * lerp(seen[i], seen[i + 1], t);
     });
     if (!sum || d >= 2.9 * (r /= sum)) return;
-    const q = min(1, d / (2.9 * r)), dome = (1 - q * q) ** 3, shine = dome * up / sum, height = .42 * r * shine;
+    const q = min(1, d / (2.9 * r)), dome = (1 - q * q) ** 3, shine = dome * up / sum, height = .62 * r * shine;
     const colour = exp(-((d / (1.35 * r)) ** 2)) * smooth(2.8 * r, 1.8 * r, d) * deep / sum;
     out[0] = max(out[0], brown * show * colour);
     out[1] = max(out[1], blood * show * colour * shine);
@@ -247,7 +247,7 @@ export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, {
   const items = [], first = random((seed ^ 0x3a51) >>> 0), worse = first() < .5 ? 'l' : 'r', rest = lerp(.4, .75, first());
   // Melanin lies above the blood and hides its colour, as it does with veins. The gloss
   // of dark skin shows every slope, so the same relief looks taller on it.
-  const dark = exp(-.4 * skin.melanin), raise = .8 * max(.35, 1 - .5 * soft) * lerp(1, .6, smooth(.8, 2.2, skin.melanin));
+  const dark = exp(-.4 * skin.melanin), raise = .8 * max(.35, 1 - .5 * soft) * lerp(1, .72, smooth(.8, 2.2, skin.melanin));
   // Under much of it a web is a fine darker thread.
   const brown = .34 * max(0, skin.melanin - .8);
   for (const side of ['l', 'r']) {
@@ -263,7 +263,7 @@ export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, {
       if (root) knots[0] = root.reduce((best, p) => hypot(5 * (p[0] - knots[0][0]), (p[1] - knots[0][1]) / 60) < hypot(5 * (best[0] - knots[0][0]), (best[1] - knots[0][1]) / 60) ? p : best);
       const calibre = radius * lerp(.62, 1, much) * lerp(.88, 1.12, own()), path = much ? meander(chart, knots, own, { radius: calibre, wild: lerp(.72, 1, own()) * lerp(.75, 1, much) }) : [];
       trunks.push(path);
-      if (show > .02 && path.length > 8) items.push(rope(chart, path, { radius: calibre, show, raise: rank ? .7 * raise : raise, tint: 1.55, blood: .16 * dark, brown: .16 * max(0, skin.melanin - .8), ends: [root ? 0 : 48, 75], next: own }));
+      if (show > .02 && path.length > 8) items.push(rope(chart, path, { radius: calibre, show, raise: rank ? .7 * raise : raise, tint: 1.05, blood: .16 * dark, brown: .12 * max(0, skin.melanin - .8), ends: [root ? 0 : 48, 75], next: own }));
     }
     // The saphenous trunks shine through, straight and flat.
     for (const [rank, course] of [[.3, [[.4, 100], [.7, 112], [.96, 122], [1.1, 108], [1.4, 84], [1.7, 72], [1.92, 62]]], [.5, [[1.04, 180], [1.3, 182], [1.55, 186], [1.78, 200], [1.94, 214]]]]) {

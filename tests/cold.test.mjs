@@ -41,7 +41,7 @@ test('shivering is a function of time that stays small and leaves the legs alone
   for (let i = 0; i < 3000; i++) {
     const { joints, arms, morphs } = at(i / 100), x = arms.l.wrist.flex;
     assert.ok(!Object.keys(joints).some(name => /hip|knee|ankle|pelvis/.test(name)));
-    assert.ok(morphs.expr_jaw_drop >= 0 && morphs.expr_jaw_drop < .1);
+    assert.ok(morphs.expr_jaw_drop >= 0 && morphs.expr_jaw_drop < .15);
     most = Math.max(most, ...['l', 'r'].flatMap(side => Object.values(arms[side]).flatMap(Object.values).map(Math.abs)));
     if (i && x * last < 0) turns++;
     last = x;

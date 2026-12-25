@@ -51,19 +51,19 @@ export function sampleShivering(t, { seed = 0, level = .5, hunch = level } = {})
   const shake = (channel, faster = 1) => most ? most * beat(t, keyOf(seed, 100 + channel), rate * faster) : 0;
   // The chest carries both arms along, a little later than itself.
   const chest = shake(0), lag = most ? most * beat(t - .02, keyOf(seed, 100), rate) : 0, out = { joints: {}, arms: {}, morphs: {} };
-  out.joints.spine = { lean: .16 * chest + 3 * hunch, twist: .2 * shake(1), side: .06 * shake(2) };
-  out.head = { pitch: .3 * lag + .12 * shake(3) + 2 * hunch, yaw: .28 * shake(4), tilt: .12 * shake(5) };
+  out.joints.spine = { lean: .45 * chest + 5 * hunch, twist: .55 * shake(1), side: .15 * shake(2) };
+  out.head = { pitch: .5 * lag + .25 * shake(3) + 3 * hunch, yaw: .5 * shake(4), tilt: .3 * shake(5) };
   for (const [i, side] of ['l', 'r'].entries()) {
     const own = k => shake(10 + 10 * i + k);
-    out.joints['clavicle_' + side] = { lift: .7 * lag + .35 * own(0) + 7 * hunch, protract: .3 * own(1) + 7 * hunch };
+    out.joints['clavicle_' + side] = { lift: 1.4 * lag + .6 * own(0) + 10 * hunch, protract: .6 * own(1) + 9 * hunch };
     out.arms[side] = {
-      shoulder: { raise: .45 * lag + .3 * own(2) + 5 * hunch, abduct: .35 * own(3) - 3 * hunch, twist: .5 * own(4) },
-      elbow: { flex: .6 * own(5, 1.05) + 16 * hunch }, wrist: { flex: .9 * own(6, 1.1), abduct: .5 * own(7, 1.1), twist: 0 },
+      shoulder: { raise: .3 * lag + .2 * own(2) + 6 * hunch, abduct: .2 * own(3) - 4 * hunch, twist: .4 * own(4) },
+      elbow: { flex: .5 * own(5, 1.05) + 24 * hunch }, wrist: { flex: .9 * own(6, 1.1), abduct: .5 * own(7, 1.1), twist: 0 },
     };
   }
   // Teeth chatter in the bursts: the jaw hangs on clenched muscles and taps.
   const tap = .5 + .5 * beat(t, keyOf(seed, 130), 1.15 * rate) / 1.6;
-  out.morphs = { expr_jaw_drop: max(0, min(.09, (.012 * tremor + .075 * ease((level - .3) / .5) * burst) * tap)), expr_jaw_clench: .35 * most, expr_neck_strain: .22 * burst + .1 * hunch };
+  out.morphs = { expr_jaw_drop: max(0, min(.14, (.02 * tremor + .12 * ease((level - .3) / .5) * burst) * tap)), expr_jaw_clench: .35 * most, expr_neck_strain: .22 * burst + .1 * hunch };
   return out;
 }
 

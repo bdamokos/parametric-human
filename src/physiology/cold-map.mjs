@@ -14,7 +14,7 @@ export const bloodSeen = melanin => .42 + .58 * exp(-.5 * melanin);
 
 // How strongly each part of the body raises its hairs. Palms, soles and the last
 // links of the digits have none, the face hardly any that show.
-const RAISED = [[/^lowerarm/, 1], [/^upperarm|^clavicle|^scapula/, .95], [/^thigh/, 1], [/^calf/, .75], [/^hand|metacarpal/, .16], [/^spine_03|^breast/, .5], [/^spine|^pelvis/, .4], [/^neck/, .35]];
+const RAISED = [[/^lowerarm/, 1], [/^upperarm|^clavicle|^scapula/, .95], [/^thigh/, 1], [/^calf/, .75], [/^hand|metacarpal/, .3], [/^spine_03|^breast/, .5], [/^spine|^pelvis/, .4], [/^neck/, .35]];
 // How far each part cools towards the room when its vessels close.
 const COOLED = [[/_03_|_tip/, 1], [/^(thumb|index|middle|ring|pinky)_02/, .72], [/^(thumb|index|middle|ring|pinky)_01/, .46], [/^hand|metacarpal/, .22], [/^ball/, .8], [/^foot/, .3], [/^lowerarm|^calf/, .06]];
 const amount = (table, name) => table.find(([pattern]) => pattern.test(name))?.[1] ?? 0;
