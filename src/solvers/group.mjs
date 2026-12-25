@@ -390,7 +390,12 @@ export function planGroup(plan) {
   function pass(list, { person, from, to }, at) {
     const track = Object.assign(createTrack(person, { ...from, yaw: atan2(from.x - to.x, to.z - from.z) }), { free: 0, moves: [], passes: true });
     // Past the backs, or straight on where that is free and the way round isn't.
-    const ways = [around(from, to, centre, rim(list, { half: .38 }), list, { half: .38 }), []];
+    // First whichever keeps the shoulders off the walls and tables.
+    const room = halfWidth(person.outline), hits = way => [from, ...way].some((p, i) => {
+      const q = way[i] ?? to, parts = Math.ceil(hypot(q.x - p.x, q.z - p.z) / .1);
+      return Array.from({ length: parts }, (_, k) => ({ x: p.x + (q.x - p.x) * k / parts, z: p.z + (q.z - p.z) * k / parts })).some(at => obstacles.some(thing => outOf(thing, at, room + .05)));
+    });
+    const ways = [around(from, to, centre, rim(list, { half: .38 }), list, { half: .38 }), []].sort((a, b) => hits(a) - hits(b));
     const gone = [1, 10].some(wait => ways.some(waypoints => go(track, at, { targetPos: to, waypoints }, { why: 'pass', latest: at + wait, near: others() }) !== null));
     if (!gone) late.push({ person: tracks.length, at, why: 'pass' });
     track.from = at;
