@@ -130,6 +130,20 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
     assert.match(gone.stdout, /no result came back/);
     assert.equal(readFileSync(at('tests/timings.json'), 'utf8'), before);
     writeFileSync(at('bases/child_07.glb'), 'figure');
+    // Shards that run elsewhere come together again. One without results runs here, one that failed does not.
+    writeFileSync(at('tests/fails.test.mjs'), test + `import { appendFileSync } from 'node:fs'; test('fails', () => { appendFileSync(${JSON.stringify(at('tries'))}, 'x'); throw new Error('torn'); });`);
+    const shards = ['--fresh', '--shards', '2'];
+    assert.equal(run({}, ...shards, '--split', at('shards')).status, 0);
+    const plans = [0, 1].map(i => JSON.parse(readFileSync(at(`shards/shard-${i}/plan.json`), 'utf8')).units.map(({ file }) => file)), bad = plans.findIndex(files => files.includes('tests/fails.test.mjs'));
+    assert.deepEqual(plans.flat().sort(), ['tests/fails.test.mjs', 'tests/releases.test.mjs', 'tests/skips.test.mjs']);
+    const { HUMAN_KNOWN, HUMAN_TRACE, ...env } = process.env, part = spawnSync(process.execPath, [at('scripts/test.mjs'), 'run', at('shards/shard-' + bad), '--bases', at('bases')], { env: { ...env, HUMAN_TEST_CACHE: at('cache') }, encoding: 'utf8' });
+    assert.equal(part.status, 1, part.stderr);
+    assert.match(part.stdout, /fails: torn/);
+    const joined = run({}, ...shards, '--from', at('shards'));
+    assert.equal(joined.status, 1);
+    for (const words of [/1 shard of 2 brought nothing back/, /1 failure: 3 tests passed/]) assert.match(joined.stdout, words);
+    assert.equal(readFileSync(at('tries'), 'utf8'), 'x');
+    rmSync(at('tests/fails.test.mjs'));
     // Known faults are listed at any depth, and so is one that has gone.
     mkdirSync(at('tests/support'));
     writeFileSync(at('tests/support/known.mjs'), "export const faults = [[/a/, /b/, 'a sleeve is torn'], [/a/, /b/, 'a shoe floats']];");

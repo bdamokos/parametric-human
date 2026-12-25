@@ -32,7 +32,7 @@ jobs:
         with: { path: ~/tools, key: "blender-${{ hashFiles('.github/blender.sh') }}" }
       - name: Libraries for Blender
         if: steps.figures.outputs.cache-hit != 'true'
-        run: sudo apt-get -qq update && sudo apt-get -qq install -y libegl1 libgl1 libice6 libsm6 libxfixes3 libxi6 libxkbcommon0 libxrender1 > /dev/null
+        run: .github/libraries.sh
       - name: Blender, MPFB and its assets
         if: steps.figures.outputs.cache-hit != 'true' && steps.tools.outputs.cache-hit != 'true'
         run: .github/blender.sh ~/tools
@@ -45,3 +45,39 @@ jobs:
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.figures.outputs.cache-hit != 'true'
         with: { path: build, key: "${{ steps.key.outputs.key }}" }
+
+  lists:
+    needs: figures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # The last job decides: it reads what each list found and runs those whose machine was lost.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        list: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/ready
+        with: { figures: "${{ needs.figures.outputs.key }}" }
+      - name: Tests
+        run: |
+          node scripts/test.mjs all --fresh --shards ${{ strategy.job-total }} --split lists --bases build
+          node scripts/test.mjs run lists/shard-${{ matrix.list }} --bases build --jobs 4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "shard-${{ matrix.list }}", path: "lists/shard-${{ matrix.list }}", retention-days: 7 }
+
+  verdict:
+    needs: [figures, lists]
+    if: ${{ !cancelled() && needs.figures.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/ready
+        with: { figures: "${{ needs.figures.outputs.key }}" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: shard-*, path: lists }
+      - name: What the lists found
+        run: node scripts/test.mjs all --fresh --shards 16 --from lists --bases build --jobs 4

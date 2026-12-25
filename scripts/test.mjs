@@ -8,6 +8,8 @@
 //     --shards <n> --via <command>   all: split over up to n runs of `<command> <folder>`, one for
 //                        every 20 minutes of work, which must call `node scripts/test.mjs run <folder>`
 //                        on the same commit. Exit code 75 says that it could not start.
+//     --split <folder>   all: only write the plans of --shards runs, <folder>/shard-0 and on
+//     --from <folder>    all: take the results of those runs, and run here what brought none back
 //     --jobs <n>         processes at a time; memory may allow fewer
 //     --record           all: update tests/timings.json; fast: choose its tests again
 //     speed              the budgets in milliseconds of tests/speed, one by one and always anew
@@ -27,7 +29,7 @@ import { Code, cut, digest } from './test/parts.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url)), here = file => join(root, file);
 const { values: flags, positionals: [mode, ...words] } = parseArgs({ allowPositionals: true, options: {
   bases: { type: 'string' }, since: { type: 'string', default: 'main' }, minutes: { type: 'string', default: '5' }, fresh: { type: 'boolean' }, jobs: { type: 'string' },
-  shards: { type: 'string', default: '1' }, via: { type: 'string' }, record: { type: 'boolean' } } });
+  shards: { type: 'string', default: '1' }, via: { type: 'string' }, split: { type: 'string' }, from: { type: 'string' }, record: { type: 'boolean' } } });
 const bases = mode === 'fast' ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES ?? '') === resolve('') ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES);
 const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'parametric-human-tests');
 const code = new Code(root), timings = existsSync(here('tests/timings.json')) ? JSON.parse(readFileSync(here('tests/timings.json'), 'utf8')) : {};
@@ -340,8 +342,12 @@ else if (mode === 'run') {
     writeFileSync(join(folder, 'results.gz'), gzipSync(JSON.stringify({ error: 'missing or different on that machine: ' + other.join(', ') })));
     process.exit(1);
   }
-  const { results } = await runAll(units, { tell: ({ unit, seconds, failed }) => console.log(failed.length ? '✖' : '✔', idOf(unit), minutes(seconds)) });
+  const { results } = await runAll(units, { tell: ({ unit, seconds, failed }) => {
+    console.log(failed.length ? '✖' : '✔', idOf(unit), minutes(seconds));
+    for (const { name, message } of failed) console.log(`  ${name}: ${message}`.replaceAll('\n', '\n    '));
+  } });
   writeFileSync(join(folder, 'results.gz'), gzipSync(JSON.stringify({ results })));
+  process.exitCode = results.some(({ failed }) => failed.length) ? 1 : 0;
 } else if (mode === 'audit') {
   const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => name.includes(word))));
   const units = files.flatMap(name => unitsOf('tests/' + name)).flatMap(unit => { const pass = lookUp(unit); return pass?.whole ? [{ ...unit, known: pass.used }] : []; });
@@ -369,17 +375,34 @@ else if (mode === 'run') {
   // Before the tests, so that it counts towards the minutes.
   const looks = mode === 'changed' && !words.length ? await compareLooks() : null;
   let results, left = [];
-  if (mode === 'all' && flags.via) {
-    const most = Math.ceil(todo.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD);
-    const shards = Array.from({ length: Math.min(Number(flags.shards), most) }, () => ({ units: [], sum: 0 })), refused = [];
+  const split = most => {
+    const shards = Array.from({ length: Math.min(Number(flags.shards), most) }, () => ({ units: [], sum: 0 }));
     for (const unit of todo) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
-    const parts = await Promise.all(shards.filter(s => s.units.length).map(({ units }, i) => new Promise(done => {
+    return shards.filter(s => s.units.length).map(({ units }) => units);
+  };
+  const plan = (folder, units) => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'plan.json'), JSON.stringify({ units, models: modelsHere(models.filter(name => !missing.includes(name))) }));
+  };
+  const brought = folder => { const file = join(folder, 'results.gz'); return existsSync(file) ? JSON.parse(gunzipSync(readFileSync(file))) : {}; };
+  if (mode === 'all' && flags.split) {
+    split(Infinity).forEach((units, i) => plan(join(flags.split, 'shard-' + i), units));
+    process.exit();
+  } else if (mode === 'all' && flags.from) {
+    // A shard without results lost its machine. One that ran and failed has them, and is not run again.
+    const parts = split(Infinity).map((units, i) => ({ units, ...brought(join(flags.from, 'shard-' + i)) })), lost = parts.filter(({ results }) => !results);
+    results = parts.flatMap(({ results = [] }) => results);
+    for (const item of results) print(item, 0);
+    if (lost.length) console.log(`\n${plural(lost.length, 'shard')} of ${parts.length} brought nothing back${lost[0].error ? ` (${lost[0].error})` : ''}. Run here instead:`);
+    results.push(...(await runAll(lost.flatMap(({ units }) => units), { tell: print })).results);
+  } else if (mode === 'all' && flags.via) {
+    const refused = [], shards = split(Math.ceil(todo.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD));
+    const parts = await Promise.all(shards.map((units, i) => new Promise(done => {
       const folder = join(work, 'shard-' + i);
-      mkdirSync(folder);
-      writeFileSync(join(folder, 'plan.json'), JSON.stringify({ units, models: modelsHere(models.filter(name => !missing.includes(name))) }));
+      plan(folder, units);
       spawn(flags.via, [folder], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }).on('close', status => {
         if (status === 75) { refused.push(i); return done([]); }
-        const file = join(folder, 'results.gz'), { results: list = [], error = 'no result came back' } = existsSync(file) ? JSON.parse(gunzipSync(readFileSync(file))) : {}, back = new Set(list.map(item => idOf(item.unit)));
+        const { results: list = [], error = 'no result came back' } = brought(folder), back = new Set(list.map(item => idOf(item.unit)));
         const lost = units.filter(unit => !back.has(idOf(unit)));
         if (lost.length) list.push({ unit: lost[0], seconds: 0, tests: [], failed: [{ name: 'shard ' + i, lost: true, message: `${error}. Not run: ${lost.map(idOf).join(', ')}`.slice(0, 2000) }] });
         for (const item of list) { if (item.lasting && !item.failed.length) keep(item.unit, item.pass); print(item, 0); }

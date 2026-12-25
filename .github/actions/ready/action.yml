@@ -1,0 +1,18 @@
+name: Ready for tests
+description: Node, the packages, Blender and the built figures
+inputs:
+  figures: { description: Key of the figures in the cache, required: true }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with: { node-version: 26.15.0, cache: npm }
+    - shell: bash
+      run: |
+        npm ci --ignore-scripts --no-audit --no-fund
+        .github/libraries.sh
+        echo "BLENDER=$HOME/tools/blender/blender" >> "$GITHUB_ENV"
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with: { path: build, key: "${{ inputs.figures }}", fail-on-cache-miss: true }
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with: { path: ~/tools, key: "blender-${{ hashFiles('.github/blender.sh') }}", fail-on-cache-miss: true }
