@@ -209,8 +209,9 @@ function bake(sheets, grid, closing, column) {
   return u;
 }
 
-// The field of a dressed figure: `extra` limits it to the clothes when false.
-export function createHairSurface(figure, { cell = .011, reach = .58, meshes } = {}) {
+// The field of a dressed figure, `reach` metres down from the neck and `side`
+// beyond the shoulders, `deep` from `behind` the neck. A ball of radius `closing` finds no way into it.
+export function createHairSurface(figure, { cell = .011, reach = .58, side = .15, behind = .36, deep = .64, closing: gap, meshes } = {}) {
   const { skeleton } = figure, joints = surfaceJoints.filter(name => figure.bones[name]);
   const at = name => new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones[name]));
   const neck = at('neck_01'), head = at('head'), shoulder = at('upperarm_l');
@@ -249,12 +250,12 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     }
     return from;
   };
-  const half = abs(shoulder.x) + .15, bottom = neck.y - reach;
+  const half = abs(shoulder.x) + side, bottom = neck.y - reach;
   const top = min(head.y + .07, worn.slice(1).reduce((high, sheet) => near(sheet, high), head.y - .06) + (hood || wraps ? .06 : .025));
-  const size = [ceil(2 * half / cell) + 1, ceil((top - bottom) / cell) + 1, ceil(.64 / cell) + 1];
-  const grid = { origin: new Vector3(-half, bottom, neck.z - .36), size, cell };
+  const size = [ceil(2 * half / cell) + 1, ceil((top - bottom) / cell) + 1, ceil(deep / cell) + 1];
+  const grid = { origin: new Vector3(-half, bottom, neck.z - behind), size, cell };
   const [nx, ny, nz] = size, layer = nx * ny;
-  const closing = hood ? .036 : .018;
+  const closing = gap ?? (hood ? .036 : .018);
   const { x: ox, y: oy, z: oz } = grid.origin;
   // What the styles are cut for, and with what lies on top.
   const styled = bake(clothes, grid, closing, neck);
