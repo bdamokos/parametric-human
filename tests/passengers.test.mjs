@@ -139,7 +139,30 @@ test('pushed hard from the side the hand stays on its hold and the elbow follows
       last = elbow.clone();
     }
   }
-  assert.ok(ridden > 14, `only ${ridden} of 24 rides`);
+  // Below 21 people no longer grip harder where their arm would come off.
+  assert.ok(ridden > 20, `only ${ridden} of 24 rides`);
+});
+
+// Catches a rider who stands the same in a push as in a quiet vehicle: the arm on
+// the strap stays bent and the knees stiff.
+test('in a push from the side the arm on a strap straightens and the knees give', () => {
+  const plan = planPassenger({ human, motion: push(1.4, 'x'), hold: 'strap' }), { upperarm_r, lowerarm_r, hand_r, pelvis } = human.bones;
+  const [quiet, pushed] = [0, 3].map(t => {
+    evaluatePassenger(human, plan, t);
+    const elbow = at(lowerarm_r);
+    return { bend: 180 - at(upperarm_r).sub(elbow).angleTo(at(hand_r).sub(elbow)) * 180 / Math.PI, height: at(pelvis).y };
+  });
+  assert.ok(pushed.bend < quiet.bend - 12, `the elbow bends ${pushed.bend}°, and ${quiet.bend}° at rest`);
+  assert.ok(pushed.height < quiet.height - .012, `the pelvis goes down by ${quiet.height - pushed.height} m`);
+});
+
+// Catches a person who stands astride for as long as a push lasts.
+test('after a wide step one foot comes closer while an even push lasts', () => {
+  for (const size of [1.2, -1.2]) {
+    const motion = { duration: 7, at: t => ({ x: t < 1.6 ? 2 * Math.sign(size) * smooth((t - 1) / .2) : 2 * Math.sign(size) + (size - 2 * Math.sign(size)) * smooth((t - 1.6) / .4) }) };
+    const { balance } = planPassenger({ human, motion, hold: null }), wide = t => { const { left, right } = balance.feet(t); return Math.hypot(left.x - right.x, left.z - right.z); };
+    assert.ok(wide(3) > .55 && wide(6) < .5, `${wide(3)} m apart, then ${wide(6)} m`);
+  }
 });
 
 test('a hold through the body or behind it is refused, and so are numbers that are none', () => {

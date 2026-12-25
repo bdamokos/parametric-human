@@ -40,8 +40,9 @@ const MOST = .7;
 // `past` the place where the body would come to rest, and never leaves the feet
 // further apart than `apart`. In a push beyond `pushed` it does not come closer to
 // the other one. After `rest` quiet seconds people keep their feet where they
-// are, unless they are `wide` or `long` apart.
-const STEP = { ready: .28, air: .2, longer: .08, rest: 1.2, late: .02, bent: .15, most: .6, past: .04, apart: .72, pushed: .4, wide: .55, long: .45 };
+// are, unless they are `wide` or `long` apart. While a push up to `lasting` goes on
+// evenly, one foot comes closer by the share `closer` of the way.
+const STEP = { ready: .28, air: .2, longer: .08, rest: 1.2, late: .02, bent: .15, most: .6, past: .04, apart: .72, pushed: .4, wide: .55, long: .45, lasting: 1.4, closer: .6 };
 // Seconds in which the body goes over to where it stands from then on.
 const OVER = { step: .12, back: .5 };
 // Hardly anyone without a hold stands through a push beyond this, in m/s².
@@ -202,7 +203,7 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], steps
         const [later, further] = changes[made++] ?? [0, 0], lift = t + (t - calm < .5 && out.gap > (hurry ? 0 : .1) ? .12 : STEP.ready) + later;
         move = { side: null, from: null, to: null, lift, land: lift + STEP.air, further };
       }
-      else if (t - calm > STEP.rest && out.gap < -.03 && Math.hypot(...v) < .05 && Math.hypot(...felt) < .5 && (move = giveBack(now, feet, t))) {
+      else if (t - calm > STEP.rest && out.gap < -.03 && Math.hypot(...v) < .05 && Math.hypot(...felt) < STEP.lasting && Math.hypot(known[0] - felt[0], known[1] - felt[1]) < .3 && (move = giveBack(now, feet, t, Math.hypot(...felt) < .5 ? null : p))) {
         const other = now[move.side === 'left' ? 'right' : 'left'];
         goal = [other.x, other.z + (shoe.heel + shoe.toe) / 2]; over = OVER.back / 2;
       }
@@ -255,12 +256,14 @@ function catching(now, side, { x, v, floor, pushed, rate, inside, shoe, room, fu
 }
 
 // Feet that stay too far apart when it is quiet again: one goes to the other, the
-// one that brings the body nearer to its first place.
-function giveBack(now, feet, t) {
+// one that brings the body nearer to its first place. In a push that lasts the
+// one with less weight comes a part of the way. `p` is where the weight is then.
+function giveBack(now, feet, t, p) {
   if (Math.abs(now.left.x - now.right.x) < STEP.wide && Math.abs(now.left.z - now.right.z) < STEP.long) return null;
   const ways = ['left', 'right'].map(side => {
-    const other = side === 'left' ? 'right' : 'left', to = { x: now[other].x + feet[side].x - feet[other].x, z: now[other].z + feet[side].z - feet[other].z, yaw: feet[side].yaw };
-    return { side, from: now[side], to, off: Math.hypot(...['x', 'z'].map(key => to[key] + now[other][key] - feet.left[key] - feet.right[key])) };
+    const other = side === 'left' ? 'right' : 'left', back = p ? STEP.closer : 1, to = { yaw: feet[side].yaw };
+    for (const key of ['x', 'z']) to[key] = now[side][key] + back * (now[other][key] + feet[side][key] - feet[other][key] - now[side][key]);
+    return { side, from: now[side], to, off: p ? -Math.hypot(now[side].x - p.x, now[side].z - p.z) : Math.hypot(...['x', 'z'].map(key => to[key] + now[other][key] - feet.left[key] - feet.right[key])) };
   });
   const { side, from, to } = ways[0].off < ways[1].off ? ways[0] : ways[1], lift = t + .3;
   return { side, from, to, lift, land: lift + 1.6 * STEP.air, back: true };

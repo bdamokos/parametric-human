@@ -175,7 +175,7 @@ What a member shows depends on the camera and the time only, so any frame can be
 | Triangles on screen | 0.2 million | 0.6 million |
 | Graphics memory for 300 different people | 84 MB | 84 MB |
 
-With five [full figures](#walk-up-to-somebody) among the 300, their cloth from the bake, a frame takes 8 to 10 ms on a laptop with Apple M3 at the same size, and 95 of 100 frames stay within 12 ms. Without them it takes 3 ms there.
+With five [full figures](#walk-up-to-somebody) among the 300, their cloth from the bake, a frame takes 8 to 10 ms on a laptop with Apple M3 at the same size, and 95 of 100 frames stay within 12 ms. Without them it takes 3 ms there. On the Intel Arc graphics of the table a frame with the five takes 16 to 17 ms, and 95 of 100 stay within 34 ms. Without them it takes 3 to 4 ms.
 
 Time depends more on how much of the picture people fill than on how many there are. A person takes 0.7 MB in the file and needs 20 to 40 seconds to bake on one processor core.
 
