@@ -1020,6 +1020,8 @@ export default {
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "createSigner",
+      "claimSigning",
       "createTouch",
       "TOUCH_GRIPS",
       "TOUCH_PLACES",
@@ -1254,6 +1256,19 @@ export default {
     ],
     "./solvers/touch": [
       "createTouch"
+    ],
+    "./solvers/signing": [
+      "createSigner",
+      "claimSigning"
+    ],
+    "./signs/bsl": [
+      "default"
+    ],
+    "./signs/dgs": [
+      "default"
+    ],
+    "./signs/lsf": [
+      "default"
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"

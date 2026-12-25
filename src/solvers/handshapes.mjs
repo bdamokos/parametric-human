@@ -69,9 +69,10 @@ export function planWrap(skeleton, side, radius, thinner) {
 // Solve once per shape and hand. The answer holds angles, not a pose, so it can
 // be applied, blended or stored. It depends on the shape and the figure alone.
 // More `tries` start from neighbouring thumbs and keep the best meeting.
-export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
+// `near` holds angles solved for a similar hand: the shape then settles from there.
+export function planHandshape(skeleton, side, shape, { tries = 1, near } = {}) {
   // Working round long nails takes seconds, so those plans are kept.
-  if (!anyLongNails(skeleton, side[0])) return findHandshape(skeleton, side, shape, tries);
+  if (near || !anyLongNails(skeleton, side[0])) return findHandshape(skeleton, side, shape, tries, near);
   const model = handModel(skeleton, side), key = readHandshape(shape);
   if (!kept.has(model)) kept.set(model, new WeakMap());
   const own = kept.get(model);
@@ -81,14 +82,19 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
 }
 
 const kept = new WeakMap();
-function findHandshape(skeleton, side, shape, tries) {
-  const { angles = {}, contacts: wanted = [], lead, press } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
+function findHandshape(skeleton, side, shape, tries, near) {
+  const { angles = {}, contacts: wanted = [], lead, via, press } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
   const stored = preparedHandshape(model, shape);
   if (stored?.difference < SAME) {
     const values = roomFor(model, stored.values, wanted);
     if (!skin.nails || makeWay(skin, values, wanted, press)) return { model, values, ...report(skin, values, wanted) };
+  }
+  if (near) {
+    const values = Float64Array.from(near), goals = wanted.map(goal => ({ ...goal }));
+    relax(skin, values, wish, goals, { steps: 12, loose: goals.length ? 1.8 : 1 });
+    return { model, values, ...report(skin, values, goals) };
   }
   let best = null;
   for (const change of detours.slice(0, tries)) {
@@ -97,7 +103,7 @@ function findHandshape(skeleton, side, shape, tries) {
       const a = model.find['thumb.' + name];
       from[a.index] = Math.max(a.low, Math.min(a.high, wish[a.index] + by * DEG));
     }
-    const { values, goals } = close(skin, from, wanted, lead, press);
+    const { values, goals } = close(skin, from, wanted, lead, via, press);
     roomFor(model, values, wanted);
     const plan = { model, values, ...report(skin, values, goals) };
     // Millimetres off the place, tens of degrees off the asked angles.
@@ -138,7 +144,7 @@ function report(skin, values, goals) {
   return { contacts, overlap: overlap(skin) };
 }
 
-function close(skin, wish, wanted, lead, press) {
+function close(skin, wish, wanted, lead, via, press) {
   const { model } = skin, { angles } = model, goals = wanted.map(goal => ({ ...goal })), hollow = !!press;
   const first = lead ?? DIGITS, open = Float64Array.from(wish), start = Float64Array.from(wish);
   // Begin with every digit clear of the others: fingers half open, thumb out.
@@ -152,6 +158,8 @@ function close(skin, wish, wanted, lead, press) {
   const last = lead && !lead.includes('thumb');
   const place = (values, spot) => Object.entries(spot).forEach(([name, value]) => { values[model.find['thumb.' + name].index] = value * DEG; });
   place(open, last ? { abduct: -8, flex: -24, roll: 0, mcp: 0, ip: 0 } : { abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
+  // A shape with crossed fingers says where they start from.
+  if (via) open.set(anglesOf(model, via, open));
   const values = Float64Array.from(open), groups = lead ? [first, DIGITS.filter(d => !first.includes(d))] : [DIGITS];
   const go = (from, to, count) => {
     for (let k = 1; k <= count; k++) {

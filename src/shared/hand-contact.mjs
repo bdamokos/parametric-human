@@ -668,12 +668,15 @@ export function overlap(skin, values) {
 }
 
 // A named place on the skin: digit.link.face, or palm. Links are proximal,
-// middle and distal, pulp is the full part of the fingertip. Faces are pad, back, radial, ulnar and tip.
+// middle and distal, pulp is the full part of the fingertip. Faces are pad, back,
+// radial, ulnar and tip. palm@u,v is a spot on the palm: u from the wrist, 0, to
+// the knuckle of the middle finger, 1, and v from the knuckle of the little
+// finger, -1, to that of the index, 1.
 const facing = { pad: [0, 1], back: [0, -1], radial: [1, 0], ulnar: [-1, 0] };
 const span = { proximal: .55, middle: .5, distal: .52, pulp: .66, tip: .9 };
 export function patch(skin, name) {
   if (skin.patches[name]) return skin.patches[name];
-  const { model, rest, members, link, faces, fans } = skin, parts = name.split('.');
+  const { model, rest, members, link, faces, fans } = skin, [, spot] = name.split('palm@'), parts = spot ? ['palm'] : name.split('.');
   const digit = parts[0], place = parts.length === 3 ? parts[1] : 'distal', face = parts.at(-1);
   const wrong = () => new RangeError('Unknown place on the hand ' + name);
   let origin, along, out, candidates;
@@ -682,6 +685,11 @@ export function patch(skin, name) {
     along = model.palm.along.clone();
     out = model.palm.normal.clone();
     origin = reach.clone().multiplyScalar(.62);
+    if (spot) {
+      const [u, v] = spot.split(',').map(Number), wide = model.bind.index_01.p.clone().sub(model.bind.pinky_01.p).dot(model.palm.radial);
+      if (!Number.isFinite(u + v)) throw wrong();
+      origin = along.clone().multiplyScalar(u * reach.dot(along)).addScaledVector(model.palm.radial, .5 * v * wide);
+    }
     candidates = members[PALM];
   } else {
     if (!DIGITS.includes(digit) || !(place in span) || !(face in facing || face === 'tip')) throw wrong();
