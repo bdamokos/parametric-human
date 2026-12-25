@@ -144,7 +144,7 @@ const profiles = {
   },
   // A few long, soft hairs, most of them at the corners of the upper lip and under the chin.
   wisps: {
-    lods: [{ shape: 'card', density: .62, radius: .0009 }, { shape: 'flat', density: .3, radius: .0014 }], sparse: true,
+    lods: [{ shape: 'card', density: .44, radius: .001 }, { shape: 'flat', density: .22, radius: .0015 }], sparse: true,
     grow(spot) {
       const { x, down, z } = spot, look = { stray: 1.15, lift: [.1, .3], width: [.24, .2], shade: 1.05 + .12 * wave(spot, .8) };
       if (onLip(x, down)) return { growth: smoothstep(lip(spot, .009, 2), -1.5, 4), cover: .45 + .55 * smoothstep(x, 5, 18), length: 5 + 2.5 * smoothstep(x, 4, 20), sweep: .1 + .6 * smoothstep(x, 1, 16), ...look };
@@ -217,8 +217,8 @@ function fill(spot, density, patchy) {
   const between = smoothstep(x, 19, 25) * (1 - smoothstep(x, 33, 42)) * smoothstep(down, 62, 70) * (1 - smoothstep(down, 82, 94));
   // Blots about two centimetres wide over the unrolled face, other ones on each side.
   const round = Math.sign(spot.across) * (x - z), blot = Math.sin(.17 * round + 1.9 * Math.sin(.13 * spot.height + 1)) + Math.sin(.19 * spot.height + 1.7 * Math.sin(.14 * round + 2));
-  const island = smoothstep(.5 * blot + .2 * wave(spot, .43, 1.1) + .35 * late + .5 * between, .05, .75);
-  return density ** (.75 + 1.1 * late) * (1 - patchy * (.12 + .88 * island) * (.25 + .75 * Math.max(late, between)));
+  const island = smoothstep(.5 * blot + .2 * wave(spot, .43, 1.1) + .35 * late + .5 * between, -.35, 1);
+  return density ** (.75 + 1.1 * late) * (1 - patchy * (.36 + .64 * island) * (.3 + .7 * Math.max(late, between)));
 }
 
 // One entry per style for galleries and pickers, each with a natural colour for it.
@@ -270,7 +270,7 @@ function groom(point, normal, female, random, { grow, reach, sparse }, fine, { d
   // Where a beard is thin, its hairs are finer and shorter and its edge gives way.
   // Tufts would stand there as islands, so single hairs take over from them.
   const growth = full ? hair.growth : hair.growth * lerp(hair.growth, 1, filled), length = full ? hair.length : hair.length * (.5 + .5 * Math.sqrt(filled));
-  const single = fine && (sparse || !full && random() < smoothstep(1 - filled * hair.growth, 0, .45)), finer = full || fine ? 1 : .6 + .4 * filled;
+  const single = fine && (sparse || !full && random() < smoothstep(1 - filled * hair.growth, .05, .5)), finer = full || fine ? 1 : .6 + .4 * filled;
   if (random() >= growth * cover * (single ? filled ** 1.5 : filled)) return;
   const strand = {
     flow: new Vector3(side * sweep + swirl(spot) + .58 * stray * (random() - .5), -1, comb + .48 * stray * (random() - .5)),
@@ -284,7 +284,7 @@ function groom(point, normal, female, random, { grow, reach, sparse }, fine, { d
   return {
     ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.96 + .56 * random()),
     warm: .93 + .14 * random(), bend: .4 * (random() - .5), roll: 1.8 * (random() - .5),
-    lane: clamp(Math.floor(4 * (1 - growth) + 1.3 * random()), 0, full ? SINGLE : SINGLE - 1), slice: random(), flip: random() < .5,
+    lane: clamp(Math.floor(4 * (1 - growth * filled) + 1.3 * random()), 0, full ? SINGLE : SINGLE - 1), slice: random(), flip: random() < .5,
     ...single && { lane: SINGLE, whole: true, width: .42 * (.75 + .5 * random()) * (.6 + .4 * filled) },
   };
 }

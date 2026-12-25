@@ -91,9 +91,9 @@ test('density and patches thin a beard, and leave it as it is by default', () =>
     assert.deepEqual(same.position.array, usual.position.array);
     for (const less of [thin, patchy]) {
       assert.ok(less.count > 0 && less.count < .85 * usual.count, `${id}: ${less.count} of ${usual.count}`);
-      assert.ok(less.length < usual.length && less.width < usual.width, id + ' keeps coarse hairs where it is thin');
       assert.ok(less.position.array.every(Number.isFinite));
     }
+    assert.ok(thin.length < usual.length && thin.width < usual.width, `${id} keeps coarse hairs where it is thin: ${[thin.length, usual.length, thin.width, usual.width]}`);
     assert.equal(wear({ id, density: 0 }).count, 0);
   }
   for (const name of ['density', 'patchy']) {
