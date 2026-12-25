@@ -3,7 +3,7 @@
 import { contract } from '../contract.mjs';
 import { finite } from '../math.mjs';
 import { shapeBodyFat } from './shape.mjs';
-import { followHips } from './hips.mjs';
+import { followHips as follow } from './hips.mjs';
 
 export const BODY_FAT = 'body_fat';
 const read = (value, ranges, field) => {
@@ -40,4 +40,5 @@ export function* applyBodyFat(parts, meta, identity, { bodyFat, glutes }, years,
   return yield* shapeBodyFat(parts, meta, identity, BODY_FAT, { fat, seat, age }, own);
 }
 
-export { followHips };
+/** What follows the pose of the hips: a part for `installed`, or null for a figure without its own buttocks. */
+export const followHips = (figure, own) => follow(figure, readGlutes(figure.recipe.glutes), figure.years?.skin ?? { seat: 0 }, own);

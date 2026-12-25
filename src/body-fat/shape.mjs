@@ -1,34 +1,12 @@
 // The shape of fat, buttocks and loose skin, as a chain of small steps through the
-// space round the body. Each step moves points along one axis only and never past
-// each other, so no combination can push skin through skin, and points in one
-// place always go the same way. A way is an axis or a direction. Places are given on a body of a fixed size, with
-// the hip joints as the middle: `u` out to the side, `v` up, `w` forward.
+// space round the body, in the units of steps.mjs.
 import { MathUtils } from 'three';
+import { CLOTHED } from '../garment.mjs';
 import { addShape, jointPlaces, pointsNow, skinMeshes } from '../shared/body-shape.mjs';
 import { landmarksOf, solidOf } from './landmarks.mjs';
+import { X, Y, Z, aside, before, behind, bell, chain, dome, holds, trunk } from './steps.mjs';
 
-const { abs, max, min } = Math, { clamp, lerp, smoothstep } = MathUtils;
-const X = 0, Y = 1, Z = 2;
-
-// One hump that ends smoothly, with its own reach down and up.
-const bell = (t, middle, down, up = down) => {
-  const r = (t - middle) / (t < middle ? down : up);
-  return r > -1 && r < 1 ? (1 - r * r) ** 2 : 0;
-};
-// The same with a rounder top. Below `edge` one and a half it ends more steeply on its lower side.
-const dome = (t, middle, down, up = down, edge = 1.5) => {
-  const r = (t - middle) / (t < middle ? down : up);
-  return r > -1 && r < 1 ? (1 - r * r) ** (r < 0 ? edge : 1.5) : 0;
-};
-// The skin of the back and the front of the trunk, with the sides in between.
-const behind = w => 1 - smoothstep(w, -.075, .05), before = w => smoothstep(w, -.03, .08);
-// Out to the side, none in the middle, and none on the arms.
-const aside = (u, v) => {
-  const near = lerp(.245, .18, smoothstep(v, .2, .34)), s = min(u / .17, 1);
-  return s * (2 - s) * (1 - smoothstep(u, near, near + .07));
-};
-const trunk = (u, v) => 1 - smoothstep(u, lerp(.22, .16, smoothstep(v, .2, .34)), lerp(.29, .23, smoothstep(v, .2, .34)));
-
+const { abs, max } = Math, { clamp, lerp, smoothstep } = MathUtils;
 /** Fat inside the belly, on the flanks and the upper back. `by` below zero takes it away. */
 function middleFat(by, { waist, crotch }) {
   const round = by > 0, belly = by * (round ? .030 : .016), flank = by * (round ? .009 : .020), back = by * (round ? .008 : .006);
@@ -68,8 +46,8 @@ function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male 
     const sunk = max(0, -lift), up = max(0, lift), side = u => bell(u, .076, .19, .15);
     steps.push(
       // Sinking empties the upper half over its whole height, and the lower half fills a wide soft curve.
-      [Z, (u, v, w) => ((sunk * .021 - up * .009) * bell(v, apex.v + .055, .095, .13) + (up * .006 - sunk * .008) * bell(v, apex.v - .055, .12, .1)) * side(u) * behind(w)],
-      [Y, (u, v, w) => (up * .013 - sunk * .024) * smoothstep(-w, .02, .085) * bell(v, apex.v - .06, .16, top - apex.v + .06) * side(u)],
+      [Z, (u, v, w) => ((sunk * .018 - up * .009) * bell(v, apex.v + .055, .095, .13) + (up * .006 - sunk * .004) * bell(v, apex.v - .055, .12, .1)) * side(u) * behind(w)],
+      [Y, (u, v, w) => (up * .013 - sunk * .020) * smoothstep(-w, .02, .085) * bell(v, apex.v - .06, .16, top - apex.v + .06) * side(u)],
     );
   }
   if (fold) {
@@ -90,30 +68,40 @@ function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male 
   return steps;
 }
 
-/** Skin that hangs: an apron of the lower belly, the front of the neck and the back of the upper arms. */
-function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotch, throat, arm }) {
+/**
+ * Skin that hangs: an apron of the lower belly, the front of the neck and the back
+ * of the upper arms. With `clothed` it is the outline that cloth is cut on, which
+ * spans the crease under the apron and holds the skin of the arm in a wider sleeve.
+ */
+function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotch, throat, arm }, clothed) {
   const steps = [];
   if (apron) {
     // The groin rises from the middle to the hip bones, and the apron with it.
-    const rise = u => .42 * max(0, u - .03), wide = u => 1 - smoothstep(u, .09, .235), skin = u => front - 2.4 * max(0, u - .06) ** 2;
-    steps.push(
-      [Z, (u, v, w) => .031 * apron * bell(v, .055 + rise(u), .115, .19) * wide(u) * before(w)],
+    const rise = u => .42 * max(0, u - .03), wide = u => 1 - smoothstep(u, .08, .24), skin = u => front - 2.4 * max(0, u - .06) ** 2;
+    if (clothed) steps.push([Z, (u, v, w) => .033 * apron * bell(v, .015 + rise(u), .20, .23) * wide(u) * before(w)]);
+    else steps.push(
+      // The whole lower belly slopes forward from the navel down.
+      [Z, (u, v, w) => .030 * apron * bell(v, .035 + rise(u), .10, .21) * wide(u) * before(w)],
       // Only what stands out before the thighs sinks, so it comes to lie over the groin.
-      [Y, (u, v, w) => -.060 * apron * smoothstep(w, skin(u) - .008, skin(u) + .024) * bell(v, .04 + rise(u), .17, .19) * wide(u)],
-      [Z, (u, v, w) => -.009 * apron * bell(v, crotch + .035 + rise(u), .035, .03) * wide(u) * smoothstep(w, .02, .07) * (1 - smoothstep(w, skin(u), skin(u) + .02))],
+      [Y, (u, v, w) => -.047 * apron * smoothstep(w, skin(u) - .008, skin(u) + .034) * bell(v, .03 + rise(u), .16, .21) * wide(u) * (1 - .3 * smoothstep(u, 0, .15))],
+      [Z, (u, v, w) => -.007 * apron * bell(v, crotch + .035 + rise(u), .035, .03) * wide(u) * smoothstep(w, .02, .07) * (1 - smoothstep(w, skin(u), skin(u) + .02))],
     );
   }
   if (neck) {
-    const { v: angle, w: skin, middle, base } = throat, low = angle - base + .075, high = v => bell(v, angle - .018, low, .05);
-    const free = held => 1 - smoothstep(held.head, .6, .97);
+    // A slack line from behind the point of the chin to the hollow above the breastbone.
+    const { v: angle, w: skin, middle, base } = throat, high = v => bell(v, angle - .004, angle - base + .06, .032);
+    const front = (w, held) => smoothstep(w, middle + .01, skin) * (1 - smoothstep(held.head, .6, .97));
     steps.push(
-      [[0, -.25, .97], (u, v, w, held) => .023 * neck * high(v) * bell(u, 0, .062) * smoothstep(w, middle + .015, skin) * free(held)],
-      [X, (u, v, w, held) => .009 * neck * high(v) * smoothstep(u, 0, .045) * (1 - smoothstep(u, .075, .13)) * smoothstep(w, middle - .02, middle + .03) * free(held)],
+      [[0, -.6, .8], (u, v, w, held) => .024 * neck * high(v) * bell(u, 0, .066) * front(w, held)],
+      // Two faint bands of the flat muscle under the skin.
+      [Z, (u, v, w, held) => .003 * neck * high(v) * bell(u, .017, .013) * front(w, held)],
     );
   }
   if (arms) {
+    // A thin curtain below the arm, deepest nearer to the armpit than to the elbow.
     const { from, along, long, out, across, thick } = arm, dot = (a, u, v, w) => a[0] * (u - from[0]) + a[1] * (v - from[1]) + a[2] * (w - from[2]);
-    steps.push([out, (u, v, w, held) => held.arm && .053 * arms * bell(dot(along, u, v, w) / long, .55, .47, .47) * smoothstep(dot(out, u, v, w), -.2 * thick, thick) * bell(dot(across, u, v, w), 0, 1.5 * thick) * smoothstep(held.arm, .5, .95)]);
+    const thin = (clothed ? 1.4 : .75) * thick;
+    steps.push([out, (u, v, w, held) => held.arm && .050 * arms * bell(dot(along, u, v, w) / long, .45, .52, .47) * smoothstep(dot(out, u, v, w), -.5 * thick, .6 * thick) * bell(dot(across, u, v, w), 0, thin) * smoothstep(held.arm, .5, .95)]);
   }
   return steps;
 }
@@ -123,41 +111,6 @@ const cheek = u => bell(u, .076, .19, .15) * lerp(1, .74, bell(u, 0, .035));
 
 // How much of the body can move: nearly all of it is fat on a heavy one, little on a thin one.
 const fatOf = ({ weight = 0, body_fat_soft: soft = 0, muscle = 0 }) => clamp(1 + (weight > 0 ? .45 : .4) * weight + .35 * soft - .15 * muscle, .4, 1.8);
-
-// How much of a point goes with the arms and with the head, for the few steps that must not touch what lies beside them.
-const NOTHING = { arm: 0, head: 0 };
-function holds({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton }) {
-  const arm = skeleton.bones.map(bone => /^(upperarm|lowerarm)_/.test(bone.name)), head = skeleton.bones.map(bone => /^(head|jaw|eye)/.test(bone.name)), held = { ...NOTHING };
-  return i => {
-    held.arm = held.head = 0;
-    for (let k = 0; k < 4; k++) {
-      const joint = skinIndex.getComponent(i, k), by = skinWeight.getComponent(i, k);
-      if (arm[joint]) held.arm += by;
-      if (head[joint]) held.head += by;
-    }
-    return held;
-  };
-}
-
-/** The steps one after the other, for a point in metres of the body in its bind pose. */
-function chain(steps, { hip, size }) {
-  const p = [0, 0, 0];
-  return (x, y, z, out, held = NOTHING) => {
-    p[0] = abs(x) / size;
-    p[1] = (y - hip[1]) / size;
-    p[2] = (z - hip[2]) / size;
-    const [u, v, w] = p;
-    for (const [way, by] of steps) {
-      const far = by(p[0], p[1], p[2], held);
-      if (!far) continue;
-      if (way.length) for (let k = 0; k < 3; k++) p[k] += far * way[k];
-      else p[way] += far;
-    }
-    out[0] = (x < 0 ? -size : size) * (p[0] - u);
-    out[1] = size * (p[1] - v);
-    out[2] = size * (p[2] - w);
-  };
-}
 
 /**
  * Add the target `name` with everything that `fat`, `seat` and `age` ask for.
@@ -187,8 +140,24 @@ export function* shapeBodyFat({ root, bones, meshes }, meta, identity, name, { f
     steps.push(...upper, ...lowerFat(-share * by, marks));
   }
   const loose = clamp(age.seat, 0, 1);
-  steps.push(...seatShape({ ...seat, fullness: clamp(seat.fullness - .3 * loose, -1, 1), lift: clamp(seat.lift - .9 * loose, -1.3, 1), fold: clamp(seat.fold + .3 * loose, -1, 1) }, marks), ...looseSkin({ ...fat, loose_arms: clamp(fat.loose_arms + age.arms, 0, 1) }, marks));
+  steps.push(...seatShape({ ...seat, fullness: clamp(seat.fullness - .3 * loose, -1, 1), lift: clamp(seat.lift - .9 * loose, -1.3, 1), fold: clamp(seat.fold + .3 * loose, -1, 1) }, marks));
   yield;
-  const move = chain(steps, marks);
-  return yield* addShape(meshes, meta, identity, name, mesh => { const held = holds(mesh); return (i, x, y, z, out) => move(x, y, z, out, held(i)); }, own);
+  const slack = { ...fat, loose_arms: clamp(fat.loose_arms + age.arms, 0, 1) }, move = chain([...steps, ...looseSkin(slack, marks)], marks);
+  if (slack.belly_fold || slack.loose_arms) {
+    // What cloth is cut on, as the way there from the skin. No pose ever turns it on.
+    const drawn = chain([...steps, ...looseSkin(slack, marks, true)], marks), skin = [0, 0, 0];
+    yield* addShape(meshes, meta, identity, CLOTHED, mesh => {
+      const held = holds(mesh);
+      return (i, x, y, z, out) => {
+        const by = held(i);
+        move(x, y, z, skin, by);
+        drawn(x, y, z, out, by);
+        for (let k = 0; k < 3; k++) out[k] -= skin[k];
+      };
+    }, own, { rest: false });
+  }
+  return yield* addShape(meshes, meta, identity, name, mesh => {
+    const held = holds(mesh);
+    return (i, x, y, z, out) => move(x, y, z, out, held(i));
+  }, own);
 }

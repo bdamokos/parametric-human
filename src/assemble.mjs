@@ -316,7 +316,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const nails = yield* installNails(figure, r.nails);
     installed.push(optics, nails);
     if (r.toenails) installed.push(yield* installToenails(figure, r));
-    const hips = fatter && followHips(figure);
+    const hips = fatter && (yield* followHips(figure, release => cleanup.push(release)));
     if (hips) installed.push(hips);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
@@ -426,6 +426,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
+        for (const hook of installed) hook.posed?.();
         yield;
         if (!done) yield* shapeHands();
         if (still) {

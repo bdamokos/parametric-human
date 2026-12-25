@@ -22,6 +22,16 @@ export function fittedPositions({ geometry, morphTargetInfluences = [] }) {
   return out;
 }
 
+/** The target that leads from loose skin to the outline cloth is cut on. Its weight stays zero. */
+export const CLOTHED = 'clothed';
+
+// What a garment is cut on: the fitted skin, but smooth over whatever hangs.
+export function clothedPositions(mesh) {
+  const out = fittedPositions(mesh), target = mesh.geometry.morphAttributes.position?.[mesh.morphTargetDictionary?.[CLOTHED]];
+  if (target) plain(target).forEach((v, k) => { out[k] += v; });
+  return out;
+}
+
 // Whoever asks for the skin of the same body again while a figure is put together
 // gets the same search. It is let go right after.
 const recent = new Map();
@@ -215,7 +225,7 @@ function* relaxFabric(geometry, around, inset, ease) {
 // trimmed where it reaches zero, so hems are clean at any level of detail.
 export const cutGarment = (...given) => finish(cutting(...given));
 export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0 } = {}) {
-  const body = bodyMesh.geometry, points = fittedPositions(bodyMesh);
+  const body = bodyMesh.geometry, points = clothedPositions(bodyMesh);
   let index = fullIndex(body);
   if (body.attributes.uv) {
     // UV islands split the same skin vertex in glTF. Sew the pattern on
