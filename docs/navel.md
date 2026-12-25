@@ -35,11 +35,18 @@ Common kinds, as surgeons name them:
 
 Fat makes the navel up to 6 mm deeper, wider and 5 mm lower, and the skin around it rises. Slack skin of old age lowers the fold and the navel, and draws the opening across. The direction follows measurements, the amounts are our estimate.
 
-[`appearanceOf`](anthropometry.md#hair-skin-and-faces) gives each sampled person a navel. Men have the kinds as often as a count of 81 men found them: 42% round, 36% across, 9% upright, 4% a T and about one in ten standing out. We found no open count for women. Slim young women’s navels are 1.4 times as tall as wide on average, so our estimate has more upright ones. With weight and age, more lie across.
+[`appearanceOf`](anthropometry.md#hair-skin-and-faces) gives each sampled person a navel. Two counts of adults, in Kenya and the United States, set how often each kind occurs:
+
+| | Round or oval | Across | T | Upright | Standing out |
+| --- | --- | --- | --- | --- | --- |
+| Women | 27% | 20% | 30% | 11% | 12% |
+| Men | 55% | 22% | 5% | 6% | 12% |
+
+With weight and age, more lie across.
 
 ## Detail
 
-The skin is shaped once, when the figure is assembled. It adds no morph target and no texture. From the `live` [level](levels.md) up, the body has vertices about 1.5 mm apart there, and the fold really hangs over the opening. On the screen, the shade inside is in the vertex colours. A [film renderer](offline.md) gets the same form without that shade and finds its own. `crowd` leaves the navel out, since it would be two pixels wide.
+The skin is shaped once, when the figure is assembled. It adds no texture and no target. From the `live` [level](levels.md) up, the body has vertices about 1.5 mm apart there, and the fold really hangs over the opening. A wide opening always lies partly closed under its fold. On the screen, the shade inside is in the vertex colours. A [film renderer](offline.md) gets the same form without that shade and finds its own. `crowd` leaves the navel out, since it would be two pixels wide.
 
 Clothes that cover the navel leave the skin as it is. So does a hem that crosses it. Near a hem the skin stays under the cloth.
 
@@ -49,6 +56,7 @@ Clothes that cover the navel leave the skin as it is. So does a hem that crosses
 | --- | --- |
 | Width of 23 ± 7 mm and height of 21 ± 6 mm across the rim, 43 women and 37 men | [Yu et al. 2016](https://doi.org/10.1097/SAP.0000000000000478) |
 | Depth of 15 mm, deeper and lower with body mass, lower with age, 39 women and 31 men | [Delpierre et al. 2012](https://pubmed.ncbi.nlm.nih.gov/22206899/) |
+| Kinds in 153 women and 258 men in Kenya | [Fofung, Wabwire and Wanjeri 2025](https://doi.org/10.1097/GOX.0000000000007274) |
 | Kinds, folds and protrusion of 81 men | [Graham and Livingston 2022](https://doi.org/10.1007/s00266-022-02798-7) |
 | T shapes only in adults, and twice as many lying across as in children, 200 people | [Correia et al. 2018](https://doi.org/10.1093/asj/sjx184) |
 | Height to width of 1.4 in 81 women, and the effect of weight and age | [Fell et al. 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10350878/), a review |
