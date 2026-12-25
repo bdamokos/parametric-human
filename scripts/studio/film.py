@@ -1254,6 +1254,10 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
     for i, (mesh, spec, shape, entry) in enumerate(parts):
         if i in replaced or not len(shape['faces']):
             continue
+        if 'skinLines0' in shape['layers'] and level['relief'] != 'map':
+            ruled(shape)
+        for name in ('skinLines0', 'skinLines1'):
+            shape['layers'].pop(name, None)
         surfaces, role = [], spec.get('role')
         for piece, own in shape['pieces']:
             known = tuple(name for name in ('skinZone', 'lines', 'beard') if name in shape['layers'])
@@ -1268,10 +1272,6 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         folded = solid and bent(shape)
         if folded:
             true_normals(shape, 0 if role == 'skin' else 2)
-        if 'skinLines0' in shape['layers'] and level['relief'] != 'map':
-            ruled(shape)
-        for name in ('skinLines0', 'skinLines1'):
-            shape['layers'].pop(name, None)
         fine = role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under
         if fine:
             # A body exported smooth needs less, and so does cloth.
