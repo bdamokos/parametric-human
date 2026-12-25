@@ -183,12 +183,12 @@ const KINDS = {
       }
     }
     return { reach: .65 * size, paint(x, y, out) {
-      // Ovals that lean the same way, each a flat dent with a low lip.
+      // Ovals that lean the same way, each a small bowl with a low lip: one side of it catches the light.
       for (const [a, b, r, clear, c, s] of spots) {
-        const u = x - a, v = y - b, d = hypot(u * c + v * s, 1.2 * (v * c - u * s)) / r + .22 * noise(x / 2.3 + .5, y / 2.3 + .5, seed + 5);
+        const u = x - a, v = y - b, d = hypot(u * c + v * s, 1.35 * (v * c - u * s)) / r + .16 * noise(x / 2.3 + .5, y / 2.3 + .5, seed + 5);
         if (d > 2.2) continue;
-        put(out, strength * clear * smooth(1.2, .75, d), { melanin: -(.03 + .3 * skin.melanin), blood: -.03, gloss: .34, plain: .8 });
-        put(out, strength * clear, { height: .09 * bell(d, 1.25, .25) - .34 * smooth(1.1, .5, d) + .07 * crinkle(x, y, seed + 7) * smooth(1, .7, d), melanin: (.05 + .02 * skin.melanin) * bell(d, 1.25, .3), blood: .09 * bell(d, 1.25, .3) });
+        put(out, strength * clear * smooth(1.2, .75, d), { melanin: -(.02 + .17 * skin.melanin), blood: -.03, gloss: .34, plain: .8 });
+        put(out, strength * clear, { height: 1.25 * (.1 * bell(d, 1.3, .25) - .5 * smooth(1.2, .1, d)) + .05 * crinkle(x, y, seed + 7) * smooth(1, .7, d), melanin: (.05 + .02 * skin.melanin) * bell(d, 1.25, .3), blood: .09 * bell(d, 1.25, .3) });
       }
     } };
   } },
