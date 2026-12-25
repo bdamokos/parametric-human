@@ -99,16 +99,20 @@ function skinNear(mesh, { mirror, origin, shift }, ring) {
     return [m.x, m.y, m.z, max(m.distanceTo(a), m.distanceTo(b), m.distanceTo(c))];
   });
   const hit = [0, 0, 0], a = new Vector3(), b = new Vector3(), c = new Vector3(), q = new Vector3();
+  let last = 0;
   function nearest(p) {
     let best = Infinity, face = -1;
     const at = [0, 0, 0];
-    for (let f = 0; f < faces.length; f++) {
+    // The face of the point before is close to this one too.
+    for (let k = -1; k < faces.length; k++) {
+      const f = k < 0 ? last : k;
       const [x, y, z, r] = middles[f];
       if (hypot(p.x - x, p.y - y, p.z - z) - r > best) continue;
       closestOnTriangle(corners, 9 * f, p.x, p.y, p.z, hit);
       const d = hypot(p.x - hit[0], p.y - hit[1], p.z - hit[2]);
       if (d < best) [best, face, at[0], at[1], at[2]] = [d, f, ...hit];
     }
+    last = face;
     [a, b, c].forEach((v, k) => v.fromArray(corners, 9 * face + 3 * k));
     // The share of each corner in the point.
     const v0 = b.clone().sub(a), v1 = c.clone().sub(a), v2 = q.fromArray(at).sub(a), d00 = v0.dot(v0), d01 = v0.dot(v1), d11 = v1.dot(v1), d20 = v2.dot(v0), d21 = v2.dot(v1), det = d00 * d11 - d01 * d01 || 1;
@@ -221,7 +225,7 @@ function filling({ hole, thick, bands: [, wide] }, { plug, material, color }, fi
 export function hangLobe({ figure, mesh, side, target, fine, addMesh, own }) {
   const ring = lobeOf(side), skin = skinNear(mesh, side, ring), { mirror, ear } = side, lod = fine ? 0 : 1;
   ring.centre.addScaledVector(ring.axis, .2 - ring.thick);
-  const band = bandOf(ring, skin, fine ? [112, ear.hole ? 32 : 40] : [32, 10]);
+  const band = bandOf(ring, skin, fine ? ear.hole ? [112, 28] : [72, 28] : [32, 10]);
   // The skin of the lobe comes to meet the band.
   const { normal } = mesh.geometry.attributes, nr = new Vector3(), g = new Vector3(), n = new Vector3();
   for (const [i, { p, n: ns }] of skin.near) {
@@ -253,7 +257,7 @@ export function hangLobe({ figure, mesh, side, target, fine, addMesh, own }) {
   // The same skin, with all its layers. Whoever looks for the body goes by the name.
   material.name = 'Ear_lobe';
   material.onBeforeCompile = base.onBeforeCompile;
-  material.customProgramCacheKey = base.customProgramCacheKey;
+  material.customProgramCacheKey = () => base.customProgramCacheKey();
   const loop = new Mesh(geometry, material);
   loop.name = 'LOD' + lod + '_ear_lobe_' + side.side;
   // Earrings measure it with the rest of the skin.
