@@ -320,6 +320,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     // Hair and accessories sit on the finished skin, clothes on the plain one.
     const skin = lod[0].find(object => object.material.name === asset.materials.skin);
     let refined = false;
+    // Plugins may ask for finer skin: `edges(base)` picks the edges to divide, like
+    // those of the knuckles, and `shape(mesh)` moves the points once they are there.
+    figure.finer = [];
     const refine = function* () {
       if (refined) return;
       refined = true;
@@ -329,7 +332,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : []];
+      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : [], ...figure.finer.map(({ edges }) => edges(base))];
       const also = attributes => {
         const each = asked.map(ask => ask(attributes));
         return (a, b) => each.some(ask => ask(a, b));
@@ -347,6 +350,10 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         refineHandRelief(skin.geometry);
         yield;
         yield* shape();
+        for (const { shape } of figure.finer) {
+          shape(skin);
+          yield;
+        }
       } else if (nails.seats) {
         // Shape the fine skin and keep what its own vertices do, so that
         // hands are the same at every level.
