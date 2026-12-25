@@ -19,19 +19,23 @@ Bases are built anew for this version (`npm run build:bases`).
 - Lip-sync in any language written in IPA, from speech engines, aligners, text or a recording. `speaking` sets a person's manner
 - Smiles and laughs move the whole face
 - Conversations with gestures, gaze, nods and listening
+- Groups of two to eight who stand and talk, make room for whoever comes and take leave (`planGroup`)
 
 ### Hands
 
 - Adult proportions, an opposing thumb, a folding palm, natural resting curls. Fingers stay apart in fists and grips
 - Nails that can be painted, chipped, lengthened and shaped
 - `createTouch` lays a hand on the face, a coat or the other hand
-- Turning a key, opening a jar, pouring, writing, drinking, cutting food and taking a bite
+- Turning a key, opening a jar, pouring and writing
+- Meals with bread, fork, spoon and glass: figures bite, chew and swallow
+- Words spelled in the British, German and French manual alphabets, and signs that you describe (`createSigner`)
 - Four phones with working screens, and hands that hold, tap, type and film with them
 
 ### Movement
 
 - Collarbone, shoulder blade and arm move as one mechanism
-- Ordinary ways to stand and sit (`planStanding`, `planSitting`), with sway, breath and shifts of weight
+- Ordinary ways to stand and sit (`planStanding`, `planSitting`), with folded arms, hands in pockets or on the lap, sway, breath and shifts of weight
+- Getting up and sitting down with the weight of the body, and walks that settle into a stance (`createArrival`)
 - Walking on stairs, kerbs, slopes, cobbles and soft ground, with a hand on the rail
 - Sticks, crutches, walkers, rollators, prams, wheelchairs, power chairs and scooters: used, pushed and driven. An aid of your own is a plain record
 - Passengers who stand and sit in a bus, tram, metro, train or ferry

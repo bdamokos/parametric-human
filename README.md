@@ -144,6 +144,7 @@ A bare figure has about 29,000 triangles at `crowd`, 121,000 at `live` and 223,0
 
 - In close-ups, skin looks waxy and cloth too smooth, in offline renders as well. People look best from the chest up and further away.
 - Seated trousers have fewer folds than real ones, and a pleated skirt under a coat can show skin beside the knee ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Sleeves of sweaters and coats hardly crease in a sharply bent elbow ([#68](https://github.com/bdamokos/parametric-human/issues/68)).
+- No deaf signer has reviewed the [three manual alphabets](docs/signing.md) yet.
 
 ## Extending the library
 
