@@ -134,7 +134,7 @@ export function* fitGlobe(figure, recipe, mesh, shape, traced, { own, release })
   // Darker skin brings warmer conjunctival pigment to the white of the eye.
   const age = figure.years?.eyes, melanin = figure.skinHex ? pigments(new Color(figure.skinHex).toArray()).melanin : 0;
   const yellow = min(1, (age?.yellow ?? 0) + .55 * min(1, max(0, melanin - .45) / 1.3));
-  const live = mesh.material = own(eyeMaterial(shape, tone, maps, { arcus: age?.arcus ?? 0, yellow }));
+  const live = mesh.material = own(eyeMaterial(shape, tone, maps, { arcus: age?.arcus ?? 0, yellow, young: figure.meta.kind === 'child' }));
   mesh.geometry = eyeballs(source, eyes, shape, figure.atLeast('eyes', 'fine') ? 96 : 56);
   // Skin shadows blend in at the lids, so the ball itself casts none.
   mesh.castShadow = false;
