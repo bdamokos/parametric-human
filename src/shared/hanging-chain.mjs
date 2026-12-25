@@ -4,7 +4,8 @@
 // Physics Simulation, 2019).
 //
 //   { kind: 'chain', anchor, rest, closed, held, length, radius, load, contacts,
-//     friction, stiffness, damping, faces, target, shape, mix, awake, snug }
+//     friction, stiffness, damping, faces, target, shape, mix, awake, snug,
+//     hold }
 //
 // `rest` are the nodes as the part was built, in the space of the `anchor`, best
 // about 7 mm apart. `held` lists what holds the chain, { node, object, at }: a
@@ -23,6 +24,11 @@
 //
 // `snug(i)` is the room of a node close to the place where it was built, when that
 // is known better than `radius`: there a fitted chain stays exactly as it was laid.
+//
+// `hold: { up, rate, drag }` keeps a fitted chain where it was built as long as `up`,
+// a way in the space of the anchor, points up. It gives with a jerk, as cloth and
+// skin let a chain move a little, and lets go when the anchor leans over or the
+// chain has gone far.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 
 const reach = .012;
@@ -53,7 +59,7 @@ function track(object, at) {
 }
 
 export function createChain(spec, { gravity, step }) {
-  const { anchor, closed = false, contacts = [], stiffness = .3, damping = 1.2, mix = () => 1, shape, awake, snug } = spec;
+  const { anchor, closed = false, contacts = [], stiffness = .3, damping = 1.2, mix = () => 1, shape, awake, snug, hold } = spec;
   if (!anchor?.isObject3D) throw new TypeError('A chain needs an anchor');
   const rest = (spec.rest ?? []).map(v3), n = rest.length;
   if (n < 3) throw new RangeError('A chain needs at least three nodes');
@@ -252,12 +258,14 @@ export function createChain(spec, { gravity, step }) {
     }
     return most;
   }
-  // Beads run down the chain, to its lowest point if nothing stops them.
+  // Beads run down the chain, to its lowest point if nothing stops them. Where the
+  // chain lies on something, so does the bead, which holds it better.
   function run(keep) {
     for (const bead of beads) {
       const i = Math.min(n - 2, Math.floor(bead.u)), f = bead.u - i;
       lean(to, i, x).multiplyScalar(1 - f).addScaledVector(lean(b, i + 1, x), f).normalize();
-      const along = gravity.dot(to), grip = bead.grip * Math.sqrt(Math.max(0, gravity.lengthSq() - along * along)) * step;
+      const along = gravity.dot(to), lies = [i, i + 1].some(k => ground[3 * k] || ground[3 * k + 1] || ground[3 * k + 2]);
+      const grip = (bead.grip + (lies ? still : 0)) * Math.sqrt(Math.max(0, gravity.lengthSq() - along * along)) * step;
       bead.speed += along * step;
       bead.speed = Math.sign(bead.speed) * Math.max(0, Math.abs(bead.speed) - grip) * keep * Math.exp(-bead.damping * step);
       const u = bead.u + bead.speed * step / (sizes[i] * size);
@@ -266,24 +274,43 @@ export function createChain(spec, { gravity, step }) {
     }
     if (beads.length) weigh();
   }
+  // How near the neighbours of a node may come, never more than as it was built.
+  const folds = rest.map((_, i) => Math.min((.6 + .38 * stiffness) * (sizes[before(i)] + sizes[i % links]), hold ? rest[before(i)].distanceTo(rest[after(i)]) : Infinity));
+  // Where the nodes were built, now and a step ago, and how firmly each is held.
+  const seats = new Float64Array(3 * n), seated = new Float64Array(3 * n), upward = hold && v3(hold.up).normalize();
+  function sit(t) {
+    const seat = points => { for (let i = 0; i < n; i++) a.copy(rest[i]).multiplyScalar(size).applyQuaternion(nowTurn).add(nowPlace).toArray(points, 3 * i); };
+    basis(base.frames[0] ? Math.min(base.frames[0], t + step) : 0);
+    seat(seated);
+    basis(t);
+    seat(seats);
+    return MathUtils.smoothstep(-a.copy(upward).applyQuaternion(nowTurn).dot(gravity) / (gravity.length() || 1), .82, .97);
+  }
   function advance(t, keep, sweeps) {
     run(keep);
-    basis(t);
+    const firm = hold ? sit(t) : 0;
+    if (!hold) basis(t);
     const h2 = step * step;
     for (let i = 0; i < n; i++) {
       const j = 3 * i;
       old[j] = x[j]; old[j + 1] = x[j + 1]; old[j + 2] = x[j + 2];
       if (!light[i]) continue;
       x[j] += keep * v[j] * step + gravity.x * h2; x[j + 1] += keep * v[j + 1] * step + gravity.y * h2; x[j + 2] += keep * v[j + 2] * step + gravity.z * h2;
+      if (!firm) continue;
+      const far = Math.hypot(seats[j] - x[j], seats[j + 1] - x[j + 1], seats[j + 2] - x[j + 2]), share = firm * (1 - MathUtils.smoothstep(far, .02, .06));
+      const { rate = 30, drag = 25 } = hold;
+      for (let e = 0; e < 3; e++) {
+        const k = j + e, pull = rate * rate * (seats[k] - old[k]) + drag * ((seats[k] - seated[k]) / step - v[k]);
+        x[k] += share * h2 * (pull - gravity.getComponent(e));
+      }
     }
     for (const { node, track } of held) track.place(t, to).toArray(x, 3 * node);
     if (contacts.length) survey(t);
-    const fold = .6 + .38 * stiffness;
     for (let sweep = 0; sweep < sweeps; sweep++) {
       // Links turn only so far against one another.
       for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {
         const p = before(i);
-        apart(p, after(i), fold * (sizes[p] + sizes[i]) * size);
+        apart(p, after(i), folds[i] * size);
       }
       if (contacts.length) touch(t, true);
       pull();

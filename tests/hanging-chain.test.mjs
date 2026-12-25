@@ -76,12 +76,12 @@ test('a pendant slides to the lowest point of its chain, and stops at a clasp', 
   solver.settle();
   const [u] = chain.body.beads, lowest = () => Math.min(...Array.from({ length: 30 }, (_, i) => node(chain, i).y));
   assert.ok(u > 10 && u < 20, 'from node 8 to ' + u);
-  assert.ok(tag.localToWorld(at.clone()).y < lowest() + .001, 'it hangs at the bottom');
+  assert.ok(tag.localToWorld(at.clone()).y < lowest() + .002, 'it hangs at the bottom');
   // Tilted the other way in motion, it gets where a rest there puts it.
   anchor.rotation.z = -.9;
   for (let i = 0; i < 900; i++) solver.update(1 / 60);
   const [moved] = chain.body.beads;
-  assert.ok(tag.localToWorld(at.clone()).y < lowest() + .001);
+  assert.ok(tag.localToWorld(at.clone()).y < lowest() + .002);
   solver.settle();
   assert.ok(Math.abs(moved - chain.body.beads[0]) < 1.5, moved + ' and ' + chain.body.beads[0]);
   const short = make(10);

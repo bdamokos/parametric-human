@@ -105,7 +105,7 @@ export function wearsChain(figure, { anchor, strands, pieces, turning, contacts 
     lifted();
   }
   const { solver } = record, snug = Float64Array.from(strands.flatMap(({ nodes, room }) => nodes.map(() => room)));
-  const chains = strands.map(({ nodes, closed, held, room, load }, k) => solver.add({ kind: 'chain', anchor, closed, held, load, contacts, mix, snug: i => snug[starts[k] + i],
+  const chains = strands.map(({ nodes, closed, held, room, load }, k) => solver.add({ kind: 'chain', anchor, closed, held, load, contacts, mix, snug: i => snug[starts[k] + i], hold: { up: new Vector3(0, 1, 0).applyQuaternion(upright.clone().invert()) },
     rest: nodes.map(({ at }) => at), faces: nodes.every(({ out }) => out) ? nodes.map(({ out }) => out) : undefined, radius: nodes.map(() => room),
     target: carriers.slice(starts[k], starts[k] + nodes.length), shape: (points, turns) => shape(starts[k], points, turns), awake: k ? undefined : awake }));
   const drops = strands.flatMap(({ pendant }, k) => pendant ? [solver.add({ anchor, parent: chains[k], target: carriers[hooks[k]], contacts, ...pendant })] : []);

@@ -207,10 +207,10 @@ const earring = (id, make) => part(id, ['ear_l', 'ear_r'], ({ surfaces, side, fi
   // Let meshes hang from `pivot`. Places and lengths are in millimetres of the
   // left ear. The solver knows what goes through the lobe at rest. Right at
   // the hole the flesh gives way.
-  hang(meshes, { pivot, axis, middle, length, radius = 0, thickness = 0, reach = 0, ...spec }) {
+  hang(meshes, { pivot, axis, middle, length, radius = 0, thickness = 0, reach = 0, flesh = 4, ...spec }) {
     if (figure.meta.stage !== 'adult') return null;
     const there = p => point(side * p.x, p.y, p.z), hole = there(pivot).multiplyScalar(.001);
-    const lobe = p => p.distanceTo(hole) < .004;
+    const lobe = p => p.distanceTo(hole) < .001 * flesh;
     return hangs(figure, { socket, meshes, pivot: hole, middle: middle && there(middle).multiplyScalar(.001), axis: axis && there(axis), length: length * .001, radius: radius * .001, thickness: thickness * .001,
       contact: reach ? { reach: reach * .001, skip: lobe } : undefined, near: .0065, ...spec });
   },
@@ -328,9 +328,10 @@ function hoopLarge({ ear, color = gold, finish, hang }) {
   ], ...polish);
   const post = finish('post', color, [sweep(ring.post(front + .5 * mm, seat - 1.6 * mm), ring.across, wire(.8))], ...polish);
   finish('hole', ...hole(ring));
-  // The lobe is thin enough for the ring to tip far out over the neck.
-  hang([wires, post], { pivot: ring.front.p, middle: ring.middle, axis: ring.across, shape: 'ring', length: radius, radius, thickness: thick / 2, reach: 75,
-    limits: { across: 75 * tau / 360 }, damping: .12 });
+  // The lobe gives way to so thin a wire, and stops it in the end. The ring tips
+  // far out over the neck.
+  hang([wires, post], { pivot: ring.front.p, middle: ring.middle, axis: ring.across, shape: 'ring', length: radius, radius, thickness: thick / 2, reach: 75, flesh: 9, near: .01,
+    limits: { along: 75 * tau / 360, across: 75 * tau / 360 }, damping: .12 });
 }
 
 // `color` is the pearl. It is drilled and glued on the peg of a small cup,
