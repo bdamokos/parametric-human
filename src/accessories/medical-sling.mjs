@@ -86,7 +86,22 @@ function armPoints(figure, body, s, own) {
       list.push(...a, ...[0, 1, 2].map(i => (a[i] + b[i]) / 2), ...[0, 1, 2].map(i => (b[i] + c[i]) / 2), ...[0, 1, 2].map(i => (a[i] + c[i]) / 2));
     }
   }
-  const p = point(), inverse = figure.root.matrixWorld.clone().invert();
+  const p = point(), inverse = figure.root.matrixWorld.clone().invert(), at = (mesh, i) => mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(inverse).toArray();
+  // A coarse sleeve stands out further in places, and the cloth stays as it is
+  // when the level changes.
+  for (const mesh of figure.lod[1] ?? []) {
+    if (figure.lod[0].includes(mesh) || !mesh.isSkinnedMesh || !mesh.material.name?.startsWith('Garment_')) continue;
+    const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry, spots = new Map();
+    const mine = i => [0, 1, 2, 3].reduce((sum, j) => sum + (names[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .5;
+    const spot = i => spots.get(i) ?? spots.set(i, at(mesh, i)).get(i);
+    mesh.updateWorldMatrix(true, false);
+    for (let k = 0; k < index.count; k += 3) {
+      const ids = [index.getX(k), index.getX(k + 1), index.getX(k + 2)];
+      if (!ids.some(mine)) continue;
+      const [a, b, c] = ids.map(spot);
+      list.push(...a, ...[0, 1, 2].map(i => (a[i] + b[i]) / 2), ...[0, 1, 2].map(i => (b[i] + c[i]) / 2), ...[0, 1, 2].map(i => (a[i] + c[i]) / 2));
+    }
+  }
   for (const mesh of figure.lod[0]) {
     if (own.has(mesh) || !mesh.material.name?.startsWith('Accessory_')) continue;
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
@@ -98,7 +113,7 @@ function armPoints(figure, body, s, own) {
       if (!bone || !names[figure.skeleton.bones.indexOf(bone)]) continue;
     }
     mesh.updateWorldMatrix(true, false);
-    for (let i = 0; i < position.count; i++) list.push(...mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(inverse).toArray());
+    for (let i = 0; i < position.count; i++) list.push(...at(mesh, i));
   }
   return list;
 }
@@ -309,12 +324,14 @@ function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed, crisp 
   }
   for (let j = 0; j <= m; j++) push(arm, 3 * j, off.arm / 2, 1);
   const reach = n >> 3;
-  for (let i = 1; i < reach; i++) for (let j = 0; j < w; j++) {
-    const k = 3 * (i * w + j), edge = 3 * min(j, 2 * m - j), share = (1 - i / reach) ** 2;
-    for (let c = 0; c < 3; c++) x[k + c] += share * (x[edge + c] - was[edge + c]);
-    push(trunk, k, off.trunk, 1);
-    push(arm, k, off.arm, 1);
+  for (let i = 1; i < reach; i++) for (let j = 0; j < w; j++) for (let c = 0; c < 3; c++) x[3 * (i * w + j) + c] += (1 - i / reach) ** 2 * (x[3 * min(j, 2 * m - j) + c] - was[3 * min(j, 2 * m - j) + c]);
+  // The forearm and the upper arm end in edges behind the elbow. Cloth rounds them off.
+  for (let turn = 0; turn < 16; turn++) for (let i = 1; i < reach; i++) for (let j = 1; j < 2 * m; j++) {
+    const k = 3 * (i * w + j), back = i > 1 ? k - 3 * w : 3 * id(0, j), share = .6 * (1 - i / reach) * min(1, min(j, 2 * m - j) / 4, abs(j - m) / 12);
+    for (let c = 0; c < 3; c++) x[k + c] = mix(x[k + c], (x[back + c] + x[k + 3 * w + c] + x[k - 3 + c] + x[k + 3 + c]) / 4, share);
+    if (turn % 4 === 3) { push(trunk, k, off.trunk, 1); push(arm, k, off.arm, .5); }
   }
+  for (let i = 1; i < reach; i++) for (let j = 0; j < w; j++) push(arm, 3 * (i * w + j), off.arm / 2, 1);
   for (let j = m + 1; j < w; j++) for (let c = 0; c < 3; c++) x[3 * j + c] = x[3 * (2 * m - j) + c];
 }
 
