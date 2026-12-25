@@ -11,12 +11,13 @@ const LONGEST = .08, WIDEST = .00016;
 /** A flat strip of `steps` pieces that the instances share, and under it a coarser one, with `z` at 1, for the shadow. */
 function strip(steps) {
   const position = [], index = [];
-  for (const [z, pieces] of [[1, Math.ceil(steps / 2)], [0, steps]]) {
+  for (const [z, pieces] of [[1, Math.ceil(steps / 3)], [0, steps]]) {
     const first = position.length / 3;
     for (let k = 0; k <= pieces; k++) for (const side of [-1, 1]) position.push(side, k / pieces, z);
     for (let k = first; k < first + 2 * pieces; k += 2) index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
   }
   const geometry = new InstancedBufferGeometry();
+  geometry.userData.shadow = 6 * Math.ceil(steps / 3);
   geometry.setIndex(index);
   geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
   // Only its presence counts: without one three.js shades by facets.
@@ -190,7 +191,9 @@ export function hairLayer(skin, geometry, material, name) {
     const pixel = 2 * far / (elements[5] * hairView.value), kept = keptAt(pixel);
     hairKept.value = kept;
     // The list is in the order of the keys, evenly from 0 to 1 for coarse hair and from 1 to 4 for fine hair.
-    const { coarse } = geometry.userData;
+    const { coarse, shadow } = geometry.userData;
+    // Shadows fade out before this.
+    geometry.setDrawRange(pixel < .0009 ? 0 : shadow, Infinity);
     geometry.instanceCount = Math.ceil(kept < 1 ? coarse * kept : coarse + (count - coarse) * (kept - 1) / 3);
   };
   skin.add(layer);

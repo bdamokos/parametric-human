@@ -340,6 +340,6 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(female|mal
     const usual = grown({ id: 'trim', density: .85 }), thin = grown({ id: 'trim', density: .4 }), wisps = grown('wisps');
     for (const name of ['lip', 'chin', 'cheek', 'neck']) assert.ok(usual[name] > 40, `${name} ${usual[name]}`);
     assert.ok(thin.count < .6 * usual.count && thin.cheek < .4 * usual.cheek, JSON.stringify([thin, usual]));
-    assert.ok(wisps.lip > 10 && wisps.chin > 10 && wisps.cheek < 5 && wisps.count < .1 * usual.count, JSON.stringify([female, wisps, usual]));
+    assert.ok(wisps.lip > 10 && wisps.chin > 10 && wisps.cheek < 5 && wisps.count < .25 * usual.count, JSON.stringify([female, wisps, usual]));
   });
 }

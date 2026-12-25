@@ -44,7 +44,7 @@ const recipes = [
 |---|---|---|
 | `trim` | Close trimmed beard, sideburns and moustache | 40,000 / 13,200 |
 | `stubble` | A few days of short growth over the jaw, chin, upper lip and upper neck, fading out on the cheeks | 33,900 / 9,600 |
-| `wisps` | A few long, soft hairs on the upper lip and under the chin | 3,400 / 800 |
+| `wisps` | A few long, soft hairs on the upper lip and under the chin | 2,000 single hairs / 800 |
 | `moustache` | Natural moustache, parted under the nose and combed outwards | 11,000 / 1,500 |
 | `goatee` | Moustache joined to a chin beard, with clean cheeks | 33,500 / 4,500 |
 | `full_beard` | Medium-length beard with sideburns, longest at the chin | 56,300 / 9,600 |
