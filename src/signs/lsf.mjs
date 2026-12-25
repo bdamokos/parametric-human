@@ -22,7 +22,7 @@ const shapes = {
   round: { like: 'O' },
   crossed: { fingers: 'closed', index: { mcp: 14, pip: 2, spread: -20 }, middle: { mcp: 0, pip: 40, dip: 18, spread: 14 }, thumb: 'across', squeeze: .0045,
     via: { index: { mcp: 60, spread: -20 }, middle: { mcp: -20, pip: 0, dip: 0, spread: 14 } } },
-  fist: { fingers: 'closed', thumb: 'across' },
+  fist: { fingers: 'closed', thumb: 'across', contacts: [{ a: 'thumb.pad', b: 'ring.middle.back', slide: .2, face: .3 }] },
   three: { fingers: 'straight', spread: 'apart', pinky: 'closed', thumb: 'across' },
   hooks: { fingers: 'closed', index: { mcp: 14, pip: 84, dip: 52, spread: 12 }, middle: { mcp: 14, pip: 84, dip: 52, spread: -8 }, thumb: 'across' },
   shaka: { fingers: 'closed', pinky: { spread: -20 }, thumb: 'out' },
@@ -50,5 +50,5 @@ export default {
   id: 'lsf', name: 'French Sign Language alphabet', locale: 'fr', mouth: { language: 'fr' }, reviewed: null,
   // The movement of double letters is from the second one.
   sources: ['https://commons.wikimedia.org/wiki/File:Alphabet_LSF.gif', 'https://www.paperblog.fr/5206996/la-dactylologie/'],
-  shapes, angles, letters, slide: [.05, 0, 0],
+  shapes, angles, letters, slide: [.08, 0, 0],
 };

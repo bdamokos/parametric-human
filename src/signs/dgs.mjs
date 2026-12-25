@@ -6,7 +6,7 @@
 import angles from './dgs-angles.mjs';
 
 const shapes = {
-  fist: { fingers: 'closed', thumb: 'across' },
+  fist: { fingers: 'closed', thumb: 'across', contacts: [{ a: 'thumb.pad', b: 'ring.middle.back', slide: .2, face: .3 }] },
   thumb_up: { like: 'A' },
   thumb_out: { fingers: 'closed', thumb: 'out' },
   board: { spread: 'together', thumb: 'folded' },
@@ -59,5 +59,5 @@ const letters = {
 export default {
   id: 'dgs', name: 'German Sign Language alphabet', locale: 'de', reviewed: null,
   sources: ['https://www.sign-lang.uni-hamburg.de/dgs-korpus/arbeitspapiere/DGS-Korpus_AP03-2018-01v04.1_en.pdf#page=25', 'https://commons.wikimedia.org/wiki/File:German_sign_language_alphabet.svg'],
-  shapes, angles, letters, slide: [.05, 0, 0],
+  shapes, angles, letters, slide: [.08, 0, 0],
 };

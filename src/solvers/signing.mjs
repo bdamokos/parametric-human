@@ -42,6 +42,11 @@ const speed = 1.6, lever = .1;
 // The base hand gets ready in this share of the time.
 const early = .8;
 
+// Fingers are ready in this share of the time that the hand takes. No joint of
+// them turns faster than `nimble`, in radians a second, unless a high rate asks
+// for it. A way between two shapes is `peak` times as fast in the middle.
+const ready = .9, nimble = 12, peak = 1.78;
+
 // What the face adds to a sign.
 const brows = { raise: { expr_brow_raise: .8, expr_inner_brow_raise: .4 }, furrow: { expr_brow_furrow: .85 } };
 const browsOf = name => {
@@ -82,7 +87,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
       if (!spec) throw new RangeError('Unknown handshape ' + name);
       const model = handModel(skeleton, hands[role]), like = nearestHand(model, ({ family }) => pack.angles?.[family]?.[name]);
       const wanted = readSignShape(spec), plan = planHandshape(skeleton, hands[role], wanted, like ? { near: pack.angles[like.family][name] } : { tries: 3 });
-      shapes.set(key, { key, angles: namedAngles(plan.model, plan.values), values: plan.values, press: wanted.press, lead: [] });
+      shapes.set(key, { key, angles: namedAngles(plan.model, plan.values), values: plan.values, press: wanted.press, lead: wanted.lead ?? [], brief: true });
     }
     return shapes.get(key);
   }
@@ -154,11 +159,14 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
 
   // Finger angles between two stations that end exactly on both, at an even
   // share of the time: a way between two shapes starts and stops softly itself.
+  function wayOf(role, a, b) {
+    const key = a.shape.key + '>' + b.shape.key;
+    if (!ways.has(key)) ways.set(key, planHandTransition(skeleton, hands[role], a.shape, b.shape, { brief: true }));
+    return ways.get(key);
+  }
   function fingers(role, a, b) {
     if (a.shape === b.shape) return u => mix(a.spec.digits, b.spec.digits, jerk(u));
-    const key = a.shape.key + '>' + b.shape.key;
-    if (!ways.has(key)) ways.set(key, planHandTransition(skeleton, hands[role], a.shape, b.shape));
-    const way = ways.get(key), from = way.at(0), to = way.at(1);
+    const way = wayOf(role, a, b), from = way.at(0), to = way.at(1);
     return u => { const now = way.at(u), s = jerk(u); return now.map((x, i) => x + (1 - s) * (a.spec.digits[i] - from[i]) + s * (b.spec.digits[i] - to[i])); };
   }
 
@@ -204,7 +212,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
         const round = around(detour, u);
         const position = mix(from.position, to.position, s).map((value, k) => value + out * leave.getComponent(k) + into * arrive.getComponent(k) + round[k]);
         const near = u < .5 ? from : to, share = max(0, 1 - min(s, 1 - s) / .04);
-        const spec = { ...near, frame, position, quaternion: turn(from.quaternion, to.quaternion, s), digits: Array.from(digits(min(1, u / .9))), weight: 1, joints: from.joints.map((q, i) => turn(q, to.joints[i], s)) };
+        const spec = { ...near, frame, position, quaternion: turn(from.quaternion, to.quaternion, s), digits: Array.from(digits(min(1, u / ready))), weight: 1, joints: from.joints.map((q, i) => turn(q, to.joints[i], s)) };
         // The wrist follows the arm and meets the exact place at both ends.
         spec.turned = 1 - smooth(min(s, 1 - s) / .2);
         if (from.trunk?.length === to.trunk?.length && from.trunk) spec.trunk = from.trunk.map((bar, i) => mix(bar, to.trunk[i], s));
@@ -293,7 +301,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
 
   // items: postures in a row with { reach, hold } in seconds.
   const timeFor = (a, b, turned = 0) => 1.875 * (a.distanceTo(b) + lever * turned) / speed;
-  function* course(items, { pose = {}, start = 0, raise, lower, lift = .02, mouths = () => null, faces = () => [] } = {}) {
+  function* course(items, { pose = {}, start = 0, raise, lower, lift = .02, pace = 1, mouths = () => null, faces = () => [] } = {}) {
     const under = typeof pose === 'function' ? pose : () => pose, tracks = { strong: [], weak: [] }, stations = [];
     let t = start;
     // The hands come up from where they are and go back there.
@@ -312,7 +320,9 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
         // A long way takes longer than the beat.
         travelTime = max(reach, ...['strong', 'weak'].map(role => {
           const [a, b] = [before.posture, now].map(({ [role]: keys }, i) => keys && seen(keys.at(i - 1), 'spine_03'));
-          return a && b ? timeFor(new Vector3(...a.position), new Vector3(...b.position), new Quaternion(...a.quaternion).angleTo(new Quaternion(...b.quaternion))) / (role === 'weak' ? early : 1) : 0;
+          if (!a || !b) return 0;
+          const [from, to] = [before.posture[role].at(-1), now[role][0]], shaped = from.shape === to.shape ? 0 : peak * wayOf(role, from, to).length / (ready * nimble * pace);
+          return max(shaped, timeFor(new Vector3(...a.position), new Vector3(...b.position), new Quaternion(...a.quaternion).angleTo(new Quaternion(...b.quaternion)))) / (role === 'weak' ? early : 1);
         })) + pause;
       }
       const at = t + travelTime;
@@ -581,7 +591,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
       const own = stations.filter((_, k) => items[k].word === i);
       return own.length && sounds.length ? [{ sounds, start: own[0].start, end: own.at(-1).end }] : [];
     }));
-    return yield* course(items, { lift: .012 + .012 * min(1, 2.4 / rate), mouths, ...options });
+    return yield* course(items, { lift: .012 + .012 * min(1, 2.4 / rate), pace: max(1, rate / 2.4), mouths, ...options });
   }
 
   // A pack turns head and eyes to the hand's own side.
@@ -607,7 +617,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
       pause = 0;
     }
     if (!items.length) throw new RangeError('Nothing to sign');
-    return yield* course(items, { lift: .02,
+    return yield* course(items, { lift: .02, pace: max(1, rate),
       mouths: stations => saying(stations.flatMap(({ start, end }, i) => {
         const { mouth } = cues[i];
         return mouth?.ipa || mouth?.text ? [{ sounds: soundsOf(mouth.ipa ?? mouth.text, mouth), start: start - .1, end: end + .1 }] : [];

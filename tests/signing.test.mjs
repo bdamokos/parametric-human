@@ -40,7 +40,8 @@ function gapAt({ skin, now, at }, name) {
   return least;
 }
 
-// Skin on skin at every hold, no hand inside the other on the way, no jump.
+// Skin on skin at every hold, no hand inside the other on the way, no jump, and
+// no finger that snaps from one shape into the next: a viewer has to see it move.
 function follow(human, signer, plan, { deep, fastest }) {
   const at = name => human.bones[name].getWorldPosition(new Vector3()), names = ['hand_r', 'index_03_r', 'lowerarm_r', 'hand_l', 'lowerarm_l'], from = plan.stations[0].start, to = plan.stations.at(-1).end;
   for (const { label, posture, start, end } of plan.stations) {
@@ -52,10 +53,13 @@ function follow(human, signer, plan, { deep, fastest }) {
   }
   // The bends of the drawn skin say nothing about the way of the hands.
   for (const { geometry, userData } of human.lod[0]) if (geometry.userData.rounded) userData.stillness = Infinity;
-  let before = null;
+  let before = null, digits = {};
   for (let i = 0; i <= plan.duration * 30; i++) {
     const time = i / 30;
-    human.setPose(plan.pose(time));
+    const pose = plan.pose(time), last = digits;
+    digits = Object.fromEntries(Object.entries(pose.hands ?? {}).map(([hand, { digits }]) => [hand, digits]));
+    for (const hand in digits) digits[hand].forEach((angle, k) => assert.ok(!last[hand] || Math.abs(angle - last[hand][k]) < .47, `a finger of ${hand} snaps at ${time.toFixed(2)} s`));
+    human.setPose(pose);
     human.root.updateMatrixWorld(true);
     const now = names.map(at);
     before?.forEach((p, k) => assert.ok(p.distanceTo(now[k]) * 30 < fastest, `${names[k]} jumps at ${time.toFixed(2)} s`));
@@ -75,6 +79,11 @@ for (const [family, word] of Object.entries(spelling)) test(`the ${family} spell
   let turned = 0;
   const plan = family === 'male' ? await signer.prepareSpelling(word, { budget: 500, wait: async () => { human.setPose({ joints: { spine: { twist: 20 * (turned++ % 2) } } }); } }) : signer.spell(word);
   follow(human, signer, plan, { deep: .002, fastest: 3.2 });
+  // Hands in front of the mouth hide what the lips say. The P stands highest.
+  human.setPose(signer.posture('P').strong[0].solved.pose);
+  human.root.updateMatrixWorld(true);
+  const height = name => human.bones[name].getWorldPosition(new Vector3()).y;
+  for (const digit of ['index', 'middle', 'ring']) assert.ok(height(digit + '_03_r') < height('neck_01'), `the ${digit} finger of a P stands before the face`);
   human.dispose();
 });
 

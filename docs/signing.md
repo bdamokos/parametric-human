@@ -32,7 +32,7 @@ Nothing in the kit loads a pack by itself.
 
 | Option | Meaning |
 | --- | --- |
-| `rate` | Letters a second, up to 8 (2.4). Letters that move, such as H and J in BSL, take the time of their movement, and long ways take longer than a beat |
+| `rate` | Letters a second, up to 8 (2.4). Letters that move, such as H and J in BSL, take the time of their movement, and long ways and large changes of the fingers take longer than a beat |
 | `holdShare` | Share of a beat that a letter stands still (0.32) |
 | `gap` | Seconds between words (0.35) |
 | `mouth` | What the lips say: `{ language }`, `{ ipa }` with one word for each spelled word, or `false`. By default English for BSL and French for LSF. The [spelling rules](speech.md#where-the-sounds-come-from) know no German, so DGS takes `{ ipa }` |
