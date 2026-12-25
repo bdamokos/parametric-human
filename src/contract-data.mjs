@@ -886,6 +886,31 @@ export default {
       "planLevel"
     ],
     "./solvers": [
+      "FLUIDS",
+      "describeImpact",
+      "describeJet",
+      "flightAt",
+      "planFluid",
+      "playFluidEvents",
+      "readFluid",
+      "sampleFilm",
+      "sampleFluid",
+      "sampleStrand",
+      "viscosityAt",
+      "meshSurface",
+      "planeSurface",
+      "createFluidMesh",
+      "figureSurface",
+      "BLEEDS",
+      "arterialPressure",
+      "bloodLook",
+      "bloodOf",
+      "bloodStage",
+      "bruiseAbsorption",
+      "bruisePigments",
+      "planBleeding",
+      "woundFlow",
+      "woundStage",
       "solveArmClearance",
       "planArmMotion",
       "prepareArmMotion",
@@ -1284,6 +1309,47 @@ export default {
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
+    ],
+    "./solvers/biofluids": [
+      "FLUIDS",
+      "describeImpact",
+      "describeJet",
+      "flightAt",
+      "planFluid",
+      "playFluidEvents",
+      "readFluid",
+      "sampleFilm",
+      "sampleFluid",
+      "sampleStrand",
+      "viscosityAt"
+    ],
+    "./solvers/fluid-surface": [
+      "meshSurface",
+      "planeSurface"
+    ],
+    "./solvers/fluid-mesh": [
+      "createFluidMesh",
+      "figureSurface"
+    ],
+    "./solvers/bleeding": [
+      "BLEEDS",
+      "arterialPressure",
+      "bloodLook",
+      "bloodOf",
+      "bloodStage",
+      "bruiseAbsorption",
+      "bruisePigments",
+      "planBleeding",
+      "woundFlow",
+      "woundStage"
+    ],
+    "./physiology/reflexes": [
+      "REFLEXES",
+      "breathCloud",
+      "planReflex",
+      "reflexFluids",
+      "sampleReflex",
+      "withReflex"
     ],
     "./examples/jewellery": [
       "jewellery"

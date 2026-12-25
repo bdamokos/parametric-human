@@ -7,6 +7,7 @@ import { expectOptions } from '../shared/options.mjs';
 import { bell, random, smooth } from './chart.mjs';
 import { crinkle, hash, noise, rough } from './noise.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
+import { asPigments, bruiseAbsorption, woundStage } from './healing.mjs';
 import { vitiligo } from './vitiligo.mjs';
 
 const { abs, atan2, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
@@ -204,23 +205,45 @@ const KINDS = {
       put(out, strength, { height: -deep * (smooth(1.18, .6 + .2 * off * noise(1.7 * a + 1, 1.7 * b, seed + 9), r) * (1 + .4 * off * noise(1.2 * a + 6, 1.2 * b, seed + 3)) + .5 * pit) + (.8 * fold - .24 * crease) * calm * smooth(1.15, .85, r) + .14 * bell(r, 1.24, .14), blood: .16 * edge + .08 * crease, melanin: (.14 + .05 * skin.melanin) * edge + (.03 + .05 * skin.melanin) * crease - (.05 + .1 * skin.melanin) * fold });
     } };
   } },
-  // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
-  bruise: { size: 46, at: ['shin', 'thigh', 'forearm', 'upper_arm', 'knee'], days: 3, make: ({ size, strength, seed, days }) => {
-    const blue = smooth(-.5, 1.5, days) * smooth(11, 4, days), yellow = smooth(1.5, 7, days), fade = smooth(18, 9, days), fresh = smooth(3, 0, days);
+  // Blood under the skin, and what it turns into (healing.mjs).
+  bruise: { size: 46, at: ['shin', 'thigh', 'forearm', 'upper_arm', 'knee'], days: 3, make: ({ size, strength, seed, skin, days }) => {
+    // The thin rim clears sooner than the deep middle, so it is already yellow when that is still purple.
+    const much = 2.5 * strength, middle = asPigments(bruiseAbsorption(days, { deep: .75 }), skin), rim = asPigments(bruiseAbsorption(days, { deep: .4, pace: 2.1 }), skin), grown = 1.08 - .2 * exp(-days / 1.5), swollen = .7 * smooth(4, 0, days);
     return { reach: 1.05 * size, paint(x, y, out) {
-      // Blood under the skin has no edge: a dark middle, patches of other depth, and a rim that turns yellow first.
-      const r = hypot(x, y * 1.15) / (.5 * size) + (.34 * noise(x / (.4 * size) + .4, y / (.4 * size) + .6, seed) + .14 * noise(x / (.15 * size) + .3, y / (.15 * size) + .7, seed + 2)), all = strength * fade * smooth(1.6, -.3, r), rim = smooth(.3, 1, r + .3 * noise(x / (.2 * size) + .5, y / (.2 * size) + .5, seed + 4));
-      put(out, all, { blood: .95 * fresh + .85 * blue * (1 - .9 * rim), vein: 1.95 * blue * (1 - .75 * rim) + .25 * yellow, melanin: .06 * blue + yellow * (.34 + .34 * rim), height: .5 * smooth(4, 0, days) * smooth(1.2, 0, r) });
+      // It has no edge: a dark middle, patches of other depth, and a rim that wanders.
+      const r = hypot(x, y * 1.15) / (.5 * grown * size) + .36 * noise(x / (.4 * size) + .4, y / (.4 * size) + .6, seed) + .16 * noise(x / (.15 * size) + .3, y / (.15 * size) + .7, seed + 2), all = much * smooth(1.55, -.2, r) * (1 + .3 * noise(x / (.11 * size) + .2, y / (.11 * size) + .8, seed + 6)), edge = smooth(.2, .95, r + .3 * noise(x / (.2 * size) + .5, y / (.2 * size) + .5, seed + 4));
+      // Small vessels leave specks of their own while it is fresh.
+      const speck = 1 + .5 * smooth(5, 0, days) * smooth(.35, .7, noise(x / 1.1, y / 1.1, seed + 8));
+      put(out, all, { blood: speck * lerp(middle.blood, rim.blood, edge), melanin: lerp(middle.melanin, rim.melanin, edge), vein: lerp(middle.vein, rim.vein, edge) });
+      put(out, strength, { height: swollen * smooth(1.2, 0, r) });
     } };
   } },
-  scrape: { size: 26, at: ['knee', 'elbow', 'forearm', 'shin', 'palm'], make: ({ size, strength, seed }) => ({
-    reach: .8 * size,
-    paint(x, y, out) {
+  // Skin rubbed off in streaks. It oozes, dries to a crust, and the crust draws back over new skin.
+  scrape: { size: 26, at: ['knee', 'elbow', 'forearm', 'shin', 'palm'], days: 0, make: ({ size, strength, seed, skin, days }) => {
+    const { wet, crust, shrink, pink, sore, dark } = woundStage(days), dusk = skin.melanin / (1 + skin.melanin);
+    return { reach: .8 * size, paint(x, y, out) {
       const r = hypot(x * 1.3, y) / (.5 * size) + .45 * rough(x / (.4 * size), y / (.4 * size), seed), streak = smooth(-.1, .5, noise(x / 1.1, y / 14, seed + 3) + .4 * noise(x / 3, y / 5, seed + 4)), all = strength * smooth(1.05, .75, r);
-      put(out, all, { blood: .3 + .65 * streak, melanin: .22 * streak, height: .16 * streak - .06, gloss: .28 * streak, plain: .8 });
-      put(out, strength * smooth(1.6, .9, r) * (1 - all), { blood: .22 });
-    },
-  }) },
+      put(out, all * wet, { blood: .3 + .65 * streak, melanin: .22 * streak, height: .16 * streak - .06, gloss: .28 * streak, plain: .8 });
+      put(out, strength * smooth(1.6, .9, r) * (1 - all) * sore, { blood: .22 });
+      if (!days) return;
+      // The crust is thick where the skin was gone, and breaks into islands as it shrinks.
+      const deep = .75 * streak + .55 * rough(x / 5, y / 5, seed + 11) + .45 - .9 * shrink - .3 * smooth(.3, 1, r), scab = strength ** .5 * crust * smooth(1.05, .9, r) * smooth(.22, .36, deep), crack = smooth(.1, .02, abs(noise(x / 3.4, y / 3.4, seed + 21)));
+      put(out, scab, { blood: .85 - .1 * crack, melanin: 1.05 + .5 * smooth(.3, .8, deep) + .25 * noise(x / 1.3, y / 1.3, seed + 14) + .4 * crack, gloss: -.12, plain: 1, height: .22 + .3 * smooth(.25, .7, deep) + .08 * noise(x / .9, y / .9, seed + 15) - .25 * crack });
+      put(out, all * (1 - scab) * (1 - wet), { blood: .5 * pink * (1 - .6 * dusk) + .3 * sore, melanin: dusk * (.35 * dark * smooth(90, 20, days) - .25 * pink), gloss: .25 * pink, plain: .6, height: -.04 * pink });
+    } };
+  } },
+  // A shallow cut with clean edges.
+  cut: { size: 24, at: ['forearm', 'index_finger', 'thumb', 'back_of_hand', 'shin'], days: 0, make: ({ size, strength, seed, skin, days }) => {
+    const { wet, crust, shrink, pink, sore } = woundStage(1.6 * days), dusk = skin.melanin / (1 + skin.melanin);
+    return { reach: .5 * size + 6, paint(x, y, out) {
+      const bend = .05 * size * noise(y / (.6 * size), 3, seed) + .2 * noise(y / 2.5, 7, seed + 1), along = smooth(.5 * size, .36 * size, abs(y)), d = abs(x - bend), wide = (.25 + .5 * along) * (.6 + .5 * strength) * (1 + .25 * noise(y / 1.7, 2, seed + 4)), slit = along * smooth(wide, .45 * wide, d);
+      put(out, strength * along * smooth(4.5, .5, d) * sore, { ...flush(.55, skin), height: .12 });
+      put(out, slit * wet, { blood: 1, melanin: .75, gloss: .5, plain: 1, height: -.32 });
+      const scab = crust * along * smooth(1.5 * wide, .9 * wide, d) * smooth(shrink - .1, shrink + .05, .5 + .5 * noise(y / 3, 5, seed + 9) + .2);
+      put(out, scab, { blood: .85, melanin: 1.5 + .3 * noise(x / .6, y / .9, seed + 5), gloss: -.1, plain: 1, height: .3 });
+      put(out, along * smooth(2.2 * wide, wide, d) * (1 - scab) * pink, { blood: .55 * (1 - .5 * dusk), gloss: .3, plain: .8 });
+    } };
+  } },
   // Cloth on the skin, made by plaster.mjs.
   plaster: { size: 72, at: ['forearm', 'knee', 'wrist', 'shin'] },
   // Old lines that have long healed: pale, thin and flat. Only a recipe that names them gets them.
@@ -237,15 +260,15 @@ const KINDS = {
 
 /** Kinds of marks that a recipe can place. */
 export const skinMarkIds = Object.freeze(Object.keys(KINDS));
-// Scars and bruises alone change with time, and cloth has no strength.
-const takes = (id, key) => ({ months: /^(surgical|wide|burn)_scar$/, days: /^bruise$/, strength: /^(?!plaster)/, color: /^plaster$/ })[key]?.test(id) ?? true;
+// Scars, bruises and wounds alone change with time, and cloth has no strength.
+const takes = (id, key) => ({ months: /^(surgical|wide|burn)_scar$/, days: /^(bruise|scrape|cut)$/, strength: /^(?!plaster)/, color: /^plaster$/ })[key]?.test(id) ?? true;
 const RANGE = { size: [1, 200], strength: [0, 1], turn: [-360, 360], months: [0, 1200], days: [0, 30], seed: [0, 2 ** 32] };
 /** Complete one entry of `skin.marks`. */
 export function skinMark(given, number) {
   const name = 'skin.marks[' + number + ']';
   if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected ' + name + ' as an object');
   if (!Object.hasOwn(KINDS, given.id)) throw new RangeError(name + '.id is ' + given.id + ', not one of ' + skinMarkIds.join(', '));
-  const kind = KINDS[given.id], mark = { id: given.id, at: null, side: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: 3 }, fields = ['at', 'side', 'shift', ...Object.keys(RANGE), 'color'].filter(key => takes(mark.id, key));
+  const kind = KINDS[given.id], mark = { id: given.id, at: null, side: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: kind.days ?? 0 }, fields = ['at', 'side', 'shift', ...Object.keys(RANGE), 'color'].filter(key => takes(mark.id, key));
   expectOptions(given, ['id', ...fields], 'field of a ' + mark.id);
   if (takes(mark.id, 'color')) mark.color = '#c99a76';
   for (const [key, value] of Object.entries(given)) {

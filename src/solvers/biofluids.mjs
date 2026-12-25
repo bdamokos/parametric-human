@@ -1,0 +1,492 @@
+// Small amounts of liquid in motion: a jet that thins and breaks into drops, a
+// spray, what they leave where they land, and the runs that gravity draws from
+// it. Everything is planned once and then read at any second, in any order.
+// Metres, seconds, kilograms and pascals throughout.
+import { draw, keyOf } from '../shared/seeded.mjs';
+import { expectNumbers, expectOptions } from '../shared/options.mjs';
+
+const { abs, cbrt, ceil, cos, exp, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
+const AIR = { density: 1.2, viscosity: 1.81e-5 }, GRAVITY = [0, -9.81, 0];
+const add = (a, b, k = 1) => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = v => {
+  const long = hypot(...v) || 1;
+  return [v[0] / long, v[1] / long, v[2] / long];
+};
+const at = (x, t) => typeof x === 'function' ? x(t) : x;
+
+/**
+ * Liquids by name. `density` in kg/m³, `tension` in N/m, `relax` is the time in
+ * seconds that a stretched thread takes to give way, `angle` the contact angles
+ * on skin of an advancing and a receding edge in degrees. `flow` is a law of
+ * viscosity: Herschel–Bulkley with `consistency` k, `index` n and `yield` in Pa,
+ * never thinner than `least`, or Casson with `casson` in Pa s and `yield`.
+ *
+ * `colour` in linear sRGB and `cloud`, the share of light that a millimetre keeps back,
+ * are for drawing it.
+ *
+ * Tension and flow of tears: Tiffany 1991, Int Ophthalmol 15:371. Saliva: Schipper
+ * et al. 2007, Arch Oral Biol 52:1114, its threads: Haward et al. 2011, Rheol Acta
+ * 50:869. Mucus: Lai et al. 2009, Adv Drug Deliv Rev 61:86. Blood: Merrill 1969,
+ * Physiol Rev 49:863, and Hrncir and Rosina 1997, Physiol Res 46:319.
+ */
+export const FLUIDS = Object.freeze({
+  water: { density: 998, colour: [1, 1, 1], cloud: .02, tension: .072, relax: 0, angle: [75, 25], flow: { consistency: .00095, index: 1, yield: 0, least: 0 } },
+  juice: { density: 1045, colour: [.86, .3, .03], cloud: .55, tension: .058, relax: 0, angle: [65, 15], flow: { consistency: .002, index: 1, yield: 0, least: 0 } },
+  tears: { density: 1005, colour: [1, 1, 1], cloud: .02, tension: .044, relax: 0, angle: [50, 8], flow: { consistency: .0047, index: .75, yield: 0, least: .0011 } },
+  saliva: { density: 1004, colour: [.95, .96, .97], cloud: .09, tension: .053, relax: .03, angle: [55, 10], flow: { consistency: .011, index: .65, yield: 0, least: .0012 } },
+  mucus: { density: 1008, colour: [.78, .8, .66], cloud: .4, tension: .05, relax: .12, angle: [60, 5], flow: { consistency: .32, index: .35, yield: .12, least: .002 } },
+  blood: { density: 1060, colour: [.3, .012, .012], cloud: 25, tension: .056, relax: .007, angle: [70, 12], flow: { casson: .0037, yield: .004 } },
+  stomach: { density: 1040, colour: [.5, .38, .19], cloud: 1.6, tension: .045, relax: .01, angle: [60, 8], flow: { consistency: .45, index: .48, yield: .6, least: .004 } },
+});
+
+/** A liquid by its name, or `{ base, ...changes }`. */
+export function readFluid(given = 'water') {
+  if (typeof given === 'string') {
+    if (!Object.hasOwn(FLUIDS, given)) throw new RangeError('Unknown fluid ' + given + ', not one of ' + Object.keys(FLUIDS).join(', '));
+    return { name: given, ...FLUIDS[given] };
+  }
+  if (given === null || typeof given !== 'object') throw new TypeError('Expected a fluid as a name or an object');
+  const { base, ...changes } = given, own = !base && given.flow && given.density && given.angle ? given : { ...readFluid(base ?? 'water'), ...changes, flow: { ...FLUIDS[base ?? 'water'].flow, ...changes.flow } };
+  if (!(own.density > 0) || !(own.tension > 0) || !(own.relax >= 0)) throw new RangeError('Expected a fluid with a density and a tension above zero');
+  return own;
+}
+
+/** Viscosity in Pa s at a rate of shear in 1/s. A yield stress makes slow flow stiff. */
+export function viscosityAt(fluid, rate) {
+  const { flow } = fluid, g = max(1e-3, abs(rate)), held = flow.yield * (1 - exp(-100 * g)) / g;
+  if (flow.casson) return (sqrt(held) + sqrt(flow.casson)) ** 2;
+  return max(flow.least, held + flow.consistency * g ** (flow.index - 1));
+}
+
+/**
+ * What a jet from a round opening does. `regime` is `dripping`, `jet` (it breaks up by its own
+ * surface tension), `wind` (the air tears at it) or `spray`. `wave` is the length
+ * of the waves that grow fastest, `drop` the drops that they make and `intact` the seconds until
+ * the thread pinches through (Weber 1931; Eggers and Villermaux 2008, Rep Prog Phys 71:036601).
+ */
+export function describeJet(given, { diameter, speed }) {
+  const fluid = readFluid(given), { density, tension } = fluid;
+  if (!(diameter > 0) || !(speed >= 0)) throw new RangeError('Expected a diameter above zero and a speed');
+  const viscosity = viscosityAt(fluid, 8 * speed / diameter), reynolds = density * speed * diameter / viscosity, weber = density * speed * speed * diameter / tension;
+  const ohnesorge = viscosity / sqrt(density * tension * diameter), gas = AIR.density * speed * speed * diameter / tension;
+  const regime = weber < 4 ? 'dripping' : gas > 40 ? 'spray' : gas > 6 ? 'wind' : 'jet';
+  // Growth of the fastest wave from a first ripple of e^-12 of the radius.
+  const a = diameter / 2, growth = 1 / (sqrt(8 * density * a ** 3 / tension) + 6 * viscosity * a / tension), wave = PI * Math.SQRT2 * diameter * sqrt(1 + 3 * ohnesorge);
+  const intact = 12 / growth / (1 + gas / 6);
+  // A slow drop hangs until its weight tears it off (Harkins and Brown 1919).
+  const hanging = cbrt(6 * .62 * diameter * tension / (density * 9.81));
+  return { regime, viscosity, reynolds, weber, ohnesorge, gas, growth, wave, intact, drop: regime === 'dripping' ? hanging : cbrt(1.5 * diameter * diameter * wave) };
+}
+
+/**
+ * What a drop does where it lands. Above `splash` 1 it throws a crown of smaller
+ * drops (Mundo et al. 1995, Int J Multiphase Flow 21:151). `spread` is the width of
+ * its stain against its own (Pasandideh-Fard et al. 1996, Phys Fluids 8:650), and
+ * `long` how much longer than wide the stain is after a landing at a slant.
+ */
+export function describeImpact(given, { diameter, speed, slant = 90 }) {
+  const fluid = readFluid(given), straight = max(.05, speed * sin(slant * PI / 180)), mu = viscosityAt(fluid, straight / diameter);
+  const weber = fluid.density * straight ** 2 * diameter / fluid.tension, reynolds = fluid.density * straight * diameter / mu, angle = fluid.angle[0] * PI / 180;
+  return {
+    weber, reynolds, splash: sqrt(weber) * reynolds ** .25 / 57.7,
+    spread: max(1.2, sqrt((weber + 12) / (3 * (1 - cos(angle)) + 4 * weber / sqrt(reynolds)))),
+    long: min(5, 1 / max(.2, sin(slant * PI / 180))),
+  };
+}
+
+// Drag time of a small ball in air (Schiller and Naumann 1933).
+function lag(density, d, speed) {
+  const re = AIR.density * speed * d / AIR.viscosity;
+  return density * d * d / (18 * AIR.viscosity * (1 + .15 * re ** .687));
+}
+
+// Volume of a drop at rest is w³ c for a width w. Half of the mean contact angle shapes it.
+const cap = ({ angle: [a, b] }) => {
+  const t = tan((a + b) * PI / 720);
+  return { slope: t / 2, share: PI / 48 * t * (3 + t * t), holds: cos(b * PI / 180) - cos(a * PI / 180) };
+};
+
+const FIELDS = ['fluid', 'at', 'direction', 'diameter', 'speed', 'flow', 'drops', 'start', 'duration', 'cone', 'jitter', 'gravity', 'air', 'surfaces', 'seed', 'most', 'settle', 'clear', 'seep', 'splash', 'cues'];
+const STEP = 1 / 240;
+
+/**
+ * Plan all that one source of liquid does.
+ *
+ * `at`, `direction`, `speed` (m/s) and `flow` (m³/s) are values or functions of the seconds since `start`.
+ * Without a `flow` the opening of `diameter` runs full. `drops: { median, spread }` makes a spray of drops of
+ * those diameters instead of a jet, `cone` opens it by that many degrees to each side. `seep: true` lets the liquid well out of a surface at `at` instead of flying.
+ * `air(point, seconds)` is the wind. `cues` are further events, `{ t, kind, ... }`.
+ */
+export function planFluid(options) {
+  expectOptions(options, FIELDS, 'option of planFluid');
+  const { at: from, direction = [0, 0, 1], diameter = .002, speed = 0, flow, drops, start = 0, duration = 1, cone = 0, jitter = .015, gravity = GRAVITY, air, surfaces = [], seed = 1, most = 400, settle = 3, clear = .006, seep = false, splash = true, cues = [] } = options;
+  expectNumbers({ diameter, start, duration, cone, jitter, most, settle, clear }, 'planFluid');
+  if (!from) throw new TypeError('Expected `at`, the place where the liquid comes out');
+  if (!(diameter > 0) || !(duration >= 0) || !(most >= 1) || !(settle >= 0)) throw new RangeError('Expected a diameter above zero, at least one drop and no negative time');
+  const fluid = readFluid(options.fluid), random = keyOf(seed, 71), area = PI * diameter * diameter / 4, end = start + duration + settle;
+  const parcels = [], events = [], stains = [], runs = [], pools = [], shape = cap(fluid), down = unit(gravity), pull = hypot(...gravity);
+  const rate = t => max(0, at(flow, t) ?? area * at(speed, t)), hanging = PI * fluid.tension * .62 / (fluid.density * (pull || 9.81));
+  let count = 0;
+  const sway = (t, lane) => {
+    const x = 28 * (t - start), i = Math.floor(x), f = (x - i) ** 2 * (3 - 2 * (x - i));
+    return (draw(random, i + 5e6, lane) - .5) * (1 - f) + (draw(random, i + 5e6 + 1, lane) - .5) * f;
+  };
+  const next = () => draw(random, count++), bellish = () => next() + next() + next() - 1.5;
+
+  // Out of the opening -------------------------------------------------------
+  function launch(t, volume, v, d, jet) {
+    const axis = unit(at(direction, t - start)), aside = unit(abs(axis[1]) < .9 ? [axis[2], 0, -axis[0]] : [0, axis[2], -axis[1]]), up = [axis[1] * aside[2] - axis[2] * aside[1], axis[2] * aside[0] - axis[0] * aside[2], axis[0] * aside[1] - axis[1] * aside[0]];
+    const open = jet ? .25 * tan(cone * PI / 180) * sqrt(next()) : tan(cone * sqrt(next()) * PI / 180), turn = 2 * PI * next();
+    // The whole jet sways a little. Neighbours on it go nearly the same way.
+    const [a, b] = jet ? [0, 1].map(k => tan((cone + 60 * jitter) * PI / 180) * sway(t, k)) : [0, 0], way = unit(add(add(axis, aside, open * cos(turn) + a), up, open * sin(turn) + b));
+    fly({ born: t, p: [...at(from, t - start)], v: way.map(x => x * v * (1 + jitter * bellish())), d, volume, jet, level: 0 });
+  }
+  function release() {
+    let whole = 0;
+    for (let i = 0; i < 200; i++) whole += rate((i + .5) * duration / 200) * duration / 200;
+    if (!(whole > 0)) return;
+    if (drops) {
+      // Sizes spread like a bell over their logarithm. Each parcel stands for many equal drops.
+      const each = whole / most;
+      let sum = 0, k = 0;
+      for (let i = 0; i < 2000 && k < most; i++) {
+        const t = (i + .5) * duration / 2000;
+        sum += rate(t) * duration / 2000;
+        for (; k < most && sum >= (k + .5) * each; k++) {
+          const u = max(1e-6, next()), z = sqrt(-2 * log(u)) * cos(2 * PI * next()), d = drops.median * exp(log(drops.spread ?? 1.8) * max(-2.5, min(2.5, z)));
+          launch(start + t, each, at(speed, t) * (.35 + .65 * next()), d, null);
+        }
+      }
+      return;
+    }
+    // One parcel to a wave of the jet, or to several if there would be too many.
+    const mid = describeJet(fluid, { diameter, speed: max(.01, whole / duration / area) }), merge = mid.regime === 'dripping' ? 1 : max(1, whole / (area * mid.wave) / most);
+    let kept = 0;
+    for (let t = 0; t < duration && parcels.length < 4 * most;) {
+      const v = max(at(speed, t), 0), q = rate(t), jet = v > 0 && q > 0 ? describeJet(fluid, { diameter, speed: v }) : null;
+      if (!jet || jet.regime === 'dripping') {
+        kept += q * .002;
+        t += .002;
+        if (kept < hanging * diameter) continue;
+        launch(start + t, kept, .02, cbrt(6 * kept / PI), null);
+        kept = 0;
+        continue;
+      }
+      // The opening need not run full.
+      const thick = min(diameter, sqrt(4 * q / (PI * v))), wave = merge * jet.wave, step = wave / v;
+      launch(start + t, q * step, v, cbrt(1.5 * thick * thick * jet.wave), { thick, wave, intact: jet.intact * (1 + .16 * bellish()), growth: jet.growth, merge });
+      t += step;
+    }
+  }
+
+  // Through the air ----------------------------------------------------------
+  function fly(parcel) {
+    const path = [...parcel.p], tb = parcel.jet?.intact ?? 0, origin = [...parcel.p];
+    let { p, v } = parcel, t = parcel.born;
+    parcel.index = parcels.length;
+    parcels.push(parcel);
+    while (t < end) {
+      const wind = air ? air(p, t) : [0, 0, 0], drift = add(v, wind, -1);
+      // Inside a jet each drop flies in the wake of the one ahead.
+      const tau = lag(fluid.density, parcel.d, hypot(...drift)) * (t - parcel.born < tb ? 4 : 1), goal = add(wind, gravity, tau), left = exp(-STEP / tau), spent = tau * (1 - left);
+      const q = [0, 1, 2].map(k => p[k] + goal[k] * STEP + (v[k] - goal[k]) * spent);
+      let hit = null;
+      for (const surface of surfaces) {
+        const now = surface.cast(p, q);
+        if (now && hypot(...add(now.point, origin, -1)) > clear && (!hit || now.t < hit.t)) hit = now;
+      }
+      v = v.map((x, k) => goal[k] + (x - goal[k]) * left);
+      if (hit) {
+        parcel.ends = t + hit.t * STEP;
+        parcel.rest = hit.point;
+        path.push(...hit.point);
+        land(parcel, hit, v);
+        break;
+      }
+      p = q;
+      path.push(...p);
+      t += STEP;
+    }
+    parcel.ends ??= t;
+    parcel.path = Float32Array.from(path);
+  }
+
+  // Where it lands -----------------------------------------------------------
+  const wet = new Map(), spot = p => p.map(x => Math.round(x / .005)).join();
+  function land(parcel, hit, v) {
+    const speed = hypot(...v), t = parcel.ends, slant = Math.asin(min(1, max(.05, -dot(v, hit.normal) / (speed || 1)))) * 180 / PI, now = describeImpact(fluid, { diameter: parcel.d, speed, slant }), many = max(1, parcel.volume / (PI / 6 * parcel.d ** 3));
+    const event = { t, kind: 'impact', surface: hit.surface.name, point: hit.point, normal: hit.normal, speed, slant, diameter: parcel.d, volume: parcel.volume, weber: now.weber, face: hit.face, weights: hit.weights };
+    events.push(event);
+    let kept = parcel.volume;
+    if (splash && now.splash > 1 && parcel.level < 1) {
+      const thrown = min(5, ceil(2 * now.splash)), share = min(.35, .12 * now.splash);
+      events.push({ ...event, kind: 'splash', drops: thrown });
+      kept *= 1 - share;
+      const away = add(v, hit.normal, -dot(v, hit.normal));
+      if (parcels.length < 4 * most) for (let i = 0; i < thrown; i++) {
+        const side = unit([bellish(), bellish(), bellish()]), flat = unit(add(side, hit.normal, -dot(side, hit.normal)));
+        const u = [0, 1, 2].map(k => .5 * away[k] + speed * (.12 + .16 * next()) * flat[k] + speed * (.06 + .16 * next()) * hit.normal[k]);
+        fly({ born: t, p: add(hit.point, hit.normal, 3e-4), v: u, d: parcel.d * (.14 + .2 * next()), volume: share * parcel.volume / thrown, jet: null, level: parcel.level + 1 });
+      }
+    }
+    const along = add(v, hit.normal, -dot(v, hit.normal)), wide = parcel.d * now.spread * min(1.7, many ** .25);
+    const level = dot(hit.normal, down) < -.985;
+    if (hit.surface.plane && level) return pour(hit, t, kept, wide, along, now.long);
+    stains.push({ t, surface: hit.surface, point: hit.point, normal: hit.normal, along: hypot(...along) > 1e-6 ? unit(along) : null, radius: wide / 2, long: now.long, volume: kept, height: min(1.4 * kept / (PI / 4 * wide * wide * now.long), .5 * parcel.d), face: hit.face, weights: hit.weights });
+    // Enough of it in one place begins to run.
+    const cell = spot(hit.point), had = wet.get(cell) ?? 0, slope = hypot(...add(down, hit.normal, -dot(down, hit.normal)));
+    wet.set(cell, had + kept);
+    if (had + kept > holds(slope)) {
+      wet.set(cell, 0);
+      run(hit, had + kept, null, t);
+    }
+  }
+  // The most that stays on a slope by surface tension (Furmidge 1962, J Colloid Sci 17:309).
+  const holds = slope => slope < .02 || !pull ? Infinity : (fluid.tension * shape.holds / (cbrt(shape.share) * fluid.density * pull * slope)) ** 1.5 * shape.share;
+  const flat = 2 * sqrt(fluid.tension / (fluid.density * (pull || 9.81))) * sin(fluid.angle[0] * PI / 360);
+  const breadth = volume => max(cbrt(volume / shape.share) / 2, sqrt(volume / (PI * flat)));
+  // The height of a stream that carries `q` down a slope (Towell and Rothfeld 1966, AIChE J 12:972).
+  const streamHeight = (q, stiff, steep) => q > 0 ? (12 * stiff * viscosityAt(fluid, 20) * q * shape.slope / (fluid.density * pull * max(.1, steep))) ** .25 : 0;
+  function pour(hit, t, volume, wide, along, long) {
+    const near = pools.find(pool => pool.surface === hit.surface && hypot(...add(pool.point, hit.point, -1)) < breadth(pool.volume) + .3 * wide);
+    if (near) {
+      near.volume += volume;
+      near.grows.push([t, near.volume]);
+    } else pools.push({ t, surface: hit.surface, point: hit.point, normal: hit.normal, along: hypot(...along) > 1e-6 ? unit(along) : null, long, radius: wide / 2, volume, grows: [[t, volume]] });
+  }
+
+  const lanes = keyOf(seed, 900), grain = p => {
+    const [i, j, k] = p.map(x => Math.floor(x / .007)), f = p.map((x, m) => x / .007 - [i, j, k][m]);
+    let sum = 0;
+    for (let c = 0; c < 8; c++) {
+      const [a, b, d] = [c & 1, c >> 1 & 1, c >> 2];
+      sum += (draw(lanes, (i + a) * 73856093 ^ (j + b) * 19349663 ^ (k + d) * 83492791) - .5) * (a ? f[0] : 1 - f[0]) * (b ? f[1] : 1 - f[1]) * (d ? f[2] : 1 - f[2]);
+    }
+    return 1.6 * sum;
+  };
+  // Down the surface ---------------------------------------------------------
+  // The front of a run holds a drop. Gravity draws it on against its own
+  // viscosity, and it pays out a thin film behind it (Landau and Levich 1942;
+  // Podgorski et al. 2001, Phys Rev Lett 87:036102).
+  function run(contact, volume, feed, begins) {
+    if (runs.length > 60) return;
+    const found = { surface: contact.surface, feed, begins, points: [], normals: [], times: [], widths: [], heights: [], faces: [], weights: [] };
+    let { point, normal } = contact, t = begins, went = 0, way = null, over = 0, outward = contact.normal;
+    const note = (w, h) => {
+      found.points.push(point);
+      found.normals.push(normal);
+      found.times.push(t);
+      found.widths.push(w);
+      found.heights.push(h);
+      found.faces.push(contact.face);
+      found.weights.push(contact.weights);
+    };
+    runs.push(found);
+    for (let i = 0; i < 900 && t < end; i++) {
+      const slope = add(down, normal, -dot(down, normal)), steep = hypot(...slope), limit = holds(steep);
+      // Blood that has begun to clot is thicker.
+      const stiff = fluid.thicken?.(t - begins) ?? 1;
+      let w = cbrt(volume / shape.share), h = w * shape.slope;
+      if (volume <= limit) {
+        if (!feed || t - start > duration) {
+          note(w, h);
+          break;
+        }
+        const q = feed(t - start);
+        if (!i || !found.points.length) note(w, h);
+        t += .01;
+        volume += q * .01;
+        continue;
+      }
+      if (dot(normal, down) > .5 && volume > hanging * w) {
+        // It hangs under an edge and falls.
+        const falls = hanging * w * 1.05;
+        volume -= falls;
+        if (parcels.length < 4 * most) {
+          events.push({ t, kind: 'drip', surface: contact.surface.name, point, volume: falls });
+          fly({ born: t, p: add(point, normal, .5 * cbrt(6 * falls / PI)), v: add([0, 0, 0], down, .02), d: cbrt(6 * falls / PI), volume: falls, jet: null, level: 0, hung: true });
+        }
+        note(w, h);
+        if (feed) {
+          t += .02;
+          volume += feed(t - start) * .02;
+        }
+        // Under an edge the rest waits for more.
+        if (volume < hanging * w) {
+          if (!feed) break;
+          const q = feed(t - start);
+          if (!(q > 0) || t - start > duration) break;
+          t += (hanging * w * 1.02 - volume) / q;
+          volume = hanging * w * 1.02;
+        }
+        continue;
+      }
+      const net = fluid.density * pull * steep * (1 - limit / volume);
+      let pace = .02;
+      for (let k = 0; k < 6; k++) pace = .5 * pace + .5 * min(.3, net * h * h / (60 * stiff * viscosityAt(fluid, 3 * pace / h)));
+      if (pace < 2e-5) {
+        note(w, h);
+        break;
+      }
+      const film = min(.35 * h, 1.34 * h * (stiff * viscosityAt(fluid, 3 * pace / h) * pace / fluid.tension) ** (2 / 3) + 1.2e-5), step = 8e-4;
+      note(w, max(film, 1.5e-5));
+      // Skin is no glass: small pores and hairs turn it aside, every run at the same place in the same way.
+      const lane = grain(point), straight = unit(slope), side = [normal[1] * straight[2] - normal[2] * straight[1], normal[2] * straight[0] - normal[0] * straight[2], normal[0] * straight[1] - normal[1] * straight[0]];
+      const goal = unit(add(straight, side, (contact.surface.plane ? .3 : .75) * lane));
+      way = way ? unit(add(goal, way, .8)) : goal;
+      const ahead = add(point, way, step);
+      outward = unit(add(outward, normal, .12));
+      let on = contact.surface.cast(add(ahead, outward, .003), add(ahead, outward, -.0022)) ?? (over ? null : contact.surface.closest(ahead, .0022));
+      if (on && dot(on.normal, outward) < .1) on = null;
+      // A film spans a narrow gap, such as the one between the lips.
+      over = on ? 0 : over + 1;
+      if (over > 6) break;
+      on ??= { ...contact, point: ahead, normal: outward };
+      const took = max(step / pace, 1e-4);
+      // What flows on behind the front never reaches it.
+      const q = feed && t - start < duration ? feed(t - start) : 0, wake = streamHeight(q, stiff, steep);
+      volume += q * took - max(.7 * w * film, .6 * wake * wake / shape.slope) * step;
+      t += took;
+      went += step;
+      contact = { ...on, surface: contact.surface };
+      ({ point, normal } = on);
+      if (volume <= 0) break;
+    }
+  }
+
+  if (seep) {
+    const place = at(from, 0), found = surfaces.map(surface => surface.closest(place, .03)).filter(Boolean).sort((a, b) => hypot(...add(a.point, place, -1)) - hypot(...add(b.point, place, -1)))[0];
+    if (!found) throw new RangeError('A fluid that seeps needs a surface within 3 cm of `at`');
+    run(found, 1e-12, rate, start);
+  } else release();
+  events.push(...cues.map(cue => ({ ...cue })));
+  events.sort((a, b) => a.t - b.t);
+  return { fluid, start, duration, end, diameter, shape, flat, seep, rate, parcels, events, stains, runs, pools, breadth, streamHeight };
+}
+
+/** Where a parcel is at a second, or null outside of its flight. Also how fast it goes. */
+export function flightAt(parcel, t) {
+  if (t < parcel.born || t >= parcel.ends) return null;
+  const { path } = parcel, last = path.length / 3 - 1, x = (t - parcel.born) / STEP, i = min(last - 1, Math.floor(x)), short = i === last - 1 && parcel.rest ? (parcel.ends - parcel.born) / STEP - i : 1, f = min(1, (x - i) / max(short, 1e-6));
+  if (i < 0) return { point: [path[0], path[1], path[2]], velocity: [0, 0, 0] };
+  const p = k => path[3 * i + k] + f * (path[3 * i + 3 + k] - path[3 * i + k]);
+  return { point: [p(0), p(1), p(2)], velocity: [0, 1, 2].map(k => (path[3 * i + 3 + k] - path[3 * i + k]) / (STEP * max(short, 1e-6))) };
+}
+
+/**
+ * What flies at a second: loose `drops` with their `point`, `velocity` and
+ * `diameter`, and `threads`, the parts of a jet that still hang together, as lists of `{ point, radius }`.
+ * On a thread the waves of its breakup grow, and a liquid that stretches keeps its beads strung together for a while.
+ */
+export function sampleFluid(plan, t) {
+  const drops = [], threads = [];
+  let thread = null, before = null;
+  const close = () => {
+    if (thread?.length > 1) threads.push(thread);
+    thread = before = null;
+  };
+  for (const parcel of plan.parcels) {
+    const now = flightAt(parcel, t), { jet } = parcel;
+    if (!now) {
+      if (jet) close();
+      continue;
+    }
+    const age = t - parcel.born, strung = jet && jet.intact + 9 * plan.fluid.relax;
+    if (!jet || age > strung) {
+      if (jet) close();
+      // A drop fresh from a break rings for a while between long and flat (Rayleigh 1879).
+      const beat = sqrt(64 * plan.fluid.tension / (plan.fluid.density * parcel.d ** 3)), since = age - (strung || 0);
+      drops.push({ point: now.point, velocity: now.velocity, diameter: parcel.d, ring: .22 * exp(-since * beat * .06) * cos(beat * since) });
+      continue;
+    }
+    const wave = min(1, exp((age - jet.intact) * jet.growth)), pulled = age > jet.intact ? exp(-(age - jet.intact) / (3 * max(plan.fluid.relax, 1e-4))) : 1;
+    const bead = .5 * jet.thick + wave * (.5 * parcel.d - .5 * jet.thick);
+    if (before) {
+      const gap = add(now.point, before.point, -1), far = hypot(...gap), full = 1.6 * jet.wave * max(1, jet.merge);
+      // Parcels too far apart were never one thread.
+      if (far > 2.2 * full) close();
+      else {
+        const neck = max(.5 * jet.thick * (1 - wave), .3 * jet.thick * pulled * (wave > .97 ? 1 : 0)), thin = min(1, sqrt(jet.wave * jet.merge / max(far, 1e-6)));
+        if (neck * thin < 2e-5) close();
+        else thread.push({ point: add(before.point, gap, .5), radius: neck * thin, age });
+      }
+    }
+    thread ??= [];
+    thread.push({ point: now.point, radius: bead, age });
+    before = now;
+  }
+  close();
+  return { drops, threads };
+}
+
+/**
+ * The wet film on the surfaces at a second, as pieces with a `radius` across and a
+ * `height`: `{ surface, from, to, normal, radius, height, age }`. Neighbours overlap into one film.
+ */
+export function sampleFilm(plan, t) {
+  const pieces = [], { fluid, shape } = plan;
+  for (const stain of plan.stains) if (t >= stain.t) {
+    const age = t - stain.t, grown = min(1, .3 + age / .004), half = stain.radius * (stain.long - 1), from = stain.along && half > 1e-5 ? add(stain.point, stain.along, -half * .4) : stain.point, to = stain.along && half > 1e-5 ? add(stain.point, stain.along, half * 1.6) : stain.point;
+    pieces.push({ surface: stain.surface, from, to, normal: stain.normal, radius: stain.radius * grown, height: stain.height, age });
+  }
+  const lying = [];
+  for (const pool of plan.pools) if (t >= pool.t) {
+    let volume = 0, since = pool.t;
+    for (const [when, much] of pool.grows) if (when <= t) [volume, since] = [much, when];
+    const radius = max(pool.radius, plan.breadth(volume));
+    // A pool that has grown over a smaller one has taken it in.
+    if (lying.some(big => big.surface === pool.surface && big.radius > radius && hypot(...add(big.point, pool.point, -1)) < .9 * big.radius)) continue;
+    lying.push({ surface: pool.surface, point: pool.point, radius });
+    const half = volume === pool.grows[0][1] && pool.along ? pool.radius * (pool.long - 1) : 0;
+    pieces.push({ surface: pool.surface, from: half ? add(pool.point, pool.along, -.4 * half) : pool.point, to: half ? add(pool.point, pool.along, 1.6 * half) : pool.point, normal: pool.normal, radius: radius * min(1, .3 + (t - pool.t) / .004), height: min(plan.flat, 1.5 * volume / (PI * radius * radius)), age: t - since, pool: true });
+  }
+  for (const run of plan.runs) {
+    const { points, times, widths, heights, normals, feed, begins } = run;
+    let head = -1;
+    while (head + 1 < times.length && times[head + 1] <= t) head++;
+    for (let i = 0; i <= head; i++) {
+      // The front is a full drop; behind it stays the film and what still flows.
+      const back = min(1, (head - i) * 8e-4 / max(widths[head], 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
+      const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7), lies = max(heights[i], flows), full = widths[i] * shape.slope, k = sqrt(max(0, 1 - back * back));
+      const trail = max(.42 * widths[i], min(widths[i], flows / shape.slope));
+      pieces.push({ surface: run.surface, from: points[i], to: points[min(head, i + 1)], normal: normals[i], radius: .5 * (trail + (widths[head] - trail) * k), height: max(lies, k * full), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+    }
+  }
+  return pieces;
+}
+
+const CALL = { impact: 'onFluidImpact', splash: 'onSplash', drip: 'onDrip', breath: 'onExertionBreath', sound: 'onSound', gas: 'onGas' };
+/**
+ * Hand every event after `from` and up to `to` to its callback: `onFluidImpact`, `onSplash`, `onDrip`,
+ * `onExertionBreath`, `onSound` and `onGas` of a reflex, and `onEvent` for each of them. The plan keeps no memory of what it has told, so a jump back tells it again.
+ */
+export function playFluidEvents(plan, from, to, callbacks = {}) {
+  let told = 0;
+  for (const event of plan.events) {
+    if (event.t > to) break;
+    if (event.t <= from) continue;
+    callbacks[CALL[event.kind]]?.(event);
+    callbacks.onEvent?.(event);
+    told++;
+  }
+  return told;
+}
+
+/**
+ * A thread of drool between a lip and the drop that hangs from it. It sinks under
+ * its weight, thins as a stretched polymer does, by a third of its relaxation rate
+ * (Anna and McKinley 2001, J Rheol 45:115), and tears. `grow` seconds go by until the drop is full.
+ */
+export function sampleStrand(given, { at: from, volume = 3e-8, t, grow = 4, gravity = GRAVITY, longest = .18 }) {
+  const fluid = readFluid(given), down = unit(gravity), full = min(1, max(0, t / grow)), much = volume * full, d = cbrt(6 * much / PI), first = .55 * cbrt(6 * volume / PI);
+  if (!(t > 0)) return { broken: false, drop: null, thread: [] };
+  // It creeps while the drop fills, then gives way faster and faster.
+  const loose = max(0, t - .7 * grow), creep = first * .25 * full, stretch = 1.5 * fluid.relax * 14, long = min(longest, creep + .004 * (exp(loose / stretch) - 1)), thick = first * .5 * exp(-loose / (3 * fluid.relax * 14)), broken = thick < 2.5e-5 || long >= longest;
+  const length = long + .5 * d, thread = [];
+  if (!broken) for (let i = 0; i <= 14; i++) {
+    const s = i / 14;
+    thread.push({ point: add(from, down, s * length), radius: max(thick, .5 * first * exp(-s * length / (.35 * first)), i === 14 ? 0 : .42 * d * exp(-(1 - s) * length / (.3 * d + 1e-6))), age: t });
+  }
+  return { broken, length, drop: { point: add(from, down, length), diameter: d }, thread };
+}

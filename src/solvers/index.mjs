@@ -84,3 +84,7 @@ export { planDrive, readVehicle, sampleDrive, samplePath } from './drive.mjs';
 export { fitDriver, poseDriver, evaluateDrive, checkDriver } from './drive-body.mjs';
 export { findWay } from './drive-route.mjs';
 export { bodyCapsules } from './body-capsules.mjs';
+export { FLUIDS, describeImpact, describeJet, flightAt, planFluid, playFluidEvents, readFluid, sampleFilm, sampleFluid, sampleStrand, viscosityAt } from './biofluids.mjs';
+export { meshSurface, planeSurface } from './fluid-surface.mjs';
+export { createFluidMesh, figureSurface } from './fluid-mesh.mjs';
+export { BLEEDS, arterialPressure, bloodLook, bloodOf, bloodStage, bruiseAbsorption, bruisePigments, planBleeding, woundFlow, woundStage } from './bleeding.mjs';
