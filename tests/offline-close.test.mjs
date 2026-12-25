@@ -20,16 +20,16 @@ import fabric, film
 
 random = np.random.default_rng(1)
 
-def ball(radius, rows=40, round_=80):
-    a, h = np.meshgrid(np.linspace(-np.pi, np.pi, round_+1), np.linspace(-1.45, 1.45, rows))
+def belt(rows=40, round_=80):
+    a, h = np.meshgrid(np.linspace(-np.pi, np.pi, round_+1), np.linspace(-.5, .5, rows))
     a, h = a.ravel(), h.ravel()
     normal = np.stack((np.sin(a)*np.cos(h), -np.cos(a)*np.cos(h), np.sin(h)), 1)
     i = (np.arange(rows-1)[:, None]*(round_+1)+np.arange(round_)).ravel()
     n = round_+1
     return a, h, normal, np.concatenate((np.stack((i, i+1, i+n+1), 1), np.stack((i, i+n+1, i+n), 1)))
 
-# Lines level and upright on a ball, each vertex with a sign of its own.
-a, h, normal, faces = ball(.1)
+# Lines level and upright on the belt of a ball, each vertex with a sign of its own.
+a, h, normal, faces = belt()
 sign = random.choice([-1, 1], (2, len(a), 1))
 level = np.stack((np.cos(a), 0*a, np.sin(a)*-1), 1)  # As exported, with y up.
 steep = np.stack((-np.sin(a)*np.sin(h), np.cos(h), -np.cos(a)*np.sin(h)), 1)
