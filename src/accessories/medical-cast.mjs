@@ -182,7 +182,7 @@ function form(context, frame) {
   const at = k => low + floor(k / around) * spacing, thick = (t, name) => lerp(room.forearm[name], room.hand[name], step(t, -10, 32));
   // Padding evens out the arm. The wall never comes closer to it than half of that.
   // Bent fingers spread the edge of the hand, so there is more on that side.
-  const pad = k => thick(at(k), 'padding') + step(at(k), 10, 38) * (.7 + 1.9 * sqrt(max(0, -sin(tau * (k % around) / around))));
+  const pad = k => thick(at(k), 'padding') + step(at(k), 10, 38) * 2.6 * sqrt(max(0, -sin(tau * (k % around) / around)));
   let inner = blur(arm, Float64Array.from(skin, (r, k) => r + pad(k)), 10);
   for (let pass = 0; pass < 6; pass++) inner = blur(arm, Float64Array.from(inner, (r, k) => max(r, skin[k] + .72 * pad(k))), 3);
   // The hand carries the cast as far as it carries the skin, without the fingers.
