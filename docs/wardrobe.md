@@ -50,7 +50,7 @@ With [`pregnancy`](../CONTRACT.md) in the recipe, clothes get room for the belly
 | Tops and dresses | `'ruched'` gathers the side seams, `'relaxed'` falls looser, `'empire'` falls from above the belly | Depends on the cut |
 | Outerwear and `cardigan` | `'open'` parts the fronts over the belly and shows the top beneath, `'relaxed'` keeps them closed with more room | `'relaxed'`, from 24 weeks `'open'` |
 
-`'none'` keeps the usual cut, still clear of the belly. `jacket` and `dinner_jacket` stay closed. An open coat takes the colour of the top or dress in the recipe for what it shows. From 18 weeks the waist seam of `shift_dress` lies above the belly.
+`'none'` keeps the usual cut, still clear of the belly. `jacket` and `dinner_jacket` stay closed. An open coat takes the colour of the top or dress in the recipe for what it shows. From 18 weeks the waist seam of `shift_dress` lies above the belly. The [sewn `oxford_shirt`](#the-shirt-sewn-for-the-body) is laid over the belly with more width and a longer front. With `'ruched'` or `'empire'` the figure wears the shirt drawn on the body instead.
 
 ### Foundation pieces
 
@@ -84,6 +84,14 @@ Fabric controls both the finish and the mechanics. For example, the linen hangs 
 The Oxford, camp and western shirts, cardigan, denim and field jackets, wide-leg trousers, cargo trousers and rear of the jeans have open pocket bags with sewn returns. Other welt and flap details can be decorative. Pocket openings follow the fabric during posing. Loose objects in the bags are not simulated.
 
 The front pockets of jeans, chinos, pleated and cargo trousers, joggers and Bermuda shorts, the side pockets of the peacoat and blazer and the pouch of the hoodie take [the wearer’s hands](solvers.md#hands-in-pockets). They open when a hand goes in and lie flat otherwise.
+
+### The shirt sewn for the body
+
+Each base brings an Oxford shirt with it. Its flat pattern was cut to measure, sewn together piece by piece and simulated on the standing body, so it hangs from the shoulders with the folds that its seams, collar and buttons give it. `oxford_shirt` wears it buttoned at the levels `live`, `preview`, `still` and `film`. A few steps move it with the joints: the armhole lifts the side when an arm goes up, the elbow gathers the sleeve in its crook, a bent hand pushes its cuff up, and the hem rests on the trousers, rides up on the wrist of a hand in a pocket and goes under the thighs of someone seated.
+
+The shirt was cut for the plain body. On every other build, age or set of proportions it is refitted once, while the figure is made: its threads get the length that the pattern would give them on that body, and it stays clear of the skin and the trousers. Its folds stay those of the plain body. This takes about a tenth of a second, in steps that `prepareHuman` spreads over the frames of a page.
+
+It lies in a scene named `clothes` beside the figure in the GLB, so other viewers show the figure without it. Pass the whole result of `loadHuman` or `GLTFLoader` to `assembleHuman`. With `gltf.scene` alone, with an open collar, over a watch and at the level `crowd`, the Oxford is tailored on the figure like the other shirts. A coat draws its own shirt front and cuffs.
 
 ### Animation
 

@@ -24,11 +24,11 @@ Measure the legs at playback scale, once. The weight then moves from leg to leg 
 
 - `restlessness` sets how often the stance changes. 1 is once every 20 s, the default 1.8 once every 11 s, 8 the most, and 0 keeps one stance. With `standing` the default is 1.2, and the hips drop further. The rate is an animation choice for short shots: people left standing shift sideways only every few minutes.
 - `habit` gives the figure a favourite leg, from −1 (right) to 1 (left). It puts less weight on the other one, or none at the ends of the range. Pass `recipe.asymmetry.stance`; the default 0 favours neither.
-- `lean: seconds => ({ x, z })` moves the weight when you want it, such as towards a partner on taking the floor. It is in metres in the figure’s own directions (x to its left, z forward) and adds to the shifts. The soles stay planted, and chest and head follow the hips. Ease it over about a second. 1 to 2.5 cm forward or 2 to 4 cm sideways reads as a shift; more than about 5 cm is held back.
+- `lean: seconds => ({ x, z, load })` moves the weight when you want it, such as towards a partner on taking the floor. It is in metres in the figure’s own directions (x to its left, z forward) and adds to the shifts. The soles stay planted, and chest and head follow the hips. Ease it over about a second. 1 to 2.5 cm forward or 2 to 4 cm sideways reads as a shift; more than about 5 cm is held back. `load` is the same as a share of the weight, from 1 all to the left to -1.
 - `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
-- Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
+- Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this. For a wrist target on a joint, such as a touch, it needs `legs` from `measureLegs` or a `standing` plan.
 - An arm with shoulder, elbow or wrist controls holds its pose. When it is raised, the hand wanders by just under a centimetre, as nobody holds an arm quite still. `unsteadiness` scales this (default 1). Set it to 0 for a hand posed on a table or a rail. Seated and kneeling arms stay where they rest.
-- Use `stance: false` when something else places the feet, or let a mixer [hand over from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
+- Use `stance: false` when something else places the feet, or let the figure [arrive from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
 `idle.noteInteraction(seconds)` fades out glances within half a second and posture changes within two during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
 
@@ -50,20 +50,20 @@ The same seed always stands the same way: how far apart the feet are, how much t
 | Use | Hands | Picked |
 | --- | --- | --- |
 | `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often |
-| `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag or a wrap dress |
+| `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag |
 | `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
 | `behind` | The same behind the back | Only by name |
-| `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
+| `pocket` | One hand in the outermost [pocket](solvers.md#hands-in-pockets) on its side | With a pocket in reach, most often in trousers |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
 
-The seed also picks which arm is on top and how long it takes. One arm leads and the other follows, the upper back rounds as the arms fold, and now and then the hands shift a little. People whose arms do not reach round them do something else instead.
+The seed also picks which arm is on top and how long it takes. The trunk gives first, then one arm goes and the other starts before it has arrived. The upper back rounds, the shoulders close round what the hands have found, and a breath out lets them sink. Just before the arms set out, some of the weight goes over towards the other leg, and it stays there for the next few seconds. To unfold, both forearms drop at once and swing apart, sooner than they came together, then on past where they hang and back. Meanwhile the figure looks somewhere else, eyes first. People whose arms do not reach round them do something else instead.
 
 The arms hang, take up the first use for about half a minute, hang again, and so on. Seeds start at different points, so a row of people does different things. `createIdleLife({ standing, way: 1 })` stays with the first use, `way: 0` lets the arms hang.
 
 For a phone in the hand, give the plan to the phone: [`createPhoneInteraction(human, phone, { seed: 12, standing })`](phones.md). It holds the phone, looks at it and stands the same way.
 
-The hands hold on while the figure breathes and shifts its weight. Once a mixer needs an arm, or the feet, they let go by themselves over about half a second. Fingers come along in the pose as `fingers`.
+The hands hold on while the figure breathes and shifts its weight. Once a [mixer](#share-the-figure-between-layers) needs an arm, or the feet, they let go by themselves in about a second. With a claim made ahead of time they start early, so the arm is free when the claim has faded in. In a live session they start with the claim, and a reach waits until its hand is clear of the other arm, out from behind the back or out of the pocket. A wrist target or arm controls in the pose itself take the arm as far as the target's `weight` or `armShare` says, so fade those in. Fingers come along in the pose as `fingers`.
 
 ### On a ramp, a kerb or a stair
 
@@ -103,7 +103,7 @@ function draw(seconds) {
 }
 ```
 
-`seat` is the height of the seat in metres. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
+`seat` is the height of the seat in metres above the floor, which lies at height 0. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
 
 | `hands` | | Picked |
 | --- | --- | --- |
@@ -143,7 +143,7 @@ import { createChannelMixer, createEmotionTimeline } from 'parametric-human/solv
 
 const mixer = createChannelMixer({ layers: {
   task: { priority: 1, wander: 1 },
-  speech: { priority: 2, undertone: .6 },
+  speech: { priority: 2, undertone: .2 },
   nods: { priority: 3, mode: 'add' },
 } });
 const moods = createEmotionTimeline({ seed: 12, initial: 'contentment' });
@@ -166,7 +166,7 @@ function draw(seconds) {
 - **Layers** return part of a [pose entry](../CONTRACT.md#pose-entries), as an object or as a function of time that runs only while the layer owns something. Placement on the support (`surfaceY`, `seat`, `base`, `scale`) belongs to the base pose, and a layer that sets it gets an error. `replace` layers take a channel over. `add` layers offset whatever is there: a nod also shows on a head that follows a target, and a beat on an arm that hangs freely. The higher `priority` wins, and of two equal claims the later one. A claim can set its own `priority`.
 - **Claims** name regions, single joints or expression targets. Fades start at `at` and `until`. Omit `until` and call `release(seconds)` when the end is not known yet. `weight: 0.8` lets a fifth of the mood show through. `fadeIn` and `fadeOut` override the defaults: `CHANNEL_REGIONS` lists the seconds for taking a region over, and letting go takes twice as long. An expression returns over 0.5 to 0.9 s.
 - **An owner speaks for its whole region.** Channels it leaves out go to rest, so pressed lips cannot leak into a spoken vowel. `root`, `blood`, `pupilSize` and `controls` keep their values unless the owner sets them.
-- **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. The smile fades to that share over the first 1.6 s, and `expr_smile_social_l` and `_r` give way further while the lips round, as in *oh*. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
+- **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. The smile fades to that share over the first 1.6 s, and `expr_smile_social_l` and `_r` give way further while the lips round, as in *oh*. For speech, .2 leaves the vowels their shape. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
 - **A held arm stays alive.** `wander` is the share of a raised arm’s natural unsteadiness that stays while the layer owns it. Set it on a layer or a claim. The default 0 keeps signs and contacts exact.
 - **Several gestures** can share a layer. List them in `layers: { task: { frames: ['point', 'wave'] } }`, pass both to `sample` and choose one with `claim('task', { frame: 'wave', … })`. Overlapping claims cross over.
 - **Hand-over** keeps position, speed and acceleration continuous, also when a claim is released during its own fade-in. Release a claim before it starts to cancel it. A free arm leaves its hang and returns to it without a jump. When a layer moves the head but not the gaze, the eyes stay on their target, up to a comfortable 20°.
@@ -192,6 +192,7 @@ Place targets of your own with `createChannelMixer({ regions: { glow: 'brows' } 
 A layer can own a hand and say where the wrist goes. Hips and chest counter the reach, and `planArmMotion` turns the mixed targets into [smooth arms](solvers.md#arms-in-motion):
 
 ```js
+import { Vector3 } from 'three';
 import { createHelperDriver } from 'parametric-human';
 import { planArmMotion } from 'parametric-human/solvers';
 
@@ -208,6 +209,18 @@ function draw(seconds) {
 }
 ```
 
+A hand to the ear, the cheek, the hair or the glasses belongs on the head. The head moves as the figure breathes, shifts its weight and leans into the reach, so a point in the room that was beside the ear can end up inside the neck, and the arm jumps. Give such a target `frame: 'head'`, with the place and the directions in the space of that joint:
+
+```js
+human.setPose({});
+human.root.updateMatrixWorld(true);
+const { head, eye_l } = human.bones, eye = eye_l.getWorldPosition(new Vector3());
+const inHead = head.matrixWorld.clone().invert(), turn = (x, y, z) => new Vector3(x, y, z).transformDirection(inHead).toArray();
+const ear = { frame: 'head', position: head.worldToLocal(new Vector3(.13, eye.y - .13, eye.z - .06)).toArray(), // the wrist
+  palmNormal: turn(-1, 0, .1), fingerDir: turn(-.15, 1, -.25) };
+layers.task.hands.hand_l = ear; // before planArmMotion
+```
+
 ### Record, seek and replay
 
 Claims and moods are kept as events in time. A frame depends on the events up to that moment and on nothing that was drawn before. Pass `seekable: true` to `createIdleLife` or `createPortraitAttention` to keep viewer events and interactions as well. Frames can then be drawn in any order, at any rate and on another machine.
@@ -218,34 +231,29 @@ In a live session, pass `live: true` to the mixer. A claim or release that arriv
 
 ### Arrive and stand
 
-A walk writes the skeleton after the pose bridge. Let it own everything from the feet to the head until its last step. Idle motion then takes over by itself: breath, sway and weight fade in over 1.2 s from the pose the walk ends in, upright on soft knees.
+Give the walk the stance it ends in. Its last two steps then land where that stance has its feet, one a little ahead of the other and both turned out, and the leg that likes to carry closes the walk.
 
 ```js
-import { createHelperDriver } from 'parametric-human';
-import { createChannelMixer, evaluateLocomotionPose, measureLegs, planFootsteps } from 'parametric-human/solvers';
+import { createArrival, planFootsteps, planStanding } from 'parametric-human/solvers';
 
-const driveHelpers = createHelperDriver(human);
-const { hips } = measureLegs(human.skeleton);
-const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 },
-  stanceWidth: hips.l[0] - hips.r[0], stepWidth: .12 }); // arrive with the feet where idle motion wants them
-const mark = { root: { x: 0, z: 4 }, surfaceY: 0 };
-const knees = {
-  hip_l: { raise: 6.1 }, hip_r: { raise: 6.1 },
-  knee_l: { flex: 11.9 }, knee_r: { flex: 11.9 },
-  ankle_l: { flex: -5.9 }, ankle_r: { flex: -5.9 },
-};
-const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
-mixer.claim('walk', { channels: ['root', 'torso', 'head'], at: 0, fadeIn: 0, until: route.duration });
-mixer.claim('walk', { channels: ['legs'], at: 0, fadeIn: 0, until: route.duration, fadeOut: .4 });
+const seed = 12, targetPos = { x: 0, z: 4 }, targetYaw = 0;
+const standing = planStanding(human, { seed });
+const route = planFootsteps({ skeleton: human.skeleton, targetPos, targetYaw, seed, standing });
+const arrival = createArrival(human, { route, seed });
 
 function draw(seconds) {
-  human.setPose(idle.sample(seconds, { pose: mark, mixer, layers: { walk: { root: mark.root, joints: knees } } }).pose);
-  if (seconds < route.duration) evaluateLocomotionPose(human.skeleton, route, seconds);
-  driveHelpers(); // createHelperDriver(human)
+  arrival.pose(seconds); // from the first step for as long as you like
 }
 ```
 
-The hips are still when `route.duration` ends. Where a walk ends [higher or lower](walking.md#ground), on a tread or a kerb, set `mark.root` to `route.targetPos` and `mark.surfaceY` to `route.steps.at(-1).to.rest.height`. Idle motion stands on level ground. Where the walk ends on a slope, on stones or with a shoe over the edge of a tread, hold its last pose instead: keep calling `evaluateLocomotionPose(human.skeleton, route, route.duration)`. For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
+Hips, trunk and arms go over into the stance from the moment the braking foot is down (`arrival.start`) until about a second and a half after the last footfall (`arrival.end`). The weight comes to rest on the favourite leg and the hands set out for what they do while the last foot still lands, so nothing starts a second time.
+
+- `pose(seconds, state)` writes the whole figure, helper joints included. `state` is what `createIdleLife`’s `sample` takes, such as a face, and it returns the same result.
+- `createArrival` takes the options of `createIdleLife` as well. The idle motion it runs on is `arrival.idle`, for `setViewer` and `noteInteraction`.
+- On a slope, a kerb or a stair, give `planStanding` and `planFootsteps` the same `ground`, and `planStanding` the place where the walk ends: `mark: { root: { ...targetPos, yaw: -targetYaw }, surfaceY }`, with the height of the ground there. A walk counts right turns as positive, a pose left ones. The hips come down for the lower foot all through its step.
+- It works for a few steps, a step aside and a turn on the spot as well.
+
+A walk without a stance ends with both feet side by side. Hold its last pose with `evaluateLocomotionPose(human.skeleton, route, route.duration)`.
 
 ## Natural variability
 
@@ -316,7 +324,7 @@ function cameraChanged(seconds, camera) {
 A glance starts after 0.8–1.25 seconds of stillness, within 0.35–3.5 m, ±58° yaw and −31° to +34° pitch. The eyes lead the turn, followed by a nod and a look away. Motion releases the glance. Call `idle.setViewer(seconds, null)` when the viewer leaves.
 
 - `createPortraitAttention({ seed })` exposes `setViewer`, `sample(seconds)` and `reset()` for custom rigs. Samples include `phase` (`rest`, `turn`, `hold`, `away`, `release`), `weight`, `head`, `eyes`, `blink` and `smile`. Angles already include the fade. `createIdleLife` also compensates for spine, neck and head rotation.
-- `sampleEyeLife(seconds, { seed, blinkRateScale })` returns `{ eyes, blink }` with saccades, slow drift and occasional double blinks. `blinkRateScale` controls spontaneous blink frequency independently of fixation timing (default 1, off at 0). A facial score overrides the idle sampler’s rate.
+- `sampleEyeLife(seconds, { seed, blinkRateScale, roam })` returns `{ eyes, blink }` with saccades, slow drift and occasional double blinks. By default the look keeps to one point, as for a portrait. `roam: 1` lets it go to a new place every second or two, 3.4° from the last one on average; people looking at a scene make steps of 2–4° (Henderson and Hollingworth 1998). `createIdleLife` does so with a `standing` plan, between glances at the viewer. `blinkRateScale` controls spontaneous blink frequency independently of fixation timing (default 1, off at 0). A facial score overrides the idle sampler’s rate.
 - Both controllers allow seeking after the latest event. To seek earlier, pass `seekable: true` or call `reset()` and replay events in order.
 
 For convergence on a world point, set `pose.gaze` to preserve the bridge’s head aim. Explicit `pose.eyes` also overrides generated eye angles. [Rotation limits](../CONTRACT.md#head-aim-and-eye-gaze) still apply.

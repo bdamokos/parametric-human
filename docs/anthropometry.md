@@ -147,32 +147,32 @@ The yardstick is the difference that ANSUR II allowed between two trained observ
 
 | Dimension | Survey tolerance | Mean difference | Median distance | 95% within |
 | --- | ---: | ---: | ---: | ---: |
-| stature | 6 | 0 | 2 | 8 |
-| sittingHeight | 6 | 3 | 3 | 13 |
+| stature | 6 | 0 | 2 | 7 |
+| sittingHeight | 6 | 5 | 4 | 14 |
 | eyeHeightSitting | 8 | -1 | 4 | 11 |
-| elbowRestHeight | 10 | -20 | 21 | 37 |
-| thighClearance | 3 | 6 | 5 | 19 |
-| poplitealHeight | 6 | 6 | 6 | 15 |
-| kneeHeightSitting | 2 | -3 | 4 | 13 |
-| buttockKneeLength | 6 | -3 | 4 | 15 |
-| buttockPoplitealLength | 7 | 6 | 8 | 22 |
-| hipBreadthSitting | 6 | -10 | 10 | 27 |
-| hipBreadth | 6 | 23 | 22 | 46 |
-| bideltoidBreadth | 8 | -2 | 4 | 10 |
-| biacromialBreadth | 8 | 12 | 13 | 44 |
-| elbowToElbowBreadth | 17 | -8 | 18 | 53 |
-| abdominalDepthSitting | 10 | 1 | 8 | 26 |
-| thumbTipReach | 20 | -19 | 20 | 41 |
-| overheadReachSitting | 20 | 3 | 22 | 55 |
-| forearmHandLength | 4 | 11 | 12 | 19 |
-| shoulderElbowLength | 6 | 13 | 14 | 28 |
-| span | 10 | 3 | 12 | 36 |
-| acromialHeight | 7 | -3 | 8 | 20 |
-| crotchHeight | 10 | -11 | 13 | 34 |
-| chestCircumference | 14 | 1 | 5 | 16 |
-| waistCircumference | 12 | -3 | 4 | 17 |
-| hipCircumference | 12 | -3 | 8 | 23 |
-| thighCircumference | 6 | -5 | 7 | 26 |
+| elbowRestHeight | 10 | -17 | 17 | 29 |
+| thighClearance | 3 | 6 | 6 | 19 |
+| poplitealHeight | 6 | 5 | 6 | 15 |
+| kneeHeightSitting | 2 | -3 | 4 | 12 |
+| buttockKneeLength | 6 | -3 | 4 | 16 |
+| buttockPoplitealLength | 7 | 6 | 8 | 23 |
+| hipBreadthSitting | 6 | -9 | 12 | 26 |
+| hipBreadth | 6 | 23 | 23 | 45 |
+| bideltoidBreadth | 8 | -2 | 4 | 9 |
+| biacromialBreadth | 8 | 13 | 13 | 46 |
+| elbowToElbowBreadth | 17 | -6 | 17 | 50 |
+| abdominalDepthSitting | 10 | 2 | 8 | 25 |
+| thumbTipReach | 20 | -18 | 18 | 41 |
+| overheadReachSitting | 20 | 0 | 20 | 57 |
+| forearmHandLength | 4 | 15 | 15 | 23 |
+| shoulderElbowLength | 6 | 13 | 13 | 29 |
+| span | 10 | -6 | 12 | 38 |
+| acromialHeight | 7 | -1 | 7 | 19 |
+| crotchHeight | 10 | -14 | 15 | 35 |
+| chestCircumference | 14 | 2 | 6 | 15 |
+| waistCircumference | 12 | -3 | 4 | 13 |
+| hipCircumference | 12 | -1 | 8 | 19 |
+| thighCircumference | 6 | -5 | 8 | 25 |
 | footLength | 3 | 0 | 0 | 1 |
 | handLength | 3 | -6 | 6 | 11 |
 | headCircumference | 3 | 0 | 0 | 1 |
@@ -184,7 +184,7 @@ Reproduce it, with all dimensions, with `HUMAN_BASES=build node scripts/anthropo
 What stays out of reach:
 
 - **Hip width** is 23 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
-- **Thumb-tip reach** runs 19 mm short on average, and more for the longest reaches. Put it in `first` when it matters.
+- **Thumb-tip reach** runs 18 mm short on average, and more for the longest reaches. Put it in `first` when it matters.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
 - **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
 - **Posture.** Everyone stands as straight as their [age](ageing.md) allows, as people do when they are measured. Nobody slumps.
@@ -192,7 +192,7 @@ What stays out of reach:
 
 ## Hair, skin and faces
 
-`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, [fingernails](hands.md#nails), everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
 
 Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
 
@@ -212,7 +212,7 @@ definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } 
 
 The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group. A field you leave out takes the share of the whole world.
 
-Beards, glasses and bags are as common as people were counted with them:
+Beards, glasses and bags are as common as people were counted with them, and painted nails as common as we think:
 
 | | Share | From |
 | --- | --- | --- |
@@ -220,6 +220,35 @@ Beards, glasses and bags are as common as people were counted with them:
 | Styles among them | 29–45% stubble, 36–44% short beard, 9–12% full beard, 6–8% goatee, 2–13% moustache | The same surveys by age. The split into short and full beards is our estimate |
 | Glasses worn in the street | 19% at 25, 25% at 37, 32% at 52, 55% from 66 | Owners by age and the 58% of them who wear glasses all day, from [Allensbach, Germany 2024](https://www.zva.de/wp-content/uploads/ZVA-Brillenstudie-2024.pdf). How that part changes with age is our estimate |
 | Bag on a strap | 33% of women, 19% of men, backpacks more often when young | 3,060 people counted in Philadelphia by [Wolf and Badler (2015)](https://doi.org/10.1162/PRES_a_00230). We hang every third handbag across the body and leave out those in the hand |
+| Polish or gel on the fingernails | 34% of women at 25, 20% from 70, 1% of men | Our estimate, as surveys ask who uses polish and not who has it on |
+
+### Vaccination scars
+
+The vaccines against tuberculosis (BCG) and smallpox leave a scar on the upper arm, and whether somebody has one depends on where and when they grew up. People sampled from a [country](#choosing-people) carry `grewUpIn`, its ISO 3166 code, and `appearanceOf` draws their scars by the year they were born. Skin tone and looks never decide who has one. For somebody who moved, set the country of their childhood:
+
+```js
+const [guest] = samplePeople({ population: countries.BEL, age: 62 });
+appearanceOf({ ...guest, grewUpIn: 'BRA' }, { year: 2026 }).skin.marks;
+```
+
+`year` is the year in which the person has their `age`, 2026 by default. [`childRecipe`](children.md) takes the same two values. Groups such as `'europe'` name no country, so their people have no such scars unless you set `grewUpIn`.
+
+```js
+import { vaccineCountries, vaccineScarRates } from 'parametric-human/population/bodies';
+
+vaccineScarRates({ country: 'GBR', born: 1964 }); // { bcg_scar: .6, bcg_multipuncture_scar: 0, smallpox_scar: .48 }
+vaccineScarRates({ country: 'USA', born: 1980 }); // all 0
+vaccineScarRates({ country: 'JPN', born: 1960 }); // null for each: nobody counted them
+```
+
+`null` means that we found no count, and nobody gets that scar. `vaccineCountries` lists the 48 countries with at least one share. Nobody born after a country stopped vaccinating against smallpox has its scar. The [marks](skin.md#marks-and-conditions) are `bcg_scar`, `bcg_multipuncture_scar` from the stamp of Japan, Korea and, until 2000, South Africa, and `smallpox_scar`. Rarely a BCG scar has grown to a keloid.
+
+| | From |
+| --- | --- |
+| Who was offered BCG, and when | [Zwerling et al. 2011](https://doi.org/10.1371/journal.pmed.1001012), [Lancione et al. 2022](https://doi.org/10.1136/bmjgh-2021-007462) |
+| Share of children with BCG since 1980 | [WHO/UNICEF estimates](https://ourworldindata.org/grapher/bcg-immunization-coverage-for-tb-among-1-year-olds), rounded. Children born before the first count get its share |
+| Smallpox vaccination: last year and share | [Taube et al. 2023](https://doi.org/10.1016/S1473-3099(22)00664-8), only where a country was counted itself |
+| Share of the vaccinated who keep a scar | 80% for both. BCG leaves one on 91% of infants after a year ([Jensen et al. 2021](https://doi.org/10.1016/j.heliyon.2020.e05757)) and 76% of adults ([Villanueva et al. 2023](https://doi.org/10.1016/j.heliyon.2023.e15241)). For smallpox it is our estimate |
 
 The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 

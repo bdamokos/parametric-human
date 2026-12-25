@@ -59,10 +59,9 @@ function touch(points, rest, foot, ground, height, ankle) {
     if (h - height <= .07) gap = Math.min(gap, p.y - h);
     return { p, h };
   });
-  // Once the heel is well up, toes that roll off over an edge lie on it with the
-  // skin between two points: find it. It is up to half a millimetre rounder than
-  // a straight line.
-  if (foot.pitch > -.3) return gap === Infinity ? 0 : clamp(-gap, -.05, .05);
+  // Where a sole straddles a step edge, the contact runs along the underside
+  // between two grid points as the shoe rolls off it. Find that crossing at
+  // every pitch, not only once the heel is well up.
   const p = new Vector3();
   points.forEach((q, i) => {
     const a = at[i], b = at[q.behind];

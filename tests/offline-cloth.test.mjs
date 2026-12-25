@@ -53,7 +53,11 @@ covered = [sheet.ray_cast(p.tolist(), (p*(1, 1, 0)).tolist())[0] is not None for
 reach = np.hypot(x[:, 0], x[:, 1])
 # A shirt front over trousers, all of it under a coat that covers more of the shirt.
 layers = cloth.outwards(dict(coat=tube(.19, .4, 1), shirt=tube(.17, .6, .8, -.8, 1.6), trousers=tube(.15, 0, 1)))
-result = dict(layers=layers, stretch=float(np.median(length(x)/length(coat['cut']))), inside=float(reach.min()), folds=float(np.ptp(reach[(x[:, 2] > .3) & (x[:, 2] < .7)])),
+# The strip that shows between the fronts, which follows the legs like the coat.
+strip = {**part('open coat', 'oxford', tube(.17, .4, .9, -.8, 1.6), 1.08), 'structured': True, 'beneath': True}
+laid = strip['position'].copy()
+cloth.hang([strip], (pillar[0], pillar[2]), steps=10)
+result = dict(layers=layers, strip=float(np.abs(strip['position']-laid).max()), stretch=float(np.median(length(x)/length(coat['cut']))), inside=float(reach.min()), folds=float(np.ptp(reach[(x[:, 2] > .3) & (x[:, 2] < .7)])),
               boot=float(reach[x[:, 2] < .13].min()), covered=float(np.mean(covered)), torn=float(np.abs(sides()/flat-1).max()), left=len(bpy.data.objects))
 with open(out, 'w') as file:
     json.dump(result, file)
@@ -63,9 +67,10 @@ test('cloth keeps its cut, folds, rests on the body and covers boots and what it
   const folder = await mkdtemp(join(tmpdir(), 'cloth-')), out = join(folder, 'result.json');
   t.after(() => rm(folder, { recursive: true }));
   runBlender(drape, [studio, out], { label: 'cloth' });
-  const { layers, stretch, inside, folds, boot, covered, torn, left } = JSON.parse(await readFile(out, 'utf8'));
+  const { layers, strip, stretch, inside, folds, boot, covered, torn, left } = JSON.parse(await readFile(out, 'utf8'));
   // Hung before the trousers, the shirt front would lie under them.
   assert.deepEqual(layers, ['trousers', 'shirt', 'coat']);
+  assert.ok(strip < .001, 'the strip under an open coat moves by ' + strip + ' m');
   // The coat starts squeezed to .93 of its cut, and Blender keeps it there if
   // it overlooks the rest shape.
   assert.ok(Math.abs(stretch - 1) < .02, 'lengths are ' + stretch + ' of the cut');

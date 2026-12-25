@@ -13,7 +13,9 @@ import { fitPerson } from 'parametric-human/population/bodies';
 import { createAid, moveAid, strapIn } from 'parametric-human/props/aids';
 import { createGarmentMotion, evaluateLocomotionPose, evaluateRide, fitRider, planFootsteps, planPush, rideAlong, samplePushedThing } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+import { clipperLine } from '../src/hair/short.mjs';
 import { chartAt } from '../src/mouth/lips.mjs';
+import { seatShell } from '../src/props/aids-wheeled.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const file = age => join(folder, 'child_' + String(age).padStart(2, '0') + '.glb');
@@ -202,6 +204,54 @@ test('a child and an adult walk hand in hand', { skip: without(7) || without(10)
   }
   left.dispose();
   right.dispose();
+});
+
+// Cards that start lower than the roots in the skin stand on the bare forehead as rows of dashes.
+test('the curls of a child start on the line of their roots', { skip: without(2) }, async () => {
+  const child = assembleChild(await loadChild(file(2)), { hair: 'short_curls', level: 'live' });
+  const { centre, radii } = child.lod[0].find(mesh => mesh.userData.groom).userData.groom, p = new Vector3(), low = new Float32Array(15).fill(9);
+  const bind = child.skeleton.boneInverses[child.skeleton.bones.indexOf(child.bones.head)].clone().invert(), origin = new Vector3().setFromMatrixPosition(bind);
+  const still = bind.multiply(child.bones.head.matrixWorld.clone().invert()), line = clipperLine(child, { origin, centre: centre.clone().sub(origin).multiplyScalar(1000), radii: radii.clone().multiplyScalar(1000) });
+  for (const mesh of child.lod[0].filter(mesh => /^Hair_/.test(mesh.material.name))) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+    mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(still).sub(centre).divide(radii).normalize();
+    const at = Math.round(10 * Math.atan2(p.x, p.z)) + 7;
+    if (at >= 0 && at < 15) low[at] = Math.min(low[at], p.y);
+  }
+  low.forEach((y, at) => close(y, line((at - 7) / 10), .09, 'the lowest hair ' + (at - 7) / 10 + ' from the middle'));
+  child.dispose();
+});
+
+// The hem of a long top hangs behind the hips, where the backrest is.
+test('nothing that a child in a pushchair wears comes out behind the seat', { skip: without(2) || without(13) }, async () => {
+  const base = await loadChild(file(2)), pusher = assembleChild(await loadChild(file(13)), { level: 'crowd' });
+  const plan = planPush({ skeleton: pusher.skeleton, thing: 'pushchair', load: 14, route: [[0, 0], [0, 3], [2, 3]] }), chair = createAid(plan.thing, { level: 'preview' });
+  const { on, w } = seatShell(plan.thing), cover = Array.from({ length: 121 }, (_, j) => on(0, j / 120, -.02)), out = Array.from({ length: 121 }, (_, j) => on(0, j / 120, .1).sub(on(0, j / 120, 0)).normalize());
+  const p = new Vector3();
+  for (const outfit of Object.keys(childOutfits)) {
+    const child = assembleChild(base, { outfit, level: 'crowd' }), fit = fitRider(child, plan.thing, { slouch: .4 }), way = rideAlong(plan);
+    const deepest = () => {
+      let least = Infinity;
+      for (const mesh of child.lod[0].filter(mesh => /^Garment_/.test(mesh.material.name))) for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) {
+        chair.worldToLocal(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld));
+        if (Math.abs(p.x) > .5 * w) continue;
+        let near = Infinity, j = 0;
+        cover.forEach((q, k) => { const d = (p.y - q.y) ** 2 + (p.z - q.z) ** 2; if (d < near) { near = d; j = k; } });
+        if (j && j < 120) least = Math.min(least, (p.y - cover[j].y) * out[j].y + (p.z - cover[j].z) * out[j].z);
+      }
+      return least;
+    };
+    for (const t of [0, .62 * plan.duration]) {
+      const thing = samplePushedThing(plan, t);
+      moveAid(chair, thing);
+      evaluateRide(child, fit, way, t, { thing });
+      chair.updateMatrixWorld(true);
+      if (!t) strapIn(chair, child);
+      assert.ok(deepest() > 0, `the ${outfit} comes out ${(-1000 * deepest()).toFixed(0)} mm behind the seat after ${t.toFixed(1)} s`);
+    }
+    strapIn(chair);
+    child.dispose();
+  }
+  pusher.dispose();
 });
 
 // The straps follow the clothes as a skin of their own, which no pose of the child draws anew.

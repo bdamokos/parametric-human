@@ -26,7 +26,9 @@ test('the trunk advances before seat-off and the ankles peak before extension', 
     const hip = at(bones.thigh_l), knee = at(bones.calf_l), ankle = at(bones.foot_l);
     const shin = knee.clone().sub(ankle);
     for (const side of ['left', 'right']) {
-      assert.ok(at(bones['foot_' + side[0]]).distanceTo(plan.ankles[side]) < 1e-6);
+      const off = at(bones['foot_' + side[0]]).sub(plan.ankles[side]);
+      // The feet start a little ahead of the knees and come back before the hips lift.
+      assert.ok(i > 9 ? off.length() < 1e-6 : off.dot(forward) < .11 && off.y < .015 && off.y > -1e-6, `the ${side} foot is off by ${off.length()} at ${i}`);
       assert.ok(at(bones['calf_' + side[0]]).distanceTo(pose.feet[side].knee) < 1e-6);
     }
     const trunk = at(bones.neck_01).sub(pose.pelvis);
@@ -55,21 +57,52 @@ test('both directions share endpoints and remain continuous through hand release
     const rise = planSitToStand({ skeleton, assistance, duration: 1 });
     const sit = planSitToStand({ skeleton, assistance, duration: 1, direction: 'sit' });
     const seated = sample(rise, 0);
-    for (const t of [.025, .235, .33, .38, .46, .695, .71, .86]) {
-      for (const [plan, seconds] of [[rise, t], [sit, 1 - t]]) {
+    for (const t of [.05, .1, .2, .24, .33, .37, .42, .48, .5, .58, .68, .75, .82, .94]) {
+      for (const [plan, seconds] of [[rise, t], [rise, t - .008], [sit, t], [sit, t + .008]]) {
         const earlier = sample(plan, seconds - 1e-7), later = sample(plan, seconds + 1e-7);
         earlier.forEach((v, i) => assert.ok(v.distanceTo(later[i]) < .0001, assistance + ' jumped at ' + t));
       }
-      const up = sample(rise, t), down = sample(sit, 1 - t);
-      // The unassisted counterbalance has its own timing on descent.
-      const shared = assistance === 'unassisted' ? 2 : links.length;
-      up.slice(0, shared).forEach((v, i) => assert.ok(v.distanceTo(down[i]) < 1e-6));
     }
     const standing = sample(rise, 1), start = sample(sit, 0);
     standing.forEach((v, i) => assert.ok(v.distanceTo(start[i]) < 1e-6));
     const end = sample(sit, 2);
     seated.forEach((v, i) => assert.ok(v.distanceTo(end[i]) < 1e-6));
   }
+  human.dispose();
+});
+
+// The hands go from one moment at which they feel for the clothes to the next. What
+// was shown before must not decide which moments these are, or a clip would look
+// different forwards, backwards and at another rate.
+test('a moment looks the same in whatever order it is shown', () => {
+  const human = assembleHuman(base), { skeleton, bones } = human, links = [bones.hand_l, bones.thumb_03_l, bones.lowerarm_r, bones.pinky_02_r];
+  for (const assistance of ['thigh_push', 'armrest_push']) {
+    const plan = () => planSitToStand({ skeleton, assistance }), whole = plan(), times = Array.from({ length: 20 }, (_, i) => .1 * i + .013);
+    const sample = (plan, t) => { evaluateSitToStandPose(skeleton, plan, t); return links.map(at); };
+    const on = times.map(t => sample(whole, t)), back = times.toReversed().map(t => sample(whole, t)).reverse();
+    times.forEach((t, i) => {
+      const alone = i % 4 ? back[i] : sample(plan(), t);
+      on[i].forEach((v, k) => assert.ok(Math.max(v.distanceTo(back[i][k]), v.distanceTo(alone[k])) < 1e-6, `${assistance}: ${links[k].name} is elsewhere at ${t} s`));
+    });
+  }
+  human.dispose();
+});
+
+test('standing up is not sitting down backwards, and the hips land with some speed', () => {
+  const human = assembleHuman(base), { skeleton, bones } = human, D = 1 / 60;
+  const seen = (plan, t) => { const { trunkLean, seated } = evaluateSitToStandPose(skeleton, plan, t); return { lean: trunkLean * degrees, seated, hip: at(bones.pelvis).y, hands: at(bones.hand_l).add(at(bones.hand_r)).multiplyScalar(.5) }; };
+  const rise = planSitToStand({ skeleton }), sit = planSitToStand({ skeleton, direction: 'sit' });
+  const up = Array.from({ length: Math.floor(rise.duration / D) }, (_, i) => seen(rise, i * D)), down = Array.from({ length: Math.floor(sit.duration / D) }, (_, i) => seen(sit, i * D));
+  const lift = up.findIndex(f => !f.seated), land = down.findIndex(f => f.seated), low = down.at(-1).hip, high = up.at(-1).hip;
+  // Up: the trunk swings forward on the seat, and is upright after the hips are up.
+  const started = up.findIndex(f => f.lean > 9), tall = up.findIndex(f => f.hip > high - .03 * (high - low)), upright = up.findLastIndex(f => f.lean > 6);
+  assert.ok((lift - started) * D > .3 && (lift - started) * D < .7 && up[lift].lean > 30, `the trunk leans ${up[lift].lean} degrees after ${(lift - started) * D} s`);
+  assert.ok(upright > tall, 'the trunk is upright before the hips are');
+  // Down: the last 6 cm go quickly, and the trunk gives under the landing.
+  const near = down.findIndex(f => f.hip < low + .06), speed = .06 / ((land - near) * D);
+  assert.ok(speed > .25 && speed < .6, `the hips land at ${speed} m/s`);
+  const give = Math.max(...down.slice(land, land + 20).map(f => f.lean)) - down[land - 2].lean;
+  assert.ok(give > 2 && give < 7, `the trunk gives ${give} degrees`);
   human.dispose();
 });
 
@@ -127,16 +160,19 @@ test('armrest support stays on the rail and the elbows unfold continuously after
     yaw: -1.15, position: { x: 2, z: -1 }, armrestWidth: .51, armrestHeight: .215 });
   const pose = t => evaluateSitToStandPose(skeleton, plan, t);
   assert.equal(pose(0).hands.right.contact, 'thigh');
-  const held = pose(.25).hands.right;
-  assert.equal(held.contact, 'armrest');
-  for (const t of [.3, .35, .4, .45]) {
+  assert.equal(pose(.25).hands.right.contact, 'armrest');
+  const held = at(bones.middle_01_r);
+  for (const t of [.3, .35, .4, .45, .48]) {
     const hand = pose(t).hands.right;
     assert.equal(hand.contact, 'armrest');
-    assert.ok(hand.position.distanceTo(held.position) < .001);
+    // The knuckles stay, and the heel of the hand comes up before the wrist bends too far.
+    const knuckle = at(bones.middle_01_r), wrist = at(bones.hand_r), bend = knuckle.clone().sub(wrist).angleTo(wrist.clone().sub(at(bones.lowerarm_r))) * 180 / Math.PI;
+    assert.ok(Math.hypot(knuckle.x - held.x, knuckle.z - held.z) < .001, 'the hand slides along the rail at ' + t);
+    assert.ok(bend < 78, 'the wrist bends ' + bend + ' degrees at ' + t);
     assert.ok(Math.abs(hand.gap) < .0001);
   }
-  let elbow = at(bones.lowerarm_r);
-  for (let frame = 28; frame <= 45; frame++) {
+  let elbow = (pose(29 / 60), at(bones.lowerarm_r));
+  for (let frame = 30; frame <= 48; frame++) {
     assert.equal(pose(frame / 60).hands.right.contact, null);
     const next = at(bones.lowerarm_r);
     assert.ok(next.distanceTo(elbow) < .075, 'elbow flipped at ' + frame);
@@ -147,7 +183,7 @@ test('armrest support stays on the rail and the elbows unfold continuously after
 
 // Dressed figures cost seconds each. So every outfit is on one sex, and one figure shows all that its clothes can spoil.
 const folder = process.env.HUMAN_BASES;
-const joints = Object.entries({ 'left hand': 'hand_l', 'right hand': 'hand_r', 'left elbow': 'lowerarm_l', 'right elbow': 'lowerarm_r', 'left finger': 'index_03_l', 'right finger': 'index_03_r' });
+const joints = Object.entries({ 'left hand': 'hand_l', 'right hand': 'hand_r', 'left elbow': 'lowerarm_l', 'right elbow': 'lowerarm_r', 'left finger': 'index_03_l', 'right finger': 'index_03_r', 'left thumb': 'thumb_03_l', 'right thumb': 'thumb_03_r' });
 for (const family of folder ? ['male', 'female'] : []) {
   const real = await loadHuman(join(folder, family + '_base.glb'));
   const figure = (build, wardrobe) => {
@@ -167,7 +203,7 @@ for (const family of folder ? ['male', 'female'] : []) {
     human.setPose({});
     for (const assistance of ['unassisted', 'thigh_push', 'armrest_push']) {
       const plan = planSitToStand({ skeleton, assistance, duration: 1 });
-      for (const time of assistance === 'thigh_push' ? [0, .2, .42] : [.03, .12]) {
+      for (const time of assistance === 'thigh_push' ? [0, .2, .42] : [.03, .1, .12]) {
         evaluateSitToStandPose(skeleton, plan, time);
         const { hands, sleeves } = sinking(human);
         // A few stitches inside the forearm may brush deeper into a thick coat in passing.
@@ -188,7 +224,8 @@ for (const family of folder ? ['male', 'female'] : []) {
       assert.ok(hop < .0025, 'the pelvis hops by ' + hop + ' at frame ' + i);
       if (assistance) for (const [k, [name]] of joints.entries()) {
         const change = c[k + 1].clone().sub(b[k + 1]).sub(b[k + 1].clone().sub(a[k + 1])).length();
-        assert.ok(change < .022, name + ' jumps by ' + (1e3 * change).toFixed(1) + ' mm at frame ' + i);
+        // Thumbs that felt for the lap in every picture hopped by 2 cm.
+        assert.ok(change < (name.endsWith('thumb') ? .012 : .022), name + ' jumps by ' + (1e3 * change).toFixed(1) + ' mm at frame ' + i);
       }
     }
     // The clothes round the arms of the frame before have no say in the next.
@@ -208,6 +245,32 @@ for (const family of folder ? ['male', 'female'] : []) {
       ['athletic', ['pleated_skirt', 'cable_sweater'], human => sits(human)],
     ],
   }[family]) test([family, build, checks === rests ? 'rests on' : 'sits down smoothly in', wardrobe.join(', ')].join(' '), () => checks(figure(build, wardrobe)));
+
+  test(family + ' rolls on to the knuckles on an armrest, and they stay down', () => {
+    const human = assembleHuman(real, { family, wardrobe: [] }), { skeleton, bones } = human, held = new Vector3();
+    release(human);
+    const plan = planSitToStand({ skeleton, duration: 1, assistance: 'armrest_push' });
+    for (const t of [.26, .3, .35, .4, .45, .48]) {
+      assert.equal(evaluateSitToStandPose(skeleton, plan, t).hands.right.contact, 'armrest');
+      if (t === .26) held.copy(at(bones.middle_01_r));
+      const lifted = at(bones.middle_01_r).distanceTo(held);
+      assert.ok(lifted < .008, 'the knuckles move ' + lifted + ' at ' + t);
+    }
+  });
+
+  test(family + ' holds the front end of an armrest with the fingers round its edge', () => {
+    const human = assembleHuman(real, { family, wardrobe: [] }), { skeleton, bones } = human;
+    release(human);
+    const plan = planSitToStand({ skeleton, assistance: 'armrest_push', armrestFront: .27 }), front = plan.seat.z + .27, top = plan.armrests.left.y;
+    assert.equal(evaluateSitToStandPose(skeleton, plan, .4 * plan.duration).hands.left.contact, 'armrest');
+    for (const finger of ['index', 'middle', 'ring', 'pinky']) {
+      const root = at(bones[finger + '_01_l']), last = at(bones[finger + '_03_l']);
+      // The pad lies about as far beyond the last joint as the one before it.
+      const end = last.clone().multiplyScalar(2).sub(at(bones[finger + '_02_l']));
+      assert.ok(root.y > top && root.z < front, `the ${finger} finger does not start on the armrest`);
+      assert.ok(end.y < top - .008 && end.z > front && end.z < front + .03, `the ${finger} finger ends ${end.z - front} m ahead of the edge and ${top - end.y} m below it`);
+    }
+  });
 
   // Slack cloth under the thighs once carried a sitter in jeans 4 cm above the seat.
   const bottom = family === 'male' ? 'jeans' : 'chinos';

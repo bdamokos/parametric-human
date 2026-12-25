@@ -4,7 +4,7 @@
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { generator } from '../strands.mjs';
-import { defineStyle, fringe, hairlineHeight, lock, meander, openParting, partedCover, sampleSkin, tau, v } from './kit.mjs';
+import { childFront, defineStyle, fringe, hairlineHeight, lock, lowered, meander, openParting, partedCover, sampleSkin, tau, v } from './kit.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { hairlineCover, insideDistance } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
@@ -80,7 +80,7 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
   // a few millimetres outside the ear and a nape just under the lobes.
   const { front, back, upper, lower } = ear, drop = upper - lower, level = lower + .45 * drop, burn = lower + sideburns[sideburn] * drop;
   const outline = [
-    [0, .45], [.44, .51], [.68, .48], [min(.88, front - .4), .42], [front - .18, burn], [front - .06, burn - .04 * drop],
+    ...figure.meta.kind === 'child' ? childFront.map(([at, y], i) => [i < 3 ? at : min(at, front - .4), y]) : [[0, .45], [.44, .51], [.68, .48], [min(.88, front - .4), .42]], [front - .18, burn], [front - .06, burn - .04 * drop],
     [back + .07, level], [back + .3, lower - .1], [PI - .4, lower - .15], [PI, lower - .08],
   ];
   function hairline(angle) {
@@ -164,9 +164,10 @@ export const measureSkin = (figure, fit) => measureField(figure, fit, 5);
 
 const turn = d => euclideanModulo(atan2(d.x, d.z), tau);
 // The top of the head, reaching down to the brow at the front.
-const top = d => smoothstep(d.y + .14 * max(0, d.z), .42, .66);
+const high = d => d.y + .14 * max(0, d.z) + lowered(atan2(d.x, d.z));
+const top = d => smoothstep(high(d), .42, .66);
 // Length comes in gradually over the upper sides, so a longer top leaves no ledge.
-const blend = d => smoothstep(d.y + .14 * max(0, d.z), .34, .8) ** 1.6;
+const blend = d => smoothstep(high(d), .34, .8) ** 1.6;
 const whorl = v(.1, .8, -.59).normalize();
 // Hair leaves the whorl in a spiral. Each hair takes the centre a little
 // `off` its place, so that those around it lie across it and cover it.
@@ -461,9 +462,15 @@ const shaved = {
 const fadeEdge = a => -.205 + .054 * sin(9 * abs(a) + 1.4) - .65 * smoothstep(abs(a), 1.5, 2.4);
 const fadeField = field => {
   const outline = a => max(field.outline(a), fadeEdge(a));
-  // The front line is a little crisper from the brow to the sideburn. The clippers
-  // grade upwards from the ears and the nape.
-  return { ...field, outline, inside: d => min(lerp(1, 1.7, smoothstep(d.z, .2, .6)) * field.inside(d), d.y - fadeEdge(atan2(d.x, d.z))) };
+  // The clippers grade upwards from the ears, the nape and the sideburns, so in
+  // front of an ear only the height counts. The line at the temple stays crisp.
+  const { front, upper } = field.ear, crest = upper + .05, foot = field.outline(front - .18);
+  const climb = y => y > crest ? .1 + y - crest : .1 * max(0, y - foot) / (crest - foot);
+  return { ...field, outline, inside(d) {
+    const a = atan2(d.x, d.z), rim = field.inside(d);
+    const rise = rim > 0 ? lerp(climb(d.y), rim, smoothstep(abs(a), front - .15, front + .12)) : rim;
+    return min(rise, lerp(3, 1.7, smoothstep(d.z, .45, .7)) * rim, d.y - fadeEdge(a));
+  } };
 };
 const grade = (d, rim) => smoothstep(rim, .14, .68 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);

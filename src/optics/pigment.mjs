@@ -43,8 +43,8 @@ export function irisTone(hex) {
   const warm = smoothstep((c.r - c.b) / top, 0, .5), saturation = (top - min(c.r, c.g, c.b)) / top;
   const limit = lerp(.46, .8, warm), pure = limit * (1 - exp(-saturation / limit * 1.25)) / max(saturation, 1e-4);
   for (const key of ['r', 'g', 'b']) c[key] = top - min(1, pure) * (top - c[key]);
-  const level = .17 * (1 - exp(-max(light, .012) / .17)) / (.2126 * c.r + .7152 * c.g + .0722 * c.b);
-  for (const key of ['r', 'g', 'b']) c[key] = max(.002, level * c[key]);
+  const level = .17 * (1 - exp(-max(light, .004) / .17)) / (.2126 * c.r + .7152 * c.g + .0722 * c.b);
+  for (const key of ['r', 'g', 'b']) c[key] = max(.0003, level * c[key]);
   return c;
 }
 

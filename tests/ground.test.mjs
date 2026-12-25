@@ -309,3 +309,73 @@ for (const [family, recipe] of figures) {
     }
   });
 }
+
+if (bases?.every(existsSync)) {
+  const maxStepJump = (skeleton, route, joints = ['calf_l', 'calf_r', 'foot_l', 'foot_r']) => {
+    const at = name => skeleton.getBoneByName(name).getWorldPosition(new Vector3()), past = [];
+    let worst = 0, which = '', when = 0;
+    for (let i = 0; i <= Math.ceil(route.duration * 60); i++) {
+      const t = Math.min(route.duration, i / 60);
+      evaluateLocomotionPose(skeleton, route, t);
+      const now = joints.map(at);
+      if (past.length === 2) for (let j = 0; j < now.length; j++) {
+        const mm = 1000 * now[j].clone().add(past[0][j]).addScaledVector(past[1][j], -2).length();
+        if (mm > worst) { worst = mm; which = joints[j]; when = t; }
+      }
+      past.push(now);
+      if (past.length > 2) past.shift();
+    }
+    return { worst, which, when };
+  };
+
+  test('stops on a tread going down keep heels clear and joints smooth across stairs and seeds', async t => {
+    const man = assembleHuman(await loadHuman(bases[1]), { wardrobe: ['oxford_shoes'] });
+    t.after(() => man.dispose());
+    // Sweep treads 1..4 and seven landing places across three stair geometries,
+    // rotating seeds, plus the exact worst cases.
+    const shares = [0, .15, .30, .45, .60, .75, .90];
+    let idx = 0;
+    for (const [rise, run] of [[-.15, .30], [-.17, .29], [-.20, .26]]) {
+      const ground = groundStairs({ rise, run, count: 6, start: 1 });
+      for (const tread of [1, 2, 3, 4]) for (const share of shares) {
+        const seed = idx++ % 4, z = 1 + (tread + share) * run;
+        const route = planFootsteps({ skeleton: man.skeleton, seed, armSwing: false, targetPos: { x: 0, z }, ground });
+        const { worst, which, when } = maxStepJump(man.skeleton, route);
+        assert.ok(worst < 25, `man ${rise}x${run} z=${z.toFixed(4)} s${seed}: ${which} jumps ${worst.toFixed(1)} mm at ${when.toFixed(2)} s`);
+      }
+    }
+    for (const [rise, run, z, seed] of [[-.15, .30, 1.42, 4], [-.17, .29, 1.4205, 1], [-.20, .26, 2.118, 2]]) {
+      const route = planFootsteps({ skeleton: man.skeleton, seed, armSwing: false, targetPos: { x: 0, z }, ground: groundStairs({ rise, run, count: 6, start: 1 }) });
+      const { worst, which, when } = maxStepJump(man.skeleton, route);
+      assert.ok(worst < 25, `man repro ${rise}x${run} z=${z} s${seed}: ${which} jumps ${worst.toFixed(1)} mm at ${when.toFixed(2)} s`);
+    }
+  });
+
+  test('steep, shallow and weaker-leg stair walks stay smooth', async t => {
+    const woman = assembleHuman(await loadHuman(bases[0]), { wardrobe: ['oxford_shoes'] });
+    t.after(() => woman.dispose());
+    for (const [rise, run, z, seed, walker] of [
+      [-.18, .28, 1 + 3.1 * .28, 4],
+      [.20, .25, 3.8, 1], [-.20, .25, 3.8, 2],
+      [.10, .35, 4.3, 1], [-.10, .35, 4.3, 0],
+      [.20, .25, 3.8, 0, { age: 72, strength: .9, weaker: { side: 'left', strength: .6 } }],
+    ]) {
+      const route = planFootsteps({ skeleton: woman.skeleton, seed, walker, armSwing: false, targetPos: { x: 0, z }, ground: groundStairs({ rise, run, count: 6, start: 1 }) });
+      const { worst, which, when } = maxStepJump(woman.skeleton, route);
+      assert.ok(worst < 25, `woman ${rise}x${run} z=${z.toFixed(3)} s${seed}: ${which} jumps ${worst.toFixed(1)} mm at ${when.toFixed(2)} s`);
+    }
+  });
+
+  test('pumps climbing ordinary stairs roll smoothly off tread edges across seeds', async t => {
+    const woman = assembleHuman(await loadHuman(bases[0]), { wardrobe: ['evening_pump'] });
+    t.after(() => woman.dispose());
+    for (const [rise, run] of [[.15, .30], [.17, .29], [.20, .26]]) {
+      const ground = groundStairs({ rise, run, count: 5, start: 1 });
+      for (const z of [3.65, 4.0]) for (const seed of [0, 1, 2, 3, 7]) {
+        const route = planFootsteps({ skeleton: woman.skeleton, seed, armSwing: false, targetPos: { x: 0, z }, ground });
+        const { worst, which, when } = maxStepJump(woman.skeleton, route);
+        assert.ok(worst < 25, `pump ${rise}x${run} z=${z} s${seed}: ${which} jumps ${worst.toFixed(1)} mm at ${when.toFixed(2)} s`);
+      }
+    }
+  });
+}

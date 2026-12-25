@@ -31,18 +31,12 @@ export function maternity(figure, slot, value = 'auto', { usual = 'ruched', open
 }
 
 const step = .01, turns = 96, forms = new WeakMap();
-// The belly as a distance from an upright axis, by angle and height, without arms.
-function form(figure) {
-  if (!(figure.pregnancy > 0)) return null;
-  if (forms.has(figure)) return forms.get(figure);
-  const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin), points = fittedPositions(body);
-  const arm = armTest(figure, body), index = (body.geometry.userData.fullIndex ?? body.geometry.index).array;
-  const hip = worldPoint(figure.bones.thigh_l), chest = worldPoint(figure.bones.spine_03), low = hip.y - .03, top = chest.y + .05;
-  const rows = ceil((top - low) / step) + 1, raw = new Float64Array(rows * turns);
-  const at = i => [atan2(points[3 * i], points[3 * i + 2] - hip.z) * turns / (2 * PI), (points[3 * i + 1] - low) / step, hypot(points[3 * i], points[3 * i + 2] - hip.z)];
+// Marks in `raw` how far out a surface reaches at each angle and height.
+function trace(raw, { rows, low, top, z }, points, index, skip) {
+  const at = i => [atan2(points[3 * i], points[3 * i + 2] - z) * turns / (2 * PI), (points[3 * i + 1] - low) / step, hypot(points[3 * i], points[3 * i + 2] - z)];
   for (let k = 0; k < index.length; k += 3) {
     const ids = [index[k], index[k + 1], index[k + 2]];
-    if (ids.some(i => points[3 * i + 1] < low - .03 || points[3 * i + 1] > top + .03 || arm(i))) continue;
+    if (ids.some(i => points[3 * i + 1] < low - .03 || points[3 * i + 1] > top + .03 || skip(i))) continue;
     const [a, b, c] = ids.map(at);
     for (const v of [b, c]) if (abs(v[0] - a[0]) > turns / 2) v[0] += turns * Math.sign(a[0] - v[0]);
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
@@ -56,6 +50,17 @@ function form(figure) {
       }
     }
   }
+}
+
+// The belly as a distance from an upright axis, by angle and height, without arms.
+function form(figure) {
+  if (!(figure.pregnancy > 0)) return null;
+  if (forms.has(figure)) return forms.get(figure);
+  const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin), points = fittedPositions(body);
+  const arm = armTest(figure, body), index = (body.geometry.userData.fullIndex ?? body.geometry.index).array;
+  const hip = worldPoint(figure.bones.thigh_l), chest = worldPoint(figure.bones.spine_03), low = hip.y - .03, top = chest.y + .05;
+  const rows = ceil((top - low) / step) + 1, raw = new Float64Array(rows * turns);
+  trace(raw, { rows, low, top, z: hip.z }, points, index, arm);
   const made = { raw, rows, low, top, z: hip.z, hip: hip.y, belt: waist(figure), cuts: new Map() };
   forms.set(figure, made);
   return made;
@@ -78,11 +83,14 @@ function domed(raw, rows) {
 /**
  * The support a layer of cloth finds on the belly, or null without a pregnancy.
  * `ease` is its distance from the skin. Below the apex it comes back in by `fall`
- * metres per metre: little for a skirt, a lot for trousers.
+ * metres per metre: little for a skirt, a lot for trousers. With `over` the cloth
+ * lies on these meshes instead of the skin.
  */
-export function bump(figure, { ease, fall }) {
-  const shape = form(figure);
-  if (!shape) return null;
+export function bump(figure, { ease, fall, over }) {
+  const belly = form(figure);
+  if (!belly) return null;
+  const shape = over ? { ...belly, raw: new Float64Array(belly.raw.length), cuts: new Map() } : belly;
+  for (const mesh of over ?? []) trace(shape.raw, shape, fittedPositions(mesh), mesh.geometry.index.array, () => false);
   const { raw, rows, low, top, z: middle } = shape;
   if (!shape.cuts.has(fall)) {
     // Up to the next stitch the cloth is straight. Cover the neighbours as well.

@@ -306,8 +306,9 @@ def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=60, **op
     Each part has a `garment` it belongs to, a `textile`, `position`, `normal`,
     `faces`, `cut`, the same vertices on the figure before any joint turned,
     and `limb`, how far each follows an arm or a leg. A garment with canvas or
-    padding inside is `structured` and folds along those only. `body` is the skin under
-    the clothes as (positions, faces), `solids` are more of the same, such as
+    padding inside is `structured` and folds along those only. What is `beneath`,
+    the strip of a top seen between the fronts of an open coat, stays as it was
+    laid. `body` is the skin under the clothes as (positions, faces), `solids` are more of the same, such as
     a chair, and so are `shoes` and `straps`. Cloth falls over shoes and stays
     put where a bag or a belt lies on it. Positions change in place."""
     scene, before = bpy.context.scene, set(bpy.data.objects)
@@ -387,6 +388,9 @@ def garment(parts, body, straps, options):
     # Canvas or padding inside keeps its shape where it follows no arm or leg.
     if any(part.get('structured') for part in parts):
         hold = np.maximum(hold, np.clip(1.3-1.6*limb[first][ids], 0, 1))
+    # A strip of a top has no more cloth above, below or beside it to hang from.
+    strip = np.concatenate([np.full(len(part['position']), bool(part.get('beneath'))) for part in parts])[first][ids]
+    hold = np.maximum(hold, strip)
     # Where two parts of the body or a strap press on it, cloth stays as it is
     # and nothing moves it out.
     tight, still = pinched(x[ids], n[ids], body, options.get('pinch', .012)), np.zeros(len(ids))

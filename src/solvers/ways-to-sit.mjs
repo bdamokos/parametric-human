@@ -5,9 +5,12 @@
 import { Vector3 } from 'three';
 import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
+import { drapes } from '../shared/cloth.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
+import { clothedBody } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
+import { checkObjectOptions } from './object-options.mjs';
 import { planHandUse } from './standing-hands.mjs';
 import { bendLeg, joinBody } from './standing.mjs';
 
@@ -42,14 +45,21 @@ const HANDS = {
 // if somebody does not lean on it, until it is free of it.
 function settleBack(human, pose, { lean, behind }, rests) {
   const { x = 0, z = 0, yaw = 0 } = pose.root, s = Math.sin(yaw), c = Math.cos(yaw), slope = Math.tan(lean / degrees), n = new Vector3(), p = new Vector3();
-  for (let pass = 0, moved = 0; pass < 4; pass++) {
+  const worn = drapes.has(human.skeleton), out = new Vector3(-s, -slope, -c).normalize();
+  for (let pass = 0, moved = 0; pass < (worn ? 6 : 4); pass++) {
     human.setPose(pose);
     human.root.updateMatrixWorld(true);
-    const body = createBodyEnvelope(human.skeleton), outline = body.read([], .5, { legs: false });
+    const on = (up, aside) => { const back = -behind - up * slope; return p.set(x + aside * c + back * s, pose.surfaceY + up, z - aside * s + back * c); };
     let gap = Infinity;
-    for (let up = .06; up < .5; up += .04) for (const aside of [-.1, 0, .1]) {
-      const back = -behind - up * slope;
-      gap = Math.min(gap, body.distance(outline, p.set(x + aside * c + back * s, pose.surfaceY + up, z - aside * s + back * c), n));
+    // The smooth outline first, then the clothes as they lie. Broad backs reach
+    // further out at the shoulders and over a waistband.
+    if (pass < 3 || !worn) {
+      const body = createBodyEnvelope(human.skeleton), outline = body.read([], 1, { legs: false });
+      for (let up = .06; up < .5; up += .04) for (const aside of [-.1, 0, .1]) gap = Math.min(gap, body.distance(outline, on(up, aside), n));
+    } else {
+      const cloth = clothedBody(human.skeleton).thigh(on(.32, 0).clone().addScaledVector(out, -.1), out, 1.15);
+      for (let up = .06; up < .6; up += .0125) for (let aside = -.2; aside < .21; aside += .0125) gap = Math.min(gap, cloth(on(up, aside)) * Math.hypot(1, slope));
+      if (!Number.isFinite(gap)) break;
     }
     moved -= rests ? gap : Math.min(0, gap - .04);
     Object.assign(pose.root, { x: x + moved * s, z: z + moved * c });
@@ -65,7 +75,8 @@ function settleBack(human, pose, { lean, behind }, rests) {
 // Returns `pose`, the entry for setPose or for an idle life. A pregnant figure
 // opens its knees further and leans less, and from week 20 keeps its feet apart
 // and its arms from round the belly unless `hands` or `legs` ask otherwise.
-export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = {}, hands, legs, root = {} } = {}) {
+export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = {}, hands, legs, root = {}, ...unknown } = {}) {
+  checkObjectOptions(unknown, ['seed', 'seat', 'backrest', 'armrests', 'hands', 'legs', 'root']);
   if (!(seat > .2 && seat < .9)) throw new RangeError('Expected a seat height from 0.2 to 0.9 m');
   for (const [given, known, what] of [[hands, HANDS, 'hands'], [legs, LEGS, 'legs']]) if (given != null && !known[given]) throw new RangeError(`Unknown ${what} ${given}. Expected ${Object.keys(known).join(', ')}`);
   const noise = channel => sampleMotorNoise(0, { seed: 'sit ' + seed, channel }).value, chance = channel => .5 + .5 * Math.tanh(.83 * noise(channel));
@@ -117,13 +128,24 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
   if (backrest) settleBack(human, pose, backrest, rests);
 
   // One hand lies further along than the other, and on somebody who leans back
-  // both lie nearer the hips.
-  const apart = vary(30, 0, .08, -.13, .13), usual = .62 + .012 * Math.min(0, incline);
-  const rest = (channel, sign) => ({ along: clamp(usual + sign * apart + vary(channel, 0, .04, -.08, .08), .38, .8), inward: vary(channel + 1, .004, .018, -.015, .045) * scale, turn: vary(channel + 2, 14, 13, -6, 44) });
+  // both lie a little nearer the hips.
+  const apart = vary(30, 0, .08, -.13, .13), usual = .64 + .004 * Math.min(0, incline);
+  const rest = (channel, sign) => ({ along: clamp(usual + sign * apart + vary(channel, 0, .04, -.08, .08), .46, .8), inward: vary(channel + 1, .004, .018, -.015, .045) * scale, turn: vary(channel + 2, 14, 13, -6, 44) });
   const over = chance(18) < .5 ? 'left' : 'right', under = over === 'left' ? 'right' : 'left';
+  // How high folded hands lie in the lap, against the belly: their lower edge
+  // rests on whatever clothes are there.
+  function folded(entry) {
+    human.setPose(entry);
+    human.root.updateMatrixWorld(true);
+    const hip = at('thigh_l').lerp(at('thigh_r'), .5), body = createBodyEnvelope(human.skeleton), outline = body.read([], 1, { legs: false }), p = new Vector3(0, hip.y + .1 * scale, hip.z + .17 * scale), n = new Vector3();
+    for (let pass = 0; pass < 4; pass++) p.z += clamp(.035 * scale - body.distance(outline, p, n), -.05, .05);
+    const above = clothedBody(human.skeleton).thigh(p.clone().setY(hip.y), new Vector3(0, 1, 0), thigh + shank);
+    const gaps = [-.07, -.035, 0, .035, .07].map(x => above.over(p.x + x * scale, p.y, p.z)).filter(Number.isFinite).sort((a, b) => a - b);
+    return clamp(gaps.length ? (p.y - gaps[gaps.length >> 1] - hip.y) / scale + .045 : .1, 0, .25) * 10 - .1;
+  }
   // The arms go with the trunk, so they are planned where it faces ahead.
   const together = way => {
-    const { joints: arms, fingers, body, strain } = planHandUse(human, way, { side: over, height: vary(33, 1.5, .25, 1, 2), pose: (_, body) => human.setPose({ ...pose, root: {}, joints: joinBody(joints, body, 1) }), scale, seated: true });
+    const { joints: arms, fingers, body, strain } = planHandUse(human, way, { side: over, height: way === 'clasp' ? folded({ ...pose, root: {} }) + vary(33, .1, .1, 0, .3) : 0, pose: (_, body) => human.setPose({ ...pose, root: {}, joints: joinBody(joints, body, 1) }), scale, seated: true });
     // Not everybody's arms go round the chest.
     if (way === 'crossed' && !hands && strain > .03) return together('clasp');
     return { hands: way, legs: manner, pose: { ...pose, joints: { ...joinBody(joints, body, 1), ...arms }, fingers } };
@@ -138,14 +160,25 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
     // On a chair with armrests both arms use them, or just one.
     if (use === 'armrests') for (const side of rails) if (rails.length === 1 || side === over || chance(29) < .55) handRest[side] = { rail: armrests[side] };
   }
-  human.setPose({ ...pose, handRest });
-  pose.handRest = holdLap(human.skeleton, handRest);
-  // Who cannot reach the lap, or only through a wide trunk, folds the hands on it.
-  if (!hands && use !== 'armrests') {
+  const lay = () => {
+    human.setPose({ ...pose, handRest });
+    pose.handRest = holdLap(human.skeleton, handRest);
     human.setPose(pose);
     human.root.updateMatrixWorld(true);
+  };
+  lay();
+  // The front of a thick jacket holds the wrists off the thighs, and the hands
+  // would stand on their fingertips.
+  const tipped = ([, name]) => { const along = b => at(b + name), drop = (from, to) => Math.asin(from.sub(to).normalize().y) * degrees; return drop(along('hand_'), along('middle_01_')) - drop(along('thigh_'), along('calf_')); };
+  // Such a hand goes to the other armrest as well.
+  if (use === 'armrests') {
+    const [other] = sides.filter(([side]) => !handRest[side].rail && armrests[side] && tipped([side, side[0]]) > 8);
+    if (other) { handRest[other[0]] = { rail: armrests[other[0]] }; lay(); }
+  }
+  // Who cannot reach the lap, or only through a wide trunk, folds the hands on it.
+  if (!hands && use !== 'armrests') {
     const body = createBodyEnvelope(human.skeleton), outline = body.read([], .5, { legs: false }), n = new Vector3(), { share } = findLap(human.skeleton, undefined, handRest);
-    if (Math.min(share.left, share.right) < .9 || sides.some(([, name]) => [.7, 1].some(share => body.distance(outline, at('upperarm_' + name).lerp(at('lowerarm_' + name), share), n) < .02))) {
+    if (Math.min(share.left, share.right) < .9 || use === 'thighs' && Math.max(...sides.map(tipped)) > 15 || sides.some(([, name]) => [.7, 1].some(share => body.distance(outline, at('upperarm_' + name).lerp(at('lowerarm_' + name), share), n) < .02))) {
       delete pose.handRest;
       return together('clasp');
     }

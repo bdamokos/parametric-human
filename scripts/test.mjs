@@ -1,6 +1,6 @@
-// npm test, npm run test:changed and npm run test:all. See docs/testing.md.
+// npm test, npm run test:changed, npm run test:all and npm run test:speed. See docs/testing.md.
 //
-//   node scripts/test.mjs fast|changed|all [words in file names...]
+//   node scripts/test.mjs fast|changed|all|speed [words in file names...]
 //     --bases <folder>   built bases (default: HUMAN_BASES); `fast` never uses them
 //     --minutes <n>      changed: start nothing that would end later (default 5)
 //     --since <ref>      changed, looks: compare with this branch or commit (default main)
@@ -8,8 +8,12 @@
 //     --shards <n> --via <command>   all: split over up to n runs of `<command> <folder>`, one for
 //                        every 20 minutes of work, which must call `node scripts/test.mjs run <folder>`
 //                        on the same commit. Exit code 75 says that it could not start.
+//     --split <folder>   all: only write the plans of up to --shards runs, <folder>/shard-0 and on
+//     --from <folder>    all: take the results of those runs, keep their passes, and run here
+//                        whatever has no result
 //     --jobs <n>         processes at a time; memory may allow fewer
 //     --record           all: update tests/timings.json; fast: choose its tests again
+//     speed              the budgets in milliseconds of tests/speed, one by one and always anew
 //     looks              only the last part of `changed`: which items of the library differ from main
 //     audit              rerun what would be skipped, with every function throwing that
 //                        the earlier pass did not enter: proof that nothing was missed
@@ -26,7 +30,7 @@ import { Code, cut, digest } from './test/parts.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url)), here = file => join(root, file);
 const { values: flags, positionals: [mode, ...words] } = parseArgs({ allowPositionals: true, options: {
   bases: { type: 'string' }, since: { type: 'string', default: 'main' }, minutes: { type: 'string', default: '5' }, fresh: { type: 'boolean' }, jobs: { type: 'string' },
-  shards: { type: 'string', default: '1' }, via: { type: 'string' }, record: { type: 'boolean' } } });
+  shards: { type: 'string', default: '1' }, via: { type: 'string' }, split: { type: 'string' }, from: { type: 'string' }, record: { type: 'boolean' } } });
 const bases = mode === 'fast' ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES ?? '') === resolve('') ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES);
 const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'parametric-human-tests');
 const code = new Code(root), timings = existsSync(here('tests/timings.json')) ? JSON.parse(readFileSync(here('tests/timings.json'), 'utf8')) : {};
@@ -42,14 +46,14 @@ const setting = [process.version.split('.')[0], process.arch, digest(['package-l
 // A unit is what one process runs: a file, or a long test of it, or the file without those.
 const quoted = names => '^(?:' + names.map(name => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')).join('|') + ')$';
 function unitsOf(file) {
+  if (mode === 'speed') return [{ file, skip: [] }];
   const slow = timings[file]?.slow ?? {}, over = limit => Object.keys(slow).filter(name => slow[name] >= limit).sort();
   if (mode === 'fast' || mode === 'audit' && !bases) return [{ file, skip: words.length || flags.record ? [] : over(QUICK).filter(name => !timings[file].quick?.includes(name) && !isRule(file, name)) }];
   return [{ file, skip: over(LONG) }, ...over(LONG).map(only => ({ file, only }))];
 }
 const idOf = unit => unit.file + (unit.only ? ' › ' + unit.only : unit.skip.length ? ' without ' + digest(unit.skip.join()) : '');
-// A file without timings starts early: a long one that starts last keeps everybody waiting.
-const expected = unit => unit.only ? timings[unit.file].slow[unit.only] : (timings[unit.file]?.seconds ?? 120) - unit.skip.reduce((sum, name) => sum + timings[unit.file].slow[name], 0);
-const alone = unit => timings[unit.file]?.clock?.includes(unit.only ?? '') ?? false;
+// A file without timings starts early: a long one that starts last keeps everybody waiting. Without built figures it is short.
+const expected = unit => unit.only ? timings[unit.file].slow[unit.only] : (timings[unit.file]?.seconds ?? (mode === 'fast' ? 5 : 120)) - unit.skip.reduce((sum, name) => sum + timings[unit.file].slow[name], 0);
 
 // What a path held: a file, a listing or nothing.
 const held = new Map();
@@ -158,31 +162,32 @@ function traced(unit, trace, { tests, seconds }) {
   for (const path of trace.reads.map(short)) if (!path.includes('node_modules/')) reads[path] = content(path);
   // Code that changed under our feet, or that asks for modules by a computed name, says nothing for later.
   const steady = Object.keys(used).every(path => new Code(root).module(path).whole === code.module(path).whole);
-  const pass = { file: unit.file, setting, used, reads, seconds, memory: Math.round(trace.memory), clock: trace.clock, tests: tests.map(({ name, seconds, skipped, known }) => ({ name, seconds, skipped, known })) };
+  const pass = { file: unit.file, setting, commit: commit(), used, reads, seconds, memory: Math.round(trace.memory), tests: tests.map(({ name, seconds, skipped, known }) => ({ name, seconds, skipped, known })) };
   return { pass, each: trace.each, lasting: steady && !trace.opaque && !code.blind(used) };
 }
 
 // Megabytes that may be used now.
 const memory = () => Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
 
-// Runs units side by side as memory allows, then those that watch the clock one by one.
+const cores = availableParallelism(), jobs = mode === 'speed' ? 1 : Number(flags.jobs) || (mode === 'fast' ? Math.max(Math.min(cores, 4), cores >> 1) : Math.max(2, Math.floor(cores / 3)));
+// Runs units side by side as memory allows, budgets in milliseconds one by one.
 async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
-  const fast = mode === 'fast', cores = availableParallelism(), jobs = Number(flags.jobs) || (fast ? Math.max(Math.min(cores, 4), cores >> 1) : Math.max(2, Math.floor(cores / 3))), room = memory();
-  const waiting = units.filter(unit => !alone(unit)), last = units.filter(alone), results = [], left = [], running = new Map();
+  const fast = mode === 'fast', room = memory();
+  const list = [...units], results = [], left = [], running = new Map();
   let slowness = 1, spent = 0, hoped = 0;
   // The memory in the timings is that with built figures, the synthetic one takes less than half.
   const need = unit => (timings[unit.file]?.memory ?? 700) / (fast ? 2 : 1), fits = unit => Date.now() + expected(unit) * slowness * 1000 <= until;
   const start = unit => running.set(unit, run(unit).then(async result => {
-    if (result.failed.length && !result.hung && alone(unit)) { const again = await run(unit); if (!again.failed.length) result = { ...again, second: true }; }
+    if (result.failed.length && !result.hung && mode === 'speed') { const again = await run(unit); if (!again.failed.length) result = { ...again, second: true }; }
     running.delete(unit);
-    if (!result.failed.length && result.lasting && !unit.known) keep(unit, result.pass);
+    if (!result.failed.length && result.lasting && !unit.known && mode !== 'speed') keep(unit, result.pass);
     if (!result.hung) { spent += result.seconds; hoped += expected(unit); }
     if (hoped > 20) slowness = Math.max(.3, spent / hoped);
     results.push(result);
     tell(result, results.length);
   }));
-  for (const list of [waiting, last]) while (list.length || running.size) {
-    while (list.length && running.size < (list === last ? 1 : jobs)) {
+  while (list.length || running.size) {
+    while (list.length && running.size < jobs) {
       if (!fits(list[0])) { left.push(list.shift()); continue; }
       const used = [...running.keys()].reduce((sum, unit) => sum + need(unit), 0), i = list.findIndex(unit => fits(unit) && (!running.size || used + need(unit) < room));
       if (i < 0) break;
@@ -210,6 +215,9 @@ function byRisk(units, found) {
 }
 
 const git = (...args) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 2 ** 28 }); } catch { return ''; } };
+// What a pass is remembered by.
+let stand;
+const commit = () => stand ??= (git('rev-parse', '--short=8', 'HEAD').trim() || 'no commit') + (git('status', '--porcelain', '--untracked-files=no') && ' with edits');
 let since;
 const base = () => since ??= git('merge-base', 'HEAD', flags.since).trim() || 'HEAD';
 const isNew = file => (isNew.list ??= new Set((git('diff', '--name-only', '--diff-filter=A', base()) + git('ls-files', '--others', '--exclude-standard')).split('\n'))).has(file);
@@ -257,6 +265,14 @@ function tellLooks(list) {
   console.log(`\n${plural(list.length, 'item')} of the library ${list.length === 1 ? 'differs' : 'differ'} from ${flags.since}. Is that what you meant?\n  ${lines.slice(0, 25).join('\n  ')}${lines.length > 25 ? `\n  and ${lines.length - 25} more kinds of change` : ''}`);
 }
 
+// Checks that only run when asked for: [the setting, what it adds, how].
+const EXTRAS = [['HUMAN_SWEEP', 'the wide sweeps over bodies and poses', 'HUMAN_SWEEP=1'], ['VRM_SCHEMAS', 'VRM files against the schemas of the specification', 'VRM_SCHEMAS=<their folder>']];
+function tellExtras() {
+  const texts = ['tests/', 'tests/support/'].filter(folder => existsSync(here(folder))).flatMap(folder => readdirSync(here(folder)).filter(name => name.endsWith('.mjs')).map(name => readFileSync(here(folder + name), 'utf8')));
+  const out = EXTRAS.filter(([name]) => !process.env[name] && texts.some(text => text.includes('process.env.' + name)));
+  if (out.length) console.log(`\nLeft out unless asked for:\n  ${out.map(([, what, how]) => `${what} (${how})`).join('\n  ')}`);
+}
+
 // Names what was left out and why. True if a full run lacks figures that a build makes.
 function tellSkipped(results, missing) {
   const tests = results.flatMap(({ unit, file = unit.file, tests }) => tests.map(test => ({ ...test, id: file + ' › ' + test.name }))), skipped = tests.filter(test => test.skipped && test.skipped !== 'known fault'), seen = new Set(tests.map(test => test.id)), why = new Map();
@@ -288,11 +304,10 @@ function loads() {
 
 function record(all) {
   const next = {};
-  for (const { unit: { file, only }, pass } of all.filter(item => item.pass)) {
-    const entry = next[file] ??= { seconds: 0, memory: 0, slow: {}, clock: [] };
+  for (const { unit: { file }, pass } of all.filter(item => item.pass)) {
+    const entry = next[file] ??= { seconds: 0, memory: 0, slow: {} };
     for (const { name, seconds } of pass.tests) { entry.seconds += seconds; if (seconds >= QUICK) entry.slow[name] = seconds < LONG ? Number(seconds.toFixed(1)) : Math.round(seconds); }
     entry.memory = Math.max(entry.memory, pass.memory);
-    if (pass.clock) entry.clock.push(only ?? '');
   }
   for (const [file, entry] of Object.entries(next)) {
     entry.seconds = Math.ceil(entry.seconds);
@@ -307,7 +322,7 @@ function record(all) {
 function chooseQuick(results) {
   const tests = results.flatMap(({ unit: { file }, tests, each = {} }) => tests.map(({ name, seconds }) => ({ file, name, seconds, enters: (each[name] ?? []).filter(id => id.startsWith('src/')) })));
   const always = test => test.seconds < QUICK || isRule(test.file, test.name);
-  const seen = new Set(tests.filter(always).flatMap(test => test.enters)), open = tests.filter(test => !always(test) && !timings[test.file]?.clock.includes(test.name));
+  const seen = new Set(tests.filter(always).flatMap(test => test.enters)), open = tests.filter(test => !always(test));
   for (const file in timings) delete timings[file].quick;
   for (let left = EXTRA; open.length;) {
     const worth = test => test.seconds > left ? 0 : test.enters.reduce((sum, id) => sum + !seen.has(id), 0) / test.seconds;
@@ -316,7 +331,7 @@ function chooseQuick(results) {
     open.splice(open.indexOf(best), 1);
     left -= best.seconds;
     for (const id of best.enters) seen.add(id);
-    const entry = timings[best.file] ??= { seconds: 0, memory: 700, slow: {}, clock: [] };
+    const entry = timings[best.file] ??= { seconds: 0, memory: 700, slow: {} };
     entry.slow[best.name] ??= Number(best.seconds.toFixed(1));
     (entry.quick ??= []).push(best.name);
   }
@@ -340,25 +355,30 @@ else if (mode === 'run') {
     writeFileSync(join(folder, 'results.gz'), gzipSync(JSON.stringify({ error: 'missing or different on that machine: ' + other.join(', ') })));
     process.exit(1);
   }
-  const { results } = await runAll(units, { tell: ({ unit, seconds, failed }) => console.log(failed.length ? '✖' : '✔', idOf(unit), minutes(seconds)) });
+  const { results } = await runAll(units, { tell: ({ unit, seconds, failed }) => {
+    console.log(failed.length ? '✖' : '✔', idOf(unit), minutes(seconds));
+    for (const { name, message } of failed) console.log(`  ${name}: ${message}`.replaceAll('\n', '\n    '));
+  } });
   writeFileSync(join(folder, 'results.gz'), gzipSync(JSON.stringify({ results })));
+  process.exitCode = results.some(({ failed }) => failed.length) ? 1 : 0;
 } else if (mode === 'audit') {
   const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => name.includes(word))));
   const units = files.flatMap(name => unitsOf('tests/' + name)).flatMap(unit => { const pass = lookUp(unit); return pass?.whole ? [{ ...unit, known: pass.used }] : []; });
   const { results } = await runAll(units, { tell: ({ unit, failed }) => { for (const { name, message } of failed) console.log(`✖ ${idOf(unit)} › ${name}: ${message}`); } });
   console.log(`${plural(results.filter(result => !result.failed.length).length, 'part')} of ${results.length} passed with every other function throwing.`);
   process.exitCode = results.some(result => result.failed.length) ? 1 : 0;
-} else if (['fast', 'changed', 'all'].includes(mode)) {
+} else if (['fast', 'changed', 'all', 'speed'].includes(mode)) {
   loads();
-  const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => ('tests/' + name).includes(word)))).map(name => 'tests/' + name);
-  const units = files.flatMap(unitsOf), found = new Map(units.map(unit => [unit, flags.fresh ? null : lookUp(unit)]));
+  // Budgets in milliseconds stay out of the other runs: a busy machine fails them by chance.
+  const folder = mode === 'speed' ? 'tests/speed/' : 'tests/', files = readdirSync(here(folder)).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => (folder + name).includes(word)))).map(name => folder + name);
+  const units = files.flatMap(unitsOf), found = new Map(units.map(unit => [unit, flags.fresh || mode === 'speed' ? null : lookUp(unit)]));
   const same = units.filter(unit => found.get(unit)?.whole), open = units.filter(unit => !same.includes(unit));
   // All of them run in the end, except with `changed`: then the longest go first, so that none is left alone at the end.
   const todo = mode === 'changed' ? byRisk(open, found) : open.sort((a, b) => expected(b) - expected(a));
   const models = bases ? await modelsOfBuild() : [], missing = models.filter(name => content('bases:' + name) === 'none');
   if (mode !== 'fast' && !bases) console.log('No bases given (--bases or HUMAN_BASES): tests on the built figures are left out.');
   if (missing.length) console.log(`${bases} has no ${missing.join(', ')}: tests on ${missing.length === 1 ? 'it' : 'them'} are left out.`);
-  console.log(`${plural(units.length, 'part')} of ${plural(files.length, 'test file')}: ${same.length} passed before on the same code, ${todo.length} to run, about ${minutes(todo.reduce((sum, unit) => sum + expected(unit), 0))} of work.`);
+  console.log(`${plural(units.length, 'part')} of ${plural(files.length, 'test file')}: ${same.length} passed before on the same code, ${todo.length} to run, ${flags.split || flags.via || flags.from ? `about ${minutes(todo.reduce((sum, unit) => sum + expected(unit), 0))} of work` : `about ${minutes(todo.reduce((sum, unit) => sum + expected(unit) + 1, 0) / Math.min(jobs, todo.length || 1))} with ${jobs} at a time on a free machine`}.`);
 
   const print = ({ unit, seconds, failed, second }, count) => {
     for (const { name, message, lost } of failed) console.log(`\n✖ ${lost ? name : unit.file + ' › ' + name}\n  ${message.replaceAll('\n', '\n  ')}` + (lost ? '' : `\n  Again: ${process.env.HUMAN_SEED ? `HUMAN_SEED=${process.env.HUMAN_SEED} ` : ''}${bases ? `HUMAN_BASES=${bases} ` : ''}node --test ${name === unit.file ? '' : `--test-name-pattern='${quoted([name]).replaceAll("'", '.')}' `}${unit.file}`));
@@ -368,17 +388,36 @@ else if (mode === 'run') {
   // Before the tests, so that it counts towards the minutes.
   const looks = mode === 'changed' && !words.length ? await compareLooks() : null;
   let results, left = [];
-  if (mode === 'all' && flags.via) {
-    const split = todo.filter(unit => !alone(unit)), most = Math.ceil(split.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD);
-    const shards = Array.from({ length: Math.min(Number(flags.shards), most) }, () => ({ units: [], sum: 0 })), refused = [];
-    for (const unit of split.sort((a, b) => expected(b) - expected(a))) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
-    const timed = runAll(todo.filter(alone), { tell: print }), parts = await Promise.all(shards.filter(s => s.units.length).map(({ units }, i) => new Promise(done => {
+  const needed = Math.ceil(todo.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD);
+  const split = most => {
+    const shards = Array.from({ length: Math.min(Number(flags.shards), most) }, () => ({ units: [], sum: 0 }));
+    for (const unit of todo) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
+    return shards.filter(s => s.units.length).map(({ units }) => units);
+  };
+  const plan = (folder, units) => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'plan.json'), JSON.stringify({ units, models: modelsHere(models.filter(name => !missing.includes(name))) }));
+  };
+  const brought = folder => { const file = join(folder, 'results.gz'); return existsSync(file) ? JSON.parse(gunzipSync(readFileSync(file))) : {}; };
+  if (mode === 'all' && flags.split) {
+    split(needed).forEach((units, i) => plan(join(flags.split, 'shard-' + i), units));
+    process.exit();
+  } else if (mode === 'all' && flags.from) {
+    // Whatever has no result, because its machine was lost or never asked, runs here. What failed has one.
+    const back = new Map((existsSync(flags.from) ? readdirSync(flags.from) : []).flatMap(name => brought(join(flags.from, name)).results ?? []).map(item => [idOf(item.unit), item]));
+    results = todo.flatMap(unit => back.get(idOf(unit)) ?? []);
+    for (const item of results) { if (item.lasting && !item.failed.length) keep(item.unit, item.pass); print(item, 0); }
+    const rest = todo.filter(unit => !back.has(idOf(unit)));
+    if (rest.length) console.log(`\n${plural(rest.length, 'part')} without a result from another machine, run here:`);
+    results.push(...(await runAll(rest, { tell: print })).results);
+  } else if (mode === 'all' && flags.via) {
+    const refused = [], shards = split(needed);
+    const parts = await Promise.all(shards.map((units, i) => new Promise(done => {
       const folder = join(work, 'shard-' + i);
-      mkdirSync(folder);
-      writeFileSync(join(folder, 'plan.json'), JSON.stringify({ units, models: modelsHere(models.filter(name => !missing.includes(name))) }));
+      plan(folder, units);
       spawn(flags.via, [folder], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }).on('close', status => {
         if (status === 75) { refused.push(i); return done([]); }
-        const file = join(folder, 'results.gz'), { results: list = [], error = 'no result came back' } = existsSync(file) ? JSON.parse(gunzipSync(readFileSync(file))) : {}, back = new Set(list.map(item => idOf(item.unit)));
+        const { results: list = [], error = 'no result came back' } = brought(folder), back = new Set(list.map(item => idOf(item.unit)));
         const lost = units.filter(unit => !back.has(idOf(unit)));
         if (lost.length) list.push({ unit: lost[0], seconds: 0, tests: [], failed: [{ name: 'shard ' + i, lost: true, message: `${error}. Not run: ${lost.map(idOf).join(', ')}`.slice(0, 2000) }] });
         for (const item of list) { if (item.lasting && !item.failed.length) keep(item.unit, item.pass); print(item, 0); }
@@ -390,7 +429,7 @@ else if (mode === 'run') {
       console.error(`\n${plural(refused.length, 'shard')} of ${parts.length} could not start, so this is no result. What the others passed is kept for the next run.`);
       process.exit(2);
     }
-    results = [...parts.flat(), ...(await timed).results];
+    results = parts.flat();
   } else ({ results, left } = await runAll(todo, { tell: print, until: mode === 'changed' ? began + Number(flags.minutes) * 60e3 : Infinity }));
 
   const count = list => list.reduce((sum, { tests }) => sum + tests.filter(test => !test.failed && !test.skipped).length, 0), failures = results.flatMap(({ failed }) => failed);
@@ -400,6 +439,7 @@ else if (mode === 'run') {
     tellLooks(looks);
     if (left.length) console.log(`\nAffected but not run within ${flags.minutes} minutes (${minutes(left.reduce((sum, unit) => sum + expected(unit), 0))} of work):\n  ${left.slice(0, 12).map(idOf).join('\n  ')}${left.length > 12 ? `\n  and ${left.length - 12} more` : ''}`);
   }
+  if (mode === 'all' && bases && !words.length) tellExtras();
   const incomplete = mode !== 'fast' && tellSkipped([...results, ...same.map(unit => found.get(unit))], missing);
   // Growth is watched here: what costs clearly more than tests/timings.json says, and what slows `npm test`.
   const took = results.flatMap(({ unit, tests }) => tests.map(({ name, seconds }) => ({ unit, name, seconds })));
@@ -415,6 +455,9 @@ else if (mode === 'run') {
     const usual = file => (timings[file]?.seconds ?? 0) * Math.max(1, pace), grown = [...whole].map(file => [file, (now[file] ?? 0) - usual(file)]).filter(([file, more]) => more > 30 && more > usual(file) / 2).sort((a, b) => b[1] - a[1]);
     console.log(`\n${minutes(took.reduce((sum, { seconds }) => sum + seconds, 0))} of tests${grown.length ? '. Grown since tests/timings.json:\n  ' + grown.map(([file, more]) => `+${minutes(more)}  ${file}`).join('\n  ') : '.'}`);
   }
+  const taken = new Map();
+  for (const unit of same) { const { commit = 'an earlier commit', tests } = found.get(unit); taken.set(commit, (taken.get(commit) ?? 0) + tests.length); }
+  if (taken.size) console.log(`\nTaken over from the runs at ${[...taken].sort((a, b) => b[1] - a[1]).map(([commit, n]) => `${commit} (${n})`).join(', ')}.`);
   if (flags.record && mode === 'fast') chooseQuick(results);
   // Half a run knows half the times.
   else if (flags.record && !failures.some(({ lost }) => lost)) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
@@ -422,6 +465,6 @@ else if (mode === 'run') {
   console.log(`\n${failures.length ? '✖ ' + plural(failures.length, 'failure') : incomplete ? '✖ incomplete, no failures' : '✔ no failures'}: ${plural(count(results), 'test')} passed now, ${count(same.map(unit => found.get(unit)))} earlier on the same code, in ${minutes((Date.now() - began) / 1000)}.`);
   process.exitCode = failures.length || incomplete ? 1 : 0;
 } else {
-  console.error('usage: node scripts/test.mjs fast|changed|all|looks|audit');
+  console.error('usage: node scripts/test.mjs fast|changed|all|speed|looks|audit');
   process.exitCode = 2;
 }

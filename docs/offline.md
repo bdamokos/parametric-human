@@ -37,12 +37,12 @@ Set `PLATE_DEVICE` to `OPTIX`, `ONEAPI`, `HIP` or `METAL` to render on a graphic
 | `--level` | `preview`, `still` (default) or `film` |
 | `--seconds 120` | Pick the level and the samples that fill 120 seconds on this machine |
 | `--samples`, `--seed` | Set the samples of a level, or render one part of a long render |
-| `--view` | `portrait`, `bust`, `waist` or `full` |
+| `--view` | `portrait`, `bust`, `waist`, `full` or `detail` |
 | `--place` | A [real place](#stand-in-a-real-place) instead of the studio |
 | `--turn` | What lies behind the figure, in degrees from the left edge of the panorama |
 | `--grain` | Film grain, 1 by default. 0 leaves out what a lens and film do to a picture |
 | `--az`, `--el` | Degrees of the camera to the figure’s left and up. By default 20 to the side that turns the figure to the light, and 2 |
-| `--height`, `--target` | Height of the picture in metres and the point `x,y,z` it centres on (Y up), for close-ups |
+| `--height`, `--target` | Height of the picture in metres and the point `x,y,z` it centres on (Y up), for close-ups. `--view detail` is sharp at that point, the other views at the eyes |
 | `--frame` | Frame of an animation |
 | `--out` | `.png`, or `.exr` for linear light, before film |
 
@@ -79,11 +79,13 @@ human.setPose({ surfaceY: 0, joints: { head: { yaw: 9 } }, pupilSize });
 
 ## Folds in clothes
 
-At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it was cut with, so a bent elbow or knee pushes it into folds. They hang freely below waistband and collar. A garment with canvas or padding inside, such as a blazer or a puffer jacket, keeps its shape on the trunk and folds along the arms. Garments say so with `userData.structured` on their meshes. Lapels, pockets, collars and plackets stay flat, and cloth stays put below straps, belts and bags.
+At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it was cut with, so a bent elbow or knee pushes it into folds. They hang freely below waistband and collar. A garment with canvas or padding inside, such as a blazer or a puffer jacket, keeps its shape on the trunk and folds along the arms. Garments say so with `userData.structured` on their meshes. The strip of a top that shows between the fronts of a coat worn open, marked `userData.beneath`, stays as it was laid. Lapels, pockets, collars and plackets stay flat, and cloth stays put below straps, belts and bags.
 
 This takes about five minutes per figure at `still` and a quarter of an hour at `film`, where the triangles of the cloth are finer. The result is kept as `hung-….npz` in the figure folder, and the next picture of the same figure starts without it.
 
 Wear shows below the size of a fold. Shirts, trousers and coats get small dents and creases, knits softer ones, and pressed wool hardly any. Denim pales along its seams and wherever it stands out, and shows threads that were never dyed.
+
+Where a pixel is finer than the weave, canvas and twill are drawn thread by thread. Each thread has its own thickness and depth of colour, and loose fibres stand off the cloth. Prints and checks keep their picture.
 
 The clothes come to rest on the body, the shoes and everything else that is attached to `human.root` without following a joint, such as the seat:
 
@@ -103,7 +105,7 @@ The picture uses the `Khronos PBR Neutral` view, which keeps the colours of lit 
 
 | | `preview` | `still` | `film` |
 | --- | --- | --- | --- |
-| Hair | textured cards | up to 70,000 strands | up to 140,000 strands, down to 0.07 mm wide |
+| Hair | textured cards | up to 70,000 strands, stubble hair by hair | up to 140,000 strands, down to 0.07 mm wide |
 | Skin | light scatters below the surface, relief from the normal map | rounded surface with pores, fine folds and uneven colour | the pores and folds move the surface |
 | Cloth | normal map and fuzz | hangs in folds of its own, creased and worn | the same, and yarns move the surface in close-ups |
 | Eyes | refracting cornea, wet lid margin | the same, with separate lashes and brow hairs | the cornea also focuses light onto the iris |

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
@@ -21,7 +21,12 @@ const cast = [], figure = i => cast[i] ??= (async sex => {
   human.setPose({ surfaceY: 0 });
   return human;
 })(i % 2 ? 'male' : 'female');
-const figures = count => Promise.all(Array.from({ length: count }, (_, i) => figure(i)));
+// They stand upright at the origin, as `measureOutline` asks.
+const figures = async count => {
+  const humans = await Promise.all(Array.from({ length: count }, (_, i) => figure(i)));
+  for (const human of humans) human.setPose({ surfaceY: 0 });
+  return humans;
+};
 after(async () => (await Promise.all(cast)).forEach(human => human.dispose()));
 
 // The vertex that sticks out farthest of the parts of an outline at its height.
@@ -58,6 +63,27 @@ test('people who turn past each other stay inside their outlines', options, asyn
   }
 });
 
+test('people who meet turn the head to each other for a moment', options, async () => {
+  const humans = await figures(2), people = humans.map((human, i) => describeWalker(human, measureOutline(human), { seed: 9 + i, from: i ? 'end' : 'start' }));
+  const plan = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 12 }], width: 2.4, duration: 14 });
+  humans.forEach((human, i) => {
+    const track = plan.people[i], [{ time }] = track.meets, face = new Vector3(0, 0, 1);
+    human.setPose({ surfaceY: 0 });
+    human.root.updateMatrixWorld(true);
+    face.applyQuaternion(human.bones.head.getWorldQuaternion(new Quaternion()).invert());
+    // How far the face is from the other one, in degrees.
+    const off = (people, left) => {
+      createMeetingActor(human, track, { people })(time - left);
+      human.root.updateMatrixWorld(true);
+      const { x, z } = trackAt(plan.people[1 - i], time - left), from = human.bones.head.getWorldPosition(new Vector3()), ahead = face.clone().applyQuaternion(human.bones.head.getWorldQuaternion(new Quaternion()));
+      return Math.abs(new Vector3(x - from.x, 0, z - from.z).angleTo(ahead.setY(0))) * 180 / Math.PI;
+    };
+    assert.ok(off([], 1.6) > 6 && off(plan.people, 1.6) < .5 * off([], 1.6), `${i} looks ${off(plan.people, 1.6).toFixed(0)}° past the other, ${off([], 1.6).toFixed(0)}° without a glance`);
+    // Eyes ahead again before they pass.
+    assert.ok(Math.abs(off(plan.people, .4) - off([], .4)) < 1, `${i} still looks at the other`);
+  });
+});
+
 test('a phone stays in the hand that reads it, clear of the clothes', options, async () => {
   const humans = await figures(2), [woman, man] = humans.map(human => describeWalker(human, measureOutline(human), { room: 1, waits: ['phone'] }));
   // Whoever is served has no eyes for a phone.
@@ -76,6 +102,29 @@ test('a phone stays in the hand that reads it, clear of the clothes', options, a
       assert.ok(!crossingTest(human.lod[0].filter(({ material }) => material.name.startsWith('Garment_')))(parts), `the phone of ${i} is in the clothes at ${t.toFixed(1)} s`);
     }
   });
+});
+
+// From something far away to a phone on a straight line, nearly all of the turn comes at the end.
+test('the head goes to the phone and away from it at ease', options, async () => {
+  const [human] = await figures(1), HZ = 30, turned = new Quaternion();
+  for (const seed of [2, 3]) {
+    human.setPose({ surfaceY: 0 });
+    const reader = describeWalker(human, measureOutline(human), { seed, waits: ['phone'], room: 1 });
+    const { people: [, track] } = planQueue({ people: [reader, reader], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], service: 200, duration: 40 }), act = createMeetingActor(human, track, { phone: createPhone('smartphone') });
+    let last = null, most = 0;
+    for (let t = 0; t < 30; t += 1 / HZ) {
+      act(t);
+      human.root.updateMatrixWorld(true);
+      human.bones.head.getWorldQuaternion(turned);
+      if (last) {
+        const speed = last.angleTo(turned) * HZ * 180 / Math.PI;
+        assert.ok(speed < 100, `the head of ${seed} turns at ${speed.toFixed(0)} degrees a second at ${t.toFixed(1)} s`);
+        most = Math.max(most, speed);
+      }
+      last = turned.clone();
+    }
+    assert.ok(most > 20, `${seed} never looks up`);
+  }
 });
 
 test('sixty people in a queue and sixty in a corridor never touch', options, async () => {
@@ -119,7 +168,7 @@ test('a child waits beside a parent and passes a stranger in a corridor', option
     corridor: planPassing({ people: cast([{}, { from: 'end' }, { enter: 2 }]), path: [{ x: 0, z: 0 }, { x: 0, z: 8 }], width: 1.3, duration: 12 }),
   };
   for (const [name, plan] of Object.entries(plans)) {
-    const actors = humans.map((human, i) => createMeetingActor(human, plan.people[i], { people: plan.people }));
+    const actors = humans.map((human, i) => createMeetingActor(human, plan.people[i], { people: plan.people, phone: createPhone('smartphone') }));
     for (const other of [0, 2]) {
       const { gap, time } = closestPair({ ...plan, people: [plan.people[1], plan.people[other]] });
       // Those who belong together may brush sleeves.

@@ -7,42 +7,56 @@ const closing = 16;
 // Open edges and lines between different `label`s, such as a hem, keep their
 // place. Holes and handles stay as long as that is worth the triangles: the
 // spokes of a wheel go before the person beside it loses their shape.
-export function simplify({ position, index }, target, { importance, apart, label } = {}) {
-  const n = position.length / 3, p = Float64Array.from(position), tri = Uint32Array.from(index), faces = tri.length / 3;
-  const Q = new Float64Array(10 * n), alive = new Uint8Array(faces).fill(1), gone = new Uint8Array(n), into = Int32Array.from({ length: n }, (_, v) => v), version = new Uint32Array(n);
+//
+// `poses` holds where the same points are at other moments, NaN where that says
+// nothing new. An edge costs what it does in the worst of them: a strap that is
+// straight now keeps the points with which it bends round a belly later.
+export function simplify({ position, index, poses = [] }, target, { importance, apart, label } = {}) {
+  const n = position.length / 3, tri = Uint32Array.from(index), faces = tri.length / 3;
+  const alive = new Uint8Array(faces).fill(1), gone = new Uint8Array(n), into = Int32Array.from({ length: n }, (_, v) => v), version = new Uint32Array(n);
   const around = Array.from({ length: n }, () => []), edges = new Map(), rim = new Uint8Array(n), key = (a, b) => (a < b ? a * n + b : b * n + a);
   for (let k = 0; k < tri.length; k++) {
     const id = key(tri[k], tri[k % 3 === 2 ? k - 2 : k + 1]);
     edges.set(id, (edges.get(id) ?? 0) + 1);
   }
   for (let t = 0; t < faces; t++) {
-    const [a, b, c] = [tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]];
-    if (a === b || b === c || a === c) { alive[t] = 0; continue; }
-    const ux = p[3 * b] - p[3 * a], uy = p[3 * b + 1] - p[3 * a + 1], uz = p[3 * b + 2] - p[3 * a + 2];
-    const vx = p[3 * c] - p[3 * a], vy = p[3 * c + 1] - p[3 * a + 1], vz = p[3 * c + 2] - p[3 * a + 2];
-    let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    const l = Math.hypot(x, y, z);
-    for (const v of [a, b, c]) around[v].push(t);
-    if (l < 1e-14) continue;
-    x /= l; y /= l; z /= l;
-    const d = -(x * p[3 * a] + y * p[3 * a + 1] + z * p[3 * a + 2]), w = l * (importance ? importance(a, b, c) : 1);
-    const k = [x * x, x * y, x * z, x * d, y * y, y * z, y * d, z * z, z * d, d * d];
-    for (const v of [a, b, c]) for (let i = 0; i < 10; i++) Q[10 * v + i] += w * k[i];
-    const mixed = label && (label[a] !== label[b] || label[b] !== label[c]);
-    for (const [v, u] of [[a, b], [b, c], [c, a]]) {
-      const open = edges.get(key(v, u)) === 1;
-      if (open) rim[v] = rim[u] = 1;
-      else if (!mixed || label[v] !== label[u]) continue;
-      // A plane along this edge, square to the surface.
-      const ex = p[3 * u] - p[3 * v], ey = p[3 * u + 1] - p[3 * v + 1], ez = p[3 * u + 2] - p[3 * v + 2], le = Math.hypot(ex, ey, ez) || 1;
-      const nx = (ey * z - ez * y) / le, ny = (ez * x - ex * z) / le, nz = (ex * y - ey * x) / le, nd = -(nx * p[3 * v] + ny * p[3 * v + 1] + nz * p[3 * v + 2]);
-      const m = [nx * nx, nx * ny, nx * nz, nx * nd, ny * ny, ny * nz, ny * nd, nz * nz, nz * nd, nd * nd];
-      for (const o of [v, u]) for (let i = 0; i < 10; i++) Q[10 * o + i] += (open ? 4 : 1) * w * m[i];
-    }
+    const corners = [tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]];
+    if (new Set(corners).size < 3) alive[t] = 0;
+    else for (const v of corners) around[v].push(t);
   }
-  const q = new Float64Array(10), best = [0, 0, 0];
+  // The planes that each point stands for, and with them the error of any other place.
+  const planes = from => {
+    const p = Float64Array.from(from), Q = new Float64Array(10 * n);
+    for (let t = 0; t < faces; t++) {
+      const [a, b, c] = [tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]];
+      const ux = p[3 * b] - p[3 * a], uy = p[3 * b + 1] - p[3 * a + 1], uz = p[3 * b + 2] - p[3 * a + 2];
+      const vx = p[3 * c] - p[3 * a], vy = p[3 * c + 1] - p[3 * a + 1], vz = p[3 * c + 2] - p[3 * a + 2];
+      let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      const l = Math.hypot(x, y, z);
+      if (!alive[t] || !(l >= 1e-14)) continue;
+      x /= l; y /= l; z /= l;
+      const d = -(x * p[3 * a] + y * p[3 * a + 1] + z * p[3 * a + 2]), w = l * (importance ? importance(a, b, c) : 1);
+      const k = [x * x, x * y, x * z, x * d, y * y, y * z, y * d, z * z, z * d, d * d];
+      for (const v of [a, b, c]) for (let i = 0; i < 10; i++) Q[10 * v + i] += w * k[i];
+      const mixed = label && (label[a] !== label[b] || label[b] !== label[c]);
+      for (const [v, u] of [[a, b], [b, c], [c, a]]) {
+        const open = edges.get(key(v, u)) === 1;
+        if (open) rim[v] = rim[u] = 1;
+        else if (!mixed || label[v] !== label[u]) continue;
+        // A plane along this edge, square to the surface.
+        const ex = p[3 * u] - p[3 * v], ey = p[3 * u + 1] - p[3 * v + 1], ez = p[3 * u + 2] - p[3 * v + 2], le = Math.hypot(ex, ey, ez) || 1;
+        const nx = (ey * z - ez * y) / le, ny = (ez * x - ex * z) / le, nz = (ex * y - ey * x) / le, nd = -(nx * p[3 * v] + ny * p[3 * v + 1] + nz * p[3 * v + 2]);
+        const m = [nx * nx, nx * ny, nx * nz, nx * nd, ny * ny, ny * nz, ny * nd, nz * nz, nz * nd, nd * nd];
+        for (const o of [v, u]) for (let i = 0; i < 10; i++) Q[10 * o + i] += (open ? 4 : 1) * w * m[i];
+      }
+    }
+    return { p, Q, best: [0, 0, 0] };
+  };
+  const now = planes(position), { p, best } = now, later = poses.map(planes), known = ({ p }, v) => !Number.isNaN(p[3 * v]);
+  const q = new Float64Array(10);
   const error = (x, y, z) => q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9];
-  function place(a, b) {
+  // Where the point that two become does least harm, and how much that is.
+  function join({ p, Q, best }, a, b) {
     for (let i = 0; i < 10; i++) q[i] = Q[10 * a + i] + Q[10 * b + i];
     const ax = p[3 * a], ay = p[3 * a + 1], az = p[3 * a + 2], bx = p[3 * b], by = p[3 * b + 1], bz = p[3 * b + 2];
     const length = (ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2, mx = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2;
@@ -61,7 +75,12 @@ export function simplify({ position, index }, target, { importance, apart, label
     }
     offer(mx, my, mz); offer(ax, ay, az); offer(bx, by, bz);
     // A little of the edge length keeps triangles even where all is flat.
-    return (cost + 1e-7 * length * (q[0] + q[4] + q[7])) * (apart ? 1 + apart(a, b) : 1);
+    return cost + 1e-7 * length * (q[0] + q[4] + q[7]);
+  }
+  function place(a, b) {
+    let cost = join(now, a, b);
+    for (const pose of later) if (known(pose, a) && known(pose, b)) cost = Math.max(cost, join(pose, a, b));
+    return cost * (apart ? 1 + apart(a, b) : 1);
   }
 
   // A binary heap of [cost, a, b, stamp of a, stamp of b, whether this closes a hole or a handle].
@@ -133,10 +152,12 @@ export function simplify({ position, index }, target, { importance, apart, label
       }
     }
     place(a, b);
-    const [x, y, z] = best;
     if (flips(a, b, best) || flips(b, a, best)) continue;
-    p[3 * a] = x; p[3 * a + 1] = y; p[3 * a + 2] = z;
-    for (let i = 0; i < 10; i++) Q[10 * a + i] += Q[10 * b + i];
+    for (const pose of [now, ...later]) {
+      if (!known(pose, b)) continue;
+      pose.p.set(known(pose, a) ? pose.best : pose.p.subarray(3 * b, 3 * b + 3), 3 * a);
+      for (let i = 0; i < 10; i++) pose.Q[10 * a + i] += pose.Q[10 * b + i];
+    }
     gone[b] = 1;
     rim[a] |= rim[b];
     into[b] = a;
@@ -185,5 +206,5 @@ export function simplify({ position, index }, target, { importance, apart, label
     into[v] = top;
   }
   // `into` tells which vertex of the light mesh each old one became part of.
-  return { position: Float32Array.from(points), index: Uint32Array.from(out), into: into.map(v => map[v]) };
+  return { position: Float32Array.from(points), index: Uint32Array.from(out), into: into.map(v => map[v]), poses: later.map(({ p }) => Float32Array.from(source.flatMap(v => [p[3 * v], p[3 * v + 1], p[3 * v + 2]]))) };
 }

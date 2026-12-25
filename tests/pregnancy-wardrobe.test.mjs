@@ -78,6 +78,47 @@ if (folder) for (const [family, weeks, builds] of [['female', 38, women], ['male
   });
 }
 
+// The shirt that comes sewn with the base is laid anew for every body.
+const sewnShirt = human => human.lod[0].find(mesh => mesh.userData.sewn);
+// The least room between the shirt and the waistband, loops and front of the trousers.
+function overTrousers(human) {
+  const at = name => human.bones[name].getWorldPosition(new Vector3()), { y, z } = at('thigh_l'), low = y - .02, rows = ceil((at('spine_02').y - low) / step), shirt = sewnShirt(human);
+  const [cloth, under] = [shirt, human.lod[0].find(mesh => mesh.material.name === 'Garment_bottom')].map(mesh => outline(fittedPositions(mesh), mesh.geometry.index.array, z, low, rows, armTest(human, mesh)));
+  let least = Infinity;
+  for (let j = 0; j < rows; j++) for (let i = -10; i <= 10; i++) {
+    const cell = j * turns + (i + turns) % turns;
+    if (cloth[cell] && under[cell]) least = min(least, cloth[cell] - under[cell]);
+  }
+  return least;
+}
+if (folder) for (const [family, build, weeks] of [['female', 'default', 16], ['female', 'default', 28], ['female', 'default', 38], ['female', 'broad', 38], ['male', 'default', 16], ['male', 'default', 38]]) {
+  test(`the sewn shirt lies over the belly: ${family} ${build} at ${weeks} weeks`, async t => {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    const human = assembleHuman(base, { level: 'live', pregnancy: weeks, age: 30, wardrobe: ['oxford_shirt', 'chinos'], ...build !== 'default' && { build } });
+    const worn = Boolean(sewnShirt(human)), above = worn && overTrousers(human), found = [0, 1].map(level => room(human, level));
+    human.dispose();
+    assert.ok(worn, 'the sewn shirt is worn');
+    t.diagnostic(`${(1000 * above).toFixed(1)} mm over the trousers`);
+    assert.ok(above > 0, `${above} m over the trousers`);
+    for (const [level, { least, bare, where }] of found.entries()) {
+      t.diagnostic(`LOD${level} ${(1000 * least).toFixed(1)} mm at ${where.map(v => v.toFixed(2))}, bare ${(100 * bare).toFixed(1)} %`);
+      assert.ok(least > .002 && bare < .01, `LOD${level}: ${least} m at ${where}, ${bare} bare`);
+    }
+  });
+}
+
+if (folder) test('the sewn shirt takes the maternity option', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), wear = (maternity, pregnancy) => {
+    const human = assembleHuman(base, { level: 'live', pregnancy, age: 30, wardrobe: [{ id: 'oxford_shirt', maternity }, 'chinos'] }), cloth = sewnShirt(human)?.geometry.attributes.position.array.slice();
+    human.dispose();
+    return cloth;
+  };
+  assert.deepEqual(wear('relaxed', 0), wear(undefined, undefined), 'nothing changes without a pregnancy');
+  assert.ok(wear('relaxed', 34) && wear('none', 34));
+  assert.equal(wear('empire', 34), undefined, 'the sewn cut does not gather above the belly');
+  assert.throws(() => wear('open', 34), { name: 'RangeError', message: /Expected maternity 'auto'/ });
+});
+
 // How wide the coat itself stands open at the height of the waist, in metres,
 // leaving out the top one sees between its fronts.
 function opening(human, level) {
@@ -164,8 +205,8 @@ if (folder) test('a hand finds the belly at 38 weeks', async () => {
 // The strap is fitted to the clothes as they lie in the pose, so measure it there.
 if (folder) for (const family of ['female', 'male']) test(`${family}: a bag strap lies on the clothes over the belly`, async t => {
   const base = await loadHuman(join(folder, family + '_base.glb'));
-  const strapped = pregnancy => {
-    const human = assembleHuman(base, { ...light, pregnancy, age: 30, wardrobe: ['oxford_shirt', 'chinos'], accessories: ['crossbody_bag'] });
+  const strapped = (pregnancy, level) => {
+    const human = assembleHuman(base, { level, pregnancy, age: 30, wardrobe: ['oxford_shirt', 'chinos'], accessories: ['crossbody_bag'] });
     human.root.updateMatrixWorld(true);
     const at = name => human.bones[name].getWorldPosition(new Vector3()), { y, z } = at('thigh_l'), low = y + .01, rows = ceil((at('spine_03').y - low) / step), p = new Vector3();
     const posed = mesh => Float64Array.from({ length: 3 * mesh.geometry.attributes.position.count }, (_, k) => {
@@ -192,9 +233,9 @@ if (folder) for (const family of ['female', 'male']) test(`${family}: a bag stra
     human.dispose();
     return { least, points };
   };
-  for (const weeks of [0, 34, 38, 40]) {
-    const { least, points } = strapped(weeks);
-    t.diagnostic(`${weeks} weeks: ${(1000 * least).toFixed(1)} mm`);
+  for (const [weeks, level] of [[0, 'crowd'], [34, 'crowd'], [38, 'crowd'], [40, 'crowd'], [0, 'live'], [38, 'live']]) {
+    const { least, points } = strapped(weeks, level);
+    t.diagnostic(`${level}, ${weeks} weeks: ${(1000 * least).toFixed(1)} mm`);
     assert.ok(points > 20 && least > 0, `${least} m at ${weeks} weeks, ${points} points`);
   }
 });

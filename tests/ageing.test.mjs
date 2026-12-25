@@ -7,8 +7,9 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { ageAmounts, ageingTraits, assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { besideLine, lineOn } from '../src/ageing/face.mjs';
 import { chartAt, onHead } from '../src/skin/chart.mjs';
-import { SMILE } from '../src/skin/creases.mjs';
+import { CORNER, SMILE } from '../src/skin/creases.mjs';
 import { carries, lids, lips } from './support/face.mjs';
 import { frontView } from './support/front.mjs';
 import { band, body } from './support/mouth.mjs';
@@ -109,6 +110,24 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
     const [before, behind] = [sums.before, sums.behind].map(([sum, n]) => sum / n);
     assert.ok(behind > 1 && before < .35 * behind, `skin moves ${before.toFixed(2)} mm before the line and ${behind.toFixed(2)} mm behind it`);
+    human.dispose();
+  });
+
+  test(file + ' keeps its fold coordinates continuous on both sides of the smile and corner lines', () => {
+    const human = assembleHuman(base, {}), mesh = body(human), pos = mesh.geometry.attributes.position;
+    const points = Array.from({ length: pos.count }, (_, i) => [pos.getX(i), pos.getY(i), pos.getZ(i)]);
+    const eye = new Vector3(...human.meta.eyes.l), step = .5;
+    for (const [name, path] of [['SMILE', SMILE], ['CORNER', CORNER]]) {
+      const line = lineOn({ mesh, points }, path, eye);
+      for (let w = 10; w <= 65; w += step) for (let y = -115; y <= -20; y += step) {
+        const [a0, o0] = besideLine(line, w, y);
+        for (const [dw, dy] of [[step, 0], [0, step]]) {
+          const [a1, o1] = besideLine(line, w + dw, y + dy);
+          assert.ok(abs(a1 - a0) < 2.5 * step, `${file} ${name} along jumps by ${abs(a1 - a0).toFixed(2)} mm at (${w}, ${y})`);
+          assert.ok(abs(o1 - o0) < 1.5 * step, `${file} ${name} off jumps by ${abs(o1 - o0).toFixed(2)} mm at (${w}, ${y})`);
+        }
+      }
+    }
     human.dispose();
   });
 

@@ -175,6 +175,20 @@ export default {
       "foot_r": "calf_r",
       "ball_r": "foot_r"
     },
+    "folds": {
+      "depth": 0.3,
+      "onset": 84,
+      "slope": 200,
+      "range": [
+        65,
+        98
+      ],
+      "width": 70,
+      "ease": 0.2,
+      "push": 0.048,
+      "swell": 0.7,
+      "out": 100
+    },
     "helpers": {
       "thigh_half_l": {
         "parent": "pelvis",
@@ -212,6 +226,21 @@ export default {
         "follows": "upperarm_l",
         "roll": 0.62
       },
+      "lowerarm_half_l": {
+        "parent": "upperarm_l",
+        "follows": "lowerarm_l",
+        "share": 0.5
+      },
+      "upperarm_fold_l": {
+        "parent": "upperarm_l",
+        "follows": "lowerarm_l",
+        "fold": true
+      },
+      "lowerarm_fold_l": {
+        "parent": "lowerarm_l",
+        "follows": "lowerarm_l",
+        "fold": true
+      },
       "upperarm_half_r": {
         "parent": "scapula_r",
         "follows": "upperarm_r",
@@ -227,6 +256,21 @@ export default {
         "parent": "upperarm_r",
         "follows": "upperarm_r",
         "roll": 0.62
+      },
+      "lowerarm_half_r": {
+        "parent": "upperarm_r",
+        "follows": "lowerarm_r",
+        "share": 0.5
+      },
+      "upperarm_fold_r": {
+        "parent": "upperarm_r",
+        "follows": "lowerarm_r",
+        "fold": true
+      },
+      "lowerarm_fold_r": {
+        "parent": "lowerarm_r",
+        "follows": "lowerarm_r",
+        "fold": true
       },
       "index_01_half_l": {
         "parent": "hand_l",
@@ -392,7 +436,7 @@ export default {
         "parent": "tongue_03"
       }
     },
-    "count": 100,
+    "count": 106,
     "maxInfluences": 4
   },
   "pose": {
@@ -603,6 +647,12 @@ export default {
       "LOD1_eyes",
       "LOD1_mouth"
     ],
+    "clothes": {
+      "scene": "clothes",
+      "meshes": [
+        "shirt"
+      ]
+    },
     "materials": {
       "skin": "Human_skin",
       "eyes": "Human_eyes",
@@ -766,6 +816,8 @@ export default {
     "proportions",
     "face",
     "asymmetry",
+    "speaking",
+    "restingHands",
     "level",
     "pupilSize",
     "pregnancy"
@@ -792,12 +844,14 @@ export default {
     "eyes",
     "morphs",
     "tongue",
+    "mouth",
     "controls",
     "blood",
     "pupilSize",
     "hands",
     "handForce",
     "handRest",
+    "pockets",
     "dominantHand"
   ],
   "exports": {
@@ -829,6 +883,7 @@ export default {
       "createStudioLights",
       "definePart",
       "measureDevice",
+      "nailTemplate",
       "planLevel",
       "PREGNANT",
       "readPregnancy",
@@ -876,6 +931,9 @@ export default {
       "planPassing",
       "yieldTo",
       "describeWalker",
+      "createGroupActor",
+      "planGroup",
+      "sampleGroup",
       "createMeetingActor",
       "describeRider",
       "createRiderActor",
@@ -918,9 +976,12 @@ export default {
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS",
       "readSpeech",
+      "readSpeaking",
+      "SPEAKING",
       "SPEECH_FORMATS",
       "hearSpeech",
       "spell",
@@ -946,6 +1007,7 @@ export default {
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "createArrival",
       "conversationLookahead",
       "handSpans",
       "planConversation",
@@ -975,6 +1037,8 @@ export default {
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "createSigner",
+      "claimSigning",
       "createTouch",
       "TOUCH_GRIPS",
       "TOUCH_PLACES",
@@ -1210,6 +1274,19 @@ export default {
     "./solvers/touch": [
       "createTouch"
     ],
+    "./solvers/signing": [
+      "createSigner",
+      "claimSigning"
+    ],
+    "./signs/bsl": [
+      "default"
+    ],
+    "./signs/dgs": [
+      "default"
+    ],
+    "./signs/lsf": [
+      "default"
+    ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
     ],
@@ -1259,7 +1336,9 @@ export default {
       "TOLERANCE",
       "fitPerson",
       "prepareFit",
-      "appearanceOf"
+      "appearanceOf",
+      "vaccineCountries",
+      "vaccineScarRates"
     ],
     "./solvers/articulation": [
       "VISEMES",
@@ -1301,6 +1380,7 @@ export default {
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS"
     ],
