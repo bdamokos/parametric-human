@@ -152,13 +152,14 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
     return result;
   }
 
-  // Finger angles between two stations that end exactly on both.
+  // Finger angles between two stations that end exactly on both, at an even
+  // share of the time: a way between two shapes starts and stops softly itself.
   function fingers(role, a, b) {
-    if (a.shape === b.shape) return s => mix(a.spec.digits, b.spec.digits, s);
+    if (a.shape === b.shape) return u => mix(a.spec.digits, b.spec.digits, jerk(u));
     const key = a.shape.key + '>' + b.shape.key;
     if (!ways.has(key)) ways.set(key, planHandTransition(skeleton, hands[role], a.shape, b.shape));
     const way = ways.get(key), from = way.at(0), to = way.at(1);
-    return s => { const now = way.at(s); return now.map((x, i) => x + (1 - s) * (a.spec.digits[i] - from[i]) + s * (b.spec.digits[i] - to[i])); };
+    return u => { const now = way.at(u), s = jerk(u); return now.map((x, i) => x + (1 - s) * (a.spec.digits[i] - from[i]) + s * (b.spec.digits[i] - to[i])); };
   }
 
   // Where a station lies in a frame that two stations share.
@@ -200,10 +201,10 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
       at(u) {
         const s = jerk(u), hump = 4 * s * (1 - s), out = height * hump * 1.5 * (1 - s), into = height * hump * 1.5 * s;
         // Fingers lead: they are ready a little before the hand arrives.
-        const f = jerk(u / .9), round = around(detour, u);
+        const round = around(detour, u);
         const position = mix(from.position, to.position, s).map((value, k) => value + out * leave.getComponent(k) + into * arrive.getComponent(k) + round[k]);
         const near = u < .5 ? from : to, share = max(0, 1 - min(s, 1 - s) / .04);
-        const spec = { ...near, frame, position, quaternion: turn(from.quaternion, to.quaternion, s), digits: Array.from(digits(f)), weight: 1, joints: from.joints.map((q, i) => turn(q, to.joints[i], s)) };
+        const spec = { ...near, frame, position, quaternion: turn(from.quaternion, to.quaternion, s), digits: Array.from(digits(min(1, u / .9))), weight: 1, joints: from.joints.map((q, i) => turn(q, to.joints[i], s)) };
         // The wrist follows the arm and meets the exact place at both ends.
         spec.turned = 1 - smooth(min(s, 1 - s) / .2);
         if (from.trunk?.length === to.trunk?.length && from.trunk) spec.trunk = from.trunk.map((bar, i) => mix(bar, to.trunk[i], s));
