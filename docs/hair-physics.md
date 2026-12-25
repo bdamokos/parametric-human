@@ -162,8 +162,9 @@ A step takes 0.01 to 0.06 ms for short hair, braids and tails and 0.1 to 0.35 ms
 
 | Test | Checks |
 | --- | --- |
-| [`hair-physics.test.mjs`](../tests/hair-physics.test.mjs) | Every style with free lengths through uneven frame times, cuts and long frames: length, clearance, determinism, rest, the cost of a step. On the bases, turns, nods and a raised arm. |
+| [`hair-physics.test.mjs`](../tests/hair-physics.test.mjs) | Every style with free lengths through uneven frame times, cuts and long frames: length, clearance, determinism, rest. On the bases, turns, nods and a raised arm. |
 | [`hair-physics-wrap.test.mjs`](../tests/hair-physics-wrap.test.mjs) | Hair over bags, headphones, an implant, coats, a hood and a scarf through turns, tilts, nods and a shrug, and that it comes to rest |
+| [`speed/hair-physics.test.mjs`](../tests/speed/hair-physics.test.mjs) | The milliseconds of a step, bare and over everything worn, with `npm run test:speed` |
 | [`hair-physics-hats.test.mjs`](../tests/hair-physics-hats.test.mjs) | That no hair comes through a hat or a beanie in turns and nods |
 | [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of a hood, a scarf, straps and a pack, settled and in motion, that no lock tears over a shoulder, and that resting hair rides along with small moves of the arms |
 | [`hair-physics-arms.test.mjs`](../tests/hair-physics-arms.test.mjs) | Both arms up beside the head and down again: no hair is squeezed out or jumps |

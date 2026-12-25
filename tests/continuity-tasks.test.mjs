@@ -10,7 +10,7 @@ import { assembleChild } from 'parametric-human/children';
 import { standClip, walkClip } from 'parametric-human/crowd';
 import { chairTransfer, gesture, gestureNames, idling, walking } from 'parametric-human/export/formats';
 import { loadChild, loadHuman } from 'parametric-human/node';
-import { createIdleLife, evaluateLocomotionPose, evaluateSitToStandPose, planArmMotion, planFootsteps, planHandTransition, planSitting, planSitToStand, planStanding } from 'parametric-human/solvers';
+import { createArrival, createIdleLife, evaluateLocomotionPose, evaluateSitToStandPose, planArmMotion, planFootsteps, planHandTransition, planSitting, planSitToStand, planStanding } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
 import { daily, places, posing, smooth, touching, walking as onFoot } from './support/continuity.mjs';
 import { seed } from './support/cover.mjs';
@@ -59,6 +59,12 @@ test('any route is continuous', () => {
   const route = { waypoints: [{ x: among(-1, 1), z: among(.6, 1.2) }], targetPos: { x: among(-1.5, 1.5), z: among(1.6, 2.4) }, targetYaw: among(-3, 3), variability: 1, seed };
   const plan = planFootsteps({ skeleton, ...route });
   smooth(label('route', route), posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...onFoot });
+});
+
+test('any way into a stance is continuous', () => {
+  const route = { targetPos: { x: among(-1, 1), z: among(.2, 2.4) }, targetYaw: among(-1.5, 1.5), seed }, standing = planStanding(human, { seed, uses: 0 });
+  const arrival = createArrival(human, { route: planFootsteps({ skeleton, ...route, standing }), seed });
+  smooth(label('arrival', route), posed(t => arrival.pose(t)), { to: arrival.end + .5, step: 1 / 30, ...onFoot });
 });
 
 test('ready-made motions are continuous', () => {

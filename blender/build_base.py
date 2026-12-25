@@ -18,7 +18,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, skin, smile, whole
+from human import brows, clothes, export, eyes, features, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, skin, smile, whole
 from human.source import Source, smooth, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
@@ -157,6 +157,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     with tempfile.TemporaryDirectory(dir=out) as folder:
         path = Path(folder)/variant['file']
         export.write(path, [ctx.armature, *ctx.objects], ASSET['userDataKey'], meta, export.Turns(body.name, ctx.rest[source.body], lips.flat(chart), turns))
+        clothes.add(path, ASSET)
         path.replace(out/path.name)
     print('Built', variant['file'], (out/variant['file']).stat().st_size//1024, 'KiB,',
           ', '.join(f'{o.name} {mesh.triangles(o)} triangles' for o in ctx.objects), flush=True)

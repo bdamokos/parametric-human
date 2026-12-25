@@ -44,7 +44,7 @@ Lengths and positions use metres, time uses seconds and angles use degrees. A ro
 | Box | `half`, `cornerRadius` | Half extents along X, Y and Z. An optional radius rounds the grip surface and the mesh inside these dimensions |
 | Cylinder or prism | `radius`, `height`, `sides`, `horizontal` | Extrusion along Y or, for a horizontal rail, X. A prism defaults to three sides |
 | Appearance | `color`, `metalness`, `opacity`, `bands`, `marker`, `flutes`, `thickness`, `liquid` | The mesh can carry bands of [height, width, colour], a lid mark, ridges or a vessel wall. A liquid has `color` and `fill` |
-| Shaped mesh | `sections`, `roundness`, `morsel` | A profile or a rounded bite for [dining](dining.md). The contact shape still comes from the box or cylinder |
+| Shaped mesh | `sections`, `roundness`, `morsel`, `bite` | A profile, a rounded piece of food, or a roll that loses a mouthful of this length at its top end, for [dining](dining.md). The contact shape still comes from the box or cylinder |
 | Handle | `part`, `style` | Part ID and one of `wrap`, `cap`, `lateral`, `press`, `pinch`, `grip`, `loop`, `tripod`, `quadrupod`, `cutting`, `scoop` |
 | Grip placement | `offset`, `yawDeg`, `point`, `normal`, `thumbRest` | Signed distance along the handle, approach angle, contact point and outward normal for opposed grips, or upper rail ID for a loop |
 | Motion | `type`, `held`, `carry` | One of `turn`, `path`, `sip`, `cut`, `bite`. Start in the hand with `held`. A carry vector lifts the assembly before the action |
@@ -52,7 +52,7 @@ Lengths and positions use metres, time uses seconds and angles use degrees. A ro
 | Path | `start`, `poses`, `mirror`, `ink`, `paperDeg` | Starting translation, destinations, mirror for the left hand, line colour and sheet angle by hand (`left`, `right`). A quadrupod needs a held writing path with ink |
 | Path destination | `offset`, `rotation`, `seconds`, `fill`, `pour` | Translation and orientation from rest, time to arrive, liquid fraction at arrival and whether to pour |
 | Sip | `rim`, `seconds`, `tiltDeg`, `after` | Part ID, time at the lips, peak tilt and remaining liquid fraction |
-| Cut or bite | `course`, `seconds`, `handheld` | A course has `servings`, `width`, `bowl` and `sliced`. Set the cutting time or use `handheld` for a bite taken by hand |
+| Cut or bite | `course`, `seconds`, `handheld` | A course has `servings`, `width`, `piece`, `bowl` and `sliced`. Set the cutting time or use `handheld` for a bite taken by hand |
 
 Positive `offset` runs along +Y on an upright cylinder and +X on a horizontal one. For a rolling pin, give both handles the same part ID with offsets on either side of the centre. The right hand takes the smaller X, whichever hand leads.
 

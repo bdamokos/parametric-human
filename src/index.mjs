@@ -2,7 +2,7 @@ export { contract } from './contract.mjs';
 export { createFamilyRegistry, families } from './families.mjs';
 export { assembleHuman, prepareHuman } from './assemble.mjs';
 export { createPoseBridge } from './pose-bridge.mjs';
-export { createHelperDriver } from './helpers.mjs';
+export { createHelperDriver } from './shared/helpers.mjs';
 export { createGazeDriver } from './gaze.mjs';
 export { groundPose, supportHeights, restingHeight } from './support-fit.mjs';
 export { rebind } from './rebind.mjs';

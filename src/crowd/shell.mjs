@@ -466,11 +466,13 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     smooth(mesh, 2, .5);
     const normal = vertexNormals(mesh), { position } = mesh;
     // The grid stands about half a cell proud. Pull it back onto the surface.
+    // At the ends of hair a line inwards runs along the strands and in between them.
+    // What it meets there tells nothing, and the hair would end up to 14 mm too high.
     for (let i = 0; i < position.length; i += 3) {
       const [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]], out = 1.2 * size;
       accept.layer = mesh.shows[i / 3];
       const hit = rays.cast(position[i] + out * x, position[i + 1] + out * y, position[i + 2] + out * z, -x, -y, -z, 3 * size, accept);
-      const move = hit ? out - hit.t : -.3 * size;
+      const least = -.3 * size, move = !hit ? least : along(soup, hit.triangle, x, y, z) ? Math.max(least, out - hit.t) : out - hit.t;
       position[i] += move * x; position[i + 1] += move * y; position[i + 2] += move * z;
     }
     accept.layer = null;
@@ -485,6 +487,15 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     return open;
   });
   return join(meshes, layers);
+}
+
+// Does a line in the direction x, y, z run along the strands of this triangle more than across them?
+function along({ position: P, index, part, parts }, t, x, y, z) {
+  if (!parts[part[t]].cards) return false;
+  const [a, b, c] = [3 * index[3 * t], 3 * index[3 * t + 1], 3 * index[3 * t + 2]];
+  const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  return Math.abs(nx * x + ny * y + nz * z) < Math.SQRT1_2 * Math.hypot(nx, ny, nz);
 }
 
 function join(meshes, layers) {

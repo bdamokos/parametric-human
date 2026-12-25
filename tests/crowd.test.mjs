@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, BackSide, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Raycaster, Scene, Skeleton, SkinnedMesh, SphereGeometry, SpotLight, TorusGeometry, Triangle, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, FrontSide, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Raycaster, Scene, Skeleton, SkinnedMesh, SphereGeometry, SpotLight, TorusGeometry, Triangle, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, followTrack, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { createMeetingActor, describeWalker, planPassing } from 'parametric-human/solvers';
 import { sendAhead } from '../src/crowd/ahead.mjs';
-import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
+import { bakeAtlas, compress, decodeBlocks, stopper } from '../src/crowd/atlas.mjs';
 import { partClothes } from '../src/crowd/away.mjs';
 import { openPose } from '../src/crowd/bake.mjs';
 import { liveFace } from '../src/crowd/face.mjs';
@@ -21,6 +21,7 @@ import { simplify } from '../src/crowd/simplify.mjs';
 import { gather } from '../src/crowd/soup.mjs';
 import { createTapes } from '../src/crowd/tape.mjs';
 import { passersby } from './support/passersby.mjs';
+import { createAid, moveAid } from '../src/props/aids.mjs';
 import { createDetail } from '../src/crowd/detail.mjs';
 import { comb, thin } from '../src/crowd/thin.mjs';
 import { hairMaterial, sweep } from '../src/optics/fibres.mjs';
@@ -184,6 +185,57 @@ test('a full figure goes through a baked clip again with its things, without sol
   human.dispose();
 });
 
+// Catches a plate that stays behind on the figure's root, and wheels that drag
+// the frame round with them.
+test('a chair, a rollator and a pram stay in one piece while their wheels turn', () => {
+  const human = assembleHuman(syntheticHuman()), v = new Vector3(), w = new Vector3(), matrix = new Matrix4(), inThing = new Matrix4();
+  for (const kind of ['wheelchair', 'rollator', 'pram']) {
+    const thing = createAid(kind), position = new Vector3(0, 0, .9), quaternion = new Quaternion(), names = [], turning = [];
+    thing.traverse(part => {
+      if (/^(fixed|caster)_/.test(part.name)) turning.push(part);
+      if (/^(fixed|caster)_(left|right)$/.test(part.name)) names.push(part.name);
+    });
+    assert.ok(names.length > 2);
+    const roll = {
+      duration: 1, frames: 8,
+      pose(h, t) {
+        nod.pose(h, t);
+        moveAid(thing, { position, quaternion: quaternion.setFromAxisAngle(w.set(0, 1, 0), .3 * Math.sin(2 * Math.PI * t)), wheels: Object.fromEntries(names.map(name => [name, { spin: 9.4 * t, steer: .4 * Math.sin(2 * Math.PI * t) }])) });
+      },
+    };
+    const { joints, levels: [level], clips: { roll: { data, frames, miss } } } = bakePerson(human, { levels: [{ triangles: 3500, texels: 256, reach: .03, samples: 1 }], clips: { roll }, things: [thing] });
+    const own = joints.indexOf('thing_0'), at = (j, f) => matrix.set(...data.subarray(12 * (joints.length * f + j), 12 * (joints.length * f + j) + 12), 0, 0, 0, 1);
+    // From the bake into the thing, whose frame has nothing that turns above the wheels.
+    roll.pose(human, 0);
+    thing.updateMatrixWorld(true);
+    inThing.copy(thing.matrixWorld).invert().multiply(at(own, 0));
+    const top = Math.max(...turning.map(part => new Box3().setFromObject(part).max.y)), box = new Box3();
+    thing.position.set(0, 0, 0);
+    thing.quaternion.identity();
+    box.setFromObject(thing).expandByScalar(.01);
+    // A turn that the clip doesn't finish must not flatten a wheel where the round closes.
+    for (let f = 0; f < frames; f++) joints.forEach((name, j) => { if (/^(thing|part)_/.test(name)) assert.ok(at(j, f).determinant() > .8, `${kind}: ${name} shrinks to ${matrix.determinant()} in frame ${f}`); });
+    let above = 0, off = 0;
+    for (let i = 0; i < level.position.length / 3; i++) {
+      v.fromArray(level.position, 3 * i);
+      if (!box.containsPoint(w.copy(v).applyMatrix4(inThing))) continue;
+      const shares = [0, 1, 2, 3].map(k => [joints[level.joints[4 * i + k]], level.weights[4 * i + k]]).filter(([, share]) => share);
+      for (const [name] of shares) assert.match(name, /^(thing|part|free)_/, kind + ' hangs on ' + name);
+      if (w.y < top + .03) continue;
+      above++;
+      for (let f = 0; f < frames; f++) {
+        const moved = new Vector3();
+        for (let k = 0; k < 4; k++) if (level.weights[4 * i + k]) moved.addScaledVector(w.copy(v).applyMatrix4(at(level.joints[4 * i + k], f)), level.weights[4 * i + k] / 255);
+        off = Math.max(off, moved.distanceTo(w.copy(v).applyMatrix4(at(own, f))));
+      }
+    }
+    assert.ok(above > 50 && off < .003, `${kind}: ${above} points, up to ${off} m off`);
+    assert.ok(miss[1] < .005, `${kind} is ${miss[1]} m off`);
+    thing.userData.dispose();
+  }
+  human.dispose();
+});
+
 test('a clip that throws leaves the figure and its things where they were', () => {
   const human = assembleHuman(syntheticHuman()), cart = new Group().add(new Mesh(new BoxGeometry(.5, .6, .4), new MeshStandardMaterial()));
   cart.position.set(.5, .1, .4);
@@ -305,6 +357,18 @@ test('a wire of metal leaves the cloth around it dull', () => {
   });
   assert.ok(Math.max(...wired.metal) < 10, `metal up to ${Math.max(...wired.metal)} of 255`);
   assert.ok(tin.metal.filter(m => m > 250).length > 20, 'a hat of metal stays one');
+});
+
+// Catches hair in the colour of the ear or the cheek that it hangs behind.
+test('a double shows what lies at its surface, and not what faces that from a few millimetres away', () => {
+  const root = new Group(), bones = [root.add(new Bone()).children[0]], sheet = (color, z, turn, side = FrontSide) => root.add(new Mesh(new PlaneGeometry(.1, .1).rotateY(turn).translate(0, 0, z), new MeshStandardMaterial({ color, side }))).children.at(-1);
+  const hair = sheet('#ff0000', 0, 0, DoubleSide), ear = sheet('#00ff00', .012, Math.PI), sleeve = sheet('#0000ff', .012, 0), { attributes: { position, normal, uv }, index } = new PlaneGeometry(.08, .08).translate(0, 0, .003);
+  const seen = (...meshes) => {
+    const soup = gather({ root, skeleton: { bones } }, meshes), { color } = bakeAtlas({ position: position.array, uv: uv.array, index: index.array, metres: .02 }, normal.array, soup, createRays(soup), stopper(soup), 4);
+    return Array.from(color.subarray(0, 3), Math.round).join();
+  };
+  assert.equal(seen(hair, ear), '1,0,0', 'the ear is painted on the hair behind it');
+  assert.equal(seen(hair, sleeve), '0,0,1', 'a sleeve that lies a little farther out than the double is lost');
 });
 
 test('hair finer than a texel comes out as its average, so it never glitters', () => {

@@ -11,6 +11,7 @@ import { plain as flat } from '../geometry.mjs';
 import { measureDrawn, measureHand } from '../shared/hand-contact.mjs';
 import { handFlesh } from '../shared/hand-flesh.mjs';
 import { bendKnuckle, knuckleStrength, knucklesOf } from './knuckles.mjs';
+import { dents } from '../shared/own-geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { upload } from '../shared/upload.mjs';
 
@@ -356,6 +357,7 @@ export function* roundHands(figure, mesh, awake = () => true) {
     const pressing = !!hand.soft && pressed.has(figure.level.name), switched = pressing !== hand.pressing;
     const giving = pressing && (yield* hand.soft.flesh.updating(.5 * still));
     if (!bent && !giving && !switched && hand.drawn === drawn) return;
+    const dented = dents.get(mesh)?.lift();
     // An open hand that nothing presses has round edges and nothing else, so
     // only those that bent need to be written.
     const layered = pressing && hand.soft.flesh.pressing() || hand.knuckles.some(knuckle => knuckleStrength(knuckle, frames, knuckle.bone, knuckle.parent) > 0);
@@ -372,6 +374,7 @@ export function* roundHands(figure, mesh, awake = () => true) {
     upload(drawn, hand.ranges);
     yield;
     if (all) light(hand, drawn);
+    if (dented) dents.get(mesh).press();
   }
 
   // Lays the skin of bent knuckles on the bone below.

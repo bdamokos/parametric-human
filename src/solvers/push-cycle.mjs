@@ -12,7 +12,7 @@
 // at the hub from the top of the handrim towards +Z, so the angle of a gripping
 // hand advances by exactly the rotation of the wheel.
 import { readAid } from '../shared/aids.mjs';
-import { draw, keyOf } from './seeded.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
 
 const DEG = Math.PI / 180;
 const EPS = 1e-9;

@@ -1,7 +1,7 @@
 // Descriptions are JSON. Check names before building geometry or choosing a
 // grasp, so a misspelt offset cannot silently leave the part at the origin.
 const partFields = ['id', 'type', 'center', 'yaw', 'fixed', 'half', 'cornerRadius', 'radius', 'height', 'horizontal', 'sides',
-  'color', 'metalness', 'opacity', 'thickness', 'liquid', 'bands', 'flutes', 'marker', 'sections', 'roundness', 'morsel'];
+  'color', 'metalness', 'opacity', 'thickness', 'liquid', 'bands', 'flutes', 'marker', 'sections', 'roundness', 'morsel', 'bite'];
 const handleFields = ['part', 'style', 'offset', 'yawDeg', 'point', 'normal', 'thumbRest'];
 const styles = ['wrap', 'cap', 'press', 'lateral', 'loop', 'tripod', 'quadrupod', 'pinch', 'grip', 'cutting', 'scoop'];
 const motionFields = {
@@ -30,6 +30,8 @@ export function checkObjectFields(object, { meshOnly = false } = {}) {
     if (part.cornerRadius !== undefined && (!Array.isArray(part.half) || part.sections || part.morsel ||
         !Number.isFinite(part.cornerRadius) || part.cornerRadius < 0 || part.cornerRadius > Math.min(...part.half)))
       throw RangeError('Expected cornerRadius between zero and the shortest box half extent');
+    if (part.bite !== undefined && !(part.type === 'cylinder' && part.bite > 0 && part.bite < part.height))
+      throw RangeError('Expected a bite shorter than the cylinder it is taken from');
     if (part.liquid != null) check(part.liquid, 'liquid', ['color', 'fill']);
   });
   // A receiver for a pour, for instance, may be just a stationary mesh.
@@ -37,7 +39,7 @@ export function checkObjectFields(object, { meshOnly = false } = {}) {
   if (!motion || !Object.hasOwn(motionFields, motion.type))
     throw TypeError('Expected motion.type to be one of ' + Object.keys(motionFields).join(', '));
   check(motion, 'motion', ['type', 'held', 'carry', ...motionFields[motion.type]]);
-  if (motion.course != null) check(motion.course, 'course', ['bowl', 'sliced', 'servings', 'width']);
+  if (motion.course != null) check(motion.course, 'course', ['bowl', 'sliced', 'servings', 'width', 'piece']);
   if (motion.paperDeg != null) check(motion.paperDeg, 'paperDeg', ['left', 'right']);
   if (Array.isArray(motion.poses)) motion.poses.forEach((key, i) =>
     check(key, 'poses[' + i + ']', ['offset', 'rotation', 'seconds', 'fill', 'pour']));

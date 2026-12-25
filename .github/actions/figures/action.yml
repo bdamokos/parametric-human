@@ -1,0 +1,17 @@
+name: Build figures
+description: Builds the figures into build/ with Blender, MPFB and the MakeHuman assets
+inputs:
+  figures: { description: "adults, children or all", default: adults }
+  quality: { description: "low, standard or studio", default: standard }
+runs:
+  using: composite
+  steps:
+    - id: tools
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with: { path: ~/tools, key: "blender-${{ hashFiles('.github/blender.sh') }}" }
+    - shell: bash
+      env: { FIGURES: "${{ inputs.figures }}", QUALITY: "${{ inputs.quality }}", READY: "${{ steps.tools.outputs.cache-hit }}" }
+      run: |
+        .github/libraries.sh
+        [ "$READY" = true ] || .github/blender.sh ~/tools
+        .github/figures.sh ~/tools "$PWD/build" "$FIGURES" "$QUALITY"

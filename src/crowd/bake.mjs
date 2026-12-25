@@ -25,8 +25,9 @@ export const closeLevel = { triangles: 14000, texels: 1024, reach: .015, samples
 
 // Fold joints that carry little visible surface into their parents. Returns
 // the kept joints and, for every joint, the kept one that stands in for it.
-// The last `things` joints belong to no body and stay.
-function reduceJoints(bones, things, soup, least) {
+// The joints from `body` on belong to things: the first `things` of them stay,
+// the rest turn inside those.
+function reduceJoints(bones, body, things, soup, least) {
   const carried = new Float64Array(bones.length), { position: p, index, joint, weight } = soup;
   for (let k = 0; k < index.length; k += 3) {
     const [a, b, c] = [3 * index[k], 3 * index[k + 1], 3 * index[k + 2]];
@@ -34,7 +35,13 @@ function reduceJoints(bones, things, soup, least) {
     const third = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 6;
     for (let j = 0; j < 3; j++) for (let n = 4 * index[k + j], end = n + 4; n < end; n++) carried[joint[n]] += third * weight[n];
   }
-  const at = new Map(bones.map((bone, j) => [bone, j])), parent = bones.map((bone, j) => (j < bones.length - things ? at.get(bone.parent) ?? -1 : -1));
+  const at = new Map(bones.map((bone, j) => [bone, j])), parent = bones.map((bone, j) => {
+    if (j < body) return at.get(bone.parent) ?? -1;
+    if (j < body + things) return -1;
+    let up = bone.parent;
+    while (!at.has(up)) up = up.parent;
+    return at.get(up);
+  });
   const total = carried.slice();
   for (let j = bones.length - 1; j >= 0; j--) for (let up = parent[j]; up >= 0; up = parent[up]) total[up] += carried[j];
   const kept = bones.map((_, j) => j).filter(j => parent[j] < 0 || total[j] > least && carried[j] > least / 4);
@@ -105,12 +112,25 @@ function spread(weights, joints, { position, index, layer }, lid, passes = 40) {
   const missed = lid.filter(v => !held.has(v));
   const near = new Map(missed.map(v => [v, new Set()])), row = new Float32Array(joints);
   for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) near.get(index[k + j])?.add(index[k + (j + 1) % 3]).add(index[k + (j + 2) % 3]);
+  const old = new Map(missed.map(v => [v, weights.slice(v * joints, (v + 1) * joints)]));
   for (const v of missed) weights.fill(0, v * joints, (v + 1) * joints);
   for (let pass = 0; pass < passes; pass++) for (const v of pass & 1 ? missed.toReversed() : missed) {
     row.fill(0);
     let sum = 0;
     for (const u of near.get(v)) for (let j = 0; j < joints; j++) { const w = weights[u * joints + j]; row[j] += w; sum += w; }
     if (sum) for (let j = 0; j < joints; j++) weights[v * joints + j] = row[j] / sum;
+  }
+  // The far side of a thin plate can be a piece of its own that nothing leads
+  // to. It stays with what it went with, or goes with the nearest point.
+  for (const v of missed) {
+    if (weights.subarray(v * joints, (v + 1) * joints).some(w => w)) continue;
+    if (old.get(v).some(w => w)) { weights.set(old.get(v), v * joints); continue; }
+    let near = -1, least = Infinity;
+    for (let u = 0; u < known.length; u++) if (known[u]) {
+      const d = (position[3 * u] - position[3 * v]) ** 2 + (position[3 * u + 1] - position[3 * v + 1]) ** 2 + (position[3 * u + 2] - position[3 * v + 2]) ** 2 + (layer[u] === layer[v] ? 0 : 1);
+      if (d < least) [near, least] = [u, d];
+    }
+    if (near >= 0) weights.copyWithin(v * joints, near * joints, (near + 1) * joints);
   }
 }
 
@@ -149,6 +169,20 @@ function reachOut(covered, { position, index }, free, by = .04) {
     }
   }
   return way.map(v => Math.min(1, 2 - v / by));
+}
+
+// The parts of things that turn or slide inside them in some clip, such as the
+// wheels of a pram.
+function turningIn(human, things, clips) {
+  const parts = things.flatMap(thing => { const list = []; thing.traverseVisible(o => { if (o !== thing && !things.includes(o) && meshesOf(o).length) list.push(o); }); return list; });
+  if (!parts.length) return parts;
+  const first = [], moves = new Set();
+  for (const _ of glance(human, things, clips)) parts.forEach((part, i) => {
+    const e = part.matrix.elements;
+    first[i] ??= e.slice();
+    if (e.some((x, k) => Math.abs(x - first[i][k]) > (k < 12 ? .05 : .005))) moves.add(part);
+  });
+  return parts.filter(part => moves.has(part));
 }
 
 // Some moments of each clip, to see which clothes come away from the body. Every
@@ -197,9 +231,9 @@ function pinch(weights, source, joints) {
 }
 
 // Stand things in a row beside the figure, clear of its surface. Returns where
-// the row starts and a function that puts them back.
+// the row starts.
 function setAside(human, things) {
-  const box = new Box3(), to = new Matrix4(), size = new Vector3(), homes = things.map(({ position, quaternion }) => [position.clone(), quaternion.clone()]);
+  const box = new Box3(), to = new Matrix4(), size = new Vector3();
   human.root.updateMatrixWorld(true);
   const side = .2 + Math.max(...human.skeleton.bones.map(bone => bone.matrixWorld.elements[12]));
   let edge = side;
@@ -212,7 +246,7 @@ function setAside(human, things) {
     thing.updateWorldMatrix(true, true);
     edge += box.getSize(size).x + .06;
   }
-  return { side, restore: () => things.forEach((thing, i) => { thing.position.copy(homes[i][0]); thing.quaternion.copy(homes[i][1]); }) };
+  return side;
 }
 
 // Bake any assembled figure. `clips` maps names to { duration, frames, pose },
@@ -222,25 +256,30 @@ function setAside(human, things) {
 // joint of it is kept, so that the full figure can go through it again.
 // Travel over the floor is taken out and kept as a speed. `size` is the cell in
 // metres that the surface is found with. `things` are objects that the person
-// carries, pushes or leans on: `pose` moves them too, and each keeps a joint.
+// carries, pushes or leans on: `pose` moves them too, and each keeps a joint,
+// as do parts that turn inside it, such as wheels.
 // `loose` picks the materials that lie over the rest and swing away from it.
 // Clothes that the clips move away from the body are found by themselves.
 // With `cloth` the folds of clips with a run-up come along, so the full figure
 // need not solve them. With `live` the result has `read()`, which gives the pose the figure is in
 // right now and keeps the figure in memory for that.
 export function bakePerson(human, { reference = openPose, things = [], ...options } = {}) {
-  const before = human.state?.pose;
-  human.setPose(reference);
-  const aside = setAside(human, things);
-  try { return derive(human, things, aside, reference, options); } finally {
-    aside.restore();
+  const before = human.state?.pose, homes = things.map(({ position, quaternion }) => [position.clone(), quaternion.clone()]);
+  const restore = () => things.forEach((thing, i) => { thing.position.copy(homes[i][0]); thing.quaternion.copy(homes[i][1]); });
+  try {
+    const turning = turningIn(human, things, options.clips ?? {});
+    human.setPose(reference);
+    restore();
+    return derive(human, things, { side: setAside(human, things), restore, turning }, reference, options);
+  } finally {
+    restore();
     human.setPose(before ?? {});
   }
 }
 
-function derive(human, things, { side, restore }, reference, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false, cloth = false }) {
-  const point = new Vector3(), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], things, loose), rays = createRays(soup), accept = stopper(soup), bones = [...human.skeleton.bones, ...things];
-  const { kept, stand } = reduceJoints(bones, things.length, soup, .012), own = kept.length, limit = own + extra, base = kept.map(j => bones[j]), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
+function derive(human, things, { side, restore, turning }, reference, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false, cloth = false }) {
+  const point = new Vector3(), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], [...things, ...turning], loose), rays = createRays(soup), accept = stopper(soup), body = human.skeleton.bones.length, bones = [...human.skeleton.bones, ...things, ...turning];
+  const { kept, stand } = reduceJoints(bones, body, things.length, soup, .012), own = kept.length, limit = own + extra, base = kept.map(j => bones[j]), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
   const spot = name => human.bones[name]?.getWorldPosition(new Vector3()), eyes = spot('eye_l') && spot('eye_r') ? spot('eye_l').lerp(spot('eye_r'), .5) : spot('head'), head = spot('head'), hands = ['hand_l', 'hand_r'].map(spot);
   // That is all the reference pose is needed for. What a clip doesn't move stays
   // where it was, like a bag in the hand.
@@ -306,7 +345,7 @@ function derive(human, things, { side, restore }, reference, { levels = crowdLev
 
   // Watch the full figure move, then fit joints and weights to it.
   const track = follow(soup, source, vertexNormals(source), rays), { rest } = track;
-  const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, things, base, inverse, track, cloth)]), frames = watched.flatMap(([, w]) => w.frames);
+  const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, things, base, inverse, track, cloth, { first: kept.findIndex(j => j >= body), weights, limit })]), frames = watched.flatMap(([, w]) => w.frames);
   const all = Uint32Array.from({ length: label.length }, (_, i) => i), leads = [], prior = (joints, count) => Float32Array.from({ length: 12 * count }, (_, i) => { let j = Math.floor(i / 12); while (j >= own) j = leads[j - own]; return joints[12 * j + i % 12]; });
   const solve = count => {
     const fit = fitter(rest, pinch(weights, all, limit), count);
@@ -373,7 +412,7 @@ function derive(human, things, { side, restore }, reference, { levels = crowdLev
     fit(track(back), out);
     return out;
   };
-  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], bones: human.skeleton.bones.map(({ name }) => name), looks, levels: baked, clips: recorded, ...dressed && { cloth: packRest(dressed) }, ...live && { read } };
+  return { name, height, radius, joints: [...base.map(({ name }, i) => { const past = kept[i] - body; return past < 0 ? name : past < things.length ? 'thing_' + past : 'part_' + (past - things.length); }), ...leads.map((_, i) => 'free_' + i)], bones: human.skeleton.bones.map(({ name }) => name), looks, levels: baked, clips: recorded, ...dressed && { cloth: packRest(dressed) }, ...live && { read } };
 }
 
 function settle({ root }, things) {
@@ -404,7 +443,27 @@ function jointsOf(worlds, inverse, back) {
   return out;
 }
 
-function watch(human, source, things, bones, inverse, track, cloth) {
+// A joint of a thing on the way from one frame to another. A wheel turns there:
+// the mean of two matrices half a turn apart would leave nothing of it.
+function between(a, b, j, inverse, share) {
+  const [from, to] = [a, b].map(joints => new Matrix4().set(...joints.subarray(12 * j, 12 * j + 12), 0, 0, 0, 1)), hub = new Vector3().setFromMatrixPosition(inverse.clone().invert());
+  const at = hub.clone().applyMatrix4(from).lerp(hub.clone().applyMatrix4(to), share), turn = new Quaternion().setFromRotationMatrix(from).slerp(new Quaternion().setFromRotationMatrix(to), share);
+  return new Matrix4().makeRotationFromQuaternion(turn).setPosition(at.sub(hub.applyQuaternion(turn)));
+}
+
+function carryThings({ joints, target }, turned, rest, { first, weights, limit }) {
+  const point = new Vector3(), sum = new Vector3();
+  turned.forEach(({ elements: e }, i) => { for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) joints[12 * (first + i) + 4 * r + c] = e[4 * c + r]; });
+  for (let v = 0; v < target.length / 3; v++) {
+    const shares = turned.map((_, i) => weights[v * limit + first + i]);
+    if (Number.isNaN(target[3 * v]) || shares.reduce((a, b) => a + b, 0) < .99) continue;
+    sum.set(0, 0, 0);
+    turned.forEach((m, i) => { if (shares[i]) sum.addScaledVector(point.fromArray(rest, 3 * v).applyMatrix4(m), shares[i]); });
+    sum.toArray(target, 3 * v);
+  }
+}
+
+function watch(human, source, things, bones, inverse, track, cloth, solid) {
   const clip = typeof source === 'function' ? source(human) : source, { duration, frames = Math.max(2, Math.ceil(duration * 30)), loop = true } = clip;
   const { settle: runUp = 0, steps } = clip, flow = runUp ? createFlow(human, t => { clip.pose(human, t); human.root.updateMatrixWorld(true); }) : null, pose = t => (flow ? flow.reach(t, runUp, steps) : clip.pose(human, t));
   const hips = human.bones.pelvis ?? human.root, whole = [human.root, ...things], back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
@@ -438,7 +497,9 @@ function watch(human, source, things, bones, inverse, track, cloth) {
   });
   for (let f = 0; f < seam; f++) {
     const next = list[frames + f], share = 1 - (f + 1) / (seam + 1);
+    const turned = solid.first < 0 ? [] : bones.slice(solid.first).map((_, i) => between(list[f].joints, next.joints, solid.first + i, inverse[solid.first + i], share));
     for (const key of ['joints', 'target']) list[f][key].forEach((v, i, to) => { to[i] = v + (next[key][i] - v) * share; });
+    if (turned.length) carryThings(list[f], turned, track.rest, solid);
     list[f].worn.forEach((shape, m) => shape.forEach((to, kind) => { const from = next.worn[m][kind]; for (let i = 0; i < to.length; i++) to[i] += (from[i] - to[i]) * share; }));
     if (runUp) list[f].keys.forEach(({ at, turn }, j) => { at.lerp(next.keys[j].at, share); turn.slerp(next.keys[j].turn, share); });
   }

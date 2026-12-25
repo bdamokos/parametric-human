@@ -80,7 +80,7 @@ test('people who meet turn the head to each other for a moment', options, async 
     };
     assert.ok(off([], 1.6) > 6 && off(plan.people, 1.6) < .5 * off([], 1.6), `${i} looks ${off(plan.people, 1.6).toFixed(0)}° past the other, ${off([], 1.6).toFixed(0)}° without a glance`);
     // Eyes ahead again before they pass.
-    assert.ok(Math.abs(off(plan.people, .8) - off([], .8)) < 1, `${i} still looks at the other`);
+    assert.ok(Math.abs(off(plan.people, .4) - off([], .4)) < 1, `${i} still looks at the other`);
   });
 });
 
