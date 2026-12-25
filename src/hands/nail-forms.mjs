@@ -3,7 +3,7 @@
 import { createRandom, mixSeed } from '../population/math.mjs';
 import { shape as plateShape } from './nails.mjs';
 
-const { max, min, abs, floor, hypot, round, sin, sqrt, PI } = Math;
+const { max, min, abs, floor, hypot, sin, sqrt, PI } = Math;
 export const smooth = (a, b, x) => {
   const t = max(0, min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -58,15 +58,15 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
     let z = own.over(across, y) - .5 * (1 - smooth(0, ROOT, y - start(u))) - .7 * hidden;
     // A built-up nail is thickest over the end of the bed.
     // Its arch closes a little towards the end.
-    // A bitten edge is worn thin and dives into the swollen skin before it.
-    if (bitten) z -= .95 * bitten * smooth(1.6, 0, rim(u) - y);
+    // A bitten edge is worn thin and lies down on the skin before it.
+    if (bitten) z -= .2 * bitten * smooth(2.4, 0, rim(u) - y);
     if (built) z += (1 - across * across) * .7 * smooth(base + grown, max(edge, base + grown + 8), y) * (1 - .6 * smooth(edge - 2, max(edge + 2, end), y)) - .7 * across * across * smooth(edge - 2, edge + 8, y);
     return [w * u + hidden * u, z];
   };
   const thick = y => built ? .5 + .5 * (1 - smooth(edge, max(edge + 4, end), y)) : broken ? .35 - .2 * broken : .35;
   // Skin holds the plate up to here.
   const free = u => min(plain.rim(u), rim(u)) - 1;
-  return { base, end, natural: plain.rim, from, root, start, rim, wide, point, thick, free, hidden: y => SIDE * covered(y), seams, cracks };
+  return { base, end, natural: plain.rim, from, root, start, rim, wide, point, thick, free, hidden: y => SIDE * covered(y), seams, cracks, torn: max(bitten, broken) };
 }
 
 /** The form that a look gives the nail on one seat of the hand. */
@@ -75,37 +75,29 @@ export function formOn({ bed, unit }, look, seed) {
   return nailForm(bed, { ...look, length: look.length / millimetre, grown: look.grown / millimetre }, seed);
 }
 
-// A natural nail that caught on something: a corner torn off, a split that runs
-// up from the edge, chips. Every nail has one of them, and may have more.
+// A natural nail that caught on something: a tear that starts at one side of the
+// free edge and runs down across the plate in uneven steps to the other. A
+// splinter still stands on it, and a split may run on from there.
 function breakEdge(rim, { half, broken, random, seams, cracks }) {
-  const first = floor(3 * random()), has = kind => kind === 0 || kind === first || random() < .3 * broken, cuts = [];
-  if (has(0)) {
-    // The tear starts across the edge and turns down along the side.
-    const way = random() < .5 ? -1 : 1, from = .05 + .45 * random(), deep = (1.1 + 2.6 * random()) * (.35 + .65 * broken), bend = .55 + .35 * random(), p = 6 * random();
-    cuts.push(u => {
-      const t = (way * u - from) / (1 - from);
-      return t > 0 ? deep * min(1, t) ** bend + .1 * sin(7 * t + p) * smooth(0, .3, t) : 0;
-    });
-    seams.push(way * from, way * (from + .03), way * (from + .08));
+  const way = random() < .5 ? -1 : 1, from = -.8 + .3 * random(), deep = (3.8 + 1.3 * random()) * (.3 + .7 * broken), p = 6 * random(), q = 6 * random();
+  const steps = Array.from({ length: 3 }, (_, k) => [from + (k + .25 + .5 * random()) * (1 - from) / 3, .5 + random()]), sum = steps.reduce((all, [, w]) => all + w, 0);
+  // Along the fibres it breaks steeply, across them it runs slanting.
+  const tear = t => {
+    const s = max(0, (t - from) / (1 - from)), step = steps.reduce((all, [at, w]) => all + w * smooth(at - .1, at + .1, t), 0) / sum;
+    return deep * (.5 * s + .5 * step) + broken * smooth(0, .15, s) * (.1 * sin(13 * t + p) + .06 * sin(31 * t + q));
+  };
+  // The splinter: a sliver that narrows to a point, steep on one side.
+  const at = -.3 + .4 * random(), long = (1.1 + .7 * random()) * broken, root = .75 / half + .1, lean = .3 + .3 * random();
+  const sliver = t => {
+    const a = (t - at) / root;
+    return long * max(0, a < 0 ? 1 + a / lean : 1 - a / (2 - lean)) ** 1.1;
+  };
+  for (const t of [from, at - lean * root, at - .5 * lean * root, at, at + .4 * root, at + (2 - lean) * root, ...steps.flatMap(([x]) => [x - .1, x, x + .1])]) seams.push(way * t);
+  if (random() < .7) {
+    const u = way * (at + (2 - lean) * root), short = tear(way * u);
+    cracks.push({ u, lean: .5 * (random() - .5), deep: short, long: 1.2 + 1.6 * random() * broken });
   }
-  if (has(1)) {
-    const at = 1.1 * random() - .55, deep = (1.4 + 2.4 * random()) * (.4 + .6 * broken), wide = (.13 + .2 * random()) / half, lean = .5 * (random() - .5);
-    cuts.push(u => deep * max(0, 1 - abs(u - at) / wide));
-    seams.push(at - wide, at - .5 * wide, at, at + .5 * wide, at + wide);
-    cracks.push({ u: at, lean, deep, long: deep + (1 + 2.5 * random()) * broken });
-  }
-  const chips = has(2) ? 1 + round(random() * broken) : 0;
-  for (let i = 0; i < chips; i++) {
-    const at = 1.7 * random() - .85, wide = .07 + .16 * random(), deep = (.35 + .8 * random()) * (.4 + .6 * broken), skew = .7 * (random() - .5);
-    cuts.push(u => {
-      const t = (u - at) / wide;
-      return abs(t) < 1 ? deep * (1 - (t - skew * (1 - t * t)) ** 2) : 0;
-    });
-    seams.push(at - wide, at, at + wide);
-  }
-  const p = 6 * random();
-  // The rest of the edge is rough.
-  return u => rim(u) - max(...cuts.map(cut => cut(u))) - .05 * broken * (1 + sin(9 * u + p) * sin(4 * u + 2 * p));
+  return u => rim(u) - max(0, tear(way * u) - sliver(way * u));
 }
 
 // Bitten back past the end of the bed to a short, wide plate: nearly straight
@@ -214,7 +206,9 @@ export function plateMesh(bed, form, flat, { across: columns, along, free }) {
   // The underside, a little narrower, runs back into the finger.
   const under = (r, c) => {
     const u = us[c], y = height(u, r), [x, z] = form.point(u, y);
-    return [.97 * x, y - .06, z - form.thick(y) - .3 * (r === along)];
+    // A torn plate thins out to nothing at its edge.
+    const thin = 1 - .88 * form.torn * smooth(0, 1, (r - along) / free);
+    return [(1 - .03 * thin) * x, y - .06 * thin, z - form.thick(y) * thin - .3 * (r === along)];
   };
   const lower = points.length;
   for (let r = along; r <= rows; r++) for (let c = 0; c < across; c++) add(...under(r, c), flat.at(us[c], height(us[c], r)), true);
@@ -225,8 +219,10 @@ export function plateMesh(bed, form, flat, { across: columns, along, free }) {
   // The edge all round takes its colour from the top.
   const loop = [...Array.from({ length: free }, (_, k) => [along + k, 0]), ...us.map((_, c) => [rows, c]), ...Array.from({ length: free }, (_, k) => [rows - 1 - k, across - 1])];
   const rim = loop.map(([r, c]) => add(...under(r, c), places[r * across + c]));
+  // The face of a torn plate stays flat up to its thin edge.
+  const upper = form.torn ? loop.map(([r, c]) => add(points[r * across + c][0] - bed.centre, points[r * across + c][1], points[r * across + c][2], places[r * across + c])) : [];
   for (let k = 0; k + 1 < loop.length; k++) {
-    const [a, b] = [loop[k], loop[k + 1]].map(([r, c]) => r * across + c);
+    const [a, b] = form.torn ? [upper[k], upper[k + 1]] : [loop[k], loop[k + 1]].map(([r, c]) => r * across + c);
     quad(a, b, rim[k + 1], rim[k]);
   }
   return { points, places, below, index };

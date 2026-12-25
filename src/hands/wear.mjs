@@ -28,7 +28,7 @@ const JOINTS = {
   ring: { pip: [1, .5], dip: [2, .62] }, pinky: { pip: [1, .42], dip: [2, .8] },
 };
 // Degrees that an end joint gives way sideways at most.
-const LEAN = 15;
+const LEAN = 13;
 const SIDES = ['l', 'r'];
 
 const share = (value, name) => {
@@ -85,13 +85,13 @@ function callusMarks({ palm, fingers, pen }, writes, seed) {
     // The hand that works more has more of them.
     const busy = side === writes ? 1 : .85;
     for (const [digit, press] of Object.entries(GRIP)) {
-      const here = busy * press * (.75 + .35 * random()), size = 8.5 + 4.5 * press * random() + 2 * palm, shift = off(1.4), turn = 40 * (random() - .5), own = floor(1e6 * random());
+      const here = busy * press * (.75 + .35 * random()), size = 10 + 2.5 * press * random() + 1.5 * palm, shift = off(.9), turn = 24 * (random() - .5), own = floor(1e6 * random());
       if (palm) marks.push(mark('callus', 'below_' + placeOf(digit), side, size, palm * here, own, { shift, turn }));
       if (fingers) for (const [k, inside] of ['_inside', '_middle_inside'].entries()) {
-        marks.push(mark('callus', placeOf(digit) + inside, side, (k ? 6.5 : 8) + 2.5 * random(), fingers * here * (k ? .8 : 1), own + 1 + k, { shift: off(1), turn: 40 * (random() - .5) }));
+        marks.push(mark('callus', placeOf(digit) + inside, side, (k ? 6.5 : 8) + 2.5 * random(), fingers * here * (k ? .4 : .6), own + 1 + k, { shift: off(1), turn: 40 * (random() - .5) }));
       }
     }
-    if (fingers) marks.push(mark('callus', 'thumb_inside', side, 9, .7 * fingers * busy, 7 + s, { shift: off(1) }));
+    if (fingers) marks.push(mark('callus', 'thumb_inside', side, 9, .5 * fingers * busy, 7 + s, { shift: off(1) }));
     if (pen && side === writes) marks.push(mark('callus', 'middle_finger_pen_rest', side, 8.5, pen, floor(1e6 * random()), { turn: 90 }));
   });
   return marks;
@@ -117,11 +117,12 @@ function nodes(digit, joint, much, random) {
     list.push((turn, r, s) => tall * exp(-(((s - up) / 8.5) ** 2)) * (.6 - .4 * cos(2 * turn)) * smooth(-.8, .35, cos(turn)));
     for (const way of [1, -1]) list.push(knob(way * (.95 + .3 * random()), 3 * (random() - .5), 2.1 * much * (.5 + .6 * random()), 5.2, 6.4));
   } else {
-    // Two hard bumps beside the middle line with a dip between them, seldom of one
-    // size or at one height.
-    const thumb = digit === 'thumb' ? 1.2 : 1, tall = 4.3 * much ** .8 * thumb, one = random() < .5 ? 1 : -1;
-    list.push((turn, r, s) => -.7 * much * exp(-((turn * r / 2.4) ** 2) - ((s - .3) / 4) ** 2));
-    for (const way of [1, -1]) list.push(knob(way * (.98 + .14 * random()), .2 + 1.8 * (random() - .5), tall * (way === one ? .85 + .25 * random() : .6 + .22 * random()), 3.2 * thumb, 4.3 * thumb));
+    // The joint widens gradually to both sides, and on it stand two smooth swellings
+    // beside the middle line with a shallow dip between them.
+    const thumb = digit === 'thumb' ? 1.2 : 1, tall = 2.3 * much ** .8 * thumb, one = random() < .5 ? 1 : -1;
+    list.push((turn, r, s) => 1.15 * much ** .8 * thumb * exp(-((s / (7 * thumb)) ** 2)) * (.6 - .4 * cos(2 * turn)) * smooth(-.8, .3, cos(turn)));
+    list.push((turn, r, s) => -.35 * much * exp(-((turn * r / 2.2) ** 2) - (s / 4.5) ** 2));
+    for (const way of [1, -1]) list.push(knob(way * (.85 + .12 * random()), .9 * (random() - .5), tall * (way === one ? .95 + .15 * random() : .78 + .12 * random()), 3.9 * thumb, 5.4 * thumb));
   }
   return (turn, r, s) => list.reduce((sum, bump) => sum + bump(turn, r, s), 0);
 }
@@ -137,7 +138,7 @@ function plan(skeleton, side, worn, seed) {
       return { joint, much, at, out, tall: 3.6 * much * (.8 + .4 * random()) };
     }
     // The first two fingers lean towards the little finger, the outer two towards the middle one.
-    const usual = digit === 'ring' || digit === 'pinky' ? 1 : -1, lean = joint === 'pip' ? 0 : LEAN * PI / 180 * much ** 1.5 * (.3 + .7 * random()) * (random() < .85 ? usual : -usual);
+    const usual = digit === 'ring' || digit === 'pinky' ? 1 : -1, lean = joint === 'pip' ? 0 : LEAN * PI / 180 * much ** 1.2 * (.5 + .5 * random()) * (random() < .85 ? usual : -usual);
     return { joint, much, at, toThumb, lean, bump: nodes(digit, joint, much, random) };
   })) };
 }

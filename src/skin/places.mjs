@@ -83,7 +83,7 @@ for (const name of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
   const digit = name === 'thumb' ? name : name + '_finger';
   LIMB[name] = { [digit]: [.6, 0], [digit + '_end_joint']: [2, 0], ...(name !== 'thumb' && { [digit + '_middle_joint']: [1, 0] }),
     [digit + '_inside']: [name === 'thumb' ? 1.55 : .72, 180], ...(name !== 'thumb' && { [digit + '_middle_inside']: [1.5, 180] }) };
-  LIMB[name + '_root'] = name === 'thumb' ? { thumb_base: [.04, 0] } : { ['below_' + digit]: [.1, 180] };
+  LIMB[name + '_root'] = name === 'thumb' ? { thumb_base: [.04, 0] } : { ['below_' + digit]: [{ index: .3, middle: .32, ring: .32, pinky: .3 }[name], 180] };
 }
 // Where a pen lies on the middle finger.
 LIMB.middle.middle_finger_pen_rest = [2.2, 62];

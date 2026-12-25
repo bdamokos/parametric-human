@@ -221,18 +221,18 @@ const KINDS = {
       put(out, strength * smooth(1.6, .9, r) * (1 - all), { blood: .22 });
     },
   }) },
-  // Skin that has thickened where a tool, a bar or a pen rubs every day: a low
-  // cushion of dead skin without an edge, yellowish and worn smooth, so that it
-  // shines a little. Its lines have faded. On a dark palm it is yellow-brown.
+  // Skin that has thickened where a tool, a bar or a pen rubs every day: a flat
+  // oval cushion of dead skin, yellowish and worn smooth, so that it shines a
+  // little, with a paler, drier rim. On a dark palm it is yellow-brown.
   callus: { size: 11, at: ['below_middle_finger', 'below_ring_finger', 'below_index_finger', 'middle_finger_pen_rest'], make: ({ size, strength, seed, skin }) => {
-    const dark = skin.melanin / (1 + skin.melanin), tall = min(1.5, .125 * size) * (.8 + .4 * random(seed)());
+    const dark = skin.melanin / (1 + skin.melanin), tall = min(.9, .08 * size) * (.85 + .3 * random(seed)());
     return { reach: 1.05 * size, paint(x, y, out) {
-      const r = hypot(x, 1.25 * y) / (.5 * size) + .13 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), core = strength * smooth(1.45, .15, r), top = strength * smooth(1, .1, r);
-      put(out, core, { blood: -.26 * (1 - .4 * dark), melanin: (.24 + .1 * dark) * (1 + .18 * noise(x / 2.3, y / 2.3, seed + 3)), plain: .95, gloss: .12, height: 0 });
-      put(out, top, { gloss: .62 + .1 * noise(x / 2.2, y / 2.2, seed + 5) });
-      put(out, strength * exp(-1.1 * r ** 3), { height: tall });
-      // Dry skin round it.
-      put(out, strength * bell(r, 1.15, .25) * smooth(.1, .5, noise(x / .9, y / .9, seed + 7)), { gloss: -.25, height: -.02 });
+      const r = hypot(x, 1.35 * y) / (.5 * size) + .12 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), core = strength * smooth(1.25, .4, r), rim = strength * bell(r, 1.05, .15) * (.55 + .8 * noise(x / 3.1 + .2, y / 3.1, seed + 11));
+      put(out, core, { blood: -.17 * (1 - .4 * dark), melanin: (.3 + .1 * dark) * (1 + .18 * noise(x / 2.3, y / 2.3, seed + 3)), plain: .6, gloss: .5 + .12 * noise(x / 2.2, y / 2.2, seed + 5) });
+      put(out, strength * exp(-.9 * r ** 4), { height: tall });
+      put(out, rim, { blood: -.1, melanin: -.06 * skin.melanin, gloss: -.1 });
+      // Here and there the rim peels.
+      put(out, rim * smooth(.05, .4, noise(x / .9, y / .9, seed + 7)), { gloss: -.2, height: .035, melanin: -.05 });
     } };
   } },
   // A joint with worn cartilage: the skin over the swelling is tight, smooth and
