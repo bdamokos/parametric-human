@@ -38,6 +38,15 @@ Each GLB contains both body LODs and occupies about 24 MiB at `low`, 37 MiB at `
 
 Textured bases add 17,960 triangles at LOD0 for brows, lashes, teeth, gums, tongue and throat. From `live` up, the figure divides the triangles further where the body curves. Contact measurements always use LOD0.
 
+## Without Blender
+
+GitHub builds the figures for free in a fork of this repository:
+
+1. Fork the repository, open **Actions** in your fork and switch the workflows on.
+2. Choose **Build figures**, then **Run workflow**. Pick adults, children or all, and the quality.
+3. After a few minutes, open the finished run and download **figures** at the bottom of its page. GitHub deletes the file after a day.
+4. Unpack it into `build/` in your checkout and run `npm ci`.
+
 ## How it works
 
 - [`proportions.py`](../blender/human/proportions.py) sets [arm lengths and wrist girth](anthropometry.md#target-measures) on the MPFB body. [`shapes.py`](../blender/human/shapes.py) blends identity and expression targets. Vertex indices stay stable until export splits UV seams.

@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as files from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, posix, resolve } from 'node:path';
-import test, { after } from 'node:test';
+import test from 'node:test';
 import { parse } from 'acorn';
 import * as three from 'three';
 import * as main from 'parametric-human';
@@ -108,7 +108,8 @@ const given = { seconds: .5, t: .5, dt: 1 / 60, delta: 1 / 60, exertion: .2, fac
 
 const folder = process.env.HUMAN_BASES && resolve(process.env.HUMAN_BASES), home = process.cwd(), work = fs.mkdtempSync(join(tmpdir(), 'human-docs-'));
 process.chdir(work);
-after(() => { process.chdir(home); fs.rmSync(work, { recursive: true }); });
+// Not in `after`, which Node may call before the page when a pattern leaves out the others.
+process.on('exit', () => { process.chdir(home); fs.rmSync(work, { recursive: true }); });
 
 for (const page of pages) {
   const blocks = examples(await read(page));
