@@ -1,5 +1,5 @@
-// Loaded before a test file (--import). Records the functions the run enters,
-// the files it reads and whether it looks at the clock, for parts.mjs.
+// Loaded before a test file (--import). Records the functions the run enters and
+// the files it reads, for parts.mjs.
 import child from 'node:child_process';
 import fs from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
@@ -11,7 +11,7 @@ import { digest, marked } from './parts.mjs';
 import './release.mjs';
 
 const { HUMAN_TRACE, HUMAN_ROOT, HUMAN_MARKED, HUMAN_KNOWN, HUMAN_EACH } = process.env, { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = fs;
-const reads = new Set(), seen = { opaque: false, clock: false }, known = HUMAN_KNOWN && JSON.parse(fs.readFileSync(HUMAN_KNOWN, 'utf8')), entered = globalThis[Symbol.for('human.entered')] = {};
+const reads = new Set(), seen = { opaque: false }, known = HUMAN_KNOWN && JSON.parse(fs.readFileSync(HUMAN_KNOWN, 'utf8')), entered = globalThis[Symbol.for('human.entered')] = {};
 
 // Every module of this repository goes through `marked`, once per version.
 mkdirSync(HUMAN_MARKED, { recursive: true });
@@ -50,8 +50,6 @@ for (const name of ['readFileSync', 'readdirSync', 'openSync', 'statSync', 'exis
 // What another process or thread does is out of sight, so such a run is never reused.
 for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) spy(child, name, () => seen.opaque = true);
 spy(workers, 'Worker', () => seen.opaque = true);
-// A figure times its own poses for whoever asks what it costs. That alone makes no test depend on the clock.
-spy(performance, 'now', () => seen.clock ||= !new Error().stack.split('\n')[3]?.includes('/src/assemble.mjs'));
 syncBuiltinESMExports();
 
 // Tells the runner at once that a test has ended. The reporter's file can't: tests that never
