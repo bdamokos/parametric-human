@@ -56,6 +56,7 @@ function* chartOf(surface, side) {
 // Prof Paper 422-H), here with a new swing and length for every loop. Beyond
 // about 90 degrees a loop doubles back.
 function meander(chart, course, next, { radius, wild, step = 2 }) {
+  // Each place tells how strongly the cord winds there.
   const guide = [], at = i => course[max(0, min(course.length - 1, i))];
   for (let i = 0; i + 1 < course.length; i++) for (let k = 0; k < 10; k++) {
     const s = k / 10;
@@ -66,22 +67,30 @@ function meander(chart, course, next, { radius, wild, step = 2 }) {
   }
   guide.push(course.at(-1));
   const out = [];
-  let place = guide[0], goal = 1, phase = 0, way = next() < .5 ? 1 : -1, drift = 0, lean = 0, swing, length, steps = 0, tilt = null;
+  let place = guide[0], goal = 1, phase = 0, way = next() < .5 ? 1 : -1, drift = 0, lean = 0, knot = 0, swing, length, steps = 0, tilt = null;
+  // A cord runs nearly straight for a while and then winds up in a knot of loops.
+  let loops = next() < .5 ? 0 : 2 + floor(3 * next());
   const turn = () => {
-    // Most loops are modest, some nearly close.
-    // Some stretches run nearly straight, and a bend may follow another to the same side.
-    const calm = next() < .2;
-    swing = wild * (calm ? .3 : lerp(.6, 2.05, next()));
-    length = radius * lerp(3.6, 12, next() ** 1.7) + 3;
-    way = !calm && next() < .12 ? way : -way;
-    drift = .55 * wild * (2 * next() - 1);
+    way = -way;
+    if (loops-- > 0) {
+      swing = wild * lerp(1.05, 2.05, next());
+      length = radius * lerp(5, 11.5, next()) + 4;
+      if (next() < .15) way = -way;
+      drift = .5 * wild * (2 * next() - 1);
+    } else {
+      swing = wild * lerp(.12, .55, next());
+      length = radius * lerp(9, 20, next()) + 8;
+      drift = .3 * wild * (2 * next() - 1);
+      loops = 2 + floor(5 * next());
+    }
+    knot = swing / 2;
   };
   turn();
   while (steps++ < 1500) {
     const scale = chart.scale(place), away = ([t, a]) => [(a - place[1]) * scale[1], (t - place[0]) * scale[0]];
     while (goal < guide.length - 1 && hypot(...away(guide[goal])) < 14 + 3 * radius) goal++;
     const [x, y] = away(guide[goal]);
-    out.push(place);
+    out.push(Object.assign([...place], { knot }));
     if (goal === guide.length - 1 && hypot(x, y) < 6) break;
     // The course is followed loosely, so a loop does not jerk when the goal moves on.
     const wanted = atan2(x, y);
@@ -147,19 +156,20 @@ function lines(paths, reach) {
 
 // One rope: soft round shoulders where it lies shallow, a blue shade where it
 // dives, and wider where a valve has given way.
-function rope(chart, path, { radius, show, raise, tint, blood, ends: [start, end], next, sharp }) {
+function rope(chart, path, { radius, show, raise, tint, blood, brown = 0, ends: [start, end], next, sharp }) {
   const seed = floor(1e6 * next()), count = path.length, step = .002, valves = [];
-  for (let l = 12 * next(); l < 2 * count; l += 22 + 45 * next()) valves.push([l, .25 + .5 * next(), 3.5 + 3 * next()]);
-  const wide = new Float64Array(count), high = new Float64Array(count), seen = new Float64Array(count);
+  for (let l = 12 * next(); l < 2 * count; l += 20 + 40 * next()) valves.push([l, lerp(.15, 1.05, next() ** 1.5) * (.35 + .65 * path[min(count - 1, floor(l / 2))].knot), 4 + 5 * next()]);
+  const wide = new Float64Array(count), high = new Float64Array(count), seen = new Float64Array(count), swell = new Float64Array(count);
   for (let i = 0; i < count; i++) {
     const l = 1000 * step * i, left = 2 * (count - 1) - l;
     const taper = (start ? smooth(0, start, l) : 1) * (end ? smooth(0, end, left) : 1);
     const blown = valves.reduce((sum, [at, much, size]) => sum + much * exp(-(((l - at) / size) ** 2)), 0);
-    wide[i] = radius * (.86 + .2 * noise(l / 9, 1, seed) + blown) * (.55 + .45 * taper);
+    swell[i] = min(1.15, blown);
+    wide[i] = radius * (.66 + .14 * noise(l / 14, 1, seed) + .16 * path[i].knot + .7 * swell[i]) * (.55 + .45 * taper);
     // It comes up and goes under on its way.
-    const up = smooth(-.75, .35, noise(l / 34, 2, seed) + .35 * noise(l / 12, 3, seed) + .5 * blown);
+    const up = smooth(-.75, .35, noise(l / 34, 2, seed) + .35 * noise(l / 12, 3, seed) + .45 * path[i].knot + .7 * blown - .15);
     high[i] = taper * lerp(.12, 1, up);
-    seen[i] = taper * lerp(.55, 1, up);
+    seen[i] = taper * lerp(.5, .75, up) * (1 + .75 * swell[i]);
   }
   const reach = .001 * 2.6 * wide.reduce((a, b) => max(a, b), 0), { spots, each } = lines([{ places: path.map(p => chart.at(p)) }], reach);
   return { spots, sharp, paint(p, n, out, near) {
@@ -167,12 +177,13 @@ function rope(chart, path, { radius, show, raise, tint, blood, ends: [start, end
     each(p, n, near, (i, t, d) => {
       const r = lerp(wide[i], wide[i + 1], t);
       if (d >= 2.6 * r) return;
-      const q = min(1, d / (2.3 * r)), dome = (1 - q * q) ** 2;
-      height = max(height, .62 * dome * r * lerp(high[i], high[i + 1], t));
-      colour = max(colour, exp(-((d / (1.25 * r)) ** 2)) * smooth(2.6 * r, 1.7 * r, d) * lerp(seen[i], seen[i + 1], t));
+      const q = min(1, d / (2 * r)), dome = (1 - q * q) ** 2;
+      height = max(height, .8 * dome * r * lerp(high[i], high[i + 1], t));
+      colour = max(colour, exp(-((d / (1.3 * r)) ** 2)) * smooth(2.6 * r, 1.7 * r, d) * lerp(seen[i], seen[i + 1], t));
       shine = max(shine, dome * lerp(high[i], high[i + 1], t));
     });
     if (!colour && !height) return;
+    out[0] = max(out[0], brown * show * colour);
     out[1] = max(out[1], blood * show * colour * shine);
     out[2] = max(out[2], tint * show * colour);
     out[3] = max(out[3], .001 * raise * show * height);
@@ -183,26 +194,26 @@ function rope(chart, path, { radius, show, raise, tint, blood, ends: [start, end
 
 // A web: fine lines that fan out from a feeding vein and fork as they thin out.
 function web(chart, centre, size, next, { show, red, blue, fan, dark, sharp }) {
-  const paths = [], widths = [], tones = [], frame = chart.scale(centre), roots = fan ? 7 + floor(4 * next()) : 6 + floor(6 * next()), facing = fan ?? TAU * next();
+  const paths = [], widths = [], tones = [], frame = chart.scale(centre), open = next() < .7, spread = fan !== undefined ? 1.9 : open ? lerp(1.2, 2.6, next()) : TAU, roots = 6 + floor(7 * next()), facing = fan ?? TAU * next();
   const grow = (x, y, angle, long, wide, tone, depth) => {
     const places = [], own = [], bend = (next() - .5) * .16, seed = floor(1e6 * next()), count = max(3, Math.round(long / 1.2));
     for (let i = 0; i <= count; i++) {
       places.push(chart.at(chart.beside(centre, x, y, frame)));
       own.push(wide * lerp(1, .45, i / count));
       if (i === count) break;
-      angle += bend + .5 * noise(i / 2.3, 0, seed);
+      angle += bend + .62 * noise(i / 1.9, 0, seed);
       x += 1.2 * sin(angle);
       y += 1.2 * cos(angle);
-      if (depth < 3 && i > 1 && next() < .2) grow(x, y, angle + (next() < .5 ? -1 : 1) * lerp(.35, 1, next()), (long - 1.2 * i) * lerp(.4, .95, next()), own[i] * .78, tone * lerp(.75, 1.1, next()), depth + 1);
+      if (depth < 4 && i > 0 && next() < .24) grow(x, y, angle + (next() < .5 ? -1 : 1) * lerp(.35, 1, next()), (long - 1.2 * i) * lerp(.4, .95, next()), own[i] * .78, tone * lerp(.75, 1.1, next()), depth + 1);
     }
     paths.push({ places });
     widths.push(...own);
     tones.push(...own.map(() => tone));
   };
   for (let k = 0; k < roots; k++) {
-    const angle = facing + (fan ? 1.9 * ((k + .5) / roots - .5) : TAU * (k + .7 * next()) / roots) + .3 * (next() - .5);
+    const angle = facing + spread * ((k + next()) / roots - .5) + .2 * (next() - .5), begin = 3.5 * next();
     // Uneven: some reach far, some hardly begin.
-    grow(1.5 * next() * sin(angle), 1.5 * next() * cos(angle), angle, .5 * size * lerp(.3, 1.25, next() ** 1.3), lerp(.2, .45, next()), lerp(.6, 1.1, next()), 0);
+    grow(begin * sin(angle), begin * cos(angle), angle, .62 * size * lerp(.25, 1.25, next() ** 1.5), lerp(.12, .42, next() ** 2), lerp(.6, 1.1, next()), 0);
   }
   const { spots, each } = lines(paths, .0032);
   return { spots, sharp, paint(p, n, out, near, texel = 1) {
@@ -225,8 +236,9 @@ function web(chart, centre, size, next, { show, red, blue, fan, dark, sharp }) {
 export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, { seed, skin, soft = 0 }) {
   if (!varicose && !spider) return [];
   const items = [], first = random((seed ^ 0x3a51) >>> 0), worse = first() < .5 ? 'l' : 'r', rest = lerp(.4, .75, first());
-  // Melanin lies above the blood and hides its colour, as it does with veins.
-  const dark = exp(-.4 * skin.melanin), raise = .8 * max(.35, 1 - .5 * soft);
+  // Melanin lies above the blood and hides its colour, as it does with veins. The gloss
+  // of dark skin shows every slope, so the same relief looks taller on it.
+  const dark = exp(-.4 * skin.melanin), raise = .8 * max(.35, 1 - .5 * soft) * lerp(1, .6, smooth(.8, 2.2, skin.melanin));
   for (const side of ['l', 'r']) {
     const chart = yield* chartOf(surface, side), next = random((seed ^ (side === 'l' ? 0x51c3 : 0x9e27)) >>> 0), share = side === worse ? 1 : rest;
     if (!chart) continue;
@@ -240,12 +252,12 @@ export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, {
       if (root) knots[0] = root.reduce((best, p) => hypot(5 * (p[0] - knots[0][0]), (p[1] - knots[0][1]) / 60) < hypot(5 * (best[0] - knots[0][0]), (best[1] - knots[0][1]) / 60) ? p : best);
       const calibre = radius * lerp(.62, 1, much) * lerp(.88, 1.12, own()), path = much ? meander(chart, knots, own, { radius: calibre, wild: lerp(.72, 1, own()) * lerp(.75, 1, much) }) : [];
       trunks.push(path);
-      if (show > .02 && path.length > 8) items.push(rope(chart, path, { radius: calibre, show, raise, tint: 1.75, blood: .34 * dark, ends: [root ? 0 : 26, 34], next: own }));
+      if (show > .02 && path.length > 8) items.push(rope(chart, path, { radius: calibre, show, raise, tint: 1.15, blood: .16 * dark, brown: .1 * max(0, skin.melanin - .8), ends: [root ? 0 : 26, 34], next: own }));
     }
     // The saphenous trunks shine through, straight and flat.
     for (const [rank, course] of [[.3, [[.4, 100], [.7, 112], [.96, 122], [1.1, 108], [1.4, 84], [1.7, 72], [1.92, 62]]], [.5, [[1.04, 180], [1.3, 182], [1.55, 186], [1.78, 200], [1.94, 214]]]]) {
       const own = random(floor(4294967296 * next())), show = smooth(0, .4, much - .7 * rank);
-      if (show > .02) items.push(rope(chart, meander(chart, course, own, { radius: 6, wild: .16, step: 2 }), { radius: 1.7, show: .5 * show, raise: .3 * raise, tint: 1.3, blood: 0, ends: [40, 40], next: own }));
+      if (show > .02) items.push(rope(chart, meander(chart, course, own, { radius: 6, wild: .16, step: 2 }), { radius: 1.7, show: .5 * show, raise: .3 * raise, tint: 1.05, blood: 0, ends: [40, 40], next: own }));
     }
     // Reticular veins, a loose blue-green net below the skin. They feed the webs.
     const webs = WEBS.map(([t, a]) => [t + give(0, .05), a + give(0, 13), next(), floor(4294967296 * next())]);
@@ -260,7 +272,7 @@ export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, {
       }
       if (show < .02) continue;
       // A few webs lie together, one of them larger.
-      const size = lerp(16, 38, draw() ** 1.5) * lerp(.7, 1, fine), red = lerp(.75, .4, draw()), chosen = { show, dark, red, blue: lerp(.75, .05, red), sharp: true };
+      const size = lerp(15, 44, draw() ** 1.5) * lerp(.7, 1, fine), red = lerp(.75, .4, draw()), chosen = { show, dark, red, blue: lerp(.75, .05, red), sharp: true };
       items.push(web(chart, [t, a], size, draw, chosen));
       for (let i = floor(3 * draw() * fine + .4); i > 0; i--) {
         const angle = TAU * draw(), far = size * lerp(.6, 1, draw());

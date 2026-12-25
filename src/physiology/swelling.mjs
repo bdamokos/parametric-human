@@ -110,20 +110,20 @@ function* leg(at, side, points, index, amount) {
     // Round the leg. In front it hands over to the back of the foot.
     const forward = smooth(.25, .8, u / r) * smooth(18 * unit, -12 * unit, s), held = smooth(LOW + 2 * unit, -14 * unit, s) * (1 - forward);
     if (held > 0) {
-      const wide = 4 * unit * smooth(.8 * long, .02 * long, s) ** 1.15 + .7 * unit * smooth(.8 * long, .5 * long, s) * smooth(.02 * long, .3 * long, s);
-      const k = held * amount * (wide * (s < 0 ? smooth(-46 * unit, 0, s) : 1) + .85 * hollow((turn / (2 * PI) + 1) * N % N, (s - LOW) / step));
+      const wide = 7.6 * unit * smooth(.82 * long, .02 * long, s) ** 1.1 + .8 * unit * smooth(.8 * long, .5 * long, s) * smooth(.02 * long, .3 * long, s);
+      const k = held * amount * (wide * (s < 0 ? smooth(-46 * unit, 0, s) : 1) + 1.1 * hollow((turn / (2 * PI) + 1) * N % N, (s - LOW) / step));
       out.addScaledVector(front, k * u / r).addScaledVector(across, k * v / r);
     }
     // The cushion on the foot, which stops short of the toes.
-    const cushion = smooth(-.12, .4, a) * smooth(1.13, .96, a) * smooth(24 * unit, -22 * unit, s);
+    const cushion = smooth(-.12, .4, a) * smooth(1.1, .99, a) * smooth(24 * unit, -22 * unit, s);
     const core = (1 - min(1, max(0, a))) * .5 * (ankle.y - sole) + min(1, max(0, a)) * .4 * (ball.y - sole), rise = max(0, high - core), size = sqrt(rise * rise + c * c + (9 * unit) ** 2);
-    const above = smooth(7 * unit, 32 * unit, high + 14 * unit * smooth(.5, 1, a));
-    let k = amount * cushion * above * 6.6 * unit;
+    const above = smooth(7 * unit, 32 * unit, high + 14 * unit * smooth(.5, 1, a)) * smooth(3 * unit, 11 * unit, high);
+    let k = amount * cushion * above * 11 * unit;
     out.y += k * rise / size;
     out.addScaledVector(beside, .75 * k * c / size);
     // The toes grow upwards only, so none meets its neighbour.
-    k = amount * smooth(1.06, 1.25, a);
-    if (k) out.y += k * .075 * max(0, high - 3 * unit);
+    k = amount * smooth(1.1, 1.24, a) * (1 - .55 * smooth(1.3, 1.36, a) * smooth(1.44, 1.38, a));
+    if (k) out.y += k * .24 * max(0, high - 3 * unit);
   };
 }
 
@@ -162,8 +162,8 @@ function* hand(at, side, points, index, amount) {
     const u = p.dot(across), v = p.dot(along), h = p.dot(back);
     const lifted = smooth(-1 * unit, 8 * unit, h), sides = smooth(.86 * wide, .3 * wide, abs(u)), t = v / long;
     if (lifted * sides > 0 && t > -.75 && t < 1.32) {
-      const cushion = smooth(-.75, .3, t) * smooth(1.3, .72, t);
-      out.addScaledVector(back, amount * lifted * sides * (4.6 * unit * cushion + .75 * smooth(-.35, 0, t) * smooth(1.2, 1, t) * hollow((u - x0) / dx, (v - y0) / dy)));
+      const cushion = smooth(-.75, .3, t) * smooth(1.32, .85, t);
+      out.addScaledVector(back, amount * lifted * sides * (7.5 * unit * cushion + 1.1 * smooth(-.35, 0, t) * smooth(1.2, 1, t) * hollow((u - x0) / dx, (v - y0) / dy)));
     }
     let least = Infinity, second = Infinity, share = 0;
     for (const { joints, thumb } of lines) {
@@ -186,7 +186,7 @@ function* hand(at, side, points, index, amount) {
     }
     if (least > 17 * unit || !share) return;
     // Halfway to the next finger nothing moves, so that they never meet.
-    const k = amount * share * .108 * smooth(17 * unit, 13 * unit, least) * smooth(0, 5 * unit, second - least);
+    const k = amount * share * .27 * smooth(17 * unit, 13 * unit, least) * smooth(0, 5 * unit, second - least);
     out.addScaledVector(best, k);
   };
 }

@@ -341,7 +341,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       const shape = function* () {
         yield* seatNails(skin, nails.seats);
         yield;
-        if (nails.seats) yield* raiseKnuckles(skin);
+        if (nails.seats) yield* raiseKnuckles(skin, 1 - .9 * (swelling?.hands ?? 0));
         yield;
       };
       const divide = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also });
