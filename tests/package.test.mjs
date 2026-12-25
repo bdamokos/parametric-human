@@ -66,7 +66,7 @@ test('browser modules import only each other and three', async () => {
 test('the two layers stay separate', async () => {
   assert.doesNotMatch(await read('src/shared/object-fields.mjs'), /^import/m);
   for (const name of await readdir(new URL('src/solvers/', root))) {
-    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|cloth|cloth-shading|fingertips|hair-motion|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging-arms|hinge-fold|lap-hands|limb-rig|object-fields|options|own-geometry|pocket-aside|pocket-cloth|pose-grid|pose-names|scapulohumeral|seat-contact|seated|shoulder-girdle|sole-profile|speaking|spare-time|touch-places|upload|worn-surface)\.mjs')/, name);
+    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|cloth|cloth-shading|fingertips|hair-motion|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging-arms|hinge-fold|lap-hands|limb-rig|nail-reach|object-fields|options|own-geometry|pocket-aside|pocket-cloth|pose-grid|pose-names|scapulohumeral|seat-contact|seated|shoulder-girdle|sole-profile|speaking|spare-time|touch-places|upload|worn-surface)\.mjs')/, name);
   }
   for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
     for (const name of await readdir(new URL(folder, root))) {

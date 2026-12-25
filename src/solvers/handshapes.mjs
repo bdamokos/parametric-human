@@ -2,6 +2,7 @@
 import { HANDSHAPES, LETTERS, makeRoom, nearestHand, preparedHandshape } from '../shared/hand-library.mjs';
 import { handModel, anglesOf, namedAngles, DIGITS, FINGERS } from '../shared/hand-model.mjs';
 import { handSkin, overlap, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
+import { anyLongNails } from '../shared/nail-reach.mjs';
 
 const DEG = Math.PI / 180;
 // Hands whose bones differ less than this share the stored angles.
@@ -69,13 +70,25 @@ export function planWrap(skeleton, side, radius, thinner) {
 // be applied, blended or stored. It depends on the shape and the figure alone.
 // More `tries` start from neighbouring thumbs and keep the best meeting.
 export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
-  const { angles = {}, contacts: wanted = [], lead } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
+  // Working round long nails takes seconds, so those plans are kept.
+  if (!anyLongNails(skeleton, side[0])) return findHandshape(skeleton, side, shape, tries);
+  const model = handModel(skeleton, side), key = readHandshape(shape);
+  if (!kept.has(model)) kept.set(model, new WeakMap());
+  const own = kept.get(model);
+  if (!own.get(key)?.[tries]) own.set(key, { ...own.get(key), [tries]: findHandshape(skeleton, side, shape, tries) });
+  const plan = own.get(key)[tries];
+  return { ...plan, values: plan.values.slice() };
+}
+
+const kept = new WeakMap();
+function findHandshape(skeleton, side, shape, tries) {
+  const { angles = {}, contacts: wanted = [], lead, press } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
   const stored = preparedHandshape(model, shape);
   if (stored?.difference < SAME) {
     const values = roomFor(model, stored.values, wanted);
-    return { model, values, ...report(skin, values, wanted) };
+    if (!skin.nails || makeWay(skin, values, wanted, press)) return { model, values, ...report(skin, values, wanted) };
   }
   let best = null;
   for (const change of detours.slice(0, tries)) {
@@ -84,11 +97,11 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
       const a = model.find['thumb.' + name];
       from[a.index] = Math.max(a.low, Math.min(a.high, wish[a.index] + by * DEG));
     }
-    const { values, goals } = close(skin, from, wanted, lead);
+    const { values, goals } = close(skin, from, wanted, lead, press);
     roomFor(model, values, wanted);
     const plan = { model, values, ...report(skin, values, goals) };
     // Millimetres off the place, tens of degrees off the asked angles.
-    let miss = 200 * Math.max(0, plan.overlap.digits - .00045) * 1e3 + 200 * Math.max(0, plan.overlap.palm - .0012) * 1e3;
+    let miss = 200 * Math.max(0, plan.overlap.digits - (press?.digits ?? 0) - .00045) * 1e3 + 200 * Math.max(0, plan.overlap.palm - (press?.palm ?? 0) - .0012) * 1e3;
     plan.contacts.forEach(({ distance, gap, facing }, i) => {
       const { slide = 1, face = 1, weight = 1 } = wanted[i];
       miss += Math.max(weight, .5) * (6 * Math.max(0, Math.abs(gap - (wanted[i].gap ?? 0)) * 1e3 - .3) + slide * (distance - (wanted[i].gap ?? 0)) * 1e3 + face * facing / 20);
@@ -97,6 +110,16 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
     if (!best || miss < best.miss) best = { plan, miss };
   }
   return best.plan;
+}
+
+// The stored angles are those of short nails. Long ones that only graze the
+// skin get out of its way from there. False if they went in too deep for that.
+const SCRATCH = .0002;
+function makeWay(skin, values, wanted, { digits = 0, palm = 0 } = {}) {
+  if (overlap(skin, values).nails <= SCRATCH) return true;
+  relax(skin, values, values.slice(), wanted.map(goal => ({ ...goal })), { steps: 40, loose: 1.8, hollow: palm > 0, press: { digits, palm } });
+  const { contacts, overlap: left } = report(skin, values, wanted);
+  return left.nails <= SCRATCH && left.digits < digits + .0005 && contacts.every(({ gap }, i) => Math.abs(gap - (wanted[i].gap ?? 0)) < digits + .001);
 }
 
 const detours = [{}, { abduct: 8 }, { abduct: -8 }, { flex: 8 }, { flex: -8 }, { roll: 12 }, { roll: -12 }, { mcp: 14, ip: -14 }, { mcp: -14, ip: 14 },
@@ -115,8 +138,8 @@ function report(skin, values, goals) {
   return { contacts, overlap: overlap(skin) };
 }
 
-function close(skin, wish, wanted, lead) {
-  const { model } = skin, { angles } = model, goals = wanted.map(goal => ({ ...goal }));
+function close(skin, wish, wanted, lead, press) {
+  const { model } = skin, { angles } = model, goals = wanted.map(goal => ({ ...goal })), hollow = !!press;
   const first = lead ?? DIGITS, open = Float64Array.from(wish), start = Float64Array.from(wish);
   // Begin with every digit clear of the others: fingers half open, thumb out.
   for (const a of angles) {
@@ -133,7 +156,7 @@ function close(skin, wish, wanted, lead) {
   const go = (from, to, count) => {
     for (let k = 1; k <= count; k++) {
       for (let i = 0; i < start.length; i++) start[i] = from[i] + (to[i] - from[i]) * k / count;
-      relax(skin, values, start, [], { steps: 6, loose: .6 });
+      relax(skin, values, start, [], { steps: 6, loose: .6, hollow });
     }
   };
   groups.forEach((group, g) => {
@@ -148,8 +171,13 @@ function close(skin, wish, wanted, lead) {
   });
   // Come in from above the place, then settle on it.
   if (goals.length) for (const [height, loose] of [[.022, 1.2], [.010, 1.5], [.002, 1.8]])
-    relax(skin, values, wish, goals.map(goal => ({ ...goal, gap: Math.max(height, goal.gap ?? 0) })), { steps: 30, loose });
-  relax(skin, values, wish, goals, { steps: 40, loose: goals.length ? 1.8 : 1 });
+    relax(skin, values, wish, goals.map(goal => ({ ...goal, gap: Math.max(height, goal.gap ?? 0) })), { steps: 30, loose, hollow });
+  relax(skin, values, wish, goals, { steps: 40, loose: goals.length ? 1.8 : 1, hollow });
+  // A clenched hand squeezes its flesh.
+  if (press) {
+    const tight = anglesOf(model, press.angles ?? {}, wish);
+    for (const soft of [.5, 1]) relax(skin, values, tight, goals, { steps: 40, loose: goals.length ? 1.8 : 1, hollow, press: { digits: soft * press.digits, palm: soft * press.palm } });
+  }
   return { values, goals };
 }
 

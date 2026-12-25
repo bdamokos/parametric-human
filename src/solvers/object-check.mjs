@@ -6,22 +6,20 @@ import { partDistance } from './part-distance.mjs';
 // Check the finished pose. At a wrist limit the arm can reach the right
 // point yet rotate the thumb clear of the handle. A freely carried object
 // rotates with the wrist, so measure against the actual part in that frame.
-function contactReader(human, { side, spec, load, rail, loose }) {
+function contactReader(human, { side, spec, load, rail }) {
   const { mesh, sources, members } = handSkin(human.skeleton, side);
   const parts = [{ part: spec.part, load }];
   if (rail) parts.push({ part: rail, load: [0] });
   const checks = parts.map(({ part, load }) => ({ part, load, distance: partDistance([part]) }));
   const p = new Vector3(), origin = new Vector3(), inverse = new Quaternion(), xyz = [];
-  return (frame, held) => {
-    const changing = frame.hands[side].open;
-    // On the narrow cap only the index lets go during the transfer.
-    if (changing && !(loose && held && frame.hands[side].transfer)) return;
+  return frame => {
+    if (frame.hands[side].open) return;
     const { orientationError } = frame.arms[side];
     for (const { part, load, distance } of checks) {
       const pose = part.fixed ? frame.fixed : frame.moving;
       origin.fromArray(pose.position);
       inverse.fromArray(pose.rotation).invert();
-      for (const d of changing ? [0] : load) {
+      for (const d of load) {
         let gap = Infinity;
         for (const i of members[d]) {
           mesh.getVertexPosition(sources[i], p).applyMatrix4(mesh.matrixWorld).sub(origin).applyQuaternion(inverse);
@@ -54,7 +52,7 @@ export function checkObjectMotion(human, { sample, fits, duration, contact, rele
     const frame = sample(t);
     human.root.updateMatrixWorld(true);
     for (const read of readers) {
-      const error = read(frame, t >= contact && t <= release);
+      const error = read(frame);
       if (error) return { error };
     }
     return { t, arms: frame.arms };
