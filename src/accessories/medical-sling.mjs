@@ -80,7 +80,8 @@ function armPoints(figure, body, s, own) {
     const flags = new Map(), mine = i => flags.get(i) ?? flags.set(i, on(i)).get(i);
     for (let k = 0; k < corners; k += 3) {
       const ids = [triangles[k], triangles[k + 1], triangles[k + 2]];
-      if (!ids.every(mine)) continue;
+      // The seam to the trunk counts for the arm too. The chart of the trunk leaves it out.
+      if (!ids.some(mine)) continue;
       const [a, b, c] = ids.map(i => [points[3 * i], points[3 * i + 1], points[3 * i + 2]]);
       list.push(...a, ...[0, 1, 2].map(i => (a[i] + b[i]) / 2), ...[0, 1, 2].map(i => (b[i] + c[i]) / 2), ...[0, 1, 2].map(i => (a[i] + c[i]) / 2));
     }
@@ -282,7 +283,7 @@ function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed, crisp 
     }
   }
   // Two layers and a seam allowance make the seam too stiff to crumple.
-  for (let turn = 0; turn < m; turn++) for (let j = 1 + turn % 2; j < m; j += 2) for (let c = 0; c < 3; c++) x[3 * j + c] = mix(x[3 * j + c], (x[3 * j - 3 + c] + x[3 * j + 3 + c]) / 2, .6);
+  for (let turn = 0; turn < 3 * m; turn++) for (let j = 1 + turn % 2; j < m; j += 2) for (let c = 0; c < 3; c++) x[3 * j + c] = mix(x[3 * j + c], (x[3 * j - 3 + c] + x[3 * j + 3 + c]) / 2, .6);
   for (let j = 0; j <= m; j++) push(arm, 3 * j, off.arm, 1);
   for (let j = m + 1; j < w; j++) for (let c = 0; c < 3; c++) x[3 * j + c] = x[3 * (2 * m - j) + c];
 }
@@ -509,7 +510,7 @@ function* build(figure, body, side, own) {
     for (let i = bend - 9; i <= bend + 9; i++) lift(clearOf(path[i].lerp(old[i - 1].clone().add(old[i + 1]).multiplyScalar(.5), .6), .009), .0025);
   }
   yield;
-  const strap = lay(open, path, { count: 110, start: axes.n, end: holds[1].faces[0].n, ...webbing, lift: .0022 });
+  const strap = lay(open, path, { count: 110, start: axes.n, end: holds[1].faces[0].n, ...webbing, lift: .003 });
   // What the arm pushes aside goes over into the rest of the strap.
   // Near the neck there is room for the wider pad.
   let shift = strap.map(f => [-1, -.5, 0, .5, 1].map(k => f.p.clone().addScaledVector(f.across, k * (f.p.distanceTo(crest) < .13 ? padding.half : f.half))).map(q => clearOf(q.clone(), .004).sub(q)).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)));
@@ -525,13 +526,18 @@ function* build(figure, body, side, own) {
   let top = 0;
   strap.forEach((f, i) => { if (f.p.distanceTo(crest) < strap[top].p.distanceTo(crest)) top = i; });
   const middle = top / (strap.length - 1), half = .085 / long, { thick } = padding, line = Array.from({ length: 30 }, (_, i) => frameAt(strap, middle + half * (i / 14.5 - 1)).p);
-  const pad = lay(open, line, { count: 30, half: padding.half, thick, lift: .0014, taper: t => 1 - .32 * max(0, abs(2 * t - 1) * 8 - 7) ** 2, thin: t => 1 - .55 * max(0, abs(2 * t - 1) * 8 - 7) ** 2 });
+  const pad = lay(open, line, { count: 30, half: padding.half, thick, lift: .0034, taper: t => 1 - .32 * max(0, abs(2 * t - 1) * 8 - 7) ** 2, thin: t => 1 - .55 * max(0, abs(2 * t - 1) * 8 - 7) ** 2 });
   shapes.pad.push(ribbon(pad, 6));
   yield;
   const place = (geometry, matrix) => geometry.applyMatrix4(matrix);
   holds.forEach(({ along, y, pull }, k) => {
     const frame = strap[k ? strap.length - 1 : 0], dir = (k ? frame.along.clone() : frame.along.clone().negate()), across = k ? frame.across.clone().negate() : frame.across, ring = free(frame.p.clone().addScaledVector(dir, .017), .008);
     const frameOf = { p: ring, across, along: dir.clone().negate(), out: frame.out };
+    // All of the ring stays off the sleeve, not just its middle.
+    for (let turn = 0; turn < 2; turn++) {
+      const by = [-1, 0, 1].flatMap(x => [0, .019].map(y => ring.clone().addScaledVector(across, .0175 * x).addScaledVector(frameOf.along, y))).map(q => free(q.clone(), .0045).sub(q)).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a));
+      ring.add(by);
+    }
     shapes.metal.push(place(ringShape(), seat(frameOf)));
     const bar = r => new CylinderGeometry(r, r, 29.5, 12).rotateZ(tau / 4);
     shapes.strap.push(place(bar(2.7).translate(0, 0, 0), seat(frameOf)), place(bar(2.6).translate(0, 19, 0), seat(frameOf)));
@@ -567,7 +573,7 @@ const sling = {
     const color = new Color(colors[options.color] ?? options.color ?? colors.navy), { skeleton, bones } = figure;
     const body = yield* wearer(figure), chest = skeleton.bones.indexOf(bones.spine_03), rich = figure.atLeast('trim', 'fitted'), light = color.getHSL({}).l;
     const shade = k => color.clone().multiplyScalar(k), looks = {
-      cloth: { color, roughness: .95 }, binding: { color: shade(light > .5 ? .62 : .5), roughness: .9 }, strap: { color: shade(light > .5 ? .8 : .72), roughness: .85 },
+      cloth: { color, roughness: .95 }, binding: { color: shade(light > .5 ? .6 : .42), roughness: .9 }, strap: { color: shade(light > .5 ? .8 : .72), roughness: .85 },
       pad: { color: shade(.85), roughness: 1 }, tip: { color: shade(.55), roughness: 1 }, metal: { color: '#a9acaf', metalness: .95, roughness: .3 },
     };
     const mine = new Set(), parts = [], names = ['upperarm_' + s, 'lowerarm_' + s, 'hand_' + s, 'middle_01_' + s, 'spine_01', 'spine_02', 'neck_01', 'clavicle_l', 'clavicle_r'];

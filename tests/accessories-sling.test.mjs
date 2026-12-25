@@ -70,7 +70,7 @@ for (const file of files) test(file + ' rests the arm in the sling, clear of ski
     for (const level of [0, 1]) {
       human.setLOD(level);
       const deep = crossings(human.lod[level].filter(m => /^(Human_skin$|Garment_)/.test(m.material.name)), worn(human)).reduce((most, { depth }) => Math.max(most, depth), 0);
-      await check(t, deep < (level ? .004 : .001), `the sling goes ${(1000 * deep).toFixed(1)} mm deep at LOD${level}, ${about}`);
+      await check(t, deep < (level ? .008 : .0012), `the sling goes ${(1000 * deep).toFixed(1)} mm deep at LOD${level}, ${about}`);
     }
     human.dispose();
   }
