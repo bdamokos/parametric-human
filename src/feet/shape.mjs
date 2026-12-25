@@ -17,8 +17,11 @@ const ENDS = { egyptian: [0, 8, 17, 27, 39], greek: [5, 0, 5, 15, 32], roman: [0
 // Skin pressed this far into the floor spreads out flat on it.
 const PRESS = 1.1, SOFT = 1.5;
 // Room between neighbours at the pads of a foot that carries weight, from the big toe out.
-const ROOM = [2.6, .8, .7, .6], FLESH = 1.2;
-const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180;
+const ROOM = [2.6, .8, .7, .2], FLESH = 1.2;
+// The skin of each web reaches this much further along its toes, about half of the
+// lesser ones, and the shafts beside it fill up until this much room is left.
+const WEB = [6, 8.5, 9.5, 10.5], SLIT = .6, FILL = 4;
+const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180, TUCK = -10 * PI / 180;
 
 // Smallest gap between two toes, from their slices as ellipses across their axes.
 function gapBetween(a, b) {
@@ -58,9 +61,9 @@ function fleshOf({ pieces, joint, along, reach }, k, pressed) {
   const first = list[0].s, a = read(first, 'top'), b = read(nail, 'top');
   return s => {
     const wide = read(s, 'wide'), on = smooth(2, 14, s), end = 1 - smooth(reach - 5, reach + 1, s);
-    const full = (k ? .65 : .4) * (1 - .6 * pressed) * max(0, widest - wide) * end + (1 - pressed) * FLESH * smooth(reach - 24, reach - 11, s) * (1 - .4 * smooth(reach - 5, reach, s));
+    const full = (k ? .95 : .6) * (1 - .6 * pressed) * max(0, widest - wide) * end + (1 - pressed) * FLESH * smooth(reach - 24, reach - 11, s) * (1 - .4 * smooth(reach - 5, reach, s));
     const line = lerp(a, b, max(0, min(1, (s - first) / (nail - first)))), off = line - read(s, 'top');
-    return { middle: read(s, 'middle'), wider: on * full / wide, level: on * (1 - smooth(nail - 4, nail + 1, s)) * max(-2.4, min(1.6, .55 * off)), half: read(s, 'half') };
+    return { middle: read(s, 'middle'), wider: on * full / wide, level: on * (1 - smooth(nail - 4, nail + 1, s)) * max(-3.4, min(2.4, .78 * off)), wide, half: read(s, 'half') };
   };
 }
 
@@ -100,7 +103,7 @@ function ruleOf(skin, ankle, traits, family) {
 
   // Toes: how much longer, which way they lean, how far they come down.
   const ends = toes.map(toe => toe.tip[2]), longest = ends[0] + (pattern ? ENDS[pattern][0] : 0);
-  const bent = toes.map((toe, k) => ({ ...toe, grow: (pattern ? longest - ENDS[pattern][k] - ends[k] : 0) - (k ? 2.5 : 1) * high, lean: k ? 0 : LEAN * bunion, lift: k === 1 ? 5 * bunion : 0, curl: [0, 0, 0, 3, 11][k] * (1 - bunion) * PI / 180, shift: [0, 1, 2.2, 3.7, 5][k] * bunion, down: 0, form: fleshOf(toe, k, bunion) }));
+  const bent = toes.map((toe, k) => ({ ...toe, grow: (pattern ? longest - ENDS[pattern][k] - ends[k] : 0) - (k ? 2.5 : 1) * high, lean: k ? 0 : LEAN * bunion, roll: [ROLL * bunion, 0, 0, 0, TUCK][k], lift: k === 1 ? 5 * bunion : 0, curl: [0, 0, 0, 3, 11][k] * (1 - bunion) * PI / 180, shift: [0, 1, 2.2, 3.7, 5][k] * bunion, down: 0, form: fleshOf(toe, k, bunion) }));
   // The head of the first metatarsal stands out, its foot stays.
   const splay = z => smooth(at(.42), toes[0].joint[2], z) * -5.5 * bunion;
   const nail = k => k ? 13 : 21;
@@ -109,8 +112,14 @@ function ruleOf(skin, ankle, traits, family) {
     const { joint: [jx, jy, jz], along: [ax, az], reach } = toe;
     let s = (x - jx) * ax + (z - jz) * az, side = (x - jx) * az - (z - jz) * ax, up = y;
     const s0 = s, front = smooth(4, reach - nail(k), s);
-    const { middle, wider, level, half } = toe.form(s), below = 1 - .65 * smooth(jy, jy + half, up);
-    side = middle + (side - middle) * (1 + wider * below);
+    const { middle, wider, level, wide, half } = toe.form(s), below = 1 - .65 * smooth(jy, jy + half, up), off = side - middle, face = abs(off) / wide, gap = off > 0 ? k : k - 1, web = toe.bare ? undefined : toe.sides[gap];
+    side = middle + off * (1 + wider * below);
+    if (web) {
+      // The web comes forward at the sides that face each other, and the back of the foot runs out over it.
+      const on = smooth(.2, .85, face), ahead = min(WEB[gap], .5 * (reach - web.at - 2));
+      s += ahead * (.35 + .65 * smooth(0, .95, face)) * smooth(web.at - 24, web.at, s0) * (1 - smooth(web.at, reach - 2, s0));
+      if (web.fill) side += Math.sign(off) * on * web.fill(s0);
+    }
     up += level * smooth(jy - 2, jy + .8 * half, up);
     s += toe.grow * front;
     const thick = swelling * smooth(8, 26, s);
@@ -118,11 +127,11 @@ function ruleOf(skin, ankle, traits, family) {
     up += .1 * thick * max(0, y - 6);
     // A high arch pulls the toes up at their middle joint.
     up += (k ? 5 : 1.5) * high * bell((s - .58 * reach) / 9);
-    if (!k && bunion) {
-      const roll = ROLL * bunion * smooth(-4, 26, s), c = cos(roll), d = sin(roll), h = up - jy;
+    if (toe.roll) {
+      const roll = toe.roll * smooth(-4, 26, s0), c = cos(roll), d = sin(roll), h = up - jy;
       [side, up] = [side * c - h * d, jy + h * c + side * d];
     }
-    const turned = toe.lean * smooth(-15, 17, s), c = cos(turned), d = sin(turned), shift = k ? toe.shift * smooth(-22, 10, s0) : splay(z);
+    const turned = toe.lean * (k ? smooth(-15, 17, s) : smooth(-10, 24, s)), c = cos(turned), d = sin(turned), shift = k ? toe.shift * smooth(-22, 10, s0) : splay(z);
     [s, side] = [s * c - side * d, side * c + s * d];
     if (toe.curl) {
       const more = -toe.curl * smooth(.42 * reach, .66 * reach, s0), e = cos(more), f = sin(more), knee = .52 * (reach + toe.grow), a = s - knee * c, b = side - knee * d;
@@ -136,12 +145,17 @@ function ruleOf(skin, ankle, traits, family) {
     const over = webs.map((web, k) => {
       const a = toes[k], b = toes[k + 1], mid = z > web[2] ? web[0] : (a.joint[0] + a.slope0 * (z - a.joint[2]) + b.joint[0] + b.slope0 * (z - b.joint[2])) / 2;
       const soft = smooth(-9, 9, x - lerp(mid, web[0], smooth(web[2] - 14, web[2], z)));
-      return sides[k] < 0 ? soft : lerp(soft, sides[k], smooth(web[2], web[2] + 9, z));
+      return sides[k] < 0 ? soft : lerp(soft, sides[k], smooth(web[2], web[2] + 5, z));
     });
     let left = 1;
     return [...over.map(t => { const w = left * (1 - t); left *= t; return w; }), left];
   };
   for (const toe of toes) toe.slope0 = toe.along[0] / toe.along[1];
+  // Where the webs lie along each toe.
+  bent.forEach((toe, k) => {
+    toe.bare = true;
+    toe.sides = webs.map((web, gap) => gap === k || gap === k - 1 ? { at: (web[0] - toe.joint[0]) * toe.along[0] + (web[2] - toe.joint[2]) * toe.along[1] } : undefined);
+  });
 
   const swell = swelling ? outlines(skin, ankle[1] + 170) : null;
   const move = (p, sides) => {
@@ -167,7 +181,7 @@ function ruleOf(skin, ankle, traits, family) {
       toe += w[k] * smooth(2, 26, (z - toes[k].joint[2]) / toes[k].along[1]);
     });
     // The bump of a bunion is round bone under the inner side of the ball.
-    if (bunion) to[0] -= 7.4 * bunion * bell((p[2] - toes[0].joint[2] + 2) / (p[2] < toes[0].joint[2] - 2 ? 17 : 15)) * bell((p[1] - 17) / 14) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
+    if (bunion) to[0] -= 6.6 * bunion * smooth(-36, -9, p[2] - toes[0].joint[2]) * (1 - smooth(7, 32, p[2] - toes[0].joint[2])) * bell((p[1] - 17) / 14) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
     const under = sole(p[0], p[2]) * (1 - toe), over = lerp(under, instep * hump(p[2]) * (1 - smooth(72, 108, p[1])), smooth(at(.8), at(.62), p[2])), h = p[1] / crest(p[2]);
     to[1] += lerp(under, over, smooth(.12, .9, h)) * (p[2] < at(.3) ? 1 - smooth(30, 70, p[1]) * smooth(at(.3), at(.2), p[2]) : 1);
     if (flat) {
@@ -189,15 +203,41 @@ function ruleOf(skin, ankle, traits, family) {
   const gaps = webs.map((_, k) => min(.5, gapBetween(toes[k].pieces, toes[k + 1].pieces) + .5));
   for (let k = 1; k < 5; k++) {
     const before = slices(k - 1), last = min(...[before, toes[k].pieces].map(list => list.at(-1).z)) - 9, room = k > 1 ? ROOM[k - 1] : lerp(ROOM[0], .5, bunion);
+    // Skin that lies in the new web may meet.
+    const free = list => list.filter(({ z }) => z > min(webs[k - 1][2] + .8 * WEB[k - 1], last));
     const fits = () => {
       const now = slices(k), pads = list => list.filter(({ z }) => z > last);
-      return gapBetween(before, now) >= gaps[k - 1] && gapBetween(pads(before), pads(now)) >= room;
+      return gapBetween(free(before), free(now)) >= gaps[k - 1] && gapBetween(pads(before), pads(now)) >= room;
     };
     // From well apart, inwards until they meet.
     bent[k].lean = .8;
     while (bent[k].lean > -.35 && fits()) bent[k].lean -= PI / 360;
     bent[k].lean += PI / 360;
   }
+  // The room that is left beside the shafts, half of it for each neighbour.
+  bent.forEach(toe => { toe.bare = false; });
+  const lines = toes.map((toe, k) => [-1, 1].map(way => toe.pieces.map(({ x, y, z, wide }) => {
+    const [to, , ahead] = turn(bent[k], k, x + way * wide, y, z);
+    return { x: to, z: ahead, s: (x - toe.joint[0]) * toe.along[0] + (z - toe.joint[2]) * toe.along[1] };
+  })));
+  const beside = (list, z) => {
+    const i = list.findIndex(one => one.z > z);
+    return i < 0 ? null : i ? lerp(list[i - 1].x, list[i].x, (z - list[i - 1].z) / (list[i].z - list[i - 1].z)) : list[0].x;
+  };
+  const fills = bent.map((toe, k) => toe.sides.map((side, gap) => {
+    if (!side) return null;
+    const outer = gap === k ? 1 : 0, other = lines[outer ? k + 1 : k - 1][1 - outer];
+    const spots = lines[k][outer].map(({ s, x, z }) => {
+      const next = beside(other, z);
+      return { s, more: next === null ? 0 : max(0, min(FILL, ((outer ? next - x : x - next) - SLIT) / 2)) };
+    });
+    return s => {
+      let sum = 0, all = 0;
+      for (const one of spots) { const w = bell((s - one.s) / 2.2) + 1e-9; sum += w * one.more; all += w; }
+      return sum / all * smooth(side.at - 8, side.at + 3, s) * (1 - smooth(toe.reach - 5, toe.reach, s));
+    };
+  }));
+  bent.forEach((toe, k) => toe.sides.forEach((side, gap) => { if (side) side.fill = fills[k][gap]; }));
   toes.forEach((toe, k) => {
     const pad = toe.own.filter(p => (p[0] - toe.joint[0]) * toe.along[0] + (p[2] - toe.joint[2]) * toe.along[1] > toe.reach - (k ? 14 : 24));
     bent[k].down = -PRESS - min(...pad.map(p => turn({ ...bent[k], lift: 0 }, k, ...p)[1]));

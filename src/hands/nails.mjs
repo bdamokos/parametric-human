@@ -180,6 +180,14 @@ export function* seatNails(mesh, nails) {
     yield;
     yield* soften(near, plain(index), place);
     yield;
+    if (bed.even) {
+      // The flesh in front of a toenail is one soft round, without corners beside the free edge.
+      for (const at of near.values()) {
+        const [x, y] = at.to, past = y - rim(max(-1, min(1, (x - centre) / wide(y))));
+        at.soft = smooth(rim(1) - 2.5, rim(1) - .5, y) * smooth(.5, 1.2, Math.hypot(max(0, at.out), max(0, past))) * (1 - smooth(4, 6.5, max(at.out, past)));
+      }
+      yield* soften(near, plain(index), place, 14, .5);
+    }
     for (const [i, { from: [x, y, z], to }] of near) {
       const dx = to[0] - x, dy = to[1] - y, move = to[2] - z;
       if (abs(move) + abs(dx) + abs(dy) < 1e-3) continue;

@@ -193,6 +193,22 @@ test('from above five toes show side by side, close to each other as under weigh
   }
 }));
 
+test('the webs reach half way along the lesser toes and the shafts stand close together', { skip }, () => both(async sex => {
+  for (const feet of [{}, { toes: 'greek' }, { arch: -1 }]) {
+    const { foot, own, toes, places } = await shaped(sex, feet), says = sex + JSON.stringify(feet), now = readFoot(own);
+    now.webs.forEach((web, k) => {
+      const ahead = web[2] - foot.webs[k][2], tips = [k, k + 1].map(n => max(...toes[n].map(i => places[i][2]))), end = min(...tips) - 4, rooms = [];
+      assert.ok(ahead > 4 && ahead < 12, `${says}: web ${k} comes ${ahead.toFixed(1)} mm forward`);
+      for (let z = web[2] + (end - web[2]) / 3; z <= end; z++) {
+        const near = n => toes[n].filter(i => abs(places[i][2] - z) < 3).map(i => places[i][0]);
+        rooms.push(min(...near(k + 1)) - max(...near(k)));
+      }
+      const mean = rooms.reduce((sum, room) => sum + room, 0) / rooms.length;
+      assert.ok(mean > -1 && mean < (k ? 1.5 : 3), `${says}: ${mean.toFixed(1)} mm between the shafts of toes ${k} and ${k + 1}, ${rooms.map(v => v.toFixed(1))}`);
+    });
+  }
+}));
+
 test('swelling rounds the ankle and ends below the calf', { skip }, () => both(async sex => {
   const round = ({ skin: { places, faces } }, y) => faces.reduce((sum, f) => {
     const cut = [[0, 1], [1, 2], [2, 0]].flatMap(([i, j]) => { const a = places[f[i]], b = places[f[j]]; if ((a[1] - y) * (b[1] - y) >= 0) return []; const t = (y - a[1]) / (b[1] - a[1]); return [[a[0] + t * (b[0] - a[0]), a[2] + t * (b[2] - a[2])]]; });
