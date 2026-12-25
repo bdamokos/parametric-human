@@ -27,7 +27,7 @@ CREASED = .35       # depth of the furrows across the lips against an adult's
 DOWN = np.array([.60, .53, .46])   # what the down on the scalp leaves of the light, under dense hair
 DENSE = .52         # how much of the scalp it hides
 TOUCH = .25         # how firmly the resting lips touch, in millimetres
-CALM = .20          # share of a blink in the settled face
+CALM = .28          # share of a blink in the settled face
 # The shapes an infant's face has.
 EXPRESSION = ('calm', 'blink', 'blink_l', 'blink_r', 'smile', 'jaw_open', 'expr_smile_duchenne', 'expr_brow_furrow', 'expr_brow_raise',
               'expr_inner_brow_raise', 'expr_eye_wide', 'expr_upper_lid_raise', 'expr_lip_part', 'expr_lip_press', 'expr_lip_pucker',

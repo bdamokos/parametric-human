@@ -94,6 +94,23 @@ def tuck(ctx, joints):
     return out
 
 
+def neck_weights(source, rest, joints, chin):
+    """As for a child, but the rim inside the collar stays with the chest when the head turns."""
+    names, w = child.head_weights(source, rest, joints)
+    column, p = {name: i for i, name in enumerate(names)}, rest[source.body]*source.shrink
+    # The chin hangs as low, but further from the middle of the neck.
+    off, z = np.hypot(p[:, 0], p[:, 1]-joints['neck_01']['head'][1]*source.shrink), p[:, 2]-chin
+    trunk = [column[name] for name in ('head', 'neck_01', 'spine_03', 'clavicle_l', 'clavicle_r')]
+    near = (w[:, trunk].sum(axis=1) > .5)*smooth(.060, .044, off)
+    turn, still = near*smooth(.014, -.004, z), near*smooth(.003, -.009, z)
+    w[:, column['neck_01']] += turn*w[:, column['head']]
+    w[:, column['head']] *= 1-turn
+    moved = still[:, None]*w
+    w -= moved
+    w[:, column['spine_03']] += moved.sum(axis=1)
+    return names, w
+
+
 def build(out, *, assets, quality):
     child.reset()
     d, measures = survey(MONTHS)
@@ -155,7 +172,7 @@ def build(out, *, assets, quality):
     lips.write(figure, chart)
     if quality != 'low':
         figure.data.uv_layers.active = figure.data.uv_layers['UVMap']
-    rig.skin(figure, *child.head_weights(source, ctx.rest, joints))
+    rig.skin(figure, *neck_weights(source, ctx.rest, joints, heights['chin']))
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
