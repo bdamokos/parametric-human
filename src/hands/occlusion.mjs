@@ -6,13 +6,16 @@ import { DIGITS } from '../shared/hand-model.mjs';
 
 // Radii in millimetres on a reference hand, from the knuckle outwards.
 const RADII = [[12, 9.5, 8.5], [9, 8, 7], [9, 8, 7], [8.5, 7.5, 6.5], [7.5, 6.5, 5.8]];
-const PALM = 10, LINKS = 38;
+// `MIDDLE` is the link of the middle knuckle, `APART` the metres between two of
+// them from which neither hand shades the other.
+const PALM = 10, LINKS = 19, MIDDLE = 7, APART = .3;
 
 const fragmentHead = /* glsl */`
-uniform vec4 handLinks[${2 * LINKS}];
-float handOcclusion(vec3 p, vec3 n) {
+uniform vec4 handLinks[${4 * LINKS}];
+uniform bool handsMeet;
+float handOcclusion(vec3 p, vec3 n, int first) {
   float open = 1.0;
-  for (int i = 0; i < ${LINKS}; i++) {
+  for (int i = first; i < first + ${LINKS}; i++) {
     vec4 a = handLinks[2 * i];
     vec3 b = handLinks[2 * i + 1].xyz, way = p - a.xyz;
     float along = clamp(dot(way, b) * handLinks[2 * i + 1].w, 0.0, 1.0);
@@ -23,6 +26,11 @@ float handOcclusion(vec3 p, vec3 n) {
     open *= 1.0 - 0.9 * min(1.0, a.w / d) * max(0.0, dot(n, to) / d) * smoothstep(9.0, 3.0, d / a.w) * smoothstep(0.5, 0.9, d / a.w);
   }
   return open;
+}
+float handOcclusion(vec3 p, vec3 n) {
+  int own = distance(p, handLinks[${2 * MIDDLE}].xyz) < distance(p, handLinks[${2 * (LINKS + MIDDLE)}].xyz) ? 0 : ${LINKS};
+  float open = handOcclusion(p, n, own);
+  return handsMeet ? open * handOcclusion(p, n, ${LINKS} - own) : open;
 }
 `;
 // Light that bounces between skin keeps creases red instead of grey. Jimenez
@@ -58,23 +66,25 @@ export function createHandOcclusion(models, unit) {
     const own = chain.map((bone, k) => ({ bone, to: chain[k + 1], radius: RADII[d][k] }));
     return d ? [...own, { bone: chain[0], palm: model.hand, radius: PALM }] : own;
   }));
-  const value = new Float32Array(8 * LINKS), a = new Vector3(), b = new Vector3(), at = new Vector3(), view = new Matrix4();
+  const value = new Float32Array(16 * LINKS), meet = { value: false }, a = new Vector3(), b = new Vector3(), at = new Vector3(), view = new Matrix4();
+  const size = ({ hand }) => at.setFromMatrixColumn(hand.matrixWorld, 1).length();
   function update(camera) {
     view.copy(camera.matrixWorldInverse);
     links.forEach(({ bone, to, palm, radius }, i) => {
       a.setFromMatrixPosition(bone.matrixWorld);
-      const size = at.setFromMatrixColumn(bone.matrixWorld, 1).length();
+      const long = at.setFromMatrixColumn(bone.matrixWorld, 1).length();
       if (palm) b.setFromMatrixPosition(palm.matrixWorld).lerp(a, .25);
       else if (to) b.setFromMatrixPosition(to.matrixWorld);
       // The last link ends a radius short of the fingertip.
-      else b.copy(a).addScaledVector(at.normalize(), size * unit * (25 - radius));
+      else b.copy(a).addScaledVector(at.normalize(), long * unit * (25 - radius));
       a.applyMatrix4(view);
       b.applyMatrix4(view).sub(a);
       a.toArray(value, 8 * i);
-      value[8 * i + 3] = radius * unit * size;
+      value[8 * i + 3] = radius * unit * long;
       b.toArray(value, 8 * i + 4);
       value[8 * i + 7] = 1 / b.lengthSq();
     });
+    meet.value = a.fromArray(value, 8 * MIDDLE).distanceTo(b.fromArray(value, 8 * (LINKS + MIDDLE))) < APART * size(models[0]);
   }
   return {
     occlude(material, part = '1.0') {
@@ -82,6 +92,7 @@ export function createHandOcclusion(models, unit) {
       material.onBeforeCompile = (shader, renderer) => {
         before.call(material, shader, renderer);
         shader.uniforms.handLinks = { value };
+        shader.uniforms.handsMeet = meet;
         shader.fragmentShader = shader.fragmentShader
           .replace('void main() {', fragmentHead + 'void main() {')
           .replace('#include <aomap_fragment>', '#include <aomap_fragment>' + fragmentBody(part));

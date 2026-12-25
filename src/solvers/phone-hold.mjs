@@ -8,8 +8,8 @@ import { handSkin, onObject, poseSkin, relax } from '../shared/hand-contact.mjs'
 import { partDistance } from './part-distance.mjs';
 
 const { clamp } = MathUtils;
-// The skin rests this far off the case, which leaves room for the root of the
-// thumb to swell as it reaches.
+// The skin rests this far off the case, which leaves room for the round of the
+// web between its points and for the root of the thumb to swell as it reaches.
 const gap = .0008, seated = .0018;
 
 // `wrist` is measured in palm lengths from the near lower edge of the back.
@@ -73,6 +73,12 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
     const reach = .06, middle = -.0004 - reach;
     solid.push({ center: [middle, 0, -d - reach], half: [reach, h + 2 * reach, reach] }, { center: [middle, -h - reach, 0], half: [reach, reach, d + reach] });
   }
+  // Long nails that lie along the back stay behind it past the far edge and don't
+  // go far beyond, out of the way of a hand over the glass.
+  else if (skin.nails) {
+    const reach = .06;
+    solid.push({ center: [-w - reach - .002, 0, reach - d], half: [reach, h + 2 * reach, reach] }, { center: [-w - reach - .02, 0, -d], half: [reach, h + 2 * reach, 2 * reach] });
+  }
   const outside = partDistance(solid);
   const distance = (P, at) => {
     const near = outside(place(P, at)), [x, y, z] = near.normal;
@@ -91,41 +97,51 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
   };
   const values = anglesOf(model, { thumb: Object.fromEntries(['abduct', 'flex', 'roll', 'mcp', 'ip'].map((k, i) => [k, thumb[i]])), ...angles });
   const wish = values.slice(), open = values.slice();
-  // The fingers come from behind the phone, so none starts inside it.
-  for (const { digit, control, index, low } of model.angles) {
-    if (digit === 'thumb') continue;
-    if (control === 'mcp') open[index] = Math.max(low, wish[index] - .6);
-    if (control === 'pip' || control === 'dip') open[index] = .5 * wish[index];
-  }
-  values.set(open);
   const stiff = model.angles.map(({ control }) => control === 'dip' ? hold.tips ?? 1 : 1);
   // The palm and the fingers in turn, as each moves the skin of the other.
-  const seat = new Vector3(1, 0, -.5).normalize();
-  for (let round = 0; round < 4; round++) {
-    poseSkin(skin, values);
-    const from = wrist.clone();
-    for (let k = 0; k < 6; k++) {
-      let near = Infinity;
-      onObject(skin, (P, at) => outside(place(P, at)), ({ gap }) => { near = Math.min(near, gap); }, true);
-      if (Math.abs(near - seated) < 1e-5) break;
-      wrist.addScaledVector(seat, clamp(seated - near, -.01, .01));
+  const seat = new Vector3(1, 0, -.5).normalize(), first = wrist.clone();
+  const settle = () => {
+    for (let round = 0; round < 4; round++) {
+      poseSkin(skin, values);
+      const from = wrist.clone();
+      for (let k = 0; k < 6; k++) {
+        let near = Infinity;
+        onObject(skin, (P, at) => outside(place(P, at)), ({ gap }) => { near = Math.min(near, gap); }, true);
+        if (Math.abs(near - seated) < 1e-5) break;
+        wrist.addScaledVector(seat, clamp(seated - near, -.01, .01));
+      }
+      const object = { distance, spots: spots.map(goal) };
+      if (!round) for (let k = 0; k < 6; k++) {
+        relax(skin, values, open.map((value, i) => value + (wish[i] - value) * k / 6), [], { stiff, steps: 6, stride: .08, loose: .6, object: { distance } });
+      }
+      // Carry the fingers along as the palm settles, or the phone would pass through them.
+      const to = wrist.clone(), carry = round ? Math.ceil(from.distanceTo(to) / .002) : 0;
+      for (let k = 1; k < carry; k++) {
+        wrist.lerpVectors(from, to, k / carry);
+        relax(skin, values, wish, [], { stiff, steps: 3, stride: .08, loose: 1.5, object: { distance, spots: spots.map(goal) } });
+      }
+      wrist.copy(to);
+      relax(skin, values, wish, [], { stiff, steps: round ? 16 : 40, stride: .08, loose: 1.5, object });
+      // The phone stands on the little finger. A hand that lies too low comes up.
+      let below = Infinity;
+      onObject(skin, (P, at) => outside(place(P, at)), ({ gap, normal }, i) => { if (skin.region[i] === 4 && normal[1] < -.99) below = Math.min(below, gap); });
+      if (round === 1 || round === 2) wrist.y += clamp(below - seated, 0, below < .01 ? .002 : 0);
     }
-    const object = { distance, spots: spots.map(goal) };
-    if (!round) for (let k = 0; k < 6; k++) {
-      relax(skin, values, open.map((value, i) => value + (wish[i] - value) * k / 6), [], { stiff, steps: 6, stride: .08, loose: .6, object: { distance } });
+  };
+  // The fingers come from behind the phone, so none starts inside it. Long nails
+  // need more room at times.
+  for (const wide of skin.nails ? [.6, .9, 1.2] : [.6]) {
+    for (const { digit, control, index, low } of model.angles) {
+      if (digit === 'thumb') continue;
+      if (control === 'mcp') open[index] = Math.max(low, wish[index] - wide);
+      if (control === 'pip' || control === 'dip') open[index] = .5 * wish[index];
     }
-    // Carry the fingers along as the palm settles, or the phone would pass through them.
-    const to = wrist.clone(), carry = round ? Math.ceil(from.distanceTo(to) / .002) : 0;
-    for (let k = 1; k < carry; k++) {
-      wrist.lerpVectors(from, to, k / carry);
-      relax(skin, values, wish, [], { stiff, steps: 3, stride: .08, loose: 1.5, object: { distance, spots: spots.map(goal) } });
-    }
-    wrist.copy(to);
-    relax(skin, values, wish, [], { stiff, steps: round ? 16 : 40, stride: .08, loose: 1.5, object });
-    // The phone stands on the little finger. A hand that lies too low comes up.
-    let below = Infinity;
-    onObject(skin, (P, at) => outside(place(P, at)), ({ gap, normal }, i) => { if (skin.region[i] === 4 && normal[1] < -.99) below = Math.min(below, gap); });
-    if (round === 1 || round === 2) wrist.y += clamp(below - seated, 0, below < .01 ? .002 : 0);
+    values.set(open);
+    wrist.copy(first);
+    settle();
+    let deep = 0;
+    onObject(skin, distance, ({ gap }) => { deep = Math.max(deep, -gap); });
+    if (deep < .001) break;
   }
   return { model, values, wrist: wrist.toArray(), dir: dir.toArray(), palm: palm.toArray() };
 }

@@ -33,7 +33,7 @@ TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the c
 FLESH = 2      # what stays between the skin around the lips and what lies behind it
 LAUGH = .3     # how far the upper lip is raised in a laugh
 OPEN = .5      # and how far the jaw drops
-CALM = .3      # share of a polite smile in the face at rest
+START = .3     # share of a polite smile in the face that smiles are designed on
 MUSCLE = .02   # and how firmly the muscle moves the cheek
 SHARE = {'expr_smile_duchenne': (1, 1), 'smile': (.6, 0), 'expr_smile_social_l': (.55, 0), 'expr_smile_social_r': (.55, 0)}
 
@@ -233,12 +233,8 @@ def lift(source, rest, eyes, chart, expression, gums):
     expression['expr_jaw_drop'][chart.ids] += smooth(0, .2, chart.upper)[:, None]*more[chart.ids]
 
 
-def calm(rest, expression):
-    """Give the resting mouth a trace of a smile: without it people read a calm
-    face as sad. Every smile ends where it did before."""
-    trace = CALM*(expression['expr_smile_social_l']+expression['expr_smile_social_r'])
-    for name in ('smile', 'expr_smile_duchenne'):
-        expression[name] = expression[name]-trace
-    for name in ('expr_smile_social_l', 'expr_smile_social_r'):
-        expression[name] = (1-CALM)*expression[name]
-    return rest+trace
+def start(rest, lowered, expression):
+    """The face that every smile is designed on: the mouth of the source, `lowered`
+    above the resting one, with a trace of a polite smile."""
+    polite = expression['expr_smile_social_l']+expression['expr_smile_social_r']
+    return rest+lowered+START*(polite-lowered)
