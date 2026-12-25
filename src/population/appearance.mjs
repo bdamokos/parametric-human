@@ -7,6 +7,7 @@ import { drawLook, lookOf } from './looks.mjs';
 import { marksOf } from './marks.mjs';
 import { nailsOf } from './nails.mjs';
 import { ageAmounts } from '../ageing/amounts.mjs';
+import { bodyHairOf } from '../body-hair/people.mjs';
 import { createRandom, mixSeed, normalPoint } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
@@ -204,11 +205,14 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   const lips = +(tone >= 4 ? .38 + .42 * lipDraw : .18 + (sex === 'male' ? .5 : .68) * lipDraw).toFixed(2);
   if (features() < PARTED_RIGHT) hair.mirror = true;
   // Brows are darker than fair hair, and get thinner with age, more so in women.
-  const beard = sex === 'male' ? facialHairOf(age, growth) : null, facialHair = beard && { id: beard, color: natural };
+  const beard = sex === 'male' ? facialHairOf(age, growth) : null;
+  // A number of its own, so that it changes none of the other traits.
+  const grown = bodyHairOf({ sex, age, look: { tone, fair, coiled, folded, broad }, wearsBeard: !!beard }, mixSeed(hash, 6));
+  const facialHair = beard ? { id: beard, color: natural } : grown.facialHair && { ...grown.facialHair, color: natural };
   const brows = {
     color: mix('#39251d', natural, .55),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
   const nails = nailsOf({ sex, age }, hash ^ 0x2a11);
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, bodyHair: grown.bodyHair, ...grown.shaving && { shaving: grown.shaving }, ...nails && { nails }, wardrobe, accessories };
 }
