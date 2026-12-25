@@ -135,7 +135,7 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
             sun[4 * i + 3] = max(0, min(1, (dose * share[i] / least - .8) / 2.4));
             // It comes off in some places first, a few centimetres wide.
             const [x, y, z] = [0, 1, 2].map(k => surface.points[3 * i + k] / (small[i] ? .022 : .04));
-            prone[i] = edge[i] > .5 && peeling ? min(1.3, peeling * dry[i] * min(1, max(.2, dry[i] - 1) + .8 * smooth(-.5, .15, cloud(x, y, z, lasting + 5)))) : 0;
+            prone[i] = edge[i] > .5 && peeling ? min(1.3, peeling * dry[i] * min(1, max(.2, dry[i] - 1) + .8 * smooth(-.5, .15, cloud(x, y, z, lasting + 5))) * (small[i] ? .1 + .9 * smooth(-.3, .2, cloud(2.4 * x, 2.4 * y, 2.4 * z, lasting + 6)) : 1)) : 0;
           }
           if (!rich(mesh)) {
             paint(mesh, sun);

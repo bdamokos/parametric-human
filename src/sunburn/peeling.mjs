@@ -41,11 +41,11 @@ export function holesIn({ points, normals, index }, prone, fine, seed) {
   const kinds = [['large', 1250], ['small', 15000]], owed = [.5, .5];
   for (let f = 0; f < index.count; f += 3) {
     const t = [0, 1, 2].map(k => index.getX(f + k)), share = (prone(t[0]) + prone(t[1]) + prone(t[2])) / 3;
-    if (share < .06) continue;
+    if (share < .12) continue;
     t.forEach((i, k) => p[k].fromArray(points, 3 * i));
     const area = .5 * n.copy(p[1]).sub(p[0]).cross(e.copy(p[2]).sub(p[0])).length(), small = (fine(t[0]) + fine(t[1]) + fine(t[2])) / 3;
     kinds.forEach(([kind, density], k) => {
-      owed[k] += area * density * share ** 1.5 * (1 + 1.6 * small);
+      owed[k] += area * density * share ** 1.5 * (1 + (k ? 2.6 : 2.4) * small);
       while (owed[k] > next() + .5) {
         owed[k]--;
         let a = next(), b = next();

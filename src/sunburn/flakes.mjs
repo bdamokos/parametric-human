@@ -122,13 +122,13 @@ export function flakes(body, surface, holes, { step = .7, rows = 6, color, open,
         const turn = max(.15, curl * (1 - exp(-s / bend)) + .3 * wide * noise(along / 2.1, s / 1.7, own + 5)), d = s - before;
         before = s;
         x += d * cos(turn);
-        h = max(.03, h + d * sin(turn));
-        const lift = h + .04 + .2 * wide * row / deep * (1 + noise(along / 1.4, s / 1.2, own + 8));
+        h = min(.45 + .1 * long, max(.03, h + d * sin(turn)));
+        const lift = h + .04 + .12 * wide * row / deep * (1 + noise(along / 1.4, s / 1.2, own + 8));
         q.copy(p).addScaledVector(way, .001 * x).addScaledVector(n, .001 * lift);
         position.push(q.x, q.y, q.z);
         normal.push(n.x, n.y, n.z);
         const end = row / (deep - 1);
-        tint.push(1, 1 - .02 * end, 1 - .05 * end, min(1, loose * 1.6) * (row ? 1 : .25));
+        tint.push(1, 1 - .02 * end, 1 - .05 * end, min(1, loose * 1.6) * (row ? 1 : .45) * smooth(.2, 3.2, hole.radius) ** .5);
         sheets.push(along + 40 * (number % 97), s, end);
         anchors.push(from);
       }

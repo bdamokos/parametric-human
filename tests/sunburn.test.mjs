@@ -46,7 +46,7 @@ test('sunburn stands on its own beside children', async () => {
 
 const folder = process.env.HUMAN_BASES;
 for (const variant of ['female', 'male']) test('sun, clothes and peeling on the ' + variant + ' base', { skip: !folder && 'Set HUMAN_BASES' }, async () => {
-  const base = await loadHuman(join(folder, variant + '_base.glb')), make = plugins => assembleHuman(base, { level: 'preview', skinHex: '#eac4ac', wardrobe: [{ id: 'basic_top', sleeve: .25 }, 'trousers'] }, { plugins });
+  const base = await loadHuman(join(folder, variant + '_base.glb')), make = plugins => assembleHuman(base, { level: 'preview', skinHex: '#eac4ac', wardrobe: [{ id: 'basic_top', sleeve: .4 }, 'trousers'] }, { plugins });
   const bodyOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), flakesOf = human => human.lod[0].filter(mesh => mesh.material.name === 'Skin_flakes');
   const program = ({ material }) => {
     const { vertexShader, fragmentShader } = ShaderLib.physical, shader = { vertexShader, fragmentShader, uniforms: {} };
@@ -65,7 +65,9 @@ for (const variant of ['female', 'male']) test('sun, clothes and peeling on the 
   same();
 
   human.setPose({ surfaceY: 0, sunburn: { dose: 9, days: 1 } });
-  const surface = skinSurface(body, human.skeleton), { skinSun } = body.geometry.attributes;
+  const { attributes, morphAttributes, morphTargetsRelative, userData } = body.geometry, { skinSun } = attributes;
+  // All of the skin, also what the clothes of today hide.
+  const surface = skinSurface({ geometry: { attributes, morphAttributes, morphTargetsRelative, userData, index: userData.fullIndex }, morphTargetInfluences: body.morphTargetInfluences, bindMatrix: body.bindMatrix }, human.skeleton);
   const spots = { nose: () => face(surface)([0, .4]), cheek: () => face(surface)([.14, .43]), under_chin: () => face(surface)([0, .8]), eyelid: () => face(surface)([.112, .34]),
     nape: () => limb(surface, 'trunk', '')([4.4, 180]), chest: () => limb(surface, 'trunk', '')([3.3, 28]), shoulder: () => limb(surface, 'arm', 'l')([.3, 95]),
     forearm: () => limb(surface, 'arm', 'l')([1.5, 25]), wrist: () => limb(surface, 'arm', 'l')([1.885, 0]), shin: () => limb(surface, 'leg', 'l')([1.5, 0]) };
