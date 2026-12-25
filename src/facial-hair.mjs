@@ -148,7 +148,7 @@ const profiles = {
     grow(spot) {
       const { x, down, z } = spot, look = { stray: 1.15, lift: [.1, .3], width: [.24, .2], shade: 1.05 + .12 * wave(spot, .8) };
       if (onLip(x, down)) return { growth: smoothstep(lip(spot, .009, 2), -1.5, 4), cover: .45 + .55 * smoothstep(x, 5, 18), length: 5 + 2.5 * smoothstep(x, 4, 20), sweep: .1 + .6 * smoothstep(x, 1, 16), ...look };
-      const edge = Math.min(down - mouthLine(x) - 3, 27 - x, z + 12, 124 - .009 * x * x - down), chin = smoothstep(down, 92, 112);
+      const edge = Math.min(down - mouthLine(x) - 3, 21 - x, z + 12, 124 - .009 * x * x - down), chin = smoothstep(down, 92, 112);
       return { growth: smoothstep(edge, -3, 9), cover: (.3 + .7 * chin) * (.72 + .28 * wave(spot, .4)), length: 7 + 8 * chin, sweep: -.2 * smoothstep(x, 4, 26), comb: -.2 + .3 * chin, ...look };
     },
   },
@@ -237,6 +237,8 @@ function locate(point, normal, female, reach = 124) {
   const side = Math.sign(point.x), { x, y, z } = female ? onMale({ x: Math.abs(point.x), y: point.y, z: point.z }) : { x: Math.abs(point.x), y: point.y, z: point.z }, down = -y;
   if (down < -20 || down > reach || z < -60 || x > 73 ||
     normal.x * side + normal.z - normal.y < .45 || (onLip(x, down) && z < Math.min(26, 28.3 - .47 * x))) return;
+  // The table is a few tenths of a millimetre off at the red of the lips, and the outline wanders.
+  if (female && down > 64.5 + .0225 * x * x && down < 80 - .0125 * x * x) return;
   const spot = { x, down, z, across: female ? side * x : point.x, height: down };
   // Let the outline wander, more on the cheeks than around the mouth.
   const stroll = .9 + 1.8 * smoothstep(x, 24, 46);
