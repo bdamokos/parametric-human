@@ -52,8 +52,8 @@ function unitsOf(file) {
   return [{ file, skip: over(LONG) }, ...over(LONG).map(only => ({ file, only }))];
 }
 const idOf = unit => unit.file + (unit.only ? ' › ' + unit.only : unit.skip.length ? ' without ' + digest(unit.skip.join()) : '');
-// A file without timings starts early: a long one that starts last keeps everybody waiting.
-const expected = unit => unit.only ? timings[unit.file].slow[unit.only] : (timings[unit.file]?.seconds ?? 120) - unit.skip.reduce((sum, name) => sum + timings[unit.file].slow[name], 0);
+// A file without timings starts early: a long one that starts last keeps everybody waiting. Without built figures it is short.
+const expected = unit => unit.only ? timings[unit.file].slow[unit.only] : (timings[unit.file]?.seconds ?? (mode === 'fast' ? 5 : 120)) - unit.skip.reduce((sum, name) => sum + timings[unit.file].slow[name], 0);
 
 // What a path held: a file, a listing or nothing.
 const held = new Map();
@@ -169,9 +169,10 @@ function traced(unit, trace, { tests, seconds }) {
 // Megabytes that may be used now.
 const memory = () => Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
 
+const cores = availableParallelism(), jobs = mode === 'speed' ? 1 : Number(flags.jobs) || (mode === 'fast' ? Math.max(Math.min(cores, 4), cores >> 1) : Math.max(2, Math.floor(cores / 3)));
 // Runs units side by side as memory allows, budgets in milliseconds one by one.
 async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
-  const fast = mode === 'fast', cores = availableParallelism(), jobs = mode === 'speed' ? 1 : Number(flags.jobs) || (fast ? Math.max(Math.min(cores, 4), cores >> 1) : Math.max(2, Math.floor(cores / 3))), room = memory();
+  const fast = mode === 'fast', room = memory();
   const list = [...units], results = [], left = [], running = new Map();
   let slowness = 1, spent = 0, hoped = 0;
   // The memory in the timings is that with built figures, the synthetic one takes less than half.
@@ -377,7 +378,7 @@ else if (mode === 'run') {
   const models = bases ? await modelsOfBuild() : [], missing = models.filter(name => content('bases:' + name) === 'none');
   if (mode !== 'fast' && !bases) console.log('No bases given (--bases or HUMAN_BASES): tests on the built figures are left out.');
   if (missing.length) console.log(`${bases} has no ${missing.join(', ')}: tests on ${missing.length === 1 ? 'it' : 'them'} are left out.`);
-  console.log(`${plural(units.length, 'part')} of ${plural(files.length, 'test file')}: ${same.length} passed before on the same code, ${todo.length} to run, about ${minutes(todo.reduce((sum, unit) => sum + expected(unit), 0))} of work.`);
+  console.log(`${plural(units.length, 'part')} of ${plural(files.length, 'test file')}: ${same.length} passed before on the same code, ${todo.length} to run, ${flags.split || flags.via || flags.from ? `about ${minutes(todo.reduce((sum, unit) => sum + expected(unit), 0))} of work` : `about ${minutes(todo.reduce((sum, unit) => sum + expected(unit) + 1, 0) / Math.min(jobs, todo.length || 1))} with ${jobs} at a time on a free machine`}.`);
 
   const print = ({ unit, seconds, failed, second }, count) => {
     for (const { name, message, lost } of failed) console.log(`\n✖ ${lost ? name : unit.file + ' › ' + name}\n  ${message.replaceAll('\n', '\n  ')}` + (lost ? '' : `\n  Again: ${process.env.HUMAN_SEED ? `HUMAN_SEED=${process.env.HUMAN_SEED} ` : ''}${bases ? `HUMAN_BASES=${bases} ` : ''}node --test ${name === unit.file ? '' : `--test-name-pattern='${quoted([name]).replaceAll("'", '.')}' `}${unit.file}`));
