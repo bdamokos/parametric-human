@@ -94,7 +94,7 @@ export function limbLength({ bones }, from, to, share) {
 export const watchedWrists = ({ accessories }) => new Set((accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a)).map(a => a.socket ?? 'wrist_l'));
 
 // The wrists in a forearm cast. No cuff goes over one.
-export const castWrists = ({ accessories }) => new Set((accessories ?? []).filter(a => (a.id ?? a) === 'cast').map(a => a.socket ?? 'wrist_l'));
+export const castWrists = ({ accessories } = {}) => new Set((accessories ?? []).filter(a => (a.id ?? a) === 'cast').map(a => a.socket ?? 'wrist_l'));
 
 // Metres from the middle of the limb.
 export function limbRadius({ bones }, from, to) {
