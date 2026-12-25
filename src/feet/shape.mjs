@@ -21,7 +21,7 @@ const ROOM = [2.6, .8, .7, .2], FLESH = 1.2;
 // The skin of each web reaches this much further along its toes, about half of the
 // lesser ones, and the shafts beside it fill up until this much room is left.
 const WEB = [6, 7.5, 9.5, 10.5], SLIT = 1, FILL = 4;
-const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180, TUCK = -10 * PI / 180, BONE = 9;
+const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180, TUCK = -10 * PI / 180, BONE = 9.5;
 
 // Smallest gap between two toes, from their slices as ellipses across their axes.
 function gapBetween(a, b) {
@@ -116,7 +116,7 @@ function ruleOf(skin, ankle, traits, family) {
     side = middle + off * (1 + wider * below);
     if (web) {
       // The web comes forward at the sides that face each other, and the back of the foot runs out over it.
-      const on = smooth(.2, .85, face), ahead = min(WEB[gap] * (gap ? 1 : 1 - .6 * bunion), .5 * (reach - web.at - 2));
+      const on = smooth(.2, .85, face), ahead = min(max(0, WEB[gap] * (gap ? 1 : 1 - .6 * bunion) - max(0, toe.grow * smooth(4, reach - nail(k), web.at))), .5 * (reach - web.at - 2));
       s += ahead * (.35 + .65 * smooth(0, .95, face)) * smooth(web.at - 24, web.at, s0) * (1 - smooth(web.at, reach - 2, s0));
       if (web.fill) side += Math.sign(off) * on * web.fill(s0);
     }
@@ -131,7 +131,7 @@ function ruleOf(skin, ankle, traits, family) {
       const roll = toe.roll * smooth(-4, 26, s0), c = cos(roll), d = sin(roll), h = up - jy;
       [side, up] = [side * c - h * d, jy + h * c + side * d];
     }
-    const turned = toe.lean * (k ? smooth(-15, 17, s) : smooth(-10, 24, s)), c = cos(turned), d = sin(turned), shift = k ? toe.shift * smooth(-22, 10, s0) : splay(z);
+    const turned = toe.lean * (k ? smooth(-15, 17, s) : smooth(-14, 28, s)), c = cos(turned), d = sin(turned), shift = k ? toe.shift * smooth(-22, 10, s0) : splay(z);
     [s, side] = [s * c - side * d, side * c + s * d];
     if (toe.curl) {
       const more = -toe.curl * smooth(.42 * reach, .66 * reach, s0), e = cos(more), f = sin(more), knee = .52 * (reach + toe.grow), a = s - knee * c, b = side - knee * d;
@@ -183,7 +183,7 @@ function ruleOf(skin, ankle, traits, family) {
       toe += w[k] * smooth(2, 26, (z - toes[k].joint[2]) / toes[k].along[1]);
     });
     // The bump of a bunion is round bone under the inner side of the ball.
-    if (bunion) to[0] -= bump * smooth(-36, -9, p[2] - toes[0].joint[2]) * (1 - smooth(7, 32, p[2] - toes[0].joint[2])) * bell((p[1] - 17) / 14) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
+    if (bunion) to[0] -= bump * smooth(-46, -5, p[2] - toes[0].joint[2]) * (1 - smooth(1, 38, p[2] - toes[0].joint[2])) * bell((p[1] - 17) / 17) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
     const under = sole(p[0], p[2]) * (1 - toe), over = lerp(under, instep * hump(p[2]) * (1 - smooth(72, 108, p[1])), smooth(at(.8), at(.62), p[2])), h = p[1] / crest(p[2]);
     to[1] += lerp(under, over, smooth(.12, .9, h)) * (p[2] < at(.3) ? 1 - smooth(30, 70, p[1]) * smooth(at(.3), at(.2), p[2]) : 1);
     if (flat) {
@@ -209,7 +209,7 @@ function ruleOf(skin, ankle, traits, family) {
     const free = list => list.filter(({ z }) => z > min(webs[k - 1][2] + .8 * WEB[k - 1], last));
     const fits = () => {
       const now = slices(k), pads = list => list.filter(({ z }) => z > last);
-      return gapBetween(free(before), free(now)) >= gaps[k - 1] && gapBetween(pads(before), pads(now)) >= room;
+      return gapBetween(free(before), free(now)) >= gaps[k - 1] + (k > 1 ? 0 : .7 * bunion) && gapBetween(pads(before), pads(now)) >= room;
     };
     // From well apart, inwards until they meet.
     bent[k].lean = .8;
@@ -255,8 +255,8 @@ function ruleOf(skin, ankle, traits, family) {
   });
   if (bunion) {
     const ball = places.map((p, i) => i).filter(i => places[i][1] < 40 && abs(places[i][2] - at(.7)) < .1 * length);
-    const before = min(...ball.map(i => places[i][0])), after = min(...ball.map(i => places[i][0] + move(places[i], across.map(side => side[i]))[0]));
-    bump = max(0, BONE * bunion - before + after);
+    const before = min(...ball.map(i => places[i][0])), reached = () => before - min(...ball.map(i => places[i][0] + move(places[i], across.map(side => side[i]))[0]));
+    for (let pass = 0; pass < 3; pass++) bump = max(0, bump + BONE * bunion - reached());
   }
   return { foot, bent, move };
 }
