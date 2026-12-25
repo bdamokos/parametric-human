@@ -127,11 +127,11 @@ function checkHold(human, plan) {
   if (wrong) throw RangeError(`Expected a hold ahead of the body or beside it: this ${hold.type} ${wrong}`);
 }
 
-// Refuses a ride on which the hand comes off its hold when the body steps or
-// leans far, or keeps it only where the arm would brush past the head.
+// Refuses a ride on which the hand comes off its hold when the body steps, leans
+// far or moves away, or keeps it only where the arm would brush past the head.
 function checkRide(human, plan) {
-  const hand = handAt(human, { ...plan, strict: true }), far = ({ x, z }) => Math.hypot(x, z) > .2;
-  for (let t = 0; t < plan.duration; t += 1 / 60) if ((plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6) || far(plan.balance.sample(t).lean)) && hand(t).positionError > .002) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
+  const hand = handAt(human, { ...plan, strict: true }), far = ({ lean, x, z }) => Math.hypot(lean.x, lean.z) > .2 || Math.hypot(x, z) > .1;
+  for (let t = 0; t < plan.duration; t += 1 / 60) if ((plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6) || far(plan.balance.sample(t))) && hand(t).positionError > .002) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
   return plan;
 }
 
