@@ -152,17 +152,22 @@ function geometryNormals(position, index) {
 }
 
 // Carry strands from the unposed mesh to the posed one. Points with their own
-// weights go through the joints. Otherwise each strand rides on the triangle
+// weights, or with those of their strand, go through the joints. Otherwise each strand rides on the triangle
 // under its root, which also follows a blink or a smile.
 function followMesh(mesh, set, surface, index) {
   const { points, counts, skinIndex, skinWeight } = set, out = new Float32Array(points.length);
   if (skinIndex && skinWeight) {
     if (!surface.joints) throw new TypeError('Weighted strands need a skinned mesh, not ' + mesh.name);
-    const size = skinIndex.length / (points.length / 3), { joints } = surface;
-    for (let i = 0; i < points.length / 3; i++) for (let j = 0; j < size; j++) {
-      const w = skinWeight[i * size + j];
-      if (w) for (let k = 0; k < 3; k++) out[3 * i + k] += w * point(joints[skinIndex[i * size + j]].at, points[3 * i], points[3 * i + 1], points[3 * i + 2], k);
-    }
+    // Fewer weights than points: every strand has one set, which all its points share.
+    const { joints } = surface, total = points.length / 3, shared = skinIndex.length < total, size = skinIndex.length / (shared ? counts.length : total);
+    if (!Number.isInteger(size) || skinWeight.length !== skinIndex.length) throw new RangeError('Expected joints and weights for every point or every strand on ' + mesh.name);
+    let i = 0;
+    counts.forEach((count, strand) => {
+      for (const end = i + count; i < end; i++) for (let j = 0, at = size * (shared ? strand : i); j < size; j++, at++) {
+        const w = skinWeight[at];
+        if (w) for (let k = 0; k < 3; k++) out[3 * i + k] += w * point(joints[skinIndex[at]].at, points[3 * i], points[3 * i + 1], points[3 * i + 2], k);
+      }
+    });
     return out;
   }
   const rest = floats(mesh.geometry.attributes.position), cell = .01, grid = new Map();
