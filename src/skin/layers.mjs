@@ -117,13 +117,13 @@ export function* layering(surface, items, melanin = PIGMENT) {
   }
   // A field may run the length of a limb. Cut into pieces, it leaves a fine picture for everything else there.
   if (items.some(item => item.wide)) for (const [key, [a, b, c, d]] of [...boxes]) {
-    const long = max(c - a, d - b), count = ceil(long / max(.2, min(c - a, d - b))), upright = d - b > c - a;
-    if (long < .3 || count < 2) continue;
+    const across = ceil((c - a) / .3), up = ceil((d - b) / .3);
+    if (across * up < 2) continue;
     boxes.delete(key);
     for (let f = 0; f < faces.length; f += 3) {
       if (root(faces[f]) !== key) continue;
       const t = [faces[f], faces[f + 1], faces[f + 2]], us = t.map(i => uv.getX(i)), vs = t.map(i => uv.getY(i));
-      const piece = key + ':' + min(count - 1, floor(count * (upright ? min(...vs) - b : min(...us) - a) / long)), box = boxes.get(piece) ?? [1, 1, 0, 0];
+      const piece = [key, floor(across * (min(...us) - a) / (c - a)), floor(up * (min(...vs) - b) / (d - b))].join(), box = boxes.get(piece) ?? [1, 1, 0, 0];
       boxes.set(piece, Object.assign([min(box[0], ...us), min(box[1], ...vs), max(box[2], ...us), max(box[3], ...vs)], { piece: true }));
     }
   }
@@ -133,6 +133,7 @@ export function* layering(surface, items, melanin = PIGMENT) {
   for (;;) {
     let least = Infinity, pair;
     for (let i = 0; i < parts.length; i++) for (let j = 0; j < i; j++) {
+      // Two pieces of one field overlap a little and stay apart as long as there is room.
       if (parts[i].piece && parts[j].piece && parts.length <= PARTS) continue;
       const grown = area(both(parts[i], parts[j])) - area(parts[i]) - area(parts[j]);
       if (grown < least) [least, pair] = [grown, [i, j]];
