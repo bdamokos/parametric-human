@@ -24,7 +24,7 @@ import { lightInside } from './shared/inside.mjs';
 import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
-import { resolveTargets } from './plugins.mjs';
+import { edgesAsked, resolveTargets } from './plugins.mjs';
 import { createPoseBridge, restingHands } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
@@ -329,7 +329,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : []];
+      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : [], ...edgesAsked(all, base, figure)];
       const also = attributes => {
         const each = asked.map(ask => ask(attributes));
         return (a, b) => each.some(ask => ask(a, b));

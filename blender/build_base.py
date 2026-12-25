@@ -101,6 +101,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     joints.update(chain)
     for name, shift in chain_shift.items():
         joint_shift[name].update(shift)
+    hook('rig', joints, joint_shift)
     ctx.armature = rig.armature(joints)
 
     # 3. Meshes at both levels of detail.
@@ -113,9 +114,11 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     if quality != 'low':
         appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx)])
     chart = ctx.lips.plane(len(ctx.rest))[source.body]
+    rig.skin(body, *rig.weights(source, ctx.rest, joints))
+    hook('body_mesh', body, offsets)
+    chart, offsets = mesh.lengthen(body, chart, lips.AWAY), {name: mesh.lengthen(body, offset) for name, offset in offsets.items()}
     lips.write(body, chart)
     body.data.uv_layers.active = body.data.uv_layers['UVMap']
-    rig.skin(body, *rig.weights(source, ctx.rest, joints))
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
@@ -156,7 +159,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     hook('metadata', meta)
     with tempfile.TemporaryDirectory(dir=out) as folder:
         path = Path(folder)/variant['file']
-        export.write(path, [ctx.armature, *ctx.objects], ASSET['userDataKey'], meta, export.Turns(body.name, ctx.rest[source.body], lips.flat(chart), turns))
+        export.write(path, [ctx.armature, *ctx.objects], ASSET['userDataKey'], meta, export.Turns(body.name, mesh.coordinates(body.data.vertices).astype(float), lips.flat(chart), turns))
         clothes.add(path, ASSET)
         path.replace(out/path.name)
     print('Built', variant['file'], (out/variant['file']).stat().st_size//1024, 'KiB,',
