@@ -7,6 +7,7 @@ import { bindGarment, fittedPositions, hideCovered } from '../../garment.mjs';
 import { motionStates } from '../../shared/cloth.mjs';
 import { waist } from '../patterns.mjs';
 import { textile } from '../textiles.mjs';
+import { refit } from './refit.mjs';
 import { comeToRest } from './rest.mjs';
 import { steps } from './steps.mjs';
 
@@ -70,7 +71,7 @@ export function sewn({ kind, weave, color, long = false }) {
     install({ figure, options, own }) {
       const file = files.get(kind + '-' + figure.meta.family);
       if (!file) throw new Error('No sewn ' + kind + ' for ' + figure.meta.family + '. Load its file with provideSewn first');
-      const { header } = file, arrays = join(file, figure.skeleton), dye = new Color(options.color ?? color), edge = dye.clone().multiplyScalar(.7);
+      const { header } = file, arrays = refit(figure, { header, arrays: join(file, figure.skeleton) }), dye = new Color(options.color ?? color), edge = dye.clone().multiplyScalar(.7);
       const geometry = own(new BufferGeometry()), count = arrays.position.length / 3, colors = new Float32Array(3 * count);
       for (let i = 0; i < count; i++) dye.toArray(colors, 3 * i);
       for (const part of header.parts) {
