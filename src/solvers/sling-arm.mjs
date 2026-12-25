@@ -74,7 +74,7 @@ export function slingArm(figure, { side = 'left', height = .035 } = {}, pose = {
     };
     const cost = x => {
       const { elbow, dir } = build(x), [ahead, out, turn] = x;
-      let sum = ((ahead - 8) / 10) ** 2 + ((out - 5) / 7) ** 2 + 1.5 * (turn / 25) ** 2 + 40 * (over(-ahead / 10) + over(-out / 10));
+      let sum = ((ahead - 6) / 10) ** 2 + ((out - 5) / 7) ** 2 + 1.5 * (turn / 25) ** 2 + 40 * (over(-ahead / 10) + over(-out / 10));
       for (let i = 0; i <= 8; i++) {
         const far = (lower + palm) * i / 8, t = Math.min(1, far / lower), r = far > lower ? .024 * k : thickness(radii.lower, t);
         sum += over((r + room * k - body.distance(outline, n.copy(elbow).addScaledVector(dir, far), v())) / (.004 * k));

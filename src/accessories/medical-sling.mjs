@@ -15,8 +15,8 @@ import { point, tau } from './kit.mjs';
 
 const { abs, ceil, floor, hypot, max, min, round, sin, sqrt, PI } = Math;
 const clamp = (x, low, high) => min(high, max(low, x)), mix = (a, b, t) => a + t * (b - a);
-const colors = { navy: '#1f2b45', black: '#1b1c1f', white: '#e9e8e3', grey: '#83878c' };
-const cloth = .0013, webbing = { half: .015, thick: .0017 };
+const colors = { navy: '#25345a', black: '#1b1c1f', white: '#e9e8e3', grey: '#83878c' };
+const cloth = .0013, webbing = { half: .015, thick: .0017 }, padding = { half: .0245, thick: .0075 };
 // The cloth keeps this far from the sleeve and from the clothes on the trunk.
 const off = { arm: .0034, trunk: .0036 };
 
@@ -25,12 +25,12 @@ const off = { arm: .0034, trunk: .0036 };
 const texels = 256, painted = {};
 const swatches = {
   // Fine twill: slanted ribs of uneven yarns.
-  twill: { tile: 14, bump: .35, roughness: .95, paint(random) {
+  twill: { tile: 14, bump: .8, roughness: .95, paint(random) {
     const yarns = 28, warp = Array.from({ length: yarns }, random), weft = Array.from({ length: yarns }, random);
     return (x, y) => {
       const u = x / texels * yarns, v = y / texels * yarns, i = floor(u), j = floor(v), over = (i + j) % 3 > 0;
       const across = sin(PI * (over ? u - i : v - j)), along = over ? warp[i] : weft[j];
-      return (over ? .8 : .62) + .13 * across + .07 * along + .04 * random();
+      return (over ? .76 : .5) + .2 * across + .07 * along + .04 * random();
     };
   } },
   // A woven band: ribs across it. The binding has a line of stitches near its inner edge.
@@ -147,6 +147,16 @@ function tube(points, origin, axis, x, y) {
   };
 }
 
+// The neck, with a collar if there is one, as a tube in the space of the root.
+function neckOf(body) {
+  const base = body.joint('neck_01'), axis = body.joint('head').sub(base).normalize(), x = body.left.clone().addScaledVector(axis, -body.left.dot(axis)).normalize(), y = axis.clone().cross(x), list = [], p = point();
+  for (const { points, parts, count } of body.layers) for (let k = 0; k < count; k++) if (parts[k] !== 1) {
+    const s = p.fromArray(points, 3 * k).sub(base).dot(axis), r = sqrt(max(0, p.lengthSq() - s * s));
+    if (s > 0 && s < .16 && r < .11) list.push([points[3 * k], points[3 * k + 1], points[3 * k + 2]]);
+  }
+  return tube(list, base.toArray(), axis.toArray(), x.toArray(), y.toArray()).reach;
+}
+
 // A distance kept on a grid, in the frame of the arm, for quick look-ups.
 const cell = .008;
 function* grid(low, high, value) {
@@ -186,12 +196,13 @@ function* grid(low, high, value) {
 // The envelope is cut flat: `length` from the elbow to the hand, as deep as
 // `depth` says at each share of it, folded at the bottom and sewn behind the
 // elbow with a rounded corner. A row of the grid runs from the top of the
-// front panel under the arm to the top of the back panel.
+// front panel under the arm to the top of the back panel. `slant` lets the seam
+// follow an upper arm that leans back from the elbow.
 const corner = .07;
-function pattern({ length, depth }, n, m) {
+function pattern({ length, depth, slant }, n, m) {
   const spots = [];
   for (let i = 0; i <= n; i++) for (let j = 0; j <= 2 * m; j++) {
-    const share = i / n, y = depth(share) * abs(j - m) / m, cut = y < corner ? corner - sqrt(corner ** 2 - (corner - y) ** 2) : 0;
+    const share = i / n, y = depth(share) * abs(j - m) / m, cut = slant * (1 - y / depth(0)) + (y < corner ? corner - sqrt(corner ** 2 - (corner - y) ** 2) : 0);
     spots.push([cut + (length - cut) * share, y]);
   }
   return spots;
@@ -214,8 +225,8 @@ function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed }) {
     if (i < n && j < 2 * m) { link(a, id(i + 1, j + 1), k, k + w + 1, .35); link(id(i, j + 1), id(i + 1, j), k + 1, k + w, .35); }
     // Cloth resists a sharp bend a little.
     // Seams and bound edges resist it more.
-    if (j < 2 * m - 1 && (j + 1 !== m)) link(a, id(i, j + 2), k, k + 2, i % n ? .12 : .6);
-    if (i < n - 1) link(a, id(i + 2, j), k, k + 2 * w, j % (2 * m) ? .12 : .6);
+    if (j < 2 * m - 1 && (j + 1 !== m)) link(a, id(i, j + 2), k, k + 2, i % n ? .06 : .6);
+    if (i < n - 1) link(a, id(i + 2, j), k, k + 2 * w, j % (2 * m) ? .06 : .6);
   }
   const push = (solid, k, room, share) => {
     const d = room - solid.at(x[k], x[k + 1], x[k + 2]);
@@ -225,7 +236,7 @@ function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed }) {
   };
   const count = links.length / 2, weave = generator('sling ' + seed);
   // The weave is never quite even, which is where folds begin.
-  for (let k = 0; k < x.length; k++) x[k] += (weave() - .5) * .0008;
+  for (let k = 0; k < x.length; k++) x[k] += (weave() - .5) * .0016;
   for (let pass = 0; pass < rounds; pass++) {
     if (pass % 24 === 23) yield;
     const last = pass > rounds - 12;
@@ -252,6 +263,9 @@ function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed }) {
       push(arm, k, off.arm, 1);
     }
   }
+  // Two layers and a seam allowance make the seam too stiff to crumple.
+  for (let turn = 0; turn < m; turn++) for (let j = 1 + turn % 2; j < m; j += 2) for (let c = 0; c < 3; c++) x[3 * j + c] = mix(x[3 * j + c], (x[3 * j - 3 + c] + x[3 * j + 3 + c]) / 2, .6);
+  for (let j = 0; j <= m; j++) push(arm, 3 * j, off.arm, 1);
   for (let j = m + 1; j < w; j++) for (let c = 0; c < 3; c++) x[3 * j + c] = x[3 * (2 * m - j) + c];
 }
 
@@ -287,7 +301,11 @@ function* envelope(figure, body, map, side, own) {
   const rowAt = x => clamp(round((x - lower.first) / slice), 0, lower.rows - 1), most = (from, to) => { let r = 0; for (let i = rowAt(from); i <= rowAt(to); i++) r = max(r, around(i)); return r; };
   const size = wrist.distanceTo(elbow) / .25, elbowDepth = most(.01, .5 * end) + .04 * size, handDepth = max(.8 * elbowDepth, most(.6 * end, end) + .03 * size);
   const low = (from, to) => { let y = 0; for (const p of fore) if (p[0] > from && p[0] < to) y = min(y, p[1]); return y; };
-  const start = min(lower.first, 0) - .006, length = end - start + .008, depth = t => mix(elbowDepth, handDepth, t);
+  let start = min(lower.first, 0) - .006;
+  const heel = start;
+  for (const p of high) if (p[1] > 0 && p[1] < .9 * elbowDepth) start = min(start, p[0] - .006);
+  start = max(start, heel - .09);
+  const slant = heel - start, length = end - start + .008, depth = t => mix(elbowDepth, handDepth, t);
   let wide = 0;
   for (const p of fore) wide = max(wide, abs(p[2]));
   for (const p of high) if (p[1] < elbowDepth) wide = max(wide, abs(p[2]));
@@ -302,15 +320,15 @@ function* envelope(figure, body, map, side, own) {
     return spot[2] - map.read(spot[0], spot[1]);
   });
   yield;
-  // Where the strap pulls: over the chest to the far shoulder, and up behind the arm to the back.
+  // Where the strap pulls: over the chest to the far shoulder, and up behind the arm.
   const top = crestOf(body, side > 0 ? 'r' : 'l', .3), shoulderSpot = map.locate(top), crest = map.point(shoulderSpot[0], shoulderSpot[1]);
   const guide = (from, angle, share) => { const [, row] = map.locate(from); return map.point(angle, mix(row, shoulderSpot[1], share)); };
   const front = world(end - .01, depth(1) + bottom[1], 0), behind = world(start, elbowDepth + bottom[0], 0);
-  const back = guide(behind, columns / 2, .5), chest = crest.clone().addScaledVector(body.up, -.06).addScaledVector(body.front, .06);
-  const pull = [chest.clone().sub(front).normalize(), back.clone().sub(behind).normalize().addScaledVector(body.up, .8).normalize()];
+  const chest = crest.clone().addScaledVector(body.up, -.06).addScaledVector(body.front, .06);
+  const pull = [chest.clone().sub(front).normalize(), shoulder.clone().lerp(elbow, .25).addScaledVector(body.front, -.09).sub(behind).normalize().addScaledVector(body.up, .35).normalize()];
   const down = local(point(0, -.00003, 0));
   // From a coarse cloth to a fine one.
-  const cut = { length, depth };
+  const cut = { length, depth, slant };
   let nn = 24, mm = 11, x = null;
   for (const rounds of [260, 130, 50]) {
     const spots = pattern(cut, nn, mm), w = 2 * mm + 1;
@@ -339,7 +357,7 @@ function* envelope(figure, body, map, side, own) {
     yield;
     if (rounds > 50) { x = finer(x, nn, mm); nn *= 2; mm *= 2; }
   }
-  return { x, n: nn, m: mm, spots: pattern(cut, nn, mm), cut, world, axes: { a, u, n }, pull, crest, back, guide, above, lower, local, elbow };
+  return { x, n: nn, m: mm, spots: pattern(cut, nn, mm), cut, world, axes: { a, u, n }, pull, crest, guide, above, lower, local, elbow };
 }
 
 // ---- Sewing -----------------------------------------------------------------
@@ -439,24 +457,44 @@ function* build(figure, body, side, own) {
     const sink = map.read(at[0], at[1]) + room - at[2];
     return sink > 0 ? q.addScaledVector(map.ray(at[0], at[1], ray), sink) : q;
   };
-  // And off the arm: the strap runs up behind it.
-  const p = point(), step = .003, arm = (q, room = .0065) => {
-    const l = local(p.subVectors(q, elbow)), near = (x, y, z) => min(above.reach(x, y, z), lower.reach(x, y, z)), here = near(...l), sink = room - here;
+  // And off the arm, which the strap runs up behind, and off the neck.
+  const p = point(), step = .003, aside = (q, reach, room) => {
+    const here = reach(q.x, q.y, q.z), sink = room - here;
     if (sink <= 0 || sink > .1) return q;
-    const slope = [0, 1, 2].map(k => { const o = [...l]; o[k] += step; return (near(...o) - here) / step; }), by = sink / max(1, slope.reduce((sum, c) => sum + c * c, 0));
-    return q.addScaledVector(axes.a, slope[0] * by).addScaledVector(axes.u, slope[1] * by).addScaledVector(axes.n, slope[2] * by);
+    p.set(reach(q.x + step, q.y, q.z) - here, reach(q.x, q.y + step, q.z) - here, reach(q.x, q.y, q.z + step) - here).divideScalar(step);
+    return q.addScaledVector(p, sink / max(1, p.lengthSq()));
   };
+  const nearArm = (x, y, z) => { const l = local(p.set(x, y, z).sub(elbow)); return min(above.reach(...l), lower.reach(...l)); }, neck = neckOf(body);
+  const arm = (q, room = .0065) => aside(q, nearArm, room), clearOf = (q, room) => aside(arm(q, room), neck, room);
   const free = (q, room) => { for (let i = 0; i < 3; i++) lift(arm(q, room), room); return q; };
   const rings = holds.map(({ base, pull }) => free(base.clone().addScaledVector(pull, .024), .009));
   const starts = rings.map((p, k) => free(p.clone().addScaledVector(holds[k].pull, .017), .008));
   const spot = map.locate(crest), far = (x, y) => abs((x - y + 1.5 * columns) % columns - columns / 2);
   const guides = [0, columns / 2].map((angle, k) => { const [turn] = map.locate(starts[k]); return guide(starts[k], angle, far(turn, angle) / (far(turn, angle) + far(spot[0], angle) + 1e-6)); });
   const open = { ...map, ceiling: () => 9 };
-  const path = trace(map, [starts[0], guides[0], crest, guides[1], starts[1]], { count: 64, guides: [1, 3], fence: q => arm(q), pull: 420 });
+  // Behind, the strap runs down across the shoulder blade and never slips
+  // over the shoulder of the arm it carries.
+  const nape = body.joint('neck_01'), joint = body.joint('upperarm_' + (side > 0 ? 'l' : 'r')).sub(nape), fence = q => {
+    clearOf(q, .009);
+    p.subVectors(q, nape);
+    const out = side * p.dot(body.left) + .05, high = p.dot(body.up) + .012 + .4 * out, ahead = p.dot(body.front) - joint.dot(body.front) + .03;
+    if (out > 0 && high > 0) q.addScaledVector(body.up, -high);
+    if (out > .09 && ahead > 0 && high > -.25) q.addScaledVector(body.front, -ahead * min(1, (high + .25) / .08));
+  };
+  const over = lift(clearOf(crest.clone(), .014), .003);
+  const chestPath = trace(map, [starts[0], guides[0], over], { count: 40, guides: [1], fence: q => clearOf(q, .009), pull: 260 });
+  const backPath = trace(map, [over, guides[1], starts[1]], { count: 52, guides: [1], fence, pull: 360 });
+  const path = [...chestPath, ...backPath.slice(1)], bend = chestPath.length - 1;
+  // One round bend over the shoulder.
+  for (let pass = 0; pass < 14; pass++) {
+    const old = path.map(q => q.clone());
+    for (let i = bend - 9; i <= bend + 9; i++) lift(clearOf(path[i].lerp(old[i - 1].clone().add(old[i + 1]).multiplyScalar(.5), .6), .009), .0025);
+  }
   yield;
   const strap = lay(open, path, { count: 110, start: axes.n, end: holds[1].faces[0].n, ...webbing, lift: .0022 });
   // What the arm pushes aside goes over into the rest of the strap.
-  let shift = strap.map(f => [-1, 0, 1].map(k => f.p.clone().addScaledVector(f.across, k * f.half)).map(q => arm(q.clone()).sub(q)).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)));
+  // Near the neck there is room for the wider pad.
+  let shift = strap.map(f => [-1, -.5, 0, .5, 1].map(k => f.p.clone().addScaledVector(f.across, k * (f.p.distanceTo(crest) < .13 ? padding.half : f.half))).map(q => clearOf(q.clone(), .004).sub(q)).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)));
   shift = shift.map((_, i) => shift.slice(max(0, i - 2), i + 3).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)));
   strap.forEach((f, i) => { const near = shift.slice(max(0, i - 2), i + 3); near.forEach(by => f.p.addScaledVector(by, 1 / near.length)); });
   const long = strap.reduce((sum, f, i) => sum + (i ? f.p.distanceTo(strap[i - 1].p) : 0), 0);
@@ -468,8 +506,8 @@ function* build(figure, body, side, own) {
   // A soft pad where the strap crosses the shoulder.
   let top = 0;
   strap.forEach((f, i) => { if (f.p.distanceTo(crest) < strap[top].p.distanceTo(crest)) top = i; });
-  const middle = top / (strap.length - 1), half = .085 / long, thick = .0075, line = Array.from({ length: 30 }, (_, i) => frameAt(strap, middle + half * (i / 14.5 - 1)).p);
-  const pad = lay(open, line, { count: 30, half: .0245, thick, lift: .0014, taper: t => 1 - .32 * max(0, abs(2 * t - 1) * 8 - 7) ** 2, thin: t => 1 - .55 * max(0, abs(2 * t - 1) * 8 - 7) ** 2 });
+  const middle = top / (strap.length - 1), half = .085 / long, { thick } = padding, line = Array.from({ length: 30 }, (_, i) => frameAt(strap, middle + half * (i / 14.5 - 1)).p);
+  const pad = lay(open, line, { count: 30, half: padding.half, thick, lift: .0014, taper: t => 1 - .32 * max(0, abs(2 * t - 1) * 8 - 7) ** 2, thin: t => 1 - .55 * max(0, abs(2 * t - 1) * 8 - 7) ** 2 });
   shapes.pad.push(ribbon(pad, 6));
   yield;
   const place = (geometry, matrix) => geometry.applyMatrix4(matrix);
@@ -484,8 +522,8 @@ function* build(figure, body, side, own) {
     const flow = [pull.dot(axes.a), pull.dot(axes.u)], size = hypot(...flow) || 1, [fx, fy] = flow.map(c => c / size), wide = [-1, -.5, 0, .5, 1], tall = .0016;
     const row = (deep, turn) => wide.map(t => onPanel(pouch, sewn, clamp(along - fx * deep - fy * turn * t * webbing.half, 0, cut.length), clamp(y - fy * deep + fx * turn * t * webbing.half, 0, cut.depth(clamp(along / cut.length, 0, 1))), 1));
     const turn = row(0, 1).at(-1).p.sub(row(0, 1)[0].p).dot(across) < 0 ? -1 : 1, loop = (list, high, low) => [...list.map(({ p, n }) => p.clone().addScaledVector(n, high)), ...list.toReversed().map(({ p, n }) => p.clone().addScaledVector(n, low))];
-    const rows = [.032, .0318, .027, .022, .017, .012, .007, .002].map((deep, i) => loop(row(deep, turn), i ? cloth / 2 + tall : 0, 0)), last = rows.at(-1), over = .0032;
-    const bar1 = loop(wide.map(t => ({ p: ring.clone().addScaledVector(across, t * webbing.half * .97), n: frame.out })), over, -over);
+    const rows = [.032, .0318, .027, .022, .017, .012, .007, .002].map((deep, i) => loop(row(deep, turn), i ? cloth / 2 + tall : 0, 0)), last = rows.at(-1), bulge = .0032;
+    const bar1 = loop(wide.map(t => ({ p: ring.clone().addScaledVector(across, t * webbing.half * .97), n: frame.out })), bulge, -bulge);
     for (let i = 1; i <= 6; i++) rows.push(last.map((q, j) => { const t = i / 6; return free(q.clone().lerp(bar1[j], t * t * (3 - 2 * t)), .0025); }));
     const g = surface(rows, { uv: (q, i, j) => [(j < 5 ? j : 9 - j) * 7.5, i * 5] });
     for (let i = 0; i < g.attributes.uv.array.length; i++) g.attributes.uv.array[i] /= 1000;
