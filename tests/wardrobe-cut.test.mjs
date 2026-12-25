@@ -17,14 +17,16 @@ test('every piece but shoes takes a cut, and only a known one', () => {
 
 // Half the width of the clothes in a slot at a height above the belt, without the sleeves.
 function halfWidth(figure, slot, from, to) {
-  const mesh = figure.lod[0].filter(m => m.material.name === 'Garment_' + slot).sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count)[0];
-  const { skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPositions(mesh), belt = waist(figure);
+  const belt = waist(figure);
   let most = 0;
-  for (let i = 0; i < points.length / 3; i++) {
-    const h = points[3 * i + 1] - belt;
-    if (h < from || h > to) continue;
-    const arm = [0, 1, 2, 3].reduce((sum, k) => sum + (/arm|hand/.test(mesh.skeleton.bones[skinIndex.getComponent(i, k)].name) && skinWeight.getComponent(i, k)), 0);
-    if (arm < .3) most = Math.max(most, Math.abs(points[3 * i]));
+  for (const mesh of figure.lod[0].filter(m => m.material.name === 'Garment_' + slot)) {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPositions(mesh);
+    for (let i = 0; i < points.length / 3; i++) {
+      const h = points[3 * i + 1] - belt;
+      if (h < from || h > to) continue;
+      const arm = [0, 1, 2, 3].reduce((sum, k) => sum + (/arm|hand/.test(mesh.skeleton.bones[skinIndex.getComponent(i, k)].name) && skinWeight.getComponent(i, k)), 0);
+      if (arm < .3) most = Math.max(most, Math.abs(points[3 * i]));
+    }
   }
   return most;
 }
@@ -37,11 +39,13 @@ for (const sex of folder ? ['female', 'male'] : []) test(sex + ' base wears both
     figure.dispose();
     return width;
   };
+  const close = [];
   // The narrowest part of the trunk, and the knee or the hem below the belt.
   for (const [id, slot, ...band] of [['camp_shirt', 'top', .07, .12], ['pique_polo', 'top', .07, .12], ['cable_sweater', 'top', .07, .12], ['denim_jacket', 'outerwear', .07, .12], ['blazer', 'outerwear', .07, .12],
     ['shift_dress', 'top', .04, .12], ['jeans', 'bottom', -.52, -.46], ['trousers', 'bottom', -.52, -.46], ['pencil_skirt', 'bottom', -.60, -.50]]) {
     const [fitted, straight] = ['fitted', 'straight'].map(cut => measure(id, cut, slot, ...band));
-    assert.ok(straight - fitted > .003, `${id}: straight ${straight.toFixed(4)} and fitted ${fitted.toFixed(4)}`);
+    if (!(straight - fitted > .003)) close.push(`${id}: straight ${straight.toFixed(4)} and fitted ${fitted.toFixed(4)}`);
   }
+  assert.deepEqual(close, []);
   assert.throws(() => dress('jeans', 'slim'), /fitted.*straight/);
 });
