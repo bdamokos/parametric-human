@@ -124,7 +124,7 @@ export function* layering(surface, items, melanin = PIGMENT) {
       if (root(faces[f]) !== key) continue;
       const t = [faces[f], faces[f + 1], faces[f + 2]], us = t.map(i => uv.getX(i)), vs = t.map(i => uv.getY(i));
       const piece = key + ':' + min(count - 1, floor(count * (upright ? min(...vs) - b : min(...us) - a) / long)), box = boxes.get(piece) ?? [1, 1, 0, 0];
-      boxes.set(piece, [min(box[0], ...us), min(box[1], ...vs), max(box[2], ...us), max(box[3], ...vs)]);
+      boxes.set(piece, Object.assign([min(box[0], ...us), min(box[1], ...vs), max(box[2], ...us), max(box[3], ...vs)], { piece: true }));
     }
   }
   // Join what overlaps, then what grows least, until the shader can hold them.
@@ -133,6 +133,7 @@ export function* layering(surface, items, melanin = PIGMENT) {
   for (;;) {
     let least = Infinity, pair;
     for (let i = 0; i < parts.length; i++) for (let j = 0; j < i; j++) {
+      if (parts[i].piece && parts[j].piece && parts.length <= PARTS) continue;
       const grown = area(both(parts[i], parts[j])) - area(parts[i]) - area(parts[j]);
       if (grown < least) [least, pair] = [grown, [i, j]];
     }

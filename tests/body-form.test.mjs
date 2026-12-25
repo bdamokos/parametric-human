@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { assembleChild } from 'parametric-human/children';
+import { childRecipe } from 'parametric-human/children/sample';
 import { samplePeople } from 'parametric-human/population';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { readBodyFat, readGlutes } from '../src/body-fat/index.mjs';
@@ -81,9 +83,11 @@ test('a sampled person keeps a form that every reader accepts, and children have
     if (look.skin.cellulite) dimpled[person.sex]++;
   }
   assert.ok(dimpled.female > .75 * all.female && dimpled.male < .12 * all.male, JSON.stringify(dimpled));
-  for (const age of [8, 17]) {
-    const look = appearanceOf({ id: 1, sex: 'female', age });
-    assert.ok(!['bodyFat', 'glutes', 'feet', 'toenails'].some(name => name in look) && !look.skin.cellulite);
+  const young = samplePeople({ count: 200, seed: 9, children: .5 }).filter(person => person.child);
+  assert.ok(young.length > 50);
+  for (const person of young) {
+    const recipe = childRecipe(person);
+    assert.ok(!['bodyFat', 'glutes', 'feet', 'toenails'].some(name => name in recipe) && !recipe.skin?.cellulite);
   }
 });
 
@@ -118,6 +122,12 @@ if (folder) test('cellulite dimples the thighs and hips and nothing else', async
     texture.dispose();
     figure.dispose();
   }
+});
+
+if (folder) test('a child base rejects cellulite', async () => {
+  const child = await loadHuman(join(folder, 'child_10.glb'));
+  assert.throws(() => assembleChild(child, { skin: { cellulite: .4 } }), /adult/);
+  assembleChild(child, { skin: { cellulite: 0 } }).dispose();
 });
 
 if (folder) test('stretch marks grow in number with their strength and most are old', async () => {

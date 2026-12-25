@@ -211,8 +211,8 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
   const nails = nailsOf({ sex, age }, hash ^ 0x2a11);
-  // One stream each again, so that these leave all that was there before as it is. They belong to grown bodies.
+  // One stream each again, so that these leave all that was there before as it is.
   const body = { sex, age, bmi: dimensions?.bmi }, [form, toes, dimples] = [6, 7, 8].map(stream => createRandom(mixSeed(hash, stream)));
-  const grown = age >= 18, cellulite = grown && celluliteOf(body, dimples), toenails = grown && toenailsOf(body, toes);
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e), ...cellulite && { cellulite } }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, ...grown && bodyFormOf(body, form), ...toenails && { toenails }, wardrobe, accessories };
+  const cellulite = celluliteOf(body, dimples), toenails = toenailsOf(body, toes);
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e), ...cellulite && { cellulite } }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, ...bodyFormOf(body, form), ...toenails && { toenails }, wardrobe, accessories };
 }
