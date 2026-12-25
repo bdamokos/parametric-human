@@ -205,8 +205,8 @@ function ruleOf(skin, ankle, traits, family) {
     if (p[1] < 30) {
       const x = rim(p[2]), half = (x[1] - x[0]) / 2, aside = max(-1, min(1, (p[0] - x[0] - half) / half)), back = max(0, min(1, (at(.13) - p[2]) / (.13 * length)));
       const span = smooth(at(.2), at(.3), p[2]) * (1 - smooth(at(.56), at(.66), p[2])), rest = (1 - toe) * (1 - span * (1 - smooth(-.1, .5, aside))) * (1 - high * span);
-      const spread = 1.5 * rest * bell((p[1] - 6) / 6);
-      to[1] -= 5 * (1 - .6 * back) * rest * (1 - smooth(4, 24, p[1]));
+      const spread = 2.2 * rest * bell((p[1] - 7) / 7);
+      to[1] -= 9 * (1 - .5 * back) * rest * (1 - smooth(6, 30, p[1]));
       to[0] += spread * aside ** 3;
       to[2] -= spread * back;
     }

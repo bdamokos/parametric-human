@@ -81,10 +81,10 @@ export function* refineSkin(mesh, eyes, { all = true, hands, also, least = 5e-5,
   const source = mesh.geometry, n = source.attributes.position.count, bent = bentHead(mesh, eyes, least), rounds = [];
   if (all) rounds.push(null);
   else if (hands) rounds.push(() => (a, b) => hands(a) && hands(b));
-  // The head comes out the same whatever is worn.
+  // The head comes out the same whatever is worn, and after two passes only `also` counts.
   for (let pass = 0; pass < passes; pass++) rounds.push(now => {
-    const bends = bent(now), asked = also?.(now);
-    return (a, b) => bends(a, b) || !!asked?.(a, b);
+    const bends = pass < 2 && bent(now), asked = also?.(now, pass);
+    return (a, b) => bends && bends(a, b) || !!asked?.(a, b);
   });
   const { geometry, edges } = yield* divide(source, eyes, rounds);
   geometry.userData.sourceVertexCount = n;
