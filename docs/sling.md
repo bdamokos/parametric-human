@@ -27,7 +27,7 @@ The binding, the strap and the pad take darker shades of `color`.
 
 The pouch is cut to the arm, about 40 by 18 cm for an adult, like a medium sling in the shops. It settles round the posed forearm with whatever is on it: skin, a sleeve or another accessory such as a cast. Its folds come from the pull of the two rings and the shape of the arm. The strap lies on the clothes, passes beside the neck and runs down the back behind the arm.
 
-The sling is fitted after the clothes have settled, and again when the arm, the spine or the neck has moved by more than 2 mm or half a degree against the chest. Until then it goes with the chest, so breathing and turning cost nothing extra. A fit takes about 0.3 to 0.6 s, so hold the arm still in an animation that has to run live.
+The sling is fitted after the clothes have settled, and again when the arm, the spine or the neck has moved by more than 2 mm or half a degree against the chest. Until then it goes with the chest, so breathing and turning cost nothing extra. A fit takes about half a second, so hold the arm still in an animation that has to run live.
 
 ## The pose
 
