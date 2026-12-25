@@ -29,11 +29,14 @@ export function* swellTips(mesh, nails) {
     if (z < level - 3.5) continue;
     const past = y - form.rim(c), out = outside(x, y), high = 1 - smooth(1.2, 3.4, level - z);
     // The bed that lay under the plate fills up, and the pulp stands in a cushion before the edge.
-    const front = (.42 * smooth(-.1, .7, past) + .95 * smooth(0, 1.9, past) * (1 - smooth(bed.tip - 3.2, bed.tip + .6, y))) * (1 - smooth(.85, 1.3, abs(u)));
-    const beside = .3 * smooth(.2, 1.1, out) * (1 - smooth(1.4, 3.4, out)) * smooth(bed.base, bed.base + 4, y);
+    const front = (.75 * smooth(-.5, .25, past) + .85 * smooth(0, 1.7, past) * (1 - smooth(bed.tip - 3.2, bed.tip + .6, y))) * (1 - smooth(.85, 1.3, abs(u)));
+    const flank = smooth(bed.base, bed.base + 3, y) * (1 - smooth(1.6, 3.6, out)) * (1 - smooth(-1.4, 2.4, past)), beside = .5 * smooth(-.5, .6, out) * flank;
     const rise = look.bitten * high * max(front, beside);
     if (rise < .005) continue;
-    ways.set(i, n.copy(bed.z).transformDirection(back).multiplyScalar(rise * unit).clone());
+    // The folds beside the plate lean over it.
+    n.copy(bed.z).multiplyScalar(rise).addScaledVector(bed.x, -Math.sign(u) * .55 * look.bitten * high * smooth(-.4, .3, out) * flank);
+    const far = n.length() * unit;
+    ways.set(i, n.clone().transformDirection(back).multiplyScalar(far));
   }
   yield;
   yield* moveSkin(mesh, ways, points, false);
@@ -68,7 +71,7 @@ export function soreNails(options, person) {
       put(out, facing * bitten * max(.9 * bare, round * (.62 + .5 * patch)), { ...flush(.62, skin), gloss: .12, plain: .45 });
       put(out, facing * bitten * bare, { blood: .12, vein: .08, gloss: .16, height: .05 * fine });
       // Dry shreds along the edge of the folds.
-      put(out, facing * bitten * exp(-(((far - .75) / .8) ** 2)) * smooth(.1, .5, fine + .5 * patch), { melanin: -.12 * skin.melanin - .03, gloss: -.3, height: .09 });
+      put(out, facing * bitten * exp(-(((far - .75) / .8) ** 2)) * smooth(.1, .5, fine + .5 * patch), { melanin: -.2 * skin.melanin - .05, blood: -.2, gloss: -.3, height: .06 });
       for (const tear of tears) {
         const a = x - tear.x, b = y - tear.y, along = a * tear.s + b * tear.c, across = a * tear.c - b * tear.s, r = hypot(across / tear.wide, along / tear.long) + .22 * patch + .06 * fine;
         if (r > 2) continue;
