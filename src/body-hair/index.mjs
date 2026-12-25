@@ -7,10 +7,10 @@ import { Color, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { reaches } from '../ladder.mjs';
-import { beardAfter, bodyGrowth } from './grow.mjs';
+import { beardAfter, bodyGrowth, soreBody, soreFace } from './grow.mjs';
 import { hairLayer, hairMaterial, pack } from './material.mjs';
 import { greyOf } from './people.mjs';
-import { razorPatches } from './razor.mjs';
+import { blush, razorPatches } from './razor.mjs';
 import { beforeShaving, readBodyHair, readShaving } from './recipe.mjs';
 import { curves, scatter } from './scatter.mjs';
 import { beneath, shade } from './shade.mjs';
@@ -159,7 +159,9 @@ export function bodyHair(recipe) {
       const eyes = new Vector3().fromArray(meta.eyes.l).lerp(new Vector3().fromArray(meta.eyes.r), .5), face = shaving?.face;
       const beard = () => beardAfter({ razor: face, eyes, female: family === 'female', seed, curl: hair.curl ?? .2, grey: grey('face') });
       if (face) layers.push(growHair(context, { grow: beard(), color, seed, name: 'stubble', most: 24000 }));
-      const undo = [], tint = new Color(color);
+      // The flush of a sore face or leg covers more than the few places that show single marks.
+      const sore = shaving && [soreBody({ shaving, seed }), face && soreFace({ razor: face, beard: beard(), eyes, seed })].filter(Boolean);
+      const undo = [], tint = new Color(color), red = blush(figure.skinHex);
       return {
         get hairs() { return layers[0].hairs; },
         get stubble() { return layers[1]?.hairs; },
@@ -176,6 +178,7 @@ export function bodyHair(recipe) {
               const at = shaved(spot);
               return at ? below(at) + (drawn ? 0 : hidden(at)) : 0;
             }));
+            if (sore?.length) undo.push(shade(mesh, figure.skeleton, red, spot => .8 * Math.max(...sore.map(at => at(spot)))));
             yield;
           }
         },

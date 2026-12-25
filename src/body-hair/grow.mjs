@@ -4,6 +4,7 @@ import { beardGrowth } from '../facial-hair.mjs';
 import { awkward, coverAt, flowOf, habit, readiness } from './areas.mjs';
 import { smooth } from './chart.mjs';
 import { fullLength, growingShare, growthRate, terminalDensity, terminalWidth, vellusDensity, vellusGrowth, vellusLength, vellusWidth } from './growth.mjs';
+import { soreness } from './razor.mjs';
 import { hairAreas } from './recipe.mjs';
 import { noise, random } from './scatter.mjs';
 
@@ -31,15 +32,17 @@ export function bodyGrowth({ hair, shaving, family, grey = () => 0 }) {
   const curlOf = area => min(1, hair.curl === null ? habit[area][1] : .45 * habit[area][1] + .8 * hair.curl);
   function coarse(spot) {
     if (spot.share.head > .35) return null;
-    let area, cover = 0, dense = 0;
+    let area, razed, cover = 0, dense = 0, near = .1;
     const own = max(-1, min(1, outline(spot.point) + .3 * spots(spot.point)));
     for (const name of areas) {
       const here = coverAt(readiness(name, spot), hair[name], own);
       dense = max(dense, here * terminalDensity[name]);
       if (here > cover) [area, cover] = [name, here];
+      // Whoever shaves the chest goes on to where its hair ends.
+      if (here > near && razorFor(shaving, name)) [razed, near] = [name, here];
     }
     if (cover < .012) return null;
-    const strength = cover * (.8 + .2 * thick(spot.point)), razor = razorFor(shaving, area);
+    const strength = cover * (.8 + .2 * thick(spot.point)), razor = razorFor(shaving, razed ?? area);
     out.density = dense * (.82 + .3 * thick(spot.point));
     // Hair of all lengths grows side by side, since each falls out in its own time.
     out.length = fullLength[family][area] * (.42 + .5 * strength) * (.5 + .75 * next() ** .7);
@@ -94,6 +97,29 @@ export function bodyGrowth({ hair, shaving, family, grey = () => 0 }) {
     return out;
   }
   return [...areas.length ? [{ grow: coarse, coarse: true }] : [], ...hair.down > .02 ? [{ grow: down, coarse: false }] : []];
+}
+
+/** How sore the skin of the body is at a spot, from 0 to 1, after the razor of `shaving`. */
+export function soreBody({ shaving, seed }) {
+  const next = random((seed ^ 0x50e) >>> 0), wide = noise(next, .04), small = noise(next, .013), areas = hairAreas.filter(area => razorFor(shaving, area) && soreness(razorFor(shaving, area)) > .02);
+  if (!areas.length) return null;
+  return spot => {
+    if (spot.share.head > .35) return 0;
+    let most = 0;
+    for (const area of areas) most = max(most, soreness(razorFor(shaving, area)) * coverAt(readiness(area, spot), .8) * (.45 + .55 * awkward(spot, area)));
+    return most && most * patches(wide, small, spot.point);
+  };
+}
+const patches = (wide, small, point) => .25 + .75 * smooth(-.35, .7, wide(point) + .6 * small(point));
+/** The same for a face, where `beard` is the hair that the razor left on it. */
+export function soreFace({ razor, beard, eyes, seed }) {
+  const sore = soreness(razor), next = random((seed ^ 0x50f) >>> 0), wide = noise(next, .035), small = noise(next, .011);
+  if (sore < .02) return null;
+  // The neck suffers more than the cheeks.
+  return spot => {
+    const hair = beard(spot);
+    return hair ? sore * min(1, hair.density / terminalDensity.face) * (.4 + .6 * smooth(-70, -98, 1000 * (spot.base.y - eyes.y))) * patches(wide, small, spot.point) : 0;
+  };
 }
 
 /**

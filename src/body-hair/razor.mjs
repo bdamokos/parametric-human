@@ -23,13 +23,13 @@ const BURN = {
   legs: [...both('ankle', [0, 45], 16, 27, 1), ...both('shin', [0, 0], 20, 30, .85), ...both('knee', [0, -12], 24, 25, .9)],
 };
 const BUMPS = {
-  face: [...both('neck', [-3, 8], 18, 22, 1), ['chin', [0, -8], 13, 7, .3]],
+  face: [...both('neck', [-3, 8], 22, 25, .8), ['throat', [0, 6], 20, 15, .45], ['chin', [0, -8], 13, 7, .3]],
   chest: [['breastbone', [0, 0], 26, 34, .5]],
   belly: [['belly', [0, 45], 26, 28, .5]],
   back: both('shoulder_blade', [0, 0], 30, 32, .5),
   arms: both('forearm', [0, 0], 16, 34, .4),
   underarms: both('underarm', [0, 9], 25, 26, .7),
-  legs: [...both('thigh', [0, -70], 30, 34, .5), ...both('shin', [0, 0], 20, 30, .55)],
+  legs: [...both('thigh', [0, -70], 32, 40, .4), ...both('shin', [0, 0], 24, 44, .4)],
 };
 // Cuts lie where the blade meets a bone or a bend: `[place, shift, scatter, small]`.
 // Small ones do not run, so none crosses the red of the lips.
@@ -57,6 +57,14 @@ const sore = (amount, skin) => {
   const dark = dusk(skin);
   return { blood: amount * (1 - .75 * dark), melanin: 1.15 * amount * dark * dark };
 };
+
+/** The colour that a flush gives to skin of the colour `hex`: red where it is fair, darker and duller with much melanin. */
+export function blush(hex) {
+  const color = new Color(hex), dark = dusk(pigments(color.toArray()));
+  return color.multiply(new Color(1.02 - .22 * dark, .58 + .1 * dark, .55 + .12 * dark));
+}
+/** How sore a whole shaved area is, from 0 to 1, by days since the razor. */
+export const soreness = ({ days, burn: burnt, bumps: grown }) => min(1, burnt * smooth(3.6, .2, days) + .3 * grown * smooth(45, 14, days));
 
 // Hairs stand in a jittered grid. The nearest one: where it is, and a number of its own.
 function follicle(x, y, step, seed) {
@@ -91,15 +99,16 @@ function burn({ wide, tall, amount, step, seed, skin }) {
 function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
   const next = random(seed), dark = dusk(skin), count = round((5 + 44 * amount) * dense * (coiled ? 1.5 : 1) * (1 + .3 * dark)), list = [], groups = Array.from({ length: 4 }, () => [wide * (1.3 * next() - .65), tall * (1.3 * next() - .65)]);
   for (let i = 0, tries = 0; i < count && tries < 9 * count; tries++) {
-    const [a, b] = groups[floor(4 * next())], turn = 2 * PI * next(), far = sqrt(-2 * Math.log(1 - .95 * next())), x = a + .4 * wide * far * cos(turn), y = b + .4 * tall * far * sin(turn);
+    // Two in five stand by themselves, so that the groups have no edge.
+    const alone = next() < .4, [a, b] = alone ? [0, 0] : groups[floor(4 * next())], turn = 2 * PI * next(), far = alone ? 1.45 * sqrt(next()) : .4 * sqrt(-2 * Math.log(1 - .95 * next())), x = a + wide * far * cos(turn), y = b + tall * far * sin(turn);
     const flat = next() < .3 + .25 * dark, size = flat ? .75 + (.8 + .5 * dark) * next() : .55 + 1.4 * next() ** 2.1;
-    if (hypot(x / wide, y / tall) > 1.3 || list.some(p => hypot(x - p.x, y - p.y) < .85 * (size + p.size))) continue;
+    if (hypot(x / wide, y / tall) > 1.45 || list.some(p => hypot(x - p.x, y - p.y) < .85 * (size + p.size))) continue;
     const kind = next(), lean = 2 * PI * next();
     list.push({ x, y, size, flat, tall: .75 + .5 * next(), age: .55 + .45 * next(), white: !flat && size > .95 && kind < .2, loop: !flat && size > 1.05 && kind > .55, c: cos(lean), s: sin(lean), own: floor(1e6 * next()) });
     i++;
   }
   const strong = .6 + .4 * amount;
-  return { reach: 1.32 * max(wide, tall) + 3, paint(x, y) {
+  return { reach: 1.47 * max(wide, tall) + 3, paint(x, y) {
     const out = {};
     // Between many bumps the skin stays darker or redder, without an edge.
     const r = hypot(x / wide, y / tall) + .8 * rough(x / 12, y / 12, seed + 5);
