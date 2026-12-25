@@ -14,14 +14,23 @@ const PLACE = {
 const TALL = 3.3;  // height of a base
 // Outlines of the wires as [away from the teeth, up]: 0.016 inch round, and 0.019 x 0.025 inch with round edges.
 const WIRES = { niti: round(.205, 8), tooth: round(.21, 8), steel: [[.24, -.32], [.32, -.24], [.32, .24], [.24, .32], [-.24, .32], [-.32, .24], [-.32, -.24], [-.24, -.32]].map(([a, b]) => [a, .75 * b]) };
-const COLORS = { steel: '#c9c7c2', niti: '#aeaba6', tooth: '#d9d2c0', cement: '#cfc8b8', ceramic: '#d8d3c6', elastics: '#cdb98f' };
+const COLORS = { steel: '#b3b0ab', niti: '#97948f', tooth: '#d9d2c0', cement: '#cfc8b8', ceramic: '#dcd5c4', elastics: '#cdb98f' };
 const color = hex => new Color(hex);
 const GAP = 6;     // steps of the wire between two teeth
 
-// The frame of a bracket on a crown, and `lay`, which puts a point of the base on the enamel.
-function seat(crown, height) {
+const TURN = .3;   // radians that a base may stand off square to its crown
+
+// The frame of a bracket on a crown, and `lay`, which puts a point of the base on the
+// enamel. `line` is the way of the wire. The slot turns to it as far as the cement lets it.
+function seat(crown, height, line) {
   const high = height / crown.height, { point, normal } = faceOf(crown, 0, high);
-  const y = crown.up.clone().addScaledVector(normal, -crown.up.dot(normal)).normalize(), x = new Vector3().crossVectors(y, normal);
+  const x = new Vector3().crossVectors(crown.up, normal).normalize();
+  if (line) {
+    const goal = line.clone().multiplyScalar(Math.sign(line.dot(x))), angle = x.angleTo(goal);
+    x.lerp(goal, angle > TURN ? TURN / angle : 1).normalize();
+    normal.addScaledVector(x, -normal.dot(x)).normalize();
+  }
+  const y = new Vector3().crossVectors(normal, x);
   const frame = new Matrix4().makeBasis(x, y, normal).setPosition(point), back = frame.clone().invert(), far = Math.sign(x.dot(crown.along)), local = new Vector3();
   function lay(a, b, z) {
     let across = 2 * far * a / crown.width, up = high + b / crown.height, found;
@@ -93,8 +102,13 @@ export function fitBraces(crowns, options, joints, seed) {
     const joint = joints[jaw], stops = [];
     // From one last molar round to the other. A crown that is missing or just coming through gets nothing.
     const row = crowns.filter(crown => crown.jaw === jaw && PLACE[jaw][crown.kind] && crown.height > 5 && crown.width > 2).sort((a, b) => order(a) - order(b));
+    const seats = row.map(crown => {
+      const [height, , raise] = PLACE[jaw][crown.kind], high = Math.min(height, .52 * crown.height);
+      return { high, slot: v(0, 0, SLOT + raise).applyMatrix4(seat(crown, high).frame) };
+    });
     row.forEach((crown, k) => {
-      const [height, usual, raise] = PLACE[jaw][crown.kind], width = Math.min(usual, .72 * crown.width), place = seat(crown, Math.min(height, .52 * crown.height)), { frame, lay, far } = place;
+      const [, usual, raise] = PLACE[jaw][crown.kind], width = Math.min(usual, .72 * crown.width), before = seats[k - 1], after = seats[k + 1];
+      const line = before && after && after.slot.clone().sub(before.slot).normalize(), place = seat(crown, seats[k].high, line), { frame, lay, far } = place;
       const put = (to, part, tint) => to.add(part, { color: tint, joint }), molar = crown.kind === 'molar1', long = molar ? width : width / 2;
       const slot = v(0, 0, SLOT + raise).applyMatrix4(frame), way = place.x.clone().multiplyScalar(far * (crown.side === 'l' ? 1 : -1));
       stops.push({ slot, way, y: place.y, half: molar ? width / 2 : width / 2 + .1, crown });
@@ -109,8 +123,9 @@ export function fitBraces(crowns, options, joints, seed) {
         put(metal, placed(hook(-far * 1.1, SLOT + raise, .7), place), color(COLORS.steel));
       } else {
         const wide = Math.min(width + .25, .86 * crown.width);
-        for (const part of bracket(width, raise)) put(body, placed(part, place), look);
-        put(body, base(wide, TALL, lay), look);
+        // Light passes through ceramic, so its hollows are not dark.
+        const clear = ([points, faces, shade]) => [points, faces, body === plain ? shade.map(value => .72 + .28 * value) : shade];
+        for (const part of [...bracket(width, raise).map(part => placed(part, place)), base(wide, TALL, lay)]) put(body, clear(part), look);
         put(plain, flash(wide, TALL, lay, i => .06 + .22 * rough[i]), color(COLORS.cement));
         const shut = options.ties === 'steel' ? steelTie(width, raise, half) : elastic(width, raise, half);
         for (const part of shut) put(options.ties === 'steel' ? metal : plain, placed(part, place), color(options.ties === 'steel' ? COLORS.steel : options.ties[k % options.ties.length]));

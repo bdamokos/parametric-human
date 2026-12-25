@@ -72,15 +72,15 @@ export const round = (radius, sides) => Array.from({ length: sides }, (_, i) => 
 
 /**
  * A block with the outline `profile` in the plane of (y, z), from `from` to `to`
- * along x, its two ends bevelled. The outline runs counter-clockwise seen from +x.
+ * along x, its two ends bevelled by [along x, inwards]. The outline runs counter-clockwise seen from +x.
  */
-export function block(profile, from, to, bevel) {
+export function block(profile, from, to, [long, bevel]) {
   const n = profile.length, inner = profile.map(([y, z], i) => {
     const [y0, z0] = profile[(i + n - 1) % n], [y1, z1] = profile[(i + 1) % n];
     const a = new Vector2(y - y0, z - z0).normalize(), b = new Vector2(y1 - y, z1 - z).normalize(), m = new Vector2(-a.y - b.y, a.x + b.x).normalize();
     return [y + bevel * m.x, z + bevel * m.y];
   });
-  const rings = [[from, inner], [from + bevel, profile], [to - bevel, profile], [to, inner]];
+  const rings = [[from, inner], [from + long, profile], [to - long, profile], [to, inner]];
   const points = rings.flatMap(([x, outline]) => outline.map(([y, z]) => v(x, y, z)));
   const caps = ShapeUtils.triangulateShape(inner.map(([y, z]) => new Vector2(y, z)), []);
   return [points, [...skin(4, n), ...caps.map(([a, b, c]) => [a, c, b]), ...caps.map(([a, b, c]) => [3 * n + a, 3 * n + b, 3 * n + c])]];

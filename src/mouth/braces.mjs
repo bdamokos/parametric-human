@@ -16,15 +16,31 @@ const MM = .001;
 
 const SURFACES = {
   // Polished steel under a film of saliva.
-  metal: { metalness: 1, roughness: .27, clearcoat: .6, clearcoatRoughness: .12, envMapIntensity: 1.15 },
+  metal: { metalness: 1, roughness: .25, clearcoat: .5, clearcoatRoughness: .1 },
   plain: { metalness: 0, roughness: .34, ior: 1.5, clearcoat: 1, clearcoatRoughness: .07 },
 };
 SURFACES.elastics = { ...SURFACES.plain, roughness: .5, clearcoat: .7 };
 // The same film for a path tracer.
 const film = { surface: { coat_weight: 1, coat_ior: 1.336, coat_roughness: .06 } };
 
+// Steel mirrors what is around it, and in a mouth that is the room in front with
+// a dark red lip above and one below.
+const LIPS = `#include <lights_fragment_maps>
+  {
+    vec3 mirrored = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+    vec3 lips = mix(vec3(1.0), vec3(0.34, 0.17, 0.15), smoothstep(0.1, 0.7, abs(mirrored.y)));
+    radiance *= lips;
+  }`;
+function mirrorLips(material) {
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', LIPS);
+  };
+  material.customProgramCacheKey = () => 'braces mirror lips';
+}
+
 /**
  * Braces on the teeth of an adult. They show on the detailed figure (LOD0) only.
+ * A plugin that moves teeth or takes them out goes in front of this one.
  *
  * @param {object} [options]
  * @param {'both'|'upper'|'lower'} [options.jaws] which row wears them
@@ -43,10 +59,13 @@ export const braces = options => {
       const teeth = figure.lod[0].find(mesh => mesh.material.name === 'Human_teeth');
       if (!teeth) return {};
       const positions = fitted(teeth, meta.targets.identity).map(value => value / MM), joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
-      const parts = fitBraces(readCrowns(teeth, positions), look, { 1: joint('head'), [-1]: joint('jaw') }, 7), meshes = [];
+      // A tooth that is missing keeps its points and loses its faces.
+      const drawn = new Set(teeth.geometry.index.array), crowns = readCrowns(teeth, positions).filter(({ first }) => drawn.has(first));
+      const parts = fitBraces(crowns, look, { 1: joint('head'), [-1]: joint('jaw') }, 7), meshes = [];
       for (const [name, part] of Object.entries(parts)) {
         if (!part.index.length) continue;
         const material = own(new MeshPhysicalMaterial({ name: 'Braces_' + name, vertexColors: true, ...SURFACES[name] }));
+        if (name === 'metal') mirrorLips(material);
         material.userData.mouthPart = 'teeth';
         const mesh = new SkinnedMesh(own(part.geometry().scale(MM, MM, MM)), material);
         mesh.name = 'LOD0_braces_' + name;
