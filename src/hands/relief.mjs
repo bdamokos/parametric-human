@@ -410,24 +410,23 @@ varying float vHandPart;
 const fragmentNormal = /* glsl */`
 #ifndef FLAT_SHADED
 {
-  vec2 dx = dFdx(vHandSkin.xy), dy = dFdy(vHandSkin.xy);
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
   // Metres of skin under a pixel. Where one covers several lines, the map has
   // averaged them away and needn't be read.
-  float seen = 1.0 - smoothstep(0.0011, 0.0015, handSpan * max(length(dx), length(dy)));
+  float seen = 1.0 - smoothstep(0.0011, 0.0015, handSpan * max(length(handX), length(handY)));
   if (vHandSkin.z > 0.0 && seen > 0.0) {
     vec2 part = vec2(vHandSkin.w, 1.0) * vHandSkin.z;
     // Steps of a point of the map at least, for a slope without corners.
     float point = 1.0 / float(textureSize(handRelief, 0).x);
-    vec2 far = max(vec2(1.0), point / max(vec2(length(dx), length(dy)), 1e-9));
-    float here = dot(textureGrad(handRelief, vHandSkin.xy, dx, dy).rg, part);
-    vec2 slope = (vec2(dot(textureGrad(handRelief, vHandSkin.xy + far.x * dx, dx, dy).rg, part), dot(textureGrad(handRelief, vHandSkin.xy + far.y * dy, dx, dy).rg, part)) - here) / far;
+    vec2 far = max(vec2(1.0), point / max(vec2(length(handX), length(handY)), 1e-9));
+    float here = dot(textureGrad(handRelief, vHandSkin.xy, handX, handY).rg, part);
+    vec2 slope = (vec2(dot(textureGrad(handRelief, vHandSkin.xy + far.x * handX, handX, handY).rg, part), dot(textureGrad(handRelief, vHandSkin.xy + far.y * handY, handX, handY).rg, part)) - here) / far;
     vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
     float det = dot(sx, r1) * faceDirection;
     vec3 tilt = seen * handHeight * sign(det) * (slope.x * r1 + slope.y * r2);
     // Skin that is squeezed into a fold, or lies askew under its smooth normal,
     // shows no lines. Elsewhere they get no steeper than 35 degrees.
-    float squeezed = handSpan * handSpan * (dot(dx, dx) + dot(dy, dy)) / max(dot(sx, sx) + dot(sy, sy), 1e-20);
+    float squeezed = handSpan * handSpan * (dot(handX, handX) + dot(handY, handY)) / max(dot(sx, sx) + dot(sy, sy), 1e-20);
     tilt *= min(1.0, 3.0 / squeezed) * smoothstep(0.1, 0.5, abs(det) / max(length(cross(sx, sy)), 1e-20));
     tilt *= min(1.0, 0.7 * abs(det) / max(length(tilt), 1e-12));
     normal = normalize(abs(det) * normal - tilt);
@@ -438,12 +437,16 @@ const fragmentNormal = /* glsl */`
 // Skin may be drawn from both sides, but a hand is closed. Along the outline of
 // a finger its far side lies as deep as its near side and would show through
 // as a row of dark points.
+// Whatever compares neighbouring pixels stays outside the branch. At the wrist
+// one of them is skin of the arm, some graphics cards then find no difference
+// at all, and a normal of no length is black.
 const fragmentColour = /* glsl */`
+vec2 handX = dFdx(vHandSkin.xy), handY = dFdy(vHandSkin.xy);
 if (vHandSkin.z > 0.0) {
 #ifdef DOUBLE_SIDED
   if (!gl_FrontFacing) discard;
 #endif
-  vec2 stain = texture2D(handRelief, vHandSkin.xy).ba * vHandSkin.z;
+  vec2 stain = textureGrad(handRelief, vHandSkin.xy, handX, handY).ba * vHandSkin.z;
   stain.x *= clamp(vHandSkin.w, 0.0, 1.3);
   // Tight skin over a bent knuckle presses the blood away and looks paler.
   float tight = smoothstep(0.8, 0.42, vHandSkin.w);
