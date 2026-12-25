@@ -231,7 +231,7 @@ export function necklineFit(ctx) {
 }
 
 export function crossover(ctx) {
-  const { geometry, inset, belt, neck, shoulder, main, trim } = ctx;
+  const { geometry, inset, belt, neck, shoulder, main, trim, full } = ctx;
   const tip = opening(ctx), knot = fastening(ctx), length = tip - belt;
   const pos = geometry.attributes.position, fromCut = collarLine(ctx);
   const distance = inset.map((_, i) => {
@@ -263,7 +263,8 @@ export function crossover(ctx) {
     const facing = smoothstep(tip - y, -.002, .032 + .010 * smoothstep(abs(d), 0, .036));
     const returnFold = smoothstep(tip - y, -.002, .027);
     const turn = surplice(d), relief = front * free;
-    const gather = gathers(x, h, knot, d) * smoothstep(inset[i], .005, .045);
+    // A full chest draws the tucks flat.
+    const gather = gathers(x, h, knot, d) * smoothstep(inset[i], .005, .045) * (1 - .75 * full);
     const stand = 1 - smoothstep(z - neck.z, .024, .142);
     const rim = facing < 1 ? roll(fromCut(x, y, z)) * (1 - facing) : 0;
     const bias = 1 - .26 * smoothstep(x, -.012, .031);

@@ -127,6 +127,60 @@ function hang(figure, geometry, points, inset, index, crests) {
   });
 }
 
+// Where the finest patches of the mesh have drawn together, many faces would crowd
+// on a millimetre or two and shade as a pit. Draw short edges together to one of
+// their ends, unless a face beside them would turn over.
+function thin(points, faces, index, strength) {
+  const live = new Map(), around = new Map(), a = new Vector3(), b = new Vector3(), way = new Vector3();
+  for (let k = 0; k < index.length; k += 3) {
+    const ids = [index[k], index[k + 1], index[k + 2]];
+    if (ids.every(i => strength[i] < .1)) continue;
+    live.set(k, ids);
+    for (const i of ids) around.set(i, (around.get(i) ?? new Set()).add(k));
+  }
+  const cross = ([p, q, r], out) => out.crossVectors(a.subVectors(points[q], points[p]), b.subVectors(points[r], points[p]));
+  const near = i => new Set([...around.get(i)].flatMap(k => live.get(k)).filter(j => j !== i)), now = new Vector3(), then = new Vector3();
+  function join(from, to) {
+    const ring = near(to), all = [...around.get(from)];
+    if ([...near(from)].filter(j => ring.has(j)).length !== 2) return false;
+    way.setScalar(0);
+    for (const k of new Set([...all, ...around.get(to)])) way.add(cross(live.get(k), now));
+    way.normalize();
+    const kept = all.filter(k => !live.get(k).includes(to)), moved = kept.map(k => live.get(k).map(i => i === from ? to : i));
+    if (moved.some((ids, n) => {
+      const size = cross(ids, now).length(), old = cross(live.get(kept[n]), then).length();
+      return now.dot(way) < .4 * size || old > 1e-6 && now.dot(then) < .7 * size * old;
+    })) return false;
+    for (const k of all) {
+      for (const i of live.get(k)) if (i !== from) around.get(i).delete(k);
+      live.set(k, null);
+    }
+    kept.forEach((k, n) => {
+      live.set(k, moved[n]);
+      for (const i of moved[n]) around.get(i).add(k);
+    });
+    around.delete(from);
+    return true;
+  }
+  for (let pass = 0, again = true; again && pass < 8; pass++) {
+    const edges = [];
+    again = false;
+    for (const ids of live.values()) ids?.forEach((p, n) => {
+      const q = ids[(n + 1) % 3], length = points[p].distanceTo(points[q]);
+      if (length < .004 && strength[p] > .1 && strength[q] > .1) edges.push([length, p, q]);
+    });
+    for (const [, p, q] of edges.sort((x, y) => x[0] - y[0])) {
+      if (around.has(p) && around.has(q) && near(p).has(q) && (join(p, q) || join(q, p))) again = true;
+    }
+  }
+  const out = [];
+  for (let k = 0; k < index.length; k += 3) {
+    const ids = live.get(k);
+    if (ids !== null) for (let j = 0; j < 3; j++) out.push(!ids || ids[j] === index[k + j] ? faces[k + j] : ids[j]);
+  }
+  return out;
+}
+
 // Relax the front of a shirt without moving its seams or sleeves, and let it hang.
 export function drapeFront(figure, geometry, inset) {
   const { position } = geometry.attributes, first = new Map();
@@ -167,6 +221,7 @@ export function drapeFront(figure, geometry, inset) {
   points.forEach((p, i) => p.y += (crests[i].y - p.y) * (1 - smoothstep(inset[i], .035, .08)) * (1 - smoothstep(crests[i].y, hem + .1, hem + .16)));
   hang(figure, geometry, points, inset, index, crests);
   own.forEach((from, i) => position.setXYZ(i, ...points[from].toArray()));
+  geometry.setIndex(thin(points, geometry.index.array, index, strength));
   geometry.computeVertexNormals();
 }
 

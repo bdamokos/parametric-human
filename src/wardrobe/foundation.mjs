@@ -176,5 +176,5 @@ export function foundation({ figure, body, belt, shoulder, spec }) {
   }
   const pit = span - .119 - heavy * .012 + (tailored ? .023 : shaped ? .018 : 0);
   const mid = (section(pit).front - section(pit).back) * .5;
-  return { panel, section, pit, mid, heavy, span, ease, half: PI / 2 };
+  return { panel, section, pit, mid, heavy, span, ease, full, half: PI / 2 };
 }

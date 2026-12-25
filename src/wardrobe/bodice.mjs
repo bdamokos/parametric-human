@@ -119,7 +119,9 @@ export function* bodice(ctx, cover) {
   const { vertex, indices, finish, inset } = patternMesh();
   const { waist: hem, collar, depth } = yield* seams(ctx, cover);
   yield;
-  const { panel, section, pit, heavy, span, mid } = foundation(ctx);
+  const { panel, section, pit, heavy, span, mid, full } = foundation(ctx);
+  // From a full chest the cloth goes straight down to a raised belt, too.
+  const loose = .062 + (ctx.spec.waistRise ? .055 * full : 0);
   const fine = !simple && !level, up = fine ? 24 : 12;
   const across = (ctx.spec.waistRise ? 3 : 2) * (fine ? 16 : 8);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
@@ -154,7 +156,7 @@ export function* bodice(ctx, cover) {
   for (const course of rows.reverse()) {
     const next = [];
     for (const { a, d, x, z } of course) {
-      const h = pit - d, free = smoothstep(h, .001, .062);
+      const h = pit - d, free = smoothstep(h, .001, loose);
       // The arm presses the side of the chest flat below the armhole.
       const press = .005 * (1 - smoothstep(d, .01, .10)) * sin(a) ** 4;
       const p = new Vector3(x - Math.sign(x) * press, h + belt, z);
@@ -264,7 +266,7 @@ export function* bodice(ctx, cover) {
   yield;
   const shell = finish(belt + pit, level, ctx.spec.waistRise);
   if (!ctx.spec.raglan) shell.seam = setInSeam(shell.geometry, armholes, sleeveStart);
-  return { ...shell, depth };
+  return { ...shell, depth, full };
 }
 
 // The armhole is shared by the sleeve and yoke. Cut the seam into the
