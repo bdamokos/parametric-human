@@ -191,11 +191,14 @@ function pen({ skin, scale, spec }) {
   if (part.type !== 'cylinder' || part.radius > .012 || Math.abs(offset) > part.height / 2)
     throw RangeError('Writing requires a slender shaft');
   const four = spec.style === 'quadrupod';
+  // Four fingers start close to where they end. Then the first fit settles
+  // with all of them on the barrel. From farther off it stops with the ring
+  // finger just short, and rounding decides which way the search closes it.
   const values = anglesOf(model, {
-    thumb: { abduct: 14, flex: 7, roll: 23, mcp: 13, ip: 7 },
+    thumb: four ? { abduct: 16, flex: 17, roll: 21, mcp: 18, ip: 10 } : { abduct: 14, flex: 7, roll: 23, mcp: 13, ip: 7 },
     index: four ? { mcp: 47, pip: 46, dip: 6, spread: -2 } : { mcp: 49, pip: 44, dip: 5, spread: 2 },
     middle: four ? { mcp: 52, pip: 50, dip: 10, spread: 1 } : { mcp: 52, pip: 67, dip: 25, spread: 3 },
-    ring: four ? { mcp: 62, pip: 84, dip: 36, spread: 2, cup: 5 } : { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
+    ring: four ? { mcp: 58, pip: 62, dip: 50, spread: 2, cup: 5 } : { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
     pinky: { mcp: 58, pip: 96, dip: 55, spread: 0, cup: 14 },
   });
   poseSkin(skin, values);
@@ -219,9 +222,15 @@ function pen({ skin, scale, spec }) {
   const turn = basis(y.clone().cross(along).normalize(), y).invert();
   const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(mid.applyQuaternion(turn), -scale);
   wrist.y += offset;
-  const point = new Vector3(0, (part.center?.[1] ?? 0) + offset - (four ? .002 : .005), 0);
+  const retreat = new Vector3();
+  if (four) {
+    // The thumb closes opposite the index and middle finger by itself.
+    // Pulled lower down the barrel it bends back at both joints.
+    return { wrist, turn, values, held: [0, 1, 2, 3], retreat };
+  }
+  const point = new Vector3(0, (part.center?.[1] ?? 0) + offset - .005, 0);
   const spots = [{ place: 'thumb.pad', point, normal: new Vector3(0, 1, 0), slide: .29 }];
-  return { wrist, turn, values, spots, held: four ? [0, 1, 2, 3] : [0, 1, 2], retreat: new Vector3() };
+  return { wrist, turn, values, spots, held: [0, 1, 2], retreat };
 }
 
 function tripod({ skin, scale, side, spec }, fitted = false) {
