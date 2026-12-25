@@ -1095,7 +1095,9 @@ export default {
       "FIXTURES",
       "planFixture",
       "PHYSIO_GESTURES",
-      "planGesture"
+      "planGesture",
+      "planDoor",
+      "evaluateDoor"
     ],
     "./node": [
       "parseGLB",
@@ -1296,6 +1298,22 @@ export default {
     "./solvers/gestures-physio": [
       "PHYSIO_GESTURES",
       "planGesture"
+    ],
+    "./solvers/doors": [
+      "planDoor",
+      "evaluateDoor"
+    ],
+    "./props/doors": [
+      "LEVER",
+      "KNOB",
+      "PULL_BAR",
+      "PUSH_PLATE",
+      "readDoor",
+      "signsOf",
+      "leafIn",
+      "handleIn",
+      "doorAt",
+      "createDoor"
     ],
     "./examples/jewellery": [
       "jewellery"

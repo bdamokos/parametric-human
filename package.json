@@ -63,6 +63,8 @@
     "./solvers/garment-motion": "./src/solvers/garment-motion.mjs",
     "./solvers/fixtures": "./src/solvers/fixtures.mjs",
     "./solvers/gestures-physio": "./src/solvers/gestures-physio.mjs",
+    "./solvers/doors": "./src/solvers/doors.mjs",
+    "./props/doors": "./src/props/doors.mjs",
     "./examples/jewellery": "./examples/plugins/jewellery.mjs",
     "./population": "./src/population/index.mjs",
     "./population/countries": "./src/population/countries.mjs",

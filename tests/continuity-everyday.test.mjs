@@ -5,6 +5,7 @@ import test from 'node:test';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createIdleLife } from 'parametric-human/solvers';
+import { evaluateDoor, planDoor } from 'parametric-human/solvers/doors';
 import { planFixture } from 'parametric-human/solvers/fixtures';
 import { PHYSIO_GESTURES, planGesture } from 'parametric-human/solvers/gestures-physio';
 import { daily, posing, smooth, touching } from './support/continuity.mjs';
@@ -29,5 +30,14 @@ test('idle life at a fixture is continuous', options, () => dressed((human, pose
   for (const fixture of ['toilet', 'basin']) {
     const { pose } = planFixture(human, { fixture });
     smooth(fixture, posed(t => human.setPose(life.sample(t, { pose }).pose)), { to: 2, step: 1 / 10, ...daily });
+  }
+}));
+
+test('a way through a door is continuous for the person and the leaf', options, () => dressed((human, posed) => {
+  for (const [opens, type] of [['push', 'lever'], ['pull', 'pull_bar']]) {
+    const plan = planDoor(human, { door: { opens, handle: { type } }, start: { distance: 1.5 } });
+    let door;
+    const read = posed(t => { door = evaluateDoor(human, plan, t); });
+    smooth(opens, t => ({ ...read(t), leaf: door.angle, handle: door.handle }), { to: plan.duration, step: 1 / 20, ...touching, fastest: 200 });
   }
 }));
