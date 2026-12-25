@@ -4,6 +4,9 @@ import { Vector3 } from 'three';
 import { archOf, axesOf } from './arrange.mjs';
 
 const MM = .001;
+// How far the points between two teeth reach down in the bases, in heights of the
+// crown, for back and for front teeth, and how far they reach here.
+const DART = [.26, .46], PLUMP = [.20, .33];
 export const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -14,10 +17,11 @@ export const zoneAt = (uv, i) => (((1 - uv.getY(i)) % .5) - .002) / .496;
 
 /**
  * Move `points` (flat, fitted bind space) with the crowns. `upper(i)` tells the
- * jaw of a vertex and `recession` how far age has drawn the margin back, in mm.
+ * jaw of a vertex, `recession` how far age has drawn the margin back, in mm, and
+ * `years` the share of the years that wear teeth.
  * Returns how much of a ridge each vertex has become.
  */
-export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, tilt }) {
+export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, years, tilt }) {
   const axes = axesOf(tilt), { up } = axes, ridge = new Float32Array(uv.count), p = new Vector3(), a = new Vector3(), b = new Vector3();
   for (const jaw of [1, -1]) {
     const own = crowns.filter(crown => crown.jaw === jaw), arch = archOf(own, axes);
@@ -42,22 +46,34 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
         const near = 1 - smooth(1, beside && gone.has(beside.number) ? 1.2 : 1.4, Math.abs(x)), w = near * smooth(.27, .36, zone) * (1 - smooth(.58, .66, zone));
         const u = Math.max(-1, Math.min(1, (.5 - zone) / .13)), front = crown.number % 10 < 4;
         const half = crown.depth * (front ? .40 : .36), across = Math.sin(.5 * Math.PI * u) * half - (front ? .12 : 0) * crown.depth;
-        const height = crown.height / 2 + (.5 - .7 * Math.min(1, x * x) + 3.4 * (1 - Math.cos(.5 * Math.PI * u))) * MM;
+        // It closes a little below the neck, with a dip in the middle.
+        const crest = crown.height / 2 - (1.6 + 1.1 * Math.min(1, x * x)) * MM, height = crest + 3.4 * (1 - Math.cos(.5 * Math.PI * u)) * MM;
         a.copy(crown.centre).addScaledVector(crown.along, side).addScaledVector(crown.out, across).addScaledVector(crown.up, height);
         p.lerp(a, w);
         // No papilla is left on the side of the palate or the tongue either.
-        const low = crown.height / 2 + .5 * MM - a.copy(p).sub(crown.centre).dot(crown.up);
+        const low = crest - a.copy(p).sub(crown.centre).dot(crown.up);
         if (zone > .52 && low > 0) p.addScaledVector(crown.up, near * low);
         ridge[i] = Math.max(ridge[i], w);
       }
       const margin = smooth(.30, .42, zone) * (1 - smooth(.56, .64, zone));
       a.copy(p).applyMatrix4(before.matrix).sub(p);
       b.copy(p).applyMatrix4(after.matrix).sub(p);
-      const apart = a.distanceTo(b) / MM;
+      const offset = b.clone().sub(a), apart = Math.max(0, offset.dot(arch.direction((before.at + after.at) / 2)) / MM), aside = offset.length() / MM - apart;
       p.addScaledVector(a.lerp(b, t), hold);
-      // A papilla that no longer reaches a contact is low and blunt.
-      const middle = 1 - (2 * share - 1) ** 2;
-      p.addScaledVector(up, jaw * MM * margin * (recession + Math.min(2.6, .75 * apart) * middle ** 2));
+      if (before !== after) {
+        // Where the margin runs: 0 at the middle of a tooth, 1 where two teeth meet.
+        const meet = before.crown.width / (before.crown.width + after.crown.width), near = share < meet ? before : after;
+        const g = share < meet ? share / meet : (1 - share) / (1 - meet), front = near.crown.number % 10 < 4 ? 1 : 0;
+        const tall = before.crown.height * (1 - share) + after.crown.height * share;
+        // A rounded arch over the neck and a short, blunt point. It gets lower with
+        // the years, and between teeth that stand apart it is a broad, low bridge.
+        const reach = PLUMP[front] * (1 - .55 * years) / (1 + .8 * apart), arc = .5 - .5 * Math.cos(Math.PI * g ** 1.15);
+        const rise = tall * (DART[front] * g ** 2.8 - reach * arc) + MM * (recession + Math.min(1.2, .4 * aside) * g * g), own = margin * (1 - ridge[i]);
+        p.addScaledVector(up, jaw * own * rise);
+        // It is as thick as the gum beside it.
+        const swell = smooth(.34, .43, zone) * (1 - smooth(.46, .5, zone)) - .6 * smooth(.5, .54, zone) * (1 - smooth(.57, .62, zone));
+        p.addScaledVector(near.crown.out, (1 - ridge[i]) * swell * .7 * MM * g ** 2);
+      }
       p.toArray(points, 3 * i);
     }
   }
