@@ -7,19 +7,27 @@ const smooth = (x, a, b) => {
   return t * t * (3 - 2 * t);
 };
 
-// One eye with another pigment. A sector keeps to the fibres of the stroma: a
-// bright fibre at the edge stays with one side and the gap beside it goes to the
-// other, so the border frays as it does in life. `sector.at` counts clockwise
+// Fibres run along the radius, so which side one belongs to hangs on its angle and
+// hardly on how far out it is: near the border the two colours lie side by side in
+// strands, and some strands change colour on their way out.
+const strands = [[23, 1.9, 4, .8, .10], [41, 1.6, 7, -1.6, .08], [89, 1.3, 13, 1.9, .06]];
+const fibres = (a, r) => strands.reduce((sum, [n, bend, m, drift, size]) => sum + size * sin(n * a + bend * sin(m * a) + drift * r), 0);
+
+// One eye with another pigment. A sector keeps to the fibres of the stroma, so its
+// border frays as it does in life. `sector.at` counts clockwise
 // from the top, as seen by whoever faces the figure.
 const head = /* glsl */`
 uniform vec3 irisOtherTone, irisOtherPigment;
 uniform vec4 irisOther; // the eye, the middle and half the width of the sector, and 1 for a whole iris
+float irisFibres( float a, float r ) {
+  return ${strands.map(([n, bend, m, drift, size]) => `${size.toFixed(2)} * sin( ${n}.0 * a + ${bend.toFixed(1)} * sin( ${m}.0 * a ) + ${drift.toFixed(1)} * r )`).join(' + ')};
+}
 `;
 const iris = /* glsl */`
 if ( float( eyeSide ) == irisOther.x ) {
   float away = abs( mod( around - irisOther.y + 3.14159265, 6.2831853 ) - 3.14159265 );
-  float fray = 0.55 * ( stroma.r - 0.45 ) + 0.07 * sin( 5.0 * across + 2.0 * irisOther.y ) + 0.05 * sin( 13.0 * across );
-  float share = max( irisOther.w, 1.0 - smoothstep( - 0.07, 0.07, away - irisOther.z + fray ) );
+  float fray = irisFibres( around, across ) + 0.22 * ( stroma.r - 0.45 );
+  float share = max( irisOther.w, 1.0 - smoothstep( - 0.17, 0.17, away - irisOther.z + fray ) );
   float gain = mix( 1.65, 2.35, smoothstep( 0.012, 0.065, dot( irisOtherTone, vec3( 0.2126, 0.7152, 0.0722 ) ) ) );
   eyeIrisColor = mix( eyeIrisColor, mix( irisOtherTone, irisOtherPigment, stroma.g ) * stroma.r * gain, share );
 }
@@ -36,8 +44,8 @@ export function otherIris({ eye, irisHex, sector }) {
     key: () => [eye, irisHex, middle, half].join(),
     iris(side, { around, across, light, brown }, color) {
       if (side !== mine) return;
-      const turn = (around - middle) / (2 * PI) + .5, away = abs(turn - floor(turn) - .5) * 2 * PI, fray = .55 * (light - .45) + .07 * sin(5 * across + 2 * middle) + .05 * sin(13 * across);
-      const share = sector ? 1 - smooth(away - half + fray, -.07, .07) : 1;
+      const turn = (around - middle) / (2 * PI) + .5, away = abs(turn - floor(turn) - .5) * 2 * PI, fray = fibres(around, across) + .22 * (light - .45);
+      const share = sector ? 1 - smooth(away - half + fray, -.17, .17) : 1;
       for (let c = 0; c < 3; c++) color[c] += share * ((tones[0][c] + brown * (tones[1][c] - tones[0][c])) * light * gain - color[c]);
     },
   };
