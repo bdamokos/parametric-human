@@ -330,23 +330,30 @@ varying float vHandPart;
 `;
 const fragmentNormal = /* glsl */`
 #ifndef FLAT_SHADED
-if (vHandSkin.z > 0.0) {
-  vec2 dx = dFdx(vHandSkin.xy), dy = dFdy(vHandSkin.xy), part = vec2(vHandSkin.w, 1.0) * vHandSkin.z;
-  float here = dot(texture2D(handRelief, vHandSkin.xy).rg, part);
-  vec2 slope = vec2(dot(texture2D(handRelief, vHandSkin.xy + dx).rg, part), dot(texture2D(handRelief, vHandSkin.xy + dy).rg, part)) - here;
-  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-  float det = dot(sx, r1) * faceDirection;
-  normal = normalize(abs(det) * normal - handHeight * sign(det) * (slope.x * r1 + slope.y * r2));
+{
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+  if (vHandSkin.z > 0.0) {
+    vec2 part = vec2(vHandSkin.w, 1.0) * vHandSkin.z;
+    float here = dot(textureGrad(handRelief, vHandSkin.xy, handX, handY).rg, part);
+    vec2 slope = vec2(dot(textureGrad(handRelief, vHandSkin.xy + handX, handX, handY).rg, part), dot(textureGrad(handRelief, vHandSkin.xy + handY, handX, handY).rg, part)) - here;
+    vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+    float det = dot(sx, r1) * faceDirection;
+    normal = normalize(abs(det) * normal - handHeight * sign(det) * (slope.x * r1 + slope.y * r2));
+  }
 }
 #endif
 `;
 // The skin is drawn from both sides, but a hand is closed. Along the outline of
 // a finger its far side lies as deep as its near side and would show through
 // as a row of dark points.
+// Whatever compares neighbouring pixels stays outside the branch. At the wrist
+// one of them is skin of the arm, some graphics cards then find no difference
+// at all, and a normal of no length is black.
 const fragmentColour = /* glsl */`
+vec2 handX = dFdx(vHandSkin.xy), handY = dFdy(vHandSkin.xy);
 if (vHandSkin.z > 0.0) {
   if (!gl_FrontFacing) discard;
-  vec2 stain = texture2D(handRelief, vHandSkin.xy).ba * vHandSkin.z;
+  vec2 stain = textureGrad(handRelief, vHandSkin.xy, handX, handY).ba * vHandSkin.z;
   stain.x *= clamp(vHandSkin.w, 0.0, 1.3);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.5, 0.45), stain.x) * mix(vec3(1.0), vec3(1.05, 0.84, 0.82), stain.y);
 }
