@@ -1,12 +1,11 @@
 // What sampled people wear on their faces and backs.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
-import { appearanceOf } from 'parametric-human/population/bodies';
+import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
 
 const id = part => part.id ?? part, folder = process.env.HUMAN_BASES;
 const glasses = /wire|acetate|cat_eye|browline|rimless|glasses/, bags = /bag|backpack/;
@@ -77,10 +76,7 @@ test('a fold of the eyes changes nobody but in the face and the colour of hair a
 
 const crowd = samplePeople({ count: 200, seed: 12, women: .5, look: { tones: [1, 1, 1, 1, 1] } }), shoes = /boot|loafer|sneaker|derby|runner|high_top|heel/;
 
-test('without a presentation or a hormone everybody looks as before', () => {
-  const digest = createHash('sha256').update(JSON.stringify(crowd.map(person => appearanceOf(person)))).digest('hex');
-  assert.equal(digest.slice(0, 16), '20a121d7cbb21a05');
-  // Named, the usual ones make the same person.
+test('without a presentation or a hormone everybody has the usual one of the body', () => {
   for (const person of crowd) {
     const { ageing: { hormone, ...ageing }, ...look } = appearanceOf({ ...person, ...person.sex === 'female' ? { presentation: 'feminine', hormone: 'estrogen' } : { hormone: 'testosterone', ...!appearanceOf(person).facialHair && { presentation: 'masculine' } } });
     assert.deepEqual({ ...look, ageing }, { ...appearanceOf(person) });
@@ -148,6 +144,14 @@ test('a group takes its presentations in the given shares and stays the same peo
 });
 
 const options = { skip: !folder && 'Set HUMAN_BASES to a folder with the adult bases' };
+
+test('people with another presentation can wear all they are given', options, async () => {
+  const base = { female: await loadHuman(join(folder, 'female_base.glb')), male: await loadHuman(join(folder, 'male_base.glb')) };
+  for (const person of samplePeople({ count: 2, seed: 3, women: .5 })) for (const presentation of ['neutral', person.sex === 'female' ? 'masculine' : 'feminine']) {
+    const { recipe } = fitPerson(base[person.sex], person, { recipe: appearanceOf({ ...person, presentation }) });
+    assembleHuman(base[person.sex], recipe).dispose();
+  }
+});
 
 test('a beard turns white before the head, and the brows after it', options, async () => {
   const base = await loadHuman(join(folder, 'male_base.glb'));

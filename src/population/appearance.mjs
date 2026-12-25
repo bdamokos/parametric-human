@@ -132,12 +132,11 @@ function facialHairOf(age, random) {
   return wears ? style : null;
 }
 
-// A cut for clothes on a body they are not usually worn on. Shoes have none.
-const CUTS = { feminine: 'fitted', masculine: 'straight' }, CLOTHES = ['top', 'bottom', 'outerwear'];
+// Clothes on a body they are not usually worn on come in the cut of the presentation.
+const CUTS = { feminine: 'fitted', masculine: 'straight' };
 function cutTo(cut, part) {
-  const worn = typeof part === 'string' ? { id: part } : part;
-  const cuts = library.wardrobe.has(worn.id) && library.wardrobe.get(worn.id).slots.some(slot => CLOTHES.includes(slot));
-  return cuts && !('cut' in worn) ? { ...worn, cut } : part;
+  const worn = typeof part === 'string' ? { id: part } : part, { wardrobe } = library;
+  return wardrobe.has(worn.id) && wardrobe.get(worn.id).options.includes('cut') && !('cut' in worn) ? { ...worn, cut } : part;
 }
 
 // Most people who part their hair do it on the left. A rough estimate.
