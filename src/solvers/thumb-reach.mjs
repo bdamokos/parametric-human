@@ -96,7 +96,8 @@ export function reachThumb(model, { target, normal, home, support, tap = 'pad' }
         column.subVectors(p, model.hinges[c.hinge].p).cross(c.line).negate();
         for (let a = 0; a < 3; a++) rows[i][n + a] = rows[n + a][i] = 20 * column.getComponent(a);
       });
-      hold(level[0], 0, LEVEL);
+      // The edge of a nail that leads lies level, or one corner would touch first.
+      hold(level[0], 0, leads ? HOLD : LEVEL);
       hold(level[1], -Math.sin(tilt), HOLD);
       for (let a = 0; a < 3; a++) {
         rows[n + a][n + a] = -SLACK;
