@@ -101,6 +101,15 @@ test('there is no body under the clothes, and no way to take them off', { skip: 
       const k = mesh.morphTargetDictionary?.swaddled;
       if (k !== undefined) assert.equal(mesh.morphTargetInfluences[k], outfit === 'swaddle' ? 1 : 0);
     }
+    // Bent fingers must not come through the blanket.
+    if (outfit === 'swaddle') {
+      figure.root.updateMatrixWorld(true);
+      const wrists = ['l', 'r'].map(side => at(figure.bones['hand_' + side])), low = at(figure.bones.spine_03).y, p = new Vector3();
+      for (const mesh of figure.lod.flat().filter(({ name }) => /_body$/.test(name))) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+        if (p.y < low) assert.ok(Math.min(...wrists.map(wrist => wrist.distanceTo(p))) < .002, mesh.name + ' ' + i);
+      }
+    }
     figure.dispose();
   }
 });

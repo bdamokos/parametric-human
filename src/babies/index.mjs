@@ -103,6 +103,8 @@ function* assemblingBaby(base, baby = {}, options = {}) {
       if (morphTargetDictionary?.[target] !== undefined) morphTargetInfluences[morphTargetDictionary[target]] = weight;
     }
   }
+  // Bent fingers would spread the tucked skin again, so the hands go in whole.
+  if (meta.outfitTargets?.[outfit]) for (const side of 'lr') figure.bones['hand_' + side].scale.setScalar(.001);
   const simple = !figure.atLeast('cloth', 'woven'), resources = [], materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
     if (mesh.material.name === hairName) mesh.material.color.set(figure.skinHex).multiply(downy);
