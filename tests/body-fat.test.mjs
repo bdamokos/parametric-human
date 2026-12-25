@@ -109,7 +109,7 @@ for (const file of folder ? await readdir(folder) : []) {
       return most;
     };
     const hangs = under(shaped({ bodyFat: { loose_arms: 1 } }).points) - under(points);
-    assert.ok(hangs > .03 && hangs < .055, 'arm ' + hangs);
+    assert.ok(hangs > .013 && hangs < .027, 'arm ' + hangs);
     const { hip } = own, belly = shaped({ bodyFat: { belly_fold: 1 } }).points;
     let sinks = 0, out = 0;
     for (let i = 0; i < points.length; i += 3) if (abs(points[i]) < .04 && abs(points[i + 1] - hip[1]) < .1 && points[i + 2] > hip[2]) sinks = max(sinks, points[i + 1] - belly[i + 1]), out = max(out, belly[i + 2] - points[i + 2]);

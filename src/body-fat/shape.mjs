@@ -2,6 +2,7 @@
 // space round the body, in the units of steps.mjs.
 import { Float32BufferAttribute, MathUtils } from 'three';
 import { CLOTHED } from '../garment.mjs';
+import { drape, keepDrape, rise, wide } from './apron.mjs';
 import { addShape, jointPlaces, pointsNow, skinMeshes } from '../shared/body-shape.mjs';
 import { landmarksOf, solidOf } from './landmarks.mjs';
 import { X, Y, Z, aside, before, behind, bell, chain, dome, holds, trunk } from './steps.mjs';
@@ -76,9 +77,8 @@ function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male 
 function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotch, throat, arm }, clothed) {
   const steps = [];
   if (apron) {
-    // The groin rises from the middle to the hip bones, and the apron with it.
-    const rise = u => .42 * max(0, u - .03), wide = u => 1 - smoothstep(u, .08, .24), skin = u => front - 2.4 * max(0, u - .06) ** 2;
-    if (clothed) steps.push([Z, (u, v, w) => .033 * apron * bell(v, .015 + rise(u), .20, .23) * wide(u) * before(w)]);
+    const over = drape(apron, crotch), skin = u => front - 2.4 * max(0, u - .06) ** 2;
+    if (clothed) steps.push([Z, (u, v, w) => over(u, v) * before(w)]);
     else steps.push(
       // The whole lower belly slopes forward from the navel down.
       [Z, (u, v, w) => .030 * apron * bell(v, .035 + rise(u), .10, .21) * wide(u) * before(w)],
@@ -98,11 +98,11 @@ function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotc
     );
   }
   if (arms) {
-    // A thin curtain below the arm, deepest nearer to the armpit than to the elbow.
+    // A thin low fold below the arm, which grows slowly from the armpit and ends before the elbow.
     const { from, along, long, out, across, thick } = arm, dot = (a, u, v, w) => a[0] * (u - from[0]) + a[1] * (v - from[1]) + a[2] * (w - from[2]);
     // Even along its lower edge, which must not follow where the points of the mesh happen to lie.
-    const thin = c => 1 - smoothstep(Math.abs(c), (clothed ? .4 : .25) * thick, (clothed ? 1.5 : .95) * thick);
-    steps.push([out, (u, v, w, held) => held.arm && .050 * arms * bell(dot(along, u, v, w) / long, .47, .42, .47) * smoothstep(dot(out, u, v, w), -.5 * thick, .6 * thick) * thin(dot(across, u, v, w)) * smoothstep(held.arm, .3, 1)]);
+    const thin = c => 1 - smoothstep(abs(c), (clothed ? .3 : .12) * thick, (clothed ? 1.1 : .62) * thick);
+    steps.push([out, (u, v, w, held) => held.arm && .020 * arms * bell(dot(along, u, v, w) / long, .50, .48, .36) * smoothstep(dot(out, u, v, w), -.5 * thick, .6 * thick) * thin(dot(across, u, v, w)) * smoothstep(held.arm, .3, 1)]);
   }
   return steps;
 }
@@ -149,6 +149,7 @@ export function* shapeBodyFat({ root, bones, meshes }, meta, identity, name, { f
     return (i, x, y, z, out) => move(x, y, z, out, held(i));
   }, own);
   if (dressed && (slack.belly_fold || slack.loose_arms)) {
+    if (slack.belly_fold) keepDrape(root, slack.belly_fold, marks);
     const drawn = chain([...steps, ...looseSkin(slack, marks, true)], marks), skin = [0, 0, 0], cloth = [0, 0, 0];
     for (const mesh of skinMeshes(meshes).all) {
       const from = pointsNow(mesh, identity), way = new Float32Array(from.length), held = holds(mesh);
