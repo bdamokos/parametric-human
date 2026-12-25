@@ -118,29 +118,35 @@ function patch(seeds, seed, strength, { melanin, blood }) {
   }
   return {
     point: chief.point, n: FRONT, spots, white: true, large: strength > .3,
-    paint(p, n, out, near, texel = 0) {
+    paint(p, n, out, close, texel = 0) {
+      let near = -Infinity;
+      for (const i of close ?? spots.keys()) near = max(near, 1000 * (spots[i][3] - hypot(p[0] - spots[i][0], p[1] - spots[i][1], p[2] - spots[i][2])));
+      if (near < -12) return;
       const mm = (size, more, wide = 0) => cloud((1000 * p[0] + wide) / size, 1000 * p[1] / size, 1000 * p[2] / size, seed + more), rough = (size, more) => .67 * mm(size, more) + .33 * mm(.45 * size, more + 1);
       const a = p[0] + .0042 * mm(15, 0) + .0009 * mm(4, 1), b = p[1] + .0042 * mm(15, 0, 135) + .0009 * mm(4, 1, 36);
       // Spots that meet flow into each other, and the border wanders by itself.
       let sum = 0;
       const test = i => { sum += exp((1000 * (spots[i][3] - hypot(a - spots[i][0], b - spots[i][1], p[2] - spots[i][2])) - BAND) / FLOW); };
-      if (near) near.forEach(test); else for (let i = 0; i < spots.length; i++) test(i);
+      if (close) close.forEach(test); else for (let i = 0; i < spots.length; i++) test(i);
       const inner = FLOW * log(sum);
       if (!(inner > -2 - BAND)) return;
       const deep = inner + 1.7 * mm(6, 2) + .7 * min(1, .8 / texel) * mm(2.3, 3), blur = max(.35, .75 * texel);
       // The border is crisp in some places. In others half of the pigment is gone in a band
       // outside it, which frays and ends in small drops.
-      const loose = smooth(.0, .45, mm(26, 4) + .15), far = deep + 1.6 * mm(3.1, 10);
-      const band = loose * (.4 + .12 * mm(5, 11)) * smooth(-4.6, -3.6 + texel, far), drops = .8 * loose * smooth(.3, .3 + .5 * max(1, texel), mm(1.9, 12)) * smooth(-6.5, -3.5, deep);
-      let all = max(smooth(-blur, blur, deep), band, drops);
+      let all = smooth(-blur, blur, deep);
+      if (all < 1) {
+        const loose = smooth(0, .45, mm(26, 4) + .15), band = loose && loose * (.4 + .12 * mm(5, 11)) * smooth(-4.6, -3.6 + texel, deep + 1.6 * mm(3.1, 10)), drops = loose && .8 * loose * smooth(.3, .3 + .5 * max(1, texel), mm(1.9, 12)) * smooth(-6.5, -3.5, deep);
+        all = max(all, band, drops);
+        // The skin along a crisp border is often a little darker.
+        out[0] += .12 * melanin * (1 - all) * (1 - loose) * exp(-((min(0, deep) / 1.8) ** 2)) * (.6 + .8 * mm(12, 7));
+      }
+      if (!all) return;
       let kept = 0;
       for (const [x, y, z, r, brown] of back) {
-        if (abs(p[1] - y) > .004) continue;
-        kept = max(kept, brown * smooth(1.35 * max(r, .6 * texel), .6 * r, 1000 * hypot(p[0] - x, p[1] - y, .5 * (p[2] - z)) + .35 * mm(1.1, 5)));
+        const far = abs(p[1] - y) < .004 ? 1000 * hypot(p[0] - x, p[1] - y, .5 * (p[2] - z)) : 9;
+        if (far < 4) kept = max(kept, brown * smooth(1.35 * max(r, .6 * texel), .6 * r, far + .35 * mm(1.1, 5)));
       }
       all *= 1 - kept;
-      // The skin along a crisp border is often a little darker.
-      out[0] += .12 * melanin * (1 - all) * (1 - loose) * exp(-((min(0, deep) / 1.8) ** 2)) * (.6 + .8 * mm(12, 7));
       out[0] = lerp(out[0], bare * (1 + .5 * rough(9, 9)) - melanin, all);
       out[1] = lerp(out[1], pale + .16 * rough(10, 8) + .05 * mm(1.7, 13) - blood, all);
       out[6] = max(out[6], all);

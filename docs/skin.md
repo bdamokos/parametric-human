@@ -110,7 +110,7 @@ const human = assembleHuman(base, {
 | `surgical_scar` | 70 mm | Thin line of a closed cut, sometimes with the dots of its stitches |
 | `wide_scar` | 34 mm | Wound that healed open: broad, thin and shiny |
 | `burn_scar` | 80 mm | Mottled, tight skin with ridges |
-| `keloid` | 34 mm | Raised, shining scar tissue that has grown out over the wound in lobes |
+| `keloid` | 34 mm | Raised scar tissue that has grown out over the wound: a rope along a cut, two ends with a bridge, or claws at both ends. The seed decides which |
 | `bcg_scar` | 9 mm | Vaccination against tuberculosis: a small broken ring of sunken lobes round a pale, creased middle. Pinkish brown or paler than the skin |
 | `bcg_multipuncture_scar` | 34 mm | The same vaccine from a stamp of nine needles, pressed twice: up to 18 pale dots in two squares |
 | `smallpox_scar` | 12 mm | Vaccination against smallpox: round and sunken, with a pitted floor, an uneven edge and folds that run in from the skin around it |
@@ -143,7 +143,7 @@ In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `u
 
 ### Conditions
 
-Conditions spread over the places where they are common. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` on the face, neck, hands, arms and legs, where brows, lashes and beard turn white too, `stretch_marks` on hips, thighs, flanks and upper arms.
+Conditions spread over the places where they are common. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` on the face, neck, hands, arms and legs, with crisp and half-pigmented borders and islands of colour round the hairs, where brows, lashes and beard turn white too, `stretch_marks` on hips, thighs, flanks and upper arms.
 
 All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
