@@ -25,11 +25,11 @@ Pass a style ID or `{ id, color }`. Without a `color`, the beard has the colour 
 
 | `id` | Look | Triangles at LOD0 / LOD1 |
 |---|---|---|
-| `trim` | Close trimmed beard, sideburns and moustache | 30,100 / 7,100 |
-| `stubble` | A few days of short growth over the jaw, chin, upper lip and upper neck, fading out on the cheeks | 24,100 / 8,300 |
-| `moustache` | Natural moustache, parted under the nose and combed outwards | 9,200 / 1,200 |
-| `goatee` | Moustache joined to a chin beard, with clean cheeks | 35,500 / 4,300 |
-| `full_beard` | Medium-length beard with sideburns, longest at the chin | 58,500 / 8,100 |
+| `trim` | Close trimmed beard, sideburns and moustache | 41,200 / 13,400 |
+| `stubble` | A few days of short growth over the jaw, chin, upper lip and upper neck, fading out on the cheeks | 27,400 / 9,300 |
+| `moustache` | Natural moustache, parted under the nose and combed outwards | 10,400 / 1,500 |
+| `goatee` | Moustache joined to a chin beard, with clean cheeks | 33,000 / 4,300 |
+| `full_beard` | Medium-length beard with sideburns, longest at the chin | 57,700 / 9,600 |
 
 Counts are for the male base. `library.facialHair.ids()` lists the styles, and `library.facialHair.register(id, part)` adds one of your own. Vertex colours vary by strand and darken the roots.
 
@@ -37,7 +37,7 @@ Counts are for the male base. `library.facialHair.ids()` lists the styles, and `
 
 Each entry in `profiles` in [`facial-hair.mjs`](../src/facial-hair.mjs) sets a style's strand shape, density and `grow()` function, which returns the length, comb direction and edge falloff at a point on the skin. It uses millimetres from the midpoint between the eyes. Roots are spread by triangle area at the first pose, after studio subdivision.
 
-`trim` and `stubble` are solid tapered strands. The fuller styles use narrow cards that each carry a tuft of fine, curled fibres from a procedural texture, with sparser and shorter tufts towards the edge. Except for `trim`, the outline, density and growth direction vary between the two sides of the face.
+`stubble` is made of solid tapered strands. The other styles use narrow cards that each carry a tuft of fine, curled fibres from a procedural texture, with sparser and shorter tufts towards the edge. With age, single fibres of the texture turn white. The outline, density and growth direction vary between the two sides of the face.
 
 `human.setPose()` rebuilds each strand in head space from its root’s coordinates on the posed skin triangle. After direct bone edits, update the world matrices and call `human.plugins.get('facial-hair').afterPose()`.
 

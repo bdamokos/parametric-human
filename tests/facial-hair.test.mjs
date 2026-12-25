@@ -64,15 +64,15 @@ test('every style of the library is listed, builds and takes the colour of the h
   }
 });
 
-// Locate roots independently on the visible skin. A strip starts at one
-// vertex at LOD0, or at the midpoint of the triangle's base at LOD1.
+// Locate roots independently on the visible skin. A tuft starts midway between
+// its first two vertices.
 function attachments(human, lod) {
   const mesh = beard(human.lod[lod]), body = skin(human.lod[lod]);
   const eyes = human.bones.eye_l.getWorldPosition(new Vector3()).lerp(human.bones.eye_r.getWorldPosition(new Vector3()), .5);
   const samples = [[11, -55, 30], [-11, -55, 30], [5, -98, 27], [42, -76, 5], [-62, -35, -33]]
     .map(p => ({ target: new Vector3(...p).multiplyScalar(.001).add(eyes), distance: Infinity }));
-  const root = i => lod ? world(mesh, i).lerp(world(mesh, i + 1), .5) : world(mesh, i);
-  for (let i = 0; i < mesh.geometry.attributes.position.count; i += lod ? 3 : 4) {
+  const root = i => world(mesh, i).lerp(world(mesh, i + 1), .5);
+  for (let i = 0; i < mesh.geometry.attributes.position.count; i += 4) {
     const p = root(i);
     for (const sample of samples) {
       const distance = p.distanceTo(sample.target);
@@ -159,12 +159,11 @@ for (const file of folder ? (await readdir(folder)).filter(name => name === 'mal
       assert.ok(triangles[0] < 60000 && triangles[1] < triangles[0] / 2, id + ' is too heavy: ' + triangles);
       for (const lod of [0, 1]) {
         const mesh = beard(human.lod[lod]), { index, attributes: { position } } = mesh.geometry;
-        // A strand of n vertices has n - 2 triangles. Spikes and cards have a
-        // broad root, centred between their first two vertices.
+        // A strand of n vertices has n - 2 triangles. Its broad root is centred
+        // between its first two vertices.
         const strand = Math.round(2 + 2 / (3 * position.count / index.count - 1));
         assert.ok(Number.isInteger(position.count / strand));
-        const broad = strand === 3 || mesh.material.map;
-        const root = i => broad ? world(mesh, i).lerp(world(mesh, i + 1), .5) : world(mesh, i);
+        const root = i => world(mesh, i).lerp(world(mesh, i + 1), .5);
         const roots = Array.from({ length: position.count / strand }, (_, i) => root(i * strand));
         for (const [place, [point, wearers]] of Object.entries(growth)) for (const side of [1, -1]) {
           const target = new Vector3(point[0] * side, point[1], point[2]).multiplyScalar(.001).add(eyes);

@@ -222,7 +222,7 @@ function cut(spec, weigh) {
     const hang = (angle, y, w, covers = true) => {
       const ear = covers ? Math.max(0, 22 - spec.volume) * smoothstep(abs(sin(angle)), .7, .95) * smoothstep(centre.y + 15 - y, 0, 25) * (1 - smoothstep(centre.y - y, 65, 100)) : 0;
       // In front the jaw swings under the hair when the head turns: leave it room.
-      const inward = 4 * smoothstep(centre.y - y, 60, 140) - 20 * smoothstep(cos(angle), .1, .6) * smoothstep(centre.y - y, 75, 115);
+      const inward = (spec.rigid ? 0 : 4) * smoothstep(centre.y - y, 60, 140) - 20 * smoothstep(cos(angle), .1, .6) * smoothstep(centre.y - y, 75, 115);
       return v(sin(angle) * (radii.x + w + ear - inward), y, centre.z + cos(angle) * (radii.z + .82 * w - inward));
     };
     const wave = spec.wave ?? { length: 90, depth: 0 };
@@ -298,8 +298,9 @@ function cut(spec, weigh) {
         p.z += way * need.reduce((most, shift, j) => j < i ? most : Math.max(most, shift - (spec.rigid ? .3 : .8) * (p.y - fall[j].y)), 0);
         // The rim of the ear is thin: keep further off it than off the neck.
         // The back and shoulders shift under the hair as the spine twists.
-        // An outer layer passes the ear outside the layers under it.
-        curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16)));
+        // An outer layer passes the ear outside the layers under it. Hair that
+        // turns with the head alone sweeps over a broad neck.
+        curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16) + (spec.rigid ? (low ? 15 : 12) * smoothstep(chin + 40 - p.y, 0, 40) : 0)));
       });
       // It rounds the side of the head in a soft bend, without a corner.
       if (!tucked) {
@@ -524,8 +525,8 @@ const specs = {
     layers: [
       { ...under, from: .30, hem: (a, m) => m.shoulder + 10, width: 17, taper: .6, turn: .8, ragged: 16, volume: 8.5 },
       { count: 15, first: .76, span: [.04, 1], hem: (a, m) => lerp(m.chin, m.shoulder, .45), width: 12, taper: .65, turn: i => i % 2 ? .9 : .3,
-        ragged: 20, steps: 19, lift: 2, fine: { ...fine, count: 3 }, stray },
-      { count: 8, first: 1.0, span: [.3, 1], hem: (a, m) => m.chin + 34, width: 13, taper: .65, turn: .7, ragged: 14, volume: 20, lift: 4, steps: 13,
+        ragged: 20, steps: 17, lift: 2, fine: { ...fine, count: 3 }, stray },
+      { count: 8, first: 1.0, span: [.3, 1], hem: (a, m) => m.chin + 34, width: 13, taper: .65, turn: .7, ragged: 14, volume: 20, lift: 4, steps: 12,
         fine: { ...fine, count: 3 }, stray },
     ],
   },

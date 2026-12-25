@@ -159,7 +159,7 @@ function draw(seconds) {
 ```js
 import { assembleChild } from 'parametric-human/children';
 import { loadChild } from 'parametric-human/node';
-import { createAid, moveAid } from 'parametric-human/props/aids';
+import { createAid, moveAid, strapIn } from 'parametric-human/props/aids';
 import { evaluatePush, evaluateRide, fitRider, planPush, rideAlong } from 'parametric-human/solvers';
 
 const toddler = assembleChild(await loadChild('build/child_02.glb'), { outfit: 'jacket' });
@@ -170,9 +170,11 @@ function draw(seconds) {
   moveAid(pushchair, thing);
   evaluateRide(toddler, fit, way, seconds, { thing });
 }
+draw(0);
+strapIn(pushchair, toddler);
 ```
 
-The toddler leans back, sways with the pushchair and keeps the lower legs over the front of the seat. [Pushing](pushing.md) has the options of each call. Run the helper drivers of both figures afterwards.
+`strapIn` puts the five-point harness over the clothes of the rider as they sit, and the straps follow them from then on. Without a rider it lies on the seat again. The toddler leans back, sways with the pushchair and keeps the lower legs over the front of the seat. [Pushing](pushing.md) has the options of each call. Run the helper drivers of both figures afterwards.
 
 ### Sitting
 

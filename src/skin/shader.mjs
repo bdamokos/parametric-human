@@ -66,14 +66,15 @@ float skinSteep(vec2 rise, vec3 x, vec3 y) {
   return max(0.0, yy * rise.x * rise.x - 2.0 * xy * rise.x * rise.y + xx * rise.y * rise.y) / max(1e-22, xx * yy - xy * xy);
 }
 float skinAlong(vec3 p, int axis) { return axis == 0 ? p.x : axis == 1 ? p.y : p.z; }
-SkinSides skinSides(float repeat, vec3 offset) {
+// x and y are the ways to the pixels beside this one.
+SkinSides skinSides(float repeat, vec3 offset, vec3 x, vec3 y) {
   vec3 p = vSkinPlace.xyz / repeat + offset, side = vec3(vSkinCrease.w, vSkinPlace.w, vSkinMark.w), n = abs(side);
   int first = n.x > n.y && n.x > n.z ? 0 : n.y > n.z ? 1 : 2;
   SkinSides s;
   // Opposite sides of the body see different parts of the patch.
   s.a = skinOnto(p, first) + 0.37 * sign(skinAlong(side, first));
   #ifdef SKIN_FINE
-  vec3 dx = dFdx(vSkinPlace.xyz) / repeat, dy = dFdy(vSkinPlace.xyz) / repeat;
+  vec3 dx = x / repeat, dy = y / repeat;
   s.ax = skinOnto(dx, first); s.ay = skinOnto(dy, first);
   int mid = 3 - first - (n.x < n.y && n.x < n.z ? 0 : n.y < n.z ? 1 : 2);
   s.b = skinOnto(p, mid) + 0.37 * sign(skinAlong(side, mid)); s.bx = skinOnto(dx, mid); s.by = skinOnto(dy, mid);
@@ -152,7 +153,8 @@ const pigment = `
   float blood = skinBlood.x * vSkinFlow.x + skinBlood.y * vSkinFlow.y - skinBlood.z * (0.55 + 0.45 * vSkinFlow.y);
   // Skin that is pulled tight loses blood, skin that is pressed together keeps it.
   blood -= clamp(0.1 * vSkinCrease.z, -0.03, 0.03) * skinBlood.w;
-  SkinSides sides = skinSides(${f(MARKS)}, skinSeed);
+  vec3 placeX = dFdx(vSkinPlace.xyz), placeY = dFdy(vSkinPlace.xyz);
+  SkinSides sides = skinSides(${f(MARKS)}, skinSeed, placeX, placeY);
   vec4 marks = skinTile(skinMarks, sides);
   vec2 edge = 1.0 - skinShow * vec2(vSkinFlow.w, vSkinMark.x), seen = smoothstep(edge, edge + vec2(0.42, 0.4), marks.xy) * step(0.001, skinShow);
   float melanin = seen.x * skinLook.x + seen.y * skinLook.y + (marks.z - 0.5) * skinLook.z;
@@ -166,7 +168,7 @@ const pigment = `
   if (skinAge.x * vSkinBack.w > 0.01) {
     // Flat brown spots of 3 to 10 mm that the sun leaves. Each has its own depth
     // and an edge that frays.
-    vec4 old = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy));
+    vec4 old = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy, placeX, placeY));
     float from = 0.68 - 0.56 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
     melanin += (0.32 + 0.5 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
   }
@@ -181,8 +183,11 @@ const relief = `
   skinCavity = skinPit = 0.0;
   vec2 face = (vMapUv - vec2(${f(WINDOW.u)}, ${f(WINDOW.v)})) / ${f(WINDOW.size)};
   vec2 gx = dFdx(vMapUv), gy = dFdy(vMapUv);
+  // Neighbouring pixels are compared here, outside every branch. Inside one that a neighbour does not take there is nothing to compare with.
+  vec3 placeX = dFdx(vSkinPlace.xyz), placeY = dFdy(vSkinPlace.xyz), viewX = dFdx(vViewPosition), viewY = dFdy(vViewPosition);
+  vec2 backX = dFdx(vSkinBack.xy), backY = dFdy(vSkinBack.xy);
   // Millimetres of skin that a pixel covers. From far away no line is wide enough to see.
-  float pixel = 1000.0 * max(length(dFdx(vSkinPlace.xyz)), length(dFdy(vSkinPlace.xyz))), close = 1.0 - smoothstep(1.0, 1.6, pixel);
+  float pixel = 1000.0 * max(length(placeX), length(placeY)), close = 1.0 - smoothstep(1.0, 1.6, pixel);
   if (close > 0.0 && max(vSkinCrease.x, vSkinCrease.y) > 0.004 && face.x > 0.0 && face.x < 1.0 && face.y > 0.0 && face.y < 1.0) {
     // A fold down the face that is hardly pressed is a wide, soft valley. Pressing makes it narrow.
     float calm = (1.0 - smoothstep(${f(NARROW[0])}, ${f(NARROW[1])}, vSkinCrease.y)) * smoothstep(0.0, 0.15, vSkinCrease.y - vSkinCrease.x)
@@ -193,7 +198,7 @@ const relief = `
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
     // A pose squeezes one triangle more than the next. The fold keeps the slope it
     // is drawn with, or it would step at every edge.
-    rise *= clamp(sqrt(skinSteep(rise, dFdx(vSkinPlace.xyz), dFdy(vSkinPlace.xyz)) / max(1e-9, skinSteep(rise, dFdx(vViewPosition), dFdy(vViewPosition)))), 0.3, 1.2);
+    rise *= clamp(sqrt(skinSteep(rise, placeX, placeY) / max(1e-9, skinSteep(rise, viewX, viewY))), 0.3, 1.2);
     vec2 low = (textureGrad(skinHeights, face, gx * wide, gy * wide).xy * 2.0 - 1.004) * open;
     // A shallow line is a little dark as well. Without that it looks like a ridge.
     float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));
@@ -206,18 +211,18 @@ const relief = `
   if (skinAge.y * vSkinBack.z > 0.01) {
     vec2 at = vSkinBack.xy;
     float here = skinHand(at);
-    rise += 0.001 * skinAge.y * vSkinBack.z * vec2(skinHand(at + dFdx(at)) - here, skinHand(at + dFdy(at)) - here);
+    rise += 0.001 * skinAge.y * vSkinBack.z * vec2(skinHand(at + backX) - here, skinHand(at + backY) - here);
   }
   if (vSkinBack.z < -0.01) {
     vec2 at = vSkinBack.xy;
     float here = skinThroat(at), much = 0.0010 * vSkinBack.z;
-    rise -= much * vec2(skinThroat(at + dFdx(at)) - here, skinThroat(at + dFdy(at)) - here);
+    rise -= much * vec2(skinThroat(at + backX) - here, skinThroat(at + backY) - here);
     skinCavity = max(skinCavity, 0.45 * vSkinBack.z * here);
   }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
     float lost = smoothstep(0.06, 0.85, pixel);
-    SkinSides sides = skinSides(${f(GRAIN)}, skinSeed.yzx);
+    SkinSides sides = skinSides(${f(GRAIN)}, skinSeed.yzx, placeX, placeY);
     // Pressed skin deepens its furrows, stretched skin loses them.
     vec2 amount = vec2(vSkinZone.x * skinOil.x, vSkinZone.y * skinWet.z * (1.0 - 0.85 * skinCavity) * clamp(1.0 - 2.6 * vSkinCrease.z, 0.25, 1.3));
     #ifdef SKIN_OWN

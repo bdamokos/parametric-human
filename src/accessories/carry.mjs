@@ -80,7 +80,7 @@ function swatch(name) {
 
 const brass = { color: gold, metalness: .9, roughness: .27 }, nickel = { color: '#8f9193', metalness: .95, roughness: .32 };
 const paint = color => ({ color: dark(color, .4), roughness: .42, kind: 'leather' });
-const thread = color => ({ color, roughness: .8 });
+const thread = color => ({ color, roughness: .8, kind: 'fabric' });
 // Waxed thread a little lighter than the leather, and closer to it on dark hides.
 const matched = color => thread(new Color(color).lerp(new Color('#f0dcc0'), .1 + Math.min(.32, 1.2 * new Color(color).getHSL({}).l)));
 
@@ -1125,7 +1125,7 @@ function* crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
   });
   return (body, map) => {
     const matrix = bagShapes.matrix = rest(body, { joint: 'spine_01', rise: .03, angle: 46, side, box: [w, h, d + 8], ends: 34, swing: -45, roll: 1.8 * side });
-    const frames = sling(body, map, { side, matrix, ring: [w / 2 + 9, -15, d / 2], strap: belt, half: .0072, thick: .0024, trim: [.007, .007] });
+    const frames = sling(body, map, { side, matrix, ring: [w / 2 + 9, -15, d / 2], strap: belt, half: .0072, thick: .0024, lift: .004, trim: [.007, .007] });
     bind(edges, frames, .0007, .0002);
     rings.forEach((ring, k) => { ring.matrix = ringSeat(frames, k); });
     const at = .24, reach = .062 / spanOf(frames);
