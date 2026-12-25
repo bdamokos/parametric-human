@@ -608,7 +608,7 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
   behindEars(hair, fit, body, low, random);
   yield;
   yield* clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
-  lift(body, hair, room, body.chin + 40);
+  lift(body, hair, room, body.chin + 40, 4);
 }
 
 // Around the front of the parting short curls spring up from the scalp, where
@@ -787,7 +787,7 @@ function* locs(lengths, fit, low, random, body, figure) {
     rope(lengths, low, random, section, path, length, radius, Math.floor((aside + PI) / tau * 13.999), fit.centre);
   }
   yield* clearScalp(lengths, figure, fit, low ? 2.6 : 1.8);
-  lift(body, lengths, 6, body.chin + 40);
+  lift(body, lengths, 6, body.chin + 40, 4);
 }
 
 // Hair beside the face turns with the head as far as the chin. Behind the

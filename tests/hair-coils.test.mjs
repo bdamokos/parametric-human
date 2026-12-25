@@ -57,6 +57,28 @@ test('light locs on dark skin show dark roots unless the recipe says otherwise',
   assert.throws(() => colours('#7a4d35', { roots: 'dark' }), /roots/);
 });
 
+// Between the layers of a hood it is unclear which way is out. A corner that is
+// moved far from its neighbours turns a loc into a slab.
+for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
+  test(family + ' locs and ringlets keep their shape over a hood', async () => {
+    const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb')), a = new Vector3(), b = new Vector3();
+    const longest = (hair, top, level) => {
+      const human = assembleHuman(base, { hair, level: 'live', wardrobe: [top, 'jeans'] });
+      let most = 0;
+      for (const { material, geometry: { index: { array }, attributes: { position } } } of meshes(human, level)) {
+        if (!material.name.endsWith('_cards')) continue;
+        for (let k = 0; k < array.length; k++) most = Math.max(most, a.fromBufferAttribute(position, array[k]).distanceTo(b.fromBufferAttribute(position, array[k % 3 === 2 ? k - 2 : k + 1])));
+      }
+      human.dispose();
+      return 1000 * most;
+    };
+    for (const id of ['locs', 'long_curls']) for (const level of [0, 1]) {
+      const plain = longest(id, 'basic_top', level), hood = longest(id, 'hoodie', level);
+      assert.ok(hood < 1.7 * plain, id + ' LOD' + level + ' has an edge of ' + hood.toFixed(0) + ' mm over a hood, ' + plain.toFixed(0) + ' mm without');
+    }
+  });
+}
+
 // Curls only read as curls when the fibres themselves are curled: the centre
 // of the fibres in a lane has to wander from row to row of the atlas.
 test('curl cards carry coiled fibres and stay within the standard budgets', () => {
