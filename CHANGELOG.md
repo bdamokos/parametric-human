@@ -83,15 +83,12 @@ Breaking:
 
 - The rig has 106 joints: shoulder blades and twist joints in the upper arms, joints that fold the crook of the elbow, metacarpals, half-rotation helpers and finger pads in the hands, a jaw and four tongue joints
 - `upperarm.parent` is the new `scapula`. Look joints up by name
-- `shrug` in hand targets is `shoulder: { lift, protract }`, in degrees
 - `shoulderRhythm` and `armPlane` replace `scapulohumeralRhythm` and `rhythmFromDirection`. `SHOULDER_REST` and `SHOULDER_RAISED` replace `BONE_PIN`
 - The `shoulder` sockets sit on the blade
 - `gaze` and `eyes` aim the line of sight instead of the pupil’s axis, which stands 4.5° further towards the temple. Figures no longer seem slightly cross-eyed when they look into the camera
 - `pupilSize` is the pupil’s share of the iris as seen through the cornea. For the earlier look multiply by 1.12
-- The same seed gives another pattern of vitiligo
 - `skinHex` is the colour of the skin itself. Values lighter than L* 60 are drawn darker, up to L* 72 for white
 - `appearance.hairSample` is gone. Figures with card hair have an extra mesh and material, `Human_scalp`
-- `createHairPhysics` moves hair in the shader. Read posed hair with `mesh.getVertexPosition`
 - [`level`](docs/levels.md) replaces `quality` and `detail`. The builder's `--quality` only sizes the maps of a base
 
 ## 0.1.0

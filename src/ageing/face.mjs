@@ -17,7 +17,7 @@ const across = (d, size) => d / size * exp(.5 * (1 - (d / size) ** 2));
 // Where a line of the flat map of the face runs on this figure, on average over both
 // sides: points `[w, y, u]`, with `u` the length up to there. The folds drawn on the
 // skin follow the same lines.
-function lineOn({ mesh, points }, path, eye) {
+export function lineOn({ mesh, points }, path, eye) {
   const { uv } = mesh.geometry.attributes, spots = [], out = [];
   for (let i = 0; i < uv.count; i++) if (onHead(uv.getX(i), uv.getY(i))) {
     const [s, t] = chartAt(uv.getX(i), uv.getY(i));
@@ -47,17 +47,30 @@ function lineOn({ mesh, points }, path, eye) {
   return out;
 }
 // How far along such a line a point lies, and how far outside it. Both run on past its ends.
-function besideLine(line, w, y) {
-  let best = Infinity, along = 0, off = 0;
+// Nearby segments blend smoothly so the derivative stays continuous on the concave side of bends.
+export function besideLine(line, w, y) {
+  let best = Infinity;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b] = line[i], [c, d] = line[i + 1], p = c - a, q = d - b, size = hypot(p, q), t = ((w - a) * p + (y - b) * q) / size;
+    const held = max(i ? 0 : -Infinity, min(i + 2 < line.length ? size : Infinity, t));
+    const r = sqrt((w - a - held * p / size) ** 2 + (y - b - held * q / size) ** 2 + 1e-4);
+    if (r < best) best = r;
+  }
+  let sum = 0, along = 0, cx = 0, cy = 0, tx = 0, ty = 0;
   for (let i = 0; i + 1 < line.length; i++) {
     const [a, b, u] = line[i], [c, d] = line[i + 1], p = c - a, q = d - b, size = hypot(p, q), t = ((w - a) * p + (y - b) * q) / size;
-    const held = max(i ? 0 : -Infinity, min(i + 2 < line.length ? size : Infinity, t)), far = (w - a - held * p / size) ** 2 + (y - b - held * q / size) ** 2;
-    if (far >= best) continue;
-    best = far;
-    along = u + held;
-    off = sqrt(far) * (q * (w - a) - p * (y - b) < 0 ? 1 : -1);
+    const held = max(i ? 0 : -Infinity, min(i + 2 < line.length ? size : Infinity, t));
+    const px = a + held * p / size, py = b + held * q / size;
+    const r = sqrt((w - px) ** 2 + (y - py) ** 2 + 1e-4), weight = exp(-(r - best) / 1.2);
+    sum += weight;
+    along += weight * (u + t);
+    cx += weight * px;
+    cy += weight * py;
+    tx += weight * p / size;
+    ty += weight * q / size;
   }
-  return [along, off];
+  const dx = w - cx / sum, dy = y - cy / sum, norm = hypot(tx, ty) || 1;
+  return [along / sum, (tx * dy - ty * dx) / norm];
 }
 
 // Works in millimetres: `w` from the midline, `y` and `z` from the eye.

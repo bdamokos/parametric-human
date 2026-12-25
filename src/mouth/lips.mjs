@@ -128,7 +128,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
     // A face at rest stays as it is, also where its skin is thinner. Only the
     // thin chin of a small child keeps off the gums that would show through it.
     const room = wall(v, rest[3 * v], rest[3 * v + 2]) - SKIN - rest[3 * v + 1];
-    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(30, 22, chart.d[v]) * min(FLESH, maps.spaced ? max(1.2, room) : room);
+    flesh[v] = room === room ? smooth(3, 8, chart.d[v]) * smooth(30, 22, chart.d[v]) * min(FLESH, maps.spaced ? max(1.2, room) : room) : 0;
   }
   yield;
   const position = mesh.geometry.attributes.position;
@@ -150,6 +150,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
   sections(level);
   level.fit = Float64Array.from({ length: COLUMNS }, (_, j) => -gapAt(level, j) - press);
   level.hidden = level.hidden.map((_, j) => overlapAt(level, j));
+  level.lap = Float64Array.from({ length: COLUMNS }, (_, j) => max(0, level.profile[slot(1, j, SEAM) + 1] - level.profile[slot(0, j, SEAM) + 1]));
   return level;
 }
 
@@ -287,14 +288,17 @@ export function solveLips(level, weights, jaw, maps) {
   // Gums hold the upper lip off, most beside the corners of a smile. The lower
   // lip goes along where the two meet, or one could look in between them. A lip
   // that bites goes its own way.
+  const beside = j => abs(cos(PI * (j + .5) / COLUMNS)), middle = (COLUMNS - 1) / 2;
+  forward[0] = even(forward[0]);
   const loose = smooth(.4, 0, tuck);
   if (loose) for (let j = 0; j < COLUMNS; j++) {
     const upper = slot(0, j, SEAM) + 1, lower = slot(1, j, SEAM) + 1, ahead = profile[lower] - forward[1][j] - profile[upper] + forward[0][j];
-    forward[1][j] += loose * max(0, ahead - LAP) * smooth(3, .5, gapAt(level, j) + level.fit[j]);
+    const lap = max(level.lap[j], LAP * smooth(1, .35, beside(j)));
+    forward[1][j] += loose * max(0, ahead - lap) * smooth(3, .5, gapAt(level, j) + level.fit[j]);
   }
+  forward[1] = even(forward[1]);
   const give = GIVE * tightness(weights), thin = away => give * smooth(-5, 5, away);
   for (const side of [0, 1]) {
-    forward[side] = even(forward[side]);
     if (side && tuck) forward[1] = forward[1].map((v, j) => v - back[j]);
     for (let j = 0; j < COLUMNS; j++) for (let k = 0; k < K; k++) {
       const q = slot(side, j, k);
@@ -315,7 +319,6 @@ export function solveLips(level, weights, jaw, maps) {
   // A lip that bites draws close to the upper one on both sides of the front teeth.
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0));
   const close = new Array(COLUMNS);
-  const beside = j => abs(cos(PI * (j + .5) / COLUMNS)), middle = (COLUMNS - 1) / 2;
   const reach = .18 + .03 * max(0, gapAt(level, middle) + level.fit[middle]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
