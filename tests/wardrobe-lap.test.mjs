@@ -217,6 +217,21 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 
+  // Cloth that lies on the seat beside the legs, past the hem of a coat, stays
+  // there. Drawn in under the coat it came out through the thighs and the calves.
+  for (const [build, stature] of file.startsWith('male') ? [['lean', 'tall']] : [['muscular', 'average'], ['athletic', 'short']]) {
+    test(`${file} legs stay inside a skirt under a cardigan, ${build} and ${stature}`, () => {
+      const figure = assembleHuman(base, { family, build, stature, level: 'live', wardrobe: ['cardigan', 'a_line_skirt'] }), { joints } = sit(100, 110, 8);
+      release(figure);
+      for (const level of [0, 1]) {
+        figure.setLOD(level);
+        figure.setPose({ joints: { ...joints, shoulder_l: { abduct: 13 }, shoulder_r: { abduct: 13 } } });
+        const through = crossings(slot(figure, level, 'Human_skin'), slot(figure, level, 'Garment_bottom')), deep = Math.max(0, ...through.map(({ depth }) => depth));
+        assert.ok(deep < .002, `level ${level}: a leg comes ${(1000 * deep).toFixed(1)} mm through the skirt`);
+      }
+    });
+  }
+
   // Squeezed into the room under a coat, a skirt over one raised knee was drawn
   // up by a hand's breadth and more and left both legs bare.
   if (file.startsWith('male')) test(file + ' a coat leaves a skirt its length over one raised knee', () => {

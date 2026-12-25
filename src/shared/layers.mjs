@@ -1268,7 +1268,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // folded, so the two are solved clear of each other.
   const press = above && covered();
   function covered() {
-    const pairs = new Map(), room = new Float64Array(count), out = new Float64Array(3 * count), way = new Float64Array(3);
+    const pairs = new Map(), room = new Float64Array(count), own = new Float64Array(count), out = new Float64Array(3 * count), way = new Float64Array(3);
     for (let k = 0; k < faces.length; k++) {
       const i = faces[k], j = faces[k % 3 === 2 ? k - 2 : k + 1];
       if (lapped[i] || lapped[j]) pairs.set(Math.min(i, j) * count + Math.max(i, j), [i, j]);
@@ -1278,14 +1278,17 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     return Object.assign(({ at }) => {
       const left = lap.beneathRoof(at);
       // A seam that was cleared at its ends may still cross the coat between them.
-      for (let pass = 0; pass < 2; pass++) {
+      // One that leads out from under the coat has to, and must not draw its inner
+      // end into the leg. So the ends go first.
+      for (let pass = 0; pass < 3; pass++) {
         for (const i of laid) {
           room[i] = left(placed[3 * i], placed[3 * i + 1], placed[3 * i + 2], way) - spare;
           out[3 * i] = way[0]; out[3 * i + 1] = way[1]; out[3 * i + 2] = way[2];
         }
-        for (let e = 0; e < seams.length; e += 2) {
+        own.set(room);
+        if (pass) for (let e = 0; e < seams.length; e += 2) {
           const a = seams[e], b = seams[e + 1], i = 3 * a, j = 3 * b;
-          if (Math.min(room[a], room[b]) > .03) continue;
+          if (Math.min(own[a], own[b]) > .03 || Math.min(own[a], own[b]) < -.01) continue;
           for (let n = 1, steps = Math.ceil(span(placed, i, j) / .004); n < steps; n++) {
             const t = n / steps, slack = left(lerp(placed[i], placed[j], t), lerp(placed[i + 1], placed[j + 1], t), lerp(placed[i + 2], placed[j + 2], t), way) - spare;
             if (slack < room[a]) room[a] = slack;
