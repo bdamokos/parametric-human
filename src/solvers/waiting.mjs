@@ -165,14 +165,25 @@ export function peekAt({ peeks }, t) {
   return { ...peek, weight, turn: TURN * k, tilt: TILT * k };
 }
 
+// How long the head takes for a turn of an angle, in seconds, for somebody in
+// no hurry, and the eyes, which go first.
+const turnTime = angle => .5 + angle / (Math.PI / 2), SACCADE = .25;
+// How far down somebody looks who reads a phone, in radians.
+const READING = .7;
+
 /**
- * Where somebody who waits looks at a second: { yaw, pitch, weight }, angles in
- * radians to the right and up. Every few seconds the eyes leave whatever is
- * ahead of them for a moment.
+ * Where somebody who waits looks at a second: { yaw, pitch, weight, eyes },
+ * angles in radians to the right and up. Every few seconds they look away from
+ * whatever is ahead of them for a moment. `weight` is how far the head has
+ * gone there, and `eyes` how far the eyes have, which are first both ways.
  */
-export function lookAround({ person: { seed = 0 } }, t) {
-  const every = 5 + 4 * draw(seed, 240), x = t / every + draw(seed, 241), k = Math.floor(x), of = channel => draw(seed, channel, k);
-  const start = every * .5 * of(242), long = 1.1 + 2 * of(243), u = (x - k) * every - start;
-  if (of(244) > .7 || u < 0 || u > long) return null;
-  return { yaw: (of(245) < .5 ? -1 : 1) * (.25 + .75 * of(246)), pitch: .12 - .3 * of(247), weight: Math.min(ease(u / .4), ease((long - u) / .5)) };
+export function lookAround({ person: { seed = 0 }, waits }, t) {
+  const every = 5.5 + 4 * draw(seed, 240), x = t / every + draw(seed, 241), k = Math.floor(x), of = channel => draw(seed, channel, k);
+  if (of(244) > .7) return null;
+  const yaw = (of(245) < .5 ? -1 : 1) * (.25 + .75 * of(246)), pitch = .12 - .3 * of(247);
+  const turn = turnTime(Math.hypot(yaw, pitch + (waits?.some(({ kind }) => kind === 'phone') ? READING : 0))), long = 2 * turn + .3 + 1.5 * of(243);
+  // A look is over before the next one can begin.
+  const u = (x - k) * every - (every - long) * of(242), back = long - u;
+  if (u < 0 || back < 0) return null;
+  return { yaw, pitch, weight: Math.min(ease(u / turn), ease(back / turn)), eyes: Math.min(ease(u / SACCADE), ease((back - turn + SACCADE) / SACCADE)) };
 }

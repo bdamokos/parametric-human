@@ -70,6 +70,7 @@
 - `skinHex` draws the nearest colour that measured faces have, and `human.skinHex` tells which. Light behind an ear shines red through it
 - Exported figures keep their iris and pupil at every level, and GLB, VRM and USDZ files carry skin tone, freckles and moles in one colour map
 - Hair lies on shoulders, collars, hoods, scarves, straps and packs, and parts round them
+- Seams, nostrils and collars show no dark dots from a few metres away, and stubble stays an even shade there
 - Hair is lit like fibres, and its roots are drawn on the scalp. At `live` it takes a third of the triangles
 - Coily styles and locs blend the fine hairs of their outline into the background at LOD0
 - Tied hair is combed from the hairline to the tie, with clean partings and closed over the ears
