@@ -1,8 +1,9 @@
 // How the chest of an adult gives way to its own weight, in any posture, and to
 // the jolts of a movement. Under a load of one g from each direction the same tissue
 // has another shape, and the ways from one to the other add up to any load. Clothes
-// go along with the skin below them. The ways are targets for the graphics card. They are made when a figure
-// first leans or lies down, and one that only stands or sits upright has none.
+// go along with the skin below them. The ways are targets for the graphics card.
+// They are made when a figure first leans or lies down, and one that only stands or
+// sits upright has none.
 import { Float32BufferAttribute, MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { attachTargets, plain, turnedNormals } from './geometry.mjs';
@@ -72,9 +73,10 @@ function follower(points, moves, cell = .03) {
 
 /**
  * The loads on the chest of a figure. `shapes` makes the shape of its skin under each
- * of them, from the same description that shapes it upright.
+ * of them, from the same description that shapes it upright, and `sourceOf` tells which
+ * geometry of the base a mesh came with.
  */
-export function createChestLoads(figure, { shapes, release }) {
+export function createChestLoads(figure, { shapes, sourceOf, release }) {
   const { skeleton } = figure, made = new Map(), isSkin = mesh => mesh.material.name === contract.asset.materials.skin;
   let form, follow, state = null;
   const meshes = () => [...new Set(figure.lod.flat())].filter(mesh => mesh.isSkinnedMesh && (isSkin(mesh) || mesh.material.name?.startsWith('Garment_')) && mesh.geometry.attributes.skinIndex);
@@ -109,9 +111,9 @@ export function createChestLoads(figure, { shapes, release }) {
       const points = restOf(mesh), moves = skinMoves(mesh);
       made.set(mesh, targets(mesh, points, moves));
       if (follow || !figure.lod[0].includes(mesh)) continue;
-      // The part of the skin that cloth can follow, with a rim that stays in place.
-      const { low, high } = form.frame, some = [];
-      for (let i = 0; i < points.length; i += 3) if (points[i + 1] > low - .08 && points[i + 1] < high + .05 && points[i + 2] > -.12) some.push(i);
+      // The part of the skin that cloth can follow, with a rim that stays in place and without the arms.
+      const { low, high } = form.frame, arm = form.arms(mesh), some = [];
+      for (let i = 0; i < points.length; i += 3) if (points[i + 1] > low - .08 && points[i + 1] < high + .05 && points[i + 2] > -.12 && arm(i / 3) < .5) some.push(i);
       const cut = array => Float32Array.from({ length: 3 * some.length }, (_, k) => array[some[k / 3 | 0] + k % 3]);
       follow = Object.assign(follower(cut(points), moves.map(cut)), { low, high });
     }
@@ -132,7 +134,7 @@ export function createChestLoads(figure, { shapes, release }) {
     if (some) build();
     for (const [mesh, targets] of made) {
       if (!targets) continue;
-      if (some) attachTargets(mesh, targets, release);
+      if (some) attachTargets(mesh, targets, sourceOf(mesh), release);
       for (const name of names) if (name in mesh.morphTargetDictionary) mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] = shares[name.slice(6)];
     }
   }

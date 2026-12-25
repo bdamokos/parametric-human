@@ -241,11 +241,11 @@ export const chestVolume = {
 // how much of the sag from standing upright is gone, and how it slips to one side.
 const LOADED = {
   none: { light: 1 },
-  forward: { light: 1, spread: -.15, plump: -.04, lean: -.06 },
-  back: { light: 1, spread: .32, plump: .22, lean: .46 },
+  forward: { light: 1, spread: -.17, plump: .16, lean: -.06 },
+  back: { light: 1, spread: .44, plump: .24, lean: .42 },
   left: { light: 1, slip: 1 },
   right: { light: 1, slip: -1 },
-  pressed: { light: 1, spread: .36, plump: .42, lean: .22 },
+  pressed: { light: 1, spread: .5, plump: .4, lean: .18 },
 };
 
 // The shape of both sides as a function that moves a point of the skin, the volume
@@ -270,16 +270,16 @@ function shaper({ frame, middles, wall, front, volumes }, { value, droop = 0, un
     const next = reach({ in: usual.in * wide * (1 - .1 * spaced) * broad, out: usual.out * wide * broad ** 1.2, up: usual.up * wide ** .7 * (1 + .1 * full) * broad ** .6, down: usual.down * wide ** .8 * broad ** .6 });
     // Weight alone lowers a large breast.
     const sags = clamp(sinks * (1.1 * t.droop + droop + .3 * max(0, t.size)), -.2, 1.6), worn_ = sags - by('hold') * max(0, sags) - by('lift'), sunk = max(min(-.3, worn_), worn_ - light * along * (.3 + .75 * max(0, worn_))), empty = max(0, sunk);
-    const form = dome(next, { up: (1 - plump * ahead) * clamp((soft ? 2 : lerp(1.6, 2, smoothstep(t.size, .2, .8))) - (full > 0 ? .75 : .45) * full + .3 * empty, 1.15, 3), down: (1 + (plump < 0 ? -plump : .5 * plump) * ahead) * (1.4 - .12 * full - .75 * min(1, 1.4 * empty)) });
-    const sum = integrate(form, size), bend = bendOf(sunk, shown / sum, next, size), lean = (u, v) => bend.turn * v * form(u, v), high = goal ? (shown - integrate(lean, size)) / sum : 0, keep = soft ? clamp(1.6 * high / before, 0, 1) * (1 - by('press')) ** 2 * (1 - max(0, 1.9 * apart * ahead)) : (1 + .35 * min(0, t.size) + .35 * min(0, t.pectoral)) * (1 + .17 * way * uneven);
+    const form = dome(next, { up: (1 - plump * ahead) * clamp((soft ? 2 : lerp(1.6, 2, smoothstep(t.size, .2, .8))) - (full > 0 ? .75 : .45) * full + .3 * empty, 1.15, 3), down: (1 + (apart > 0 ? .5 : -1) * plump * ahead) * (1.4 - .12 * full - .75 * min(1, 1.4 * empty)) });
+    const sum = integrate(form, size), bend = bendOf(sunk, shown / sum, next, size), lean = (u, v) => bend.turn * v * form(u, v), high = goal ? (shown - integrate(lean, size)) / sum : 0, keep = soft ? clamp(1.6 * high / before, 0, 1) * (1 - by('press')) ** 2 * (1 - min(1, max(0, 1.6 * apart * ahead))) : (1 + .35 * min(0, t.size) + .35 * min(0, t.pectoral)) * (1 + .17 * way * uneven);
     const muscle = plate(size), firm = size * (soft ? t.pectoral < 0 ? .006 : .012 : t.pectoral < 0 ? 0 : .015) * t.pectoral;
     // Shift the whole along the ribs. Skin within its reach goes along and evens out beyond.
     const aside = .013 * size * spaced + way * slip * .02 * size * across, lower = -.004 * size * way * uneven + size * by('raise');
-    shape[side] = { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay: .55 * t.splay - .3 * max(0, t.size) - .25 * by('gather') + aslant * ahead + way * slip * .8 * across };
+    shape[side] = { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay: .55 * t.splay - .3 * max(0, t.size) - .25 * by('gather') + aslant * ahead + way * slip * .55 * across };
     volume[side] = max(0, integrate((u, v) => roundOf(u, v, usual) < 1.3 ? max(0, high * form(u, v) + lean(u, v) + firm * muscle(u, v) + keep * (inside(u, v) - before * first(u, v))) : 0, size)) + goal * by('press');
   }
 
-  const far_ = (load ? .18 : .15) * size;
+  const far_ = (load ? .19 : .15) * size;
   // Where a point of the skin goes: along the ribs, off them, and down.
   const move = (x, y, z, out) => {
     const turn = atan2(x, z - axis), { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay } = shape[turn < 0 ? 'r' : 'l'];
@@ -406,9 +406,9 @@ export function createChest(figure, template, { volume, value = null, droop, une
     const apex = yield* chestApex(skin, bound, family);
     if (!apex) return null;
     const { held, ...read } = yield* measureTrunk(skin, before(skin), place, apex, family), make = load => shaper({ ...read, volumes: held }, { value, droop, uneven, support, soft: family !== 'male' }, load), still = make();
-    return { gives: max(still.gives.l * held.l, still.gives.r * held.r), frame: read.frame, * moves(mesh, load) { return yield* movedBy(mesh, before(mesh), read.frame, (load ? make(load) : still).move); } };
+    return { arms: armShares, gives: max(still.gives.l * held.l, still.gives.r * held.r), frame: read.frame, * moves(mesh, load) { return yield* movedBy(mesh, before(mesh), read.frame, (load ? make(load) : still).move); } };
   }
-  const loads = createChestLoads(figure, { shapes, release });
+  const loads = createChestLoads(figure, { shapes, sourceOf: mesh => template.getObjectByName(mesh.name)?.geometry, release });
   return {
     /** Let the shape give way to gravity in the pose of the figure. `setPose` does it by itself. */
     settle: options => loads.settle(options),

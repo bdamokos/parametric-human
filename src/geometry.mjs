@@ -64,8 +64,12 @@ export function turnedNormals({ geometry, morphTargetDictionary }, points, moved
 }
 
 // Give a mesh more targets while it is in use, without a new geometry for those who
-// hold on to this one. The geometry has to be the figure's own.
-export function attachTargets(mesh, targets, own) {
+// hold on to this one. Only one that `source` still owns is copied first.
+export function attachTargets(mesh, targets, source, own) {
+  if (mesh.geometry === source) {
+    const copy = mesh.geometry = shareGeometry(source);
+    own(() => releaseShared(copy, source));
+  }
   const { geometry } = mesh, { position = [], normal = [] } = geometry.morphAttributes, names = mesh.morphTargetDictionary ??= {}, last = targets.at(-1);
   if (position[names[last.name]] === last.move) return;
   if (!given.has(mesh)) given.set(mesh, position.length);
