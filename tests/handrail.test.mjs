@@ -142,3 +142,116 @@ for (const base of ['female', 'male']) {
     }
   });
 }
+
+if (folder && existsSync(join(folder, 'female_base.glb')) && existsSync(join(folder, 'male_base.glb'))) {
+  const fromRail = (line, p) => Math.min(...line.slice(1).map((b, i) => {
+    const d = b.clone().sub(line[i]), u = Math.min(1, Math.max(0, p.clone().sub(line[i]).dot(d) / d.lengthSq()));
+    return p.distanceTo(line[i].clone().addScaledVector(d, u));
+  }));
+  const makeLine = (rise, run, count, x, h, runOn = .4) => {
+    const end = 1 + (count - (rise > 0 ? 1 : 0)) * run, top = h + count * rise;
+    return [[x, h, .65], [x, h + Math.max(0, rise), 1], [x, top, end], [x, top, end + runOn]].map(p => new Vector3(...p));
+  };
+
+  test('going down with a rail keeps the hand on every step and the elbow below the shoulder', async t => {
+    const [fBase, mBase] = await Promise.all([loadHuman(join(folder, 'female_base.glb')), loadHuman(join(folder, 'male_base.glb'))]);
+    const woman = assembleHuman(fBase, { wardrobe: ['oxford_shoes'] });
+    const man = assembleHuman(mBase, { wardrobe: ['oxford_shoes'] });
+    const oldMan = assembleHuman(mBase, { age: 80, wardrobe: ['derby'] });
+    t.after(() => { woman.dispose(); man.dispose(); oldMan.dispose(); });
+    const cases = [
+      ['man80 5s R h=.85', oldMan, -.17, .29, 5, -.36, .85, 2, { age: 80, weaker: { side: 'left', strength: .4 } }],
+      ['man80 5s R h=.90', oldMan, -.17, .29, 5, -.36, .90, 2, { age: 80, weaker: { side: 'left', strength: .4 } }],
+      ['man80 5s L h=.95', oldMan, -.17, .29, 5, .36, .95, 1, { age: 80, weaker: { side: 'left', strength: .4 } }],
+      ['woman 3s L h=.85', woman, -.17, .29, 3, .36, .85, 1, undefined],
+      ['woman 9s R h=.90', woman, -.17, .29, 9, -.36, .90, 2, { age: 75, weaker: { side: 'left', strength: .4 } }],
+      ['man 5s L h=.85', man, -.20, .26, 5, .36, .85, 1, undefined],
+    ];
+    for (const [label, human, rise, run, count, x, h, seed, walker] of cases) {
+      const sk = human.skeleton, ground = groundStairs({ rise, run, count, start: 1 });
+      const route = planFootsteps({ skeleton: sk, targetPos: { x: 0, z: 1 + count * run + 1.55 }, seed, walker, armSwing: false, ground });
+      const line = makeLine(rise, run, count, x, h), rail = planHandrail({ skeleton: sk, route, points: line, seed });
+      assert.ok(rail.holds.length > 0, `${label}: expected a handrail plan`);
+      const k = rail.key, botY = count * rise;
+      const flightSteps = route.steps.filter(st => {
+        const y0 = ground(st.from.position.x, st.from.position.z), y1 = ground(st.to.position.x, st.to.position.z);
+        return Math.abs(y1 - y0) > .02 || (y0 > botY + .02 && y0 < -.02) || (y1 > botY + .02 && y1 < -.02);
+      });
+      const held = new Array(flightSteps.length).fill(false);
+      const bone = n => sk.getBoneByName(n), at = n => bone(n).getWorldPosition(new Vector3());
+      const bones = ['thumb', 'index', 'middle', 'ring', 'pinky'].map(f => [f + '_02_' + k, f + '_03_' + k]);
+      let over60 = 0, maxOver60 = 0, past = [];
+      for (let i = 0; i <= Math.ceil(route.duration * 60); i++) {
+        const s = Math.min(route.duration, i / 60);
+        evaluateLocomotionPose(sk, route, s);
+        const r = evaluateHandrail(sk, rail, s);
+        const el = at('lowerarm_' + k), sh = at('upperarm_' + k);
+        if (past.length === 2) {
+          const jolt = 1000 * el.clone().add(past[0]).addScaledVector(past[1], -2).length();
+          assert.ok(jolt < 25, `${label}: elbow jolts ${jolt.toFixed(1)} mm at ${s.toFixed(2)} s`);
+        }
+        past.push(el.clone()); if (past.length > 2) past.shift();
+        if (!r.weight) { over60 = 0; continue; }
+        assert.ok(el.y < sh.y, `${label}: elbow rises above shoulder at ${s.toFixed(2)} s`);
+        const raise = Math.acos(Math.max(-1, Math.min(1, -el.clone().sub(sh).normalize().y))) * 180 / Math.PI;
+        over60 = raise > 60 ? over60 + 1 : 0;
+        maxOver60 = Math.max(maxOver60, over60);
+        for (let si = 0; si < flightSteps.length; si++) if (s >= flightSteps[si].lift && s <= flightSteps[si].land && r.weight >= .99) held[si] = true;
+        for (const [a, b] of bones) for (const u of [0, .5, 1]) {
+          const gap = fromRail(line, at(a).lerp(at(b), u));
+          assert.ok(gap >= rail.radius - 1e-4, `${label}: ${b} enters rail by ${((rail.radius - gap) * 1000).toFixed(1)} mm at ${s.toFixed(2)} s`);
+        }
+      }
+      const first = held.indexOf(true);
+      assert.ok(first >= 0 && held.slice(first).every(Boolean), `${label}: hand lost the rail on descent (${held.map(Number).join('')})`);
+      assert.ok(maxOver60 <= 6, `${label}: upper arm stayed over 60 deg for ${(maxOver60 / 60).toFixed(2)} s`);
+    }
+  });
+
+  test('letting go at the top clears thumb and fingers, keeps the elbow back under 52 deg and reports elbowFlex', async t => {
+    const [fBase, mBase] = await Promise.all([loadHuman(join(folder, 'female_base.glb')), loadHuman(join(folder, 'male_base.glb'))]);
+    const woman = assembleHuman(fBase, { wardrobe: ['oxford_shoes'] });
+    const small = assembleHuman(fBase, { heightScale: 1.50 / woman.nativeHeight, wardrobe: ['oxford_shoes'] });
+    const man = assembleHuman(mBase, { wardrobe: ['oxford_shoes'] });
+    t.after(() => { woman.dispose(); small.dispose(); man.dispose(); });
+    const cases = [
+      ['woman 1.50 3s R h=.85 s0', small, .17, .29, 3, -.36, .85, .4, 0],
+      ['woman 5s R h=.95 s1', woman, .17, .29, 5, -.40, .95, .4, 1],
+      ['woman 2s R h=.90 s1', woman, .17, .29, 2, -.36, .90, .4, 1],
+      ['man 2s L h=.92 runOn.9 s2', man, .17, .29, 2, .36, .92, .9, 2],
+      ['man 5s L h=.92 runOn.9 s12', man, .17, .29, 5, .38, .92, .9, 12],
+    ];
+    for (const [label, human, rise, run, count, x, h, runOn, seed] of cases) {
+      const sk = human.skeleton, ground = groundStairs({ rise, run, count, start: 1 });
+      const route = planFootsteps({ skeleton: sk, targetPos: { x: 0, z: 1 + count * run + 1.55 }, seed, armSwing: false, ground });
+      const line = makeLine(rise, run, count, x, h, runOn), rail = planHandrail({ skeleton: sk, route, points: line, seed });
+      assert.ok(rail.holds.length > 0, `${label}: expected a handrail plan`);
+      const k = rail.key, until = rail.holds.at(-1).until;
+      const bone = n => sk.getBoneByName(n), at = n => bone(n).getWorldPosition(new Vector3());
+      const bones = ['thumb', 'index', 'middle', 'ring', 'pinky'].map(f => [f + '_02_' + k, f + '_03_' + k]);
+      let off = 0, sawFlex = false;
+      for (let i = 0; i <= Math.ceil(route.duration * 60); i++) {
+        const s = Math.min(route.duration, i / 60);
+        evaluateLocomotionPose(sk, route, s);
+        const r = evaluateHandrail(sk, rail, s);
+        if (!r.weight) continue;
+        const sh = at('upperarm_' + k), el = at('lowerarm_' + k), ha = at('hand_' + k);
+        const u1 = el.clone().sub(sh).normalize(), u2 = ha.clone().sub(el).normalize();
+        if (s > until) {
+          off = Math.max(off, Math.atan2(-u1.z, -u1.y) * 180 / Math.PI);
+          const geomFlex = Math.acos(Math.max(-1, Math.min(1, u1.dot(u2))));
+          if (geomFlex > .18) {
+            assert.ok(r.elbowFlex > .05, `${label}: elbowFlex was ${r.elbowFlex} during bent release at ${s.toFixed(2)} s`);
+            sawFlex = true;
+          }
+        }
+        for (const [a, b] of bones) for (const u of [0, .5, 1]) {
+          const gap = fromRail(line, at(a).lerp(at(b), u));
+          assert.ok(gap >= rail.radius - 1e-4, `${label}: ${b} enters rail by ${((rail.radius - gap) * 1000).toFixed(1)} mm at ${s.toFixed(2)} s`);
+        }
+      }
+      assert.ok(off <= 52, `${label}: release upper arm went ${off.toFixed(1)} deg back`);
+      assert.ok(sawFlex, `${label}: expected non-zero elbowFlex during release`);
+    }
+  });
+}
