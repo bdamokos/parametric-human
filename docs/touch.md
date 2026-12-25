@@ -48,7 +48,7 @@ The second argument takes `{ pose }`, the pose underneath, by default the one on
 - **Limbs:** `shoulder`, `upperarm`, `biceps`, `elbow`, `forearm`, `wrist`, `thigh`, `knee`
 - **The other hand:** `palm`, or a part of a digit such as `index.tip`, `thumb.distal.pad` or `ring.middle.back`
 
-Add `_l` or `_r` for a side. Without one, a paired place is on the side of the hand that touches it, and a shoulder or a place on the arm is the other one. On the cheek, `palm` lies further back, so that the fingers pass beside glasses.
+Add `_l` or `_r` for a side. Without one, a paired place is on the side of the hand that touches it, and a shoulder or a place on the arm is the other one.
 
 Bend the other arm before you reach for its elbow, forearm or wrist. Lean the trunk forward to reach the thighs and knees. The nape is in reach of the fingers (`pads`), not of the whole palm.
 

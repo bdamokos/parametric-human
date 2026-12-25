@@ -31,8 +31,7 @@ const face = {
   crown: { find: ({ eyes, ears }) => [[0, eyes.y, ears.z], [0, 1, 0]] },
   eye: { sided: true, find: ({ eyes, wide, tall }, s) => [[s * 1.36 * wide, eyes.y - .1 * tall, eyes.z - .02], [s * .35, 0, 1]] },
   brow: { sided: true, find: ({ eyes, wide, tall }, s) => [[s * 1.1 * wide, eyes.y + .3 * tall, eyes.z - .03], forward] },
-  // The palm goes further back, with the fingers beside glasses.
-  cheek: { give: .003, sided: true, palm: { offset: [.025, -.02], along: [.3, .85, -.4] }, find: ({ eyes, wide, tall, ears }, s) => [[0, eyes.y - .5 * tall, ears.z], [s * 1.5 * wide, 0, eyes.z - ears.z]] },
+  cheek: { give: .003, sided: true, find: ({ eyes, wide, tall, ears }, s) => [[0, eyes.y - .5 * tall, ears.z], [s * 1.5 * wide, 0, eyes.z - ears.z]] },
   temple: { sided: true, find: ({ eyes, tall, ears }, s) => [[0, eyes.y + .22 * tall, eyes.z + .5 * (ears.z - eyes.z)], [s, 0, 0]] },
   jaw: { give: .002, sided: true, find: ({ mouth, tall, ears, eyes }, s) => [[0, mouth.y - .15 * tall, ears.z + .35 * (eyes.z - ears.z)], [s, -.45, .25]] },
   ear: { sided: true, find: ({ ears }, s) => [[0, ears.y, ears.z], [s, 0, 0]] },

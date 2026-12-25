@@ -549,11 +549,10 @@ export function createTouch(figure) {
 
   function read(touch) {
     onlyKnown(touch, FIELDS);
-    const { hand = 'right', place, using = 'fingers', offset: aside, ...options } = touch;
-    if (aside !== undefined && !numbers(aside, 2)) throw new RangeError('Expected `offset` as [across, up] in metres');
-    const side = sideOf(hand), way = typeof using === 'string' ? GRIPS[using] : using, known = PLACES[typeof place === 'string' && place.replace(/_[lr]$/, '')] ?? {};
-    const { along = known.along, offset: from } = way?.patch === 'palm' && known.palm || {}, { give } = known, offset = from ? from.map((x, k) => x + (aside?.[k] ?? 0)) : aside;
-    const grip = { ...way, ...(along && { along }), ...(give && { give }), ...options };
+    const { hand = 'right', place, using = 'fingers', offset, ...options } = touch;
+    if (offset !== undefined && !numbers(offset, 2)) throw new RangeError('Expected `offset` as [across, up] in metres');
+    const side = sideOf(hand), { along, give } = PLACES[typeof place === 'string' && place.replace(/_[lr]$/, '')] ?? {};
+    const grip = { ...(typeof using === 'string' ? GRIPS[using] : using), ...(along && { along }), ...(give && { give }), ...options };
     if (!grip.patch) throw new RangeError(`Unknown way to touch ${using}. Expected one of ${Object.keys(GRIPS).join(', ')}`);
     return { side, grip, target: anchor(place, side), offset, nod: options.nod === undefined ? nods[typeof place === 'string' && place.replace(/_[lr]$/, '')] : options.nod };
   }
