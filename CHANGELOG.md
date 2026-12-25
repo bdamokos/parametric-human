@@ -17,6 +17,7 @@
 - Soft shadow edges in the studio lights, without a weave of dots on skin
 - Speech, gaze, gestures and ambient motion can share a figure through a channel mixer with smooth, seekable hand-over
 - Raised brows read as intended, and a smile can last through speech
+- People differ in [how they speak](docs/speech.md#manners): `speaking` sets jaw, lips, brows and tempo, and sampled people have it. Brows and blinks go along with the words
 - Conversations: speakers gesture from stroke to stroke with varied hand shapes, their head and trunk move with the stress, and listeners shift, nod, blink and look away
 - Smiles and laughs move the whole face, from the lids to the chin. A laugh has a target of its own, `expr_laugh`, and comes in bursts on the breath. See [smiles and laughs](docs/facial-expression.md#smiles-and-laughs)
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
