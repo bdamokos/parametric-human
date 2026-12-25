@@ -389,6 +389,8 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
 
   return {
     add, settle, update,
+    // How its chains were built, and whether something slides on them.
+    chains: () => bodies.filter(body => body.chain).map(({ rest, beads }) => ({ rest, loaded: beads.length > 0 })),
     // Whether it moves this object.
     holds: object => bodies.some(body => body.targets.includes(object)),
     get bodies() { return bodies.length; },

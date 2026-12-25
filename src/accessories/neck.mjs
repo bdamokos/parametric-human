@@ -10,6 +10,8 @@ import {
 import { worldPoint } from '../math.mjs';
 import { generator } from '../strands.mjs';
 import { hangs } from './hang.mjs';
+import { closedSurface, fall, swell } from './neck-fall.mjs';
+import { trunkContact } from './trunk.mjs';
 import { dressedSurfaces, ink, part, point, section, silver, tau } from './kit.mjs';
 
 const { lerp, smoothstep } = MathUtils;
@@ -19,7 +21,7 @@ const centre = new Vector3(), cell = 12, reach = 9;
 
 // Closest points on the measured surfaces, from a grid of their triangles.
 // Every triangle is listed in all the cells within reach of it.
-function contactField({ surfaces, figure }, [low, high]) {
+function contactField({ surfaces, figure, frame }, [low, high]) {
   const meshes = figure.lod.flat().filter(({ material }) => dressedSurfaces('', material.name));
   const cells = new Map(), chest = [], key = (x, y, z) => ((x + 64) * 128 + y + 64) * 128 + z + 64;
   surfaces.forEach(({ vertices, index }, layer) => {
@@ -110,7 +112,15 @@ function contactField({ surfaces, figure }, [low, high]) {
     }
     return z;
   }
-  return { clear, support, front };
+  // Whether a point keeps its distance from every layer. It may run below a collar
+  // that stands well away from the neck.
+  const free = (p, clearance) => contacts(p).every(({ q, normal, distance, layer }) => {
+    offset.subVectors(p, q);
+    return distance >= clearance && (offset.dot(normal) > -.8 * distance || distance > 4 && meshes[layer].material.name.startsWith('Garment_'));
+  });
+  // Chains of an adult fall on the closed surface.
+  const closed = figure.meta.stage === 'adult' ? closedSurface(trunkContact(figure)[0], frame) : null;
+  return { clear, support, front, free, closed };
 }
 
 const mirror = p => point(-p.x, p.y, p.z);
@@ -121,6 +131,7 @@ const mirror = p => point(-p.x, p.y, p.z);
 // `bar` the half length of a straight piece at the front and `others` the
 // paths that already lie there. Returns the full loop from nape to nape.
 function drape(field, neck, { length, radius, load = 0, bar = 0, others = [] }) {
+  if (field.closed) return fall(field.closed, neck, { length, radius, load, bar, others });
   const nodes = Math.round(length / 7), step = length / 2 / nodes, flat = Math.round(bar / step);
   // Start just outside a sloping ring at the root of the neck.
   const points = Array.from({ length: nodes + 1 }, (_, i) => {
@@ -189,12 +200,14 @@ function drape(field, neck, { length, radius, load = 0, bar = 0, others = [] }) 
 // Samples of a finished path at even steps of arc length, with a frame and
 // smoothed skin weights: at(s) gives { p, along, out, weights, raise }. `raise`
 // moves the piece out and towards the left or the right shoulder.
-function follow(field, nodes, radius, settle = () => {}) {
+function follow(field, nodes, radius, settle, pendant = false) {
   // Narrow hardware such as a zip pull can fit between two nodes.
-  const fine = new CatmullRomCurve3(nodes, false, 'centripetal').getSpacedPoints(nodes.length * 3);
-  fine.forEach((p, i) => {
-    field.clear(p, radius(1 - Math.abs(2 * i / (fine.length - 1) - 1)));
-    settle(p);
+  const fine = new CatmullRomCurve3(nodes, false, 'centripetal').getSpacedPoints(nodes.length * 3 - (field.closed ? 3 : 0));
+  const room = i => radius(1 - Math.abs(2 * i / (fine.length - 1) - 1));
+  if (field.closed && !settle) swell(field.closed, fine, 7 / 3, (p, i) => field.free(p, room(i)), pendant);
+  else fine.forEach((p, i) => {
+    field.clear(p, room(i));
+    settle?.(p);
   });
   const curve = new CatmullRomCurve3(fine, false, 'centripetal');
   curve.arcLengthDivisions = fine.length * 4;
@@ -472,13 +485,46 @@ const easing = (surfaces, rise, deep = 0) => {
 function hang(field, path, { width, from, to, back }) {
   const at = path.at(path.length / 2), { p } = at;
   let pitch = 0;
+  if (field.closed) return flat(field, at, { width, from, to, back });
   for (let down = 1; down <= to; down += 1) for (const x of [-1.3, -1, -.5, 0, .5, 1, 1.3]) {
     const z = field.front(x * width / 2, p.y - down) - p.z, far = Math.hypot(z, down);
     if (z < -60 || far < from || far > to + 1) continue;
     const deep = back(far) * Math.max(.5, 1 - .35 * x * x) + margin + .6;
     pitch = Math.max(pitch, Math.atan2(z, down) + Math.asin(Math.min(1, deep / far)));
   }
-  const place = new Matrix4().makeRotationX(-Math.min(pitch, 1.5)).setPosition(p);
+  return hinged(field, at, new Matrix4().makeRotationX(-Math.min(pitch, 1.5)).setPosition(p), from, to);
+}
+
+// On an adult it lies along the closed surface with its face outwards. It tips a
+// little from there to clear a fold, and its bail gives a little room to lift it.
+const degree = tau / 360;
+function flat(field, at, { width, from, to, back }) {
+  const { p } = at, q = new Vector3(), way = new Vector3(), points = [];
+  let slope = 0;
+  for (let turn = 0; turn < 3; turn++) {
+    way.set(0, 0, 0);
+    for (let s = from; s <= to; s += 1) way.add(field.closed(q.set(0, p.y - s * Math.cos(slope), p.z + s * Math.sin(slope))).way);
+    slope = Math.atan2(way.y, way.z);
+  }
+  for (let down = .5; down <= to; down += .5) for (const x of [-1, -.7, -.35, 0, .35, .7, 1]) {
+    const z = field.front(x * width / 2, p.y - down) - p.z;
+    if (z > -60) points.push({ x, y: -down, z });
+  }
+  const need = pitch => Math.max(0, ...points.map(({ x, y, z }) => {
+    const c = Math.cos(pitch), d = Math.sin(pitch), s = z * d - y * c;
+    return s < from || s > to ? 0 : z * c + y * d + back(s) * Math.max(.5, 1 - .35 * x * x) + margin + .3;
+  }));
+  let pitch = slope, best = Infinity;
+  for (let k = 0; k <= 12; k++) for (const side of [1, -1]) {
+    const cost = need(slope + side * degree * k) + .08 * k;
+    if (cost < best - 1e-6) [best, pitch] = [cost, slope + side * degree * k];
+  }
+  const place = new Matrix4().makeRotationX(-pitch);
+  place.setPosition(p.clone().addScaledVector(q.setFromMatrixColumn(place, 2), need(pitch)));
+  return hinged(field, at, place, from, to);
+}
+
+function hinged(field, at, place, from, to) {
   // The spine bends between the hinge and the foot of a long piece. Let it
   // follow the chest below as well as its chain.
   const below = field.support(point(0, -(from + to) / 2, 0).applyMatrix4(place)), weights = new Map();
@@ -598,7 +644,7 @@ function simple(id, { length, chain, hue = gold, load, bar = 0, deep, extra }) {
   return context => {
     const { color = hue, local, surfaces } = context, field = contactField(context, span), finish = bench({ id, ...context });
     const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep);
-    const path = follow(field, drape(field, neckRoot(local), { length, load, bar, radius }), radius);
+    const path = follow(field, drape(field, neckRoot(local), { length, load, bar, radius }), radius, null, !!load);
     Object.assign(path, { load, bar, rise: kind.rise });
     const metal = finish('metal', color, .92, .24);
     lay(metal, path, kind, bar);
@@ -618,7 +664,7 @@ function layered(context) {
     const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep);
     const nodes = drape(field, neckRoot(local), { ...settings, radius, others });
     others.push({ nodes, radius: kind.rise });
-    const path = Object.assign(follow(field, nodes, radius), { load: settings.load, rise: kind.rise });
+    const path = Object.assign(follow(field, nodes, radius, null, !!settings.load), { load: settings.load, rise: kind.rise });
     lay(metal, path, kind);
     return path;
   };

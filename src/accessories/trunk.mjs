@@ -53,8 +53,12 @@ export function trunkContact(figure) {
       out.set(way[0], way[1], way[2]).multiplyScalar(radius - distance);
       return true;
     },
-    // How far a point of the bind pose is from the surface.
-    rest: ({ x, y, z }) => surface().sample(x, y, z, found)[3],
+    // How far a point of the bind pose is from the surface, and the way out there.
+    rest({ x, y, z }, way) {
+      const distance = surface().sample(x, y, z, found)[3];
+      way?.fromArray(found);
+      return distance;
+    },
   };
   const both = [contact, headContact(figure)];
   known.set(figure, both);
