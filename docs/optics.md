@@ -106,6 +106,8 @@ Every amount runs from 0 to 1. The left eye turns in towards the nose with a neg
 `redden(figure)` from the same module changes the redness of a living figure. `set(l, r)` takes both amounts at any time, and `dispose()` lets go. Several callers can use it at once, and the strongest shows.
 
 ```js
+import { redden } from 'parametric-human/eyes/conditions';
+
 const red = redden(figure);
 red.set(0.6);
 ```
