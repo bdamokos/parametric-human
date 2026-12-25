@@ -82,7 +82,7 @@ export function worn(look) {
 
 export const linear = hex => new Color(hex).toArray();
 // The usual colours, for the fairest skin and for the darkest.
-const USUAL = { blush: ['#d8646e', '#5e1420'], highlighter: ['#f3dcc4', '#a8683a'], lipTint: ['#b23a48', '#6a1a2c'], lipstick: ['#a3303b', '#66152a'], lipGloss: ['#c96a6a', '#5e2424'] };
+const USUAL = { blush: ['#d8646e', '#74182a'], highlighter: ['#f3dcc4', '#a8683a'], lipTint: ['#b23a48', '#6a1a2c'], lipstick: ['#a3303b', '#66152a'], lipGloss: ['#c96a6a', '#5e2424'] };
 /** The colour of a product, linear, or one that suits skin with this much melanin. */
 export function colourOf(name, { color }, melanin) {
   if (color) return linear(color);
