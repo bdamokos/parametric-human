@@ -427,9 +427,11 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     yield;
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: one === undefined ? seatFor(bent, set, raise, flex, lean) : null };
     // Knees up at the chest press the cloth into a narrow crease. Take the legs
-    // there from the last pose before it, with the cloth as it lay.
+    // there from the last pose before it, with the cloth as it lay. A skirt can
+    // settle in several ways past a right angle, and a pose between two of them
+    // would tear it, so it goes on from the pose before all the way.
     // A leg by itself takes every fold on from the pose before.
-    const from = one === undefined ? raise > knots.raise.at(-2) && [knots.raise.at(-2), flex, lean] : before(raise, flex, one), eased = from && (yield* settled(from));
+    const from = one === undefined ? raise > (round ? 90 : knots.raise.at(-2)) && [knots.raise[knots.raise.indexOf(raise) - 1], flex, lean] : before(raise, flex, one), eased = from && (yield* settled(from));
     const start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one ?? 'both']) : refine(yield* drape(coarse, tubes, bent, frames, at, scene));
     const shape = yield* drape(cloth, tubes, bent, frames, at, scene, start);
     return { shape, joints: pose, at };
