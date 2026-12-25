@@ -107,10 +107,11 @@ const bind = new Matrix4(), joint = new Matrix4();
 
 // Calls visit(vertex) for every used vertex of a skinned mesh that could lie
 // below limit() in world space, lowest clusters first. visit may lower limit.
-// With `only`, a list of flags per joint, clusters without such a joint are out.
-export function visitLowest(mesh, limit, visit, only) {
+// With `only`, a list of flags per joint, clusters without such a joint are out. `whole` is the index
+// of a mesh with the faces that its clothes hide.
+export function visitLowest(mesh, limit, visit, only, whole = mesh.geometry.index) {
   const { geometry, skeleton, morphTargetInfluences = [] } = mesh, { position, skinIndex } = geometry.attributes;
-  const used = geometry.index ? usedVertices(geometry.index, position.count) : null;
+  const used = whole ? usedVertices(whole, position.count) : null;
   if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached') {
     for (let i = 0; i < position.count; i++) if (!used || used[i]) visit(i);
     return;

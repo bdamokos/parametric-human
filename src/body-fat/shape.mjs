@@ -77,7 +77,7 @@ function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male 
  * of the upper arms. With `clothed` it is the outline that cloth is cut on, which
  * spans the crease under the apron and holds the skin of the arm in a wider sleeve.
  */
-function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotch, male, throat, arm }, clothed) {
+function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotch, throat, arm }, { bend, weight }, clothed) {
   const steps = [];
   if (apron) {
     const over = drape(apron, crotch), skin = u => front - 2.4 * max(0, u - .06) ** 2;
@@ -93,8 +93,9 @@ function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotc
   if (neck) {
     // A slack line from behind the point of the chin to the hollow above the breastbone.
     const { v: angle, w: skin, middle, base } = throat;
-    // A neck that bends forward with age has less room between chin and collar: less slack, which ends higher.
-    const room = 1 - smoothstep((male ? .016 : .045) - (angle - base), .005, .035), much = neck * lerp(.5, 1, room), high = v => bell(v, angle - .004, angle - base + lerp(.028, .06, room), .032);
+    // A neck that bends forward with age has less room between chin and collar, and a thin one less to hang:
+    // less slack, which ends higher.
+    const room = (1 - smoothstep(bend, 2, 9)) * (1 - .6 * max(0, -weight)), much = neck * lerp(.45, 1, room), high = v => bell(v, angle - .004, angle - base + lerp(.024, .06, room), .032);
     const front = (w, held) => smoothstep(w, middle + .01, skin) * (1 - smoothstep(held.head, .6, .97));
     steps.push(
       [[0, -.6, .8], (u, v, w, held) => .024 * much * high(v) * bell(u, 0, .066) * front(w, held)],
@@ -119,7 +120,7 @@ const cheek = u => bell(u, .076, .19, .15) * lerp(1, .74, bell(u, 0, .035));
 const fatOf = ({ weight = 0, body_fat_soft: soft = 0, muscle = 0 }) => clamp(1 + (weight > 0 ? .45 : .4) * weight + .35 * soft - .15 * muscle, .4, 1.8);
 
 /**
- * Add the target `name` with everything that `fat`, `seat` and `age` ask for.
+ * Add the target `name` with everything that `fat`, `seat` and `age` ask for; `bend` is how far age turns the neck forward, in degrees.
  * A `dressed` figure also gets the outline for its clothes. What `distribution` puts on in one place it takes off in another.
  */
 export function* shapeBodyFat({ root, bones, meshes }, meta, identity, name, { fat, seat, age, dressed }, own) {
@@ -148,14 +149,15 @@ export function* shapeBodyFat({ root, bones, meshes }, meta, identity, name, { f
   const loose = clamp(age.seat, 0, 1);
   steps.push(...seatShape({ ...seat, fullness: clamp(seat.fullness - .3 * loose, -1, 1), lift: clamp(seat.lift - .9 * loose, -1.3, 1), fold: clamp(seat.fold + .3 * loose, -1, 1) }, marks));
   yield;
-  const slack = { ...fat, loose_arms: clamp(fat.loose_arms + age.arms, 0, 1) }, move = chain([...steps, ...looseSkin(slack, marks)], marks);
+  const neck = { bend: age.bend, weight: identity.weight ?? 0 };
+  const slack = { ...fat, loose_arms: clamp(fat.loose_arms + age.arms, 0, 1) }, move = chain([...steps, ...looseSkin(slack, marks, neck)], marks);
   const shaped = yield* addShape(meshes, meta, identity, name, mesh => {
     const held = holds(mesh);
     return (i, x, y, z, out) => move(x, y, z, out, held(i));
   }, own);
   if (dressed && (slack.belly_fold || slack.loose_arms)) {
     if (slack.belly_fold) keepDrape(root, slack.belly_fold, marks);
-    const drawn = chain([...steps, ...looseSkin(slack, marks, true)], marks), skin = [0, 0, 0], cloth = [0, 0, 0];
+    const drawn = chain([...steps, ...looseSkin(slack, marks, neck, true)], marks), skin = [0, 0, 0], cloth = [0, 0, 0];
     for (const mesh of skinMeshes(meshes).all) {
       const from = pointsNow(mesh, identity), way = new Float32Array(from.length), held = holds(mesh);
       for (let i = 0; i < from.length; i += 3) {

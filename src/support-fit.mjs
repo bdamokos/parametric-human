@@ -16,10 +16,12 @@ function insideSeat(p, seatBox, pelvis, scale) {
 // Lowest skin point, or lowest seat skin when seated. Also fills patch.low.
 function lowestPoint({ lod, bones }, { seated, patches, scale, seatBox }) {
   const p = new Vector3(), pelvis = worldPoint(bones.pelvis);
+  // Buttocks that rest on a level plane carry the weight through a skirt, which only then drapes over them.
+  const level = seated && lod[0].some(mesh => mesh.userData.hangs) && lod[0].some(mesh => mesh.morphTargetDictionary?.seat_l !== undefined);
   let bottom = Infinity;
   for (const mesh of lod[0]) {
     // The sitter comes down on the tail of a sewn garment, not the other way round.
-    if (!mesh.visible || mesh.userData.contact === false || (seated && mesh.userData.sewn)) continue;
+    if (!mesh.visible || mesh.userData.contact === false || (seated && mesh.userData.sewn) || (level && mesh.userData.hangs)) continue;
     const { geometry, skeleton } = mesh, { skinIndex, skinWeight } = geometry.attributes;
     const seat = seated && skeleton?.bones.map(bone => seatBone.test(bone.name));
     const seatShare = i => {
@@ -36,10 +38,11 @@ function lowestPoint({ lod, bones }, { seated, patches, scale, seatBox }) {
       if (p.y >= bottom) return;
       if (seated && !(seat && insideSeat(p, seatBox, pelvis, scale) && seatShare(i) > .5)) return;
       bottom = p.y;
-    }, seat && !patches.length ? seat : undefined);
+    }, seat && !patches.length ? seat : undefined, level ? geometry.userData.fullIndex : undefined);
   }
   if (!Number.isFinite(bottom)) throw new Error('Cannot locate the support surface');
-  return bottom;
+  // The skirt between them takes a little room.
+  return level ? bottom - .006 : bottom;
 }
 
 // Lift the trailing shins just enough for the knees to be the lowest point.
