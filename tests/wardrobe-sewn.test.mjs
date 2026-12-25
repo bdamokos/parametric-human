@@ -172,7 +172,11 @@ test('the shirt leaves whole for rendering offline', options, async () => {
   const cloth = shirt(human), points = placed(cloth), { meshes, skipped } = describeFigure(human), sent = meshes.find(mesh => mesh.garment === cloth.userData.garment && mesh.position.length === points.length);
   assert.deepEqual(skipped, []);
   assert.ok(sent.position.every((v, i) => Math.abs(v - points[i]) < 1e-5));
-  // Its rest is the shirt as it hung when it was sewn, whatever the pose.
-  const hung = (await base('male')).scenes.find(({ name }) => name === 'clothes').getObjectByName('shirt').geometry.attributes.position.array;
-  assert.equal(apart(sent.rest, hung), 0);
+  // Its rest is the shirt as it hung when it was sewn, whatever the pose. Only the
+  // sleeves were drawn back from the hands, by up to 3 cm.
+  const { position, _edge: edge } = (await base('male')).scenes.find(({ name }) => name === 'clothes').getObjectByName('shirt').geometry.attributes;
+  const trunk = list => list.filter((_, k) => edge.getW(Math.floor(k / 3)) < 0);
+  assert.ok(trunk(position.array).length > .5 * position.array.length);
+  assert.equal(apart(trunk(sent.rest), trunk(position.array)), 0);
+  assert.ok(apart(sent.rest, position.array) < .03);
 });
