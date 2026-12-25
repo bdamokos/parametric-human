@@ -604,19 +604,25 @@ class Tailor:
             turn = np.array([[1, 0, 0], [0, c, s], [0, -s, c]])
             return np.column_stack((turn, (pivot if to is None else to)-turn @ pivot))
 
+        def lean(a, b):
+            return np.arctan2(a[1]-b[1], a[2]-b[2])
+
         moves = {}
         for side in 'lr':
-            hip, knee = self.j['thigh_'+side], self.j['calf_'+side]
-            moves['thigh_'+side], moves['thigh_half_'+side] = bend(np.pi/2, hip), bend(np.pi/4, hip)
+            hip, knee, ankle = (self.j[name+side] for name in ('thigh_', 'calf_', 'foot_'))
+            # The thighs of the rest pose lean forward and its shins back. Seated, a teenager's
+            # thighs lie level and the shins stand upright, so the whole seat comes down flat.
+            thigh, shin = (np.pi/2-lean(hip, knee), -lean(knee, ankle)) if self.sex else (np.pi/2, 0)
+            moves['thigh_'+side], moves['thigh_half_'+side] = bend(thigh, hip), bend(thigh/2, hip)
             there = moves['thigh_'+side] @ [*knee, 1]
-            moves['calf_half_'+side], moves['calf_'+side] = bend(np.pi/4, knee, there), bend(0, knee, there)
+            moves['calf_half_'+side], moves['calf_'+side] = bend((thigh+shin)/2, knee, there), bend(shin, knee, there)
         still = np.eye(3, 4)
         still = np.array([moves.get(name, still) for name in names])
         matrix = np.einsum('ij,jkl->ikl', weights, still)
         posed = np.einsum('ikl,il->ik', matrix, np.column_stack((points, np.ones(len(points)))))
         there = posed.copy()
         level = self.d['stature']-self.d['sittingHeight']
-        soft = .012*self.size
+        soft = (.005 if self.sex else .012)*self.size
         on = np.ones(len(points))
         for i, name in enumerate(names):
             if name.startswith(('calf', 'foot', 'ball')):

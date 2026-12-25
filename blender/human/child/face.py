@@ -17,14 +17,15 @@ TEENS = {
     'female': dict(pupil=(.0608, .0614), inner=(.0321, .0322), outer=(.0886, .0892), height=(.0087, .0087)),
     'male': dict(pupil=(.0616, .0630), inner=(.0329, .0337), outer=(.0890, .0902), height=(.0086, .0085)),
 }
-FADE = (13, 15, 17), (1, .35, .15)                # how much finer and paler the brow is than an adult's
+# How much finer and paler the brow is than an adult's, at 13, 15 and 17. A young man's is full first.
+FADE = {'female': (1, .35, .12), 'male': (1, .10, 0)}
 LIMBUS = .0115                                    # width of the iris, full size from the second year
 # How far to raise the drawn brow. A child's brow is a low, even arch.
 BROW = ((8, 5.0), (20, 3.8), (30, 1.8), (43, -.2), (52, .2), (58, 1.0))
-# A teenager's at 15 and 17, level at rest: with an arch in a young woman, low and straight in a young man.
+# A teenager's at 15 and 17, level at rest: with an arch in a young woman, and in a young man that of an adult.
 TEEN_BROW = {
     'female': ((8, 1.8, 2.1), (20, 1.5, 1.9), (30, 1.5, 2.0), (43, 1.5, 2.0), (52, 2.2, 1.6), (58, 2.9, 1.4)),
-    'male': ((8, 1.2, 1.0), (20, 1.0, .8), (30, .8, .6), (43, .8, .6), (52, 1.3, .9), (58, 2.0, 1.3)),
+    'male': ((8, 3.8, 3.8), (20, 3.2, 3.2), (30, 2.3, 2.3), (43, 2.2, 2.2), (52, 3.2, 3.2), (58, 4.5, 4.5)),
 }
 
 
@@ -41,11 +42,11 @@ def register(name, age, shrink, sex=None):
     oral.SIZE[name] = float(np.interp(age, (13, 18), (.95, 1)))
 
 
-def soften(objects, age=None):
+def soften(objects, age=None, sex=None):
     """Finer, paler brows than an adult's: the same hairs with less pigment and cover.
 
-    Pass the age of a teenager, whose brows are nearly an adult's."""
-    fade = 1 if age is None else float(np.interp(age, *FADE))
+    Pass the age and sex of a teenager, whose brows are nearly an adult's."""
+    fade = 1 if age is None else float(np.interp(age, (13, 15, 17), FADE[sex]))
     for obj in objects:
         if obj.name != 'LOD0_brows':
             continue

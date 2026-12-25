@@ -167,6 +167,76 @@ test('young men are taller, broader and reach further than young women, whose hi
   }
 });
 
+// Points of the clothes in the world, with the share of each that the named bones move.
+function* worn(figure, material, bone) {
+  const p = new Vector3();
+  for (const mesh of figure.lod[0]) {
+    if (!material.test(mesh.material.name)) continue;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes, counts = mesh.skeleton.bones.map(b => bone.test(b.name));
+    for (let i = 0; i < position.count; i++) {
+      let share = 0;
+      for (let j = 0; j < 4; j++) if (counts[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
+      yield [mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld), share];
+    }
+  }
+}
+
+test('a seated teenager rests on the bench from the hips to the thighs, with both soles on the floor', { skip: without(...teenBases) }, async () => {
+  const joints = { hip_l: { raise: 90 }, hip_r: { raise: 90 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } };
+  for (const id of teenBases) for (const outfit of ['sweatshirt', 'jacket']) {
+    const figure = assembleChild(await loadChild(file(id)), { outfit, level: 'crowd' });
+    const sit = surfaceY => {
+      figure.setPose({ seat: true, surfaceY, joints });
+      figure.root.updateMatrixWorld(true);
+      const hips = at(figure.bones.pelvis), low = { hips: Infinity, thighs: Infinity, left: Infinity, right: Infinity };
+      for (const [p] of worn(figure, /^Garment_bottom$/, /^$/)) {
+        const ahead = p.z - hips.z;
+        if (Math.abs(ahead) < .1) low.hips = Math.min(low.hips, p.y);
+        else if (ahead > 0 && ahead < .2) low.thighs = Math.min(low.thighs, p.y);
+      }
+      for (const [p] of worn(figure, /^Garment_(feet|sole)$/, /^$/)) low[p.x > 0 ? 'left' : 'right'] = Math.min(low[p.x > 0 ? 'left' : 'right'], p.y);
+      return low;
+    };
+    const { left } = sit(0), bench = -left;
+    assert.ok(bench > .36 && bench < .48, id + ' needs a bench of ' + bench);
+    const low = sit(bench);
+    close(low.hips, bench, .005, id + ' in a ' + outfit + ' hovers over the bench');
+    close(low.thighs, bench, .005, id + ' in a ' + outfit + ' has thighs off the bench');
+    close(low.left, 0, .002, id + ' left sole');
+    close(low.right, 0, .002, id + ' right sole');
+    figure.dispose();
+  }
+});
+
+test('teenagers hand in hand keep their arms beside the body and their hands together', { skip: without(...teenBases) }, async () => {
+  for (const ids of [['15_female', '17_male'], ['17_female', '15_male'], ['17_female', '15_female']]) {
+    const [left, right] = await Promise.all(ids.map(async id => assembleChild(await loadChild(file(id)), { outfit: 'sweatshirt', level: 'crowd', pose: { surfaceY: 0 } })));
+    const plan = planHandInHand({ left, right, points: [{ x: 0, z: -3 }, { x: 0, z: 3 }] });
+    for (let i = 0; i < 6; i++) {
+      const { error } = evaluateHandInHand(plan, (.42 + .03 * i) * plan.duration);
+      for (const [side, s, out] of [['left', 'r', -1], ['right', 'l', 1]]) {
+        const { figure } = plan.pair[side], [upper, elbow, wrist] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => at(figure.bones[name + s]));
+        assert.ok(error[side].position < .005 && error[side].turn < .3, `${ids} ${side} hand off the clasp by ${error[side].position} and ${error[side].turn}`);
+        // The middle of the sleeve stays outside the cloth of the trunk at its height and depth.
+        const line = [upper.clone().lerp(elbow, .8), elbow, elbow.clone().lerp(wrist, .25), elbow.clone().lerp(wrist, .5)], edge = line.map(() => -Infinity);
+        for (const [p, arm] of worn(figure, /^Garment_(top|trim|bottom)$/, /^(clavicle|scapula|upperarm|lowerarm|hand)/)) {
+          if (arm < .2) line.forEach((q, k) => { if (Math.abs(p.y - q.y) < .015 && Math.abs(p.z - q.z) < .02) edge[k] = Math.max(edge[k], out * (p.x - q.x)); });
+        }
+        assert.ok(Math.max(...edge) < -.04, `${ids} ${side} arm is ${1000 * Math.max(...edge)} mm into the clothes at ${i}`);
+      }
+    }
+    // Every finger of the larger hand closes round the other hand.
+    const [a, b] = plan.clasp.links(), gap = (one, other) => Math.min(...[0, .5, 1].flatMap(t => other.flatMap(link => [0, .25, .5, .75, 1].map(u =>
+      one.a.clone().lerp(one.b, t).distanceTo(link.a.clone().lerp(link.b, u)) - one.r - link.r))));
+    for (const digit of ['thumb', 'index', 'middle', 'ring']) {
+      const near = Math.min(...a.filter(link => link.digit === digit).map(link => gap(link, b)));
+      assert.ok(near < .006, `${ids} ${digit} stands ${1000 * near} mm off the other hand`);
+    }
+    left.dispose();
+    right.dispose();
+  }
+});
+
 test('teenagers walk, sit, hold hands, wait, ride and bake', { skip: without('15_female', '17_male') }, async () => {
   const girl = assembleChild(await loadChild(file('15_female')), { level: 'crowd', pose: { surfaceY: 0 } });
   const boy = assembleChild(await loadChild(file('17_male')), { level: 'crowd', pose: { surfaceY: 0 } });

@@ -144,7 +144,7 @@ def build(key, out, *, assets, quality, outfits):
     family = 'child_'+key
     face.register(family, age, source.shrink, sex)
     soften(age)
-    ctx = SimpleNamespace(source=source, family=family, variant='standard', identity={}, signed=[], brow='eyebrow010')
+    ctx = SimpleNamespace(source=source, family=family, variant='standard', identity={}, signed=[], brow='eyebrow012' if sex == 'male' else 'eyebrow010')
     joints = {name: {**j, 'head': j['head']*work, 'tail': j['tail']*work} for name, j in body.items()}
     source.place(joints['head']['head'], heights['chin']*work, {s: joints['hand_'+s]['head'] for s in 'lr'})
     ctx.rest = source.rest
@@ -215,7 +215,7 @@ def build(key, out, *, assets, quality, outfits):
         mesh.bind(obj, ctx.armature)
     if quality != 'low':
         ctx.objects.extend(features.build(ctx, assets, quality))
-        face.soften(ctx.objects, teen)
+        face.soften(ctx.objects, teen, sex)
     ctx.objects.extend(oral.build(ctx, quality))
     mouth = oral.metadata(ctx)
     shrink(ctx, source.shrink)

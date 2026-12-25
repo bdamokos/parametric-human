@@ -5,7 +5,7 @@ import { createRandom, normalPoint } from '../population/math.mjs';
 import { statures } from './stature-data.mjs';
 import survey from './survey-data.mjs';
 import { loses, toothPlaces } from './teeth.mjs';
-import { youngFace } from './traits.mjs';
+import { youngBrows, youngFace } from './traits.mjs';
 
 export const statureRegions = Object.freeze(Object.keys(statures));
 export const childAges = Object.freeze([2, 4, 7, 10, 13]);
@@ -133,7 +133,10 @@ export function drawChild(random, { ages = [3.5, oldest], sex, region = 'western
   const features = createRandom(Math.floor(u[13] * 4294967296));
   const base = childBase(age, gender), face = drawFace(features), asymmetry = asymmetryOf(gender, age, features);
   // The wide eyes of a child narrow to those of an adult.
-  if (teen) face.eye_opening = +Math.max(-1, face.eye_opening - youngFace.eye_opening * grownEyes(age)).toFixed(2);
+  if (teen) {
+    face.eye_opening = +Math.max(-1, face.eye_opening - youngFace.eye_opening * grownEyes(age)).toFixed(2);
+    face.brow_thickness = +Math.min(1, face.brow_thickness + youngBrows(age, gender).thickness).toFixed(2);
+  }
   // Between six and eleven every third child has a gap in the front row.
   const gap = features(), lostTooth = loses(+base) && gap < .34 ? toothPlaces[Math.floor(gap / .34 * 4)] : null;
   return { sex: gender, age, dimensions: { stature }, child: { base, outfit, colors,

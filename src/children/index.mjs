@@ -15,7 +15,7 @@ import { CALM, applyCalm } from './face.mjs';
 import { childStature } from './sample.mjs';
 import survey from './survey-data.mjs';
 import { loses, loseTooth, toothPlaces } from './teeth.mjs';
-import { youngFace } from './traits.mjs';
+import { youngBrows, youngFace } from './traits.mjs';
 
 export { measureChild, pressButton } from './reach.mjs';
 export { childAges, childBase, childRecipe, childRegion, childStature, drawChild, statureRegions, teenBases } from './sample.mjs';
@@ -118,7 +118,8 @@ function* assemblingChild(base, child = {}, fit = {}) {
       return calm;
     },
   };
-  const figure = yield* assembling('child', dressed, { ...recipe, hair, face: { ...youngFace, ...youngEyes(meta.age), ...face }, skin: { ...youngSkin(meta.age), ...skin }, heightScale: height / mean }, { ...fit, registry, library });
+  const brows = youngBrows(meta.age, meta.sex);
+  const figure = yield* assembling('child', dressed, { ...recipe, hair, face: { ...youngFace, ...youngEyes(meta.age), ...meta.sex && { brow_thickness: brows.thickness }, ...face }, ...meta.sex && { brows: { density: brows.density, ...recipe.brows } }, skin: { ...youngSkin(meta.age), ...skin }, heightScale: height / mean }, { ...fit, registry, library });
   const simple = !figure.atLeast('cloth', 'woven');
   const materials = {};
   for (const mesh of new Set(figure.lod.flat())) {

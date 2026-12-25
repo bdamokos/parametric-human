@@ -171,7 +171,7 @@ function draw(seconds) {
 }
 ```
 
-`left` and `right` are named as the pair sees itself. The longer legs shorten their step and the shorter ones hurry a little, so both keep the same pace. The held hands swing between the two natural arm swings. The taller one keeps a nearly straight arm and the smaller one bends or lifts theirs. The smaller hand lies below the thumb of the larger one, and the fingers of both close around the other hand until they touch it. Making the plan takes up to a second, so do it before the walk starts. `apart` sets the distance between the two and `speed` the pace. `variability: { left: 1, right: 2.5 }` gives each their own unevenness. A pose for both takes about 7 ms.
+`left` and `right` are named as the pair sees itself. The longer legs shorten their step and the shorter ones hurry a little, so both keep the same pace. The held hands swing between the two natural arm swings. The taller one keeps a nearly straight arm and the smaller one bends or lifts theirs. The smaller hand lies below the thumb of the larger one, and the fingers of both close around the other hand until they touch it. The elbows stay outside the clothes and point back. Making the plan takes one to three seconds, so do it before the walk starts. `apart` sets the distance between the two and `speed` the pace. `variability: { left: 1, right: 2.5 }` gives each their own unevenness. A pose for both takes about 7 ms.
 
 ### In a pushchair
 
@@ -197,7 +197,7 @@ strapIn(pushchair, toddler);
 
 ### Sitting
 
-A pose with `seat: true` sits the child down and flattens the clothes on the seat at the surveyed sitting height. For motion that sits down by itself, set `child.seated` from 0 to 1.
+A pose with `seat: true` sits the child down and flattens the clothes on the seat at the surveyed sitting height. With thighs level and feet on the floor, set the seat as high as the lower leg with its shoe, 0.38 m for a girl and 0.42 m for a boy of 15 to 17. For motion that sits down by itself, set `child.seated` from 0 to 1.
 
 ## Detail
 

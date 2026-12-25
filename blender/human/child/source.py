@@ -25,8 +25,8 @@ HELPERS = ('helper-l-eye', 'helper-r-eye', 'helper-upper-teeth', 'helper-lower-t
            *(f'helper-{s}-eyelashes-{k}' for s in 'lr' for k in (1, 2)))
 MARKERS = ('joint-head', 'joint-neck', 'joint-jaw', 'joint-mouth', 'joint-tongue', 'joint-{s}-eye', 'joint-{s}-hand',
            'joint-{s}-finger', 'joint-{s}-upperlid', 'joint-{s}-lowerlid')
-# Which age to read for a teenager: the face matures faster than before 13 years.
-TEENS = (13, 15, 17), (10.36, 14.2, 17.5)
+# Which age to read for a teenager: the face matures faster than before 13 years, and most between 15 and 17.
+TEENS = (13, 15, 17), (10.36, 14.2, 20.5)
 ADULT_HEAD = .555        # head circumference that the shared face code expects
 
 

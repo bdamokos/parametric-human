@@ -220,7 +220,7 @@ function person(figure, side) {
   const reach = length + .7 * at(hand).distanceTo(at(bone('middle_01')));
   const wide = .5 * at(skeleton.getBoneByName('upperarm_l')).distanceTo(at(skeleton.getBoneByName('upperarm_r')));
   const collar = [bone('clavicle'), bone('scapula')].map(joint => [joint, joint.quaternion.clone()]);
-  return { figure, side, shoulder, hand, collar, upper, length, reach, wide, height: at(shoulder).y, leg: measureLegLength(skeleton) };
+  return { figure, side, shoulder, elbow, hand, collar, upper, length, reach, wide, height: at(shoulder).y, leg: measureLegLength(skeleton) };
 }
 
 // Plan a walk for two along the middle of the pair. `left` and `right` are
@@ -307,23 +307,48 @@ export function planHandInHand({ left, right, points, speed, apart, swing = 1, c
   // keep to that side for the whole walk, because the best place of one moment
   // can lie far from that of the next.
   const joints = [left, right].flatMap(({ root, skeleton }) => [root, ...skeleton.bones]).map(o => [o, o.position.clone(), o.quaternion.clone()]);
-  let elbows;
   const cycle = Math.min(1, 2 * plans.left.gait.stepLength / speed / duration);
-  for (const steered of [false, true]) {
+  const settle = () => {
+    const bent = { left: [], right: [] };
+    let miss;
     for (let pass = 0; pass < 8; pass++) {
-      const sum = v(), aside = { left: [], right: [] };
+      const sum = v();
+      miss = 0;
+      bent.left.length = bent.right.length = 0;
       for (let i = 0; i < 6; i++) {
-        const { strain, elbow } = evaluateHandInHand(plan, (.5 + (i / 6 - .5) * cycle) * duration);
+        const { strain, bend, error } = evaluateHandInHand(plan, (.5 + (i / 6 - .5) * cycle) * duration);
         sum.add(strain);
-        for (const side in aside) aside[side].push(elbow[side]);
+        miss = Math.max(miss, error.left.turn, error.right.turn);
+        for (const side in bent) bent[side].push(bend[side]);
       }
-      if (!steered) elbows = { left: usual(aside.left), right: usual(aside.right) };
       const angle = sum.multiplyScalar(1 / 6).length();
       if (angle < .004) break;
       plan.tilt.premultiply(new Quaternion().setFromAxisAngle(sum.normalize(), .8 * angle));
     }
-    plan.elbows = elbows;
+    return { bent, miss };
+  };
+  const { bent } = settle(), back = { left: [v(0, 0, -1)], right: [v(0, 0, -1)] };
+  const suited = { left: bent.left.map(({ way }) => way), right: bent.right.map(({ way }) => way) };
+  let best;
+  // First the side that suits the wrists. Where that asks too much of them once
+  // the elbows are clear of the body, both elbows point back, and the hands
+  // cross at another angle.
+  for (const [ways, more] of [[suited, 0], [back, 0], [back, -.4], [back, .4], [back, -.8]]) {
+    if (ways === back) plan.tilt.identity();
+    if (more) plan.clasp = claspHands(left, 'right', right, 'left', { cross: cross + more });
+    plan.elbows = { left: usual(ways.left), right: usual(ways.right) };
+    let now = { bent };
+    for (let round = 0; round < 2; round++) {
+      plan.elbows = { left: clearOfBody(plan.elbows.left, now.bent.left, -1), right: clearOfBody(plan.elbows.right, now.bent.right, 1) };
+      now = settle();
+    }
+    // A firm hold is worth a few degrees at the wrists.
+    const cost = now.miss - .04 * plan.clasp.grip;
+    if (!best || cost < best.cost) best = { cost, tilt: plan.tilt.clone(), elbows: plan.elbows, clasp: plan.clasp };
+    if (now.miss < .14) break;
   }
+  plan.tilt.copy(best.tilt);
+  Object.assign(plan, { elbows: best.elbows, clasp: best.clasp });
   for (const [o, position, quaternion] of joints) {
     o.position.copy(position);
     o.quaternion.copy(quaternion);
@@ -340,6 +365,25 @@ function usual(ways) {
   return ways.filter(way => way.dot(main) > 0).reduce((sum, way) => sum.add(way), v());
 }
 
+// Turn the way of an elbow about the arm as little as it takes for the elbow to
+// stay as far out as that of the arm at rest, which lies against the clothes.
+// `bent` lists the arm through a stride and `out` is the side of the held hand.
+// The elbow goes round behind the body, never in front of it.
+function clearOfBody(way, bent, out) {
+  const axis = bent.reduce((sum, { axis }) => sum.add(axis), v()).normalize(), start = way.clone().projectOnPlane(axis).normalize();
+  let best, least = Infinity;
+  for (let k = -36; k < 36; k++) {
+    const angle = k * Math.PI / 36, to = start.clone().applyAxisAngle(axis, angle);
+    let inside = 0;
+    for (const { axis: line, middle, radius, free } of bent) {
+      inside = Math.max(inside, free - out * (middle.x + radius * to.clone().projectOnPlane(line).normalize().x));
+    }
+    const cost = Math.abs(angle) + (k ? 2 * Math.max(0, to.z) : 0) + 1000 * inside;
+    if (cost < least) [best, least] = [to, cost];
+  }
+  return best;
+}
+
 function times(plan, t) {
   const { clock } = plan;
   let i = 1;
@@ -351,7 +395,7 @@ function times(plan, t) {
 // Pose both figures at one moment. Any moment can be asked for in any order.
 // Run the helper driver of each figure afterwards.
 export function evaluateHandInHand(plan, t) {
-  const { pair, plans, clasp, lateral, weight, low, swing, elbows } = plan, when = times(plan, t), state = {}, shoulder = {}, ahead = {};
+  const { pair, plans, clasp, lateral, weight, low, swing, elbows } = plan, when = times(plan, t), state = {}, shoulder = {}, ahead = {}, free = {};
   for (const side of ['left', 'right']) {
     const who = pair[side];
     for (const [joint, relaxed] of who.collar) joint.quaternion.copy(relaxed);          // a walk leaves the girdle alone
@@ -359,6 +403,7 @@ export function evaluateHandInHand(plan, t) {
     who.figure.root.updateMatrixWorld(true);
     shoulder[side] = at(who.shoulder);
     ahead[side] = at(who.hand).sub(shoulder[side]);
+    free[side] = at(who.elbow).sub(shoulder[side]);
   }
   // Axes of the pair: to its left and ahead.
   const span = shoulder.left.clone().sub(shoulder.right).setY(0), turn = lerp(state.left.yaw, state.right.yaw, .5);
@@ -377,7 +422,7 @@ export function evaluateHandInHand(plan, t) {
     .multiply(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(v().crossVectors(hand.along, hand.normal), hand.along, hand.normal)).invert());
   const own = lead ? A : B, dir = along(lead ? shoulder.left : shoulder.right, facing);
   const heading = new Quaternion().setFromAxisAngle(Y, -turn), tilt = heading.clone().multiply(plan.tilt).multiply(heading.clone().invert());
-  const turned = tilt.multiply(basis(own, dir, facing)), error = {}, elbow = {}, strain = v(), back = heading.clone().invert();
+  const turned = tilt.multiply(basis(own, dir, facing)), error = {}, bend = {}, strain = v(), back = heading.clone().invert();
   const wrist = hold.clone().sub(own.along.clone().multiplyScalar(.75 * own.size).addScaledVector(own.normal, own.front).applyQuaternion(turned));
   const first = new Matrix4().compose(wrist, turned, v(1, 1, 1)), second = first.clone().multiply(lead ? clasp.place : clasp.back);
   for (const [name, goal] of Object.entries(lead ? { left: first, right: second } : { left: second, right: first })) {
@@ -387,7 +432,9 @@ export function evaluateHandInHand(plan, t) {
       ...elbows && { elbowPole: elbows[name].clone().applyQuaternion(heading).add(position), elbowFixed: true } }, { spine: false });
     error[name] = { position: solved.positionError, turn: solved.orientationError };
     // How far the elbow stands off the line from shoulder to wrist, and where.
-    elbow[name] = solved.elbow.clone().sub(solved.shoulder).projectOnPlane(solved.position.clone().sub(solved.shoulder).normalize()).applyQuaternion(back);
+    const axis = solved.position.clone().sub(solved.shoulder).normalize().applyQuaternion(back), middle = solved.elbow.clone().sub(solved.shoulder).applyQuaternion(back);
+    const way = middle.clone().projectOnPlane(axis);
+    bend[name] = { way, axis, middle: middle.sub(way), radius: way.length(), free: (name === 'left' ? -1 : 1) * free[name].applyQuaternion(back).x };
     const rest = solved.quaternion.clone().multiply(quaternion.invert());
     if (rest.w < 0) rest.set(-rest.x, -rest.y, -rest.z, -rest.w);
     const half = Math.sqrt(Math.max(0, 1 - rest.w * rest.w));
@@ -399,5 +446,5 @@ export function evaluateHandInHand(plan, t) {
     clasp.hands[i].model.apply(clasp.angles[i]);
     who.figure.root.updateMatrixWorld(true);
   }
-  return { ...state, hold, sway, error, strain, elbow, time: when };
+  return { ...state, hold, sway, error, strain, bend, time: when };
 }
