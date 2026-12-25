@@ -19,7 +19,7 @@ const BURN = {
   belly: [['belly', [0, 45], 26, 30, .7]],
   back: both('shoulder_blade', [0, 0], 28, 32, .7),
   arms: both('forearm', [0, 0], 17, 34, .7),
-  underarms: both('underarm', [0, 0], 17, 22, 1),
+  underarms: both('underarm', [0, 9], 27, 27, 1),
   legs: [...both('ankle', [0, 45], 16, 27, 1), ...both('shin', [0, 0], 19, 38, .85), ...both('knee', [0, -12], 24, 25, .9)],
 };
 const BUMPS = {
@@ -28,7 +28,7 @@ const BUMPS = {
   belly: [['belly', [0, 45], 26, 28, .5]],
   back: both('shoulder_blade', [0, 0], 30, 32, .5),
   arms: both('forearm', [0, 0], 16, 34, .4),
-  underarms: both('underarm', [0, 0], 15, 20, .6),
+  underarms: both('underarm', [0, 9], 25, 26, .7),
   legs: [...both('thigh', [0, -70], 30, 34, .5), ...both('shin', [0, -10], 17, 36, .55)],
 };
 // Cuts lie where the blade meets a bone or a bend: `[place, shift, scatter]`.
@@ -38,7 +38,7 @@ const NICKS = {
   belly: [['belly', [0, 45], [18, 14]]],
   back: both('shoulder_blade', [0, 0], [18, 26]),
   arms: [...both('elbow', [0, 0], [9, 9]), ...both('wrist', [0, 12], [9, 7])],
-  underarms: both('underarm', [9, 0], [2, 12]),
+  underarms: both('underarm', [9, 4], [3, 9]),
   legs: [...both('knee', [0, 0], [15, 17]), ...both('shin', [0, 0], [5, 60]), ...both('ankle', [0, 0], [7, 7]), ...both('heel_tendon', [0, 0], [4, 14])],
 };
 
@@ -76,7 +76,7 @@ function burn({ wide, tall, amount, step, seed, skin }) {
     if (all <= .004) return null;
     const out = {}, patch = smooth(-.35, .5, rough(x / 7, y / 9, seed + 5)), scratch = smooth(.1, .75, noise(x / 1.3, y / 9, seed + 7)) * smooth(-.2, .4, noise(x / 8, y / 11, seed + 8));
     const [far, own] = follicle(x, y, step, seed + 11), point = smooth(.85, .15, far / (.5 + .4 * own)) * smooth(0, .12, 1.25 * smooth(1.5, .1, r) * sqrt(amount) - own), dry = smooth(.25, .7, noise(x / 1.1, y / .9, seed + 13));
-    add(out, all * (.24 + .42 * patch), sore(.55, skin));
+    add(out, all * (.3 + .45 * patch), sore(.55, skin));
     add(out, all * scratch, sore(.24, skin));
     // Towards the edge fewer hairs have a point, but each is as red.
     add(out, (.35 + .4 * amount) * point, { ...sore(.5, skin), height: .05 });
@@ -121,7 +121,7 @@ function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
       if (p.loop) {
         // The hair turns back into the skin and shows through it as a dark bow.
         const a = u * p.c + v * p.s, b = v * p.c - u * p.s, bow = .72 * p.size;
-        add(out, smooth(.34, .1, abs(hypot(a, b) - bow)) * smooth(-.2, .5, b), { melanin: .85 });
+        add(out, smooth(.34, .1, abs(hypot(a, b) - bow)) * smooth(-.2, .5, b), { melanin: .5 });
       }
     }
     return settled(out);
@@ -139,10 +139,10 @@ function nick({ days, seed, skin }) {
   return { reach: max(.5 * long, abs(from) + (wiped ? 5 : run)) + 3, paint(x, y) {
     // `v` runs along the cut, `u` across it.
     const out = {}, u = x * c + y * s, v = y * c - x * s, end = max(0, abs(v) - .5 * long), bend = .16 * noise(v / 1.6, 3, seed);
-    const taper = .55 + .45 * sqrt(max(0, 1 - (2 * v / (long + .6)) ** 2)), d = hypot(u - bend, end) / (wide * taper), halo = hypot(u, end) + .5 * noise(x / 1.5, y / 1.5, seed + 1);
-    add(out, (.35 + .65 * max(wet, scab)) * pink * smooth(3, .4, halo), sore(.4, skin));
+    const taper = .55 + .45 * sqrt(max(0, 1 - (2 * v / (long + .6)) ** 2)), d = hypot(u - bend, end) / (wide * taper), halo = hypot(u, end) + 1.1 * noise(x / 1.6, y / 1.6, seed + 1);
+    add(out, (.35 + .65 * max(wet, scab)) * pink * smooth(3, .2, halo), sore(.32, skin));
     if (wet) {
-      const drop = hypot(x - x0, y - y0 + .25 * bead) / bead, down = y0 - y, thin = smooth(.62, .2, abs(x - x0 - .3 * noise(y / 6, 1, seed + 2) * smooth(0, 3, down)) / (1 - .35 * smooth(0, run, down))) * smooth(-.2, .3, down) * smooth(run, run - .8, down);
+      const drop = hypot(x - x0, y - y0 + .25 * bead) / bead, down = y0 - y, thin = smooth(.62, .2, abs(x - x0 - .7 * noise(y / 5, 1, seed + 2) * smooth(0, 3, down)) / (1 - .35 * smooth(0, run, down))) * smooth(-.2, .3, down) * smooth(run, run - .8, down);
       const smear = wiped ? smooth(1, .1, hypot((x - x0 - side * 2.6) / 3.6, (y - y0) / 1.1) + .35 * noise(x / 2, y / .6, seed + 4)) : 0, core = max(smooth(1.5, .7, d), smooth(1.1, .85, drop), run ? .85 * thin : 0);
       add(out, wet * core, { blood: 1, melanin: .42 + .5 * smooth(1, .2, drop), gloss: .75 });
       add(out, wet * smear * (1 - core), { blood: .6, melanin: .1, gloss: .15 });
