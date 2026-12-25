@@ -163,7 +163,8 @@ export function lashes(upper, random, density) {
       const lean = fan + (random() < .1 ? .8 : .16) * (random() - .5), bend = curl * (.82 + .36 * random());
       strands.push({
         // Share of the way along the lid, set by the caller from `spread` metres.
-        at, spread, depth: (random() - .5) * .00045,
+        // The roots scatter over the edge, but none stands clear of the skin.
+        at, spread, depth: (random() - .5) * .00016,
         tone: .6 + .75 * random(), root: (upper ? .000052 : .000031) * (.75 + .45 * random()),
         path(t, p) {
           // Closed form of a curve whose rise turns steadily from root to tip.

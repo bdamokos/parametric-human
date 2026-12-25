@@ -315,7 +315,7 @@ export function skinShader(shader, uniforms, fine) {
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
   // Light skin loses normal relief to subsurface scatter, so keep firmer cavity shade there while easing smoothly on dark skin.
-  float dark = smoothstep(0.18, 0.92, clamp(skinCalm / 0.028, 0.0, 1.0));
+  float dark = smoothstep(0.18, 0.92, clamp(skinWet.w / 0.028, 0.0, 1.0));
   float cav = mix(0.47, 0.105, dark);
   float mark = mix(0.25, 0.070, dark);
   vec3 hidden = pow(vec3(1.0 - cav * skinCavity), vec3(0.92, 1.0, 1.02));

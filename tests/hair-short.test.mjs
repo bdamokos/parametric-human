@@ -46,6 +46,29 @@ for (const family of folder ? ['female', 'male'] : []) {
   });
 }
 
+// Clippers grade by height. In front of the ear the stubble has to end as high
+// up as over the ear, or the longer hair stops there at an upright edge.
+for (const family of folder ? ['female', 'male'] : []) {
+  test(family + ' fade keeps its level from the ear to the temple', async () => {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    for (const age of [30, 52]) {
+      const human = assembleHuman(base, { hair: 'fade', level: 'live', age });
+      human.root.updateMatrixWorld(true);
+      const layer = human.lod[0].find(m => m.material.name === 'Human_scalp'), skin = vertices(layer);
+      const cards = hair(human.lod[0]).filter(m => m.material.map).flatMap(vertices);
+      for (const side of [1, -1]) {
+        const ear = human.socket(side > 0 ? 'ear_l' : 'ear_r').getWorldPosition(new Vector3());
+        const beside = cards.filter(p => side * (p.x - ear.x) > -.03), over = beside.filter(p => Math.abs(p.z - ear.z) < .012).map(p => p.y).sort((a, b) => a - b);
+        const level = over[Math.floor(.05 * over.length)] + .006;
+        const temple = skin.filter((p, i) => side * (p.x - ear.x) > -.03 && p.z > ear.z + .012 && p.y > level && p.y < level + .03 && coverAt(layer, i) > .9);
+        const bare = temple.filter(p => !beside.some(q => q.distanceTo(p) < .008)).length / temple.length;
+        assert.ok(temple.length > 30 && bare < .1, age + ', side ' + side + ': ' + (100 * bare).toFixed(0) + ' % of ' + temple.length + ' points at the temple have no hair of the length over the ear');
+      }
+      human.dispose();
+    }
+  });
+}
+
 // A fade needs close roots along the whole arch and a visible increase in
 // length above it. A few dark clumps can cover the same area in a side view.
 for (const family of folder ? ['female', 'male'] : []) {

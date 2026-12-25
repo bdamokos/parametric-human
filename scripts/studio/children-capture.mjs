@@ -11,7 +11,7 @@ import { assembleHuman, hairStrands } from '../../src/index.mjs';
 import { assembleChild } from '../../src/children/index.mjs';
 import { loadChild, loadHuman } from '../../src/node/index.mjs';
 import { saveStrands } from './freeze.mjs';
-import { eachSurface, splitMetal } from './surfaces.mjs';
+import { drawnMaterial, eachSurface, splitMetal } from './surfaces.mjs';
 import { scenes } from './children-scenes.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
@@ -40,8 +40,9 @@ function save(texture) {
 function snapshot(figure) {
   const meshes = [];
   eachSurface(figure, mesh => {
-    if (mesh.userData.film?.strands) return;    // cards and follicles, see `hair` of the frame
-    const { geometry: g, material: m } = mesh, v = new Vector3(), positions = [], colors = [], color = new Color();
+    // Cards and follicles, see `hair` of the frame. The skin has strands too, its down.
+    if (mesh.userData.film?.strands && mesh.material.name !== 'Human_skin') return;
+    const { geometry: g } = mesh, { material: m, film } = drawnMaterial(mesh), v = new Vector3(), positions = [], colors = [], color = new Color();
     for (let i = 0; i < g.attributes.position.count; i++) {
       mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
       positions.push(v.x, -v.z, v.y);
@@ -51,8 +52,7 @@ function snapshot(figure) {
       }
     }
     const indices = g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i);
-    const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness,
-      film: mesh.userData.film?.surface };
+    const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness, film };
     if (m.map) surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap), srgb: m.map.colorSpace === 'srgb',
       alpha: m.transparent, opacity: m.transparent ? m.opacity : 1, cutoff: m.alphaTest, bump: m.bumpScale, fabric: m.map.name === 'Cotton', uv: [...g.attributes.uv.array] };
     meshes.push(...splitMetal(surface, mesh));
