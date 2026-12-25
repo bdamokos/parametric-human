@@ -85,7 +85,7 @@ function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, 
       for (let i = 3; i < line.length; i += 3) length += sqrt((line[i] - line[i - 3]) ** 2 + (line[i + 1] - line[i - 2]) ** 2 + (line[i + 2] - line[i - 1]) ** 2);
       lengths[row] = length;
     }
-    trace(contact.moved);
+    trace(contact.moved, .85 * lids.welling);
   } };
 }
 
@@ -228,6 +228,8 @@ export function* fitLids(figure, shape, uniforms, tools) {
   const posed = lod.flat().filter(mesh => /^LOD[01]_(body|lashes|brows)$/.test(mesh.name));
   const lids = { contact, trace, rims, eyes, forward }, parts = [];
   let arch, shown = 0, card = () => {};
+  // `figure.welling`, from 0 to 1, fills the eyes with tears.
+  lids.welling = 0;
   const given = readBrows(figure.recipe.brows);
   if (figure.atLeast('eyes', 'layered')) {
     const tone = body.material.color.clone().multiplyScalar(meta.appearance?.albedoReference ?? 1), { recipe } = figure;
@@ -291,7 +293,12 @@ export function* fitLids(figure, shape, uniforms, tools) {
   }
   // Bring everything that only the finest level shows up to its lids.
   function dress() {
-    const { moved } = contact, any = moved[0] || moved[1];
+    const { moved } = contact, { welling = 0 } = figure;
+    if (welling !== lids.welling) {
+      lids.welling = welling;
+      moved.fill(true);
+    }
+    const any = moved[0] || moved[1];
     if (any) {
       if (uniforms) sides.forEach((side, e) => {
         const { left, width, upper, lower } = contact.line(e);

@@ -30,6 +30,9 @@ function mesh(columns, rows, mirrored, size) {
   return geometry;
 }
 
+// Tears that well up stand this high and this wide on the lower lid, in metres.
+const WELL = { deep: .0011, width: .0016 };
+
 // Smooth normals of one grid. A cell is cut in two along the same diagonal as
 // in `mesh`, and each half adds its normal to its corners.
 function shade({ attributes: { position: { array: p }, normal: { array: n } } }, grid, columns, rows, flip) {
@@ -240,9 +243,10 @@ export function fitTissue(lids, shape, tone, { add, own }) {
       }
 
       // The film climbs both the lining and the eye, and pools at the nose.
-      const lake = 1 + .9 * inner, taper = smoothstep(gap, .0012, .008) * (1 - closed), sink = taper < .02 ? .0002 : 0;
+      const { welling } = lids, lake = 1 + .9 * inner, taper = smoothstep(gap, lerp(.0012, .0006, welling), lerp(.008, .0045, welling)) * (1 - closed), sink = taper < .02 ? .0002 : 0;
       for (let side = 0; side < 2; side++) {
-        const h = side ? hu : hl, deep = min(max(h, 0), (side ? .00013 : .00030) * lake), width = (side ? .00016 : .00044) * lake;
+        const h = side ? hu : hl, full = side ? .25 * welling : welling, brim = max(h, 0);
+        const deep = lerp(min(brim, (side ? .00013 : .00030) * lake), min(brim + .0002, WELL.deep * lake), full), width = lerp((side ? .00016 : .00044) * lake, WELL.width * (1 + .5 * inner), full);
         const from = rolls[side] * sqrt(max(0, log((max(h, 1e-6) + UNDER) / (deep + UNDER)))), base = 2 * columns * TEAR * side + e * columns * TEAR + i * TEAR;
         for (let j = 0; j < TEAR; j++) {
           const d = min(.45 * gap, from + (j / (TEAR - 1) - .12) * width * taper), t = clamp(d / max(gap, 1e-6), 0, .5), v = side ? 1 - t : t;
