@@ -73,10 +73,10 @@ function outline({ a, b, bar, hood }, f) {
 // and the light that is lost there, from 0 to 1.
 // `ring` is the distance between them on a body of this size.
 function rings(shape, f, ring, seed) {
-  const { a, b, depth, button: p, hood, rim } = shape, c = cos(f), s = sin(f), g = atan2(s / b, c / a), A = outline(shape, f) * lerp(.86, 1, max(slit(shape), p)) * (1 + .1 * cos(g + 1.9 * seed) + .05 * cos(2 * g + seed) + .04 * cos(3 * g + 2.7 * seed)), free = ring / hypot(c, s / TALL), end = RINGS * free;
+  const { a, b, depth, button: p, hood, rim } = shape, c = cos(f), s = sin(f), g = atan2(s / b, c / a), calm = 1 - .65 * slit(shape), A = outline(shape, f) * lerp(.86, 1, max(slit(shape), p)) * (1 + calm * (.1 * cos(g + 1.9 * seed) + .05 * cos(2 * g + seed) + .04 * cos(3 * g + 2.7 * seed))), free = ring / hypot(c, s / TALL), end = RINGS * free;
   const up = hood < 0 ? -1 : 1, above = r => smoothstep(up * s * r / (b + .3 * r), -.35, .8), cover = abs(foldOf(shape)) * mostCover(shape) * (1 + .25 * shape.bar), over = above(A), low = smoothstep(-up * s, -.5, .9);
   // Folds of the scar run up the walls from the floor.
-  const knot = smoothstep(a / b, .35, 1.1) * (.6 + .4 * p) * (cos(2 * g + seed) + .8 * cos(3 * g + 2.3 * seed)), folds = 1 + .11 * cos(3 * g + 1.7 * seed) + .08 * cos(5 * g + .6 * seed);
+  const plump = smoothstep(a / b, .35, 1.1) * calm, knot = plump * (.6 + .4 * p) * (cos(2 * g + seed) + .8 * cos(3 * g + 2.3 * seed)), folds = 1 + plump * (.11 * cos(3 * g + 1.7 * seed) + .08 * cos(5 * g + .6 * seed));
   // Under the fold the opening widens to a pocket, most of all in a slit. Elsewhere the skin rolls over
   // a wide lip and slopes down like a funnel. The floor lies up under the fold.
   const under = lerp(.55, 1, slit(shape)) * smoothstep(up * s, -.8, 1), lip = 2.4 + 5.4 * (1 - under) * (1 - slit(shape) * c * c), lift = lerp(.22, .6, slit(shape)) * b * up;
@@ -336,6 +336,10 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     normal.setXYZ(i, p.x, p.y, p.z);
     moved.push(i);
     if (!shade) continue;
+    // The hollow round it lies in a soft shade of its own, deepest under the fold.
+    const hollow = min(.34, .06 * shape.dish) * exp(-((rho / 5) ** 2)) * (1 - .5 * shape.button) * lerp(.55, 1, smoothstep(b, -6, 5));
+    [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * (1 - hollow) / (1 - .85 * skin[k] * hollow)));
+    shade.changed ||= hollow > .002;
     // The scar is redder than the skin.
     // Dark skin is darker still round the navel.
     const pigment = 1 - .3 * (1 - min(1, 2.2 * skin[0])) * exp(-((rho / 5.5) ** 2));
