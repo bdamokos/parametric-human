@@ -180,8 +180,8 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
     }
   });
   await t.test('the pictures are fine enough for a needle', () => {
-    for (const at of ['forearm', 'calf']) {
-      const { ink } = finish(paintingTattoos(surface, drawTattoos([skinTattoo({ art: 'compass', at, size: 100 }, 0)], 1), { melanin: 1 }));
+    for (const [at, given] of [['forearm', { art: 'compass', size: 100 }], ['calf', { art: 'compass', size: 100 }], ['upper_arm', { art: 'armband' }]]) {
+      const { ink } = finish(paintingTattoos(surface, drawTattoos([skinTattoo({ at, ...given }, 0)], 1), { melanin: 1 }));
       for (const [fine, most] of [[true, .12], [false, .25]]) assert.ok(ink.wide / inkWidth(ink, fine) <= most, at + ' ' + ink.wide / inkWidth(ink, fine));
     }
   });

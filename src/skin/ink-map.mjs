@@ -346,6 +346,13 @@ export function inkWindows({ uv, index, points }, list, most) {
     parts[pair[1]] = both(parts[pair[0]], parts[pair[1]]);
     parts.splice(pair[0], 1);
   }
+  // A band is long and low, so it gets a few pictures side by side.
+  for (const part of [...parts]) {
+    const way = spans(part), side = way[0] > way[1] ? 0 : 1, times = min(3, ceil(way[side] / most), PARTS - parts.length + 1);
+    if (times < 2 || way[side] < 2 * way[1 - side]) continue;
+    const { box, mm } = part, long = (box[side + 2] - box[side]) / times;
+    parts.splice(parts.indexOf(part), 1, ...Array.from({ length: times }, (_, i) => ({ mm, box: box.map((x, k) => k % 2 !== side ? x : box[side] + long * (i + (k > 1))) })));
+  }
   const windows = parts.map(part => {
     const { box: [a, b, c, d], mm } = part, edge = mm.map(m => 1.5 / m);
     return { u: a - edge[0], v: b - edge[1], size: c - a + 2 * edge[0], high: d - b + 2 * edge[1], mm };

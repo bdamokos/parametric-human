@@ -329,7 +329,7 @@ export function* paintingTattoos(surface, drawn, { melanin }, most = 110) {
       if (!sample(touched, x, y, v, 1) || !v[0]) return;
       const much = v[0] / 255;
       out[0] -= gone * min(1, 2 * much) * (.07 + .14 * melanin);
-      out[1] += .5 * heals * min(1, 2.2 * much);
+      out[1] += .4 * heals * min(1, 2.2 * much);
       out[5] += .4 * gone * much;
       if (!heals || !sample(grid, x, y, v)) return;
       out[3] += 9e-5 * heals * v[3] / FULL;
