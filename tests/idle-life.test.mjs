@@ -38,6 +38,17 @@ test('seekable idle motion preserves the caller’s authored pose and expression
   assert.notEqual(first.sway, createIdleLife({ seed: 9 }).sample(3).sway);
 });
 
+test('the body leads a hand to a place on the body as it does to the same place in the world', () => {
+  const human = assembleHuman(syntheticHuman()), { bones, boneInverses } = human.skeleton, idle = createIdleLife({ seed: 7, legs: measureLegs(human.skeleton) });
+  const mark = new Vector3(.12, 1.2, .3), on = frame => ({ frame, position: mark.clone().applyMatrix4(boneInverses[bones.indexOf(human.bones[frame])]) });
+  const pose = hand_r => { const { joints, root } = idle.sample(3, { pose: { hands: { hand_r } } }).pose; return [joints.spine.side, joints.spine.lean, joints.spine.twist, root.x, root.z]; };
+  const near = (a, b) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-6, `${a} is not ${b}`));
+  const world = pose({ position: mark });
+  assert.ok(Math.abs(world[2] - pose({ position: mark, weight: 0 })[2]) > 1, 'a reach turns the chest');
+  for (const frame of ['head', 'spine_03', 'hand_l', 'thigh_r']) near(pose(on(frame)), world);
+  near(pose({ ...on('head'), share: .3, over: on('pelvis') }), world);
+});
+
 test('every burst of a laugh shakes both shoulders, and a smile does not', () => {
   const shakes = emotion => {
     const life = createIdleLife({ seed: 4 }), plan = planFacialExpression(emotion, 4);

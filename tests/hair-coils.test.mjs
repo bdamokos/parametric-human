@@ -7,6 +7,7 @@ import { loadHuman } from 'parametric-human/node';
 import { firstCrossing } from './support/clearance.mjs';
 import { hairSuite } from './support/catalog.mjs';
 import { check } from './support/known.mjs';
+import { loosePieces, pieces } from './support/loose.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const compact = ['afro', 'short_curls', 'twist_out'], hanging = ['curly_bob', 'long_curls', 'locs'];
@@ -37,6 +38,46 @@ test('hanging curls and locs follow a few shared guide chains', () => {
     human.dispose();
   }
 });
+
+// The dark roots end a few centimetres down, and nothing else of the style changes.
+test('light locs on dark skin show dark roots unless the recipe says otherwise', () => {
+  const base = syntheticHuman();
+  const colours = (skinHex, hair) => {
+    const human = assembleHuman(base, { skinHex, hair: { id: 'locs', color: '#c9a56a', ...hair } });
+    const { color, position } = meshes(human, 0).find(m => m.material.name.endsWith('_cards')).geometry.attributes, out = { values: color.array.slice(), heights: position.array.filter((_, i) => i % 3 === 1) };
+    human.dispose();
+    return out;
+  };
+  const even = colours('#e3c0a0'), dyed = colours('#7a4d35'), top = Math.max(...even.heights);
+  const change = even.values.map((value, i) => dyed.values[i] / value);
+  assert.ok(Math.min(...change) < .1 && change.every(share => share < 1.001), 'the roots are dark');
+  assert.ok(change.every((share, i) => share > .999 || even.heights[Math.floor(i / 3)] > top - .2), 'the lengths keep the dye');
+  assert.deepEqual(colours('#7a4d35', { roots: '#c9a56a' }).values, even.values);
+  assert.deepEqual(colours('#7a4d35', { wig: true }).values, even.values);
+  assert.throws(() => colours('#7a4d35', { roots: 'dark' }), /roots/);
+});
+
+// Between the layers of a hood it is unclear which way is out. A corner that is
+// moved far from its neighbours turns a loc into a slab.
+for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
+  test(family + ' locs and ringlets keep their shape over a hood', async () => {
+    const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb')), a = new Vector3(), b = new Vector3();
+    const longest = (hair, top, level) => {
+      const human = assembleHuman(base, { hair, level: 'live', wardrobe: [top, 'jeans'] });
+      let most = 0;
+      for (const { material, geometry: { index: { array }, attributes: { position } } } of meshes(human, level)) {
+        if (!material.name.endsWith('_cards')) continue;
+        for (let k = 0; k < array.length; k++) most = Math.max(most, a.fromBufferAttribute(position, array[k]).distanceTo(b.fromBufferAttribute(position, array[k % 3 === 2 ? k - 2 : k + 1])));
+      }
+      human.dispose();
+      return 1000 * most;
+    };
+    for (const id of ['locs', 'long_curls']) for (const level of [0, 1]) {
+      const plain = longest(id, 'basic_top', level), hood = longest(id, 'hoodie', level);
+      assert.ok(hood < 1.7 * plain, id + ' LOD' + level + ' has an edge of ' + hood.toFixed(0) + ' mm over a hood, ' + plain.toFixed(0) + ' mm without');
+    }
+  });
+}
 
 // Curls only read as curls when the fibres themselves are curled: the centre
 // of the fibres in a lane has to wander from row to row of the atlas.
@@ -84,6 +125,27 @@ async function checkEarNap(t, human, gap = .008, worn = []) {
 }
 
 for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
+  // Every coil hangs on another one, on the backing or on the scalp. The rounded
+  // styles end above the joint of the head: a coil below it floats behind the neck.
+  test(family + ' coils hold together and leave the neck bare', async () => {
+    const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'));
+    for (const id of [...compact, ...hanging]) {
+      const human = assembleHuman(base, { hair: id, level: 'live' }), head = human.socket('head');
+      human.root.updateMatrixWorld(true);
+      const place = p => head.worldToLocal(p.clone()).toArray().map(value => Math.round(1000 * value)).join(', ') + ' mm from the head';
+      for (const [level, lod] of human.lod.entries()) {
+        const strands = m => m.material.name.startsWith('Hair_') && m.material.name.endsWith('_cards');
+        const hair = lod.filter(strands).flatMap(pieces), held = lod.filter(m => m.material.name === 'Human_skin' || m.material.name.startsWith('Hair_') && !strands(m));
+        assert.ok(hair.length && held.length > 1, id);
+        const loose = loosePieces(held.flatMap(pieces), hair, .008);
+        assert.equal(loose.length, 0, loose.length && id + ' LOD' + level + ' has a piece in the air ' + place(loose[0]));
+        const low = compact.includes(id) && hair.find(faces => faces.flat().every(p => head.worldToLocal(p.clone()).y < 0));
+        if (low) assert.fail(id + ' LOD' + level + ' has a piece behind the neck ' + place(low[0][0]));
+      }
+      human.dispose();
+    }
+  });
+
   test(family + ' afro tapers to both ears and leaves room for frames and processors', async t => {
     const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'));
     for (const quality of ['live', 'preview']) {

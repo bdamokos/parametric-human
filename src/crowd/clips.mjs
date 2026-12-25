@@ -2,7 +2,7 @@
 // standing. `settle` asks for swinging cloth and hair, with a run-up of that
 // many seconds, and `steps` says how many times a second they are worked out.
 // Eyes and lids are too quick for this. The full figure moves them itself.
-import { createHelperDriver } from '../helpers.mjs';
+import { createHelperDriver } from '../shared/helpers.mjs';
 import { evaluateLocomotionPose, planFootsteps } from '../solvers/footstep-pose.mjs';
 import { createIdleLife } from '../solvers/idle-life.mjs';
 import { planStanding } from '../solvers/ways-to-stand.mjs';

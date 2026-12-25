@@ -102,9 +102,9 @@ def straightening(joints):
 
 
 def helpers(joints):
-    """The half-rotation joints lie on their limbs."""
+    """The half-rotation joints lie on their limbs. A child's elbow folds without one."""
     for helper, bone in rig.HELPERS.items():
         for side in 'lr':
-            if f'{bone}_{side}' in joints:
+            if helper != 'lowerarm_half' and f'{bone}_{side}' in joints:
                 joints[f'{helper}_{side}'] = dict(joints[f'{bone}_{side}'])
     return joints

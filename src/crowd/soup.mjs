@@ -123,7 +123,7 @@ export function gather(figure, meshes = figure.lod[0], things = [], loose = () =
   const soup = {
     position: new Float32Array(3 * vertices), normal: new Float32Array(3 * vertices), uv: new Float32Array(2 * vertices),
     color: new Float32Array(3 * vertices).fill(1), alpha: new Float32Array(vertices).fill(1), joint: new Uint16Array(4 * vertices), weight: new Float32Array(4 * vertices),
-    index: new Uint32Array(corners), part: new Uint16Array(corners / 3), parts: [],
+    index: new Uint32Array(corners), part: new Uint16Array(corners / 3), layer: new Uint8Array(corners / 3), parts: [],
   };
   const p = new Vector3(), n = new Vector3(), tint = new Color(), normal3 = new Matrix3(), joint = new Matrix4(), place = new Matrix4();
   let v0 = 0, c0 = 0;
@@ -169,10 +169,11 @@ export function gather(figure, meshes = figure.lod[0], things = [], loose = () =
     const count = to - from, ids = geometry.index?.array;
     for (let k = 0; k < count; k++) soup.index[c0 + k] = v0 + (ids ? ids[from + k] : from + k);
     soup.part.fill(id, c0 / 3, (c0 + count) / 3);
+    soup.layer.fill(+loose(m, mesh), c0 / 3, (c0 + count) / 3);
     if (mesh.instanceColor) mesh.getColorAt(copy, tint);
     else tint.set(1, 1, 1);
     soup.parts.push({
-      mesh, copy, start: v0, name: m.name, layer: +loose(m, mesh), color: (painted || wholeColour ? tint : tint.multiply(m.color ?? white)).toArray(), map: pixels(wholeColour?.(1024) ?? m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
+      mesh, copy, start: v0, name: m.name, color: (painted || wholeColour ? tint : tint.multiply(m.color ?? white)).toArray(), map: pixels(wholeColour?.(1024) ?? m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
       shine: m.userData.shine ?? Math.min(1, (m.specularIntensity ?? 1) + (m.clearcoatMap ? 0 : m.clearcoat ?? 0)), fuzz: m.sheen ? m.sheenColor.toArray().map(v => v * m.sheen * sheenAlbedo(m.sheenRoughness) / 4) : [0, 0, 0],
       cutoff: m.alphaTest, soft: m.transparent, double: m.side === 2, cards: Boolean(m.map && m.alphaTest && !m.transparent && m.side === 2),
     });

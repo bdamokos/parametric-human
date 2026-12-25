@@ -32,7 +32,7 @@ const FINEST = .004, MASS = .5;
 const CLOSE = .001;
 
 // Where dimensions pull against each other, designers ask for these first.
-const FIRST = { stature: 2, sittingHeight: 2, eyeHeightSitting: 1.5, thumbTipReach: 3.5, poplitealHeight: 1.3, bideltoidBreadth: 2, waistCircumference: 2, trochanterionHeight: .4 };
+const FIRST = { stature: 2, sittingHeight: 2, eyeHeightSitting: 1.5, thumbTipReach: 3.5, elbowRestHeight: 1.5, poplitealHeight: 1.3, bideltoidBreadth: 2, waistCircumference: 2, trochanterionHeight: .4 };
 // Flesh spreads on a seat and the skin of a figure does not, so one body can't
 // have both widths of a person. A posture picks the one that shows.
 const POSTURES = {

@@ -1,4 +1,4 @@
-import { shirtExtension } from './coat-release.mjs';
+import { shirtExtension, stow } from './coat-release.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Ray, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
@@ -242,6 +242,7 @@ export function* oxford(ctx, cut, cuffs) {
       return wrist(2 * PI * u, d, h);
     }, (_, v) => v === 2 / 7 || v > .75 ? trim : dye);
   });
+  if (!cut.peak) stow(insert, cut.closure);
   yield* line(ctx, insert, 'oxford');
   const layers = [insert];
   if (!cut.peak) yield* turndown(ctx, cut, dye, trim, shirt?.buttoned ?? false, function* (make) {

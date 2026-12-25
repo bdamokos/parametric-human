@@ -66,18 +66,21 @@ export function sleeveData(figure, spec) {
   return spec.long ? ['l', 'r'].map(side => armLine(figure, side, spec)) : [];
 }
 
+// How much of the elbow's bend each joint makes.
+export const forearmShares = bones => bones.map(b => /^lowerarm_(half_|fold_)?[lr]$/.test(b.name) ? b.name.includes('_half_') ? .5 : 1 : 0);
+
 // Padding laid along the normals of two tight folds can cross itself
 // even on a straight arm. Lay the batting radially here, grading it
 // down on the facing panels where the two halves come into contact.
 export function sleevePadding(figure, geometry, spec) {
-  const arms = sleeveData(figure, spec);
+  const arms = sleeveData(figure, spec), lower = forearmShares(figure.skeleton.bones);
   const { skinIndex, skinWeight } = geometry.attributes;
   const radial = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
   return (i, p, normal) => {
-    const arm = arms[p.x > 0 ? 0 : 1], lower = figure.bones['lowerarm_' + arm.side];
+    const arm = arms[p.x > 0 ? 0 : 1];
     let turn = 0;
     for (let j = 0; j < 4; j++) {
-      if (figure.skeleton.bones[skinIndex.getComponent(i, j)] === lower) turn += skinWeight.getComponent(i, j);
+      turn += lower[skinIndex.getComponent(i, j)] * skinWeight.getComponent(i, j);
     }
     arm.frame(turn, along, across, front);
     radial.copy(p).sub(arm.elbow);

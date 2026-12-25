@@ -58,24 +58,26 @@ function strides(distance, preferred, pace, longest = 1.18) {
 
 // What the hands push, pull or carry changes the walk along the route. `load`
 // takes the distance walked and returns any of: `pace` (share of the free
-// speed), `maxStep` (m), `both` (more double support, share of a step), `ahead`
+// speed), `stride` (share of the usual step), `maxStep` (m), `both` (more double support, share of a step), `ahead`
 // (hips over the feet, m), `turn` (share of the pelvis and thorax rotation),
 // `swing` (share of the arm swing) and `face` (how far the body turns away from
 // its line of travel, radians).
 function readLoad(load) {
   if (!load) return null;
   return s => {
-    const { pace = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0 } = load(s) ?? {};
-    if (!(pace > 0 && pace <= 1.5 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1))
+    const { pace = 1, stride = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0 } = load(s) ?? {};
+    if (!(pace > 0 && pace <= 1.5 && stride > 0 && stride <= 1.25 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1))
       throw RangeError('Invalid walking load at ' + s + ' m');
-    return { pace, maxStep, both, ahead, turn, swing, face };
+    return { pace, stride, maxStep, both, ahead, turn, swing, face };
   };
 }
+
+const longest = (preferred, { stride, maxStep }) => Math.min(preferred * stride, maxStep);
 
 // Even steps in a measure where the longest step allowed is always 1.
 function cappedStrides(distance, preferred, load, pace) {
   const n = Math.max(1, Math.ceil(distance / .05)), ds = distance / n, count = [0];
-  for (let i = 0; i < n; ++i) count.push(count[i] + ds / Math.min(preferred, load((i + .5) * ds).maxStep));
+  for (let i = 0; i < n; ++i) count.push(count[i] + ds / longest(preferred, load((i + .5) * ds)));
   let i = 0, at = 0, before = 0;
   return strides(count[n], 1, pace, 1).map((length, k, all) => {
     at += length;
@@ -198,10 +200,10 @@ function pace(walk, { transfer, distance, legLength, preferred, speed, slow, adv
     landed += step.even ?? step.advance;
     const next = (before + landed) / 2, span = [centre, i === last ? distance : next];
     centre = span[1];
-    const swing = step.from.position.distanceTo(step.to.position) / preferred;
+    const usual = preferred * (step.stride ?? 1), swing = step.from.position.distanceTo(step.to.position) / usual;
     const edge = Math.min(1 - .12 / Math.max(1, i) ** 2, 1 - .10 / Math.max(1, last - i) ** 2);
     return { step, length: Math.max(0, span[1] - span[0]), slow: slow(Math.max(0, i ? span[0] : 0), span[1]),
-      least: preferred / speed * ((i && i < last ? .62 : .74) + .16 * Math.min(2, swing)), ease: 1 + (edge - 1) * ramp };
+      least: usual / speed * ((i && i < last ? .62 : .74) + .16 * Math.min(2, swing)), ease: 1 + (edge - 1) * ramp };
   });
   const seconds = (item, v) => Math.max(item.least, item.length / (v * item.ease));
   const budget = walkDuration(distance, legLength, speed) - DEFAULT_APA.walk;
@@ -257,7 +259,9 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
   knots.forEach(k => { k.gait = gait; });
   steps.forEach((step, i) => {
     const next = steps[i + 1], care = Math.max(caution, step.slip ?? 0, .5 * (step.after ?? 0));
-    let own = care > caution + .01 ? walkingProfile(legLength, speed * (1 - .35 * (care - caution)), { caution: care, profile }) : gait;
+    // Whoever takes shorter steps because they walk slower also moves like it.
+    const slower = step.stride < 1 ? step.load.pace : 1;
+    let own = care > caution + .01 || slower < 1 ? walkingProfile(legLength, speed * slower * (1 - .35 * (care - caution)), { caution: care, profile }) : gait;
     if (step.load) {
       const { both, turn, swing, ahead } = step.load;
       own = { ...own, transfer: own.transfer + both, pelvis: own.pelvis * turn, thorax: own.thorax * turn, shoulder: own.shoulder * swing, elbow: swing };
@@ -274,8 +278,9 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
       step.gait = { ...own, loading: own.loading - (own.loading - 7 - own.soft) * .8 * spared, limp: .09 * spared };
     }
     step.strike = own.heelStrike * step.roll;
-    // In the middle of a walk a short step still rolls over the ball.
-    const settled = i > 0 && next?.kind === 'walk' && distance > 2.2 * preferred;
+    // In the middle of a walk a short step still rolls over the ball, and so
+    // does the step that opens a turn, as the other foot has to come round.
+    const settled = next?.kind === 'walk' && (steps[0].opens || i > 0 && distance > 2.2 * preferred);
     step.push = own.toeOff * (settled ? Math.min(1, .42 + .61 * step.roll) : step.roll * drive);
     if (step.rise !== undefined) {
       const down = smooth(-step.ledge / (.17 * legLength)), up = smooth(step.ledge / (.17 * legLength));
@@ -325,6 +330,17 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
   // The first and the last knots stand still in the everyday gait.
   if (steps.length) knots[0].gait = steps[0].gait;
 }
+// The two feet of a stance in the world, at the end of a walk.
+function lastFeet({ legs, feet, plants, mark }, goal, facing, ground) {
+  if (plants ? Math.hypot(mark.x - goal.x, mark.z - goal.z) > .02 || Math.abs(delta(mark.yaw + facing)) > .02 : ground)
+    throw new RangeError('Plan the stance where the walk ends: planStanding with the same ground and mark { root: { x, z, yaw: -targetYaw } }');
+  return Object.fromEntries(['left', 'right'].map(side => {
+    if (plants) return [side, { position: point(plants[side].position), yaw: plants[side].yaw }];
+    const { x, z, turn } = feet[side], [hipX] = legs.hips[side[0]];
+    return [side, { position: goal.clone().addScaledVector(left(facing), hipX + x).add(new Vector3(-Math.sin(facing), 0, Math.cos(facing)).multiplyScalar(z)), yaw: facing - turn * degree }];
+  }));
+}
+
 // Least widths of an adult stance shrink with the legs of a child.
 const girth = (legLength, profile) => {
   const grown = grownShare(profile), small = Math.min(1, legLength / REFERENCE_LEG);
@@ -336,7 +352,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth = clamp(.25 * legLength, .18 * girth(legLength, profile), .24), enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
-  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0,
+  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, standing, toes, toeOut, onward = false, gathers = 1,
 }) {
   const small = girth(legLength, profile);
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
@@ -363,7 +379,8 @@ export function buildPlan({
     if (!foot) return plant(point(startPos), startYaw, side);
     const yaw = foot.yaw ?? startYaw;
     if (!Number.isFinite(yaw)) throw RangeError('Invalid foot yaw');
-    return { position: point(foot.position ?? foot), yaw: startYaw + delta(yaw - startYaw) };
+    // Feet that stand turned out say nothing about where the body faces.
+    return { position: point(foot.position ?? foot), yaw: startYaw + delta(yaw + sign(side) * (foot.out ?? 0) - startYaw), ...foot.out && { out: foot.out } };
   };
   const feet = { left: initial(leftFoot, 'left'), right: initial(rightFoot, 'right') };
   if (feet.left.position.distanceTo(feet.right.position) < .09 * small) throw RangeError('Overlapping initial stance');
@@ -378,7 +395,7 @@ export function buildPlan({
   };
   if (ground && !leftFoot && !rightFoot) moved.start = shift(feet, startYaw, [origin, feet.left.position, feet.right.position]);
   if (ground && !away) goal.copy(origin);
-  else if (ground) {
+  else if (ground && !standing) {
     const before = waypoints.length ? point(waypoints.at(-1)) : origin, along = Math.atan2(before.x - goal.x, goal.z - before.z);
     const yaw = targetYaw ?? (goal.distanceTo(before) > .55 ? along : startYaw);
     moved.stop = shift({ left: plant(goal, yaw, 'left'), right: plant(goal, yaw, 'right') }, along, [goal]);
@@ -389,7 +406,8 @@ export function buildPlan({
   const path = route(points);
   const distance = path.length;
   const heading = distance ? startYaw + delta(path.heading(0) - startYaw) : startYaw;
-  const micro = distance <= .55 + 1e-8 && points.length <= 2;
+  // A small way is one step to any side, or two if a load keeps steps ahead shorter.
+  const micro = distance <= .55 + 1e-8 && points.length <= 2 && !(load && distance > 1.15 * load(distance / 2).maxStep && Math.abs(heading - startYaw) < 35 * degree);
   const finish = targetYaw ?? (distance && !micro ? path.heading(1) : startYaw);
   if (!Number.isFinite(finish)) throw RangeError('Invalid target yaw');
   const turn = delta(finish - startYaw);
@@ -399,6 +417,13 @@ export function buildPlan({
   // An opposite final facing is an arrival pivot, not a reason to cross
   // the legs on takeoff. With no steering cue unload the lighter foot.
   const opening = Math.abs(turn) > 20 * degree && turn * steer >= 0 ? turn : steer;
+  // Whoever settles into a stance of their own puts the last two feet there. The
+  // leg that will carry closes the walk.
+  const ends = standing && lastFeet(standing, goal, finish, ground), carries = standing?.habit > 0 ? 'left' : 'right';
+  const end = which => ({ position: ends[which].position.clone(), yaw: yaw + delta(ends[which].yaw - yaw) });
+  // How far the walk goes until the braking foot is down, which often stands a
+  // little ahead of the hips.
+  const reach = distance + (ends && distance && !micro ? ends[other(carries)].position.clone().sub(goal).dot(new Vector3(-Math.sin(path.heading(1)), 0, Math.cos(path.heading(1)))) : 0);
   // Nobody is quite symmetric. One arm swings further, one leg steps longer.
   const habit = channel => variability * sampleMotorNoise(0, { seed, channel }).value;
   const uneven = { swing: variability && clamp(.04 + .11 * habit(70), -.25, .25), length: clamp(.011 * habit(71), -.03, .03), time: clamp(.009 * habit(72), -.025, .025) };
@@ -406,6 +431,11 @@ export function buildPlan({
   // trunk over it.
   const spared = walker.weaker && 1 - walker.weaker.strength;
   let side = opening ? open(opening) : weightBias < 0 ? 'left' : 'right';
+  // On the way ahead the foot behind goes first, or the first step gets too long.
+  if (onward && distance && Math.abs(heading - startYaw) <= (micro ? 30 : 65) * degree) {
+    const ahead = feet.left.position.clone().sub(feet.right.position).dot(new Vector3(-Math.sin(heading), 0, Math.cos(heading)));
+    if (Math.abs(ahead) > .06 * legLength) side = ahead > 0 ? 'right' : 'left';
+  }
   let yaw = startYaw;
   const steps = [];
   // Geometry first. Timing needs the whole route.
@@ -420,9 +450,15 @@ export function buildPlan({
       knot: { center: midpoint(to.position, support.position), yaw, twist: -sign(side) * roll, swing: 1 + (vary?.swing ?? 0) } });
     side = other(side);
   };
+  // The body faces where it is going to, whichever way the feet turn out.
+  const stand = kind => {
+    place(end(side), kind);
+    steps.at(-1).knot.yaw = yaw = finish;
+  };
   let track = 0, survey = null, apart = 0;
   const footAt = (s, which, aside = 0) => {
-    const u = s >= distance ? 1 : s / distance, angle = path.heading(u), at = s >= distance ? goal : path.at(u);
+    const u = clamp(s / distance), angle = path.heading(u), at = s >= distance ? goal : path.at(u);
+    if (ends && s >= reach) return { x: ends[which].position.x, z: ends[which].position.z, yaw: ends[which].yaw };
     const toes = angle - (s >= distance ? 0 : sign(which) * 4 * degree);
     const p = at.clone().addScaledVector(left(angle), sign(which) * (s >= distance ? half : stepWidth / 2) + aside);
     return { x: p.x, z: p.z, yaw: toes };
@@ -437,7 +473,7 @@ export function buildPlan({
   const wary = Math.max(.3, clamp(1.3 * (spared || 0) + 1.2 * caution + clamp((1.3 - walker.strength) / .6)));
   const choose = () => {
     survey = surveyRoute(ground, { distance, legLength, at: s => path.at(clamp(s / distance)) });
-    return findFootholds({ ground, soles, survey, distance, side, preferred, legLength, caution, wary, pace: arriving(distance), maxStep: load && (s => load(s).maxStep), foot: footAt,
+    return findFootholds({ ground, soles, survey, distance: reach, side, preferred, legLength, caution, wary, pace: arriving(distance), maxStep: load && (s => load(s).maxStep), foot: footAt,
       start: ground.height(origin.x, origin.z),
       legs: { left: able('left'), right: able('right') } });
   };
@@ -446,7 +482,7 @@ export function buildPlan({
     return rest.held && rest.support > hold.rest.support - .03 && Math.abs(rest.height - hold.rest.height) < .03
       && Math.abs(rest.along - hold.rest.along) < .05 && Math.abs(rest.across - hold.rest.across) < .05;
   };
-  const pivot = (center, facing) => {
+  const pivot = (center, facing, stop) => {
     const change = delta(facing - yaw);
     if (Math.abs(change) < 1e-7) return;
     side = open(change);
@@ -457,29 +493,54 @@ export function buildPlan({
       const radius = legLength * (.33 + .12 * smooth((Math.abs(change) / degree - 100) / 75));
       place(plant(center, yaw + change * .5, side, radius), 'pivot');
     }
+    if (stop && ends) {
+      stand('pivot');
+      stand('close');
+      return;
+    }
     place(plant(center, end, side), 'pivot');
     place(plant(center, end, side), 'close');
   };
-  if (!distance) pivot(origin, finish);
+  if (!distance) pivot(origin, finish, true);
   else {
     // When the goal is behind us, reorient before advancing. Preserve a
     // lateral adjustment as a single opening move and a gather.
-    if (!micro && Math.abs(heading - yaw) > 65 * degree) pivot(origin, heading);
-    const holds = ground && !micro ? choose() : null;
+    // With `onward` the turn is part of the walk: the foot on that side opens it
+    // with a step along the way, and the next ones come round.
+    let begun = 0;
+    if (!micro && Math.abs(heading - yaw) > 65 * degree) {
+      if (onward && !ground && distance > 1.4 * legLength) {
+        const change = heading - yaw, first = yaw + Math.sign(change) * 45 * degree;
+        begun = .34 * legLength;
+        side = open(change);
+        place(plant(path.at(begun / distance), first, side, stepWidth / 2), 'walk', begun, .2);
+        steps[0].opens = true;
+      } else pivot(origin, heading);
+    }
+    let holds = ground && !micro ? choose() : null;
     if (holds) side = holds[0].side;
-    const lengths = micro ? [distance] : holds ? holds.map(h => h.advance) : load ? cappedStrides(distance, preferred, load, arriving(distance)) : strides(distance, preferred, gait.pace);
+    const lengths = micro ? Array.from({ length: gathers }, () => distance / gathers) : holds ? holds.map(h => h.advance) : load ? cappedStrides(distance - begun, preferred, s => load(s + begun), arriving(distance)) : strides(reach - begun, preferred, gait.pace);
+    // Where nothing else decides it, start with the foot that brings the other
+    // one, which will carry, home last.
+    if (ends && !opening && !weightBias && !steps.length && (side === carries) === (lengths.length % 2 === 1)) {
+      side = other(side);
+      const again = holds && choose();
+      if (again && again.length === holds.length && again[0].side === side) holds = again;
+      else if (holds) side = holds[0].side;
+      if (holds) lengths.splice(0, lengths.length, ...holds.map(h => h.advance));
+    }
     // No two steps alike. What one step gains the others give back, so the
     // walk still ends on its mark.
-    const vary = lengths.map((_, i) => variability && i && i < lengths.length - 1 ? sampleGait(i, { seed, amount: variability }) : null);
+    const vary = lengths.map((_, i) => variability && !micro && i && i < lengths.length - 1 ? sampleGait(i, { seed, amount: variability }) : null);
     const odd = i => sign(i & 1 ? other(side) : side);
     const inner = i => i > 0 && i < lengths.length - 1;
-    const extra = lengths.map((length, i) => length * ((vary[i] ? vary[i].length + odd(i) * uneven.length : 0)
+    const extra = lengths.map((length, i) => micro ? 0 : length * ((vary[i] ? vary[i].length + odd(i) * uneven.length : 0)
       + (spared && inner(i) ? .12 * spared * ((i & 1 ? other(side) : side) === walker.weaker.side ? 1 : -1) : 0)));
     vary.forEach((v, i) => { if (v) v.duration += odd(i) * uneven.time; });
     const spare = extra.reduce((a, b) => a + b, 0) / Math.max(1, lengths.length - 2);
     const even = [...lengths];
     lengths.forEach((_, i) => { if (extra[i]) lengths[i] += extra[i] - spare; });
-    let s = 0;
+    let s = begun;
     for (let i = 0; i < lengths.length; ++i) {
       const hold = holds?.[i];
       if (hold) {
@@ -490,43 +551,68 @@ export function buildPlan({
       } else s += lengths[i];
       track = s;
       const last = i === lengths.length - 1;
-      const u = last ? 1 : s / distance;
+      const u = last ? 1 : clamp(s / distance);
       const tangent = path.heading(u);
-      let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : tangent + (load?.(s).face ?? 0);
-      if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0)) angle = startYaw;
+      let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : micro ? startYaw + turn * u : tangent + (load?.(s).face ?? 0);
+      // Toes in only as far as a hip lets them.
+      if (micro && Math.abs(turn) > (turn * steer >= 0 ? 65 : onward ? 12 : 45) * degree) angle = startYaw;
       angle = yaw + delta(angle - yaw);
+      // No leg turns further in than that against the foot on the floor.
+      if (begun) angle = feet[other(side)].yaw + clamp(angle - feet[other(side)].yaw, -72 * degree, 72 * degree);
       const center = last ? goal.clone() : path.at(u);
       // Gather to the standing width at either end of the route.
-      let radius = last ? half : Math.max(.045 * small, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
+      let radius = last || micro ? half : Math.max(.045 * small, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
       if (hold) center.addScaledVector(left(tangent), hold.aside);
       const clear = (which, r) => plant(center, angle, which, r).position.distanceTo(feet[other(which)].position) >= .14 * small;
       // A sharp bend or a combined side-step and contrary turn can put the
       // requested landing on the support. Defer that rotation until gathered.
-      if (!clear(side, radius)) {
+      const settles = last && ends && Math.abs(delta(finish - angle)) < 1e-9 && ends[side].position.distanceTo(feet[other(side)].position) > .09 * small;
+      if (!settles && !clear(side, radius)) {
         angle = yaw;
         if (!steps.length) side = center.clone().sub(feet[other(side)].position).dot(left(yaw)) > 0 ? 'left' : 'right';
         // The feet keep taking turns. Land wider, beside the support.
         while (!clear(side, radius) && radius < .6 * legLength) radius += .01;
       }
-      const amplitude = micro ? 0 : clamp(lengths[i] / preferred)
+      const { stride = 1 } = load?.(s - lengths[i] / 2) ?? {}, amplitude = micro ? 0 : clamp(lengths[i] / (preferred * stride))
         * clamp(Math.cos(delta(angle - tangent)));
       // The foot that closes may stop a little behind the other one.
-      const gap = last && short && Math.abs(delta(finish - angle)) < 1e-7 ? new Vector3(-Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(short / 2) : null;
+      const gap = last && short && !settles && Math.abs(delta(finish - angle)) < 1e-7 ? new Vector3(-Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(short / 2) : null;
       if (gap) {
         apart = sign(side) * short;
         center.add(gap);
       }
-      place(plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude, vary[i]);
+      place(settles ? end(side) : plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude, vary[i]);
+      if (begun && i < 2) steps.at(-1).comes = Math.min(1, Math.abs(steps.at(-1).to.yaw - steps.at(-1).from.yaw) / (90 * degree));
+      if (stride !== 1) steps.at(-1).stride = stride;
+      // In a small move aside the feet close after every step.
+      if (micro && !last) place(plant(center, angle, side, half), 'close');
       if (hold) steps.at(-1).foothold = true;
       // The rhythm comes from the even walk, so a longer step is a faster one
       // and the timing keeps its own measured variation.
       if (extra[i]) steps.at(-1).even = even[i];
       if (last) {
-        place(plant(gap ? goal.clone().sub(gap) : goal, angle, side), 'close');
-        pivot(goal, finish);
+        if (settles) {
+          steps.at(-1).knot.yaw = finish;
+          stand('close');
+        } else {
+          place(plant(gap ? goal.clone().sub(gap) : goal, angle, side), 'close');
+          pivot(goal, finish, true);
+        }
       }
     }
   }
+  // Where they stand each foot points out by its own angle, in degrees.
+  const fresh = !steps.length && !leftFoot && !rightFoot;
+  if (fresh && toes) apart = short;
+  if (toes) for (const which of ['left', 'right']) {
+    if (fresh) feet[which].position.addScaledVector(new Vector3(-Math.sin(startYaw), 0, Math.cos(startYaw)), sign(which) * short / 2);
+    if (fresh || steps.some(({ to }) => to === feet[which])) feet[which].yaw -= sign(which) * toes[which] * degree;
+  }
+  // `toeOut` turns each foot out by its own angle where the walk ends. Heading
+  // and gathering have used the feet as if they were straight.
+  if (toeOut && !ends) for (const side of ['left', 'right']) if (steps.some(({ to }) => to === feet[side]) || !(side === 'left' ? leftFoot : rightFoot)) feet[side].out = toeOut[side];
+  for (const side of ['left', 'right']) for (const foot of new Set([...steps.flatMap(step => step.side === side ? [step.from, step.to] : [step.support]), feet[side]]))
+    if (foot.out) foot.yaw -= sign(side) * foot.out;
   if (ground) {
     // Every plant rests on what is really under it. The feet turn out a little
     // before that, so do it here and not at the end.
@@ -594,6 +680,8 @@ export function buildPlan({
     step.duration *= 1 + (step.paired ? .045 : .02) * beat + (step.paired && Math.abs(step.ledge) < .06 ? .3 * smooth(rest - .3) : 0);
   });
   for (const step of steps) {
+    // A foot that comes round takes longer.
+    if (step.comes) step.duration *= 1 + .3 * step.comes;
     if (step.vary) step.duration *= 1 + step.vary.duration;
     if (spared && step.kind === 'walk') step.duration *= 1 + (step.side === walker.weaker.side ? .15 : -.15) * spared * step.roll;
     delete step.even;
@@ -636,9 +724,9 @@ export function buildPlan({
   if (apa) knots[0].velocity = forward.clone().multiplyScalar(3 * lean / apa.settle);
   if (!ground) for (const [i, step] of steps.entries()) turnOut(step, steps[i + 1]);
   gaits({ steps, knots, gait, legLength, speed, caution, distance, preferred, walker, profile });
-  const arrival = steps.length ? planArrival({ steps, knots, legLength, goal }) : null;
+  const arrival = steps.length ? planArrival({ steps, knots, legLength, goal: ends ? undefined : goal }) : null;
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
   return { kind, apa, cruise, beat, headLead, walker, ground, soles, gait, arrival, uneven,
     startFoot: steps[0]?.side ?? null, legLength, preferred, speed, stanceWidth, stepWidth, weightBias,
-    armSwing, distance, steps, knots, duration: arrival?.end ?? time, startPos: origin, targetPos: goal, moved, targetYaw: finish, feet, apart };
+    armSwing, distance, standing, steps, knots, duration: arrival?.end ?? time, startPos: origin, targetPos: goal, moved, targetYaw: finish, feet, apart };
 }

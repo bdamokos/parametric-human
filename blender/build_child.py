@@ -116,11 +116,14 @@ SMILES = {(module, name): getattr(module, name) for module, names in (
 
 def soften(age):
     """Fit the amounts of the smile to a face of this age."""
+    skin.SOCKETS = skin.sockets(age)
     share = float(np.interp(age, (2, 13, 18), SMILE))
     for (module, name), adult in SMILES.items():
         setattr(module, name, tuple(share*v for v in adult) if isinstance(adult, tuple) else share*adult)
     skin.LIPS = float(np.interp(age, (2, 13, 18), LIP_RED))
-    smile.CALM = .45
+    smile.START = .45
+    # The mouth of a child rests on the shape of the source, whose line has no wave.
+    lips.WAVE = 0
 
 
 def scaled(value, factor):
@@ -162,9 +165,11 @@ def build(key, out, *, assets, quality, outfits):
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     face.spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, float(np.interp(age, (2, 7, 16), (1, .8, 0))))
-    ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
+    # A level mouth looks sulky in a round face: children rest with the trace of a smile
+    # that the smiles start from.
+    ctx.rest = lids.rest(smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.expression, CALM_LIDS)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
-    turns = whole.draw(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
+    turns = whole.draw(source, ctx.rest, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)
     for side in 'lr':

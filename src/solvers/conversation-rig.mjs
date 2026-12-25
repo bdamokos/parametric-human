@@ -2,6 +2,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { sampleHand } from './conversation-gesture.mjs';
+import { looseArm, measureLap, restFrame } from './conversation-hands.mjs';
 import { sampleConversation } from './conversation.mjs';
 import { conversationEase, lastAt } from './conversation-timing.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
@@ -32,8 +33,12 @@ export function measureConversationRig(figure) {
   const pose = figure.state?.pose;
   const seated = Boolean(pose?.seat || pose?.base === 'floor_sit');
   // Hands move with the chest, so their goals are stored in its frame.
-  const chest = bones.spine_03?.matrixWorld.clone().invert().toArray();
-  return { eye, arms, forward: forward.toArray(), left: left.toArray(), seated, chest };
+  const inverse = bone => bone?.matrixWorld.clone().invert().toArray(), chest = inverse(bones.spine_03);
+  const rig = { eye, arms, forward: forward.toArray(), left: left.toArray(), seated, chest };
+  // Hands that lie together go along with the belly.
+  if (!seated && bones.spine_02) Object.assign(rig, { scale: arms.l.length / .54, fold: { hip: worldPoint(bones.pelvis).toArray(), belly: inverse(bones.spine_02) } });
+  const lap = measureLap(figure);
+  return lap ? { ...rig, lap } : rig;
 }
 
 const { relaxed, fist, open, flat, spread, tip_pinch: pinched } = Object.fromEntries(Object.entries(HANDSHAPES).map(([name, { angles }]) => [name, angles]));
@@ -161,6 +166,18 @@ function bodyFrame(points, t, rig, { head: { ...head }, brows, lids, lips, face,
   return { joints, morphs };
 }
 
+// The changes of rest that can be seen as planned. One that something else would
+// uncover does not take place.
+function openRests(person, spans) {
+  const covers = (side, t) => spans[side].some(({ up, down }) => t >= up - 1e-6 && t <= down + 1e-6);
+  let now = person.rest;
+  return [now, ...person.rests.filter(rest => {
+    const takes = sides.every(side => rest.over === now.over && rest[side] === now[side] && !rest.over || covers(side, rest.at));
+    if (takes) now = rest;
+    return takes;
+  })];
+}
+
 // The parts of a hand's stay in the air that something else leaves free. The
 // hand is back before a quiet stretch starts and leaves after it ends.
 function openSpans(spans, side, quiet) {
@@ -233,8 +250,32 @@ export function claimConversation(mixer, plan, id, options = {}) {
   mixer.layer(blink, { priority });
   mixer.claim(blink, { channels: ['blink'], at: plan.from, until: plan.to });
   mixer.layer(hands, { priority });
-  if (rig) for (const side of sides) for (const { from, up, down, to } of openSpans(person.hands[side], side, quiet)) {
+  const spans = Object.fromEntries(sides.map(side => [side, openSpans(person.hands[side], side, quiet)]));
+  if (rig) for (const side of sides) for (const { from, up, down, to } of spans[side]) {
     mixer.claim(hands, { channels: ['hand_' + side], at: from, until: down, fadeIn: up - from, fadeOut: to - down });
+  }
+
+  // Under the gestures the hands rest: on the lap, together, or loose at the side.
+  const free = sides.filter(side => !person.occupied.includes(side));
+  if (rig?.lap || rig?.fold) {
+    const rests = openRests(person, spans), resting = name + ':rest';
+    const frames = rests.map((rest, i) => (rig.lap || rest.over) && resting + ':' + i);
+    mixer.layer(resting, { priority: priority - .5, frames: frames.filter(Boolean) });
+    rests.forEach((rest, i) => {
+      const frame = frames[i], first = !i, last = i === rests.length - 1;
+      if (!frame) return;
+      layers[frame] = t => restFrame(rig, rest, t, id);
+      // A hand on the lap changes its place only in the air, so it lies in the
+      // first one from the start and stays in the last.
+      mixer.claim(resting, { frame, channels: free.map(side => 'hand_' + side), at: first ? plan.from - 2 : rest.at,
+        until: !last ? rests[i + 1].at : rig.lap ? undefined : plan.to + 2, fadeIn: first && !rig.lap ? .8 : 0, fadeOut: last && !rig.lap ? 1.4 : 0 });
+    });
+    if (rig.fold) {
+      const loose = name + ':loose';
+      layers[loose] = t => ({ joints: Object.assign({}, ...free.map(side => looseArm(side, person, t))) });
+      mixer.layer(loose, { mode: 'add', priority: priority - .5 });
+      mixer.claim(loose, { channels: free.map(side => 'arm_' + side), at: plan.from - 2, until: plan.to, fadeIn: .8, fadeOut: 1.4 });
+    }
   }
 
   const targets = Object.fromEntries(Object.values(plan.participants).map(p => [p.id, p.eye]));

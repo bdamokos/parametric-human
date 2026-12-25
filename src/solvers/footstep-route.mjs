@@ -70,6 +70,28 @@ function poor(sole, rest) {
   return 10 * miss * miss + 40 * miss * Math.abs(rest.along) + (rest.held ? 0 : 6) + 30 * steep * steep;
 }
 
+// Leave the toes room to rise before an uphill riser, and the heel room to
+// clear one behind it as the foot swings down.
+function crowding(ground, sole, p, rest, scale) {
+  const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw), frontRoom = .05 * scale, heelRoom = .025 * scale;
+  let penalty = 0;
+  for (let k = 1; k <= 4; k++) {
+    const far = sole.front + frontRoom * k / 4;
+    if (ground.height(p.x - sin * far, p.z + cos * far) - rest.height - rest.along * far > .05) {
+      penalty += .5 * (1 - (k - 1) / 4) ** 2;
+      break;
+    }
+  }
+  for (let k = 0; k <= 5; k++) {
+    const far = sole.back - heelRoom * k / 5;
+    if (ground.height(p.x - sin * far, p.z + cos * far) - rest.height - rest.along * far > .05) {
+      penalty += 4 * (1 - k / 6) ** 2;
+      break;
+    }
+  }
+  return penalty;
+}
+
 // How far to move a place to stand along `yaw`, in metres, so that both feet
 // have ground under them. People asked to stop in the middle of a tread stop
 // where their shoes fit. 0 where the place is good, or nothing near is better.
@@ -77,12 +99,14 @@ export function standingShift({ ground, soles, feet, yaw, legLength }) {
   const drafts = { left: draftSole(soles.left), right: draftSole(soles.right) }, scale = legLength / .82;
   const cost = shift => Math.max(...['left', 'right'].map(side => {
     const { position: { x, z }, yaw: toes } = feet[side], sole = drafts[side];
-    return poor(sole, restSole(sole, ground, x - Math.sin(yaw) * shift, z + Math.cos(yaw) * shift, toes));
+    const px = x - Math.sin(yaw) * shift, pz = z + Math.cos(yaw) * shift;
+    const rest = restSole(sole, ground, px, pz, toes);
+    return poor(sole, rest) + crowding(ground, sole, { x: px, z: pz, yaw: toes }, rest, scale);
   }));
   const here = cost(0);
-  if (here < .3) return 0;
+  if (here < .05) return 0;
   let best = here, found = 0;
-  for (let k = 1; k <= 18; k++) for (const shift of [-.01 * k * scale, .01 * k * scale]) {
+  for (let k = 1; k <= 36; k++) for (const shift of [-.005 * k * scale, .005 * k * scale]) {
     const c = cost(shift) + 20 * shift * shift;
     if (c < best) { best = c; found = shift; }
   }
@@ -91,20 +115,12 @@ export function standingShift({ ground, soles, feet, yaw, legLength }) {
 
 export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0, wary = 0, maxStep = null }) {
   const from = { height: start, along: survey.slope(0) }, soles = { left: draftSole(full.left), right: draftSole(full.right) };
-  const ds = clamp(distance / 900, .0125 * legLength / .82, .05 * legLength / .82), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
-  const grow = .012 * legLength / .82, unit = .33 * legLength, final = lastStep(pace);
+  const scale = legLength / .82;
+  const ds = clamp(distance / 900, .0125 * scale, .05 * scale), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
+  const grow = .012 * scale, unit = .33 * legLength, final = lastStep(pace);
   // The first steps beyond a stair are still short.
   const past = s => wary * clamp(Math.max(...[1, .85, .6, .3].map((share, k) => share * survey.flight(s - .6 * (k + 1) * preferred))) - survey.flight(s + .3 * preferred), 0, 1);
   const wish = s => (1 - .4 * past(s)) * (maxStep ? Math.min(preferred, maxStep(s)) : preferred) * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
-  // Leave the toes some way to rise in front of a riser.
-  const room = .05 * legLength / .82;
-  const crowding = (sole, p, rest) => {
-    for (let k = 1; k <= 4; k++) {
-      const far = sole.front + room * k / 4;
-      if (ground.height(p.x - Math.sin(p.yaw) * far, p.z + Math.cos(p.yaw) * far) - rest.height - rest.along * far > .05) return .5 * (1 - (k - 1) / 4) ** 2;
-    }
-    return 0;
-  };
   const memo = new Map();
   const hold = (s, which, key = null) => {
     if (key !== null && memo.has(key)) return memo.get(key);
@@ -112,8 +128,8 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
     // Step aside a little when the ground straight ahead is poor.
     // The walk ends on its mark.
     for (const aside of s >= distance - 1e-9 ? [0] : [0, .022, -.022, .044, -.044]) {
-      const p = foot(s, which, aside * legLength / .82), rest = restSole(soles[which], ground, p.x, p.z, p.yaw, { grow });
-      const cost = poor(soles[which], rest) + crowding(soles[which], p, rest) + .3 * slipperiness(rest.friction, rest.steep) + 60 * aside * aside;
+      const p = foot(s, which, aside * scale), rest = restSole(soles[which], ground, p.x, p.z, p.yaw, { grow });
+      const cost = poor(soles[which], rest) + crowding(ground, soles[which], p, rest, scale) + .3 * slipperiness(rest.friction, rest.steep) + 60 * aside * aside;
       if (!best || cost < best.cost - 1e-9) best = { cost, rest, aside, s, side: which };
       if (best.cost < .02 + 60 * aside * aside) break;
     }

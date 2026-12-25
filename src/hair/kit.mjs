@@ -16,7 +16,7 @@ import { scalpLoss } from './loss.mjs';
 import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
-import { bodyMaterial, lightness, shade as depthShade, strandMaterial } from './shading.mjs';
+import { bodyMaterial, lightness, shade as depthShade, soften, strandMaterial } from './shading.mjs';
 import { bends, simplify, trim, unbury } from './thin.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -298,7 +298,8 @@ export const outline = [
   [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
 // A child's hair grows further down at the forehead and temples, in one round line.
-const round = [[0, .40], [.44, .38], [.68, .30], [.88, .18], [1.01, .07], ...outline.slice(5)];
+export const childFront = [[0, .40], [.44, .38], [.68, .30], [.88, .18]];
+const round = [...childFront, [1.01, .07], ...outline.slice(5)];
 export function elevation(angle, along = outline) {
   const a = Math.min(angle, tau - angle);
   const k = along.findIndex(([end]) => a <= end);
@@ -324,6 +325,8 @@ const grown = hairline(outline), young = hairline(round);
 // are installed, and covers keep the one that was current when they were made.
 let current = grown;
 export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
+// How much further down than an adult's it runs there.
+export const lowered = angle => current === grown ? 0 : grown(angle) - current(angle);
 // Teenagers have the grown line. The locks and the fine hairs of the brow are laid
 // out for it, and a lower one would show the backing under them as a dark band.
 const lineOf = ({ kind, age }) => kind === 'child' && !(age > 13.5) ? young : grown;
@@ -750,6 +753,18 @@ function mirror(part) {
   for (const { points } of part.guides ?? []) for (const p of points) p.x *= -1;
 }
 
+// Give the first two to four centimetres along the guide chains the colour `root`.
+function growOut({ bind, colors }, guides, dye, root) {
+  const ratio = [root.r / Math.max(dye.r, .002), root.g / Math.max(dye.g, .002), root.b / Math.max(dye.b, .002)];
+  const spans = guides.map(({ points, count }) => points.reduce((sum, p, i) => sum + (i && p.distanceTo(points[i - 1]) / count), 0));
+  for (let i = 0; i < colors.length; i++) {
+    const [guide, t] = [0, 1].map(j => bind[2 * Math.floor(i / 3) + j]);
+    if (!(guide >= 0)) continue;
+    const grown = 24 + 14 * (.618 * guide % 1);
+    colors[i] *= lerp(ratio[i % 3], 1, smoothstep(t * spans[guide], grown - 8, grown + 8));
+  }
+}
+
 // On its own, or it would hold on to every list the hair was built from.
 const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 
@@ -767,17 +782,19 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // style can consist of that alone: then `build` adds nothing. Both may be
 // generators, which lay a style out in short steps. The `weight` of one figure
 // goes on its `lengths`, since several can be in the making. `options` lists
-// what a recipe may set besides the names that every style takes.
+// what a recipe may set besides the names that every style takes. Where hair has
+// grown out under its dye, `grown` returns the colour of the first centimetres.
+// `haze` blends the loose hairs round the outline, where coils end in the air.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
-  follicles = () => hairlineCover(hairlineHeight), options = [],
+  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false,
 } = {}) {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
     install: inLine(function* ({ figure, options, addMesh, own }) {
       const fit = yield* measureScalp(figure), meshes = [];
-      const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
+      const color = options.color ?? tint, regrown = grown({ color, figure, options }), studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
       const material = bodyMaterial(id, color, own, roughness, detailed);
       const fibres = detailed && strands && (yield* made(strands(id, color, studio, own)));
@@ -843,6 +860,7 @@ export function defineStyle(id, build, {
           unbury(part);
           yield;
         }
+        if (regrown !== color) for (const part of parts) growOut(part, lengths.guides, new Color(color), new Color(regrown));
         if (aged) for (const part of parts) {
           yield* aged.apply(part, lengths.triangles.length > 0, structure === 'tail' || structure === 'braid', structure === 'coily' && !lengths.triangles.length);
           yield;
@@ -866,6 +884,7 @@ export function defineStyle(id, build, {
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
+          if (haze && part.uv && !low) soften(mesh, fibres, own);
           // Vertex ranges of the fine transition hairs and the line of a
           // parting, in the space of the mesh, for tools that inspect them.
           if (part.uv) mesh.userData.film = filmed(mesh);
@@ -884,7 +903,7 @@ export function defineStyle(id, build, {
       if (options.wig || !detailed && meshes.length) return;
       const roots = yield* made(follicles({ fit, figure, options })), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
       const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
-      return yield* follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });
+      return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : aged ? aged.root : color, cover: seen });
     }),
   };
 }

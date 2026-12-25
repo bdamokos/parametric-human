@@ -47,6 +47,8 @@ The knuckles lie within 3 mm of [`handAnatomy`](../src/solvers/grip-hand.mjs) in
 
 The angles follow the mean of a hanging arm in Lee and Jung (2014). The rig stays within 5° of each mean and uses the difference to let the curl rise from finger to finger. The fingers lie side by side, as close as the skin of each base allows. Fingers beside a ring move apart to make room for it.
 
+In a crowd, give each person hands of their own with a whole number as seed: `assembleHuman(base, { restingHands: 7 })`. Some hands then hang nearly open and others more curled, a little differently left and right. The same seed gives the same hands at every level of detail. How much people differ is an estimate: the bend of a hand varies by 20 % (one standard deviation), between the two hands and between fingers by 5 %.
+
 | Finger | Knuckle | Middle joint | End joint |
 | --- | --- | --- | --- |
 | Index | 23 (27) | 23 (26) | 8 (10) |
@@ -58,7 +60,7 @@ Rig in degrees, measured mean in brackets. The palm fold adds 2° to the ring fi
 
 ## Handshapes
 
-A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. Two digits never sink more than 0.5 mm into each other.
+A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. As drawn, two digits never sink more than 0.5 mm into each other.
 
 ```js
 import { solveHandshape, planHandTransition } from 'parametric-human/solvers';
@@ -78,7 +80,7 @@ solveHandshape(human.skeleton, 'left', {
 });
 ```
 
-A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
+A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. A clenched hand squeezes its flesh: `press: { digits: .0016, palm: .0028, angles }` lets fingers lean into each other and into the palm by that many metres on the way to tighter `angles`, and at `preview`, `still` and `film` the skin gives way as it is drawn. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
 
 `planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes 0.5 to 8 seconds, so plan before the moment you need it. Posing takes 0.02 ms.
 
@@ -96,9 +98,11 @@ A solved grip closes on the object the first time it is used, in 30 to 80 ms. Ea
 
 The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint and the tendons are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
 
-The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
+The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles. In an open hand the four knuckles stand 1.8 mm above the back and the skin between them lies 1.4 mm lower.
 
 From `body: 'round'` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
+
+Flesh gives where a hand presses on itself. Fingers that lean on each other flatten, a fingertip sinks into the palm, and the skin beside it swells. Pads and palm give most, the back of a finger little and a nail not at all. On the inside of a bent finger the skin of two links meets halfway and closes to a line. The skin over a bent knuckle runs round the head of the bone and stands 1.2 mm higher there, and the outer palm rises 3.5 mm beside a clenched little finger. The light follows the new shape. This happens at every `body` step and needs no call.
 
 | Part and step | Adds | Smallest feature |
 | --- | --- | --- |
@@ -106,31 +110,83 @@ From `body: 'round'` up, the skin over a bent joint follows a curve, not the str
 | `skin: 'mapped'` | Folds, creases, tendons, nail plates, shade between digits | 0.4 mm |
 | `skin: 'layered'` | Ridges of the finger pads | 0.25 mm |
 | `body: 'round'` | A finer mesh over the hand | |
-| `body: 'smooth'` | Finer nail plates | |
+| `body: 'smooth'` | Finer nail plates and pictures on them | |
 
-[Levels](levels.md) picks the steps. The folds and creases are drawn once for each base and size, when a figure first needs them. That takes about 1 s for `mapped` and 3 s for `layered`. A close-up of one hand at 1080² then costs the graphics card about 4 ms more a frame with `mapped` skin and 5 ms with `layered` skin, measured on an Intel Arc of a Core Ultra 9 185H.
+[Levels](levels.md) picks the steps. The folds and creases are drawn once for each base and size, when a figure is first drawn. That takes about 0.7 s for `mapped` and 2 s for `layered`. Call `await renderer.compileAsync(scene, camera)` while your page still shows that it is loading, and the first picture comes without that wait. A close-up of one hand at 1080² then costs the graphics card about 4 ms more a frame with `mapped` skin and 5 ms with `layered` skin, measured on an Intel Arc of a Core Ultra 9 185H.
 
-No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
+No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. Fine furrows divide the back of the hand into small cells, drawn out across the fingers, and short wrinkles lie over the knuckles of a flat hand. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
 
-One texture of 1024² or 2048² texels over the hand's part of the skin serves both hands and every figure of a base.
+One 16-bit texture of 1024² or 2048² texels over the hand's part of the skin serves both hands and every figure of a base.
 
 ## Nails
 
-Ten curved plates lie on the nail beds and move with the end joints. The back of the finger runs level into a low, round fold that lies on the root of the plate. The folds at the sides fade towards the tip, where the plate stands free. The moon is large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
+Ten curved plates lie on the nail beds and move with the end joints. The root of a plate is a shallow arc and its sides run nearly parallel. The skin rises over the root and the sides in a round fold half a millimetre high and turns over into the finger. The fold fades towards the tip, where the plate stands free. A thin cuticle grows out of it onto the plate. The plate is a cooler pink than the skin round it, because the blood of its bed shows through. The moon is a clear arc, large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
 
 ```js
 import { assembleHuman } from 'parametric-human';
 
-assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
+assembleHuman(base, { nails: { length: 2, color: '#7d1f2d' } });
+assembleHuman(base, { nails: { length: 12, shape: 'almond', color: { all: '#e8c9bd', ring: '#7d1f2d' } } });
+assembleHuman(base, { nails: { color: '#7d1f2d', chips: .5, grown: 2, seed: 3 } });
 ```
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `length` | `0` | Free edge past the fingertip in millimetres, 0 to 12 |
-| `gloss` | `0.4`, or `1` with a colour | 0 is matt, 0.4 a bare nail, 1 polish |
+| `length` | `0` | Free edge past the fingertip in millimetres, 0 to 20 |
+| `shape` | `'natural'` | `natural`, `square`, `round`, `almond`, `coffin` or `stiletto` |
+| `built` | on from 6 mm in a filed shape | A nail built up with gel: thickest over the end of the bed, more arched, with a line where it meets the grown-out nail |
 | `color` | none | Polish as `#rrggbb` |
+| `tip` | none | Colour of a painted tip. Without `color` it lies on a sheer pink coat |
+| `gloss` | `0.4`, or `1` with polish or a picture | 0 is matt, 0.4 a bare nail, 1 polish |
+| `metal` | `0` | Metal flakes in the polish, 0 to 1 |
+| `pictures` | none | [Your own pictures](#pictures-on-nails) |
+| `chips` | `0` | Polish lost at the free edge, 0 to 1 |
+| `grown` | `0` | Millimetres of bare nail grown out since the polish or gel went on, 0 to 6 |
+| `worn` | `0` | The free edge itself: uneven and nicked, from 0.5 bitten back, at 1 down to the bed |
+| `seed` | from the person | Where chips, nicks and brush lines fall |
 
-The mesh is `LOD0_nails` with the material `Human_nails`.
+Every option but `seed` takes one value for all nails, or values by name: `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. No two nails chip alike, and the same options give the same nails on every machine. People from [`appearanceOf`](anthropometry.md#hair-skin-and-faces) come with nails of their own: mostly short and bare, some polished, chipped, built up or bitten.
+
+Polish is a coat with an edge of its own. It stops short of the cuticle and the side folds, hides the ridges of the nail and shines where it lies. Chips show the bare nail.
+
+The mesh is `LOD0_nails` with the material `Human_nails`. Its `userData.nails` holds the options as plain data, with the name of each picture in place of the texture. Colour, relief, roughness, metal and lacquer are in textures, so glTF, USD and film files carry them.
+
+### Pictures on nails
+
+Hand over any three.js texture. It is laid on the plate like a sticker, measured in millimetres along the curve, so circles stay round on every nail, at every length and in every shape.
+
+```js
+import { TextureLoader } from 'three';
+
+// The same picture on every nail.
+async function flowerNails(base, url) {
+  return assembleHuman(base, { nails: { pictures: await new TextureLoader().loadAsync(url) } });
+}
+
+// One picture over five nails.
+const sunsetNails = (base, sunset) => assembleHuman(base, { nails: { length: 5, pictures: { image: sunset, across: 'hand' } } });
+
+// A heart on both ring fingers and initials on the left thumb, over red polish.
+const lettered = (base, heart, initials) => assembleHuman(base, {
+  nails: { color: '#a3173b', pictures: { ring: { image: heart, fit: 'contain', scale: .8 }, thumb_l: initials } },
+});
+```
+
+Where a picture is transparent the polish shows, or the bare nail. Gloss, chips and the grown-out band lie on top.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `image` | | A three.js texture |
+| `fit` | `'cover'` | `cover` fills the nail and may cut the picture. `contain` shows all of it. `plate` stretches it over the nail, for artwork drawn on the template |
+| `at` | `[0, 0]` | Millimetres to the right and towards the tip |
+| `scale`, `turn` | `1`, `0` | Size, and degrees anticlockwise |
+| `across` | `'nail'` | `hand` lays one picture over the five nails side by side, as they lie on a table |
+
+For artwork drawn one to one, `nailTemplate(human)` returns the `width`, `length` and `outline` of each nail in millimetres and an `svg` sheet with all ten. Draw on that sheet, cut out each rectangle and use `fit: 'plate'`. It takes the nails of the figure, or the options you pass as its second argument.
+
+### Hands with long nails
+
+Nails of 2 mm and more count when a hand touches something. `solveHandshape`, the grips and the phone keep them out of the palm, the other fingers, the object and the glass. A pinch meets with the pads and a fist closes as far as the nails let it. On a screen a finger lies flatter, and taps with its nail where the pad cannot get to the glass. The first fist with long nails takes a few seconds to find. Plan it while the scene loads: the figure remembers it.
 
 ## Sources
 
