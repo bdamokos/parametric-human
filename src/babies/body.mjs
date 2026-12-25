@@ -44,7 +44,7 @@ export function cloudOf({ skeleton }, size, keep, ways = false) {
       const out = ways && V().fromBufferAttribute(normal, i).transformDirection(mesh.bindMatrix), place = ways ? cube + out.toArray().map(x => x > 0) : cube;
       if (taken.has(place)) continue;
       taken.add(place);
-      points.push({ kind, links: links.map(([bone, w]) => ({ bone: bones[bone], w, rest: p.clone().applyMatrix4(boneInverses[bone]), ...ways && { way: out.clone().transformDirection(boneInverses[bone]) } })) });
+      points.push({ kind, side: name.at(-1), links: links.map(([bone, w]) => ({ bone: bones[bone], w, rest: p.clone().applyMatrix4(boneInverses[bone]), ...ways && { way: out.clone().transformDirection(boneInverses[bone]) } })) });
     }
   }
   return points;

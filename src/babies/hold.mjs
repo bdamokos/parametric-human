@@ -5,7 +5,7 @@ import { Matrix4, Quaternion } from 'three';
 import { createBodyEnvelope, thickness } from '../shared/body-envelope.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
 import { solveHandChain, solveTwoHandTargets } from '../solvers/hand-ik.mjs';
-import { V, at, bothSides, checkFigure, checkSeed, checkTime, chestFrame, cloudOf, deg, drift, easeOut, feel, gaps, infantBreath, into, keepPose, letter, limb, looseFists, nudge, outOf, posed, putDown, snug, tucked } from './body.mjs';
+import { V, at, bothSides, checkFigure, checkSeed, checkTime, chestFrame, cloudOf, deg, drift, easeOut, feel, gaps, infantBreath, into, keepPose, letter, limb, looseFists, near as nearTo, nudge, outOf, posed, putDown, snug, surfaceOf, tucked } from './body.mjs';
 
 export const HOLD_STYLES = Object.freeze(['cradle', 'shoulder']);
 const sides = ['left', 'right'], digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
@@ -114,7 +114,7 @@ export function bent(fingers, out, angle) {
 // near leg.
 export function* seatWays(gapOf, { frame, chest, hip, neck, side, shoulder }) {
   const k = side === 'left' ? 1 : -1, world = (x, y, z) => V(x, y, z).applyQuaternion(chest.quaternion).normalize(), way = d => d.clone().applyQuaternion(frame.quaternion.clone().invert());
-  for (const tilt of [46, 57, 68]) for (const turn of [-48, -32, -16, 0]) for (const [wide, ahead] of [[0, 0], [.1, .04], [.2, .14], [.14, .22], [.06, .28]]) for (const mid of [-.16, -.05, .06, .17]) for (const bend of [-15, 5, 25, 45]) {
+  for (const tilt of [20, 35, 50, 65]) for (const turn of [-48, -32, -16, 0]) for (const [wide, ahead] of [[0, 0], [.1, .04], [.2, .14], [.14, .22], [.06, .28]]) for (const mid of [-.16, -.05, .06, .17]) for (const bend of [-15, 5, 25, 45]) {
     const under = world(0, -Math.cos(tilt * deg), Math.sin(tilt * deg)), along = world(-k * Math.cos(turn * deg), .04, Math.sin(turn * deg));
     along.addScaledVector(under, -along.dot(under)).normalize();
     const { fingers, back } = bent(along, under, bend), position = surface(gapOf, hip.clone().lerp(neck, mid), under, .026).addScaledVector(fingers, -.075 * chest.scale);
@@ -134,24 +134,26 @@ export function surface(gapOf, c, n, room) {
   return c.clone().addScaledVector(n, Math.max(0, s));
 }
 
-function postures(style, wrapped, k, { rise = -55, lean = 14 } = {}) {
-  if (style === 'cradle') {
-    const [shoulder, elbow] = limb([.10, -.93, .34], [-.5, .55, .42]);
-    // The face is turned to the chest that the baby lies against, and the body
-    // curls round it.
-    const head = { pitch: -3, yaw: -20 * k, tilt: 0 }, spine = { lean: 3, side: 8 * k };
-    return { pelvis: { lean: -8 }, spine, head, ...wrapped ? bothSides({ hip: { raise: 26, abduct: 1 }, knee: { flex: 24 }, ankle: { flex: 12 }, ...tucked })
-      : bothSides({ hip: { raise: 46, abduct: 10, twist: 8 }, knee: { flex: 58 }, ankle: { flex: 14 }, shoulder, elbow, wrist: { flex: 12 }, clavicle: { protract: 7 } }) };
-  }
-  const straight = bothSides({ hip: { raise: 12, abduct: 1 }, knee: { flex: 16 }, ankle: { flex: 12 }, ...tucked });
-  // The thighs go down in front, `rise` degrees up from level, close together,
-  // and the shins hang, while the back leans `lean` degrees ahead.
-  const up = (rise + lean) * deg, flat = Math.cos(up), [hip, knee] = limb([flat * .28, Math.sin(up), flat * .96], [.05, -Math.cos(lean * deg), Math.sin(lean * deg) - .55], true);
-  const [shoulder, elbow] = limb([.20, -.90, .26], [-.02, .95, .30]);
-  // Its cheek lies on the shoulder and the face looks outwards.
-  return { pelvis: { lean: -4 }, spine: { lean: 4 }, head: { pitch: 9, yaw: -44 * k, tilt: 0 },
-    ...wrapped ? straight : bothSides({ hip, knee, ankle: { flex: -8 }, shoulder, elbow, wrist: { flex: 8 } }) };
-}
+const cradled = (wrapped, k) => {
+  const [shoulder, elbow] = limb([.10, -.93, .34], [-.5, .55, .42]);
+  // The face is turned to the chest that the baby lies against, and the body
+  // curls round it.
+  const head = { pitch: -3, yaw: -20 * k, tilt: 0 }, spine = { lean: 3, side: 8 * k };
+  return { pelvis: { lean: -8 }, spine, head, ...wrapped ? bothSides({ hip: { raise: 26, abduct: 1 }, knee: { flex: 24 }, ankle: { flex: 12 }, ...tucked })
+    : bothSides({ hip: { raise: 46, abduct: 10, twist: 8 }, knee: { flex: 58 }, ankle: { flex: 14 }, shoulder, elbow, wrist: { flex: 12 }, clavicle: { protract: 7 } }) };
+};
+
+// Curled up against a shoulder, with a round back. The thighs open `splay`
+// degrees each and rise `rise` above the front of the bottom, with the shins
+// folded in below it. The face is turned to the neck of the adult, so `pitch`
+// lays the cheek down. Each arm is lifted `lift` degrees off the chest.
+const curledUp = (wrapped, k, { splay = 38, rise = 12, pitch = 0, near = 0, far = 0 } = {}) => {
+  const c = Math.cos(rise * deg), [hip, knee] = limb([c * Math.sin(splay * deg), Math.sin(rise * deg), c * Math.cos(splay * deg)], [-.62, -.76, -.10], true);
+  const arm = (out, ahead, lift) => { const [shoulder, elbow] = limb([out, -Math.cos(lift * deg), ahead * Math.sin(lift * deg)], [-.18, .95, .32]); return { shoulder, elbow, wrist: { flex: 10 }, clavicle: { protract: 6 } }; };
+  const [l, r] = k > 0 ? [near, far] : [far, near], legs = { hip, knee, ankle: { flex: 22 } }, one = (s, joints) => Object.fromEntries(Object.entries(joints).map(([name, controls]) => [name + '_' + s, controls]));
+  return { pelvis: { lean: wrapped ? -4 : -22 }, spine: { lean: wrapped ? 6 : 26, side: 4 * k }, head: { pitch, yaw: 56 * k, tilt: 0 },
+    ...wrapped ? bothSides({ hip: { raise: 14, abduct: 1 }, knee: { flex: 18 }, ankle: { flex: 12 }, ...tucked }) : { ...bothSides(legs), ...one('l', arm(k > 0 ? .42 : .14, 1, l)), ...one('r', arm(k > 0 ? .14 : .42, 1, r)) } };
+};
 
 // Fits a baby to the arms and the clothes of an adult once, in the pose that
 // the adult stands in. Both figures keep their pose. `side` is the arm that
@@ -204,6 +206,18 @@ export function touch(baby) {
   return Object.assign(feel(baby, far), { wide: feel(baby, far, .013, .08) });
 }
 
+// The least room between a cheek and the clothes that it lies on, from pairs of
+// a point on each. It is Infinity where there are none.
+const from = V(), way = V();
+function cheekGap(pairs) {
+  const heads = posed(pairs.map(({ own }) => own)), cloths = posed(pairs.map(({ cloth }) => cloth));
+  return pairs.reduce((most, { cloth }, i) => {
+    way.set(0, 0, 0);
+    for (const { bone, w, way: rest } of cloth.links) way.addScaledVector(from.copy(rest).transformDirection(bone.matrixWorld), w);
+    return Math.min(most, from.subVectors(heads[i], cloths[i]).dot(way.normalize()));
+  }, Infinity);
+}
+
 function finishPlan(adult, baby, kit, placed, gapOf, targets, { style, side, seed }) {
   const { body, read, chest, entry, points } = kit, frame = { position: placed.position, quaternion: placed.quaternion };
   const hands = {};
@@ -211,12 +225,12 @@ function finishPlan(adult, baby, kit, placed, gapOf, targets, { style, side, see
   for (const name of [side, side === 'left' ? 'right' : 'left']) ({ target: hands[name], skin } = layHand(adult, name, targets[name], frame, chest, gapOf, body.radii, skin));
   // Only what lies near the adult can ever touch, so later looks measure that.
   const near = gaps(body, read, placed.list).slice(0, 140).map(({ index }) => points[index]);
-  return { style, side, seed, entry, place: { position: into(chest, placed.position), quaternion: chest.quaternion.clone().invert().multiply(placed.quaternion) }, hands, near,
-    clearance: gaps(body, read, placed.list)[0].gap };
+  return { style, side, seed, entry, place: { position: into(chest, placed.position), quaternion: chest.quaternion.clone().invert().multiply(placed.quaternion) }, hands, near, cheek: placed.cheek ?? [],
+    clearance: Math.min(gaps(body, read, placed.list)[0].gap, cheekGap(placed.cheek ?? [])) };
 }
 
 function cradle(adult, baby, options) {
-  const kit = measure(adult, baby, options.side, postures(options.style, baby.outfit === 'swaddle', options.side === 'left' ? 1 : -1)), { body, chest, k, shoulder, upper, fore } = kit, { side } = options, other = side === 'left' ? 'right' : 'left', s = letter[side];
+  const kit = measure(adult, baby, options.side, cradled(baby.outfit === 'swaddle', options.side === 'left' ? 1 : -1)), { body, chest, k, shoulder, upper, fore } = kit, { side } = options, other = side === 'left' ? 'right' : 'left', s = letter[side];
   const head = 21 * deg, roll = 34 * deg, belly = V(0, Math.cos(roll), -Math.sin(roll)), radius = t => thickness(body.radii[s].lower, t) * chest.scale;
   const joint = shoulder[side];
   let best = null;
@@ -280,33 +294,69 @@ function cradle(adult, baby, options) {
 
 function upright(adult, baby, options) {
   const { side } = options, other = side === 'left' ? 'right' : 'left', wrapped = baby.outfit === 'swaddle';
-  // The cheek comes to the front of the shoulder and the chest lies on the
-  // chest. The legs hold the baby off least with the knees down.
-  let best = null;
-  const cloud = clothedPoints(baby);
-  for (const lean of wrapped ? [10, 14] : [13, 16]) for (const rise of wrapped ? [0] : [-62, -55]) {
-    const kit = measure(adult, baby, side, postures(options.style, wrapped, side === 'left' ? 1 : -1, { rise, lean }), cloud), { body, read, chest, k, shoulder, points } = kit, joint = shoulder[side];
-    kit.pose(chest.quaternion);
-    const lift = at(baby.bones.neck_01).distanceTo(at(baby.bones.pelvis));
-    const tip = lean * deg, turned = basis(V(k * .05, Math.cos(tip), -Math.sin(tip)), V(0, -Math.sin(tip), -Math.cos(tip)));
-    const placed = bringIn(kit, turned, V(joint.x * .35, joint.y + .09 - lift, 0)), off = gaps(body, read, placed.list).find(({ index }) => points[index].kind === 'trunk').gap;
-    const cost = Math.max(.012, off) + .0005 * Math.abs(rise + 48) - .002 * lean;
-    if (!best || cost < best.cost) best = { cost, kit, placed };
+  const k = side === 'left' ? 1 : -1, cloud = clothedPoints(baby), kit = measure(adult, baby, side, curledUp(wrapped, k), cloud), { body, read, chest, shoulder, own } = kit, joint = shoulder[side];
+  const out = V(0, 0, 1).applyQuaternion(chest.quaternion), of = (...kinds) => cloud.filter(({ kind }) => kinds.includes(kind));
+  const part = { bulk: of('trunk', 'leg'), trunk: of('trunk'), head: of('head'), l: cloud.filter(q => q.kind !== 'trunk' && q.kind !== 'leg' && q.kind !== 'head' && q.side === 'l'), r: cloud.filter(q => q.kind !== 'trunk' && q.kind !== 'leg' && q.kind !== 'head' && q.side === 'r') };
+  const least = points => gaps(body, read, posed(points))[0].gap;
+  // The outline of a body fills the hollow between the neck and the shoulder,
+  // where the cheek lies, so the head feels the clothes themselves.
+  const soft = surfaceOf(adult, .008, kind => kind !== 'leg').filter(({ p }) => p.distanceTo(outOf(chest, joint)) < .2), skin = nearTo(soft, () => 1, .008, false, .04), rest = () => posed(part.head).reduce((most, p) => Math.min(most, skin(p)), Infinity);
+  // The largest share from `low` to `high` that leaves room for some points.
+  const settle = (room, low, high, set) => {
+    for (let pass = 0; pass < 7; pass++) {
+      const middle = (low + high) / 2;
+      set(middle);
+      if (room() < ROOM) high = middle; else low = middle;
+    }
+    set(low);
+    return low;
+  };
+  const tilted = lean => own(basis(V(k * .08, Math.cos(lean * deg), -Math.sin(lean * deg)), V(0, -Math.sin(lean * deg), -Math.cos(lean * deg))));
+  // Brings the baby in with its neck `aside` out to the shoulder and `high` above it.
+  const come = (shape, turned, aside, high) => {
+    kit.entry.joints = curledUp(wrapped, k, shape);
+    putDown(baby, kit.entry, V(0, 0, 0), turned);
+    const neck = at(baby.bones.neck_01).applyQuaternion(chest.quaternion.clone().invert()), from = outOf(chest, V(joint.x * aside - neck.x, joint.y + high - neck.y, 0));
+    const [s] = snug(body, read, posed(part.bulk).map(p => p.add(from)), out, ROOM), position = from.addScaledVector(out, s);
+    putDown(baby, kit.entry, position, turned);
+    return position;
+  };
+  // The trunk leans on the chest so far that the knees touch as well.
+  let lying = null;
+  for (const lean of wrapped ? [12, 16, 20] : [20, 25, 30]) for (const splay of wrapped ? [0] : [44, 52]) for (const rise of wrapped ? [0] : [20, 32]) {
+    const shape = { splay, rise }, turned = tilted(lean);
+    come(shape, turned, .97, .10);
+    const off = least(part.trunk), cost = 25 * off + .004 * Math.abs(lean - 25) - .002 * rise;
+    if (!lying || cost < lying.cost) lying = { cost, shape, turned };
   }
-  const { kit, placed } = best, { chest, k, shoulder } = kit, joint = shoulder[side], frame = { position: placed.position, quaternion: placed.quaternion };
-  putDown(baby, kit.entry, placed.position, placed.quaternion);
+  // The cheek comes down on the shoulder.
+  let best = null;
+  for (const aside of [1.04, 1.14, 1.24]) for (const high of [.07, .10, .13]) {
+    const { shape, turned } = lying, position = come(shape, turned, aside, high);
+    const pitch = settle(rest, -20, 50, pitch => { kit.entry.joints = curledUp(wrapped, k, { ...shape, pitch }); putDown(baby, kit.entry, position, turned); }), room = rest();
+    const cost = .02 * Math.abs(pitch - 6) + 20 * Math.max(0, room - 2 * ROOM) + 40 * Math.max(0, -room);
+    if (!best || cost < best.cost) best = { cost, position, quaternion: turned, shape: { ...shape, pitch } };
+  }
+  const { position, quaternion, shape } = best, frame = { position, quaternion };
+  const wear = more => { kit.entry.joints = curledUp(wrapped, k, Object.assign(shape, more)); putDown(baby, kit.entry, position, quaternion); };
+  wear();
+  if (!wrapped) for (const [name, s] of [['near', k > 0 ? 'l' : 'r'], ['far', k > 0 ? 'r' : 'l']]) settle(() => least(part[s]), -40, 60, angle => wear({ [name]: angle }));
+  // Between them the nearest places of head and clothes tell how the cheek lies.
+  const cheek = posed(part.head).map((p, i) => ({ p, own: part.head[i], gap: skin(p) })).sort((a, b) => a.gap - b.gap).slice(0, 24)
+    .map(({ p, own }) => ({ own, cloth: soft.reduce((a, b) => b.p.distanceToSquared(p) < a.p.distanceToSquared(p) ? b : a) }));
+  const points = cloud.filter(({ kind }) => kind !== 'head'), placed = { position, quaternion, list: posed(points), cheek };
   const gapOf = touch(baby), home = q => into(frame, q), way = d => d.clone().applyQuaternion(frame.quaternion.clone().invert()), world = (x, y, z) => V(x, y, z).applyQuaternion(chest.quaternion).normalize();
   const neck = at(baby.bones.neck_01), hip = at(baby.bones.pelvis), palm = .075 * chest.scale;
   // The other hand lies spread on the back, between the shoulders.
-  const ways = [];
-  for (const up of [.5, .62]) for (const rise of [.1, .35, .6]) for (const aside of [-.1, .1]) for (const bend of [0, 15, 30]) {
-    const out = world(-k * aside, .1, 1), along = world(k, rise, 0);
+  const ways = [], back = V(0, 0, -1).applyQuaternion(quaternion);
+  for (const up of [.52, .64, .76]) for (const rise of [.1, .35, .6, .85]) for (const aside of [-.25, 0, .25]) for (const bend of [0, 15, 30]) {
+    const out = world(-k * aside, 0, 0).multiplyScalar(Math.abs(aside)).add(back).normalize(), along = world(k, rise, 0);
     along.addScaledVector(out, -along.dot(out)).normalize();
-    const { fingers, back } = bent(along, out, bend);
-    ways.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up), out, .024).addScaledVector(fingers, -palm)), palmNormal: way(back.negate()), fingerDir: way(fingers), strain: .3 * Math.abs(up - .62) });
+    const { fingers, back: top } = bent(along, out, bend);
+    ways.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up), out, .024).addScaledVector(fingers, -palm)), palmNormal: way(top.negate()), fingerDir: way(fingers), strain: .3 * Math.abs(up - .64) });
   }
   const targets = { [side]: seatWays(gapOf, { frame, chest, hip, neck, side, shoulder: joint }), [other]: ways };
-  return finishPlan(adult, baby, kit, placed, gapOf, targets, options);
+  return finishPlan(adult, baby, { ...kit, points }, placed, gapOf, targets, options);
 }
 
 // Breath and small movements of a baby that somebody carries.
@@ -322,7 +372,8 @@ export function carryBaby(adult, baby, plan, t, breath) {
   const chest = chestFrame(adult), body = createBodyEnvelope(adult.skeleton), read = body.read(), out = V(0, 0, 1).applyQuaternion(chest.quaternion);
   const position = outOf(chest, plan.place.position), quaternion = chest.quaternion.clone().multiply(plan.place.quaternion).normalize();
   putDown(baby, carriedPose(baby, plan, t, breath), position, quaternion);
-  let clearance = gaps(body, read, posed(plan.near))[0].gap;
+  const room = () => Math.min(gaps(body, read, posed(plan.near))[0].gap, cheekGap(plan.cheek ?? []));
+  let clearance = room();
   for (let pass = 0; pass < 10; pass++) {
     const by = easeOut(.6 * ROOM - clearance);
     if (by < 1e-4) break;
@@ -331,7 +382,7 @@ export function carryBaby(adult, baby, plan, t, breath) {
     position.addScaledVector(out, 1.15 * by);
     baby.root.position.addScaledVector(out, 1.15 * by);
     baby.root.updateMatrixWorld(true);
-    clearance = gaps(body, read, posed(plan.near))[0].gap;
+    clearance = room();
   }
   return { chest, position, quaternion, clearance };
 }
