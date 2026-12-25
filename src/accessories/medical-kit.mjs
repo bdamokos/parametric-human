@@ -138,10 +138,11 @@ export function surface() {
   };
 }
 
-// Add a surface to the figure as one draw that moves with its joints.
+// Add a surface to the figure as one draw that moves with its joints. In the
+// place of a look it takes the material of another mesh.
 export function wear({ addMesh, own, socket }, id, name, geometry, { kind, ...look }, lod = [0, 1]) {
   const label = 'Accessory_' + id + '_' + name;
-  const material = own(new MeshStandardMaterial({ name: label, vertexColors: Boolean(geometry.attributes.color), ...look }));
+  const material = look.like ?? own(new MeshStandardMaterial({ name: label, vertexColors: Boolean(geometry.attributes.color), ...look }));
   for (const texture of new Set(Object.values(look))) if (texture?.isTexture) own(texture);
   if (kind) material.userData.finish = kind;
   const mesh = new SkinnedMesh(own(geometry), material);

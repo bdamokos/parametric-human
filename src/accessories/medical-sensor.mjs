@@ -75,22 +75,25 @@ function mapSkin(skin, { s, shoulder, along, way, t }) {
     return [turn * radius, v, far];
   };
   const find = flatMap(skin, project), at = new Vector3(), up = new Vector3();
-  return (u, v) => {
+  const place = (u, v) => {
     const parts = find(u, v);
     if (!parts) throw new RangeError('Expected skin around the glucose sensor');
     return { parts, p: mixed(points, parts, at), n: mixed(normals, parts, up).normalize() };
   };
+  // The place below a point `u` to the side on a flat plate that touches the arm.
+  place.below = (u, v) => place(radius * Math.asin(clamp(u / radius, -.9, .9)), v);
+  return place;
 }
 
 const flat = { u: new Vector3(), v: new Vector3(), n: new Vector3(), p: new Vector3() };
 
 // A sheet on the skin between two outlines. `lift(share, turn)` is how
 // high it lies, where `share` runs from the inner to the outer one.
-function sheet(skin, at, { along }, { from, to, rings, columns, lift, shade, scale }) {
+function sheet(skin, at, { along }, { from, to, rings, columns, lift, shade, scale, below }) {
   const out = surface(), { u: U, v: V, n: N, p: P } = flat, places = [];
   for (let i = 0; i < rings; i++) for (let j = 0; j < columns; j++) {
     const turn = tau * j / columns, share = i / (rings - 1), r = lerp(from(turn), to(turn), share), u = r * cos(turn), v = r * sin(turn);
-    const { parts, p, n } = at(u, v);
+    const { parts, p, n } = (below ? at.below : at)(u, v);
     U.copy(along).cross(n).normalize();
     V.copy(n).cross(U);
     // It is lit by its slope along the radius and round the sheet.
@@ -109,7 +112,7 @@ function wornTape(seed) {
   const grain = noise(seed), loose = [[.62, .10, .9], [2.5, .07, .55], [3.75, .13, .75], [5.35, .06, .6]].map(([turn, wide, high], i) => [turn + .5 * (grain(i, 9) - .5), wide, high]);
   const gap = (a, b) => abs((a - b + 9 * PI) % tau - PI);
   return (share, turn) => {
-    let high = .24 + .05 * grain(6 * cos(turn) + 20, 6 * sin(turn) + 20);
+    let high = .34 + .05 * grain(6 * cos(turn) + 20, 6 * sin(turn) + 20);
     const rim = step(share, .72, 1);
     for (const [at, wide, up] of loose) high += up * exp(-((gap(turn, at) / wide) ** 2)) * step(share, .80, 1) ** 1.4;
     // Creases run in from the rim, each as far as it likes.
@@ -143,14 +146,14 @@ function housing(skin, at, frame, model, flatten) {
   const out = surface(), { along } = frame, middle = at(0, 0), centre = middle.p.clone(), carrier = skin.blend(middle.parts), up = new Vector3(), ring = [];
   // It stands square to the skin that carries all of it.
   for (let k = 0; k < 12; k++) {
-    const place = at(.8 * model.a * cos(tau * k / 12), .8 * model.b * sin(tau * k / 12));
+    const place = at.below(.8 * model.a * cos(tau * k / 12), .8 * model.b * sin(tau * k / 12));
     ring.push({ parts: place.parts, turn: tau * k / 12 });
     up.add(place.n);
   }
   up.normalize();
   const U = along.clone().cross(up).normalize(), V = up.clone().cross(U), columns = 96, p = new Vector3();
   const turns = Array.from({ length: columns }, (_, j) => tau * j / columns);
-  const soles = [], feet = turns.map(turn => { const r = 1.012 * reach(model, turn); const place = at(r * cos(turn), r * sin(turn)); soles.push(place.parts); return 1000 * p.copy(place.p).sub(centre).dot(up); });
+  const soles = [], feet = turns.map(turn => { const r = 1.012 * reach(model, turn); const place = at.below(r * cos(turn), r * sin(turn)); soles.push(place.parts); return 1000 * p.copy(place.p).sub(centre).dot(up); });
   const base = sunk(feet), { height, shoulder, hole } = model, flatHeight = height - shoulder;
   const outline = (turn, inset) => max(0, reach(model, turn) - inset);
   const normalAt = turn => {
@@ -298,27 +301,28 @@ function glucoseSensor(context) {
   const look = patch
     ? { color: dye, roughness: .88, metalness: 0, kind: 'fabric', map: weave(seed), normalMap: reliefTile('Accessory_glucose_sensor_weave', 64, cloth, .045, [23, 23]) }
     : { color: adhesive, roughness: .72, metalness: 0, kind: 'fabric' };
-  const follow = [];
+  const follow = [], first = {};
   for (const level of [0, 1]) {
     const skin = fittedSkin(figure, level), at = mapSkin(skin, frame), rings = level ? 7 : patch ? 26 : 7, columns = level ? 48 : patch ? 168 : 72;
-    const lift = patch ? (share, ...rest) => frame.covered ? .2 : lay(share, ...rest) : () => .2;
+    const lift = patch ? (share, ...rest) => frame.covered ? .3 : lay(share, ...rest) : () => .34;
     // The last two rings turn the edge down to the skin and show how thin it is.
     const body = sheet(skin, at, frame, {
-      from: under, to: rim, rings, columns, scale: 2.12 * tape.b,
-      lift: (share, ...rest) => (share > .9999 ? .55 : 1) * lift(share, ...rest),
+      from: under, to: rim, rings, columns, scale: 2.12 * tape.b, below: !patch,
+      lift: (share, ...rest) => (share > .9999 ? .8 : 1) * lift(share, ...rest),
       shade: (share, turn) => {
         const r = lerp(under(turn), rim(turn), share), near = 1 - .38 * exp(-max(0, r - reach(model, turn)) / .9), edge = share > .9999 ? .74 : 1;
         return [near * edge, near * edge, near * edge];
       },
     });
-    const lower = wear(context, id, patch ? 'patch' : 'adhesive', body.build(), { ...look, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, level);
+    const lower = wear(context, id, patch ? 'patch' : 'adhesive', body.build(), first.lower ? { like: first.lower.material } : { ...look, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, level);
     // The soft shade that a thin edge casts on the skin beside it.
     const shade = sheet(skin, at, frame, {
-      from: turn => rim(turn) - .8, to: turn => rim(turn) + 2.6, rings: 5, columns: level ? 48 : 96, scale: 80, lift: () => .09,
-      shade: share => [1, 1, 1, .34 * (1 - step(share, .12, 1)) ** 1.6],
+      from: turn => rim(turn) - .8, to: turn => rim(turn) + 2.6, rings: 5, columns: level ? 48 : 96, scale: 80, below: !patch, lift: () => .09,
+      shade: share => [1, 1, 1, .27 * (1 - step(share, .12, 1)) ** 1.6],
     });
-    const soft = wear(context, id, 'shade', shade.build(), { color: '#3a1c12', roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }, level);
+    const soft = wear(context, id, 'shade', shade.build(), first.soft ? { like: first.soft.material } : { color: '#3a1c12', roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }, level);
     soft.castShadow = false;
+    if (!level) Object.assign(first, { lower, soft });
     let rigid;
     if (!level) {
       rigid = housing(skin, at, frame, model, frame.covered);

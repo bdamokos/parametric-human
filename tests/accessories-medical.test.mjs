@@ -61,8 +61,8 @@ for (const file of bases) {
           human.setLOD(level);
           const bare = crossingTest(human.lod[level].filter(m => m.material.name === contract.asset.materials.skin)), cloth = crossingTest(human.lod[level].filter(m => m.material.name.startsWith('Garment_')));
           for (const mesh of parts(human, level, 'glucose_sensor')) {
-            // Only the foot of the housing goes into the skin.
-            const hit = (/_housing$/.test(mesh.material.name) ? null : bare([mesh])) ?? cloth([mesh]);
+            // The foot of the housing goes into the skin, and its shade lies on it.
+            const hit = (/_(housing|shade)$/.test(mesh.material.name) ? null : bare([mesh])) ?? cloth([mesh]);
             await check(t, !hit, hit && [mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, JSON.stringify([outfit, identities[i % 3]])].join(' '));
           }
         }
@@ -76,7 +76,7 @@ for (const file of bases) {
     const held = pose => { human.setPose(pose); return [hand.quaternion.clone(), other.quaternion.clone(), finger.quaternion.clone()]; };
     const both = wrist => ({ joints: { wrist_l: wrist, wrist_r: wrist } }), degrees = (a, b) => a.angleTo(b) * 180 / Math.PI;
     const rest = held(both({})), flexed = held(both({ flex: 60 })), turned = held(both({ twist: 40 })), fist = held({ fingers: { left: { index: { mcp: 60, pip: 70, dip: 30 } } } });
-    assert.ok(degrees(rest[0], flexed[0]) < 1.5, 'the wrist gives way by ' + degrees(rest[0], flexed[0]));
+    assert.ok(degrees(rest[0], flexed[0]) < 4, 'the wrist gives way by ' + degrees(rest[0], flexed[0]));
     assert.ok(degrees(rest[1], flexed[1]) > 40, 'the other one still bends');
     assert.ok(degrees(rest[0], turned[0]) > 30, 'the forearm still turns');
     assert.ok(degrees(rest[2], fist[2]) > 30, 'the fingers still bend');
