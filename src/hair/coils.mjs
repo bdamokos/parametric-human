@@ -325,6 +325,9 @@ function* dropLoose(cards, figure, fit) {
   };
   for (let k = 0; k < triangles.length; k++) corner[find(corner, triangles[k])] = find(corner, triangles[k - k % 3]);
   yield;
+  // The short hairs of the nape are rooted in skin that moves with the head,
+  // wherever the line runs there.
+  const { start = 0, strays = 0 } = cards.fine ?? {}, rooted = i => i >= start && i < strays && abs(Math.atan2(d.x, d.z)) > fringeBands.nape[0];
   // Pieces closer than two cells hold each other.
   const pieces = new Map(), p = v(0, 0, 0), q = v(0, 0, 0), d = v(0, 0, 0);
   for (let k = 0; k < triangles.length; k += 3) {
@@ -343,7 +346,7 @@ function* dropLoose(cards, figure, fit) {
       if (!piece.past || j > 2) continue;
       const far = p.sub(fit.centre).length();
       d.copy(p).divide(fit.radii).normalize();
-      piece.past = inside(d) < -.02 && far - at(d, 0).distanceTo(fit.centre) > 1;
+      piece.past = !rooted(own) && inside(d) < -.02 && far - at(d, 0).distanceTo(fit.centre) > 1;
     }
   }
   function group(own) {
