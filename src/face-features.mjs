@@ -40,8 +40,8 @@ function heightOf(rim) {
 }
 
 // `marks` holds the landmarks of the profile, the rims of the lids as [along,
-// height] from the middle of the eye, and the ear: the lobe and the side of the
-// skull. Returns null without any of these traits.
+// height] from the middle of the eye, whether the face is a child's, and the ear:
+// the lobe and the side of the skull. Returns null without any of these traits.
 export function featureFields(value, marks, centre) {
   const v = amounts(value), mm = p => p.map(c => c * 1000);
   const [eyes, nose, mouth, ears, rest] = ['eyes', 'nose', 'mouth', 'ears', 'outline'].map(part => PARTS[part].some(name => v[name]));
@@ -127,7 +127,7 @@ export function featureFields(value, marks, centre) {
     const end = hump((wide - corner) / 7, h / 7, (z - parting[2] + 8) / 16);
     out[1] += (v.mouth_corners < 0 ? .95 : 1.15) * v.mouth_corners * end;
     out[2] += jut * hump(x / 25, h / 15, (z - parting[2]) / 24);
-    // Natural resting lip contour: soft two-lobe lower lip, slight upper-lip overlap, recessed corners.
+    // Natural resting lip contour: soft two-lobe lower lip, slight upper-lip overlap, recessed corners. A child's are rounder.
     if (!marks.young) {
       const lower = smoothstep(-h, 0, 4) * bell(h + 5.5, 4.5) * near;
       out[2] += lower * (.32 * bell(wide - 7.5, 4.5) - .55 * bell(x, 4.5));
