@@ -367,7 +367,7 @@ function glucoseSensor(context) {
     const lower = wear(context, id, patch ? 'patch' : 'adhesive', body.build(), first.lower ? { like: first.lower.material } : { ...look, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, level);
     // The soft shade that a thin edge casts on the skin beside it.
     const shade = sheet(skin, at, frame, {
-      from: turn => rim(turn) - .15, to: turn => rim(turn) + 2.6, rings: 5, columns: level ? 48 : 96, scale: 80, below: !patch, lift: () => .2,
+      from: turn => rim(turn) - .15, to: turn => rim(turn) + 2.6, rings: 5, columns: level ? 48 : 192, scale: 80, below: !patch, lift: () => .26,
       shade: share => [1, 1, 1, .27 * (1 - step(share, .12, 1)) ** 1.6],
     });
     const soft = wear(context, id, 'shade', shade.build(), first.soft ? { like: first.soft.material } : { color: '#3a1c12', roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, level);
