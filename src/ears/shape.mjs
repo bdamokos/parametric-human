@@ -125,26 +125,30 @@ export function earField(v, { back, out, head }) {
       // The lower edge climbs straight from the cheek to the rim, and the fold in
       // front of the lobe and under it fills up.
       const a = -v.lobe, low = 1 - smoothstep(y, -1, 14);
-      dy += a * low * lobe * 5 * smoothstep(-z, -6, 7);
+      dy += a * own * (1 - smoothstep(y, -2, 17)) * 4.6 * smoothstep(-z, -5, 8);
+      // The edge above it runs down to that in one soft curve.
+      dz += a * own * 1.5 * bell(y - 15, 7) * smoothstep(-z, 3, 9);
       dx -= a * low * lobe * 1.6 * smoothstep(z, -4, 5);
       const under = a * bell(y + 3, 4.5) * bell(z - 7, 5);
       dx += 2.4 * under * (1 - smoothstep(x, -9, -2));
       dy -= 1.2 * under * smoothstep(x, -14, -6);
     }
-    const made = v.hole ? 1 : max(0, v.lobe);
+    if (v.lobe > 0) {
+      // A free lobe is drawn down and gets fuller, and its front corner goes up, for a
+      // narrow notch before the cheek.
+      const a = v.lobe, soft = belongs(over, y, z, -1, 4) * (1 - smoothstep(y, -2, 17));
+      dy += a * soft * (3.2 * smoothstep(z, -.5, 5) - 4.6 * bell(max(0, abs(z + 6.6) - 3.6), 2.8));
+      dz -= a * belongs(over, y, z, -1, 4) * 2.8 * bell(y - 6, 4.5) * smoothstep(-z, 1, 8);
+    }
+    const made = v.hole ? 1 : 0;
     if (made) {
-      // A free lobe, or one round a hole, is a part of its own, in lobe.mjs. What was
-      // in its place goes up and flattens, to lie inside the new one.
-      const ahead = v.hole ? .88 * v.hole / 2 - 3 : 0, near = lerp(-8, -1, max(smoothstep(-z, 4, 11), smoothstep(z, 3, 9)));
-      const room = made * belongs(over, y, z, near, near + 7) * (1 - smoothstep(z, ahead + 2, ahead + 8));
+      // A lobe round a hole is a part of its own, in lobe.mjs. What was in its place
+      // goes up and flattens, to lie inside the new one.
+      const ahead = .88 * v.hole / 2 - 3, near = lerp(-8, -1, max(smoothstep(-z, 4, 11), smoothstep(z, 3, 9)));
+      const room = belongs(over, y, z, near, near + 7) * (1 - smoothstep(z, ahead + 2, ahead + 8));
       const flat = .8 * room * (1 - smoothstep(y, 6, 13)) * (-2.4 - (x - LEVEL.at[0]) * cos(LEVEL.slope) - (z - LEVEL.at[2]) * sin(LEVEL.slope));
       dx += cos(LEVEL.slope) * flat; dz += sin(LEVEL.slope) * flat;
-      dy += (v.hole ? 8.8 : 5) * room * (1 - smoothstep(y, -2.5, 15.5)) * smoothstep(z, -15, -7);
-    }
-    if (v.lobe > 0) {
-      // The front corner of the old lobe goes back into the cheek, for a notch.
-      const corner = v.lobe * smoothstep(x - skull(y, z), -1, 2) * smoothstep(y, -12, -3) * (1 - smoothstep(y, 0, 14)) * smoothstep(z, -2, 7) * (1 - smoothstep(z, 8, 15));
-      dx -= .55 * corner * max(0, x + dx - skull(y, z));
+      dy += 8.8 * room * (1 - smoothstep(y, -2.5, 15.5)) * smoothstep(z, -15, -7);
     }
     if (v.size) {
       const k = .2 * v.size * own * smoothstep(y, -10, 2);
