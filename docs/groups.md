@@ -136,4 +136,4 @@ People who talk together keep a space between them that each can reach and look 
 | Newcomers who take a gap as it is | 6 of 10, where it is wide enough | Chosen |
 | How uneven the ring stays | Gaps up to a third wider or narrower than an equal share, less from five people on | Chosen |
 | Two face to face | At least 0.8 m from hip to hip as friends at a party, 1.04 m in quiet | Chosen just beyond the close half of personal distance, 0.76 m in Hall 1966 |
-| Somebody who comes is noticed | 1.2 m from the ring | The end of personal distance in Hall 1966 |
+| Somebody who comes is noticed | 3.6 m from the ring | The end of social distance in Hall 1966 |

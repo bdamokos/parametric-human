@@ -25,7 +25,7 @@ const EYE = 1.58, BELLY = .17;
 // Air that has to stay between two people while they move, and as they stand.
 const AIR = .006, SPARE = .05;
 // Somebody who comes within this many metres of the ring is noticed.
-const NOTICE = 1.2;
+const NOTICE = 3.6;
 // One leg carries, the other foot points out more.
 function toesOf(seed) {
   const random = randomOf(seed, 'toes'), held = 2 + 7 * random(), free = 10 + 16 * random();

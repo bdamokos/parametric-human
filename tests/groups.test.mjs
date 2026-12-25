@@ -118,6 +118,17 @@ test('feet do not stand parallel, and stay out after a small step', () => {
   }
 });
 
+test('room is made by the time somebody arrives', () => {
+  const waits = [];
+  for (let seed = 1; seed <= 12; seed++) {
+    const { people } = planGroup({ people: [woman, man, woman, { ...man, arrive: 6, from: { x: -3.5, z: -2.2 } }].map((person, i) => ({ ...person, seed: 10 * seed + i })), duration: 30, seed });
+    const there = people[3].moves[0].until, last = Math.max(...people.slice(0, 3).flatMap(({ moves }) => moves.map(({ until }) => until)));
+    if (last > 0) waits.push(last - there);
+  }
+  waits.sort((a, b) => a - b);
+  assert.ok(waits.length > 5 && waits[waits.length >> 1] < .5, `half of the groups still step ${waits[waits.length >> 1]} s after somebody came`);
+});
+
 test('whoever makes room steps aside in small steps', () => {
   let most = 0, moves = 0;
   for (let seed = 1; seed < 9; seed++) for (const { walks, moves: [move] } of planGroup({ people: cast([man, woman, man, comes(woman, 4, -4, -1)]), duration: 14, seed }).people.slice(0, 3)) {
