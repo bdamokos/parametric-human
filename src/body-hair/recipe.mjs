@@ -11,7 +11,7 @@ export const shavingAreas = Object.freeze(['face', 'chest', 'belly', 'back', 'ar
 // the range. An area that a recipe names takes its own value.
 const PATTERN = {
   female: { chest: .02, belly: .1, back: 0, shoulders: 0, arms: .5, hands: .1, underarms: .85, legs: .75, feet: .1 },
-  male: { chest: .9, belly: .85, back: .25, shoulders: .3, arms: 1, hands: .6, underarms: 1.1, legs: 1.15, feet: .6 },
+  male: { chest: .9, belly: .9, back: .4, shoulders: .35, arms: 1, hands: .75, underarms: 1.1, legs: 1.15, feet: .6 },
 };
 
 function share(value, name, top = 1) {
