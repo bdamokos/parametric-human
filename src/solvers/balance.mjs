@@ -30,11 +30,11 @@ const ROPE = { stiffness: 5000, damping: 300 }, GRIP = 300;
 const KNEES = { rate: 2 * Math.PI * 2.2, damping: .45 };
 // The pressure under a shoe stays this far inside its edge, and people lean into
 // a push by so much at most.
-// Who has a hold leans less, or sways in their own manner as long as that takes no
-// step. Who has none leans further into a push that lasts,
+// Who has a hold leans less, or sways in their own manner, back by up to `HANG`, as
+// long as that takes no step. Who has none leans further into a push that lasts,
 // by the share FULL of what it takes, in about SETTLE seconds, and stops at once
 // when it ends.
-const EDGE = .035, LEAN = .07, HELD = .4, FULL = .5, SETTLE = 1.5;
+const EDGE = .035, LEAN = .07, HELD = .4, HANG = .12, FULL = .5, SETTLE = 1.5;
 // The most of a push that the hands take together.
 const MOST = .7;
 // A step comes when the body would come to rest `late` metres beyond the shoes,
@@ -67,11 +67,12 @@ function taut({ x, z, reach, near, slack }, moved, speed, force) {
 // How one person rides: how many seconds the push takes to get to the body through
 // soft or stiff legs, what share of the lean the `pelvis` takes, and how much later
 // the `trunk` goes along. As long as no step is needed,
-// people with a hold have their own `pace` and `lean` in the ankles and pull more or
-// less with the `hands`.
+// people with a hold have their own `pace` in the ankles and pull more or less with
+// the `hands`. With one hand they `lean` into the push, with two they `hang` back
+// from it.
 export function mannerOf(key) {
   const between = (slot, a, b) => a + (b - a) * draw(key, slot);
-  return { late: between(0, -.05, .2), pelvis: between(2, .3, .6), trunk: between(3, .09, .17), pace: between(4, .5, 1.05), lean: between(5, .3, 1.2), hands: between(6, .75, 1.25) };
+  return { late: between(0, -.05, .2), pelvis: between(2, .3, .6), trunk: between(3, .09, .17), pace: between(4, .5, 1.05), lean: between(5, .3, 1.2), hang: between(5, .15, .7), hands: between(6, .75, 1.25) };
 }
 
 // Corners of the ground that a set of shoes covers, counterclockwise.
@@ -115,7 +116,9 @@ function against(outline, x, z) {
 export function planBalance(options) {
   const { motion, duration, holds } = options, times = Array.from({ length: Math.ceil(duration * 10) }, (_, i) => motion(i / 10));
   const attempt = (changes, way) => { try { return { plan: balance(options, changes, way) }; } catch (error) { if (!error.fall) throw error; return { error, changes, ...error.fall }; } };
-  if (holds?.length) { const { plan } = attempt([], { easy: true }); if (plan && !plan.steps.length) return plan; }
+  // Who has both hands on something is taken along by the push, or less so if that would
+  // take a step.
+  if (holds?.length) for (const easy of holds.length > 1 ? [1, .6, .3] : [1]) { const { plan } = attempt([], { easy }); if (plan && !plan.steps.length) return plan; }
   let best = attempt([]);
   // Who would fall changes one of the last steps, up to a push that throws most
   // people, and goes on from the change that helps longest.
@@ -153,7 +156,7 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], manne
     for (const k of [0, 1]) {
       felt[k] += (known[k] - felt[k]) * dt / FELT;
       // Lean into what the hands leave to do, and pull towards that place.
-      lean[k] = clamp((holds.length ? (easy ? manner.lean : HELD) * (1 - taken) : 1) * felt[k] / w2, -LEAN, LEAN);
+      lean[k] = easy && holds.length > 1 ? soft(-easy * manner.hang * felt[k] / w2, HANG) : clamp((holds.length ? (easy ? manner.lean : HELD) * (1 - taken) : 1) * felt[k] / w2, -LEAN, LEAN);
       const more = FULL * felt[k] / w2 - lean[k] - settled[k];
       if (!holds.length) lean[k] += settled[k] += more * dt / (more * settled[k] < 0 ? FELT : SETTLE);
     }
