@@ -22,13 +22,13 @@ export function fittedPositions({ geometry, morphTargetInfluences = [] }) {
   return out;
 }
 
-/** The target that leads from loose skin to the outline cloth is cut on. Its weight stays zero. */
+/** The attribute with the way from loose skin to the outline cloth is cut on. It goes once the clothes are made. */
 export const CLOTHED = 'clothed';
 
 // What a garment is cut on: the fitted skin, but smooth over whatever hangs.
 export function clothedPositions(mesh) {
-  const out = fittedPositions(mesh), target = mesh.geometry.morphAttributes.position?.[mesh.morphTargetDictionary?.[CLOTHED]];
-  if (target) plain(target).forEach((v, k) => { out[k] += v; });
+  const out = fittedPositions(mesh), way = mesh.geometry.attributes[CLOTHED];
+  if (way) plain(way).forEach((v, k) => { out[k] += v; });
   return out;
 }
 

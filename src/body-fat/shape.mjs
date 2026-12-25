@@ -1,6 +1,6 @@
 // The shape of fat, buttocks and loose skin, as a chain of small steps through the
 // space round the body, in the units of steps.mjs.
-import { MathUtils } from 'three';
+import { Float32BufferAttribute, MathUtils } from 'three';
 import { CLOTHED } from '../garment.mjs';
 import { addShape, jointPlaces, pointsNow, skinMeshes } from '../shared/body-shape.mjs';
 import { landmarksOf, solidOf } from './landmarks.mjs';
@@ -114,9 +114,9 @@ const fatOf = ({ weight = 0, body_fat_soft: soft = 0, muscle = 0 }) => clamp(1 +
 
 /**
  * Add the target `name` with everything that `fat`, `seat` and `age` ask for.
- * What `distribution` puts on in one place it takes off in another.
+ * A `dressed` figure also gets the outline for its clothes. What `distribution` puts on in one place it takes off in another.
  */
-export function* shapeBodyFat({ root, bones, meshes }, meta, identity, name, { fat, seat, age }, own) {
+export function* shapeBodyFat({ root, bones, meshes }, meta, identity, name, { fat, seat, age, dressed }, own) {
   root.updateMatrixWorld(true);
   const place = jointPlaces(bones, meta, identity), { finest } = skinMeshes(meshes), points = pointsNow(finest, identity);
   yield;
@@ -143,21 +143,24 @@ export function* shapeBodyFat({ root, bones, meshes }, meta, identity, name, { f
   steps.push(...seatShape({ ...seat, fullness: clamp(seat.fullness - .3 * loose, -1, 1), lift: clamp(seat.lift - .9 * loose, -1.3, 1), fold: clamp(seat.fold + .3 * loose, -1, 1) }, marks));
   yield;
   const slack = { ...fat, loose_arms: clamp(fat.loose_arms + age.arms, 0, 1) }, move = chain([...steps, ...looseSkin(slack, marks)], marks);
-  if (slack.belly_fold || slack.loose_arms) {
-    // What cloth is cut on, as the way there from the skin. No pose ever turns it on.
-    const drawn = chain([...steps, ...looseSkin(slack, marks, true)], marks), skin = [0, 0, 0];
-    yield* addShape(meshes, meta, identity, CLOTHED, mesh => {
-      const held = holds(mesh);
-      return (i, x, y, z, out) => {
-        const by = held(i);
-        move(x, y, z, skin, by);
-        drawn(x, y, z, out, by);
-        for (let k = 0; k < 3; k++) out[k] -= skin[k];
-      };
-    }, own, { rest: false });
-  }
-  return yield* addShape(meshes, meta, identity, name, mesh => {
+  const shaped = yield* addShape(meshes, meta, identity, name, mesh => {
     const held = holds(mesh);
     return (i, x, y, z, out) => move(x, y, z, out, held(i));
   }, own);
+  if (dressed && (slack.belly_fold || slack.loose_arms)) {
+    const drawn = chain([...steps, ...looseSkin(slack, marks, true)], marks), skin = [0, 0, 0], cloth = [0, 0, 0];
+    for (const mesh of skinMeshes(meshes).all) {
+      const from = pointsNow(mesh, identity), way = new Float32Array(from.length), held = holds(mesh);
+      for (let i = 0; i < from.length; i += 3) {
+        if (i % 12000 === 11997) yield;
+        const by = held(i / 3);
+        move(from[i], from[i + 1], from[i + 2], skin, by);
+        drawn(from[i], from[i + 1], from[i + 2], cloth, by);
+        for (let k = 0; k < 3; k++) way[i + k] = cloth[k] - skin[k];
+      }
+      mesh.geometry.setAttribute(CLOTHED, new Float32BufferAttribute(way, 3));
+      yield;
+    }
+  }
+  return shaped;
 }

@@ -1,5 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { cutting, fittedPositions, skinBlender } from '../garment.mjs';
+import { cutting, clothedPositions, skinBlender } from '../garment.mjs';
 import { DOWN, worldPoint } from '../math.mjs';
 import { armTest, has, waist } from './patterns.mjs';
 
@@ -55,7 +55,7 @@ export function trouserBlock(figure, body, spec, share, cut) {
   }
   const left = leg('l', 1), right = leg('r', -1);
   const { hip, knee, thigh, length } = left;
-  const points = fittedPositions(body), arm = armTest(figure, body);
+  const points = clothedPositions(body), arm = armTest(figure, body);
   const rise = belt - hip.y, fork = rise + (spec.pressed ? .117 : .106);
   const cap = rise + thigh, hem = (spec.shorts ? rise : cap) + length;
   let width = 0, front = -Infinity, back = Infinity, calf = 0;

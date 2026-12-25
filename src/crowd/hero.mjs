@@ -100,6 +100,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     });
     hips[0].compose(spot.lerp(place, now.share), turn.slerp(facing, now.share), whole);
     inner.multiplyMatrices(seat.matrix, pelvis.parent.matrixWorld).invert().multiply(hips[0]).decompose(pelvis.position, pelvis.quaternion, new Vector3());
+    human.followJoints();
   }
   // Where the member was a moment before the picture: on its way from the last
   // one, or as far back as it walks in that time.

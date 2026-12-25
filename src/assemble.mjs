@@ -9,6 +9,7 @@ import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail
 import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
 import { FEET, applyFeet, checkFeet, installToenails } from './feet/index.mjs';
+import { CLOTHED } from './garment.mjs';
 import { ownPoints } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
@@ -285,6 +286,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const frame = expressionFrame(entry);
     return mouth ? mouth.pose(frame, entry.tongue) : frame;
   };
+  // For whoever turns the joints after a pose, as between two clips.
+  figure.followJoints = () => { for (const hook of installed) hook.posed?.(); };
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
     refinement?.update();
@@ -408,6 +411,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const shapeHands = refinement || nails.seats ? yield* roundHands(figure, skin, () => done) : () => [];
     yield;
     for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) {
+      delete mesh.geometry.attributes[CLOTHED];
       shareMorphs(mesh, release => cleanup.push(release));
       yield;
     }
@@ -426,7 +430,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
-        for (const hook of installed) hook.posed?.();
+        figure.followJoints();
         yield;
         if (!done) yield* shapeHands();
         if (still) {

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Matrix4 } from 'three';
 import { assembleHuman, contract, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { measureHuman } from '../src/population/measure.mjs';
-import { crossings } from './support/clearance.mjs';
+import { crossings, firstCrossing } from './support/clearance.mjs';
 import { release } from './support/release.mjs';
 
 const folder = process.env.HUMAN_BASES, { abs, hypot, max } = Math;
@@ -121,6 +122,13 @@ for (const file of folder ? await readdir(folder) : []) {
     for (let i = 0; i < points.length; i += 3) if (points[i + 1] > nape[1] + .1) assert.equal(neck[i + 1], points[i + 1]);
   });
 
+  // Whether skin of the lower trunk and the thighs passes through other skin there, in the bind pose.
+  const throughItself = ({ mesh, points, hip }) => {
+    const { geometry } = mesh, still = { matrixWorld: new Matrix4(), geometry: { attributes: geometry.attributes, index: geometry.userData.fullIndex ?? geometry.index }, getVertexPosition: (i, out) => out.fromArray(points, 3 * i) };
+    const near = (_, ids) => ids.every(i => abs(points[3 * i]) < .24 && points[3 * i + 1] > hip[1] - .2 && points[3 * i + 1] < hip[1] + .25);
+    return firstCrossing([still], [still], { includeA: near, includeB: near });
+  };
+
   test(file + ' never pushes skin through itself', () => {
     const ends = { distribution: 1, belly_fold: 1, neck: 1, loose_arms: 1 };
     for (const recipe of [
@@ -131,7 +139,8 @@ for (const file of folder ? await readdir(folder) : []) {
       const { bodyFat, glutes, ...own } = recipe, after = shaped(recipe), before = shaped(own), index = indexOf(after.mesh);
       // Neither side reaches the middle, so the thighs stay apart.
       for (let i = 0; i < after.points.length; i += 3) if (abs(before.points[i]) > 1e-4) assert.ok(after.points[i] * before.points[i] > 0);
-      // Only the lower lip of the belly may turn over, and that is where it hangs.
+      // Under the overhang of the belly triangles may point down, but none passes through the skin below.
+      if (bodyFat?.belly_fold) assert.ok(!throughItself(after) || throughItself(before), 'the belly cuts into the skin');
       const face = (points, f) => {
         const [a, b, c] = [0, 1, 2].map(k => 3 * index[f + k]), p = [0, 1, 2].map(k => points[b + k] - points[a + k]), q = [0, 1, 2].map(k => points[c + k] - points[a + k]);
         return [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
@@ -179,10 +188,15 @@ for (const file of folder ? await readdir(folder) : []) {
     }
   });
 
+  test(file + ' keeps nothing of the outline its clothes are cut on', () => {
+    const figure = make({ wardrobe: ['basic_top', 'jeans'], bodyFat: { belly_fold: 1, loose_arms: 1 } });
+    for (const level of [0, 1]) assert.ok(!('clothed' in skinOf(figure, level).geometry.attributes));
+  });
+
   test(file + ' without the new fields is the figure it was', () => {
     const [own, empty] = [{}, { bodyFat: { distribution: 0 }, glutes: { lift: 0 } }].map(recipe => skinOf(make(recipe)));
     assert.deepEqual(Object.keys(own.morphTargetDictionary), Object.keys(empty.morphTargetDictionary));
-    for (const name of ['body_fat', 'clothed', 'seat_l', 'seat_r']) assert.ok(!(name in own.morphTargetDictionary));
+    for (const name of ['body_fat', 'seat_l', 'seat_r']) assert.ok(!(name in own.morphTargetDictionary));
     assert.deepEqual(fittedPositions(own), fittedPositions(empty));
   });
 
