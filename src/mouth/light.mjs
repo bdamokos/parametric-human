@@ -60,7 +60,7 @@ export function lightMouth(figure, toMouth, levels) {
           #include <roughnessmap_fragment>` : '#include <roughnessmap_fragment>')
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
           {
-            float seen = ${deep ? '0.85 * pow(mouthLight(), 1.5)' : 'mouthLight()'};
+            float seen = ${deep ? '0.76 * pow(mouthLight(), 1.5)' : 'mouthLight()'};
             ${lining ? 'seen = mix(1.0, pow(seen, mix(0.5, 1.2, smoothstep(-4.0, -12.0, vMouth.w))), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
             // What the walls throw back is red, and fades towards the throat. Teeth
             // also light each other, or the last ones would pass for gums.

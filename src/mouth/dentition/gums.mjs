@@ -1,12 +1,19 @@
 // The gums around teeth that moved. The sheet follows the necks, runs evenly
-// through the space between two teeth, and closes to a ridge where one is gone.
+// through the space between two teeth, and closes to a ridge where one is gone. Its
+// margin runs in rounded arches over the necks.
 import { Vector3 } from 'three';
 import { archOf, axesOf } from './arrange.mjs';
 
 const MM = .001;
-// How far the points between two teeth reach down in the bases, in heights of the
-// crown, for back and for front teeth, and how far they reach here.
-const DART = [.26, .46], PLUMP = [.20, .33];
+// How far the points between two teeth reach down, in heights of the crown, for
+// back and for front teeth: in the bases, and here.
+const DART = [.26, .46], POINT = [.20, .33];
+// The rounded lip of the margin: height over its lowest line in mm, by zone.
+const LIP = [[.38, 1.5], [.43, .45], [.46, -.05], [.48, .6], [.52, .6], [.54, -.05], [.57, .5]];
+const lipAt = zone => {
+  const k = Math.min(LIP.length - 1, Math.max(1, LIP.findIndex(([z]) => z >= zone) >>> 0)), [a, x] = LIP[k - 1], [b, y] = LIP[k];
+  return x + (y - x) * Math.min(1, Math.max(0, (zone - a) / (b - a)));
+};
 export const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -55,7 +62,6 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
         if (zone > .52 && low > 0) p.addScaledVector(crown.up, near * low);
         ridge[i] = Math.max(ridge[i], w);
       }
-      const margin = smooth(.30, .42, zone) * (1 - smooth(.56, .64, zone));
       a.copy(p).applyMatrix4(before.matrix).sub(p);
       b.copy(p).applyMatrix4(after.matrix).sub(p);
       const offset = b.clone().sub(a), apart = Math.max(0, offset.dot(arch.direction((before.at + after.at) / 2)) / MM), aside = offset.length() / MM - apart;
@@ -67,9 +73,12 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
         const tall = before.crown.height * (1 - share) + after.crown.height * share;
         // A rounded arch over the neck and a short, blunt point. It gets lower with
         // the years, and between teeth that stand apart it is a broad, low bridge.
-        const reach = PLUMP[front] * (1 - .55 * years) / (1 + .8 * apart), arc = .5 - .5 * Math.cos(Math.PI * g ** 1.15);
-        const rise = tall * (DART[front] * g ** 2.8 - reach * arc) + MM * (recession + Math.min(1.2, .4 * aside) * g * g), own = margin * (1 - ridge[i]);
-        p.addScaledVector(up, jaw * own * rise);
+        const reach = POINT[front] * (1 - .55 * years) / (1 + .25 * apart), arc = .5 - .5 * Math.cos(Math.PI * g ** 1.15);
+        const lower = tall * reach * arc - MM * (recession + Math.min(1.2, .4 * aside) * g * g), line = tall * DART[front] * g ** 2.8 - lower;
+        // The margin itself goes to its new line. What lies above it follows less
+        // and less, so that the sheet never folds.
+        const edge = smooth(.33, .40, zone) * (1 - smooth(.57, .62, zone)), follow = line * (1 - smooth(1.5, 9, deep)) * (1 - smooth(.62, .85, zone)) * smooth(.12, .3, zone);
+        p.addScaledVector(up, jaw * (1 - ridge[i]) * (edge * (MM * (lipAt(zone) - deep) - .05 * tall - lower) + (1 - edge) * follow));
         // It is as thick as the gum beside it.
         const swell = smooth(.34, .43, zone) * (1 - smooth(.46, .5, zone)) - .6 * smooth(.5, .54, zone) * (1 - smooth(.57, .62, zone));
         p.addScaledVector(near.crown.out, (1 - ridge[i]) * swell * .7 * MM * g ** 2);
