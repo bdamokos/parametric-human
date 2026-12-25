@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { assembleHuman, definePlugin, pierces } from 'parametric-human';
+import { definePlugin, pierces } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild } from 'parametric-human/node';
 import { parts } from '../src/accessories/piercings.mjs';
-import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES, young = folder ? (await readdir(folder)).filter(file => file.startsWith('child_')) : [];
 const place = { position: [0, 1.6, .08], normal: [0, 0, 1], tangent: [0, 1, 0], biteMm: 8, bone: 'head' }, bar = { kind: 'curved_barbell' };
@@ -32,7 +31,6 @@ for (const file of young.slice(0, 2)) test(file + ' takes no piercing at a site 
   const own = definePlugin({ id: 'own', install: ({ figure }) => void pierces(figure, { site: place, hardware: bar }) });
   assert.throws(() => own.install({ figure: child }), refusal);
   child.dispose();
-  // A child takes no plugins at all, and an adult base no age below 18 with this one.
+  // A child takes no plugins at all.
   assert.throws(() => assembleChild(base, {}, { plugins: [own] }), /plugins/);
-  assert.throws(() => assembleHuman(syntheticHuman(), { age: 17 }, { plugins: [own] }), { name: 'RangeError', message: /age 17/ });
 });

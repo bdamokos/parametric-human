@@ -195,14 +195,14 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
       let loop = null;
       if (wanted.ring) {
         const [least, most = least] = diameter === 'fit' ? [Math.max(5, Math.ceil(2.2 * at.bite / mm) / 2), 20] : [diameter].flat();
-        const sizes = Array.from({ length: Math.floor((most - least) / .5 + 1e-6) + 1 }, (_, i) => least + .5 * i);
+        const sizes = Array.from({ length: Math.floor((most - least) / .5 + 1e-6) + 1 }, (_, i) => least + .5 * i), round = sizes.filter(d => .97 * d > first.at.distanceTo(second.at));
         const held = rest === 'hug' && ends && createHug({ mesh: surfaces[0].mesh, line: sectionOf(surfaces[0], frame), anchor: anchor.object, up: towards, thick: gauge });
         if (held?.long) {
           // Straight out from the hole. The lip turns it to its place.
           const edge = held.still(), size = sizes.find(d => held.solve(d / 2, edge).room >= -.05) ?? sizes.at(-1);
           loop = { pivot: new Vector3(), centre: new Vector3(0, 0, size / 2), way: new Vector3(0, 0, 1), across: new Vector3(1, 0, 0), radius: size / 2 };
           hug = () => { handle.room = held.follow(loop.radius, made); };
-        } else loop = snug({ faces, frame, thick: gauge, sizes, make: d => {
+        } else loop = snug({ faces, frame, thick: gauge, sizes: round.length ? round : sizes.slice(-1), make: d => {
           const loop = circle(first.at, second.at, towards, d / 2);
           return Object.assign(loop, { balls: ringBalls(wanted, loop) });
         } });

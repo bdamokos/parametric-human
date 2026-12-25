@@ -6,7 +6,7 @@ import { smooth } from '../skin/chart.mjs';
 const { hypot, max } = Math;
 // How far from its hole a mark can reach, with room for the finer skin that the
 // piece is placed on, in metres.
-const REACH = .0065;
+const REACH = .0075;
 
 /**
  * An item of paint for the holes near `points`. Set `holes` on it, as

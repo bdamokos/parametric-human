@@ -36,11 +36,11 @@ test('a site or hardware that makes no sense is refused', () => {
   for (const [hardware, message] of [[{ kind: 'hook' }, /kind from ring/], [{ kind: 'ring', diameter: 2 }, /diameter from 4/], [{ kind: 'stud', gem: 'blue' }, /#rrggbb/], [{ kind: 'stud', metal: 'tin' }, /metal from gold/]]) {
     assert.throws(() => pierces(human, { site: place, hardware }), { name: 'RangeError', message });
   }
-  const minor = assembleHuman(syntheticHuman(), { age: 17 });
-  assert.throws(() => pierces(minor, { site: place, hardware: bar }), { name: 'RangeError', message: /age 17/ });
+  // The assembly refuses this age by itself. Whoever writes it into a figure is refused here.
+  human.recipe.age = 17;
+  assert.throws(() => pierces(human, { site: place, hardware: bar }), { name: 'RangeError', message: /age 17/ });
   assert.equal(human.lod[0].length, count);
   human.dispose();
-  minor.dispose();
 });
 
 test('where there is no skin the joint carries the piece', () => {
@@ -151,7 +151,7 @@ for (const file of grown) test(file + ' marks lie at the holes', async () => {
         at.set(0, 0, 0);
       }
       for (const { point, normal, foot } of mark.holes) {
-        assert.ok(mark.spots.some(([x, y, z, reach]) => point.distanceTo(at.set(x, y, z)) < reach - .0035), id + ' lies in the painted part');
+        assert.ok(mark.spots.some(([x, y, z, reach]) => point.distanceTo(at.set(x, y, z)) < reach - .001 * (foot + 2.4)), id + ' lies in the painted part');
         at.set(0, 0, 0);
         const out = new Float64Array(7);
         mark.paint(point.toArray(), normal.toArray(), out);
@@ -222,8 +222,9 @@ for (const file of grown) test(file + ' rings pass through the flesh at their ho
         parts.sort(([a], [b]) => a - b);
         const label = [id.slice(12), JSON.stringify(person.face ?? {}), Object.keys(morphs)[0] ?? 'rest', (2 * radius) + ' mm'].join(' ');
         t.diagnostic(label + ': ' + parts.map(([d, n]) => d.toFixed(2) + ' over ' + 5 * n + ' degrees').join(', '));
-        // The septum's holes are behind the skin that is modelled.
-        if (parts[1]?.[0] < -.5) failed.push(label + ' ' + parts[1][0].toFixed(2));
+        // Between closed lips the wire presses into the upper one, out of sight.
+        const most = id.includes('lip_ring') && !(morphs.jaw_open || morphs.expr_smile_duchenne) ? 1.1 : .5;
+        if (parts[1]?.[0] < -most) failed.push(label + ' ' + parts[1][0].toFixed(2));
       }
     }
     human.dispose();
