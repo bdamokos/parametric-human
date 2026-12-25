@@ -9,7 +9,7 @@
 - [Nails](docs/hands.md#nails) can be painted, chipped, grown out, lengthened and shaped, and carry your own pictures without distortion. Hands with long nails pinch, grip and type without pushing them through skin or glass. Sampled people have nails of their own
 - Collarbone, shoulder blade and arm move as one mechanism in poses, reaches, walks and chair transfers, with shrugs, loads on the hand and long reaches. Shoulders and armpits keep their form overhead, across the chest and under axial twist, in every build and in clothes. See [shoulders](docs/shoulder.md)
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
-- Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known
+- Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known, and part and meet in one movement at the speed measured in people
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
 - Pupils rest at 36% of the visible iris (4.1 mm), as in a lit room
 - Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
@@ -53,14 +53,14 @@
 - `asymmetry` makes the two sides of a figure differ, and sampled people have a little of it
 - **Mobility aids.** Sticks, crutches, walkers, rollators, prams, wheelchairs, power chairs and mobility scooters from `parametric-human/props/aids`, each a plain record that also takes [an aid of your own](docs/aids.md). `npm run build:aids` builds detailed models of the chairs and scooters
 - `strapIn(pushchair, rider)` buckles a child into the five-point harness of a pushchair. The straps lie on the clothes and follow the chest, and without a rider the harness lies on the empty seat
-- Figures [walk with a stick, crutches or a walker](docs/walking-aids.md), [drive a wheelchair by its rims](docs/wheelchair.md), and [push](docs/pushing.md) a wheelchair with a passenger, a pram or a rollator over slopes and kerbs
+- Figures [walk with a stick, crutches or a walker](docs/walking-aids.md), [drive a wheelchair by its rims](docs/wheelchair.md), with speed that comes and goes with each push and rests on a long climb, and [push](docs/pushing.md) a wheelchair with a passenger, a pram or a rollator over slopes and kerbs
 - Figures [drive power chairs and scooters](docs/driving.md) with the hands on the joystick or the tiller, along a route or to a goal that the solver finds a way to
-- Passengers [ride in a bus, tram, metro, train or ferry](docs/passengers.md). They hold a pole, a rail or a strap, lean into the push and step before they fall, with a pram, a rollator or a seat on wheels too. `parametric-human/props/holds` has the pole, the rail and the strap
+- Passengers [ride in a bus, tram, metro, train or ferry](docs/passengers.md). They hold a pole, a rail or a strap, sway each in their own way and step before they fall, with a pram, a rollator or a seat on wheels too. `parametric-human/props/holds` has the pole, the rail and the strap
 - Sampled people can come with a stick, a rollator, a wheelchair or a pram, as often as surveys count them
 - `sitOnChair` seats a figure on a chair of any height with its feet on the floor
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
 - Exported clips carry the lids along with the gaze and through a blink
-- `createTouch` [lays a hand](docs/touch.md) on a face, a coat or the other hand, and strokes along it
+- `createTouch` [lays a hand](docs/touch.md) on a face, a coat or the other hand, and strokes along it. A palm laid on the cheek rests along the jaw, with the fingers beside glasses and the eyes free
 - Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck
 - Skin no longer shadows itself in rings under shadow-casting lights
@@ -73,6 +73,7 @@
 - Hair lies on shoulders, collars, hoods, scarves, straps and packs, and parts round them
 - Seams, nostrils and collars show no dark dots from a few metres away, and stubble stays an even shade there
 - Hair is lit like fibres, and its roots are drawn on the scalp. At `live` it takes a third of the triangles
+- Coily styles and locs blend the fine hairs of their outline into the background at LOD0
 - Tied hair is combed from the hairline to the tie, with clean partings and closed over the ears
 - `hairStrands` returns the hair of a posed figure as single strands for offline renderers
 

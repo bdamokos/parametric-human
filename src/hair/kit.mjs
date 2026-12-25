@@ -16,7 +16,7 @@ import { scalpLoss } from './loss.mjs';
 import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
-import { bodyMaterial, lightness, shade as depthShade, strandMaterial } from './shading.mjs';
+import { bodyMaterial, lightness, shade as depthShade, soften, strandMaterial } from './shading.mjs';
 import { bends, simplify, trim, unbury } from './thin.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -298,7 +298,8 @@ export const outline = [
   [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
 // A child's hair grows further down at the forehead and temples, in one round line.
-const round = [[0, .40], [.44, .38], [.68, .30], [.88, .18], [1.01, .07], ...outline.slice(5)];
+export const childFront = [[0, .40], [.44, .38], [.68, .30], [.88, .18]];
+const round = [...childFront, [1.01, .07], ...outline.slice(5)];
 export function elevation(angle, along = outline) {
   const a = Math.min(angle, tau - angle);
   const k = along.findIndex(([end]) => a <= end);
@@ -324,6 +325,8 @@ const grown = hairline(outline), young = hairline(round);
 // are installed, and covers keep the one that was current when they were made.
 let current = grown;
 export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
+// How much further down than an adult's it runs there.
+export const lowered = angle => current === grown ? 0 : grown(angle) - current(angle);
 // Another figure may be made between two steps of this one.
 const inLine = install => function* (given) {
   const line = given.figure.meta.kind === 'child' ? young : grown, work = install(given);
@@ -778,10 +781,11 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // goes on its `lengths`, since several can be in the making. `options` lists
 // what a recipe may set besides the names that every style takes. Where hair has
 // grown out under its dye, `grown` returns the colour of the first centimetres.
+// `haze` blends the loose hairs round the outline, where coils end in the air.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
-  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color,
+  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false,
 } = {}) {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
@@ -877,6 +881,7 @@ export function defineStyle(id, build, {
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
+          if (haze && part.uv && !low) soften(mesh, fibres, own);
           // Vertex ranges of the fine transition hairs and the line of a
           // parting, in the space of the mesh, for tools that inspect them.
           if (part.uv) mesh.userData.film = filmed(mesh);

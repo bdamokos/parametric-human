@@ -6,7 +6,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createChannelMixer, createIdleLife, planStanding } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, planArmMotion, planStanding } from 'parametric-human/solvers';
 import { createBodyEnvelope } from '../src/shared/body-envelope.mjs';
 import { planHandUse } from '../src/solvers/standing-hands.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -218,6 +218,34 @@ if (bases) test('a thumb stays outside a pocket only where nothing hangs over it
     assert.equal(planHandUse(human, 'pocket', { side: 'left' }).pockets.left.thumb, thumb, wardrobe[0]);
     human.dispose();
   }
+});
+
+// The head leans and turns while people stand. A target on it goes along. One in
+// the room ended up inside the neck for this seed, and the elbow jumped 44 cm.
+for (const jacket of bases ? ['oxford_shirt', 'denim_jacket'] : []) test(`folded arms in ${jacket}: a hand goes to the ear and back without a jump`, async t => {
+  const human = assembleHuman(await loadHuman(join(bases, 'male_base.glb')), { level: 'crowd', wardrobe: [jacket, 'chinos', 'derby'] });
+  t.after(() => human.dispose());
+  show(human, {});
+  const { head } = human.bones, inHead = head.matrixWorld.clone().invert(), eye = at(human, 'eye_l'), towards = (...d) => new Vector3(...d).transformDirection(inHead).toArray();
+  const ear = { frame: 'head', position: head.worldToLocal(new Vector3(.13, eye.y - .13, eye.z - .06)).toArray(), palmNormal: towards(-1, 0, .1), fingerDir: towards(-.15, 1, -.25) };
+  const seed = 5, standing = planStanding(human, { seed, uses: ['crossed'] }), idle = createIdleLife({ seed, standing, way: 1 }), mixer = createChannelMixer({ layers: { task: {} } });
+  mixer.claim('task', { channels: ['hand_l'], at: 21, until: 23 });
+  const pose = seconds => idle.sample(20 + seconds, { pose: { surfaceY: 0 }, mixer, layers: { task: { hands: { hand_l: ear } } } }).pose;
+  const plan = planArmMotion(human.skeleton, seconds => pose(seconds).hands, { to: 5, pose: seconds => show(human, pose(seconds)) });
+  const step = rate => {
+    let most = 0;
+    for (let i = .9 * rate, before; i <= 4.5 * rate; i++) {
+      show(human, pose(i / rate));
+      plan.solve(i / rate);
+      const now = at(human, 'lowerarm_l');
+      if (before) most = Math.max(most, now.distanceTo(before));
+      before = now;
+    }
+    return most;
+  };
+  const coarse = step(60), fine = step(240);
+  assert.ok(coarse < .06, `the elbow moves ${100 * coarse} cm in a 60th of a second`);
+  assert.ok(fine < .35 * coarse, `the elbow moves ${100 * coarse} cm in a 60th and ${100 * fine} cm in a 240th of a second`);
 });
 
 if (bases) test('people of any build fold their arms one way or another, elbows at their sides', async () => {

@@ -80,7 +80,7 @@ With the [channel mixer](life.md), speech takes the mouth over from an emotion a
 import { articulate, createChannelMixer, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
 
 const plan = planFacialExpression('belly_laugh');
-const mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .6 } } });
+const mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .2 } } });
 mixer.claim('speech', { channels: ['mouth'], at: 1, until: 3 });
 
 function draw(seconds) {
