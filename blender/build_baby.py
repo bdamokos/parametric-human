@@ -95,7 +95,8 @@ def tuck(ctx, joints):
 
 
 def neck_weights(source, rest, joints, chin):
-    """As for a child, but the rim inside the collar stays with the chest when the head turns."""
+    """As for a child, but the rim inside the collar stays with the chest when the head turns, and the
+    underside of the jaw keeps its round shape over the neck."""
     names, w = child.head_weights(source, rest, joints)
     column, p = {name: i for i, name in enumerate(names)}, rest[source.body]*source.shrink
     # The chin hangs as low, but further from the middle of the neck.
@@ -108,6 +109,9 @@ def neck_weights(source, rest, joints, chin):
     moved = still[:, None]*w
     w -= moved
     w[:, column['spine_03']] += moved.sum(axis=1)
+    jaw = smooth(.046, .056, off)*smooth(.1, .4, w[:, column['head']])
+    w *= 1-jaw[:, None]
+    w[:, column['head']] += jaw
     return names, w
 
 
