@@ -12,13 +12,13 @@ const { skin } = contract.asset.materials;
 // The skin and clothes around `at`, a point of the socket in metres, on the
 // light level. A piece reaches `reach` metres. `near` leaves out what the piece
 // goes through, and `skip(point)` what it hangs from, both in socket metres.
-export function figureContact(figure, { socket, at = [0, 0, 0], reach, near = 0, skip = () => false }) {
+// Small parts close to the skin give the detailed one in `on`, a list from skinOf.
+export function figureContact(figure, { socket, at = [0, 0, 0], reach, near = 0, skip = () => false, on }) {
   const frame = figure.socket(socket), into = frame.matrixWorld.clone().invert(), centre = new Vector3().fromArray(at);
   const patches = [], p = new Vector3();
-  for (const mesh of figure.lod[1]) {
-    const { name } = mesh.material;
-    if (!mesh.isSkinnedMesh || !(name === skin || name.startsWith('Garment_'))) continue;
-    const points = fittedPositions(mesh), index = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array;
+  const worn = mesh => mesh.isSkinnedMesh && (mesh.material.name === skin || mesh.material.name.startsWith('Garment_'));
+  const shapes = on ?? figure.lod[1].filter(worn).map(mesh => ({ mesh, points: fittedPositions(mesh), index: (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array }));
+  for (const { mesh, points, index } of shapes) {
     const inside = new Map(), corners = [], ids = [];
     const has = i => {
       if (!inside.has(i)) {

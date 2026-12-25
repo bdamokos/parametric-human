@@ -289,7 +289,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
 
   let done = false;
   try {
-    const surface = yield* installSkin(figure, { traits, identity, years });
+    const surface = yield* installSkin(figure, { traits, identity, years, paint: tone => all.flatMap(plugin => plugin.paint?.({ figure, recipe: r, tone }) ?? []) });
     yield;
     if (surface) {
       figure.skin = surface;

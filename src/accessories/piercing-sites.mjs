@@ -1,5 +1,5 @@
 // Where piercings go, found on the skin of the figure as it stands unposed.
-// Each site gives { ends, frame, wall }: the ends of the hole on the skin, the
+// Each site gives { ends, frame, wall }, and `holes` when they lie elsewhere: the ends of the hole on the skin, the
 // frame of the piece with Z out of the skin (or X along the bar when there are two
 // ends), and how thick the flesh is there. Distances are in metres.
 import { Matrix4, Vector3 } from 'three';
@@ -63,7 +63,21 @@ export function createSites(figure, surface) {
         const drop = front(y) - front(y - mm);
         if (drop > step) [rim, step] = [y, drop];
       }
-      return hole('the nostril', faces, V(10 * side * mm, rim + (ring ? RIM : 6.5) * mm, tip.z - BACK * mm), out, V(0, 1, 0));
+      if (ring) return hole('the nostril', faces, V(10 * side * mm, rim + RIM * mm, tip.z - BACK * mm), out, V(0, 1, 0));
+      // A stud sits in the crease over the wing, at the rear third of it. The wing
+      // ends behind where the skin turns from it to the cheek.
+      const wide = (y, z) => (cast(faces, V(40 * side * mm, y, z), V(-side, 0, 0))[0]?.point.x ?? 0) * side;
+      const hollow = (at, from, to, reach) => {
+        let best = from, most = -Infinity;
+        for (let s = from; s <= to; s += .5) {
+          const bend = at(s - reach) + at(s + reach) - 2 * at(s);
+          if (bend > most) [best, most] = [s, bend];
+        }
+        return best;
+      };
+      const mid = rim + 4.5 * mm, end = hollow(s => wide(mid, tip.z - s * mm), 17, 30, 3), z = tip.z - (end - 5.5) * mm;
+      const crease = hollow(s => wide(rim + s * mm, z), 6, 14, 3);
+      return hole('the nostril', faces, V(10 * side * mm, rim + (crease - .5) * mm, z), out, V(0, 1, 0));
     },
     septum() {
       const { faces, tip, base } = face(), z = Math.max(base.z + 2 * mm, tip.z - 9 * mm);
@@ -75,7 +89,7 @@ export function createSites(figure, surface) {
       });
       // Both walls lie deep in the nose. The skin below them carries the ring.
       const wall = ends[0].point.distanceTo(ends[1].point), end = { point: under.point, normal: slope(faces, under.point, under.face.normal, .002) };
-      return { ends: [end], frame: upright(under.point, ahead, V(0, 1, 0)), wall, height: 3 * mm };
+      return { ends: [end], holes: ends, frame: upright(under.point, ahead, V(0, 1, 0)), wall, height: 3 * mm };
     },
     eyebrow(side) {
       const brow = figure.lod[0].find(object => object.name === 'LOD0_brows');
@@ -102,17 +116,18 @@ export function createSites(figure, surface) {
     },
     lip(side, { ring }) {
       const { faces, parting } = face(), x = side * 13 * mm;
-      let [y, z] = [parting.y, parting.z];
+      let { y } = parting;
       if (side) {
         // The parting line climbs or falls a little towards the corner.
         let least = Infinity;
         for (let i = -16; i <= 16; i++) {
           const [hit] = cast(faces, V(x, parting.y + i * .25 * mm, eye.z + .12), V(0, 0, -1));
-          if (hit && hit.point.z < least) [least, y, z] = [hit.point.z, hit.point.y, hit.point.z];
+          if (hit && hit.point.z < least) [least, y] = [hit.point.z, hit.point.y];
         }
       }
-      const out = V(side * .35, 0, 1).normalize(), site = hole('the lip', faces, V(x, y - (ring ? 8 : side ? 11 : 13) * mm, z), out, V(0, 1, 0));
-      return { ...site, over: V(x, y, z) };
+      // While the figure is made its lips may still be apart, so the skin in front counts.
+      const low = y - (ring ? 5.5 : side ? 11 : 13) * mm, [front] = cast(faces, V(x, low, eye.z + .12), V(0, 0, -1));
+      return hole('the lip', faces, front?.point ?? V(x, low, parting.z), V(side * .35, 0, 1).normalize(), V(0, 1, 0));
     },
     navel() {
       // The navel is drawn in the texture, so its place is one of the flat map.
@@ -127,7 +142,20 @@ export function createSites(figure, surface) {
         [a, b, c].forEach(([, , i], n) => deep.addScaledVector(surface.at(i), parts[n] / all));
       }
       if (!deep) fail('the navel');
-      const faces = near(deep.setX(0), .04);
+      const faces = near(deep.setX(0), .04), front = y => cast(faces, V(1e-5, y, deep.z + .08), V(0, 0, -1))[0];
+      // A navel with a hollow: the bar goes through its upper rim, and the gem lies in it.
+      const line = Array.from({ length: 121 }, (_, i) => front(deep.y + (i - 60) * .3 * mm)?.point).filter(Boolean), top = line.at(-1), foot = line[0];
+      const depth = p => foot.z + (top.z - foot.z) * (p.y - foot.y) / (top.y - foot.y) - p.z;
+      const floor = line.reduce((a, b) => depth(b) > depth(a) ? b : a), from = line.indexOf(floor);
+      if (depth(floor) > 3 * mm) {
+        const over = line.findIndex((p, i) => i > from && depth(p) < 1.4 * mm), below = line.findLastIndex((p, i) => i < from && depth(p) < 1.4 * mm);
+        const rim = line[over < 0 ? from : over], low = line[Math.max(0, below)], hit = front(rim.y + 4.2 * mm);
+        const upper = { point: hit.point, normal: slope(faces, hit.point, hit.face.normal, .004) }, y = Math.max(low.y + 2.2 * mm, rim.y - 3.6 * mm), wall = front(Math.min(y, floor.y + .4 * (rim.y - floor.y)));
+        const lower = { point: wall.point, normal: slope(faces, wall.point, wall.face.normal, .004) }, site = pair(upper, lower, ahead);
+        // The gem lies between the rims, half sunk in.
+        const gem = V(0, y, Math.max(rim.z + (low.z - rim.z) * (rim.y - y) / Math.max(rim.y - low.y, mm) - 2.4 * mm, front(y).point.z + .3 * mm));
+        return { ...site, holes: [upper], gem: { point: gem, normal: V(0, -.12, 1).normalize() }, under: V(0, rim.y - .6 * mm, rim.z - 4 * mm) };
+      }
       const [upper, lower] = [9, 0].map(up => {
         const [hit] = cast(faces, V(1e-5, deep.y + up * mm, deep.z + .08), V(0, 0, -1));
         if (!hit) fail('the navel');

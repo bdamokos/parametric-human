@@ -9,14 +9,16 @@
 //
 // A pendulum turns about `pivot`, a point in the space of its `anchor`:
 //   { anchor, pivot, down, length, radius, shape, axis, thickness, limits,
-//     frequency, damping, target, parent, contacts, near }
+//     frequency, damping, target, parent, contacts, near, points, least }
 // `down` points from the pivot to the centre of mass as the part was built and
 // `length` is that distance. A `ring` lies in the plane with normal `axis`. The
 // solver writes position and quaternion of `target` (one object or a list, all
 // children of the anchor with geometry in its space). `parent` is the pendulum
 // it hangs from, which has the same anchor. `limits` are radians in the plane
 // of the ring (`along`) and out of it (`across`): the last 30% resists, so that
-// gravity from the side holds it at the limit.
+// gravity from the side holds it at the limit. `least` is the push out of a
+// surface, times its lever and squared, that is too small to follow. Parts of a
+// few millimetres need a smaller one.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 
 const STEP = 1 / 240;
@@ -63,7 +65,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0] } = {}) {
     const radius = spec.radius ?? 0, length = spec.length, { along = Infinity, across = Infinity } = spec.limits ?? {};
     const body = {
       anchor, pivot, down, axis, side: axis.clone().cross(down), parent: parent?.body ?? null, contacts, damping, frequency,
-      targets: target ? [target].flat() : [], limits: [along, across],
+      targets: target ? [target].flat() : [], limits: [along, across], least: spec.least ?? 1e-12,
       // The simple pendulum that swings as fast: I / (m l), about the rim for a ring.
       swing: length + (shape === 'ring' ? 1 : .4) * radius * radius / length,
       outline: contacts.length ? outline({ shape, pivot, down, length, axis, radius, thickness: spec.thickness ?? 0, points: spec.points }, near) : [],
@@ -140,7 +142,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0] } = {}) {
         b.addScaledVector(body.d, -b.dot(body.d));
         c.crossVectors(b, arm);
         const gain = c.dot(out);
-        if (gain < 1e-12) continue;
+        if (gain < body.least) continue;
         b.multiplyScalar(Math.min(out.lengthSq() / gain, .2 / b.length()));
         n.crossVectors(b, body.d);
         body.d.add(n).normalize();
