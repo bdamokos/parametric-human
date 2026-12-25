@@ -33,7 +33,8 @@ for (const family of ['female', 'male']) test(family + ': one person can have al
     let points = 0;
     for (const mesh of new Set(h.lod.flat())) for (const [name, { array }] of Object.entries(mesh.geometry.attributes)) {
       assert.ok(array.every(Number.isFinite), mesh.name + ' ' + name);
-      if (name === 'position') points += array.length;
+      // Where the fine hairs land is up to chance, and that starts from the skin as each plugin finds it.
+      if (name === 'position' && !/baby/.test(mesh.name)) points += array.length;
       if (mesh.isMesh) assert.ok(Object.keys(mesh.geometry.attributes).length <= 16, mesh.name + ' has too many attributes');
     }
     shapes.push([points, h.lod.flat().map(mesh => mesh.name).sort()]);
