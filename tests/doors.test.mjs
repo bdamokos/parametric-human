@@ -67,6 +67,7 @@ function gaps(door, state, capsules) {
 
 const folder = process.env.HUMAN_BASES, figures = {
   male: { heightScale: 1.07, wardrobe: ['oxford_shirt', 'chinos', 'court_sneaker'] },
+  // The tall one above and this small one are the ends of the range.
   female: { heightScale: .93, wardrobe: ['breton', 'chinos', 'court_sneaker'] },
 };
 for (const [base, recipe] of Object.entries(figures)) {
@@ -82,8 +83,10 @@ for (const [base, recipe] of Object.entries(figures)) {
       const plan = planDoor(human, { door, seed: i }), { events: e } = plan, wrist = human.skeleton.getBoneByName('hand_' + plan.hand[0]);
       assert.ok(e.reach < e.arrive && e.grasp < e.open && e.open < e.release && e.release < e.pass, label + ': out of order');
       assert.ok(plan.door(e.pass).angle > 45 && plan.door(0).angle === 0, label + ': walks through a closed door');
+      assert.ok(plan.door(e.release).angle > (one.opens === 'push' ? 55 : 45), `${label}: the hand lets go at ${plan.door(e.release).angle.toFixed(0)} degrees`);
       let first, slid = 0;
       for (let s = e.grasp + .02; s < e.release - .01; s += 1 / 30) {
+        if (s > e.swap - .01 && s < e.onLeaf + .01) { first = null; continue; }
         const state = evaluateDoor(human, plan, s), now = matrix(doorAt(door, state).handle).invert().multiply(wrist.matrixWorld), at = new Vector3().setFromMatrixPosition(now);
         first ??= at;
         slid = Math.max(slid, at.distanceTo(first));

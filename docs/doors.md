@@ -45,14 +45,14 @@ Everything is told from the side of the person who starts. They go through the o
 - `close: 'behind'` lets the leaf fall shut by itself, as with a closer, once the body is out of its way
 - `speed`, `walker` and `seed`, as in [walking](walking.md)
 
-The plan has `duration`, `hand`, `stance`, `door(t)` and `events` in seconds: `reach`, `arrive`, `grasp`, `unlatch`, `open`, `release` and `pass`, then `close` and `shut` if the door closes. `evaluateDoor(human, plan, t)` poses any moment in any order and returns `{ angle, handle }` in degrees. A door that this person cannot pass without touching it throws a `RangeError` that says what to change.
+The plan has `duration`, `hand`, `stance`, `door(t)` and `events` in seconds: `reach`, `arrive`, `grasp`, `unlatch`, `open`, `swap`, `onLeaf`, `release` and `pass`, then `close` and `shut` if the door closes. `evaluateDoor(human, plan, t)` poses any moment in any order and returns `{ angle, handle }` in degrees. A door that this person cannot pass without touching it throws a `RangeError` that says what to change.
 
 ## How it moves
 
 - The hand sets off before the last step lands. It opens on the way, closes round the handle, and is fixed to it until it lets go.
 - For a push the person stands in front of the handle and follows the leaf. For a pull they stand beside the latch, clear of the swing, and go round the edge.
 - The walk through begins while the leaf still turns. The planner tries times from the quickest on, until trunk, legs and the free arm stay 2 cm clear of the leaf and the frame, or 7 mm where a door is too narrow for that.
-- The hand lets go when the arm or the wrist could follow the leaf no further. The leaf goes on by itself.
+- Once the leaf is a little open the hand goes over from the handle to the leaf (`swap` to `onLeaf`): flat on its face for a push, round its edge to the back for a pull. It stays there until the leaf is 57 to 75 degrees open for a push, 47 to 75 for a pull, and less where the arm does not reach. The leaf slows down by itself.
 
 The leaf's angle is a minimum-jerk curve, the shape that [Flash and Hogan (1985)](https://doi.org/10.1523/JNEUROSCI.05-07-01688.1985) found for reaching. The timing, the lean of the trunk and the size of the hardware are choices.
 

@@ -32,8 +32,10 @@ const REACH = .62, LAND = .1, CLOSE = .16, TURN = .34, LEAVE = .5, COAST = .05, 
 const CLEAR = .02, CLOTH = .012;
 // Shoulder to wrist in arm lengths. The trunk leans after the hand for the last bit.
 const FAR = 1.17;
-// The least angle to which the hand should take the leaf along.
-const CARRY = { push: 28, pull: 36 };
+// Once the leaf is this far open the hand goes over from the handle to the leaf:
+// to its face for a push, round its edge to the back for a pull. It stays there
+// up to `most` degrees. A plan below `least` is the last resort.
+const LEAF = { push: { from: 9, least: 57, most: 74 }, pull: { from: 27, least: 47, most: 74 } }, SWAP = { push: .3, pull: .38 };
 const lent = bone => [bone, bone.position.clone(), bone.quaternion.clone()];
 const restore = saved => { for (const [bone, p, q] of saved) { bone.position.copy(p); bone.quaternion.copy(q); } saved[0][0].updateWorldMatrix(true, true); };
 
@@ -61,6 +63,17 @@ function takeHandle(door, hand, shoulder, arms) {
   return vary({ position: centre.clone().addScaledVector(dir, -1.1 * palm).addScaledVector(normal, -KNOB.radius - .01), fingerDir: dir, palmNormal: normal,
     grasp: { type: 'cylinder', radius: KNOB.radius, bar: {} }, elbowPole }, centre, new Vector3(0, 0, 1), 0, 0);
 }
+
+// A hand flat on the leaf near its edge, in the frame of the opening with the
+// door closed. The fingers point up, `roll` degrees to the side of the hinges,
+// and the heel of the hand is `off` degrees from the leaf.
+function onLeaf(door, y, roll, off, palm) {
+  const { h, s } = signsOf(door), front = leafIn(door, 0).elements[14] - (s + 1) * door.thickness / 2, a = roll * degree, b = off * degree;
+  const into = new Vector3(0, 0, s), dir = new Vector3(h * Math.sin(a), Math.cos(a), 0).multiplyScalar(Math.cos(b)).addScaledVector(into, Math.sin(b)), normal = into.clone().addScaledVector(dir, -into.dot(dir)).normalize();
+  const straight = { mcp: -Math.min(off, 24), pip: 4, dip: 2 }, x = -h * (door.width / 2 - (s > 0 ? .13 : .1));
+  return { position: new Vector3(x, y, front + (s > 0 ? 0 : door.thickness)).addScaledVector(dir, -palm).addScaledVector(normal, -.014), fingerDir: dir, palmNormal: normal, grasp: { type: 'angles', angles: { index: straight, middle: straight, ring: straight, pinky: straight } } };
+}
+const basis = ({ fingerDir, palmNormal }) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(palmNormal.clone().cross(fingerDir), palmNormal, fingerDir));
 
 // The same hold with the hand rolled round the bar and lying more or less
 // aslant on it, in degrees. A palm on a plate and a hand on a knob only spin.
@@ -126,12 +139,12 @@ function placeFor(door, hand, grip, arms, tall, round, toes) {
 // Turn the trunk and the head for what the arm does. `lean` tips the chest
 // forward, `look` from 0 to 1 takes the head towards the handle.
 const at = bone => new Vector3().setFromMatrixPosition(bone.matrixWorld), turned = bone => new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(bone.matrixWorld));
-function attend(rig, lean, look, point) {
+function attend(rig, lean, twist, look, point) {
   const { spine, neck, head } = rig, bones = [neck, head].map(l => l.b);
   const way = new Vector3(0, 0, 1).applyQuaternion(turned(spine[2].b).multiply(spine[2].q.clone().invert())).setY(0).normalize(), across = Y.clone().cross(way);
   const own = bones.map(turned);
-  if (lean) spine.forEach((l, i) => { l.b.updateWorldMatrix(true, false); setWorld(l, new Quaternion().setFromAxisAngle(across, lean * (i + 1) / 3 - lean * i / 3).multiply(turned(l.b)).multiply(l.q.clone().invert())); });
-  if (!look && !lean) return;
+  if (lean || twist) spine.forEach(l => { l.b.updateWorldMatrix(true, false); setWorld(l, new Quaternion().setFromAxisAngle(Y, twist / 3).multiply(new Quaternion().setFromAxisAngle(across, lean / 3)).multiply(turned(l.b)).multiply(l.q.clone().invert())); });
+  if (!look && !lean && !twist) return;
   const facing = new Vector3(0, 0, 1).applyQuaternion(own[1].clone().multiply(head.q.clone().invert())), eye = at(head.b).add(new Vector3(0, .07, 0)), to = point.clone().sub(eye).normalize();
   const yaw = v => Math.atan2(v.dot(across), v.dot(way)), up = v => Math.asin(clamp(v.y, -1, 1));
   const side = look * clamp(yaw(to) - yaw(facing), -.6, .6), nod = look * clamp(up(to) - up(facing), -.42, .3) * .8;
@@ -157,15 +170,15 @@ function poseBody(plan, t) {
   // Towards the handle to reach it, and back again with a leaf that is pulled.
   const near = ease((t - e.reach) / REACH) * (1 - ease((t - e.release + .1) / .6)), back = ease((t - e.open - .1) / .5);
   const look = ease((t - e.reach + .55) / .45) * (1 - ease((t - e.open - .05) / .6));
-  attend(rig, near * (lean[0] + (lean[1] - lean[0]) * back), look, plan.look);
+  attend(rig, near * (lean[0] + (lean[1] - lean[0]) * back), near * back * plan.twist, look, plan.look);
 }
 
 // Thrown where another way to stand may still help.
 class Tight extends RangeError {}
 export function planDoor(human, options = {}) {
   let first;
-  for (const more of [0, 8, -6, 14]) try {
-    return planWith(human, options, more);
+  for (const last of [false, true]) for (const more of [0, 8, -6, 14]) try {
+    return planWith(human, options, more, last);
   } catch (error) {
     if (!(error instanceof Tight)) throw error;
     first ??= error;
@@ -173,7 +186,7 @@ export function planDoor(human, options = {}) {
   throw new RangeError(first.message);
 }
 
-function planWith(human, options, more) {
+function planWith(human, options, more, last) {
   if (!human?.skeleton) throw new TypeError('Expected a human from assembleHuman');
   checkObjectOptions(options, OPTIONS);
   const { through = 1.4, hand: wish = 'auto', close = false, speed, seed = 0, walker } = options, door = readDoor(options.door), { h, s } = signsOf(door), start = options.start ?? { distance: 2 };
@@ -241,32 +254,42 @@ function planWith(human, options, more) {
   const natural = takeHandle(door, hand, one[Math.min(one.length - 1, Math.round(grasp / STEP))].shoulder, arms), toHandle = handleIn(door, 0).invert();
   // A knob turns the way in which the palm comes to look up.
   const sense = type === 'knob' ? k * h : 1;
-  let held = natural;
-  const carry = matrix => {
+  // And on the leaf: heights, ways to point the fingers, heel near or far.
+  const limits = LEAF[door.opens], swapping = SWAP[door.opens], high = clamp(tall - .3, .9, 1.4);
+  const flats = [high, clamp(height + .16, .8, 1.4)].flatMap(y => [0, -30, 30, -60, 60, -90, 90].flatMap(roll => [14, 38].map(off => ({ hold: onLeaf(door, y, roll, off, arms.palm), bent: Math.abs(roll) / 400 }))));
+  const touch = new Vector3(flats[0].hold.position.x, high - .5 * arms.palm, flats[0].hold.position.z);
+  let held = natural, flatly = flats[0].hold;
+  const carry = (matrix, hold = held) => {
     const m = matrix.multiply(toHandle), turn = p => p.clone().transformDirection(m);
-    return { position: held.position.clone().applyMatrix4(m), fingerDir: turn(held.fingerDir), palmNormal: turn(held.palmNormal) };
+    return { position: hold.position.clone().applyMatrix4(m), fingerDir: turn(hold.fingerDir), palmNormal: turn(hold.palmNormal) };
+  };
+  // Between the two the hand comes off the leaf, for a pull past its edge.
+  const goOver = (matrix, u) => {
+    const w = ease(u), out = Math.sin(Math.PI * clamp(u)) ** 2, q = basis(held).slerp(basis(flatly), w), z = s > 0 ? -.03 : 0, x = s > 0 ? 0 : -h * .2;
+    return carry(matrix, { position: held.position.clone().lerp(flatly.position, w).add(new Vector3(x * out, 0, z * out)), fingerDir: new Vector3(0, 0, 1).applyQuaternion(q), palmNormal: Y.clone().applyQuaternion(q) });
   };
 
   // The leaf over time: it speeds up and slows down once.
   const latched = type === 'pull_bar' ? grasp + CLOSE : unlatch + .72 * TURN;
   const length = arms.upper + arms.fore, search = room => {
     const found = [];
-    for (let wait = 0; wait < 4; wait++) for (let n = Math.ceil(landed / STEP); n < Math.ceil(landed / STEP) + 30; n++) for (let span = door.opens === 'pull' ? 2.1 : 1.2; span < 3.4; span += .15) {
-      const open = latched + wait * .15, angle = t => swing * ease((t - open) / span), last = n + two.length;
-      let least = Infinity, release = null, strain = 0;
-      for (let i = Math.floor(open / STEP); i <= last; i++) {
+    for (let wait = 0; wait < 6; wait++) for (let n = Math.ceil(landed / STEP); n < Math.ceil(landed / STEP) + 30; n++) for (let span = door.opens === 'pull' ? 2.7 : 1.2; span < (door.opens === 'pull' ? 4.3 : 3.4); span += .15) {
+      const open = latched + wait * .15, angle = t => swing * ease((t - open) / span), end = n + two.length;
+      let least = Infinity, release = null, swap = null, strain = 0;
+      for (let i = Math.floor(open / STEP); i <= end; i++) {
         const t = i * STEP, body = mixed(i, n), a = angle(t);
         if (release === null) {
-          const wrist = carry(handleIn(door, a)).position, away = Math.hypot(wrist.x - body.shoulder.x, wrist.y - body.shoulder.y, wrist.z - body.shoulder.z - tipped(tall)) / length;
-          if (away > FAR || a > .86 * swing || (door.opens === 'push' && wrist.z < body.shoulder.z + .05)) release = t;
+          if (swap === null && a >= limits.from) swap = t;
+          const flat = swap !== null && t > swap + swapping / 2, wrist = carry(handleIn(door, a), flat ? { ...flatly, position: touch } : held).position, away = Math.hypot(wrist.x - body.shoulder.x, wrist.y - body.shoulder.y, wrist.z - body.shoulder.z - tipped(tall)) / length;
+          if (away > (flat ? t < swap + swapping ? 1.35 : 1.18 : type === 'knob' ? 1.24 : FAR) || a > limits.most) release = t;
           else strain += STEP * (Math.max(0, away - 1) * 4 + Math.max(0, .42 - away) * 4);
-          if (release !== null && angle(release) < 10) { least = -1; break; }
+          if (release !== null && angle(release) < (last ? 10 : limits.least)) { least = -1; break; }
         }
         const { leaf, frame } = clearance(door, release === null ? body.capsules.map(lean) : body.capsules, a, release === null || t < release + .4 ? hand : null);
         least = Math.min(least, leaf, frame);
         if (least < room) break;
       }
-      if (least >= room) found.push({ cost: n * STEP - landed + 1.1 * wait * .15 + .35 * span + strain + .03 * Math.max(0, CARRY[door.opens] - angle(release)) - angle(release) / 200, leaves: n * STEP, open, span, release });
+      if (least >= room) found.push({ cost: n * STEP - landed + 1.1 * wait * .15 + .35 * span + strain + .08 * Math.max(0, limits.least + 5 - angle(release)), leaves: n * STEP, open, span, swap: swap ?? release, release });
     }
     return found;
   };
@@ -281,10 +304,11 @@ function planWith(human, options, more) {
   if (!found.length) { restore(saved); throw new Tight('No way through this door without touching it. Give a wider door, a larger maxAngle or the other hand'); }
   found.sort((a, b) => a.cost - b.cost);
 
-  const plan = { retreat: 1, leave: LEAVE * (door.opens === 'pull' ? .8 : 1), door, hand, stance: { x: stop.x, z: stop.z, yaw: door.yaw + stance.yaw }, approach, passage, skeleton, rig, saved, lean: (door.opens === 'push' ? [bow, bow + 5] : [bow, bow - 11]).map(a => a * degree), world };
-  const setTimes = ({ leaves, open, span, release }) => {
-    const angleAt = t => swing * ease((t - open) / span), turnAt = t => sense * door.handle.turn * ease((t - unlatch) / TURN) * (1 - ease((t - Math.min(release - .12, open + .45)) / .3));
-    Object.assign(plan, { leaves, events: { reach, arrive: landed, grasp, unlatch, open, release, pass: 0 } });
+  const plan = { retreat: 1, leave: LEAVE * (door.opens === 'pull' ? .8 : 1), door, hand, stance: { x: stop.x, z: stop.z, yaw: door.yaw + stance.yaw }, approach, passage, skeleton, rig, saved, lean: (door.opens === 'push' ? [bow, bow + 5] : [bow, bow - 18]).map(a => a * degree), twist: s < 0 ? h * 16 * degree : 0, world };
+  const setTimes = ({ leaves, open, span, swap, release }) => {
+    // The handle is level again when the hand leaves it.
+    const back = clamp(swap - unlatch - TURN, .12, .3), angleAt = t => swing * ease((t - open) / span), turnAt = t => sense * door.handle.turn * ease((t - unlatch) / TURN) * (1 - ease((t - swap + back) / back));
+    Object.assign(plan, { leaves, events: { reach, arrive: landed, grasp, unlatch, open, swap: Math.min(swap, release), onLeaf: Math.min(swap + swapping, release), release, pass: 0 } });
     plan.leaf = t => ({ angle: angleAt(t), handle: turnAt(t) });
     plan.look = at({ matrixWorld: world.clone().multiply(handleIn(door, 0)) });
     // The hand comes from in front of the handle, a little higher, and opens
@@ -296,11 +320,12 @@ function planWith(human, options, more) {
       const after = Math.max(0, t - release), rate = (angleAt(release + 1e-3) - angleAt(release - 1e-3)) / 2e-3;
       // A hand that lets go moves on with the handle, and soon stops turning with it.
       const turnedBy = after ? angleAt(release) + rate * COAST * (1 - Math.exp(-after / COAST)) : angle;
-      const goal = carry(world.clone().multiply(handleIn(door, turnedBy, handle)));
+      const over = (Math.min(t, release) - swap) / swapping, matrix = world.clone().multiply(handleIn(door, turnedBy, over > 0 ? 0 : handle));
+      const goal = over > 0 ? goOver(matrix, over) : carry(matrix), on = over > .5, hold = on ? flatly : held;
       if (after) goal.position.add(at({ matrixWorld: world.clone().multiply(handleIn(door, angle)) })).sub(at({ matrixWorld: world.clone().multiply(handleIn(door, turnedBy)) }));
       const off = (1 - ease((t - grasp + .3) / .3)) + plan.retreat * ease((t - release) / .3);
-      const away = new Vector3(0, type === 'lever' ? .045 : type === 'knob' ? .02 : 0, -.06).transformDirection(world.clone().multiply(leafIn(door, angle))).multiplyScalar(off * .075);
-      return { [hand]: { position: goal.position.add(away), fingerDir: goal.fingerDir, palmNormal: goal.palmNormal, weight, contact: 1, grasp: { ...held.grasp, amount: ease((t - grasp + .06) / (CLOSE + .06)) * (1 - ease((t - release + .06) / .16)) },
+      const away = on ? new Vector3(0, 0, -s).transformDirection(world.clone().multiply(leafIn(door, angle))).multiplyScalar(off * .075) : new Vector3(0, type === 'lever' ? .045 : type === 'knob' ? .02 : 0, -.06).transformDirection(world.clone().multiply(leafIn(door, angle))).multiplyScalar(off * .075);
+      return { [hand]: { position: goal.position.add(away), fingerDir: goal.fingerDir, palmNormal: goal.palmNormal, weight, contact: 1, grasp: { ...hold.grasp, amount: ease((t - grasp + .06) / (CLOSE + .06)) * (1 - ease((t - release + .06) / .16)) * ease(Math.abs(t - swap - swapping / 2) / .26) },
         elbowPole: plan.elbow(t) } };
     };
     plan.elbow = t => {
@@ -318,35 +343,42 @@ function planWith(human, options, more) {
   // A knob is round: the fingers close on it alike from every side.
   const holds = [0, -20, 20, -40, 40].flatMap(roll => (bar ? [0, -18, 18, -36, 36, -54, 54, -72] : type === 'knob' ? [0, -18, 18, -36, 36] : [0]).map(slant => [roll, slant]))
     .map(([roll, slant]) => ({ hold: { ...vary(natural, centre, axis, roll, slant), ...type === 'knob' && { grasp: natural.grasp } }, bent: (Math.abs(roll) + Math.abs(slant)) / 400 }));
-  const wrists = choice => {
-    setTimes(choice);
-    const ways = holds.map(way => ({ ...way, release: choice.release, worst: 0 }));
-    for (let t = grasp; t < choice.release + STEP / 2; t += STEP / 2) {
+  // How long each way to hold lasts, from one moment to another.
+  const lasting = (list, from, to, slack, put) => {
+    const ways = list.map(way => ({ ...way, until: to, worst: 0 }));
+    for (let t = from; t < to + STEP / 2; t += STEP / 2) {
       poseBody(plan, t);
       const back = skeleton.bones.map(lent);
       for (const way of ways) {
-        if (way.error) continue;
-        held = way.hold;
+        if (way.until < to) continue;
+        put(way.hold);
         const done = solveHandChain(skeleton, hand, { ...plan.targets(t)[hand], grasp: undefined, weight: 1 });
         const arm = inside(bodyCapsules(human).filter(c => c.side === hand && /^(upper_arm|forearm)$/.test(c.part))), air = clearance(door, arm, plan.leaf(t).angle, null);
         restore(back);
         const { positionError, orientationError } = done;
         // Beyond some 160 degrees at the elbow nothing is left for the sway of the body.
-        if (Math.min(air.leaf + (type === 'pull_bar' && s > 0 ? CLEAR : 0), air.frame) < 0 || positionError > .002 || orientationError > .1 || t > choice.open + .2 && done.elbowFlex < .28) Object.assign(way, { release: t - STEP / 2, error: [positionError, orientationError] });
+        if (Math.min(air.leaf + slack, air.frame + .009) < 0 || positionError > .002 || orientationError > .1 || t > from + .5 && done.elbowFlex < .28) way.until = Math.min(t, to) - STEP / 2;
         else way.worst = Math.max(way.worst, orientationError);
       }
     }
-    const { release, hold, error, bent } = ways.reduce((a, b) => b.release - b.bent - b.worst > a.release - a.bent - a.worst ? b : a);
-    // A leaf that comes closer follows the hand: let go while there is room.
-    return { ...choice, release: door.opens === 'pull' && error ? release - .13 : release, hold, error, bent };
+    return ways.reduce((a, b) => b.until - b.bent - b.worst > a.until - a.bent - a.worst ? b : a);
+  };
+  const wrists = choice => {
+    setTimes(choice);
+    const one = lasting(holds, grasp, choice.swap, type === 'pull_bar' && s > 0 ? CLEAR : 0, hold => { held = hold; });
+    held = one.hold;
+    if (one.until < choice.swap) return { ...choice, hold: one.hold, flat: flatly, release: one.until, swap: one.until };
+    const two = lasting(flats, choice.swap + swapping, choice.release, CLOTH, hold => { flatly = hold; });
+    return { ...choice, hold: one.hold, flat: two.hold, release: Math.max(two.until, choice.swap) };
   };
   let best;
-  for (const choice of found.filter((_, i) => i % 5 === 0).slice(0, 6)) {
+  for (const choice of found.filter((_, i) => i % 7 === 0).slice(0, 8)) {
     const now = wrists(choice), turned = swing * ease((now.release - now.open) / now.span);
     if (!best || turned > best.turned) best = { ...now, turned };
-    if (turned >= CARRY[door.opens]) break;
+    if (turned >= limits.least) break;
   }
-  if (best.turned < 8) { restore(saved); throw new Tight('This hand cannot keep hold of the handle while the door opens. Try the other hand or another handle height'); }
+  if (best.turned < (last ? 8 : limits.least)) { restore(saved); throw new Tight('This hand cannot keep hold of the handle while the door opens. Try the other hand or another handle height'); }
+  flatly = best.flat;
   held = best.hold;
   setTimes(best);
   const { events } = plan, end = Math.max(plan.leaves + passage.duration, events.open + best.span);
