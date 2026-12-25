@@ -138,7 +138,7 @@ function measure(standing, ids, { upperarm_l: shoulder, pelvis, spine_01: loins 
   }
   const body = chest + ease.chest;
   // The armhole runs from the shoulder seam to the side seam.
-  return { body, hem: max(body, hips + ease.hips), long: shoulder.y - pelvis.y, hole: hypot(body / 4 - abs(shoulder.x) - .012, .15) };
+  return { body, chest, hips, hem: max(body, hips + ease.hips), long: shoulder.y - pelvis.y, hole: hypot(body / 4 - abs(shoulder.x) - .012, .15) };
 }
 
 // The trunk. Heights follow the spine.
@@ -167,12 +167,21 @@ function trunk({ trunk: ids, was, now }, joints, cut) {
     const more = (1 - smoothstep(y, top - .12, top - .05)) * (max(wide - old + radius(before, r), body + ease.least - room) - body);
     for (let k = r * turns; k < (r + 1) * turns; k++) after[k] += more;
   }
+  // A shirt gets no longer for fuller hips or a fuller chest, so more of its
+  // length goes round them and into folds over the hips, and the hem ends
+  // higher. How much was measured on shirts simulated for such bodies.
+  const hips = cut.now.hips - cut.was.hips, bust = cut.now.chest - cut.was.chest, waist = joints.was.spine_02.y + .06, hip = joints.was.pelvis.y - .02, middle = joints.was.pelvis.z;
+  const lift = (y, z) => {
+    const front = smoothstep(z - middle, -.08, .12);
+    return (1 - smoothstep(y, hip, waist)) * (.17 * hips + front * (.2 * bust - .08 * hips));
+  };
   const aside = tube(before, after, low, pitch, rows);
   return {
+    lift,
     girth: y => width(cut.now, y) / width(cut.was, y),
     move(x, y, z) {
       const [u, w] = aside(x, z, y);
-      return [u, rise(y), w];
+      return [u, rise(y) + lift(y, z), w];
     },
   };
 }
@@ -306,7 +315,7 @@ function net({ position, normal, inset }, cloth, triangles, sides) {
     }
     out = unit(next);
   }
-  // The collar keeps its shape and its place at the neck.
+  // The collar is stiff: it only moves as a whole, with the neck.
   return { size, side, place, out, links: Int32Array.from(links), free: Float64Array.from(neck, v => smoothstep(v, .035, .07)) };
 }
 function unit(list) {
@@ -355,8 +364,8 @@ function settle({ size, side, place, out, links, free }, goal, rest, skin, belt)
       for (let c = 0; c < 3; c++) { mean[i + c] += q[j + c] - place[j + c]; mean[j + c] += q[i + c] - place[i + c]; }
     }
     for (let k = 0; k < size; k++) {
-      if (degree[k]) for (let c = 3 * k; c < 3 * k + 3; c++) q[c] += .15 * free[k] * (mean[c] / degree[k] - q[c] + place[c]);
-      const short = free[k] * (least[k] - height(k));
+      if (degree[k]) for (let c = 3 * k; c < 3 * k + 3; c++) q[c] += .15 * (mean[c] / degree[k] - q[c] + place[c]);
+      const short = least[k] - height(k);
       if (short > 0) for (let c = 0; c < 3; c++) q[3 * k + c] += short * out[3 * k + c];
     }
   }
@@ -382,13 +391,16 @@ function turned(before, after, index, normal) {
 
 // The skin by joint, so that a sleeve asks its own arm and the body of
 // the garment the trunk, down to the thighs. A point of the skin every 9 mm.
-const limbs = [[/^(upper|lower)arm.*_l(_|$)/, 1], [/^(upper|lower)arm.*_r(_|$)/, 2], [/^(hand|thumb|index|middle|ring|pinky|wrist|head|jaw|eye|tongue|calf|foot|ball|toe)/, 3]];
-function regions({ skeleton: { bones } }, { skinIndex, skinWeight }, points) {
+const limbs = [[/^head/, 4], [/^(upper|lower)arm.*_l(_|$)/, 1], [/^(upper|lower)arm.*_r(_|$)/, 2], [/^(hand|thumb|index|middle|ring|pinky|wrist|jaw|eye|tongue|calf|foot|ball|toe)/, 3]];
+function regions({ skeleton: { bones } }, { skinIndex, skinWeight }, points, nape) {
   const of = bones.map(({ name }) => limbs.find(([test]) => test.test(name))?.[1] ?? 0), lists = [[], [], []];
   for (let i = 0; i < skinIndex.count; i++) {
     let best = 0;
     for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, best)) best = k;
-    lists[of[skinIndex.getComponent(i, best)]]?.push(i);
+    const own = of[skinIndex.getComponent(i, best)];
+    // At the back the collar reaches up to skin that turns with the head.
+    if (own < 3) lists[own].push(i);
+    else if (own === 4 && points[3 * i + 1] < nape.y + .09 && points[3 * i + 2] < nape.z) lists[0].push(i);
   }
   const [trunk, l, r] = lists.map(ids => thin(points, ids, .009));
   return { trunk, arm: { l, r } };
@@ -399,7 +411,7 @@ export function refit(figure, { header, arrays }) {
   const body = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin), { geometry: { attributes, userData }, morphTargetDictionary: names, morphTargetInfluences: weights } = body;
   if (!figure.meta.targets.identity.some(name => weights[names[name]])) return arrays;
   const { position, normal, index, steps_seam: seam, steps_stand: hung } = arrays, joints = jointsOf(figure, body), stand = stance(figure, hung, joints);
-  const was = (userData.fullPosition ?? attributes.position).array, skin = { was, now: fittedPositions(body), ...regions(figure, attributes, was) };
+  const was = (userData.fullPosition ?? attributes.position).array, skin = { was, now: fittedPositions(body), ...regions(figure, attributes, was, joints.was.neck_01) };
   const standing = (points, stance, set) => measure(posed(points, stance, attributes, skin.trunk), skin.trunk, set), cut = { was: standing(skin.was, hung, joints.was), now: standing(skin.now, stand, joints.now) };
   const chest = trunk(skin, joints, cut), arms = [null, limb(skin, joints, 'l'), limb(skin, joints, 'r')], hole = cut.now.hole / cut.was.hole, long = cut.now.long / cut.was.long;
 
@@ -438,7 +450,7 @@ export function refit(figure, { header, arrays }) {
   // The length of every link of the net, cut for this body.
   const rest = Float64Array.from({ length: links.length / 2 }, (_, e) => {
     const a = 3 * links[2 * e], b = 3 * links[2 * e + 1], [x, y, z] = [0, 1, 2].map(c => (place[a + c] + place[b + c]) / 2), [u, v, w] = [0, 1, 2].map(c => place[b + c] - place[a + c]), sleeve = arms[max(side[a / 3], side[b / 3])];
-    return sleeve ? sleeve.thread(x, y, z, u, v, w, hole) : hypot(chest.girth(y) * hypot(u, w), long * v);
+    return sleeve ? sleeve.thread(x, y, z, u, v, w, hole) : hypot(chest.girth(y) * hypot(u, w), long * v + chest.lift(y + v / 2, z) - chest.lift(y - v / 2, z));
   });
   const end = settle(weave, goal, rest, skin, joints.was.spine_01.y), moved = new Float32Array(position.length);
   // Every point goes with the nodes around it that face its way, so what is
