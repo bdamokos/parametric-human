@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { Ray, Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, pierces } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { adultsOnly } from '../src/accessories/pierces.mjs';
@@ -210,6 +210,12 @@ for (const file of grown) test(file + ' rings pass through the flesh at their ho
             if (d < least - 1e-7) [least, side] = [d, s];
             else if (d < least + 1e-7 && Math.abs(s) > Math.abs(side)) side = s;
           }
+          if (id.includes('lip')) {
+            // Closed lips overlap a little, so the nearest face may be one of the other lip. A
+            // ray to the front leaves the flesh once more than it enters it, if it starts inside.
+            const ray = new Ray(p, new Vector3(0, 0, 1).transformDirection(mesh.matrixWorld)), left = faces.reduce((sum, { triangle: { a, b, c }, normal }) => sum + (ray.intersectTriangle(a, b, c, false, closest) ? Math.sign(normal.dot(ray.direction)) : 0), 0);
+            side = left > 0 ? -1 : 1;
+          }
           return Math.sign(side) * least * 1000;
         });
         const out = wire.findIndex(d => d > 0), back = wire.findLastIndex(d => d > 0), label = [id.slice(12), JSON.stringify(person.face ?? {}), Object.keys(morphs)[0] ?? 'rest', (2 * radius) + ' mm'].join(' ');
@@ -223,6 +229,7 @@ for (const file of grown) test(file + ' rings pass through the flesh at their ho
         // Between closed lips the wire presses into the upper one, out of sight.
         const most = id.includes('lip_ring') && !(morphs.jaw_open || morphs.expr_smile_duchenne) ? 1.1 : .5;
         if (deepest < -most) failed.push(label + ' ' + deepest.toFixed(2));
+        if (most === .5 && Math.min(...free) < gauge / 2 - .05) failed.push(label + ' touches ' + Math.min(...free).toFixed(2));
       }
     }
     human.dispose();

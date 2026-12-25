@@ -164,7 +164,7 @@ For adults only: a child, or a recipe with an `age` below 18, throws a RangeErro
 
 | ID | Piece | Socket |
 | --- | --- | --- |
-| `helix_stud`, `helix_ring` | 3 mm gem, or ring round the rim, from 8 mm | `helix_l`, `helix_r` |
+| `helix_stud`, `helix_ring` | 3 mm gem, or ring round the rim, from 7 mm | `helix_l`, `helix_r` |
 | `tragus_stud` | 2.5 mm ball | `tragus_l`, `tragus_r` |
 | `conch_stud` | 4 mm disc in the bowl of the ear | `conch_l`, `conch_r` |
 | `lobe_stud` | 3 mm gem in the first, second (default) or third `hole` up the lobe | `ear_l`, `ear_r` |

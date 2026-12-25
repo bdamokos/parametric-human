@@ -203,7 +203,7 @@ export function createSites(figure, surface) {
       const site = onEar('the helix', e, side, y, rim.z + (ring ? 2.6 : 4), out => V(side * tangent.x, tangent.y, tangent.z).cross(out).multiplyScalar(side).normalize());
       if (!ring) return site;
       // A loose ring sinks down along the rim and turns a little, so that it shows its round.
-      const out = site.tangent, way = along(site.normal, V(0, -1, 0), .4).normalize();
+      const out = site.tangent, way = along(site.normal, V(0, -1, 0), .8).normalize();
       way.addScaledVector(out, -way.dot(out)).normalize();
       const up = way.clone().cross(out);
       return { ...site, way, lead: along(out, up.multiplyScalar(Math.sign(up.y) || 1), .6).normalize() };

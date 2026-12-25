@@ -242,7 +242,7 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
       const shapes = shapesOf(wanted, { first, second, towards, loop, path, hollow });
       wire = shapes.wire;
       const metal = mesh('metal', shapes.metal, { color: wanted.color, metalness: 1, roughness: wanted.roughness });
-      if (shapes.stones.length) mesh('stone', shapes.stones, { color: wanted.gem, metalness: isClear(wanted.gem) ? 1 : .5, roughness: .03 }, isClear(wanted.gem) ? null : 'gem');
+      if (shapes.stones.length) mesh('stone', shapes.stones, { color: wanted.gem, metalness: isClear(wanted.gem) ? .6 : .5, roughness: .03 }, isClear(wanted.gem) ? null : 'gem');
       if (loop && !hug) hanging = hangRing(figure, { joint: figure.bones[at.bone], bind: toJoint(figure, at.bone), frame, anchor: anchor.object, surface: surfaces[0], meshes: made, ring: loop, line: path.points, holes: path.holes, thick: gauge, balls: loop.balls, along: swing[0], across: swing[1] });
       metal.userData.ring = handle.rings[0];
       // The holes that can be seen: not the far end of a stud, nor one in a hollow.

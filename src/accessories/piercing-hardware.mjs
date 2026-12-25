@@ -50,32 +50,21 @@ function shaded(shape, at, front, high) {
   return shape;
 }
 
-// The face of a clear stone. Its cut throws the light back in many small flat pieces, each
-// from another direction, so each has its own lean and depth here. They go from dark to
-// bright as the view turns. The girdle has radius 1 at height 0.
+// A clear stone. Its cut throws the light back in small flat pieces, each from another
+// direction, so each has its own lean and depth here: mostly bright, with dark ones between
+// them in the pattern of a round brilliant. They change as the view turns. The girdle has
+// radius 1 at height 0.
 function clearStone() {
-  const n = 16, rows = [[0, .34], [.3, .34], [.58, .34], [.82, .2], [1, .02], [1, -.05], [.1, -.6]], positions = [], normals = [], colors = [];
-  const on = (row, k) => {
-    const [r, h] = rows[row], angle = tau * (k + (row % 2) / 2) / n;
-    return point(r * Math.cos(angle), r * Math.sin(angle), h);
-  };
-  const facet = (corners, row, k, half) => {
-    // Eight dark arrows meet in the middle, with light between them.
-    const arrow = (k + half) % 2, angle = tau * (k + .5) / n + (arrow ? 2.4 : 0) + .5 * row, lean = [.12, .5, .34, .62, .8, 1.3][row] * (half ? 1 : .55);
-    const normal = point(Math.cos(angle) * Math.sin(lean), Math.sin(angle) * Math.sin(lean), Math.cos(lean)), tone = [[1, .1], [.05, .95], [.8, .16], [1, .3], [.6, .4], [.12, .06]][row][arrow];
-    for (const p of corners) {
-      positions.push(p.x, p.y, p.z);
-      normals.push(normal.x, normal.y, normal.z);
-      colors.push(tone, tone, tone);
-    }
-  };
+  const n = 16, rows = [[0, .34], [.34, .34], [.6, .34], [.82, .2], [1, .02], [1, -.05], [.1, -.6]], positions = [], normals = [], colors = [];
+  // For each row, its even and its odd facets: how far they lean out, and how bright they are.
+  const cut = [[[.1, 1], [.34, .1]], [[-.45, .04], [.2, 1]], [[.5, 1], [-.3, .3]], [[.3, .08], [.75, 1]], [[1.2, .6], [1.2, .4]], [[1.6, .2], [1.6, .1]]];
+  const on = ([r, h], k) => point(r * Math.cos(tau * k / n), r * Math.sin(tau * k / n), h);
   for (let row = 0; row + 1 < rows.length; row++) for (let k = 0; k < n; k++) {
-    // Every second row is turned by half a facet.
-    const [a, b, c, d] = [on(row, k), on(row, k + 1), on(row + 1, k), on(row + 1, k + 1)];
-    if (row % 2) facet([a, d, b], row, k, 0), facet([a, c, d], row, k, 1);
-    else {
-      if (row) facet([a, c, b], row, k, 0);
-      facet([b, c, d], row, k, 1);
+    const [a, b, c, d] = [on(rows[row], k), on(rows[row], k + 1), on(rows[row + 1], k), on(rows[row + 1], k + 1)], [lean, tone] = cut[row][k % 2], angle = tau * (k + .5) / n;
+    for (const p of [...row ? [a, c, b] : [], b, c, d]) {
+      positions.push(p.x, p.y, p.z);
+      normals.push(Math.cos(angle) * Math.sin(lean), Math.sin(angle) * Math.sin(lean), Math.cos(lean));
+      colors.push(tone, tone, tone);
     }
   }
   const shape = new BufferGeometry().setIndex(range(positions.length / 3, i => i));

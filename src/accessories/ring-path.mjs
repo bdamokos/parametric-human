@@ -179,12 +179,9 @@ export function lipPath({ y, z }, edge, radius, turn, thick) {
   // Behind the edge it follows the lip closely and goes into it, before the teeth.
   const end = way[n - 1], at = min(over, end);
   line.push(on(at + .2, clear), on(min(end, at + .8), .6 * clear), on(min(end, at + 1.3), -.2));
-  // As deep as the lip is thick there.
-  for (const deep of [.7, 1.2, 1.7]) {
-    const p = on(min(end, at + 1.5), -deep), { far, side } = near(...p);
-    if (deep > .7 && (side > 0 || far < .6 * deep)) break;
-    line.push(p);
-  }
+  // On to the middle of the flesh between the edge and the first hole.
+  const [ey, ez] = line.at(-1), ky = .5 * y[edge] - ey, kz = .5 * (z[edge] - 2.4) - ez, long = max(1e-6, hypot(ky, kz));
+  for (const share of [.33, .67, 1]) line.push([ey + ky / long * share * min(1.8, long), ez + kz / long * share * min(1.8, long)]);
   return line.map(([y, z]) => new Vector3(0, y, z));
 }
 
