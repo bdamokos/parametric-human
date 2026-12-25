@@ -4,9 +4,10 @@
 // the two pigments of the skin (blood, melanin), so the same redness turns
 // brown or purple on dark skin, and it can have height, shine and lost pores.
 import { expectOptions } from '../shared/options.mjs';
+import { cellulite } from './cellulite.mjs';
 import { bell, random, smooth } from './chart.mjs';
 import { crinkle, hash, noise, rough } from './noise.mjs';
-import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
+import { face, frameAt, limb, middlePlaces, pairedPlaces } from './places.mjs';
 import { vitiligo } from './vitiligo.mjs';
 
 const { abs, atan2, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
@@ -337,10 +338,11 @@ export function paintMarks(surface, marks, { seed, skin }) {
 }
 
 // Conditions spread over their usual sites. Each returns a list of `[place, reach, paint]`,
-// where a place is a name, a point of the face map, or `{ on, shift, turn, ahead }`
+// where a place is a name, a point of the face map, a function of the surface, or `{ on, shift, turn, ahead }`
 // beside one. `ahead` looks straight at the face, where the lips turn every way.
 const sides = name => [name + '_l', name + '_r'];
-const SPREAD = {
+// The fields among them return items of paint instead.
+const FIELDS = [vitiligo, cellulite], SPREAD = {
   // Papules, pustules and blackheads, and the spots they leave: red on fair skin, dark on dark skin.
   acne(strength, next, skin) {
     const list = [], { melanin } = skin, dark = melanin / (1 + melanin);
@@ -419,35 +421,44 @@ const SPREAD = {
       }];
     });
   },
-  vitiligo: null, // a field on the skin, in vitiligo.mjs
-  // Fine tears in the deep skin that run across the pull. Old ones are pale and thin.
-  stretch_marks(strength, next, { melanin }) {
-    const list = [];
-    for (const [name, turn, chance] of [['hip', 25, 1], ['thigh', 90, .7], ['flank', 60, .6], ['upper_arm', 20, .35], ['chest', 30, .35], ['calf', 90, .3]]) {
-      if (next() > chance * (.35 + strength)) continue;
+  vitiligo, // these two are fields on the skin, in files of their own
+  // Tears in the deep skin that lie across its pull, in groups side by side. Fresh ones
+  // are red to purple and slightly raised, old ones pale, thin and slightly sunk.
+  stretch_marks(strength, next, skin) {
+    const list = [], { melanin } = skin, dusk = melanin / (1 + melanin);
+    let fresh = false;
+    const add = (on, turn) => {
       for (const side of ['l', 'r']) {
         const seed = floor(1e6 * next());
-        list.push([{ on: name + '_' + side, turn: side === 'l' ? turn : -turn }, 58, (x, y, out) => {
+        list.push([{ on: typeof on === 'string' ? on + '_' + side : on(side), turn: side === 'l' ? turn : -turn }, 58, (x, y, out) => {
           const lane = x / 9 + .35 * noise(x / 20, y / 30, seed), k = floor(lane), here = hash(k, 0, seed), length = 16 + 26 * abs(hash(k, 1, seed)), from = 14 * hash(k, 2, seed);
-          const end = smooth(1, .4, abs(y - from) / length) * smooth(58, 40, hypot(x, y)), d = abs(lane - k - .5 - .1 * noise(y / 9, k, seed + 1)) * 9 / (.5 + 1.5 * end);
-          if (here > -.4 + 1.2 * (1 - strength)) return;
-          put(out, end * smooth(1.1, .5, d) * (.5 + .5 * strength), { melanin: -(.1 + .24 * melanin), blood: .1, gloss: .22, plain: .8, height: -.12 + .05 * noise(x, y / 1.4, seed + 2) });
+          if (here > 1.35 * strength - .9) return;
+          const end = smooth(1, .3, abs(y - from) / length) * smooth(58, 40, hypot(x, y)), wide = .4 + 1.7 * end * (.75 + .35 * noise(y / 6, k, seed + 3)), d = abs(lane - k - .5 - .13 * noise(y / 9, k, seed + 1) - .05 * noise(y / 3.5, k, seed + 4)) * 9 / wide, all = end * (.35 + .65 * strength);
+          if (fresh) put(out, all * smooth(1.6, .4, d), { blood: .85 * (1 - .5 * dusk), vein: .35 + .2 * dusk, melanin: .34 * dusk, gloss: .16, plain: .5, height: .14 });
+          else put(out, all * smooth(1.2, .5, d), { melanin: -(.16 + .42 * melanin), blood: -.08, gloss: .45, plain: .8, height: -.14 + .06 * noise(x, y / 1.4, seed + 2) });
         }]);
       }
-    }
+    };
+    const some = chance => next() <= chance * (.35 + strength);
+    for (const [name, turn, chance] of [['hip', 25, 1], ['thigh', 90, .7], ['flank', 60, .6], ['upper_arm', 20, .35], ['chest', 30, .35], ['calf', 90, .3]]) if (some(chance)) add(name, turn);
+    if (skin.adult) for (const [on, turn, chance] of [[side => limbPlace('trunk', '', [.55, side === 'l' ? 38 : -38]), 14, .5], ['buttock', 65, .55], [side => limbPlace('leg', side, [.42, 80]), 35, .45], [side => limbPlace('leg', side, [.42, -95]), 60, .4]]) if (some(chance)) add(on, turn);
+    // Most are years old.
+    fresh = next() < .2;
     return list;
   },
+  cellulite,
 };
+const limbPlace = (...at) => surface => limb(surface, at[0], at[1])?.(at[2]);
 export const skinConditions = Object.freeze(Object.keys(SPREAD));
 
 const LARGE = 35;
 /** Whether any mark is large enough to see on somebody far away. */
 export const visibleFar = traits => traits.marks.some(({ size }) => size >= LARGE) || ['rosacea', 'eczema', 'psoriasis', 'vitiligo'].some(name => traits[name] > .3);
 
-/** Items of paint for conditions with a strength above zero. */
+/** Items of paint for conditions with a strength above zero. Some sites are for the skin of an `adult`. */
 export function paintConditions(surface, traits, { seed, skin }) {
-  return Object.entries(SPREAD).flatMap(([name, make], k) => !traits[name] ? [] : !make ? vitiligo(surface, traits[name], { seed: (seed ^ 0x51a7 * (k + 1)) >>> 0, skin }) : make(traits[name], random((seed ^ 0x51a7 * (k + 1)) >>> 0), skin).map(([at, reach, paint, stretch]) => {
-    const on = at.on ?? at, frame = frameAt(surface, Array.isArray(on) ? face(surface)(on) : on, at.on ? at : {});
+  return Object.entries(SPREAD).flatMap(([name, make], k) => !traits[name] ? [] : FIELDS.includes(make) ? make(surface, traits[name], { seed: (seed ^ 0x51a7 * (k + 1)) >>> 0, skin }) : make(traits[name], random((seed ^ 0x51a7 * (k + 1)) >>> 0), skin).map(([at, reach, paint, stretch]) => {
+    const on = at.on ?? at, frame = frameAt(surface, Array.isArray(on) ? face(surface)(on) : typeof on === 'function' ? on(surface) : on, at.on ? at : {});
     return frame && Object.assign(item(frame, { reach, paint, stretch }), { large: reach >= 30 });
   }).filter(Boolean));
 }
