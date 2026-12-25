@@ -17,17 +17,19 @@ const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) 
 // V = 0. Fibres differ in length, thickness, curl and tone. Scattered pale and
 // dark hairs keep a tuft from reading as one flat colour. With age a `share` of the
 // fibres turns white, each on its own, and the others keep the `tint`. With
-// `glow` those are brighter, as red and fair hair lets light through.
+// `glow` those are brighter, as red and fair hair lets light through. A `thin` beard
+// has two hairs in the last lane instead, wide enough to be seen one by one.
+const SINGLE = 3;
 const encoded = value => 255 * (value < .0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - .055);
-function fibres(tint, share, glow) {
+function fibres(tint, share, glow, thin) {
   const width = 128, height = 512, size = width * 4, random = generator(4711);
   let hairs = 0;
   const pixels = new Uint8Array(size * height * 4);
-  for (const [lane, count] of [26, 17, 9, 4].entries()) for (let i = 0; i < count; i++) {
+  for (const [lane, count] of [26, 17, 9, thin ? 2 : 4].entries()) for (let i = 0; i < count; i++) {
     const centre = .1 + .8 * (i + random()) / count, lean = (random() - .5) * .22;
-    const curl = .012 + .05 * random() ** 2, turns = 4 + 7 * random(), phase = 6.3 * random();
+    const single = thin && lane === SINGLE, curl = (.012 + .05 * random() ** 2) * (single ? .6 : 1), turns = 4 + 7 * random(), phase = 6.3 * random();
     // Staggered roots keep the base of a card from reading as a cut edge.
-    const start = .13 * random(), end = 1 - .5 * random() ** 1.5, radius = 1.15 + 1.15 * random();
+    const start = .13 * random(), end = 1 - .5 * random() ** 1.5, radius = (1.15 + 1.15 * random()) * (single ? 4.6 : 1);
     const odd = random(), warm = .84 + .16 * random(), rank = ++hairs * .61803398875 % 1, level = .4 + .26 * (7 * rank % 1);
     const tone = lerp(odd < .07 ? .94 + .06 * random() : .46 + .46 * random(), 1, .6 * glow);
     const [red, green, blue] = rank < share ? [WHITE.r * level, WHITE.g * level, WHITE.b * level]
@@ -142,7 +144,7 @@ const profiles = {
   },
   // A few long, soft hairs, most of them at the corners of the upper lip and under the chin.
   wisps: {
-    lods: [{ shape: 'card', density: .62, radius: .0009 }, { shape: 'flat', density: .3, radius: .0014 }], sparse: 1,
+    lods: [{ shape: 'card', density: .44, radius: .001 }, { shape: 'flat', density: .22, radius: .0015 }], sparse: true,
     grow(spot) {
       const { x, down, z } = spot, look = { stray: 1.15, lift: [.1, .3], width: [.24, .2], shade: 1.05 + .12 * wave(spot, .8) };
       if (onLip(x, down)) return { growth: smoothstep(lip(spot, .009, 2), -1.5, 4), cover: .45 + .55 * smoothstep(x, 5, 18), length: 5 + 2.5 * smoothstep(x, 4, 20), sweep: .1 + .6 * smoothstep(x, 1, 16), ...look };
@@ -213,8 +215,10 @@ function fill(spot, density, patchy) {
   const early = onLip(x, down) ? .55 + .45 * smoothstep(x, 3, 17) : smoothstep(down, 84, 98) * (1 - smoothstep(x, 20, 44));
   const late = (1 - early) * (.55 + .45 * (1 - smoothstep(down, 66, 100)) * smoothstep(-z, -14, 6));
   const between = smoothstep(x, 19, 25) * (1 - smoothstep(x, 33, 42)) * smoothstep(down, 62, 70) * (1 - smoothstep(down, 82, 94));
-  const island = smoothstep(.62 * wave(spot, .115, 3.3) + .38 * wave(spot, .27, 1.1) + .62 * late + .55 * between, .12, .62);
-  return density ** (.75 + 1.5 * late) * (1 - patchy * (.12 + .88 * island) * (.25 + .75 * Math.max(late, between)));
+  // Blots about two centimetres wide over the unrolled face, other ones on each side.
+  const round = Math.sign(spot.across) * (x - z), blot = Math.sin(.17 * round + 1.9 * Math.sin(.13 * spot.height + 1)) + Math.sin(.19 * spot.height + 1.7 * Math.sin(.14 * round + 2));
+  const island = smoothstep(.5 * blot + .2 * wave(spot, .43, 1.1) + .35 * late + .5 * between, -.35, 1);
+  return density ** (.75 + 1.1 * late) * (1 - patchy * (.36 + .64 * island) * (.3 + .7 * Math.max(late, between)));
 }
 
 // One entry per style for galleries and pickers, each with a natural colour for it.
@@ -258,17 +262,16 @@ export function beardGrowth(point, normal, female = false, { density = 1, patchy
 }
 
 // Lay out the style before fitting so it moves with the expression.
-function groom(point, normal, female, random, { grow, reach, sparse = 0 }, fine, { density, patchy }) {
+function groom(point, normal, female, random, { grow, reach, sparse }, fine, { density, patchy }) {
   const spot = locate(point, normal, female, reach), hair = spot && grow(spot);
   if (!hair) return;
   const side = Math.sign(point.x), full = density === 1 && !patchy, filled = full ? 1 : fill(spot, density, patchy);
   const { cover = 1, sweep, comb = COMB, stray = 1, lift = [.24, .32], width: [narrow, wide] = [.56, .75], shade = 1 } = hair;
   // Where a beard is thin, its hairs are finer and shorter and its edge gives way.
-  // Tufts would stand there as islands, so they come down to one or two fibres first
-  // and only then to fewer of them.
-  const growth = full ? hair.growth : hair.growth * lerp(hair.growth, 1, filled), thin = Math.max(sparse, 1 - filled);
-  const length = full ? hair.length : hair.length * (.45 + .55 * Math.sqrt(filled)), finer = full ? 1 : fine ? 1 - .72 * smoothstep(thin, 0, .6) : .6 + .4 * filled;
-  if (random() >= growth * cover * (fine && !full ? filled ** .6 : filled)) return;
+  // Tufts would stand there as islands, so single hairs take over from them.
+  const growth = full ? hair.growth : hair.growth * lerp(hair.growth, 1, filled), length = full ? hair.length : hair.length * (.5 + .5 * Math.sqrt(filled));
+  const single = fine && (sparse || !full && random() < smoothstep(1 - filled * hair.growth, .05, .5)), finer = full || fine ? 1 : .6 + .4 * filled;
+  if (random() >= growth * cover * (single ? filled ** 1.5 : filled)) return;
   const strand = {
     flow: new Vector3(side * sweep + swirl(spot) + .58 * stray * (random() - .5), -1, comb + .48 * stray * (random() - .5)),
     length: .001 * length * (.74 + .51 * random()) * (.42 + .58 * growth),
@@ -281,7 +284,8 @@ function groom(point, normal, female, random, { grow, reach, sparse = 0 }, fine,
   return {
     ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.96 + .56 * random()),
     warm: .93 + .14 * random(), bend: .4 * (random() - .5), roll: 1.8 * (random() - .5),
-    lane: clamp(Math.floor(4 * (1 - growth) + 5 * thin + 1.3 * random()), 0, 3), slice: random(), flip: random() < .5,
+    lane: clamp(Math.floor(4 * (1 - growth * filled) + 1.3 * random()), 0, full ? SINGLE : SINGLE - 1), slice: random(), flip: random() < .5,
+    ...single && { lane: SINGLE, whole: true, width: .42 * (.75 + .5 * random()) * (.6 + .4 * filled) },
   };
 }
 
@@ -341,11 +345,11 @@ function bindHair(mesh, body, meta, profile, lod, grey, skin, lost, amount) {
   const hairs = patches.flatMap(({ strands }) => strands), { color, map } = mesh.material;
   if (!map || skin?.white) whiten(hairs, color, grey, 7103);
   if (skin?.white) whiten(hairs, color, ({ pale }) => .8 * pale, 7121);
-  for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip, shade: [red, green, blue] = [1, 1, 1] } of strands) {
+  for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip, whole, shade: [red, green, blue] = [1, 1, 1] } of strands) {
     const first = colors.length / 3;
     // A card shows as much of the atlas lane as it is wide, so that fibres
     // keep one thickness and few cards share a pattern.
-    const span = clamp(width * radius / .0013, .25, 1), centre = .5 + (slice - .5) * (1 - span);
+    const span = whole ? 1 : clamp(width * radius / .0013, .25, 1), centre = .5 + (slice - .5) * (1 - span);
     for (const [t, side, , shade] of points) {
       colors.push(tone * shade * warm * red, tone * shade * green, tone * shade / warm * blue);
       if (mesh.material.map) uv.push((lane + centre + (flip ? -.5 : .5) * span * Math.sign(side)) / 4, t);
@@ -497,7 +501,7 @@ function install(id, context) {
     name: 'Facial_hair', color: fine && mixed ? '#ffffff' : color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
     // Coverage picks the samples a fibre fills. Those are opaque: keep the
     // alpha of the canvas, or the page shines through every edge.
-    ...(fine ? { map: own(fibres(mixed ? pigment : new Color('#ffffff'), mixed, glow)), alphaTest: .35, alphaToCoverage: true,
+    ...(fine ? { map: own(fibres(mixed ? pigment : new Color('#ffffff'), mixed, glow, profiles[id].sparse || density < 1 || patchy > 0)), alphaTest: .35, alphaToCoverage: true,
       blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor } : {
       depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor }),
   }));
