@@ -7,8 +7,9 @@ import { definePlugin } from '../plugins.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { finite } from '../math.mjs';
-import { onHead } from '../skin/chart.mjs';
+import { chartAt, onHead, smooth } from '../skin/chart.mjs';
 import { skinSurface } from '../skin/layers.mjs';
+import { cloud } from '../skin/noise.mjs';
 import { pigments, shift } from '../skin/tone.mjs';
 import { CLOTHING, openTo, wearer } from './clothing.mjs';
 import { erythemaDose, peelsFrom, phototypeOf, skinAfterSun } from './course.mjs';
@@ -63,7 +64,7 @@ function inTheSun(figure, mesh, clothing, expressions) {
   const hung = points.slice(), turned = normals.slice(), plain = atRest(coarse, expressions), shade = coarse === mesh ? points.slice() : fittedPositions(plain);
   lowerArms(hung, turned, arm, joints);
   lowerArms(shade, null, coarse === mesh ? arm : shareOf(coarse, ARM), joints);
-  const share = sunShare(hung, turned, { points: shade, index: plain.geometry.index.array }), body = wearer(joints), n = points.length / 3, edge = new Float32Array(n), small = new Float32Array(n);
+  const share = sunShare(hung, turned, { points: shade, index: plain.geometry.index.array }), body = wearer(joints), n = points.length / 3, edge = new Float32Array(n), small = new Float32Array(n), dry = new Float32Array(n);
   const p = new Vector3(), normal = new Vector3(), palm = Object.fromEntries(['l', 'r'].map(s => {
     const way = joints.get('index_01_' + s).clone().sub(joints.get('pinky_01_' + s)).cross(joints.get('middle_01_' + s).clone().sub(joints.get('hand_' + s))).normalize();
     return [s, s === 'l' ? way.negate() : way];
@@ -78,8 +79,14 @@ function inTheSun(figure, mesh, clothing, expressions) {
     if (foot[i] > .5 && normal.y < -.3) share[i] = 0;
     if (u > .75 && v > .86) share[i] = 0;
     small[i] = face ? 1 : hand[i] > .5 ? .8 : 0;
+    // The nose peels first of all. The red of the lips has no horny layer that comes off in sheets.
+    dry[i] = 1;
+    if (face) {
+      const [s, y] = chartAt(...face);
+      dry[i] = smooth(.9, 1.7, Math.hypot(s / .078, (y - .575) / .055)) * (1 + 1.4 * smooth(1.2, .5, Math.hypot(s / .055, (y - .4) / .09)));
+    }
   }
-  return { surface, share, edge, small };
+  return { surface, share, edge, small, dry };
 }
 
 /**
@@ -116,7 +123,7 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
         const seen = shows(tone.melanin), least = erythemaDose(type), dead = new Color(.80, .71, .62).lerp(new Color().fromArray(tone.rgb), .22 + .3 * (1 - seen));
         const table = Array.from({ length: 65 }, (_, i) => skinAfterSun(dose * i / 64, days, type)), worst = table.at(-1);
         for (const mesh of bodies()) {
-          const { surface, share, edge, small } = sunOn(mesh), n = share.length, sun = new Float32Array(4 * n), prone = new Float32Array(n);
+          const { surface, share, edge, small, dry } = sunOn(mesh), n = share.length, sun = new Float32Array(4 * n), prone = new Float32Array(n);
           for (let i = 0; i < n; i++) {
             const { redness, tan, peeling } = table[round(64 * min(1, share[i]))];
             // On dark skin a burn looks dusky rather than red.
@@ -124,7 +131,9 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
             sun[4 * i + 1] = tan + .22 * (1 - seen) * redness;
             sun[4 * i + 2] = edge[i];
             sun[4 * i + 3] = max(0, min(1, (dose * share[i] / least - .8) / 2.4));
-            prone[i] = edge[i] > .5 ? peeling : 0;
+            // It comes off in some places first, a few centimetres wide.
+            const [x, y, z] = [0, 1, 2].map(k => surface.points[3 * i + k] / (small[i] ? .022 : .04));
+            prone[i] = edge[i] > .5 && peeling ? min(1.3, peeling * dry[i] * (.2 + .8 * smooth(-.5, .15, cloud(x, y, z, lasting + 5)))) : 0;
           }
           if (!rich(mesh)) {
             paint(mesh, sun);
@@ -150,7 +159,7 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
             Object.assign(material, { onBeforeCompile, customProgramCacheKey, needsUpdate: true });
             picture?.texture.dispose();
           });
-          const strip = holes.length ? flakes(mesh, surface, holes, { step: fine ? .6 : 1.2, rows: fine ? 7 : 4, color: dead.clone().lerp(new Color(1, 1, 1), .25), moving: expressions, seed: lasting }) : null;
+          const strip = holes.length ? flakes(mesh, surface, holes, { step: fine ? .55 : 1.1, rows: fine ? 6 : 4, color: dead.clone().lerp(new Color(1, 1, 1), .25), open: i => edge[i], moving: expressions, seed: lasting }) : null;
           if (!strip) continue;
           strips.push(strip);
           strip.mesh.visible = mesh.visible;

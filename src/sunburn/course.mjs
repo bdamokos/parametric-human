@@ -15,7 +15,7 @@ const smooth = (a, b, x) => {
 const TYPES = [[73.9, 2.1], [72, 2.6], [69.7, 4.2], [63.1, 5.7], [50.2, 7.5], [40.5, 14.1]];
 // How readily each type tans and peels, after the same table of D'Orazio: I never tans,
 // I and II peel, V and VI hardly ever burn.
-const TANS = [0, .13, .3, .42, .46, .4], PEELS = [1, 1, .7, .25, .08, .03];
+const TANS = [0, .14, .34, .56, .6, .5], PEELS = [1, 1, .7, .25, .08, .03];
 const between = (list, type) => {
   const i = max(0, min(4, Math.floor(type - 1))), t = min(1, max(0, type - 1 - i));
   return list[i] + t * (list[i + 1] - list[i]);
@@ -47,7 +47,7 @@ export const erythemaDose = type => exp(between(TYPES.map(([, dose]) => log(dose
 export function skinAfterSun(dose, days, type) {
   const burn = dose / erythemaDose(type), hours = 24 * days, depth = min(burn, 6);
   const most = burn > .7 ? 1 - exp(-.5 * (burn - .7)) : 0;
-  const redness = most * smooth(1.5, 15, hours) * exp(-((max(0, days - 1.1) / (2.1 + .55 * depth)) ** 1.4));
+  const redness = most * smooth(1.5, 15, hours) * exp(-((max(0, days - 1.1) / (3.7 + 1.1 * depth)) ** 1.6));
   const sun = 1 - exp(-.7 * burn), at = smooth(1.5, 7, days) * exp(-max(0, days - 10) / 35);
   // UVA darkens the pigment that is there already for some hours, on skin that has some.
   const tan = between(TANS, type) * sun * (at + .25 * smooth(0, .05, days) * exp(-days / .6));

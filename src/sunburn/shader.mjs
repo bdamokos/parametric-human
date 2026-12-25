@@ -40,24 +40,24 @@ const colour = `
   #ifdef SUN_PARTS
     vec4 peel = sunRead(vMapUv, dFdx(vMapUv), dFdy(vMapUv));
     // Millimetres into a hole. The edge is torn finer than the picture can show.
-    float into = peel.x * ${f(2 * REACH)} - ${f(REACH)} + 0.9 * (near.z - 0.5) + 0.5 * (near.w - 0.5);
+    float into = peel.x * ${f(2 * REACH)} - ${f(REACH)} + 0.3 * (near.z - 0.5) + 0.2 * (near.w - 0.5);
     float soft = clamp(0.6 * fwidth(into), 0.10, 1.2);
-    sunHole = smoothstep(-soft, soft, into) * step(0.002, peel.x);
+    sunHole = smoothstep(-soft, soft, into) * step(0.002, peel.x) * smoothstep(0.0, 1.5, edge);
     // Around it the dead skin has come off its bed, and the air below makes it pale.
-    sunLoose = (1.0 - sunHole) * smoothstep(-0.5 - 2.4 * peel.y, -0.1, into) * smoothstep(0.02, 0.4, peel.y);
-    sunHeight = 0.00010 * (1.0 - sunHole) + 0.00022 * sunLoose;
+    sunLoose = (1.0 - sunHole) * smoothstep(-0.3 - 1.5 * peel.y, -0.05, into) * smoothstep(0.0, 1.5, edge) * smoothstep(0.02, 0.5, peel.y);
+    sunHeight = 0.00006 * (1.0 - sunHole) + 0.00014 * sunLoose;
     // The skin that comes to light is new: pinker, and with the tan of the dead layers gone.
     float fresh = sunHole * peel.z;
-    tan *= 1.0 - 0.6 * sunHole;
-    blood += 0.17 * sunState.z * fresh * (1.0 + 0.5 * (near.w - 0.5));
-    dry *= 1.0 - sunHole;
+    tan *= 1.0 - 0.45 * fresh;
+    blood += 0.12 * sunState.z * fresh * (1.0 + 0.5 * (near.w - 0.5));
+    dry *= 1.0 - fresh;
     // It lies in the shade of the edge.
     blood += 0.10 * smoothstep(0.8, 0.0, abs(into - 0.35)) * sunHole * peel.y;
   #endif
   diffuseColor.rgb *= exp(-tan * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
   // Dead, dry skin scatters light before it reaches the colour below.
-  float veil = 0.20 * dry * clamp(0.6 + 1.6 * (near.z - 0.5) + 0.8 * (wide.z - 0.5), 0.0, 1.4);
-  diffuseColor.rgb = mix(diffuseColor.rgb, sunDead, clamp(veil + 0.62 * sunLoose, 0.0, 0.8));
+  float veil = 0.14 * dry * clamp(0.6 + 1.6 * (near.z - 0.5) + 0.8 * (wide.z - 0.5), 0.0, 1.4);
+  diffuseColor.rgb = mix(diffuseColor.rgb, sunDead, clamp(veil + 0.36 * sunLoose, 0.0, 0.8));
 }
 `;
 

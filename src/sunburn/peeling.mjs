@@ -11,10 +11,10 @@ const TURN = 2 * PI, STEPS = 96;
 export const REACH = 8; // millimetres on either side of an edge that a texel can tell
 
 // An outline as a table of radii round a circle, about 1 on average.
-function outline(next, lobes) {
-  const waves = [2, 3, 4, 5, 7, 9, 13, 19, 27].map(k => [k, (k < 6 ? lobes : .3 * lobes) * (next() - .5) * 2 / k ** .55, TURN * next()]);
-  const table = new Float32Array(STEPS);
-  for (let i = 0; i < STEPS; i++) table[i] = max(.35, waves.reduce((sum, [k, a, turn]) => sum + a * cos(k * TURN * i / STEPS + turn), 1) + .05 * (next() - .5));
+function outline(next, long, lobes) {
+  const waves = [2, 3, 4, 5, 7, 9, 13, 19, 27].map(k => [k, (k < 3 ? long : k < 6 ? lobes : .3 * lobes) * (next() - .5) * 2 / k ** .55, TURN * next()]);
+  const table = new Float32Array(STEPS), fray = lobes > .3 ? .05 : .01;
+  for (let i = 0; i < STEPS; i++) table[i] = max(.35, waves.reduce((sum, [k, a, turn]) => sum + a * cos(k * TURN * i / STEPS + turn), 1) + fray * (next() - .5));
   return table;
 }
 export const radiusAt = (table, angle) => {
@@ -35,17 +35,17 @@ export function holesIn({ points, normals, index }, prone, fine, seed) {
   };
   const add = (at, normal, size, from, kind) => {
     const x = beside(normal);
-    holes.push({ at, n: normal, x, y: normal.clone().cross(x), size, from, kind, table: outline(next, kind === 'large' ? .34 : .26), lip: next(), turn: TURN * next() });
+    holes.push({ at, n: normal, x, y: normal.clone().cross(x), size, from, kind, table: kind === 'large' ? outline(next, .34, .34) : outline(next, .3 + .3 * next(), .12), lip: next(), turn: TURN * next() });
   };
   // Large ones about 5 cm apart and small ones about 1 cm apart, on skin that is sure to peel.
-  const kinds = [['large', 420], ['small', 9500]], owed = [.5, .5];
+  const kinds = [['large', 1000], ['small', 26000]], owed = [.5, .5];
   for (let f = 0; f < index.count; f += 3) {
     const t = [0, 1, 2].map(k => index.getX(f + k)), share = (prone(t[0]) + prone(t[1]) + prone(t[2])) / 3;
     if (share < .02) continue;
     t.forEach((i, k) => p[k].fromArray(points, 3 * i));
     const area = .5 * n.copy(p[1]).sub(p[0]).cross(e.copy(p[2]).sub(p[0])).length(), small = (fine(t[0]) + fine(t[1]) + fine(t[2])) / 3;
     kinds.forEach(([kind, density], k) => {
-      owed[k] += area * density * share ** 1.5 * (1 + 3 * small);
+      owed[k] += area * density * share ** 1.5 * (1 + 1.6 * small);
       while (owed[k] > next() + .5) {
         owed[k]--;
         let a = next(), b = next();
@@ -55,7 +55,7 @@ export function holesIn({ points, normals, index }, prone, fine, seed) {
         t.forEach((i, j) => normal.addScaledVector(e.fromArray(normals, 3 * i), [1 - a - b, a, b][j]));
         normal.normalize();
         const from = 4.2 * next() ** 1.2 * (1.25 - .5 * share);
-        if (kind === 'small') add(at, normal, (.7 + 3 * next() ** 2.4) * (1 - .35 * small), from, kind);
+        if (kind === 'small') add(at, normal, (.6 + 3.6 * next() ** 2.6) * (1 - .35 * small), from, kind);
         else {
           // Three or four that meet make an outline no circle has.
           const size = (5 + 14 * next() ** 1.5) * (.5 + .5 * share) * (1 - .62 * small), more = floor(1 + 3.4 * next());
@@ -78,11 +78,11 @@ export const grown = (holes, days) => holes.flatMap(hole => {
   const radius = hole.size * (1 - exp(-age / 1.3));
   // The loose edge is rubbed off in time, and new dead skin grows over the rest.
   const loose = (1 - smooth(3.5, 7.5, age)) * smooth(0, .3, age), fresh = 1 - smooth(5, 12, age);
-  return radius < .35 || !fresh ? [] : [{ ...hole, radius, loose, fresh }];
+  return radius < .35 || !fresh ? [] : [{ ...hole, radius, loose, fresh: fresh * (.15 + .85 * smooth(1.5, 7, radius)) }];
 });
 
 /** How loose the edge of a hole is at an angle: whole stretches lie flat, others stand up. */
-export const looseAt = (hole, angle) => hole.loose * smooth(-.35, .55, .75 * cos(angle - hole.turn) + .55 * cos(3 * angle + 7 * hole.lip) + .35 * cos(5 * angle + 19 * hole.lip) + .5 * (hole.lip - .3));
+export const looseAt = (hole, angle) => hole.loose * (.3 + .7 * smooth(-.35, .75, .75 * cos(angle - hole.turn) + .55 * cos(3 * angle + 7 * hole.lip) + .35 * cos(5 * angle + 19 * hole.lip) + .5 * (hole.lip - .3))) * smooth(hole.kind === 'large' ? -1.3 : -.7, hole.kind === 'large' ? -.5 : .4, cos(2 * angle + 11 * hole.lip) + .6 * cos(angle + 5 * hole.lip));
 
 /** Millimetres from a point to the edge of a hole, above zero inside. */
 export function inside(hole, p, turn) {

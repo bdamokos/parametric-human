@@ -9,6 +9,26 @@ import { inside, looseAt, radiusAt } from './peeling.mjs';
 
 const { abs, ceil, cos, exp, floor, max, min, PI, round, sin } = Math, TURN = 2 * PI;
 
+// A sheet is a few cells thick: skin shows through it, folds in it are whiter, and it ends in a torn line.
+const crumpled = `
+varying vec3 vSheet;
+float sheetHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float sheetNoise(vec2 p) {
+  vec2 i = floor(p), t = fract(p); t *= t * (3.0 - 2.0 * t);
+  return mix(mix(sheetHash(i), sheetHash(i + vec2(1.0, 0.0)), t.x), mix(sheetHash(i + vec2(0.0, 1.0)), sheetHash(i + 1.0), t.x), t.y);
+}
+`;
+const crumple = `
+{
+  // Millimetres along the hole and out from its edge.
+  float sharp = 1.0 - smoothstep(0.15, 0.7, max(fwidth(vSheet.x), fwidth(vSheet.y)));
+  float bend = sheetNoise(vSheet.xy * vec2(1.1, 0.8)), fold = 1.0 - abs(2.0 * sheetNoise(vSheet.xy * vec2(2.3, 1.1) + 1.7 * bend) - 1.0), tear = sheetNoise(vSheet.xy * vec2(0.9, 0.5) + 3.0) * 0.65 + sheetNoise(vSheet.xy * vec2(3.1, 2.7) + 9.0) * 0.35;
+  fold = mix(0.5, fold * fold, sharp);
+  diffuseColor.rgb *= 0.86 + 0.2 * fold;
+  diffuseColor.a *= (0.42 + 0.5 * fold + 0.2 * smoothstep(0.7, 1.0, vSheet.z)) * (1.0 - smoothstep(-0.06, 0.06, vSheet.z - 0.5 - 0.7 * mix(0.75, tear, sharp)));
+}
+`;
+
 // The triangles near each place, in cells of two centimetres.
 function cells({ points, index }) {
   const grid = new Map(), size = .02, id = (x, y, z) => x + 1000 * y + 1e6 * z;
@@ -30,10 +50,10 @@ function cells({ points, index }) {
 /**
  * The strips as one mesh, or null when none is large enough. `holes` are those of the day,
  * `step` is the width of a column in millimetres, `moving` lists the morph targets that
- * may change with a pose, and `open(p, n)` is false where clothes lay.
+ * may change with a pose, and `open(i)` is below zero where clothes lay on vertex i.
  */
-export function flakes(body, surface, holes, { step = .7, rows = 6, color, moving, seed }) {
-  const { points, normals, index } = surface, find = cells(surface), rims = holes.filter(({ radius, loose }) => radius > 1.1 && loose > .05);
+export function flakes(body, surface, holes, { step = .7, rows = 6, color, open, moving, seed }) {
+  const { points, normals, index } = surface, find = cells(surface), rims = holes.filter(({ radius, loose }) => radius > .7 && loose > .05);
   const near = new Map(), key = v => floor(v / .04);
   for (const hole of rims) {
     const id = [hole.at.x, hole.at.y, hole.at.z].map(key).join();
@@ -44,7 +64,7 @@ export function flakes(body, surface, holes, { step = .7, rows = 6, color, movin
     for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) out.push(...near.get([x + i, y + j, z + k].join()) ?? []);
     return out;
   };
-  const position = [], normal = [], tint = [], anchors = [], faces = [], p = new Vector3(), n = new Vector3(), way = new Vector3(), q = new Vector3(), corner = [new Vector3(), new Vector3(), new Vector3()];
+  const position = [], normal = [], tint = [], sheets = [], anchors = [], faces = [], p = new Vector3(), n = new Vector3(), way = new Vector3(), q = new Vector3(), corner = [new Vector3(), new Vector3(), new Vector3()];
   rims.forEach((hole, number) => {
     const others = beside(hole).filter(other => other !== hole), list = [...find(hole.at, .0016 * hole.radius + .004)].map(f => {
       const t = [0, 1, 2].map(k => index.getX(f + k)), flat = t.map(i => {
@@ -64,7 +84,7 @@ export function flakes(body, surface, holes, { step = .7, rows = 6, color, movin
       }
       return best;
     };
-    const count = max(9, ceil(TURN * hole.radius / step)), sheet = hole.kind === 'large' ? min(1, hole.radius / 8) : .25 * hole.radius / 4;
+    const deep = hole.radius > 3.5 ? rows : 3, count = max(18, ceil(TURN * hole.radius / step)), sheet = hole.kind === 'large' ? min(1, hole.radius / 8) : .25 * hole.radius / 4;
     let last = null;
     for (let i = 0; i <= count; i++) {
       const angle = TURN * (i % count) / count, along = angle * hole.radius, loose = looseAt(hole, angle), u0 = cos(angle), v0 = sin(angle);
@@ -72,6 +92,7 @@ export function flakes(body, surface, holes, { step = .7, rows = 6, color, movin
       if (loose > .04) {
         const r = hole.radius * radiusAt(hole.table, angle) + .25;
         from = under(r * u0, r * v0);
+        if (from && from.reduce((sum, [k, share]) => sum + share * open(k), 0) < 1) from = null;
         if (from) {
           p.set(0, 0, 0);
           n.set(0, 0, 0);
@@ -92,27 +113,26 @@ export function flakes(body, surface, holes, { step = .7, rows = 6, color, movin
       // The way to the middle of the hole, along the skin.
       way.copy(hole.x).multiplyScalar(-u0).addScaledVector(hole.y, -v0);
       way.addScaledVector(n, -way.dot(n)).normalize();
-      const own = seed + 17 * number, wide = smooth(.12, .62, noise(along / 5.5, 0, own) + .35 * hole.lip), torn = 1 + .5 * noise(along / .9, 3, own) + .35 * noise(along / 2.4, 5, own);
-      const long = loose * max(.3, torn) * (.55 + .3 * sheet + 5.2 * sheet * wide), curl = (62 + 60 * noise(along / 4, 9, own) + 78 * wide) * PI / 180, bend = .28 + .16 * long;
+      const own = seed + 17 * number, wide = smooth(.12, .62, noise(along / 5.5, 0, own) + .35 * hole.lip), torn = 1 + .3 * noise(along / 1.3, 3, own) + .4 * noise(along / 3.1, 5, own);
+      const long = loose * max(.3, torn) * (.42 + .35 * sheet + 5 * sheet * wide), curl = min(174, 84 + 50 * noise(along / 4, 9, own) + 90 * wide) * PI / 180, bend = .28 + .16 * long;
       const start = position.length / 3;
       let x = 0, h = .02, before = 0;
-      for (let row = 0; row < rows; row++) {
-        const s = long * (row / (rows - 1)) ** 1.25;
-        const turn = max(.15, curl * (1 - exp(-s / bend)) + .55 * wide * noise(along / 1.3, s / 1.1, own + 5)), d = s - before;
+      for (let row = 0; row < deep; row++) {
+        const s = long * (row / (deep - 1)) ** 1.25;
+        const turn = max(.15, curl * (1 - exp(-s / bend)) + .3 * wide * noise(along / 2.1, s / 1.7, own + 5)), d = s - before;
         before = s;
         x += d * cos(turn);
         h = max(.03, h + d * sin(turn));
-        const lift = h + .05 + .16 * wide * row / rows * (1 + noise(along / .8, s / .7, own + 8));
+        const lift = h + .04 + .2 * wide * row / deep * (1 + noise(along / 1.4, s / 1.2, own + 8));
         q.copy(p).addScaledVector(way, .001 * x).addScaledVector(n, .001 * lift);
         position.push(q.x, q.y, q.z);
-        const nx = -sin(turn), nh = cos(turn);
-        q.copy(way).multiplyScalar(nx).addScaledVector(n, nh).normalize();
-        normal.push(q.x, q.y, q.z);
-        const end = row / (rows - 1), light = .93 + .1 * noise(along / .7, s / .8, own + 2);
-        tint.push(light, light * (1 - .02 * end), light * (1 - .05 * end), min(1, loose * 1.6) * (row ? .62 + .25 * end : .12));
+        normal.push(n.x, n.y, n.z);
+        const end = row / (deep - 1);
+        tint.push(1, 1 - .02 * end, 1 - .05 * end, min(1, loose * 1.6) * (row ? 1 : .25));
+        sheets.push(along + 40 * (number % 97), s, end);
         anchors.push(from);
       }
-      if (last !== null) for (let row = 0; row + 1 < rows; row++) {
+      if (last !== null) for (let row = 0; row + 1 < deep; row++) {
         const a = last + row, b = start + row;
         faces.push(a, b, a + 1, b, b + 1, a + 1);
       }
@@ -132,11 +152,19 @@ export function flakes(body, surface, holes, { step = .7, rows = 6, color, movin
   });
   geometry.setIndex(faces);
   geometry.setAttribute('position', new BufferAttribute(Float32Array.from(position), 3));
-  geometry.setAttribute('normal', new BufferAttribute(Float32Array.from(normal), 3));
   geometry.setAttribute('color', new BufferAttribute(Uint8Array.from(tint, x => round(255 * max(0, min(1, x)))), 4, true));
+  geometry.setAttribute('sheet', new BufferAttribute(Float32Array.from(sheets), 3));
   geometry.setAttribute('skinIndex', new BufferAttribute(joints, 4));
   geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4));
+  // Light enters a sheet a few cells thick from both sides, so it is lit much like the skin below.
   geometry.computeVertexNormals();
+  const own = geometry.attributes.normal;
+  for (let i = 0; i < total; i++) {
+    n.fromArray(normal, 3 * i);
+    p.fromBufferAttribute(own, i);
+    p.multiplyScalar(p.dot(n) < 0 ? -.3 : .3).addScaledVector(n, .7).normalize();
+    own.setXYZ(i, p.x, p.y, p.z);
+  }
   // Only the expressions that move one of these places.
   const used = [], targets = [];
   for (const [name, m] of Object.entries(body.morphTargetDictionary ?? {})) {
@@ -157,7 +185,12 @@ export function flakes(body, surface, holes, { step = .7, rows = 6, color, movin
   }
   if (used.length) geometry.morphAttributes.position = targets;
   geometry.morphTargetsRelative = true;
-  const material = new MeshStandardMaterial({ name: 'Skin_flakes', color, vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, roughness: .62 });
+  const material = new MeshStandardMaterial({ name: 'Skin_flakes', color, vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, roughness: .55 });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute vec3 sheet; varying vec3 vSheet;\n' + shader.vertexShader.replace('#include <begin_vertex>', 'vSheet = sheet;\n#include <begin_vertex>');
+    shader.fragmentShader = crumpled + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + crumple).replace('#include <normal_fragment_maps>', 'normal = normalize(vNormal);\n#include <normal_fragment_maps>');
+  };
+  material.customProgramCacheKey = () => 'flakes';
   const mesh = new SkinnedMesh(geometry, material);
   mesh.name = body.name.slice(0, 4) + '_flakes';
   mesh.morphTargetInfluences = used.map(() => 0);
