@@ -628,9 +628,10 @@ function layered(context) {
     metal.add(new SphereGeometry(1.35, 12, 8), frameOf(at), at);
   }
   const long = add('clip', { length: 510, load: 8, deep: 2.9 });
-  const { place, at } = hang(field, long, { width: 12.6, from: 3.8, to: 16.6, back: () => 1.1 });
-  const put = shape => metal.add(shape.translate(0, -10.2, 0), place, at);
-  metal.add(wire(t => point(1.7 * Math.cos(t), 1.7 * Math.sin(t), 0), .5, 20, 6).rotateY(tau / 4).translate(0, -1, 0), place, at);
+  const { place, at } = hang(field, long, { width: 12.6, from: 6, to: 18.8, back: () => 1.1 });
+  const put = shape => metal.add(shape.translate(0, -12.4, 0), place, at);
+  // Wide enough for the links of this chain.
+  bail(shape => metal.add(shape.scale(1.3, 1.3, 1.3), place, at));
   put(wire(t => point(.95 * Math.cos(t), .95 * Math.sin(t), 0), .6, 16, 6).translate(0, 7.2, 0));
   // A struck coin with a raised rim and a sunburst.
   put(spun(facets([[0, -.55], [6.25, -.55], [6.4, -.4], [6.4, .5], [6.27, .64], [5.72, .64], [5.5, .25], [0, .25]]), 48));
@@ -840,7 +841,7 @@ function loosen(figure, socket, meshes) {
       });
       pendant = { node: steps, pivot, down: middle.clone().normalize(), length: middle.length(), points, damping: .3 };
     }
-    return { nodes, closed: true, length: path.length, load: path.load ? [{ node: steps, mass: path.load }] : [], pendant, room: .001 * (path.rise + .3) };
+    return { nodes, closed: true, length: path.length, load: path.load ? [{ node: steps, mass: path.load, slide: { from: 2, to: nodes.length - 2 } }] : [], pendant, room: .001 * (path.rise + .3) };
   });
   return { pieces, strands };
 }

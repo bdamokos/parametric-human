@@ -10,10 +10,10 @@ import { accessorySuite, everybody, poses } from './support/catalog.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-// Posts and the wire of the hook pass through the lobe by design.
+// Posts, the holes they go into and the wire of the hook pass through the lobe by design.
 const pierced = { hoop_large: 'post', huggie: 'post', pearl_drop: 'hook', ear_climber: 'post' };
 accessorySuite([
-  ...Object.entries(pierced).map(([id, name]) => ({ id, touch: new RegExp('_' + name + '$') })),
+  ...Object.entries(pierced).map(([id, name]) => ({ id, touch: new RegExp('_(' + name + '|hole)$') })),
   { id: 'ear_cuff' },
 ]);
 

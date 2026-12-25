@@ -63,6 +63,32 @@ test('a prop carries a chain over an edge of a table, with something at its end'
   assert.ok(new Vector3(0, -1, 0).transformDirection(tag.matrixWorld).angleTo(down) < .02);
 });
 
+test('a pendant slides to the lowest point of its chain, and stops at a clasp', () => {
+  const make = (to = 27) => {
+    const anchor = new Object3D(), solver = createHangingSolver(), tag = new Object3D();
+    anchor.add(tag);
+    const rest = Array.from({ length: 30 }, (_, i) => [.1 * Math.sin(Math.PI * i / 29), -.007 * i, 0]), at = rest[8];
+    const chain = solver.add({ kind: 'chain', anchor, rest, held: [{ node: 0 }, { node: 29, at: [.08, 0, 0] }], load: [{ node: 8, mass: 6, slide: { from: 2, to } }] });
+    solver.add({ anchor, parent: chain, node: 8, target: tag, pivot: at, length: .01 });
+    return { anchor, solver, chain, tag, at: new Vector3().fromArray(at) };
+  };
+  const { anchor, solver, chain, tag, at } = make();
+  solver.settle();
+  const [u] = chain.body.beads, lowest = () => Math.min(...Array.from({ length: 30 }, (_, i) => node(chain, i).y));
+  assert.ok(u > 10 && u < 20, 'from node 8 to ' + u);
+  assert.ok(tag.localToWorld(at.clone()).y < lowest() + .002, 'it hangs at the bottom');
+  // Tilted the other way in motion, it gets where a rest there puts it.
+  anchor.rotation.z = -.9;
+  for (let i = 0; i < 900; i++) solver.update(1 / 60);
+  const [moved] = chain.body.beads;
+  assert.ok(tag.localToWorld(at.clone()).y < lowest() + .002);
+  solver.settle();
+  assert.ok(Math.abs(moved - chain.body.beads[0]) < 1.5, moved + ' and ' + chain.body.beads[0]);
+  const short = make(10);
+  short.solver.settle();
+  assert.deepEqual(short.chain.body.beads, [10]);
+});
+
 test('a chain swings the same at 30, 60 and 144 frames a second, and goes on from a saved state', () => {
   const make = () => {
     const anchor = new Object3D(), solver = createHangingSolver();
