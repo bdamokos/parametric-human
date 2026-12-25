@@ -157,11 +157,37 @@ test('a hand lies on a headscarf and in front of a scarf', { skip: !folder && 's
   assert.ok(throat.reached && !hidden.length, `behind the scarf: ${hidden.map(bone => bone.name).join(', ')}`);
 });
 
+// Glasses stood still while a finger pushed at them, and a pulled collar let
+// the fingers slide off it.
+test('glasses and a pinched collar go with the fingers and come back', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), layered), touch = createTouch(human);
+  t.after(() => human.dispose());
+  for (const [name, asked, material, way] of [
+    ['glasses', { place: 'glasses', path: [[0, 0], [0, .005]], cycles: .5, period: 1.2 }, /glasses/, .005],
+    ['collar', { place: 'collar', using: 'pinch', path: [[0, 0], [0, -.016]], cycles: .5, period: 1.2 }, /outerwear/, .016],
+  ]) {
+    const plan = touch.plan(asked, { pose: {} }), [track] = plan.tracks, meshes = human.lod[0].filter(mesh => material.test(mesh.material.name));
+    const at = time => {
+      human.setPose(JSON.parse(JSON.stringify(plan.pose(time))));
+      human.root.updateMatrixWorld(true);
+      return { tip: human.bones.index_03_r.getWorldPosition(new Vector3()), points: meshes.flatMap(mesh => Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld))) };
+    };
+    const [before, touched, moved, after] = [0, track.contact, track.release, plan.duration].map(at);
+    const near = touched.points.map((p, i) => ({ i, d: p.distanceTo(touched.tip) })).sort((a, b) => a.d - b.d).slice(0, 20).map(({ i }) => moved.points[i].distanceTo(touched.points[i])).sort((a, b) => a - b), hand = moved.tip.distanceTo(touched.tip);
+    t.diagnostic(`${name}: the finger goes ${(hand * 1e3).toFixed(1)} mm and what it holds ${(near[10] * 1e3).toFixed(1)} mm`);
+    assert.ok(hand > .7 * way, `${name}: the finger only goes ${hand} m`);
+    assert.ok(Math.abs(near[10] - hand) < .25 * way, `${name}: the finger goes ${hand} m and what it holds ${near[10]} m`);
+    assert.ok(after.points.every((p, i) => p.distanceTo(before.points[i]) < 1e-5), `${name} does not come back`);
+  }
+});
+
 test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASES' }, async t => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft' }), touch = createTouch(human);
   t.after(() => human.dispose());
   const seen = new Map();
+  assert.throws(() => touch.resolve(touch.anchor('glasses', 'r'), 'r'), /no glasses/);
   for (const place of TOUCH_PLACES) {
+    if (place === 'glasses') continue;
     const { point, normal, bone } = touch.resolve(touch.anchor(place, 'r'), 'r'), at = point.clone().applyMatrix4(human.bones[bone].matrixWorld);
     assert.ok(Math.abs(normal.length() - 1) < 1e-6, place);
     for (const [other, p] of seen) assert.ok(at.distanceTo(p) > .012, `${place} is the same spot as ${other}`);
@@ -186,6 +212,8 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
   assert.ok(at(1.8999).distanceTo(at(1.9001)) < .001, 'the hand jumps where one touch takes over from another');
   assert.equal(createTouch(human), touch);
   assert.throws(() => touch.plan({ place: 'chin', holds: 2 }), /holds.*hold/);
+  // These gave a course without an end, or hands at NaN.
+  for (const wrong of [[], { place: 'chin', path: [] }, { place: 'chin', path: [[0, 0], [0, .01]], period: 0 }, { place: 'chin', hold: -1 }, { place: 'chin', offset: [.01] }]) assert.throws(() => touch.plan(wrong), RangeError, JSON.stringify(wrong));
   // A touch without a pose of its own goes on top of the one on show.
   human.setPose({ joints: { head: { yaw: 40 } } });
   const ahead = () => human.bones.head.getWorldDirection(new Vector3()), turned = ahead(), grips = JSON.stringify(TOUCH_GRIPS);
