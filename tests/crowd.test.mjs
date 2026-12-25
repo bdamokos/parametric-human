@@ -185,36 +185,52 @@ test('a full figure goes through a baked clip again with its things, without sol
   human.dispose();
 });
 
-// Catches a plate that stays behind on the figure's root.
-test('a chair, a rollator and a pram leave no part behind', () => {
+// Catches a plate that stays behind on the figure's root, and wheels that drag
+// the frame round with them.
+test('a chair, a rollator and a pram stay in one piece while their wheels turn', () => {
   const human = assembleHuman(syntheticHuman()), v = new Vector3(), w = new Vector3(), matrix = new Matrix4(), inThing = new Matrix4();
   for (const kind of ['wheelchair', 'rollator', 'pram']) {
-    const thing = createAid(kind), position = new Vector3(0, 0, .9), quaternion = new Quaternion(), names = [];
-    thing.traverse(({ name }) => { if (/^(fixed|caster)_(left|right)$/.test(name)) names.push(name); });
+    const thing = createAid(kind), position = new Vector3(0, 0, .9), quaternion = new Quaternion(), names = [], turning = [];
+    thing.traverse(part => {
+      if (/^(fixed|caster)_/.test(part.name)) turning.push(part);
+      if (/^(fixed|caster)_(left|right)$/.test(part.name)) names.push(part.name);
+    });
     assert.ok(names.length > 2);
     const roll = {
       duration: 1, frames: 8,
       pose(h, t) {
         nod.pose(h, t);
-        moveAid(thing, { position, quaternion: quaternion.setFromAxisAngle(w.set(0, 1, 0), .3 * Math.sin(2 * Math.PI * t)), wheels: Object.fromEntries(names.map(name => [name, { spin: 2 * Math.PI * t, steer: .4 * Math.sin(2 * Math.PI * t) }])) });
+        moveAid(thing, { position, quaternion: quaternion.setFromAxisAngle(w.set(0, 1, 0), .3 * Math.sin(2 * Math.PI * t)), wheels: Object.fromEntries(names.map(name => [name, { spin: 9.4 * t, steer: .4 * Math.sin(2 * Math.PI * t) }])) });
       },
     };
-    const { joints, levels: [level], clips: { roll: { data } } } = bakePerson(human, { levels: [{ triangles: 3500, texels: 256, reach: .03, samples: 1 }], clips: { roll }, things: [thing] });
-    const own = joints.indexOf('thing_0'), moved = matrix.set(...data.subarray(12 * own, 12 * own + 12), 0, 0, 0, 1);
-    // From the bake into the thing.
+    const { joints, levels: [level], clips: { roll: { data, frames, miss } } } = bakePerson(human, { levels: [{ triangles: 3500, texels: 256, reach: .03, samples: 1 }], clips: { roll }, things: [thing] });
+    const own = joints.indexOf('thing_0'), at = (j, f) => matrix.set(...data.subarray(12 * (joints.length * f + j), 12 * (joints.length * f + j) + 12), 0, 0, 0, 1);
+    // From the bake into the thing, whose frame has nothing that turns above the wheels.
     roll.pose(human, 0);
     thing.updateMatrixWorld(true);
-    inThing.copy(thing.matrixWorld).invert().multiply(moved);
-    const box = new Box3();
+    inThing.copy(thing.matrixWorld).invert().multiply(at(own, 0));
+    const top = Math.max(...turning.map(part => new Box3().setFromObject(part).max.y)), box = new Box3();
     thing.position.set(0, 0, 0);
     thing.quaternion.identity();
     box.setFromObject(thing).expandByScalar(.01);
+    // A turn that the clip doesn't finish must not flatten a wheel where the round closes.
+    for (let f = 0; f < frames; f++) joints.forEach((name, j) => { if (/^(thing|part)_/.test(name)) assert.ok(at(j, f).determinant() > .8, `${kind}: ${name} shrinks to ${matrix.determinant()} in frame ${f}`); });
+    let above = 0, off = 0;
     for (let i = 0; i < level.position.length / 3; i++) {
       v.fromArray(level.position, 3 * i);
       if (!box.containsPoint(w.copy(v).applyMatrix4(inThing))) continue;
       const shares = [0, 1, 2, 3].map(k => [joints[level.joints[4 * i + k]], level.weights[4 * i + k]]).filter(([, share]) => share);
       for (const [name] of shares) assert.match(name, /^(thing|part|free)_/, kind + ' hangs on ' + name);
+      if (w.y < top + .03) continue;
+      above++;
+      for (let f = 0; f < frames; f++) {
+        const moved = new Vector3();
+        for (let k = 0; k < 4; k++) if (level.weights[4 * i + k]) moved.addScaledVector(w.copy(v).applyMatrix4(at(level.joints[4 * i + k], f)), level.weights[4 * i + k] / 255);
+        off = Math.max(off, moved.distanceTo(w.copy(v).applyMatrix4(at(own, f))));
+      }
     }
+    assert.ok(above > 50 && off < .003, `${kind}: ${above} points, up to ${off} m off`);
+    assert.ok(miss[1] < .005, `${kind} is ${miss[1]} m off`);
     thing.userData.dispose();
   }
   human.dispose();
