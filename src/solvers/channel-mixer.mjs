@@ -115,9 +115,9 @@ function mixTurns(a, b, w) {
 // point. An explicit head pose switches head aim off, as in the pose bridge.
 function readAims({ gaze, eyes, joints = {} }) {
   if (gaze == null) return { eye: { weight: 0 }, head: { weight: 0 } };
-  const { target, headShare = 1, weight = eyes ? 0 : 1, headWeight = joints.head || joints.neck ? 0 : 1, headTarget = target, headOffset }
+  const { target, headShare = 1, weight = eyes ? 0 : 1, headWeight = joints.head || joints.neck ? 0 : 1, headTarget = target, headOffset, eyeOffset }
     = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
-  return { eye: { target: list(target), weight }, head: { target: list(headTarget), share: headShare, weight: headWeight, offset: headOffset } };
+  return { eye: { target: list(target), weight, offset: eyeOffset }, head: { target: list(headTarget), share: headShare, weight: headWeight, offset: headOffset } };
 }
 // Returns the new aim and how far the controls beside it have to move.
 function mixAim(below, above, w) {
@@ -134,6 +134,7 @@ function writeAims(pose, { eye, head }, eyes, steady, line) {
   if (eye.weight > 0 || head.weight > 0) {
     const target = eye.weight > 0 ? eye.target : head.target;
     pose.gaze = { target, weight: eye.weight, headWeight: head.weight, headShare: head.share ?? 1 };
+    if (eye.weight > 0 && eye.offset) pose.gaze.eyeOffset = eye.offset;
     if (head.weight > 0) {
       pose.gaze.headTarget = head.target;
       if (head.offset) pose.gaze.headOffset = head.offset;
@@ -208,8 +209,9 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       // The smile comes from the mood, so sentences in a row do not wear it down.
       const through = undertone && undertones.test(name) ? undertone * (mood[name] ?? 0) * (1 - clamp(value, 0, 1)) * (name === 'expr_smile_duchenne' ? 1 : 1 - round) : 0;
       if (!w) continue;
-      morphs[name] = adds ? below + w * value : mix(below, value + through, w);
-      if (!undertone) mood[name] = adds ? (mood[name] ?? 0) + w * value : mix(mood[name] ?? 0, value, w);
+      // Two blinks at once close the lids once.
+      morphs[name] = adds ? Math.min(1, below + w * value) : mix(below, value + through, w);
+      if (!undertone) mood[name] = adds ? Math.min(1, (mood[name] ?? 0) + w * value) : mix(mood[name] ?? 0, value, w);
     }
     const spoken = weight('tongue', 'mouth');
     if (spoken && (tongue || frame.tongue)) tongue = (adds ? addControls : mixControls)(tongue, frame.tongue, spoken);
@@ -262,7 +264,10 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       if (joints[name] || above[name]) joints[name] = (adds ? addControls : mixControls)(joints[name], above[name], w);
     }
 
-    if (g && adds) eyes = addControls(eyes, frame.eyes, g);
+    if (g && adds) {
+      eyes = addControls(eyes, frame.eyes, g);
+      if (aims.eye.weight && frame.eyes) aims.eye = { ...aims.eye, offset: addControls(aims.eye.offset, frame.eyes, g) };
+    }
     else if (g) {
       const { aim, controls } = mixAim(aims.eye, given.eye, g);
       aims.eye = aim;

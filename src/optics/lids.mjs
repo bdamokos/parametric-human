@@ -217,7 +217,8 @@ export function* fitLids(figure, shape, uniforms, tools) {
     });
   }
   yield;
-  const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression));
+  const hood = figure.years?.hood ?? 0;
+  const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression), hood);
 
   // Turn of each eye in the fitted frame, from the joints themselves, so any
   // gaze driver works.
@@ -254,11 +255,33 @@ export function* fitLids(figure, shape, uniforms, tools) {
         lod[0].push(strip);
       });
     }
-    if (find('brows')) {
-      arch = yield* fitBrows(find('brows'), body, meta.family, brow, dense, tools, figure.skin ?? undefined, bare);
+    const browCard = find('brows');
+    if (browCard) {
+      const laughAt = browCard.morphTargetDictionary?.expr_laugh;
+      if (laughAt !== undefined && browCard.geometry.morphAttributes.position?.[laughAt]) {
+        const source = browCard.geometry, own = browCard.geometry = shareGeometry(source);
+        const pos = source.attributes.position, delta = source.morphAttributes.position[laughAt].clone();
+        const sm = (x, a, b) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+        for (let i = 0; i < pos.count; i++) {
+          const e = pos.getX(i) > 0 ? 0 : 1, c = eyes[e].template;
+          const sx = (e ? -1 : 1) * (pos.getX(i) - c.x), y = pos.getY(i) - c.y, z = pos.getZ(i) - c.z;
+          const band = sm(y, .009, .014) * (1 - sm(y, .019, .025)) * sm(z, -.002, .004);
+          const outer = sm(sx, .005, .014) * (1 - sm(sx, .030, .038));
+          const inner = sm(sx, -.018, -.009) * (1 - sm(sx, -.001, .009));
+          const drop = band * ((1 - .65 * hood) * .0014 * outer + (.00035 + .00145 * hood) * inner);
+          if (drop) delta.setY(i, delta.getY(i) - drop);
+        }
+        own.morphAttributes = { ...source.morphAttributes, position: source.morphAttributes.position.with(laughAt, delta) };
+        release(() => {
+          if (browCard.geometry !== own) return;
+          browCard.geometry = source;
+          releaseShared(own, source);
+        });
+      }
+      arch = yield* fitBrows(browCard, body, meta.family, brow, dense, tools, figure.skin ?? undefined, bare);
       // Far away the card is the brow. The coarser skin may rise through it.
-      lod[1].push(find('brows'));
-      Object.assign(find('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
+      lod[1].push(browCard);
+      Object.assign(browCard.material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
     }
     yield;
     // Close up the hairs carry the brow and the card is the down between them.

@@ -53,7 +53,9 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
   const { legs } = stance, scale = (legs.thigh + legs.shank) / .86, stride = strideOf(stance), usual = settled(sampleStance(0, { seed, restlessness: 0, habit: stance.habit }).load);
   // Quite still, with the weight where it is wanted.
   const pose = (load, body) => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0, joints: joinBody({}, body, 1) } }).pose);
-  const plan = (use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'),
+  // A thigh that is raised by a step is in the way of a hand on the same hip.
+  const step = (stance.feet.left.y ?? 0) - (stance.feet.right.y ?? 0), straight = Math.abs(step) > .1 ? step > 0 ? 'right' : 'left' : null;
+  const plan = (use, k) => planHandUse(human, use, { side: { strap: () => strapSide(human), hip: () => straight, pocket: () => straight }[use]?.() ?? (chance(10 + k) < .3 ? 'left' : 'right'),
     manner: mannerOf(use, chance(30 + k)), height: chance(50 + k), pace: .8 + .5 * chance(40 + k), pose, scale });
   // Where the head goes meanwhile: to one side, then to the other.
   const look = k => { const to = chance(60 + k) < .5 ? -1 : 1; return { rest: chance(70 + k), look: [[to * (9 + 9 * chance(80 + k)), 1 + 5 * chance(90 + k)], [-to * (4 + 9 * chance(100 + k)), 5 * chance(110 + k) - 2]] }; };

@@ -39,9 +39,9 @@ function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1) {
   return {
     ...tempo, phase, pulsePhase, inflation, pulse,
     abdomen: .008 * depth * (1 - upper) * inflation,
-    chest: .0085 * depth * upper * ribs,
+    chest: .0085 * depth * upper * ribs + .004 * unit(cue.laughPulse),
     lift: .0085 * depth * upper * ribs,
-    jolt: .006 * unit(cue.laughPulse),
+    jolt: .012 * unit(cue.laughPulse),
   };
 }
 
