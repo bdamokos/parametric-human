@@ -79,7 +79,8 @@ export function* nailEdges(body, seats) {
 // round lip that lies on the plate, highest at the cuticle and gone at the
 // corners of the free edge. A nail whose joint carries more skin than its own
 // digit brings `own`, which lists the vertices of that digit, and a bed whose skin
-// has to move further than that of a finger says how far it can `give`.
+// has to move further than that of a finger says how far it can `give`. With `even`,
+// the skin so far round the nail loses the rucks of a nail that a body has modelled in it.
 export function* seatNails(mesh, nails) {
   if (!nails) return;
   const { index, attributes: { position, normal, skinIndex, skinWeight } } = mesh.geometry, joints = plain(skinIndex), weights = plain(skinWeight), step = skinIndex.itemSize, corners = plain(index), points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
@@ -113,7 +114,18 @@ export function* seatNails(mesh, nails) {
     for (const i of skin) {
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
       const x = p.dot(bed.x), y = p.dot(bed.y), z = p.dot(bed.z), out = outside(x, y);
-      if (out < 5 && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 8) near.set(i, { x, y, z, out, up: q.fromBufferAttribute(normal, i).transformDirection(toHand).dot(bed.z), dx: 0, dy: 0 });
+      if (out < (bed.even ?? 5) && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 8) near.set(i, { x, y, z, out, from: [x, y, z], up: q.fromBufferAttribute(normal, i).transformDirection(toHand).dot(bed.z), dx: 0, dy: 0 });
+    }
+    if (bed.even) {
+      for (const at of near.values()) {
+        at.to = [at.x, at.y, at.z];
+        at.soft = (1 - smooth(.55 * bed.even, bed.even, at.out)) * (1 - smooth(rim(1) - 3, rim(1), at.y)) * smooth(-6, -2.5, at.z - over(0, bed.base));
+      }
+      yield* soften(near, plain(index), place, 40, .5);
+      for (const at of near.values()) {
+        [at.x, at.y, at.z] = at.to;
+        at.out = outside(at.x, at.y);
+      }
     }
     // Lay the vertices nearest to the outline on it, so that the lip ends in
     // one clean line. Vertices along a seam of the texture move together. Those
@@ -168,7 +180,7 @@ export function* seatNails(mesh, nails) {
     yield;
     yield* soften(near, plain(index), place);
     yield;
-    for (const [i, { x, y, z, to }] of near) {
+    for (const [i, { from: [x, y, z], to }] of near) {
       const dx = to[0] - x, dy = to[1] - y, move = to[2] - z;
       if (abs(move) + abs(dx) + abs(dy) < 1e-3) continue;
       p.set(0, 0, 0).addScaledVector(bed.x, dx).addScaledVector(bed.y, dy).addScaledVector(bed.z, move);
@@ -188,7 +200,7 @@ export function* seatNails(mesh, nails) {
 
 // Even out the skin round the corners of a nail, where it turns over into the
 // sides of the finger.
-function* soften(near, corners, place) {
+function* soften(near, corners, place, passes = 16, swell = -.62) {
   const spots = new Map(), of = new Map();
   for (const [i, at] of near) {
     const key = place(i);
@@ -214,9 +226,9 @@ function* soften(near, corners, place) {
     const pull = [...spot.round].map(other => [other, 1 / max(.05, Math.hypot(...other.to.map((v, k) => v - spot.to[k])))]), sum = pull.reduce((all, [, w]) => all + w, 0);
     spot.round = pull.map(([other, w]) => [other, w / sum]);
   }
-  for (let pass = 0; pass < 16; pass++) {
+  for (let pass = 0; pass < passes; pass++) {
     // Every second pass swells what the one before has shrunk (Taubin 1995).
-    const share = pass % 2 ? -.62 : .6, next = moving.map(({ to, soft, round }) => {
+    const share = pass % 2 ? swell : .6, next = moving.map(({ to, soft, round }) => {
       const mean = [0, 0, 0];
       for (const [{ to }, w] of round) for (let k = 0; k < 3; k++) mean[k] += w * to[k];
       return mean.map((v, k) => to[k] + share * soft * (v - to[k]));

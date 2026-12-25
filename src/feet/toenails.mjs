@@ -28,7 +28,8 @@ const WIDE = [.72, .7, .7, .7, .66], BASE = [16.3, 9.6, 8.8, 8, 7], EDGE = [2.6,
 const CUT = { arc: .2, corner: .16, short: 1.3, bow: .1, round: .16, arch: .5, lift: .15 };
 // Half a nail in the units of its bed, so that folds and edges are as fine as the nail.
 const HALF = 5;
-const PLANE = (u, v) => [1, u, v, u * u, u * v, v * v];
+// Level from side to side: the skin comes up to a nail that lies on a crooked toe.
+const PLANE = (u, v) => [1, v, u * u, v * v];
 
 // Points spread over triangles, about one for every square of `apart`, as [x, y, z, way up].
 function spread(points, faces, apart) {
@@ -78,10 +79,10 @@ function bedsOf(geometry) {
         const [low, high] = [max(...rings.map(ring => min(...ring))), min(...rings.map(ring => max(...ring)))];
         [middle, wide] = [(low + high) / 2, high - low];
         if (pass === 3) break;
-        // The slope of the back of the toe under the nail, mostly along it: a nail hardly turns to the side.
+        // The slope of the back of the toe under the nail, along it only: a nail lies level from side to side.
         const under = spread(local, faces, 1.5).filter(([px, py, , up]) => up > .3 && abs(px - middle) < .3 * wide && py < end - EDGE[k] && py > end - BASE[k]);
-        const mean = [0, 1, 2].map(j => under.reduce((sum, v) => sum + v[j], 0) / under.length), slope = j => under.reduce((sum, v) => sum + (v[j] - mean[j]) * (v[2] - mean[2]), 0) / under.reduce((sum, v) => sum + (v[j] - mean[j]) ** 2, 0);
-        z.addScaledVector(x, -.4 * slope(0) / (1 + pass)).addScaledVector(y, -slope(1)).normalize();
+        const mean = [0, 1, 2].map(j => under.reduce((sum, v) => sum + v[j], 0) / under.length), slope = under.reduce((sum, v) => sum + (v[1] - mean[1]) * (v[2] - mean[2]), 0) / under.reduce((sum, v) => sum + (v[1] - mean[1]) ** 2, 0);
+        z.addScaledVector(y, -slope).normalize();
         // The end of a bent toe looks far down, its nail less so.
         z.y = max(z.y, .88);
         z.normalize();
@@ -129,7 +130,7 @@ export function toenailSeats(mesh, points = fittedPositions(mesh)) {
     const frame = { centre: 0, half: HALF, base: back + bed.base * k, edge: back + bed.edge * k };
     const skin = spread(faces.flat(), faces.map((_, i) => [3 * i, 3 * i + 1, 3 * i + 2]), .8);
     const joint = skeleton.bones.findIndex(bone => bone.name === 'ball_' + (bed.side > 0 ? 'l' : 'r'));
-    const seat = { bed: { digit: TOES[bed.toe], cut: CUT, give: 3.2, joint: { p: at, hinge: { index: joint } }, x, y, z, ...frame, tip: max(...[...places.values()].map(v => v.y)), ...layBed(skin, frame, PLANE) },
+    const seat = { bed: { digit: TOES[bed.toe], cut: CUT, give: 3.2, even: 8, joint: { p: at, hinge: { index: joint } }, x, y, z, ...frame, tip: max(...[...places.values()].map(v => v.y)), ...layBed(skin, frame, PLANE) },
       unit, toHand: toBind, back: toBind.clone().invert(), toe: bed.toe };
     // Points that finer levels put between those of the base belong to the toe of both their ends.
     seat.own = ({ attributes: { position }, userData: { sourceVertexCount: first = position.count, sourceEdges = [] } }) => {
