@@ -17,7 +17,7 @@ const GAP = .35;
 
 export const MATERIALS = Object.freeze({
   steel: { color: '#c9ccd0', look: { metalness: 1, roughness: .16 } },
-  wood: { color: '#4a2a18', look: { metalness: 0, roughness: .42, specularIntensity: .6 } },
+  wood: { color: '#2e160b', look: { metalness: 0, roughness: .48, specularIntensity: .35 } },
   silicone: { color: '#1b1b1d', look: { metalness: 0, roughness: .6, specularIntensity: .7 } },
 });
 
@@ -333,10 +333,10 @@ function grain(size = 256) {
   const data = new Uint8Array(4 * size * size), wave = (a, b, c) => sin(3 * a + 1.3) * b + sin(5 * a + 4.1) * c;
   const spot = (x, y) => (v => v - Math.floor(v))(sin(x * 127.1 + y * 311.7) * 43758.5453);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = 2 * i / size - 1.28, y = 2 * j / size - .8, angle = Math.atan2(y, x), r = hypot(x, 1.12 * y) * (1 + wave(angle, .03, .018));
+    const x = 2 * i / size - 1.72, y = 2 * j / size - .5, angle = Math.atan2(y, x), r = hypot(x, 1.12 * y) * (1 + wave(angle, .03, .018));
     const year = 8.5 * r + .35 * sin(4.7 * r), part = year - Math.floor(year), late = smoothstep(part, .35, .92) * (1 - smoothstep(part, .94, 1));
     const ray = .06 * smoothstep(sin(74 * angle + 2 * sin(9 * angle)), .75, 1), pore = spot(i >> 1, j >> 1) > .93 && part < .4 ? .2 : 0;
-    const light = 1 - .55 * late * (.75 + .25 * sin(2.3 * Math.floor(year))) + ray - pore - .05 * spot(i, j);
+    const light = 1 - .42 * late * (.75 + .25 * sin(2.3 * Math.floor(year))) + ray - pore - .05 * spot(i, j);
     [1, .94, .86].forEach((tint, c) => { data[4 * (j * size + i) + c] = 255 * clamp(light * lerp(tint, 1, light), 0, 1); });
     data[4 * (j * size + i) + 3] = 255;
   }
@@ -387,6 +387,7 @@ function sew(mesh, skin, band, after) {
   mesh.geometry.setIndex(Array.from(array).filter((_, k) => !gone.has(k - k % 3)));
   // One strip closes the gap between the border of the skin and that of the band.
   band.faces = largest(band.faces);
+  const count = band.points.length;
   const ends = i => after.get(i) ?? skin.near.get(i), middle = points => points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length);
   const long = rings => rings.filter(ring => ring.length > 2).sort((a, b) => b.length - a.length), inner = long(borders(band.faces)).map(ring => ring.reverse());
   band.index = band.faces.flat();
@@ -416,6 +417,24 @@ function sew(mesh, skin, band, after) {
     band.normals.push(middle(ring.map(i => band.normals[i])).normalize());
     band.from.push(band.from[ring[0]]);
     ring.forEach((i, k) => band.index.push(i, ring[(k + 1) % ring.length], at));
+  }
+  settle(band, count);
+}
+
+// The light runs on across the join: normals of the band near the strip lean to those
+// of the skin, which stay as they are. The band has `count` points of its own.
+function settle({ points, normals, index }, count, reach = 7) {
+  const beside = points.map(() => new Set()), rank = points.map((_, i) => i < count ? Infinity : 0);
+  for (let f = 0; f < index.length; f += 3) for (let k = 0; k < 3; k++) {
+    beside[index[f + k]].add(index[f + (k + 1) % 3]);
+    beside[index[f + (k + 1) % 3]].add(index[f + k]);
+  }
+  for (let queue = [...rank.keys()].filter(i => !rank[i]); queue.length;) queue = queue.flatMap(i => rank[i] >= reach ? [] : [...beside[i]].filter(j => rank[j] === Infinity && (rank[j] = rank[i] + 1)));
+  const soft = [...rank.keys()].filter(i => rank[i] && rank[i] <= reach);
+  for (let pass = 0; pass < 12; pass++) for (const i of soft) {
+    const n = new Vector3();
+    for (const j of beside[i]) n.add(normals[j]);
+    normals[i] = normals[i].clone().lerp(n.normalize(), .6 * (1 - (rank[i] - 1) / reach)).normalize();
   }
 }
 

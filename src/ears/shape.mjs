@@ -127,7 +127,7 @@ export function earField(v, { back, out, head }) {
       const a = -v.lobe, low = 1 - smoothstep(y, -1, 14);
       dy += a * own * (1 - smoothstep(y, -2, 17)) * 4.6 * smoothstep(-z, -5, 8);
       // The edge above it runs down to that in one soft curve.
-      dz += a * own * 1.6 * bell(y - 16, 5) * smoothstep(-z, 3, 9);
+      dz += a * own * 1.5 * bell(y - 15, 7) * smoothstep(-z, 3, 9);
       dx -= a * low * lobe * 1.6 * smoothstep(z, -4, 5);
       const under = a * bell(y + 3, 4.5) * bell(z - 7, 5);
       dx += 2.4 * under * (1 - smoothstep(x, -9, -2));
@@ -137,7 +137,7 @@ export function earField(v, { back, out, head }) {
       // A free lobe is drawn down and gets fuller, and its front corner goes up, for a
       // narrow notch before the cheek.
       const a = v.lobe, soft = belongs(over, y, z, -1, 4) * (1 - smoothstep(y, -2, 17));
-      dy += a * soft * (3.6 * smoothstep(z, 1, 6) - 5.4 * bell(max(0, abs(z + 4.6) - 2.4), 3.4));
+      dy += a * soft * (3.2 * smoothstep(z, -.5, 5) - 4.6 * bell(max(0, abs(z + 6.6) - 3.6), 2.8));
       dz -= a * belongs(over, y, z, -1, 4) * 2.8 * bell(y - 6, 4.5) * smoothstep(-z, 1, 8);
     }
     const made = v.hole ? 1 : 0;
