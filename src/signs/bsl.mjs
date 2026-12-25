@@ -26,7 +26,6 @@ const shapes = {
   curve: { fingers: 'closed', index: 'round', thumb: 'round' },
   clasp: { fingers: 'closed', index: { mcp: 48, pip: 52, dip: 28 }, thumb: 'round' },
   ring: { fingers: { mcp: 14, pip: 20, dip: 8 }, spread: 'natural', index: 'ring', thumb: 'opposed', contacts: [{ a: 'thumb.tip', b: 'index.tip', slide: .5, face: .4 }] },
-  bent: { fingers: { bend: 'straight', mcp: 24 }, spread: 'together', thumb: 'beside' },
 };
 
 // The base hand, ready for a fingertip, for the palm and on edge.
@@ -59,11 +58,11 @@ const letters = {
   O: { weak: vowels, strong: tip('ring.tip') },
   P: { weak: upright, strong: { shape: 'ring', place: 'index.tip', patch: 'index.distal.back', along: [-.6, .75, .25], palm: [-.7, -.6, .3], slide: 1, turn: 14 } },
   Q: { weak: { shape: 'ring', space: [.03, 0, .25], along: [-.6, .75, .2], palm: [-.75, -.6, 0] },
-    strong: { shape: 'hang', place: 'thumb.distal.radial', patch: 'index.middle.pad', along: [-.35, .85, .35], palm: [-.7, -.6, .2], turn: 14 } },
+    strong: { shape: 'hang', place: 'thumb.distal.radial', patch: 'index.distal.pad', along: [-.35, .85, .35], palm: [-.7, -.6, .2], turn: 14 } },
   R: { weak: palm, strong: { shape: 'hook', place: 'palm@.55,0', patch: 'index.middle.ulnar', along: [-.62, .6, .5], palm: [-.6, -.8, .1], turn: 18 } },
   S: { weak: { ...palm, shape: 'offer' },
     strong: { shape: 'little', place: 'pinky.distal.pad', patch: 'pinky.middle.pad', along: [-.5, .75, .4], palm: [0, -1, .1], turn: 18 } },
-  T: { weak: palm, strong: { shape: 'point', place: 'palm@.3,-1.15', patch: 'index.tip', along: [-.5, .75, .45], palm: [-.6, -.65, .4], turn: 18 } },
+  T: { weak: palm, strong: { shape: 'point', place: 'palm@.6,-1.1', patch: 'index.tip', along: [-.5, .8, .3], palm: [-.6, -.65, .4], turn: 18 } },
   U: { weak: vowels, strong: tip('pinky.tip') },
   V: { weak: palm, strong: { shape: 'fork', place: 'palm@.62,-.05', patch: 'middle.middle.pad', lie: ['index', 'middle'].map(digit => ({ patch: digit + '.distal.pad', weight: 2 })), along: [-.62, .6, .5], turn: 14 } },
   W: { weak: { shape: 'fan', space: [.03, -.05, .25], along: [-.55, .8, .25], palm: [-.8, -.55, 0] },
@@ -72,8 +71,8 @@ const letters = {
     strong: { shape: 'point', place: 'index.middle.radial', patch: 'index.middle.ulnar', along: [-.55, .8, .25], palm: [-.8, -.55, 0], turn: 14 } },
   Y: { weak: { shape: 'corner', space: [.03, -.03, .26], along: [.05, 1, .15], palm: [-.8, 0, .6] },
     strong: { shape: 'point', place: 'palm@.8,1.1', patch: 'index.distal.pad', along: [-.3, .95, .2], palm: [-.2, -.1, 1], turn: 18 } },
-  Z: { weak: { shape: 'flat', space: [.03, -.03, .25], along: [.05, 1, .15], palm: [-1, .05, 0] },
-    strong: { shape: 'bent', place: 'palm', patch: 'middle.tip', lie: [{ patch: 'index.tip', weight: .6 }, { patch: 'ring.tip', weight: .6 }], along: [-1, .1, .1], palm: [0, -1, .1], turn: 14 } },
+  Z: { weak: { shape: 'flat', space: [.03, -.06, .25], along: [.05, 1, .15], palm: [-.92, -.1, .35] },
+    strong: { shape: 'flat', place: 'palm', patch: 'middle.tip', lie: [{ patch: 'index.tip', weight: .6 }, { patch: 'ring.tip', weight: .6 }], along: [-.95, 0, -.3], palm: [-.2, -.4, -.9], turn: 14 } },
 };
 
 export default {

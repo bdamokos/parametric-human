@@ -25,7 +25,7 @@ const span = (a, b) => a.reduce((most, value, i) => Math.max(most, Math.abs(valu
 
 // From a finished handshape to one with every digit free, by steps that never
 // pass through each other.
-function opening(skin, closed, { lead, press, brief }) {
+function opening(skin, closed, { lead, press, brief }, fists) {
   const { model } = skin, way = [pressed(closed, press)], values = Float64Array.from(closed);
   // The fingers let go of each other once the thumb is off them.
   let held = 1;
@@ -49,12 +49,13 @@ function opening(skin, closed, { lead, press, brief }) {
   const thumb = spot => ({ digit, control }) => digit === 'thumb' && control in spot ? spot[control] * DEG : undefined;
   const last = lead && !lead.includes('thumb');
   if (last) {
-    go(thumb(brief ? { abduct: 38, flex: 2, mcp: 12, ip: 12 } : { abduct: 42, flex: -16, mcp: 0, ip: 0 }), 24, 1);
+    go(thumb(brief ? { abduct: 38, flex: 12, mcp: 12, ip: 12 } : { abduct: 42, flex: -16, mcp: 0, ip: 0 }), 24, 1);
   }
-  const free = thumb(brief ? { abduct: 32, flex: 0, mcp: 10, ip: 10 } : { abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
-  // Beside fingers that stand up, closed ones stay closed on a brief way.
+  const free = thumb(brief ? { abduct: 34, flex: 14, mcp: 10, ip: 10 } : { abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
+  // On a brief way, fingers stay closed that are closed in both shapes, and so do
+  // closed ones beside fingers that stand up.
   const bends = model.angles.filter(({ digit, control }) => digit !== 'thumb' && control === 'pip'), up = brief && bends.some(({ index }) => closed[index] < .8);
-  const stay = new Set(up ? bends.filter(({ index }) => closed[index] > 1.5).map(({ digit }) => digit) : []);
+  const stay = new Set([...fists, ...up ? bends.filter(({ index }) => closed[index] > 1.5).map(({ digit }) => digit) : []]);
   go((a, now) => {
     if (a.digit === 'thumb') return free(a);
     if (stay.has(a.digit)) return undefined;
@@ -90,29 +91,32 @@ function lifted(skin, one, two) {
 // A handshape that was solved before brings its `values`.
 const finished = (skeleton, side, shape) => shape.values ?? planHandshape(skeleton, side, shape).values;
 const known = new WeakMap();
-function wayOut(skeleton, side, shape) {
+function wayOut(skeleton, side, shape, fists) {
   const model = handModel(skeleton, side), key = readHandshape(shape);
   // A hand that holds nothing is open already.
   if (!key.contacts && !key.press && !key.lead) return [pressed(finished(skeleton, side, shape))];
   if (!known.has(model)) known.set(model, new WeakMap());
   const ways = known.get(model);
-  if (!ways.has(key)) ways.set(key, opening(handSkin(skeleton, side), finished(skeleton, side, shape), key));
-  return ways.get(key);
+  if (!ways.has(key)) ways.set(key, new Map());
+  const outs = ways.get(key), name = fists.join();
+  if (!outs.has(name)) outs.set(name, opening(handSkin(skeleton, side), finished(skeleton, side, shape), key, fists));
+  return outs.get(name);
 }
 
 // `from` and `to` are names of handshapes or handshapes. `at(u)` gives the
 // joint angles for u from 0 to 1, `apply(u)` poses the hand. `length` is how far
-// the busiest joint turns on the way, in radians. A `brief` way first tries to
+// the busiest joint turns on the way, in radians, sideways swings counted more. A `brief` way first tries to
 // pass with no more than a lift of the thumb.
 export function planHandTransition(skeleton, side, from, to, { brief = false } = {}) {
   const model = handModel(skeleton, side), skin = handSkin(skeleton, side), ends = [from, to].map(shape => pressed(finished(skeleton, side, shape), readHandshape(shape).press));
   let way = skin ? null : ends;
+  const fists = brief ? model.angles.filter(({ control, index }) => control === 'pip' && ends.every(end => end[index] > 1.5)).map(({ digit }) => digit) : [];
   // Most hands get from one to the other straight away. The rest open first, as
   // little as they need to.
   if (brief && !way) way = lifted(skin, ...ends);
   const parts = 12, part = (list, share) => list.slice(0, 1 + Math.round(share * (list.length - 1)));
   for (let k = 0; k <= parts && !way; k++) {
-    const [a, b] = k ? [from, to].map(shape => part(wayOut(skeleton, side, shape), k / parts)) : ends.map(end => [end]), one = a.at(-1), two = b.at(-1);
+    const [a, b] = k ? [from, to].map(shape => part(wayOut(skeleton, side, shape, fists), k / parts)) : ends.map(end => [end]), one = a.at(-1), two = b.at(-1);
     const steps = Math.max(2, Math.ceil(span(one, two) / (3 * DEG))), between = [];
     let free = true;
     for (let i = 1; i < steps && free; i++) {
@@ -122,9 +126,11 @@ export function planHandTransition(skeleton, side, from, to, { brief = false } =
     if (free) way = [...a, ...between, ...b.reverse()];
     else if (k === parts) way = [...a, ...b.reverse()];
   }
-  // Even steps along the way, with its corners rounded off.
+  // Even steps along the way, with its corners rounded off. A finger that swings
+  // sideways past its neighbour takes its time.
+  const weights = Array.from(ends[0], (_, i) => model.angles[i]?.control === 'spread' ? 2.5 : 1), turn = (a, b) => a.reduce((most, value, i) => max(most, weights[i] * Math.abs(value - b[i])), 0);
   const length = [0];
-  for (let i = 1; i < way.length; i++) length.push(length[i - 1] + Math.max(1e-9, span(way[i - 1], way[i])));
+  for (let i = 1; i < way.length; i++) length.push(length[i - 1] + Math.max(1e-9, turn(way[i - 1], way[i])));
   const along = distance => {
     let i = 1;
     while (i < way.length - 1 && length[i] < distance) i++;
