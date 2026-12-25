@@ -377,7 +377,7 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   // The cloth as it is drawn, flattened out: metres across from its middle and
   // up from the belt.
   const fine = refine(grid, detail.close ? 5 : 2), out = waysOf(fine), lack = flip(bridge(flip(bridge(fine.map((row, i) => row.map((p, j) => Math.max(0, above(suit, p, out[i][j], .009) + .002))), 2)), 2));
-  fine.forEach((row, i) => row.forEach((p, j) => p.addScaledVector(out[i][j], lack[i][j] * smoothstep(i / fine.length, 0, .06) * (1 - (2 * j / (row.length - 1) - 1) ** 8))));
+  fine.forEach((row, i) => row.forEach((p, j) => p.addScaledVector(out[i][j], lack[i][j] * smoothstep(i / fine.length, 0, .03) * (1 - smoothstep(Math.abs(2 * j / (row.length - 1) - 1), .45, .8)))));
   const flat = waysOf(fine), top = fine.length - 1, side = fine[0].length - 1, mid = side / 2, up = [0], over = fine.map(row => { const x = [0]; for (let j = 1; j <= side; j++) x.push(x[j - 1] + row[j].distanceTo(row[j - 1])); return x.map(d => x[mid] - d); });
   for (let i = 1; i <= top; i++) up.push(up[i - 1] + fine[i][mid].distanceTo(fine[i - 1][mid]));
   const knee = over.reduce((most, row, i) => row[0] > over[most][0] ? i : most, 0), collar = over[top][0], tallest = up[top], folds = [];
