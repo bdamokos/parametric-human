@@ -199,15 +199,21 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
-    const layers = body && (yield* layering(body, [...items, ...vessels]));
+    const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin));
     bald ??= body && hairTest(body, items, position, 'bald');
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
-      const picture = { value: null }, size = fine ? 512 : 256;
-      // Painted when the figure is first drawn.
-      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { value: layers.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
-        skinOwn: { get value() { return picture.value ??= layerTexture(layers, size, fine ? 1 : 1.8); } } });
-      cleanup.push(() => picture.value?.dispose());
+      const size = fine ? 512 : 256, parts = layers.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0));
+      // Painted when the figure is first drawn. The slopes have a scale of their own in each part.
+      let picture;
+      const painted = () => {
+        if (picture) return picture;
+        const { texture, slopes } = layerTexture(layers, size, fine ? 1 : 1.8);
+        slopes.forEach((slope, i) => { parts[i].w = slope; });
+        return picture = texture;
+      };
+      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { get value() { return painted() && parts; } }, skinOwn: { get value() { return painted(); } } });
+      cleanup.push(() => picture?.dispose());
     }
     // The body is closed, so its inside is never in view.
     material.side = FrontSide;
