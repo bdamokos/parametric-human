@@ -124,7 +124,7 @@ function measure(figure, body, arm, end) {
   }
   // A coat goes over a forearm cast, which is thickest beyond its upper rim.
   if (castWrists(figure.recipe).has('wrist_' + arm.side)) for (const s of sections) {
-    const wall = .012 * smoothstep(s.t, .02, .06);
+    const wall = .015 * smoothstep(s.t, .02, .06);
     s.r += wall; s.reach += wall;
   }
   // Run one smooth line through them, over the elbow as well.
