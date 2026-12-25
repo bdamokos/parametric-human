@@ -1,0 +1,118 @@
+// The seat of plain trousers and shorts. Cloth spans the valley between the
+// buttocks, and falls from their fullest line down the thigh instead of going into
+// the crease below them. As a hip bends, the cloth is drawn over the skin again.
+// The front does the same over a belly that hangs.
+import { MathUtils } from 'three';
+import { worldPoint } from '../math.mjs';
+import { hipBends } from '../shared/hip-bend.mjs';
+
+const { abs, max, min } = Math, { lerp, smoothstep } = MathUtils;
+const COLUMNS = 61, ROWS = 60, WIDE = .27, HIGH = .13, LOW = -.27;
+
+// The upper hull of a row of heights, as a height for each place. Places without one stay so.
+function hull(line) {
+  const out = Float64Array.from(line), kept = [];
+  for (let i = 0; i < line.length; i++) {
+    if (Number.isNaN(line[i])) continue;
+    while (kept.length > 1) {
+      const [a, b] = kept.slice(-2);
+      if ((line[b] - line[a]) * (i - a) > (line[i] - line[a]) * (b - a)) break;
+      kept.pop();
+    }
+    kept.push(i);
+  }
+  for (let k = 1; k < kept.length; k++) for (let i = kept[k - 1] + 1; i < kept[k]; i++) out[i] = lerp(line[kept[k - 1]], line[kept[k]], (i - kept[k - 1]) / (kept[k] - kept[k - 1]));
+  return out;
+}
+
+/**
+ * Let the back of `geometry` hang, or its front with `way` one. `inset` is the way to the nearest hem. Returns a
+ * part that draws it up for bent hips, with `update` and `afterPose(state)`.
+ */
+export function hangSeat(figure, geometry, inset, way = -1) {
+  const { position } = geometry.attributes, index = geometry.index.array, hip = worldPoint(figure.bones.thigh_l), size = figure.nativeHeight / 1.68;
+  const du = 2 * WIDE / (COLUMNS - 1), dv = (HIGH - LOW) / (ROWS - 1), count = position.count;
+  const u = i => (position.getX(i) / size + WIDE) / du, v = i => ((position.getY(i) - hip.y) / size - LOW) / dv, back = i => way * position.getZ(i);
+  // The cloth from behind: how far back it lies at each place of a grid.
+  const seen = new Float64Array(COLUMNS * ROWS).fill(NaN);
+  for (let f = 0; f < index.length; f += 3) {
+    const [a, b, c] = [index[f], index[f + 1], index[f + 2]], [ua, ub, uc, va, vb, vc] = [u(a), u(b), u(c), v(a), v(b), v(c)], det = (ub - ua) * (vc - va) - (uc - ua) * (vb - va);
+    if (abs(det) < 1e-9) continue;
+    for (let j = max(0, Math.ceil(min(va, vb, vc))); j <= min(ROWS - 1, max(va, vb, vc)); j++) for (let i = max(0, Math.ceil(min(ua, ub, uc))); i <= min(COLUMNS - 1, max(ua, ub, uc)); i++) {
+      const s = ((i - ua) * (vc - va) - (uc - ua) * (j - va)) / det, t = ((ub - ua) * (j - va) - (i - ua) * (vb - va)) / det, at = j * COLUMNS + i;
+      if (s < -1e-6 || t < -1e-6 || s + t > 1 + 1e-6) continue;
+      const d = back(a) + s * (back(b) - back(a)) + t * (back(c) - back(a));
+      if (!(seen[at] >= d)) seen[at] = d;
+    }
+  }
+  const middle = COLUMNS >> 1, level = v => (v - LOW) / dv;
+  // The legs part where the middle has no cloth at the back any more.
+  let fork = Math.round(level(-.02));
+  while (fork > 0 && !Number.isNaN(seen[(fork - 1) * COLUMNS + middle]) && seen[(fork - 1) * COLUMNS + middle] > way * hip.z + (way < 0 ? -.02 : .03)) fork--;
+  const over = Float64Array.from(seen);
+  // Down first, from the fullest line to where the leg goes on by itself.
+  const foot = max(0, fork - Math.round(.125 / dv)), top = Math.round(level(way < 0 ? .06 : .1));
+  for (let i = 0; i < COLUMNS; i++) {
+    const line = Array.from({ length: top - foot }, (_, k) => seen[(foot + k) * COLUMNS + i]), high = hull(line);
+    // A soft hint of the crease stays.
+    for (let k = 0; k < line.length; k++) if (!Number.isNaN(line[k])) over[(foot + k) * COLUMNS + i] = lerp(line[k], high[k], .93);
+  }
+  // Then across, from one side to the other. Where the legs part, each has its own.
+  for (let j = 0; j < ROWS; j++) {
+    const line = over.subarray(j * COLUMNS, (j + 1) * COLUMNS), across = hull(line), share = smoothstep(j, fork - .01 / dv, fork + .025 / dv) * (1 - smoothstep(j, level(.085), level(.13)));
+    for (let i = 0; i < COLUMNS; i++) if (!Number.isNaN(line[i])) line[i] = lerp(line[i], across[i], share);
+  }
+  let fill = over.map((d, at) => d - seen[at]);
+  for (let pass = 0; pass < 5; pass++) fill = fill.map((d, at) => {
+    if (Number.isNaN(d)) return d;
+    const i = at % COLUMNS, near = [i ? at - 1 : at, i < COLUMNS - 1 ? at + 1 : at, at - COLUMNS, at + COLUMNS].map(k => Number.isNaN(fill[k] ?? NaN) ? d : fill[k]);
+    return .4 * d + .15 * (near[0] + near[1] + near[2] + near[3]);
+  });
+  const read = (grid, a, b) => {
+    const i = min(a | 0, COLUMNS - 2), j = min(b | 0, ROWS - 2);
+    let sum = 0, all = 0;
+    for (const [k, w] of [[0, (1 - a + i) * (1 - b + j)], [1, (a - i) * (1 - b + j)], [COLUMNS, (1 - a + i) * (b - j)], [COLUMNS + 1, (a - i) * (b - j)]]) {
+      const value = grid[j * COLUMNS + i + k];
+      if (!Number.isNaN(value)) [sum, all] = [sum + w * value, all + w];
+    }
+    return all > .05 ? sum / all : NaN;
+  };
+  const ids = [], moves = [], sides = [];
+  for (let i = 0; i < count; i++) {
+    const a = u(i), b = v(i);
+    if (a < 0 || a > COLUMNS - 1 || b < 0 || b > ROWS - 1) continue;
+    const by = read(fill, a, b), deep = read(seen, a, b) - back(i);
+    if (!(by > 1e-4)) continue;
+    const share = by * (1 - smoothstep(deep, .012 * size, .055 * size)) * smoothstep(inset[i], .002, .03);
+    if (share > 1e-4) ids.push(i), moves.push(share), sides.push(smoothstep(position.getX(i), -.03, .03));
+  }
+  const rest = Float64Array.from(ids, i => position.getZ(i));
+  const settle = taut => {
+    ids.forEach((i, k) => position.setZ(i, rest[k] + way * moves[k] * (1 - taut(k))));
+    position.needsUpdate = true;
+  };
+  settle(() => 0);
+  geometry.computeVertexNormals();
+  const bends = hipBends(figure.skeleton);
+  let drawn = false;
+  const lay = taut => {
+    settle(taut);
+    const { normal } = geometry.attributes, before = normal.array.slice(), own = new Uint8Array(count);
+    for (const i of ids) own[i] = 1;
+    geometry.computeVertexNormals();
+    for (let i = 0; i < count; i++) if (!own[i]) for (let k = 3 * i; k < 3 * i + 3; k++) normal.array[k] = before[k];
+    normal.needsUpdate = true;
+  };
+  return {
+    update() {
+      if (drawn) lay(() => 0);
+      drawn = false;
+    },
+    afterPose() {
+      const { l, r } = bends(), [left, right] = [l, r].map(bend => smoothstep(bend, 15, 75));
+      if (!left && !right) return this.update();
+      drawn = true;
+      lay(k => lerp(right, left, sides[k]));
+    },
+  };
+}

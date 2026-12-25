@@ -3,7 +3,7 @@
 import { contract } from '../contract.mjs';
 import { finite } from '../math.mjs';
 import { shapeBodyFat } from './shape.mjs';
-import { followHips } from './hips.mjs';
+import { followHips as follow } from './hips.mjs';
 
 export const BODY_FAT = 'body_fat';
 const read = (value, ranges, field) => {
@@ -34,10 +34,11 @@ export function checkBodyFat({ bodyFat, glutes, skin }, adult) {
  * Shape a figure in its bind pose. `years` are the amounts of its age. Returns the
  * metadata with one more identity target, or null for the body of the base.
  */
-export function* applyBodyFat(parts, meta, identity, { bodyFat, glutes }, years, own) {
+export function* applyBodyFat(parts, meta, identity, { bodyFat, glutes, wardrobe }, years, own) {
   const fat = readBodyFat(bodyFat), seat = readGlutes(glutes), age = years?.skin ?? { seat: 0, arms: 0 };
   if (![...Object.values(fat), ...Object.values(seat)].some(Boolean) && age.seat < .02 && age.arms < .02) return null;
-  return yield* shapeBodyFat(parts, meta, identity, BODY_FAT, { fat, seat, age }, own);
+  return yield* shapeBodyFat(parts, meta, identity, BODY_FAT, { fat, seat, age, dressed: wardrobe?.length > 0 }, own);
 }
 
-export { followHips };
+/** What follows the pose of the hips: a part for `installed`, or null for a figure without its own buttocks. */
+export const followHips = (figure, own) => follow(figure, readGlutes(figure.recipe.glutes), figure.years?.skin ?? { seat: 0 }, own);

@@ -9,6 +9,7 @@ import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail
 import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
 import { FEET, applyFeet, checkFeet, installToenails, onToeEnds, toenailSeats } from './feet/index.mjs';
+import { CLOTHED } from './garment.mjs';
 import { ownPoints } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
@@ -285,6 +286,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const frame = expressionFrame(entry);
     return mouth ? mouth.pose(frame, entry.tongue) : frame;
   };
+  // For whoever turns the joints after a pose, as between two clips.
+  figure.followJoints = () => { for (const hook of installed) hook.posed?.(); };
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
     refinement?.update();
@@ -319,7 +322,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const shod = [r.wardrobe ?? []].flat().some(part => library.wardrobe.get(part.id ?? part).slots.includes('feet'));
     const toenails = r.toenails && !shod ? yield* installToenails(figure, r) : {};
     if (toenails.mesh) installed.push(toenails);
-    const hips = fatter && followHips(figure);
+    const hips = fatter && (yield* followHips(figure, release => cleanup.push(release)));
     if (hips) installed.push(hips);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
@@ -412,6 +415,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const shapeHands = refinement || nails.seats ? yield* roundHands(figure, skin, () => done) : () => [];
     yield;
     for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) {
+      delete mesh.geometry.attributes[CLOTHED];
       shareMorphs(mesh, release => cleanup.push(release));
       yield;
     }
@@ -430,6 +434,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
+        figure.followJoints();
         yield;
         if (!done) yield* shapeHands();
         if (still) {

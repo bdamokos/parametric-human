@@ -1,5 +1,5 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
-import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
+import { bindGarment, clothedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { armTest } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
@@ -127,7 +127,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
 
   // Retain a continuous strip of calf well inside the opening even at
   // maximum pull, including on the higher and shorter boot patterns.
-  const arm = armTest(figure, body), points = fittedPositions(body), p = new Vector3();
+  const arm = armTest(figure, body), points = clothedPositions(body), p = new Vector3();
   const axes = fit.legs.map(({ hip, knee, ankle }) => spec.shorts
     ? knee.clone().sub(hip).normalize() : ankle.clone().sub(knee).normalize());
   const depth = i => fit.belt - points[3 * i + 1];
