@@ -127,12 +127,15 @@ test('armrest support stays on the rail and the elbows unfold continuously after
     yaw: -1.15, position: { x: 2, z: -1 }, armrestWidth: .51, armrestHeight: .215 });
   const pose = t => evaluateSitToStandPose(skeleton, plan, t);
   assert.equal(pose(0).hands.right.contact, 'thigh');
-  const held = pose(.25).hands.right;
-  assert.equal(held.contact, 'armrest');
+  assert.equal(pose(.25).hands.right.contact, 'armrest');
+  const held = at(bones.middle_01_r);
   for (const t of [.3, .35, .4, .45]) {
     const hand = pose(t).hands.right;
     assert.equal(hand.contact, 'armrest');
-    assert.ok(hand.position.distanceTo(held.position) < .001);
+    // The knuckles stay, and the heel of the hand comes up before the wrist bends too far.
+    const knuckle = at(bones.middle_01_r), wrist = at(bones.hand_r), bend = knuckle.clone().sub(wrist).angleTo(wrist.clone().sub(at(bones.lowerarm_r))) * 180 / Math.PI;
+    assert.ok(Math.hypot(knuckle.x - held.x, knuckle.z - held.z) < .001, 'the hand slides along the rail at ' + t);
+    assert.ok(bend < 78, 'the wrist bends ' + bend + ' degrees at ' + t);
     assert.ok(Math.abs(hand.gap) < .0001);
   }
   let elbow = at(bones.lowerarm_r);
@@ -167,7 +170,7 @@ for (const family of folder ? ['male', 'female'] : []) {
     human.setPose({});
     for (const assistance of ['unassisted', 'thigh_push', 'armrest_push']) {
       const plan = planSitToStand({ skeleton, assistance, duration: 1 });
-      for (const time of assistance === 'thigh_push' ? [0, .2, .42] : [.03, .12]) {
+      for (const time of assistance === 'thigh_push' ? [0, .2, .42] : [.03, .1, .12]) {
         evaluateSitToStandPose(skeleton, plan, time);
         const { hands, sleeves } = sinking(human);
         // A few stitches inside the forearm may brush deeper into a thick coat in passing.
@@ -208,6 +211,18 @@ for (const family of folder ? ['male', 'female'] : []) {
       ['athletic', ['pleated_skirt', 'cable_sweater'], human => sits(human)],
     ],
   }[family]) test([family, build, checks === rests ? 'rests on' : 'sits down smoothly in', wardrobe.join(', ')].join(' '), () => checks(figure(build, wardrobe)));
+
+  test(family + ' rolls on to the knuckles on an armrest, and they stay down', () => {
+    const human = assembleHuman(real, { family, wardrobe: [] }), { skeleton, bones } = human, held = new Vector3();
+    release(human);
+    const plan = planSitToStand({ skeleton, duration: 1, assistance: 'armrest_push' });
+    for (const t of [.25, .3, .35, .4, .45]) {
+      assert.equal(evaluateSitToStandPose(skeleton, plan, t).hands.right.contact, 'armrest');
+      if (t === .25) held.copy(at(bones.middle_01_r));
+      const lifted = at(bones.middle_01_r).distanceTo(held);
+      assert.ok(lifted < .008, 'the knuckles move ' + lifted + ' at ' + t);
+    }
+  });
 
   // Slack cloth under the thighs once carried a sitter in jeans 4 cm above the seat.
   const bottom = family === 'male' ? 'jeans' : 'chinos';
