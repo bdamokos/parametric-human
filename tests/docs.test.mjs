@@ -101,7 +101,7 @@ const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-h
   'parametric-human/signs/bsl': { default: bsl } };
 const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion, planStanding } : {});
 // These need a browser, a file from elsewhere or another package.
-const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|GLTFLoader|meshoptimizer|\.\/support\//;
+const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|createPhotoStudio|PausedRefinement|GLTFLoader|meshoptimizer|\.\/support\//;
 // An example's functions are called once, with something for each parameter.
 const given = { seconds: .5, t: .5, dt: 1 / 60, delta: 1 / 60, exertion: .2, facePixels: 200, bob: [0, 0, 0], headSway: { yaw: 0, pitch: 0, tilt: 0 },
   expressions: {}, movingPoint: [.3, 1.6, 1], pose: { surfaceY: 0 }, carrier: new three.Group(), camera: new three.PerspectiveCamera() };

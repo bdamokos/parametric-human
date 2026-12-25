@@ -1120,6 +1120,12 @@ export default {
       "writeVRM",
       "writeVRMA"
     ],
+    "./studio": [
+      "PausedRefinement",
+      "closeShadow",
+      "createPhotoStudio",
+      "studioPresets"
+    ],
     "./crowd": [
       "bakePerson",
       "closeLevel",
