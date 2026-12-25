@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { assembleHuman, contract, definePlugin } from 'parametric-human';
 import { expectAdult, growHair } from 'parametric-human/body-hair';
 import { assembleChild } from 'parametric-human/children';
-import { loadHuman } from 'parametric-human/node';
+import { loadChild } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { bodyHairOf } from '../src/body-hair/people.mjs';
@@ -51,12 +51,10 @@ test('nothing in the folder of body hair knows children, and children know nothi
 
 const folder = process.env.HUMAN_BASES, files = folder ? (await readdir(folder)).filter(name => /^child_\d+\.glb$/.test(name)) : [];
 for (const file of files) test(file + ' takes no body hair, no shaving and no hair from a plugin', async () => {
-  const base = await loadHuman(join(folder, file));
-  for (const recipe of [{ bodyHair: .1 }, { bodyHair: 0 }, { shaving: { legs: 1 } }, { shaving: {} }]) assert.throws(() => assembleChild(base, recipe), Error);
-  for (const plugin of [tuft, paint]) {
-    assert.throws(() => assembleChild(base, {}, { plugins: [plugin] }), Error);
-    assert.throws(() => assembleHuman(base, {}, { plugins: [plugin] }), Error);
-  }
-  assert.throws(() => assembleHuman(base, { bodyHair: .5 }), Error);
+  const base = await loadChild(join(folder, file));
+  for (const [recipe, reason] of [[{ bodyHair: .1 }, /bodyHair/], [{ bodyHair: 0 }, /bodyHair/], [{ shaving: { legs: 1 } }, /shaving/], [{ shaving: {} }, /shaving/]]) assert.throws(() => assembleChild(base, recipe), reason);
+  for (const plugin of [tuft, paint]) assert.throws(() => assembleChild(base, {}, { plugins: [plugin] }), /plugins/);
+  // The base of a child is no base for the assembler of adults, whatever the recipe says.
+  for (const recipe of [{}, { bodyHair: .5 }, { age: 30, bodyHair: .5 }]) assert.throws(() => assembleHuman(base, recipe, { plugins: [tuft] }), /human base/);
   assert.equal(asked.length, 0);
 });
