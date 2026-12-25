@@ -12,9 +12,9 @@ import { stepBloodFlow } from './blood-flow.mjs';
 const { exp, floor, max, min } = Math;
 const unit = x => max(0, min(1, x));
 const smooth = x => unit(x) * unit(x) * (3 - 2 * unit(x));
-// One step of `rise` or `fall` seconds towards `goal`, exact for a goal that holds.
 // Water that gains `source` g/m² a second and loses a share `k` of itself each second, for `dt` seconds.
 const relax = (value, source, k, dt) => k > 1e-12 ? source / k + (value - source / k) * exp(-k * dt) : value + source * dt;
+// One step of `rise` or `fall` seconds towards `goal`, exact for a goal that holds.
 const toward = (value, goal, dt, rise, fall) => goal + (value - goal) * exp(-dt / (goal < value ? fall : rise));
 
 // Defaults of the surroundings: at rest, 22 °C, half humid, a draught of 0.1 m/s.
@@ -26,7 +26,7 @@ const SHIRT_AND_TROUSERS = ['chest', 'abdomen', 'upper_back', 'lower_back', 'und
 // This lag is our choice, set so that sweat starts a few minutes into work and stops
 // within 10 to 15 minutes after it.
 const CORE = { rise: 300, fall: 540 };
-// The skin stays red longer than it sweats: the vessels take about a quarter of an hour to settle.
+// The skin stays red longer than it sweats: the vessels take about a quarter of an hour to settle. Our choice.
 const FLUSH = { rise: 300, fall: 900 };
 // The sweat glands answer in two stages of this many seconds, which gives the onset
 // a few minutes into work and a rise over about ten minutes.
@@ -41,7 +41,7 @@ const FILM = 10, RUN_LIMIT = 38;
 // Cloth over the skin: a covered skin dries to 0.3 of the bare rate (clothing resists
 // vapour), the cloth takes water from the skin over about a minute, and its own film is 40 g/m².
 const COVERED = .3, WICK = 60, CLOTH_FILM = 40;
-// How the patch on cloth reads from 0 to 1: 60 g/m² is a plain patch.
+// How the patch on cloth reads from 0 to 1: 65 g/m² reads as .63, a plain patch.
 const PATCH = 65;
 // How quickly drops running down the skin come and go.
 const RUN = { rise: 30, fall: 90 };
