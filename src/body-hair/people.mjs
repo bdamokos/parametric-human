@@ -82,10 +82,9 @@ export function thinningOf({ area, sex, age }) {
 }
 
 // The head goes first, then the face and the body. Chest and underarms keep their
-// colour longest (Poonia and Bhalla 2024, doi
-// 10.4103/idoj.idoj_807_23). We found no count, so the
-// pace is our estimate: [how far behind the head, the age at which none is
-// white yet, the years until it may be as white as the head].
+// colour longest (Poonia and Bhalla 2024, doi 10.4103/idoj.idoj_807_23). We found
+// no count, so the pace is our estimate: [how far behind the head, the age at which
+// none is white yet, the years until it may be as white as the head].
 const GREY = { face: [1, 25, 10], chest: [2.4, 38, 38], belly: [2.2, 38, 36], back: [2.2, 38, 36], shoulders: [2.2, 38, 36], arms: [2.2, 38, 38], hands: [2.2, 38, 38], legs: [2.4, 40, 40], feet: [2.4, 40, 40], underarms: [3.2, 45, 50] };
 /** Share of white hairs on an area for somebody with a share of `grey` on the head. */
 export function greyOf({ area, age, grey }) {
