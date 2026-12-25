@@ -1,7 +1,7 @@
 // Time in seconds. Plan once, then evaluate the expression, its social
 // display and any interruption before applying the camera's detail level.
 import { laughs, sampleLaugh } from './laugh.mjs';
-import { keyOf } from './seeded.mjs';
+import { keyOf } from '../shared/seeded.mjs';
 
 const channels = [
   'smile_duchenne', 'brow_furrow', 'brow_raise', 'lip_part',
@@ -134,7 +134,8 @@ function displayAt(p, t) {
 // Parts of the face that a laugh, a yawn or a sigh moves each in its own way.
 const partOf = name => name === 'jaw_drop' ? 'jaw' : /^cheek_puff/.test(name) ? 'puff'
   : name === 'lid_tighten' ? 'lids' : /^(laugh|nose_wrinkle|nostril_flare)$/.test(name) ? 'squeeze'
-    : /^(lip_part|lower_lip_depress|upper_lip_raise)/.test(name) ? 'lips' : 'rest';
+    : /^(brow_raise|inner_brow_raise)$/.test(name) ? 'brows'
+      : /^(lip_part|lower_lip_depress|upper_lip_raise)/.test(name) ? 'lips' : 'rest';
 
 // The left side leads in these scores. The seed can mirror the whole
 // performance, including its gaze, quirk and lateral head movement.
@@ -159,8 +160,8 @@ const scores = {
   warm_affection: pose(1.35, { smile_duchenne: .95, smile_social_l: .1, smile_social_r: .03, lip_part: .1 }, 1, -2, 5, 2, 1.15),
   amused_smirk: pose(.49, { smile_duchenne: .12, smile_social_l: .71, smile_social_r: .05, dimpler_smirk_l: .28,
     brow_raise: .2, inner_brow_raise: .16, lid_tighten: .26 }, 1, 4, -3, -1, .85, .6),
-  belly_laugh: pose(.32, { smile_duchenne: .98, laugh: .75, smile_social_l: .1, smile_social_r: .03,
-    lid_tighten: 1, jaw_drop: .5, neck_strain: .05 }, -3, 0, 3, -6, 1.5),
+  belly_laugh: pose(.32, { smile_duchenne: 1, laugh: 1, smile_social_l: .08, smile_social_r: .025,
+    lid_tighten: 1, jaw_drop: .58, brow_raise: .10, inner_brow_raise: .10, neck_strain: .05 }, -3, 0, 3, -6.4, .7),
   curious_quirk: pose(.48, { brow_raise: .56, inner_brow_raise: .54, upper_lid_raise: .2,
     lip_part: .2, dimpler_smirk_l: .12 }, 3, -5, 6, 1, .71, .96),
   startled_shock: pose(.15, { brow_raise: .58, inner_brow_raise: .6, upper_lid_raise: .82,
@@ -281,28 +282,47 @@ function evaluate(plan, elapsed, from) {
   const out = { expressions, activeEmotion, blendedLabel, breathCue,
     phase: 'baseline', gazeAversion: 0, headMicroFreeze: 0, gazePitchDeg: 0, gazeYawDeg: 0,
     headTiltDeg: 0, headNodDeg: 0, browBias: 0, blinkRateScale: 1 };
-  let release = 0, fade = 0, shut = 0;
+  let release = 0, fade = 0, shut = 0, lidOut = 0, cheekOut = 0, calmExit = 0;
   for (const { name, weight, score } of plan.parts) {
     const rise = ramp(0, score.rise, t);
-    shut += weight * ramp(0, Math.min(.5, score.rise), t);
+    shut += weight * ramp(0, Math.min(.35, score.rise), t);
     fade += weight * ramp(.2, score.rise < .4 ? .2 + score.rise : SMILE, t);
+    const gentle = score.rise >= .4;
+    lidOut += weight * ramp(gentle ? .25 : 0, gentle ? .85 : score.rise, t);
+    cheekOut += weight * ramp(gentle ? .55 : 0, gentle ? 1.25 : score.rise, t);
+    if (gentle) calmExit += weight;
     const late = ramp(0, score.rise, t - plan.stagger);
     release += weight * rise;
-    let envelope = 1, jaw = 1, puff = 1, squeeze, lids, lips, nod = 0;
+    let envelope = 1, jaw = 1, puff = 1, squeeze, lids, lips, brows, nod = 0;
     const gain = weight * intensity * rise;
     if (laughs[name]) {
       const { pulse, voice, air, gasp, mirth, shut: squint } = sampleLaugh(t, key, laughs[name]);
       breathCue.laughPulse += gain * pulse;
       breathCue.laugh += gain;
       breathCue.laughAir += gain * air;
-      // Every burst lifts the cheeks and narrows the eyes. The head goes back
-      // for the breath and sinks as the air runs out.
-      envelope = .68 + .12 * mirth + .2 * pulse;
-      squeeze = .35 + .45 * mirth + .9 * pulse;
-      lids = squint;
-      lips = .45 + .35 * voice + .2 * pulse;
-      jaw = .04 + .66 * voice + .3 * pulse + .34 * gasp;
-      nod = (3 + 6 * mirth) * (1 - air) + 2.6 * pulse;
+      if (name === 'belly_laugh') {
+        // Corners lead, then cheeks, breath-in with a slight brow lift and open
+        // jaw, then lids into the first burst. From the first burst on, the smile
+        // stays full while cheeks, lids and jaw ride the bursts and breaths.
+        const full = ramp(.2, .58, t);
+        envelope = .78 + .14 * full + .08 * Math.min(1, .25 * voice + .85 * pulse);
+        squeeze = ramp(.08, .44, t) * Math.min(1, .24 + .56 * voice + .76 * pulse);
+        lids = ramp(.2, .54, t) * squint;
+        lips = .45 + .35 * voice + .2 * pulse;
+        jaw = ramp(.14, .46, t) * Math.min(1, .26 + .52 * voice + .38 * pulse + .12 * gasp);
+        brows = gasp * (1 - .8 * voice);
+        // Head tips back on the intake and pitches clearly forward as the bursts spill out.
+        nod = (4.5 + 7.2 * mirth) * (1 - air) + 2.2 * pulse - 1.1 * gasp;
+      } else {
+        // Every burst lifts the cheeks and narrows the eyes. The head goes back
+        // for the breath and sinks as the air runs out.
+        envelope = .68 + .12 * mirth + .2 * pulse;
+        squeeze = .35 + .45 * mirth + .9 * pulse;
+        lids = squint;
+        lips = .45 + .35 * voice + .2 * pulse;
+        jaw = .04 + .66 * voice + .3 * pulse + .34 * gasp;
+        nod = (3 + 6 * mirth) * (1 - air) + 2.6 * pulse;
+      }
     } else if (name === 'sleepy_yawn') {
       const inhale = ramp(.15, 2.2, t);
       jaw = inhale * (1 - ramp(2.65, 4.05, t));
@@ -318,7 +338,7 @@ function evaluate(plan, elapsed, from) {
       // Air fills the cheeks, then the sigh empties them.
       puff = 1 - .9 * ramp(1.25, 2.1, t);
     }
-    const motion = { jaw, puff, squeeze: squeeze ?? envelope, lids: lids ?? envelope, lips: lips ?? envelope, rest: envelope };
+    const motion = { jaw, puff, squeeze: squeeze ?? envelope, lids: lids ?? envelope, lips: lips ?? envelope, brows: brows ?? envelope, rest: envelope };
     for (const { index, mirror, trailing, value, part } of score.weights) {
       const target = side < 0 ? mirror : index;
       const onset = trailing ? late : rise;
@@ -348,14 +368,41 @@ function evaluate(plan, elapsed, from) {
     out.browBias *= 1 - cover;
     for (const k of breaths) breathCue[k] *= 1 - cover;
   }
-  if (from && release < 1) {
+  const fromLaugh = from && from.breathCue.laugh > .2 && calmExit > 0;
+  const glow = fromLaugh ? 1 - ramp(2.8, 5.0, t) : 0;
+  if (from && (release < 1 || (fromLaugh && glow > 0))) {
     const carry = 1 - release, ajar = Math.max(0, 1 - shut);
-    // However slowly the next mood comes, no mouth hangs open until then.
-    for (const k of FACIAL_EXPRESSION_KEYS) expressions[k] += (opening.has(k) ? ajar : carry) * from.expressions[k];
-    for (const k of cues) out[k] += carry * (from[k] - (k === 'blinkRateScale' ? 1 : 0));
-    for (const k of breaths) breathCue[k] += ajar * from.breathCue[k];
+    // At the end of a laugh the jaw closes first, then lids and cheeks ease
+    // down to a warm 18-24% afterglow over several seconds with a soft exhale
+    // and a brief glance away and back.
+    const laughGlow = fromLaugh ? from.breathCue.laugh * Math.min(1, 2.5 * from.expressions.expr_laugh) * ramp(0, .45, t) * glow : 0;
+    for (const k of FACIAL_EXPRESSION_KEYS) {
+      let keep = opening.has(k) ? ajar : carry;
+      if (fromLaugh) {
+        if (k === 'expr_lid_tighten') keep = Math.max(carry, 1 - lidOut);
+        else if (k === 'expr_laugh') keep = Math.max(carry, 1 - cheekOut);
+      }
+      expressions[k] += keep * from.expressions[k];
+    }
+    if (laughGlow) {
+      expressions.expr_laugh = Math.max(expressions.expr_laugh, .20 * laughGlow);
+      expressions.expr_lid_tighten = Math.max(expressions.expr_lid_tighten, .16 * laughGlow);
+    }
+    if (release < 1) {
+      for (const k of cues) out[k] += carry * (from[k] - (k === 'blinkRateScale' ? 1 : 0));
+      for (const k of breaths) breathCue[k] += ajar * from.breathCue[k];
+    }
+    if (fromLaugh) {
+      breathCue.sigh = Math.max(breathCue.sigh, .55 * calmExit * from.breathCue.laugh * ramp(.15, .5, t) * (1 - ramp(.6, 1.35, t)));
+      const glance = calmExit * from.breathCue.laugh * ramp(.4, .95, t) * (1 - ramp(1.15, 1.85, t));
+      out.gazeYawDeg += side * 11 * glance;
+      out.gazePitchDeg -= 4 * glance;
+    }
   }
-  if (from && fade < 1) linger(expressions, from.expressions, 1 - fade);
+  if (from && (fade < 1 || (fromLaugh && glow > 0))) {
+    const share = fromLaugh ? Math.max(1 - fade, .25 * glow) : 1 - fade;
+    linger(expressions, from.expressions, share);
+  }
   for (const k of FACIAL_EXPRESSION_KEYS) expressions[k] = unit(expressions[k]);
   return out;
 }

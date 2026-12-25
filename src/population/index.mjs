@@ -397,7 +397,7 @@ export function samplePeople({
 
   // Columns of the even sequence: who, the tone of the skin, then the first dimensions.
   const [who, tone, first] = [0, 1, 2], shares = look ? checkLook({ ...table.look, ...look }) : table.look;
-  const dealt = { female: 0, male: 0 };
+  const dealt = { female: 0, male: 0 }, home = /^[A-Z]{3}$/.test(table.id) && { grewUpIn: table.id };
   return Array.from({ length: count }, (_, id) => {
     // Gait, aids and looks draw their own numbers, so they never change who is drawn.
     const [random, steps, needs, paint, fold] = [0, 1, 2, 3, 5].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
@@ -406,7 +406,7 @@ export function samplePeople({
       if (child() < young) {
         // The clothes of the adults don't depend on who else is a child.
         dealt[pick(evenly(seed, id, who)).sex]++;
-        return { id, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child(), fold()) }) };
+        return { id, ...home, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child(), fold()) }) };
       }
     }
     let chosen;
@@ -427,7 +427,7 @@ export function samplePeople({
       held.forEach((k, r) => {
         if (x[k] < limit[r][0] - 1e-6 || x[k] > limit[r][1] + 1e-6) throw nobody([k]);
       });
-      const drawn = person(s, years, x, { id, nth: dealt[s] }), pace = [steps(), steps()];
+      const drawn = person(s, years, x, { id, nth: dealt[s], ...home }), pace = [steps(), steps()];
       drawn.walker = walkerOf(table.structure, drawn, ...pace);
       const aid = drawAid(aidShares({ population: table, sex: s, age: years, aids }), pace[0], needs);
       if (aid) drawn.aid = aid;

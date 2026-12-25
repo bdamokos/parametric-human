@@ -323,7 +323,7 @@ export function* paintingTattoos(surface, drawn, { melanin }, most = 110) {
     const spots = [], gone = tattoo.removal;
     for (let i = 0; i < points.length / 3; i++) if (abs(place.at[2 * i + 1]) < grid.high / 2 + 14 && (place.period || abs(place.at[2 * i]) < grid.wide / 2 + 14)) spots.push([points[3 * i], points[3 * i + 1], points[3 * i + 2], .014]);
     spots.push([...place.frame.point.toArray(), .001 * min(60, max(grid.wide, grid.high))]);
-    marks.push({ spots, paint(p, n, out, near, t, w) {
+    marks.push({ spots, paint(p, n, out, near, texel, t, w) {
       if (!t || !corners(place, t, q)) return;
       const x = w[0] * q[0] + w[1] * q[2] + w[2] * q[4], y = w[0] * q[1] + w[1] * q[3] + w[2] * q[5];
       if (!sample(touched, x, y, v, 1) || !v[0]) return;
@@ -457,15 +457,16 @@ export const tattooing = Object.freeze({
     if (!ink) return { ink, marks };
     const over = inkFilter(tone);
     let picture = null;
+    // Painted when the figure is first drawn.
+    const drawnInk = () => {
+      if (!picture) {
+        const width = inkWidth(ink, fine, under(0));
+        picture = inkTexture(ink, width, under(width));
+      }
+      return picture;
+    };
     const uniforms = { skinOver: { value: new Vector3(...over) }, skinInkParts: { value: ink.windows.map(({ u, v, size, high }) => new Vector4(u, v, 1 / size, 1 / high)) },
-      // Painted when the figure is first drawn.
-      skinInk: { get value() {
-        if (!picture) {
-          const width = inkWidth(ink, fine, under(0));
-          picture = inkTexture(ink, width, under(width));
-        }
-        return picture;
-      } } };
-    return { marks, ink: { over, scan: ink.scan, key: '-ink' + ink.windows.length, shade: shader => inkShader(shader, uniforms), dispose: () => picture?.dispose() } };
+      skinInk: { get value() { return drawnInk(); } } };
+    return { marks, ink: { over, scan: ink.scan, picture: drawnInk, key: '-ink' + ink.windows.length, shade: shader => inkShader(shader, uniforms), dispose: () => picture?.dispose() } };
   },
 });

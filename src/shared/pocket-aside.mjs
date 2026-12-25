@@ -14,7 +14,10 @@ const bell = x => Math.exp(-x * x);
 // the index belong to the outer cloth), belt, length, centre (the depth of the
 // middle of the body), open (whether the front parts below the waist), joined
 // (how far down it is closed in the middle) and quarters, the stitches of the
-// two fronts: four numbers each, first the index and the way it opens.
+// two fronts: four numbers each, first the index and the way it opens. Cloth
+// that no pattern of the layers knows brings its own: rest, the places of its
+// stitches, trunk, which of them hang from the waist, and hold, which takes the
+// cloth in the hand and lays it when its turn comes.
 export function hangOver(figure, cover) {
   if (!hung.has(figure)) hung.set(figure, []);
   hung.get(figure).push(cover);
@@ -32,8 +35,8 @@ export const reachable = (figure, pocket) => coversOf(figure, pocket)
   .every(({ open, belt, length }) => open || lowest(pocket) + .05 - (belt - length) < most);
 
 const tau = 2 * PI, columns = 180, rowsPer = .01;
-export function asideCloth({ mesh, faces, belt, length, centre, open, joined, quarters }, way, { origin, points }, cut) {
-  const { position, normal } = mesh.geometry.attributes, base = cut.get(mesh), { array: index } = mesh.geometry.userData.sewnIndex ?? mesh.geometry.index;
+export function asideCloth({ mesh, faces, belt, length, centre, open, joined, quarters, rest, trunk }, way, { origin, points }, cut) {
+  const { position, normal } = mesh.geometry.attributes, base = rest ?? cut.get(mesh), { array: index } = mesh.geometry.userData.sewnIndex ?? mesh.geometry.index;
   const count = position.count, angle = new Float32Array(count), radius = new Float32Array(count), front = new Int8Array(count);
   for (let i = 0; i < count; i++) {
     const x = way * base[3 * i], z = base[3 * i + 2] - centre;
@@ -47,6 +50,7 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, joined, qu
   const cell = (a, y) => [clamp((a / tau + .5) * columns, 0, columns - 1.001), clamp((belt + .03 - y) / rowsPer, 0, rows - 1.001)];
   for (let k = 0; k < faces; k += 3) {
     const [a, b, c] = [index[k], index[k + 1], index[k + 2]];
+    if (trunk && !(trunk[a] && trunk[b] && trunk[c])) continue;
     // What is sewn in above the waist does not count.
     if (abs(angle[a] - angle[b]) > 1 || abs(angle[a] - angle[c]) > 1 || max(base[3 * a + 1], base[3 * b + 1], base[3 * c + 1]) > belt + 1e-3) continue;
     for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6 - u; v++) {
@@ -108,7 +112,7 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, joined, qu
     return [a, y + lift * t, radius[i] - face(a, y) + .16 * lift * ridges * smoothstep(v, 0, .3)];
   }
   for (let i = 0; i < count; i++) {
-    const to = (open ? swept : hitched)(i);
+    const to = !trunk || trunk[i] ? (open ? swept : hitched)(i) : null;
     if (!to) continue;
     const r = face(to[0], to[1]) + to[2];
     moved[3 * i] = way * r * sin(to[0]);

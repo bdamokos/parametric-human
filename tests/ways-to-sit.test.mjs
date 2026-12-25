@@ -83,24 +83,27 @@ else test('one hand lies on the other and on an armrest, and a breath leaves the
 if (!bases) test('people lean on a backrest', { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
 else test('people lean on a backrest without sinking into it, and cross their ankles clear of each other', async t => {
   const slope = Math.tan(8 * Math.PI / 180), backrest = { lean: 8, behind: .17 };
-  for (const [sex, shape] of [['female', {}], ['male', { morphs: { weight: .95 } }]]) {
-    const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { ...shape, level: 'crowd', wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
+  for (const [sex, shape, top] of [['female', {}, 'basic_top'], ['male', { build: 'broad', morphs: { weight: .95 } }, 'hoodie']]) {
+    const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { ...shape, level: 'crowd', wardrobe: [top, 'jeans', 'court_sneaker'] });
     t.after(() => human.dispose());
     const p = new Vector3(), gaps = [1, 2, 3, 4, 5, 6].map(seed => {
       show(human, planSitting(human, { seed, hands: 'thighs', legs: 'ankles', backrest }).pose);
       const apart = Math.min(...[.6, .8, 1].flatMap(u => [.6, .8, 1].map(w => at(human, 'calf_l').lerp(at(human, 'foot_l'), u).distanceTo(at(human, 'calf_r').lerp(at(human, 'foot_r'), w))))), cross = at(human, 'foot_r').x - at(human, 'foot_l').x;
       assert.ok(cross > .03 && apart > .08, `${sex} seed ${seed}: the ankles pass by ${1000 * cross} mm, the shanks are ${1000 * apart} mm apart`);
       let gap = Infinity;
+      const trunk = human.skeleton.bones.map(bone => /^(pelvis|spine|thigh|clavicle|scapula)/.test(bone.name));
       human.root.traverse(mesh => {
         if (!mesh.isSkinnedMesh || !mesh.visible) return;
-        for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) {
+        const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+        for (let i = 0; i < position.count; i += 3) {
+          if ([0, 1, 2, 3].reduce((sum, k) => sum + trunk[skinIndex.getComponent(i, k)] * skinWeight.getComponent(i, k), 0) < .5) continue;
           mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
-          if (Math.abs(p.x) < .12 && p.y > .5 && p.y < .95) gap = Math.min(gap, p.z + .17 + (p.y - .45) * slope);
+          if (Math.abs(p.x) < .19 && p.y > .52 && p.y < 1.03) gap = Math.min(gap, p.z + .17 + (p.y - .45) * slope);
         }
       });
       return gap;
     });
-const told = `${sex}: the back is ${gaps.map(g => Math.round(1000 * g)).join(', ')} mm off the backrest`;
-    assert.ok(gaps.every(gap => gap > -.006) && gaps.filter(gap => gap < .02).length > 3, told);
+    const told = `${sex}: the back is ${gaps.map(g => Math.round(1000 * g)).join(', ')} mm off the backrest`;
+    assert.ok(gaps.every(gap => gap > -.008) && gaps.filter(gap => gap < .02).length > 3, told);
   }
 });

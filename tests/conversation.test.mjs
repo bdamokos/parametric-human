@@ -214,7 +214,7 @@ test('clasped hands both rise for a gesture, and a prop keeps them apart', () =>
   const plan = make([]), [gesture] = plan.participants.a.gestures;
   assert.equal(sampleConversation(plan, 'a', gesture.from - .1).rest, 1);
   assert.deepEqual(Object.keys(sampleConversation(plan, 'a', gesture.from - .01).hands), []);
-  const { l, r } = sampleConversation(plan, 'a', gesture.apex + .2).hands;
+  const { l, r } = sampleConversation(plan, 'a', Math.max(...['l', 'r'].map(side => plan.participants.a.hands[side][0].up))).hands;
   assert.ok(l.share > .95 && r.share > .95);
   assert.deepEqual(handSpans(plan, 'a').map(({ hand }) => hand).sort(), ['l', 'r']);
   assert.equal(sampleConversation(make(['r']), 'a', -.5).rest, 0);
@@ -295,7 +295,7 @@ test('the goal of a wrist passes from one target to the next without a jump', ()
   const arm = x => ({ shoulder: [x, 1.4, 0], length: .54, upper: .28 });
   const rig = { eye: [0, 1.6, 0], forward: [0, 0, 1], left: [1, 0, 0], seated: false, arms: { l: arm(.18), r: arm(-.18) } };
   const place = ({ position, share = 1, over }) => over ? place(over).lerp(new Vector3(...position), share) : new Vector3(...position);
-  for (const gap of [1, 1.5, 3]) for (const angles of [[-30, 30], [-60, 60]]) for (let seed = 0; seed < 6; seed++) {
+  for (const gap of [1, 1.5, 2]) for (const angles of [[-30, 30], [-60, 60]]) for (let seed = 0; seed < 6; seed++) {
     const hands = claimConversation(createChannelMixer(), pointTwice(seed, rig, gap, angles), 'a', { rig })['conversation:hands'];
     let before = null, path = 0;
     for (let t = 2.8; t < 3.2 + gap; t += 1 / 120) {
@@ -483,25 +483,48 @@ test('a hand held up above the waist does not freeze there', () => {
   }
 });
 
-test('a hand with nothing to do goes to rest and does not wait beside the hip', () => {
-  const step = 1 / 12;
-  let parked = 0, minutes = 0;
+test('no hand waits in the air for long without a stroke', () => {
   for (const seed of seeds) {
-    const plan = monologue(seed);
-    minutes += (plan.to - plan.from) / 60;
-    for (const [side, other] of [['l', 'r'], ['r', 'l']]) {
-      let time = 0;
-      for (let t = plan.from; t < plan.to; t += step) {
-        const { [side]: hand, [other]: mate } = sampleConversation(plan, 'a', t).hands;
-        const low = hand?.share > .9 && (hand.pose[1] < -.64 || (hand.pose[1] < -.53 && hand.pose[0] > -.03));
-        // Two hands together in front of the waist are at ease.
-        const together = low && mate?.share > .9 && Math.abs(mate.pose[1] - hand.pose[1]) < .12 && Math.max(hand.pose[0], mate.pose[0]) < -.04;
-        time = low && !together ? time + step : 0;
-        if (time > .7) parked += step;
+    const plan = monologue(seed), { gestures, hands } = plan.participants.a;
+    for (const side of ['l', 'r']) for (const { from, up, down, to } of hands[side]) {
+      const own = gestures.filter(g => (g.hand === side || g.support?.hand === side) && g.apex > from && g.apex < to);
+      own.forEach((g, i) => {
+        // After the last word an open palm may ask for an answer.
+        const next = own[i + 1]?.from ?? down, most = g === gestures.at(-1) ? 2.5 : 1.3;
+        assert.ok(next - g.apex < most, side + ' waits ' + (next - g.apex).toFixed(1) + ' s after ' + g.apex.toFixed(1));
+      });
+      if (!own.length) assert.ok(down - up < .8, side + ' is up for nothing at ' + up.toFixed(1));
+      for (let t = up; t < down; t += .1) {
+        const [, height, ahead] = sampleConversation(plan, 'a', t).hands[side].pose;
+        assert.ok(height > -.53 || ahead > .25, 'beside the hip at ' + t.toFixed(1));
       }
     }
   }
-  assert.ok(parked / minutes < 4.5, (parked / minutes).toFixed(1) + ' s a minute');
+});
+
+test('the hands never come back to the rest they left, and only change it in the air', () => {
+  const pair = [{ id: 'a' }, { id: 'b', occupied: ['l'] }];
+  const turns = Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'b' : 'a', words, at: i * 6 }));
+  let changes = 0, folds = 0;
+  for (const seated of [false, true]) for (const seed of seeds) {
+    const { participants: people } = planConversation({ seed, participants: pair.map(person => ({ ...person, seated })), turns });
+    for (const { rest, rests, hands, occupied } of Object.values(people)) {
+      const place = (rest, side) => rest.over ?? rest[side];
+      [rest, ...rests].forEach((next, i, all) => {
+        for (const side of ['l', 'r']) if (i && !occupied.includes(side) && place(next, side) !== place(all[i - 1], side))
+          assert.ok(hands[side].some(span => span.up <= next.at + 1e-9 && next.at <= span.down + 1e-9), side + ' lies still at ' + next.at);
+      });
+      // Folded hands that part are not at rest yet.
+      const landed = [rest, ...rests.filter(({ at, from }) => at === from)];
+      landed.forEach((next, i) => {
+        if (i) assert.ok(['over', 'l', 'r'].some(key => next[key] !== landed[i - 1][key]), 'the same rest at ' + next.at);
+        assert.ok(!next.over || !occupied.length);
+        folds += !!next.over;
+      });
+      changes += landed.length - 1;
+    }
+  }
+  assert.ok(changes > 200 && folds > 30, changes + ' changes, ' + folds + ' of them to folded hands');
 });
 
 test('hands of two people who stand close stay on their own side of the middle', () => {

@@ -30,6 +30,8 @@ const faces = [
   {}, { build: 'soft' }, { age: 50 }, { morphs: { face_narrow: 1 } },
   { age: 65, morphs: { face_narrow: .5, height_delta: -1 }, proportions: { thigh: 1.1 } },
 ];
+// Little skin lies between the edge of the gums and this chin.
+const thinChin = { face: { jaw_width: -.74, chin_width: -.54, chin_height: -.65, chin_projection: -.28, chin_side: -.27, mouth_width: .97, mouth_projection: .61, mouth_tilt: .5, lips: -.23, lip_balance: .54, lip_seam: .93, cheekbones: -.29, jowls: -.3 } };
 
 for (const file of files) {
   test(file + ' closed lips hide the teeth on every face', async () => {
@@ -54,6 +56,17 @@ for (const file of files) {
       }
       human.dispose();
     }
+  });
+
+  test(file + ' the line between resting lips waves, and its corners lie no higher than the rest', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    human.setPose({});
+    const seam = band(human, -.6, .6).map(p => [Math.abs(p.x), p.y * 1000]), half = Math.max(...seam.map(([x]) => x));
+    const height = (from, to) => { const part = seam.filter(([x]) => x >= from * half && x <= to * half); return part.reduce((sum, [, y]) => sum + y, 0) / part.length; };
+    const rise = height(.9, 1) - height(0, .6), dip = height(.25, .55) - height(0, .1);
+    assert.ok(rise < .3 && rise > -2.5, rise + ' mm');
+    assert.ok(dip > .3 && dip < 2, 'the middle dips by ' + dip + ' mm');
+    human.dispose();
   });
 
   test(file + ' the lower lip meets the upper teeth for F and V', async () => {
@@ -121,9 +134,9 @@ for (const file of files) {
 
   test(file + ' a wide mouth keeps its lining and gums behind the skin', async () => {
     const base = await loadHuman(join(folder, file)), { expressions } = sampleFacialExpression(planFacialExpression('belly_laugh', 1), 1.6);
-    for (const recipe of [{}, { morphs: { face_narrow: 1 } }]) {
+    for (const recipe of [{}, { morphs: { face_narrow: 1 } }, thinChin]) {
       const human = assembleHuman(base, recipe);
-      for (const pose of [articulate({ I: 1 }), { morphs: { smile: 1 } }, { morphs: { expr_lip_stretch: 1 } }, { morphs: expressions }]) {
+      for (const pose of recipe === thinChin ? [{ morphs: { jaw_open: .8 } }] : [articulate({ I: 1 }), { morphs: { smile: 1 } }, { morphs: { expr_lip_stretch: 1 } }, { morphs: expressions }]) {
         human.setPose(pose);
         assert.equal(through(human), 0, JSON.stringify(pose));
       }
@@ -168,7 +181,8 @@ for (const file of files) {
         teeth.getVertexPosition(i, p).applyMatrix4(teeth.matrixWorld).applyMatrix4(bind).applyMatrix4(toMouth.value).toArray());
       for (const v of crowns) {
         const here = at(...v);
-        if (v[1] < 8 && Math.abs(v[0]) < 16) assert.ok(here > .6, 'a dark front tooth ' + [v, here]);
+        // The necks, 10 mm up, lie behind the lip.
+        if (v[1] < 8 && Math.abs(v[0]) < 16 && v[2] < 10) assert.ok(here > .6, 'a dark front tooth ' + [v, here]);
         for (const [x, y, z] of [[.5, 0, 0], [0, .5, 0], [0, 0, .5]]) assert.ok(Math.abs(at(v[0] + x, v[1] + y, v[2] + z) - here) < .06, 'a step at ' + v);
       }
       assert.ok(at(0, 55, 0) < .15, 'a bright throat');

@@ -1,6 +1,6 @@
 # Queues and corridors
 
-`planQueue` plans a line of people that moves up, stops and takes new arrivals. `planPassing` plans people who meet in a corridor or a doorway, keep to a side, turn their shoulders where it is narrow, fall in behind somebody slower and let others through where it is too narrow. Both plan whole bodies with the feet on the floor: a standing foot stays where it is, and strangers don't touch.
+`planQueue` plans a line of people that moves up, stops and takes new arrivals. `planPassing` plans people who meet in a corridor or a doorway, keep to a side, turn their shoulders where it is narrow, walk past somebody slower or fall in behind them, and let others through where it is too narrow. Both plan whole bodies with the feet on the floor: a standing foot stays where it is, and strangers don't touch.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -24,7 +24,7 @@ function draw(seconds) {
 }
 ```
 
-Plan once. Then ask for any second in any order, for scrubbing and for offline frames. Before `from` and after `until`, an actor stays as it was at that second. A queue or an open corridor for 60 people takes about 5 seconds to plan and a narrow door with eight people up to 15, so in a live page plan in a [worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). The same people and seeds give the same plan. Positions are world metres, and a positive yaw turns right.
+Plan once. Then ask for any second in any order, for scrubbing and for offline frames. Before `from` and after `until`, an actor stays as it was at that second. A queue of 60 people takes about 5 seconds to plan, an open corridor for 60 about 4, and a narrow door with eight people up to 15, so in a live page plan in a [worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). The same people and seeds give the same plan. Positions are world metres, and a positive yaw turns right.
 
 ## People
 
@@ -33,7 +33,7 @@ Plan once. Then ask for any second in any order, for scrubbing and for offline f
 | Field | Meaning |
 | --- | --- |
 | `seed` | Draws the walking speed, the side, the distance they keep and how soon they notice a gap |
-| `speed` | Walking speed in m/s. Behind somebody slower they take over that pace, about a step and a half away. |
+| `speed` | Walking speed in m/s. Where the corridor has room for it, somebody faster by 0.25 m/s or more walks past a slower one while nobody comes towards them. Elsewhere they take over that pace, about a step and a half away. |
 | `sex` | Most men turn towards the person they pass, most women away. `open: true` or `false` decides it. |
 | `beside` | Index of someone earlier in the list whom they walk or stand next to: a couple, a parent and a child. They keep to the pace of the slower one, may brush sleeves, and nobody goes between them. In a narrow place they go one after the other. |
 
@@ -76,7 +76,7 @@ const driver = describeRider(human, 'power_chair');
 | `carries` | A bag with a loop on top, in one `hand`. In a queue it stands on the floor before the feet. When the line moves, the foot that steps pushes it on. They bend down to set it down when they join and to take it up when they leave. |
 | `uses: 'stick'` | They walk with a stick in `hand`, slower, and spare the other leg |
 
-`describeRider` is for people in a chair of their own. In one with handrims they drive it: the hands turn with the wheels, let go and swing back for the next stroke. Where somebody passes close by, they roll on with their hands in the lap, so that their elbows need no room. Pass `people` to the actor for that, as above.
+`describeRider` is for people in a chair of their own. In one with handrims they drive it: the hands turn with the wheels, let go and come back for the next stroke, along the rim when they are slow. Where somebody passes close by, they roll on with their hands in the lap, so that their elbows need no room. Pass `people` to the actor for that, as above.
 
 Who pushes, leans or rides doesn't turn aside, so the others make the room. The planners treat a person and their thing as one body. Someone who is pushed belongs to it too, so an attendant and a passenger are one person of the plan and two figures.
 
@@ -119,9 +119,11 @@ const plan = planQueue({
 
 Someone with `arrive: seconds` walks in along `entrance` and joins the end. People are there from its first point to the last one of `exit`, so keep both out of the picture. Everybody steps up when the gap ahead is worth a step to them, so a start at the counter runs down the line, and small gaps close further back. `room`, `patience` and `notice` set the distance, the gap that is worth a step in metres and the delay in seconds for one person. `plan.people[i].served` holds the seconds at which a person reaches and leaves the counter.
 
-Nobody stands exactly in line. People stop a few centimetres to one side and face a little away from the one ahead, by a different amount at every place. Two who came together turn to each other. One foot often stays a little behind the other, up to 9 cm. Whoever pushes, leans on a stick or sits in a chair stays straight. Where the line folds, leave 1 m between its lanes, or 1.9 m if people stand side by side.
+Nobody stands exactly in line. People stop a few centimetres to one side and face a little away from the one ahead, by a different amount at every place. Two who came together turn to each other. Whoever pushes, leans on a stick or sits in a chair stays straight. Where the line folds, leave 1 m between its lanes, or 1.9 m if people stand side by side.
 
-While they wait, people hold their hands together in front or behind their back, look at a phone, or let their arms hang, each in ways of their own. Between two stances some lift a wrist to check the time. They look around now and then, and keep the stance when the line moves by a step. Those further back lean out and look past the line at the counter. `plan.people[i].waits` and `plan.people[i].peeks` list what they do and when. A stance or a look that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone', 'watch']` on a person limits the choice, and `waits: []` leaves the arms alone. Those who read a phone keep it in the hand, also as they walk on, and don't fold their hands. Give every actor a phone, and those who read take it:
+Everybody stands on feet of their own: 16 to 28 cm wide, turned out by 3 to 15 degrees, one of them 5 to 18 cm behind the other. Every 8 to 20 seconds the weight goes over one foot, the other one takes a small step, and some time later it comes back. `plan.people[i].shuffles` lists these steps. When people move up, their steps get shorter before they stop. Whoever leaves steps into the turn, with the foot on that side first. Hands on a pram or a stick keep the feet level and in place.
+
+While they wait, people hold their hands together in front or behind their back, or look at a phone, each in ways of their own. They change it after some ten to forty seconds, and let their arms hang for a few seconds in between. Some lift a wrist to check the time. Whoever holds a case or a stick has the other hand free for a phone or to lay on the belly. They look around now and then, eyes first and the head after them at ease, and keep the stance when the line moves by a step. Those further back lean out and look past the line at the counter. `plan.people[i].waits` and `plan.people[i].peeks` list what they do and when. A stance or a look that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone', 'watch']` on a person limits the choice, and `waits: []` leaves the arms alone. Those who read a phone keep it in the hand, also as they walk on, and don't fold their hands. Give every actor a phone, and those who read take it:
 
 ```js
 import { createPhone } from 'parametric-human/props/phones';
@@ -137,7 +139,7 @@ const actor = createMeetingActor(human, plan.people[0], { people: plan.people, p
 planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: s => Math.abs(s - 5) < .15 ? .9 : 2.4 });
 ```
 
-`from` is `'start'` or `'end'` of the path and `enter` the second at which someone comes in. `side: 'left'` is for countries that keep left. `plan.people[i].meets` lists whom they meet, when, and how far each turns. `delay` is how long someone waited before coming in. Behind somebody who walks slower than about 0.5 m/s in a narrow corridor that can take long. Whoever finds no way in at all has `from: Infinity` and stays out of the picture. Corners of the path are walked in a curve.
+`from` is `'start'` or `'end'` of the path and `enter` the second at which someone comes in. `side: 'left'` is for countries that keep left. `plan.people[i].meets` lists whom they meet, when, and how far each turns. `delay` is how long someone waited before coming in. People look at whoever comes along some two seconds before they pass, and away again before they are level. Where sleeves pass within 45 cm of each other, both turn a shoulder by 8 to 20 degrees and keep the arm on that side still, each at a moment of their own: `plan.people[i].turns`. Behind somebody who walks slower than about 0.5 m/s in a narrow corridor that can take long. Whoever finds no way in at all has `from: Infinity` and stays out of the picture. Corners of the path are walked in a curve.
 
 ## Draw hundreds of them
 

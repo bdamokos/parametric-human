@@ -44,7 +44,7 @@ Lengths and positions use metres, time uses seconds and angles use degrees. A ro
 | Box | `half`, `cornerRadius` | Half extents along X, Y and Z. An optional radius rounds the grip surface and the mesh inside these dimensions |
 | Cylinder or prism | `radius`, `height`, `sides`, `horizontal` | Extrusion along Y or, for a horizontal rail, X. A prism defaults to three sides |
 | Appearance | `color`, `metalness`, `opacity`, `bands`, `marker`, `flutes`, `thickness`, `liquid` | The mesh can carry bands of [height, width, colour], a lid mark, ridges or a vessel wall. A liquid has `color` and `fill` |
-| Shaped mesh | `sections`, `roundness`, `morsel` | A profile or a rounded bite for [dining](dining.md). The contact shape still comes from the box or cylinder |
+| Shaped mesh | `sections`, `roundness`, `morsel`, `bite` | A profile, a rounded piece of food, or a roll that loses a mouthful of this length at its top end, for [dining](dining.md). The contact shape still comes from the box or cylinder |
 | Handle | `part`, `style` | Part ID and one of `wrap`, `cap`, `lateral`, `press`, `pinch`, `grip`, `loop`, `tripod`, `quadrupod`, `cutting`, `scoop` |
 | Grip placement | `offset`, `yawDeg`, `point`, `normal`, `thumbRest` | Signed distance along the handle, approach angle, contact point and outward normal for opposed grips, or upper rail ID for a loop |
 | Motion | `type`, `held`, `carry` | One of `turn`, `path`, `sip`, `cut`, `bite`. Start in the hand with `held`. A carry vector lifts the assembly before the action |
@@ -52,7 +52,7 @@ Lengths and positions use metres, time uses seconds and angles use degrees. A ro
 | Path | `start`, `poses`, `mirror`, `ink`, `paperDeg` | Starting translation, destinations, mirror for the left hand, line colour and sheet angle by hand (`left`, `right`). A quadrupod needs a held writing path with ink |
 | Path destination | `offset`, `rotation`, `seconds`, `fill`, `pour` | Translation and orientation from rest, time to arrive, liquid fraction at arrival and whether to pour |
 | Sip | `rim`, `seconds`, `tiltDeg`, `after` | Part ID, time at the lips, peak tilt and remaining liquid fraction |
-| Cut or bite | `course`, `seconds`, `handheld` | A course has `servings`, `width`, `bowl` and `sliced`. Set the cutting time or use `handheld` for a bite taken by hand |
+| Cut or bite | `course`, `seconds`, `handheld` | A course has `servings`, `width`, `piece`, `bowl` and `sliced`. Set the cutting time or use `handheld` for a bite taken by hand |
 
 Positive `offset` runs along +Y on an upright cylinder and +X on a horizontal one. For a rolling pin, give both handles the same part ID with offsets on either side of the centre. The right hand takes the smaller X, whichever hand leads.
 
@@ -89,7 +89,7 @@ function draw(t) {
 
 The planner calls `human.setPose`, then poses the arms and fingers. It uses [arm motion](solvers.md#arms-in-motion) to plan both elbow paths across the action. The hands approach in a loose version of the grip. Once they take the load, the solver keeps the pads on the object using the planned elbow as a guide. Plan once and reuse the result. Run the helper driver after sampling. Supply the underlying pose with the `pose` option. Place the prop under an identity scene root. Call `prop.dispose()` to detach it and release its materials and geometry.
 
-For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in degrees when fitting an object into a scene.
+For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the main action. For `OBJECTS.waterBottle`, the bottle returns to the worktop at `plan.release`. Continue to `plan.duration` to see the other hand set down the cap beside it. The wider jar lid stays in the hand. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in degrees when fitting an object into a scene.
 
 For a handle with opposed sides, allow roughly 68 mm of clear length for a fingertip pinch or 100 mm for a whole-hand grip. The fingers need room behind the handle too. Use `style: 'grip'` or `'pinch'` with the local `point` and outward `normal` of [solveGrip](solvers.md#contact-geometry). A `wrap` can set `yawDeg` in degrees to turn the fingers from straight ahead towards the body's midline. The solver rejects a missing part, a cylinder wider than the hand can wrap or a handle that cannot be pinched.
 
@@ -99,10 +99,10 @@ For a handle with opposed sides, allow roughly 68 mm of clear length for a finge
 | --- | --- | --- |
 | `OBJECTS.jar` | 72 × 16 mm | Fingers over the lid and around the edge |
 | `OBJECTS.jam` | 86 × 23 mm | Wide lid under the palm |
-| `OBJECTS.waterBottle` | 28 × 15 mm | Palm close for the first turn, fingertips for the rest |
+| `OBJECTS.waterBottle` | 28 × 15 mm | A full turn in several short grips, with the palm close to the cap |
 | `OBJECTS.canister` | 76 × 75 mm | Whole hand around a tall cap |
 
-Use a `cap` handle for a short round lid gripped from above. The solver compares the diameter with the hand span to choose a pinch or a grip around the rim. On a small threaded cap with resistance and more than one stroke, the hand braces the first turn close to the palm. It changes to a fingertip grip as it returns for the next turn. Use `wrap` for a tall cap held from the side. Set the lid part's `marker` to a contrasting colour for a stripe across the top and edge. It turns with the lid and stays still as the fingers lift and return.
+Use a `cap` handle for a short round lid gripped from above. The solver compares the diameter with the hand span to choose a pinch or a grip around the rim. On a small threaded cap the thumb opposes the index and middle fingers with the ring finger on the rim. The palm stays close for the first, stronger turn. The fingertips spread on every return. Use `wrap` for a tall cap held from the side. Set the lid part's `marker` to a contrasting colour for a stripe across the top and edge. It turns with the lid and stays still as the fingers lift and return.
 
 ## Handles and effort
 

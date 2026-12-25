@@ -17,7 +17,7 @@ const across = (d, size) => d / size * exp(.5 * (1 - (d / size) ** 2));
 // Where a line of the flat map of the face runs on this figure, on average over both
 // sides: points `[w, y, u]`, with `u` the length up to there. The folds drawn on the
 // skin follow the same lines.
-function lineOn({ mesh, points }, path, eye) {
+export function lineOn({ mesh, points }, path, eye) {
   const { uv } = mesh.geometry.attributes, spots = [], out = [];
   for (let i = 0; i < uv.count; i++) if (onHead(uv.getX(i), uv.getY(i))) {
     const [s, t] = chartAt(uv.getX(i), uv.getY(i));
@@ -47,17 +47,30 @@ function lineOn({ mesh, points }, path, eye) {
   return out;
 }
 // How far along such a line a point lies, and how far outside it. Both run on past its ends.
-function besideLine(line, w, y) {
-  let best = Infinity, along = 0, off = 0;
+// Nearby segments blend smoothly so the derivative stays continuous on the concave side of bends.
+export function besideLine(line, w, y) {
+  let best = Infinity;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b] = line[i], [c, d] = line[i + 1], p = c - a, q = d - b, size = hypot(p, q), t = ((w - a) * p + (y - b) * q) / size;
+    const held = max(i ? 0 : -Infinity, min(i + 2 < line.length ? size : Infinity, t));
+    const r = sqrt((w - a - held * p / size) ** 2 + (y - b - held * q / size) ** 2 + 1e-4);
+    if (r < best) best = r;
+  }
+  let sum = 0, along = 0, cx = 0, cy = 0, tx = 0, ty = 0;
   for (let i = 0; i + 1 < line.length; i++) {
     const [a, b, u] = line[i], [c, d] = line[i + 1], p = c - a, q = d - b, size = hypot(p, q), t = ((w - a) * p + (y - b) * q) / size;
-    const held = max(i ? 0 : -Infinity, min(i + 2 < line.length ? size : Infinity, t)), far = (w - a - held * p / size) ** 2 + (y - b - held * q / size) ** 2;
-    if (far >= best) continue;
-    best = far;
-    along = u + held;
-    off = sqrt(far) * (q * (w - a) - p * (y - b) < 0 ? 1 : -1);
+    const held = max(i ? 0 : -Infinity, min(i + 2 < line.length ? size : Infinity, t));
+    const px = a + held * p / size, py = b + held * q / size;
+    const r = sqrt((w - px) ** 2 + (y - py) ** 2 + 1e-4), weight = exp(-(r - best) / 1.2);
+    sum += weight;
+    along += weight * (u + t);
+    cx += weight * px;
+    cy += weight * py;
+    tx += weight * p / size;
+    ty += weight * q / size;
   }
-  return [along, off];
+  const dx = w - cx / sum, dy = y - cy / sum, norm = hypot(tx, ty) || 1;
+  return [along / sum, (tx * dy - ty * dx) / norm];
 }
 
 // Works in millimetres: `w` from the midline, `y` and `z` from the eye.
@@ -89,8 +102,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     k = bell(w - ex - 1, 13) * bell(y + 19 + .16 * (w - ex) - .012 * (w - ex) ** 2, 3.2) * smoothstep(z, -20, -6) * (.5 * hollow + .7 * bags);
     dz -= 1.7 * k;
     k = near(54, mouthY + 14, -34, 14, 16, 24) * hollow;
-    dx -= 4.6 * k;
-    dz -= 3.2 * k;
+    dx -= 2.5 * k;
+    dz -= 1.8 * k;
 
     // The cheek slides down until the smile fold holds it. Under the nostrils the
     // lip is too thin to sink in.
@@ -99,22 +112,22 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     k = along * max(0, 1 - exp(-(off + .5) / 5)) * bell(max(0, off - 7), 11) * sag;
     dz += 4.4 * k;
     k = near(ex + 12, -38, -14, 17, 15, 26) * sag;
-    dy -= 2.6 * k;
+    dy -= 3.8 * k;
+    dz += 1.8 * k;
 
-    // The corner of the mouth turns down, and a fold runs from it to the jaw:
-    // the cheek hangs over it, the chin lies behind. It opens into a soft dip.
-    dy -= 1.5 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
+    // A gentle aged settling of the mouth corners (about 1 to 2 mm below the middle at 70 on level bases) without a bitter downturn.
+    dy -= .25 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
     const [below, aside] = beside ? besideLine(corner, w, y) : [0, 0];
-    k = beside ? smoothstep(below, 0, .3 * long) * (1 - smoothstep(below, .5 * long, 1.2 * long)) * max(0, 1 - exp(-(aside + .5) / 4.5)) * bell(max(0, aside - 5), 9) * front * min(sag, 1.4) * (1 - .7 * along) : 0;
-    dz += 3.5 * k;
-    dx += 1.5 * k;
-    // The jowl breaks the line of the jaw.
-    k = near(44, chinY + 13, mouthZ - 36, 13, 12, 22) * sag;
-    dy -= 7.5 * k;
-    dx += 3.4 * k;
+    k = beside ? smoothstep(below, 0, .3 * long) * (1 - smoothstep(below, .5 * long, 1.2 * long)) * max(0, 1 - exp(-(aside + 1) / 9.5)) * bell(max(0, aside - 10), 12) * front * min(sag, 1.4) * (1 - .7 * along) : 0;
+    dz += 2.1 * k;
+    dx += .9 * k;
+    // The jowl rounds forward gently along the jaw line.
+    k = near(38, chinY + 13, mouthZ - 30, 14, 12, 22) * sag;
+    dy -= 5.2 * k;
+    dx += 2.0 * k;
     // The skin below the chin fills the angle of the throat.
     k = bell(w, 26) * bell(y - chinY + 10, 15) * bell(z - lipZ + 54, 24) * sag;
-    dy -= 5 * k;
+    dy -= 3.8 * k;
     dz += 1.2 * k;
     // Two bands stand out on either side of the windpipe. They end where the skin
     // turns forward below the chin.
@@ -127,7 +140,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += .9 * red * share * inside * k;
     // Only the front of the lips, not what lies on the teeth or the folds above and below.
-    dz += 9 * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
+    dz += (upper ? 6.5 : 9) * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.
@@ -151,11 +164,11 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     dz += .6 * k;
     k = bell(w - ex - 2, 9) * smoothstep(z, -6, 2);
     dy -= a.lowerLid * k * bell(y + 6.5, 4.5);
-    // The skin above rests on the upper lid, most on its outer half.
-    dy -= a.upperLid * (k + .55 * bell(w - ex - 9, 4.5) * smoothstep(z, -14, -4)) * bell(y - 5, 4);
-    k = bell(w - ex - 7, 11) * bell(y - 11.5, 4.4) * (1 - smoothstep(y, 14, 19)) * smoothstep(z, -30, -12) * smoothstep(r, 12.5, 16) * hood;
-    dy -= 3.1 * k;
-    dz += 1.7 * k;
+    // The skin above rests on the upper lid, staying below the brow peak so the outer brow keeps its natural line.
+    dy -= a.upperLid * (k + .45 * bell(w - ex - 9, 4.5) * smoothstep(z, -14, -4)) * bell(y - 5, 4);
+    k = bell(w - ex - 7, 10) * bell(y - 10, 3.4) * (1 - smoothstep(y, 12, 15.5)) * smoothstep(z, -28, -12) * smoothstep(r, 12.5, 16) * hood;
+    dy -= 1.8 * k;
+    dz += 1.3 * k;
     k = bell(w - ex + 1, 11) * bell(y + 13.5, 3.8) * smoothstep(z, -20, -6) * bags;
     dz += 2 * k;
     dy -= .7 * k;

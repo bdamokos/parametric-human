@@ -97,8 +97,12 @@ const EAGER = .2, BEAM = 20, LATER = 12;
 // middle at a stand on foot, more with a pram or behind a case, and seconds of
 // their pace on top.
 const BEHIND = [.5, .85];
+// Nobody overtakes for less than that, in metres per second.
+const SOONER = .25;
 // Two who belong together come in so soon after each other, in seconds.
 const TOGETHER = 1.5;
+// People make room for others who pass closer than this, sleeve to sleeve.
+const NEAR = .45;
 const SWIVEL = .7, CLOSE = .01, TRIES = [[.03], [.015], [.015, false, true], [.015, true], [0], [0, true], [-.015], [-.015, true], [0, false, true], [.015]];
 
 // The middle of a corridor with its corners rounded off, as people walk them:
@@ -163,7 +167,7 @@ const widest = body => Math.max(...Array.from({ length: 13 }, (_, i) => farthest
  * share of the arm swing and of the speed to keep, and whom to look at.
  */
 export function yieldTo({ self, neighbours = [], corridor: { left = Infinity, right = Infinity } = {}, side = 'right', open = false }) {
-  const hand = side === 'right' ? -1 : 1, way = open ? -hand : hand, out = { aside: 0, turn: 0, swing: 1, pace: 1, gaze: null, wait: false };
+  const hand = side === 'right' ? -1 : 1, way = open ? hand : -hand, out = { aside: 0, turn: 0, swing: 1, pace: 1, gaze: null, wait: false };
   const c = cos(self.yaw), s = sin(self.yaw), speed = Math.max(self.speed ?? 1.3, .1), width = left + right, middle = (left - right) / 2, half = roomOf(self.outline).a;
   let nearest = Infinity;
   for (const other of neighbours) {
@@ -201,7 +205,7 @@ export function planPassing(plan) {
     const free = u => Math.max(.02, room(clamp(way > 0 ? u : length - u, 0, length)) / 2);
     const half = roomOf(person.outline).a;
     // Alone, people walk a little to their side of the middle.
-    const base = u => hand * clamp((.22 + .12 * draw(211)) * (free(u) - half), -.5, .5);
+    const base = u => hand * clamp((.15 + .13 * draw(211)) * (free(u) - half), -.5, .5);
     // Most men turn towards the other, most women away.
     const open = person.open ?? draw(212) < (person.sex === 'female' ? -.25 : .5);
     // Places to walk are tried every five centimetres, or more often where it is
@@ -211,7 +215,7 @@ export function planPassing(plan) {
     const most = tight - .01 - half + COMFORT.side, grid = most > .15 ? most / Math.ceil(most / .05) : .025;
     // What they pull follows the hand like a trailer.
     const thing = person.outline.things?.find(({ trail }) => trail), tow = thing && { hitch: thing.hitch, behind: thing.trail - thing.hitch[1], share: 1 - Math.exp(-COLUMN / thing.trail), half: Math.max(...thing.bars.map(([x0, , x1, , r]) => Math.max(abs(x0), abs(x1)) + r)) - SCRAPE + .01 };
-    return { person, i, tow, grid, way, speed, place, free, base, open, enter: person.enter ?? 0, due: person.enter ?? 0, later: 0, seed: person.seed ?? i, pad: 0, meets: [], press: new Map(), track: null };
+    return { person, i, soon: 1.75 + .3 * draw(213), tow, grid, way, speed, place, free, base, open, enter: person.enter ?? 0, due: person.enter ?? 0, later: 0, seed: person.seed ?? i, pad: 0, meets: [], press: new Map(), track: null };
   });
 
   // Who walks beside whom: the first of them on the outside, by the wall.
@@ -252,8 +256,9 @@ export function planPassing(plan) {
     meetings(walkers, room, length, hand);
     for (const w of order) {
       const others = othersOf(w);
-      // Where it is wide, a walk that stays clear is good as it is.
-      if (!round || w.beside !== w.mate?.track || w.meets.some(m => m.changed) || closest(w.track, others, ...span(w.track)).gap < CLOSE) settle(w, others);
+      // Where it is wide, a walk that stays clear is good as it is, unless it
+      // turns for somebody who has moved over by now.
+      if (!round || narrow > 1.5 && w.turned > .2 + Math.max(0, ...w.meets.map(({ share }) => share)) || w.beside !== w.mate?.track || w.meets.some(m => m.changed) || closest(w.track, others, ...span(w.track)).gap < CLOSE) settle(w, others);
     }
     // People who belong together don't leave anyone behind: they all come later.
     for (const w of order) if (w.inner && !w.mate) {
@@ -266,18 +271,22 @@ export function planPassing(plan) {
       }
     }
     // Whoever still can't get through asks those who come along to make more
-    // room, and does the same.
-    for (let ask = 0; ask < 4; ask++) for (const w of order) {
-      if (w.gap >= 0 && w.track.from - w.enter - w.later < .1) continue;
+    // room, and does the same. At last one of them turns the other way round,
+    // or both do.
+    for (let ask = 0; ask < 13; ask++) for (const w of order) {
+      if (w.gap >= 0 && w.track.from - w.enter - w.later < (ask < 4 ? .1 : 1)) continue;
       const partners = w.meets.map(m => walkers[m.with]).filter(v => v.track === w.block || v.person === w.block?.person), all = [...partners, ...partners.flatMap(company), w, ...company(w)].filter((v, i, list) => list.indexOf(v) === i);
-      if (!partners.length) continue;
-      const before = all.map(v => [v, { track: v.track, times: v.times, gap: v.gap, course: v.course, beside: v.beside, enter: v.enter }]), score = () => all.reduce((sum, v) => sum + v.track.from - v.enter + (v.gap < 0 ? 100 : 0), 0), was = score();
-      for (const v of partners) for (const [a, b] of [[v, w], [w, v]]) a.press.set(b.i, Math.min(PI / 2, (a.press.get(b.i) ?? 0) + PI / 12));
+      if (!partners.length || ask > 3 && ![w, ...partners].every(v => canTurn(v.person.outline))) continue;
+      const before = all.map(v => [v, { track: v.track, times: v.times, gap: v.gap, course: v.course, beside: v.beside, enter: v.enter, open: v.open }]), score = () => all.reduce((sum, v) => sum + v.track.from - v.enter + (v.gap < 0 ? 100 : 0), 0), was = score();
+      if (ask > 3) for (const v of [[w, ...partners], [w], partners][ask % 3]) v.open = !v.open;
+      const more = ask > 3 && Math.floor((ask - 4) / 3) * PI / 12;
+      for (const v of partners) for (const [a, b] of [[v, w], [w, v]]) a.press.set(b.i, ask > 3 ? more : Math.min(PI / 2, (a.press.get(b.i) ?? 0) + PI / 12));
       for (const v of all) lean(v);
       all.forEach((v, i) => settle(v, othersOf(v, ...all.slice(i + 1)), true));
       if (score() >= was) for (const [v, old] of before) Object.assign(v, old);
     }
   }
+  makeRoom(walkers);
   return { kind: 'passing', people: walkers.map(w => Object.assign(w.track, w.mate && { beside: w.mate.i }, { person: w.person, meets: w.meets, delay: w.track.from - w.due })), duration, line, width: room };
 
   // From a side offset and a turn along the way to footsteps: one walk, or
@@ -292,7 +301,7 @@ export function planPassing(plan) {
       const goal = w.place(end, over(end)), way = { startPos: from, startYaw: from.yaw, targetPos: goal, waypoints: points, speed: w.speed, ...k < stops.length && { targetYaw: goal.yaw } };
       // Arms come to rest before the shoulders turn towards a wall.
       const most = u => [-.6, -.3, 0, .3, .6, .9].reduce((v, d) => Math.max(v, abs(turn(u + d))), 0);
-      const load = s => ({ face: hipsAt(turn(s + first)), pace: pace(s + first), turn: 1 - .5 * abs(turn(s + first)) / (PI / 2), swing: tuck(most(s + first)) });
+      const load = s => ({ face: hipsAt(turn(s + first)), pace: pace(s + first), stride: sqrt(pace(s + first)), turn: 1 - .5 * abs(turn(s + first)) / (PI / 2), swing: tuck(most(s + first)) });
       legs.push({ first, plan: person.outline.rides ? planRide({ ...way, pace: s => pace(s + first), rolling: !k, radius: .4 })
         : buildPlan({ ...legsOf(person), seed: w.seed + 31 * k, ...last && { leftFoot: last.feet.left, rightFoot: last.feet.right }, ...way, ...burden(person, load) }) });
     }
@@ -369,8 +378,8 @@ export function planPassing(plan) {
     };
   }
   // By how much a walk reaches into the walls, at each column, and what it tows.
-  function scrapes(w, track) {
-    const tight = [], towed = [], [a, b] = span(track);
+  function scrapes(w, track, a = span(track)[0], b = span(track)[1]) {
+    const tight = [], towed = [];
     let u = -LEAD;
     for (let k = a; k <= b; k++) {
       const parts = outlineAt(track, k);
@@ -487,11 +496,40 @@ export function planPassing(plan) {
     }
   }
 
+  // Where it is wide enough to walk straight on, people still turn a shoulder and
+  // keep the arm on that side in for somebody who comes close, each at a
+  // moment of their own, if nobody else is in the way.
+  function makeRoom(list) {
+    for (const w of list) w.track.turns = [];
+    for (const w of list) for (const m of w.meets) {
+      const v = list[m.with], a = Math.ceil((m.time - 2) / TICK), { person: { outline, support } } = w;
+      if (!canTurn(outline) || support || v.track.from === Infinity || w.track.from === Infinity) continue;
+      let least = Infinity, tick = null;
+      for (let k = a; k <= a + 40; k++) {
+        const own = outlineAt(w.track, k), other = outlineAt(v.track, k), d = own && other ? hypot(own.x - other.x, own.z - other.z) : Infinity;
+        if (d < least) [least, tick] = [d, k];
+      }
+      if (tick === null) continue;
+      m.time = tick * TICK;
+      const { gap } = closest(w.track, [v.track], tick - 5, tick + 5, NEAR), draw = channel => clamp(sampleMotorNoise(7.3 * m.with, { seed: w.seed, channel }).value, -2, 2), state = trackAt(w.track, m.time);
+      if (gap >= NEAR || abs(state.chest - state.yaw) > .3) continue;
+      const own = outlineAt(w.track, tick), other = outlineAt(v.track, tick), left = (other.x - own.x) * cos(state.yaw) + (other.z - own.z) * sin(state.yaw) > 0 ? 1 : -1;
+      const size = (.14 + .21 * clamp((NEAR - gap) / .3, 0, 1)) * (1 + .1 * draw(214)), at = m.time + .1 * draw(215), others = othersOf(w), ticks = [Math.floor((at - 1.2) / TICK), Math.ceil((at + 1) / TICK)], before = closest(w.track, others, ...ticks).gap;
+      for (const way of w.open ? [-left, left] : [left, -left]) {
+        w.track.turns.push({ at, angle: way * size, side: left > 0 ? 'left' : 'right' });
+        for (let k = ticks[0]; k <= ticks[1]; k++) w.track.placed.delete(k);
+        if (closest(w.track, others, ...ticks).gap >= Math.min(before, CLOSE) && !scrapes(w, w.track, ...ticks).tight.length) break;
+        w.track.turns.pop();
+        for (let k = ticks[0]; k <= ticks[1]; k++) w.track.placed.delete(k);
+      }
+    }
+  }
+
   // The share of a meeting, and more of it where that was too little.
   function lean(w) {
     for (const m of w.meets) {
       const more = canTurn(w.person.outline) ? w.press.get(m.with) ?? 0 : 0;
-      m.angle = (w.open ? -hand : hand) * Math.min(PI / 2, m.share + more);
+      m.angle = (w.open ? hand : -hand) * Math.min(PI / 2, m.share + more);
       m.aside = hand * (m.mine + .06 * (w.press.get(m.with) ?? 0));
     }
   }
@@ -503,14 +541,15 @@ export function planPassing(plan) {
     // How much two walk side by side, and where that puts the one inside.
     const abreast = u => Math.min(1 - meets.reduce((most, m) => m.file ? Math.max(most, near(u, m, .8, 1.8)) : most, 0), smooth((wall(u) + Math.max(0, mate.free(u) - roomOf(mate.person.outline).a) - w.apart) / .1 + 1));
     return {
-      way: w.open ? -hand : hand,
+      meets,
+      way: w.open ? hand : -hand,
       mate: mate?.times && { times: mate.times, from: mate.track.from },
       aside(u) {
         const base = mate?.course ? clamp(mate.course(u) - hand * w.apart * abreast(u), -wall(u), wall(u)) : w.base(u);
         if (mate?.course && abreast(u) > .5) return base;
         let most = 0, total = 0, sum = 0;
         for (const m of meets) {
-          const k = near(u, m, .5, 2.2), target = hand > 0 ? Math.max(base, m.aside) : Math.min(base, m.aside);
+          const k = near(u, m, .5, w.soon), target = hand > 0 ? Math.max(base, m.aside) : Math.min(base, m.aside);
           most = Math.max(most, k);
           total += k * k;
           sum += k * k * target;
@@ -743,7 +782,7 @@ export function planPassing(plan) {
       const c = clamp(Math.floor((u + LEAD) / COLUMN), 0, w.clock.length - 2);
       return COLUMN / (w.clock[c + 1] - w.clock[c]);
     };
-    let u = -LEAD, v = usual(u), held = false;
+    let u = -LEAD, v = usual(u), held = null;
     for (let k = Math.round(start / dt); clock.length < w.clock.length; k++) {
       if ((k * dt - start) > w.clock.at(-1) * 3) return null;
       const p = w.place(u, aside(u)), s = -sin(p.yaw), n = cos(p.yaw), wish = usual(u);
@@ -755,20 +794,51 @@ export function planPassing(plan) {
         if (ahead < .2 || ahead > 4 || speed < .2 || abs((now.x - p.x) * n - (now.z - p.z) * s) > .45) continue;
         const room = BEHIND[0] + Math.max(0, front + depth(other.person.outline).behind - .35) + Math.max(0, BEHIND[1] * v + v * (v - speed) / 1.6);
         push = Math.min(push, 1 - (v / wish) ** 4 - (room / ahead) ** 2);
-        if (room > .7 * ahead) held = true;
+        if (room > .7 * ahead) held ??= other;
       }
       v = clamp(v + .8 * clamp(push, -1.5, 1) * dt, .3 * wish, wish);
       const next = u + v * dt;
       while (clock.length < w.clock.length && next >= -LEAD + clock.length * COLUMN) clock.push(k * dt - start + (-LEAD + clock.length * COLUMN - u) / v);
       u = next;
     }
-    return held ? clock : null;
+    return held && { clock, who: held };
+  }
+
+  // A course past somebody slower ahead, on the side with more room, or null
+  // where it is too narrow, where somebody comes along just then, or where it
+  // would hardly gain anything.
+  function around(w, who, start) {
+    const v = walkers.find(({ track }) => track === who), wall = u => w.free(u) - roomOf(w.person.outline).a;
+    if (!v || v.mate || v.inner || w.mate || w.inner || w.person.outline.things?.length || w.speed - v.speed < SOONER) return null;
+    const apart = roomOf(w.person.outline).a + halfWidth(v.person.outline) + .08, side = [], course = [];
+    for (let c = 0; c < w.clock.length; c++) {
+      const u = -LEAD + c * COLUMN, there = outlineAt(who, Math.round((start + w.clock[c]) / TICK));
+      if (!there) continue;
+      const at = along(w, u, there.x, there.z), p = w.place(at, 0), aside = (there.x - p.x) * cos(p.yaw) + (there.z - p.z) * sin(p.yaw), k = smooth((2.6 - (at - u)) / 1.5) * smooth((at - u + 2.2) / 1.3);
+      if (!k) continue;
+      side.push(aside);
+      course[c] = { k, aside, wall: wall(u) };
+    }
+    if (!side.length) return null;
+    const first = course.findIndex(Boolean), last = course.length - 1, way = side.reduce((a, b) => a + b, 0) > 0 ? -1 : 1, beside = course.filter(at => at?.k === 1);
+    if (!beside.length || beside.some(({ aside, wall }) => (aside + way * apart) * way > wall) || last > w.clock.length - 6) return null;
+    // Without anybody to hold them up they meet the others elsewhere.
+    const { track } = w;
+    w.track = null;
+    const want = wishLater(w, start);
+    w.track = track;
+    if (want.meets.some(({ u }) => u > -LEAD + first * COLUMN - 1.5 && u < -LEAD + last * COLUMN + 1.5)) return null;
+    const read = (u, key) => {
+      const x = clamp((u + LEAD) / COLUMN, 0, course.length - 1.001), i = Math.floor(x), a = course[i] ?? course[i + 1], b = course[i + 1] ?? a;
+      return a ? (key === 'k' ? (course[i]?.k ?? 0) * (1 - x + i) + (course[i + 1]?.k ?? 0) * (x - i) : a[key] + (b[key] - a[key]) * (x - i)) : 0;
+    };
+    return { ...want, aside: u => { const own = want.aside(u), k = read(u, 'k'); return k ? own + k * (read(u, 'aside') + way * apart - own) : own; } };
   }
 
   function settle(w, others, anew = false) {
     let want = wish(w);
     const before = anew ? null : w.track;
-    let kept = null, lessons = [], narrow = { tight: [], towed: [] };
+    let kept = null, follows = null, lessons = [], narrow = { tight: [], towed: [] };
     const tries = w.later || w.outer?.later ? [0, 2, 10, 11, 12] : Array.from({ length: w.mate ? 13 : anew ? 20 : 40 }, (_, i) => i);
     for (let k = 0, again = 0; k < tries.length; k++) {
       const attempt = tries[k];
@@ -780,6 +850,10 @@ export function planPassing(plan) {
       const wanted = flip ? { aside: want.aside, turn: u => -want.turn(u), way: -want.way } : want;
       const { way, block } = search(w, others, start, wanted, lessons, narrow);
       if (!attempt && !again) w.block = block;
+      if (!way && follows) {
+        kept = follows;
+        break;
+      }
       if (!way) {
         [lessons, narrow, again] = [[], { tight: [], towed: [] }, 0];
         continue;
@@ -808,23 +882,35 @@ export function planPassing(plan) {
       }
       const { gap: apart, who, time } = closest(track, others, ...span(track)), over = scrapes(w, track), gap = over.tight.length || over.towed.length ? Math.min(apart, -.001) : apart;
       if (!attempt && !again && gap < CLOSE) w.block = who;
-      if (!kept || gap > kept.gap) kept = { track, times: track.times, gap, aside };
+      const turned = Math.max(...way.map(n => abs(n.turn)));
+      if (!kept || gap > kept.gap) kept = { track, times: track.times, gap, aside, turned };
       // Behind somebody slower they come up gently and take over the pace.
       if (gap >= CLOSE && !w.mate && !stops.length) {
-        const clock = behind(w, others, start, aside);
+        const { clock, who } = behind(w, others, start, aside) ?? {};
+        if (clock && follows) {
+          kept = follows;
+          break;
+        }
         if (clock) {
           let own = clock.map((_, c) => (w.clock[Math.max(1, c)] - w.clock[Math.max(1, c) - 1]) / (clock[Math.max(1, c)] - clock[Math.max(1, c) - 1]));
           for (let k = 0; k < 4; k++) {
             step(even(own, .8));
             const off = retime(track, clock), near = closest(track, others, ...span(track)).gap, over = scrapes(w, track);
             if (near >= CLOSE && !over.tight.length && !over.towed.length) {
-              kept = { track, times: track.times, gap: near, aside };
+              kept = { track, times: track.times, gap: near, aside, turned };
               if (off < .2) break;
             }
             own = own.map((v, c) => {
               const [a, b] = [Math.max(0, c - 1), Math.min(clock.length - 1, c + 1)];
               return clamp(v * ((times[b] - times[a]) / (clock[b] - clock[a])) ** .9, .3, 1.25);
             });
+          }
+          // Or they walk past, where there is room for it.
+          const past = around(w, who, start);
+          if (past) {
+            [follows, kept, want, lessons, narrow, again] = [kept, null, past, [], { tight: [], towed: [] }, 0];
+            k--;
+            continue;
           }
         }
       }
@@ -835,6 +921,9 @@ export function planPassing(plan) {
         for (const key of ['tight', 'towed']) over[key].forEach((v, c) => { narrow[key][c] = (narrow[key][c] ?? 0) + v + .005; });
         again++;
         k--;
+      } else if (follows) {
+        kept = follows;
+        break;
       } else [lessons, narrow, again] = [[], { tight: [], towed: [] }, 0];
     }
     if (kept && before && kept.gap < CLOSE) {
@@ -852,6 +941,7 @@ export function planPassing(plan) {
     if (w.inner) w.inner.enter = w.track.from;
     w.times = kept.times;
     w.gap = kept.gap;
+    w.turned = kept.turned;
   }
 }
 

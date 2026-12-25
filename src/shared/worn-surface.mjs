@@ -216,6 +216,9 @@ function region(r, kind, { centre, radius, skip, axes }) {
   return { ...part, open, cells, seen: new Uint32Array(count), stamp: 0 };
 }
 
+// Skin given by its points and faces alone, as one such region.
+export const surfaceOf = (points, faces) => region({ points, index: faces, count: points.length / 3 }, 'skin', { centre: { x: 0, y: 0, z: 0 }, radius: Infinity });
+
 // The middle of every face and how far its corners are from it.
 function ballsOf({ faces, points: P }) {
   const count = faces.length / 3, balls = new Float64Array(4 * count);
@@ -292,6 +295,37 @@ export function nearest(part, x, y, z, reach, hint = -1) {
   found.nx = nx / l; found.ny = ny / l; found.nz = nz / l;
   found.u = u; found.v = v; found.w = w;
   return true;
+}
+
+// Is a point inside closed skin? A ray leaves it once more than it enters it,
+// also where fingers fold over each other and press together.
+export function inside(part, x, y, z, out, limit = .12) {
+  const { cells, points: P, faces, seen } = part, stamp = ++part.stamp;
+  // Off the axes and edges of the mesh, so that it meets no corner.
+  const dx = out.x + .0137, dy = out.y - .0091, dz = out.z + .0113, o = [x, y, z], d = [dx, dy, dz];
+  const at = o.map(v => Math.floor(v / CELL)), step = d.map(Math.sign), next = d.map((v, k) => v ? ((at[k] + (v > 0)) * CELL - o[k]) / v : Infinity), each = d.map(v => CELL / Math.abs(v));
+  let sum = 0;
+  for (let t = 0; t <= limit;) {
+    const list = cells.get(key(...at));
+    if (list) for (const f of list) {
+      if (seen[f] === stamp) continue;
+      seen[f] = stamp;
+      const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2];
+      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      const hx = dy * vz - dz * vy, hy = dz * vx - dx * vz, hz = dx * vy - dy * vx, det = ux * hx + uy * hy + uz * hz;
+      if (!det) continue;
+      const sx = x - P[a], sy = y - P[a + 1], sz = z - P[a + 2], u = (sx * hx + sy * hy + sz * hz) / det;
+      if (u < 0 || u > 1) continue;
+      const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux, v = (dx * qx + dy * qy + dz * qz) / det;
+      if (v < 0 || u + v > 1 || (vx * qx + vy * qy + vz * qz) / det < 0) continue;
+      sum -= Math.sign(det);
+    }
+    const k = next[0] < next[1] ? next[0] < next[2] ? 0 : 2 : next[1] < next[2] ? 1 : 2;
+    t = next[k];
+    at[k] += step[k];
+    next[k] += each[k];
+  }
+  return sum > 0;
 }
 
 // Is a point under a sheet, seen from outside along `out`? Beside the edge of a
