@@ -494,7 +494,8 @@ export function buildPlan({
       const u = last ? 1 : s / distance;
       const tangent = path.heading(u);
       let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : micro ? startYaw + turn * u : tangent + (load?.(s).face ?? 0);
-      if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0)) angle = startYaw;
+      // Toes in only as far as a hip lets them.
+      if (micro && Math.abs(turn) > (turn * steer < 0 ? 45 : 65) * degree) angle = startYaw;
       angle = yaw + delta(angle - yaw);
       const center = last ? goal.clone() : path.at(u);
       // Gather to the standing width at either end of the route.

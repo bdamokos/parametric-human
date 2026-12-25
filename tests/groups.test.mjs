@@ -140,6 +140,19 @@ test('whoever makes room steps aside in small steps', () => {
   assert.ok(most < .5, `the feet stand ${most.toFixed(2)} m apart`);
 });
 
+// Steps on the spot after somebody has got there read as a shuffle.
+test('whoever makes room turns on the way and not afterwards', () => {
+  const extra = [];
+  let moves = 0;
+  for (let seed = 1; seed < 17; seed++) for (const { walks } of planGroup({ people: cast([man, woman, man, comes(woman, 4, -4, -1)]), duration: 14, seed }).people.slice(0, 3)) for (const { plan } of walks.slice(1)) {
+    if (angle(plan.targetYaw, plan.steps[0].from.yaw) > 35) continue;
+    moves++;
+    if (plan.steps.some(({ kind }) => kind === 'pivot')) extra.push(plan.steps.length);
+  }
+  assert.ok(moves > 8, `only ${moves} make room`);
+  assert.deepEqual(extra, [], 'steps on the spot at the end');
+});
+
 // Feet that move without a reason read as a shuffle.
 test('whoever has a place stands still until somebody comes or goes', () => {
   for (let seed = 1; seed < 9; seed++) {

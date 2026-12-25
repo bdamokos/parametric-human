@@ -129,7 +129,7 @@ People who talk together keep a space between them that each can reach and look 
 | Weight moves to the other leg as a turn begins | For 27% of the turns, within 2.5 s | [Cassell et al. 2001](https://aclanthology.org/P01-1016/). That four in ten spread to others, one or two seconds apart, is chosen. |
 | Others join in a laugh | Half a second after it began, 0.2 to 0.8 s | [Truong and Trouvain 2012](https://www.isca-archive.org/interspeech_2012/truong12b_interspeech.html). The range is chosen. |
 | Laughs that go round | About five in ten minutes | [Vettin and Todt 2004](https://doi.org/10.1023/B:JONB.0000023654.73558.72) |
-| One step aside | At most 26 cm before the feet close again | Chosen |
+| One step aside | At most 30 cm before the feet close again | Chosen |
 | Lean of a listener, tilt of the head | Up to 5° around a slight forward lean, up to 12° | Chosen |
 | Bend to somebody lower | 0.3° for each degree beyond 6° that they look down, up to 6° | Chosen |
 | Feet point out | 2 to 9° for the leg that carries, 10 to 26° for the other | Chosen around the 14° between both feet of [McIlroy and Maki 1997](https://doi.org/10.1016/S0268-0033%2896%2900040-X), wider for the free foot |

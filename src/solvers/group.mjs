@@ -41,7 +41,7 @@ function onward(track, start, options) {
 
 // Whoever steps aside brings the feet together before they are this far apart
 // (m). How many times they do so on the way.
-const ASIDE = .26;
+const ASIDE = .3;
 const gathers = (from, to) => from.wheels ? 1 : min(3, max(1, Math.ceil(abs((to.x - from.x) * cos(from.yaw) + (to.z - from.z) * sin(from.yaw)) / ASIDE)));
 
 const PERSON = ['arrive', 'from', 'leave', 'to'];
