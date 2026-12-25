@@ -39,6 +39,7 @@
 - Figures of one base share the targets of their skin in graphics memory. Each further figure takes about 90 MB less there and in the page, and draws faster
 - Dressed child figures of about 2, 4, 7, 10 and 13 years for street scenes and for studies of reach and sightlines, with statures by age and region. They have the teeth of their age, load separately and are off by default. `samplePeople({ children: .15 })` draws them into a group
 - Two people of any height walk hand in hand
+- **Groups in conversation.** `planGroup` lets [two to eight people](docs/groups.md) stand and talk, on foot or in a wheelchair. They look at who speaks, make room for whoever comes, laugh together and take leave. `createGroupActor` draws a figure as one of them
 - **Queues and corridors.** `planQueue` and `planPassing` let people [wait in line](docs/meeting.md), move up and pass each other without touching, with prams, wheelchairs, sticks, children and luggage. `parametric-human/props/luggage` has a trolley case and a travel pack
 - **Offline rendering.** `parametric-human/export` and `scripts/studio/film.py` render any figure in Cycles, with strands, pores, woven yarns and refracting eyes.
 - Film pictures keep the colour of lit skin and cloth: `film.py` uses the Khronos PBR Neutral view and white lamps
