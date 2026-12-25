@@ -247,9 +247,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   point();
   // Past the round of the thigh, where the middle joint lies, the last one curls
   // on to it. Over an edge, such as the hem of a shirt, a pad is either clear or deep.
-  // There it goes half as far as it is clear. A pad that seems to lie right on the
-  // edge is no exception: the smallest difference in the cloth would decide.
-  const edge = i => below[i] < -.002 - .06 * length * (deep[i] - tips[i]);
+  // There it goes half as far as it is clear.
   const clear = DIGITS.map(() => 0), below = DIGITS.map(() => 0);
   const deep = keys.map(([, middle]) => .8 * (1 - MathUtils.smoothstep(patchGap(skeleton, middle, surface), .001, .004)));
   for (let k = 0; k <= 6; k++) {
@@ -257,14 +255,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
     DIGITS.forEach((_, i) => {
       if (clear[i] === deep[i]) return;
       const gap = patchGap(skeleton, keys[i][2], surface), next = tips[i] + gap / (.03 * length);
-      if (!Number.isFinite(gap) || Math.abs(gap) < .0003 || !k && (gap < 0 || gap > .04)) {
-        if (edge(i)) {
-          tips[i] = clear[i] / 2;
-          done = false;
-        }
-        deep[i] = clear[i] = tips[i];
-        return;
-      }
+      if (!Number.isFinite(gap) || Math.abs(gap) < .0003 || !k && (gap < 0 || gap > .04)) { deep[i] = clear[i] = tips[i]; return; }
       if (gap > 0) clear[i] = tips[i]; else { deep[i] = tips[i]; below[i] = gap; }
       if (k === 6) tips[i] = below[i] < -.002 ? clear[i] / 2 : clear[i];
       else tips[i] = clear[i] < next && next < deep[i] ? next : k ? (clear[i] + deep[i]) / 2 : deep[i];
