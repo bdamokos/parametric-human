@@ -16,7 +16,9 @@ function bend(forearm, hand) {
 // Directions to begin with, inner arm first: the upper arm out and ahead, then
 // up and ahead for the forearm and for the hand.
 const starts = [[-.2, .78, .01, -.28, .7, -1.1, -.05, .8, .38, .01, .44, -.06], [-.1, .9, .6, -.2, .2, -.6, -.1, .7, .45, .03, .9, 0],
-  [-.05, .7, .33, -.1, -.3, -.95, .02, .65, .3, .2, .25, -1.05], [.1, .7, .6, .05, -.28, -.3, -.1, .85, .1, 0, .55, -1]];
+  [-.05, .7, .33, -.1, -.3, -.95, .02, .65, .3, .2, .25, -1.05], [.1, .7, .6, .05, -.28, -.3, -.1, .85, .1, 0, .55, -1],
+  // Below a full chest.
+  [-.05, .5, -.12, -.1, .15, -.8, .02, .55, -.02, .2, .25, -.8]];
 
 // `shoulders` holds the inner arm, on the left, and the outer one. `gap(p)`
 // gives the distance { gap } of a point from the trunk and `radii` how thick each
