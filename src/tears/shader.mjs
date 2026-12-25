@@ -29,7 +29,7 @@ export const tearUniforms = () => ({
 
 const fragmentHead = /* glsl */`
 uniform vec4 tearPath[${TRACKS * POINTS}], tearRun[${TRACKS}], tearDrop[${TRACKS}], tearEye; uniform vec3 tearNose, tearBlood;
-float tearWet = 0.0, tearDamp = 0.0, tearDeep = 0.0, tearEdge = 0.0, tearGlow = 0.0; vec2 tearRise = vec2(0.0);
+float tearWet = 0.0, tearDeep = 0.0, tearShade = 0.0, tearGlow = 0.0; vec2 tearRise = vec2(0.0);
 float tearHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.1370)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float tearNoise(vec3 p) {
   vec3 c = floor(p), f = p - c;
@@ -50,16 +50,6 @@ float tearRed(vec3 p) {
   float cheeks = clamp(vSkinFlow.x, 0.0, 1.0) * smoothstep(0.25, 0.75, cloud);
   return clamp(lids * (0.75 + 0.5 * cloud) + 0.95 * nose * (0.8 + 0.4 * cloud) + 0.6 * cheeks, 0.0, 1.25);
 }
-// Water laid over what is there: 'x' is the share of the way from its middle to
-// its edge, 'steep' its slope at the edge and 'round' how domed it is.
-void tearLay(float x, float soft, float steep, float dome, vec3 away, vec3 px, vec3 py) {
-  float here = 1.0 - smoothstep(1.0 - soft, 1.0 + 0.5 * soft, x);
-  if (here <= 0.0) return;
-  float slope = -steep * pow(min(x, 1.0), dome);
-  tearRise = mix(tearRise, slope * vec2(dot(away, px), dot(away, py)), here);
-  tearEdge = mix(tearEdge, pow(min(x, 1.0), dome), here);
-  tearWet = max(tearWet, here);
-}
 void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
   vec4 run = tearRun[k];
   if (run.w <= 0.0) return;
@@ -75,32 +65,33 @@ void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
   if (least > 4.9e-5) return;
   float d = sqrt(least), seed = 31.0 * float(k);
   away /= max(d, 1e-6); along = normalize(along);
-  // What a drop leaves behind it: as wide as the drop at first, then a thread that
-  // dries, breaks and holds a small bead here and there.
-  vec2 next = s < tearDrop[k].x && tearDrop[k].y > 1e-4 ? tearDrop[k].xy : vec2(run.x, run.z);
-  float fray = tearNoise(p * 700.0) - 0.5, behind = next.x - s, old = smoothstep(0.002, 0.045, behind);
-  float whole = smoothstep(0.0, 0.2, tearNoise(vec3(s * 150.0, seed, 0.0)) - mix(-0.2, 0.42, old) + 0.12 * (run.y - 1.0));
-  float w = mix(0.62 * next.y, 0.00042 * mix(1.0, spread, 0.6), smoothstep(0.0, 0.014, behind)) * (0.75 + 0.5 * tearNoise(vec3(s * 260.0, seed, 3.0))) * whole;
-  float cell = floor(s / 0.0085), lone = tearHash(vec3(cell, seed, 5.0)), bead = 0.0004 + 0.0004 * tearHash(vec3(cell, seed, 9.0)), from = s - (cell + 0.3 + 0.4 * lone) * 0.0085;
-  if (lone < 0.45) w = max(w, sqrt(max(0.0, bead * bead - 0.4 * from * from)));
-  w = (w + 0.00016 * fray * step(1e-5, w)) * smoothstep(-0.0002, 0.0008, behind);
-  if (w > 0.00006) tearLay(d / w, min(0.9, pixel / w + 0.15), 0.5, 1.1, away, px, py);
-  // Skin beside it stays damp.
-  tearDamp = max(tearDamp, 0.6 * run.y * exp(-least / 2.2e-6) * smoothstep(-0.001, 0.006, run.x - s));
+  // One wet band from the lid to its end, wider here and narrower there. A drop is only a thick place in it.
+  float fray = tearNoise(p * 700.0) - 0.5, lump = tearNoise(vec3(s * 330.0, seed, 0.0)) - 0.5, ahead = max(0.0, s - run.x);
+  float ripple = tearNoise(vec3(s * 1100.0, seed, d * 500.0)) - 0.5;
+  float w = 0.00118 * (0.72 + 0.28 * run.y) * mix(1.0, spread, 0.5) * (0.78 + 0.44 * tearNoise(vec3(s * 170.0, seed, 3.0))) * (1.0 + 0.6 * exp(-s / 0.0016));
+  float high = 0.2 * w * (1.0 + 0.5 * lump), climb = 0.0, thick = 0.0, thin = w;
   for (int j = 0; j < 2; j++) {
-    vec2 drop = j == 0 ? vec2(run.x, run.z) : tearDrop[k].xy;
+    vec4 drop = j == 0 ? vec4(run.x - 0.8 * run.z, run.z, tearDrop[k].w, 0.0) : tearDrop[k];
     if (drop.y < 0.0001) continue;
     // Longer behind than in front, as gravity pulls it.
-    float ahead = s - drop.x, r = drop.y, tall = r * (ahead > 0.0 ? 1.15 : 2.3);
-    // Below the end of the way the nearest place no longer moves on.
-    vec2 q = vec2(d / r, ahead / tall);
-    float x = length(q) * (1.0 + 0.1 * fray);
-    if (x > 1.6) continue;
-    tearLay(x, min(0.9, pixel / r + 0.08), 1.1, 1.25, normalize(away * q.x + along * q.y * r / tall + 1e-6), px, py);
-    tearDeep = max(tearDeep, 1.0 - smoothstep(0.75, 1.0, x));
-    // The light from above comes together low in the drop.
-    tearGlow = max(tearGlow, (1.0 - smoothstep(0.0, 0.6, length(q - vec2(0.0, 0.4)))) * smoothstep(0.0008, 0.0014, r));
+    float way = s - drop.x, tall = drop.y * (way > 0.0 ? 1.35 : drop.z), here = exp(-1.4 * way * way / (tall * tall)), more = max(0.0, 0.36 * drop.y) * here;
+    w += max(0.0, drop.y - thin) * here; high += more; climb -= 2.8 * way / (tall * tall) * more;
+    thick = max(thick, here * smoothstep(0.0002, 0.0012, drop.y));
   }
+  // The end is round.
+  float x = length(vec2(d, ahead)) / w + 0.10 * fray, soft = min(0.9, pixel / w + 0.08);
+  // The least of a shadow lies where the water stands on the skin, more below than above.
+  tearShade = max(tearShade, (0.35 + 0.65 * thick) * (1.0 - smoothstep(0.0, 0.00022 + 0.00035 * thick, (x - 1.0) * w)) * smoothstep(1.0 - soft, 1.0, x));
+  float wet = 1.0 - smoothstep(1.0 - soft, 1.0 + 0.5 * soft, x);
+  if (wet <= 0.0) return;
+  float bank = clamp(x, 0.0, 1.0);
+  // Flat on top, round at the banks. Small waves along the band break up the light on it.
+  vec3 off = ahead > 0.0 ? normalize(away * d + along * ahead + 1e-9) : away;
+  vec3 slope = -off * min(1.1, 4.0 * high / w) * pow(bank, 1.35) + along * (clamp(climb, -0.9, 0.9) * (1.0 - bank * bank) + 0.45 * lump + 0.25 * ripple);
+  tearRise = mix(tearRise, vec2(dot(slope, px), dot(slope, py)), wet);
+  tearWet = max(tearWet, wet); tearDeep = max(tearDeep, wet * thick);
+  // Light from above comes together low in a drop.
+  tearGlow = max(tearGlow, wet * thick * (1.0 - bank) * smoothstep(-0.0005, 0.0012, s - (tearDrop[k].y > 1e-4 && s < tearDrop[k].x + 0.004 ? tearDrop[k].x : run.x - run.z)));
 }
 `;
 
@@ -116,27 +107,27 @@ const colour = /* glsl */`
       tearTrack(side + 2, p, px, py, pixel);
       tearTrack(side, p, px, py, pixel);
     }
-    float under = max(tearWet, 0.4 * tearDamp);
-    // The edge of a drop sends the light aside and looks dark.
-    diffuseColor.rgb *= 1.0 - vec3(0.08, 0.09, 0.10) * under - tearWet * mix(0.10, 0.28, tearDeep) * smoothstep(0.55, 0.95, tearEdge);
-    diffuseColor.rgb = min(diffuseColor.rgb * (1.0 + 0.5 * tearGlow), vec3(0.92));
+    // Alike in all colours, or it would look like a stain.
+    diffuseColor.rgb *= 1.0 - 0.03 * tearWet - 0.36 * tearShade;
+    diffuseColor.rgb = min(diffuseColor.rgb * (1.0 + 0.4 * tearGlow), max(diffuseColor.rgb, vec3(0.92)));
   }
 }
 `;
 
 // A drop gathers the light that enters it on the far side.
 const surface = /* glsl */`
-if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinSmooth, -0.55 * tearDeep * tearRise, faceDirection), 0.8 * tearDeep));
+// Water fills the grain of the skin.
+if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinSmooth, -0.3 * tearDeep * tearRise, faceDirection), tearWet * mix(0.6, 0.85, tearDeep)));
 #ifndef USE_CLEARCOAT
   // The plain material has one surface, which takes the shape of the water.
   if (tearWet > 0.0) normal = skinTurn(-vViewPosition, normal, tearRise, faceDirection);
-  roughnessFactor = mix(mix(roughnessFactor, 0.42, 0.5 * tearDamp), 0.12, tearWet);
+  roughnessFactor = mix(roughnessFactor, 0.12, tearWet);
 #endif
 `;
 const coat = /* glsl */`
 #ifdef USE_CLEARCOAT
   // A thin film still follows a little of the grain below it.
-  clearcoatNormal = normalize(mix(mix(normal, clearcoatNormal, 0.9), clearcoatNormal, tearDeep));
+  clearcoatNormal = normalize(mix(normal, clearcoatNormal, 0.92));
   if (tearWet > 0.0) {
     clearcoatNormal = skinTurn(-vViewPosition, clearcoatNormal, tearRise, faceDirection);
     // Seen from the side, the far slope of the water would turn away and mirror nothing but black.
@@ -147,21 +138,22 @@ const coat = /* glsl */`
 `;
 const light = /* glsl */`
 #ifdef USE_CLEARCOAT
-  material.clearcoat = max(tearWet, 0.45 * tearDamp);
-  material.clearcoatRoughness = min(1.0, mix(0.42, 0.07, tearWet) + 0.5 * geometryRoughness);
-  material.clearcoatF0 = vec3(0.02 + 0.02 * tearDeep); // water, n = 1.33. A drop mirrors on its inside as well.
+  material.clearcoat = tearWet;
+  material.clearcoatRoughness = min(1.0, mix(0.13, 0.08, tearDeep) + 0.5 * geometryRoughness);
+  material.clearcoatF0 = vec3(0.04); // water, n = 1.33, which mirrors on its inside as well.
+  material.clearcoatF90 = 0.35; // Low waves hide each other at a flat angle, so no edge turns white.
   // Little is mirrored between water and skin, which bend light alike.
   material.specularColor *= 1.0 - 0.3 * tearWet; material.specularColorBlended *= 1.0 - 0.3 * tearWet; material.specularF90 *= 1.0 - 0.3 * tearWet;
 #endif
 `;
 // Skin mirrors its surroundings as well as water does, so an even surround must not whiten the
-// film. Only what is brighter than the average, as a window is, shows in it.
+// film. Little but what is brighter than the average, as a window is, shows in it.
 const gleam = /* glsl */`
 #if defined( USE_CLEARCOAT ) && defined( USE_ENVMAP )
 {
   const vec3 grey = vec3(0.2126, 0.7152, 0.0722);
   float seen = dot(clearcoatRadiance, grey), mean = RECIPROCAL_PI * dot(iblIrradiance, grey);
-  clearcoatSpecularIndirect *= smoothstep(1.15, 2.2, seen / max(mean, 1e-5));
+  clearcoatSpecularIndirect *= mix(0.24, 1.0, smoothstep(1.4, 3.4, seen / max(mean, 1e-5)));
 }
 #endif
 `;

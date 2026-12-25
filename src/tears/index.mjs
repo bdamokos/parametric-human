@@ -49,9 +49,9 @@ export const crying = (options = {}) => {
           if (!rich || !uniforms && dry(state)) return;
           if (!uniforms) begin();
           uniforms.tearEye.value.w = state.redness;
-          planTracks(state, lengths).forEach(({ reach, width, at, size, end }, k) => {
+          planTracks(state, lengths).forEach(({ reach, width, at, size, end, long }, k) => {
             uniforms.tearRun.value[k].set(reach, width, end, reach > 0 ? lengths[k] : 0);
-            uniforms.tearDrop.value[k].set(at, size, 0, 0);
+            uniforms.tearDrop.value[k].set(at, size, long, 1 + .6 * (long - 1));
           });
           return { tears: state };
         },

@@ -8,7 +8,9 @@ import { crying } from 'parametric-human/tears';
 import { planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers/facial-expression';
 
 const human = assembleHuman(base, { hair: { id: 'short' } }, { plugins: [crying()] });
-const { expressions: morphs } = sampleFacialExpression(planFacialExpression('holding_back_tears'), 2);
+const { expressions } = sampleFacialExpression(planFacialExpression('holding_back_tears'), 2);
+// Brows up on the inside, tight lids and a tense chin, with the mouth pulled wide and down.
+const morphs = { ...expressions, expr_inner_brow_raise: 1, expr_chin_frown: 1, expr_lip_stretch: .55, expr_lower_lip_depress: .4 };
 
 human.setPose({ morphs, tears: { level: .3 } });          // wet, red eyes
 human.setPose({ morphs, tears: { level: 1, time: 2.4 } }); // tears run down both cheeks
@@ -32,7 +34,7 @@ The entry alone decides what shows, so a timeline can jump to any second. Raise 
 
 ## How it works
 
-The tears run where water would: from the inner corner and the outer half of each lower lid down the steepest slope of this person's own face, and along the fold beside the mouth. A drop gathers at the lid, hangs there and runs, and leaves a thin trail that dries, breaks and holds small beads. Water is clear, so a drop shows by its dark edge and by the bright things it mirrors. A lamp or a window in the environment map gives it a highlight; in even light it stays quiet.
+The tears run where water would: from the inner corner and the outer half of each lower lid down the steepest slope of this person's own face, and along the fold beside the mouth. Each is one wet band, 2 to 4 mm wide, from the lid to its end. A drop is a thick place in the band: it gathers at the lid, hangs there and runs. Wet lashes stick together in points. Water is clear, so the band shows by its gloss. A lamp or a window in the environment map draws a broken bright line along it; in even light it stays quiet.
 
 Under more melanin the redness turns to a slightly deeper brown, and shows mostly in the eyes and along the rims of the lids.
 
