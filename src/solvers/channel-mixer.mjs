@@ -189,6 +189,8 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
   for (const [side, name] of sides) {
     cover[side] = armJoints.some(joint => joints[joint + side]) ? pose.armShare?.[name] ?? 1 : 0;
     offset[side] = { ...pose.armOffset?.[name] };
+    // An arm without a share hangs, whatever its controls say.
+    if (pose.armShare?.[name] === 0) for (const joint of armJoints) delete joints[joint + side];
     if (hands['hand_' + side]) hands['hand_' + side] = { weight: 1, ...hands['hand_' + side] };
   }
   let aims = readAims(pose), eyes = pose.eyes, tongue = pose.tongue, looks = 0, aimed = 0, moved = false;
@@ -298,6 +300,10 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       const name = 'hand_' + side, w = weight(name, name);
       if (w) hands[name] = mixHand(hands[name], frame.hands?.[name], w);
     }
+    // There is no way between two places on the lap, so a hand changes over halfway.
+    if (!adds && frame.handRest) for (const [side, name] of sides) {
+      if (weight('hand_' + side, 'hand_' + side) >= .5) out.handRest = { ...out.handRest, [name]: frame.handRest[name] };
+    }
   }
 
   for (const name in morphs) morphs[name] = clamp(morphs[name], 0, 1);
@@ -339,7 +345,7 @@ const duration = (x, name) => {
   return x;
 };
 // How the figure stands and how large it is belongs to one pose, not to a mix.
-const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'blood', 'controls']);
+const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'handRest', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'blood', 'controls']);
 
 // Claims by the time they cover, so that a frame only reads the ones around
 // it. Longer claims go into wider slots, eight times wider at each level.
@@ -510,8 +516,9 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
 
   // `frames` holds a pose entry per layer or named frame, or a function of
   // time that is only called while something holds it. `ahead` looks that many
-  // seconds past `t` without counting it as drawn.
-  function mix(t, pose = {}, frames = {}, { ahead = 0 } = {}) {
+  // seconds past `t` without counting it as drawn. `wait` holds the shares from
+  // 0 to 1 that some regions let through, such as { arm_l: .5 }.
+  function mix(t, pose = {}, frames = {}, { ahead = 0, wait } = {}) {
     if (!ahead) drawn = finite(t, 'time');
     t = finite(t + ahead, 'time');
     for (const name in frames) if (!sources.has(name)) throw new RangeError('Undeclared layer ' + name);
@@ -527,7 +534,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
         }
         read.set(source, entry);
       }
-      let weight = (name, region) => c.covers(name, region) ? strength(c, t, region) : 0;
+      let weight = (name, region) => c.covers(name, region) ? strength(c, t, region) * (c.mode === 'replace' ? wait?.[region] ?? 1 : 1) : 0;
       if (c.mode === 'add') {
         // Overlapping claims of one additive frame must not add it twice.
         const before = added.get(source) ?? (() => 0), own = weight;
@@ -539,7 +546,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
     return composeChannels(pose, steps, { regions });
   }
 
-  return { layer, claim, owned, owners, wander, mix,
+  return { layer, claim, owned, owners, wander, mix, live,
     // Handles of the claims nobody has released yet, also after a restore.
     open: () => claims.filter(c => c.until === Infinity).map(handle),
     // Plain data in the order the claims were made.

@@ -9,8 +9,10 @@ import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction, evaluatePassenger, evaluateSitToStandPose, planHandTransition, planPassenger, planSitToStand, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
 import { handSurface, nailBeds } from '../src/hands/landmarks.mjs';
+import { roundHands } from '../src/hands/round.mjs';
 import { handFlesh } from '../src/shared/hand-flesh.mjs';
 import { handSkin, patch, patchPoint } from '../src/shared/hand-contact.mjs';
+import { finish } from '../src/shared/pose-grid.mjs';
 import { comparedInBranches } from './support/branches.mjs';
 import { digitDepth } from './support/digits.mjs';
 
@@ -80,6 +82,27 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     off = 0;
     for (let i = 0; i < before.length; i++) off = Math.max(off, Math.abs(position.array[i] - before[i]));
     assert.ok(off < 5e-6, `${(off * 1e3).toFixed(3)} mm left over from before the rest`);
+  });
+
+  // Catches a hand that searches its own skin for contact in every frame while it
+  // closes, which takes up to half a second each time. Counts the steps of the
+  // work, because its time depends on the machine.
+  test(file + ' closes a hand in a few steps per frame', async t => {
+    const base = await loadHuman(join(folder, file)), most = (level, first) => {
+      const human = assembleHuman(base, { level });
+      t.after(() => human.dispose());
+      const shape = finish(roundHands(human, skinOf(human), () => false)), close = planHandTransition(human.skeleton, 'right', 'open', 'fist');
+      let steps = 0;
+      for (let frame = first; frame <= 30; frame++) {
+        close.apply(frame / 30);
+        human.root.updateWorldMatrix(true, true);
+        steps = Math.max(steps, [...shape()].length);
+      }
+      return steps;
+    };
+    const steps = most('live', 0);
+    assert.ok(steps > 0 && steps <= 2, `${steps} steps in one frame`);
+    assert.ok(most('preview', 30) > 20, 'the flesh of a closed hand gives way where there is time for it');
   });
 
   // Catches fingers that end in the air beside a bar that lies aslant in the

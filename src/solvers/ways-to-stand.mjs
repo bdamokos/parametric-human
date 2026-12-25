@@ -8,6 +8,7 @@ import { measureLegs } from './footstep-pose.mjs';
 import { plainSole, readGround, restSole, tilt } from './ground.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { rigFor } from './locomotion-rig.mjs';
+import { checkObjectOptions } from './object-options.mjs';
 import { HAND_USES, planHandUse, strapSide } from './standing-hands.mjs';
 import { joinBody, settled, strideOf } from './standing.mjs';
 
@@ -17,10 +18,10 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 
 // How likely each use of the hands is on what this figure wears and carries.
 // `behind` waits to be asked for: arms need room to come back from there. A bag
-// or the panel of a wrap dress is in the way of hands before the lap.
+// is in the way of hands before the lap.
 function choices({ recipe }) {
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
-  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^(crossbody_bag|wrap_dress)$/);
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/);
   return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
 }
 
@@ -50,8 +51,12 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
   const { legs } = stance, scale = (legs.thigh + legs.shank) / .86, stride = strideOf(stance), usual = settled(sampleStance(0, { seed, restlessness: 0, habit: stance.habit }).load);
   // Quite still, with the weight where it is wanted.
   const pose = (load, body) => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0, joints: joinBody({}, body, 1) } }).pose);
-  const plan = (use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'),
+  // A thigh that is raised by a step is in the way of a hand on the same hip.
+  const step = (stance.feet.left.y ?? 0) - (stance.feet.right.y ?? 0), straight = Math.abs(step) > .1 ? step > 0 ? 'right' : 'left' : null;
+  const plan = (use, k) => planHandUse(human, use, { side: { strap: () => strapSide(human), hip: () => straight, pocket: () => straight }[use]?.() ?? (chance(10 + k) < .3 ? 'left' : 'right'),
     manner: mannerOf(use, chance(30 + k)), height: chance(50 + k), pace: .8 + .5 * chance(40 + k), pose, scale });
+  // Where the head goes meanwhile: to one side, then to the other.
+  const look = k => { const to = chance(60 + k) < .5 ? -1 : 1; return { rest: chance(70 + k), look: [[to * (9 + 9 * chance(80 + k)), 1 + 5 * chance(90 + k)], [-to * (4 + 9 * chance(100 + k)), 5 * chance(110 + k) - 2]] }; };
   const ways = Array.isArray(uses) ? uses.map(plan) : [], left = choices(human);
   while (ways.length < count) {
     const k = ways.length, total = Object.values(left).reduce((a, b) => a + b, 0);
@@ -64,11 +69,13 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
     // other's way do something else.
     if (way.strain < (use === 'crossed' ? .045 : .1) && way.clearance.body > -.03 * scale) ways.push(way);
   }
-  return { ...stance, ways: [null, ...ways], first: Math.floor(chance(20) * (ways.length + 1)), every: 24 + 14 * chance(21) };
+  return { ...stance, ways: [null, ...ways.map((way, k) => ({ ...way, ...look(k) }))], first: Math.floor(chance(20) * (ways.length + 1)), every: 24 + 14 * chance(21) };
 }
 
 // Without hands and clothes: from the legs alone, at once.
-export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, rightFoot } = {}) {
+export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, rightFoot, ...unknown } = {}) {
+  checkObjectOptions(unknown, ['seed', 'habit', 'uses', 'ground', 'mark', 'leftFoot', 'rightFoot']);
+  for (const [name, foot] of Object.entries({ leftFoot, rightFoot })) if (foot && ![foot.position?.x, foot.position?.z].every(Number.isFinite)) throw new TypeError(`Expected ${name} as { position: { x, z }, yaw } in metres and radians`);
   const legs = measureLegs(skeleton), scale = (legs.thigh + legs.shank) / .86, gap = legs.hips.l[0] - legs.hips.r[0];
   // A bell curve between two limits, one per name.
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * sampleMotorNoise(0, { seed: 'stand ' + seed, channel }).value, low, high);
@@ -95,11 +102,13 @@ function footholds(skeleton, legs, own, { ground, mark: { root: { x: x0 = 0, z: 
   const rig = rigFor(skeleton), land = readGround(ground ?? (() => surfaceY)), c = Math.cos(yaw), s = Math.sin(yaw);
   let level = null;
   return Object.fromEntries(['left', 'right'].map(name => {
-    const [hipX, , hipZ] = legs.hips[name[0]], { height: ankle, ball, under } = rig[name], sole = under ?? plainSole(legs.length, { height: ankle, ball: ball.z });
+    // At rest the ankles are under the hips, and those over the root.
+    const [hipX] = legs.hips[name[0]], { height: ankle, ball, under } = rig[name], sole = under ?? plainSole(legs.length, { height: ankle, ball: ball.z });
     const { x, z, turn } = own[name], asked = given[name + 'Foot'];
     // Where the ankle stands in the world. Walks count turns to the right.
     const facing = asked ? asked.yaw ?? -yaw : -yaw - turn / 57.29577951308232;
-    const [u, v] = [hipX + x, hipZ + z], from = asked?.position ?? { x: x0 + u * c + v * s, z: z0 - u * s + v * c };
+    const u = hipX + x, from = asked?.position ?? { x: x0 + u * c + z * s, z: z0 - u * s + z * c };
+    if (asked && Math.hypot(from.x - x0 - hipX * c, from.z - z0 + hipX * s) > .8 * (legs.thigh + legs.shank)) throw new RangeError(`${name}Foot is out of reach of this figure`);
     let best = null;
     for (let ring = 0; ring <= (asked ? 0 : 12) && !(best?.good >= .97 - .012 * ring); ring++) for (let k = 0; k < (ring ? 12 : 1); k++) {
       const angle = facing + k * Math.PI / 6, away = .015 * ring, at = { x: from.x - away * Math.sin(angle), z: from.z + away * Math.cos(angle) };
@@ -112,7 +121,7 @@ function footholds(skeleton, legs, own, { ground, mark: { root: { x: x0 = 0, z: 
     const { at, rest: { height, across, along } } = best, turned = -yaw - facing, up = tilt(across, along, [0, ankle, 0]);
     // The ankle leans over with the foot.
     const dx = at.x - x0, dz = at.z - z0, ct = Math.cos(turned), st = Math.sin(turned);
-    return [name, { x: dx * c - dz * s - hipX + up[0] * ct + up[2] * st, y: height - surfaceY + up[1] - ankle, z: dx * s + dz * c - hipZ + up[2] * ct - up[0] * st,
+    return [name, { x: dx * c - dz * s - hipX + up[0] * ct + up[2] * st, y: height - surfaceY + up[1] - ankle, z: dx * s + dz * c + up[2] * ct - up[0] * st,
       turn: turned * 57.29577951308232, across, along }];
   }));
 }
