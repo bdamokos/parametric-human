@@ -268,7 +268,7 @@ export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, {
     const net = max(fine, .6 * much);
     for (const [k, [t, a, luck, own]] of webs.entries()) {
       if (k % 4 === 0) yield;
-      const draw = random(own), show = smooth(-.05, .2, fine - .7 * (.6 * k / webs.length + .4 * luck)) * min(1, .55 + .5 * fine);
+      const draw = random(own), show = smooth(-.05, .2, fine - .55 * (.6 * k / webs.length + .4 * luck)) * min(1, .65 + .5 * fine);
       const feed = smooth(0, .3, net - .85 * (.5 * k / webs.length + .5 * draw()));
       if (feed > .02) {
         const down = (draw() < .5 ? -1 : 1) * lerp(.1, .22, draw()), way = 40 * (draw() - .5);
@@ -276,9 +276,9 @@ export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, {
       }
       if (show < .02) continue;
       // A few webs lie together, one of them larger.
-      const size = lerp(15, 44, draw() ** 1.5) * lerp(.7, 1, fine), red = lerp(.75, .4, draw()), chosen = { show, dark, red, blue: lerp(.75, .05, red), sharp: true };
+      const size = lerp(20, 52, draw() ** 1.3) * lerp(.7, 1, fine), red = lerp(.75, .4, draw()), chosen = { show, dark, red, blue: lerp(.75, .05, red), sharp: true };
       items.push(web(chart, [t, a], size, draw, chosen));
-      for (let i = floor(3 * draw() * fine + .4); i > 0; i--) {
+      for (let i = floor(3 * draw() * fine + .8); i > 0; i--) {
         const angle = TAU * draw(), far = size * lerp(.6, 1, draw());
         items.push(web(chart, chart.beside([t, a], far * sin(angle), far * cos(angle)), size * lerp(.4, .7, draw()), draw, chosen));
       }

@@ -33,7 +33,7 @@ The veins are drawn at the levels that carry [skin maps](levels.md), on the deta
 
 ### Typical amounts
 
-`legVeinsFor({ age, sex, pregnant, standing, bmi })` suggests both amounts for a picker. Spread them over `skin` yourself; age alone never switches them on.
+`legVeinsFor({ age, sex, pregnant, standing, bmi })` from `parametric-human/physiology` suggests both amounts for a picker. Spread them over `skin` yourself; age alone never switches them on.
 
 `pregnant` and `standing` are true or false. The result is `{ varicose, spider_veins }`.
 

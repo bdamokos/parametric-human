@@ -1127,6 +1127,7 @@ export default {
     ],
     "./physiology": [
       "cold",
+      "legVeinsFor",
       "readCold"
     ],
     "./crowd": [
