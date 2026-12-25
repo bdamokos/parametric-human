@@ -1,5 +1,6 @@
 import { expectOptions } from '../shared/options.mjs';
 import { GESTURE_FORMS, handShare, planHands, sampleHand, spanAt } from './conversation-gesture.mjs';
+import { createRests, firstRest, restShare } from './conversation-rest.mjs';
 import { conversationEase, finiteTime, lastAt, randomOf, turnTiming, unit } from './conversation-timing.mjs';
 import { planFacialExpression, sampleFacialExpression } from './facial-expression.mjs';
 
@@ -22,8 +23,8 @@ function point(value) {
 }
 
 function participant(input, seed) {
-  expectOptions(input, ['id', 'eye', 'mark', 'hand', 'occupied', 'countFrom', 'rate', 'size', 'responsive', 'rest'], 'field of a participant');
-  const { id, eye, mark, occupied = [], countFrom = 'thumb', rest } = input;
+  expectOptions(input, ['id', 'eye', 'mark', 'hand', 'occupied', 'countFrom', 'rate', 'size', 'responsive', 'rest', 'seated'], 'field of a participant');
+  const { id, eye, mark, occupied = [], countFrom = 'thumb', rest, seated = false } = input;
   if (typeof id !== 'string' || !id) throw new TypeError('Expected a participant id');
   if (!occupied.every(side => SIDES.includes(side))) throw new RangeError('Expected occupied sides l or r');
   if (!['thumb', 'index', 'pinky'].includes(countFrom)) throw new RangeError('Unknown finger counting style');
@@ -35,7 +36,7 @@ function participant(input, seed) {
   if (!Number.isFinite(rate) || rate < 0 || rate > 60) throw new RangeError('Gesture rate must be in [0, 60]');
   if (!Number.isFinite(size) || size < 0 || size > 1.5) throw new RangeError('Gesture size must be in [0, 1.5]');
   if (rest !== undefined && !['hanging', 'clasped'].includes(rest)) throw new RangeError('Unknown hand rest');
-  const clasped = Number(!occupied.length && (rest === undefined ? random() < .41 : rest === 'clasped'));
+  if (typeof seated !== 'boolean') throw new TypeError('Expected true or false for a seated participant');
   let root;
   if (mark !== undefined) {
     const { x, z, y, yaw } = mark;
@@ -43,7 +44,7 @@ function participant(input, seed) {
     root = { x, z, y, yaw };
   }
   return {
-    id, eye: eye === undefined ? undefined : point(eye), root, hand, occupied: [...occupied], countFrom, rate, size, responsive, clasped,
+    id, eye: eye === undefined ? undefined : point(eye), root, hand, occupied: [...occupied], countFrom, rate, size, responsive, seated, rest: firstRest(rest, occupied, random),
     turns: [], gestures: [], hands: { l: [], r: [] }, emphasis: [], posture: [], responses: [], breaths: [], looks: [], blinks: [], rests: [],
   };
 }
@@ -228,6 +229,9 @@ function carry(person, floor, seed, from) {
       let next = last + (talking ? between(1.8, 4.6) : between(1.9, 4.6));
       const phrase = talking && turn.phrases.find(({ from }) => from > last + 1.3 && from < next);
       if (phrase && random() < .7) next = phrase.from - between(0, .3);
+      // The body shifts as the hands go from one rest to another.
+      const shift = person.rests.find(rest => rest.at > last + 2.2 && rest.at < next + 2);
+      if (shift) next = shift.at - .55;
       if (next > end) break;
       move(next, talking, between(.7, 1.6));
     }
@@ -326,26 +330,6 @@ function shake(from, size, random) {
   return swing;
 }
 
-// Hands at rest change between hanging and clasped, mostly while their owner
-// speaks and has them in the air, and never for two people at once. Whoever
-// sees somebody with folded hands is less likely to fold their own.
-function planRests(person, floor, others, seed) {
-  if (person.occupied.length) return;
-  let value = person.clasped, free = -Infinity;
-  const chances = floor.flatMap(turn => {
-    const own = turn.speaker === person.id, every = own ? 5 : 9;
-    return Array.from({ length: Math.ceil((turn.to - turn.from) / every) }, (_, i) => ({ own, from: turn.from + (own ? .4 : 4) + every * i, end: turn.to })).filter(({ from, end }) => from < end);
-  });
-  for (const chance of chances.sort(order)) {
-    const random = randomOf(seed, person.id, chance.from, 'rest'), from = chance.from + 1.4 * random(), to = from + 1 + .5 * random();
-    if (random() > (chance.own ? .6 : .35) || from < free || others.some(other => other.rests.some(rest => Math.abs(rest.from - from) < 2.2))) continue;
-    if (!value && random() < .9 && others.some(other => restAt(other, to) > .5)) continue;
-    person.rests.push({ from, to, before: value, after: 1 - value });
-    value = 1 - value;
-    free = to + 2.5;
-  }
-}
-
 // Blinks come at uneven intervals, often in pairs, more often while speaking,
 // and gather at the ends of phrases and where the gaze moves.
 function planBlinks(person, floor, from, to, seed) {
@@ -375,6 +359,9 @@ export function planConversation(options) {
     throw new RangeError('Expected a finite stage front and an opening in [90, 180] degrees');
   }
   const members = new Map(participants.map(input => [input.id, participant(input, seed)]));
+  // Folded hands seldom meet folded hands.
+  const folded = [...members.values()].filter(({ rest }) => rest.over);
+  for (const { id, rest } of folded.slice(1)) if (participants.some(input => input.id === id && input.rest === undefined)) rest.over = null;
   if (members.size !== participants.length) throw new RangeError('Duplicate participant id');
   const floor = turns.map(input => readTurn(input, members)).sort(order);
   for (const person of members.values()) {
@@ -391,12 +378,13 @@ export function planConversation(options) {
     if (person.id !== turn.speaker) listen(person, turn, seed, floor[i + 1]?.from ?? Infinity);
   }
   let from = floor[0].from, to = Math.max(...floor.map(turn => turn.to));
+  const last = to;
   const people = [...members.values()];
   for (const person of people) {
     person.room = roomOf(person, people);
-    planRests(person, floor, people.filter(other => other !== person), seed);
-    const strokes = person.turns.flatMap(turn => strokesOf(person, turn, seed));
-    Object.assign(person, planHands(person, strokes, { seed, restAt: t => restAt(person, t) }));
+    const strokes = person.turns.flatMap(turn => strokesOf(person, turn, seed)), rests = createRests(person, people.filter(other => other !== person), seed);
+    Object.assign(person, planHands(person, strokes, { seed, rests, span: { from: floor[0].from, to: last },
+      answerAt: t => floor.find(turn => turn.speaker !== person.id && turn.to > t)?.from ?? Infinity }));
     for (const g of person.gestures) if (g.kind === 'point') {
       Object.assign(g, { lookFrom: g.from - .16, bodyFrom: g.from - .08 });
       person.looks.push({ from: g.lookFrom, to: g.release + .17, target: g.target, priority: 4 });
@@ -424,11 +412,6 @@ export function handSpans(plan, id) {
 function participantOf(plan, id) {
   if (!Object.hasOwn(plan.participants, id)) throw new RangeError('Unknown participant ' + id);
   return plan.participants[id];
-}
-
-function restAt(person, t) {
-  const change = person.rests[lastAt(person.rests, t)];
-  return change ? change.before + (change.after - change.before) * rise(t, change.from, change.to) : person.clasped;
 }
 
 // Postures add up, so the next move may begin before the last one ends.
@@ -505,7 +488,7 @@ function sampleConversationTrack(person, t) {
   }
   const b = person.breaths[lastAt(person.breaths, t)];
   const breath = b && t < b.to ? b.depth * pulse(t, b.from, b.peak, b.to) : 0;
-  const rest = restAt(person, t);
+  const rest = restShare(person, t);
   x += (rest - .5) * .026 * (person.leanSide ?? 1);
 
   // The chest follows the hands.
