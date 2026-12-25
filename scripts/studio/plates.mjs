@@ -1,6 +1,6 @@
 // Typeset the Cycles frames at native resolution. ImageMagick 7, DejaVu Sans.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { contract } from 'parametric-human';
 
@@ -46,7 +46,12 @@ function plate(id, rows, { width, footer = 103, format = 'webp' } = {}) {
     magick([...args, '+append', ...width ? ['-resize', width + 'x'] : [], line]);
     lines.push(line);
   }
-  magick([...lines, '-append', '-strip', '-quality', '96', '-define', 'webp:method=6', join(out, id + '.' + format)]);
+  // As fine as fits in 400 kB, so that the page loads quickly.
+  const path = join(out, id + '.' + format);
+  for (const quality of [94, 90, 86, 82, 78, 74, 70, 64, 58]) {
+    magick([...lines, '-append', '-strip', '-quality', String(quality), '-define', 'webp:method=6', path]);
+    if (statSync(path).size < 4e5) break;
+  }
 }
 
 plate('studio', [[tile('cover', 'Bun   /   Glasses   /   Studs', 47), tile('turn-a', 'Track jacket', 47),

@@ -4,16 +4,19 @@ import { createHash } from 'node:crypto';
 import { PNG } from 'pngjs';
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Color, Vector3 } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract, createHelperDriver } from 'parametric-human';
-import { loadHuman } from 'parametric-human/node';
+import { describeFigure } from 'parametric-human/export';
+import { loadHuman, writeFigure } from 'parametric-human/node';
 import { tattoo } from 'parametric-human/examples/tattoo';
 import { jewellery } from 'parametric-human/examples/jewellery';
 import dgs from 'parametric-human/signs/dgs';
 import { createSigner, solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planSitting, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
 import { drawnMaterial, eachSurface, splitMetal } from './surfaces.mjs';
 
-const [, , out, pattern = '.'] = process.argv;
+// With `film` as the last argument the frames become figure folders for film.py,
+// each with the name and camera of its picture in views.txt.
+const [, , out, pattern = '.', kind] = process.argv, film = kind === 'film';
 mkdirSync(out, { recursive: true });
 const select = new RegExp(pattern);
 const bases = {};
@@ -39,11 +42,13 @@ const standing = { surfaceY: 0, joints: relaxed };
 const clay = '#b2c4cb', ivory = '#e5ddd0', teal = '#157e80', ink = '#233554', orange = '#e05f38';
 const look = (id, color, trim) => ({ id, color, trim });
 
+const prop = (shape, color) => new Mesh(shape, new MeshStandardMaterial({ color, roughness: .45 }));
+
 function capture(name, family, recipe, settings = {}) {
   if (!select.test(name)) return;
   const { lod, pose = standing, target, action, eyesOnly, plugins, ...camera } = settings;
   const study = camera.wire || eyesOnly;
-  const h = assembleHuman(bases[family], { level: study ? { name: 'live', skin: 'plain', eyes: 'painted' } : 'preview', skinHex: clay, irisHex: study ? '#395644' : '#70958a',
+  const h = assembleHuman(bases[family], { level: study ? { name: 'live', skin: 'plain', eyes: 'painted' } : film ? 'film' : 'preview', skinHex: clay, irisHex: study ? '#395644' : '#70958a',
     ...recipe, pose }, { plugins });
   const level = lod ?? (h.detail.body === 'coarse' ? 1 : 0);
   h.setLOD(level);
@@ -74,6 +79,21 @@ function capture(name, family, recipe, settings = {}) {
     h.root.updateMatrixWorld(true);
     if (camera.seat) camera.seat -= floor;
   }
+  const centre = typeof target === 'function' ? target(h).toArray() : target ?? [0, .89, 0];
+  const frame = { centre, orthographic: Boolean(study) || name.startsWith('stature-'), az: 0, el: 3, height: 2, width: 650, pixels: 1440, ...camera };
+  if (film) {
+    if (camera.seat) {
+      const stool = prop(new BoxGeometry(.45, camera.seat, .46), '#5f7f8c');
+      stool.position.set(0, camera.seat / 2 - h.root.position.y, -.04);
+      h.root.add(stool);
+      h.root.updateMatrixWorld(true);
+    }
+    writeFigure(join(out, name), describeFigure(h));
+    const { az, el, height, width, pixels } = frame;
+    writeFileSync(join(out, name, 'views.txt'), `${name} --view detail --target=${centre.map(v => v.toFixed(4))} --height ${height} --az=${az} --el=${el} --size ${width}x${pixels}\n`);
+    h.dispose();
+    return;
+  }
   const meshes = [];
   eachSurface(h, mesh => {
     const { geometry: g } = mesh, { material: m, film } = drawnMaterial(mesh);
@@ -97,9 +117,7 @@ function capture(name, family, recipe, settings = {}) {
     }
     meshes.push(...splitMetal(surface, mesh));
   });
-  const centre = typeof target === 'function' ? target(h).toArray() : target ?? [0, .89, 0];
-  const frame = { centre, meshes, orthographic: Boolean(study) || name.startsWith('stature-'), az: 0, el: 3, height: 2, width: 650, pixels: 1440, ...camera };
-  writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
+  writeFileSync(join(out, name + '.json'), JSON.stringify({ ...frame, meshes }));
   h.dispose();
 }
 
@@ -185,7 +203,7 @@ for (const [id, color, wardrobe, accessories, az] of outfits) {
       id === 'ponytail' ? -.128 : -.078)), height: id === 'long' ? .54 : .49, el: 5, width: 532, pixels: 595 });
 }
 for (const build of Object.keys(contract.presets.build)) {
-  capture('build-' + build, 'male', { build, wardrobe: [look('basic_top', teal), look('basic_shorts', ink), sneakers],
+  capture('build-' + build, 'male', { build, wardrobe: [look('athletic_jersey', teal, ink), look('basic_shorts', ink), sneakers],
     skinHex: warm, hair: 'short' }, { az: 14, width: 536, pixels: 1210, height: 1.94 });
 }
 for (const [i, stature] of Object.keys(contract.presets.stature).entries()) {
@@ -193,7 +211,7 @@ for (const [i, stature] of Object.keys(contract.presets.stature).entries()) {
     wardrobe: [look('breton', '#efe9dc', '#24324d'), look('jeans', '#2f4566'), look('court_sneaker', '#eae2d0')] },
   { az: -17, reduceGlare: true, target: [0, .985, 0], width: 558, pixels: 1210, height: 2.155 });
 }
-const ornament = { skinHex: honey, hair: 'bun', wardrobe: sports, accessories: ['glasses', ...pair, 'collar', 'watch', 'ring'] };
+const ornament = { skinHex: honey, hair: 'bun', wardrobe: [look('contrast_v_neck', '#ece5d8', '#157e80'), look('jeans', '#2f4566'), sneakers], accessories: ['glasses', ...pair, 'collar', 'watch', 'ring'] };
 const inset = { width: 886, pixels: 806 };
 capture('frames', 'female', ornament, { ...inset, height: .221, az: 46, target: joint('eye_l', [-.006, -.024, -.036]) });
 capture('pendant', 'female', ornament, { ...inset, height: .17, az: 12, target: joint('neck_01', [0, .001, .045]) });
@@ -204,14 +222,31 @@ capture('cuff', 'female', { ...ornament, accessories: [] },
 capture('seat', 'female', { skinHex: honey, hair: look('ponytail', '#392528'),
   wardrobe: [look('cable_sweater', '#e6dcc6'), look('jeans', '#2f4566'), look('court_sneaker', '#eae2d0')] }, { seat: .45, az: 48, el: 6,
   target: [0, .66, .2], height: 1.54, width: 980, pixels: 1280, action: h => h.setPose(planSitting(h, { seed: 12, seat: .45, hands: 'lap' }).pose) });
-capture('reach', 'male', athlete, { az: -21, target: [0, 1.115, 0], height: 2.44, width: 720, pixels: 1280,
+capture('reach', 'male', { skinHex: umber, build: 'athletic', hair: look('fade', '#17110f'),
+  wardrobe: [look('pique_polo', teal, '#0f5f62'), look('chinos', '#a68a5f'), look('court_sneaker', '#eae2d0')] }, { az: -21, target: [0, 1.115, 0], height: 2.44, width: 720, pixels: 1280,
   pose: { surfaceY: 0, joints: { ...relaxed, shoulder_l: { raise: 170 } } } });
 capture('step', 'male', { skinHex: warm, hair: look('side_part', walnut),
   wardrobe: [look('field_jacket', '#5c6044'), look('basic_top', '#ece5d8'), look('chinos', '#a68a5f'), look('derby', '#5a3522')] }, { ...walking, az: 66, width: 808, pixels: 1280 });
-capture('grasp', 'male', { skinHex: warm, wardrobe: track }, { az: -34, el: 11,
+// The rod that the fingers close on: the circle through their joints, seen along the knuckles.
+function hold(h, radius) {
+  solveFingerGrasp(h.skeleton, 'left', { type: 'cylinder', radius });
+  createHelperDriver(h)();
+  h.root.updateMatrixWorld(true);
+  const along = at(h, 'index_01_l').sub(at(h, 'pinky_01_l')).normalize();
+  const flat = [1, 2, 3].map(i => at(h, 'middle_0' + i + '_l')), [a, b, c] = flat.map(p => p.addScaledVector(along, -p.dot(along)));
+  const ab = b.clone().sub(a), ac = c.clone().sub(a), n = ab.clone().cross(ac);
+  const middle = n.clone().cross(ab).multiplyScalar(ac.lengthSq()).add(ac.clone().cross(n).multiplyScalar(ab.lengthSq())).divideScalar(2 * n.lengthSq()).add(a);
+  middle.addScaledVector(along, at(h, 'middle_02_l').dot(along));
+  const rod = prop(new CylinderGeometry(radius, radius, .5, 96), '#b9bdbf');
+  rod.material.metalness = 1; rod.material.roughness = .3;
+  rod.position.copy(middle);
+  rod.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along));
+  if (film) h.root.add(rod);
+}
+capture('grasp', 'male', { skinHex: warm, wardrobe: [look('rib_turtleneck', '#7d2f3d'), 'chinos', sneakers] }, { az: -34, el: 11,
   pose: { joints: { ...relaxed, shoulder_l: { raise: 25, abduct: 23 }, elbow_l: { flex: 60 } } },
   target: joint('middle_01_l', [-.018, 0, 0]), height: .254, width: 1040, pixels: 1280,
-  action: h => solveFingerGrasp(h.skeleton, 'left', { type: 'cylinder', radius: .026 }) });
+  action: h => hold(h, .026) });
 
 // Surface detail on exposed limbs in the athletic outfit.
 const study = { ...athlete, level: { name: 'live', skin: 'plain', eyes: 'painted' }, skinHex: clay, build: 'muscular',
@@ -223,7 +258,7 @@ capture('knee', 'male', study, { ...inset, rake: true, height: .286, az: 70, el:
 capture('heel', 'male', { ...study, wardrobe: study.wardrobe.slice(0, 2) },
   { ...inset, rake: true, height: .325, az: 204, el: 11, target: joint('foot_l', [0, .074, 0]) });
 
-const example = { skinHex: warm, hair: look('short', walnut), wardrobe: [look('basic_top', teal), 'trousers', sneakers] };
+const example = { skinHex: warm, hair: look('short', walnut), wardrobe: [look('pique_polo', teal, '#0f5f62'), look('chinos', '#a68a5f'), sneakers] };
 const pluginPose = { ...standing, joints: { ...relaxed, head: { yaw: -6, pitch: 2 },
   shoulder_l: { abduct: 23 }, elbow_l: { flex: 35 } }, morphs: { expr_smile_duchenne: .46 } };
 const pluginHead = { width: 1030, pixels: 1060, target: h => eyes(h).add(new Vector3(0, -.014, -.038)),

@@ -1,4 +1,5 @@
-// People of the first two gallery sheets, as folders for film.py, and the list of their pictures.
+// People of the first two gallery sheets, as folders for film.py. views.txt in each
+// lists the pictures to take: a name and the arguments of the camera.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Vector3 } from 'three';
@@ -44,11 +45,7 @@ const people = {
     recipe: { age: 45, skinHex: '#59382a', hair: c('buzz', '#120e0d'), facialHair: 'trim', accessories: ['dress_watch'],
       wardrobe: ['dinner_jacket', 'dinner_trousers', 'oxford_shoes'] } },
 };
-const views = {
-  // Portraits from the waist or the chest, then everybody from head to foot.
-  close: { size: '900x1100', height: .62, up: -.13 }, full: { size: '700x1400', height: 1.96 },
-};
-const pictures = [];
+const views = (name, az) => `${name}-waist --view waist --az=${az} --size 900x1125\n${name}-full --view full --az=${az} --size 600x1250\n`;
 for (const [name, { sex, seed, mood, play, walk, head, recipe }] of Object.entries(people)) {
   if (!select.test(name)) continue;
   const human = assembleHuman(await load(sex), { ...recipe, level: 'film' });
@@ -64,9 +61,7 @@ for (const [name, { sex, seed, mood, play, walk, head, recipe }] of Object.entri
   createHelperDriver(human)();
   human.refinePaused();
   human.root.updateMatrixWorld(true);
-  const eye = human.bones.eye_l.getWorldPosition(new Vector3()).lerp(human.bones.eye_r.getWorldPosition(new Vector3()), .5), hip = human.bones.pelvis.getWorldPosition(new Vector3());
   writeFigure(join(out, name), describeFigure(human));
-  pictures.push({ name, eye: eye.toArray(), hip: hip.toArray() });
+  writeFileSync(join(out, name, 'views.txt'), views(name, walk ? 24 : 14));
   human.dispose();
 }
-writeFileSync(join(out, 'people.json'), JSON.stringify(pictures));
