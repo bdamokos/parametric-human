@@ -8,7 +8,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | --- | --- |
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [Facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
-| `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from speech engines, aligners, text and recordings, in any language written in IPA |
+| `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from timed speech-engine or aligner output, IPA in any language, plain text (English, French, Hungarian or Vietnamese) or recordings with their text or IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
 | `planSitting` | [Ordinary ways to sit](life.md#ordinary-ways-to-sit), one for each seed |
 | `planStanding` | [Ordinary ways to stand](life.md#ordinary-ways-to-stand), one or more for each seed |
