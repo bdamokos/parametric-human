@@ -42,7 +42,7 @@ export function readNavel(value = {}, sex) {
 export function navelShape({ size, aspect, depth, button, hood, bar, height, turn }, { fat = 0, slack = 0 } = {}) {
   const across = 14.5 * 1.38 ** size * (1 + .12 * fat), ratio = 3.4 ** (aspect - .25 * slack * (1 - abs(aspect)));
   return {
-    a: .5 * across * ratio ** (ratio > 1 ? -.62 : -.32), b: .5 * across * ratio ** (ratio > 1 ? .36 : .95),
+    a: .5 * across * ratio ** (ratio > 1 ? -.62 : -.24), b: .5 * across * ratio ** (ratio > 1 ? .36 : .95),
     depth: (11 + 6 * fat) * 1.75 ** depth, button, hood: max(-1, min(1, hood + .3 * slack)), bar,
     // The skin sinks towards the opening from two centimetres away, and fat stands up round it.
     dish: 3.4 + 2.6 * fat, rim: .25 + .9 * fat + .4 * slack,
@@ -66,7 +66,8 @@ const raiseOf = shape => (shape.hood < 0 ? -1 : 1) * slit(shape) * max(0, .92 * 
 
 // The opening as a distance from its middle in the direction f, in millimetres.
 function outline({ a, b, bar, hood }, f) {
-  const n = 2 + .7 * bar, oval = 1 / (abs(cos(f) / (a * (1 - .3 * bar))) ** n + abs(sin(f) / b) ** n) ** (1 / n);
+  // Under a fold the lower edge is a full curve from corner to corner.
+  const n = 2 + .7 * bar + min(1, 2 * abs(hood)) * smoothstep((hood < 0 ? 1 : -1) * sin(f), 0, .6), oval = 1 / (abs(cos(f) / (a * (1 - .3 * bar))) ** n + abs(sin(f) / b) ** n) ** (1 / n);
   if (!bar) return oval;
   // A T: one flat arch over the upright cleft, which narrows quickly below its arms.
   const up = (hood < 0 ? -1 : 1) * sin(f), arm = (a + 5) * bar;
@@ -150,7 +151,7 @@ export function field(shape, ring, seed) {
       y = sn * px + cs * y;
     }
     // A fold that hangs over a wide opening lies in a furrow across the belly.
-    if (rho < 11) h -= (dish * exp(-((rho / 5) ** 2)) + furrow * exp(-((u / 19) ** 2) - ((v + 2) / 8) ** 2) + groove * exp(-((u / 6) ** 2)) * smoothstep(v, 3, 14)) * (1 - smoothstep(rho, 6, 11));
+    if (rho < 11) h -= (dish * exp(-((rho / 5) ** 2)) + furrow * exp(-((u / 14) ** 2) - ((v + 2) / 8) ** 2) + groove * exp(-((u / 6) ** 2)) * smoothstep(v, 3, 14)) * (1 - smoothstep(rho, 6, 11));
     const slide = 1 - min(1, (u * u + v * v) / spread ** 2);
     out[0] = x;
     out[1] = y + shift * slide * slide;
@@ -218,11 +219,34 @@ function surfaceThrough(points) {
   return (u, v) => terms(u / 40, v / 40).reduce((sum, t, i) => sum + t * k[i], 0);
 }
 
-// A smooth function that has the values w of points [u, v, w], and runs out to 0 beyond them.
-const REACH = 40, nearness = d => d < REACH ? (1 - d / REACH) ** 4 * (4 * d / REACH + 1) : 0;
-function smoothThrough(points) {
-  const k = solve(points.map(([u, v, w], i) => Float64Array.from([...points.map(([a, b], j) => nearness(hypot(u - a, v - b)) + (i === j ? 1e-4 : 0)), w])));
-  return (u, v) => points.reduce((sum, [a, b], i) => sum + k[i] * nearness(hypot(u - a, v - b)), 0);
+// A smooth surface near points [u, v, w]: at each place the parabola that fits its surroundings best.
+function smoothNear(points) {
+  const n = 6, m = Array.from({ length: n }, () => new Float64Array(n + 1)), t = new Float64Array(n + 1);
+  return (u, v) => {
+    for (const row of m) row.fill(0);
+    for (const [a, b, w] of points) {
+      const x = (a - u) / 13, y = (b - v) / 13, share = exp(-.5 * (x * x + y * y));
+      if (share < 1e-3) continue;
+      t.set([1, x, y, x * x, x * y, y * y, w]);
+      for (let i = 0; i < n; i++) for (let j = 0; j <= n; j++) m[i][j] += share * t[i] * t[j];
+    }
+    for (let i = 0; i < n; i++) m[i][i] += 1e-5;
+    return solve(m)[0];
+  };
+}
+
+// Where subdivision without end takes the corners `ids` of a mesh of triangles.
+// A film renderer rounds a body with it, so the skin round the navel has to meet that.
+function limits(ids, index, point, held) {
+  const round = new Map(ids.map(i => [i, []]));
+  for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) round.get(index[k + j])?.push(index[k + (j + 1) % 3], index[k + (j + 2) % 3]);
+  return new Map([...round].map(([i, list]) => {
+    const beside = [...new Set(list)], n = beside.length, own = point(i);
+    // On an open edge or at a hem the corner stays.
+    if (n < 3 || list.length !== 2 * n || held.has(i) || beside.some(j => held.has(j))) return [i, own];
+    const b = (.625 - (.375 + .25 * cos(2 * PI / n)) ** 2) / n, w = 1 / (.375 / b + n), others = beside.map(point);
+    return [i, own.map((v, a) => (1 - n * w) * v + w * others.reduce((sum, p) => sum + p[a], 0))];
+  }));
 }
 
 // How much of the sky a point in the cup sees through the opening. `n` is its
@@ -288,7 +312,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
   if (middle < 0) return [];
   const points = fittedPositions(mesh), bind = plain(full ?? position), at = (from, i, to) => to.fromArray(from, 3 * i);
   const c = at(points, middle, new Vector3()), rest = at(bind, middle, new Vector3()), p = new Vector3(), q = new Vector3(), near = [], x = new Vector3(), y = new Vector3(), n = new Vector3();
-  for (let i = 0; i < position.count; i++) if (abs(points[3 * i] - c.x) < .1 && abs(points[3 * i + 1] - c.y) < .1 && abs(points[3 * i + 2] - c.z) < .06 && normal.getZ(i) > 0) near.push(i);
+  for (let i = 0; i < position.count; i++) if (abs(points[3 * i] - c.x) < .1 && abs(points[3 * i + 1] - c.y) < .115 && abs(points[3 * i + 2] - c.z) < .06 && normal.getZ(i) > 0) near.push(i);
   // Clothes over it hide what it would show.
   const { array } = geometry.index, close = new Set(near.filter(i => at(points, i, p).distanceTo(c) < .02));
   if (!array.some(i => close.has(i))) return [];
@@ -345,12 +369,13 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
   const beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
   // Added vertices lie on the straight edges of the base. Round the navel they come up
   // to the curve of the belly, or its flat faces would show.
-  const forms = smoothThrough(ours.map(local).filter(([u, v]) => hypot(u, v) < 75).map(([u, v, w]) => [u, v, w - Q(u, v)]));
+  const { sourceFull, sourceIndex } = geometry.userData, corners = sourceIndex ? limits(ours, (sourceFull ?? sourceIndex).array, local, new Set(hem)) : new Map(ours.map(i => [i, local(i)]));
+  const forms = smoothNear([...corners.values()]);
   for (const i of near) {
     const [u, v, w] = local(i), rho = hypot(u, v / TALL) / ring;
-    if (rho > 11 && hypot(u, v) > 62) continue;
+    if (rho > 22) continue;
     // Small forms of the belly stay outside the rim. The base has a shallow dent within it.
-    const own = lerp(forms(u, v), w - Q(u, v), smoothstep(rho, 17, 20)) * smoothstep(rho, 4.5, RINGS + 1);
+    const own = (lerp(forms(u, v), w, smoothstep(rho, 17, 22)) - Q(u, v)) * smoothstep(rho, 4.5, RINGS + 1);
     surface(u, v, m);
     surface(u + e, v, du).sub(m);
     surface(u, v + e, dv).sub(m);
@@ -374,7 +399,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     // The place on the shape itself, before it was turned and moved down.
     const down = b - shape.shift, acrossIt = Ct * a + St * down, upIt = Ct * down - St * a;
     // The hollow round it lies in a soft shade of its own, deepest under the fold.
-    const hollow = (min(.34, .06 * shape.dish) * exp(-((rho / 5) ** 2)) * (1 - .5 * shape.button) + .07 * furrowOf(shape) * exp(-((acrossIt / 17) ** 2) - ((upIt - 1) / 5) ** 2)) * lerp(.55, 1, smoothstep(upIt, -6, 5));
+    const hollow = (min(.34, .06 * shape.dish) * exp(-((rho / 5) ** 2)) * (1 - .5 * shape.button) + .07 * furrowOf(shape) * exp(-((acrossIt / 13) ** 2) - ((upIt - 1) / 5) ** 2)) * lerp(.55, 1, smoothstep(upIt, -6, 5));
     [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * (1 - hollow) / (1 - .85 * skin[k] * hollow)));
     shade.changed ||= hollow > .002;
     // The scar is redder than the skin.
@@ -399,7 +424,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
   if (full) full.needsUpdate = true;
   if (moved.length && sourceVertexCount) geometry.userData.filmIndex = filmFaces(geometry.userData, (i, j) => {
     const [a, b] = local(i), [d, f] = local(j);
-    return hypot(.5 * (a + d), .5 * (b + f) / TALL) < WIDE * ring / STEP && beside.has(i);
+    return hypot(.5 * (a + d), .5 * (b + f) / TALL) < 13 * ring && beside.has(i);
   });
   // A path tracer finds the shade by itself.
   if (shade?.changed) {

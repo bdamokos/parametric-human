@@ -33,10 +33,10 @@ export function navelOf({ sex, age, bmi }, hash) {
   const aspect = { upright: some(.72, .16), tee: some(.62, .14), round: some(sex === 'female' ? .2 : .05, .14), across: some(-.6, .18), out: some(0, .2) }[kind];
   return {
     // 21 by 23 mm with a spread of 6 to 7 mm (Yu et al. 2016, Ann Plast Surg 76:346).
-    size: within(some(0, .6)), aspect: within(aspect), depth: within(some(0, .45)),
-    button: kind === 'out' ? within(some(.8, .15), .5) : within(max(0, some(.08, .12)), 0, .4),
+    size: within(some(0, .6)), aspect: within(aspect), depth: within(some(kind === 'round' ? -.2 : 0, .4)),
+    button: kind === 'out' ? within(some(.8, .15), .5) : within(max(0, kind === 'round' ? some(.26, .12) : some(.08, .12)), 0, .45),
     // Hardly any adult navel is without a fold above it (Graham and Livingston 2022).
-    hood: kind === 'out' ? within(some(.1, .1), 0) : within(some(kind === 'tee' || kind === 'across' ? .65 : .42, .18), .05), bar: kind === 'tee' ? within(some(.85, .12), .6) : within(max(0, some(-.1, .15)), 0),
+    hood: kind === 'out' ? within(some(.1, .1), 0) : within(some(kind === 'tee' || kind === 'across' ? .65 : .42, .18), .05), bar: kind === 'tee' ? within(some(.85, .12), .6) : within(max(0, some(kind === 'across' ? .15 : -.1, .18)), 0, .5),
     height: within(some(0, .4)), turn: within(some(0, .3)),
   };
 }
