@@ -16,9 +16,9 @@ const HANDS = ['free', 'support', 'left', 'right'], parts = ['fabric', 'lining',
 const KISS = .045, LIFT = .006, SNUG = .0035, WORN = .002, TURNED = 68;
 
 const posture = (splay, turned) => {
-  const [hip, knee] = limb([Math.sin(splay * deg), .72, Math.cos(splay * deg)], [.12, -1, -.10], true), [shoulder, elbow] = limb([.24, -.93, .20], [-.22, .92, .24]);
-  // The pelvis tucks under, so the back is round.
-  return { pelvis: { lean: -13 }, spine: { lean: 13 }, neck: { yaw: .35 * turned }, head: { pitch: 4, yaw: .65 * turned }, ...bothSides({ hip, knee, ankle: { flex: 10 }, shoulder, elbow, wrist: { flex: 8 } }) };
+  const [hip, knee] = limb([Math.sin(splay * deg), 1.08, Math.cos(splay * deg)], [.14, -1, -.15], true), [shoulder, elbow] = limb([.24, -.93, .20], [-.22, .92, .24]);
+  // The pelvis tucks under, which lifts the knees further and rounds the back.
+  return { pelvis: { lean: -20 }, spine: { lean: 21 }, neck: { yaw: .35 * turned }, head: { pitch: 4, yaw: .65 * turned }, ...bothSides({ hip, knee, ankle: { flex: 10 }, shoulder, elbow, wrist: { flex: 8 } }) };
 };
 
 // The point of the chin, in the frame of the chest.
@@ -344,11 +344,16 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   // bottom and up the back to the shoulders.
   const rows = detail.close ? 20 : 15, columns = detail.close ? 22 : 16, spine = (t, x = 0) => hip.clone().lerp(nape, t).add(V(x, 0, 0));
   // With its back to us, the right leg of the baby is on the left of the adult.
-  const legs = [['_r', .82], ['_r', 0], ['_l', 0], ['_l', .82]].map(([s, t]) => joint(baby, 'thigh' + s).lerp(joint(baby, 'calf' + s), t));
+  const legs = [['_r', .90], ['_r', 0], ['_l', 0], ['_l', .90]].map(([s, t]) => joint(baby, 'thigh' + s).lerp(joint(baby, 'calf' + s), t));
+  const thigh = { 1: legs[0].clone().sub(legs[1]).normalize(), '-1': legs[3].clone().sub(legs[2]).normalize() };
   const seat = new CatmullRomCurve3([legs[0], legs[1], hip, legs[2], legs[3]], false, 'centripetal'), rays = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: columns + 1 }, (_, j) => {
-    const u = 1 - 2 * j / columns, v = i / rows, climb = clamp((v - .26) / .74, 0, 1), rise = -122 * deg * (1 - smoothstep(v, 0, .46)), fan = u * lerp(42, 74, climb) * deg;
-    const c = spine(.97 * climb - .055 * (1 - u * u) * climb ** 6, .03 * u * climb).add(seat.getPointAt((1 - u) / 2).sub(hip).multiplyScalar((1 - climb) ** 2.2));
-    return { c, d: V(Math.sin(fan) * Math.cos(rise), Math.sin(rise), Math.cos(fan) * Math.cos(rise)) };
+    const u = 1 - 2 * j / columns, v = i / rows, climb = clamp((v - .26) / .74, 0, 1), edge = smoothstep(Math.abs(u), .3, .9), rise = -lerp(122, 70, edge) * deg * (1 - smoothstep(v, 0, .46)), fan = u * lerp(42, 74, climb) * deg, tuck = lerp(.5, 1, smoothstep(v, 0, .24));
+    const c = spine(.97 * climb - .055 * (1 - u * u) * climb ** 6, .03 * u * climb).add(seat.getPointAt((1 - u * tuck) / 2).sub(hip).multiplyScalar((1 - climb) ** 2.2));
+    // Out to the knees the lines stand square on the thighs, so that the cloth
+    // holds them as far as the hollows of the knees. Below them it runs in to
+    // the belt, clear of the shins.
+    const d = V(Math.sin(fan) * Math.cos(rise), Math.sin(rise), Math.cos(fan) * Math.cos(rise)), along = thigh[u < 0 ? -1 : 1];
+    return { c, d: d.addScaledVector(along, -edge * (1 - climb) ** 2 * d.dot(along)).normalize() };
   }));
   const suit = surfaceOf(baby, .009, kind => !/^(hand|thumb|index|middle|ring|pinky)/.test(kind)).filter(({ links }) => /^(thigh|pelvis|spine|clavicle|scapula|neck)/.test(links.reduce((a, c) => a.w > c.w ? a : c).bone.name)).map(({ p }) => ({ p: into(chest, p) }));
   const beside = (table, i, j) => [-1, 0, 1].flatMap(a => [-1, 0, 1].map(c => table[i + a]?.[j + c])).filter(x => x != null);
@@ -356,16 +361,19 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   // fold or button shows through.
   const bare = rays.map(row => row.map(({ c, d }) => outermost(suit, c, d, .012))), wide = bare.map((row, i) => row.map((r, j) => r === null ? null : Math.max(...beside(bare, i, j).filter(x => x < r + .012))));
   const least = wide.map((row, i) => row.map((r, j) => { if (r === null) return null; const all = beside(wide, i, j); return SNUG + Math.max(bare[i][j], all.reduce((sum, x) => sum + x, 0) / all.length); }));
-  const grid = rays.map((row, i) => row.map(({ c, d }, j) => i ? c.clone().addScaledVector(d, least[i][j] ?? .06) : null)), hem = u => { const { p, n } = around(.72 * u, .15 * tall); return p.addScaledVector(n, 2 * thick); };
+  const grid = rays.map((row, i) => row.map(({ c, d }, j) => i ? c.clone().addScaledVector(d, least[i][j] ?? .06) : null)), hem = u => { const { p, n } = around(.56 * u, .15 * tall); return p.addScaledVector(n, 2 * thick); };
   grid[0] = rays[0].map((_, j) => hem(1 - 2 * j / columns));
-  const pull = V();
+  const pull = V(), inside = Math.min(...['_r', '_l'].map(s => Math.min(Math.abs(joint(baby, 'calf' + s).x), Math.abs(joint(baby, 'foot' + s).x)))) - .042;
   for (let pass = 0; pass < 160; pass++) for (let i = 1; i <= rows; i++) for (let j = 0; j <= columns; j++) {
-    const { c, d } = rays[i][j], side = !j || j === columns;
+    const { c, d } = rays[i][j], side = !j || j === columns, loose = i < .24 * rows && Math.abs(1 - 2 * j / columns) > .5;
     if (side && i === rows) continue;
     if (side) pull.copy(grid[i - 1][j]).add(grid[i + 1][j]).multiplyScalar(.5);
     else if (i === rows) pull.copy(grid[i][j - 1]).add(grid[i][j + 1]).multiplyScalar(.5);
     else pull.copy(grid[i][j - 1]).add(grid[i][j + 1]).add(grid[i - 1][j]).add(grid[i + 1][j]).multiplyScalar(.25);
-    grid[i][j].copy(c).addScaledVector(d, Math.max(least[i][j] ?? .01, pull.sub(c).dot(d)));
+    // From the hollow of the knee to the belt it is stretched over nothing,
+    // on the inside of the shin.
+    if (loose) grid[i][j].copy(pull).setX(clamp(pull.x, -inside, inside));
+    else grid[i][j].copy(c).addScaledVector(d, Math.max(least[i][j] ?? .01, pull.sub(c).dot(d)));
   }
   // The upper corners are round.
   for (const [j, next] of [[0, 1], [columns, columns - 1]]) grid[rows][j].lerp(grid[rows - 1][j].clone().lerp(grid[rows][next], .5), .7);
@@ -388,16 +396,19 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
     for (let i = knee - 1; i >= 0; i--) rise[i][j] = rise[i + 1][j] - fine[i][j].distanceTo(fine[i + 1][j]);
   }
   const fold = (x, y, angle, long, deep, wide = .0040, curve = 0) => { const n = 5 * folds.length + 7; folds.push({ x: x + .004 * vary(n), y: y + .004 * vary(n + 1), angle: (angle + 6 * vary(n + 2)) * deg, long: long * (1 + .3 * vary(n + 3)), deep: (soft || !detail.close ? .6 : 1) * deep * (1 + .35 * vary(n + 4)), wide, curve }); };
-  // The load pulls creases into the cloth where the straps, the thighs and the
-  // belt hold it. Below the bottom and across the small of the back it is slack.
+  // The load pulls a few broad drapes from the straps down towards the bottom
+  // and from the knees in under the seat, no two alike. Below the bottom the
+  // cloth is a little slack.
   for (const k of [1, -1]) {
-    const inward = angle => k > 0 ? 180 - angle : angle;
-    [-22, -36, -50, -64, -79].forEach((angle, i) => fold(k * (collar - .040), rise[top][over[top].findIndex(d => d <= collar - .040)] - .026 - .004 * i, inward(angle), [.09, .15, .20, .18, .13][i], .0044));
-    [40, 24, 8, -8, -24].forEach((angle, i) => fold(k * (over[knee][0] - .004), up[knee] + .017 * (2 - i), inward(angle), [.17, .16, .15, .12, .09][i], [.0044, .0044, .0040, .0032, .0024][i]));
+    const from = collar - .040, crease = (x, y, angle, long, deep, wide) => { const n = 9 * folds.length + 41 + k, lean = angle + 9 * vary(n); fold(k * x, y + .010 * vary(n + 1), k > 0 ? 180 - lean : lean, long, deep, wide * (1 + .25 * vary(n + 2)), 1.6 * vary(n + 3)); };
+    const strap = rise[top][over[top].findIndex(d => d <= from)] - .030, [out, high] = [over[knee][0] - .006, up[knee]];
+    crease(from, strap, -40, .19, .0032, .012);
+    crease(from + .006, strap - .016, -68, .23, .0028, .015);
+    crease(out, high + .012, 9, .16, .0029, .014);
+    crease(out, high - .016, -20, .14, .0032, .011);
   }
-  for (let x = -over[0][0] + .012; x < over[0][0]; x += .0135) fold(x, rise[0][over[0].findIndex(d => d <= x)] - .002, 90 - 120 * x, .055, .0026, .0030);
-  for (const [i, high] of [.17, .215, .26].entries()) fold(-.075, high * tallest, 0, .17, .0034, .0050, i % 2 ? -2.6 : -3.4);
-  for (const [i, high] of [.50, .56, .63].entries()) fold(i % 2 ? -.075 : -.05, high * tallest, i % 2 ? 6 : -7, .15, .0026, .0060, 1.4);
+  fold(-.070, .18 * tallest, 3, .15, .0028, .0090, -2.6);
+  fold(-.045, .25 * tallest, -5, .11, .0022, .0110, -3.2);
   const skin = fine.map((row, i) => row.map((p, j) => p.clone().addScaledVector(flat[i][j], height(folds, over[i][j], rise[i][j]))));
   b.put('fabric', cloth(skin, .0014));
   // A place on it at the share `u` from the middle to the left edge and `h` up.
