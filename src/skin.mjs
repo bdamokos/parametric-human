@@ -145,9 +145,8 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
-    // Relief shows by its shine on dark skin, so the same depth would look coarser there.
-    // What is left out of it spreads and dims the shine instead, or dark skin would look polished.
-    skinWet: { value: new Vector4(traits.pores * (1 + .5 * dry) / (1 + .12 * tone.melanin), 2 * traits.oil - .5 * dry, (1 + .8 * dry) / (1 + .2 * tone.melanin), .065 * Math.min(1, .55 * tone.melanin)) },
+    // Keep full pores and micro-furrows on dark skin so highlights break up naturally; calm the broad shine gently.
+    skinWet: { value: new Vector4(traits.pores * (1 + .5 * dry), 2 * traits.oil - .5 * dry, 1 + .8 * dry, .028 * Math.min(1, .55 * tone.melanin)) },
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
     skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + 1.6 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
@@ -166,7 +165,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   for (const mesh of bodies) {
     yield;
     const { position, uv } = mesh.geometry.attributes;
-    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines, eyes });
+    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, young: meta.kind === 'child', uneven: years?.uneven, folds: years?.lines, eyes });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && visibleFar(traits)) stain(mesh, fields.tone);
     yield;
@@ -200,15 +199,21 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
-    const layers = body && (yield* layering(body, [...items, ...vessels]));
+    const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin));
     bald ??= body && hairTest(body, items, position, 'bald');
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
-      const picture = { value: null }, size = fine ? 512 : 256;
-      // Painted when the figure is first drawn.
-      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { value: layers.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
-        skinOwn: { get value() { return picture.value ??= layerTexture(layers, size, fine ? 1 : 1.8); } } });
-      cleanup.push(() => picture.value?.dispose());
+      const size = fine ? 512 : 256, parts = layers.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0));
+      // Painted when the figure is first drawn. The slopes have a scale of their own in each part.
+      let picture;
+      const painted = () => {
+        if (picture) return picture;
+        const { texture, slopes } = layerTexture(layers, size, fine ? 1 : 1.8);
+        slopes.forEach((slope, i) => { parts[i].w = slope; });
+        return picture = texture;
+      };
+      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { get value() { return painted() && parts; } }, skinOwn: { get value() { return painted(); } } });
+      cleanup.push(() => picture?.dispose());
     }
     // The body is closed, so its inside is never in view.
     material.side = FrontSide;

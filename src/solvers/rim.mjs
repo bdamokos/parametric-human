@@ -35,7 +35,8 @@ export function sipPath(motion, parts, weight, ease) {
   if (after < 0 || fill > 1 || after >= fill) throw RangeError('Expected a falling fill level');
   // Give a full vessel more time to accelerate. The lighter return
   // travels lower and extends towards the table sooner.
-  const lift = 1.12 + .49 * weight + .24 * fill, drink = positive(motion.seconds ?? 1.34, 'seconds');
+  const lift = 1.12 + .49 * weight + .24 * fill;
+  const drink = positive(motion.seconds ?? .84 + Math.min(1.25, 4 * (fill - after)) + .23 * fill, 'seconds');
   const down = 1.01 + .40 * weight + .18 * after, duration = lift + drink + down;
   const tilt = DEG * finite(motion.tiltDeg ?? 53, 'tiltDeg');
   if (tilt <= 0 || tilt >= Math.PI / 2) throw RangeError('Expected a tilt between 0 and 90 degrees');
@@ -56,14 +57,25 @@ export function sipPath(motion, parts, weight, ease) {
     at(t) {
       const approach = ease(t / lift) * ease((duration - t) / down);
       const u = clamp((t - lift) / drink, 0, 1);
-      const tip = ease(u / .42) * ease((1 - u) / .32);
+      // Start tipping a full glass on the way in. As the liquid level
+      // drops, lower the base first and let the chin follow it.
+      const early = .20 * ease((fill - .55) / .33);
+      const rise = .52 * ease((t - lift + early) / (.40 * drink + early)) + .48 * ease(u / .76);
+      const remaining = lift + drink - t;
+      const back = Math.min(.60, .33 * drink);
+      const tip = rise * ease(remaining / back);
+      const headTip = rise * ease((remaining + .19) / back);
+      const swallow = ease((u - .59) / .13) * ease((.94 - u) / .17);
+      // The lower lip receives the rim first. Narrow the opening as
+      // liquid reaches it, then keep the lips together on withdrawal.
+      const receive = ease((t / lift - .65) / .28) * (1 - ease(u / .34));
       const ready = ease(t / (lift * .82)) * ease((duration - t) / (down * .82));
       const pitch = -arrival * approach - (tilt - arrival) * tip;
       const rotation = new Quaternion().setFromAxisAngle(X, pitch);
       const arc = t <= lift ? new Vector3(0, .068, 0) : new Vector3(0, .033, .021);
       return {
-        approach, ready, tip, chin, rotation, edge,
-        fill: fill + (after - fill) * ease((u - .23) / .44),
+        approach, ready, tip, headTip, chin, rotation, edge, swallow, receive,
+        fill: fill + (after - fill) * ease((u - .14) / .58),
         offset: arc.multiplyScalar(4 * approach * (1 - approach)),
       };
     },
@@ -71,20 +83,22 @@ export function sipPath(motion, parts, weight, ease) {
 }
 
 export function sipping(entry, move) {
-  const { ready, tip, chin } = move;
+  const { ready, tip, headTip, chin, swallow, receive } = move;
   entry.gaze.headWeight *= 1 - ready;
   // Follow the vessel during pickup. Near the mouth look down over
   // the rim without converging on a target just below the eyes.
   entry.gaze.weight *= 1 - ready;
   entry.eyes = { yaw: 0, pitch: ready * (19 + 6 * tip) };
-  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - tip * 22 - chin * (1 - .5 * tip)) };
-  entry.joints.spine.lean += 6 * ready - 8 * tip;
-  // Round the lips before the rim arrives, then close around it. Keep
-  // a narrow opening for the sip. Lower the lids with the downward gaze.
-  const seal = ready * move.approach;
-  entry.morphs = { ...entry.morphs, blink: .48 * ready + .37 * tip,
-    jaw_open: .042 * ready, expr_lip_funnel: .12 * ready, expr_lip_pucker: .62 * ready,
-    expr_lip_seal: .70 * seal, expr_lip_press: .17 * seal };
+  const nod = 3.5 * (1 - Math.min(1, chin / 12));
+  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - headTip * (22 - nod) - chin * (1 - .5 * headTip)) };
+  entry.joints.spine.lean += 6 * ready - 8 * headTip + .9 * swallow;
+  // Keep the corners together as the lower lip settles under the rim.
+  const seal = ready * move.approach * (1 - .38 * receive);
+  entry.tongue = { ...entry.tongue, velar: .85 * swallow };
+  entry.morphs = { ...entry.morphs, blink: .30 * ready + .25 * tip + .42 * swallow,
+    jaw_open: .075 * ready + .055 * receive, expr_lower_lip_depress: .10 * receive,
+    expr_lip_part: .12 * receive, expr_lip_funnel: .20 * ready, expr_lip_pucker: .22 * ready,
+    expr_lip_seal: (.72 + .26 * swallow) * seal, expr_lip_press: .13 * seal + .18 * swallow };
 }
 
 // Pivot about the low edge throughout the sip, even while the head moves.

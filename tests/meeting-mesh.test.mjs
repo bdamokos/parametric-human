@@ -104,6 +104,29 @@ test('a phone stays in the hand that reads it, clear of the clothes', options, a
   });
 });
 
+// From something far away to a phone on a straight line, nearly all of the turn comes at the end.
+test('the head goes to the phone and away from it at ease', options, async () => {
+  const [human] = await figures(1), HZ = 30, turned = new Quaternion();
+  for (const seed of [2, 3]) {
+    human.setPose({ surfaceY: 0 });
+    const reader = describeWalker(human, measureOutline(human), { seed, waits: ['phone'], room: 1 });
+    const { people: [, track] } = planQueue({ people: [reader, reader], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], service: 200, duration: 40 }), act = createMeetingActor(human, track, { phone: createPhone('smartphone') });
+    let last = null, most = 0;
+    for (let t = 0; t < 30; t += 1 / HZ) {
+      act(t);
+      human.root.updateMatrixWorld(true);
+      human.bones.head.getWorldQuaternion(turned);
+      if (last) {
+        const speed = last.angleTo(turned) * HZ * 180 / Math.PI;
+        assert.ok(speed < 100, `the head of ${seed} turns at ${speed.toFixed(0)} degrees a second at ${t.toFixed(1)} s`);
+        most = Math.max(most, speed);
+      }
+      last = turned.clone();
+    }
+    assert.ok(most > 20, `${seed} never looks up`);
+  }
+});
+
 test('sixty people in a queue and sixty in a corridor never touch', options, async () => {
   const humans = await figures(4);
   for (const human of humans) human.setPose({ surfaceY: 0, root: { x: 0, z: 0, yaw: 0 } });

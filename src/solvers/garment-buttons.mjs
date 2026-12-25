@@ -46,6 +46,7 @@ function jacket(figure, panel, tail, surface) {
   }
   const front = patch(mesh, 4, wool, buttons), shirt = patch(layers[0], 4, cotton);
   const skirt = patch(tail.mesh, 4, [...quarters, ...seam.flatMap((id, i) => i % 2 ? [] : [id, 0, 0, 0])]);
+  const linen = layers[0].geometry, closed = linen.index;
   const { belt } = panel.data, { lean, into } = tuckedIn(figure, panel, shirt.position);
   const leans = y => lean * (1 - smoothstep(y - belt, .006, .13));
   // The body of the coat runs on under the shirt and gives way with it, a little
@@ -118,6 +119,7 @@ function jacket(figure, panel, tail, surface) {
   }
   function apply(t) {
     for (const piece of pieces) piece.save();
+    linen.index = t < .5 ? closed : linen.userData.sewnIndex;
     // Tip the button between the fingers, push it through the raised eye, let
     // the eye close and only then draw the front with the eye aside. The other
     // front follows as soon as the button is held again.
@@ -210,14 +212,17 @@ function jacket(figure, panel, tail, surface) {
     const clear = smoothstep(t, .54, .58) * (1 - smoothstep(t, .67, .71));
     return { eye, horn: world(button.anchor), hand, open: outer, edge: edge(), button: rim(tilt, past - .002 * pushed, clear, inner), height };
   }
-  const restore = () => { for (const piece of pieces) piece.restore(); };
+  const restore = () => {
+    for (const piece of pieces) piece.restore();
+    linen.index = closed;
+  };
   // The pattern of the outfit with the fronts drawn fully apart. It is asked
   // for while they are held open, so everything is put back as it was.
   function part(cut) {
     const cloth = [mesh, layers[0], tail.mesh], parted = new Map(cut), geometries = [...cloth, shell].map(m => m.geometry.attributes);
     const copy = () => geometries.map(({ position, normal }) => [position.array.slice(), normal.array.slice()]);
     const write = kept => geometries.forEach(({ position, normal }, i) => { position.array.set(kept[i][0]); normal.array.set(kept[i][1]); });
-    const shown = copy();
+    const shown = copy(), { index } = linen;
     restore();
     const base = copy();
     for (const m of cloth) m.geometry.attributes.position.array.set(cut.get(m));
@@ -226,6 +231,7 @@ function jacket(figure, panel, tail, surface) {
     write(base);
     for (const piece of pieces) piece.save();
     write(shown);
+    linen.index = index;
     return parted;
   }
   return { apply, restore, part };

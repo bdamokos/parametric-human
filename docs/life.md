@@ -143,7 +143,7 @@ import { createChannelMixer, createEmotionTimeline } from 'parametric-human/solv
 
 const mixer = createChannelMixer({ layers: {
   task: { priority: 1, wander: 1 },
-  speech: { priority: 2, undertone: .6 },
+  speech: { priority: 2, undertone: .2 },
   nods: { priority: 3, mode: 'add' },
 } });
 const moods = createEmotionTimeline({ seed: 12, initial: 'contentment' });
@@ -166,7 +166,7 @@ function draw(seconds) {
 - **Layers** return part of a [pose entry](../CONTRACT.md#pose-entries), as an object or as a function of time that runs only while the layer owns something. Placement on the support (`surfaceY`, `seat`, `base`, `scale`) belongs to the base pose, and a layer that sets it gets an error. `replace` layers take a channel over. `add` layers offset whatever is there: a nod also shows on a head that follows a target, and a beat on an arm that hangs freely. The higher `priority` wins, and of two equal claims the later one. A claim can set its own `priority`.
 - **Claims** name regions, single joints or expression targets. Fades start at `at` and `until`. Omit `until` and call `release(seconds)` when the end is not known yet. `weight: 0.8` lets a fifth of the mood show through. `fadeIn` and `fadeOut` override the defaults: `CHANNEL_REGIONS` lists the seconds for taking a region over, and letting go takes twice as long. An expression returns over 0.5 to 0.9 s.
 - **An owner speaks for its whole region.** Channels it leaves out go to rest, so pressed lips cannot leak into a spoken vowel. `root`, `blood`, `pupilSize` and `controls` keep their values unless the owner sets them.
-- **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. The smile fades to that share over the first 1.6 s, and `expr_smile_social_l` and `_r` give way further while the lips round, as in *oh*. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
+- **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. The smile fades to that share over the first 1.6 s, and `expr_smile_social_l` and `_r` give way further while the lips round, as in *oh*. For speech, .2 leaves the vowels their shape. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
 - **A held arm stays alive.** `wander` is the share of a raised arm’s natural unsteadiness that stays while the layer owns it. Set it on a layer or a claim. The default 0 keeps signs and contacts exact.
 - **Several gestures** can share a layer. List them in `layers: { task: { frames: ['point', 'wave'] } }`, pass both to `sample` and choose one with `claim('task', { frame: 'wave', … })`. Overlapping claims cross over.
 - **Hand-over** keeps position, speed and acceleration continuous, also when a claim is released during its own fade-in. Release a claim before it starts to cancel it. A free arm leaves its hang and returns to it without a jump. When a layer moves the head but not the gaze, the eyes stay on their target, up to a comfortable 20°.

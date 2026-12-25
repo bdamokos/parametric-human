@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluatePassenger, planPassenger, standHold, vehicleMotion, vehicles } from 'parametric-human/solvers';
@@ -154,6 +154,33 @@ test('in a push from the side the arm on a strap straightens and the knees give'
   });
   assert.ok(pushed.bend < quiet.bend - 12, `the elbow bends ${pushed.bend}°, and ${quiet.bend}° at rest`);
   assert.ok(pushed.height < quiet.height - .012, `the pelvis goes down by ${quiet.height - pushed.height} m`);
+});
+
+// Catches a row of people who sway in step, a trunk that goes with the hips like a
+// plank, and a body that glides to rest without swinging past it.
+test('people sway each in their own way, the trunk after the hips, and once past the middle', () => {
+  const { pelvis, head } = human.bones, trunk = human.bones.neck_01.parent, turned = b => b.getWorldQuaternion(new Quaternion());
+  const rides = [0, 1, 2].map(seed => {
+    const plan = planPassenger({ human, motion: push(1.2), hold: 'pole', seed }), tilt = [[], []], heads = [];
+    let rest;
+    for (let i = 0; i <= 480; i++) {
+      evaluatePassenger(human, plan, i / 60);
+      const now = [pelvis, trunk].map(turned);
+      rest ??= now;
+      now.forEach((q, k) => tilt[k].push(q.angleTo(rest[k])));
+      heads.push(at(head).z);
+    }
+    const [hips, chest] = tilt.map(list => { const most = Math.max(...list.slice(60, 130)); return list.findIndex((x, i) => i > 60 && x > most / 2) / 60; });
+    assert.ok(chest - hips > .04 && chest - hips < .25, `the trunk follows ${chest - hips} s after the hips`);
+    const way = Array.from({ length: 480 }, (_, i) => plan.balance.sample(i / 60).z), there = Math.max(...way), past = -Math.min(...way.slice(240));
+    assert.ok(past > .05 * there && past < .35 * there, `${past} m past the middle after ${there} m`);
+    assert.ok(Math.abs(way.at(-1)) < .01, `still ${way.at(-1)} m off at the end`);
+    return heads;
+  });
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+    const apart = Math.max(...rides[a].map((z, i) => Math.abs(z - rides[b][i])));
+    assert.ok(apart > .01, `two heads stay within ${apart} m of each other`);
+  }
 });
 
 // Catches a person who stands astride for as long as a push lasts.

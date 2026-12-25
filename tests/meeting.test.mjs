@@ -4,6 +4,7 @@ import { closestPair, planPassing, planQueue, trackAt, yieldTo } from 'parametri
 import { sharePassage } from '../src/solvers/passing.mjs';
 import { outlineGap, withThings } from '../src/solvers/outline.mjs';
 import { outlineAt, TICK } from '../src/solvers/track.mjs';
+import { lookAround } from '../src/solvers/waiting.mjs';
 import { passersby } from './support/passersby.mjs';
 
 const hall = length => [{ x: 0, z: 0 }, { x: 0, z: length }], sides = ['left', 'right'];
@@ -60,6 +61,22 @@ test('a queue moves up without touching, in order, with a wheelchair, a pram, lu
   assert.ok(idle.length > 4 && idle.every(share => share < .5), `arms hang for ${idle.map(v => v.toFixed(2))} of the time`);
   const still = planQueue({ people: cast(['man', 'man'], i => ({ room: .1, ...i && { waits: ['phone'] } })), path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], apart: 0, duration: 20 });
   assert.deepEqual(still.people[1].waits, [], 'no room for a phone');
+});
+
+// A look that lasts into the next one is cut off, and the head jumps.
+test('people who look around turn the head at ease', () => {
+  const step = 1 / 60;
+  for (let seed = 0; seed < 60; seed++) for (const waits of [[], [{ kind: 'phone' }]]) {
+    let last = null, looks = 0;
+    for (let t = 0; t < 60; t += step) {
+      const look = lookAround({ person: { seed }, waits }, t), now = look ? { yaw: look.weight * look.yaw, pitch: look.weight * look.pitch } : { yaw: 0, pitch: 0 };
+      const speed = last ? Math.hypot(now.yaw - last.yaw, now.pitch - last.pitch) / step * 180 / Math.PI : 0;
+      assert.ok(speed < 100, `the look of ${seed} turns at ${speed.toFixed(0)} degrees a second at ${t.toFixed(1)} s`);
+      if (look?.weight > .99) looks++;
+      last = now;
+    }
+    assert.ok(looks > 0, `${seed} looks at nothing`);
+  }
 });
 
 test('a couple goes round a corner with room for those ahead and behind', () => {

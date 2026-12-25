@@ -5,6 +5,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { hairAfter, hairLosses, readHairLoss, scalpLoss } from '../src/hair/loss.mjs';
+import { lostAt } from '../src/hair/ageing.mjs';
 
 const hairline = () => .1;
 // Directions spread evenly over the scalp above that hairline.
@@ -27,6 +28,15 @@ test('a loss takes its share of the scalp', () => {
   assert.deepEqual([...grown].sort((a, b) => b - a), grown);
   assert.equal(grown.at(-1), 0);
   assert.ok(Math.abs(share({ id: 'chemotherapy', strength: .5 }) - .5) < .05);
+});
+
+test('receding hair ends gradually towards the ears', () => {
+  // Below the front of the hairline, where sideburns grow.
+  const y = -.2, r = Math.sqrt(1 - y * y), lost = (angle, thinning) => lostAt(new Vector3(r * Math.sin(angle), y, r * Math.cos(angle)), thinning, true, () => .3);
+  for (const thinning of [.2, .4, .6, .8]) for (let angle = .7; angle < 1.7; angle += .01) {
+    const step = Math.abs(lost(angle, thinning) - lost(angle + .01, thinning));
+    assert.ok(step < .15, thinning + ' changes by ' + step.toFixed(2) + ' within a millimetre at ' + angle.toFixed(2));
+  }
 });
 
 test('traction leaves a fringe before the bare band, and the crown', () => {
