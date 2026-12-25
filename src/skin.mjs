@@ -10,7 +10,7 @@ import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
 import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
-import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
+import { foldRelief, layerRelief, linesAlong, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
 import { skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
@@ -265,8 +265,9 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
     for (let j = 0; j < skinWeight.itemSize; j++) if (forearms[skinIndex.getComponent(i, j)]) sum += skinWeight.getComponent(i, j);
     return sum;
   };
-  let folds, paint, colour, own;
+  let folds, paint, colour, own, lines;
   Object.defineProperties(film, {
+    attributes: { configurable: true, enumerable: true, get() { return lines ??= linesAlong(mesh); } },
     displacement: { configurable: true, enumerable: true, get() {
       const links = mesh.geometry.attributes.skinFold, rows = new Int32Array(2 * links.count);
       for (let i = 0; i < links.count; i++) rows.set([links.getZ(i), links.getW(i)], 2 * i);
@@ -296,7 +297,7 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
     folds?.dispose();
     own?.forEach(({ map }) => map.dispose());
     paint?.base_color.map.dispose();
-    for (const name of ['displacement', 'surface', 'strands']) delete film[name];
+    for (const name of ['attributes', 'displacement', 'surface', 'strands']) delete film[name];
     Object.defineProperties(film, had);
   };
 }

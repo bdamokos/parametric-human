@@ -2,8 +2,8 @@
 // shader, so here they become a height map, a colour map and real hairs, for
 // the face as it is posed at that moment. Each is made when an exporter reads it.
 import { DataTexture, FloatType, LinearFilter, RedFormat, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector3 } from 'three';
-import { random, WINDOW } from './chart.mjs';
-import { creaseHeights, FULL, METRES, NARROW, SOFT } from './creases.mjs';
+import { onHead, random, WINDOW } from './chart.mjs';
+import { creaseHeights, FULL, METRES, NARROW, openingAt, SOFT } from './creases.mjs';
 import { MARKS, markFields } from './patterns.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD, MELANIN, veinTint } from './tone.mjs';
@@ -20,6 +20,43 @@ function image(data, width, format, type) {
   texture.minFilter = texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
   return texture;
+}
+
+/**
+ * Which way the lines of the skin run on the head at rest: unit vectors along
+ * those across the face, and along those up and down. Zero off the head.
+ */
+export function linesAlong({ geometry }) {
+  const { position, uv } = geometry.attributes, faces = geometry.index.array, p = position.array;
+  const places = new Map(), place = Int32Array.from({ length: position.count }, (_, i) => {
+    const key = [0, 1, 2].map(j => round(p[3 * i + j] * 1e6)).join();
+    return places.get(key) ?? (places.set(key, i), i);
+  });
+  const ways = [new Float64Array(p.length), new Float64Array(p.length)];
+  for (let k = 0; k < faces.length; k += 3) {
+    const [a, b, c] = faces.subarray(k, k + 3);
+    if (![a, b, c].every(i => onHead(uv.getX(i), uv.getY(i)))) continue;
+    const e = [0, 1, 2].map(j => p[3 * b + j] - p[3 * a + j]), f = [0, 1, 2].map(j => p[3 * c + j] - p[3 * a + j]);
+    const u1 = uv.getX(b) - uv.getX(a), v1 = uv.getY(b) - uv.getY(a), u2 = uv.getX(c) - uv.getX(a), v2 = uv.getY(c) - uv.getY(a), det = u1 * v2 - u2 * v1;
+    if (abs(det) < 1e-12) continue;
+    const size = Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / det;
+    for (const i of [a, b, c]) {
+      const across = openingAt(uv.getX(i), uv.getY(i));
+      ways.forEach((way, n) => {
+        const s = across[2 * n], y = across[2 * n + 1];
+        for (let j = 0; j < 3; j++) way[3 * place[i] + j] += size * (y * (e[j] * v2 - f[j] * v1) - s * (f[j] * u1 - e[j] * u2));
+      });
+    }
+  }
+  const [skinLines0, skinLines1] = ways.map(way => {
+    const data = new Float32Array(p.length);
+    for (let i = 0; i < position.count; i++) {
+      const at = 3 * place[i], length = Math.hypot(way[at], way[at + 1], way[at + 2]) || 1;
+      for (let j = 0; j < 3; j++) data[3 * i + j] = way[at + j] / length;
+    }
+    return { size: 3, data };
+  });
+  return { skinLines0, skinLines1 };
 }
 
 /** How far the creases of both layers stand open at each vertex. The shader has the same sum. */

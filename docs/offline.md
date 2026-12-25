@@ -37,12 +37,12 @@ Set `PLATE_DEVICE` to `OPTIX`, `ONEAPI`, `HIP` or `METAL` to render on a graphic
 | `--level` | `preview`, `still` (default) or `film` |
 | `--seconds 120` | Pick the level and the samples that fill 120 seconds on this machine |
 | `--samples`, `--seed` | Set the samples of a level, or render one part of a long render |
-| `--view` | `portrait`, `bust`, `waist` or `full` |
+| `--view` | `portrait`, `bust`, `waist`, `full` or `detail` |
 | `--place` | A [real place](#stand-in-a-real-place) instead of the studio |
 | `--turn` | What lies behind the figure, in degrees from the left edge of the panorama |
 | `--grain` | Film grain, 1 by default. 0 leaves out what a lens and film do to a picture |
 | `--az`, `--el` | Degrees of the camera to the figure’s left and up. By default 20 to the side that turns the figure to the light, and 2 |
-| `--height`, `--target` | Height of the picture in metres and the point `x,y,z` it centres on (Y up), for close-ups |
+| `--height`, `--target` | Height of the picture in metres and the point `x,y,z` it centres on (Y up), for close-ups. `--view detail` is sharp at that point, the other views at the eyes |
 | `--frame` | Frame of an animation |
 | `--out` | `.png`, or `.exr` for linear light, before film |
 
@@ -85,6 +85,8 @@ This takes about five minutes per figure at `still` and a quarter of an hour at 
 
 Wear shows below the size of a fold. Shirts, trousers and coats get small dents and creases, knits softer ones, and pressed wool hardly any. Denim pales along its seams and wherever it stands out, and shows threads that were never dyed.
 
+Where a pixel is finer than the weave, canvas and twill are drawn thread by thread. Each thread has its own thickness and depth of colour, and loose fibres stand off the cloth. Prints and checks keep their picture.
+
 The clothes come to rest on the body, the shoes and everything else that is attached to `human.root` without following a joint, such as the seat:
 
 ```js
@@ -103,7 +105,7 @@ The picture uses the `Khronos PBR Neutral` view, which keeps the colours of lit 
 
 | | `preview` | `still` | `film` |
 | --- | --- | --- | --- |
-| Hair | textured cards | up to 70,000 strands | up to 140,000 strands, down to 0.07 mm wide |
+| Hair | textured cards | up to 70,000 strands, stubble hair by hair | up to 140,000 strands, down to 0.07 mm wide |
 | Skin | light scatters below the surface, relief from the normal map | rounded surface with pores, fine folds and uneven colour | the pores and folds move the surface |
 | Cloth | normal map and fuzz | hangs in folds of its own, creased and worn | the same, and yarns move the surface in close-ups |
 | Eyes | refracting cornea, wet lid margin | the same, with separate lashes and brow hairs | the cornea also focuses light onto the iris |
@@ -184,12 +186,14 @@ Return only what differs from the mesh: `material`, a standard one with the pict
 Attach it to the mesh it belongs to, in a plugin or in your own code. The exporter knows nothing about the mesh and copies what you give it.
 
 ```js
-function refine(mesh, { relief, points, counts, finer }) {
+function refine(mesh, { relief, frost, points, counts, finer }) {
   mesh.userData.film = {
     // OpenPBR inputs that replace or add to the material.
     surface: { subsurface_weight: .4, subsurface_radius: .003, coat_weight: 1 },
     // Relief in metres along the normal, or a list of them to add up.
     displacement: { map: relief, scale: .0004, mid: .5 },
+    // More numbers per vertex, beside the attributes of the geometry.
+    attributes: { frost: { size: 1, data: frost } },
     // Curves in metres, drawn instead of the mesh, or on it where it is skin.
     strands: human => ({ space: 'world', points, counts, radius: [.00004, .00001], melanin: .8, roughness: .28 }),
     // Meshes that the live figure doesn't have, placed in the world.
@@ -205,6 +209,7 @@ function refine(mesh, { relief, points, counts, finer }) {
 - Colour strands with `melanin` from 0 to 1, or with `color`: one colour, one per strand or one per point.
 - Each of the `meshes` can have a `userData.film` of its own. The function runs once per export, even if several live meshes share it.
 - A `skinZone` attribute on the body, four numbers per vertex, varies the skin: the first scales the depth of the pores, the third makes the surface oilier, from −1 for dry.
+- `skinLines0` and `skinLines1` on the body, unit vectors at rest, say which way the fine lines of the skin run across the face and up and down it. `film.py` lays the plates and furrows of the skin along them.
 - `material.userData.role` set to `skin`, `sclera`, `iris`, `cornea`, `tears`, `teeth` or `mucosa` gives any material the light scattering of that tissue.
 - An unknown name in `surface` throws an error.
 

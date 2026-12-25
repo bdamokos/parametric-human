@@ -386,6 +386,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
       } else part.attributes[key] = { size: attribute.itemSize, data: values };
     }
     if (uv) part.uv[0] = uv;
+    if (detailed) Object.assign(part.attributes, film?.attributes);
     // Clear parts that opt out of shadows let light through to what is behind
     // them. Anything solid shades the figure, whatever WebGL could afford.
     if (!mesh.castShadow && (material.transparent || material.transmission)) part.casts_shadow = false;

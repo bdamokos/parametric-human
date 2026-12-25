@@ -160,7 +160,7 @@ The [level](levels.md) of a figure decides the step of its skin: `plain` at `cro
 | Light in the skin | – | – | wrapped by region | path traced |
 | Veins, marks | large marks, in the vertex colours | 1.5 mm picture of the parts that have some | 0.8 mm | colour map, and a height map of 0.3 mm that moves the surface |
 
-LOD1 carries the regional tone and the large marks. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face. They are made when an exporter reads them. [Files for other programs](exports.md) get a colour map with the tone, freckles, moles, veins, marks and blood painted in.
+LOD1 carries the regional tone and the large marks. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face, and as `attributes` the directions of the skin's fine lines. They are made when an exporter reads them. [Files for other programs](exports.md) get a colour map with the tone, freckles, moles, veins, marks and blood painted in.
 
 ## Sources
 
