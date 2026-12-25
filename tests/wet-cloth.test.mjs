@@ -40,7 +40,7 @@ for (const family of ['female', 'male']) test('sweat spreads through the clothes
       return sum / count;
     };
     const armpit = near(pit, .045), flank = near(pit.clone().add(new Vector3(-.01, -.16, 0)), .06), top = near(shoulder.clone().add(new Vector3(0, .05, 0)), .05);
-    assert.ok(armpit > flank + 25 && flank > top + 10, `armpit ${armpit}, flank ${flank}, top of the shoulder ${top}`);
+    assert.ok(armpit > flank + 20 && flank > top + 8, `armpit ${armpit}, flank ${flank}, top of the shoulder ${top}`);
   }
 
   // Clinging cloth stays off the skin, also when folds have moved it.

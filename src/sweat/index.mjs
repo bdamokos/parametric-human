@@ -28,14 +28,16 @@ export function readSweat(given = {}) {
   if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected sweat as an object');
   for (const name of Object.keys(given)) if (!fields.includes(name)) throw new RangeError('Unknown ' + name + ' in sweat. Use ' + fields.join(', '));
   const { level = 0, beads = 1, runs = 1, time = 0, cloth } = given, skin = spread(unit(level, 'sweat.level'), given.zones, 'sweat.zones');
-  let worn = skin;
+  let worn = skin, reached;
   if (typeof cloth === 'number') worn = spread(unit(cloth, 'sweat.cloth'), {}, '');
   else if (cloth !== undefined) {
     if (cloth === null || typeof cloth !== 'object') throw new TypeError('Expected sweat.cloth as a number or an object');
-    for (const name of Object.keys(cloth)) if (!['level', 'zones'].includes(name)) throw new RangeError('Unknown ' + name + ' in sweat.cloth. Use level, zones');
+    for (const name of Object.keys(cloth)) if (!['level', 'zones', 'reached'].includes(name)) throw new RangeError('Unknown ' + name + ' in sweat.cloth. Use level, zones, reached');
     worn = spread(unit(cloth.level ?? 0, 'sweat.cloth.level'), cloth.zones, 'sweat.cloth.zones');
+    // How far each patch had come before it began to dry.
+    if (cloth.reached) reached = spread(0, cloth.reached, 'sweat.cloth.reached');
   }
-  return { skin, cloth: worn, gloss: spread(0, given.gloss, 'sweat.gloss'), beads: unit(beads, 'sweat.beads'), runs: unit(runs, 'sweat.runs'), time: finite(time, 'sweat.time') };
+  return { skin, cloth: worn, ...reached && { reached }, gloss: spread(0, given.gloss, 'sweat.gloss'), beads: unit(beads, 'sweat.beads'), runs: unit(runs, 'sweat.runs'), time: finite(time, 'sweat.time') };
 }
 
 /** The plugin. Give it to `assembleHuman` in `plugins`. */
@@ -46,9 +48,9 @@ export const sweating = () => definePlugin({
     let drawn = false, clothes;
     return {
       update(entry) {
-        const { skin, cloth, gloss, beads, runs, time } = readSweat(entry?.sweat);
-        if (cloth.some(Boolean)) clothes ??= wetCloth(figure).next().value;
-        clothes?.update(cloth);
+        const { skin, cloth, reached, gloss, beads, runs, time } = readSweat(entry?.sweat);
+        if (cloth.some(Boolean) || reached?.some(Boolean)) clothes ??= wetCloth(figure).next().value;
+        clothes?.update(cloth, reached);
         uniforms.skinSweat.value.set(skin);
         uniforms.skinGlaze.value.set(gloss);
         uniforms.skinRunning.value = runs;

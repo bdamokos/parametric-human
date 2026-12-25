@@ -34,7 +34,7 @@ const level = spread => spread > 0 ? spread - 1 - .14 * smooth(.16, 0, spread) +
 
 /**
  * How early each zone wets a point of the resting figure: 1 where the sweat comes
- * through first, 0 at the far edge of a patch by itself, and down to -.5.
+ * through first, 0 at the far edge of a patch by itself, and down to -1.
  * `at` gives the resting place of a joint. No two patches are alike on both sides.
  */
 export function arrivals(at, seed = 0) {
@@ -49,30 +49,36 @@ export function arrivals(at, seed = 0) {
   });
   const oval = (x, y, wide, up, down) => hypot(x / wide, y / (y > 0 ? up : down)), p = new Vector3(), q = new Vector3();
   const lean = [3, 4, 5, 6].map(zone => .014 * skew(zone, 2));
-  return (point, out) => {
+  return (point, out, hangs) => {
     p.copy(point).sub(pelvis).divideScalar(unit);
-    const { x, y } = p, side = sides[x > 0 ? 0 : 1], ax = abs(x), front = smooth(-.025, .045, p.z - throat.z - .03), back = 1 - front;
+    const { x, y, z } = p, side = sides[x > 0 ? 0 : 1], ax = abs(x), front = smooth(-.025, .045, z - throat.z - .03), back = 1 - front;
     const down = q.copy(p).sub(side.shoulder).dot(side.way), off = q.addScaledVector(side.way, -down).length();
     const onArm = smooth(.02, .09, down) * smooth(-.01, .03, ax - side.shoulder.x + .012 + .1 * max(0, y - side.shoulder.y)) * smooth(.14, .1, off), trunk = 1.25 * onArm;
+    // Below the waistband only a hand's width at the back gets wet, never the front.
+    // A shirt that hangs over it stays dry at the hem.
+    const low = hangs ? 1.1 * smooth(.26, .2, ax) * smooth(.1 - .04 * back, -.05, y) : 2.5 * smooth(.26, .2, ax) * max(smooth(.075, .05, y) * smooth(-.05, -.015, z - throat.z), smooth(.005, -.045, y));
     out.fill(9);
-    out[2] = max(0, hypot(x, .9 * (y - .51), p.z - throat.z - .012) - .066) / (.075 + .02 * back);
-    out[3] = oval(x - lean[0], y - .41, .045 + .15 * smooth(.16, .43, y), .15, .25) + 1.4 * back + trunk;
-    out[4] = min(.15 + oval(x - lean[1], y - .23, .14, .08, .17), .4 + oval(x, y - .085, .18, .06, .06)) + 1.4 * back + trunk;
-    out[5] = oval(x - lean[2], y - .36, .05 + .105 * smooth(.08, .34, y), .15, .3) + 1.4 * front + trunk;
-    out[6] = oval(x - lean[3], y - .1, .125, .15, .15) + 1.4 * front + trunk;
-    // From the armpit down the side of the shirt, and along the inside of the sleeve.
+    out[2] = max(0, hypot(x, .9 * (y - .51), z - throat.z - .012) - .066) / (.075 + .03 * back);
+    // One field from the collar down the breastbone. The belly comes last, below its tip.
+    out[3] = .08 + oval(x - lean[0], y - .44, .05 + .13 * smooth(.17, .43, y), .3, .34) + 1.4 * back + trunk + low;
+    out[4] = .55 + oval(x - lean[1], y - .2, .13, .22, .2) + 1.4 * back + trunk + low;
+    // One stripe from the collar down the spine, wider between the shoulder blades.
+    out[5] = .06 + oval(x - lean[2], y - .42, .05 + .11 * smooth(.08, .36, y), .24, .4) + 1.4 * front + trunk + low;
+    out[6] = .3 + oval(x - .5 * (lean[2] + lean[3]), y - .2, .12, .25, .28) + 1.4 * front + trunk + low;
+    // The armpits lead: a half-moon on chest and back, then down the side of the shirt
+    // and along the inside of the sleeve.
     q.copy(p).sub(side.pit);
-    const along = q.dot(side.way), flank = hypot((ax - abs(side.pit.x)) / .095, q.y / (q.y > 0 ? .07 : .25), (q.z + .004) / (.15 + .08 * max(0, -q.y)));
-    const inner = q.addScaledVector(side.way, -along).length(), sleeve = hypot(along / (along > 0 ? .19 : .06), inner / .1);
-    out[7] = (min(flank, sleeve) - .06 * max(0, 1 - abs(flank - sleeve) / .3) ** 2) * side.size;
-    // The hollow of the elbow first, much later the rest of the sleeve.
+    const along = q.dot(side.way), flank = hypot((ax - abs(side.pit.x)) / .115, q.y / (q.y > 0 ? .085 : .25), (q.z + .004) / ((q.z > -.004 ? .32 : .2) + .08 * max(0, -q.y))), far = q.length();
+    const inner = q.addScaledVector(side.way, -along).length(), sleeve = hypot(along / (along > 0 ? .2 : .06), inner / .12);
+    out[7] = max(0, (min(flank, sleeve) - .06 * max(0, 1 - abs(flank - sleeve) / .3) ** 2) * side.size - .19) + low;
+    // The sleeve gets wet late, from the armpit outwards, its hollow at the elbow a little sooner.
     q.copy(p).sub(side.elbow).addScaledVector(side.bend, -.035);
-    const reach = q.dot(side.way);
-    out[8] = min(hypot(reach / .13, q.addScaledVector(side.way, -reach).length() / .07), .92 - .1 * smooth(.02, -.04, q.dot(side.bend)) + 1.2 * (1 - max(onArm, smooth(.75, 1, down / side.long)) * smooth(.16, .12, min(off, p.distanceTo(side.elbow) + .02))));
-    // Under the waistband, inside the thighs and behind the knees.
-    const thigh = hypot(ax / .085, (y + .045) / (y > -.045 ? .08 : .26), (p.z - .01) / .1), knee = q.copy(p).sub(side.knee);
-    out[9] = min(.25 + abs(y - .075) / .06 + trunk, .1 + thigh, .15 + hypot(knee.x / .065, knee.y / .11, (knee.z + .045) / .045));
-    for (let zone = 0; zone < ZONES.length; zone++) out[zone] = max(-.5, min(1, 1 - out[zone]));
+    const reach = q.dot(side.way), limb = max(onArm, smooth(.75, 1, down / side.long)) * smooth(.16, .12, min(off, p.distanceTo(side.elbow) + .02));
+    out[8] = min(.5 + hypot(reach / .13, q.addScaledVector(side.way, -reach).length() / .07), .55 + .5 * smooth(.05, .32, far) + 1.2 * (1 - limb));
+    // Trousers under the waistband and, late, behind the knees.
+    const knee = q.copy(p).sub(side.knee);
+    out[9] = min(.3 + abs(y - .085) / .06 + 2 * smooth(.06, .035, y) + trunk, .45 + hypot(knee.x / .065, knee.y / .11, (knee.z + .045) / .045));
+    for (let zone = 0; zone < ZONES.length; zone++) out[zone] = max(-1, min(1, 1 - out[zone]));
     return out;
   };
 }
@@ -92,8 +98,9 @@ function skinBelow(body) {
 
 /**
  * Wet patches on the clothes of a figure. `update(spread)` takes how far the patch
- * of each zone has spread, 0 to 1, in the order of `ZONES`. Dry clothes stay as
- * they are, and nothing is made for them.
+ * of each zone has spread, 0 to 1, in the order of `ZONES`. A patch that is drying
+ * leaves a pale line of salt where it had `reached`. Dry clothes stay as they are,
+ * and nothing is made for them.
  */
 export function* wetCloth(figure) {
   const meshes = [], undo = [], wet = new Map();
@@ -103,7 +110,7 @@ export function* wetCloth(figure) {
     const weave = material.userData.textile ?? material.userData.weave ?? plain[slot] ?? 'cotton', cloth = cloths[weave];
     if (!cloth) return null;
     const [take, ...look] = cloth, levels = new Float32Array(ZONES.length).fill(-9);
-    const uniforms = { wetLevel: { value: levels }, wetCloth: { value: new Vector4(...look) }, wetBeneath: { value: new Color(figure.skinHex) } };
+    const peaks = new Float32Array(ZONES.length).fill(-9), uniforms = { wetLevel: { value: levels }, wetPeak: { value: peaks }, wetCloth: { value: new Vector4(...look) }, wetBeneath: { value: new Color(figure.skinHex) } };
     const { onBeforeCompile, customProgramCacheKey } = material, own = ['onBeforeCompile', 'customProgramCacheKey'].map(name => [name, Object.getOwnPropertyDescriptor(material, name)]), text = material.customProgramCacheKey();
     const key = own[1][1] ? customProgramCacheKey : () => text;
     material.onBeforeCompile = (shader, renderer) => {
@@ -117,7 +124,13 @@ export function* wetCloth(figure) {
       material.needsUpdate = true;
     });
     // A coat gets wet late, through what is worn beneath it.
-    return spread => { for (let zone = 0; zone < levels.length; zone++) levels[zone] = level(take * (slot === 'outerwear' ? max(0, 1.6 * spread[zone] - .75) : spread[zone])); };
+    const through = spread => level(take * (slot === 'outerwear' ? max(0, 1.6 * spread - .75) : spread));
+    return (spread, reached) => {
+      for (let zone = 0; zone < levels.length; zone++) {
+        levels[zone] = through(spread[zone]);
+        peaks[zone] = through(max(spread[zone], reached?.[zone] ?? 0));
+      }
+    };
   }
 
   function soak(mesh, below, arrival, at, shift) {
@@ -130,10 +143,12 @@ export function* wetCloth(figure) {
       const gap = below(p, skin, 4 * i);
       // Metal stays dry.
       if (metalness?.getX(i) > 0) continue;
-      arrival(p, out);
+      arrival(p, out, slot !== 'bottom');
+      // A shirt has no waistband to hold the sweat.
+      if (slot !== 'bottom') out[9] = -1;
       for (let zone = 0; zone < ZONES.length; zone++) {
-        const value = round(170 * (out[zone] + .5));
-        any ||= value > 85;
+        const value = round(127.5 * (out[zone] + 1));
+        any ||= value > 128;
         packed[4 * i + (zone >> 2)] |= value << 8 * (zone & 3);
       }
       // Two garments overlap at the belt. There neither may move through the other.
@@ -177,10 +192,10 @@ export function* wetCloth(figure) {
 
   return {
     meshes,
-    update(spread) {
-      if (!made && !spread.some(value => value > 0)) return;
+    update(spread, reached) {
+      if (!made && !spread.some(value => value > 0) && !reached?.some(value => value > 0)) return;
       if (!made) make();
-      for (const set of wet.values()) set(spread);
+      for (const set of wet.values()) set(spread, reached);
     },
     dispose() {
       for (const release of undo.splice(0).reverse()) release();
