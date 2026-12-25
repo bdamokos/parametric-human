@@ -28,6 +28,7 @@
     "./solvers/sit-to-stand": "./src/solvers/sit-to-stand.mjs",
     "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
+    "./sunburn": "./src/sunburn/index.mjs",
     "./node": "./src/node/index.mjs",
     "./export": "./src/export.mjs",
     "./export/formats": "./src/export/index.mjs",

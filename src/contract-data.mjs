@@ -844,6 +844,7 @@ export default {
     "morphs",
     "tongue",
     "mouth",
+    "sunburn",
     "controls",
     "blood",
     "pupilSize",
@@ -1092,6 +1093,14 @@ export default {
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand"
+    ],
+    "./sunburn": [
+      "sunburn",
+      "readSunburn",
+      "skinAfterSun",
+      "erythemaDose",
+      "phototypeOf",
+      "sunClothing"
     ],
     "./node": [
       "parseGLB",

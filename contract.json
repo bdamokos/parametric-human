@@ -840,6 +840,7 @@
     "morphs",
     "tongue",
     "mouth",
+    "sunburn",
     "controls",
     "blood",
     "pupilSize",
@@ -1088,6 +1089,14 @@
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand"
+    ],
+    "./sunburn": [
+      "sunburn",
+      "readSunburn",
+      "skinAfterSun",
+      "erythemaDose",
+      "phototypeOf",
+      "sunClothing"
     ],
     "./node": [
       "parseGLB",
