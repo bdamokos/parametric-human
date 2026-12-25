@@ -188,7 +188,7 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
       return {};
     }
     const weight = aim ? aim.weight ?? (eyes ? 0 : 1) : 0;
-    return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, weight }) : gaze.setAngles(eyes ?? {}) };
+    return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, offset: aim.eyeOffset, weight }) : gaze.setAngles(eyes ?? {}) };
   }
 
   function apply(entry) {
