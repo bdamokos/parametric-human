@@ -127,10 +127,10 @@ function fallOf(figure, geometry, inset, way) {
 }
 
 /**
- * Let the back and the front of `geometry` hang. `inset` is the way to the nearest hem. Returns a
+ * Let the back of `geometry` hang, and its `front`. `inset` is the way to the nearest hem. Returns a
  * part that draws it up for bent hips, with `update` and `afterPose(state)`.
  */
-export function hangSeat(figure, geometry, inset) {
+export function hangSeat(figure, geometry, inset, front = true) {
   const { position } = geometry.attributes, count = position.count, rest = Float64Array.from({ length: count }, (_, i) => position.getZ(i)), falls = [], own = new Uint8Array(count);
   // The two meet at the sides, so every place is the sum of both.
   const settle = taut => {
@@ -142,7 +142,7 @@ export function hangSeat(figure, geometry, inset) {
     for (let i = 0; i < count; i++) if (own[i]) position.setZ(i, z[i]);
     position.needsUpdate = true;
   };
-  for (const way of [-1, 1]) {
+  for (const way of front ? [-1, 1] : [-1]) {
     falls.push(fallOf(figure, geometry, inset, way));
     for (const i of falls.at(-1).ids) own[i] = 1;
     settle(() => 0);

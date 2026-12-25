@@ -34,7 +34,7 @@ function lowerFat(by, { crotch, apex }) {
 
 /** The buttocks: how far they stand out, how high they sit, how wide the hips are. */
 function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male }) {
-  const steps = [], out = fullness * (fullness > 0 ? male ? .0306 : .041 : .023), top = apex.v + .135, crease = crotch - .008;
+  const steps = [], out = fullness * (fullness > 0 ? male ? .032 : .041 : .023), top = apex.v + .135, crease = crotch - .008;
   // A full seat is fullest low down, and its upper slope starts in the small of the back.
   const low = apex.v - (out > 0 ? .032 : .008);
   if (fullness) steps.push(
