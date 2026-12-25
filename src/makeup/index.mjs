@@ -13,7 +13,7 @@ import { COVER, SIZE } from './film.mjs';
 import { faceGuides, lidded, restOf } from './guides.mjs';
 import { lipPainter } from './lips.mjs';
 import { linear, readMakeup, worn } from './look.mjs';
-import { addHeights, lookTexture, WINDOWS } from './picture.mjs';
+import { addHeights, lookTexture, paintOver, WINDOWS } from './picture.mjs';
 import { lookShader } from './shader.mjs';
 
 export { finishes, makeupProducts, readMakeup } from './look.mjs';
@@ -169,6 +169,19 @@ export function makeup(look = {}) {
         });
       }
 
+      // Exports and crowds ask the skin for one map with all of its colours.
+      function paintWhole(mesh, list) {
+        const { wholeColour } = mesh.userData, texture = [...drawn.values()][0]?.uniforms.skinFace.value;
+        if (!wholeColour || !texture) return;
+        let under, over;
+        mesh.userData.wholeColour = width => {
+          const map = wholeColour(width);
+          if (map !== under) [under, over] = [map, paintOver(map, texture, list, face().skin)];
+          return over;
+        };
+        undo.push(() => { mesh.userData.wholeColour &&= wholeColour; });
+      }
+
       // Lashes and brow hairs are meshes of their own and take the colour themselves.
       function paintHairs(look, on) {
         const lashes = part('Human_lash_fibres'), brows = part('Human_brow_fibres');
@@ -197,6 +210,7 @@ export function makeup(look = {}) {
           for (const mesh of plain) paintPlain(mesh, wide);
         }
         paintHairs(look, on);
+        if (list.length) for (const mesh of bodies()) paintWhole(mesh, list);
       }
       // Another plugin may put the material back to how it found it.
       const hold = () => {

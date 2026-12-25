@@ -11,7 +11,7 @@ import { loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { facePainter } from '../src/makeup/face.mjs';
 import { COVER, SIZE } from '../src/makeup/film.mjs';
-import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { chartAt, onHead, uvAt } from '../src/skin/chart.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -125,6 +125,15 @@ for (const variant of ['female', 'male']) test('a look on the ' + variant + ' ba
     assert.ok(cover(s, .562) > .8 && cover(s, .605) > .8, 'lips at ' + s + ': ' + [cover(s, .562), cover(s, .605)]);
     assert.ok(cover(s, .515) < .02 && cover(s, .65) < .02, 'skin at ' + s + ': ' + [cover(s, .515), cover(s, .65)]);
   }
+
+  // Exports and crowds get it in the map of all colours, and everything else in the map stays.
+  const maps = [human, bare].map(figure => bodies(figure)[0].userData.wholeColour(1024).image), texel = ({ data, width }, s, y) => {
+    const [u, v] = uvAt(s, y), at = 4 * (Math.floor(v * width) * width + Math.floor(u * width));
+    return [...data.subarray(at, at + 3)];
+  };
+  const [painted, plainLip] = maps.map(map => texel(map, .02, .605));
+  assert.ok(painted[0] > 170 && painted[1] < 60 && plainLip[1] > 80, [painted, plainLip].join(' | '));
+  for (const at of [[.15, .4], [0, .3]]) assert.deepEqual(texel(maps[0], ...at), texel(maps[1], ...at));
 
   // Mascara keeps every root where it was and makes the lashes longer and darker.
   const reach = figure => {

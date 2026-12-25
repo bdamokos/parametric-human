@@ -69,4 +69,4 @@ A look takes no vertex attribute and no texture unit. Its picture shares one wit
 
 It's painted in the first pose with another look, which takes from a tenth of a second for lips to a few seconds for a whole face at `layered`. Poses after that cost nothing. To change looks during a film, prepare the frames ahead.
 
-[Files for other programs](exports.md) hold the longer lashes and tinted brows, and no other makeup.
+[Files for other programs](exports.md) and crowds get the colours of a look, its lashes and its brows. The gloss, the shimmer and the relief of chapped lips stay behind, and Blender renders show the lashes and brows alone.

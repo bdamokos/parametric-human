@@ -1,7 +1,7 @@
 // The pictures of a look. The skin shader already reads one picture of the face, the
 // heights of its creases. A look puts that into an array texture and its own pictures
 // behind it, so make-up takes neither a texture unit nor a vertex attribute.
-import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat } from 'three';
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, Source } from 'three';
 import { plain } from '../geometry.mjs';
 import { AXIS, chartAt, SPAN, TOP, WINDOW } from '../skin/chart.mjs';
 import { raster } from '../skin/raster.mjs';
@@ -9,7 +9,7 @@ import { COVER, FILM, HEIGHT, ROUGH, SHINE, SIZE } from './film.mjs';
 import { lidded, restOf } from './guides.mjs';
 import { RELIEF } from './lips.mjs';
 
-const { max, min, round, sqrt } = Math;
+const { ceil, floor, max, min, round, sqrt } = Math;
 const square = (s, y, half) => ({ u: TOP + SPAN * (y - half), v: AXIS - SPAN * (s + half), size: 2 * SPAN * half });
 /** The parts of the face map that get a picture: all of it, each eye and the lips, sharper from one to the next. */
 export const WINDOWS = Object.freeze({ face: { ...WINDOW }, eye_l: square(.125, .335, .115), eye_r: square(-.125, .335, .115), lips: square(0, .582, .098) });
@@ -60,4 +60,30 @@ export function addHeights(texture, { image: { data: from, width: size } }) {
     data[4 * (j * width + i) + c] = round(sum / count);
   }
   texture.needsUpdate = true;
+}
+
+const decoded = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
+const encoded = x => round(255 * ((x = max(0, min(1, x))) <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055));
+
+/** The colours of a look over a whole map of the skin, for exports and crowds. The map itself stays as it is. */
+export function paintOver(map, texture, painters, skin) {
+  const { width, height } = map.image, data = map.image.data.slice(), channels = data.length / (width * height), { data: from, width: size } = texture.image, light = skin[0] * .3 + skin[1] * .6 + skin[2] * .1, sum = [0, 0, 0, 0];
+  painters.forEach(({ window: { u, v, size: wide }, lips }, part) => {
+    const layer = 4 * size * size * (1 + 2 * part), step = size / wide;
+    for (let y = floor(v * height); y < (v + wide) * height; y++) for (let x = floor(u * width); x < (u + wide) * width; x++) {
+      // The mean of the texels below this one.
+      const x0 = max(0, floor((x / width - u) * step)), x1 = min(size, max(x0 + 1, ceil(((x + 1) / width - u) * step))), y0 = max(0, floor((y / height - v) * step)), y1 = min(size, max(y0 + 1, ceil(((y + 1) / height - v) * step)));
+      sum.fill(0);
+      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) for (let c = 0; c < 4; c++) sum[c] += c < 3 ? (from[layer + 4 * (j * size + i) + c] / 255) ** 2 : from[layer + 4 * (j * size + i) + 3] / 255;
+      const count = (x1 - x0) * (y1 - y0), cover = sum[3] / count, at = channels * (y * width + x);
+      if (!(cover > 0)) continue;
+      const below = [0, 1, 2].map(c => decoded[data[at + c]]), spots = lips ? 1 : .7 + .3 * max(.55, min(1.35, (below[0] * .3 + below[1] * .6 + below[2] * .1) / max(1e-4, light)));
+      for (let c = 0; c < 3; c++) data[at + c] = encoded(below[c] * (1 - cover) + sum[c] / count * spots);
+    }
+  });
+  const out = map.clone();
+  out.source = new Source({ ...map.image, data });
+  out.userData = map.userData;
+  out.needsUpdate = true;
+  return out;
 }
