@@ -1677,7 +1677,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
       if (cut.size) return;
       for (const mesh of figure.lod.flat()) {
         if (isSkin(mesh)) cut.set(mesh, fittedPositions(mesh));
-        else if (isGarment(mesh)) cut.set(mesh, mesh.geometry.attributes.position.array.slice());
+        else if (isGarment(mesh) || mesh.userData.sewn) cut.set(mesh, mesh.geometry.attributes.position.array.slice());
       }
     },
     // Measure the clothes on one level against each other, in short steps.

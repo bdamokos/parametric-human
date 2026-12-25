@@ -1,7 +1,7 @@
-// The cloth as it hung, moved by a few steps that depend on the pose alone:
-// weights of its own round the armhole, a lift of the side under a raised arm,
-// a sleeve that slides back from the wrist, and the elbow fold of long sleeves.
-import { BufferAttribute, MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
+// The cloth as it hung, moved by a few steps that depend on the pose alone: a
+// lift of the side under a raised arm, a sleeve that slides back from the
+// wrist, and the elbow fold of long sleeves.
+import { MathUtils, Matrix4, Vector3 } from 'three';
 import { elbowDrape, elbowFit, sleeveProfile } from '../elbow-fit.mjs';
 import { sleeveFabric } from '../sleeve-fabric.mjs';
 import { sleeveData } from '../sleeve-pattern.mjs';
@@ -9,73 +9,16 @@ import { palette } from './rest.mjs';
 
 const { smoothstep, clamp } = MathUtils;
 const { min, max, hypot } = Math;
-// How far the turn of the arm spreads over the cloth on either side of the
-// armhole seam, in metres: on the body and on the sleeve.
-const spread = [.075, .075];
 
 // Joints of the bind pose, and how each point of the cloth lies to the arms.
-function place({ skeleton, bones }, { arrays: { position, steps_seam: seam } }) {
+function place({ skeleton, bones }, { rest, seam }) {
   const id = name => skeleton.bones.indexOf(bones[name]), at = name => new Vector3().setFromMatrixPosition(skeleton.boneInverses[id(name)].clone().invert());
   return Object.fromEntries(['l', 'r'].map(side => {
     const shoulder = at('upperarm_' + side), elbow = at('lowerarm_' + side), hand = at('hand_' + side), sign = side === 'l' ? 1 : -1;
     const upper = elbow.clone().sub(shoulder), lower = hand.clone().sub(elbow), length = upper.length(), ids = [];
-    for (let i = 0; i < seam.length; i++) if (position[3 * i] >= 0 === sign > 0) ids.push(i);
+    for (let i = 0; i < seam.length; i++) if (rest[3 * i] >= 0 === sign > 0) ids.push(i);
     return [side, { side, sign, shoulder, elbow, upper: upper.normalize(), lower: lower.normalize(), length, ids, id: name => id(name + '_' + side) }];
   }));
-}
-
-// Skin carries the side of the chest along with a raised arm, cloth doesn't.
-// Here the armhole seam divides them, and the helper with half of the turn
-// takes most of the cloth along it.
-function weigh({ skeleton }, garment, sides) {
-  const { arrays: { position, skinIndex, skinWeight, steps_seam: seam } } = garment, count = seam.length, p = new Vector3();
-  const names = skeleton.bones.map(b => b.name), ofArm = names.map(n => /^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_/.test(n));
-  const joints = new Uint16Array(4 * count), weights = new Float32Array(4 * count), chest = names.indexOf('spine_03');
-  for (const { ids, elbow, upper, lower, length, id } of Object.values(sides)) {
-    const [clavicle, scapula, half, first, last, arm, fore] = ['clavicle', 'scapula', 'upperarm_half', 'upperarm_twist_01', 'upperarm_twist_02', 'upperarm', 'lowerarm'].map(id);
-    for (const i of ids) {
-      const s = seam[i] * 1e-4, a = smoothstep(s, -spread[0], spread[1]), body = (1 - a) ** 3, limb = a ** 3, share = new Map();
-      const add = (b, w) => { if (w > 0) share.set(b, (share.get(b) ?? 0) + w); };
-      let trunk = .1;
-      for (let j = 4 * i; j < 4 * i + 4; j++) if (!ofArm[skinIndex[j]]) trunk += skinWeight[j];
-      for (let j = 4 * i; j < 4 * i + 4; j++) if (!ofArm[skinIndex[j]]) add(skinIndex[j], body * skinWeight[j] / trunk);
-      // Neither shoulder has a part in the middle of the back.
-      const beside = smoothstep(Math.abs(position[3 * i]), .02, .12);
-      add(chest, body * (.1 - .05 * beside) / trunk);
-      add(scapula, body * .03 * beside / trunk);
-      add(clavicle, body * .02 * beside / trunk);
-      add(half, 1 - body - limb);
-      // The sleeve takes up the roll of the arm below its cap.
-      p.fromArray(position, 3 * i).sub(elbow);
-      const along = p.dot(upper), run = 1 + along / length, bent = clamp((along + p.dot(lower)) / 2 / .085, -1, 1);
-      const flex = .5 + bent * (.625 - .125 * bent ** 4), early = smoothstep(run, .15, .55), late = smoothstep(run, .4, .85);
-      add(first, limb * (1 - flex) * (1 - early));
-      add(last, limb * (1 - flex) * (early - late));
-      add(arm, limb * (1 - flex) * late);
-      add(fore, limb * flex);
-      // Four joints a point. What the fifth would have had comes off all of
-      // them, so that no share jumps from one point to the next.
-      const top = [...share].sort((x, y) => y[1] - x[1]), over = top[4]?.[1] ?? 0, kept = top.slice(0, 4).map(([b, w]) => [b, w - over]), sum = kept.reduce((t, [, w]) => t + w, 0);
-      kept.forEach(([b, w], j) => { joints[4 * i + j] = b; weights[4 * i + j] = w / sum; });
-    }
-  }
-  return { joints, weights };
-}
-
-// The cloth keeps its place on the standing figure under the new weights.
-function rebind({ arrays: { position, normal, skinIndex, skinWeight, steps_stand: stand } }, { joints, weights }) {
-  const count = position.length / 3, rest = new Float32Array(3 * count), light = new Float32Array(3 * count), m = [new Matrix4(), new Matrix4()], turn = new Matrix3(), p = new Vector3();
-  for (let i = 0; i < count; i++) {
-    for (const [k, [J, W]] of [[skinIndex, skinWeight], [joints, weights]].entries()) {
-      const e = m[k].elements.fill(0);
-      e[15] = 1;
-      for (let j = 4 * i; j < 4 * i + 4; j++) for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[4 * c + r] += W[j] * stand[12 * J[j] + 4 * r + c];
-    }
-    m[0].premultiply(m[1].invert());
-    p.fromArray(position, 3 * i).applyMatrix4(m[0]).toArray(rest, 3 * i);
-    p.fromArray(normal, 3 * i).applyNormalMatrix(turn.getNormalMatrix(m[0])).toArray(light, 3 * i);
-  }
-  return { rest, light };
 }
 
 // The trunk of the hanging cloth as a tube: its radius by turn and height. Cloth
@@ -134,9 +77,9 @@ function drawn(x, y, z, armpit, sign) {
 // Each point's part in the ride of either arm. Beneath the raised arm all of it
 // moves up, across the chest less, and the most where nothing holds it.
 function riding(garment, sides, axis) {
-  const { rest, long, header, arrays: { steps_seam: seam, index } } = garment, onto = new Uint8Array(seam.length), { from, to } = ride[long];
+  const { rest, long, parts, seam, index } = garment, onto = new Uint8Array(seam.length), { from, to } = ride[long];
   // What is sewn on top keeps clear of the ridges between its own points.
-  for (const { name, start, count } of header.parts) if (/patch|flap|stitch|button/.test(name)) for (let k = start; k < start + count; k++) onto[index[k]] = 1;
+  for (const { name, start, count } of parts) if (/patch|flap|stitch|button/.test(name)) for (let k = start; k < start + count; k++) onto[index[k]] = 1;
   return Object.values(sides).map(({ side, sign, shoulder, elbow, upper, lower, length }) => {
     const ids = [], lift = [], fold = [], sleeve = [], slide = [], away = [], pit = [], apart = [];
     for (let i = 0; i < seam.length; i++) {
@@ -166,7 +109,7 @@ function riding(garment, sides, axis) {
 // up the sleeve makes room for it.
 const crook = { room: .012, soft: .012, most: .065, from: .03, to: .20 };
 function pushed({ skeleton }, garment, { elbow, upper, lower, ids, id }) {
-  const { rest, arrays: { steps_seam: seam, inset } } = garment, near = [], place = [], v = new Vector3(), across = new Vector3(), turn = new Matrix4(), back = new Matrix4();
+  const { rest, seam, inset } = garment, near = [], place = [], v = new Vector3(), across = new Vector3(), turn = new Matrix4(), back = new Matrix4();
   for (const i of ids) {
     const share = seam[i] > 0 ? 1 - smoothstep(inset[3 * i + 1], crook.from, crook.to) : 0;
     if (!share) continue;
@@ -237,7 +180,7 @@ function shading({ geometry }, garment, moved) {
 // the wrong way round. There they come from the cloth as it is posed, taken
 // back through the blend that will pose them.
 function armhole({ geometry }, garment, { ids: own }, first) {
-  const seam = garment.arrays.steps_seam, index = geometry.index.array, part = new Float32Array(seam.length), ids = [], faces = [], slot = new Int32Array(seam.length).fill(-1), corners = [];
+  const { seam, index } = garment, part = new Float32Array(seam.length), ids = [], faces = [], slot = new Int32Array(seam.length).fill(-1), corners = [];
   for (const i of own) if ((part[i] = 1 - smoothstep(Math.abs(seam[i]) * 1e-4, .09, .16)) > 0) ids.push(i);
   const take = i => { if (slot[i] < 0) slot[i] = corners.push(i) - 1; return slot[i]; };
   for (let k = 0; k < index.length; k += 3) if (part[index[k]] || part[index[k + 1]] || part[index[k + 2]]) for (let j = k; j < k + 3; j++) faces.push(take(index[j]));
@@ -277,14 +220,11 @@ function armhole({ geometry }, garment, { ids: own }, first) {
   };
 }
 
-export function steps(figure, garment) {
-  if (!garment.arrays.steps_seam) throw new Error('The motion steps needs a garment file with steps_seam and steps_stand');
-  const { mesh, cloth, long } = garment, { geometry } = mesh, sides = place(figure, garment), bound = weigh(figure, garment, sides), { rest, light } = rebind(garment, bound);
-  geometry.setAttribute('skinIndex', new BufferAttribute(bound.joints, 4));
-  geometry.setAttribute('skinWeight', new BufferAttribute(bound.weights, 4));
-  geometry.attributes.position.array.set(garment.rest = rest);
-  geometry.attributes.normal.array.set(garment.restNormal = light);
-  const { skeleton, bones } = figure, seam = garment.arrays.steps_seam, tube = outline(rest, seam, cloth), arms = riding(garment, sides, tube.axis), elbows = long ? fold(figure, garment, sides) : [], ends = long ? [] : arms.map(({ side }) => pushed(figure, garment, sides[side]));
+export function* steps(figure, garment) {
+  const { mesh, cloth, long, rest, seam } = garment, { geometry } = mesh, { skeleton, bones } = figure, sides = place(figure, garment), tube = outline(rest, seam, cloth);
+  yield;
+  const arms = riding(garment, sides, tube.axis), elbows = long ? yield* fold(figure, garment, sides) : [], ends = long ? [] : arms.map(({ side }) => pushed(figure, garment, sides[side]));
+  yield;
   const total = new Float32Array(rest.length / 3), moved = new Uint8Array(total.length), turns = new Float32Array(total.length), own = new Float32Array(total.length), free = Float32Array.from(seam, s => 1 - smoothstep(s, -2200, -600)), height = new Float32Array(total.length);
   for (const { ids, sleeve, pit } of arms) for (const i of [...ids, ...sleeve, ...pit]) moved[i] = 1;
   for (const { ids } of ends) for (const i of ids) moved[i] = 1;
@@ -334,9 +274,11 @@ export function steps(figure, garment) {
 
 // The package's own elbow on a long sleeve. It averages the folds of the
 // hanging sleeve away for its tube, and flattens them where it folds the cloth.
-// A sleeve this wide has no need of a tip at the elbow.
-function fold(figure, garment, sides) {
-  const { mesh, rest, arrays: { steps_seam: seam }, cloth } = garment, v = new Vector3(), arms = sleeveData(figure, { long: true, weave: 'oxford' });
+// This sleeve is wide: only its back lies on the elbow, and there is more cloth
+// for the folds in the crook.
+const wide = { thin: .78, point: .08, taut: .75, stiff: .006, swell: .45 };
+function* fold(figure, garment, sides) {
+  const { mesh, rest, seam, cloth } = garment, v = new Vector3(), arms = sleeveData(figure, { long: true, weave: 'oxford' });
   const drapes = {}, data = arms.map(arm => {
     const { ids } = sides[arm.side];
     let cuff = 0;
@@ -345,12 +287,12 @@ function fold(figure, garment, sides) {
   });
   for (const arm of data) {
     const profile = sleeveProfile(mesh, rest, arm);
-    if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, { ...sleeveFabric({ weave: 'oxford' }), point: .06, taut: .3 });
+    if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, { ...sleeveFabric({ weave: 'oxford' }), ...wide });
   }
   const fits = elbowFit({ mesh, data }, drapes, 0);
   // All bends at once, so that no pose has to wait for its folds.
   const worn = fits.filter(fit => drapes[fit.side]), { position: { array: p }, normal: { array: n } } = mesh.geometry.attributes;
-  for (const fit of worn) for (const _ of fit.ahead());
+  for (const fit of worn) yield* fit.ahead();
   return worn.map(fit => {
     const ids = fit.contact, kept = new Float32Array(6 * ids.length);
     // A hardly bent arm leaves the sleeve as it hung.

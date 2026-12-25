@@ -24,7 +24,7 @@ function draw(seconds) { // the second at which the recording plays
 
 `sampleViseme` returns the `morphs` and `tongue` of a [pose](mouth.md). If your speech engine already reports times, `readSpeech` replaces `hearSpeech`. To speak with a smile, a blink or a gesture, see [Mood, head and hands](#mood-head-and-hands).
 
-[`examples/speech.html`](../examples/speech.html) is a page that speaks any recording: choose a sound file, type what is said and press **Speak**. Build the base meshes with `npm run build:bases`, start a static web server in the repository folder and open `/examples/speech.html`.
+[`examples/speech.html`](../examples/speech.html) is a page that speaks any recording: choose a sound file, type what is said, set the [manner](#manners) of the speaker and press **Speak**. Build the base meshes with `npm run build:bases`, start a static web server in the repository folder and open `/examples/speech.html`.
 
 ## Where the sounds come from
 
@@ -128,15 +128,37 @@ The lips usually enter the teeth by 0.1 mm, and by 0.4 mm at most.
 
 `planSpeech(sounds, { effort })` sets how much the speaker articulates: `normal`, `clear`, `mumbled`, `loud` or `whispered`, or your own `{ jaw, lips, round, slow }`, each above 0 and up to 2, with 1 as normal. A `round` of 2 rounds the lips fully. Choose `clear` when viewers read the lips, as they do with a signing figure: neighbouring sounds blend less, vowels open wider, and *o*, *u*, *ü* and *sh* show their full rounding. Jaw and lips open about as much further as [Tang et al. (2015)](https://doi.org/10.1016/j.specom.2015.09.008) measured in English words spoken clearly. The rounding goes beyond that, to be easy to read. Contacts are complete in every mode. A sound may carry a `level` from 0 to 2 that scales its opening, for example from the loudness of the voice.
 
+## Manners
+
+People who say the same words move differently. `speaking` describes one person, whatever they say. [Sampled people](anthropometry.md) have it in their recipe, drawn from the same seed as the face:
+
+```js
+const plan = planSpeech(sounds, { speaking: human.recipe.speaking, seed: 7 });
+```
+
+| `speaking` | Range | Typical | Low and high end |
+| --- | --- | --- | --- |
+| `jaw` | 0.6 to 1.6 | 1 | The jaw hardly drops, or drops far. The lips open 5 or 8 mm half of the time |
+| `lips` | 0.7 to 1.4 | 1 | Lazy or busy lips, with the same jaw |
+| `round` | 0.6 to 1.6 | 1 | *u* leaves the lips wide, or draws them together to 32 mm instead of 36 |
+| `teeth` | 1 to 2 | 1 | The upper lip lifts and shows 0.7 mm more of the teeth on average, 1 mm in vowels |
+| `side` | −1 to 1 | 0 | That half of the mouth opens about a quarter further than the other |
+| `brows` | 0.4 to 2.2 | 1 | The brows rest, or stress many words |
+| `tempo` | 0.85 to 1.2 | 1 | Slow or quick. It sets the pace where the text brings no times, in `readSpeech(text, { format: 'text', language: 'en', speaking })`. A recording keeps its own |
+
+A name or a value outside the table throws an error. `SPEAKING` lists the ranges and `readSpeaking` fills in what is missing. The effort multiplies `jaw`, `lips` and `round`. Contacts are complete with every manner. `effort: 'clear'` takes no notice of manners, so that everybody is equally easy to lip-read.
+
+The ranges and spreads of jaw, lips, rounding, teeth and brows are those between the 30 speakers of [BEAT](https://arxiv.org/abs/2203.05297), leaving out the outer tenth at each end. In their widest openings those speakers differ less than in the others, and so does `jaw`. Tempo follows 192 speakers in [Jacewicz et al. (2010)](https://doi.org/10.1121/1.3459842). Men open the right side further more often than the left ([Hausmann et al., 1998](https://www.bio.psy.ruhr-uni-bochum.de/bpsy/mam/content/papers/oral_asymmetry_1998mh_37794.pdf)).
+
 ## Time
 
 `sampleViseme(plan, seconds)` depends on nothing but its arguments. Film, live and crowd figures share one plan, and frames can be drawn in any order. [Baked crowd people](crowd.md) move only the jaw and the lower lip, so use a full figure for a face in view. Curves have continuous speed and acceleration. The plan is plain JSON data.
 
-For speech that arrives while it plays, call `planSpeech` again with all sounds so far and sample the new plan. Nothing jumps as long as you know the sounds 0.4 s ahead, because the mouth before that point stays the same.
+For speech that arrives while it plays, call `planSpeech` again with all sounds so far and sample the new plan. Nothing jumps as long as you know the sounds 0.4 s ahead, because the mouth before that point stays the same. Brows and blinks look at whole phrases, so plan at least one phrase at a time.
 
 ## Mood, head and hands
 
-The [channel mixer](life.md#share-the-figure-between-layers) decides which layer moves which part of the body. `claimSpeech` reserves only the mouth, and only while the plan talks. Brows, eyelids and gaze stay with the mood and with [idle life](life.md).
+The [channel mixer](life.md#share-the-figure-between-layers) decides which layer moves which part of the body. `claimSpeech` reserves only the mouth, and only while the plan talks. Brows and eyelids keep the mood and speak along on top of it.
 
 ```js
 import { claimSpeech, createChannelMixer, createEmotionTimeline, planSpeech } from 'parametric-human/solvers';
@@ -152,6 +174,10 @@ function draw(seconds) {
 ```
 
 With `undertone: .6`, a smile fades over the first words, and more than half of it stays in the corners of the mouth. In pauses longer than `pause` (default 0.8 s) the mouth goes back to the mood. `speech.release(seconds)` ends it early.
+
+The brows set off 0.06 s before a stressed vowel, as [Flecha-García (2010)](https://doi.org/10.1016/j.specom.2009.12.003) found in dialogue, and take 0.3 s to rise. A typical speaker marks about half of the main words and few others. In every phrase the brows and the lower lids sit a little higher or lower than in the last one. The eyes blink where a phrase ends, in long phrases also before the main word, and otherwise after 2 to 4 s. These blinks take the place of those of idle life and make about 22 a minute (people in conversation blink 26 times, [Bentivoglio et al., 1997](https://pubmed.ncbi.nlm.nih.gov/9399231/)). Which words and phrases it is depends on the `seed` of the plan. `sampleUpperFace(plan, seconds)` returns these `morphs` for use without a mixer, and `claimSpeech(mixer, plan, { face: false })` leaves brows and eyelids alone, as a figure that signs needs them for grammar. [Conversations](conversation.md) plan brows, blinks and gaze themselves, so leave them to `claimConversation` there.
+
+The gaze stays with [idle life](life.md) or with the layer that aims it. A speaker who looks at somebody all the time seems to stare. `claimSpeech(mixer, plan, { glances: true })` turns the eyes 8 to 15° aside about 15 times a minute, mostly from the end of one phrase into the next, and back to the listener for the last one. That is a fifth of the time, as with the speakers of BEAT. The turn adds to where the eyes look already, a target or idle life.
 
 For nods and gestures of your own, `plan.beats` lists the stressed syllables as `{ t, strength, word, phrase }` and `plan.phrases` the phrases as `{ start, end, final }`. The last full stress of each phrase has strength 1. `sampleEmphasis(plan, seconds)` returns `{ stress, phrase, progress }`: `stress` peaks on the stressed vowel, `progress` runs from 0 to 1 through a phrase, and `phrase` is −1 in a pause.
 

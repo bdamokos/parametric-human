@@ -45,7 +45,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in radians
 - `speed`: the cruise, 0.9 m/s by default. Short arms and ramps make it slower.
 - `recovery`: [the way back of the hands](#four-ways-back).
 - `person`: `{ mass, strength }`, and `load` for luggage in kilograms.
-- `seed`: a number that varies the strokes in time, reach and speed, and between left and right. `null` makes them all alike.
+- `seed`: a number that varies the strokes in time, reach and speed, and between left and right, with a longer glide after every few of them. `null` makes them all alike.
 - `stroke`: any option of `pushCycle`.
 
 `evaluatePropel` returns:
@@ -80,9 +80,9 @@ A gripping hand turns exactly with its wheel, and the wheel gains speed only und
 
 ## How it works
 
-1. **Reach.** The contact on the rim starts as far back, and ends as far ahead, as the arms of this figure allow.
-2. **Strokes.** Each push speeds the wheels up smoothly, and the chair coasts in between. The number of strokes and the last glide are solved so that the chair stops where the route ends.
-3. **Force.** The mass, the rolling resistance and the slope give the force that the hands supply. The trunk leans forward against it, swings with every stroke, and goes much further on a ramp. It comes up before a corner, where the shoulders turn with the hands. The neck brings the gaze up again as far as it bends.
+1. **Reach.** The contact on the rim starts as far back, and ends as far ahead, as the arms of this figure allow. With short arms the trunk stays further ahead, up to 18° from upright.
+2. **Strokes.** Each push speeds the wheels up smoothly, and the chair coasts in between. The number of strokes and the last glide are solved so that the chair stops where the route ends. In a turn on the spot one hand pushes while the other pulls, grip after grip, and the chair hardly rolls on in between.
+3. **Force.** The mass, the rolling resistance and the slope give the force that the hands supply. The trunk leans forward against it, and much further on a ramp. It dips with every push, from just before the hands take hold, and comes up while they go back. It is upright before a corner, where the shoulders turn ahead of the chair. The neck brings the gaze up again as far as it bends, and the head nods with the strokes.
 4. **Hands.** The rim lies across the palm. Both wrists are solved onto it in every frame. The elbows point back and out, far enough for the forearms to pass the armrests.
 5. **Casters.** They run along with the frame and swing round to trail.
 
@@ -94,14 +94,14 @@ The two base bodies, against people who use a wheelchair every day:
 
 | | Model | Measured |
 |---|---|---|
-| Strokes per second, level | 1.18 and 0.97 | about 1 (Boninger 2002) |
-| Contact ends ahead of the top, level | 31° and 44° | 46 ± 9° (Gagnon 2014) |
+| Strokes per second, level | 1.01 and 0.85 | about 1 (Boninger 2002) |
+| Contact ends ahead of the top, level | 32° and 47° | 46 ± 9° (Gagnon 2014) |
 | Contact ends ahead of the top, 4.8° ramp | 51° | 58 ± 12° (Gagnon 2014) |
-| Hands off the rim, 4.8° ramp | 0.26 s | 0.22 ± 0.08 s (Gagnon 2014) |
-| Peak force in each hand, 4.8° ramp | 98 N and 91 N | 138 N on 5° (Nagy 2012) |
-| Trunk lean from upright, level | 13–17° for both | 13–19° (Gagnon 2015) |
+| Hands off the rim, 4.8° ramp | 0.27 s | 0.22 ± 0.08 s (Gagnon 2014) |
+| Peak force in each hand, 4.8° ramp | 98 N and 92 N | 138 N on 5° (Nagy 2012) |
+| Trunk lean from upright, level | 11–20° for both | 13–19° (Gagnon 2015) |
 | Trunk lean, 4.8° ramp | 30–45° and 29–43° | 28–46° (Gagnon 2015) |
-| Trunk lean, 7.1° ramp | 37–58° and 36–55° | 39–61° (Gagnon 2015) |
+| Trunk lean, 7.1° ramp | 38–59° and 37–56° | 39–61° (Gagnon 2015) |
 
 The model values are means over the strokes from the third to the last. The first of two belongs to the female base and the second to the male one. A range of the lean runs from its least to its most within a stroke, from table 4 of [Gagnon et al. 2015](https://doi.org/10.1155/2015/636319). Gagnon 2014 and Nagy 2012 are quoted from the [SCIRE review](https://scireproject.com/wp-content/uploads/2024/01/Table-3.-Kinetics-and-Kinematics-of-Wheelchair-Propulsion-on-Non-Level-Surfaces.pdf).
 

@@ -643,6 +643,12 @@
       "LOD1_eyes",
       "LOD1_mouth"
     ],
+    "clothes": {
+      "scene": "clothes",
+      "meshes": [
+        "shirt"
+      ]
+    },
     "materials": {
       "skin": "Human_skin",
       "eyes": "Human_eyes",
@@ -806,6 +812,8 @@
     "proportions",
     "face",
     "asymmetry",
+    "speaking",
+    "restingHands",
     "level",
     "pupilSize"
   ],
@@ -868,6 +876,7 @@
       "createStudioLights",
       "definePart",
       "measureDevice",
+      "nailTemplate",
       "planLevel"
     ],
     "./solvers": [
@@ -953,9 +962,12 @@
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS",
       "readSpeech",
+      "readSpeaking",
+      "SPEAKING",
       "SPEECH_FORMATS",
       "hearSpeech",
       "spell",
@@ -1340,6 +1352,7 @@
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS"
     ],

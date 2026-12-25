@@ -71,9 +71,9 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 47,400 | 78,900 | 14,800 | 16,000 | 5,600 |
-| `short_curls` | Short tapered curls | – | 42,100 | 95,100 | 12,800 | 15,700 | 5,500 |
-| `twist_out` | Twist-out | – | 37,500 | 82,200 | 11,700 | 16,000 | 5,600 |
+| `afro` | Rounded afro | – | 47,200 | 78,200 | 14,700 | 16,000 | 5,600 |
+| `short_curls` | Short tapered curls | – | 41,900 | 94,100 | 12,800 | 15,700 | 5,500 |
+| `twist_out` | Twist-out | – | 37,300 | 81,000 | 11,600 | 16,000 | 5,600 |
 | `curly_bob` | Curly bob | `curly` | 25,400 | 66,600 | 10,100 | 31,200 | 11,700 |
 | `long_curls` | Long ringlets | `curly` | 47,200 | 123,000 | 14,900 | 66,300 | 19,100 |
 | `locs` | Shoulder-length locs | `coily` | 49,400 | 146,600 | 15,500 | 25,400 | 9,800 |
@@ -90,6 +90,8 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 | `pigtails` | Pigtails | `tail` | 40,100 | 228,600 | 10,900 | 35,500 | 15,200 |
 | `twin_braids` | Twin braids | `braid` | 45,500 | 202,400 | 12,700 | 35,800 | 13,300 |
 | `side_braid` | Side braid | `braid` | 37,900 | 151,700 | 8,100 | 27,800 | 11,100 |
+
+Dyed locs grow out for months before they are dyed again. On dark skin, light ones start with 2 to 4 cm of dark hair at the scalp. `hair: { id: 'locs', color: '#c9a56a', roots: '#5a3d2b' }` names another colour for the roots, and `roots` equal to `color` leaves them out.
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 

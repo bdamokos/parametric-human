@@ -251,9 +251,9 @@ export function createPocketHands(figure, options = {}) {
     }
     const chain = armChain(skeleton, side, trunk()), hang = figure.bones['upperarm_' + side[0]], stitches = [];
     chain.shoulder.setFromMatrixPosition(new Matrix4().copy(skeleton.boneInverses[skeleton.bones.indexOf(hang)]).invert());
-    for (const { mesh, apart } of [...pocket.shells, ...coversOf(figure, pocket)]) {
-      const p = cut.get(mesh);
-      for (let i = 0; i < p?.length; i += 3) if (chain.dir * p[i] > .04 && !apart?.(i / 3)) stitches.push(p[i], p[i + 1], p[i + 2]);
+    for (const { mesh, apart, rest, trunk } of [...pocket.shells, ...coversOf(figure, pocket)]) {
+      const p = rest ?? cut.get(mesh);
+      for (let i = 0; i < p?.length; i += 3) if (chain.dir * p[i] > .04 && !apart?.(i / 3) && (!trunk || trunk[i / 3])) stitches.push(p[i], p[i + 1], p[i + 2]);
     }
     plan.swing = clearElbow(chain, origin, stitches);
     model.solve(values);
@@ -319,7 +319,10 @@ export function createPocketHands(figure, options = {}) {
   // brushes them aside before it reaches the pocket.
   function asideFor(side, spec, level) {
     const plan = settled(side, spec.pocket, spec.thumb), key = plan.key + level;
-    if (!asides.has(key)) asides.set(key, coversOf(figure, { ...spec.pocket, level }).map(cover => asideCloth(cover, side === 'left' ? 1 : -1, plan, cut)));
+    if (!asides.has(key)) asides.set(key, coversOf(figure, { ...spec.pocket, level }).map(cover => {
+      const cloth = asideCloth(cover, side === 'left' ? 1 : -1, plan, cut);
+      return cover.hold?.(cloth) ?? cloth;
+    }));
     return asides.get(key);
   }
 
@@ -352,7 +355,7 @@ export function createPocketHands(figure, options = {}) {
       const key = active.map(({ side, spec }) => side + spec.pocket.name + spec.thumb).join();
       return Object.assign(cut => {
         const parted = new Map(cut);
-        for (const { mesh, at, by } of all) {
+        for (const { mesh, at, by } of all) if (parted.has(mesh)) {
           const shape = parted.get(mesh).slice();
           at.forEach((i, n) => { for (let c = 0; c < 3; c++) shape[i + c] += by[3 * n + c]; });
           parted.set(mesh, shape);

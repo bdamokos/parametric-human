@@ -27,28 +27,6 @@ function jointsOf({ skeleton, meta }, { morphTargetDictionary: names, morphTarge
   return { was, now };
 }
 
-// The stance the garment hung in, for the joints of this figure: every joint
-// turned as it was, about the place it has now.
-function stance({ skeleton: { bones } }, stand, { was, now }) {
-  const out = stand.slice(), done = new Set();
-  const through = (m, b, { x, y, z }) => [0, 4, 8].map(r => m[12 * b + r] * x + m[12 * b + r + 1] * y + m[12 * b + r + 2] * z + m[12 * b + r + 3]);
-  function place(b) {
-    if (done.has(b)) return;
-    done.add(b);
-    const { name, parent } = bones[b], up = bones.indexOf(parent), old = through(stand, b, was[name]), shift = now[name].clone().sub(was[name]).toArray();
-    let at = old.map((v, c) => v + shift[c]);
-    if (up >= 0) {
-      place(up);
-      const carried = through(out, up, now[name]), before = through(stand, up, was[name]);
-      at = carried.map((v, c) => v + old[c] - before[c]);
-    }
-    const turned = through(out, b, now[name]);
-    for (let r = 0; r < 3; r++) out[12 * b + 4 * r + 3] += at[r] - turned[r];
-  }
-  bones.forEach((_, b) => place(b));
-  return out;
-}
-
 // How far the body reaches in each direction, for each height along it. Points
 // come as [across, across, height].
 const pitch = .02, turns = 48, ways = Float64Array.from({ length: 2 * turns }, (_, k) => (k % 2 ? cos : sin)(2 * PI * (k >> 1) / turns));
@@ -228,12 +206,21 @@ function limb({ arm, was, now }, joints, side) {
   };
 }
 
-// Those points in the stance.
-function posed(points, stand, { skinIndex, skinWeight }, ids) {
-  const out = new Float32Array(points.length);
-  for (const i of ids) for (let k = 0; k < 4; k++) {
-    const weight = skinWeight.getComponent(i, k);
-    if (weight) for (let r = 0, m = 12 * skinIndex.getComponent(i, k); r < 3; r++, m += 4) out[3 * i + r] += weight * (stand[m] * points[3 * i] + stand[m + 1] * points[3 * i + 1] + stand[m + 2] * points[3 * i + 2] + stand[m + 3]);
+// The skin of the trunk with the arms at the sides, as the body stood when its
+// clothes were cut. The arms of the bind pose stand off and widen the armpits.
+const lowered = { axis: new Vector3(.25, .19, .95).normalize(), angle: .555 };
+function standing(points, ids, { upperarm_l, upperarm_r }, { skeleton: { bones } }, { skinIndex, skinWeight }) {
+  const out = new Float32Array(points.length), v = new Vector3(), axis = new Vector3(), part = bones.map(({ name }) => /^upperarm_half/.test(name) ? .5 : +/^(upper|lower)arm/.test(name));
+  for (const i of ids) {
+    let share = 0;
+    for (let k = 0; k < 4; k++) share += skinWeight.getComponent(i, k) * part[skinIndex.getComponent(i, k)];
+    v.fromArray(points, 3 * i);
+    if (share) {
+      const shoulder = v.x > 0 === upperarm_l.x > 0 ? upperarm_l : upperarm_r, sign = Math.sign(shoulder.x);
+      axis.copy(lowered.axis).multiply({ x: 1, y: -sign, z: -sign });
+      v.sub(shoulder).applyAxisAngle(axis, share * lowered.angle).add(shoulder);
+    }
+    v.toArray(out, 3 * i);
   }
   return out;
 }
@@ -406,18 +393,19 @@ function regions({ skeleton: { bones } }, { skinIndex, skinWeight }, points, nap
   return { trunk, arm: { l, r } };
 }
 
-// The arrays of a garment for this figure: places, normals and the stance.
-export function refit(figure, { header, arrays }) {
-  const body = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin), { geometry: { attributes, userData }, morphTargetDictionary: names, morphTargetInfluences: weights } = body;
-  if (!figure.meta.targets.identity.some(name => weights[names[name]])) return arrays;
-  const { position, normal, index, steps_seam: seam, steps_stand: hung } = arrays, joints = jointsOf(figure, body), stand = stance(figure, hung, joints);
+// The garment as it would hang on this figure: `rest` and `restNormal` anew.
+// Goes on step by step, as the figure is dressed.
+export function* refit(figure, garment) {
+  const { rest: position, restNormal: normal, inset, index, seam, parts, cloth } = garment;
+  const body = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin), { geometry: { attributes, userData } } = body, joints = jointsOf(figure, body);
   const was = (userData.fullPosition ?? attributes.position).array, skin = { was, now: fittedPositions(body), ...regions(figure, attributes, was, joints.was.neck_01) };
-  const standing = (points, stance, set) => measure(posed(points, stance, attributes, skin.trunk), skin.trunk, set), cut = { was: standing(skin.was, hung, joints.was), now: standing(skin.now, stand, joints.now) };
+  const cut = Object.fromEntries(['was', 'now'].map(when => [when, measure(standing(skin[when], skin.trunk, joints[when], figure, attributes), skin.trunk, joints[when])]));
+  yield;
   const chest = trunk(skin, joints, cut), arms = [null, limb(skin, joints, 'l'), limb(skin, joints, 'r')], hole = cut.now.hole / cut.was.hole, long = cut.now.long / cut.was.long;
 
   const left = joints.was.upperarm_l.x > 0, count = position.length / 3, sides = Uint8Array.from(seam, (s, i) => s <= 0 ? 0 : position[3 * i] > 0 === left ? 1 : 2);
-  const [{ start, count: length }] = header.parts, triangles = index.subarray(start, start + length), cloth = 1 + triangles.reduce((a, b) => max(a, b), 0);
-  const weave = net(arrays, cloth, triangles, sides), { size, place, side, links, out } = weave, along = new Float64Array(size), many = new Float64Array(size);
+  const [{ start, count: length }] = parts, triangles = index.subarray(start, start + length);
+  const weave = net({ position, normal, inset }, cloth, triangles, sides), { size, place, side, links, out } = weave, along = new Float64Array(size), many = new Float64Array(size);
   // The distance of a node from the armhole, as the mean of its points nearby.
   const nodes = [...along.keys()], around = sorted(place, nodes, 1.75 * grid);
   for (let i = 0; i < cloth; i += 3) around(position[3 * i], position[3 * i + 1], position[3 * i + 2], (k, x, y, z, d) => {
@@ -452,7 +440,9 @@ export function refit(figure, { header, arrays }) {
     const a = 3 * links[2 * e], b = 3 * links[2 * e + 1], [x, y, z] = [0, 1, 2].map(c => (place[a + c] + place[b + c]) / 2), [u, v, w] = [0, 1, 2].map(c => place[b + c] - place[a + c]), sleeve = arms[max(side[a / 3], side[b / 3])];
     return sleeve ? sleeve.thread(x, y, z, u, v, w, hole) : hypot(chest.girth(y) * hypot(u, w), long * v + chest.lift(y + v / 2, z) - chest.lift(y - v / 2, z));
   });
+  yield;
   const end = settle(weave, goal, rest, skin, joints.was.spine_01.y), moved = new Float32Array(position.length);
+  yield;
   // Every point goes with the nodes around it that face its way, so what is
   // sewn on stays on its cloth.
   for (let i = 0; i < count; i++) {
@@ -467,5 +457,5 @@ export function refit(figure, { header, arrays }) {
     if (!total) total = 1;
     moved[q] = x + u / total; moved[q + 1] = y + v / total; moved[q + 2] = z + w / total;
   }
-  return { ...arrays, position: moved, normal: turned(position, moved, index, normal), steps_stand: stand };
+  return { ...garment, rest: moved, restNormal: turned(position, moved, index, normal) };
 }

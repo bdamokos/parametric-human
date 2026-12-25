@@ -6,6 +6,7 @@ import { filmEye } from './film.mjs';
 import { eyeMaterial } from './material.mjs';
 import { paintedEye } from './painted.mjs';
 import { holdTexture, irisMap, irisTone, whiteMap } from './pigment.mjs';
+import { pigments } from '../skin/tone.mjs';
 
 const FRONT = new Vector3(0, 0, 1);
 const { acos, cos, sin, sqrt, min, max, abs, hypot, PI } = Math;
@@ -130,7 +131,10 @@ export function* fitGlobe(figure, recipe, mesh, shape, traced, { own, release })
   const maps = { iris: own(yield* holdTexture(irisMap)).texture, white: own(yield* holdTexture(whiteMap)).texture };
   maps.caustic = own(yield* causticFor(shape)).texture;
   yield;
-  const live = mesh.material = own(eyeMaterial(shape, tone, maps, figure.years?.eyes));
+  // Darker skin brings warmer conjunctival pigment to the white of the eye.
+  const age = figure.years?.eyes, melanin = figure.skinHex ? pigments(new Color(figure.skinHex).toArray()).melanin : 0;
+  const yellow = min(1, (age?.yellow ?? 0) + .55 * min(1, max(0, melanin - .45) / 1.3));
+  const live = mesh.material = own(eyeMaterial(shape, tone, maps, { arcus: age?.arcus ?? 0, yellow }));
   mesh.geometry = eyeballs(source, eyes, shape, figure.atLeast('eyes', 'fine') ? 96 : 56);
   // Skin shadows blend in at the lids, so the ball itself casts none.
   mesh.castShadow = false;

@@ -147,15 +147,16 @@ def turns(face, smile, laugh):
     return {'expr_smile_duchenne': first, 'expr_laugh': face.normals(face.p+laugh)-rest-first-LAUGH['expr_jaw_drop']*jaw}
 
 
-def draw(source, rest, eyes, chart, expression, bite, swing, scale, size=1.):
+def draw(source, rest, start, eyes, chart, expression, bite, swing, scale, size=1.):
     """Replace the smiles, add the laugh, and return the normals of the felt smile
-    and the laugh for the vertices of the body. `bite` holds the points of the upper and the lower
+    and the laugh for the vertices of the body. The smiles are designed on the face
+    `start` and lead there from `rest`. `bite` holds the points of the upper and the lower
     teeth and gums, `swing(weights, points)` moves the lower ones, and `size` is
     the real size of a head that is built larger."""
     mm = 1000*size
     middle = np.array([0, *eyes['l'][0][1:]])
     place = lambda q: (q-middle)*mm
-    skin = place(rest[source.body])
+    skin = place(start[source.body])
     near = (skin[:, 2] > -210) & (abs(skin[:, 0]) < 105)
     ids = np.flatnonzero(near)
     order = np.full(len(skin), -1)
@@ -176,9 +177,13 @@ def draw(source, rest, eyes, chart, expression, bite, swing, scale, size=1.):
         whole = np.zeros_like(rest)
         whole[source.body[ids]] = move/mm
         expression[name] = whole
+    half = smooth(-10*face.scale, 10*face.scale, rest[:, :1]*mm)
+    for name, share in {'smile': 1, 'expr_smile_duchenne': 1, 'expr_smile_social_l': half, 'expr_smile_social_r': 1-half}.items():
+        expression[name] += share*(start-rest)
+    first = face.normal-face.normals(place(rest[source.body])[ids])
     out = {}
     for name, turn in turns(face, smile, laugh).items():
         still = (abs(expression[name][source.body[ids]]).max(axis=1) < 1e-7) & (np.linalg.norm(turn, axis=1) < .02)
         out[name] = np.zeros((len(skin), 3))
-        out[name][ids] = np.where(still[:, None], 0, turn)
+        out[name][ids] = np.where(still[:, None], 0, turn+first*(name == 'expr_smile_duchenne'))
     return out
