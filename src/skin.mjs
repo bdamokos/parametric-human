@@ -88,7 +88,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   const covers = traits.marks.some(({ id }) => id === 'plaster');
   if (!mapped && !visibleFar(traits) && !traits.tan_lines && !covers) return null;
   const reference = meta.appearance?.albedoReference ?? 1, lines = years?.lines ?? 0, firm = isFirm(years?.lines);
-  const age = years ? (lines.front + lines.outer + lines.smile + lines.mouth) / 4 : 0, dry = years?.dry ?? 0;
+  const age = years ? (lines.front + lines.outer + lines.smile + lines.mouth) / 4 : 0, dry = years?.dry ?? 0, sheen = 2 * traits.oil - .5 * dry;
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
@@ -146,7 +146,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
     // Keep full pores and micro-furrows on dark skin so highlights break up naturally; calm the broad shine gently.
-    skinWet: { value: new Vector4(traits.pores * (1 + .5 * dry), 2 * traits.oil - .5 * dry, 1 + .8 * dry, .028 * Math.min(1, .55 * tone.melanin)) },
+    skinWet: { value: new Vector4(traits.pores * (1 + .5 * dry), sheen, 1 + .8 * dry, .028 * Math.min(1, .55 * tone.melanin)) },
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
     skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + 1.6 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
@@ -246,7 +246,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
       Object.assign(flow, bloodFlow(entry.blood));
       uniforms.skinBlood.value.set(.42 * flow.blush, .4 * flow.heat, .25 * flow.pallor, 1);
       // Heat brings sweat, which gathers where the skin is oily.
-      uniforms.skinWet.value.y = 2 * traits.oil + .9 * flow.heat;
+      uniforms.skinWet.value.y = sheen + .9 * flow.heat;
     },
     dispose: () => cleanup.reverse().forEach(release => release()),
   };
