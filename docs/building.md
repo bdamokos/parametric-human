@@ -92,6 +92,33 @@ This needs Blender alone, without MPFB or its assets. To build a single one, add
 
 [`blender/aids/`](../blender/aids/__init__.py) draws the [wheelchair, the power chair and two scooters](aids.md#built-models). The drawing files work in millimetres with Z up and the front along −Y. [`workshop.py`](../blender/aids/workshop.py) has the tubes, plates, bolts and cushions that they share and [`finishes.py`](../blender/aids/finishes.py) the materials. The code is MIT and the models are CC0.
 
+## Clothes
+
+```bash
+npm ci
+python3 -m venv .venv && .venv/bin/pip install numpy scipy matplotlib warp-lang==1.20.1
+.venv/bin/python blender/clothes/build.py --bases build --family female --out build/clothes
+```
+
+This writes `shirt_female.npz`, a buttoned shirt cut and sewn for the adult base in `build/`. It needs Node and Python but not Blender. One build takes a few minutes on one processor core. It repeats itself exactly on one machine, while another type of processor may lay some folds differently. The patterns and the code are our own, and the garment files are CC0.
+
+1. [`poses.mjs`](../blender/clothes/poses.mjs) takes the bare skin, the joints and the trousers from the base through the runtime.
+2. [`measures.py`](../blender/clothes/measures.py) takes the measures, [`shirt.py`](../blender/clothes/shirt.py) drafts the panels from them and [`pattern.py`](../blender/clothes/pattern.py) divides the panels into triangles and sews them.
+3. [`hang.py`](../blender/clothes/hang.py) puts the shirt on the figure with its arms at 45°, turns the collar down and lowers the arms. [`cloth.py`](../blender/clothes/cloth.py) simulates the weave.
+4. [`trims.py`](../blender/clothes/trims.py) adds stitches, pocket and buttons. [`pack.py`](../blender/clothes/pack.py) binds everything to the joints and moves it into the bind pose.
+
+| Array | Per | Content |
+| --- | --- | --- |
+| `position`, `normal` | point | Bind pose, in metres |
+| `uv` | point | Place on the pattern. One unit is 64 mm of cloth. |
+| `joints`, `weights` | point | Four joints, numbered as in `names`, and shares that add up to 65535 |
+| `edge` | point | Tenths of a millimetre along the cloth from the neck, the end of the sleeve, the hem and the armhole seam. The last is negative on the body. |
+| `lift` | point | Height above the cloth in metres |
+| `index` | triangle | Three points |
+| `parts` | file | JSON list of `name`, `start` and `count` in `index`, with a `dye` where the part has its own color |
+| `names` | file | Joint names |
+| `skin` | file | 600 points of the skin of the base, to recognise it by |
+
 ## Extensions
 
 `--extension file.py` loads any of these hooks in order. Each may edit `ctx` in place.
