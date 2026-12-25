@@ -1,4 +1,5 @@
 // Body-relative yaw (+left) and pitch (+down), in pose-bridge degrees.
+import { blink } from './blink.mjs';
 import { length } from './exact-math.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 function finite(x) {
@@ -23,10 +24,6 @@ function noise(seed) {
   };
 }
 
-function blink(age) {
-  return ease(age / .068) * (1 - ease((age - .097) / .145));
-}
-
 export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1 } = {}) {
   finite(t);
   const draw = noise(seed), rate = clamp(finite(blinkRateScale), 0, 2);
@@ -36,7 +33,7 @@ export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1 } = {}) {
   const age = t - 2.2 * slot - .38 - 1.08 * draw(slot, 1);
   const threshold = (slot & 1) + .88 * draw(slot, 2);
   const strength = ease((rate - threshold) / .12);
-  const second = draw(slot, 3) < .13 ? .85 * blink(age - .31) : 0;
+  const second = draw(slot, 3) < .13 ? .85 * blink(age - .42) : 0;
 
   // One fixation per window. Jump in 35–60 ms, drift a little between jumps.
   const i = Math.floor(t / .94);

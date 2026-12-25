@@ -65,8 +65,8 @@ class HeightMap {
       let last = NaN, left = reach;
       for (let j = Math.round(-y0 / STEP); j >= 0 && j < h && left; j -= sign) {
         const value = values[j * w + i];
-        // Behind the edge the palate or the floor of the mouth may show.
-        if (last !== last || Math.abs(value - last) < 3) last = value;
+        // Behind the edge the palate or the floor of the mouth may show. The edge itself may flare forwards.
+        if (last !== last || value - last < 3) last = value;
         else if (left--) out.values[j * w + i] = last;
       }
     }

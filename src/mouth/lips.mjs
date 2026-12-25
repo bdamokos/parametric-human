@@ -15,6 +15,9 @@ const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
 const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
+// The halves of a target of the base. The driver makes them, so no base has them.
+const WHOLE = 'expr_lower_lip_depress';
+export const HALVES = [WHOLE + '_l', WHOLE + '_r'];
 const SKIN = .25;   // Clearance to the teeth.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
@@ -125,7 +128,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
     // A face at rest stays as it is, also where its skin is thinner. Only the
     // thin chin of a small child keeps off the gums that would show through it.
     const room = wall(v, rest[3 * v], rest[3 * v + 2]) - SKIN - rest[3 * v + 1];
-    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(27, 17, chart.d[v]) * min(FLESH, maps.spaced ? max(1.2, room) : room);
+    flesh[v] = smooth(3, 8, chart.d[v]) * smooth(30, 22, chart.d[v]) * min(FLESH, maps.spaced ? max(1.2, room) : room);
   }
   yield;
   const position = mesh.geometry.attributes.position;
@@ -148,6 +151,18 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
   level.fit = Float64Array.from({ length: COLUMNS }, (_, j) => -gapAt(level, j) - press);
   level.hidden = level.hidden.map((_, j) => overlapAt(level, j));
   return level;
+}
+
+// Lowers the lower lip towards one corner. The slant runs from corner to corner, or
+// the lip would kink in the middle.
+function lean({ deltas, chart: { across }, n }, weights, out) {
+  const [l, r] = HALVES.map(name => weights[name] ?? 0), delta = deltas.get(WHOLE);
+  if (!delta || !l && !r) return false;
+  for (let v = 0; v < n; v++) {
+    const w = r + (l - r) * smooth(-1, 1, across[v]);
+    if (w) for (let i = 3 * v; i < 3 * v + 3; i++) out[i] += w * delta[i];
+  }
+  return true;
 }
 
 function pointsOf(level, weights) {
@@ -217,7 +232,8 @@ export function solveLips(level, weights, jaw, maps) {
   pointsOf(level, { ...weights, [SEAL]: 0 });
   // A smile bares the teeth and holds the corners while the jaw drops.
   // A child's lower lip has to clear the tips of the upper teeth on a shorter way.
-  if (smile(level, weights, level.smiled, maps.spaced ? 1.3 : 1)) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
+  const smiles = smile(level, weights, level.smiled, maps.spaced ? 1.3 : 1), leans = lean(level, weights, level.smiled);
+  if (smiles || leans) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
   sections(level);
   let raised = 0, apart;
   if (seal) {
