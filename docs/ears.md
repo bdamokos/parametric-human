@@ -15,6 +15,8 @@ const human = assembleHuman(base, { hair: { id: 'buzz', color: '#241a16' } }, {
 });
 ```
 
+With any of these on, the ear also gets a soft knob before the canal, a smaller one across from it and a dark opening between them.
+
 Each number applies to both ears. Write `{ l, r }` for ears that differ.
 
 | Option | Range | What it does |
@@ -34,7 +36,7 @@ import { earShape } from 'parametric-human/ears';
 const stretched = earShape({ stretched: { l: 12, r: 12, plug: 'tunnel', material: 'steel' } });
 ```
 
-`l` and `r` are the size of the hole, 4 to 25 mm. `plug` is `'open'` (default), where the empty lobe sags to an oval, `'tunnel'` for a flared ring that you can see through, or `'plug'` for a domed disc. `material` is `'steel'`, `'wood'` (with its grain) or `'silicone'`, and `color` takes `#rrggbb`. A stretched lobe takes the place of `lobe` on that side.
+`l` and `r` are the size of the hole, 4 to 25 mm. `plug` is `'open'` (default), where the empty lobe hangs as a slack, wrinkled loop, `'tunnel'` for a flared ring that you can see through, or `'plug'` for a domed disc. `material` is `'steel'`, `'wood'` (with its grain) or `'silicone'`, and `color` takes `#rrggbb`. A stretched lobe takes the place of `lobe` on that side.
 
 The hole goes all the way through, for light, shadows and exported files too. Each stretched ear adds a mesh for the band of skin and one for the jewel.
 

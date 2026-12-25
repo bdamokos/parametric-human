@@ -8,7 +8,7 @@ import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { MATERIALS, hangLobe } from './lobe.mjs';
-import { earField, measureEar } from './shape.mjs';
+import { canal, earField, measureEar } from './shape.mjs';
 
 const TARGET = 'ear_shape', SIDES = ['l', 'r'], mm = .001;
 const RANGES = { lobe: [-1, 1], prominence: [0, 1], size: [-1, 1], helix: [-1, 1], point: [0, 1], antihelix: [0, 1] };
@@ -80,16 +80,33 @@ function shapeSkin(mesh, sides, target) {
   }
 }
 
+// No light comes back out of the canal.
+function darken({ geometry: { attributes: { position, color, skinMark } } }, sides) {
+  if (!color) return;
+  for (const { mirror, origin, measures: { flap } } of sides) for (let i = 0; i < position.count; i++) {
+    const deep = canal((mirror * position.getX(i) - origin.x) / mm, (position.getY(i) - origin.y) / mm, (position.getZ(i) - origin.z) / mm, flap);
+    if (!deep) continue;
+    color.setXYZ(i, color.getX(i) * (1 - .9 * deep), color.getY(i) * (1 - .97 * deep), color.getZ(i) * (1 - .97 * deep));
+    // Nor does it shine.
+    skinMark?.setZ(i, Math.max(skinMark.getZ(i), deep));
+  }
+  color.needsUpdate = true;
+  if (skinMark) skinMark.needsUpdate = true;
+}
+
 // Edges of the ears that are too long for the form of a rim.
 const earEdges = sides => () => ({ position }) => {
   const p = new Vector3(), q = new Vector3();
   return (i, j) => {
     p.fromBufferAttribute(position, i);
     q.fromBufferAttribute(position, j);
-    if (p.distanceTo(q) < 1.3 * mm) return false;
+    const long = p.distanceTo(q);
+    if (long < .8 * mm) return false;
     p.add(q).multiplyScalar(.5);
     return sides.some(({ mirror, origin }) => {
       const x = mirror * p.x - origin.x, y = p.y - origin.y, z = p.z - origin.z;
+      // The knob before the canal and the one across from it are the smallest forms.
+      if (long < 1.3 * mm && !(x > -7 * mm && y > 12 * mm && y < 27 * mm && z > -7 * mm && z < 7 * mm)) return false;
       return x > -9 * mm && y > -4 * mm && y < 55 * mm && z > -27 * mm && z < 10 * mm;
     });
   };
@@ -146,16 +163,17 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
     return { position: position[k], normal: normal[k] };
   };
   const round = figure.atLeast('body', 'round');
-  const stretch = mesh => {
+  const finish = mesh => {
+    darken(mesh, sides);
     for (const side of sides) if (side.ear.hole) hangLobe({ mesh, side, target: last(mesh), fine: figure.lod[0].includes(mesh), dense: round && figure.lod[0].includes(mesh), addMesh, own });
   };
-  for (const mesh of bodies) if (!round || !figure.lod[0].includes(mesh)) stretch(mesh);
+  for (const mesh of bodies) if (!round || !figure.lod[0].includes(mesh)) finish(mesh);
   // The finest skin gets its shape again at the points that lie between.
   if (round) figure.finer.push({ edges: earEdges(sides), shape(mesh) {
     const target = last(mesh);
     target.position.array.fill(0);
     target.normal.array.fill(0);
     shapeSkin(mesh, sides, target);
-    stretch(mesh);
+    finish(mesh);
   } });
 }

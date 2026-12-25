@@ -28,18 +28,20 @@ function lobeOf({ ear, measures }) {
   // The front of the ear above, before anything makes room for the new lobe.
   const front = [LEVEL.at[0] + measures.level * cos(LEVEL.slope), LEVEL.at[1], LEVEL.at[2] + measures.level * sin(LEVEL.slope)], [x, , z] = earField({ ...ear, hole: 0, lobe: 0 }, measures)(...front, [0, 0, 0]);
   // Skin with nothing in it sags: the hole gets narrower and longer, and its edge thinner below.
-  const empty = ear.plug === 'open', across = hole * (empty ? lerp(.9, .8, far) : 1), tall = hole * (empty ? lerp(1.1, 1.2, far) : 1);
-  const shift = lerp(-.6, .6, far), form = { hole, across, tall, axis, along, up: new Vector3(0, 1, 0), centre: new Vector3(front[0] + x, 0, front[2] + z).addScaledVector(along, shift) };
+  const empty = ear.plug === 'open', across = hole * (empty ? lerp(.88, .78, far) : 1), tall = hole * (empty ? lerp(1.14, 1.26, far) : 1);
+  const shift = lerp(-.6, .6, far), form = { empty, hole, across, tall, axis, along, up: new Vector3(0, 1, 0), centre: new Vector3(front[0] + x, 0, front[2] + z).addScaledVector(along, shift) };
   form.centre.y = lerp(7, 6, far) - tall;
   // Half the width of the band above, beside and below the hole. It gets thinner
   // the further it is drawn out, and is thinnest below.
-  const bands = [3.3, max(lerp(2.7, 1.9, far), (9.6 - hole) / 2), lerp(2.1, 1.25, far) * (empty ? .8 : 1)], low = form.centre.y - tall - 2 * bands[2];
+  const bands = [3.3, max(lerp(2.7, 1.9, far), (9.6 - hole) / 2), lerp(2.1, 1.25, far) * (empty ? .66 : 1)], low = form.centre.y - tall - 2 * bands[2];
   Object.assign(form, { bands, thick: lerp(2.3, 1.55, far), join: 1.15 * JOIN, reach: max(9.6, tall + 5.4) });
   form.pad = { y: 7.5, shift, front: 7.5, back: 10, above: 7, below: min(14.5, 7.5 - low) };
   return form;
 }
 // How far the edge of the hole is from its middle at an angle. An oval is a little wider below.
-const holeAt = ({ across, tall }, angle) => across * tall / hypot(tall * cos(angle), across * sin(angle)) * (1 - .3 * (tall / across - 1) * sin(angle) * cos(angle) ** 2);
+// The skin round an empty one is slack: its edge is uneven, and puckers into wrinkles that fade outwards.
+const holeAt = ({ empty, across, tall }, angle) => across * tall / hypot(tall * cos(angle), across * sin(angle)) * (1 - .3 * (tall / across - 1) * sin(angle) * cos(angle) ** 2 + (empty ? slack(angle) : 0));
+const slack = a => .022 * sin(2 * a + .7) + .018 * sin(3 * a + 2.1) + (.015 * sin(11 * a + 2 * sin(a)) + .012 * sin(17 * a + 1.5 * sin(2 * a + 1))) * (.55 + .45 * sin(a + .9));
 // Half the width of the band at an angle, from the table in `form.wide`.
 function bandAt({ wide }, angle) {
   const at = (angle / (2 * PI) + 2) % 1 * wide.length, i = Math.floor(at);
@@ -71,7 +73,7 @@ function outline(form) {
     return most;
   });
   for (let pass = 0; pass < 8; pass++) far = far.map((r, i) => (far.at(i - 1) + 2 * r + far[(i + 1) % steps]) / 4);
-  form.wide = far.map((r, i) => (r - holeAt(form, i * turn)) / 2);
+  form.wide = far.map((r, i) => (r * (form.empty ? 1 + .02 * sin(2 * i * turn + 3) * (1 - smoothstep(sin(i * turn), -.2, .5)) : 1) - holeAt(form, i * turn)) / 2);
 }
 
 // The lobe leans the way of the rim: how far its middle lies to the back at a height.
@@ -312,16 +314,39 @@ function dress(geometry, band, source, { mirror, origin, shift }) {
     to.setXYZ(i, mirror * (x * mm + origin.x + shift.x), y * mm + origin.y + shift.y, z * mm + origin.z + shift.z);
   }));
   geometry.setAttribute('normal', pack(3, ([k], i, to) => to.setXYZ(i, mirror * band.normals[k].x, band.normals[k].y, band.normals[k].z)));
+  const beside = band.points.map(() => new Set());
+  for (let f = 0; f < band.index.length; f += 3) for (let k = 0; k < 3; k++) {
+    beside[band.index[f + k]].add(band.index[f + (k + 1) % 3]);
+    beside[band.index[f + (k + 1) % 3]].add(band.index[f + k]);
+  }
+  // Neighbours on the band may take after skin that lies far apart. Colour and pores
+  // even out between them, and stay as they are along the border of the skin.
+  const even = (size, read, limit = Infinity) => {
+    let values = band.points.map((_, k) => Array.from({ length: size }, (_, c) => read(k, c)));
+    for (let pass = 0; pass < 24; pass++) values = values.map((own, k) => {
+      if (band.skin?.has(k) || !beside[k].size) return own;
+      const sum = own.slice();
+      let count = 1;
+      for (const j of beside[k]) if (limit === Infinity || hypot(...own.map((v, c) => v - values[j][c])) < limit) {
+        for (let c = 0; c < size; c++) sum[c] += values[j][c];
+        count++;
+      }
+      return sum.map(v => v / count);
+    });
+    return pack(size, ([k, other], i, to) => values[limit === Infinity ? k : other].forEach((v, c) => to.setComponent(i, c, v)));
+  };
   for (const [name, attribute] of Object.entries(source.attributes)) {
     if (['position', 'normal', 'skinIndex', 'skinWeight'].includes(name)) continue;
+    const mixed = ([face, share], c) => face.reduce((sum, v, j) => sum + share[j] * attribute.getComponent(v, c), 0);
     // Pores keep their size on the new skin.
-    if (name === 'skinPlace') geometry.setAttribute(name, pack(3, ([k], i, to) => {
-      const { face, share, at } = band.from[k], p = band.points[k];
-      [p.x, p.y, p.z].forEach((v, c) => to.setComponent(i, c, face.reduce((sum, f, j) => sum + share[j] * attribute.getComponent(f, c), 0) + (c ? 1 : mirror) * (v - at[c]) * mm));
-    }));
+    if (name === 'skinPlace') {
+      const away = even(3, (k, c) => mixed(place[k], c) - (c ? 1 : mirror) * band.from[k].at[c] * mm);
+      geometry.setAttribute(name, pack(3, ([k], i, to) => band.points[k].toArray().forEach((v, c) => to.setComponent(i, c, away.getComponent(i, c) + (c ? 1 : mirror) * v * mm))));
+    } else if (['color', 'skinZone', 'skinFlow', 'skinMark', 'skinBack'].includes(name)) geometry.setAttribute(name, even(attribute.itemSize, (k, c) => mixed(place[k], c)));
+    // Pictures are read across one island of them only.
+    else if (name.startsWith('uv')) geometry.setAttribute(name, even(attribute.itemSize, (k, c) => mixed(place[k], c), .012));
     else geometry.setAttribute(name, pack(attribute.itemSize, ([, k], i, to) => {
-      const [face, share] = place[k];
-      for (let c = 0; c < attribute.itemSize; c++) to.setComponent(i, c, name === 'handSkin' ? attribute.getComponent(face[0], c) : name === 'skinFold' && c > 1 ? -1 : face.reduce((sum, v, j) => sum + share[j] * attribute.getComponent(v, c), 0));
+      for (let c = 0; c < attribute.itemSize; c++) to.setComponent(i, c, name === 'handSkin' ? attribute.getComponent(place[k][0][0], c) : name === 'skinFold' && c > 1 ? -1 : mixed(place[k], c));
     }));
   }
   geometry.setIndex(index);
@@ -333,8 +358,8 @@ function grain(size = 256) {
   const data = new Uint8Array(4 * size * size), wave = (a, b, c) => sin(3 * a + 1.3) * b + sin(5 * a + 4.1) * c;
   const spot = (x, y) => (v => v - Math.floor(v))(sin(x * 127.1 + y * 311.7) * 43758.5453);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = 2 * i / size - 1.72, y = 2 * j / size - .5, angle = Math.atan2(y, x), r = hypot(x, 1.12 * y) * (1 + wave(angle, .03, .018));
-    const year = 8.5 * r + .35 * sin(4.7 * r), part = year - Math.floor(year), late = smoothstep(part, .35, .92) * (1 - smoothstep(part, .94, 1));
+    const x = 2 * i / size - 1.42, y = 2 * j / size - .74, angle = Math.atan2(y, x), r = hypot(x, 1.12 * y) * (1 + wave(angle, .03, .018));
+    const year = 7.4 * r + .5 * sin(4.7 * r + .6) + .22 * sin(12.3 * r), part = year - Math.floor(year), late = smoothstep(part, .35, .92) * (1 - smoothstep(part, .94, 1));
     const ray = .06 * smoothstep(sin(74 * angle + 2 * sin(9 * angle)), .75, 1), pore = spot(i >> 1, j >> 1) > .93 && part < .4 ? .2 : 0;
     const light = 1 - .42 * late * (.75 + .25 * sin(2.3 * Math.floor(year))) + ray - pore - .05 * spot(i, j);
     [1, .94, .86].forEach((tint, c) => { data[4 * (j * size + i) + c] = 255 * clamp(light * lerp(tint, 1, light), 0, 1); });
@@ -351,7 +376,7 @@ function filling({ hole, thick }, { plug, material, color }, fine, own) {
   const half = .8 * thick + .3, wall = min(1.3, .28 * hole + .2), outer = hole + .1, solid = plug === 'plug', side = [];
   if (solid) {
     // The rounded edge, then a shallow dome.
-    const lip = outer + .4, dome = .09 * hole + .25, turn = .75;
+    const lip = outer + .4, dome = .15 * hole + .3, turn = .75;
     side.push([outer, 0], [outer, half - 1.1], [lip - .1, half - .65]);
     for (let k = 0; k <= 5; k++) side.push([lip - turn + turn * cos(.5 * PI * k / 5 * .86), half - .45 + .75 * sin(.5 * PI * k / 5 * .86)]);
     const [r, h] = side.at(-1);
@@ -418,6 +443,7 @@ function sew(mesh, skin, band, after) {
     band.from.push(band.from[ring[0]]);
     ring.forEach((i, k) => band.index.push(i, ring[(k + 1) % ring.length], at));
   }
+  band.skin = new Set(band.points.keys().filter(i => i >= count && band.from[i].share[0] === 1));
   settle(band, count);
 }
 
@@ -443,7 +469,7 @@ export function hangLobe({ mesh, side, target, fine, dense, addMesh, own }) {
   const ring = lobeOf(side), skin = skinNear(mesh, side, ring), { mirror, ear } = side, lod = fine ? 0 : 1;
   ring.centre.addScaledVector(ring.axis, .2 - ring.thick);
   meetRim(ring, skin);
-  const band = bandOf(ring, skin, fine ? [112, 28] : [32, 10], dense);
+  const band = bandOf(ring, skin, fine ? [ring.empty ? 160 : 112, 28] : [32, 10], dense);
   // The skin of the lobe comes to meet the band.
   const { normal } = mesh.geometry.attributes, nr = new Vector3(), g = new Vector3(), n = new Vector3(), after = new Map();
   for (const [i, { p, n: ns }] of skin.near) {
