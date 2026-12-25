@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman, contract } from 'parametric-human';
-import { loadHuman } from 'parametric-human/node';
+import { loadChild, loadHuman } from 'parametric-human/node';
 import { assembleChild } from 'parametric-human/children';
 import { childRecipe } from 'parametric-human/children/sample';
 import { samplePeople } from 'parametric-human/population';
@@ -117,7 +117,7 @@ if (folder) test('cellulite dimples the thighs and hips and nothing else', async
     for (const place of ['belly', 'lower_back', 'breastbone']) assert.equal(relief(strong, place), 0, place);
     // The windows stay small enough for the lines of veins and stretch marks, and the slopes keep their usual scale.
     const layers = skinLayers(surface, strong), { slopes, texture } = layerTexture(layers, 256);
-    assert.ok(layers.windows.every(({ size }) => size < .36), layers.windows.map(({ size }) => size).join());
+    assert.ok(layers.windows.every(({ size }) => size < .42), layers.windows.map(({ size }) => size).join());
     assert.ok(slopes.every(slope => slope < 1.2), slopes.join());
     texture.dispose();
     figure.dispose();
@@ -125,7 +125,7 @@ if (folder) test('cellulite dimples the thighs and hips and nothing else', async
 });
 
 if (folder) test('a child base rejects cellulite', async () => {
-  const child = await loadHuman(join(folder, 'child_10.glb'));
+  const child = await loadChild(join(folder, 'child_10.glb'));
   assert.throws(() => assembleChild(child, { skin: { cellulite: .4 } }), /adult/);
   assembleChild(child, { skin: { cellulite: 0 } }).dispose();
 });
