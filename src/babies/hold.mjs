@@ -10,6 +10,7 @@ import { V, at, bothSides, checkFigure, checkSeed, checkTime, chestFrame, cloudO
 export const HOLD_STYLES = Object.freeze(['cradle', 'shoulder']);
 const sides = ['left', 'right'], digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 // Room between the clothes of both, and between a hand or a sleeve and the baby.
+// Hands that carry press closer, and a head sinks a little into the sleeve.
 const ROOM = .0055, TOUCH = .004, PRESSED = .0015, SINK = .004;
 // How far a finger curls round a baby at most. A hand that holds one stays open.
 const OPEN = .62;
@@ -84,8 +85,8 @@ function settleHand({ hand, byKind, least, sleeve, reach, palm }, first, chest, 
 // Of many ways to put one hand to the baby, the one with room for the forearm,
 // the least strain in the wrist and the most of the hand on the baby. Each way
 // may have a `strain` of its own and a place in the world for its `elbow`.
-// `gapOf(p)` is the distance of a point from what the hand lies on and `other`
-// the skin of a hand to keep away from.
+// `gapOf(p)` is the distance of a point from what the hand lies on, `other` the
+// skin of a hand to keep away from and `room` what stays below the hand.
 // Returns { target, skin }.
 export function layHand(adult, side, ways, frame, chest, gapOf, arms, other = [], room = TOUCH) {
   const own = handOf(adult, side, frame, chest, gapOf, arms), found = [];
@@ -147,12 +148,12 @@ const cradled = (wrapped, k) => {
 // degrees each and rise `rise` above the front of the bottom, with the shins
 // folded in below it. The face is turned to the neck of the adult, so `pitch`
 // lays the cheek down. Each arm is lifted `lift` degrees off the chest.
-const curledUp = (wrapped, k, { splay = 38, rise = 12, pitch = 0, near = 0, far = 0 } = {}) => {
+const curledUp = (wrapped, k, { splay = 52, rise = 34, pitch = 0, near = 0, far = 0 } = {}) => {
   const c = Math.cos(rise * deg), [hip, knee] = limb([c * Math.sin(splay * deg), Math.sin(rise * deg), c * Math.cos(splay * deg)], [-.60, -.58, -.38], true);
-  const arm = (out, ahead, lift) => { const [shoulder, elbow] = limb([out, -Math.cos(lift * deg), ahead * Math.sin(lift * deg)], [-.18, .95, .32]); return { shoulder, elbow, wrist: { flex: 10 }, clavicle: { protract: 6 } }; };
+  const arm = (out, lift) => { const [shoulder, elbow] = limb([out, -Math.cos(lift * deg), Math.sin(lift * deg)], [-.18, .95, .32]); return { shoulder, elbow, wrist: { flex: 10 }, clavicle: { protract: 6 } }; };
   const [l, r] = k > 0 ? [near, far] : [far, near], legs = { hip, knee, ankle: { flex: 22 } }, one = (s, joints) => Object.fromEntries(Object.entries(joints).map(([name, controls]) => [name + '_' + s, controls]));
   return { pelvis: { lean: wrapped ? -4 : -22 }, spine: { lean: wrapped ? 6 : 26, side: 4 * k }, head: { pitch, yaw: 56 * k, tilt: 0 },
-    ...wrapped ? bothSides({ hip: { raise: 14, abduct: 1 }, knee: { flex: 18 }, ankle: { flex: 12 }, ...tucked }) : { ...bothSides(legs), ...one('l', arm(k > 0 ? .42 : .14, 1, l)), ...one('r', arm(k > 0 ? .14 : .42, 1, r)) } };
+    ...wrapped ? bothSides({ hip: { raise: 14, abduct: 1 }, knee: { flex: 18 }, ankle: { flex: 12 }, ...tucked }) : { ...bothSides(legs), ...one('l', arm(k > 0 ? .42 : .14, l)), ...one('r', arm(k > 0 ? .14 : .42, r)) } };
 };
 
 // Fits a baby to the arms and the clothes of an adult once, in the pose that
