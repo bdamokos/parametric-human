@@ -100,8 +100,9 @@ function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotc
   if (arms) {
     // A thin curtain below the arm, deepest nearer to the armpit than to the elbow.
     const { from, along, long, out, across, thick } = arm, dot = (a, u, v, w) => a[0] * (u - from[0]) + a[1] * (v - from[1]) + a[2] * (w - from[2]);
-    const thin = (clothed ? 1.4 : .75) * thick;
-    steps.push([out, (u, v, w, held) => held.arm && .050 * arms * bell(dot(along, u, v, w) / long, .45, .52, .47) * smoothstep(dot(out, u, v, w), -.5 * thick, .6 * thick) * bell(dot(across, u, v, w), 0, thin) * smoothstep(held.arm, .5, .95)]);
+    // Even along its lower edge, which must not follow where the points of the mesh happen to lie.
+    const thin = c => 1 - smoothstep(Math.abs(c), (clothed ? .4 : .25) * thick, (clothed ? 1.5 : .95) * thick);
+    steps.push([out, (u, v, w, held) => held.arm && .050 * arms * bell(dot(along, u, v, w) / long, .47, .42, .47) * smoothstep(dot(out, u, v, w), -.5 * thick, .6 * thick) * thin(dot(across, u, v, w)) * smoothstep(held.arm, .3, 1)]);
   }
   return steps;
 }
