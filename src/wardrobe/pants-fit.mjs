@@ -136,7 +136,8 @@ function bendRegions(fit, waist, rim, stitches) {
       * (1 - smoothstep(d, .249, .393));
     const forward = lerp(start, hip.z + .318, .48 * u + .52 * u * u) + relief * (1 - turn)
       - (shorts ? .016 * Math.sin(Math.PI * u) : .016 * inset);
-    regions.push({ id, side, across: smoothstep(x, -.078, .078), z, d, turn, forward, overlap,
+    // What hangs from the belly must not pile up on the lap.
+    regions.push({ id, side, across: smoothstep(x, -.078, .078), z, lies: z - fit.ease(x, rise - d), d, turn, forward, overlap,
       lap, inner, hike, separate, press });
   }
   return regions;
@@ -212,11 +213,11 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
       if (lap) {
         // Let the lap turn forward immediately below the belt. The
         // shortened front rises in a shallow arc to the top of the thigh.
-        const { d, z, overlap, forward, turn } = point;
+        const { d, lies, overlap, forward, turn } = point;
         p.x -= lap * overlap;
         p.z = lerp(p.z, forward, lap);
         const angle = lerp(angles[1], angles[0], across);
-        const height = z * Math.sin(angle) - (d - rise) * Math.cos(angle) - .019 * lean;
+        const height = lies * Math.sin(angle) - (d - rise) * Math.cos(angle) - .019 * lean;
         p.y = lerp(p.y, hip.y + lerp(rise - waist - .009, height, turn), lap);
       }
       if (inner) {
