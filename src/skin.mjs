@@ -81,6 +81,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   const { hairLoss: loss } = figure, traits = { ...given, fuzz: given.fuzz * (1 - (loss?.lost.down ?? 0)) };
   const spots = loss?.id === 'alopecia_areata' && loss.strength >= .6 ? ['l', 'r'].slice(loss.seed % 2).slice(0, 1).flatMap(side => [['jaw_' + side, 9 + 8 * loss.strength, [0, 0]], ['brow_' + side, 5 + 3 * loss.strength, [6, 0]]]) : [];
   if (figure.meta.stage !== 'adult' && traits.marks.some(({ id }) => id === 'healed_self_harm_scars')) throw new RangeError('healed_self_harm_scars are for adult figures');
+  if (figure.meta.stage !== 'adult' && traits.marks.some(({ at }) => at === 'buttock')) throw new RangeError('Marks at buttock are for adult figures');
   const { meta, skeleton, lod, detail } = figure, cleanup = [], fine = reaches(detail, 'skin', 'layered');
   const mapped = reaches(detail, 'skin', 'mapped'), marked = traits.marks.length || skinConditions.some(name => traits[name]);
   // The skin over the veins of the hands gets thinner with age.
@@ -92,7 +93,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
-  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone })];
+  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: { ...tone, adult: figure.meta.stage === 'adult' } })];
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {
     const surface = skinSurface(mesh, skeleton);

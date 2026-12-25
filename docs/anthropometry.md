@@ -221,6 +221,22 @@ Beards, glasses and bags are as common as people were counted with them, and pai
 | Bag on a strap | 33% of women, 19% of men, backpacks more often when young | 3,060 people counted in Philadelphia by [Wolf and Badler (2015)](https://doi.org/10.1162/PRES_a_00230). We hang every third handbag across the body and leave out those in the hand |
 | Polish or gel on the fingernails | 34% of women at 25, 20% from 70, 1% of men | Our estimate, as surveys ask who uses polish and not who has it on |
 
+### Form of the body and feet
+
+`appearanceOf` also draws where an adult carries fat, the form of the buttocks and the feet, as `bodyFat`, `glutes`, `feet`, `toenails` and `skin.cellulite`. Fields that would change nothing are left out. `fitPerson` measures the figure with its `bodyFat` and `glutes`, so waist and hips still agree with the person. Children get none of these fields.
+
+| | Drawn as | From |
+| --- | --- | --- |
+| `bodyFat.distribution` | On average -.33 in women of 25 and -.02 at 65, -.07 in men of 25 and .47 at 65, and .02 more for each point of body mass index above 26. Standard deviation .35 | Ratio of belly to hip fat of 3,327 adults ([Imboden et al. 2017](https://doi.org/10.1371/journal.pone.0175110)). The scale from that ratio to this field, the part of body mass and the spread are our estimates |
+| `loose_arms`, `neck`, `belly_fold` | Loose arms and neck from about 58 on or above a body mass index of 32, the fold from 33 on. Fewer than 1 in 100 have all three from a large loss of weight | Our estimate |
+| `glutes` | `fullness`, `lift` and `width` round the base with a standard deviation of .35. The seat sinks with weight and is wider in women with fat on the hips. [Age](ageing.md) lowers it by itself | Our estimate |
+| `feet.arch` | Round the base, standard deviation .4 | Our estimate |
+| `feet.toes` | The second toe is longest in 40% (`greek`) | [Habib et al. 2026](https://doi.org/10.12688/f1000research.180137.3), 2,636 feet. The split of the rest into 45% `egyptian` and 15% `roman` is our estimate |
+| `feet.bunion` | 26.3% of women and 8.5% of men, 36% and 16% over 65. Most are mild, and 70% have one on both feet | [Nix et al. 2010](https://doi.org/10.1186/1757-1146-3-21), 76 surveys. How strong they are and on which feet is our estimate |
+| `feet.swelling` | 1% of slim people of 50, 12% at 85, more often in heavy people | Our estimate |
+| `toenails` | Short and plain. Polish on 36% of women at 30 and 20% from 75 | Our estimate |
+| `skin.cellulite` | 85% of women, most of them mildly, and 2 to 8% of men, more with body mass | 80 to 90% of women ([Friedmann et al. 2017](https://doi.org/10.2147/CCID.S95830)). The share of men and the strength are our estimates |
+
 ### Vaccination scars
 
 The vaccines against tuberculosis (BCG) and smallpox leave a scar on the upper arm, and whether somebody has one depends on where and when they grew up. People sampled from a [country](#choosing-people) carry `grewUpIn`, its ISO 3166 code, and `appearanceOf` draws their scars by the year they were born. Skin tone and looks never decide who has one. For somebody who moved, set the country of their childhood:
