@@ -2,6 +2,7 @@ import { Color } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { contract } from '../contract.mjs';
 import { trimColor } from '../shared/trim.mjs';
+import { highFront } from './high-front.mjs';
 import { hasTop } from './patterns.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
@@ -48,6 +49,7 @@ function skirt(pattern) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         pieces.push(yield* skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
           pattern, design, top ? pattern.bodice.waistRise : 0));
+        if (!top) yield* highFront(figure, recipe, body, level, material, main, own);
       }
       if (top) pieces.unshift(top);
       return {
