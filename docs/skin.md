@@ -133,13 +133,13 @@ const human = assembleHuman(base, {
 
 ### Places
 
-In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `upper_back`, `lower_back`. On both sides, so with a `side`:
+In the middle of the body: `forehead`, `nose`, `chin`, `throat`, `breastbone`, `belly`, `upper_back`, `lower_back`. On both sides, so with a `side`:
 
 - Head and neck: `temple`, `brow`, `cheek`, `upper_lip`, `jaw`, `neck`
-- Trunk: `chest`, `shoulder_blade`, `flank`, `hip`
+- Trunk: `chest`, `underarm`, `shoulder_blade`, `flank`, `hip`
 - Arm: `shoulder`, `upper_arm`, `elbow`, `elbow_fold`, `forearm`, `inner_forearm`, `wrist`, `inner_wrist`
 - Hand: `back_of_hand`, `palm`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `pinky_finger`
-- Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `foot`
+- Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `heel_tendon`, `foot`
 
 ### Conditions
 

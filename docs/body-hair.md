@@ -47,6 +47,8 @@ Each area takes the days since the razor, or an object. The areas are `face`, `c
 
 A shaved area without a `bodyHair` amount gets the stubble of an ordinary one. Right after shaving a dark beard still shades the skin from below.
 
+Sore skin flushes over the whole shaved area. Single bumps, scratches and cuts are painted at a few places of it, on the neck, chin, knees, shins and wherever else a razor hurts most. A figure that shaves many areas shows them in fewer places of each.
+
 ## Hair from a plugin
 
 `growHair` puts hair of your own on any skin of an adult. Call it from the `install` hook and return its result.
