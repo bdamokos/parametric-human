@@ -62,8 +62,8 @@ export const CLOTHING = {
     if (arm < .5 || p.x < 0) return FAR;
     const [t, long] = along(body, p, 'lowerarm_l', 'hand_l'), off = (t - .885) * long, { at } = body;
     const back = v.copy(at('index_01_l')).sub(at('pinky_01_l')).cross(w.copy(at('middle_01_l')).sub(at('hand_l'))).normalize();
-    const outside = max(0, normal.dot(back));
-    return max(abs(off) - .0095 - .0095 * outside ** 3, -.02);
+    const outside = normal.dot(back), across = w.copy(at('hand_l')).sub(at('lowerarm_l')).cross(back).normalize();
+    return min(abs(off) - .0085, outside > 0 ? hypot(off, across.dot(p) - across.dot(at('hand_l'))) - .0185 : FAR);
   } },
   sunglasses: { soft: .0028, edge(body, p, { face }) {
     if (!face) return FAR;

@@ -16,7 +16,7 @@ import { erythemaDose, peelsFrom, phototypeOf, skinAfterSun } from './course.mjs
 import { flakes } from './flakes.mjs';
 import { grown, holesIn, peelPicture } from './peeling.mjs';
 import { burnShader } from './shader.mjs';
-import { lowerArms, sunShare } from './sky.mjs';
+import { layLegs, lowerArms, sunShare } from './sky.mjs';
 
 export { erythemaDose, phototypeOf, skinAfterSun } from './course.mjs';
 /** What can have covered the skin. */
@@ -36,7 +36,7 @@ export function readSunburn(given = {}) {
 
 // Light crosses the melanin twice on its way to the vessels, while the pigment itself sends some back.
 const shows = melanin => exp(-melanin) / (exp(-melanin) + .2);
-const ARM = /^(upperarm|lowerarm|hand|\w+_metacarpal|(thumb|index|middle|ring|pinky)_)/, HAND = /^(hand|\w+_metacarpal|(thumb|index|middle|ring|pinky)_)/, FOOT = /^(foot|ball)/;
+const ARM = /^(upperarm|lowerarm|hand|\w+_metacarpal|(thumb|index|middle|ring|pinky)_)/, HAND = /^(hand|\w+_metacarpal|(thumb|index|middle|ring|pinky)_)/, FOOT = /^(foot|ball)/, LEG = /^(thigh|calf|foot|ball)/;
 
 /** The body at rest, without the expression of the moment, with all that clothes may hide. */
 function atRest(mesh, expressions) {
@@ -65,6 +65,7 @@ function inTheSun(figure, mesh, clothing, expressions) {
   lowerArms(hung, turned, arm, joints);
   lowerArms(shade, null, coarse === mesh ? arm : shareOf(coarse, ARM), joints);
   const share = sunShare(hung, turned, { points: shade, index: plain.geometry.index.array }), body = wearer(joints), n = points.length / 3, edge = new Float32Array(n), small = new Float32Array(n), dry = new Float32Array(n);
+  layLegs(share, normals, shareOf(mesh, LEG));
   const p = new Vector3(), normal = new Vector3(), palm = Object.fromEntries(['l', 'r'].map(s => {
     const way = joints.get('index_01_' + s).clone().sub(joints.get('pinky_01_' + s)).cross(joints.get('middle_01_' + s).clone().sub(joints.get('hand_' + s))).normalize();
     return [s, s === 'l' ? way.negate() : way];
@@ -73,7 +74,8 @@ function inTheSun(figure, mesh, clothing, expressions) {
     p.fromArray(points, 3 * i);
     normal.fromArray(normals, 3 * i);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0, face = uv && onHead(u, v) ? [u, v] : null;
-    edge[i] = openTo(body, clothing, p, { arm: arm[i], foot: foot[i], normal, face });
+    // Cloth hangs in waves, a few centimetres long.
+    edge[i] = openTo(body, clothing, p, { arm: arm[i], foot: foot[i], normal, face }) + (face ? 0 : .7 * cloud(38 * p.x, 38 * p.y, 38 * p.z, 3));
     // Palms and soles are too thick to burn, and the lining of the mouth sees no sun.
     if (hand[i] > .5) share[i] *= 1 - .85 * max(0, min(1, 2.5 * normal.dot(palm[p.x > 0 ? 'l' : 'r']) + .3));
     if (foot[i] > .5 && normal.y < -.3) share[i] = 0;
@@ -127,7 +129,7 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
           for (let i = 0; i < n; i++) {
             const { redness, tan, peeling } = table[round(64 * min(1, share[i]))];
             // On dark skin a burn looks dusky rather than red.
-            sun[4 * i] = 1.12 * seen * redness;
+            sun[4 * i] = 1.28 * seen * redness;
             sun[4 * i + 1] = tan + .22 * (1 - seen) * redness;
             sun[4 * i + 2] = edge[i];
             sun[4 * i + 3] = max(0, min(1, (dose * share[i] / least - .8) / 2.4));

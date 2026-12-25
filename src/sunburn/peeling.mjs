@@ -38,7 +38,7 @@ export function holesIn({ points, normals, index }, prone, fine, seed) {
     holes.push({ at, n: normal, x, y: normal.clone().cross(x), size, from, kind, table: kind === 'large' ? outline(next, .34, .34) : outline(next, .3 + .3 * next(), .12), lip: next(), turn: TURN * next() });
   };
   // Large ones about 5 cm apart and small ones about 1 cm apart, on skin that is sure to peel.
-  const kinds = [['large', 1000], ['small', 26000]], owed = [.5, .5];
+  const kinds = [['large', 1250], ['small', 15000]], owed = [.5, .5];
   for (let f = 0; f < index.count; f += 3) {
     const t = [0, 1, 2].map(k => index.getX(f + k)), share = (prone(t[0]) + prone(t[1]) + prone(t[2])) / 3;
     if (share < .06) continue;
@@ -55,15 +55,12 @@ export function holesIn({ points, normals, index }, prone, fine, seed) {
         t.forEach((i, j) => normal.addScaledVector(e.fromArray(normals, 3 * i), [1 - a - b, a, b][j]));
         normal.normalize();
         const from = 4.2 * next() ** 1.2 * (1.25 - .5 * share);
-        if (kind === 'small') add(at, normal, (.6 + 3.6 * next() ** 2.6) * (1 - .35 * small), from, kind);
-        else {
-          // Three or four that meet make an outline no circle has.
-          const size = (5 + 14 * next() ** 1.5) * (.5 + .5 * share) * (1 - .62 * small), more = floor(1 + 3.4 * next());
-          for (let m = 0; m < more; m++) {
-            const turn = TURN * next(), far = m ? .001 * size * (.7 + .5 * next()) : 0, x = beside(normal);
-            const place = at.clone().addScaledVector(x, far * cos(turn)).addScaledVector(e.copy(normal).cross(x), far * sin(turn));
-            add(place, normal.clone(), size * (m ? .45 + .5 * next() : 1), from + (m ? .8 * next() : 0), kind);
-          }
+        // Three or four that meet make an outline no circle has.
+        const size = kind === 'small' ? (.45 + 4.2 * next() ** 3) * (1 - .3 * small) : (5 + 14 * next() ** 1.5) * (.5 + .5 * share) * (1 - .55 * small), more = floor(1 + 3.4 * next());
+        for (let m = 0; m < more; m++) {
+          const turn = TURN * next(), far = m ? .001 * size * (.7 + .5 * next()) : 0, x = beside(normal);
+          const place = at.clone().addScaledVector(x, far * cos(turn)).addScaledVector(e.copy(normal).cross(x), far * sin(turn));
+          add(place, normal.clone(), size * (m ? .45 + .5 * next() : 1), from + (m ? .8 * next() : 0), kind);
         }
       }
     });
@@ -82,7 +79,7 @@ export const grown = (holes, days) => holes.flatMap(hole => {
 });
 
 /** How loose the edge of a hole is at an angle: whole stretches lie flat, others stand up. */
-export const looseAt = (hole, angle) => hole.loose * (.3 + .7 * smooth(-.35, .75, .75 * cos(angle - hole.turn) + .55 * cos(3 * angle + 7 * hole.lip) + .35 * cos(5 * angle + 19 * hole.lip) + .5 * (hole.lip - .3))) * smooth(hole.kind === 'large' ? -1.3 : -.7, hole.kind === 'large' ? -.5 : .4, cos(2 * angle + 11 * hole.lip) + .6 * cos(angle + 5 * hole.lip));
+export const looseAt = (hole, angle) => hole.loose * (.3 + .7 * smooth(-.35, .75, .75 * cos(angle - hole.turn) + .55 * cos(3 * angle + 7 * hole.lip) + .35 * cos(5 * angle + 19 * hole.lip) + .5 * (hole.lip - .3))) * smooth(hole.kind === 'large' ? -1.2 : -.35, hole.kind === 'large' ? -.4 : .7, cos(2 * angle + 11 * hole.lip) + .6 * cos(angle + 5 * hole.lip));
 
 /** Millimetres from a point to the edge of a hole, above zero inside. */
 export function inside(hole, p, turn) {

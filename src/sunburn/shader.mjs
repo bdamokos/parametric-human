@@ -35,7 +35,7 @@ const colour = `
   float edge = vSkinSun.z + 1.5 * (wide.z - 0.5) + 0.7 * (near.w - 0.5);
   // Clothes shift during the day, so a faint border runs along the line.
   sunIn = 0.86 * smoothstep(-1.0, 1.0, edge) + 0.14 * smoothstep(-4.5, 3.0, edge);
-  float blood = vSkinSun.x * sunIn * max(0.2, 1.0 + 0.75 * (wide.w - 0.5) + 0.5 * (near.w - 0.5) + 0.4 * (wide.z - 0.5)), tan = vSkinSun.y * sunIn * (1.0 + 0.5 * (near.z - 0.5) + 0.35 * (wide.z - 0.5));
+  float blood = vSkinSun.x * sunIn * max(0.3, 1.0 + 0.34 * (wide.w - 0.5) + 0.4 * (near.w - 0.5) + 0.24 * (wide.z - 0.5)), tan = vSkinSun.y * sunIn * (1.0 + 0.5 * (near.z - 0.5) + 0.35 * (wide.z - 0.5));
   float dry = sunState.y * sunIn * vSkinSun.w;
   #ifdef SUN_PARTS
     vec4 peel = sunRead(vMapUv, dFdx(vMapUv), dFdy(vMapUv));
@@ -56,7 +56,7 @@ const colour = `
   #endif
   diffuseColor.rgb *= exp(-tan * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
   // Dead, dry skin scatters light before it reaches the colour below.
-  float veil = 0.14 * dry * clamp(0.6 + 1.6 * (near.z - 0.5) + 0.8 * (wide.z - 0.5), 0.0, 1.4);
+  float veil = 0.16 * dry * clamp(0.65 + 1.4 * (near.z - 0.5) + 0.5 * (wide.z - 0.5), 0.0, 1.4);
   diffuseColor.rgb = mix(diffuseColor.rgb, sunDead, clamp(veil + 0.36 * sunLoose, 0.0, 0.8));
 }
 `;
@@ -68,7 +68,7 @@ const surface = `
     normal = skinTurn(-vViewPosition, normal, clamp(vec2(dFdx(sunHeight), dFdy(sunHeight)), -0.0004, 0.0004), faceDirection);
   #endif
   // Swollen skin is tight, and new skin smooth. Both have lost some of their fine lines.
-  normal = normalize(mix(normal, skinSmooth, clamp(0.45 * swollen + 0.5 * sunHole, 0.0, 0.7)));
+  normal = normalize(mix(normal, skinSmooth, clamp(0.45 * swollen + 0.25 * sunHole, 0.0, 0.7)));
   roughnessFactor = clamp(roughnessFactor - 0.13 * swollen - 0.05 * sunHole + 0.10 * dry + 0.2 * sunLoose, 0.22, 1.0);
 }
 `;

@@ -1,5 +1,5 @@
 // The share of the ultraviolet light on flat ground that reaches each point of a person
-// who stands and walks about outdoors. Light comes from the sun at three heights and from
+// who stands and walks about outdoors and sits down now and then. Light comes from the sun at three heights and from
 // the whole sky, half and half, as it does in UVB. The body shades itself: drawn from
 // each direction as a map of depths, it shows which points the light reaches.
 //
@@ -21,6 +21,19 @@ const directions = LIGHT.flatMap(([up, turns, weight, sun], ring) => Array.from(
 for (const sun of [true, false]) {
   const own = directions.filter(d => d.sun === sun), sum = own.reduce((all, { way, weight }) => all + way[1] * weight, 0);
   for (const d of own) d.weight *= .5 / sum;
+}
+
+/**
+ * A quarter of the day the legs are stretched out on a chair or a towel, with their front
+ * towards the sky: adds that to the `share` of points that belong to a leg by `leg`.
+ */
+export function layLegs(share, normals, leg) {
+  const s = sin(1.2), c = cos(1.2);
+  for (let i = 0; i < share.length; i++) if (leg[i] > 0) {
+    const x = normals[3 * i], y = c * normals[3 * i + 1] + s * normals[3 * i + 2], z = c * normals[3 * i + 2] - s * normals[3 * i + 1];
+    const open = directions.reduce((sum, { way, weight }) => sum + weight * max(0, x * way[0] + y * way[1] + z * way[2]), 0);
+    share[i] += .25 * leg[i] * (open - share[i]);
+  }
 }
 
 /** Let the arms of a body in its bind pose hang: turns `points` and `normals` in place. */

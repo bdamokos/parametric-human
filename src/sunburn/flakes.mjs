@@ -22,10 +22,10 @@ const crumple = `
 {
   // Millimetres along the hole and out from its edge.
   float sharp = 1.0 - smoothstep(0.15, 0.7, max(fwidth(vSheet.x), fwidth(vSheet.y)));
-  float bend = sheetNoise(vSheet.xy * vec2(1.1, 0.8)), fold = 1.0 - abs(2.0 * sheetNoise(vSheet.xy * vec2(2.3, 1.1) + 1.7 * bend) - 1.0), tear = sheetNoise(vSheet.xy * vec2(0.9, 0.5) + 3.0) * 0.65 + sheetNoise(vSheet.xy * vec2(3.1, 2.7) + 9.0) * 0.35;
+  float bend = sheetNoise(vSheet.xy * vec2(1.1, 0.8)), fold = 1.0 - abs(2.0 * sheetNoise(mat2(0.8, 0.6, -0.6, 0.8) * vSheet.xy * vec2(1.7, 1.0) + 3.4 * bend) - 1.0), tear = sheetNoise(vSheet.xy * vec2(0.9, 0.5) + 3.0) * 0.65 + sheetNoise(vSheet.xy * vec2(3.1, 2.7) + 9.0) * 0.35;
   fold = mix(0.5, fold * fold, sharp);
-  diffuseColor.rgb *= 0.86 + 0.2 * fold;
-  diffuseColor.a *= (0.42 + 0.5 * fold + 0.2 * smoothstep(0.7, 1.0, vSheet.z)) * (1.0 - smoothstep(-0.06, 0.06, vSheet.z - 0.5 - 0.7 * mix(0.75, tear, sharp)));
+  diffuseColor.rgb *= 0.89 + 0.15 * fold;
+  diffuseColor.a *= (0.46 + 0.34 * fold + 0.2 * smoothstep(0.7, 1.0, vSheet.z)) * (1.0 - smoothstep(-0.06, 0.06, vSheet.z - 0.5 - 0.7 * mix(0.75, tear, sharp)));
 }
 `;
 
