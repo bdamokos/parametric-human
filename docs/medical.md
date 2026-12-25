@@ -50,4 +50,4 @@ A short arm cast from below the elbow to the knuckles. The fingers and the thumb
 
 **The wrist is held.** The cast keeps it extended by 17° after every pose, whatever the pose asks of that wrist. The forearm still turns, up to 75° each way, and the elbow and fingers move freely. `castHold({ side })` returns the pose fields of the held hand, with the fingers slightly bent; start from it when you place the hand yourself.
 
-**Sleeves make way.** Long sleeves of shirts and knitwear are rolled up above both elbows. `long_sleeve` and `jacket` are pushed up on the arm with the cast. Coats and tailored jackets go over the cast, with a wider sleeve on that arm.
+**Sleeves make way.** Long sleeves of shirts and knitwear are rolled up above both elbows. `long_sleeve` and `jacket` are pushed up on the arm with the cast. Coats and tailored jackets go over the cast, with a wider sleeve on that arm. They suit lowered arms and forearms held in front; the cuff can touch the cast when the arm is raised high.
