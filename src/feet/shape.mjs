@@ -21,7 +21,7 @@ const ROOM = [2.6, .8, .7, .2], FLESH = 1.2;
 // The skin of each web reaches this much further along its toes, about half of the
 // lesser ones, and the shafts beside it fill up until this much room is left.
 const WEB = [6, 8.5, 9.5, 10.5], SLIT = .6, FILL = 4;
-const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180, TUCK = -10 * PI / 180;
+const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180, TUCK = -10 * PI / 180, BONE = 9;
 
 // Smallest gap between two toes, from their slices as ellipses across their axes.
 function gapBetween(a, b) {
@@ -157,6 +157,8 @@ function ruleOf(skin, ankle, traits, family) {
     toe.sides = webs.map((web, gap) => gap === k || gap === k - 1 ? { at: (web[0] - toe.joint[0]) * toe.along[0] + (web[2] - toe.joint[2]) * toe.along[1] } : undefined);
   });
 
+  // How far the bone of a bunion comes out on top of the turn of the toe.
+  let bump = 0;
   const swell = swelling ? outlines(skin, ankle[1] + 170) : null;
   const move = (p, sides) => {
     let [x, y, z] = p;
@@ -168,7 +170,7 @@ function ruleOf(skin, ankle, traits, family) {
       z += more * dz / d;
       // The back of the foot puffs up between the toes and the ankle.
       const mid = (inner(p[2] > at(.75) ? at(.75) : max(at(.2), p[2])) + outer(p[2] > at(.75) ? at(.75) : max(at(.2), p[2]))) / 2, r = hypot(p[0] - mid, p[1] - 8) || 1;
-      const puff = 6 * swelling * smooth(.15, .75, (p[1] - 8) / r) * smooth(at(.3), at(.45), p[2]) * (1 - smooth(at(.68), at(.86), p[2])) * (1 - smooth(60, 88, p[1]));
+      const puff = 6 * swelling * smooth(.15, .75, (p[1] - 8) / r) * smooth(at(.3), at(.45), p[2]) * (1 - smooth(at(.68), at(.86), p[2])) * (1 - smooth(50, 98, p[1]));
       x += puff * .5 * (p[0] - mid) / r;
       y += puff * (p[1] - 8) / r;
     }
@@ -181,7 +183,7 @@ function ruleOf(skin, ankle, traits, family) {
       toe += w[k] * smooth(2, 26, (z - toes[k].joint[2]) / toes[k].along[1]);
     });
     // The bump of a bunion is round bone under the inner side of the ball.
-    if (bunion) to[0] -= 6.6 * bunion * smooth(-36, -9, p[2] - toes[0].joint[2]) * (1 - smooth(7, 32, p[2] - toes[0].joint[2])) * bell((p[1] - 17) / 14) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
+    if (bunion) to[0] -= bump * smooth(-36, -9, p[2] - toes[0].joint[2]) * (1 - smooth(7, 32, p[2] - toes[0].joint[2])) * bell((p[1] - 17) / 14) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
     const under = sole(p[0], p[2]) * (1 - toe), over = lerp(under, instep * hump(p[2]) * (1 - smooth(72, 108, p[1])), smooth(at(.8), at(.62), p[2])), h = p[1] / crest(p[2]);
     to[1] += lerp(under, over, smooth(.12, .9, h)) * (p[2] < at(.3) ? 1 - smooth(30, 70, p[1]) * smooth(at(.3), at(.2), p[2]) : 1);
     if (flat) {
@@ -242,6 +244,11 @@ function ruleOf(skin, ankle, traits, family) {
     const pad = toe.own.filter(p => (p[0] - toe.joint[0]) * toe.along[0] + (p[2] - toe.joint[2]) * toe.along[1] > toe.reach - (k ? 14 : 24));
     bent[k].down = -PRESS - min(...pad.map(p => turn({ ...bent[k], lift: 0 }, k, ...p)[1]));
   });
+  if (bunion) {
+    const sides = toeSides(skin, foot), ball = places.map((p, i) => i).filter(i => places[i][1] < 40 && abs(places[i][2] - at(.7)) < .1 * length);
+    const before = min(...ball.map(i => places[i][0])), after = min(...ball.map(i => places[i][0] + move(places[i], sides.map(side => side[i]))[0]));
+    bump = max(0, BONE * bunion - before + after);
+  }
   return { foot, bent, move };
 }
 
