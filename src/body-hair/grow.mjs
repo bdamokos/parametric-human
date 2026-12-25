@@ -151,8 +151,8 @@ export function beardAfter({ razor, eyes, female, seed = 0, curl = .2, grey = 0 
     const hard = max(smooth(-92, -108, y), .8 * smooth(38, 52, Math.abs(x)) * smooth(-60, -80, y), lip ? .4 : 0);
     const { length, cut } = afterRazor(razor, 'face', full, hard, next, .5 + .5 * spots(spot.point), growthRate.face, .85);
     out.density = terminalDensity.face * hair.growth * hair.cover * (1.3 + 1.2 * max(lip ? 1 : 0, smooth(-76, -88, y) * smooth(36, 20, Math.abs(x))));
-    out.length = length;
-    out.width = terminalWidth.face * (.35 + 1.15 * next() ** 1.8) * (.6 + .4 * hair.growth);
+    out.length = length * (cut ? .55 + .6 * next() : 1);
+    out.width = terminalWidth.face * (.3 + 1.2 * next() ** 1.8) * (.6 + .4 * hair.growth);
     // Beard hair leaves the skin steeply.
     out.lift = .62 - .3 * smooth(1, 7, length);
     out.curl = curl * smooth(1.5, 9, length);

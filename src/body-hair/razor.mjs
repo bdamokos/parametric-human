@@ -97,7 +97,7 @@ function burn({ wide, tall, amount, step, seed, skin }) {
 
 /** Ingrown hairs: firm bumps of 1 to 4 mm in loose groups, and the flat spots of those that have healed. */
 function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
-  const next = random(seed), dark = dusk(skin), count = round((6 + 60 * amount) * dense * (coiled ? 1.5 : 1) * (1 + .3 * dark)), list = [], groups = Array.from({ length: 4 }, () => [wide * (1.3 * next() - .65), tall * (1.3 * next() - .65)]);
+  const next = random(seed), dark = dusk(skin), count = round((6 + 60 * amount) * dense * (coiled ? 1.6 : 1) * (1 + .7 * dark)), list = [], groups = Array.from({ length: 4 }, () => [wide * (1.3 * next() - .65), tall * (1.3 * next() - .65)]);
   for (let i = 0, tries = 0; i < count && tries < 9 * count; tries++) {
     // Two in five stand by themselves, so that the groups have no edge.
     const alone = next() < .4, [a, b] = alone ? [0, 0] : groups[floor(4 * next())], turn = 2 * PI * next(), far = alone ? 1.45 * sqrt(next()) : .4 * sqrt(-2 * Math.log(1 - .95 * next())), x = a + wide * far * cos(turn), y = b + tall * far * sin(turn);
@@ -116,13 +116,13 @@ function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
     for (const p of list) {
       const u = x - p.x, v = y - p.y, d = hypot(u, v) / p.size;
       if (d > 3.2) continue;
-      const q = d * (1 + .22 * noise(.7 * u / p.size + .5, .7 * v / p.size + .5, p.own));
+      const q = d * (1 + (p.flat ? .5 : .22) * noise(.7 * u / p.size + .5, .7 * v / p.size + .5, p.own));
       if (p.flat) {
         add(out, strong * p.age * smooth(1.6, .35, q), { blood: .3 * (1 - .8 * dark), melanin: .1 + 1.7 * dark * dark });
         continue;
       }
       add(out, strong * p.age * smooth(1.6, .1, q), sore(.5, skin));
-      add(out, strong * p.age * smooth(3.1, .6, d + .3 * noise(x / 1.7, y / 1.7, p.own + 1)), sore(.28, skin));
+      add(out, strong * p.age * smooth(3.1, .6, d + .3 * noise(x / 1.7, y / 1.7, p.own + 1)), sore(.42, skin));
       if (dark > .4) add(out, strong * smooth(1.35, .4, q), { vein: .3 * dark });
       const dome = max(0, 1 - (d / 1.35) ** 2);
       add(out, dome * dome * p.tall, { height: (.42 + .2 * dark) * p.size ** .8 });
