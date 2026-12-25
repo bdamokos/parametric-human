@@ -8,7 +8,7 @@ import { finish } from '../shared/pose-grid.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD } from './tone.mjs';
 
-const { abs, exp, floor, hypot, max, min, round, sqrt } = Math;
+const { abs, ceil, exp, floor, hypot, max, min, round, sqrt } = Math;
 export const PARTS = 12;    // most parts of the map that one figure can use
 export const PIGMENT = 3;  // most melanin that a texel adds or takes away
 // Metres of height to one unit of UV at full scale. Each part takes what its steepest place needs.
@@ -77,7 +77,8 @@ export function exit({ points, index }, faces, from, way) {
  * that cover it, and `paint(p, n, out, near, texel)`, which adds to `out`: melanin, blood,
  * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`, and
  * `texel` is the width of a texel there in millimetres: anything narrower turns into steps.
- * Together they take away no more than the `melanin` that the skin has.
+ * Together they take away no more than the `melanin` that the skin has. An item with
+ * `sharp` has lines finer than a texel of a large part, so parts are cut into smaller ones.
  */
 export const skinLayers = (surface, items, melanin) => finish(layering(surface, items, melanin));
 export function* layering(surface, items, melanin = PIGMENT) {
@@ -127,6 +128,8 @@ export function* layering(surface, items, melanin = PIGMENT) {
     parts[pair[1]] = both(parts[pair[0]], parts[pair[1]]);
     parts.splice(pair[0], 1);
   }
+  const cut = items.some(item => item.sharp);
+  if (cut) parts.splice(0, Infinity, ...tiles(parts, faces, uv));
   const windows = parts.map(([a, b, c, d]) => {
     const size = max(c - a, d - b) * 1.03 + 2e-3;
     return { u: .5 * (a + c - size), v: .5 * (b + d - size), size };
@@ -160,7 +163,31 @@ export function* layering(surface, items, melanin = PIGMENT) {
       visit(texel, out, false);
     });
   };
-  return { windows, scan };
+  return { windows, scan, cut };
+}
+
+// Cut boxes into squares as small as the number of parts allows, without the empty ones.
+function tiles(boxes, faces, uv) {
+  const cut = size => boxes.flatMap(([a, b, c, d]) => {
+    const wide = max(1, ceil((c - a) / size - 1e-6)), tall = max(1, ceil((d - b) / size - 1e-6)), used = new Map();
+    for (let f = 0; f < faces.length; f += 3) {
+      const u = [0, 1, 2].map(k => uv.getX(faces[f + k])), v = [0, 1, 2].map(k => uv.getY(faces[f + k])), low = [min(...u), min(...v)], high = [max(...u), max(...v)];
+      if (low[0] < a || low[1] < b || high[0] > c || high[1] > d) continue;
+      const w = (c - a) / wide, h = (d - b) / tall, at = (x, from, step, most) => max(0, min(most - 1, floor((x - from) / step)));
+      for (let i = at(low[0], a, w, wide); i <= at(high[0], a, w, wide); i++) for (let j = at(low[1], b, h, tall); j <= at(high[1], b, h, tall); j++) {
+        // Only what lies in this square counts for its outline.
+        const box = used.get(i * tall + j) ?? [1, 1, 0, 0];
+        used.set(i * tall + j, [min(box[0], max(low[0], a + i * w)), min(box[1], max(low[1], b + j * h)), max(box[2], min(high[0], a + (i + 1) * w)), max(box[3], min(high[1], b + (j + 1) * h))]);
+      }
+    }
+    return [...used.values()];
+  });
+  let best = boxes, size = max(...boxes.map(([a, b, c, d]) => max(c - a, d - b)));
+  for (; size > .02; size *= .94) {
+    const next = cut(size);
+    if (next.length <= PARTS) best = next;
+  }
+  return best;
 }
 
 /** The colour factor of the paint at every vertex, for a body too coarse for pictures of its own. */
@@ -181,7 +208,7 @@ const code = (x, span) => round(127.5 + 127.5 * max(-1, min(1, x / span)));
  * pores in the odd ones. `raise` makes up for shadows that only a finer level casts.
  * `slopes` tells the full scale of the slopes in each part.
  */
-export function layerTexture({ windows, scan }, width, raise = 1) {
+export function layerTexture({ windows, scan, cut }, width, raise = 1) {
   const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), rise = new Float32Array(2 * texels), seen = new Uint8Array(texels);
   const slopes = windows.map((window, part) => {
     const first = 8 * texels * part, second = first + 4 * texels, step = 2 * window.size / width;
@@ -208,8 +235,9 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
       if (!seen[o]) continue;
       const own = height[o], right = i < width - 1 && seen[o + 1] ? height[o + 1] : own, left = i && seen[o - 1] ? height[o - 1] : own;
       const above = j < width - 1 && seen[o + width] ? height[o + width] : own, below = j && seen[o - width] ? height[o - width] : own;
-      rise[2 * o] = (right - left) / step;
-      rise[2 * o + 1] = (above - below) / step;
+      // Where a part was cut in two, a texel at the edge has a neighbour on one side only.
+      rise[2 * o] = (right - left) / (!cut || i && i < width - 1 ? step : .5 * step);
+      rise[2 * o + 1] = (above - below) / (!cut || j && j < width - 1 ? step : .5 * step);
       most = max(most, abs(rise[2 * o]), abs(rise[2 * o + 1]));
     }
     const span = max(SLOPE, min(STEEPEST, most));
