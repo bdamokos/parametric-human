@@ -28,18 +28,20 @@ function lobeOf({ ear, measures }) {
   // The front of the ear above, before anything makes room for the new lobe.
   const front = [LEVEL.at[0] + measures.level * cos(LEVEL.slope), LEVEL.at[1], LEVEL.at[2] + measures.level * sin(LEVEL.slope)], [x, , z] = earField({ ...ear, hole: 0, lobe: 0 }, measures)(...front, [0, 0, 0]);
   // Skin with nothing in it sags: the hole gets narrower and longer, and its edge thinner below.
-  const empty = ear.plug === 'open', across = hole * (empty ? lerp(.9, .8, far) : 1), tall = hole * (empty ? lerp(1.1, 1.2, far) : 1);
-  const shift = lerp(-.6, .6, far), form = { hole, across, tall, axis, along, up: new Vector3(0, 1, 0), centre: new Vector3(front[0] + x, 0, front[2] + z).addScaledVector(along, shift) };
+  const empty = ear.plug === 'open', across = hole * (empty ? lerp(.88, .78, far) : 1), tall = hole * (empty ? lerp(1.14, 1.26, far) : 1);
+  const shift = lerp(-.6, .6, far), form = { empty, hole, across, tall, axis, along, up: new Vector3(0, 1, 0), centre: new Vector3(front[0] + x, 0, front[2] + z).addScaledVector(along, shift) };
   form.centre.y = lerp(7, 6, far) - tall;
   // Half the width of the band above, beside and below the hole. It gets thinner
   // the further it is drawn out, and is thinnest below.
-  const bands = [3.3, max(lerp(2.7, 1.9, far), (9.6 - hole) / 2), lerp(2.1, 1.25, far) * (empty ? .8 : 1)], low = form.centre.y - tall - 2 * bands[2];
+  const bands = [3.3, max(lerp(2.7, 1.9, far), (9.6 - hole) / 2), lerp(2.1, 1.25, far) * (empty ? .66 : 1)], low = form.centre.y - tall - 2 * bands[2];
   Object.assign(form, { bands, thick: lerp(2.3, 1.55, far), join: 1.15 * JOIN, reach: max(9.6, tall + 5.4) });
   form.pad = { y: 7.5, shift, front: 7.5, back: 10, above: 7, below: min(14.5, 7.5 - low) };
   return form;
 }
 // How far the edge of the hole is from its middle at an angle. An oval is a little wider below.
-const holeAt = ({ across, tall }, angle) => across * tall / hypot(tall * cos(angle), across * sin(angle)) * (1 - .3 * (tall / across - 1) * sin(angle) * cos(angle) ** 2);
+// The skin round an empty one is slack: its edge is uneven, and puckers into wrinkles that fade outwards.
+const holeAt = ({ empty, across, tall }, angle) => across * tall / hypot(tall * cos(angle), across * sin(angle)) * (1 - .3 * (tall / across - 1) * sin(angle) * cos(angle) ** 2 + (empty ? slack(angle) : 0));
+const slack = a => .022 * sin(2 * a + .7) + .018 * sin(3 * a + 2.1) + (.011 * sin(11 * a + 2 * sin(a)) + .008 * sin(17 * a + 1.5 * sin(2 * a + 1))) * (.55 + .45 * sin(a + .9));
 // Half the width of the band at an angle, from the table in `form.wide`.
 function bandAt({ wide }, angle) {
   const at = (angle / (2 * PI) + 2) % 1 * wide.length, i = Math.floor(at);
@@ -71,7 +73,7 @@ function outline(form) {
     return most;
   });
   for (let pass = 0; pass < 8; pass++) far = far.map((r, i) => (far.at(i - 1) + 2 * r + far[(i + 1) % steps]) / 4);
-  form.wide = far.map((r, i) => (r - holeAt(form, i * turn)) / 2);
+  form.wide = far.map((r, i) => (r * (form.empty ? 1 + .02 * sin(2 * i * turn + 3) * (1 - smoothstep(sin(i * turn), -.2, .5)) : 1) - holeAt(form, i * turn)) / 2);
 }
 
 // The lobe leans the way of the rim: how far its middle lies to the back at a height.
@@ -333,8 +335,8 @@ function grain(size = 256) {
   const data = new Uint8Array(4 * size * size), wave = (a, b, c) => sin(3 * a + 1.3) * b + sin(5 * a + 4.1) * c;
   const spot = (x, y) => (v => v - Math.floor(v))(sin(x * 127.1 + y * 311.7) * 43758.5453);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = 2 * i / size - 1.72, y = 2 * j / size - .5, angle = Math.atan2(y, x), r = hypot(x, 1.12 * y) * (1 + wave(angle, .03, .018));
-    const year = 8.5 * r + .35 * sin(4.7 * r), part = year - Math.floor(year), late = smoothstep(part, .35, .92) * (1 - smoothstep(part, .94, 1));
+    const x = 2 * i / size - 1.42, y = 2 * j / size - .74, angle = Math.atan2(y, x), r = hypot(x, 1.12 * y) * (1 + wave(angle, .03, .018));
+    const year = 7.4 * r + .5 * sin(4.7 * r + .6) + .22 * sin(12.3 * r), part = year - Math.floor(year), late = smoothstep(part, .35, .92) * (1 - smoothstep(part, .94, 1));
     const ray = .06 * smoothstep(sin(74 * angle + 2 * sin(9 * angle)), .75, 1), pore = spot(i >> 1, j >> 1) > .93 && part < .4 ? .2 : 0;
     const light = 1 - .42 * late * (.75 + .25 * sin(2.3 * Math.floor(year))) + ray - pore - .05 * spot(i, j);
     [1, .94, .86].forEach((tint, c) => { data[4 * (j * size + i) + c] = 255 * clamp(light * lerp(tint, 1, light), 0, 1); });
@@ -351,7 +353,7 @@ function filling({ hole, thick }, { plug, material, color }, fine, own) {
   const half = .8 * thick + .3, wall = min(1.3, .28 * hole + .2), outer = hole + .1, solid = plug === 'plug', side = [];
   if (solid) {
     // The rounded edge, then a shallow dome.
-    const lip = outer + .4, dome = .09 * hole + .25, turn = .75;
+    const lip = outer + .4, dome = .15 * hole + .3, turn = .75;
     side.push([outer, 0], [outer, half - 1.1], [lip - .1, half - .65]);
     for (let k = 0; k <= 5; k++) side.push([lip - turn + turn * cos(.5 * PI * k / 5 * .86), half - .45 + .75 * sin(.5 * PI * k / 5 * .86)]);
     const [r, h] = side.at(-1);
@@ -443,7 +445,7 @@ export function hangLobe({ mesh, side, target, fine, dense, addMesh, own }) {
   const ring = lobeOf(side), skin = skinNear(mesh, side, ring), { mirror, ear } = side, lod = fine ? 0 : 1;
   ring.centre.addScaledVector(ring.axis, .2 - ring.thick);
   meetRim(ring, skin);
-  const band = bandOf(ring, skin, fine ? [112, 28] : [32, 10], dense);
+  const band = bandOf(ring, skin, fine ? [ring.empty ? 160 : 112, 28] : [32, 10], dense);
   // The skin of the lobe comes to meet the band.
   const { normal } = mesh.geometry.attributes, nr = new Vector3(), g = new Vector3(), n = new Vector3(), after = new Map();
   for (const [i, { p, n: ns }] of skin.near) {

@@ -47,13 +47,15 @@ export const LEVEL = { at: [2.6, 9, -2], slope: .5 };
 // of its lobe is from the plane. `points` are those of one ear as `{ p, n }`, the
 // place in millimetres from its landmark and the normal.
 export function measureEar(points) {
-  let back = 0, out = 0, level = 0, count = 0, head = 0, behind = 0;
+  let back = 0, out = 0, level = 0, count = 0, head = 0, behind = 0, flap = 9;
   const { at, slope } = LEVEL;
   for (const { p: [x, y, z], n } of points) {
     if (z < -28 && y > 14 && y < 40) {
       head += x - skull(y, z);
       behind++;
     }
+    // The corner of the flap before the canal.
+    if (y > 20.5 && y < 23.5 && z > -2 && x > -5 && n[0] > .5) flap = min(flap, z);
     if (x > -1 && z < 5 && y > 28 && y < 36) back = min(back, z);
     if (x > -1 && z < 5 && y > 34 && y < 46) out = max(out, x);
     if (y < 7 || y > 12 || abs(z - at[2]) > 5 || n[0] * cos(slope) + n[2] * sin(slope) < .75) continue;
@@ -61,7 +63,7 @@ export function measureEar(points) {
     count++;
   }
   if (back > -14 || out < 4 || !count) throw new Error('This base has no ears to shape');
-  return { back: back + 24, out: out - 13.2, level: level / count, head: behind ? head / behind : 0 };
+  return { back: back + 24, out: out - 13.2, level: level / count, head: behind ? head / behind : 0, flap: flap < 9 ? flap - .5 : 0 };
 }
 
 // The side of the head under an ear.
@@ -77,17 +79,49 @@ function rear(y) {
 // The share of a point that belongs to the ear and not to the head.
 const belongs = (x, y, z, from, to) => smoothstep(x - skull(y, z), from, to) * smoothstep(y, -12, -3) * (1 - smoothstep(y, 55, 61)) * (1 - smoothstep(z, 4, 10)) * (1 - smoothstep(rear(y) - z, 1, 6));
 
+// The free edge of the flap before the canal (the tragus) as it is at rest and as a
+// soft knob: how far to the front it lies at each height.
+const FLAP = [[12, 4.8], [14, 4], [16, 3.1], [18, 2.2], [20, 1.35], [22, .5], [23, 1.4], [24, 2.2], [26, 3.4], [29, 4.4]];
+function flapAt(y) {
+  const i = max(1, min(FLAP.length - 1, FLAP.findIndex(([h]) => h > y))), at = y > FLAP.at(-1)[0] ? FLAP.length - 1 : i, [a, b] = FLAP[at - 1], [c, d] = FLAP[at];
+  return lerp(b, d, max(0, min(1, (y - a) / (c - a))));
+}
+const knobAt = y => 3.9 - 5 * exp(-(abs((y - 20) / 4.2) ** 3));
+
+// The knob before the canal, the smaller one across from it on the edge of the lobe
+// (the antitragus), the notch between them, and the canal itself, which goes in.
+function front(x, y, z, flap, to) {
+  if (y < 9 || y > 31 || z > flap + 14 || z < -12) return;
+  const at = z - flap, edge = flapAt(y), high = smoothstep(y, 11, 14.5) * (1 - smoothstep(y, 25.5, 29.5));
+  const wall = smoothstep(x, -8, -4) * high * smoothstep(at - edge, -2.2, -.4) * (1 - smoothstep(at - edge, 1, 9));
+  to[2] += wall * (knobAt(y) - edge);
+  // It is fullest a little before its edge, and rolls over there.
+  const knob = high * bell(y - 20.3, 3) * smoothstep(x, -6, -2);
+  to[0] += knob * (1.5 * bell(at - edge - 3.2, 2) - 1.1 * bell(at - edge, .9));
+  // Heights along the lower edge of the bowl.
+  const rim = 13.6 + .62 * max(0, 1 - z), up = smoothstep(x, -5, 0) * smoothstep(y - rim, -5, -.4) * (1 - smoothstep(y - rim, 1, 3.5));
+  const small = up * bell(z + 3.8, 2.2), notch = up * bell(at - 1.6, 1.5);
+  to[1] += 1.9 * small - .9 * notch;
+  to[2] += .5 * small;
+  to[0] += 1.1 * small * smoothstep(x, 0, 3);
+  const deep = canal(x, y, z, flap);
+  to[0] -= 7 * deep; to[2] += 1.5 * deep;
+}
+// How deep in the canal a point of the resting ear is, from 0 to 1.
+export const canal = (x, y, z, flap) => (1 - smoothstep(x, -7, -4)) * (1 - smoothstep(hypot((y - 21) / 1.25, z - flap + .9), 1.2, 3.6)) * smoothstep(x, -18, -12);
+
 // The displacement of a point of the resting ear by the traits `v`.
-export function earField(v, { back, out, head }) {
+export function earField(v, { back, out, head, flap }) {
   const q = [0, 0, 0, 0];
   return (x0, y0, z0, to) => {
     // Lay the drawing over this ear.
     const flatter = out * smoothstep(y0, -8, 20), x = x0 - flatter, y = y0, z = z0 - back * smoothstep(y0, 0, 24);
     // The same by the side of the head, which has a slope of its own.
     const over = x0 - lerp(flatter, head, smoothstep(-z0, 12, 28));
-    let dx = 0, dy = 0, dz = 0;
     to[0] = to[1] = to[2] = 0;
     if (y < -24 || y > 66 || z > 24 || z < -42 || x < -20) return to;
+    front(x0, y0, z0, flap, to);
+    let [dx, dy, dz] = to;
     const own = belongs(over, y, z, .4, 5);
 
     if (v.helix) {
@@ -137,8 +171,10 @@ export function earField(v, { back, out, head }) {
       // A free lobe is drawn down and gets fuller, and its front corner goes up, for a
       // narrow notch before the cheek.
       const a = v.lobe, soft = belongs(over, y, z, -1, 4) * (1 - smoothstep(y, -2, 17));
-      dy += a * soft * (3.2 * smoothstep(z, -.5, 5) - 4.6 * bell(max(0, abs(z + 6.6) - 3.6), 2.8));
-      dz -= a * belongs(over, y, z, -1, 4) * 2.8 * bell(y - 6, 4.5) * smoothstep(-z, 1, 8);
+      dy += a * soft * (1.6 * smoothstep(z, 1, 6) - 5.6 * bell(z + 9, z > -9 ? 6 : 3.5));
+      dz -= a * belongs(over, y, z, -1, 4) * 3 * bell(y - 4, 5) * smoothstep(-z, 1, 8);
+      const ahead = (x - LEVEL.at[0]) * cos(LEVEL.slope) + (z - LEVEL.at[2]) * sin(LEVEL.slope);
+      dx += a * soft * 1.4 * bell(y - 4, 5) * smoothstep(ahead, -3, 0) * smoothstep(-z, -5, 3);
     }
     const made = v.hole ? 1 : 0;
     if (made) {
@@ -149,6 +185,10 @@ export function earField(v, { back, out, head }) {
       const flat = .8 * room * (1 - smoothstep(y, 6, 13)) * (-2.4 - (x - LEVEL.at[0]) * cos(LEVEL.slope) - (z - LEVEL.at[2]) * sin(LEVEL.slope));
       dx += cos(LEVEL.slope) * flat; dz += sin(LEVEL.slope) * flat;
       dy += 8.8 * room * (1 - smoothstep(y, -2.5, 15.5)) * smoothstep(z, -15, -7);
+      // The cheek under its root fills up, with no step where the old lobe was.
+      const under = bell(y + 3, 4.5) * bell(z - 7, 5);
+      dx += 2.2 * under * (1 - smoothstep(x, -9, -2));
+      dy -= under * smoothstep(x, -14, -6);
     }
     if (v.size) {
       const k = .2 * v.size * own * smoothstep(y, -10, 2);
