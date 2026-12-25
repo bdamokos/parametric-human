@@ -167,7 +167,8 @@ for (const file of grown) test(file + ' marks lie at the holes', async () => {
 for (const file of grown) test(file + ' takes a second brow piercing after it was made, and lets go of it', async () => {
   const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', accessories: ['eyebrow_barbell'] }), meshes = human.lod[0].length, at = new Vector3();
   const [a, b] = human.plugins.get('accessories/eyebrow_barbell@eyebrow_l').holes.map(({ point }) => new Vector3(...point));
-  const site = { position: a.clone().lerp(b, .5).add(new Vector3(.006, 0, -.002)), normal: [0, 0, 1], tangent: a.clone().sub(b).normalize(), biteMm: 1000 * a.distanceTo(b), bone: 'head' };
+  // Clear of the skin over the eye, which the lid itself moves.
+  const site = { position: a.clone().lerp(b, .5).add(new Vector3(.006, .004, -.002)), normal: [0, 0, 1], tangent: a.clone().sub(b).normalize(), biteMm: 1000 * a.distanceTo(b), bone: 'head' };
   // In a pose and with an expression, the holes are those of the resting face.
   human.setPose({ joints: { head: { pitch: 20 } }, morphs: { expr_brow_raise: 1 } });
   const late = pierces(human, { site, hardware: { ...bar, ball: 2.5 } }), moved = late.object.getWorldPosition(new Vector3());

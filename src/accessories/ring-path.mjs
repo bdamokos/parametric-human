@@ -68,14 +68,16 @@ function depthAt(field, at, into, most = 2.4) {
   return most;
 }
 // The way into the flesh at a place on the skin, within 50 degrees of straight in. Where
-// a thin rim curls, straight in would soon come out again.
-function inwards(field, at, out) {
+// a thin rim curls, straight in would soon come out again. The wire comes along `travel`, and
+// a bend of more than 50 degrees would pinch it.
+function inwards(field, at, out, travel) {
   const straight = out.clone().negate(), side = new Vector3(Math.abs(out.y) < .8 ? 0 : 1, Math.abs(out.y) < .8 ? 1 : 0, 0).cross(out).normalize(), other = out.clone().cross(side);
   const deep = way => min(1.6, -field(at.clone().addScaledVector(way, 1)).d) + min(1.6, -field(at.clone().addScaledVector(way, 1.8)).d);
   let best = straight, most = deep(straight);
   if (most > 1.8) return best;
   for (const lean of [.35, .85]) for (let k = 0; k < 8; k++) {
     const angle = k * PI / 4, way = straight.clone().multiplyScalar(cos(lean)).addScaledVector(side, sin(lean) * cos(angle)).addScaledVector(other, sin(lean) * sin(angle)), now = deep(way);
+    if (way.dot(travel) < .6) continue;
     if (now > most + .1) [best, most] = [way, now];
   }
   return best;
@@ -105,7 +107,7 @@ export function ringPath({ field, ring, thick, first, second, hidden = false, da
     }
     return { points: line.slice(ends[0], ends[1] + 1), holes };
   }
-  const O = first.at, into = inwards(field, O, first.normal);
+  const O = first.at, into = inwards(field, O, first.normal, O.clone().sub(onRing(ring, ring.from - .9 * thick / ring.radius)).normalize());
   line.push(...dive(O, into, second?.open ? 2 : depthAt(field, O, into)).reverse());
   holes.push({ at: O, out: first.normal, face: first.face, dark: false, sign: 1 });
   const stop = second?.open ? second.at : null;
@@ -133,11 +135,19 @@ export function ringPath({ field, ring, thick, first, second, hidden = false, da
       if (ahead.face && ahead.at.distanceTo(entry.at) < 2 * thick) Object.assign(entry, { at: ahead.at, out: ahead.out, face: ahead.face });
     }
     while (line.length > 8 && line.at(-1).distanceTo(entry.at) < .7 * thick) line.pop();
-    const back = inwards(field, entry.at, entry.out);
+    const back = inwards(field, entry.at, entry.out, last.clone().sub(line.at(-3)).normalize());
     line.push(...dive(entry.at, back, stop ? 2 : depthAt(field, entry.at, back)));
     holes.push({ ...entry, sign: -1 });
   }
-  return { points: line, holes };
+  return { points: rounded(line, holes, thick), holes };
+}
+
+// The same line with its corners at the holes bent round, so that the wire isn't pinched.
+function rounded(line, holes, thick) {
+  const curve = new CatmullRomCurve3(line, false, 'centripetal'), n = Math.ceil(curve.getLength() / (.25 * thick));
+  let points = curve.getSpacedPoints(n);
+  for (let k = 0; k < 6; k++) points = points.map((p, i) => i && i < n && holes.some(({ at }) => at.distanceTo(p) < 1.3 * thick) ? points[i - 1].clone().add(points[i + 1]).multiplyScalar(.25).addScaledVector(p, .5) : p);
+  return points;
 }
 
 /**
@@ -192,7 +202,7 @@ const tangent = new Vector3(), side = new Vector3(), other = new Vector3();
  * write over.
  */
 export function wireAlong(points, thick, holes = [], count = 0, into) {
-  const curve = new CatmullRomCurve3(points, false, 'centripetal'), n = count || 2 * points.length, places = Array.from({ length: n + 1 }, (_, i) => curve.getPoint(i / n));
+  const curve = new CatmullRomCurve3(points, false, 'centripetal'), n = count || Math.max(96, points.length - 1), places = Array.from({ length: n + 1 }, (_, i) => curve.getPoint(i / n));
   const row = SIDES + 1, position = into?.position ?? new Float32Array(3 * row * (n + 1)), normal = into?.normal ?? new Float32Array(3 * row * (n + 1)), color = into?.color ?? new Float32Array(3 * row * (n + 1)).fill(1);
   const ways = [0];
   for (let i = 1; i <= n; i++) ways.push(ways[i - 1] + places[i].distanceTo(places[i - 1]));
