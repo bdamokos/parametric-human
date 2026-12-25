@@ -842,6 +842,7 @@
     "mouth",
     "controls",
     "blood",
+    "cold",
     "pupilSize",
     "hands",
     "handForce",
@@ -981,6 +982,8 @@
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
+      "sampleShivering",
+      "shiver",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -1116,6 +1119,10 @@
       "writeVRM",
       "writeVRMA"
     ],
+    "./physiology": [
+      "cold",
+      "readCold"
+    ],
     "./crowd": [
       "bakePerson",
       "closeLevel",
@@ -1173,6 +1180,10 @@
     "./props/holds": [
       "createHold",
       "moveHold"
+    ],
+    "./solvers/shivering": [
+      "sampleShivering",
+      "shiver"
     ],
     "./solvers/blood-flow": [
       "sampleBloodFlow",

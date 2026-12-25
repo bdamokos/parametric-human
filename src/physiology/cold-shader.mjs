@@ -1,0 +1,98 @@
+// Cold skin, drawn without a picture. The goose bumps follow from the place on the
+// resting body, so each stays at its hair when the skin moves.
+//
+// Hairs stand 2 to 2.6 mm apart on arms and legs (14 to 32 follicles per cm2, Otberg
+// et al. 2004, J Invest Dermatol 122:14). The muscle at each pulls up a mound about 2 mm
+// wide and a few tenths high, with a small dip where the hair comes out.
+import { BLOOD } from '../skin/tone.mjs';
+
+const { exp } = Math;
+const f = x => Number(x).toFixed(5), v3 = list => 'vec3(' + list.map(f).join() + ')';
+const CELL = .00235, WIDE = .00112, HIGH = .00034;
+
+// What blood without oxygen absorbs on top of what BLOOD does: more red, less blue
+// (molar extinction near 610, 550 and 465 nm, S. Prahl, omlc.org/spectra/hemoglobin).
+const SPENT = [.42, .3, -.12];
+// Most blood that closed vessels take from the skin, and that then stands in it.
+const LOST = .24, POOLED = .5;
+
+/** What cold does to a colour, per channel, where it shows fully: the same sum as in the shader. */
+export const chill = (pallor, cyanosis, melanin, ends) => BLOOD.map((oxygen, k) => exp(ends * (.3 + .7 * exp(-.55 * melanin)) * (LOST * pallor * (1 - .7 * cyanosis) * oxygen - POOLED * cyanosis * (SPENT[k] + .3 * oxygen))));
+
+/** The layer for `skin.extend`. `skinCold` holds goose bumps, pallor, cyanosis and the melanin of the person. */
+export const coldLayer = uniforms => ({
+  key: 'cold', uniforms,
+  vertexHead: 'attribute vec4 skinChill; varying vec4 vSkinChill;\n',
+  vertexBody: 'vSkinChill = skinChill;\n',
+  fragmentHead: `
+varying vec4 vSkinChill; uniform float skinCold[4];
+vec2 coldRise = vec2(0.0); float coldLost = 0.0, coldTop = 0.0;
+vec3 coldChance(ivec2 cell, int k) {
+  uvec3 v = uvec3(cell, k) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return vec3(v >> 8u) / 16777215.0;
+}
+// Mounds on one side of the body. 'q' is the place there, 'qx' and 'qy' its change to the next pixels.
+void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
+  // Rows of hairs lean, and every other one is shifted, as follicles stand in life.
+  vec2 at = mat2(0.94, 0.34, -0.34, 0.94) * q / ${f(CELL)};
+  vec2 near = floor(at - 0.5);
+  for (int j = 0; j < 4; j++) {
+    vec2 cell = near + vec2(j & 1, j >> 1);
+    vec3 c = coldChance(ivec2(cell), k);
+    vec2 d = at - cell - 0.5 - 0.62 * (c.xy - 0.5);
+    float r = ${f(WIDE / CELL)} * mix(0.72, 1.0, c.z), t = dot(d, d) / (r * r);
+    // Some hairs hardly rise, and in mild cold most don't yet.
+    float own = amount * smoothstep(0.0, 0.5, amount * 1.6 - 0.75 * c.y) * mix(0.45, 1.0, c.x);
+    if (t >= 1.0) continue;
+    float side = 1.0 - t, top = side * side, pit = 0.42 * exp(-t * 22.0);
+    // The slope of (1 - t)^2 less the dip, back from the turned grid.
+    vec2 slope = own * seen * ${f(HIGH / CELL)} * d / (r * r) * (-4.0 * side + 2.0 * 22.0 * pit);
+    slope = slope * mat2(0.94, 0.34, -0.34, 0.94);
+    coldRise += vec2(dot(slope, qx), dot(slope, qy));
+    coldTop = max(coldTop, own * (top - pit));
+  }
+}
+`,
+  colour: `
+{
+  // Neighbouring pixels are compared out here, before any branch.
+  vec3 px = dFdx(vSkinPlace.xyz), py = dFdy(vSkinPlace.xyz);
+  float pixel = max(length(px), length(py)), bumps = skinCold[0] * vSkinChill.x, seen = 1.0 - smoothstep(0.00045, 0.0013, pixel);
+  if (bumps > 0.01) {
+    coldLost = bumps * (1.0 - seen);
+    if (seen > 0.0) {
+      vec3 p = vSkinPlace.xyz + 0.05 * skinSeed, side = vec3(vSkinCrease.w, vSkinPlace.w, vSkinMark.w), n = abs(side) / max(1e-6, length(side));
+      // The side that faces the skin most, and the next one where the two are close.
+      vec3 w = max(vec3(0.0), n - max(max(min(n.x, n.y), min(n.y, n.z)), min(n.x, n.z)) + 0.05);
+      w /= w.x + w.y + w.z;
+      if (w.x > 0.02) coldBumps(p.yz, px.yz, py.yz, bumps * w.x, side.x > 0.0 ? 11 : 12, seen);
+      if (w.y > 0.02) coldBumps(p.zx, px.zx, py.zx, bumps * w.y, side.y > 0.0 ? 13 : 14, seen);
+      if (w.z > 0.02) coldBumps(p.xy, px.xy, py.xy, bumps * w.z, side.z > 0.0 ? 15 : 16, seen);
+    }
+  }
+  float ends = vSkinChill.y, pale = skinCold[1], blue = skinCold[2];
+  // The whole skin pales a little. Dusk gathers at the ends and in faint patches of a few centimetres.
+  vec4 patches = skinTile(skinMarks, skinSides(${f(.045)}, skinSeed.yzx, px, py));
+  float dusk = blue * smoothstep(0.08, 0.95, ends + 0.3 * (patches.w - 0.5) * smoothstep(0.02, 0.4, ends));
+  float lost = pale * (0.3 + 0.7 * ends) * (1.0 - 0.7 * dusk);
+  diffuseColor.rgb *= exp(vSkinChill.z * (${f(LOST)} * lost * ${v3(BLOOD)} - ${f(POOLED)} * dusk * (${v3(SPENT)} + 0.3 * ${v3(BLOOD)})));
+  // Stretched over a bump, the skin holds less blood.
+  diffuseColor.rgb *= exp(0.10 * coldTop * vSkinChill.z * ${v3(BLOOD)});
+  // Cold skin is dry. Under much melanin that and the missing blood turn it ashen.
+  float ash = 0.34 * (1.0 - exp(-0.8 * skinCold[3])) * pale * (0.25 + 0.75 * ends) * (1.0 - 0.6 * vSkinChill.w);
+  float grey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.06, 1.04, 1.07) * grey, ash);
+}
+`,
+  surface: `
+{
+  // Light that spreads in the skin rounds small relief off, so half of it goes into that.
+  normal = skinTurn(-vViewPosition, normal, coldRise, faceDirection);
+  skinSmooth = skinTurn(-vViewPosition, skinSmooth, 0.75 * coldRise, faceDirection);
+  roughnessFactor = sqrt(min(1.0, roughnessFactor * roughnessFactor + 0.03 * coldLost));
+}
+`,
+});

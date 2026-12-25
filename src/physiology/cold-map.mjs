@@ -1,0 +1,60 @@
+// Where cold shows on a body: goose bumps where hairs have a muscle of their own,
+// pallor and blue at the ends of the body. The shares hang on the joints and, on the
+// head, on the map of the face, so they lie right on every build.
+import { Uint8BufferAttribute, Vector3 } from 'three';
+import { fittedPositions } from '../garment.mjs';
+import { bell, chartAt, onHead, smooth } from '../skin/chart.mjs';
+import { palmar } from '../skin/tone.mjs';
+
+const { abs, exp, hypot, max, min, round } = Math;
+export const BUMPS = 0, ENDS = 1, SEEN = 2, LIPS = 3;
+
+/** How well blood shows under this much melanin. */
+export const bloodSeen = melanin => .3 + .7 * exp(-.55 * melanin);
+
+// How strongly each part of the body raises its hairs. Palms, soles and the last
+// links of the digits have none, the face hardly any that show.
+const RAISED = [[/^lowerarm/, 1], [/^upperarm|^clavicle|^scapula/, .95], [/^thigh/, 1], [/^calf/, .75], [/^hand|metacarpal/, .16], [/^spine_03|^breast/, .5], [/^spine|^pelvis/, .4], [/^neck/, .35]];
+// How far each part cools towards the room when its vessels close.
+const COOLED = [[/_03_|_tip/, 1], [/^(thumb|index|middle|ring|pinky)_02/, .72], [/^(thumb|index|middle|ring|pinky)_01/, .46], [/^hand|metacarpal/, .22], [/^ball/, .8], [/^foot/, .3], [/^lowerarm|^calf/, .06]];
+const amount = (table, name) => table.find(([pattern]) => pattern.test(name))?.[1] ?? 0;
+
+/** Four shares of every vertex: goose bumps, ends of the body, how well blood shows, and lips. */
+export function coldShares(mesh, skeleton, melanin) {
+  const { uv, normal, skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPositions(mesh), count = points.length / 3, out = new Uint8Array(4 * count);
+  const names = skeleton.bones.map(bone => bone.name), raised = names.map(name => amount(RAISED, name)), cooled = names.map(name => amount(COOLED, name)), toMesh = mesh.bindMatrix.clone().invert();
+  const at = new Map(names.map((name, i) => [name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert().premultiply(toMesh))]));
+  const hand = names.map(name => /^(hand|thumb|index|middle|ring|pinky)_/.test(name)), foot = names.map(name => /^(foot|ball)/.test(name)), arm = names.map(name => /^lowerarm|^upperarm/.test(name));
+  const sides = Object.fromEntries(['l', 'r'].map(side => {
+    const get = name => at.get(name + '_' + side), palm = get('index_01').clone().sub(get('pinky_01')).cross(get('middle_01').clone().sub(get('hand'))).normalize();
+    // Each finger from its last joint to its tip, whose length the skin itself tells.
+    return [side, side === 'l' ? palm.negate() : palm];
+  }));
+  const n = new Vector3(), seen = bloodSeen(melanin), light = bloodSeen(palmar(melanin));
+  for (let i = 0; i < count; i++) {
+    let bumps = 0, ends = 0, lips = 0, hands = 0, feet = 0, arms = 0;
+    for (let k = 0; k < skinWeight.itemSize; k++) {
+      const w = skinWeight.getComponent(i, k), j = skinIndex.getComponent(i, k);
+      bumps += w * raised[j];
+      ends += w * cooled[j];
+      hands += w * hand[j];
+      feet += w * foot[j];
+      arms += w * arm[j];
+    }
+    n.fromBufferAttribute(normal, i).normalize();
+    const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0, side = sides[points[3 * i] > 0 ? 'l' : 'r'], inside = n.dot(side);
+    const bare = max(hands * smooth(-.1, .4, inside), feet * smooth(.3, .8, -n.y));
+    // The inner side of an arm has thinner hairs than the outer.
+    bumps *= (1 - bare) * (1 - .4 * arms * smooth(.1, .8, inside));
+    if (uv && onHead(u, v) && !(u > .75 && v > .86)) {
+      const [s, y] = chartAt(u, v), d = abs(s), ear = smooth(1.25, .7, hypot((d - .478) / .05, (y - .375) / .085)), below = smooth(.72, .84, y);
+      lips = smooth(1.25, .8, hypot(d / .076, (y - .58) / .038));
+      ends = max(.95 * ear, .8 * smooth(1.35, .3, hypot(d / .06, (y - .45) / .05)), .22 * bell(d, .13, .07) * bell(y, .45, .07), .25 * bell(d, 0, .06) * bell(y, .69, .04), .9 * lips);
+      bumps = .35 * below;
+    }
+    out.set([bumps, ends, seen + (light - seen) * max(bare, .8 * lips), lips].map(x => round(255 * max(0, min(1, x)))), 4 * i);
+  }
+  return out;
+}
+
+export const coldAttribute = shares => new Uint8BufferAttribute(shares, 4, true);

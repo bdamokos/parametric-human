@@ -846,6 +846,7 @@ export default {
     "mouth",
     "controls",
     "blood",
+    "cold",
     "pupilSize",
     "hands",
     "handForce",
@@ -985,6 +986,8 @@ export default {
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
+      "sampleShivering",
+      "shiver",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -1120,6 +1123,10 @@ export default {
       "writeVRM",
       "writeVRMA"
     ],
+    "./physiology": [
+      "cold",
+      "readCold"
+    ],
     "./crowd": [
       "bakePerson",
       "closeLevel",
@@ -1177,6 +1184,10 @@ export default {
     "./props/holds": [
       "createHold",
       "moveHold"
+    ],
+    "./solvers/shivering": [
+      "sampleShivering",
+      "shiver"
     ],
     "./solvers/blood-flow": [
       "sampleBloodFlow",
