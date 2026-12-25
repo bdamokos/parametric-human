@@ -628,23 +628,60 @@ function* build(figure, body, side, own) {
   const nearArm = (x, y, z) => { const l = local(p.set(x, y, z).sub(elbow)); return min(above.reach(...l), lower.reach(...l)); }, neck = neckOf(body);
   const arm = (q, room = .0065) => aside(q, nearArm, room), clearOf = (q, room) => aside(arm(q, room), neck, room);
   const free = (q, room) => { for (let i = 0; i < 3; i++) lift(arm(q, room), room); return q; };
-  const rings = holds.map(({ base, pull }) => free(base.clone().addScaledVector(pull, .024), .009));
-  const starts = rings.map((p, k) => free(p.clone().addScaledVector(holds[k].pull, .017), .008));
-  const spot = map.locate(crest), far = (x, y) => abs((x - y + 1.5 * columns) % columns - columns / 2);
-  const guides = [0, columns / 2].map((angle, k) => { const [turn] = map.locate(starts[k]); return guide(starts[k], angle, far(turn, angle) / (far(turn, angle) + far(spot[0], angle) + 1e-6)); });
-  const open = { ...map, ceiling: () => 9 };
-  // Behind, the strap runs down across the shoulder blade and never slips
-  // over the shoulder of the arm it carries.
-  const nape = body.joint('neck_01'), joint = body.joint('upperarm_' + (side > 0 ? 'l' : 'r')).sub(nape), fence = q => {
-    clearOf(q, .009);
-    p.subVectors(q, nape);
-    const out = side * p.dot(body.left) + .05, high = p.dot(body.up) + .024 - .055 * max(0, 1 - out / .1) ** 2 + .36 * out, ahead = p.dot(body.front) - joint.dot(body.front) + .03;
-    if (out > 0 && high > 0) q.addScaledVector(body.up, -high);
-    if (out > .09 && ahead > 0 && high > -.25) q.addScaledVector(body.front, -ahead * min(1, (high + .25) / .08));
-  };
   const over = lift(clearOf(crest.clone(), .014), .003);
-  const chestPath = trace(map, [starts[0], guides[0], over], { count: 40, guides: [1], fence: q => clearOf(q, .009), pull: 260 });
-  const backPath = trace(map, [over, guides[1], starts[1]], { count: 52, guides: [1], fence, pull: 1000 });
+  // Behind, the strap is a taut string. Seen from the back it runs straight from
+  // the shoulder to the ring; over the back it lies on the clothes, and where
+  // they fall away it goes on along the tangent.
+  const onTrunk = q => { map.locate(q, at); return at[2] < map.read(at[0], at[1]) + .0025 || neck(q.x, q.y, q.z) < .006; };
+  const onArm = q => { const l = local(p.subVectors(q, elbow)); return min(above.reach(...l), lower.reach(...l)) < .0065; };
+  // Heights over places in order, pulled tight over the highest of them.
+  const tighten = (places, heights) => {
+    const kept = [], line = [];
+    heights.forEach((h, i) => {
+      while (kept.length > 1) {
+        const [a, b] = kept.slice(-2);
+        if ((heights[b] - heights[a]) * (places[i] - places[a]) > (h - heights[a]) * (places[b] - places[a])) break;
+        kept.pop();
+      }
+      kept.push(i);
+    });
+    for (let k = 1; k < kept.length; k++) for (let a = kept[k - 1], b = kept[k], i = a; i < b; i++) line.push(mix(heights[a], heights[b], (places[i] - places[a]) / (places[b] - places[a])));
+    return [...line, heights.at(-1)];
+  };
+  let leaves = 0;
+  const taut = (from, to, count = 90) => {
+    const chord = to.clone().sub(from), long = chord.length(), beside = chord.divideScalar(long).clone().cross(body.front).normalize(), high = chord.clone().cross(beside).normalize(), q = point();
+    if (high.dot(body.front) > 0) high.negate();
+    const top = (inside, i, across) => {
+      const set = h => q.copy(from).addScaledVector(chord, i / count * long).addScaledVector(beside, across * webbing.half).addScaledVector(high, h);
+      let h = .24;
+      while (h > -.02 && !inside(set(h))) h -= .006;
+      if (h <= -.02) return -1;
+      let clear = h + .006;
+      for (let k = 0; k < 4; k++) { const half = (h + clear) / 2; if (inside(set(half))) h = half; else clear = half; }
+      return clear;
+    };
+    const every = Array.from({ length: count + 1 }, (_, i) => i), inner = f => every.map(i => (i % count ? f(i) : 0));
+    const trunk = inner(i => max(top(onTrunk, i, 0), (top(onTrunk, i, 1) + top(onTrunk, i, -1)) / 2)), sleeve = inner(i => (i < count / 2 ? -1 : max(...[-1, 0, 1].map(k => top(onArm, i, k)))));
+    const line = tighten(every, every.map(i => max(trunk[i], sleeve[i])));
+    // Webbing gives a little and settles into the shallow hollows of the back.
+    leaves = max(1, ...every.filter(i => i < count && trunk[i] >= sleeve[i] && line[i] - trunk[i] < .001));
+    for (let i = 1; i < leaves; i++) line[i] = min(line[i], max(trunk[i], 0));
+    for (let turn = 0; turn < 30; turn++) for (let i = 1 + turn % 2; i < leaves; i += 2) line[i] = max((line[i - 1] + line[i + 1]) / 2, trunk[i] - .0008);
+    return line.map((h, i) => from.clone().addScaledVector(chord, i / count * long).addScaledVector(high, h));
+  };
+  const ringOf = ({ base, pull }) => free(base.clone().addScaledVector(pull, .024), .009), startOf = hold => free(ringOf(hold).addScaledVector(hold.pull, .017), .008);
+  let backPath;
+  // The webbing on the corner points the way the strap pulls.
+  for (let turn = 0; turn < 3; turn++) {
+    backPath = taut(over, startOf(holds[1]));
+    if (turn < 2) holds[1].pull.copy(backPath.at(-9)).sub(backPath.at(-1)).normalize();
+  }
+  yield;
+  const starts = [startOf(holds[0]), backPath.at(-1)];
+  const spot = map.locate(crest), far = (x, y) => abs((x - y + 1.5 * columns) % columns - columns / 2), [turned] = map.locate(starts[0]);
+  const ahead = guide(starts[0], 0, far(turned, 0) / (far(turned, 0) + far(spot[0], 0) + 1e-6)), open = { ...map, ceiling: () => 9 };
+  const chestPath = trace(map, [starts[0], ahead, over], { count: 40, guides: [1], fence: q => clearOf(q, .009), pull: 260 });
   const path = [...chestPath, ...backPath.slice(1)], bend = chestPath.length - 1;
   // One round bend over the shoulder.
   for (let pass = 0; pass < 14; pass++) {
@@ -652,7 +689,19 @@ function* build(figure, body, side, own) {
     for (let i = bend - 9; i <= bend + 9; i++) lift(clearOf(path[i].lerp(old[i - 1].clone().add(old[i + 1]).multiplyScalar(.5), .6), .009), .0025);
   }
   yield;
-  const strap = lay(open, path, { count: 110, start: axes.n, end: holds[1].faces[0].n, ...webbing, lift: .003 });
+  const strap = lay(open, path, { count: 110, start: axes.n, ...webbing, lift: .0025 });
+  // The band turns towards the ring over all of its free length.
+  const from = backPath[leaves], last = strap.length - 1, buckle = holds[1].faces[0].n;
+  let away = last;
+  for (let i = last; i > last / 2; i--) if (strap[i].p.distanceTo(from) < strap[away].p.distanceTo(from)) away = i;
+  away = min(away, last - 8);
+  const first = strap[away].out.clone();
+  for (let i = away; i <= last; i++) {
+    const f = strap[i];
+    f.out.copy(first).lerp(buckle, .5 * smooth((i - away) / (last - away)));
+    f.out.addScaledVector(f.along, -f.out.dot(f.along)).normalize();
+    f.across.copy(f.along).cross(f.out);
+  }
   // What the arm pushes aside goes over into the rest of the strap.
   const settled = (frames, halfOf, room, rounds = 4) => {
     const q = point(), was = point(), longest = list => list.reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a));
@@ -673,6 +722,16 @@ function* build(figure, body, side, own) {
   };
   // Near the neck there is room for the wider pad.
   settled(strap, f => (f.p.distanceTo(crest) < .13 ? padding.half : f.half), .004);
+  // Making room has bent the free length. Pull it straight again, outwards only.
+  const loose = strap.slice(away - 10), start = loose[0].p.clone(), chord = loose.at(-1).p.clone().sub(start).normalize(), high = first.clone().addScaledVector(chord, -first.dot(chord)).normalize(), beside = chord.clone().cross(high);
+  const [along, up, aslant] = [chord, high, beside].map(axis => loose.map(f => f.p.clone().sub(start).dot(axis))), tight = tighten(along, up);
+  for (let turn = 0; turn < 20; turn++) for (let i = 1 + turn % 2; i < loose.length - 1; i += 2) aslant[i] = (aslant[i - 1] + aslant[i + 1]) / 2;
+  loose.forEach((f, i) => f.p.copy(start).addScaledVector(chord, along[i]).addScaledVector(high, tight[i]).addScaledVector(beside, aslant[i]));
+  loose.forEach((f, i) => {
+    f.along.copy(loose[min(i + 1, loose.length - 1)].p).sub(loose[max(i - 1, 0)].p).normalize();
+    f.out.addScaledVector(f.along, -f.out.dot(f.along)).normalize();
+    f.across.copy(f.along).cross(f.out);
+  });
   const long = strap.reduce((sum, f, i) => sum + (i ? f.p.distanceTo(strap[i - 1].p) : 0), 0);
   shapes.strap.push(ribbon(strap, 4));
   // The end comes back through the ring and closes on itself.
