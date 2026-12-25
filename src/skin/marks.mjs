@@ -224,7 +224,7 @@ const KINDS = {
   // Skin that has thickened where a tool, a bar or a pen rubs every day: a low
   // cushion of dead skin without an edge, yellowish and worn smooth, so that it
   // shines a little. Its lines have faded. On a dark palm it is yellow-brown.
-  callus: { size: 11, at: ['below_middle_finger', 'below_ring_finger', 'below_index_finger', 'pen_rest'], make: ({ size, strength, seed, skin }) => {
+  callus: { size: 11, at: ['below_middle_finger', 'below_ring_finger', 'below_index_finger', 'middle_finger_pen_rest'], make: ({ size, strength, seed, skin }) => {
     const dark = skin.melanin / (1 + skin.melanin), tall = min(.85, .07 * size) * (.8 + .4 * random(seed)());
     return { reach: 1.05 * size, paint(x, y, out) {
       const r = hypot(x, 1.25 * y) / (.5 * size) + .13 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), core = strength * smooth(1.45, .15, r), top = strength * smooth(1, .1, r);

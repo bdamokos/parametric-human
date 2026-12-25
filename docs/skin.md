@@ -142,7 +142,7 @@ In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `u
 - Arm: `shoulder`, `upper_arm`, `elbow`, `elbow_fold`, `forearm`, `inner_forearm`, `wrist`, `inner_wrist`
 - Hand: `back_of_hand`, `palm`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `pinky_finger`
 - Joints of the hand: `index_finger_middle_joint`, `index_finger_end_joint` and the same for the other fingers, `thumb_end_joint`, `thumb_base`
-- Inside of the hand: `below_index_finger` on the palm, `index_finger_inside` and `index_finger_middle_inside` on the first two links, the same for the other fingers, `thumb_inside`, and `pen_rest` on the middle finger
+- Inside of the hand: `below_index_finger` on the palm, `index_finger_inside` and `index_finger_middle_inside` on the first two links, the same for the other fingers, `thumb_inside`, and `middle_finger_pen_rest` on the middle finger
 - Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `foot`
 
 ### Conditions

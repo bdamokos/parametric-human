@@ -86,7 +86,7 @@ for (const name of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
   LIMB[name + '_root'] = name === 'thumb' ? { thumb_base: [.04, 0] } : { ['below_' + digit]: [.1, 180] };
 }
 // Where a pen lies on the middle finger.
-LIMB.middle.pen_rest = [2.2, 62];
+LIMB.middle.middle_finger_pen_rest = [2.2, 62];
 
 const PLACES = {};
 for (const [name, at] of Object.entries(ONE)) PLACES[name] = surface => face(surface)(at);

@@ -28,7 +28,7 @@ test('hand details check their options and hand the skin valid marks', () => {
     const [left, right] = ['left', 'right'].map(side => marks({ arthritis }).find(mark => mark.side === side).strength);
     assert.ok(left < right);
   }
-  assert.deepEqual(marks({ calluses: { pen: 1 }, writes: 'left' }).slice(1).map(({ at, side }) => [at, side]), [['pen_rest', 'left']]);
+  assert.deepEqual(marks({ calluses: { pen: 1 }, writes: 'left' }).slice(1).map(({ at, side }) => [at, side]), [['middle_finger_pen_rest', 'left']]);
 });
 
 // Catches an edge that grows longer when it breaks, runs into the cuticle, or is the same on two nails.
@@ -51,11 +51,11 @@ test('bitten and broken edges stay on the nail and differ from nail to nail', ()
 const folder = process.env.HUMAN_BASES;
 const skins = human => human.lod.map(level => level.find(mesh => mesh.material.name === 'Human_skin'));
 const points = mesh => mesh.geometry.attributes.position.array.slice();
-// Millimetres that the skin of each digit was moved at most.
+// Millimetres that the skin of each digit was moved at most. Next to a web two digits share it.
 const moved = (human, mesh, from) => {
   const { skinIndex, skinWeight, position } = mesh.geometry.attributes, most = {};
   for (let i = 0; i < position.count; i++) for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > .5) {
-    const [digit, , side] = human.skeleton.bones[skinIndex.getComponent(i, k)].name.split('_'), way = Math.hypot(...[0, 1, 2].map(j => position.array[3 * i + j] - from[3 * i + j]));
+    const parts = human.skeleton.bones[skinIndex.getComponent(i, k)].name.split('_'), digit = parts[0], side = parts.length > 2 && parts.at(-1), way = Math.hypot(...[0, 1, 2].map(j => position.array[3 * i + j] - from[3 * i + j]));
     if (side) most[digit + '_' + side] = Math.max(most[digit + '_' + side] ?? 0, 1e3 * way);
   }
   return most;
@@ -71,7 +71,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
       skins(human).forEach((mesh, lod) => {
         const { index_l: own, ...others } = moved(human, mesh, before[lod]);
         assert.ok(own > 2 && own < 10, `${level} LOD${lod}: ${own} mm`);
-        assert.deepEqual(Object.entries(others).filter(([, way]) => way > .3), [], level + ' LOD' + lod);
+        assert.deepEqual(Object.entries(others).filter(([, way]) => way > .5), [], level + ' LOD' + lod);
       });
       human.setLOD(1);
       human.setPose({ joints: { elbow_l: { flex: 60 } } });

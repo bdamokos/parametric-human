@@ -92,7 +92,7 @@ function callusMarks({ palm, fingers, pen }, writes, seed) {
       }
     }
     if (fingers) marks.push(mark('callus', 'thumb_inside', side, 9, .7 * fingers * busy, 7 + s, { shift: off(1) }));
-    if (pen && side === writes) marks.push(mark('callus', 'pen_rest', side, 8.5, pen, floor(1e6 * random()), { turn: 90 }));
+    if (pen && side === writes) marks.push(mark('callus', 'middle_finger_pen_rest', side, 8.5, pen, floor(1e6 * random()), { turn: 90 }));
   });
   return marks;
 }
