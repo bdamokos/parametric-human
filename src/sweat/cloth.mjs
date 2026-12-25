@@ -14,7 +14,7 @@ import { smooth } from '../skin/chart.mjs';
 import { ZONES } from '../skin/zones.mjs';
 import { wetShader } from './cloth-shader.mjs';
 
-const { abs, hypot, max, min, round } = Math, PULL = ZONES.length, NEAR = PULL + 1;
+const { abs, hypot, max, min, round, sin } = Math, PULL = ZONES.length, NEAR = PULL + 1;
 
 // What water does to a cloth: how readily it takes it up, how much further than by
 // the film alone it darkens, how much shows through, how rough it is when wet, and
@@ -56,7 +56,7 @@ export function arrivals(at, seed = 0) {
     const onArm = smooth(.02, .09, down) * smooth(-.01, .03, ax - side.shoulder.x + .012 + .1 * max(0, y - side.shoulder.y)) * smooth(.14, .1, off), trunk = 1.25 * onArm;
     // Below the waistband only a hand's width at the back gets wet, never the front.
     // A shirt that hangs over it stays dry at the hem.
-    const low = hangs ? 1.1 * smooth(.26, .2, ax) * smooth(.1 - .04 * back, -.05, y) : 2.5 * smooth(.26, .2, ax) * max(smooth(.075, .05, y) * smooth(-.05, -.015, z - throat.z), smooth(.005, -.045, y));
+    const low = hangs ? 1.1 * smooth(.26, .2, ax) * smooth(.1 - .04 * back, -.05, y + .045 * sin(23 * x + 9 * z + 2 * lean[3] / .014) + .025 * sin(47 * x + 1)) : 2.5 * smooth(.26, .2, ax) * max(smooth(.075, .05, y) * smooth(-.05, -.015, z - throat.z), smooth(.005, -.045, y));
     out.fill(9);
     out[2] = max(0, hypot(x, .9 * (y - .51), z - throat.z - .012) - .066) / (.075 + .03 * back);
     // One field from the collar down the breastbone. The belly comes last, below its tip.
@@ -124,7 +124,7 @@ export function wetCloth(figure) {
       material.needsUpdate = true;
     });
     // A coat gets wet late, through what is worn beneath it.
-    const through = spread => level(take * (slot === 'outerwear' ? max(0, 1.6 * spread - .75) : spread));
+    const through = spread => level(take * (slot === 'outerwear' ? max(0, 1.25 * spread - .7) : spread));
     return (spread, reached) => {
       for (let zone = 0; zone < levels.length; zone++) {
         levels[zone] = through(spread[zone]);

@@ -176,7 +176,8 @@ export const sweatLayer = uniforms => ({
 `,
   light: `
 #ifdef USE_CLEARCOAT
-  material.clearcoat = sweatCoat; material.clearcoatRoughness = clamp(sweatRough, 0.07, 1.0); material.clearcoatF0 = vec3(0.0201);
+  material.clearcoat = sweatCoat; material.clearcoatRoughness = clamp(sweatRough, 0.07, 1.0); // A bead also gathers what enters it and sends a part back from its far side.
+  material.clearcoatF0 = vec3(mix(0.0201, 0.05, dropCover));
 #endif
 `,
   // The clear coat of the material becomes the water. Without a trace of it three.js leaves it out.

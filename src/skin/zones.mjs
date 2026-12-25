@@ -23,18 +23,19 @@ export { FLUSH_REGIONS };
 // On the face: the forehead with the scalp, and what differs from place to place.
 // Beads stand on the forehead, the upper lip and beside the nose, few on the chin
 // (Smith and Havenith 2011).
-function onFace(s, y, out) {
+// `below` is how far a place belongs to the neck.
+function onFace(s, y, below, out) {
   const d = abs(s), front = smooth(.33, .27, y) * smooth(.3, .22, d), scalp = max(smooth(.1, .05, y), smooth(.27, .34, d) * smooth(.36, .28, y));
   const lids = smooth(1.2, .8, hypot((d - .111) / .046, (y - .342) / .034)), lips = smooth(1.15, .85, hypot(d / .076, (y - .58) / .04));
-  const ear = smooth(1.25, .85, hypot((d - .478) / .05, (y - .375) / .085)), below = smooth(.72, .82, y);
+  const ear = smooth(1.25, .85, hypot((d - .478) / .05, (y - .375) / .085));
   const upperLip = smooth(.085, .06, d) * bell(y, .52, .026), nose = smooth(1.2, .7, hypot(d / .056, (y - .43) / .09)), temple = bell(d, .24, .05) * bell(y, .3, .1);
-  out[0] = max(front, scalp);
-  out[2] = (1 - out[0]) * below;
+  out[0] = max(front, scalp) * (1 - below);
+  out[2] = below;
   out[1] = 1 - out[0] - out[2];
   out[OUTPUT] = (1 - lids * .75) * (1 - lips) * (1 - .8 * ear) * min(1, .54 + .42 * front + .2 * scalp + .5 * upperLip + .3 * nose + .3 * temple + .14 * bell(d, .1, .05) * bell(y, .42, .05) - .1 * bell(d, 0, .07) * bell(y, .69, .05));
-  out[GATHER] = min(1, .3 + .7 * temple + .5 * smooth(.14, .22, d) * smooth(.3, .45, y) + .35 * front * smooth(.05, .16, d) + .4 * below) * (1 - lids) * (1 - lips) * (1 - .8 * upperLip) * (1 - ear);
+  out[GATHER] = min(1, .3 + .7 * temple + .5 * smooth(.14, .22, d) * smooth(.3, .45, y) + .35 * front * smooth(.05, .16, d)) * (1 - lids) * (1 - lips) * (1 - .8 * upperLip) * (1 - ear);
   // The nose, the forehead and the tops of the cheeks burn first.
-  out[SUN] = min(1, .62 + .4 * nose + .22 * front + .3 * bell(d, .13, .06) * bell(y, .42, .06)) * (1 - .55 * lids) * (1 - .6 * below) * (1 - .5 * lips);
+  out[SUN] = min(1, .62 + .4 * nose + .22 * front + .3 * bell(d, .13, .06) * bell(y, .42, .06)) * (1 - .55 * lids) * (1 - .5 * lips);
 }
 
 /**
@@ -45,7 +46,7 @@ export function bodyZones(mesh, skeleton) {
   const { uv, normal, skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPositions(mesh), count = points.length / 3;
   const toMesh = mesh.bindMatrix.clone().invert(), names = skeleton.bones.map(bone => bone.name), at = new Map(names.map((name, i) =>
     [name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert().premultiply(toMesh))]));
-  const neck = at.get('neck_01'), pelvis = at.get('pelvis'), tall = neck.y - pelvis.y, unit = tall / .5;
+  const neck = at.get('neck_01'), head = at.get('head'), pelvis = at.get('pelvis'), tall = neck.y - pelvis.y, unit = tall / .5;
   const sort = names.map(name => /^(hand|\w+_metacarpal|(thumb|index|middle|ring|pinky)_)/.test(name) ? 3 : /^(upperarm|lowerarm)/.test(name) ? 2 : /^(foot|ball)/.test(name) ? 5
     : /^(thigh|calf)/.test(name) ? 4 : /^(head|eye|jaw)/.test(name) ? 0 : /^neck/.test(name) ? 1 : 6);
   const sides = Object.fromEntries(['l', 'r'].map(side => {
@@ -62,28 +63,35 @@ export function bodyZones(mesh, skeleton) {
     n.fromBufferAttribute(normal, i).normalize();
     for (let j = 0; j < skinWeight.itemSize; j++) part[sort[skinIndex.getComponent(i, j)]] += skinWeight.getComponent(i, j);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0, side = sides[p.x > 0 ? 'l' : 'r'], arm = part[2] + part[3], leg = part[4] + part[5];
+    // The neck ends at a line from under the chin past the lobes of the ears to the hair of the nape.
+    const below = smooth(.018, -.018, (p.y - head.y + .52 * (p.z - neck.z)) / unit + .013), front = smooth(-.3, .3, n.z);
+    const neckOut = .62 + .2 * (1 - front), neckSun = sun(p, 0, 0) * (.72 + .28 * smooth(-.2, .8, n.y));
     if (part[0] + part[1] > .5 && uv && onHead(u, v)) {
       // The lining of the mouth neither sweats nor burns.
-      if (!(u > .75 && v > .86)) onFace(...chartAt(u, v), out);
+      if (!(u > .75 && v > .86)) {
+        onFace(...chartAt(u, v), below, out);
+        for (const [field, value] of [[OUTPUT, neckOut], [GATHER, .8], [SUN, neckSun]]) out[field] += below * (value - out[field]);
+      }
     } else {
-      const t = (p.y - pelvis.y) / tall, x = abs(p.x) / unit, front = smooth(-.3, .3, n.z), high = smooth(.46, .6, t), throat = max(smooth(.94, 1.04, t - .5 * (p.z - neck.z) / tall * front), part[0] + part[1] > .6 ? 1 : 0) * (1 - arm);
+      const t = (p.y - pelvis.y) / tall, x = abs(p.x) / unit, high = smooth(.46, .6, t), throat = max(smooth(.94, 1.04, t - .5 * (p.z - neck.z) / tall * front), part[0] + part[1] > .6 ? 1 : 0) * (1 - arm);
       // Down the arm in lengths of the upper arm. Its top belongs to the trunk.
       const down = q.copy(p).sub(side.shoulder).dot(side.way) / side.long, limb = max(smooth(.02, .3, down) * arm, part[3]), pit = smooth(1.35, .45, q.copy(p).sub(side.pit).length() / (.062 * unit)) * smooth(.25, -.2, n.y) * (1 - throat);
       out[7] = pit;
       out[8] = (1 - pit) * limb;
       out[9] = (1 - pit - out[8]) * min(1, smooth(.25, .75, leg) + smooth(.02, -.08, t));
       const trunk = max(0, 1 - pit - out[8] - out[9]);
-      out[2] = trunk * throat;
-      const body = trunk - out[2];
+      out[1] = trunk * throat * (1 - below);
+      out[2] = trunk * throat * below;
+      const body = trunk * (1 - throat);
       out[3] = body * front * high;
       out[4] = body * front * (1 - high);
       out[5] = body * (1 - front) * high;
       out[6] = body * (1 - front) * (1 - high);
       const middle = bell(x, 0, .085), palm = part[3] * smooth(-.1, .4, n.dot(side.palm)), sole = part[5] * smooth(.35, .8, -n.y);
       // More over the spine and the breastbone than out at the sides, less over the breasts.
-      out[OUTPUT] = min(1, out[2] * (.62 + .2 * (1 - front)) + out[3] * (.42 + .4 * middle + .15 * smooth(.85, .95, t)) + out[4] * (.45 + .25 * middle) + out[5] * (.42 + .5 * middle) + out[6] * (.45 + .45 * middle)
+      out[OUTPUT] = min(1, out[1] * .54 + out[2] * neckOut + out[3] * (.42 + .4 * middle + .15 * smooth(.85, .95, t)) + out[4] * (.45 + .25 * middle) + out[5] * (.42 + .5 * middle) + out[6] * (.45 + .45 * middle)
         + out[7] * .85 + out[8] * (.55 - .15 * part[3] - .3 * palm) + out[9] * (.5 - .15 * part[5] - .25 * sole));
-      out[GATHER] = min(1, out[2] * .8 + out[3] * (.3 + .7 * bell(x, 0, .035)) + out[4] * (.25 + .35 * middle) + (out[5] + out[6]) * (.25 + .75 * bell(x, 0, .035)) + out[7] * .4 + out[8] * .3 * (1 - part[3]) + out[9] * .3 * (1 - part[5]));
+      out[GATHER] = min(1, out[1] * .4 + out[2] * .8 + out[3] * (.3 + .7 * bell(x, 0, .035)) + out[4] * (.25 + .35 * middle) + (out[5] + out[6]) * (.25 + .75 * bell(x, 0, .035)) + out[7] * .4 + out[8] * .3 * (1 - part[3]) + out[9] * .3 * (1 - part[5]));
       out[SUN] = sun(p, arm, palm) * (.72 + .28 * smooth(-.2, .8, n.y));
       out[ARM] = smooth(.3, .7, limb);
     }
