@@ -175,13 +175,13 @@ function outermost(list, c, d, reach) {
 }
 
 // How high points stand above `p` along `n` within `reach` beside it, for
-// those up to 3 cm away from it.
+// those from 3 cm below it to 5 cm above it.
 function above(list, p, n, reach) {
   let high = -.03;
   const x = V();
   for (const q of list) {
     const along = x.subVectors(q.p, p).dot(n);
-    if (along > high && along < .03 && x.lengthSq() - along * along < reach * reach) high = along;
+    if (along > high && along < .05 && x.lengthSq() - along * along < reach * reach) high = along;
   }
   return high;
 }
@@ -291,7 +291,7 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   keep(Array.from({ length: count + 1 }, (_, i) => { const { p, n } = around(2 * Math.PI * i / count); return { p, n, bones: clothes.bones(p) }; }));
   // A row of stitches along places on a cloth, and from afar one thin line.
   const stitch = list => {
-    const line = new CatmullRomCurve3(list.map(({ p }) => p)), long = line.getLength(), pitch = detail.close ? .0046 : Math.min(.02, long / 3), size = Math.max(1, Math.round(long / pitch)), dash = detail.close ? .7 : 1, points = [], wide = .0006;
+    const line = new CatmullRomCurve3(list.map(({ p }) => p)), long = line.getLength(), pitch = detail.close ? .0046 : Math.min(.02, long / 3), size = Math.max(1, Math.round(long / pitch)), dash = detail.close ? .7 : 1, points = [], wide = detail.close ? .0006 : .0009;
     for (let i = 0; i < size; i++) {
       const a = line.getPointAt(i / size), c = line.getPointAt((i + dash) / size), { n } = list[Math.round((i + .5) / size * (list.length - 1))], side = c.clone().sub(a).cross(n).setLength(wide), [l, r, m, L, R, M] = [a, c].flatMap(p => [p.clone().sub(side), p.clone().add(side), p.clone().addScaledVector(n, wide)]);
       points.push(l, m, M, l, M, L, m, r, R, m, R, M);
@@ -327,7 +327,7 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
     });
     b.put('fabric', cloth(rows, .0011));
   };
-  const pleat = (x, t, pleats) => { const w = pleats * x + .5 * Math.sin(2 * Math.PI * t + vary(1)) + .35 * Math.sin(4 * Math.PI * t + 3 * x + vary(2)); return .0012 + (1 - x ** 6) * (.0026 * Math.abs(Math.cos(Math.PI * w / 2)) ** 1.6 + .0010 * Math.cos(5.3 * w + vary(3))); };
+  const pleat = (x, t, pleats) => { const w = (detail.close ? 1 : .5) * pleats * x + .5 * Math.sin(2 * Math.PI * t + vary(1)) + .35 * Math.sin(4 * Math.PI * t + 3 * x + vary(2)); return .0012 + (1 - x ** 6) * (.0026 * Math.abs(Math.cos(Math.PI * w / 2)) ** 1.6 + .0010 * Math.cos(5.3 * w + vary(3))); };
   const arc = (from, to, size, half = tall) => Array.from({ length: size + 1 }, (_, i) => { const angle = lerp(from, to, i / size) * deg, { p, n } = around(angle); return { p, n, shape: [-1, -.5, 0, .5, 1].map(e => around(angle, e * half).p.sub(p).dot(n)) }; });
   if (soft) drape(arc(180, -180, count), tall, { pleats: 4, layer: .0025 });
   else {
@@ -376,8 +376,8 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
 
   // The cloth as it is drawn, flattened out: metres across from its middle and
   // up from the belt.
-  const fine = refine(grid, detail.close ? 4 : 2), out = waysOf(fine), lack = flip(bridge(flip(bridge(fine.map((row, i) => row.map((p, j) => Math.max(0, above(suit, p, out[i][j], .009) + .002))), 2)), 2));
-  fine.forEach((row, i) => row.forEach((p, j) => p.addScaledVector(out[i][j], i ? lack[i][j] : 0)));
+  const fine = refine(grid, detail.close ? 5 : 2), out = waysOf(fine), lack = flip(bridge(flip(bridge(fine.map((row, i) => row.map((p, j) => Math.max(0, above(suit, p, out[i][j], .009) + .002))), 2)), 2));
+  fine.forEach((row, i) => row.forEach((p, j) => p.addScaledVector(out[i][j], lack[i][j] * smoothstep(i / fine.length, 0, .06) * (1 - (2 * j / (row.length - 1) - 1) ** 8))));
   const flat = waysOf(fine), top = fine.length - 1, side = fine[0].length - 1, mid = side / 2, up = [0], over = fine.map(row => { const x = [0]; for (let j = 1; j <= side; j++) x.push(x[j - 1] + row[j].distanceTo(row[j - 1])); return x.map(d => x[mid] - d); });
   for (let i = 1; i <= top; i++) up.push(up[i - 1] + fine[i][mid].distanceTo(fine[i - 1][mid]));
   const knee = over.reduce((most, row, i) => row[0] > over[most][0] ? i : most, 0), collar = over[top][0], tallest = up[top], folds = [];
@@ -387,13 +387,13 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
     for (let i = knee + 1; i <= top; i++) rise[i][j] = rise[i - 1][j] + fine[i][j].distanceTo(fine[i - 1][j]);
     for (let i = knee - 1; i >= 0; i--) rise[i][j] = rise[i + 1][j] - fine[i][j].distanceTo(fine[i + 1][j]);
   }
-  const fold = (x, y, angle, long, deep, wide = .0046, curve = 0) => { const n = 5 * folds.length + 7; folds.push({ x: x + .004 * vary(n), y: y + .004 * vary(n + 1), angle: (angle + 6 * vary(n + 2)) * deg, long: long * (1 + .3 * vary(n + 3)), deep: (soft ? .6 : 1) * deep * (1 + .35 * vary(n + 4)), wide, curve }); };
+  const fold = (x, y, angle, long, deep, wide = .0040, curve = 0) => { const n = 5 * folds.length + 7; folds.push({ x: x + .004 * vary(n), y: y + .004 * vary(n + 1), angle: (angle + 6 * vary(n + 2)) * deg, long: long * (1 + .3 * vary(n + 3)), deep: (soft || !detail.close ? .6 : 1) * deep * (1 + .35 * vary(n + 4)), wide, curve }); };
   // The load pulls creases into the cloth where the straps, the thighs and the
   // belt hold it. Below the bottom and across the small of the back it is slack.
   for (const k of [1, -1]) {
     const inward = angle => k > 0 ? 180 - angle : angle;
     [-22, -36, -50, -64, -79].forEach((angle, i) => fold(k * (collar - .040), rise[top][over[top].findIndex(d => d <= collar - .040)] - .026 - .004 * i, inward(angle), [.09, .15, .20, .18, .13][i], .0044));
-    [40, 24, 8, -8, -24].forEach((angle, i) => fold(k * (over[knee][0] - .004), up[knee] + .017 * (2 - i), inward(angle), [.17, .16, .15, .13, .10][i], .0044));
+    [40, 24, 8, -8, -24].forEach((angle, i) => fold(k * (over[knee][0] - .004), up[knee] + .017 * (2 - i), inward(angle), [.17, .16, .15, .12, .09][i], [.0044, .0044, .0040, .0032, .0024][i]));
   }
   for (let x = -over[0][0] + .012; x < over[0][0]; x += .0135) fold(x, rise[0][over[0].findIndex(d => d <= x)] - .002, 90 - 120 * x, .055, .0026, .0030);
   for (const [i, high] of [.17, .215, .26].entries()) fold(-.075, high * tallest, 0, .17, .0034, .0050, i % 2 ? -2.6 : -3.4);
@@ -409,7 +409,7 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   const rim = (inset, from = 0, to = 1) => [1, -1].map(k => Array.from({ length: top + 1 }, (_, i) => { const h = lerp(from, to, i / top); return spot(k * (1 - inset / reach(h)), h); }));
   // A thin binding on the sides and a slim roll below the nape.
   if (!soft) {
-    for (const edge of rim(.0035, .03)) strip('fabric', edge.filter((_, i) => i % 3 === top % 3), .0050, .0011, { sides: 6 });
+    for (const edge of rim(.0035, .03)) strip('fabric', edge.filter((_, i) => i % 4 === 0 || i === top), .0050, .0011, { sides: 6 });
     for (const edge of rim(.0125, .05, .97)) stitch(edge);
     for (const x of [-.52, .52]) stitch(Array.from({ length: top + 1 }, (_, i) => spot(x, lerp(.10, .94, i / top))));
     const hem = Array.from({ length: columns + 1 }, (_, j) => spot(1 - 2 * j / columns, upTo(tallest - .008)));
@@ -456,7 +456,7 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
     });
     for (let pass = 0; pass < 6; pass++) ways = ways.map((n, i) => sewn(i) ? n : n.clone().add(ways[Math.max(0, i - 1)]).add(ways[Math.min(last, i + 1)]).normalize());
     // From edge to edge it bends down onto the clothes, and over the panel and
-    // the sleeves of the baby.
+    // the sleeves of the baby. Narrow webbing stays flat.
     const shapes = all.map((p, i) => {
       const across = all[Math.min(last, i + 1)].clone().sub(all[Math.max(0, i - 1)]).cross(ways[i]).normalize();
       return [-1, -.5, 0, .5, 1].map(e => {
@@ -466,7 +466,7 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
         return Math.max(worn, sewn(i) ? clamp(high, -.012, .006) : clamp(high + WORN, 0, .018));
       });
     });
-    const even = bridge(shapes, 3);
+    const even = bridge(half < .02 ? shapes.map(row => row.map(() => Math.max(...row))) : shapes, 3);
     return all.map((p, i) => ({ p, n: ways[i], shape: even[i], bones: blend(held, clothes.bones(p, i - first >= ribs * size), share(i)) }));
   };
   const cross = {};
@@ -488,7 +488,8 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
     // A stitched box holds the strap on the panel.
     const across = i => [-.8, -.4, 0, .4, .8].map(x => place(x)[i]);
     stitch(across(1)); stitch(across(4));
-    strip('webbing', webbing, .0125, .0009);
+    const tab = strip('webbing', webbing, .0125, .0009);
+    for (const i of [-3, -5]) stitch([-.75, 0, .75].map(x => tab(x).at(i)));
     cross[k] = long.at(-6);
     const m = Math.round(webbing.length * .74), here = webbing[m];
     buckle(here, webbing[m - 1].p.clone().sub(here.p), .85);
