@@ -82,9 +82,8 @@ export function* nailEdges(body, seats) {
 // Shape the skin as it is drawn to its nails: level under the plate, and a soft
 // round lip that lies on the plate, highest at the cuticle and gone at the
 // corners of the free edge. A nail whose joint carries more skin than its own
-// digit brings `own`, which lists the vertices of that digit, and a bed whose skin
-// has to move further than that of a finger says how far it can `give`. With `even`,
-// the skin so far round the nail loses the rucks of a nail that a body has modelled in it.
+// digit brings `own`, which lists the vertices of that digit. A bed with `onto` first
+// lays them on a round surface of its own, and `uneven` tells where that needs smoothing.
 export function* seatNails(mesh, nails) {
   if (!nails) return;
   const { index, attributes: { position, normal, skinIndex, skinWeight } } = mesh.geometry, joints = plain(skinIndex), weights = plain(skinWeight), step = skinIndex.itemSize, corners = plain(index), points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
@@ -147,11 +146,11 @@ export function* seatNails(mesh, nails) {
   for (const nail of nails) {
     const { bed, unit, toHand, back } = nail;
     yield;
-    const { centre, end, root, rim, wide, over } = shape(bed), { give = 1.4 } = bed, outside = outline(bed), { skin, edges } = tips.get(keyOf(nail)), near = new Map();
+    const { centre, end, root, rim, wide, over } = shape(bed), outside = outline(bed), { skin, edges } = tips.get(keyOf(nail)), near = new Map();
     for (const i of skin) {
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
       const x = p.dot(bed.x), y = p.dot(bed.y), z = p.dot(bed.z), out = outside(x, y);
-      if (out < (bed.onto ? bed.even : 5) && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 8) near.set(i, { x, y, z, out, from: [x, y, z], up: q.fromBufferAttribute(normal, i).transformDirection(toHand).dot(bed.z), dx: 0, dy: 0 });
+      if (out < (bed.onto ? 8 : 5) && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 8) near.set(i, { x, y, z, out, from: [x, y, z], up: q.fromBufferAttribute(normal, i).transformDirection(toHand).dot(bed.z), dx: 0, dy: 0 });
     }
     if (bed.onto) {
       // On a round surface one even fold runs all round the plate and ends before its free edge.
@@ -210,7 +209,7 @@ export function* seatNails(mesh, nails) {
       const amount = (1 - smooth(.8 + side, reach, out)) * (1 - smooth(0, 1.5, beyond)) * (1 - smooth(1.2, 3, deep)) * (1 - side * smooth(.7, 1.6, out) * (1 - smooth(0, .6, up)));
       // Past the corner of the plate the side of the finger goes down as a whole,
       // so that the edge of a body's own nail leaves no ledge.
-      const move = max(-give, min(give, target - z)), whole = smooth(0, .4, out) * smooth(rim(1) - 1, rim(1) + 1, Y);
+      const move = max(-1.4, min(1.4, target - z)), whole = smooth(0, .4, out) * smooth(rim(1) - 1, rim(1) + 1, Y);
       at.to = [X, Y, z + (move + (-1.4 * smooth(-3, 2.6, z - level) - move) * whole) * amount];
       const roll = smooth(0, .3, rise);
       at.soft = smooth(rim(1) - 4, rim(1) - 1.5, Y) * smooth(.05 + roll, .5 + 1.6 * roll, Math.hypot(max(0, out), max(0, past))) * (1 - smooth(3.5, 5, out)) * (1 - smooth(5, 7, deep));

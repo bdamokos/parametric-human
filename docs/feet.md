@@ -52,7 +52,7 @@ const human = assembleHuman(base, {
 });
 ```
 
-The big nail is about 14 mm wide, the little one 5 to 6 mm. Past an [age](ageing.md) of 60 the plates turn thicker, yellower and duller, with coarser ridges. The nails are drawn at the detailed level of a figure with skin maps, so not at `crowd`. In shoes there are none.
+The big nail is about 14 mm wide, the little one 5 to 6 mm. Past an [age](ageing.md) of 60 the plates turn thicker, yellower and duller, with coarser ridges. The nails are drawn at the detailed level of a figure with skin maps, so not at `crowd`. In shoes there are none. With `toenails` the ends of the toes are also drawn finer and round, with an even fold round every nail. With `feet` alone they keep the coarser shape of the base.
 
 ## Sources
 

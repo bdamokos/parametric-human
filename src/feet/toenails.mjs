@@ -164,7 +164,7 @@ export function toenailSeats(mesh, points = fittedPositions(mesh)) {
     };
     const uneven = v => smooth(begin - 10 * mm, begin - 4 * mm, v[1]) * (1 - smooth(begin + (BLEND - 1) * mm, begin + (BLEND + 3) * mm, v[1]));
     const joint = skeleton.bones.findIndex(bone => bone.name === 'ball_' + (bed.side > 0 ? 'l' : 'r'));
-    const seat = { bed: { digit: TOES[bed.toe], cut: bed.toe < 4 ? CUT : LITTLE, give: 3.2, even: max(8, (bed.toe > 3 ? .013 : .009) / unit), joint: { p: at, hinge: { index: joint } }, x, y, z, ...frame, tip, onto, uneven, ...layBed(rows, frame, bed.toe < 2 ? SLOPE : PLANE) },
+    const seat = { bed: { digit: TOES[bed.toe], cut: bed.toe < 4 ? CUT : LITTLE, joint: { p: at, hinge: { index: joint } }, x, y, z, ...frame, tip, onto, uneven, ...layBed(rows, frame, bed.toe < 2 ? SLOPE : PLANE) },
       unit, toHand: toBind, back: toBind.clone().invert(), toe: bed.toe };
     // Points that finer levels put between those of the base belong to the toe of both their ends.
     seat.own = ({ attributes: { position }, userData: { sourceVertexCount: first = position.count, sourceEdges = [] } }) => {
