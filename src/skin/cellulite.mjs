@@ -55,7 +55,7 @@ export function cellulite(surface, strength, { seed }) {
       };
       // Hollows of 8 to 18 mm, with small sharper ones between them.
       const low = much * (1.7 * strewn(20, .45, .3, 400) + .4 * strewn(9.5, .5, .55, 500) + .25 * row);
-      sum[3] -= .001 * (low > 0 ? low / (1 + .3 * low) : low);
+      sum[3] -= .001 * (low > 0 ? low / hypot(1, low / 1.35) : low);
     } });
   }
   return items;
